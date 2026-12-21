@@ -181,6 +181,18 @@ internal sealed class HostWindowForm : Form
     private bool _hasActionError;
     private bool _hubLinked;
     private bool? _hostAccountReady;
+    private string? _startupStage;
+    private int _startupPercent;
+    private string? _startupPhase;
+    private string? _startupText;
+    private bool _startupFirstRun;
+    private int _startupElapsedSeconds;
+    private string? _startupError;
+    private readonly CardPanel _startupProgressCard;
+    private readonly Label _startupProgressTitle;
+    private readonly ProgressBar _startupProgressBar;
+    private readonly Label _startupProgressStepLabel;
+    private readonly Label _startupFirstRunNoticeLabel;
     private readonly CardPanel _noAccountCard;
     private readonly Label _noAccountTitle;
     private readonly Label _noAccountWhy;
@@ -315,25 +327,51 @@ internal sealed class HostWindowForm : Form
             this._hasActionError = false;
             this.UpdateHeaderBadgeAndBanners();
         };
-        // Owner 21 Dec: no host account yet -> one big card first, with the only way forward.
+        // i349: Startup progress bar + "first start takes about 5 minutes" notice inside the host launcher window (never a browser /starting page).
+        this._startupProgressCard = new CardPanel(BgCard, BgDark) { Margin = new Padding(0, 4, 0, 10), Padding = new Padding(20, 14, 20, 14), Visible = true };
+        this._startupProgressTitle = NewText(string.Empty, 13f, TextLight, bold: true);
+        this.Loc(this._startupProgressTitle, "HNMO is starting...", "HNMO đang khởi động...");
+        this._startupProgressBar = new ProgressBar
+        {
+            Minimum = 0,
+            Maximum = 100,
+            Value = 0,
+            Style = ProgressBarStyle.Marquee,
+            Height = 16,
+            Margin = new Padding(0, 6, 0, 6),
+        };
+        this._startupProgressStepLabel = NewText(string.Empty, 9.5f, AmberAccent, bold: true);
+        this._startupFirstRunNoticeLabel = NewText(string.Empty, 9.5f, TextMuted);
+        this.Loc(
+            this._startupFirstRunNoticeLabel,
+            "First start creates the save game database and takes about 5 minutes (later starts take about a minute).",
+            "Lần khởi động đầu tạo cơ sở dữ liệu game và mất khoảng 5 phút (các lần sau mất khoảng 1 phút).");
+        this._startupProgressCard.AddRow(this._startupProgressTitle);
+        this._startupProgressCard.AddRow(this._startupProgressBar);
+        this._startupProgressCard.AddRow(this._startupProgressStepLabel);
+        this._startupProgressCard.AddRow(this._startupFirstRunNoticeLabel);
+
+        // Owner 21 Dec / i349: no host account yet -> force host sign-up in launcher (Google-first + offline link), opening AdminPanel only on click.
         this._noAccountCard = new CardPanel(GreenBadgeBg, BgDark) { Margin = new Padding(0, 4, 0, 10), Padding = new Padding(20, 14, 20, 14), Visible = false };
         this._noAccountTitle = NewText(string.Empty, 15f, TextLight, bold: true);
         this._noAccountWhy = NewText(string.Empty, 10f, TextLight);
-        this.Loc(this._noAccountTitle, "Create the host account first", "Tạo tài khoản host trước");
+        this.Loc(this._noAccountTitle, "Sign up as host first", "Đăng ký tài khoản host trước");
         this.Loc(
             this._noAccountWhy,
-            "You manage this server from the admin panel with the host account. Create it now; the other sections open as soon as it exists.",
-            "Bạn quản lý máy chủ này trong trang quản trị bằng tài khoản host. Hãy tạo ngay; các mục khác sẽ mở khi tài khoản đã có.");
+            "Sign up with Google (recommended) or use the offline host link in the admin panel. The other sections open as soon as your host account is ready.",
+            "Đăng ký bằng Google (khuyên dùng) hoặc dùng liên kết tạo tài khoản host ngoại tuyến trong trang quản trị. Các mục khác sẽ mở ngay khi tài khoản host sẵn sàng.");
         var createRow = NewFlow();
-        var createBtn = this.ActionButton("create-account", "Create host account", "Tạo tài khoản host", ButtonKind.Primary);
+        var createBtn = this.ActionButton("create-account", "Sign up", "Đăng ký", ButtonKind.Primary);
         createBtn.Font = UiFont(11f, FontStyle.Bold);
         createBtn.EnabledChanged += (_, _) => createBtn.Font = UiFont(11f, FontStyle.Bold);
-        createBtn.Click += (_, _) => this.OpenCreateHostAccount("create-account");
-        createRow.Controls.Add(createBtn);
+        createBtn.Click += (_, _) => this.OpenCreateHostAccount("create-account", offline: false);
+        var offlineCreateBtn = this.ActionButton("create-account-offline", "Offline host sign-up", "Đăng ký tài khoản host ngoại tuyến", ButtonKind.Normal);
+        offlineCreateBtn.Click += (_, _) => this.OpenCreateHostAccount("create-account-offline", offline: true);
+        createRow.Controls.AddRange([createBtn, offlineCreateBtn]);
         this._noAccountCard.AddRow(this._noAccountTitle);
         this._noAccountCard.AddRow(this._noAccountWhy);
         this._noAccountCard.AddRow(createRow);
-        this._bannersContainer.Controls.AddRange([this._noAccountCard, this._relayBannerPanel, this._countdownBannerPanel, this._actionErrorBannerPanel]);
+        this._bannersContainer.Controls.AddRange([this._startupProgressCard, this._noAccountCard, this._relayBannerPanel, this._countdownBannerPanel, this._actionErrorBannerPanel]);
         this._bannersContainer.SizeChanged += (_, _) =>
         {
             var w = this.BannerWidth();
@@ -974,6 +1012,21 @@ internal sealed class HostWindowForm : Form
         this._hostAccountReady = summary.TryGetProperty("hostAccountReady", out var harEl) && harEl.ValueKind is JsonValueKind.True or JsonValueKind.False
             ? harEl.GetBoolean()
             : null;
+        if (summary.TryGetProperty("startup", out var startupEl) && startupEl.ValueKind == JsonValueKind.Object)
+        {
+            this._startupStage = startupEl.TryGetProperty("stage", out var stEl) && stEl.ValueKind == JsonValueKind.String ? stEl.GetString() : null;
+            this._startupPercent = startupEl.TryGetProperty("percent", out var pcEl) && pcEl.ValueKind == JsonValueKind.Number ? pcEl.GetInt32() : 0;
+            this._startupPhase = startupEl.TryGetProperty("phase", out var phEl) && phEl.ValueKind == JsonValueKind.String ? phEl.GetString() : null;
+            this._startupText = startupEl.TryGetProperty("text", out var txEl) && txEl.ValueKind == JsonValueKind.String ? txEl.GetString() : null;
+            this._startupFirstRun = startupEl.TryGetProperty("firstRun", out var frEl) && frEl.ValueKind == JsonValueKind.True;
+            this._startupElapsedSeconds = startupEl.TryGetProperty("elapsedSeconds", out var elEl) && elEl.ValueKind == JsonValueKind.Number ? elEl.GetInt32() : 0;
+            this._startupError = startupEl.TryGetProperty("error", out var erEl) && erEl.ValueKind == JsonValueKind.String ? erEl.GetString() : null;
+        }
+        else
+        {
+            this._startupStage = null;
+            this._startupError = null;
+        }
         this._webGameReason = summary.TryGetProperty("webGameReason", out var wgrEl) && wgrEl.ValueKind == JsonValueKind.String ? wgrEl.GetString() : null;
         this._desktopReady = summary.TryGetProperty("desktopReady", out var drEl) && (drEl.ValueKind == JsonValueKind.True || drEl.ValueKind == JsonValueKind.False)
             ? drEl.GetBoolean()
@@ -1207,14 +1260,16 @@ internal sealed class HostWindowForm : Form
     /// </summary>
     internal bool NoHostAccount => this._hostAccountReady == false;
 
+    internal bool IsStartupInProgress => this._startupStage == "starting" || (this._startupStage is null && this._currentStatus == TrayStatus.Starting);
+
     /// <summary>
-    /// The only actions open while there is no host account (#753 review): the header (create the account, Web game,
+    /// The only actions open while there is no host account (#753 review): the header (sign up, Web game,
     /// Start / Restart / Stop HNMO), cancelling a scheduled restart, and reading the logs. Every other button, switch and
     /// the restart-minutes picker is locked.
     /// </summary>
     internal static readonly IReadOnlySet<string> AllowedWithoutHostAccount = new HashSet<string>(StringComparer.Ordinal)
     {
-        "create-account", "admin-panel", "web-game", "start-hnmo", "restart-hnmo", "stop-hnmo", "cancel-restart", "view-logs",
+        "create-account", "create-account-offline", "admin-panel", "web-game", "start-hnmo", "restart-hnmo", "stop-hnmo", "cancel-restart", "view-logs",
         "settings-language", // owner 21 Dec: EN / VI can be switched before the host account exists
     };
 
@@ -1223,17 +1278,17 @@ internal sealed class HostWindowForm : Form
 
     private static readonly int[] AccountLockedSections = [SectionPlayers, SectionConnection, SectionEvents, SectionSettings];
 
-    private void OpenCreateHostAccount(string key) =>
-        this.RunLocal(key, this.T("Opened the host account page.", "Đã mở trang tạo tài khoản host."), this._tray.OpenCreateHostAccountPage);
+    private void OpenCreateHostAccount(string key, bool offline = false) =>
+        this.RunLocal(key, this.T("Opened the host sign-up page.", "Đã mở trang đăng ký tài khoản host."), () => this._tray.OpenCreateHostAccountPage(offline));
 
     /// <summary>
-    /// No host account yet (owner 21 Dec): Admin panel becomes "Create host account", and Players, Connection, Events and
+    /// No host account yet (owner 21 Dec / i349): Admin panel becomes "Sign up" / "Đăng ký", and Players, Connection, Events and
     /// Settings are locked with a hint. Switches back as soon as the summary says the account exists.
     /// </summary>
     private void ApplyHostAccountState()
     {
         var locked = this.NoHostAccount;
-        this.SetActionText("admin-panel", locked ? "Create host account" : "Admin panel", locked ? "Tạo tài khoản host" : "Trang quản trị");
+        this.SetActionText("admin-panel", locked ? "Sign up" : "Admin panel", locked ? "Đăng ký" : "Trang quản trị");
         var hintsPresent = this._lockHints.Count > 0;
         foreach (var (page, stack) in this._stacks)
         {
@@ -1403,8 +1458,40 @@ internal sealed class HostWindowForm : Form
             this.UpdateCountdownBannerText();
         }
 
+        var showStartup = this.IsStartupInProgress || this._startupStage == "failed";
+        this._startupProgressCard.Visible = showStartup;
+        if (showStartup)
+        {
+            if (this._startupStage == "failed")
+            {
+                this._startupProgressBar.Style = ProgressBarStyle.Continuous;
+                this._startupProgressBar.Value = Math.Clamp(this._startupPercent, 0, 100);
+                this._startupProgressStepLabel.ForeColor = RedAccent;
+                this._startupProgressStepLabel.Text = string.IsNullOrWhiteSpace(this._startupError)
+                    ? this.T("Start failed. Check save/logs.", "Khởi động thất bại. Xem save/logs.")
+                    : this._startupError;
+            }
+            else if (this._startupStage == "starting")
+            {
+                this._startupProgressBar.Style = ProgressBarStyle.Continuous;
+                this._startupProgressBar.Value = Math.Clamp(this._startupPercent, 0, 100);
+                this._startupProgressStepLabel.ForeColor = AmberAccent;
+                var phaseLabel = TrayState.StartupPhaseText(this._startupPhase, this._startupText, this.CurrentLanguage);
+                var elapsed = TrayState.FormatDuration(this._startupElapsedSeconds);
+                this._startupProgressStepLabel.Text = $"{Math.Clamp(this._startupPercent, 0, 99)}%  ·  {phaseLabel} ({elapsed})";
+            }
+            else
+            {
+                this._startupProgressBar.Style = ProgressBarStyle.Marquee;
+                this._startupProgressStepLabel.ForeColor = AmberAccent;
+                this._startupProgressStepLabel.Text = this.T("Preparing HNMO...", "Đang chuẩn bị HNMO...");
+            }
+
+            this._startupFirstRunNoticeLabel.Visible = this._startupFirstRun || this._hostAccountReady != true;
+        }
+
         this._noAccountCard.Visible = this.NoHostAccount;
-        this._bannersContainer.Visible = relayWarning || this._countdownActive || this._hasActionError || this.NoHostAccount;
+        this._bannersContainer.Visible = showStartup || relayWarning || this._countdownActive || this._hasActionError || this.NoHostAccount;
         var bw = this.BannerWidth();
         foreach (Control banner in this._bannersContainer.Controls)
         {
@@ -2313,6 +2400,7 @@ internal sealed class HostWindowForm : Form
             case "cancel-restart":
                 return this.HnmoUp && this._countdownActive;
             case "create-account":
+            case "create-account-offline":
                 return this.HnmoUp && this.NoHostAccount;
             case "admin-panel":
             case "web-game":

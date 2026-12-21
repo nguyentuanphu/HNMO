@@ -87,7 +87,7 @@ test('first-run console shows a progress bar and ends with the address to open',
   assert.match(bar, /static int Percent\(LaunchPhase phase, ServerMarker marker/);
   assert.match(bar, /is getting \(re-\)initialized/);
   const launcher = fs.readFileSync(path.resolve(__dirname, '../bridge/GameLauncher.cs'), 'utf8');
-  assert.match(launcher, /Open \{controlUrl\} to finish the setup/);
+  assert.match(launcher, /Open \{controlUrl\} to sign up and finish the setup/);
   assert.match(launcher, /cmd\.exe/);
   assert.match(launcher, /explorer\.exe/);
   const bat = fs.readFileSync(path.join(HNMO_DIR, 'Start HNMO.bat'), 'utf8');
@@ -96,44 +96,31 @@ test('first-run console shows a progress bar and ends with the address to open',
   assert.match(fs.readFileSync(path.join(HNMO_DIR, 'start-hnmo.sh'), 'utf8'), /percentage/);
 });
 
-test('starting page: EN/VI strings, polling URL, redirect, and the launcher opens it early', () => {
-  const page = fs.readFileSync(path.resolve(__dirname, '../public/starting.html'), 'utf8');
-  assert.match(page, /<script type="module" src="\/js\/startingPage\.js"><\/script>/);
-  const script = fs.readFileSync(path.resolve(__dirname, '../src/startingPage.ts'), 'utf8');
-  assert.match(script, /\/starting\/progress/);
-  assert.match(script, /let pendingHostToken = claimHostFromHash\(\);/);
-  assert.match(script, /let target = safeNext\(info\.nextUrl\);/);
-  assert.match(
-    script,
-    /if \(info\.firstRun && isAllowedLoopbackAdminUrl\(target\) && target\.endsWith\('\/create-host-account'\) && pendingHostToken\) \{\s*target = `\$\{target\}#host=\$\{pendingHostToken\}`;\s*pendingHostToken = null;\s*\}/,
-  );
-  assert.match(script, /window\.location\.replace\(target\);/);
-  for (const text of ['is starting', 'The first start can take several minutes', 'đang khởi động', 'Lần khởi động đầu có thể mất vài phút', 'Waiting for HNMO', 'Đang chờ HNMO']) {
-    assert.ok(script.includes(text), text);
-  }
-  for (const key of ['preparing', 'creatingDatabase', 'startingDatabase', 'startingServer', 'waitingPorts', 'ready', 'failed']) {
-    assert.ok((script.match(new RegExp(`\\b${key}:`, 'g')) ?? []).length >= 2, `phase ${key} in both languages`);
-  }
-  assert.doesNotMatch(script, /innerHTML/, 'server text is only ever set as text');
-  assert.doesNotMatch(page, /innerHTML/, 'server text is only ever set as text');
+test('i349: StartingPage is removed and no launcher or start-hnmo.sh auto-opens a browser', () => {
+  assert.equal(fs.existsSync(path.resolve(__dirname, '../public/starting.html')), false);
+  assert.equal(fs.existsSync(path.resolve(__dirname, '../src/startingPage.ts')), false);
+  assert.equal(fs.existsSync(path.resolve(__dirname, '../bridge/StartingPage.cs')), false);
+
   const launcher = fs.readFileSync(path.resolve(__dirname, '../bridge/GameLauncher.cs'), 'utf8');
-  assert.match(launcher, /ApplicationStarted\.Register\(this\.OpenStartingPageOnce\)/);
-  assert.match(launcher, /StartingPage\.PagePath/);
+  assert.doesNotMatch(launcher, /OpenStartingPageOnce/);
+  assert.doesNotMatch(launcher, /OpenReadyBrowserIfNeededAsync/);
+  assert.doesNotMatch(launcher, /StartingPage/);
+  assert.match(launcher, /ShouldOpenBrowserOnStart\s*=>\s*false/);
+
   const program = fs.readFileSync(path.resolve(__dirname, '../bridge/Program.cs'), 'utf8');
-  assert.match(program, /StartingPage\.UseRedirect\(app, startingLauncher\)/);
-  const bridgePage = fs.readFileSync(path.resolve(__dirname, '../bridge/StartingPage.cs'), 'utf8');
-  assert.match(bridgePage, /\/starting\/progress/);
-  assert.match(bridgePage, /HasHostToken/);
+  assert.doesNotMatch(program, /StartingPage/);
+  assert.doesNotMatch(program, /GameLauncher\.OpenBrowser/);
+
+  const sh = fs.readFileSync(path.join(HNMO_DIR, 'start-hnmo.sh'), 'utf8');
+  assert.doesNotMatch(sh, /\bxdg-open\b/);
+  assert.doesNotMatch(sh, /\bcommand -v open\b/);
+  assert.doesNotMatch(sh, /#host=/);
+  assert.match(sh, /\/create-host-account/);
+  assert.match(sh, /\?offline=1/);
+  assert.match(sh, /no browser opens automatically/i);
 });
 
-test('U4: starting page formats configured host name as HNMO — {realm} is starting and keeps Powered by HNMO credit + control disclaimer', () => {
-  const startingHtml = fs.readFileSync(path.resolve(__dirname, '../public/starting.html'), 'utf8');
-  assert.match(startingHtml, /Powered by HNMO, developed by HenryN/);
-
-  // Test tracked TypeScript source directly so CI works without pre-building gitignored public/js/*.js.
-  const startingSource = fs.readFileSync(path.resolve(__dirname, '../src/startingPage.ts'), 'utf8');
-  assert.match(startingSource, /HNMO — /);
-
+test('U4: CreateHostAccount and recovery pages keep Powered by HNMO credit + control disclaimer', () => {
   assert.equal(fs.existsSync(path.resolve(__dirname, '../public/control.html')), false);
   const createHostRazor = fs.readFileSync(path.resolve(__dirname, '../../../server/src/Web/AdminPanel/Pages/CreateHostAccount.razor'), 'utf8');
   assert.match(createHostRazor, /HNMO Developments/);

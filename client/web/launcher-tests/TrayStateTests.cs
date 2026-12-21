@@ -333,6 +333,17 @@ public class TrayStateTests
         Assert.That(new Uri(TrayState.CreateHostAccountUrl(8080, "k")).IsLoopback, Is.True);
     }
 
+    [Test]
+    public void CreateHostAccountAdminUrl_SupportsGoogleFirstAndOffline_WithoutHostToken()
+    {
+        Assert.That(TrayState.CreateHostAccountAdminUrl(8095), Is.EqualTo("http://127.0.0.1:8095/create-host-account"));
+        Assert.That(TrayState.CreateHostAccountAdminUrl(8095, offline: false, language: "vi"), Is.EqualTo("http://127.0.0.1:8095/create-host-account?lang=vi"));
+        Assert.That(TrayState.CreateHostAccountAdminUrl(8095, offline: true, language: "en"), Is.EqualTo("http://127.0.0.1:8095/create-host-account?offline=1&lang=en"));
+        Assert.That(TrayState.CreateHostAccountAdminUrl(8095, offline: true), Does.Not.Contain("#host="));
+        Assert.That(TrayState.FirstStartNoticeText("en"), Does.Contain("5 minutes"));
+        Assert.That(TrayState.FirstStartNoticeText("vi"), Does.Contain("5 phút"));
+    }
+
     /// <summary>#753 review (High 1-3): only a real stop counts as "stopped".</summary>
     [Test]
     public void ShutdownStoppedHnmo_CountsOnlyARealStop()

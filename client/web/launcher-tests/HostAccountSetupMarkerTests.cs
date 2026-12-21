@@ -191,7 +191,6 @@ public class HostAccountSetupMarkerTests
             File.WriteAllText(Path.Combine(save, HostAccountEndpoints.HostAccountReadyFileName), "{\"completedUtc\":\"2026-12-20T00:00:00Z\"}");
             var snapshot = launcher.GetStartupSnapshot();
             Assert.That(snapshot.FirstRun, Is.False);
-            Assert.That(StartingPage.Describe(snapshot, isHost: true).NextUrl, Is.EqualTo("/"));
 
             var readyLines = GameLauncher.ReadyLines(false, "http://localhost:8080/control", "http://localhost:8080/", "http://127.0.0.1:8095", browserOpened: true);
             Assert.That(readyLines.Any(l => l.Contains("finish the setup", StringComparison.OrdinalIgnoreCase) || l.Contains("first run", StringComparison.OrdinalIgnoreCase)), Is.False);

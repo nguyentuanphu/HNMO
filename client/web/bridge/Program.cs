@@ -339,16 +339,11 @@ if (launcherOptions.Enabled && await GameLauncher.IsPortOpenAsync(launcherOption
     var adminControl = $"{ResolvePrimaryAdminUrl().TrimEnd('/')}/server-control";
     if (await AlreadyRunningHnmoAsync(launcherOptions.WebPort).ConfigureAwait(false))
     {
-        Console.WriteLine($"HNMO is already running: {adminControl} / HNMO đang chạy rồi: {adminControl}");
-        if (!headlessNoBrowser && (!noBrowser || !hostAccountReady))
-        {
-            var openUrl = !hostAccountReady
-                ? $"{ResolvePrimaryAdminUrl().TrimEnd('/')}/create-host-account"
-                : adminControl;
-            GameLauncher.OpenBrowser(openUrl);
-        }
-
-        Console.WriteLine($"Open {adminControl}");
+        var targetUrl = !hostAccountReady
+            ? $"{ResolvePrimaryAdminUrl().TrimEnd('/')}/create-host-account"
+            : adminControl;
+        Console.WriteLine($"HNMO is already running: {targetUrl} / HNMO đang chạy rồi: {targetUrl}");
+        Console.WriteLine($"Open {targetUrl}");
         return;
     }
 
@@ -721,21 +716,11 @@ string ResolveGameNameBaseUrl() =>
 string CurrentGameNameSource() => ResolveGameNameBaseUrl() + "/api/game-name";
 var gameNameClient = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
 var gameInfoLock = new SemaphoreSlim(1, 1);
-var gameInfo = Tuple.Create(StartingPage.TryReadSetupGameName(startingLauncher.SaveFullPath) ?? DefaultGameName, new Dictionary<string, string>(), DateTime.MinValue); // swapped whole
-StartingPage.Map(
-    app,
-    startingLauncher,
-    webRoot,
-    () => launcherOptions.HostSetupToken,
-    () => StartingPage.NormalizeRealmName(
-        HNMO.Integrity.BridgeRuntimeFeaturePolicy.IsFeatureAllowed("whitelabel-classic:whitelabel-client", Path.GetDirectoryName(settingsPath))
-            ? gameInfo.Item1
-            : HostBrandSettings.DefaultName),
-    ResolvePrimaryAdminUrl);
+var gameInfo = Tuple.Create(GameLauncher.TryReadSetupGameName(startingLauncher.SaveFullPath) ?? DefaultGameName, new Dictionary<string, string>(), DateTime.MinValue); // swapped whole
 app.MapGet("/", (HttpContext context) =>
 {
     context.Response.Headers.CacheControl = "no-store";
-    return Results.Redirect(StartingPage.ShouldRedirect(startingLauncher.Stage) ? StartingPage.PagePath : "/home.html");
+    return Results.Redirect("/home.html");
 });
 var gameLogoUrl = string.Empty;
 async Task RefreshGameInfoAsync(HttpContext context)
@@ -961,8 +946,6 @@ app.Use(async (context, next) =>
 });
 
 // The web client and its libraries, then the game's data files.
-// While the server starts, the game page (and the home page) would only show errors: the starting page instead.
-StartingPage.UseRedirect(app, startingLauncher);
 app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(webRoot) });
 app.Use(async (context, next) =>
 {

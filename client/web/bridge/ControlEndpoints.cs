@@ -859,6 +859,8 @@ internal static class ControlEndpoints
                         ? legacyName
                         : hostBrand.EffectiveName);
 
+            var snap = launcher?.GetStartupSnapshot();
+
             return Results.Ok(new
             {
                 gameName,
@@ -886,6 +888,18 @@ internal static class ControlEndpoints
                 lastShutdown = launcher?.LastShutdown ?? GameLauncher.TryReadLastShutdown(saveDir),
                 realmSwitches,
                 hostAccountReady,
+                startup = snap is null
+                    ? null
+                    : new
+                    {
+                        stage = snap.Stage.ToString().ToLowerInvariant(),
+                        percent = snap.Stage is StartupStage.Ready or StartupStage.Idle ? 100 : Math.Clamp(snap.Percent, 0, 99),
+                        phase = snap.Stage is StartupStage.Ready or StartupStage.Idle ? "ready" : GameLauncher.PhaseKey(snap.Phase),
+                        text = snap.Text,
+                        firstRun = snap.FirstRun,
+                        elapsedSeconds = (int)Math.Max(0, snap.Elapsed.TotalSeconds),
+                        error = snap.Error,
+                    },
             });
         });
 

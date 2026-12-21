@@ -208,7 +208,6 @@ const LOCAL_ALLOWLIST = [
   { relPath: "client/tests/test_ci_warning_scripts.py", substring: ["D:", "\\\\a:"].join("") },
   { relPath: "client/tests/test_windows_workflow_contract.py", substring: ["C:", "/vcpkg/installed"].join("") },
   { relPath: "client/web/launcher-tests/SignedUpdateTests.cs", substring: ["C:", "/Windows/win.ini"].join("") },
-  { relPath: "client/web/launcher-tests/StartingPageTests.cs", substring: ["C:", "\\secret\\initdb.exe"].join("") },
   { relPath: "client/web/launcher-tests/TrayStateTests.cs", substring: ["C:", "\\Games\\HNMO\\"].join("") },
   { relPath: "client/web/launcher-tests/TrayStateTests.cs", substring: ["c:", "\\games\\hnmo"].join("") },
   { relPath: "client/web/tests/auto-errors.test.mjs", substring: ["/home/", "private-name.js"].join("") },

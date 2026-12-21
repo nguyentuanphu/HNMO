@@ -287,10 +287,12 @@ public class HostWindowFormTests
             form.PerformLayout();
             Assert.That(form.NoHostAccount, Is.True);
             Assert.That(card.Visible, Is.True);
-            Assert.That(GetPrivateField<Label>(form, "_noAccountTitle").Text, Is.EqualTo(vi ? "Tạo tài khoản host trước" : "Create the host account first"));
-            Assert.That(form.ActionButtons["create-account"].Single().Text, Is.EqualTo(vi ? "Tạo tài khoản host" : "Create host account"));
+            Assert.That(GetPrivateField<Label>(form, "_noAccountTitle").Text, Is.EqualTo(vi ? "Đăng ký tài khoản host trước" : "Sign up as host first"));
+            Assert.That(form.ActionButtons["create-account"].Single().Text, Is.EqualTo(vi ? "Đăng ký" : "Sign up"));
             Assert.That(form.ActionButtons["create-account"].Single().Enabled, Is.True);
-            Assert.That(form.ActionButtons["admin-panel"].Single().Text, Is.EqualTo(vi ? "Tạo tài khoản host" : "Create host account"));
+            Assert.That(form.ActionButtons["create-account-offline"].Single().Text, Is.EqualTo(vi ? "Đăng ký tài khoản host ngoại tuyến" : "Offline host sign-up"));
+            Assert.That(form.ActionButtons["create-account-offline"].Single().Enabled, Is.True);
+            Assert.That(form.ActionButtons["admin-panel"].Single().Text, Is.EqualTo(vi ? "Đăng ký" : "Sign up"));
             foreach (var key in new[] { "start-hnmo", "restart-hnmo", "stop-hnmo", "web-game" })
             {
                 Assert.That(form.ActionButtons.ContainsKey(key), Is.True, key);
@@ -335,6 +337,7 @@ public class HostWindowFormTests
             Assert.That(form.LockHintTexts, Is.Empty);
             Assert.That(form.ActionButtons["admin-panel"].Single().Text, Is.EqualTo(vi ? "Trang quản trị" : "Admin panel"));
             Assert.That(form.ActionButtons["create-account"].Single().Enabled, Is.False);
+            Assert.That(form.ActionButtons["create-account-offline"].Single().Enabled, Is.False);
             Assert.That(form.ActionButtons["realm-stop:s6"].All(b => b.Enabled), Is.True);
             Assert.That(form.ActionButtons["copy-lan"].All(b => b.Enabled), Is.True);
             Assert.That(form.ActionButtons["backup-now"].All(b => b.Enabled), Is.True);
@@ -1036,6 +1039,90 @@ public class HostWindowFormTests
             {
                 Content = new StringContent(body, Encoding.UTF8, "application/json"),
             });
+        }
+    }
+
+    /// <summary>i349: Startup progress bar + 5-minute first-start notice live in HostWindowForm and hide when ready.</summary>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void StartupProgress_ShowsProgressBarAndFiveMinuteNotice_AndHidesWhenReady(string language)
+    {
+        using var form = CreateForm(language, out var tempDir);
+        try
+        {
+            var vi = language == "vi";
+            form.UpdateStatus(TrayStatus.Starting);
+            var card = GetPrivateField<Control>(form, "_startupProgressCard");
+            var bar = GetPrivateField<ProgressBar>(form, "_startupProgressBar");
+            var step = GetPrivateField<Label>(form, "_startupProgressStepLabel");
+            var notice = GetPrivateField<Label>(form, "_startupFirstRunNoticeLabel");
+
+            Assert.That(card.Visible, Is.True);
+            Assert.That(notice.Visible, Is.True);
+            Assert.That(notice.Text, Does.Contain(vi ? "5 phút" : "5 minutes"));
+
+            var startingSummary = JsonSerializer.SerializeToElement(new
+            {
+                gameName = "HNMO",
+                version = "1.0.8",
+                database = false,
+                webGame = false,
+                hostAccountReady = false,
+                startup = new
+                {
+                    stage = "starting",
+                    percent = 42,
+                    phase = "creatingDatabase",
+                    text = "Creating the save game database",
+                    firstRun = true,
+                    elapsedSeconds = 95,
+                },
+            });
+            form.ApplySummary(startingSummary);
+            Assert.That(card.Visible, Is.True);
+            Assert.That(bar.Style, Is.EqualTo(ProgressBarStyle.Continuous));
+            Assert.That(bar.Value, Is.EqualTo(42));
+            Assert.That(step.Text, Does.Contain("42%"));
+
+            form.UpdateStatus(TrayStatus.Ready);
+            form.ApplySummary(CreateSampleSummary(hostAccountReady: false));
+            Assert.That(card.Visible, Is.False);
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>i349: AdminPanel opens in browser ONLY when the host clicks Sign up / Đăng ký or Offline host sign-up.</summary>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void HostSignUp_OpensAdminPanelOnlyOnExplicitButtonClick(string language)
+    {
+        using var form = CreateForm(language, out var tempDir);
+        try
+        {
+            var opened = new List<string>();
+            var tray = GetPrivateField<TrayAppContext>(form, "_tray");
+            tray.OpenUrlForTest = url => opened.Add(url);
+
+            form.UpdateStatus(TrayStatus.Ready);
+            form.ApplySummary(CreateSampleSummary(hostAccountReady: false));
+            Assert.That(opened, Is.Empty, "Applying summary or showing form must never auto-open browser");
+
+            form.ActionButtons["create-account"].Single().PerformClick();
+            Assert.That(opened, Is.EqualTo(new[] { $"http://127.0.0.1:8095/create-host-account?lang={language}" }));
+
+            form.ActionButtons["create-account-offline"].Single().PerformClick();
+            Assert.That(opened, Is.EqualTo(new[]
+            {
+                $"http://127.0.0.1:8095/create-host-account?lang={language}",
+                $"http://127.0.0.1:8095/create-host-account?offline=1&lang={language}",
+            }));
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
         }
     }
 
