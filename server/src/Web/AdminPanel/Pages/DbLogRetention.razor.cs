@@ -332,14 +332,25 @@ public partial class DbLogRetention : ComponentBase
             return L("Launcher answered with an unreadable response.", "Trình khởi chạy trả về dữ liệu không hợp lệ.");
         }
 
+        if (statusCode is 401 or 403)
+        {
+            return L(
+                "Open HNMO from the HNMO icon next to the clock → Open admin panel.",
+                "Mở HNMO từ biểu tượng HNMO cạnh đồng hồ → Mở trang quản trị.");
+        }
+
         var detail = ControlBridgeClient.SanitizeErrorText(error, secretToScrub: null, this._isHostComputer);
         return action == "vacuum"
             ? (detail is not null
                 ? L($"VACUUM refused: {detail}", $"Yêu cầu VACUUM bị từ chối: {detail}")
-                : L($"VACUUM request failed (HTTP {statusCode}).", $"Yêu cầu VACUUM thất bại (HTTP {statusCode})."))
+                : L(
+                    "Could not run PostgreSQL VACUUM ANALYZE. Check that the database and launcher are running and try again.",
+                    "Không thể chạy PostgreSQL VACUUM ANALYZE. Hãy kiểm tra cơ sở dữ liệu và trình khởi chạy đang chạy rồi thử lại."))
             : (detail is not null
                 ? L($"Could not save settings via launcher: {detail}", $"Không thể lưu cài đặt qua trình khởi chạy: {detail}")
-                : L($"Launcher refused settings save (HTTP {statusCode}).", $"Trình khởi chạy từ chối lưu cài đặt (HTTP {statusCode})."));
+                : L(
+                    "Could not save settings via the launcher. Check the launcher status and try again.",
+                    "Không thể lưu cài đặt qua trình khởi chạy. Hãy kiểm tra trạng thái trình khởi chạy và thử lại."));
     }
 
     private sealed record ArchiveFileSummary(string FileName, long SizeBytes, string CreatedSydney);

@@ -342,6 +342,32 @@ public sealed class DbLogRetentionPageTests
         Assert.That(MaintenanceSettings.Load(this._saveDir).MaxLogFileMb, Is.EqualTo(18));
     }
 
+    /// <summary>Shows tray-icon guidance on 401/403 and plain guidance without raw HTTP codes on 500.</summary>
+    /// <param name="culture">Culture code.</param>
+    /// <param name="status">HTTP status code.</param>
+    /// <param name="expectedText">Expected localized message substring.</param>
+    [TestCase("en", HttpStatusCode.Unauthorized, "Open HNMO from the HNMO icon next to the clock → Open admin panel.")]
+    [TestCase("vi", HttpStatusCode.Forbidden, "Mở HNMO từ biểu tượng HNMO cạnh đồng hồ → Mở trang quản trị.")]
+    [TestCase("en", HttpStatusCode.InternalServerError, "Check that the database and launcher are running and try again.")]
+    [TestCase("vi", HttpStatusCode.InternalServerError, "Hãy kiểm tra cơ sở dữ liệu và trình khởi chạy đang chạy rồi thử lại.")]
+    public async Task FormatsVacuumHttpErrorsWithoutRawCodesAsync(string culture, HttpStatusCode status, string expectedText)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+        using var http = new HttpClient(new StubHandler(req =>
+            req.RequestUri!.AbsolutePath == "/api/control/maintenance-settings"
+                ? JsonResponse(HttpStatusCode.OK, new MaintenanceSettings())
+                : new HttpResponseMessage(status)));
+        this._context.Services.AddSingleton<IControlBridgeClient>(
+            new ControlBridgeClient(http, () => "http://127.0.0.1:18480", () => "tok"));
+
+        var cut = this._context.Render<DbLogRetention>(p => p.Add(x => x.SaveDirectory, this._saveDir));
+        await cut.InvokeAsync(() => cut.Find("#dbr-vacuum").Click());
+
+        var msg = cut.Find("#dbr-msg").TextContent;
+        Assert.That(msg, Does.Contain(expectedText));
+        Assert.That(msg, Does.Not.Contain("HTTP 401").And.Not.Contain("HTTP 403").And.Not.Contain("HTTP 500"));
+    }
+
     /// <summary>Verifies English and Vietnamese labels render properly.</summary>
     /// <param name="culture">Culture code.</param>
     /// <param name="expectedHeading">Expected heading text.</param>

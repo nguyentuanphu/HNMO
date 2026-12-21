@@ -322,18 +322,32 @@ public partial class CloudflareTunnelCard : ComponentBase, IDisposable
             return L("Launcher answered with an unreadable response.", "Trình khởi chạy trả về dữ liệu không hợp lệ.");
         }
 
+        if (statusCode is 401 or 403
+            && !(action == "start" && error?.Contains("auto-tunnel", StringComparison.OrdinalIgnoreCase) == true))
+        {
+            return L(
+                "Open HNMO from the HNMO icon next to the clock → Open admin panel.",
+                "Mở HNMO từ biểu tượng HNMO cạnh đồng hồ → Mở trang quản trị.");
+        }
+
         var detail = ControlBridgeClient.SanitizeErrorText(error, secretToScrub, this._isHostComputer);
         return action switch
         {
             "start" => detail is not null
                 ? L($"Could not start tunnel: {detail}", $"Không thể bật tunnel: {detail}")
-                : L($"Could not start tunnel (HTTP {statusCode}).", $"Không thể bật tunnel (HTTP {statusCode})."),
+                : L(
+                    "Could not start the tunnel. Check the launcher status and try again.",
+                    "Không thể bật tunnel. Hãy kiểm tra trạng thái trình khởi chạy và thử lại."),
             "stop" => detail is not null
                 ? L($"Could not stop tunnel: {detail}", $"Không thể dừng tunnel: {detail}")
-                : L($"Could not stop tunnel (HTTP {statusCode}).", $"Không thể dừng tunnel (HTTP {statusCode})."),
+                : L(
+                    "Could not stop the tunnel. Check that HNMO is running and try again.",
+                    "Không thể dừng tunnel. Hãy kiểm tra HNMO đang chạy và thử lại."),
             _ => detail is not null
                 ? L($"Could not read tunnel status: {detail}", $"Không thể đọc trạng thái tunnel: {detail}")
-                : L($"Launcher returned HTTP {statusCode}.", $"Trình khởi chạy trả về HTTP {statusCode}."),
+                : L(
+                    "Could not read the tunnel status. Check that HNMO is running and try again.",
+                    "Không thể đọc trạng thái tunnel. Hãy kiểm tra HNMO đang chạy và thử lại."),
         };
     }
 }

@@ -266,6 +266,28 @@ public sealed class ClientUpdatesTabTests
         Assert.That(cut.FindAll("#client-update-message"), Is.Empty);
     }
 
+    /// <summary>Shows tray-icon guidance on 401/403 and plain guidance without raw HTTP codes on 500.</summary>
+    /// <param name="culture">Culture code.</param>
+    /// <param name="status">HTTP status code.</param>
+    /// <param name="expectedText">Expected localized message substring.</param>
+    [TestCase("en", HttpStatusCode.Unauthorized, "Open HNMO from the HNMO icon next to the clock → Open admin panel.")]
+    [TestCase("vi", HttpStatusCode.Forbidden, "Mở HNMO từ biểu tượng HNMO cạnh đồng hồ → Mở trang quản trị.")]
+    [TestCase("en", HttpStatusCode.InternalServerError, "Check that HNMO is running and try again.")]
+    [TestCase("vi", HttpStatusCode.InternalServerError, "Hãy kiểm tra HNMO đang chạy và thử lại.")]
+    public async Task FormatsHttpErrorsWithoutRawCodesAsync(string culture, HttpStatusCode status, string expectedText)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+        using var http = new HttpClient(new StubHandler(req => new HttpResponseMessage(status)));
+        using var context = CreateContext(isHostComputer: false, new ControlBridgeClient(http, () => "http://127.0.0.1:18480", () => "cu-secret"));
+
+        var cut = context.Render<ClientUpdatesTab>();
+        await cut.InvokeAsync(() => cut.Find("#client-update-refresh").Click());
+
+        var errorText = cut.Find("#client-update-error").TextContent;
+        Assert.That(errorText, Does.Contain(expectedText));
+        Assert.That(errorText, Does.Not.Contain("HTTP 401").And.Not.Contain("HTTP 403").And.Not.Contain("HTTP 500"));
+    }
+
     private static BunitContext CreateContext(bool isHostComputer, IControlBridgeClient? client)
     {
         var context = new BunitContext();

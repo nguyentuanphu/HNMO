@@ -245,13 +245,24 @@ public partial class ClientUpdatesTab : ComponentBase
             return L("Launcher answered with an unreadable response.", "Trình khởi chạy trả về dữ liệu không hợp lệ.");
         }
 
+        if (statusCode is 401 or 403)
+        {
+            return L(
+                "Open HNMO from the HNMO icon next to the clock → Open admin panel.",
+                "Mở HNMO từ biểu tượng HNMO cạnh đồng hồ → Mở trang quản trị.");
+        }
+
         var detail = ControlBridgeClient.SanitizeErrorText(error, secretToScrub: null, this._isHostComputer);
         return isPublish
             ? (detail is not null
                 ? L($"Publish failed: {detail}", $"Phát hành thất bại: {detail}")
-                : L($"Publish failed (HTTP {statusCode}).", $"Phát hành thất bại (HTTP {statusCode})."))
+                : L(
+                    "Could not publish the client update. Check the launcher status and try again.",
+                    "Không thể phát hành bản cập nhật client. Hãy kiểm tra trạng thái trình khởi chạy và thử lại."))
             : (detail is not null
                 ? L($"Could not load client update status: {detail}", $"Không thể tải trạng thái cập nhật client: {detail}")
-                : L($"Launcher returned HTTP {statusCode}.", $"Trình khởi chạy trả về HTTP {statusCode}."));
+                : L(
+                    "Could not reach the client update settings. Check that HNMO is running and try again.",
+                    "Không thể tải cài đặt cập nhật client. Hãy kiểm tra HNMO đang chạy và thử lại."));
     }
 }
