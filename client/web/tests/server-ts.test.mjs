@@ -33,12 +33,6 @@ const TYPED_JS_CONFIGS = new Set([
 
 const MIGRATED_PAIRS = [
   {
-    ts: 'server/src/Dapr/GameServer.Host/Layout/ReconnectModal.razor.ts',
-    js: 'server/src/Dapr/GameServer.Host/Layout/ReconnectModal.razor.js',
-    config: 'server/src/Web/tsconfig.razor.json',
-    kind: 'razor',
-  },
-  {
     ts: 'server/src/Web/AdminPanel/Components/Layout/ReconnectModal.razor.ts',
     js: 'server/src/Web/AdminPanel/Components/Layout/ReconnectModal.razor.js',
     config: 'server/src/Web/tsconfig.razor.json',
@@ -516,9 +510,8 @@ test('ItemStorageField.razor.js, MapEditor.razor.js, and TerrainEditor.razor.js 
   );
 });
 
-test('both ReconnectModal.razor.js modules handle show/hide/failed/rejected and retry/resume', async () => {
+test('AdminPanel ReconnectModal.razor.js handles show/hide/failed/rejected and retry/resume', async () => {
   for (const relPath of [
-    'server/src/Dapr/GameServer.Host/Layout/ReconnectModal.razor.js',
     'server/src/Web/AdminPanel/Components/Layout/ReconnectModal.razor.js',
   ]) {
     let modalShown = false;

@@ -50,14 +50,6 @@ jobs:
         include:
           - image: hnmo
             dockerfile: src/Startup/Dockerfile
-          - image: hnmo-admin
-            dockerfile: src/Dapr/AdminPanel.Host/Dockerfile
-          - image: hnmo-central
-            dockerfile: src/Dapr/CentralServer.Host/Dockerfile
-          - image: hnmo-game
-            dockerfile: src/Dapr/GameServer.Host/Dockerfile
-          - image: hnmo-discord
-            dockerfile: src/Dapr/Discord.Host/Dockerfile
 
     steps:
       - uses: actions/checkout@v4

@@ -8,7 +8,6 @@
     "outDir": ".."
   },
   "include": [
-    "../Dapr/GameServer.Host/Layout/ReconnectModal.razor.ts",
     "AdminPanel/**/*.razor.ts",
     "Shared/**/*.razor.ts"
   ],

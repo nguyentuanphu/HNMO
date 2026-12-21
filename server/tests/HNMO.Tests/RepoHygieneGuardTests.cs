@@ -551,7 +551,6 @@ public partial class RepoHygieneGuardTests
         string.Concat("confi", "gContext"),
         string.Concat("reloadedConfi", "gContext"),
         string.Concat("confi", "gCtx"),
-        string.Concat("publishConfi", "gChanges"),
         string.Concat("RegisterForConfi", "gChanges"),
         string.Concat("_confi", "gChangeHandlerRegistration"),
         string.Concat("Confi", "gCreateAsync"),

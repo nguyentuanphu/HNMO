@@ -9,11 +9,8 @@ The deployment guides moved to the documentation website:
 * [All-in-one with Traefik](../docs-website/docs/deployment/all-in-one-traefik.md)
   — when you host your website on the same machine; the compose files are in
   [all-in-one-traefik](all-in-one-traefik)
-* [Distributed](../docs-website/docs/deployment/distributed.md) — experimental;
-  the compose files are in [distributed](distributed)
-* [Kubernetes](../docs-website/docs/deployment/kubernetes.md) — the distributed
-  deployment on Kubernetes, experimental; the Helm chart is in
-  [kubernetes/hnmo](kubernetes/hnmo)
+* Distributed deployment and Kubernetes (Dapr-based) are no longer offered.
+  Only the all-in-one deployment (`HNMO.Startup`) is supported.
 * [Startup parameters and environment variables](../docs-website/docs/deployment/startup-parameters.md)
 
 The website is built from the [docs-website](../docs-website) folder of this
