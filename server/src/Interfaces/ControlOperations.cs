@@ -1366,14 +1366,27 @@ public static class ControlOperations
     private static string BackupPath(string saveDirectory, string backupFileName)
     {
         if (string.IsNullOrWhiteSpace(backupFileName)
+            || Path.IsPathRooted(backupFileName)
             || backupFileName.Contains('/')
             || backupFileName.Contains('\\')
-            || backupFileName.Contains("..", StringComparison.Ordinal))
+            || backupFileName.Contains(':')
+            || backupFileName.Contains("..", StringComparison.Ordinal)
+            || backupFileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
+            || string.Equals(backupFileName, ".", StringComparison.Ordinal))
         {
             throw new ArgumentException("Invalid backup file name.", nameof(backupFileName));
         }
 
-        var zipPath = Path.Combine(saveDirectory, "backups", backupFileName);
+        var fullSaveDir = Path.GetFullPath(saveDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var backupsDir = Path.GetFullPath(Path.Combine(fullSaveDir, "backups")).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var zipPath = Path.GetFullPath(Path.Combine(backupsDir, backupFileName));
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (!zipPath.StartsWith(backupsDir + Path.DirectorySeparatorChar, comparison))
+        {
+            throw new ArgumentException("Invalid backup file name.", nameof(backupFileName));
+        }
+
+        EnsureNoReparsePointAlongPath(fullSaveDir, zipPath);
         if (!File.Exists(zipPath))
         {
             throw new FileNotFoundException("Backup archive not found.", zipPath);
@@ -1894,7 +1907,7 @@ public static class ControlOperations
         return JsonSerializer.Deserialize<BackupContents>(bounded);
     }
 
-    private static void VerifyBackupChecksums(ZipArchive zip, bool allowLegacyUnverified = false)
+    internal static void VerifyBackupChecksums(ZipArchive zip, bool allowLegacyUnverified = false)
     {
         var contents = ReadBackupContents(zip);
         if (contents is null)
@@ -1907,14 +1920,17 @@ public static class ControlOperations
             throw new InvalidDataException($"Backup archive is missing required manifest '{BackupContentsEntryName}' (pass allowLegacyUnverified: true only for trusted pre-manifest backups).");
         }
 
-        if (contents.Format < BackupContents.CurrentFormatVersion && contents.EntrySha256 is null)
+        if (contents.Format < BackupContents.CurrentFormatVersion)
         {
-            if (allowLegacyUnverified)
+            if (!allowLegacyUnverified)
+            {
+                throw new InvalidDataException($"Backup archive uses legacy format {contents.Format} below required format {BackupContents.CurrentFormatVersion} (pass allowLegacyUnverified: true only for trusted legacy backups).");
+            }
+
+            if (contents.EntrySha256 is null)
             {
                 return;
             }
-
-            throw new InvalidDataException($"Backup archive uses legacy unverified format {contents.Format} without SHA-256 checksums (pass allowLegacyUnverified: true only for trusted legacy backups).");
         }
 
         if (contents.EntrySha256 is null || contents.EntrySha256.Count == 0)
@@ -1974,22 +1990,30 @@ public static class ControlOperations
             }
         }
 
-        if (contents.Format >= BackupContents.CurrentFormatVersion)
+        foreach (var entryName in entriesByName.Keys)
         {
-            foreach (var entryName in entriesByName.Keys)
+            if (!expectedByName.ContainsKey(entryName))
             {
-                if (!expectedByName.ContainsKey(entryName))
-                {
-                    throw new InvalidDataException($"Backup integrity check failed: unhashed entry '{entryName}' in format {contents.Format} archive.");
-                }
+                throw new InvalidDataException($"Backup integrity check failed: unhashed entry '{entryName}' in format {contents.Format} archive.");
             }
         }
     }
 
-    private static void EnsureNoReparsePointAlongPath(string rootDirectory, string targetPath)
+    internal static void EnsureNoReparsePointAlongPath(string rootDirectory, string targetPath)
     {
         var fullRoot = Path.GetFullPath(rootDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var fullTarget = Path.GetFullPath(targetPath);
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (!fullTarget.StartsWith(fullRoot + Path.DirectorySeparatorChar, comparison))
+        {
+            if (!string.Equals(fullTarget, fullRoot, comparison))
+            {
+                throw new InvalidDataException($"Refusing to extract archive entry outside '{fullRoot}'.");
+            }
+
+            return;
+        }
+
         var relative = Path.GetRelativePath(fullRoot, fullTarget);
         if (relative.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(relative))
         {
@@ -2000,12 +2024,22 @@ public static class ControlOperations
         foreach (var segment in relative.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries))
         {
             current = Path.Combine(current, segment);
-            if (!File.Exists(current) && !Directory.Exists(current))
+            var fileInfo = new FileInfo(current);
+            var dirInfo = new DirectoryInfo(current);
+            var attrs = fileInfo.Attributes;
+            if (attrs == (FileAttributes)(-1))
             {
+                if (fileInfo.LinkTarget is not null || dirInfo.LinkTarget is not null)
+                {
+                    throw new InvalidDataException($"Refusing to write through symlink or reparse point '{current}'.");
+                }
+
                 continue;
             }
 
-            if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+            if ((attrs & FileAttributes.ReparsePoint) != 0
+                || fileInfo.LinkTarget is not null
+                || dirInfo.LinkTarget is not null)
             {
                 throw new InvalidDataException($"Refusing to write through symlink or reparse point '{current}'.");
             }
@@ -2039,9 +2073,10 @@ public static class ControlOperations
             using var zip = OpenBackupArchive(file.FullName, out _, resolvedKey ?? encryptionKey);
             var hasDump = zip.Entries.Any(e => e.FullName.Equals("database.sql", StringComparison.OrdinalIgnoreCase));
             var contents = ReadBackupContents(zip);
-            var hasChecksums = contents is { Format: >= BackupContents.CurrentFormatVersion, EntrySha256.Count: > 0 }
-                || contents?.EntrySha256 is { Count: > 0 };
-            var isLegacy = !hasChecksums && (contents is null || contents.Format < BackupContents.CurrentFormatVersion);
+            var isLegacy = contents is null || contents.Format < BackupContents.CurrentFormatVersion;
+            var hasChecksums = !isLegacy
+                && contents!.EntrySha256 is { Count: > 0 } entryChecksums
+                && AllArchiveEntriesCovered(zip, entryChecksums);
             BackupDumpCache[Path.GetFullPath(file.FullName)] = (file.Length, file.LastWriteTimeUtc.Ticks, hasDump);
             return new BackupInfo(
                 file.Name,
@@ -2064,6 +2099,26 @@ public static class ControlOperations
                 CryptographicOperations.ZeroMemory(resolvedKey);
             }
         }
+    }
+
+    private static bool AllArchiveEntriesCovered(ZipArchive zip, IReadOnlyDictionary<string, string> entryChecksums)
+    {
+        var hashedNames = new HashSet<string>(entryChecksums.Keys, StringComparer.OrdinalIgnoreCase);
+        var seenEntries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in zip.Entries)
+        {
+            if (string.IsNullOrEmpty(entry.Name) || entry.FullName.Equals(BackupContentsEntryName, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (!seenEntries.Add(entry.FullName) || !hashedNames.Contains(entry.FullName))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static ZipArchive OpenBackupArchive(string zipPath, out bool isEncrypted, byte[]? encryptionKey)

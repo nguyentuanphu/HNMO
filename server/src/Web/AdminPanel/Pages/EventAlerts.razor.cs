@@ -59,6 +59,23 @@ public partial class EventAlerts : ComponentBase
         return this.LoadAsync();
     }
 
+    internal static string ResolveTestDiscordWebhookUrl(
+        string? newDiscordWebhookUrl,
+        bool removeDiscordWebhook,
+        string? savedDiscordWebhookUrl,
+        IWebhookSecretProtector? protector)
+    {
+        if (!string.IsNullOrWhiteSpace(newDiscordWebhookUrl))
+        {
+            return WebhookSecretProtection.Protect(
+                newDiscordWebhookUrl,
+                WebhookSecretProtection.EventAlertsWebhookContext,
+                protector);
+        }
+
+        return removeDiscordWebhook ? string.Empty : (savedDiscordWebhookUrl ?? string.Empty);
+    }
+
     private static string FormatSydney(DateTime utc)
     {
         var tz = HnmoTime.ResolveZone(null);
@@ -128,9 +145,12 @@ public partial class EventAlerts : ComponentBase
                 default).ConfigureAwait(true);
             var dispatchConfig = JsonSerializer.Deserialize<EventAlertsConfiguration>(JsonSerializer.Serialize(this._configuration))
                 ?? new EventAlertsConfiguration();
-            dispatchConfig.DiscordWebhookUrl = !string.IsNullOrWhiteSpace(this._newDiscordWebhookUrl)
-                ? this._newDiscordWebhookUrl.Trim()
-                : (this._removeDiscordWebhook ? string.Empty : (saved?.DiscordWebhookUrl ?? string.Empty));
+            var protector = this.Services?.GetService(typeof(IWebhookSecretProtector)) as IWebhookSecretProtector;
+            dispatchConfig.DiscordWebhookUrl = ResolveTestDiscordWebhookUrl(
+                this._newDiscordWebhookUrl,
+                this._removeDiscordWebhook,
+                saved?.DiscordWebhookUrl,
+                protector);
             var candidate = new EventAlertCandidate(
                 $"test:{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}",
                 "world_boss",

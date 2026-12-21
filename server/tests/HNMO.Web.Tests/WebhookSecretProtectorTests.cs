@@ -300,4 +300,35 @@ public sealed class WebhookSecretProtectorTests
         var unauthResult = await controller.CassoAsync(body).ConfigureAwait(false);
         Assert.That(unauthResult, Is.InstanceOf<UnauthorizedObjectResult>());
     }
+
+    /// <summary>Verifies EventAlerts test dispatch wraps dp:v1: input as literal instead of decrypting it as a stored secret.</summary>
+    [Test]
+    public void EventAlertsTestWebhookTreatsSpoofedProtectedInputAsLiteral()
+    {
+        var protector = new WebhookSecretProtector(new EphemeralDataProtectionProvider());
+        const string storedSecretUrl = "https://discord.example/api/webhooks/123/REAL_SECRET";
+        var existingCipher = protector.Protect(storedSecretUrl, WebhookSecretProtection.EventAlertsWebhookContext);
+
+        // Passing an existing dp:v1: ciphertext as new test input must re-encrypt it so dispatch sees the literal ciphertext string.
+        var resolvedSpoof = HNMO.Web.AdminPanel.Pages.EventAlerts.ResolveTestDiscordWebhookUrl(
+            existingCipher,
+            removeDiscordWebhook: false,
+            savedDiscordWebhookUrl: string.Empty,
+            protector);
+        Assert.That(resolvedSpoof, Is.Not.EqualTo(existingCipher));
+        Assert.That(resolvedSpoof, Does.StartWith(WebhookSecretProtection.ProtectedPrefix));
+        Assert.That(WebhookSecretProtection.TryUnprotect(resolvedSpoof, WebhookSecretProtection.EventAlertsWebhookContext, out var dispatchLiteral, protector), Is.True);
+        Assert.That(dispatchLiteral, Is.EqualTo(existingCipher));
+        Assert.That(dispatchLiteral, Is.Not.EqualTo(storedSecretUrl));
+
+        // Normal literal URL round-trips for test dispatch.
+        const string freshUrl = "https://discord.example/api/webhooks/456/TEST_URL";
+        var resolvedFresh = HNMO.Web.AdminPanel.Pages.EventAlerts.ResolveTestDiscordWebhookUrl(freshUrl, false, existingCipher, protector);
+        Assert.That(WebhookSecretProtection.TryUnprotect(resolvedFresh, WebhookSecretProtection.EventAlertsWebhookContext, out var freshPlain, protector), Is.True);
+        Assert.That(freshPlain, Is.EqualTo(freshUrl));
+
+        // Blank input preserves saved ciphertext; remove clears it.
+        Assert.That(HNMO.Web.AdminPanel.Pages.EventAlerts.ResolveTestDiscordWebhookUrl("   ", false, existingCipher, protector), Is.EqualTo(existingCipher));
+        Assert.That(HNMO.Web.AdminPanel.Pages.EventAlerts.ResolveTestDiscordWebhookUrl(string.Empty, true, existingCipher, protector), Is.Empty);
+    }
 }

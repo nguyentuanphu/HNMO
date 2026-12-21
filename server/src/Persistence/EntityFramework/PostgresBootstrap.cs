@@ -148,26 +148,20 @@ public static class PostgresBootstrap
     private static readonly ConcurrentDictionary<string, byte> EnsuredSharedSchema = new(StringComparer.Ordinal);
     private static readonly SemaphoreSlim ProcessGate = new(1, 1);
 
-    /// <summary>Computes a stable 64-bit advisory lock key for the target PostgreSQL database.</summary>
+    /// <summary>Computes a stable 64-bit advisory lock key for the target PostgreSQL database matching <see cref="DatabaseMigrationLockKey.MigrationPurpose"/>.</summary>
     /// <param name="connectionString">The Npgsql connection string.</param>
-    /// <returns>A deterministic 64-bit key scoped to host, port, and database name.</returns>
-    public static long ComputeAdvisoryLockKey(string connectionString) => ComputeAdvisoryLockKey(connectionString, "bootstrap");
+    /// <returns>A deterministic big-endian 64-bit key scoped to the normalized host, port, and database name.</returns>
+    public static long ComputeAdvisoryLockKey(string connectionString)
+        => DatabaseMigrationLockKey.Compute(connectionString, DatabaseMigrationLockKey.MigrationPurpose);
 
     /// <summary>Computes a stable 64-bit advisory lock key for one purpose on the target PostgreSQL database.</summary>
     /// <param name="connectionString">The Npgsql connection string.</param>
-    /// <param name="purpose">The purpose ("bootstrap" is the shared schema lock).</param>
-    /// <returns>A deterministic 64-bit key scoped to the purpose, host, port, and database name.</returns>
+    /// <param name="purpose">The purpose (for example <see cref="DatabaseMigrationLockKey.MigrationPurpose"/>).</param>
+    /// <returns>A deterministic big-endian 64-bit key scoped to the purpose and normalized host, port, and database name.</returns>
     public static long ComputeAdvisoryLockKey(string connectionString, string purpose)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
-        ArgumentException.ThrowIfNullOrWhiteSpace(purpose);
-        var builder = new NpgsqlConnectionStringBuilder(connectionString);
-        var identity = $"{(builder.Host ?? "localhost").Trim().ToLowerInvariant()}:{builder.Port}/{(builder.Database ?? string.Empty).Trim().ToLowerInvariant()}";
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"hnmo:{purpose}:" + identity));
-        return BitConverter.ToInt64(hash, 0);
-    }
+        => DatabaseMigrationLockKey.Compute(connectionString, purpose);
 
-    /// <summary>Executes <paramref name="action"/> while holding the database-level bootstrap advisory lock.</summary>
+    /// <summary>Executes <paramref name="action"/> while holding the shared database migration advisory lock (<see cref="DatabaseMigrationLockKey.MigrationPurpose"/>).</summary>
     /// <param name="connectionString">The Npgsql connection string.</param>
     /// <param name="action">The bootstrap action to run under the lock.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
@@ -180,39 +174,37 @@ public static class PostgresBootstrap
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
         ArgumentNullException.ThrowIfNull(action);
 
-        var key = ComputeAdvisoryLockKey(connectionString);
         await ProcessGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            await using var conn = await OpenCreatingDatabaseAsync(
-                connectionString,
-                static (c, ct) => c.OpenAsync(ct),
-                CreateDatabaseAsync,
-                cancellationToken).ConfigureAwait(false);
-            await using (var lockCmd = conn.CreateCommand())
-            {
-                lockCmd.CommandText = "SELECT pg_advisory_lock(@key);";
-                lockCmd.Parameters.AddWithValue("key", key);
-                await lockCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-            }
-
+            var lockAcquired = false;
             try
             {
-                await action(conn).ConfigureAwait(false);
+                await DatabaseMigrationLockKey.WithLockAsync(
+                    connectionString,
+                    DatabaseMigrationLockKey.MigrationPurpose,
+                    conn =>
+                    {
+                        lockAcquired = true;
+                        return action(conn);
+                    },
+                    cancellationToken).ConfigureAwait(false);
             }
-            finally
+            catch (PostgresException ex) when (!lockAcquired && ex.SqlState == PostgresErrorCodes.InvalidCatalogName)
             {
-                try
+                await using (await OpenCreatingDatabaseAsync(
+                    connectionString,
+                    static (c, ct) => c.OpenAsync(ct),
+                    CreateDatabaseAsync,
+                    cancellationToken).ConfigureAwait(false))
                 {
-                    await using var unlockCmd = conn.CreateCommand();
-                    unlockCmd.CommandText = "SELECT pg_advisory_unlock(@key);";
-                    unlockCmd.Parameters.AddWithValue("key", key);
-                    await unlockCmd.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);
                 }
-                catch (NpgsqlException)
-                {
-                    // Closing the connection releases the session advisory lock automatically.
-                }
+
+                await DatabaseMigrationLockKey.WithLockAsync(
+                    connectionString,
+                    DatabaseMigrationLockKey.MigrationPurpose,
+                    action,
+                    cancellationToken).ConfigureAwait(false);
             }
         }
         finally

@@ -257,7 +257,14 @@ internal static class DatabaseSnapshotSwapPlan
 
                     await executor.RenameDatabaseAsync(restoreDb, validLive, cancellationToken).ConfigureAwait(false);
                     restorePromoted = true;
-                    await executor.SetAllowConnectionsAsync(validLive, true, CancellationToken.None).ConfigureAwait(false);
+                    try
+                    {
+                        await executor.SetAllowConnectionsAsync(validLive, true, CancellationToken.None).ConfigureAwait(false);
+                    }
+                    catch
+                    {
+                        await executor.SetAllowConnectionsAsync(validLive, true, CancellationToken.None).ConfigureAwait(false);
+                    }
                 }
                 catch (Exception originalEx)
                 {
@@ -287,6 +294,12 @@ internal static class DatabaseSnapshotSwapPlan
                         {
                             // Preserve the original swap error.
                         }
+                    }
+                    else if (restorePromoted)
+                    {
+                        throw new InvalidOperationException(
+                            $"Snapshot '{validLive}' was promoted, but re-enabling connections failed after retry. Manual recovery required: {BuildSetAllowConnectionsSql(validLive, true)}",
+                            originalEx);
                     }
 
                     throw;

@@ -8,7 +8,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
@@ -695,6 +697,180 @@ public sealed class DbSafetyBatch1Tests
         Assert.That(() => DatabaseMigrationLockKey.Compute(hosts[0], "bad:purpose"), Throws.TypeOf<ArgumentException>());
     }
 
+    /// <summary>Verifies PostgresBootstrap, PersistenceContextProvider, PostgresSharedAccountStore, AdminUserRepository, and DatabaseSnapshotService share one advisory lock key.</summary>
+    [Test]
+    public void AdvisoryLockKeyMatchesAcrossBootstrapAndMigrationCallers()
+    {
+        var equivalents = new[]
+        {
+            "Host=localhost;Port=5432;Database=HNMO;Username=postgres;Password=admin",
+            "Host=LOCALHOST ;Port=5432;Database= hnmo ;Username=other;Password=secret",
+            "Host=127.0.0.1;Database=hnmo",
+            "Host=[::1];Port=5432;Database=hnmo",
+        };
+
+        var expected = DatabaseMigrationLockKey.Compute(equivalents[0], DatabaseMigrationLockKey.MigrationPurpose);
+        foreach (var conn in equivalents)
+        {
+            Assert.That(PostgresBootstrap.ComputeAdvisoryLockKey(conn), Is.EqualTo(expected), $"bootstrap default mismatch for {conn}");
+            Assert.That(PostgresBootstrap.ComputeAdvisoryLockKey(conn, DatabaseMigrationLockKey.MigrationPurpose), Is.EqualTo(expected), $"bootstrap migration mismatch for {conn}");
+            Assert.That(DatabaseMigrationLockKey.Compute(conn), Is.EqualTo(expected), $"migration mismatch for {conn}");
+        }
+
+        Assert.That(PostgresBootstrap.ComputeAdvisoryLockKey("Host=127.0.0.1;Port=55432;Database=hnmo"), Is.Not.EqualTo(expected));
+        Assert.That(PostgresBootstrap.ComputeAdvisoryLockKey("Host=127.0.0.1;Port=5432;Database=hnmo_s9"), Is.Not.EqualTo(expected));
+    }
+
+    /// <summary>Verifies format-1 archives with partial SHA-256 checksums and unhashed database.sql are rejected and flagged as legacy without checksums.</summary>
+    [Test]
+    public void FormatDowngradeWithPartialChecksumsIsRejectedAndInspectionReportsNoChecksums()
+    {
+        var saveDir = Path.Combine(this._tempDir, "save");
+        Directory.CreateDirectory(Path.Combine(saveDir, "backups"));
+        File.WriteAllText(Path.Combine(saveDir, "hnmo-state.json"), "{\"live\":true}");
+
+        const string downgradeName = "downgrade-v1-partial.zip";
+        var zipPath = Path.Combine(saveDir, "backups", downgradeName);
+        var benignBytes = "{\"ok\":true}"u8.ToArray();
+        using (var zip = ZipFile.Open(zipPath, ZipArchiveMode.Create))
+        {
+            using (var s = zip.CreateEntry("save/hnmo-state.json").Open())
+            {
+                s.Write(benignBytes);
+            }
+
+            using (var s = zip.CreateEntry("database.sql").Open())
+            {
+                s.Write("DROP TABLE evil;"u8.ToArray());
+            }
+
+            using (var s = zip.CreateEntry(ControlOperations.BackupContentsEntryName).Open())
+            {
+                JsonSerializer.Serialize(
+                    s,
+                    new BackupContents(
+                        BackupContents.LegacyFormatVersion,
+                        ["hnmo"],
+                        new Dictionary<string, string>
+                        {
+                            ["save/hnmo-state.json"] = Convert.ToHexStringLower(SHA256.HashData(benignBytes)),
+                        }));
+            }
+        }
+
+        using (var zip = ZipFile.OpenRead(zipPath))
+        {
+            Assert.That(() => ControlOperations.VerifyBackupChecksums(zip, allowLegacyUnverified: false), Throws.TypeOf<InvalidDataException>());
+            Assert.That(() => ControlOperations.VerifyBackupChecksums(zip, allowLegacyUnverified: true), Throws.TypeOf<InvalidDataException>().With.Message.Contain("database.sql"));
+        }
+
+        Assert.That(() => ControlOperations.RestoreBackupZip(saveDir, downgradeName), Throws.TypeOf<InvalidDataException>());
+        Assert.That(File.ReadAllText(Path.Combine(saveDir, "hnmo-state.json")), Is.EqualTo("{\"live\":true}"));
+
+        var info = ControlOperations.ListBackups(saveDir).Single(b => b.FileName == downgradeName);
+        Assert.That(info.HasChecksums, Is.False);
+        Assert.That(info.IsLegacyFormat, Is.True);
+    }
+
+    /// <summary>Verifies BackupPath rejects drive-relative paths, ADS colons, rooted names, and dangling symlinks.</summary>
+    [Test]
+    public void BackupPathRejectsDriveRelativeAdsAndDanglingSymlinks()
+    {
+        var saveDir = Path.Combine(this._tempDir, "save");
+        var backupsDir = Path.Combine(saveDir, "backups");
+        Directory.CreateDirectory(backupsDir);
+
+        Assert.That(() => ControlOperations.RestoreBackupZip(saveDir, "C:evil.zip"), Throws.TypeOf<ArgumentException>());
+        Assert.That(() => ControlOperations.RestoreBackupZip(saveDir, "foo:stream"), Throws.TypeOf<ArgumentException>());
+        Assert.That(() => ControlOperations.RestoreBackupZip(saveDir, Path.Combine(backupsDir, "abs.zip")), Throws.TypeOf<ArgumentException>());
+        Assert.That(() => ControlOperations.RestoreBackupZip(saveDir, "."), Throws.TypeOf<ArgumentException>());
+
+        var missingTarget = Path.Combine(this._tempDir, "does-not-exist.zip");
+        var danglingBackupLink = Path.Combine(backupsDir, "dangling.zip");
+        try
+        {
+            File.CreateSymbolicLink(danglingBackupLink, missingTarget);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or PlatformNotSupportedException)
+        {
+            Assert.Ignore($"Symbolic link creation is not permitted in this environment: {ex.Message}");
+        }
+
+        Assert.That(() => ControlOperations.RestoreBackupZip(saveDir, "dangling.zip"), Throws.TypeOf<InvalidDataException>().With.Message.Contain("symlink"));
+        Assert.That(() => ControlOperations.EnsureNoReparsePointAlongPath(saveDir, danglingBackupLink), Throws.TypeOf<InvalidDataException>().With.Message.Contain("symlink"));
+    }
+
+    /// <summary>Verifies newly created Windows backup keys have no broad ACEs and ReadKeyFile rejects BUILTIN\Users read access.</summary>
+    [Test]
+    public void WindowsBackupKeyAclRejectsBroadUsersReadAccess()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Ignore("Windows ACL enforcement test.");
+        }
+
+        var key = BackupCrypto.ResolveOrCreateKey();
+        var keyPath = BackupCrypto.KeyFilePathOverrideForTests!;
+        Assert.That(BackupCrypto.TryResolveKey(), Is.EqualTo(key));
+
+        var fileInfo = new FileInfo(keyPath);
+        var usersSid = new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null);
+        var everyoneSid = new SecurityIdentifier(WellKnownSidType.WorldSid, null);
+        var authUsersSid = new SecurityIdentifier(WellKnownSidType.AuthenticatedUserSid, null);
+        var initialSecurity = fileInfo.GetAccessControl(AccessControlSections.Access);
+        foreach (AuthorizationRule rule in initialSecurity.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier)))
+        {
+            if (rule is FileSystemAccessRule fsRule && fsRule.AccessControlType == AccessControlType.Allow)
+            {
+                Assert.That(fsRule.IdentityReference, Is.Not.EqualTo(usersSid));
+                Assert.That(fsRule.IdentityReference, Is.Not.EqualTo(everyoneSid));
+                Assert.That(fsRule.IdentityReference, Is.Not.EqualTo(authUsersSid));
+            }
+        }
+
+        // Grant BUILTIN\Users Read and verify TryResolveKey fails closed before DPAPI Unprotect.
+        initialSecurity.AddAccessRule(new FileSystemAccessRule(usersSid, FileSystemRights.Read, AccessControlType.Allow));
+        fileInfo.SetAccessControl(initialSecurity);
+
+        Assert.That(BackupCrypto.TryResolveKey, Throws.TypeOf<InvalidOperationException>().With.Message.Contain("ACL"));
+    }
+
+    /// <summary>Verifies Unix temp root filtering includes macOS /private/tmp, /private/var/tmp, and /var/folders paths.</summary>
+    [Test]
+    public void UnixTempRootsIncludeMacOsPrivateAndVarFolders()
+    {
+        Assert.That(BackupCrypto.IsDisallowedTempRoot("/tmp"), Is.True);
+        Assert.That(BackupCrypto.IsDisallowedTempRoot("/tmp/state"), Is.True);
+        Assert.That(BackupCrypto.IsDisallowedTempRoot("/var/tmp"), Is.True);
+        Assert.That(BackupCrypto.IsDisallowedTempRoot("/var/tmp/state"), Is.True);
+        Assert.That(BackupCrypto.IsDisallowedTempRoot("/private/tmp"), Is.True);
+        Assert.That(BackupCrypto.IsDisallowedTempRoot("/private/tmp/state"), Is.True);
+        Assert.That(BackupCrypto.IsDisallowedTempRoot("/private/var/tmp"), Is.True);
+        Assert.That(BackupCrypto.IsDisallowedTempRoot("/private/var/tmp/state"), Is.True);
+        Assert.That(BackupCrypto.IsDisallowedTempRoot("/var/folders"), Is.True);
+        Assert.That(BackupCrypto.IsDisallowedTempRoot("/var/folders/ab/cdef/T"), Is.True);
+        Assert.That(BackupCrypto.IsDisallowedTempRoot("/private/var/folders/ab/cdef/T"), Is.True);
+        Assert.That(BackupCrypto.IsDisallowedTempRoot("/var/lib/hnmo"), Is.False);
+        Assert.That(BackupCrypto.IsDisallowedTempRoot("/srv/hnmo/state"), Is.False);
+    }
+
+    /// <summary>Verifies DatabaseSnapshotSwapPlan retries re-enabling connections after restore promotion and surfaces recovery SQL on double failure.</summary>
+    [Test]
+    public async Task SnapshotSwapPlanRetriesReEnableConnectionsAfterPromoteAsync()
+    {
+        var transient = new FakeSwapExecutor(liveExists: true) { RemainingReenableFailures = 1 };
+        await DatabaseSnapshotSwapPlan.ExecuteSwapAsync(transient, "hnmo", "run06", (_, _) => Task.CompletedTask).ConfigureAwait(false);
+        Assert.That(transient.Steps, Does.Contain("allow-conn:hnmo=true"));
+        Assert.That(transient.Steps, Does.Contain("drop:hnmo__prev_run06"));
+        Assert.That(transient.Steps.Count(s => s == "allow-conn:hnmo=true"), Is.EqualTo(1));
+
+        var persistent = new FakeSwapExecutor(liveExists: true) { RemainingReenableFailures = 5 };
+        var ex = Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await DatabaseSnapshotSwapPlan.ExecuteSwapAsync(persistent, "hnmo", "run07", (_, _) => Task.CompletedTask).ConfigureAwait(false));
+        Assert.That(ex!.Message, Does.Contain("ALLOW_CONNECTIONS true"));
+        Assert.That(persistent.Steps, Does.Not.Contain("drop:hnmo__restore_run07"));
+    }
+
     /// <summary>Verifies constant-time security code comparison handles equality, mismatch, case, length, and null/empty.</summary>
     [Test]
     public void SecurityCodeComparerMatchesExactNonEmptyValuesOnly()
@@ -772,6 +948,8 @@ public sealed class DbSafetyBatch1Tests
 
         public string? FailOnRollbackFrom { get; init; }
 
+        public int RemainingReenableFailures { get; set; }
+
         public Task<bool> DatabaseExistsAsync(string databaseName, CancellationToken cancellationToken)
         {
             this.Steps.Add($"exists:{databaseName}");
@@ -786,6 +964,12 @@ public sealed class DbSafetyBatch1Tests
 
         public Task SetAllowConnectionsAsync(string databaseName, bool allowConnections, CancellationToken cancellationToken)
         {
+            if (allowConnections && this.RemainingReenableFailures > 0)
+            {
+                this.RemainingReenableFailures--;
+                throw new InvalidOperationException($"simulated ALLOW_CONNECTIONS failure on {databaseName}");
+            }
+
             this.Steps.Add($"allow-conn:{databaseName}={(allowConnections ? "true" : "false")}");
             return Task.CompletedTask;
         }
