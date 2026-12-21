@@ -570,6 +570,56 @@ internal static class HostAccountEndpoints
         }
     }
 
+    /// <summary>
+    /// Whether the host account exists, for the host window: <c>true</c> once <see cref="HostAccountReadyFileName"/>
+    /// exists or the admin panel says the first account is made; <c>false</c> only when the admin panel answers that it
+    /// still needs the first account; <c>null</c> while unknown (admin panel not up, database not ready).
+    /// </summary>
+    /// <param name="http">HTTP client.</param>
+    /// <param name="options">Launcher options (host setup token).</param>
+    /// <param name="adminUrl">The primary admin panel URL.</param>
+    /// <param name="saveDir">The save folder.</param>
+    /// <param name="logger">Logger.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    /// <returns>The state, or <c>null</c> when unknown.</returns>
+    internal static async Task<bool?> ProbeHostAccountReadyAsync(HttpClient http, LauncherOptions options, string adminUrl, string saveDir, ILogger? logger, CancellationToken cancellationToken)
+    {
+        var readyPath = Path.Combine(saveDir, HostAccountReadyFileName);
+        if (File.Exists(readyPath))
+        {
+            return true;
+        }
+
+        try
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            cts.CancelAfter(TimeSpan.FromSeconds(3));
+            using var response = await SendAsync(http, options, adminUrl, HttpMethod.Get, null, cts.Token).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false));
+            if (!document.RootElement.GetProperty("databaseReady").GetBoolean())
+            {
+                return null;
+            }
+
+            if (document.RootElement.GetProperty("needsFirstAccount").GetBoolean())
+            {
+                return false;
+            }
+
+            await TryWriteHostAccountReadyAsync(readyPath, logger, cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or JsonException or KeyNotFoundException or InvalidOperationException or UriFormatException)
+        {
+            return null;
+        }
+    }
+
     private static async Task<HttpResponseMessage> SendAsync(HttpClient http, LauncherOptions options, string adminUrl, HttpMethod method, HttpContent? content, CancellationToken cancellationToken, string kind = "")
     {
         var path = kind == "reset" ? "api/host-setup/reset-password" : "api/host-setup/first-account";
