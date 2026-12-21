@@ -17118,5 +17118,17 @@ namespace HNMO.Web.AdminPanel.Properties {
 
         /// <summary>Looks up a localized string.</summary>
         public static string EditAccountReadOnlyBanner => ResourceManager.GetString("EditAccountReadOnlyBanner", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string RawEditorWarningBanner => ResourceManager.GetString("RawEditorWarningBanner", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string RawEditorUseInstead => ResourceManager.GetString("RawEditorUseInstead", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string NavAdvancedRawData => ResourceManager.GetString("NavAdvancedRawData", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string NavShowAdvancedTools => ResourceManager.GetString("NavShowAdvancedTools", resourceCulture)!;
     }
 }

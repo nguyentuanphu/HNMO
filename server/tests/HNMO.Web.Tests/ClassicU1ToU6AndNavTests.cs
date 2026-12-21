@@ -585,8 +585,13 @@ public sealed class ClassicU1ToU6AndNavTests
                 await ClickGroupToggleWithRetryAsync(menu, ".hn-nav-group__toggle[aria-expanded='false']").ConfigureAwait(false);
             }
 
-            var renderedGroups = menu.FindAll("[data-nav-group]").Select(e => e.GetAttribute("data-nav-group")).ToList();
-            Assert.That(renderedGroups, Is.EqualTo(expectedGroups), $"All 12 groups must appear in {season}");
+            var expectedRenderedGroups = new[]
+        {
+            "dashboard", "profile", "shared", "players", "shops", "events",
+            "rules", "items", "world", "system", "help",
+        };
+        var renderedGroups = menu.FindAll("[data-nav-group]").Select(e => e.GetAttribute("data-nav-group")).ToList();
+        Assert.That(renderedGroups, Is.EqualTo(expectedRenderedGroups), $"All 11 non-empty groups must appear in {season}");
 
             var renderedLinks = menu.FindAll("a.nav-link")
                 .Select(a => AdminNavigationPreferences.NormalizeRoute(a.GetAttribute("href")))

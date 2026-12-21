@@ -15,11 +15,25 @@ using HNMO.Web.AdminPanel.Properties;
 using Microsoft.AspNetCore.Components.Routing;
 
 /// <summary>
-/// The generic data-model grid and root configuration editors (Administrators only). Each one is listed in the
-/// menu group of what it edits (#506 Phase 2, i043: there is no separate Advanced group).
+/// The generic data-model grid and root configuration editors (Administrators only). All 38 entries live inside the
+/// hidden-by-default "Advanced: raw data" menu group, organized under eight area sub-headings.
 /// </summary>
 public static class ConfigNavMenu
 {
+    /// <summary>
+    /// Gets the eight raw-editor area sub-headings in display order.
+    /// </summary>
+    internal static IReadOnlyList<(string AreaId, string HeadingEn, string HeadingVi)> RawEditorAreas { get; } =
+    [
+        ("players", "Players", "Người chơi"),
+        ("shops", "Shops", "Cửa hàng"),
+        ("events", "Events", "Sự kiện"),
+        ("rules", "Rules", "Luật chơi"),
+        ("items", "Items", "Vật phẩm"),
+        ("skills", "Skills", "Kỹ năng"),
+        ("world", "World", "Thế giới"),
+        ("system", "System", "Hệ thống"),
+    ];
     /// <summary>
     /// Gets the editors of the Skills &amp; classes menu group (skills, master skills, magic effects, classes).
     /// They have no own page yet, so the menu links the generic grid editors (#506 Phase 2 menu order).
