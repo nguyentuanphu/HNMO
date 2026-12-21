@@ -82,6 +82,7 @@ public static class GmCommandPermissionCatalog
         ["/setresets"] = GmPermission.EditCharacter,
         ["/setstat"] = GmPermission.EditCharacter,
         ["/item"] = GmPermission.EditCharacter,
+        ["/clearinv"] = GmPermission.EditCharacter,
         ["/clearinventory"] = GmPermission.EditCharacter,
         ["/openwarehouse"] = GmPermission.EditCharacter,
         ["/pk"] = GmPermission.EditCharacter,
