@@ -146,15 +146,17 @@ internal static class WebsiteSharedAccountAuth
         }
 
         using var sharedContext = shared.CreateNewPlayerContext(configuration);
-        if (await sharedContext.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false) is not { } sharedAccount)
+        if (await sharedContext.GetAccountIdByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false) is not { } accountId)
         {
             return false;
         }
 
-        sharedAccount.WCoinC = checked((int)Math.Clamp((long)sharedAccount.WCoinC + delta.WCoinC, 0L, int.MaxValue));
-        sharedAccount.WCoinP = checked((int)Math.Clamp((long)sharedAccount.WCoinP + delta.WCoinP, 0L, int.MaxValue));
-        sharedAccount.GoblinPoints = checked((int)Math.Clamp((long)sharedAccount.GoblinPoints + delta.GoblinPoints, 0L, int.MaxValue));
-        return await sharedContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return await sharedContext.TryAdjustAccountCoinsAsync(
+            accountId,
+            delta.WCoinC,
+            delta.WCoinP,
+            delta.GoblinPoints,
+            cancellationToken).ConfigureAwait(false) is not null;
     }
 
     /// <summary>Checks whether an account entity is active (non-null, non-bot, and not banned).</summary>

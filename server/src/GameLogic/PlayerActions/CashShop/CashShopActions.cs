@@ -371,13 +371,11 @@ public class CashShopActions
             }
 
             await player.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
-            var coins = account.GetCashShopCoins(package.CoinType);
-            if (coins < price)
+            if (!account.TrySubtractCashShopCoins(package.CoinType, price))
             {
                 return PurchaseResult.NotEnoughCoins;
             }
 
-            account.SetCashShopCoins(package.CoinType, coins - price);
             var storageItems = new List<CashShopStorageItem>(products.Count);
             foreach (var product in products)
             {
@@ -399,7 +397,19 @@ public class CashShopActions
                 return PurchaseResult.Success;
             }
 
-            account.SetCashShopCoins(package.CoinType, coins);
+            if (!CashShopCoinExtensions.TryRestoreOrQueueCashShopCoins(
+                    player.PersistenceContext,
+                    account,
+                    package.CoinType,
+                    price,
+                    CashShopBalanceReason.CashShopPurchase,
+                    "Cash shop",
+                    "cashshop-refund",
+                    giftRecipientName,
+                    player.Logger))
+            {
+                player.Logger.LogError("Cash shop: couldn't restore {price} {coinType} directly to {player}; queued as a pending grant.", price, package.CoinType, player);
+            }
             await player.PersistenceContext.DeleteAsync(receipt).ConfigureAwait(false);
             foreach (var storageItem in storageItems)
             {

@@ -250,8 +250,7 @@ public sealed class MultiVaultPlugIn :
             }
 
             await player.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
-            var balance = player.Account.GetCashShopCoins(cfg.PurchaseCoinType);
-            if (balance < cfg.PurchaseExtraVaultCost)
+            if (!player.Account.TrySubtractCashShopCoins(cfg.PurchaseCoinType, cfg.PurchaseExtraVaultCost))
             {
                 return (false, isVi ? $"Cần {cfg.PurchaseExtraVaultCost} {cfg.PurchaseCoinType} để mở thêm rương." : $"Need {cfg.PurchaseExtraVaultCost} {cfg.PurchaseCoinType} to unlock an extra vault.");
             }
@@ -263,7 +262,6 @@ public sealed class MultiVaultPlugIn :
             state.PendingPurchases.Add(operation);
             this.SaveAccountState(login, state);
 
-            player.Account.SetCashShopCoins(cfg.PurchaseCoinType, balance - cfg.PurchaseExtraVaultCost);
             var receipt = CashShopBalanceReceipt.Record(player.PersistenceContext, player.Account, cfg.PurchaseCoinType, -cfg.PurchaseExtraVaultCost, CashShopBalanceReason.ExtraVault);
             if (receipt is not null)
             {
@@ -275,16 +273,28 @@ public sealed class MultiVaultPlugIn :
             {
                 saved = await player.SaveProgressAsync().ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (PersistenceConflictException ex)
             {
-                player.Logger.LogWarning(ex, "Multi-vault: the purchase of {Login} couldn't be saved.", login);
+                player.Logger.LogWarning(ex, "Multi-vault: persistence conflict saving purchase for {Login}.", login);
                 saved = false;
             }
 
             if (!saved)
             {
                 // Nothing is bought when the payment couldn't be saved: the coins and the receipt go back.
-                player.Account.SetCashShopCoins(cfg.PurchaseCoinType, player.Account.GetCashShopCoins(cfg.PurchaseCoinType) + cfg.PurchaseExtraVaultCost);
+                if (!CashShopCoinExtensions.TryRestoreOrQueueCashShopCoins(
+                        player.PersistenceContext,
+                        player.Account,
+                        cfg.PurchaseCoinType,
+                        cfg.PurchaseExtraVaultCost,
+                        CashShopBalanceReason.ExtraVault,
+                        "Multi-vault",
+                        "multivault-refund",
+                        logger: player.Logger))
+                {
+                    player.Logger.LogError("Multi-vault: couldn't restore {Amount} {CoinType} directly to {Login}; queued as a pending grant.", cfg.PurchaseExtraVaultCost, cfg.PurchaseCoinType, login);
+                }
+
                 await CashShopBalanceReceipt.RemoveAsync(player.PersistenceContext, receipt).ConfigureAwait(false);
                 state = this.LoadAccountState(login);
                 state.PendingPurchases.Remove(operation);

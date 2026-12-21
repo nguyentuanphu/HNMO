@@ -195,7 +195,7 @@ public sealed class MoneySafetyPlugInTests
         Assert.That(seller.Inventory.GetItem(InventoryConstants.EquippableSlotsCount), Is.Not.Null, "Held item must be returned to bag on save failure.");
     }
 
-    /// <summary>M5: PayAccessAsync, ItemStackPlugIn.UnlockAsync, MultiVaultPlugIn.BuyExtraVaultAsync, JewelBankPlugIn.ClearMasterSkillsAsync, and AccountCoinShopCurrencyExchange.TryPayAsync roll back exact price on SaveProgressAsync failure.</summary>
+    /// <summary>M5 + H2: PayAccessAsync, ItemStackPlugIn.UnlockAsync, and JewelBankPlugIn.ClearMasterSkillsAsync roll back exact price on save exception; MultiVaultPlugIn.BuyExtraVaultAsync and AccountCoinShopCurrencyExchange.TryPayAsync roll back on pre-commit <see cref="PersistenceConflictException"/> and refuse to refund on unknown-outcome exceptions.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task M5_AllEconomyMutationsRollBackExactPriceOnSaveFailureAsync()
@@ -223,6 +223,8 @@ public sealed class MoneySafetyPlugInTests
         player.SelectedCharacter!.LearnedSkills.Add(learned);
 
         var seller = await CreateOnlinePlayerAsync(context, "p2", "Seller2", wCoinC: 10).ConfigureAwait(false);
+        var vaultUnknownBuyer = await CreateOnlinePlayerAsync(context, "p3", "Hero3", wCoinC: 1000, zen: 2000).ConfigureAwait(false);
+        var storeUnknownBuyer = await CreateOnlinePlayerAsync(context, "p4", "Hero4", wCoinC: 1000, zen: 2000).ConfigureAwait(false);
 
         hook.ShouldThrowOnSave = true;
 
@@ -237,17 +239,20 @@ public sealed class MoneySafetyPlugInTests
         Assert.That(player.Account.WCoinC, Is.EqualTo(1000));
         Assert.That(ItemStackRules.IsUnlocked("p1", "bless"), Is.False);
 
-        // 3) MultiVaultPlugIn.BuyExtraVaultAsync
-        var vaultRes = await MultiVaultPlugIn.Get(context)!.BuyExtraVaultAsync(player).ConfigureAwait(false);
-        Assert.That(vaultRes.Success, Is.False);
-        Assert.That(player.Account.WCoinC, Is.EqualTo(1000));
-        Assert.That(MultiVaultPlugIn.Get(context)!.GetUnlockedVaultCount(player), Is.EqualTo(vaultCfg.DefaultVaultCount));
-
         // 4) JewelBankPlugIn.ClearMasterSkillsAsync
         await JewelBankPlugIn.Get(context)!.ClearMasterSkillsAsync(player).ConfigureAwait(false);
         Assert.That(player.Account.WCoinC, Is.EqualTo(1000));
         Assert.That(player.Money, Is.EqualTo(2000));
         Assert.That(player.SelectedCharacter.LearnedSkills.Count, Is.EqualTo(1));
+
+        // Pre-commit PersistenceConflictException rolls back cleanly on MultiVaultPlugIn and AccountCoinShopCurrencyExchange.
+        hook.ExceptionFactory = () => new PersistenceConflictException(new InvalidOperationException("Simulated pre-commit conflict"));
+
+        // 3) MultiVaultPlugIn.BuyExtraVaultAsync
+        var vaultRes = await MultiVaultPlugIn.Get(context)!.BuyExtraVaultAsync(player).ConfigureAwait(false);
+        Assert.That(vaultRes.Success, Is.False);
+        Assert.That(player.Account.WCoinC, Is.EqualTo(1000));
+        Assert.That(MultiVaultPlugIn.Get(context)!.GetUnlockedVaultCount(player), Is.EqualTo(vaultCfg.DefaultVaultCount));
 
         // 5) AccountCoinShopCurrencyExchange.TryPayAsync
         var exchange = new AccountCoinShopCurrencyExchange();
@@ -255,6 +260,17 @@ public sealed class MoneySafetyPlugInTests
         Assert.That(await exchange.TryPayAsync(purchase).ConfigureAwait(false), Is.EqualTo(ShopPaymentResult.Failed));
         Assert.That(player.Account.WCoinC, Is.EqualTo(1000));
         Assert.That(seller.Account!.WCoinC, Is.EqualTo(10));
+
+        // H2 fail-safe: unknown-outcome exceptions propagate without restoring coins or queueing a refund grant.
+        hook.ExceptionFactory = null;
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await MultiVaultPlugIn.Get(context)!.BuyExtraVaultAsync(vaultUnknownBuyer).ConfigureAwait(false));
+        Assert.That(vaultUnknownBuyer.Account!.WCoinC, Is.EqualTo(880));
+        Assert.That(await vaultUnknownBuyer.PersistenceContext.GetPendingCashShopCoinGrantsAsync(vaultUnknownBuyer.Account.GetId()).ConfigureAwait(false), Is.Empty);
+
+        var unknownPurchase = new ShopPurchase(storeUnknownBuyer, seller, new ShopPrice(60, CoinType: CashShopCoinType.WCoinC), storeUnknownBuyer.PersistenceContext);
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await exchange.TryPayAsync(unknownPurchase).ConfigureAwait(false));
+        Assert.That(storeUnknownBuyer.Account!.WCoinC, Is.EqualTo(940));
+        Assert.That(await storeUnknownBuyer.PersistenceContext.GetPendingCashShopCoinGrantsAsync(storeUnknownBuyer.Account.GetId()).ConfigureAwait(false), Is.Empty);
     }
 
     /// <summary>M4: GiftCode goods delivery persists an AssetOperation proof in the same DB save, keeps Owed on failure, and reconciles without duplicating items or Zen.</summary>
@@ -505,10 +521,12 @@ public sealed class MoneySafetyPlugInTests
 
         public SaveFailHook()
         {
-            this.Provider = SaveFailProviderProxy.Wrap(this._inner, () => this.ShouldThrowOnSave);
+            this.Provider = SaveFailProviderProxy.Wrap(this._inner, () => this.ShouldThrowOnSave, () => this.ExceptionFactory?.Invoke());
         }
 
         public bool ShouldThrowOnSave { get; set; }
+
+        public Func<Exception>? ExceptionFactory { get; set; }
 
         public IPersistenceContextProvider Provider { get; }
     }
@@ -518,14 +536,16 @@ public sealed class MoneySafetyPlugInTests
     {
         private IPersistenceContextProvider _inner = null!;
         private Func<bool> _shouldThrow = null!;
+        private Func<Exception?> _exceptionFactory = null!;
 
         /// <summary>Wraps an <see cref="IPersistenceContextProvider"/>.</summary>
-        public static IPersistenceContextProvider Wrap(IPersistenceContextProvider inner, Func<bool> shouldThrow)
+        public static IPersistenceContextProvider Wrap(IPersistenceContextProvider inner, Func<bool> shouldThrow, Func<Exception?>? exceptionFactory = null)
         {
             var proxy = Create<IPersistenceContextProvider, SaveFailProviderProxy>();
             var self = (SaveFailProviderProxy)(object)proxy;
             self._inner = inner;
             self._shouldThrow = shouldThrow;
+            self._exceptionFactory = exceptionFactory ?? (() => null);
             return proxy;
         }
 
@@ -537,7 +557,7 @@ public sealed class MoneySafetyPlugInTests
                 var result = targetMethod!.Invoke(this._inner, args);
                 if (targetMethod.Name == nameof(IPersistenceContextProvider.CreateNewPlayerContext) && result is IPlayerContext playerCtx)
                 {
-                    return SaveFailProxy.Wrap(playerCtx, this._shouldThrow);
+                    return SaveFailProxy.Wrap(playerCtx, this._shouldThrow, this._exceptionFactory);
                 }
 
                 return result;
@@ -554,14 +574,16 @@ public sealed class MoneySafetyPlugInTests
     {
         private IPlayerContext _inner = null!;
         private Func<bool> _shouldThrow = null!;
+        private Func<Exception?> _exceptionFactory = null!;
 
         /// <summary>Wraps an <see cref="IPlayerContext"/> with simulated save failures.</summary>
-        public static IPlayerContext Wrap(IPlayerContext inner, Func<bool> shouldThrow)
+        public static IPlayerContext Wrap(IPlayerContext inner, Func<bool> shouldThrow, Func<Exception?>? exceptionFactory = null)
         {
             var proxy = Create<IPlayerContext, SaveFailProxy>();
             var self = (SaveFailProxy)(object)proxy;
             self._inner = inner;
             self._shouldThrow = shouldThrow;
+            self._exceptionFactory = exceptionFactory ?? (() => null);
             return proxy;
         }
 
@@ -569,12 +591,12 @@ public sealed class MoneySafetyPlugInTests
         {
             if (targetMethod?.Name == nameof(IContext.SaveChangesAsync) && this._shouldThrow())
             {
-                throw new InvalidOperationException("Simulated DB save failure");
+                throw this._exceptionFactory() ?? new InvalidOperationException("Simulated DB save failure");
             }
 
             if (targetMethod?.Name == nameof(IPlayerContext.SaveChangesWithAssetOperationAsync) && this._shouldThrow())
             {
-                throw new InvalidOperationException("Simulated DB asset save failure");
+                throw this._exceptionFactory() ?? new InvalidOperationException("Simulated DB asset save failure");
             }
 
             try
