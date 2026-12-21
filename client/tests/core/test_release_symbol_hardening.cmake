@@ -18,6 +18,14 @@ require_match("${cmake_code}"
     "option[ \t\r\n]*\\([ \t\r\n]*MU_RELEASE_DEBUG_SYMBOLS[ \t\r\n]+\"[^\"]*\"[ \t\r\n]+OFF[ \t\r\n]*\\)"
     "MU_RELEASE_DEBUG_SYMBOLS option must exist and default to OFF")
 
+require_match("${cmake_code}"
+    "option[ \t\r\n]*\\([ \t\r\n]*MU_RELEASE_SEPARATE_SYMBOLS[ \t\r\n]+\"[^\"]*\"[ \t\r\n]+OFF[ \t\r\n]*\\)"
+    "MU_RELEASE_SEPARATE_SYMBOLS option must exist and default to OFF")
+
+require_match("${cmake_code}"
+    "if[ \t\r\n]*\\([ \t\r\n]*MSVC[ \t\r\n]+AND[ \t\r\n]+MU_RELEASE_SEPARATE_SYMBOLS[ \t\r\n]+AND[ \t\r\n]+NOT[ \t\r\n]+MU_RELEASE_DEBUG_SYMBOLS[ \t\r\n]*\\)[ \t\r\n]*target_compile_options[ \t\r\n]*\\([ \t\r\n]*MuClient[ \t\r\n]+PRIVATE[ \t\r\n]+\\$<\\$<CONFIG:Release>:/Z7>[ \t\r\n]*\\)[ \t\r\n]*target_link_options[ \t\r\n]*\\([ \t\r\n]*Main[ \t\r\n]+PRIVATE[ \t\r\n]+\\$<\\$<CONFIG:Release>:/DEBUG>[ \t\r\n]+\\$<\\$<CONFIG:Release>:/PDBALTPATH:%_PDB%>[ \t\r\n]+\\$<\\$<CONFIG:Release>:/MAP:\\$<TARGET_FILE_DIR:Main>/Main\\.map>[ \t\r\n]+\\$<\\$<CONFIG:Release>:/OPT:REF>[ \t\r\n]+\\$<\\$<CONFIG:Release>:/OPT:ICF>[ \t\r\n]*\\)[ \t\r\n]*endif[ \t\r\n]*\\([ \t\r\n]*\\)"
+    "MU_RELEASE_SEPARATE_SYMBOLS must only apply to MSVC Release builds with /PDBALTPATH:%_PDB%, /OPT:REF, and /OPT:ICF")
+
 # MSVC /Z7 must be gated on MU_RELEASE_DEBUG_SYMBOLS so Release compiles emit no debug info by default.
 string(REGEX MATCH
     "if[ \t\r\n]*\\([ \t\r\n]*MSVC[ \t\r\n]*\\)[ \t\r\n]*target_compile_options[ \t\r\n]*\\([ \t\r\n]*MuClient[ \t\r\n]+PRIVATE[ \t\r\n]+/utf-8[ \t\r\n]+/we4828[ \t\r\n]*\\)[ \t\r\n]*if[ \t\r\n]*\\([ \t\r\n]*MU_RELEASE_DEBUG_SYMBOLS[ \t\r\n]*\\)[ \t\r\n]*target_compile_options[ \t\r\n]*\\([ \t\r\n]*MuClient[ \t\r\n]+PRIVATE[ \t\r\n]+\\$<\\$<CONFIG:Release>:/Z7>[ \t\r\n]*\\)[ \t\r\n]*endif[ \t\r\n]*\\([ \t\r\n]*\\)[ \t\r\n]*endif[ \t\r\n]*\\([ \t\r\n]*\\)"

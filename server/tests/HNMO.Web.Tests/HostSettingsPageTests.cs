@@ -141,6 +141,7 @@ public class HostSettingsPageTests
             Assert.That(cut.FindAll("#restart-hnmo-btn"), Is.Empty);
             Assert.That(cut.FindAll("#host-settings-license-link"), Has.Count.EqualTo(1));
             Assert.That(cut.Find("#host-settings-open-server-plan").GetAttribute("href"), Is.EqualTo("server-plan"));
+            Assert.That(cut.FindAll("#settings-paused-features"), Is.Empty);
             Assert.That(fakeService.SavedSettings, Is.Null);
         });
     }
@@ -503,6 +504,73 @@ public class HostSettingsPageTests
         finally
         {
             System.Globalization.CultureInfo.CurrentUICulture = previous;
+        }
+    }
+
+    /// <summary>
+    /// Host admins can pause features and undo/clear them cleanly from <c>#settings-paused-features</c>
+    /// with plain EN/VI wording and zero Hub jargon.
+    /// </summary>
+    /// <param name="culture">The admin UI culture.</param>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void HostCanSaveAndClearPausedFeaturesWithoutHubJargon(string culture)
+    {
+        var previousCulture = System.Globalization.CultureInfo.CurrentUICulture;
+        var previousPath = HostSettingsPage.FeatureGateStatePathForTests;
+        var tempDir = System.IO.Directory.CreateTempSubdirectory("hnmo-host-pauses-");
+        var stateFile = System.IO.Path.Combine(tempDir.FullName, HNMO.GameLogic.PlugIns.HnmoStateStore.StateFileName);
+        HostSettingsPage.FeatureGateStatePathForTests = () => stateFile;
+        System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo(culture);
+        var vi = culture == "vi";
+        try
+        {
+            using var ctx = new BunitContext();
+            var fakeService = new FakeHostSettingsService();
+            ctx.Services.AddSingleton<IHostSettingsService>(fakeService);
+            ctx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+            ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(HostRequest(forwarded: false));
+
+            var cut = ctx.Render<HostSettingsPage>();
+            var sectionText = cut.Find("#settings-paused-features").TextContent;
+            Assert.That(sectionText, Does.Contain(vi ? "Tính năng đang tạm dừng" : "Paused features"));
+            Assert.That(sectionText, Does.Not.Contain("enforceFeatureGates").IgnoreCase
+                .And.Not.Contain("globalDisable").IgnoreCase
+                .And.Not.Contain("Hub").IgnoreCase
+                .And.Not.Contain("policy").IgnoreCase
+                .And.Not.Contain("override").IgnoreCase
+                .And.Not.Contain("Local Pause Only").IgnoreCase);
+            Assert.That(cut.Find("#settings-paused-features-current").TextContent, Does.Contain(vi ? "Không có" : "None"));
+            Assert.That(cut.Find("#settings-paused-features-clear").HasAttribute("disabled"), Is.True);
+
+            cut.Find("#settings-paused-features-input").Change("payments-vip, scale-bots");
+            cut.Find("#settings-paused-features-save").Click();
+            Assert.That(cut.Find("#settings-paused-features-current").TextContent, Does.Contain("payments-vip").And.Contain("scale-bots"));
+            Assert.That(cut.Find("#settings-paused-features-status").TextContent, Does.Contain(vi ? "Đã lưu danh sách tính năng tạm dừng." : "Paused features saved."));
+            Assert.That(System.IO.File.ReadAllText(stateFile), Does.Contain("payments-vip").And.Contain("scale-bots"));
+
+            // Reloading the page reflects the saved pauses.
+            var reloaded = ctx.Render<HostSettingsPage>();
+            Assert.That(reloaded.Find("#settings-paused-features-current").TextContent, Does.Contain("payments-vip").And.Contain("scale-bots"));
+            Assert.That(reloaded.Find("#settings-paused-features-clear").HasAttribute("disabled"), Is.False);
+
+            // Clearing undoes all pauses cleanly.
+            reloaded.Find("#settings-paused-features-clear").Click();
+            Assert.That(reloaded.Find("#settings-paused-features-current").TextContent, Does.Contain(vi ? "Không có" : "None"));
+            Assert.That(reloaded.Find("#settings-paused-features-status").TextContent, Does.Contain(vi ? "Đã bật lại mọi tính năng." : "All features enabled."));
+            Assert.That(System.IO.File.ReadAllText(stateFile), Does.Not.Contain("payments-vip").And.Not.Contain("scale-bots"));
+        }
+        finally
+        {
+            HostSettingsPage.FeatureGateStatePathForTests = previousPath;
+            System.Globalization.CultureInfo.CurrentUICulture = previousCulture;
+            try
+            {
+                tempDir.Delete(recursive: true);
+            }
+            catch
+            {
+            }
         }
     }
 }

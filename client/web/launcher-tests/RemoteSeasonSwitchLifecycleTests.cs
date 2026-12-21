@@ -102,6 +102,7 @@ public sealed class RemoteSeasonSwitchLifecycleTests
         var eventsBeforeStop = await env.ReadEventsAsync(targetSeason).ConfigureAwait(false);
         Assert.That(eventsBeforeStop.Where(e => e.StartsWith("NOTICE:", StringComparison.Ordinal)), Is.Empty);
         Assert.That(eventsBeforeStop.Where(e => e.StartsWith("SAVE_REQ:", StringComparison.Ordinal)), Is.Empty);
+        Assert.That(eventsBeforeStop.Where(e => e.StartsWith("SAVE_PLAYERS:", StringComparison.Ordinal)), Is.Empty);
         Assert.That(eventsBeforeStop.Where(e => e.StartsWith("SAVED:", StringComparison.Ordinal)), Is.Empty);
 
         // Control status and host-window summary expose structured EN/VI banners with stillRunning=true.
@@ -236,12 +237,19 @@ public sealed class RemoteSeasonSwitchLifecycleTests
             Assert.That(msgVi.Contains($"Sự cố nghiêm trọng ở {targetSeason}", StringComparison.Ordinal), Is.True, $"Unexpected VI notice: {msgVi}");
         }
 
-        var saveReqIdx = events.FindIndex(e => e.StartsWith($"SAVE_REQ:{targetPid}:", StringComparison.Ordinal));
+        // Main's save-first graceful path: /api/internal/save-players (SAVE_PLAYERS) first, legacy update-notice (SAVE_REQ) only as fallback.
+        var lastNoticeIdx = events.FindLastIndex(e => e.StartsWith($"NOTICE:{targetPid}:", StringComparison.Ordinal));
+        var saveReqIdx = events.FindIndex(e => e.StartsWith($"SAVE_PLAYERS:{targetPid}:", StringComparison.Ordinal)
+            || e.StartsWith($"SAVE_REQ:{targetPid}:", StringComparison.Ordinal));
         var savedIdx = events.FindIndex(e => e == $"SAVED:{targetPid}");
         var exitedIdx = events.FindIndex(e => e == $"EXITED:{targetPid}:0");
-        Assert.That(saveReqIdx, Is.GreaterThan(0), "Expected savePlayers request before shutdown.");
-        Assert.That(events[saveReqIdx], Does.Contain("\"savePlayers\":true"));
-        Assert.That(events[saveReqIdx], Does.Contain("\"minutesLeft\":null"));
+        Assert.That(saveReqIdx, Is.GreaterThan(lastNoticeIdx), "Expected the EN+VI notices before the save-players request.");
+        if (events[saveReqIdx].StartsWith("SAVE_REQ:", StringComparison.Ordinal))
+        {
+            Assert.That(events[saveReqIdx], Does.Contain("\"savePlayers\":true"));
+            Assert.That(events[saveReqIdx], Does.Contain("\"minutesLeft\":null"));
+        }
+
         Assert.That(savedIdx, Is.GreaterThan(saveReqIdx));
         Assert.That(exitedIdx, Is.GreaterThan(savedIdx));
 

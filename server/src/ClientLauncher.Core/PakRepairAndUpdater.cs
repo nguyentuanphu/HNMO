@@ -43,56 +43,168 @@ public static class PakRepairAndUpdater
     private static readonly string[] VersionMarkerFiles = ["version.txt", "release-version.txt", "client-version.txt"];
 
     /// <summary>
-    /// Compares two semantic version strings (ignoring leading <c>v</c> and pre-release/build suffixes for numeric parts).
+    /// Compares two semantic version strings per SemVer 2.0.0 (stripping leading <c>v</c>/<c>V</c>,
+    /// ignoring <c>+build</c> metadata, and ranking <c>-prerelease</c> identifiers accurately).
     /// </summary>
     /// <param name="left">First version.</param>
     /// <param name="right">Second version.</param>
     /// <returns>&lt; 0 if <paramref name="left"/> &lt; <paramref name="right"/>, 0 if equal, &gt; 0 otherwise.</returns>
     public static int CompareVersions(string? left, string? right)
     {
-        static int[] ParseParts(string? raw)
+        if (TryParseSemVer(left, out var coreA, out var preA) && TryParseSemVer(right, out var coreB, out var preB))
         {
-            if (string.IsNullOrWhiteSpace(raw))
+            var len = Math.Max(coreA.Length, coreB.Length);
+            for (var i = 0; i < len; i++)
             {
-                return Array.Empty<int>();
+                var va = i < coreA.Length ? coreA[i] : 0;
+                var vb = i < coreB.Length ? coreB[i] : 0;
+                if (va != vb)
+                {
+                    return va.CompareTo(vb);
+                }
             }
 
-            var cleaned = raw.Trim();
-            if (cleaned.StartsWith('v') || cleaned.StartsWith('V'))
-            {
-                cleaned = cleaned[1..];
-            }
-
-            var dash = cleaned.IndexOfAny(new[] { '-', '+' });
-            if (dash >= 0)
-            {
-                cleaned = cleaned[..dash];
-            }
-
-            var split = cleaned.Split('.', StringSplitOptions.RemoveEmptyEntries);
-            var nums = new List<int>(split.Length);
-            foreach (var part in split)
-            {
-                nums.Add(int.TryParse(part, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : 0);
-            }
-
-            return nums.ToArray();
+            return ComparePrereleaseIdentifiers(preA, preB);
         }
 
-        var a = ParseParts(left);
-        var b = ParseParts(right);
-        var len = Math.Max(a.Length, b.Length);
-        for (var i = 0; i < len; i++)
+        if (string.IsNullOrWhiteSpace(left) && string.IsNullOrWhiteSpace(right))
         {
-            var va = i < a.Length ? a[i] : 0;
-            var vb = i < b.Length ? b[i] : 0;
-            if (va != vb)
+            return 0;
+        }
+
+        return string.Compare(left?.Trim() ?? string.Empty, right?.Trim() ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool TryParseSemVer(string? raw, out int[] coreParts, out string[] prereleaseIdentifiers)
+    {
+        coreParts = Array.Empty<int>();
+        prereleaseIdentifiers = Array.Empty<string>();
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return false;
+        }
+
+        var trimmed = raw.Trim().TrimStart('v', 'V');
+        if (trimmed.Length == 0)
+        {
+            return false;
+        }
+
+        var plusIndex = trimmed.IndexOf('+', StringComparison.Ordinal);
+        if (plusIndex >= 0)
+        {
+            var buildMeta = trimmed[(plusIndex + 1)..];
+            if (!AreValidSemVerIdentifiers(buildMeta))
             {
-                return va.CompareTo(vb);
+                return false;
+            }
+
+            trimmed = trimmed[..plusIndex];
+        }
+
+        var dashIndex = trimmed.IndexOf('-', StringComparison.Ordinal);
+        if (dashIndex >= 0)
+        {
+            var prerelease = trimmed[(dashIndex + 1)..];
+            if (!AreValidSemVerIdentifiers(prerelease))
+            {
+                return false;
+            }
+
+            prereleaseIdentifiers = prerelease.Split('.');
+            trimmed = trimmed[..dashIndex];
+        }
+
+        var split = trimmed.Split('.');
+        if (split.Length is < 2 or > 4)
+        {
+            return false;
+        }
+
+        var nums = new int[split.Length];
+        for (var i = 0; i < split.Length; i++)
+        {
+            if (split[i].Length is 0 or > 9 || !split[i].All(char.IsAsciiDigit) ||
+                !int.TryParse(split[i], NumberStyles.None, CultureInfo.InvariantCulture, out nums[i]))
+            {
+                return false;
             }
         }
 
-        return 0;
+        coreParts = nums;
+        return true;
+    }
+
+    private static bool AreValidSemVerIdentifiers(string raw)
+    {
+        if (string.IsNullOrEmpty(raw))
+        {
+            return false;
+        }
+
+        foreach (var id in raw.Split('.'))
+        {
+            if (id.Length == 0 || !id.All(c => char.IsAsciiLetterOrDigit(c) || c == '-'))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static int ComparePrereleaseIdentifiers(string[] a, string[] b)
+    {
+        if (a.Length == 0 && b.Length == 0)
+        {
+            return 0;
+        }
+
+        if (a.Length == 0)
+        {
+            return 1;
+        }
+
+        if (b.Length == 0)
+        {
+            return -1;
+        }
+
+        var shared = Math.Min(a.Length, b.Length);
+        for (var i = 0; i < shared; i++)
+        {
+            var aIsNum = a[i].All(char.IsAsciiDigit);
+            var bIsNum = b[i].All(char.IsAsciiDigit);
+            if (aIsNum && bIsNum)
+            {
+                var na = a[i].TrimStart('0');
+                var nb = b[i].TrimStart('0');
+                if (na.Length != nb.Length)
+                {
+                    return na.Length.CompareTo(nb.Length);
+                }
+
+                var numCmp = string.Compare(na, nb, StringComparison.Ordinal);
+                if (numCmp != 0)
+                {
+                    return numCmp;
+                }
+            }
+            else if (aIsNum != bIsNum)
+            {
+                return aIsNum ? -1 : 1;
+            }
+            else
+            {
+                var strCmp = string.Compare(a[i], b[i], StringComparison.Ordinal);
+                if (strCmp != 0)
+                {
+                    return strCmp;
+                }
+            }
+        }
+
+        return a.Length.CompareTo(b.Length);
     }
 
     /// <summary>
@@ -187,8 +299,11 @@ public static class PakRepairAndUpdater
                 {
                     if (!string.IsNullOrWhiteSpace(raw))
                     {
-                        var trimmed = raw.Trim();
-                        return trimmed.StartsWith('v') || trimmed.StartsWith('V') ? trimmed[1..] : trimmed;
+                        var normalized = ServerCatalog.NormalizeVersionString(raw);
+                        if (normalized is not null)
+                        {
+                            return normalized;
+                        }
                     }
                 }
             }

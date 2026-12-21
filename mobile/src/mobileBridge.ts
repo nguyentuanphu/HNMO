@@ -234,6 +234,7 @@ const BRIDGE_RUNTIME_CSS = `
 html.hnmo-store-mode [data-hnmo-topup-entry],
 html.hnmo-store-mode a[href*="topup.html"],
 html.hnmo-store-mode #topup,
+html.hnmo-store-mode #paymentsBetaNotice,
 html.hnmo-store-mode #testPackages,
 html.hnmo-store-mode #milestones,
 html.hnmo-store-mode #topup-milestones-section,
@@ -544,7 +545,7 @@ export class MobileBridge {
     const active = this.storeMode || root.classList.contains('hnmo-store-mode') || Boolean(window.HNMONative?.storeMode);
     if (!active) return;
     root.classList.add('hnmo-store-mode');
-    for (const id of ['topup', 'testPackages', 'milestones', 'topup-milestones-section']) {
+    for (const id of ['topup', 'paymentsBetaNotice', 'testPackages', 'milestones', 'topup-milestones-section']) {
       const node = document.getElementById(id);
       if (node) node.hidden = true;
     }

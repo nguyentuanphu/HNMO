@@ -36,6 +36,10 @@ if [ "$(uname -s)" = Linux ]; then
     patchelf --set-rpath '$ORIGIN/../lib:$ORIGIN' "$executable"
   done
 fi
+rm -rf "$output/share/locale" "$output/lib/pkgconfig" "$output/include"
+if [ -d "$output/lib" ]; then
+  find "$output/lib" -type f -name '*.lib' -delete
+fi
 cp COPYRIGHT "$output/LICENSE.txt"
 for tool in initdb pg_ctl postgres pg_dump psql; do
   test -x "$output/bin/$tool"
