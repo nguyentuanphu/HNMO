@@ -77,7 +77,6 @@ internal sealed class HostWindowForm : Form
     private readonly Label _statusLineLabel;
     private readonly FlowLayoutPanel _headerActionsPanel;
     private readonly Label _actionStatusLabel;
-    private readonly Label _developerCreditLabel;
 
     // Banners
     private readonly FlowLayoutPanel _bannersContainer;
@@ -622,35 +621,26 @@ internal sealed class HostWindowForm : Form
             Dock = DockStyle.Bottom,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            ColumnCount = 2,
+            ColumnCount = 1,
             BackColor = BgDark,
             Padding = new Padding(12, 4, 12, 4),
         };
-        this._creditFooterPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         this._creditFooterPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-        this._developerCreditLabel = new Label
-        {
-            AutoSize = true,
-            ForeColor = TextMuted,
-            BackColor = Color.Transparent,
-            Font = new Font("Segoe UI", 8.25f),
-            Text = TrayState.DeveloperCreditText(this._tray.Settings.Language),
-            UseMnemonic = false,
-            Padding = new Padding(0, 0, 16, 0),
-            Margin = new Padding(0),
-        };
+
+        // One label, so credit and disclaimer wrap together as one left-aligned paragraph (no gap, no second column).
         this._creditFooterLabel = new Label
         {
             AutoSize = true,
+            Dock = DockStyle.Fill,
+            TextAlign = ContentAlignment.TopLeft,
             ForeColor = TextMuted,
             BackColor = Color.Transparent,
             Font = new Font("Segoe UI", 8.25f),
             UseMnemonic = false,
             Margin = new Padding(0),
-            Text = this.DisclaimerText(),
+            Text = this.FooterText(),
         };
-        this._creditFooterPanel.Controls.Add(this._developerCreditLabel, 0, 0);
-        this._creditFooterPanel.Controls.Add(this._creditFooterLabel, 1, 0);
+        this._creditFooterPanel.Controls.Add(this._creditFooterLabel, 0, 0);
 
         this.Controls.Add(body);
         this.Controls.Add(this._creditFooterPanel);
@@ -676,9 +666,9 @@ internal sealed class HostWindowForm : Form
         Danger,
     }
 
-    public bool IsCreditFooterVisible => this._creditFooterPanel.Visible && this._developerCreditLabel.Visible && this._creditFooterLabel.Visible && this._creditFooterPanel.Height > 0;
+    public bool IsCreditFooterVisible => this._creditFooterPanel.Visible && this._creditFooterLabel.Visible && this._creditFooterPanel.Height > 0;
 
-    public string CreditFooterText => $"{this._developerCreditLabel.Text}{this._creditFooterLabel.Text}";
+    public string CreditFooterText => this._creditFooterLabel.Text;
 
     internal string CurrentLanguage => this._tray.Settings.Language;
 
@@ -1119,6 +1109,8 @@ internal sealed class HostWindowForm : Form
 
     private string T(string en, string vi) => TrayState.L(en, vi, this._tray.Settings.Language);
 
+    private string FooterText() => TrayState.DeveloperCreditText(this._tray.Settings.Language) + this.DisclaimerText();
+
     private string DisclaimerText() => TrayState.L(
         " · HNMO Developments only develops the software; this server is run by its host.",
         " · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành.",
@@ -1134,8 +1126,7 @@ internal sealed class HostWindowForm : Form
         }
 
         this._serverTitleLabel.Text = this._lastSummary is not null ? this._gameName : this.T("Server Operations", "Điều hành máy chủ");
-        this._developerCreditLabel.Text = TrayState.DeveloperCreditText(this._tray.Settings.Language);
-        this._creditFooterLabel.Text = this.DisclaimerText();
+        this._creditFooterLabel.Text = this.FooterText();
         this.ApplyHubLinkStatus(this._hubLinked, this._hubMaskedEmail);
         this.FillRestartMinutes();
         this.ApplyLanguageButtons();

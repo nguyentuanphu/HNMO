@@ -240,6 +240,13 @@ public class HostWindowFormTests
             var texts = string.Join(" | ", DescendantsOf<Label>(seasonRows).Select(l => l.Text));
             Assert.That(texts, Does.Contain(language == "vi" ? "Arena cần Classic" : "Arena needs Classic"));
 
+            AssertNoClippedLabels(seasonRows, $"{language} 100%");
+            form.Scale(new SizeF(1.5F, 1.5F));
+            form.Size = new Size(1080, 760);
+            form.SelectSection(HostWindowForm.SectionSeasons);
+            form.PerformLayout();
+            AssertNoClippedLabels(seasonRows, $"{language} 150%");
+
             foreach (var row in seasonRows.Controls.Cast<Control>())
             {
                 Assert.That(row.Right, Is.LessThanOrEqualTo(seasonRows.ClientSize.Width), "Realm row wider than the section");
@@ -458,30 +465,46 @@ public class HostWindowFormTests
         form.PerformLayout();
 
         var expectedInitial = language == "vi" ? expectedVi : expectedEn;
-        var creditLabel = DescendantsOf<Label>(form).FirstOrDefault(l => l.Text == expectedInitial);
-        Assert.That(creditLabel, Is.Not.Null, $"HostWindowForm footer must show '{expectedInitial}'");
-        Assert.That(creditLabel!.UseMnemonic, Is.False);
+        var footerBar = GetPrivateField<Control>(form, "_creditFooterPanel");
+        var footerLabels = DescendantsOf<Label>(footerBar).ToList();
+        Assert.That(footerLabels, Has.Count.EqualTo(1), "Credit and disclaimer are one flowing label (no split, no gap)");
+        var creditLabel = footerLabels[0];
+        Assert.That(creditLabel.Text, Does.StartWith(expectedInitial + " · HNMO Developments"));
+        Assert.That(creditLabel.UseMnemonic, Is.False);
         Assert.That(creditLabel.Visible, Is.True);
-
-        var measured = TextRenderer.MeasureText(creditLabel.Text, creditLabel.Font);
-        Assert.That(creditLabel.Width, Is.GreaterThanOrEqualTo(measured.Width));
-        Assert.That(creditLabel.Height, Is.GreaterThanOrEqualTo(measured.Height));
+        AssertFooterNotClipped(footerBar, creditLabel);
 
         var bodyScrollPanel = GetPrivateField<Control>(form, "_bodyScrollPanel").Parent!;
         var headerPanel = GetPrivateField<Control>(form, "_headerPanel");
-        var footerBar = GetPrivateField<Control>(form, "_creditFooterPanel");
         Assert.That(footerBar.Bottom, Is.LessThanOrEqualTo(form.ClientSize.Height));
         Assert.That(footerBar.Bounds.IntersectsWith(bodyScrollPanel.Bounds), Is.False, "Footer must not overlap body scroll panel");
         Assert.That(footerBar.Bounds.IntersectsWith(headerPanel.Bounds), Is.False, "Footer must not overlap header panel");
 
         form.SetLanguage(language == "vi" ? "en" : "vi");
         form.PerformLayout();
-
         var expectedSwitched = language == "vi" ? expectedEn : expectedVi;
-        Assert.That(creditLabel.Text, Is.EqualTo(expectedSwitched));
-        var switchedMeasured = TextRenderer.MeasureText(creditLabel.Text, creditLabel.Font);
-        Assert.That(creditLabel.Width, Is.GreaterThanOrEqualTo(switchedMeasured.Width));
-        Assert.That(creditLabel.Height, Is.GreaterThanOrEqualTo(switchedMeasured.Height));
+        Assert.That(creditLabel.Text, Does.StartWith(expectedSwitched + " · HNMO Developments"));
+        AssertFooterNotClipped(footerBar, creditLabel);
+
+        // Narrow window and 150 %: the paragraph wraps, stays left-aligned and keeps every line inside the footer.
+        form.SetLanguage("vi");
+        form.MinimumSize = new Size(10, 10);
+        form.Size = new Size(820, 600);
+        form.PerformLayout();
+        AssertFooterNotClipped(footerBar, creditLabel);
+        form.Scale(new SizeF(1.5F, 1.5F));
+        form.Size = new Size(1080, 760);
+        form.PerformLayout();
+        AssertFooterNotClipped(footerBar, creditLabel);
+    }
+
+    private static void AssertFooterNotClipped(Control footerBar, Label label)
+    {
+        Assert.That(label.Left, Is.EqualTo(footerBar.Padding.Left), "Footer text is left-aligned at the padding");
+        Assert.That(label.Right, Is.LessThanOrEqualTo(footerBar.ClientSize.Width), "Footer text wider than the window");
+        var needed = label.GetPreferredSize(new Size(label.Width, 0)).Height;
+        Assert.That(label.Height, Is.GreaterThanOrEqualTo(needed), $"Footer text clipped: '{label.Text}'");
+        Assert.That(label.Bottom, Is.LessThanOrEqualTo(footerBar.ClientSize.Height), "Footer text below the footer");
     }
 
     /// <summary>
@@ -648,6 +671,23 @@ public class HostWindowFormTests
         }
     }
 
+    /// <summary>Every label under <paramref name="root"/> is tall enough for its wrapped text and inside its parent.</summary>
+    private static void AssertNoClippedLabels(Control root, string context)
+    {
+        foreach (var label in DescendantsOf<Label>(root))
+        {
+            var needed = label.GetPreferredSize(new Size(label.Width, 0)).Height;
+            Assert.That(label.Height, Is.GreaterThanOrEqualTo(needed), $"Label clipped ({context}): '{label.Text}'");
+            Assert.That(label.Bottom, Is.LessThanOrEqualTo(label.Parent!.ClientSize.Height), $"Label below its card ({context}): '{label.Text}'");
+            Assert.That(label.Right, Is.LessThanOrEqualTo(label.Parent!.ClientSize.Width), $"Label wider than its card ({context}): '{label.Text}'");
+        }
+
+        foreach (var card in DescendantsOf<Control>(root).Where(c => c.Parent is not null && c.Parent != root.Parent))
+        {
+            Assert.That(card.Bottom, Is.LessThanOrEqualTo(card.Parent!.ClientSize.Height + 1), $"'{card.GetType().Name}' cut off at the bottom ({context})");
+        }
+    }
+
     private static bool IsInside(Control control, Control ancestor)
     {
         for (var c = control.Parent; c is not null; c = c.Parent)
@@ -710,7 +750,7 @@ public class HostWindowFormTests
           "realmSwitches": [
             { "season": "s6", "enabled": true, "canToggle": true },
             { "season": "s9", "enabled": true, "canToggle": true },
-            { "season": "arena", "enabled": false, "canToggle": false, "reasonEn": "Arena needs Classic to be on.", "reasonVi": "Arena cần Classic được bật." }
+            { "season": "arena", "enabled": false, "canToggle": false, "reasonEn": "Arena needs Classic to be on. Turn on Classic 0.97d first, or turn on both Season 6.3 and Season 9, then turn on Arena again.", "reasonVi": "Arena cần Classic được bật. Hãy bật Classic 0.97d trước, hoặc bật cả Season 6.3 và Season 9, rồi bật lại Arena." }
           ],
           "scheduledRestart": {{countdownJson}}
         }
