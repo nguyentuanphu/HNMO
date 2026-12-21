@@ -2343,7 +2343,11 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   const heightAt = (x: number, y: number) => (state.world ? sampleHeight(state.world.heights, x, y) : 0);
   void loadCombatEffectsData();
   const projectiles = new ProjectileLayer(root, { heightAt, characters: () => online.characters.values(), hero: () => online.hero });
-  const deaths = new DeathEffects(root, { heightAt, map: () => state.mapNumber ?? 0 });
+  const deaths = new DeathEffects(root, {
+    heightAt,
+    map: () => state.mapNumber ?? 0,
+    onDespawn: (id, character) => { online.removeDead(id, character); },
+  });
   state.projectiles = projectiles;
   state.deaths = deaths;
   // Skill effects (the desktop's effect system): played when anyone casts.
