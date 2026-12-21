@@ -101,7 +101,13 @@ test('starting page: EN/VI strings, polling URL, redirect, and the launcher open
   assert.match(page, /<script type="module" src="\/js\/startingPage\.js"><\/script>/);
   const script = fs.readFileSync(path.resolve(__dirname, '../src/startingPage.ts'), 'utf8');
   assert.match(script, /\/starting\/progress/);
-  assert.match(script, /window\.location\.replace\(safeNext\(info\.nextUrl\)\)/);
+  assert.match(script, /let pendingHostToken = claimHostFromHash\(\);/);
+  assert.match(script, /let target = safeNext\(info\.nextUrl\);/);
+  assert.match(
+    script,
+    /if \(info\.firstRun && isAllowedLoopbackAdminUrl\(target\) && target\.endsWith\('\/create-host-account'\) && pendingHostToken\) \{\s*target = `\$\{target\}#host=\$\{pendingHostToken\}`;\s*pendingHostToken = null;\s*\}/,
+  );
+  assert.match(script, /window\.location\.replace\(target\);/);
   for (const text of ['is starting', 'The first start can take several minutes', 'đang khởi động', 'Lần khởi động đầu có thể mất vài phút', 'Waiting for HNMO', 'Đang chờ HNMO']) {
     assert.ok(script.includes(text), text);
   }

@@ -321,6 +321,17 @@ portalOptions.ResolveApiBaseUrl = ResolvePrimaryAdminUrl;
 portalOptions.ResolveSecondaryApiBaseUrl = BuildSecondaryApiBaseUrlResolver(LoadLiveSettings, launcherOptions, AdminAt);
 portalOptions.ResolveConnectServerPort = ResolvePrimaryConnectPort;
 
+var headlessNoBrowser = GameLauncher.ShouldSuppressBrowserHeadless(args, Environment.GetEnvironmentVariable("HNMO_NO_BROWSER"));
+var noBrowser = args.Any(arg => string.Equals(arg, "--no-browser", StringComparison.OrdinalIgnoreCase));
+var resolvedSaveDir = Path.GetFullPath(Path.Combine(bridgeRoot, launcherOptions.SavePath));
+var hostAccountReady = File.Exists(Path.Combine(resolvedSaveDir, HostAccountEndpoints.HostAccountReadyFileName));
+launcherOptions.HeadlessNoBrowser = headlessNoBrowser;
+launcherOptions.NoBrowser = noBrowser;
+if (headlessNoBrowser || noBrowser)
+{
+    launcherOptions.OpenBrowserUrl = null;
+}
+
 // Started again while this HNMO (or another) already runs: its web port is taken. An HNMO there answers /health:
 // open its control page instead of failing on the port (owner's report, 2026-11-21: a second start only failed).
 if (launcherOptions.Enabled && await GameLauncher.IsPortOpenAsync(launcherOptions.WebPort, CancellationToken.None).ConfigureAwait(false))
@@ -329,7 +340,13 @@ if (launcherOptions.Enabled && await GameLauncher.IsPortOpenAsync(launcherOption
     if (await AlreadyRunningHnmoAsync(launcherOptions.WebPort).ConfigureAwait(false))
     {
         Console.WriteLine($"HNMO is already running: {adminControl} / HNMO đang chạy rồi: {adminControl}");
-        GameLauncher.OpenBrowser(adminControl);
+        if (!headlessNoBrowser && (!noBrowser || !hostAccountReady))
+        {
+            var openUrl = !hostAccountReady
+                ? $"{ResolvePrimaryAdminUrl().TrimEnd('/')}/create-host-account"
+                : adminControl;
+            GameLauncher.OpenBrowser(openUrl);
+        }
         Console.WriteLine($"Open {adminControl}");
         return;
     }
@@ -381,13 +398,19 @@ builder.Services.AddHostedService(services => services.GetRequiredService<GameLa
 builder.Services.AddSingleton(services => new ControlMaintenanceService(services.GetRequiredService<GameLauncher>(), launcherOptions, builder.Environment.ContentRootPath, services.GetRequiredService<ILogger<ControlMaintenanceService>>()));
 builder.Services.AddHostedService(services => services.GetRequiredService<ControlMaintenanceService>());
 builder.Host.UseWindowsService();
-if (args.Contains("--service", StringComparer.OrdinalIgnoreCase)
-    || args.Contains("--no-browser", StringComparer.OrdinalIgnoreCase))
+if (OperatingSystem.IsWindows() && Microsoft.Extensions.Hosting.WindowsServices.WindowsServiceHelpers.IsWindowsService())
 {
-    launcherOptions.OpenBrowserUrl = null;
+    builder.Host.ConfigureServices((_, services) =>
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            HNMO.Web.HnmoWindowsServiceLifetime.ReplaceHostLifetime(services);
+        }
+    });
 }
 
-builder.Host.ConfigureHostOptions(host => host.ShutdownTimeout = TimeSpan.FromSeconds(30));
+// Covers up to 60s save-players + 60s shutdown-and-save + 45s clean host exit + DB stop buffer (matches systemd TimeoutStopSec=200).
+builder.Host.ConfigureHostOptions(host => host.ShutdownTimeout = TimeSpan.FromSeconds(200));
 builder.Services.AddHttpClient();
 // Update downloads (Updater.cs) follow no redirect: the hub's download token is never sent to another address.
 builder.Services.AddHttpClient(HnmoUpdater.DownloadClientName)

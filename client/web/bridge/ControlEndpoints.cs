@@ -1120,6 +1120,9 @@ internal static class ControlEndpoints
                 allRealmsExited = outcome.AllRealmsExited,
                 databaseStopped = outcome.DatabaseStopped,
                 forceKilledRealms = outcome.ForceKilledRealms,
+                realmsSavedCount = outcome.RealmsSavedCount,
+                realmsExitedCount = outcome.RealmsExitedCount,
+                unconfirmedRealms = outcome.UnconfirmedRealms ?? [],
                 error = outcome.Error,
                 message = outcome.Ok ? outcome.SummaryEn : (outcome.Error ?? outcome.SummaryEn),
                 summaryEn = outcome.SummaryEn,
@@ -1907,21 +1910,27 @@ internal static class ControlEndpoints
         var arena = readiness?.Get(HnmoSeasonInstance.Arena);
         var classic = readiness?.Get(HnmoSeasonInstance.Classic);
 
+        var s6Ready = readiness is null ? s6Enabled : (s6Enabled && (s6?.WebReady ?? false));
         var s9Ready = readiness is null ? s9Enabled : (s9Enabled && (s9?.WebReady ?? false));
         var arenaReady = readiness is null ? arenaEnabled : (arenaEnabled && (arena?.WebReady ?? false));
         var classicReady = readiness is null ? classicEnabled : (classicEnabled && (classic?.WebReady ?? false));
 
         const int DefaultChatServerPortBase = 45980;
-        int? ResolveChatPort(string realm, bool enabled)
+        int? ResolveChatPort(string realm, bool ready)
         {
-            if (!enabled)
+            if (!ready)
             {
                 return null;
             }
 
-            return readiness?.GetChatServerPort(realm) is { } livePort and > 0
+            if (readiness is null)
+            {
+                return DefaultChatServerPortBase + HnmoSeasonInstance.PortOffsetFor(realm);
+            }
+
+            return readiness.GetChatServerPort(realm) is { } livePort and > 0
                 ? livePort
-                : DefaultChatServerPortBase + HnmoSeasonInstance.PortOffsetFor(realm);
+                : null;
         }
 
         return new
@@ -1939,10 +1948,10 @@ internal static class ControlEndpoints
             },
             chat = new
             {
-                s6 = ResolveChatPort(HnmoSeasonInstance.SeasonSix, s6Enabled),
-                s9 = ResolveChatPort(HnmoSeasonInstance.SeasonNine, s9Enabled),
-                arena = ResolveChatPort(HnmoSeasonInstance.Arena, arenaEnabled),
-                classic = ResolveChatPort(HnmoSeasonInstance.Classic, classicEnabled),
+                s6 = ResolveChatPort(HnmoSeasonInstance.SeasonSix, s6Ready),
+                s9 = ResolveChatPort(HnmoSeasonInstance.SeasonNine, s9Ready),
+                arena = ResolveChatPort(HnmoSeasonInstance.Arena, arenaReady),
+                classic = ResolveChatPort(HnmoSeasonInstance.Classic, classicReady),
             },
             realms = new
             {
@@ -2447,7 +2456,7 @@ internal static class ControlEndpoints
         var (exe, argsPrefix) = BuildLaunchTarget(contentRoot, processPath);
         var dotnetRoot = GetBundledDotnetRoot(exe);
         var envLine = dotnetRoot is not null ? $"Environment=\"DOTNET_ROOT={dotnetRoot}\"\n" : string.Empty;
-        return $"[Unit]\nDescription=HNMO Game Server & Web Bridge\nAfter=network.target\n\n[Service]\nWorkingDirectory={contentRoot}\n{envLine}ExecStart=\"{exe}\" {argsPrefix}--contentRoot \"{contentRoot}\" --service\nRestart=on-failure\n\n[Install]\nWantedBy=default.target\n";
+        return $"[Unit]\nDescription=HNMO Game Server & Web Bridge\nAfter=network.target\n\n[Service]\nWorkingDirectory={contentRoot}\n{envLine}ExecStart=\"{exe}\" {argsPrefix}--contentRoot \"{contentRoot}\" --service\nRestart=on-failure\nTimeoutStopSec=200\nKillMode=mixed\n\n[Install]\nWantedBy=default.target\n";
     }
 
     internal static string BuildWindowsServiceBinPath(string contentRoot, string? processPath = null)
