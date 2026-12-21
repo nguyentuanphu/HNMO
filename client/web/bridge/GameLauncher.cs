@@ -3221,9 +3221,6 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             || string.Equals(env, "yes", StringComparison.OrdinalIgnoreCase);
     }
 
-    private bool HasHostAccountReady()
-        => File.Exists(Path.Combine(this.SaveFullPath, HostAccountEndpoints.HostAccountReadyFileName));
-
     internal void OpenStartingPageOnce()
     {
         if (!this.ShouldOpenBrowserOnStart || Interlocked.Exchange(ref this._earlyOpenRequested, 1) != 0)
