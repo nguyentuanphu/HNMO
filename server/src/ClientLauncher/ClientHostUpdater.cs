@@ -201,9 +201,15 @@ public static class ClientHostUpdater
     /// <summary>Compares two semantic or string client version numbers cleanly.</summary>
     public static int CompareVersions(string? a, string? b)
     {
-        if (TryParseStrictVersion(a, out var va) && TryParseStrictVersion(b, out var vb))
+        if (TryParseSemVer(a, out var coreA, out var preA) && TryParseSemVer(b, out var coreB, out var preB))
         {
-            return va.CompareTo(vb);
+            var coreCmp = coreA.CompareTo(coreB);
+            if (coreCmp != 0)
+            {
+                return coreCmp;
+            }
+
+            return ComparePrereleaseIdentifiers(preA, preB);
         }
 
         if (string.IsNullOrWhiteSpace(a) && string.IsNullOrWhiteSpace(b))
@@ -212,6 +218,121 @@ public static class ClientHostUpdater
         }
 
         return string.Compare(a?.Trim() ?? string.Empty, b?.Trim() ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static bool TryParseSemVer(string? raw, out Version coreVersion, out string[] prereleaseIdentifiers)
+    {
+        coreVersion = new Version(0, 0, 0, 0);
+        prereleaseIdentifiers = Array.Empty<string>();
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return false;
+        }
+
+        var trimmed = raw.Trim().TrimStart('v', 'V');
+        if (trimmed.Length is 0 or > MaxVersionStringLength)
+        {
+            return false;
+        }
+
+        var plusIndex = trimmed.IndexOf('+', StringComparison.Ordinal);
+        if (plusIndex >= 0)
+        {
+            var buildMeta = trimmed[(plusIndex + 1)..];
+            if (!AreValidSemVerIdentifiers(buildMeta))
+            {
+                return false;
+            }
+
+            trimmed = trimmed[..plusIndex];
+        }
+
+        var dashIndex = trimmed.IndexOf('-', StringComparison.Ordinal);
+        if (dashIndex >= 0)
+        {
+            var prerelease = trimmed[(dashIndex + 1)..];
+            if (!AreValidSemVerIdentifiers(prerelease))
+            {
+                return false;
+            }
+
+            prereleaseIdentifiers = prerelease.Split('.');
+            trimmed = trimmed[..dashIndex];
+        }
+
+        return TryParseStrictVersion(trimmed, out coreVersion);
+    }
+
+    private static bool AreValidSemVerIdentifiers(string raw)
+    {
+        if (string.IsNullOrEmpty(raw))
+        {
+            return false;
+        }
+
+        foreach (var id in raw.Split('.'))
+        {
+            if (id.Length == 0 || !id.All(c => char.IsAsciiLetterOrDigit(c) || c == '-'))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static int ComparePrereleaseIdentifiers(string[] a, string[] b)
+    {
+        if (a.Length == 0 && b.Length == 0)
+        {
+            return 0;
+        }
+
+        if (a.Length == 0)
+        {
+            return 1;
+        }
+
+        if (b.Length == 0)
+        {
+            return -1;
+        }
+
+        var shared = Math.Min(a.Length, b.Length);
+        for (var i = 0; i < shared; i++)
+        {
+            var aIsNum = a[i].All(char.IsAsciiDigit);
+            var bIsNum = b[i].All(char.IsAsciiDigit);
+            if (aIsNum && bIsNum)
+            {
+                var na = a[i].TrimStart('0');
+                var nb = b[i].TrimStart('0');
+                if (na.Length != nb.Length)
+                {
+                    return na.Length.CompareTo(nb.Length);
+                }
+
+                var numCmp = string.Compare(na, nb, StringComparison.Ordinal);
+                if (numCmp != 0)
+                {
+                    return numCmp;
+                }
+            }
+            else if (aIsNum != bIsNum)
+            {
+                return aIsNum ? -1 : 1;
+            }
+            else
+            {
+                var strCmp = string.Compare(a[i], b[i], StringComparison.Ordinal);
+                if (strCmp != 0)
+                {
+                    return strCmp;
+                }
+            }
+        }
+
+        return a.Length.CompareTo(b.Length);
     }
 
     internal static bool TryParseStrictVersion(string? raw, out Version version)

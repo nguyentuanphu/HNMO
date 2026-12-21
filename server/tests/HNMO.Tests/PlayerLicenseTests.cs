@@ -473,7 +473,7 @@ public class PlayerLicenseTests
     }
 
     /// <summary>
-    /// Hub unreachability past <see cref="DeveloperHub.GraceDays"/> silently downgrades the cap to 10 and clears once reachable again.
+    /// Hub unreachability past <see cref="DeveloperHub.HubOfflineGraceDays"/> silently downgrades the cap to 10 and clears once reachable again.
     /// </summary>
     /// <returns>The task.</returns>
     [Test]
@@ -503,8 +503,8 @@ public class PlayerLicenseTests
             var recorded = DeveloperHub.ReadState().FirstHubUnreachableUtc;
             Assert.That(recorded, Is.Not.Null);
 
-            Assert.That(LicensedPlayerLimit.ReevaluateAndEnforce(recorded!.Value.AddDays(DeveloperHub.GraceDays).AddMinutes(-1)), Is.EqualTo(50));
-            Assert.That(LicensedPlayerLimit.ReevaluateAndEnforce(recorded.Value.AddDays(DeveloperHub.GraceDays)), Is.EqualTo(10));
+            Assert.That(LicensedPlayerLimit.ReevaluateAndEnforce(recorded!.Value.AddDays(DeveloperHub.HubOfflineGraceDays).AddMinutes(-1)), Is.EqualTo(50));
+            Assert.That(LicensedPlayerLimit.ReevaluateAndEnforce(recorded.Value.AddDays(DeveloperHub.HubOfflineGraceDays)), Is.EqualTo(10));
 
             using var okClient = new HttpClient(new RecordingHandler(HttpStatusCode.OK));
             var (recovered, _, _) = await DeveloperHub.SendWeeklyAsync(new JsonObject(), okClient).ConfigureAwait(false);

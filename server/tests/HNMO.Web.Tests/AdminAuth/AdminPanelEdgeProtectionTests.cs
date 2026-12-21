@@ -40,20 +40,24 @@ using Moq;
 public sealed class AdminPanelEdgeProtectionTests
 {
     private string? _previousToken;
+    private string? _previousShutdownToken;
 
-    /// <summary>Clears any ambient host setup token for isolated tests.</summary>
+    /// <summary>Clears any ambient host setup and shutdown tokens for isolated tests.</summary>
     [SetUp]
     public void SetUp()
     {
         this._previousToken = Environment.GetEnvironmentVariable(HostSetupEndpoints.TokenVariableName);
+        this._previousShutdownToken = Environment.GetEnvironmentVariable(AdminPanelEdgeProtection.ShutdownTokenVariableName);
         Environment.SetEnvironmentVariable(HostSetupEndpoints.TokenVariableName, null);
+        Environment.SetEnvironmentVariable(AdminPanelEdgeProtection.ShutdownTokenVariableName, null);
     }
 
-    /// <summary>Restores the previous host setup token.</summary>
+    /// <summary>Restores the previous host setup and shutdown tokens.</summary>
     [TearDown]
     public void TearDown()
     {
         Environment.SetEnvironmentVariable(HostSetupEndpoints.TokenVariableName, this._previousToken);
+        Environment.SetEnvironmentVariable(AdminPanelEdgeProtection.ShutdownTokenVariableName, this._previousShutdownToken);
     }
 
     /// <summary><see cref="AdminPanelEdgeProtection.ConfigureAdminPanelKestrel"/> applies bounded request/connection limits.</summary>
@@ -367,6 +371,416 @@ public sealed class AdminPanelEdgeProtectionTests
         }
     }
 
+    /// <summary>
+    /// Verifies that <see cref="HostComputerRequest.IsFromHostComputer"/> normalizes IPv4-mapped IPv6 loopback addresses (<c>::ffff:127.0.0.1</c>).
+    /// </summary>
+    [Test]
+    public void HostComputerRequest_NormalizesIPv4MappedIPv6Loopback()
+    {
+        var mappedLoopback = new DefaultHttpContext();
+        mappedLoopback.Connection.RemoteIpAddress = IPAddress.Parse("::ffff:127.0.0.1");
+        mappedLoopback.Request.Host = new HostString("127.0.0.1:8095");
+        Assert.That(HostComputerRequest.IsFromHostComputer(mappedLoopback), Is.True);
+
+        var mappedLoopbackLocalhost = new DefaultHttpContext();
+        mappedLoopbackLocalhost.Connection.RemoteIpAddress = IPAddress.Parse("::ffff:127.0.0.1");
+        mappedLoopbackLocalhost.Request.Host = new HostString("localhost:8095");
+        Assert.That(HostComputerRequest.IsFromHostComputer(mappedLoopbackLocalhost), Is.True);
+
+        var mappedNonLoopback = new DefaultHttpContext();
+        mappedNonLoopback.Connection.RemoteIpAddress = IPAddress.Parse("::ffff:192.0.2.1");
+        mappedNonLoopback.Request.Host = new HostString("127.0.0.1:8095");
+        Assert.That(HostComputerRequest.IsFromHostComputer(mappedNonLoopback), Is.False);
+
+        var mappedLoopbackForwarded = new DefaultHttpContext();
+        mappedLoopbackForwarded.Connection.RemoteIpAddress = IPAddress.Parse("::ffff:127.0.0.1");
+        mappedLoopbackForwarded.Request.Host = new HostString("127.0.0.1:8095");
+        mappedLoopbackForwarded.Request.Headers.TryAdd("X-Forwarded-For", "198.51.100.1");
+        Assert.That(HostComputerRequest.IsFromHostComputer(mappedLoopbackForwarded), Is.False);
+    }
+
+    /// <summary>
+    /// Verifies that after exhausting <c>HostSetupPermitsPerWindow = 1</c> (zero admin users, no API key),
+    /// unauthenticated <c>/api/host-setup/first-account</c> returns 429 while valid <c>X-HNMO-Shutdown-Token</c>
+    /// calls to <c>/api/internal/save-players</c>, <c>/api/internal/health</c>, and <c>/api/internal/shutdown</c>
+    /// always succeed with 200 OK; wrong/missing tokens, browser headers, proxy headers, duplicate headers, and
+    /// <c>/api/host-setup/*</c> never receive the <c>launcher-internal</c> bypass.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task LauncherInternalShutdownRoutes_BypassExhaustedHostLimitOnlyWithValidLocalTokenAsync()
+    {
+        var shutdownSecret = Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24));
+        Environment.SetEnvironmentVariable(AdminPanelEdgeProtection.ShutdownTokenVariableName, shutdownSecret);
+
+        var previousDirectory = Directory.GetCurrentDirectory();
+        var prevEmbedded = AdminPanelEnvironment.IsHostingEmbedded;
+        var prevTestTools = AdminPanelEnvironment.AreTestToolsAvailable;
+        var prevGrafana = AdminPanelEnvironment.IsGrafanaAvailable;
+        var tempDir = Directory.CreateTempSubdirectory("hnmo-admin-shutdown-bypass-");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(tempDir.FullName, "logs"));
+            await File.WriteAllTextAsync(Path.Combine(tempDir.FullName, "appsettings.json"), "{}").ConfigureAwait(false);
+            Directory.SetCurrentDirectory(tempDir.FullName);
+
+            var gameServer = new Mock<HNMO.Interfaces.IGameServer>();
+            gameServer.Setup(s => s.SaveAllPlayersAsync()).ReturnsAsync(4);
+            IDictionary<int, HNMO.Interfaces.IGameServer> servers = new Dictionary<int, HNMO.Interfaces.IGameServer> { [0] = gameServer.Object };
+
+            var persistence = new InMemoryPersistenceContextProvider();
+            GameConfiguration gameConfig;
+            using (var setup = persistence.CreateNewContext())
+            {
+                gameConfig = setup.CreateNew<GameConfiguration>();
+                await setup.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            var configSource = new Mock<IDataSource<GameConfiguration>>();
+            configSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(gameConfig);
+            configSource.Setup(s => s.GetContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => persistence.CreateNewContext());
+            var serverProvider = new Mock<IServerProvider>();
+            serverProvider.SetupGet(s => s.Servers).Returns([]);
+
+            var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+            {
+                ApplicationName = typeof(WebApplicationExtensions).Assembly.GetName().Name,
+                ContentRootPath = tempDir.FullName,
+                EnvironmentName = Environments.Production,
+            });
+            builder.Logging.ClearProviders();
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["AdminPanel:Auth:DataProtectionKeyPath"] = Path.Combine(tempDir.FullName, "dp-keys"),
+                ["AdminPanel:RateLimits:HostSetupPermitsPerWindow"] = "1",
+            });
+
+            builder.Services.AddSingleton<IAdminUserRepository>(new InMemoryAdminUserRepository());
+            builder.Services.AddSingleton<IApiKeyRepository>(new InMemoryApiKeyRepository());
+            builder.Services.AddSingleton<IAdminAuditRepository, InMemoryAdminAuditRepository>();
+            builder.Services.AddSingleton<IList<IManageableServer>>(new List<IManageableServer>());
+            builder.Services.AddSingleton<IConfigurationChangePublisher>(IConfigurationChangePublisher.None);
+            builder.Services.AddSingleton<IPersistenceContextProvider>(persistence);
+            builder.Services.AddSingleton(serverProvider.Object);
+            builder.Services.AddSingleton(servers);
+            builder.Services.AddSingleton(new PlugInManager([], NullLoggerFactory.Instance, null, null));
+
+            builder.AddAdminPanel();
+            builder.Services.AddSingleton<IPersistenceContextProvider>(persistence);
+            builder.Services.AddSingleton(configSource.Object);
+
+            await using var app = builder.Build();
+            app.ConfigureAdminPanel();
+            await app.StartAsync().ConfigureAwait(false);
+
+            using var client = new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false })
+            {
+                BaseAddress = new Uri(app.Urls.Single()),
+            };
+
+            // Exhaust HostSetupPermitsPerWindow = 1 with zero admin users and no API key.
+            using (var firstSetup = await client.GetAsync("/api/host-setup/first-account").ConfigureAwait(false))
+            {
+                Assert.That(firstSetup.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            }
+
+            using (var exhaustedSetup = await client.GetAsync("/api/host-setup/first-account").ConfigureAwait(false))
+            {
+                Assert.That(exhaustedSetup.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests));
+            }
+
+            // Even with the valid shutdown token, /api/host-setup/* must never bypass rate limits.
+            using (var setupWithShutdownToken = new HttpRequestMessage(HttpMethod.Get, "/api/host-setup/first-account"))
+            {
+                setupWithShutdownToken.Headers.TryAddWithoutValidation(AdminPanelEdgeProtection.ShutdownTokenHeaderName, shutdownSecret);
+                using var res = await client.SendAsync(setupWithShutdownToken).ConfigureAwait(false);
+                Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests));
+            }
+
+            // Negative checks on internal shutdown/save-players/health routes: never bypass.
+            var forwardedIpOctet = 55;
+            foreach (var (method, route) in new[]
+            {
+                (HttpMethod.Post, AdminPanelEdgeProtection.SavePlayersPath),
+                (HttpMethod.Post, AdminPanelEdgeProtection.ShutdownPath),
+                (HttpMethod.Get, AdminPanelEdgeProtection.HealthPath),
+            })
+            {
+                using var missing = new HttpRequestMessage(method, route);
+                using (var res = await client.SendAsync(missing).ConfigureAwait(false))
+                {
+                    Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests), $"Missing token on {route}");
+                }
+
+                using var wrong = new HttpRequestMessage(method, route);
+                wrong.Headers.TryAddWithoutValidation(AdminPanelEdgeProtection.ShutdownTokenHeaderName, "wrong-token");
+                using (var res = await client.SendAsync(wrong).ConfigureAwait(false))
+                {
+                    Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests), $"Wrong token on {route}");
+                }
+
+                using var duplicate = new HttpRequestMessage(method, route);
+                duplicate.Headers.TryAddWithoutValidation(AdminPanelEdgeProtection.ShutdownTokenHeaderName, shutdownSecret);
+                duplicate.Headers.TryAddWithoutValidation(AdminPanelEdgeProtection.ShutdownTokenHeaderName, shutdownSecret);
+                using (var res = await client.SendAsync(duplicate).ConfigureAwait(false))
+                {
+                    Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests), $"Duplicate token header on {route}");
+                }
+
+                using var origin = new HttpRequestMessage(method, route);
+                origin.Headers.TryAddWithoutValidation(AdminPanelEdgeProtection.ShutdownTokenHeaderName, shutdownSecret);
+                origin.Headers.TryAddWithoutValidation("Origin", "http://evil.example");
+                using (var res = await client.SendAsync(origin).ConfigureAwait(false))
+                {
+                    Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests), $"Origin header on {route}");
+                }
+
+                using var fetchSite = new HttpRequestMessage(method, route);
+                fetchSite.Headers.TryAddWithoutValidation(AdminPanelEdgeProtection.ShutdownTokenHeaderName, shutdownSecret);
+                fetchSite.Headers.TryAddWithoutValidation("Sec-Fetch-Site", "same-origin");
+                using (var res = await client.SendAsync(fetchSite).ConfigureAwait(false))
+                {
+                    Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests), $"Sec-Fetch-Site header on {route}");
+                }
+
+                using var forwarded = new HttpRequestMessage(method, route);
+                forwarded.Headers.TryAddWithoutValidation(AdminPanelEdgeProtection.ShutdownTokenHeaderName, shutdownSecret);
+                forwarded.Headers.TryAddWithoutValidation("X-Forwarded-For", $"198.51.100.{forwardedIpOctet++}");
+                using (var res = await client.SendAsync(forwarded).ConfigureAwait(false))
+                {
+                    Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden), $"Forwarded header on {route}");
+                }
+
+                // WebsitePrefixMiddleware blocks through-website requests in setup mode before rate limiting (never bypasses).
+                using var websiteProxied = CreateWebsiteForwardedRequest(method, route, "127.0.0.1");
+                websiteProxied.Headers.TryAddWithoutValidation(AdminPanelEdgeProtection.ShutdownTokenHeaderName, shutdownSecret);
+                using (var res = await client.SendAsync(websiteProxied).ConfigureAwait(false))
+                {
+                    Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden), $"Website prefix on {route}");
+                }
+            }
+
+            // Wrong HTTP method on /api/internal/save-players must not bypass.
+            using (var wrongMethod = new HttpRequestMessage(HttpMethod.Get, AdminPanelEdgeProtection.SavePlayersPath))
+            {
+                wrongMethod.Headers.TryAddWithoutValidation(AdminPanelEdgeProtection.ShutdownTokenHeaderName, shutdownSecret);
+                using var res = await client.SendAsync(wrongMethod).ConfigureAwait(false);
+                Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests));
+            }
+
+            // Valid local token calls succeed repeatedly with 200 OK even while host:127.0.0.1 is exhausted.
+            for (var i = 0; i < 3; i++)
+            {
+                using var healthReq = new HttpRequestMessage(HttpMethod.Get, AdminPanelEdgeProtection.HealthPath);
+                healthReq.Headers.TryAddWithoutValidation(AdminPanelEdgeProtection.ShutdownTokenHeaderName, shutdownSecret);
+                using var healthRes = await client.SendAsync(healthReq).ConfigureAwait(false);
+                Assert.That(healthRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                var healthBody = await healthRes.Content.ReadAsStringAsync().ConfigureAwait(false);
+                Assert.That(healthBody, Does.Contain("\"ok\":true"));
+
+                using var saveReq = new HttpRequestMessage(HttpMethod.Post, AdminPanelEdgeProtection.SavePlayersPath);
+                saveReq.Headers.TryAddWithoutValidation(AdminPanelEdgeProtection.ShutdownTokenHeaderName, shutdownSecret);
+                using var saveRes = await client.SendAsync(saveReq).ConfigureAwait(false);
+                Assert.That(saveRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                var saveBody = await saveRes.Content.ReadAsStringAsync().ConfigureAwait(false);
+                Assert.That(saveBody, Does.Contain("\"ok\":true").And.Contain("\"saved\":4"));
+            }
+
+            using (var shutdownReq = new HttpRequestMessage(HttpMethod.Post, AdminPanelEdgeProtection.ShutdownPath))
+            {
+                shutdownReq.Headers.TryAddWithoutValidation(AdminPanelEdgeProtection.ShutdownTokenHeaderName, shutdownSecret);
+                using var shutdownRes = await client.SendAsync(shutdownReq).ConfigureAwait(false);
+                Assert.That(shutdownRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                var shutdownBody = await shutdownRes.Content.ReadAsStringAsync().ConfigureAwait(false);
+                Assert.That(shutdownBody, Does.Contain("\"ok\":true").And.Contain("\"saved\":4"));
+            }
+
+            gameServer.Verify(s => s.SaveAllPlayersAsync(), Times.Exactly(4));
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(previousDirectory);
+            AdminPanelEnvironment.IsHostingEmbedded = prevEmbedded;
+            AdminPanelEnvironment.AreTestToolsAvailable = prevTestTools;
+            AdminPanelEnvironment.IsGrafanaAvailable = prevGrafana;
+            if (tempDir.Exists)
+            {
+                tempDir.Delete(recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Verifies that unexhausted calls without a valid local shutdown token return 403 Forbidden on
+    /// <c>/api/internal/shutdown</c>, <c>/api/internal/save-players</c>, and <c>/api/internal/health</c>
+    /// (including browser <c>Origin</c> / <c>Sec-Fetch-Site</c> rejection).
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task LauncherInternalShutdownRoutes_RejectInvalidCallersWith403WhenNotThrottledAsync()
+    {
+        var shutdownSecret = Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24));
+        Environment.SetEnvironmentVariable(AdminPanelEdgeProtection.ShutdownTokenVariableName, shutdownSecret);
+
+        var previousDirectory = Directory.GetCurrentDirectory();
+        var prevEmbedded = AdminPanelEnvironment.IsHostingEmbedded;
+        var prevTestTools = AdminPanelEnvironment.AreTestToolsAvailable;
+        var prevGrafana = AdminPanelEnvironment.IsGrafanaAvailable;
+        var tempDir = Directory.CreateTempSubdirectory("hnmo-admin-shutdown-403-");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(tempDir.FullName, "logs"));
+            await File.WriteAllTextAsync(Path.Combine(tempDir.FullName, "appsettings.json"), "{}").ConfigureAwait(false);
+            Directory.SetCurrentDirectory(tempDir.FullName);
+
+            var persistence = new InMemoryPersistenceContextProvider();
+            GameConfiguration gameConfig;
+            using (var setup = persistence.CreateNewContext())
+            {
+                gameConfig = setup.CreateNew<GameConfiguration>();
+                await setup.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            var configSource = new Mock<IDataSource<GameConfiguration>>();
+            configSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(gameConfig);
+            configSource.Setup(s => s.GetContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => persistence.CreateNewContext());
+            var serverProvider = new Mock<IServerProvider>();
+            serverProvider.SetupGet(s => s.Servers).Returns([]);
+
+            var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+            {
+                ApplicationName = typeof(WebApplicationExtensions).Assembly.GetName().Name,
+                ContentRootPath = tempDir.FullName,
+                EnvironmentName = Environments.Production,
+            });
+            builder.Logging.ClearProviders();
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["AdminPanel:Auth:DataProtectionKeyPath"] = Path.Combine(tempDir.FullName, "dp-keys"),
+                ["AdminPanel:RateLimits:HostSetupPermitsPerWindow"] = "50",
+            });
+
+            builder.Services.AddSingleton<IAdminUserRepository>(new InMemoryAdminUserRepository());
+            builder.Services.AddSingleton<IApiKeyRepository>(new InMemoryApiKeyRepository());
+            builder.Services.AddSingleton<IAdminAuditRepository, InMemoryAdminAuditRepository>();
+            builder.Services.AddSingleton<IList<IManageableServer>>(new List<IManageableServer>());
+            builder.Services.AddSingleton<IConfigurationChangePublisher>(IConfigurationChangePublisher.None);
+            builder.Services.AddSingleton<IPersistenceContextProvider>(persistence);
+            builder.Services.AddSingleton(serverProvider.Object);
+            builder.Services.AddSingleton(new PlugInManager([], NullLoggerFactory.Instance, null, null));
+
+            builder.AddAdminPanel();
+            builder.Services.AddSingleton<IPersistenceContextProvider>(persistence);
+            builder.Services.AddSingleton(configSource.Object);
+
+            await using var app = builder.Build();
+            app.ConfigureAdminPanel();
+            await app.StartAsync().ConfigureAwait(false);
+
+            using var client = new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false })
+            {
+                BaseAddress = new Uri(app.Urls.Single()),
+            };
+
+            foreach (var (method, route) in new[]
+            {
+                (HttpMethod.Post, AdminPanelEdgeProtection.SavePlayersPath),
+                (HttpMethod.Post, AdminPanelEdgeProtection.ShutdownPath),
+                (HttpMethod.Get, AdminPanelEdgeProtection.HealthPath),
+            })
+            {
+                using var originReq = new HttpRequestMessage(method, route);
+                originReq.Headers.TryAddWithoutValidation(AdminPanelEdgeProtection.ShutdownTokenHeaderName, shutdownSecret);
+                originReq.Headers.TryAddWithoutValidation("Origin", "http://evil.example");
+                using (var res = await client.SendAsync(originReq).ConfigureAwait(false))
+                {
+                    Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+                }
+
+                using var fetchSiteReq = new HttpRequestMessage(method, route);
+                fetchSiteReq.Headers.TryAddWithoutValidation(AdminPanelEdgeProtection.ShutdownTokenHeaderName, shutdownSecret);
+                fetchSiteReq.Headers.TryAddWithoutValidation("Sec-Fetch-Site", "cross-site");
+                using (var res = await client.SendAsync(fetchSiteReq).ConfigureAwait(false))
+                {
+                    Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+                }
+
+                using var wrongTokenReq = new HttpRequestMessage(method, route);
+                wrongTokenReq.Headers.TryAddWithoutValidation(AdminPanelEdgeProtection.ShutdownTokenHeaderName, "wrong");
+                using (var res = await client.SendAsync(wrongTokenReq).ConfigureAwait(false))
+                {
+                    Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+                }
+
+                using var websiteProxiedReq = CreateWebsiteForwardedRequest(method, route, "127.0.0.1");
+                websiteProxiedReq.Headers.TryAddWithoutValidation(AdminPanelEdgeProtection.ShutdownTokenHeaderName, shutdownSecret);
+                using (var res = await client.SendAsync(websiteProxiedReq).ConfigureAwait(false))
+                {
+                    Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+                }
+            }
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(previousDirectory);
+            AdminPanelEnvironment.IsHostingEmbedded = prevEmbedded;
+            AdminPanelEnvironment.AreTestToolsAvailable = prevTestTools;
+            AdminPanelEnvironment.IsGrafanaAvailable = prevGrafana;
+            if (tempDir.Exists)
+            {
+                tempDir.Delete(recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Verifies that flooding <c>/api/internal/host-window/snapshot</c> and <c>/api/internal/endpoints</c>
+    /// uses its own <c>host-telemetry:</c> partition and does not exhaust <c>host:</c> permits for <c>/api/host-setup/first-account</c>.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task HostTelemetryRoutes_UseDedicatedPartitionAndNeverStarveHostSetupAsync()
+    {
+        Environment.SetEnvironmentVariable(HostSetupEndpoints.TokenVariableName, "test-telemetry-host-token");
+        await using var app = await BuildEdgeAppAsync(authPermits: 10, hostSetupPermits: 2, hostTelemetryPermits: 4).ConfigureAwait(false);
+        using var client = CreateLoopbackClient(app);
+        client.DefaultRequestHeaders.TryAddWithoutValidation(HostSetupEndpoints.TokenHeaderName, "test-telemetry-host-token");
+
+        for (var i = 0; i < 2; i++)
+        {
+            using var snapRes = await client.GetAsync("/api/internal/host-window/snapshot").ConfigureAwait(false);
+            Assert.That(snapRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+            using var epRes = await client.GetAsync(HostSetupEndpoints.EndpointsPath).ConfigureAwait(false);
+            Assert.That(epRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        }
+
+        // Telemetry partition is now exhausted (4 permits consumed).
+        using (var throttledSnap = await client.GetAsync("/api/internal/host-window/snapshot").ConfigureAwait(false))
+        {
+            Assert.That(throttledSnap.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests));
+        }
+
+        using (var throttledEp = await client.GetAsync(HostSetupEndpoints.EndpointsPath).ConfigureAwait(false))
+        {
+            Assert.That(throttledEp.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests));
+        }
+
+        // /api/host-setup/first-account keeps its full untouched budget of 2 permits.
+        for (var i = 0; i < 2; i++)
+        {
+            using var setupRes = await client.GetAsync("/api/host-setup/first-account").ConfigureAwait(false);
+            Assert.That(setupRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        }
+
+        using (var throttledSetup = await client.GetAsync("/api/host-setup/first-account").ConfigureAwait(false))
+        {
+            Assert.That(throttledSetup.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests));
+        }
+    }
+
     private sealed class SimulatedPeerIpStartupFilter : IStartupFilter
     {
         public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next)
@@ -397,7 +811,7 @@ public sealed class AdminPanelEdgeProtectionTests
         return req;
     }
 
-    private static async Task<WebApplication> BuildEdgeAppAsync(int authPermits, int hostSetupPermits)
+    private static async Task<WebApplication> BuildEdgeAppAsync(int authPermits, int hostSetupPermits, int hostTelemetryPermits = 600)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -405,6 +819,7 @@ public sealed class AdminPanelEdgeProtectionTests
         {
             ["AdminPanel:RateLimits:AuthPermitsPerWindow"] = authPermits.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["AdminPanel:RateLimits:HostSetupPermitsPerWindow"] = hostSetupPermits.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["AdminPanel:RateLimits:HostTelemetryPermitsPerWindow"] = hostTelemetryPermits.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["AdminPanel:RateLimits:InteractivePermitsPerWindow"] = "5",
         });
         builder.Services.ConfigureAdminPanelSecurityServices(builder.Configuration);

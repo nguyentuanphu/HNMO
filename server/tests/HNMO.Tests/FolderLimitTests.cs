@@ -364,7 +364,7 @@ public class FolderLimitTests
 
         var outage = DeveloperHub.ReadState().FirstHubUnreachableUtc!.Value;
         Assert.That(DeveloperHub.ReadState().FolderLimits!.Enforce, Is.True, "an outage doesn't change the last answer");
-        Assert.That(DeveloperHub.FolderLimitEnforced(outage.AddDays(DeveloperHub.GraceDays)), Is.True, "i312 H1: outage does not disable folder limit");
+        Assert.That(DeveloperHub.FolderLimitEnforced(outage.AddDays(DeveloperHub.HubOfflineGraceDays)), Is.True, "i312 H1: outage does not disable folder limit");
 
         using (var off = new HttpClient(new RecordingHandler(HttpStatusCode.OK, """{"ok":true}""")))
         {

@@ -812,29 +812,43 @@ export async function collectMatchingDrops(
   page: Page,
   kind: 'zen' | 'item' | 'any',
   timeoutMs = 20_000,
+  emptyGraceMs = 2_000,
 ): Promise<{ pickedZen: number; pickedItems: number }> {
   let pickedZen = 0;
   let pickedItems = 0;
+  const failedIds = new Set<number>();
   const deadline = Date.now() + timeoutMs;
+  let emptySince: number | null = null;
 
   while (Date.now() < deadline) {
-    const next = await page.evaluate((wanted) => {
+    const next = await page.evaluate(({ wanted, excluded }) => {
       const g = (window as unknown as LiveGameWindow).__game;
-      const drops = [...(g.ground?.drops.values() ?? [])];
-      const match = drops.find((d) => {
-        if (wanted === 'zen') return d.item === null && d.zen > 0;
-        if (wanted === 'item') return d.item !== null;
-        return true;
-      });
+      const hero = g.online.hero.cell;
+      const drops = [...(g.ground?.drops.values() ?? [])]
+        .filter((d) => {
+          if (excluded.includes(d.id)) return false;
+          if (wanted === 'zen') return d.item === null && d.zen > 0;
+          if (wanted === 'item') return d.item !== null;
+          return true;
+        })
+        .sort((a, b) => Math.hypot(a.cell.x - hero.x, a.cell.y - hero.y) - Math.hypot(b.cell.x - hero.x, b.cell.y - hero.y));
+      const match = drops[0];
       if (!match || !g.ground) return null;
       const isZen = match.item === null && match.zen > 0;
       const beforeMoney = g.inventory.money;
       const beforeItems = [...g.inventory.items.keys()].filter((s) => s >= 12).length;
       g.ground.pickUp(match);
       return { id: match.id, isZen, zenAmount: match.zen, beforeMoney, beforeItems };
-    }, kind);
+    }, { wanted: kind, excluded: [...failedIds] });
 
-    if (!next) break;
+    if (!next) {
+      const now = Date.now();
+      if (emptySince === null) emptySince = now;
+      if (now - emptySince >= emptyGraceMs) break;
+      await page.waitForTimeout(300);
+      continue;
+    }
+    emptySince = null;
 
     const pickedUp = await expect.poll(() => page.evaluate((n) => {
       const g = (window as unknown as LiveGameWindow).__game;
@@ -846,7 +860,10 @@ export async function collectMatchingDrops(
       return !stillOnGround && (nowMoney > n.beforeMoney || nowItems > n.beforeItems);
     }, next), { timeout: 12_000 }).toBe(true).then(() => true).catch(() => false);
 
-    if (!pickedUp) break;
+    if (!pickedUp) {
+      failedIds.add(next.id);
+      continue;
+    }
     if (next.isZen) pickedZen += 1;
     else pickedItems += 1;
     if (kind !== 'any') break;

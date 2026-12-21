@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import io
 import os
+import re
 import subprocess
 import sys
 import tarfile
@@ -22,6 +23,8 @@ FORBIDDEN_BY_TARGET: dict[str, tuple[str, ...]] = {
         "start hnmo.app/",
         ".so",
         ".dylib",
+        ".sh",
+        ".command",
     ),
     "macos": (
         "runtime/win-",
@@ -31,8 +34,13 @@ FORBIDDEN_BY_TARGET: dict[str, tuple[str, ...]] = {
         "postgres/bin/",
         "postgres/lib/",
         "launcher/hnmo.tray",
+        "launcher/start hnmo.exe",
+        "launcher/start hnmo.dll",
         ".exe",
         ".so",
+        ".bat",
+        ".vbs",
+        ".ps1",
     ),
     "linux-x64": (
         "runtime/win-",
@@ -44,9 +52,15 @@ FORBIDDEN_BY_TARGET: dict[str, tuple[str, ...]] = {
         "postgres/bin/",
         "postgres/lib/",
         "launcher/hnmo.tray",
+        "launcher/start hnmo.exe",
+        "launcher/start hnmo.dll",
         "start hnmo.app/",
         ".exe",
         ".dylib",
+        ".bat",
+        ".vbs",
+        ".ps1",
+        ".command",
     ),
     "linux-arm64": (
         "runtime/win-",
@@ -58,9 +72,15 @@ FORBIDDEN_BY_TARGET: dict[str, tuple[str, ...]] = {
         "postgres/bin/",
         "postgres/lib/",
         "launcher/hnmo.tray",
+        "launcher/start hnmo.exe",
+        "launcher/start hnmo.dll",
         "start hnmo.app/",
         ".exe",
         ".dylib",
+        ".bat",
+        ".vbs",
+        ".ps1",
+        ".command",
     ),
 }
 
@@ -72,6 +92,20 @@ FORBIDDEN_ALWAYS: tuple[str, ...] = (
 )
 
 
+FORBIDDEN_PG_TRIM_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("postgres share/locale", re.compile(r"^postgres/(?:[^/]+/)?share/locale/")),
+    ("postgres lib/pkgconfig", re.compile(r"^postgres/(?:[^/]+/)?lib/pkgconfig/")),
+    ("postgres include", re.compile(r"^postgres/(?:[^/]+/)?include/")),
+    ("postgres lib/*.lib", re.compile(r"^postgres/(?:[^/]+/)?lib/.+\.lib$")),
+)
+
+
+def _check_pg_trim(raw_name: str, norm: str, source: str, bad: list[str]) -> bool:
+    for label, pattern in FORBIDDEN_PG_TRIM_PATTERNS:
+        if pattern.search(norm):
+            bad.append(f"{source}: {raw_name} (forbidden {label})")
+            return True
+    return False
 def _check_name(target: str, raw_name: str, source: str, bad: list[str]) -> None:
     norm = raw_name.replace("\\", "/").lstrip("./").lower()
     if not norm or norm.endswith("/"):
@@ -95,6 +129,8 @@ def _check_name(target: str, raw_name: str, source: str, bad: list[str]) -> None
         elif rule in norm:
             bad.append(f"{source}: {raw_name} (forbidden {rule!r} for {target})")
             return
+
+    _check_pg_trim(raw_name, norm, source, bad)
 
 
 def _scan_zip_bytes(target: str, data: bytes, source: str, bad: list[str]) -> int:

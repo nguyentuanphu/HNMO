@@ -536,7 +536,8 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
     {
         if (this._gameContext.GetPlayerByCharacterName(authenticationInfo.ClientName) is { } player)
         {
-            await player.InvokeViewPlugInAsync<IChatRoomCreatedPlugIn>(p => p.ChatRoomCreatedAsync(authenticationInfo, creatorName, true)).ConfigureAwait(false);
+            var success = authenticationInfo.RoomId != ushort.MaxValue && !string.IsNullOrWhiteSpace(authenticationInfo.HostAddress);
+            await player.InvokeViewPlugInAsync<IChatRoomCreatedPlugIn>(p => p.ChatRoomCreatedAsync(authenticationInfo, creatorName, success)).ConfigureAwait(false);
         }
     }
 

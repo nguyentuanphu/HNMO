@@ -36,6 +36,62 @@ int ReadIntDirective(string key, int defaultValue)
 
 bool HasDirective(string key) => File.Exists(DirectivePath(key));
 
+var sequenceLock = new object();
+var loadedSequences = new Dictionary<string, Queue<(int StatusCode, int? RetryAfterSeconds)>>(StringComparer.OrdinalIgnoreCase);
+
+(int StatusCode, int? RetryAfterSeconds)? TryDequeueFailure(string key)
+{
+    lock (sequenceLock)
+    {
+        if (!loadedSequences.TryGetValue(key, out var queue))
+        {
+            queue = new Queue<(int, int?)>();
+            var path = DirectivePath(key);
+            if (File.Exists(path))
+            {
+                foreach (var raw in File.ReadAllText(path).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    var parts = raw.Split(':', 2, StringSplitOptions.TrimEntries);
+                    if (int.TryParse(parts[0], out var code))
+                    {
+                        int? retryAfter = parts.Length == 2 && int.TryParse(parts[1], out var ra) ? ra : null;
+                        queue.Enqueue((code, retryAfter));
+                    }
+                }
+            }
+
+            loadedSequences[key] = queue;
+        }
+
+        return queue.Count > 0 ? queue.Dequeue() : null;
+    }
+}
+
+string FormatStatusLine(int code) => code switch
+{
+    200 => "HTTP/1.1 200 OK",
+    400 => "HTTP/1.1 400 Bad Request",
+    403 => "HTTP/1.1 403 Forbidden",
+    404 => "HTTP/1.1 404 Not Found",
+    429 => "HTTP/1.1 429 Too Many Requests",
+    500 => "HTTP/1.1 500 Internal Server Error",
+    502 => "HTTP/1.1 502 Bad Gateway",
+    503 => "HTTP/1.1 503 Service Unavailable",
+    504 => "HTTP/1.1 504 Gateway Timeout",
+    _ => $"HTTP/1.1 {code} Status",
+};
+
+bool IsAuthorizedShutdownCaller(Dictionary<string, string> headers)
+{
+    if (headers.ContainsKey("Origin") || headers.ContainsKey("Sec-Fetch-Site"))
+    {
+        return false;
+    }
+
+    var provided = headers.TryGetValue("X-HNMO-Shutdown-Token", out var t) ? t : string.Empty;
+    return !string.IsNullOrEmpty(shutdownToken) && string.Equals(provided, shutdownToken, StringComparison.Ordinal);
+}
+
 var baseConnectPort = 44406;
 if (!string.IsNullOrWhiteSpace(settingsFile) && File.Exists(settingsFile))
 {
@@ -178,15 +234,23 @@ var acceptAdminTask = adminListener is null ? Task.CompletedTask : Task.Run(asyn
 
                 string statusLine;
                 string body;
+                int? retryAfterSeconds = null;
+                var savedPlayerCount = ReadIntDirective("saved-player-count", 2);
                 if (requestLine.StartsWith("POST /api/internal/shutdown", StringComparison.OrdinalIgnoreCase))
                 {
-                    var provided = headers.TryGetValue("X-HNMO-Shutdown-Token", out var t) ? t : string.Empty;
-                    if (!string.IsNullOrEmpty(shutdownToken) && string.Equals(provided, shutdownToken, StringComparison.Ordinal))
+                    if (IsAuthorizedShutdownCaller(headers))
                     {
-                        if (HasDirective("hang-on-shutdown"))
+                        if (TryDequeueFailure("shutdown-fail-sequence") is { } injected)
+                        {
+                            AppendLinesShared(Path.Combine(stateDir, $"{season}.events.log"), [$"RETRY_FAIL:shutdown:{injected.StatusCode}"]);
+                            statusLine = FormatStatusLine(injected.StatusCode);
+                            retryAfterSeconds = injected.RetryAfterSeconds;
+                            body = "{\"ok\":false}";
+                        }
+                        else if (HasDirective("hang-on-shutdown"))
                         {
                             statusLine = "HTTP/1.1 200 OK";
-                            body = "{\"ok\":true}";
+                            body = JsonSerializer.Serialize(new { ok = true, saved = 0 });
                             // Simulate player save hang: do NOT save or exit cleanly.
                         }
                         else
@@ -206,10 +270,14 @@ var acceptAdminTask = adminListener is null ? Task.CompletedTask : Task.Run(asyn
                             }
                             else
                             {
-                                AppendLinesShared(Path.Combine(stateDir, $"{season}.events.log"), [$"SAVED:{Environment.ProcessId}"]);
+                                AppendLinesShared(Path.Combine(stateDir, $"{season}.events.log"),
+                                [
+                                    $"SAVED:{Environment.ProcessId}",
+                                    $"SAVED_PLAYERS:{Environment.ProcessId}:{savedPlayerCount}",
+                                ]);
                                 WriteTextAtomic(Path.Combine(stateDir, $"{season}.last-saved-pid"), Environment.ProcessId.ToString());
                                 statusLine = "HTTP/1.1 200 OK";
-                                body = "{\"ok\":true}";
+                                body = JsonSerializer.Serialize(new { ok = true, saved = savedPlayerCount });
                                 shutdownCts.Cancel();
                             }
                         }
@@ -220,10 +288,87 @@ var acceptAdminTask = adminListener is null ? Task.CompletedTask : Task.Run(asyn
                         body = "{\"ok\":false}";
                     }
                 }
+                else if (requestLine.StartsWith("POST /api/internal/save-players", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (IsAuthorizedShutdownCaller(headers))
+                    {
+                        var forcedStatus = ReadIntDirective("save-players-status", 0);
+                        if (forcedStatus > 0)
+                        {
+                            AppendLinesShared(Path.Combine(stateDir, $"{season}.events.log"), [$"SAVE_PLAYERS_STATUS:{Environment.ProcessId}:{forcedStatus}"]);
+                            statusLine = FormatStatusLine(forcedStatus);
+                            body = "{\"ok\":false}";
+                        }
+                        else if (TryDequeueFailure("save-players-fail-sequence") is { } injected)
+                        {
+                            AppendLinesShared(Path.Combine(stateDir, $"{season}.events.log"), [$"RETRY_FAIL:save-players:{injected.StatusCode}"]);
+                            statusLine = FormatStatusLine(injected.StatusCode);
+                            retryAfterSeconds = injected.RetryAfterSeconds;
+                            body = "{\"ok\":false}";
+                        }
+                        else
+                        {
+                            var savePlayersDelay = ReadIntDirective("save-players-delay-ms", 0);
+                            if (savePlayersDelay <= 0)
+                            {
+                                savePlayersDelay = ReadIntDirective("update-notice-delay-ms", 0);
+                            }
+
+                            if (savePlayersDelay > 0)
+                            {
+                                await Task.Delay(savePlayersDelay).ConfigureAwait(false);
+                            }
+
+                            AppendLinesShared(Path.Combine(stateDir, $"{season}.events.log"), [$"SAVE_PLAYERS:{Environment.ProcessId}:{savedPlayerCount}"]);
+                            statusLine = "HTTP/1.1 200 OK";
+                            body = JsonSerializer.Serialize(new { ok = true, saved = savedPlayerCount });
+                        }
+                    }
+                    else
+                    {
+                        statusLine = "HTTP/1.1 403 Forbidden";
+                        body = "{\"ok\":false}";
+                    }
+                }
+                else if (requestLine.StartsWith("GET /api/internal/health", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (IsAuthorizedShutdownCaller(headers))
+                    {
+                        statusLine = "HTTP/1.1 200 OK";
+                        body = JsonSerializer.Serialize(new { ok = true, realm = season });
+                    }
+                    else
+                    {
+                        statusLine = "HTTP/1.1 403 Forbidden";
+                        body = "{\"ok\":false}";
+                    }
+                }
                 else if (requestLine.StartsWith("POST /api/host-setup/update-notice", StringComparison.OrdinalIgnoreCase))
                 {
-                    statusLine = "HTTP/1.1 200 OK";
-                    body = "{\"ok\":true}";
+                    var forcedNoticeStatus = ReadIntDirective("update-notice-status", 0);
+                    if (forcedNoticeStatus > 0)
+                    {
+                        AppendLinesShared(Path.Combine(stateDir, $"{season}.events.log"), [$"UPDATE_NOTICE_STATUS:{Environment.ProcessId}:{forcedNoticeStatus}"]);
+                        statusLine = FormatStatusLine(forcedNoticeStatus);
+                        body = "{\"ok\":false}";
+                    }
+                    else if (TryDequeueFailure("update-notice-fail-sequence") is { } injected)
+                    {
+                        AppendLinesShared(Path.Combine(stateDir, $"{season}.events.log"), [$"RETRY_FAIL:update-notice:{injected.StatusCode}"]);
+                        statusLine = FormatStatusLine(injected.StatusCode);
+                        retryAfterSeconds = injected.RetryAfterSeconds;
+                        body = "{\"ok\":false}";
+                    }
+                    else
+                    {
+                        if (ReadIntDirective("update-notice-delay-ms", 0) is > 0 and var noticeDelay)
+                        {
+                            await Task.Delay(noticeDelay).ConfigureAwait(false);
+                        }
+
+                        statusLine = "HTTP/1.1 200 OK";
+                        body = JsonSerializer.Serialize(new { players = savedPlayerCount, saved = savedPlayerCount });
+                    }
                 }
                 else if (requestLine.StartsWith("GET /api/internal/endpoints", StringComparison.OrdinalIgnoreCase))
                 {
@@ -237,7 +382,8 @@ var acceptAdminTask = adminListener is null ? Task.CompletedTask : Task.Run(asyn
                 }
 
                 var payload = Encoding.UTF8.GetBytes(body);
-                var headerBytes = Encoding.ASCII.GetBytes($"{statusLine}\r\nContent-Type: application/json\r\nContent-Length: {payload.Length}\r\nConnection: close\r\n\r\n");
+                var retryAfterHeaderLine = retryAfterSeconds.HasValue ? $"Retry-After: {retryAfterSeconds.Value}\r\n" : string.Empty;
+                var headerBytes = Encoding.ASCII.GetBytes($"{statusLine}\r\nContent-Type: application/json\r\n{retryAfterHeaderLine}Content-Length: {payload.Length}\r\nConnection: close\r\n\r\n");
                 await stream.WriteAsync(headerBytes).ConfigureAwait(false);
                 await stream.WriteAsync(payload).ConfigureAwait(false);
                 await stream.FlushAsync().ConfigureAwait(false);

@@ -181,42 +181,15 @@ public static class HostSetupEndpoints
             .DisableAntiforgery();
 
         endpoints.MapPost(
-                "/api/internal/shutdown",
+                AdminPanelEdgeProtection.ShutdownPath,
                 async (HttpContext context, Microsoft.Extensions.Hosting.IHostApplicationLifetime lifetime) =>
                 {
-                    if (!HostComputerRequest.IsFromHostComputer(context) || WebsitePrefixMiddleware.IsThroughWebsite(context.Request))
+                    if (!AdminPanelEdgeProtection.IsAuthorizedLauncherShutdownCaller(context))
                     {
                         return Results.StatusCode(StatusCodes.Status403Forbidden);
                     }
 
-                    var expected = Environment.GetEnvironmentVariable("HNMO_SHUTDOWN_TOKEN");
-                    var provided = context.Request.Headers["X-HNMO-Shutdown-Token"].ToString();
-                    if (string.IsNullOrEmpty(expected)
-                        || string.IsNullOrEmpty(provided)
-                        || !System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
-                            System.Text.Encoding.UTF8.GetBytes(expected),
-                            System.Text.Encoding.UTF8.GetBytes(provided)))
-                    {
-                        return Results.StatusCode(StatusCodes.Status403Forbidden);
-                    }
-
-                    var saved = 0;
-                    string? saveError = null;
-                    if (context.RequestServices.GetService(typeof(IDictionary<int, HNMO.Interfaces.IGameServer>)) is IDictionary<int, HNMO.Interfaces.IGameServer> servers)
-                    {
-                        foreach (var server in servers.Values)
-                        {
-                            try
-                            {
-                                saved += await server.SaveAllPlayersAsync().ConfigureAwait(false);
-                            }
-                            catch (Exception ex)
-                            {
-                                saveError ??= ex.Message;
-                            }
-                        }
-                    }
-
+                    var (saved, saveError) = await SaveAllPlayersAsync(context).ConfigureAwait(false);
                     if (saveError is not null)
                     {
                         return Results.Json(new { ok = false, saved, error = saveError }, statusCode: StatusCodes.Status500InternalServerError);
@@ -227,6 +200,40 @@ public static class HostSetupEndpoints
                 })
             .AllowAnonymous()
             .DisableAntiforgery();
+
+        endpoints.MapPost(
+                AdminPanelEdgeProtection.SavePlayersPath,
+                async (HttpContext context) =>
+                {
+                    if (!AdminPanelEdgeProtection.IsAuthorizedLauncherShutdownCaller(context))
+                    {
+                        return Results.StatusCode(StatusCodes.Status403Forbidden);
+                    }
+
+                    var (saved, saveError) = await SaveAllPlayersAsync(context).ConfigureAwait(false);
+                    if (saveError is not null)
+                    {
+                        return Results.Json(new { ok = false, saved, error = saveError }, statusCode: StatusCodes.Status500InternalServerError);
+                    }
+
+                    return Results.Ok(new { ok = true, saved });
+                })
+            .AllowAnonymous()
+            .DisableAntiforgery();
+
+        endpoints.MapGet(
+                AdminPanelEdgeProtection.HealthPath,
+                (HttpContext context) =>
+                {
+                    if (!AdminPanelEdgeProtection.IsAuthorizedLauncherShutdownCaller(context))
+                    {
+                        return Results.StatusCode(StatusCodes.Status403Forbidden);
+                    }
+
+                    context.Response.Headers.CacheControl = "no-store";
+                    return Results.Ok(new { ok = true, realm = HNMO.Interfaces.HnmoSeasonInstance.Current });
+                })
+            .AllowAnonymous();
 
         // The endpoints of this program (this Realm) as they really are: role, ports, advertised port, bridge listener and
         // the state of each bind (finding 3 of the bridge readiness audit). For the web bridge on this computer only:
@@ -256,6 +263,7 @@ public static class HostSetupEndpoints
                             primaryBindAddress = e.PrimaryBindAddress,
                             primaryPort = e.PrimaryPort,
                             primaryState = e.PrimaryState.ToString(),
+                            primaryError = e.PrimaryError,
                             advertisedHost = e.AdvertisedHost,
                             advertisedPort = e.AdvertisedPort,
                             bridgeBindAddress = e.BridgeBindAddress,
@@ -973,6 +981,28 @@ public static class HostSetupEndpoints
         var config = context.RequestServices.GetService(typeof(Microsoft.Extensions.Configuration.IConfiguration)) as Microsoft.Extensions.Configuration.IConfiguration;
         var path = config?["AdminPanel:HostWindowStateFile"];
         return string.IsNullOrWhiteSpace(path) ? null : path;
+    }
+
+    private static async Task<(int Saved, string? Error)> SaveAllPlayersAsync(HttpContext context)
+    {
+        var saved = 0;
+        string? saveError = null;
+        if (context.RequestServices.GetService(typeof(IDictionary<int, HNMO.Interfaces.IGameServer>)) is IDictionary<int, HNMO.Interfaces.IGameServer> servers)
+        {
+            foreach (var server in servers.Values)
+            {
+                try
+                {
+                    saved += await server.SaveAllPlayersAsync().ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    saveError ??= ex.Message;
+                }
+            }
+        }
+
+        return (saved, saveError);
     }
 
     private static string? ResolveActivityLogFile(HttpContext context)

@@ -451,8 +451,7 @@ public static class TrayState
             return false;
         }
 
-        if (processName.StartsWith("HNMO", StringComparison.OrdinalIgnoreCase)
-            || processName.StartsWith("OpenMU", StringComparison.OrdinalIgnoreCase))
+        if (processName.StartsWith("HNMO", StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }
