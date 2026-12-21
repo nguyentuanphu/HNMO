@@ -3355,11 +3355,43 @@ internal static class UpdateApplier
 
     private sealed record JournalEntry(string Target, string? Backup);
 
+    /// <summary>
+    /// True only for non-packaged (developer / unit-test) builds when <c>HNMO_TEST_SKIP_START_HNMO=1</c> is set.
+    /// Packaged and official release builds (<c>HNMO.PackagedBuild=true</c>) always ignore this variable.
+    /// </summary>
+    internal static bool ShouldSkipStartHnmoForTests(bool? isPackagedBuildOverride = null)
+    {
+        if (isPackagedBuildOverride ?? IsPackagedBuild())
+        {
+            return false;
+        }
+
+        return Environment.GetEnvironmentVariable("HNMO_TEST_SKIP_START_HNMO") == "1";
+    }
+
+    private static bool IsPackagedBuild()
+    {
+        foreach (var attr in System.Reflection.CustomAttributeExtensions.GetCustomAttributes<System.Reflection.AssemblyMetadataAttribute>(typeof(UpdateApplier).Assembly))
+        {
+            if (string.Equals(attr.Key, "HNMO.PackagedBuild", StringComparison.Ordinal))
+            {
+                return string.Equals(attr.Value, "true", StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        return false;
+    }
+
     private static void StartHnmo(string root)
     {
         if (StartHnmoForTests is { } startForTests)
         {
             startForTests(root);
+            return;
+        }
+
+        if (ShouldSkipStartHnmoForTests())
+        {
             return;
         }
 

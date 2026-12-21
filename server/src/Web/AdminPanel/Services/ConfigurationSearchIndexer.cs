@@ -246,13 +246,11 @@ internal sealed class ConfigurationSearchIndexer
             var editableType = SupportedEditableTypes.FirstOrDefault(candidate => candidate.IsAssignableFrom(type));
             if (editableType is not null)
             {
-                return editableType;
+                return RawEditorTypeAllowList.IsAllowed(editableType) ? editableType : null;
             }
 
             return EnumerateTypeAndBaseTypes(type)
-                .FirstOrDefault(t =>
-                    !t.Assembly.IsDynamic
-                    && t.GetProperty(nameof(IIdentifiable.Id), BindingFlags.Instance | BindingFlags.Public) is not null);
+                .FirstOrDefault(t => !t.Assembly.IsDynamic && RawEditorTypeAllowList.IsAllowed(t));
         });
     }
 

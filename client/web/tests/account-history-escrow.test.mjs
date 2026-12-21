@@ -417,9 +417,66 @@ test('escrowAccount renders Trade Credit summary, cash-out requests, and ledger 
     await handle.refresh();
     const txt = host.collectText();
     assert.match(txt, /Trade Credit & Cash-Out History/);
+    assert.match(txt, /Beta: Trade Credit and VND cash-out payments are in beta/);
+    assert.match(txt, /server host is responsible/);
+    assert.doesNotMatch(txt, /stripe/i);
+    assert.ok(host.findAll((n) => n.getAttribute?.('data-payments-beta') === 'true').length === 1);
     assert.match(txt, /320/);
     assert.match(txt, /TC-REQ1 \[Queued\]/);
     assert.match(txt, /CashSaleProceeds \(\+120 u\)/);
+
+    const prevFetch = globalThis.fetch;
+    const prevText = globalThis.Text;
+    const prevElement = globalThis.Element;
+    const prevDocument = globalThis.Document;
+    const prevFragment = globalThis.DocumentFragment;
+    const prevObserver = globalThis.MutationObserver;
+    const prevDocBody = globalThis.document.body;
+    const prevDocEl = globalThis.document.documentElement;
+    try {
+      globalThis.Text = class {};
+      globalThis.Element = class {};
+      globalThis.Document = class {};
+      globalThis.DocumentFragment = class {};
+      globalThis.MutationObserver = class { observe() {} };
+      globalThis.document.body = {};
+      globalThis.document.documentElement = { lang: 'en' };
+      globalThis.fetch = async () => ({ ok: true, json: async () => ({ texts: {} }) });
+      const { setLanguage } = await import('../public/js/i18n.js');
+      await setLanguage('vi');
+      handle.refreshLanguage();
+      const viTxt = host.collectText();
+      assert.match(viTxt, /Thử nghiệm \(Beta\): Ví Tín Dụng và rút tiền VND/);
+      assert.match(viTxt, /chủ máy chủ/);
+      assert.doesNotMatch(viTxt, /stripe/i);
+      await setLanguage('en');
+    } finally {
+      globalThis.fetch = prevFetch;
+      globalThis.Text = prevText;
+      globalThis.Element = prevElement;
+      globalThis.Document = prevDocument;
+      globalThis.DocumentFragment = prevFragment;
+      globalThis.MutationObserver = prevObserver;
+      globalThis.document.body = prevDocBody;
+      globalThis.document.documentElement = prevDocEl;
+    }
+
+    const disabledHost = new FakeDomNode('div');
+    const disabledHandle = mountEscrowContractsSection(disabledHost, {
+      loginName: '',
+      password: 'session',
+      request: async () => ({
+        v: 1,
+        enabled: true,
+        contracts: [],
+        owedDeliveries: [],
+        tradeCreditEnabled: false,
+        tradeCreditAccount: { spendableUnits: 320, eligibleCashOutUnits: 120, lockedCashOutUnits: 40, bankLocked: true },
+      }),
+    });
+    await disabledHandle.refresh();
+    assert.equal(disabledHost.findAll((n) => n.getAttribute?.('data-payments-beta') === 'true').length, 0);
+    disabledHandle.destroy();
     handle.destroy();
   } finally {
     env.restore();

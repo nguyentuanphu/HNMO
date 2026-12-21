@@ -977,7 +977,11 @@ public class C4LauncherTests
         var prevSync = SynchronizationContext.Current;
         try
         {
-            using var form = new MainForm();
+            using var form = new MainForm
+            {
+                SuppressMessageBoxesForTests = true,
+                SkipCatalogSaveForTests = true,
+            };
             form.SetTestServers(new[] { serverEntry });
 
             // Offline server shows cached-news badge, keeps cached news visible, enables Retry CTA, and displays Resume chip.
@@ -1106,7 +1110,11 @@ public class C4LauncherTests
             foreach (var (waW, waH, scale) in viewports)
             {
                 var workingArea = new Rectangle(0, 0, waW, waH);
-                using var form = new MainForm();
+                using var form = new MainForm
+                {
+                    SuppressMessageBoxesForTests = true,
+                    SkipCatalogSaveForTests = true,
+                };
                 form.SetTestServers(new[]
                 {
                     new SavedServerEntry

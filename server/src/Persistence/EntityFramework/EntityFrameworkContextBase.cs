@@ -12,6 +12,7 @@ using System.Threading;
 using HNMO.DataModel.Composition;
 using HNMO.DataModel.Configuration;
 using HNMO.Interfaces;
+using HNMO.PlugIns;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -82,6 +83,51 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
 
     /// <inheritdoc />
     public bool HasChanges => this.Context.ChangeTracker.HasChanges();
+
+    /// <inheritdoc />
+    public IReadOnlyList<PendingEntityChange> GetPendingChanges()
+    {
+        using var l = this._lock.Lock();
+        this.Context.ChangeTracker.DetectChanges();
+        var changes = new List<PendingEntityChange>();
+        foreach (var entry in this.Context.ChangeTracker.Entries())
+        {
+            if (entry.State is EntityState.Unchanged or EntityState.Detached)
+            {
+                continue;
+            }
+
+            var properties = new List<PendingPropertyChange>();
+            IEnumerable<PropertyEntry> candidateProperties = entry.State == EntityState.Modified
+                ? entry.Properties.Where(p => p.IsModified)
+                : entry.Properties;
+            foreach (var property in candidateProperties)
+            {
+                var isSecret = property.Metadata.PropertyInfo is { } propertyInfo
+                    && Attribute.IsDefined(propertyInfo, typeof(SecretAttribute), inherit: true);
+                var before = entry.State == EntityState.Added ? null : property.OriginalValue;
+                var after = entry.State == EntityState.Deleted ? null : property.CurrentValue;
+                properties.Add(new PendingPropertyChange(
+                    property.Metadata.Name,
+                    isSecret ? null : before,
+                    isSecret ? null : after,
+                    isSecret));
+            }
+
+            if (entry.State == EntityState.Modified && properties.Count == 0)
+            {
+                continue;
+            }
+
+            changes.Add(new PendingEntityChange(
+                entry.Metadata.ClrType.Name,
+                ResolveEntityId(entry),
+                entry.State.ToString(),
+                properties));
+        }
+
+        return changes;
+    }
 
     /// <inheritdoc />
     public bool SavesBlocked => this._savesBlocked;
@@ -603,6 +649,29 @@ internal class EntityFrameworkContextBase : IContext, IConfigurationEditContext,
     protected AwaitableDisposable<IDisposable> LockAsync(CancellationToken cancellationToken)
     {
         return this._lock.LockAsync(cancellationToken);
+    }
+
+    private static string? ResolveEntityId(EntityEntry entry)
+    {
+        var id = entry.Entity.GetId();
+        if (id != Guid.Empty)
+        {
+            return id.ToString("D");
+        }
+
+        var keyProperties = entry.Metadata.FindPrimaryKey()?.Properties;
+        if (keyProperties is null || keyProperties.Count == 0)
+        {
+            return null;
+        }
+
+        var keyValues = keyProperties
+            .Select(p => entry.Property(p.Name))
+            .Select(p => p.CurrentValue ?? p.OriginalValue)
+            .Where(v => v is not null)
+            .Select(v => v is Guid g ? g.ToString("D") : v!.ToString())
+            .ToList();
+        return keyValues.Count == 0 ? null : string.Join(",", keyValues);
     }
 
     private static bool IsRejectedSave(Exception exception)

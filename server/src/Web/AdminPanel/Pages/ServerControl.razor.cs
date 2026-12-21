@@ -5,8 +5,10 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using HNMO.Interfaces;
 using HNMO.Web.AdminPanel.Properties;
@@ -33,6 +35,7 @@ public partial class ServerControl : ComponentBase, IDisposable
     private string? _message;
     private bool _busy;
     private bool _launcherUnreachable;
+    private bool _untrustedBrowser;
 
     /// <summary>Gets or sets the launcher base URL override (tests only).</summary>
     internal static Func<string?>? LauncherUrlForTests { get; set; }
@@ -169,7 +172,40 @@ public partial class ServerControl : ComponentBase, IDisposable
     private static string FormatDownReason(string downReason) =>
         string.Equals(downReason, SeasonAdmissionRules.HubLinkRequiredDownReason, StringComparison.OrdinalIgnoreCase)
             ? Resources.SeasonsHubLimitToggleHint
-            : downReason;
+            : SanitizeDisplayText(downReason);
+
+    private static string LauncherRequestFailedText() =>
+        L(
+            "The launcher could not complete that request. Try again, or reopen HNMO from the icon next to the clock.",
+            "Trình khởi chạy không hoàn tất được yêu cầu. Hãy thử lại hoặc mở lại HNMO từ biểu tượng cạnh đồng hồ.");
+
+    private static string? CleanIfSafe(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw) || RawHttpStatusRegex().IsMatch(raw))
+        {
+            return null;
+        }
+
+        return raw;
+    }
+
+    private static string SanitizeDisplayText(string raw) =>
+        CleanIfSafe(raw) ?? LauncherRequestFailedText();
+
+    private static bool IsUntrustedStatus(HttpStatusCode statusCode) =>
+        statusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden;
+
+    [GeneratedRegex(@"\bHTTP\s+[45]\d{2}\b|\b(?:status|code|returned|answered|trả về|trả lời)\s+[45]\d{2}\b", RegexOptions.IgnoreCase)]
+    private static partial Regex RawHttpStatusRegex();
+
+    private void EnterUntrustedState()
+    {
+        this._untrustedBrowser = true;
+        this._status = null;
+        this._error = null;
+        this._message = null;
+        this._launcherUnreachable = false;
+    }
 
     private IReadOnlyList<RealmStatusDto> GetRealms()
     {
@@ -222,9 +258,16 @@ public partial class ServerControl : ComponentBase, IDisposable
         {
             using var request = CreateLauncherRequest(HttpMethod.Get, "/api/control/status");
             using var response = await this.Http.SendAsync(request, this._stop.Token).ConfigureAwait(true);
+            if (IsUntrustedStatus(response.StatusCode))
+            {
+                this.EnterUntrustedState();
+                this.LogLauncherUnreachable($"HTTP {(int)response.StatusCode}");
+                return;
+            }
+
             if (!response.IsSuccessStatusCode)
             {
-                this._error = L($"Launcher returned {(int)response.StatusCode}.", $"Trình khởi chạy trả về {(int)response.StatusCode}.");
+                this._error = LauncherRequestFailedText();
                 if (this._status is null)
                 {
                     this._launcherUnreachable = true;
@@ -237,6 +280,7 @@ public partial class ServerControl : ComponentBase, IDisposable
             this._status = await response.Content.ReadFromJsonAsync<ControlStatusDto>(cancellationToken: this._stop.Token).ConfigureAwait(true);
             this._error = null;
             this._launcherUnreachable = false;
+            this._untrustedBrowser = false;
         }
         catch (OperationCanceledException)
         {
@@ -295,12 +339,21 @@ public partial class ServerControl : ComponentBase, IDisposable
                 }
             }
 
+            if (IsUntrustedStatus(response.StatusCode))
+            {
+                this.EnterUntrustedState();
+                return;
+            }
+
             if (response.IsSuccessStatusCode)
             {
                 if (string.Equals(op?.State, "failed", StringComparison.OrdinalIgnoreCase))
                 {
                     this._message = null;
-                    this._error = op?.Error ?? op?.Message ?? ExtractErrorDetail(rawText ?? string.Empty) ?? L("Launcher operation failed.", "Thao tác trên trình khởi chạy thất bại.");
+                    this._error = CleanIfSafe(op?.Error)
+                        ?? CleanIfSafe(op?.Message)
+                        ?? CleanIfSafe(ExtractErrorDetail(rawText ?? string.Empty))
+                        ?? L("Launcher operation failed.", "Thao tác trên trình khởi chạy thất bại.");
                     await this.RefreshAsync(false).ConfigureAwait(true);
                     return;
                 }
@@ -317,6 +370,12 @@ public partial class ServerControl : ComponentBase, IDisposable
                         await Task.Delay(500, this._stop.Token).ConfigureAwait(true);
                         using var opReq = CreateLauncherRequest(HttpMethod.Get, $"/api/control/operations/{Uri.EscapeDataString(op.OperationId)}");
                         using var opResp = await this.Http.SendAsync(opReq, this._stop.Token).ConfigureAwait(true);
+                        if (IsUntrustedStatus(opResp.StatusCode))
+                        {
+                            this.EnterUntrustedState();
+                            return;
+                        }
+
                         if (!opResp.IsSuccessStatusCode)
                         {
                             break;
@@ -334,7 +393,9 @@ public partial class ServerControl : ComponentBase, IDisposable
                         if (string.Equals(latest?.State, "failed", StringComparison.OrdinalIgnoreCase))
                         {
                             this._message = null;
-                            this._error = latest?.Error ?? latest?.Message ?? L("Launcher operation failed.", "Thao tác trên trình khởi chạy thất bại.");
+                            this._error = CleanIfSafe(latest?.Error)
+                                ?? CleanIfSafe(latest?.Message)
+                                ?? L("Launcher operation failed.", "Thao tác trên trình khởi chạy thất bại.");
                             await this.RefreshAsync(false).ConfigureAwait(true);
                             return;
                         }
@@ -350,11 +411,11 @@ public partial class ServerControl : ComponentBase, IDisposable
 
             this._message = null;
             this._lastMessageKey = op?.MessageKey;
-            this._error = TryReadErrorMessage(rawText ?? string.Empty)
-                ?? op?.Error
-                ?? op?.Message
-                ?? ExtractErrorDetail(rawText ?? string.Empty)
-                ?? L($"Launcher returned {(int)response.StatusCode}.", $"Trình khởi chạy trả về {(int)response.StatusCode}.");
+            this._error = CleanIfSafe(TryReadErrorMessage(rawText ?? string.Empty))
+                ?? CleanIfSafe(op?.Error)
+                ?? CleanIfSafe(op?.Message)
+                ?? CleanIfSafe(ExtractErrorDetail(rawText ?? string.Empty))
+                ?? LauncherRequestFailedText();
         }
         catch (OperationCanceledException)
         {
@@ -514,6 +575,12 @@ public partial class ServerControl : ComponentBase, IDisposable
         {
             using var request = CreateLauncherRequest(HttpMethod.Get, "/api/control/ports");
             using var response = await this.Http.SendAsync(request, this._stop.Token).ConfigureAwait(true);
+            if (IsUntrustedStatus(response.StatusCode))
+            {
+                this.EnterUntrustedState();
+                return;
+            }
+
             if (response.IsSuccessStatusCode)
             {
                 this._ports = await response.Content.ReadFromJsonAsync<List<PortStatusDto>>(cancellationToken: this._stop.Token).ConfigureAwait(true) ?? [];

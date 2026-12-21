@@ -9,6 +9,16 @@
 <h1>@ServerControlText.Title</h1>
 <PageHelp Text="@ServerControlText.Help" />
 
+@if (this._untrustedBrowser)
+{
+    <section class="card mb-3 border-warning" id="server-control-untrusted" role="alert">
+        <div class="card-body">
+            <p class="mb-0">@L("Open HNMO from the HNMO icon next to the clock → Open admin panel.", "Mở HNMO từ biểu tượng HNMO cạnh đồng hồ → Mở trang quản trị.")</p>
+        </div>
+    </section>
+}
+else
+{
 @if (!string.IsNullOrEmpty(this._error))
 {
     <div class="alert alert-warning" role="alert" id="server-control-error">@this._error</div>
@@ -123,7 +133,7 @@
                                     }
                                     @if (!string.IsNullOrWhiteSpace(realm.LastError))
                                     {
-                                        <div class="small text-danger mt-1">@realm.LastError</div>
+                                        <div class="small text-danger mt-1">@SanitizeDisplayText(realm.LastError)</div>
                                     }
                                     @if (!string.IsNullOrWhiteSpace(realm.DownReason) && realm.LastError != realm.DownReason)
                                 {
@@ -131,7 +141,7 @@
                                 }
                                 @if (!string.IsNullOrWhiteSpace(realm.WebReason) && realm.State == "starting")
                                 {
-                                    <div class="small text-muted mt-1">@realm.WebReason</div>
+                                    <div class="small text-muted mt-1">@SanitizeDisplayText(realm.WebReason)</div>
                                 }
                             </div>
                             <div class="d-flex flex-wrap gap-1 mt-3">
@@ -382,3 +392,4 @@ else
 }
 
 <StopHnmoPanel />
+}
