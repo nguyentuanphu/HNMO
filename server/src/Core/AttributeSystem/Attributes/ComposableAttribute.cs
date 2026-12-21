@@ -4,31 +4,32 @@
 
 namespace HNMO.AttributeSystem;
 
+using System.Collections.ObjectModel;
+using System.Threading;
+
 /// <summary>
-/// Aggregates a dynamic set of child elements using a version-guarded lazy cache.
+/// Dynamically aggregates contributor elements using copy-on-write snapshots and an epoch-stamped memoization slot.
 /// </summary>
 public class ComposableAttribute : BaseAttribute, IComposableAttribute, IDisposable
 {
-    private readonly object _sync = new();
-    private readonly float? _innerMaximumValue;
-    private IElement[] _elements = Array.Empty<IElement>();
-    private float? _cachedValue;
-    private long _version;
-    private bool _isDisposed;
+    private readonly Lock _mutationGate = new();
+    private readonly float? _localCap;
+    private IElement[] _contributors = [];
+    private StampedMemoSlot _memoSlot;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ComposableAttribute"/> class.
     /// </summary>
     /// <param name="definition">The attribute definition.</param>
-    /// <param name="aggregateType">The aggregation role of this composable attribute when used as an element elsewhere.</param>
-    /// <param name="maximumValue">An optional inner upper cap applied before <see cref="AttributeDefinition.MaximumValue"/>.</param>
+    /// <param name="aggregateType">The aggregation role when used as an upstream contributor.</param>
+    /// <param name="maximumValue">An optional inner upper bound applied prior to <see cref="AttributeDefinition.MaximumValue"/>.</param>
     public ComposableAttribute(
         AttributeDefinition definition,
         AggregateType aggregateType = AggregateType.AddRaw,
         float? maximumValue = null)
         : base(definition, aggregateType)
     {
-        this._innerMaximumValue = maximumValue;
+        this._localCap = maximumValue;
     }
 
     /// <inheritdoc />
@@ -36,13 +37,8 @@ public class ComposableAttribute : BaseAttribute, IComposableAttribute, IDisposa
     {
         get
         {
-            IElement[] snapshot;
-            lock (this._sync)
-            {
-                snapshot = this._elements;
-            }
-
-            return Array.AsReadOnly(snapshot);
+            IElement[] captured = Volatile.Read(ref this._contributors);
+            return new ReadOnlyCollection<IElement>(captured);
         }
     }
 
@@ -51,55 +47,57 @@ public class ComposableAttribute : BaseAttribute, IComposableAttribute, IDisposa
     {
         get
         {
-            if (this._cachedValue is { } cached)
+            if (this._memoSlot.TryReadWarm(out float hit))
             {
-                return cached;
+                return hit;
             }
 
-            IElement[] snapshot;
-            long versionAtStart;
-            lock (this._sync)
+            IElement[] capturedItems;
+            ulong observedEpoch;
+            lock (this._mutationGate)
             {
-                if (this._cachedValue is { } cachedUnderLock)
+                if (this._memoSlot.TryReadWarm(out hit))
                 {
-                    return cachedUnderLock;
+                    return hit;
                 }
 
-                snapshot = this._elements;
-                versionAtStart = this._version;
+                capturedItems = this._contributors;
+                observedEpoch = this._memoSlot.CurrentEpoch;
             }
 
-            var computed = this.Evaluate(snapshot);
+            float reduced = ContributionEngine.ReduceSnapshot(
+                capturedItems,
+                this._localCap,
+                this.Definition?.MaximumValue);
 
-            lock (this._sync)
+            lock (this._mutationGate)
             {
-                if (this._version == versionAtStart)
-                {
-                    this._cachedValue = computed;
-                }
+                this._memoSlot.StoreIfEpochMatches(observedEpoch, reduced);
             }
 
-            return computed;
+            return reduced;
         }
     }
+
+    /// <summary>
+    /// Gets a value indicating whether zero contributors are currently attached.
+    /// </summary>
+    internal bool HasNoContributors => Volatile.Read(ref this._contributors).Length == 0;
 
     /// <inheritdoc />
     public IComposableAttribute AddElement(IElement element)
     {
-        lock (this._sync)
+        lock (this._mutationGate)
         {
-            var next = new IElement[this._elements.Length + 1];
-            Array.Copy(this._elements, next, this._elements.Length);
-            next[^1] = element;
-            this._elements = next;
+            IElement[] expanded = ContributionEngine.AppendImmutable(this._contributors, element);
+            Volatile.Write(ref this._contributors, expanded);
 
-            if (!this._isDisposed)
+            if (!this._memoSlot.IsDetached)
             {
-                element.ValueChanged += this.OnElementValueChanged;
+                element.ValueChanged += this.HandleContributorSignal;
             }
 
-            this._version++;
-            this._cachedValue = null;
+            this._memoSlot.InvalidateUnderGate();
         }
 
         this.RaiseValueChanged();
@@ -109,152 +107,51 @@ public class ComposableAttribute : BaseAttribute, IComposableAttribute, IDisposa
     /// <inheritdoc />
     public void RemoveElement(IElement element)
     {
-        bool removed = false;
-        lock (this._sync)
+        bool detached = false;
+        lock (this._mutationGate)
         {
-            var index = Array.IndexOf(this._elements, element);
-            if (index >= 0)
+            if (ContributionEngine.TryDetachFirstImmutable(this._contributors, element, out IElement[] remaining))
             {
-                var next = new IElement[this._elements.Length - 1];
-                if (index > 0)
-                {
-                    Array.Copy(this._elements, 0, next, 0, index);
-                }
-
-                if (index < this._elements.Length - 1)
-                {
-                    Array.Copy(this._elements, index + 1, next, index, this._elements.Length - index - 1);
-                }
-
-                this._elements = next;
-                element.ValueChanged -= this.OnElementValueChanged;
-                this._version++;
-                this._cachedValue = null;
-                removed = true;
+                Volatile.Write(ref this._contributors, remaining);
+                element.ValueChanged -= this.HandleContributorSignal;
+                this._memoSlot.InvalidateUnderGate();
+                detached = true;
             }
         }
 
-        if (removed)
+        if (detached)
         {
             this.RaiseValueChanged();
         }
     }
 
     /// <summary>
-    /// Unsubscribes from all currently attached elements without removing them or clearing any cached value.
+    /// Detaches event listeners from all currently held contributors while preserving existing elements and warm cache state.
     /// </summary>
     public void Dispose()
     {
-        IElement[] toUnsubscribe;
-        lock (this._sync)
+        IElement[] activeContributors;
+        lock (this._mutationGate)
         {
-            if (this._isDisposed)
+            if (!this._memoSlot.TryBeginDetachUnderGate())
             {
                 return;
             }
 
-            this._isDisposed = true;
-            toUnsubscribe = this._elements;
+            activeContributors = this._contributors;
         }
 
-        for (int i = 0; i < toUnsubscribe.Length; i++)
+        foreach (IElement item in activeContributors)
         {
-            toUnsubscribe[i].ValueChanged -= this.OnElementValueChanged;
+            item.ValueChanged -= this.HandleContributorSignal;
         }
     }
 
-    private float Evaluate(IElement[] snapshot)
+    private void HandleContributorSignal(object? source, EventArgs args)
     {
-        if (snapshot.Length == 0)
+        lock (this._mutationGate)
         {
-            return 0.0f;
-        }
-
-        double rawSum = 0.0;
-        for (int i = 0; i < snapshot.Length; i++)
-        {
-            if (snapshot[i].AggregateType == AggregateType.AddRaw)
-            {
-                rawSum += snapshot[i].Value;
-            }
-        }
-
-        float raw = (float)rawSum;
-
-        float mult = 1.0f;
-        for (int i = 0; i < snapshot.Length; i++)
-        {
-            if (snapshot[i].AggregateType == AggregateType.Multiplicate)
-            {
-                mult *= snapshot[i].Value;
-            }
-        }
-
-        double finalSum = 0.0;
-        for (int i = 0; i < snapshot.Length; i++)
-        {
-            if (snapshot[i].AggregateType == AggregateType.AddFinal)
-            {
-                finalSum += snapshot[i].Value;
-            }
-        }
-
-        float final = (float)finalSum;
-
-        float maxVal = 0.0f;
-        bool hasMax = false;
-        var floatComparer = Comparer<float>.Default;
-        for (int i = 0; i < snapshot.Length; i++)
-        {
-            if (snapshot[i].AggregateType == AggregateType.Maximum)
-            {
-                var candidate = snapshot[i].Value;
-                if (!hasMax || floatComparer.Compare(candidate, maxVal) > 0)
-                {
-                    maxVal = candidate;
-                    hasMax = true;
-                }
-            }
-        }
-
-        raw = raw + maxVal;
-
-        bool multiplierOnly = true;
-        for (int i = 0; i < snapshot.Length; i++)
-        {
-            if (snapshot[i].AggregateType != AggregateType.Multiplicate)
-            {
-                multiplierOnly = false;
-                break;
-            }
-        }
-
-        if (multiplierOnly)
-        {
-            raw = 1.0f;
-        }
-
-        float result = (raw * mult) + final;
-
-        if (this._innerMaximumValue is { } innerMax)
-        {
-            result = Math.Min(innerMax, result);
-        }
-
-        if (this.Definition?.MaximumValue is { } defMax)
-        {
-            result = Math.Min(defMax, result);
-        }
-
-        return result;
-    }
-
-    private void OnElementValueChanged(object? sender, EventArgs e)
-    {
-        lock (this._sync)
-        {
-            this._version++;
-            this._cachedValue = null;
+            this._memoSlot.InvalidateUnderGate();
         }
 
         this.RaiseValueChanged();

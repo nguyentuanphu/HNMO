@@ -5,74 +5,86 @@
 namespace HNMO.AttributeSystem;
 
 /// <summary>
-/// Represents a mutable numeric element with a <c>0.00001f</c> value change deadband.
+/// Mutable numeric leaf element guarded by a <c>0.00001f</c> hysteresis deadband.
 /// </summary>
 public class SimpleElement : IElement
 {
-    private const float ChangeThreshold = 0.00001f;
+    private const float ElementDeadbandFloor = 1e-5f;
 
-    private float _value;
-    private AggregateType _aggregateType;
+    private float _storedScalar;
+    private AggregateType _aggregationRole;
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="SimpleElement"/> class with value <c>0</c> and <see cref="AggregateType.AddRaw"/>.
+    /// Initializes a new instance of the <see cref="SimpleElement"/> class with zero value and <see cref="AggregateType.AddRaw"/>.
     /// </summary>
     public SimpleElement()
     {
-        this._aggregateType = AggregateType.AddRaw;
+        this._storedScalar = 0.0f;
+        this._aggregationRole = AggregateType.AddRaw;
     }
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="SimpleElement"/> class with the specified initial value and aggregation role.
+    /// Initializes a new instance of the <see cref="SimpleElement"/> class bypassing setter deadband checks.
     /// </summary>
-    /// <param name="value">The initial value (assigned directly, bypassing the setter deadband).</param>
-    /// <param name="aggregateType">The aggregation role.</param>
+    /// <param name="value">The initial scalar value.</param>
+    /// <param name="aggregateType">The initial aggregation role.</param>
     public SimpleElement(float value, AggregateType aggregateType = AggregateType.AddRaw)
     {
-        this._value = value;
-        this._aggregateType = aggregateType;
+        this._storedScalar = value;
+        this._aggregationRole = aggregateType;
     }
 
     /// <inheritdoc />
     public event EventHandler? ValueChanged;
 
     /// <summary>
-    /// Gets or sets the element value. Assignments whose float32 distance from the current value is not strictly greater than <c>0.00001f</c> (including <c>NaN</c>) are ignored.
+    /// Gets or sets the scalar value, ignoring assignments that do not strictly exceed the <c>0.00001f</c> deadband.
     /// </summary>
     public virtual float Value
     {
-        get => this._value;
+        get => this._storedScalar;
         set
         {
-            if (Math.Abs(this._value - value) > ChangeThreshold)
+            if (ScalarMath.TryUpdateBeyondDeadband(ref this._storedScalar, value, ElementDeadbandFloor))
             {
-                this._value = value;
                 this.RaiseValueChanged();
             }
         }
     }
 
     /// <summary>
-    /// Gets or sets the aggregation role of this element, raising <see cref="ValueChanged"/> when it changes.
+    /// Gets or sets the aggregation role, notifying listeners when modified.
     /// </summary>
     public AggregateType AggregateType
     {
-        get => this._aggregateType;
+        get => this._aggregationRole;
         set
         {
-            if (this._aggregateType != value)
+            if (this._aggregationRole == value)
             {
-                this._aggregateType = value;
-                this.RaiseValueChanged();
+                return;
             }
+
+            this._aggregationRole = value;
+            this.RaiseValueChanged();
         }
     }
 
     /// <inheritdoc />
-    public override string ToString() => $"{this.Value} ({this.AggregateType})";
+    public override string ToString()
+    {
+        return DiagnosticFormatter.FormatElementLabel(this.Value, this.AggregateType);
+    }
 
     /// <summary>
-    /// Raises the <see cref="ValueChanged"/> event.
+    /// Dispatches <see cref="ValueChanged"/> to any registered subscribers.
     /// </summary>
-    protected void RaiseValueChanged() => this.ValueChanged?.Invoke(this, EventArgs.Empty);
+    protected void RaiseValueChanged()
+    {
+        EventHandler? subscribers = this.ValueChanged;
+        if (subscribers is not null)
+        {
+            subscribers(this, EventArgs.Empty);
+        }
+    }
 }

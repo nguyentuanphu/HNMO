@@ -5,34 +5,40 @@
 namespace HNMO.AttributeSystem;
 
 /// <summary>
-/// Represents an immutable numeric element that never raises change notifications.
+/// Immutable leaf element carrying a fixed scalar value and aggregation role.
 /// </summary>
 public class ConstantElement : IElement
 {
+    private readonly float _immutableScalar;
+    private readonly AggregateType _aggregationRole;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="ConstantElement"/> class.
     /// </summary>
-    /// <param name="value">The constant numeric value.</param>
-    /// <param name="aggregateType">The aggregation role of this element.</param>
+    /// <param name="value">The fixed 32-bit floating-point value.</param>
+    /// <param name="aggregateType">The aggregation role.</param>
     public ConstantElement(float value, AggregateType aggregateType = AggregateType.AddRaw)
     {
-        this.Value = value;
-        this.AggregateType = aggregateType;
+        this._immutableScalar = value;
+        this._aggregationRole = aggregateType;
     }
 
     /// <inheritdoc />
     public event EventHandler? ValueChanged
     {
-        add { }
-        remove { }
+        add => _ = value;
+        remove => _ = value;
     }
 
     /// <inheritdoc />
-    public float Value { get; }
+    public float Value => this._immutableScalar;
 
     /// <inheritdoc />
-    public AggregateType AggregateType { get; }
+    public AggregateType AggregateType => this._aggregationRole;
 
     /// <inheritdoc />
-    public override string ToString() => $"{this.Value} ({this.AggregateType})";
+    public override string ToString()
+    {
+        return DiagnosticFormatter.FormatElementLabel(this._immutableScalar, this._aggregationRole);
+    }
 }

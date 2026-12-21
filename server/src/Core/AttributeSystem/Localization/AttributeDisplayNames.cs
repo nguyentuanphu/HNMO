@@ -2,92 +2,40 @@
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
-using System.Globalization;
-using System.Resources;
-
 namespace HNMO.AttributeSystem;
 
 /// <summary>
-/// Provides localized display names and descriptions for built-in attributes and aggregate types while preserving customized database values.
+/// Extension methods resolving localized display titles and descriptions for built-in attributes and aggregation modes.
 /// </summary>
 public static class AttributeDisplayNames
 {
-    private static readonly ResourceManager ResourceManager = new(
-        "HNMO.AttributeSystem.Properties.AttributeTexts",
-        typeof(AttributeDisplayNames).Assembly);
-
     /// <summary>
-    /// Gets the localized display name for an <see cref="AttributeDefinition"/> if its designation matches the invariant resource entry exactly.
+    /// Returns the localized display name when <paramref name="attribute"/> matches the invariant resource entry, or its raw designation otherwise.
     /// </summary>
-    /// <param name="attribute">The attribute definition.</param>
-    /// <returns>The localized display name, or <see cref="AttributeDefinition.Designation"/> when customized or missing.</returns>
+    /// <param name="attribute">The attribute definition to inspect.</param>
+    /// <returns>The localized or custom designation string.</returns>
     public static string? GetDisplayName(this AttributeDefinition attribute)
     {
-        var designation = attribute.Designation;
-        var key = "Name_" + NormalizeKey(designation);
-        var invariant = ResourceManager.GetString(key, CultureInfo.InvariantCulture);
-        if (invariant is not null && string.Equals(invariant, designation, StringComparison.Ordinal))
-        {
-            return ResourceManager.GetString(key, CultureInfo.CurrentUICulture) ?? designation;
-        }
-
-        return designation;
+        return ResourceCatalogLookup.ResolveTitle(attribute);
     }
 
     /// <summary>
-    /// Gets the localized description for an <see cref="AttributeDefinition"/> if both its designation and description match the invariant resource entries exactly.
+    /// Returns the localized description when both designation and description on <paramref name="attribute"/> match invariant entries.
     /// </summary>
-    /// <param name="attribute">The attribute definition.</param>
-    /// <returns>The localized description, or <see cref="AttributeDefinition.Description"/> when customized or missing.</returns>
+    /// <param name="attribute">The attribute definition to inspect.</param>
+    /// <returns>The localized or custom description string.</returns>
     public static string? GetDisplayDescription(this AttributeDefinition attribute)
     {
-        var designation = attribute.Designation;
-        var description = attribute.Description;
-        var normalized = NormalizeKey(designation);
-        var nameKey = "Name_" + normalized;
-        var descriptionKey = "Description_" + normalized;
-
-        var invariantName = ResourceManager.GetString(nameKey, CultureInfo.InvariantCulture);
-        var invariantDescription = ResourceManager.GetString(descriptionKey, CultureInfo.InvariantCulture);
-        if (invariantName is not null
-            && invariantDescription is not null
-            && string.Equals(invariantName, designation, StringComparison.Ordinal)
-            && string.Equals(invariantDescription, description, StringComparison.Ordinal))
-        {
-            return ResourceManager.GetString(descriptionKey, CultureInfo.CurrentUICulture) ?? description;
-        }
-
-        return description;
+        return ResourceCatalogLookup.ResolveSummary(attribute);
     }
 
     /// <summary>
-    /// Gets the localized display label for an <see cref="AggregateType"/> value.
+    /// Returns the localized label for <paramref name="aggregateType"/>, falling back to its enum member name.
     /// </summary>
-    /// <param name="aggregateType">The aggregate type.</param>
-    /// <returns>The localized label, or the enum member name if absent.</returns>
+    /// <param name="aggregateType">The aggregation role to format.</param>
+    /// <returns>The localized aggregation label.</returns>
     public static string GetDisplayName(this AggregateType aggregateType)
     {
-        var memberName = aggregateType.ToString();
-        return ResourceManager.GetString("AggregateType_" + memberName, CultureInfo.CurrentUICulture) ?? memberName;
-    }
-
-    private static string NormalizeKey(string? designation)
-    {
-        if (string.IsNullOrEmpty(designation))
-        {
-            return string.Empty;
-        }
-
-        var builder = new StringBuilder(designation.Length);
-        for (int i = 0; i < designation.Length; i++)
-        {
-            var ch = designation[i];
-            if ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9'))
-            {
-                builder.Append(ch);
-            }
-        }
-
-        return builder.ToString();
+        return ResourceCatalogLookup.ResolveRoleLabel(aggregateType);
     }
 }

@@ -2,44 +2,45 @@
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
-using System.Collections;
-
 namespace HNMO.AttributeSystem;
 
+using System.Collections;
+using System.Threading;
+
 /// <summary>
-/// Default thread-safe container managing stat attributes, composable attributes, and owned attribute relationships.
+/// Thread-safe reactive attribute graph hosting base stats, composable attributes, and directed relationships.
 /// </summary>
 public class AttributeSystem : IAttributeSystem, IEnumerable<IAttribute>, IDisposable
 {
-    private readonly object _sync = new();
-    private readonly Dictionary<AttributeDefinition, IAttribute> _attributes = new();
-    private readonly List<AttributeRelationshipElement> _ownedRelationships = new();
-    private bool _isDisposed;
+    private readonly Lock _registryGate = new();
+    private readonly Dictionary<AttributeDefinition, IAttribute> _nodeDirectory = new();
+    private readonly List<AttributeRelationshipElement> _managedLinks = [];
+    private bool _disposalCompleted;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="AttributeSystem"/> class.
     /// </summary>
-    /// <param name="statAttributes">The mutable base stat attributes inserted directly without wrapping.</param>
-    /// <param name="baseAttributes">The constant base attributes added as composable elements.</param>
-    /// <param name="attributeRelationships">The intra-system relationships wired onto this instance.</param>
+    /// <param name="statAttributes">Stat attributes registered directly by definition.</param>
+    /// <param name="baseAttributes">Seed attributes attached via composable wrappers.</param>
+    /// <param name="attributeRelationships">Self-referential relationships wired onto this container.</param>
     public AttributeSystem(
         IEnumerable<StatAttribute> statAttributes,
         IEnumerable<IAttribute> baseAttributes,
         IEnumerable<AttributeRelationship> attributeRelationships)
     {
-        foreach (var stat in statAttributes)
+        foreach (StatAttribute statEntry in statAttributes)
         {
-            this._attributes.Add(stat.Definition, stat);
+            this._nodeDirectory.Add(statEntry.Definition, statEntry);
         }
 
-        foreach (var baseAttribute in baseAttributes)
+        foreach (IAttribute seedEntry in baseAttributes)
         {
-            this.AddElement(baseAttribute, baseAttribute.Definition);
+            this.AddElement(seedEntry, seedEntry.Definition);
         }
 
-        foreach (var relationship in attributeRelationships)
+        foreach (AttributeRelationship linkSpec in attributeRelationships)
         {
-            this.AddAttributeRelationship(relationship, this, relationship.AggregateType);
+            this.AddAttributeRelationship(linkSpec, this, linkSpec.AggregateType);
         }
     }
 
@@ -58,33 +59,31 @@ public class AttributeSystem : IAttributeSystem, IEnumerable<IAttribute>, IDispo
             return 0.0f;
         }
 
-        IAttribute? attribute;
-        lock (this._sync)
+        IAttribute? locatedNode;
+        lock (this._registryGate)
         {
-            this._attributes.TryGetValue(attributeDefinition, out attribute);
+            this._nodeDirectory.TryGetValue(attributeDefinition, out locatedNode);
         }
 
-        if (attribute is null)
+        if (locatedNode is null)
         {
             return 0.0f;
         }
 
-        var actualDefinition = (attribute as BaseAttribute)?.Definition ?? attributeDefinition;
-        var value = attribute.Value;
-        if (actualDefinition.MaximumValue is { } max && value > max)
-        {
-            return max;
-        }
+        AttributeDefinition effectiveMetadata = locatedNode is BaseAttribute baseNode && baseNode.Definition is not null
+            ? baseNode.Definition
+            : attributeDefinition;
 
-        return value;
+        float rawReading = locatedNode.Value;
+        return ScalarMath.CapWhenGreater(rawReading, effectiveMetadata.MaximumValue);
     }
 
     /// <summary>
-    /// Sets the value of an existing <see cref="StatAttribute"/> matching <paramref name="attributeDefinition"/>.
+    /// Assigns a new raw value when <paramref name="attributeDefinition"/> resolves to a registered <see cref="StatAttribute"/>.
     /// </summary>
-    /// <param name="attributeDefinition">The stat attribute definition.</param>
-    /// <param name="value">The new raw value to assign.</param>
-    /// <returns><c>true</c> if a matching <see cref="StatAttribute"/> was found; otherwise <c>false</c>.</returns>
+    /// <param name="attributeDefinition">The stat definition key.</param>
+    /// <param name="value">The proposed raw stat value.</param>
+    /// <returns><c>true</c> if a matching <see cref="StatAttribute"/> existed; otherwise <c>false</c>.</returns>
     public bool SetStatAttribute(AttributeDefinition attributeDefinition, float value)
     {
         if (attributeDefinition is null)
@@ -92,254 +91,231 @@ public class AttributeSystem : IAttributeSystem, IEnumerable<IAttribute>, IDispo
             return false;
         }
 
-        StatAttribute? stat;
-        lock (this._sync)
+        StatAttribute? targetStat;
+        lock (this._registryGate)
         {
-            if (!this._attributes.TryGetValue(attributeDefinition, out var attribute) || attribute is not StatAttribute statAttribute)
-            {
-                return false;
-            }
-
-            stat = statAttribute;
+            this._nodeDirectory.TryGetValue(attributeDefinition, out IAttribute? found);
+            targetStat = found as StatAttribute;
         }
 
-        stat.Value = value;
+        if (targetStat is null)
+        {
+            return false;
+        }
+
+        targetStat.Value = value;
         return true;
     }
 
     /// <summary>
-    /// Gets the composable attribute for the specified definition, or null if absent or non-composable.
+    /// Looks up the <see cref="IComposableAttribute"/> registered under <paramref name="attributeDefinition"/>, if any.
     /// </summary>
-    /// <param name="attributeDefinition">The attribute definition.</param>
-    /// <returns>The matching <see cref="IComposableAttribute"/>, or null.</returns>
+    /// <param name="attributeDefinition">The attribute definition key.</param>
+    /// <returns>The registered <see cref="IComposableAttribute"/>, or <c>null</c> when absent or non-composable.</returns>
     public IComposableAttribute? GetComposableAttribute(AttributeDefinition attributeDefinition)
     {
-        lock (this._sync)
+        lock (this._registryGate)
         {
-            return this._attributes.TryGetValue(attributeDefinition, out var attribute)
-                ? attribute as IComposableAttribute
-                : null;
+            this._nodeDirectory.TryGetValue(attributeDefinition, out IAttribute? found);
+            return found as IComposableAttribute;
         }
     }
 
     /// <inheritdoc />
     public IElement GetOrCreateAttribute(AttributeDefinition attributeDefinition)
     {
-        IAttribute? attribute;
-        ComposableAttribute? created = null;
-        lock (this._sync)
-        {
-            if (!this._attributes.TryGetValue(attributeDefinition, out attribute))
-            {
-                created = new ComposableAttribute(attributeDefinition);
-                attribute = created;
-                this._attributes.Add(attributeDefinition, created);
-            }
-        }
-
-        if (created is not null)
-        {
-            this.OnAttributeAdded(created);
-        }
-
-        return attribute;
+        return this.ResolveOrAllocateSlot(attributeDefinition, requireComposable: false);
     }
 
     /// <inheritdoc />
     public void AddElement(IElement element, AttributeDefinition targetAttribute)
     {
-        IComposableAttribute composable;
-        ComposableAttribute? created = null;
-        lock (this._sync)
-        {
-            if (this._attributes.TryGetValue(targetAttribute, out var existing))
-            {
-                if (existing is not IComposableAttribute existingComposable)
-                {
-                    throw new ArgumentException($"Target attribute '{targetAttribute.Designation}' is not composable.", nameof(targetAttribute));
-                }
-
-                composable = existingComposable;
-            }
-            else
-            {
-                created = new ComposableAttribute(targetAttribute);
-                composable = created;
-                this._attributes.Add(targetAttribute, created);
-            }
-        }
-
-        if (created is not null)
-        {
-            this.OnAttributeAdded(created);
-        }
-
-        composable.AddElement(element);
+        var compositeTarget = (IComposableAttribute)this.ResolveOrAllocateSlot(targetAttribute, requireComposable: true);
+        compositeTarget.AddElement(element);
     }
 
     /// <inheritdoc />
     public void RemoveElement(IElement element, AttributeDefinition targetAttribute)
     {
-        IComposableAttribute composable;
-        lock (this._sync)
+        IComposableAttribute? compositeTarget;
+        lock (this._registryGate)
         {
-            if (!this._attributes.TryGetValue(targetAttribute, out var existing))
+            if (!this._nodeDirectory.TryGetValue(targetAttribute, out IAttribute? registered))
             {
                 return;
             }
 
-            if (existing is not IComposableAttribute existingComposable)
-            {
-                throw new ArgumentException($"Target attribute '{targetAttribute.Designation}' is not composable.", nameof(targetAttribute));
-            }
-
-            composable = existingComposable;
+            compositeTarget = registered as IComposableAttribute
+                ?? throw new ArgumentException($"Attribute '{targetAttribute.Designation}' does not accept dynamic elements.", nameof(targetAttribute));
         }
 
-        composable.RemoveElement(element);
+        compositeTarget.RemoveElement(element);
 
-        lock (this._sync)
+        lock (this._registryGate)
         {
-            if (!composable.Elements.Any()
-                && this._attributes.TryGetValue(targetAttribute, out var current)
-                && ReferenceEquals(current, composable))
+            if (IsComposableDepleted(compositeTarget)
+                && this._nodeDirectory.TryGetValue(targetAttribute, out IAttribute? latest)
+                && ReferenceEquals(latest, compositeTarget))
             {
-                this._attributes.Remove(targetAttribute);
+                this._nodeDirectory.Remove(targetAttribute);
             }
         }
     }
 
     /// <inheritdoc />
-    public void AddAttributeRelationship(AttributeRelationship relationship, IAttributeSystem sourceAttributeHolder, AggregateType aggregateType)
+    public void AddAttributeRelationship(
+        AttributeRelationship relationship,
+        IAttributeSystem sourceAttributeHolder,
+        AggregateType aggregateType)
     {
-        var target = this.GetOrCreateAttribute(relationship.GetTargetAttribute());
-        if (target is not IComposableAttribute composable)
+        IElement resolvedTarget = this.GetOrCreateAttribute(relationship.GetTargetAttribute());
+        if (resolvedTarget is not IComposableAttribute compositeTarget)
         {
             return;
         }
 
-        var relationshipElement = this.CreateRelatedAttribute(relationship, sourceAttributeHolder, aggregateType);
-        lock (this._sync)
+        AttributeRelationshipElement linkNode = this.CreateRelatedAttribute(relationship, sourceAttributeHolder, aggregateType);
+        lock (this._registryGate)
         {
-            this._ownedRelationships.Add(relationshipElement);
+            this._managedLinks.Add(linkNode);
         }
 
-        composable.AddElement(relationshipElement);
+        compositeTarget.AddElement(linkNode);
     }
 
     /// <summary>
-    /// Creates an untracked <see cref="AttributeRelationshipElement"/> wired to <paramref name="sourceAttributeHolder"/>. The caller is responsible for disposing the returned element.
+    /// Constructs an unowned <see cref="AttributeRelationshipElement"/> bound to <paramref name="sourceAttributeHolder"/>.
     /// </summary>
-    /// <param name="relationship">The relationship specification.</param>
-    /// <param name="sourceAttributeHolder">The source attribute system.</param>
-    /// <param name="aggregateType">The aggregation role for the created element.</param>
-    /// <returns>A newly created <see cref="AttributeRelationshipElement"/>.</returns>
+    /// <param name="relationship">The relationship formula descriptor.</param>
+    /// <param name="sourceAttributeHolder">The source container providing input and operand attributes.</param>
+    /// <param name="aggregateType">The aggregation role assigned to the created relationship element.</param>
+    /// <returns>A newly wired <see cref="AttributeRelationshipElement"/> whose lifetime is managed by the caller.</returns>
     public AttributeRelationshipElement CreateRelatedAttribute(
         AttributeRelationship relationship,
         IAttributeSystem sourceAttributeHolder,
         AggregateType aggregateType)
     {
-        var inputElement = sourceAttributeHolder.GetOrCreateAttribute(relationship.GetInputAttribute());
-        var operandElement = relationship.GetOperandElement(sourceAttributeHolder);
-        return new AttributeRelationshipElement([inputElement], operandElement, relationship.InputOperator)
-        {
-            AggregateType = aggregateType,
-        };
+        IElement upstreamInput = sourceAttributeHolder.GetOrCreateAttribute(relationship.GetInputAttribute());
+        IElement liveOperand = relationship.GetOperandElement(sourceAttributeHolder);
+        var linkNode = new AttributeRelationshipElement([upstreamInput], liveOperand, relationship.InputOperator);
+        linkNode.AggregateType = aggregateType;
+        return linkNode;
     }
 
     /// <inheritdoc />
     public IEnumerator<IAttribute> GetEnumerator()
     {
-        IAttribute[] snapshot;
-        lock (this._sync)
-        {
-            snapshot = this._attributes.Values.ToArray();
-        }
-
+        IAttribute[] snapshot = this.CaptureDirectorySnapshot();
         return ((IEnumerable<IAttribute>)snapshot).GetEnumerator();
     }
 
     /// <inheritdoc />
-    IEnumerator IEnumerable.GetEnumerator() => this.GetEnumerator();
+    IEnumerator IEnumerable.GetEnumerator()
+    {
+        return this.GetEnumerator();
+    }
 
     /// <summary>
-    /// Disposes all currently stored <see cref="ComposableAttribute"/> instances and all owned <see cref="AttributeRelationshipElement"/> instances.
+    /// Detaches subscriptions across all currently registered composable attributes and owned relationship elements.
     /// </summary>
     public void Dispose()
     {
-        IAttribute[] attributesSnapshot;
-        AttributeRelationshipElement[] relationshipsSnapshot;
-        lock (this._sync)
+        IAttribute[] nodesToRelease;
+        AttributeRelationshipElement[] linksToRelease;
+        lock (this._registryGate)
         {
-            if (this._isDisposed)
+            if (this._disposalCompleted)
             {
                 return;
             }
 
-            this._isDisposed = true;
-            attributesSnapshot = this._attributes.Values.ToArray();
-            relationshipsSnapshot = this._ownedRelationships.ToArray();
-            this._ownedRelationships.Clear();
+            this._disposalCompleted = true;
+            nodesToRelease = new IAttribute[this._nodeDirectory.Count];
+            this._nodeDirectory.Values.CopyTo(nodesToRelease, 0);
+            linksToRelease = [.. this._managedLinks];
+            this._managedLinks.Clear();
         }
 
-        for (int i = 0; i < attributesSnapshot.Length; i++)
+        foreach (IAttribute entry in nodesToRelease)
         {
-            if (attributesSnapshot[i] is ComposableAttribute composable)
+            if (entry is ComposableAttribute compositeEntry)
             {
-                composable.Dispose();
+                compositeEntry.Dispose();
             }
         }
 
-        for (int i = 0; i < relationshipsSnapshot.Length; i++)
+        foreach (AttributeRelationshipElement link in linksToRelease)
         {
-            relationshipsSnapshot[i].Dispose();
+            link.Dispose();
         }
     }
 
     /// <inheritdoc />
     public override string ToString()
     {
-        IAttribute[] snapshot;
-        lock (this._sync)
-        {
-            snapshot = this._attributes.Values.ToArray();
-        }
-
-        var builder = new StringBuilder();
-        builder.AppendLine("Stat Attributes:");
-        for (int i = 0; i < snapshot.Length; i++)
-        {
-            if (snapshot[i] is StatAttribute stat)
-            {
-                builder.Append("  ").Append(stat.Definition?.Designation).Append(": ").AppendLine(stat.Value.ToString());
-            }
-        }
-
-        builder.AppendLine("Others:");
-        for (int i = 0; i < snapshot.Length; i++)
-        {
-            if (snapshot[i] is IComposableAttribute composable)
-            {
-                builder.Append("  ").Append(composable.Definition?.Designation).Append(": ").AppendLine(composable.Value.ToString());
-            }
-        }
-
-        return builder.ToString();
+        IAttribute[] snapshot = this.CaptureDirectorySnapshot();
+        return DiagnosticFormatter.FormatRegistryReport(snapshot);
     }
 
     /// <summary>
-    /// Invoked outside the internal lock whenever a new <see cref="ComposableAttribute"/> is created and inserted into the system.
+    /// Notification hook invoked outside the registry lock when a new <see cref="ComposableAttribute"/> is allocated.
     /// </summary>
-    /// <param name="attribute">The newly added attribute.</param>
+    /// <param name="attribute">The newly added composable attribute.</param>
     protected virtual void OnAttributeAdded(IAttribute attribute)
     {
     }
 
     /// <summary>
-    /// Extension hook invoked when an attribute is explicitly removed.
+    /// Notification hook reserved for explicit attribute removal.
     /// </summary>
     /// <param name="attribute">The removed attribute.</param>
     protected virtual void OnAttributeRemoved(IAttribute attribute)
     {
+    }
+
+    private static bool IsComposableDepleted(IComposableAttribute candidate)
+    {
+        return candidate is ComposableAttribute concreteNode
+            ? concreteNode.HasNoContributors
+            : !candidate.Elements.Any();
+    }
+
+    private IAttribute ResolveOrAllocateSlot(AttributeDefinition definition, bool requireComposable)
+    {
+        IAttribute? resultNode;
+        ComposableAttribute? newlyAllocated = null;
+        lock (this._registryGate)
+        {
+            if (this._nodeDirectory.TryGetValue(definition, out resultNode))
+            {
+                if (requireComposable && resultNode is not IComposableAttribute)
+                {
+                    throw new ArgumentException($"Attribute '{definition.Designation}' does not accept dynamic elements.", nameof(definition));
+                }
+            }
+            else
+            {
+                newlyAllocated = new ComposableAttribute(definition);
+                resultNode = newlyAllocated;
+                this._nodeDirectory.Add(definition, newlyAllocated);
+            }
+        }
+
+        if (newlyAllocated is not null)
+        {
+            this.OnAttributeAdded(newlyAllocated);
+        }
+
+        return resultNode;
+    }
+
+    private IAttribute[] CaptureDirectorySnapshot()
+    {
+        lock (this._registryGate)
+        {
+            var buffer = new IAttribute[this._nodeDirectory.Count];
+            this._nodeDirectory.Values.CopyTo(buffer, 0);
+            return buffer;
+        }
     }
 }

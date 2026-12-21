@@ -2,15 +2,20 @@
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
-using System.Globalization;
-
 namespace HNMO.AttributeSystem;
 
 /// <summary>
-/// Describes a directed formula connecting an input attribute and an operand to a target attribute.
+/// Declarative specification of a directed formula linking an input attribute and operand to a target attribute.
 /// </summary>
 public class AttributeRelationship
 {
+    private AttributeDefinition? _targetDef;
+    private AttributeDefinition? _inputDef;
+    private AttributeDefinition? _operandDef;
+    private InputOperator _operatorKind;
+    private float _literalOperand;
+    private AggregateType _targetRole;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="AttributeRelationship"/> class.
     /// </summary>
@@ -19,13 +24,13 @@ public class AttributeRelationship
     }
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="AttributeRelationship"/> class with a constant operand.
+    /// Initializes a new instance of the <see cref="AttributeRelationship"/> class with a literal float operand.
     /// </summary>
-    /// <param name="targetAttribute">The attribute receiving the computed contribution.</param>
-    /// <param name="inputOperand">The constant operand value.</param>
-    /// <param name="inputAttribute">The input attribute feeding the relationship.</param>
-    /// <param name="inputOperator">The operator applied between input and operand.</param>
-    /// <param name="aggregateType">The aggregation role on the target attribute.</param>
+    /// <param name="targetAttribute">The destination attribute receiving the result.</param>
+    /// <param name="inputOperand">The constant scalar operand.</param>
+    /// <param name="inputAttribute">The source input attribute.</param>
+    /// <param name="inputOperator">The binary formula operator.</param>
+    /// <param name="aggregateType">The aggregation role on the destination attribute.</param>
     public AttributeRelationship(
         AttributeDefinition targetAttribute,
         float inputOperand,
@@ -33,21 +38,17 @@ public class AttributeRelationship
         InputOperator inputOperator = InputOperator.Multiply,
         AggregateType aggregateType = AggregateType.AddRaw)
     {
-        this.TargetAttribute = targetAttribute;
-        this.InputOperand = inputOperand;
-        this.InputAttribute = inputAttribute;
-        this.InputOperator = inputOperator;
-        this.AggregateType = aggregateType;
+        this.InitializeFields(targetAttribute, inputAttribute, null, inputOperand, inputOperator, aggregateType);
     }
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="AttributeRelationship"/> class using another attribute as the operand.
+    /// Initializes a new instance of the <see cref="AttributeRelationship"/> class with a dynamic operand attribute.
     /// </summary>
-    /// <param name="targetAttribute">The attribute receiving the computed contribution.</param>
+    /// <param name="targetAttribute">The destination attribute receiving the result.</param>
     /// <param name="operandAttribute">The attribute supplying the live operand value.</param>
-    /// <param name="inputAttribute">The input attribute feeding the relationship.</param>
-    /// <param name="inputOperator">The operator applied between input and operand.</param>
-    /// <param name="aggregateType">The aggregation role on the target attribute.</param>
+    /// <param name="inputAttribute">The source input attribute.</param>
+    /// <param name="inputOperator">The binary formula operator.</param>
+    /// <param name="aggregateType">The aggregation role on the destination attribute.</param>
     public AttributeRelationship(
         AttributeDefinition targetAttribute,
         AttributeDefinition operandAttribute,
@@ -55,79 +56,104 @@ public class AttributeRelationship
         InputOperator inputOperator = InputOperator.Multiply,
         AggregateType aggregateType = AggregateType.AddRaw)
     {
-        this.TargetAttribute = targetAttribute;
-        this.OperandAttribute = operandAttribute;
-        this.InputAttribute = inputAttribute;
-        this.InputOperator = inputOperator;
-        this.InputOperand = 1f;
-        this.AggregateType = aggregateType;
+        this.InitializeFields(targetAttribute, inputAttribute, operandAttribute, 1.0f, inputOperator, aggregateType);
     }
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="AttributeRelationship"/> class without an explicit target attribute.
+    /// Initializes a new instance of the <see cref="AttributeRelationship"/> class without a bound target attribute.
     /// </summary>
-    /// <param name="inputAttribute">The input attribute feeding the relationship.</param>
-    /// <param name="inputOperand">The constant operand value.</param>
-    /// <param name="inputOperator">The operator applied between input and operand.</param>
-    /// <param name="aggregateType">The aggregation role when attached to a target.</param>
+    /// <param name="inputAttribute">The source input attribute.</param>
+    /// <param name="inputOperand">The constant scalar operand.</param>
+    /// <param name="inputOperator">The binary formula operator.</param>
+    /// <param name="aggregateType">The aggregation role when attached externally.</param>
     public AttributeRelationship(
         AttributeDefinition inputAttribute,
         float inputOperand,
         InputOperator inputOperator = InputOperator.Multiply,
         AggregateType aggregateType = AggregateType.AddRaw)
     {
-        this.InputAttribute = inputAttribute;
-        this.InputOperand = inputOperand;
-        this.InputOperator = inputOperator;
-        this.AggregateType = aggregateType;
+        this.InitializeFields(null, inputAttribute, null, inputOperand, inputOperator, aggregateType);
     }
 
     /// <summary>
-    /// Gets or sets the target attribute definition.
+    /// Gets or sets the destination attribute definition.
     /// </summary>
-    public virtual AttributeDefinition? TargetAttribute { get; set; }
+    public virtual AttributeDefinition? TargetAttribute
+    {
+        get => this._targetDef;
+        set => this._targetDef = value;
+    }
 
     /// <summary>
-    /// Gets or sets the input attribute definition.
+    /// Gets or sets the upstream input attribute definition.
     /// </summary>
-    public virtual AttributeDefinition? InputAttribute { get; set; }
+    public virtual AttributeDefinition? InputAttribute
+    {
+        get => this._inputDef;
+        set => this._inputDef = value;
+    }
 
     /// <summary>
-    /// Gets or sets the optional operand attribute definition. When set, it overrides <see cref="InputOperand"/>.
+    /// Gets or sets the optional dynamic operand attribute definition.
     /// </summary>
-    public virtual AttributeDefinition? OperandAttribute { get; set; }
+    public virtual AttributeDefinition? OperandAttribute
+    {
+        get => this._operandDef;
+        set => this._operandDef = value;
+    }
 
     /// <summary>
-    /// Gets or sets the operator combining input and operand values.
+    /// Gets or sets the binary operator applied between the input and operand.
     /// </summary>
-    public InputOperator InputOperator { get; set; }
+    public InputOperator InputOperator
+    {
+        get => this._operatorKind;
+        set => this._operatorKind = value;
+    }
 
     /// <summary>
-    /// Gets or sets the constant operand value used when <see cref="OperandAttribute"/> is null.
+    /// Gets or sets the literal scalar operand used when <see cref="OperandAttribute"/> is <c>null</c>.
     /// </summary>
-    public float InputOperand { get; set; }
+    public float InputOperand
+    {
+        get => this._literalOperand;
+        set => this._literalOperand = value;
+    }
 
     /// <summary>
-    /// Gets or sets how the relationship result aggregates on the target attribute.
+    /// Gets or sets the aggregation role on the target attribute.
     /// </summary>
-    public AggregateType AggregateType { get; set; }
+    public AggregateType AggregateType
+    {
+        get => this._targetRole;
+        set => this._targetRole = value;
+    }
 
     /// <inheritdoc />
     public override string ToString()
     {
-        var op = this.InputOperator.AsString();
-        var operand = this.OperandAttribute is not null
-            ? this.OperandAttribute.ToString()
-            : this.InputOperand.ToString(CultureInfo.InvariantCulture);
+        return DiagnosticFormatter.FormatRelationshipFormula(
+            this.TargetAttribute,
+            this.InputAttribute,
+            this.OperandAttribute,
+            this._literalOperand,
+            this._operatorKind,
+            this._targetRole);
+    }
 
-        if (this.TargetAttribute is null)
-        {
-            return $"{this.InputAttribute} {op} {operand}";
-        }
-
-        var assignment = this.AggregateType == AggregateType.Multiplicate ? "*=" : "+=";
-        return this.InputOperator == InputOperator.ExponentiateByAttribute
-            ? $"{this.TargetAttribute} {assignment} {operand} {op} {this.InputAttribute}"
-            : $"{this.TargetAttribute} {assignment} {this.InputAttribute} {op} {operand}";
+    private void InitializeFields(
+        AttributeDefinition? targetDef,
+        AttributeDefinition? inputDef,
+        AttributeDefinition? operandDef,
+        float literalOperand,
+        InputOperator operatorKind,
+        AggregateType targetRole)
+    {
+        this._targetDef = targetDef;
+        this._inputDef = inputDef;
+        this._operandDef = operandDef;
+        this._literalOperand = literalOperand;
+        this._operatorKind = operatorKind;
+        this._targetRole = targetRole;
     }
 }

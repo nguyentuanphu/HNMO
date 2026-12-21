@@ -5,38 +5,55 @@
 namespace HNMO.AttributeSystem;
 
 /// <summary>
-/// Base class for attributes bound to an <see cref="AttributeDefinition"/>.
+/// Abstract foundation for attribute nodes associated with an <see cref="AttributeDefinition"/>.
 /// </summary>
 public abstract class BaseAttribute : IAttribute
 {
+    private readonly AggregateType _aggregationRole;
+    private AttributeDefinition _boundDefinition;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="BaseAttribute"/> class.
     /// </summary>
-    /// <param name="definition">The attribute definition.</param>
-    /// <param name="aggregateType">The aggregation role of this attribute.</param>
+    /// <param name="definition">The metadata definition identifying this attribute.</param>
+    /// <param name="aggregateType">The aggregation role when attached to another attribute.</param>
     protected BaseAttribute(AttributeDefinition definition, AggregateType aggregateType)
     {
-        this.Definition = definition;
-        this.AggregateType = aggregateType;
+        this._boundDefinition = definition;
+        this._aggregationRole = aggregateType;
     }
 
     /// <inheritdoc />
     public event EventHandler? ValueChanged;
 
     /// <inheritdoc />
-    public virtual AttributeDefinition Definition { get; protected set; }
+    public virtual AttributeDefinition Definition
+    {
+        get => this._boundDefinition;
+        protected set => this._boundDefinition = value;
+    }
 
     /// <inheritdoc />
     public abstract float Value { get; }
 
     /// <inheritdoc />
-    public AggregateType AggregateType { get; }
+    public AggregateType AggregateType => this._aggregationRole;
 
     /// <inheritdoc />
-    public override string ToString() => $"{this.Definition?.Designation}: {this.Value}";
+    public override string ToString()
+    {
+        return DiagnosticFormatter.FormatNamedAttribute(this.Definition?.Designation, this.Value);
+    }
 
     /// <summary>
-    /// Raises the <see cref="ValueChanged"/> event.
+    /// Dispatches <see cref="ValueChanged"/> to any registered subscribers.
     /// </summary>
-    protected void RaiseValueChanged() => this.ValueChanged?.Invoke(this, EventArgs.Empty);
+    protected void RaiseValueChanged()
+    {
+        EventHandler? subscribers = this.ValueChanged;
+        if (subscribers is not null)
+        {
+            subscribers(this, EventArgs.Empty);
+        }
+    }
 }

@@ -4,142 +4,129 @@
 
 namespace HNMO.AttributeSystem;
 
+using System.Collections.ObjectModel;
+using System.Threading;
+
 /// <summary>
-/// Evaluates a lazily cached formula over a snapshot of input elements and an operand element.
+/// Evaluates a memoized binary formula over snapshotted upstream input elements and a live operand element.
 /// </summary>
 public class AttributeRelationshipElement : SimpleElement, IDisposable
 {
-    private readonly object _sync = new();
-    private readonly IElement[] _inputElements;
-    private float? _cachedValue;
-    private long _version;
-    private bool _isDisposed;
+    private readonly Lock _evaluationGate = new();
+    private readonly IElement[] _upstreamNodes;
+    private readonly ReadOnlyCollection<IElement> _upstreamView;
+    private IElement _operandNode;
+    private InputOperator _binaryOp;
+    private StampedMemoSlot _memoSlot;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="AttributeRelationshipElement"/> class.
     /// </summary>
-    /// <param name="inputElements">The input elements to snapshot and sum in double precision.</param>
-    /// <param name="inputOperand">The live operand element.</param>
-    /// <param name="inputOperator">The operator applied to the input sum and operand.</param>
+    /// <param name="inputElements">The upstream elements snapshotted at construction time.</param>
+    /// <param name="inputOperand">The operand element evaluated on demand.</param>
+    /// <param name="inputOperator">The binary operator combining the summed inputs and operand.</param>
     public AttributeRelationshipElement(
         IEnumerable<IElement> inputElements,
         IElement inputOperand,
         InputOperator inputOperator)
     {
-        this._inputElements = inputElements.ToArray();
-        this.InputOperand = inputOperand;
-        this.InputOperator = inputOperator;
+        this._upstreamNodes = [.. inputElements];
+        this._upstreamView = new ReadOnlyCollection<IElement>(this._upstreamNodes);
+        this._operandNode = inputOperand;
+        this._binaryOp = inputOperator;
 
-        for (int i = 0; i < this._inputElements.Length; i++)
+        foreach (IElement upstream in this._upstreamNodes)
         {
-            this._inputElements[i].ValueChanged += this.OnDependencyValueChanged;
+            upstream.ValueChanged += this.HandleUpstreamSignal;
         }
 
-        this.InputOperand.ValueChanged += this.OnDependencyValueChanged;
+        this._operandNode.ValueChanged += this.HandleUpstreamSignal;
     }
 
     /// <summary>
-    /// Gets the snapshotted input elements feeding this relationship.
+    /// Gets a read-only view of the upstream input elements captured at construction.
     /// </summary>
-    public IEnumerable<IElement> InputElements => Array.AsReadOnly(this._inputElements);
+    public IEnumerable<IElement> InputElements => this._upstreamView;
 
     /// <summary>
-    /// Gets or sets the operand element. Changing this property post-construction does not re-subscribe or invalidate the cache.
+    /// Gets or sets the operand element. Post-construction reassignment neither rewires event subscriptions nor clears the memoized result.
     /// </summary>
-    public IElement InputOperand { get; set; }
+    public IElement InputOperand
+    {
+        get => this._operandNode;
+        set => this._operandNode = value;
+    }
 
     /// <summary>
-    /// Gets or sets the operator. Changing this property post-construction does not invalidate the cache.
+    /// Gets or sets the binary operator. Post-construction reassignment does not clear the memoized result.
     /// </summary>
-    public InputOperator InputOperator { get; set; }
+    public InputOperator InputOperator
+    {
+        get => this._binaryOp;
+        set => this._binaryOp = value;
+    }
 
     /// <inheritdoc />
     public override float Value
     {
         get
         {
-            if (this._cachedValue is { } cached)
+            if (this._memoSlot.TryReadWarm(out float hit))
             {
-                return cached;
+                return hit;
             }
 
-            long versionAtStart;
-            lock (this._sync)
+            ulong observedEpoch;
+            lock (this._evaluationGate)
             {
-                if (this._cachedValue is { } cachedUnderLock)
+                if (this._memoSlot.TryReadWarm(out hit))
                 {
-                    return cachedUnderLock;
+                    return hit;
                 }
 
-                versionAtStart = this._version;
+                observedEpoch = this._memoSlot.CurrentEpoch;
             }
 
-            var computed = this.Evaluate();
+            float evaluated = ContributionEngine.EvaluateBinaryFormula(
+                this._upstreamNodes,
+                this._operandNode,
+                this._binaryOp);
 
-            lock (this._sync)
+            lock (this._evaluationGate)
             {
-                if (this._version == versionAtStart)
-                {
-                    this._cachedValue = computed;
-                }
+                this._memoSlot.StoreIfEpochMatches(observedEpoch, evaluated);
             }
 
-            return computed;
+            return evaluated;
         }
     }
 
     /// <summary>
-    /// Unsubscribes from the snapshotted input elements and the current <see cref="InputOperand"/>.
+    /// Detaches event subscriptions from all snapshotted upstream elements and the current <see cref="InputOperand"/>.
     /// </summary>
     public void Dispose()
     {
-        lock (this._sync)
+        lock (this._evaluationGate)
         {
-            if (this._isDisposed)
+            if (!this._memoSlot.TryBeginDetachUnderGate())
             {
                 return;
             }
-
-            this._isDisposed = true;
         }
 
-        for (int i = 0; i < this._inputElements.Length; i++)
+        foreach (IElement upstream in this._upstreamNodes)
         {
-            this._inputElements[i].ValueChanged -= this.OnDependencyValueChanged;
+            upstream.ValueChanged -= this.HandleUpstreamSignal;
         }
 
-        this.InputOperand.ValueChanged -= this.OnDependencyValueChanged;
+        this._operandNode.ValueChanged -= this.HandleUpstreamSignal;
     }
 
-    private float Evaluate()
+    private void HandleUpstreamSignal(object? source, EventArgs args)
     {
-        double sum = 0.0;
-        for (int i = 0; i < this._inputElements.Length; i++)
+        lock (this._evaluationGate)
         {
-            sum += this._inputElements[i].Value;
-        }
-
-        var inputSum = (float)sum;
-        var operand = this.InputOperand.Value;
-
-        return this.InputOperator switch
-        {
-            InputOperator.Multiply => inputSum * operand,
-            InputOperator.Add => inputSum + operand,
-            InputOperator.Exponentiate => (float)Math.Pow(inputSum, operand),
-            InputOperator.ExponentiateByAttribute => (float)Math.Pow(operand, inputSum),
-            InputOperator.Maximum => Math.Max(inputSum, operand),
-            InputOperator.Minimum => Math.Min(inputSum, operand),
-            _ => throw new InvalidOperationException($"Unsupported InputOperator value: {this.InputOperator}."),
-        };
-    }
-
-    private void OnDependencyValueChanged(object? sender, EventArgs e)
-    {
-        lock (this._sync)
-        {
-            this._version++;
-            this._cachedValue = null;
+            this._memoSlot.InvalidateUnderGate();
         }
 
         this.RaiseValueChanged();

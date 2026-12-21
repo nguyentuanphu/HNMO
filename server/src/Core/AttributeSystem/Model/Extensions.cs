@@ -5,23 +5,17 @@
 namespace HNMO.AttributeSystem;
 
 /// <summary>
-/// General extension methods for attribute system enum types.
+/// Formatting extensions for attribute formula operators.
 /// </summary>
 public static class Extensions
 {
     /// <summary>
-    /// Formats an <see cref="InputOperator"/> as its diagnostic operator symbol.
+    /// Returns the symbolic representation of <paramref name="inputOperator"/>, or <see cref="string.Empty"/> when unrecognized.
     /// </summary>
-    /// <param name="inputOperator">The operator to format.</param>
-    /// <returns>The operator symbol, or an empty string for unknown values.</returns>
-    public static string AsString(this InputOperator inputOperator) => inputOperator switch
+    /// <param name="inputOperator">The operator value to format.</param>
+    /// <returns>The diagnostic operator symbol.</returns>
+    public static string AsString(this InputOperator inputOperator)
     {
-        InputOperator.Add => "+",
-        InputOperator.Multiply => "*",
-        InputOperator.Exponentiate => "^",
-        InputOperator.ExponentiateByAttribute => "^",
-        InputOperator.Maximum => "<max>",
-        InputOperator.Minimum => "<min>",
-        _ => string.Empty,
-    };
+        return DiagnosticFormatter.MapOperatorSymbol(inputOperator);
+    }
 }

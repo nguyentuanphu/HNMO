@@ -5,43 +5,61 @@
 namespace HNMO.AttributeSystem;
 
 /// <summary>
-/// Represents the uncached sum of two elements sharing the same <see cref="AggregateType"/>.
+/// Computes the live, uncached sum of a pair of elements sharing an identical <see cref="AggregateType"/>.
 /// </summary>
 public class CombinedElement : IElement
 {
-    private readonly IElement _first;
-    private readonly IElement _second;
+    private readonly IElement _leftTerm;
+    private readonly IElement _rightTerm;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="CombinedElement"/> class.
     /// </summary>
-    /// <param name="element1">The first element.</param>
-    /// <param name="element2">The second element.</param>
-    /// <exception cref="ArgumentException">Thrown when the two elements have different <see cref="AggregateType"/> values.</exception>
+    /// <param name="element1">The first contributing element.</param>
+    /// <param name="element2">The second contributing element.</param>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="element1"/> and <paramref name="element2"/> differ in <see cref="IElement.AggregateType"/>.</exception>
     public CombinedElement(IElement element1, IElement element2)
     {
-        if (element1.AggregateType != element2.AggregateType)
+        AggregateType leftRole = element1.AggregateType;
+        if (leftRole != element2.AggregateType)
         {
-            throw new ArgumentException("Combined elements must share the same AggregateType.");
+            throw new ArgumentException("Cannot combine elements that have distinct aggregation roles.");
         }
 
-        this._first = element1;
-        this._second = element2;
-        this._first.ValueChanged += this.OnSourceValueChanged;
-        this._second.ValueChanged += this.OnSourceValueChanged;
+        this._leftTerm = element1;
+        this._rightTerm = element2;
+        this._leftTerm.ValueChanged += this.RelayTermNotification;
+        this._rightTerm.ValueChanged += this.RelayTermNotification;
     }
 
     /// <inheritdoc />
     public event EventHandler? ValueChanged;
 
     /// <inheritdoc />
-    public float Value => this._first.Value + this._second.Value;
+    public float Value
+    {
+        get
+        {
+            float combined = this._leftTerm.Value + this._rightTerm.Value;
+            return combined;
+        }
+    }
 
     /// <inheritdoc />
-    public AggregateType AggregateType => this._first.AggregateType;
+    public AggregateType AggregateType => this._leftTerm.AggregateType;
 
     /// <inheritdoc />
-    public override string ToString() => $"{this.Value} ({this.AggregateType})";
+    public override string ToString()
+    {
+        return DiagnosticFormatter.FormatElementLabel(this.Value, this.AggregateType);
+    }
 
-    private void OnSourceValueChanged(object? sender, EventArgs e) => this.ValueChanged?.Invoke(this, EventArgs.Empty);
+    private void RelayTermNotification(object? source, EventArgs args)
+    {
+        EventHandler? subscribers = this.ValueChanged;
+        if (subscribers is not null)
+        {
+            subscribers(this, EventArgs.Empty);
+        }
+    }
 }

@@ -5,36 +5,57 @@
 namespace HNMO.AttributeSystem;
 
 /// <summary>
-/// Helper methods for resolving non-null attribute references from an <see cref="AttributeRelationship"/>.
+/// Validated resolution helpers for <see cref="AttributeRelationship"/> endpoints and operands.
 /// </summary>
 public static class AttributeRelationshipExtensions
 {
     /// <summary>
-    /// Gets the non-null target attribute of the relationship.
+    /// Retrieves the required <see cref="AttributeRelationship.TargetAttribute"/>, throwing when unset.
     /// </summary>
-    /// <param name="relationship">The relationship instance.</param>
-    /// <returns>The target <see cref="AttributeDefinition"/>.</returns>
-    /// <exception cref="InvalidOperationException">Thrown when <see cref="AttributeRelationship.TargetAttribute"/> is null.</exception>
+    /// <param name="relationship">The relationship specification.</param>
+    /// <returns>The non-null target <see cref="AttributeDefinition"/>.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when <see cref="AttributeRelationship.TargetAttribute"/> is <c>null</c>.</exception>
     public static AttributeDefinition GetTargetAttribute(this AttributeRelationship relationship)
-        => relationship.TargetAttribute ?? throw new InvalidOperationException("Relationship target attribute is null.");
+    {
+        return EnsureBoundEndpoint(relationship.TargetAttribute, nameof(AttributeRelationship.TargetAttribute));
+    }
 
     /// <summary>
-    /// Gets the non-null input attribute of the relationship.
+    /// Retrieves the required <see cref="AttributeRelationship.InputAttribute"/>, throwing when unset.
     /// </summary>
-    /// <param name="relationship">The relationship instance.</param>
-    /// <returns>The input <see cref="AttributeDefinition"/>.</returns>
-    /// <exception cref="InvalidOperationException">Thrown when <see cref="AttributeRelationship.InputAttribute"/> is null.</exception>
+    /// <param name="relationship">The relationship specification.</param>
+    /// <returns>The non-null input <see cref="AttributeDefinition"/>.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when <see cref="AttributeRelationship.InputAttribute"/> is <c>null</c>.</exception>
     public static AttributeDefinition GetInputAttribute(this AttributeRelationship relationship)
-        => relationship.InputAttribute ?? throw new InvalidOperationException("Relationship input attribute is null.");
+    {
+        return EnsureBoundEndpoint(relationship.InputAttribute, nameof(AttributeRelationship.InputAttribute));
+    }
 
     /// <summary>
-    /// Resolves the operand element for the relationship from the supplied attribute system, or wraps <see cref="AttributeRelationship.InputOperand"/> as a constant element.
+    /// Resolves the operand <see cref="IElement"/> from <paramref name="attributeSystem"/> when <see cref="AttributeRelationship.OperandAttribute"/> is set, or wraps <see cref="AttributeRelationship.InputOperand"/> as a constant element.
     /// </summary>
-    /// <param name="relationship">The relationship instance.</param>
-    /// <param name="attributeSystem">The attribute system used when <see cref="AttributeRelationship.OperandAttribute"/> is set.</param>
-    /// <returns>An <see cref="IElement"/> supplying the operand value.</returns>
+    /// <param name="relationship">The relationship specification.</param>
+    /// <param name="attributeSystem">The source system supplying dynamic operand attributes.</param>
+    /// <returns>The resolved operand element.</returns>
     public static IElement GetOperandElement(this AttributeRelationship relationship, IAttributeSystem attributeSystem)
-        => relationship.OperandAttribute is not null
-            ? attributeSystem.GetOrCreateAttribute(relationship.OperandAttribute)
-            : new ConstantElement(relationship.InputOperand);
+    {
+        AttributeDefinition? dynamicOperand = relationship.OperandAttribute;
+        if (dynamicOperand is null)
+        {
+            float literalScalar = relationship.InputOperand;
+            return new ConstantElement(literalScalar);
+        }
+
+        return attributeSystem.GetOrCreateAttribute(dynamicOperand);
+    }
+
+    private static AttributeDefinition EnsureBoundEndpoint(AttributeDefinition? endpoint, string propertyName)
+    {
+        if (endpoint is null)
+        {
+            throw new InvalidOperationException($"AttributeRelationship.{propertyName} must not be null.");
+        }
+
+        return endpoint;
+    }
 }
