@@ -13,7 +13,10 @@ using Bunit;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.Escrow;
+using HNMO.GameLogic.PlugIns.ItemMarket;
+using HNMO.GameLogic.PlugIns.LuckyNumber;
 using HNMO.GameLogic.PlugIns.TopUpMilestones;
+using HNMO.GameLogic.PlugIns.Vip;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
@@ -26,6 +29,7 @@ using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Pages;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components.Toast;
+using HNMO.Web.Shared.Services;
 using HNMO.Web.Tests.AdminAuth;
 using HNMO.Web.Tests.Mcp;
 using Microsoft.AspNetCore.Authorization;
@@ -34,16 +38,18 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using AdminResources = HNMO.Web.AdminPanel.Properties.Resources;
 
 /// <summary>
 /// Checks the reusable real-money payments Beta notice (<see cref="PaymentsBetaNotice"/>) and its placement
-/// on AdminPanel payment pages (i309).
+/// on AdminPanel payment, shop, VIP, market, lucky number, and server plan pages (i309).
 /// </summary>
 [TestFixture]
 [NonParallelizable]
 public sealed class PaymentsBetaNoticeTests
 {
     private CultureInfo _previousCulture = null!;
+    private CultureInfo? _previousResourcesCulture;
     private bool _previousTestTools;
 
     /// <summary>Saves the current UI culture and test-tools flag.</summary>
@@ -51,6 +57,7 @@ public sealed class PaymentsBetaNoticeTests
     public void SetUp()
     {
         this._previousCulture = CultureInfo.CurrentUICulture;
+        this._previousResourcesCulture = AdminResources.Culture;
         this._previousTestTools = AdminPanelEnvironment.AreTestToolsAvailable;
         AdminPanelEnvironment.AreTestToolsAvailable = false;
     }
@@ -60,6 +67,7 @@ public sealed class PaymentsBetaNoticeTests
     public void TearDown()
     {
         CultureInfo.CurrentUICulture = this._previousCulture;
+        AdminResources.Culture = this._previousResourcesCulture;
         AdminPanelEnvironment.AreTestToolsAvailable = this._previousTestTools;
     }
 
@@ -70,7 +78,9 @@ public sealed class PaymentsBetaNoticeTests
     [TestCase("vi", "chủ máy chủ")]
     public void RendersLocalizedNoticeWithoutStripe(string culture, string expectedText)
     {
-        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+        var info = CultureInfo.GetCultureInfo(culture);
+        CultureInfo.CurrentUICulture = info;
+        AdminResources.Culture = info;
         using var context = new BunitContext();
         var notice = context.Render<PaymentsBetaNotice>();
 
@@ -81,19 +91,24 @@ public sealed class PaymentsBetaNoticeTests
         Assert.That(notice.Markup, Does.Not.Contain("Stripe").IgnoreCase);
     }
 
-    /// <summary>BankTopUps, TopUpMilestones, EscrowContracts, and StripeSettings (test mode) show the Beta notice outside h1.</summary>
+    /// <summary>All payment, shop, VIP, market, lucky number, and server plan pages show the Beta notice outside h1 without Stripe text.</summary>
     /// <param name="culture">The UI culture.</param>
     /// <returns>The test task.</returns>
     [TestCase("en")]
     [TestCase("vi")]
     public async Task PaymentPagesRenderBetaNoticeOutsideHeadingAsync(string culture)
     {
-        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+        var info = CultureInfo.GetCultureInfo(culture);
+        CultureInfo.CurrentUICulture = info;
+        AdminResources.Culture = info;
         var dir = Directory.CreateTempSubdirectory();
         try
         {
             var escrowFile = Path.Combine(dir.FullName, "escrow.json");
             var milestonesFile = Path.Combine(dir.FullName, "milestones.json");
+            var marketFile = Path.Combine(dir.FullName, "market.json");
+            var luckyFile = Path.Combine(dir.FullName, "lucky.json");
+            var paymentsFile = Path.Combine(dir.FullName, "payments.json");
             var provider = new InMemoryPersistenceContextProvider();
             GameConfiguration config;
             using (var setup = provider.CreateNewContext())
@@ -117,6 +132,18 @@ public sealed class PaymentsBetaNoticeTests
                 escrowPlug.CustomConfiguration = JsonSerializer.Serialize(new EscrowConfiguration { Enabled = false, FileName = escrowFile });
                 config.PlugInConfigurations.Add(escrowPlug);
 
+                var marketPlug = setup.CreateNew<PlugInConfiguration>();
+                marketPlug.TypeId = typeof(MarketPlugIn).GUID;
+                marketPlug.IsActive = false;
+                marketPlug.CustomConfiguration = JsonSerializer.Serialize(new MarketConfiguration { FileName = marketFile });
+                config.PlugInConfigurations.Add(marketPlug);
+
+                var luckyPlug = setup.CreateNew<PlugInConfiguration>();
+                luckyPlug.TypeId = typeof(LuckyNumberPlugIn).GUID;
+                luckyPlug.IsActive = false;
+                luckyPlug.CustomConfiguration = JsonSerializer.Serialize(new LuckyNumberConfiguration { FileName = luckyFile });
+                config.PlugInConfigurations.Add(luckyPlug);
+
                 await setup.SaveChangesAsync().ConfigureAwait(false);
             }
 
@@ -125,9 +152,13 @@ public sealed class PaymentsBetaNoticeTests
             source.Setup(s => s.GetContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => provider.CreateNewContext());
             var manager = new PlugInManager([], NullLoggerFactory.Instance, null, null);
             var executor = AdminOperationTestServices.CreateExecutor();
-            var writes = new PluginWriteOperations(provider, source.Object, manager, executor, new AdminChangeConfirmation(TimeProvider.System), new AdminWriteSettings { ReadOnly = false });
+            var confirmations = new AdminChangeConfirmation(TimeProvider.System);
+            var writeSettings = new AdminWriteSettings { ReadOnly = false };
+            var writes = new PluginWriteOperations(provider, source.Object, manager, executor, confirmations, writeSettings);
             var serverProvider = new Mock<IServerProvider>();
             serverProvider.SetupGet(s => s.Servers).Returns([]);
+            var loginServer = new Mock<ILoginServer>();
+            loginServer.Setup(l => l.GetSnapshotAsync()).Returns(new ValueTask<Dictionary<string, byte>>(new Dictionary<string, byte>()));
 
             var authState = Task.FromResult(new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, "admin"), new Claim(ClaimTypes.Role, AdminRoles.Administrator)], "test"))));
             var authProvider = new Mock<AuthenticationStateProvider>();
@@ -135,8 +166,10 @@ public sealed class PaymentsBetaNoticeTests
             var authService = new Mock<IAuthorizationService>();
             authService.Setup(a => a.AuthorizeAsync(It.IsAny<ClaimsPrincipal>(), It.IsAny<object?>(), It.IsAny<string>())).ReturnsAsync(AuthorizationResult.Success());
 
-            AdminPanelEnvironment.AreTestToolsAvailable = true;
             var state = HnmoStateStore.Open(Path.Combine(dir.FullName, HnmoStateStore.StateFileName))!;
+            var hostSettings = new Mock<IHostSettingsService>();
+            hostSettings.Setup(s => s.Load()).Returns(new HostSettings());
+            hostSettings.Setup(s => s.GetLicenseStatus(It.IsAny<string>())).Returns(new LicenseStatusInfo(50, string.Empty, "TEST-MACHINE", string.Empty, Exists: false));
 
             using var context = new BunitContext();
             context.JSInterop.Mode = JSRuntimeMode.Loose;
@@ -147,6 +180,12 @@ public sealed class PaymentsBetaNoticeTests
             context.Services.AddSingleton(executor);
             context.Services.AddSingleton(new AdminPolicyGuard(authProvider.Object, authService.Object));
             context.Services.AddSingleton(Mock.Of<IToastService>());
+            context.Services.AddSingleton(Mock.Of<ILookupController>());
+            context.Services.AddSingleton<IChangeNotificationService, ChangeNotificationService>();
+            context.Services.AddSingleton(new AdminPanelSeason(HnmoSeasonInstance.SeasonSix));
+            context.Services.AddSingleton(new CashShopCoinDelivery(loginServer.Object, serverProvider.Object));
+            context.Services.AddSingleton(new VipAdminOperations(provider, source.Object, loginServer.Object, executor, confirmations, writeSettings, NullLogger<VipAdminOperations>.Instance, TimeProvider.System, VipStateStore.Open(state)));
+            context.Services.AddSingleton(hostSettings.Object);
             context.Services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
             context.Services.AddSingleton(new WebsiteTestTopUpStore(state, new AdminAuditSettings { IsDemo = true }));
             context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
@@ -161,6 +200,31 @@ public sealed class PaymentsBetaNoticeTests
             var escrowPage = context.Render<EscrowContracts>();
             AssertNoticeOutsideHeading(escrowPage, culture == "vi" ? "Hợp đồng ký gửi" : "Escrow contracts");
 
+            var catalogPage = context.Render<CashShopCatalog>();
+            AssertNoticeOutsideHeading(catalogPage, AdminResources.CashShopCatalog);
+
+            var coinsPage = context.Render<CashShopCoins>(p => p.Add(c => c.LoginName, "player1"));
+            AssertNoticeOutsideHeading(coinsPage, string.Format(AdminResources.CashShopCoinsOf, "player1"));
+
+            var vipPage = context.Render<VipManager>();
+            AssertNoticeOutsideHeading(vipPage, AdminResources.VipManagerTitle);
+
+            var luckyPage = context.Render<LuckyNumber>();
+            AssertNoticeOutsideHeading(luckyPage, culture == "vi" ? "Con số may mắn" : "Daily Lucky Number");
+
+            var marketPage = context.Render<Market>();
+            AssertNoticeOutsideHeading(marketPage, culture == "vi" ? "Chợ vật phẩm" : "Item market");
+
+            AdminPanelEnvironment.AreTestToolsAvailable = false;
+            var paymentsStore = BankTopUpPendingStore.Open(paymentsFile);
+            var paymentsPage = context.Render<PaymentsOverview>(p => p.Add(c => c.Store, paymentsStore));
+            AssertNoticeOutsideHeading(paymentsPage, culture == "vi" ? "Tổng quan thanh toán" : "Payments overview");
+            Assert.That(paymentsPage.Find("#payments-other-methods").TextContent, Does.Not.Contain("Stripe").IgnoreCase);
+
+            var licencePage = context.Render<Licence>();
+            AssertNoticeOutsideHeading(licencePage, ServerPlanText.Name(culture == "vi"));
+
+            AdminPanelEnvironment.AreTestToolsAvailable = true;
             var stripePage = context.Render<StripeSettings>();
             AssertNoticeOutsideHeading(stripePage, culture == "vi" ? "Thanh toán thẻ Stripe" : "Stripe card payments");
         }
