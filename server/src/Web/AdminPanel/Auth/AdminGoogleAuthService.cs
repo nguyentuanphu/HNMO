@@ -1565,6 +1565,12 @@ public sealed class AdminGoogleAuthService
 
     internal static void TryPersistPendingHostLink(AdminGoogleAuthStateStore.PendingHostLinkReceipt receipt, ILogger? logger = null)
     {
+        if (GrandfatherSealStore.DisableForDemo)
+        {
+            logger?.LogDebug("Host-link receipt persistence skipped in demo mode.");
+            return;
+        }
+
         try
         {
             HostLinkValidationResult result;
@@ -1624,7 +1630,8 @@ public sealed class AdminGoogleAuthService
         {
             saveDir = Path.GetDirectoryName(DeveloperHub.StateFile);
         }
-        else if (this._hostSettingsService is { SettingsFilePath: { Length: > 0 } settingsPath }
+        else if (!GrandfatherSealStore.DisableForDemo
+                 && this._hostSettingsService is { SettingsFilePath: { Length: > 0 } settingsPath }
                  && Path.IsPathRooted(settingsPath))
         {
             saveDir = Path.GetDirectoryName(settingsPath);
@@ -1633,7 +1640,7 @@ public sealed class AdminGoogleAuthService
                 explicitStateFilePath = Path.Combine(saveDir, HubFolderLimits.StateFileName);
             }
         }
-        else
+        else if (!GrandfatherSealStore.DisableForDemo)
         {
             saveDir = HnmoSaveFolder.Default.Directory;
         }
@@ -1642,9 +1649,11 @@ public sealed class AdminGoogleAuthService
         var legacyFolderCode = FirstNonEmpty(DeveloperHub.LegacyFolderCode);
         if (string.IsNullOrEmpty(folderCode) && !string.IsNullOrEmpty(saveDir))
         {
-            var codes = FolderIdentity.CodesForSaveDirectory(saveDir);
-            folderCode = codes.Code;
-            legacyFolderCode ??= codes.LegacyCode;
+            if (FolderIdentity.TryReadCodesForSaveDirectory(saveDir) is { } codes)
+            {
+                folderCode = codes.Code;
+                legacyFolderCode ??= codes.LegacyCode;
+            }
         }
 
         return new HostMachineFolderContext(machineId, legacyMachineId, folderCode, legacyFolderCode, explicitStateFilePath);

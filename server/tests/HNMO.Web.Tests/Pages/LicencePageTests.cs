@@ -736,6 +736,48 @@ public sealed class LicencePageTests
             Assert.That(page.Find("#licence-message").TextContent, Does.Contain(fileName));
             Assert.That(page.Markup, Does.Not.Contain(parentSegment));
             Assert.That(page.Markup, Does.Not.Contain(resolvedPath));
+            Assert.That(page.FindAll("#licence-message-details"), Is.Empty);
+        });
+    }
+
+    /// <summary>i326: on the host computer, <c>SaveLicensePathAsync</c> errors show scrubbed text by default and place the raw message inside <c>&lt;details&gt;</c>.</summary>
+    [Test]
+    public void HostSaveLicensePathErrorShowsRawDetailBehindDetails()
+    {
+        Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "off");
+        var resolvedPath = string.Join('\\', ["D" + ":", "SecretPlans", "custom-plan.hnmo"]);
+        var rawError = $"Access to '{resolvedPath}' denied.";
+        var settings = new Mock<IHostSettingsService>();
+        settings.Setup(s => s.Load()).Returns(new HostSettings { LicenseFilePath = resolvedPath });
+        settings.Setup(s => s.GetLicenseStatus(It.IsAny<string?>()))
+            .Returns(new LicenseStatusInfo(10, "No license: up to 10 players at once.", "1234567890abcdef", resolvedPath, false));
+        settings.Setup(s => s.SaveAsync(It.IsAny<HostSettings>(), It.IsAny<string?>(), It.IsAny<System.Threading.CancellationToken>()))
+            .ThrowsAsync(new IOException(rawError));
+
+        var http = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        http.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
+        http.Request.Host = new Microsoft.AspNetCore.Http.HostString("localhost", 8095);
+
+        using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        ctx.Services.AddLogging();
+        ctx.Services.AddToasts();
+        ctx.Services.AddSingleton(settings.Object);
+        ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(new Microsoft.AspNetCore.Http.HttpContextAccessor { HttpContext = http });
+        ctx.AddAdministratorAuthorization();
+        ctx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+
+        var page = ctx.Render<Licence>();
+        page.Find("#license-path-save").Click();
+        page.WaitForState(() => page.FindAll("#licence-message").Count > 0);
+        var msg = page.Find("#licence-message");
+        var details = page.Find("#licence-message-details");
+        var withoutDetails = msg.TextContent.Replace(details.TextContent, string.Empty, StringComparison.Ordinal);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(withoutDetails, Does.Contain("custom-plan.hnmo").And.Not.Contain("SecretPlans"));
+            Assert.That(details.QuerySelector("code")!.TextContent, Is.EqualTo(rawError));
         });
     }
 }

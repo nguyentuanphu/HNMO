@@ -42,6 +42,7 @@ public partial class ItemDefinitions : ComponentBase
     private int _pageIndex;
     private string? _resolvedDataRoot;
     private string? _statusMessage;
+    private string? _statusErrorDetail;
     private bool _statusIsError;
 
     [Inject]
@@ -96,10 +97,14 @@ public partial class ItemDefinitions : ComponentBase
 
     private string L(string en, string vi) => this._isVi ? vi : en;
 
-    private string SafeErrorMessage(Exception ex) =>
-        this.IsHostComputer
+    private string SafeErrorMessage(Exception ex)
+    {
+        var scrubbed = FolderSeatStatus.ScrubPaths(ex.Message, this._resolvedDataRoot, this.HostSettingsService.SettingsFilePath, ItemDefinitionStateStore.FilePath);
+        this._statusErrorDetail = this.IsHostComputer && !string.Equals(ex.Message, scrubbed, StringComparison.Ordinal)
             ? ex.Message
-            : FolderSeatStatus.ScrubPaths(ex.Message, this._resolvedDataRoot, this.HostSettingsService.SettingsFilePath, ItemDefinitionStateStore.FilePath);
+            : null;
+        return scrubbed;
+    }
 
     private void SetLanguage(bool vi) => this._isVi = vi;
 
@@ -248,6 +253,7 @@ public partial class ItemDefinitions : ComponentBase
         }
 
         this._statusMessage = null;
+        this._statusErrorDetail = null;
         this._statusIsError = false;
 
         if (string.IsNullOrWhiteSpace(model.NameEn))
@@ -347,6 +353,7 @@ public partial class ItemDefinitions : ComponentBase
             this._overrides.Remove(ItemClientMetadata.FormatKey(model.Group, model.Number));
             this._editing = null;
             this._statusIsError = false;
+            this._statusErrorDetail = null;
             this._statusMessage = this.L("Client override removed.", "Đã xóa tùy biến phía client.");
         }
         finally
@@ -366,6 +373,7 @@ public partial class ItemDefinitions : ComponentBase
         {
             var written = ItemClientDataSync.ApplyOverridesToDataDirectory(this._resolvedDataRoot, ItemDefinitionStateStore.GetAll());
             this._statusIsError = false;
+            this._statusErrorDetail = null;
             var targetName = this.DisplayDataRootName;
             this._statusMessage = this.L(
                 $"Synchronized {written.Count} file(s) in {targetName}.",

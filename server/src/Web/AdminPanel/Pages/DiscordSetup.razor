@@ -649,6 +649,13 @@
         <div class="alert alert-warning py-2 mb-2" role="alert">@Resources.DiscordUnsavedChanges</div>
     }
     <p class="small mb-2" role="status" aria-live="polite">@this._applyStatus</p>
+    @if (this.IsHostComputer && !string.IsNullOrEmpty(this._applyErrorDetail))
+    {
+        <details id="discord-save-error-details" class="small mb-2">
+            <summary>@L("Show details", "Hiện chi tiết")</summary>
+            <code>@this._applyErrorDetail</code>
+        </details>
+    }
     @if (this.ConfirmDiscard)
     {
         <div class="alert alert-warning py-2" role="alertdialog" aria-label="@UiText("DiscordDiscardChanges")">

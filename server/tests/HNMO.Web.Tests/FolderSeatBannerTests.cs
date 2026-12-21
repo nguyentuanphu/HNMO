@@ -8,6 +8,7 @@ using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Threading;
 using Bunit;
 using HNMO.GameLogic;
 using HNMO.Integrity;
@@ -99,6 +100,16 @@ public sealed class FolderSeatBannerTests
             (Entry: WinPath(string.Empty), Name: "?", FullPath: true),
             (Entry: WinPath(string.Empty).ToLowerInvariant().Replace('\\', '/'), Name: "?", FullPath: true),
             (Entry: "\\\\", Name: "?", FullPath: true),
+            (Entry: @"\\server", Name: "?", FullPath: true),
+            (Entry: "//server/", Name: "?", FullPath: true),
+            (Entry: @"\\server\share", Name: "share", FullPath: true),
+            (Entry: string.Concat("D", ":", "plan.hnmo"), Name: "plan.hnmo", FullPath: true),
+            (Entry: string.Concat("D", ":"), Name: "?", FullPath: true),
+            (Entry: WinPath("license.hnmo"), Name: "license.hnmo", FullPath: true),
+            (Entry: "/license.hnmo", Name: "license.hnmo", FullPath: true),
+            (Entry: string.Concat("D", ":", "folder"), Name: "folder", FullPath: true),
+            (Entry: "s:6", Name: "s:6", FullPath: false),
+            (Entry: "v:1", Name: "v:1", FullPath: false),
         };
 
         Assert.Multiple(() =>
@@ -136,6 +147,86 @@ public sealed class FolderSeatBannerTests
                 FolderSeatStatus.ScrubPaths($"Denied '{planFile.ToUpperInvariant()}'.", planFile),
                 Is.EqualTo("Denied 'custom-plan.hnmo'."));
             Assert.That(FolderSeatStatus.ScrubPaths(null, planFile), Is.EqualTo(string.Empty));
+        });
+    }
+
+    /// <summary>Verifies <see cref="FolderSeatStatus.ScrubPaths"/> normalizes <c>..</c>, macOS <c>/private/...</c> aliases, root files, drive-relative paths, bare UNC, and <c>ScrubAbsolutePathsInText</c>.</summary>
+    [Test]
+    public void ScrubPathsHandlesNormalizationMacPrivateRootDriveRelativeAndUnc()
+    {
+        var unnormalizedWin = WinPath("HNMO", "server", "..", "save", "hnmo-settings.json");
+        var normalizedWin = WinPath("HNMO", "save", "hnmo-settings.json");
+        var rootPlan = WinPath("license.hnmo");
+        var rootSibling = WinPath("other.hnmo");
+        var rootTmp = WinPath("license.hnmo.tmp");
+        var rootOnly = WinPath(string.Empty);
+        var driveRelative = string.Concat("D", ":", "plan.hnmo");
+        var serverDir = WinPath("HNMO", "server");
+        var serverTmp = Path.Combine(serverDir, "license.hnmo.tmp");
+        var macVarPath = "/var/folders/ab/save/license.hnmo";
+        var macPrivatePath = "/private/var/folders/ab/save/license.hnmo";
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                FolderSeatStatus.ScrubPaths($"Missing '{normalizedWin}'.", unnormalizedWin),
+                Is.EqualTo("Missing 'hnmo-settings.json'."));
+            Assert.That(
+                FolderSeatStatus.ScrubPaths($"Error at '{macPrivatePath}'.", macVarPath),
+                Is.EqualTo("Error at 'license.hnmo'."));
+            Assert.That(
+                FolderSeatStatus.ScrubPaths($"Error at '{macVarPath}'.", macPrivatePath),
+                Is.EqualTo("Error at 'license.hnmo'."));
+            Assert.That(
+                FolderSeatStatus.ScrubPaths($"Locked '{rootTmp}' and '{rootSibling}' at '{rootOnly}'.", rootPlan),
+                Is.EqualTo("Locked 'license.hnmo.tmp' and 'other.hnmo' at '?'."));
+            Assert.That(
+                FolderSeatStatus.ScrubPaths($"Cannot open '{driveRelative}'.", driveRelative),
+                Is.EqualTo("Cannot open 'plan.hnmo'."));
+            Assert.That(
+                FolderSeatStatus.ScrubPaths(@"Unreachable '\\server' and '\\server\share\file.txt'.", @"\\server"),
+                Is.EqualTo(@"Unreachable '?' and 'file.txt'."));
+            Assert.That(
+                FolderSeatStatus.ScrubPaths(@"Unreachable '\\server2\share\file.txt' and '\\server2'.", @"\\server"),
+                Is.EqualTo("Unreachable 'file.txt' and '?'."));
+            Assert.That(
+                FolderSeatStatus.ScrubPaths($"Cannot open '{WinPath("SecretBackup", "other.hnmo")}'.", rootPlan),
+                Is.EqualTo("Cannot open 'other.hnmo'."));
+            Assert.That(
+                FolderSeatStatus.ScrubPaths($"Locked '{serverTmp}'.", Path.Combine(serverDir, "license.hnmo")),
+                Is.EqualTo("Locked 'license.hnmo.tmp'."));
+            Assert.That(
+                FolderSeatStatus.ScrubPaths("Missing //server/share/file.txt and D:sub\\plan.hnmo and D:plan.cfg.", driveRelative),
+                Is.EqualTo("Missing file.txt and plan.hnmo and plan.cfg."));
+            Assert.That(
+                FolderSeatStatus.ScrubPaths("Tokens s:6 v:1 d:123 stay intact.", driveRelative),
+                Is.EqualTo("Tokens s:6 v:1 d:123 stay intact."));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"GET https://example.com/-/var/log/a.txt failed reading {normalizedWin} and /srv/hnmo/save/a.log."),
+                Is.EqualTo("GET https://example.com/-/var/log/a.txt failed reading hnmo-settings.json and a.log."));
+        });
+    }
+
+    /// <summary>Verifies <see cref="HostOverviewService.LoadAsync"/> sanitizes <see cref="LicenseStatusInfo.ResolvedPath"/> for remote callers.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task HostOverviewSanitizesLicenseResolvedPathForRemoteCallers()
+    {
+        var fullLicensePath = WinPath("SecretInstall", "license.hnmo");
+        var settings = new Mock<IHostSettingsService>();
+        settings.SetupGet(s => s.SettingsFilePath).Returns(Path.Combine(this._dir.FullName, "hnmo-settings.json"));
+        settings.Setup(s => s.Load()).Returns(new HostSettings { LicenseFilePath = fullLicensePath });
+        settings.Setup(s => s.GetLicenseStatus(It.IsAny<string?>()))
+            .Returns(new LicenseStatusInfo(10, "ok", "m1", fullLicensePath, true));
+        var overviewService = new HostOverviewService(settings.Object, Mock.Of<IHttpClientFactory>());
+
+        var remoteOverview = await overviewService.LoadAsync([], null, CancellationToken.None, isHostComputer: false);
+        var hostOverview = await overviewService.LoadAsync([], null, CancellationToken.None, isHostComputer: true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(remoteOverview.Licence.ResolvedPath, Is.EqualTo("license.hnmo"));
+            Assert.That(hostOverview.Licence.ResolvedPath, Is.EqualTo(fullLicensePath));
         });
     }
 

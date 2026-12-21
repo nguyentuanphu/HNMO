@@ -9,9 +9,13 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using HNMO.GameLogic;
 using HNMO.Interfaces;
+using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 
 /// <summary>
 /// Admin page for configuring database chat/audit retention (<c>DbLogRetentionDays</c>) and exporting old entries before deletion.
@@ -21,6 +25,7 @@ public partial class DbLogRetention : ComponentBase
     private MaintenanceSettings _settings = new();
     private IReadOnlyList<ArchiveFileSummary> _archives = [];
     private string? _lastMessage;
+    private string? _lastMessageDetail;
     private bool _isBusy;
 
     /// <summary>Gets or sets optional save-directory override (used in tests).</summary>
@@ -29,6 +34,13 @@ public partial class DbLogRetention : ComponentBase
 
     [Inject]
     private IToastService ToastService { get; set; } = null!;
+
+    [Inject]
+    private IServiceProvider ServiceProvider { get; set; } = null!;
+
+    private bool IsHostComputer =>
+        this.ServiceProvider.GetService<IHttpContextAccessor>()?.HttpContext is { } http
+        && HostComputerRequest.IsFromHostComputer(http);
 
     /// <inheritdoc />
     protected override void OnInitialized()
@@ -62,16 +74,31 @@ public partial class DbLogRetention : ComponentBase
             .ToArray();
     }
 
+    private void SetError(string rawMessage, string saveDir)
+    {
+        var scrubbed = FolderSeatStatus.ScrubPaths(rawMessage, saveDir, Path.Combine(saveDir, "archives"));
+        this._lastMessage = scrubbed;
+        this._lastMessageDetail = this.IsHostComputer && !string.Equals(scrubbed, rawMessage, StringComparison.Ordinal)
+            ? rawMessage
+            : null;
+        this.ToastService.ShowError(scrubbed);
+    }
+
     private void SaveSettings()
     {
         this._isBusy = true;
+        this._lastMessageDetail = null;
+        var saveDir = this.ResolveSaveDir();
         try
         {
-            var saveDir = this.ResolveSaveDir();
             MaintenanceSettings.Save(saveDir, this._settings);
             this._settings = MaintenanceSettings.Load(saveDir);
             this._lastMessage = L("Settings saved.", "Đã lưu cài đặt.");
             this.ToastService.ShowSuccess(this._lastMessage);
+        }
+        catch (Exception ex)
+        {
+            this.SetError(ex.Message, saveDir);
         }
         finally
         {
@@ -82,9 +109,10 @@ public partial class DbLogRetention : ComponentBase
     private void ExportAndPurgeNow()
     {
         this._isBusy = true;
+        this._lastMessageDetail = null;
+        var saveDir = this.ResolveSaveDir();
         try
         {
-            var saveDir = this.ResolveSaveDir();
             var cutoff = DateTime.UtcNow.AddDays(-Math.Max(1, this._settings.DbLogRetentionDays));
             var exporter = DbLogRetentionRegistry.Current;
             if (exporter is null)
@@ -101,8 +129,7 @@ public partial class DbLogRetention : ComponentBase
         }
         catch (Exception ex)
         {
-            this._lastMessage = ex.Message;
-            this.ToastService.ShowError(ex.Message);
+            this.SetError(ex.Message, saveDir);
         }
         finally
         {

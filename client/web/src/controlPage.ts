@@ -1425,6 +1425,26 @@ byId('btnHostUpdateRetry')?.addEventListener('click', () => {
     .catch((e: Error) => showMsg(e.message, true));
 });
 
+const DRIVE_RELATIVE_NAME_RE = /^(?:[A-Za-z0-9_-][A-Za-z0-9._-]*\.[A-Za-z][A-Za-z0-9_-]*|[A-Za-z_][A-Za-z0-9._-]+)$/;
+
+function isDrivePrefixedPath(value: string): boolean {
+  if (value.length < 2 || !/^[A-Za-z]:/.test(value)) return false;
+  if (value.length === 2) return true;
+  if (value[2] === ':') return false;
+  if (value[2] === '/' || value[2] === '\\') return true;
+  const rest = value.slice(2);
+  return rest.includes('/') || rest.includes('\\') || DRIVE_RELATIVE_NAME_RE.test(rest);
+}
+
+function displayFolderName(raw: string): string {
+  const trimmed = raw.trim().replace(/[\\/]+$/, '');
+  if (!trimmed || /^[A-Za-z]:$/.test(trimmed)) return '?';
+  if ((trimmed.startsWith('\\\\') || trimmed.startsWith('//')) && !/[\\/]/.test(trimmed.slice(2))) return '?';
+  const lastSep = Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\'));
+  if (lastSep >= 0) return trimmed.slice(lastSep + 1) || '?';
+  return isDrivePrefixedPath(trimmed) ? trimmed.slice(2) || '?' : trimmed;
+}
+
 async function refreshClientUpdate(): Promise<void> {
   const info = byId('clientUpdateInfo');
   if (!info) return;
@@ -1435,7 +1455,14 @@ async function refreshClientUpdate(): Promise<void> {
       manifest?: { version?: string; minVersion?: string; brandName?: string; forceUpdate?: boolean; files?: unknown[]; publishedUtc?: string };
     }>('/api/control/client-update');
     const m = data.manifest;
-    const folderLine = `<div>${lang === 'vi' ? 'Thư mục tệp' : 'Files folder'}: <code>${esc(data.filesDir || '')}</code> (${Number(data.stagedFileCount || 0)} ${lang === 'vi' ? 'tệp' : 'files'})</div>`;
+    const rawFilesDir = data.filesDir || '';
+    const trimmedFilesDir = rawFilesDir.trim();
+    const hasFullPath = rawFilesDir.includes('/') || rawFilesDir.includes('\\') || isDrivePrefixedPath(trimmedFilesDir);
+    const folderLabel = rawFilesDir ? displayFolderName(rawFilesDir) : '';
+    const folderDetails = hasFullPath
+      ? `<details class="small mt-1"><summary>${lang === 'vi' ? 'Hiện chi tiết' : 'Show details'}</summary><code>${esc(rawFilesDir)}</code></details>`
+      : '';
+    const folderLine = `<div>${lang === 'vi' ? 'Thư mục tệp' : 'Files folder'}: <code>${esc(folderLabel)}</code> (${Number(data.stagedFileCount || 0)} ${lang === 'vi' ? 'tệp' : 'files'})${folderDetails}</div>`;
     if (m) {
       (byId<HTMLInputElement>('cuVersion')!).value ||= m.version || '';
       (byId<HTMLInputElement>('cuMinVersion')!).value ||= m.minVersion || '';

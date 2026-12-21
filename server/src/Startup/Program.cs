@@ -127,18 +127,25 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     /// </summary>
     /// <param name="settings">Optional host settings override; defaults to live <c>save/hnmo-settings.json</c>.</param>
     /// <param name="season">Optional canonical season key override; defaults to <see cref="HnmoSeasonInstance.Current"/>.</param>
+    /// <param name="isHubLinked">Optional Hub-link override.</param>
+    /// <param name="isDemo">When <see langword="true"/>, skips consulting <see cref="GrandfatherSealStore"/> and Hub link state on disk.</param>
     /// <returns><c>true</c> if game servers should bind and register; <c>false</c> in S6 background mode.</returns>
     public static bool ShouldStartGameServersForCurrentSeason(
         HNMO.Interfaces.HostSettings? settings = null,
         string? season = null,
-        bool? isHubLinked = null)
+        bool? isHubLinked = null,
+        bool isDemo = false)
     {
         var settingsPath = HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
-        var live = settings ?? HNMO.Interfaces.HostSettingsStore.TryLoad(settingsPath);
+        var live = settings ?? HNMO.Interfaces.HostSettingsStore.TryLoad(settingsPath, skipGrandfatherCheck: isDemo);
         bool linked;
         if (isHubLinked.HasValue)
         {
             linked = isHubLinked.Value;
+        }
+        else if (isDemo)
+        {
+            linked = false;
         }
         else if (settings is null)
         {
@@ -259,9 +266,17 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         JsonConverterRegistry.RegisterConverter(new LocalizedStringJsonConverter());
         JsonConverterRegistry.RegisterConverter(new BinaryAsHexJsonConverter());
 
-        this.VerifyBuildIntegrity();
-        this.MoveOldStateFiles();
         var isDemo = IsDemoMode(args);
+        this.VerifyBuildIntegrity();
+        if (isDemo)
+        {
+            GrandfatherSealStore.DisableForDemo = true;
+        }
+        else
+        {
+            this.MoveOldStateFiles();
+        }
+
         this.ApplyPlayerLicense(isDemo);
 
         await this.StartStartingAdminHostAsync(args).ConfigureAwait(false);
@@ -280,7 +295,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             resolver.Configure(_systemConfiguration.IpResolver, _systemConfiguration.IpResolverParameter);
         }
 
-        if (HnmoSeasonInstance.IsSecondary && !ShouldStartGameServersForCurrentSeason())
+        if (HnmoSeasonInstance.IsSecondary && !ShouldStartGameServersForCurrentSeason(isDemo: isDemo))
         {
             throw new StartupCancelledException(
                 $"Season '{HnmoSeasonInstance.Current}' is not admitted to run under the current host settings and HNMO Hub link status.");
@@ -289,7 +304,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         if (autoStart)
         {
             await Task.WhenAll(this._servers.OfType<IConnectServer>().Select(c => c.StartAsync().AsTask())).ConfigureAwait(false);
-            if (ShouldStartGameServersForCurrentSeason())
+            if (ShouldStartGameServersForCurrentSeason(isDemo: isDemo))
             {
                 await Task.WhenAll(this._servers.OfType<ChatServer>().Select(c => c.StartAsync().AsTask())).ConfigureAwait(false);
                 await Task.WhenAll(this._gameServers.Values.Select(g => g.StartAsync().AsTask())).ConfigureAwait(false);
@@ -496,24 +511,24 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     {
         var serverDir = AppContext.BaseDirectory;
         var folder = Path.GetFullPath(Path.Combine(serverDir, ".."));
-        var hostSettings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(serverDir));
+        var hostSettings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(serverDir), skipGrandfatherCheck: isDemo);
         var configured = hostSettings?.LicenseFilePath;
         var candidates = new List<string>();
         if (!string.IsNullOrWhiteSpace(configured))
         {
             if (Path.IsPathRooted(configured))
             {
-                candidates.Add(configured);
+                candidates.Add(Path.GetFullPath(configured));
             }
             else
             {
-                candidates.Add(Path.Combine(folder, configured));
-                candidates.Add(Path.Combine(serverDir, configured));
+                candidates.Add(Path.GetFullPath(Path.Combine(folder, configured)));
+                candidates.Add(Path.GetFullPath(Path.Combine(serverDir, configured)));
             }
         }
 
-        candidates.Add(Path.Combine(folder, PlayerLicense.FileName));
-        candidates.Add(Path.Combine(serverDir, PlayerLicense.FileName));
+        candidates.Add(Path.GetFullPath(Path.Combine(folder, PlayerLicense.FileName)));
+        candidates.Add(Path.GetFullPath(Path.Combine(serverDir, PlayerLicense.FileName)));
         var file = candidates.FirstOrDefault(File.Exists);
         var fileBytes = file is null ? null : File.ReadAllBytes(file);
         var license = PlayerLicense.CheckWithEmbeddedKeys(fileBytes, PlayerLicense.MachineId, DateOnly.FromDateTime(DateTime.UtcNow), PlayerLicense.LegacyMachineId);
@@ -983,15 +998,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             .AddSingleton<IHostLicenseProvider, HostLicenseProvider>()
             .AddHostedService<HNMO.Interfaces.ItemTraceFlushService>(); // first, so it stops last (after the game servers' saves)
 
-        if (!isDemo)
-        {
-            builder.Services.AddHostedService<LicencePickupService>();
-        }
-
-        if (!StartupDevPreset.IsEnabled(args) && !isDemo)
-        {
-            builder.Services.AddHostedService<DeveloperHubWeeklyService>();
-        }
+        RegisterDemoAwareHostedServices(builder.Services, isDemo, StartupDevPreset.IsEnabled(args));
 
         builder.Services
             .AddHostedService<AdvertisedAddressRefreshService>()
@@ -1102,6 +1109,26 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Registers background Hub/licence hosted services when not running in <c>-demo</c> mode (and skips the weekly
+    /// Hub reporter when the dev preset is enabled).
+    /// </summary>
+    /// <param name="services">The service collection.</param>
+    /// <param name="isDemo">Whether the server is running with <c>-demo</c>.</param>
+    /// <param name="devPresetEnabled">Whether the development preset is enabled.</param>
+    internal static void RegisterDemoAwareHostedServices(IServiceCollection services, bool isDemo, bool devPresetEnabled)
+    {
+        if (!isDemo)
+        {
+            services.AddHostedService<LicencePickupService>();
+        }
+
+        if (!devPresetEnabled && !isDemo)
+        {
+            services.AddHostedService<DeveloperHubWeeklyService>();
+        }
+    }
+
     internal sealed class HostLicenseProvider : IHostLicenseProvider
     {
         private readonly Func<byte[]?, DateOnly, PlayerLicense>? _licenseEvaluator;
@@ -1165,17 +1192,17 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             {
                 if (Path.IsPathRooted(configuredPath))
                 {
-                    candidates.Add(configuredPath);
+                    candidates.Add(Path.GetFullPath(configuredPath));
                 }
                 else
                 {
-                    candidates.Add(Path.Combine(folder, configuredPath));
-                    candidates.Add(Path.Combine(serverDir, configuredPath));
+                    candidates.Add(Path.GetFullPath(Path.Combine(folder, configuredPath)));
+                    candidates.Add(Path.GetFullPath(Path.Combine(serverDir, configuredPath)));
                 }
             }
 
-            candidates.Add(Path.Combine(folder, PlayerLicense.FileName));
-            candidates.Add(Path.Combine(serverDir, PlayerLicense.FileName));
+            candidates.Add(Path.GetFullPath(Path.Combine(folder, PlayerLicense.FileName)));
+            candidates.Add(Path.GetFullPath(Path.Combine(serverDir, PlayerLicense.FileName)));
             return candidates.FirstOrDefault(File.Exists) ?? candidates[0];
         }
 

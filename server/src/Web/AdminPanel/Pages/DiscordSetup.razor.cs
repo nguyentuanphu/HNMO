@@ -62,6 +62,7 @@ public partial class DiscordSetup : IDisposable
     private bool _useBot = true;
     private ulong? _bindingToRemove;
     private string? _applyStatus;
+    private string? _applyErrorDetail;
     private GameEventPublisherConfiguration? _publisherSettings;
     private string _bossMonsterNumbersText = string.Empty;
     private string _levelMilestonesText = string.Empty;
@@ -338,6 +339,7 @@ public partial class DiscordSetup : IDisposable
             this._settings = settings;
             this._useBot = settings.UseBot ?? (settings.Bot.IsEnabled || settings.Webhooks.Count == 0);
             this._loadError = null;
+            this._applyErrorDetail = null;
             this.ConfirmDiscard = false;
             this._validationErrors.Clear();
             this.InvalidateChecks();
@@ -433,6 +435,7 @@ public partial class DiscordSetup : IDisposable
         }
 
         this._isSaving = true;
+        this._applyErrorDetail = null;
         try
         {
             this._applyStatus = UiText("DiscordApplying");
@@ -453,9 +456,10 @@ public partial class DiscordSetup : IDisposable
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException or InvalidOperationException)
         {
-            var detail = this.IsHostComputer ? ex.Message : this.ScrubErrorMessage(ex.Message);
+            var detail = this.ScrubErrorMessage(ex.Message);
             var errorText = string.Format(Resources.DiscordSaveError, detail);
             this._applyStatus = errorText;
+            this._applyErrorDetail = this.IsHostComputer && !string.Equals(ex.Message, detail, StringComparison.Ordinal) ? ex.Message : null;
             this.Logger.LogError(ex, "Couldn't save the Discord settings to {filePath}.", this.ConfigurationService.FilePath);
             this.ToastService.ShowError(errorText);
         }

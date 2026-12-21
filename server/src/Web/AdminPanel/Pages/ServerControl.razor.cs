@@ -8,10 +8,12 @@ using System.Globalization;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Threading;
+using HNMO.GameLogic;
 using HNMO.Interfaces;
 using HNMO.Web.AdminPanel.Properties;
 using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -28,6 +30,7 @@ public partial class ServerControl : ComponentBase, IDisposable
     private string? _restoreAnywayFile;
     private string? _lastMessageKey;
     private string? _error;
+    private string? _errorDetail;
     private string? _message;
     private bool _busy;
     private bool _launcherUnreachable;
@@ -46,6 +49,29 @@ public partial class ServerControl : ComponentBase, IDisposable
     private IServiceProvider Services { get; set; } = null!;
 
     private HttpClient Http => this.Client ?? SharedHttp;
+
+    private bool IsHostComputer =>
+        this.Services?.GetService<IHttpContextAccessor>()?.HttpContext is { } http
+        && HostComputerRequest.IsFromHostComputer(http);
+
+    private static string ScrubLauncherText(string? text) =>
+        FolderSeatStatus.ScrubAbsolutePathsInText(text);
+
+    private void SetError(string? rawError)
+    {
+        if (string.IsNullOrEmpty(rawError))
+        {
+            this._error = null;
+            this._errorDetail = null;
+            return;
+        }
+
+        var scrubbed = ScrubLauncherText(rawError);
+        this._error = scrubbed;
+        this._errorDetail = this.IsHostComputer && !string.Equals(scrubbed, rawError, StringComparison.Ordinal)
+            ? rawError
+            : null;
+    }
 
     /// <inheritdoc />
     public void Dispose()
@@ -212,7 +238,7 @@ public partial class ServerControl : ComponentBase, IDisposable
     {
         if (clearMessages)
         {
-            this._error = null;
+            this.SetError(null);
             this._message = null;
         }
 
@@ -222,7 +248,7 @@ public partial class ServerControl : ComponentBase, IDisposable
             using var response = await this.Http.SendAsync(request, this._stop.Token).ConfigureAwait(true);
             if (!response.IsSuccessStatusCode)
             {
-                this._error = L($"Launcher returned {(int)response.StatusCode}.", $"Trình khởi chạy trả về {(int)response.StatusCode}.");
+                this.SetError(L($"Launcher returned {(int)response.StatusCode}.", $"Trình khởi chạy trả về {(int)response.StatusCode}."));
                 if (this._status is null)
                 {
                     this._launcherUnreachable = true;
@@ -233,7 +259,7 @@ public partial class ServerControl : ComponentBase, IDisposable
             }
 
             this._status = await response.Content.ReadFromJsonAsync<ControlStatusDto>(cancellationToken: this._stop.Token).ConfigureAwait(true);
-            this._error = null;
+            this.SetError(null);
             this._launcherUnreachable = false;
         }
         catch (OperationCanceledException)
@@ -241,7 +267,7 @@ public partial class ServerControl : ComponentBase, IDisposable
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
         {
-            this._error = L("Unable to reach the local launcher.", "Không thể kết nối trình khởi chạy trên máy.");
+            this.SetError(L("Unable to reach the local launcher.", "Không thể kết nối trình khởi chạy trên máy."));
             if (this._status is null)
             {
                 this._launcherUnreachable = true;
@@ -270,7 +296,7 @@ public partial class ServerControl : ComponentBase, IDisposable
     private async Task PostActionAsync(string path, string successMessage, object? body = null, string? doneMessage = null)
     {
         this._busy = true;
-        this._error = null;
+        this.SetError(null);
         this._lastMessageKey = null;
         try
         {
@@ -298,7 +324,7 @@ public partial class ServerControl : ComponentBase, IDisposable
                 if (string.Equals(op?.State, "failed", StringComparison.OrdinalIgnoreCase))
                 {
                     this._message = null;
-                    this._error = op?.Error ?? op?.Message ?? ExtractErrorDetail(rawText ?? string.Empty) ?? L("Launcher operation failed.", "Thao tác trên trình khởi chạy thất bại.");
+                    this.SetError(op?.Error ?? op?.Message ?? ExtractErrorDetail(rawText ?? string.Empty) ?? L("Launcher operation failed.", "Thao tác trên trình khởi chạy thất bại."));
                     await this.RefreshAsync(false).ConfigureAwait(true);
                     return;
                 }
@@ -324,7 +350,7 @@ public partial class ServerControl : ComponentBase, IDisposable
                         if (string.Equals(latest?.State, "done", StringComparison.OrdinalIgnoreCase))
                         {
                             this._message = doneMessage ?? successMessage;
-                            this._error = null;
+                            this.SetError(null);
                             await this.RefreshAsync(false).ConfigureAwait(true);
                             return;
                         }
@@ -332,7 +358,7 @@ public partial class ServerControl : ComponentBase, IDisposable
                         if (string.Equals(latest?.State, "failed", StringComparison.OrdinalIgnoreCase))
                         {
                             this._message = null;
-                            this._error = latest?.Error ?? latest?.Message ?? L("Launcher operation failed.", "Thao tác trên trình khởi chạy thất bại.");
+                            this.SetError(latest?.Error ?? latest?.Message ?? L("Launcher operation failed.", "Thao tác trên trình khởi chạy thất bại."));
                             await this.RefreshAsync(false).ConfigureAwait(true);
                             return;
                         }
@@ -342,24 +368,25 @@ public partial class ServerControl : ComponentBase, IDisposable
                 }
 
                 this._message = doneMessage ?? successMessage;
+                this.SetError(null);
                 await this.RefreshAsync(false).ConfigureAwait(true);
                 return;
             }
 
             this._message = null;
             this._lastMessageKey = op?.MessageKey;
-            this._error = TryReadErrorMessage(rawText ?? string.Empty)
+            this.SetError(TryReadErrorMessage(rawText ?? string.Empty)
                 ?? op?.Error
                 ?? op?.Message
                 ?? ExtractErrorDetail(rawText ?? string.Empty)
-                ?? L($"Launcher returned {(int)response.StatusCode}.", $"Trình khởi chạy trả về {(int)response.StatusCode}.");
+                ?? L($"Launcher returned {(int)response.StatusCode}.", $"Trình khởi chạy trả về {(int)response.StatusCode}."));
         }
         catch (OperationCanceledException)
         {
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            this._error = L("Unable to reach the local launcher.", "Không thể kết nối trình khởi chạy trên máy.");
+            this.SetError(L("Unable to reach the local launcher.", "Không thể kết nối trình khởi chạy trên máy."));
         }
         finally
         {
@@ -491,7 +518,7 @@ public partial class ServerControl : ComponentBase, IDisposable
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            this._error = L("Unable to check ports.", "Không thể kiểm tra cổng.");
+            this.SetError(L("Unable to check ports.", "Không thể kiểm tra cổng."));
         }
     }
 

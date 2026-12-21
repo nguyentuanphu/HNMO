@@ -26,6 +26,7 @@ public partial class LoggingConfiguration
     private LoggingSettings? _settings;
     private string _sectionJson = string.Empty;
     private string? _loadError;
+    private string? _saveErrorDetail;
     private bool _showJson;
     private bool _isSaving;
 
@@ -77,6 +78,7 @@ public partial class LoggingConfiguration
             this._settings = await this.LoggingConfigurationService.LoadAsync().ConfigureAwait(true);
             this._sectionJson = this._settings.SectionJson;
             this._loadError = null;
+            this._saveErrorDetail = null;
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
@@ -94,6 +96,7 @@ public partial class LoggingConfiguration
         }
 
         this._isSaving = true;
+        this._saveErrorDetail = null;
         try
         {
             if (this._showJson)
@@ -139,7 +142,8 @@ public partial class LoggingConfiguration
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
             this.Logger.LogError(ex, "Couldn't save the logging configuration to {filePath}.", this.LoggingConfigurationService.FilePath);
-            var detail = this.IsHostComputer ? ex.Message : this.ScrubErrorMessage(ex.Message);
+            var detail = this.ScrubErrorMessage(ex.Message);
+            this._saveErrorDetail = this.IsHostComputer && !string.Equals(ex.Message, detail, StringComparison.Ordinal) ? ex.Message : null;
             this.ToastService.ShowError(string.Format(Resources.LoggingConfigurationSaveError, detail));
         }
         catch (Exception ex)

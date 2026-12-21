@@ -8,6 +8,11 @@ using System.IO;
 using HNMO.GameLogic;
 using HNMO.Interfaces;
 using HNMO.Startup;
+using HNMO.Web.AdminPanel.Auth;
+using HNMO.Web.AdminPanel.Operations;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using NUnit.Framework;
 
 /// <summary>
@@ -26,7 +31,8 @@ public sealed class DemoModeGuardTests
     private string? _previousLicenceFile;
     private string? _previousSealDir;
     private string? _previousSealEntropy;
-    private Func<string, IReadOnlyList<string>>? _previousSealProbe;
+    private bool _previousDisableForDemo;
+    private string? _previousSettingsEnv;
 
     /// <summary>Isolates global static state and creates a minimal <c>appsettings.json</c> for constructing <see cref="Program"/>.</summary>
     [SetUp]
@@ -42,7 +48,8 @@ public sealed class DemoModeGuardTests
         this._previousLicenceFile = DeveloperHub.LicenceFile;
         this._previousSealDir = GrandfatherSealStore.StoreDirectoryOverrideForTests;
         this._previousSealEntropy = GrandfatherSealStore.MachineEntropyOverrideForTests;
-        this._previousSealProbe = GrandfatherSealStore.Pre108RealmsProbeOverrideForTests;
+        this._previousDisableForDemo = GrandfatherSealStore.DisableForDemo;
+        this._previousSettingsEnv = Environment.GetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName);
 
         FolderSeat.Reset();
         LicensedPlayerLimit.Reset();
@@ -50,6 +57,7 @@ public sealed class DemoModeGuardTests
         GrandfatherSealStore.StoreDirectoryOverrideForTests = Path.Combine(this._tempDir, "grandfather-seal");
         GrandfatherSealStore.MachineEntropyOverrideForTests = "TEST-DEMO-GUARD-ENTROPY";
         GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = null;
+        GrandfatherSealStore.DisableForDemo = false;
         GrandfatherSealStore.RegisterPre108DatabaseProbe(null);
     }
 
@@ -67,8 +75,10 @@ public sealed class DemoModeGuardTests
         DeveloperHub.ResetMemoryState();
         GrandfatherSealStore.StoreDirectoryOverrideForTests = this._previousSealDir;
         GrandfatherSealStore.MachineEntropyOverrideForTests = this._previousSealEntropy;
-        GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = this._previousSealProbe;
+        GrandfatherSealStore.DisableForDemo = this._previousDisableForDemo;
+        GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = null;
         GrandfatherSealStore.RegisterPre108DatabaseProbe(null);
+        Environment.SetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName, this._previousSettingsEnv);
 
         if (Directory.Exists(this._tempDir))
         {
@@ -139,20 +149,185 @@ public sealed class DemoModeGuardTests
         });
     }
 
-    /// <summary><c>Program.cs</c> gates <c>DeveloperHubWeeklyService</c> and <c>LicencePickupService</c> behind <c>!isDemo</c>.</summary>
+    /// <summary>Verifies <see cref="Program.RegisterDemoAwareHostedServices"/> omits Hub and licence background services in <c>-demo</c> mode.</summary>
     [Test]
     public void ProgramGatesBackgroundHubServicesAndProbeBehindIsDemo()
     {
-        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
-        var source = File.ReadAllText(Path.Combine(root, "server", "src", "Startup", "Program.cs"));
+        var demoServices = new ServiceCollection();
+        Program.RegisterDemoAwareHostedServices(demoServices, isDemo: true, devPresetEnabled: false);
+        var demoHosted = demoServices
+            .Where(d => d.ServiceType == typeof(IHostedService))
+            .Select(d => d.ImplementationType)
+            .ToList();
+
+        var normalServices = new ServiceCollection();
+        Program.RegisterDemoAwareHostedServices(normalServices, isDemo: false, devPresetEnabled: false);
+        var normalHosted = normalServices
+            .Where(d => d.ServiceType == typeof(IHostedService))
+            .Select(d => d.ImplementationType)
+            .ToList();
+
+        var devPresetServices = new ServiceCollection();
+        Program.RegisterDemoAwareHostedServices(devPresetServices, isDemo: false, devPresetEnabled: true);
+        var devPresetHosted = devPresetServices
+            .Where(d => d.ServiceType == typeof(IHostedService))
+            .Select(d => d.ImplementationType)
+            .ToList();
 
         Assert.Multiple(() =>
         {
-            Assert.That(source, Does.Contain("if (!StartupDevPreset.IsEnabled(args) && !isDemo)"));
-            Assert.That(source, Does.Contain("builder.Services.AddHostedService<DeveloperHubWeeklyService>();"));
-            Assert.That(source, Does.Contain("if (!isDemo)\r\n        {\r\n            builder.Services.AddHostedService<LicencePickupService>();")
-                .Or.Contain("if (!isDemo)\n        {\n            builder.Services.AddHostedService<LicencePickupService>();"));
-            Assert.That(source, Does.Contain("TryRegisterPre108GrandfatherProbe(isDemo,"));
+            Assert.That(demoHosted, Does.Not.Contain(typeof(LicencePickupService)));
+            Assert.That(demoHosted, Does.Not.Contain(typeof(DeveloperHubWeeklyService)));
+            Assert.That(normalHosted, Does.Contain(typeof(LicencePickupService)));
+            Assert.That(normalHosted, Does.Contain(typeof(DeveloperHubWeeklyService)));
+            Assert.That(devPresetHosted, Does.Contain(typeof(LicencePickupService)));
+            Assert.That(devPresetHosted, Does.Not.Contain(typeof(DeveloperHubWeeklyService)));
+        });
+    }
+
+    /// <summary><see cref="Program.ShouldStartGameServersForCurrentSeason"/> creates zero files on disk across all 4 realms when <c>install-id</c>, <c>.lock</c>, and <c>developer-hub.json</c> are absent (or when <c>hnmo-settings.json</c> exists).</summary>
+    /// <param name="season">Canonical realm key.</param>
+    /// <param name="settingsFileExists">Whether <c>hnmo-settings.json</c> exists in the save dir.</param>
+    /// <param name="isDemo">Whether running in <c>-demo</c> mode.</param>
+    [TestCase("s6", false, true)]
+    [TestCase("s9", false, true)]
+    [TestCase("arena", false, true)]
+    [TestCase("classic", false, true)]
+    [TestCase("s6", true, true)]
+    [TestCase("s9", true, true)]
+    [TestCase("arena", true, true)]
+    [TestCase("classic", true, true)]
+    [TestCase("s6", false, false)]
+    [TestCase("s9", false, false)]
+    [TestCase("arena", false, false)]
+    [TestCase("classic", false, false)]
+    public void ShouldStartGameServersCreatesZeroFilesAcrossAllFourRealms(string season, bool settingsFileExists, bool isDemo)
+    {
+        var saveDir = Path.Combine(this._tempDir, $"save-{season}-{settingsFileExists}-{isDemo}");
+        Directory.CreateDirectory(saveDir);
+        var settingsPath = Path.Combine(saveDir, HostSettingsStore.FileName);
+        if (settingsFileExists)
+        {
+            File.WriteAllText(settingsPath, """{"seasonSixEnabled":true,"seasonNineEnabled":true,"arenaEnabled":false,"classicEnabled":false}""");
+        }
+
+        Environment.SetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName, settingsPath);
+        var probeInvoked = false;
+        GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = _ =>
+        {
+            probeInvoked = true;
+            return ["s6", "s9"];
+        };
+
+        var before = Directory.GetFileSystemEntries(saveDir, "*", SearchOption.AllDirectories).OrderBy(p => p).ToArray();
+        _ = Program.ShouldStartGameServersForCurrentSeason(settings: null, season: season, isHubLinked: null, isDemo: isDemo);
+        var after = Directory.GetFileSystemEntries(saveDir, "*", SearchOption.AllDirectories).OrderBy(p => p).ToArray();
+        var sealDir = GrandfatherSealStore.StoreDirectoryOverrideForTests!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(after, Is.EqualTo(before));
+            Assert.That(File.Exists(Path.Combine(saveDir, FolderIdentity.InstallIdFileName)), Is.False);
+            Assert.That(File.Exists(Path.Combine(saveDir, FolderIdentity.InstallIdFileName + ".lock")), Is.False);
+            Assert.That(File.Exists(Path.Combine(saveDir, HubFolderLimits.StateFileName)), Is.False);
+            Assert.That(Directory.Exists(sealDir), Is.False);
+            if (isDemo)
+            {
+                Assert.That(probeInvoked, Is.False);
+            }
+        });
+    }
+
+    /// <summary><see cref="HostSettingsStore.TryLoad(string, bool)"/> with <c>skipGrandfatherCheck: true</c> and <see cref="GrandfatherSealStore.DisableForDemo"/> skip seal probes and writes when <c>hnmo-settings.json</c> exists.</summary>
+    [Test]
+    public void DemoModeWithSettingsFileSkipsGrandfatherSealProbeAndWrites()
+    {
+        var saveDir = Path.Combine(this._tempDir, "save-with-settings");
+        Directory.CreateDirectory(saveDir);
+        var settingsPath = Path.Combine(saveDir, HostSettingsStore.FileName);
+        File.WriteAllText(settingsPath, """{"seasonSixEnabled":true,"seasonNineEnabled":true}""");
+
+        var probeInvoked = false;
+        GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = _ =>
+        {
+            probeInvoked = true;
+            return ["s6", "s9"];
+        };
+
+        var loadedWithSkip = HostSettingsStore.TryLoad(settingsPath, skipGrandfatherCheck: true);
+        GrandfatherSealStore.DisableForDemo = true;
+        var loadedWithFlag = HostSettingsStore.TryLoad(settingsPath);
+        var sealDir = GrandfatherSealStore.StoreDirectoryOverrideForTests!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(loadedWithSkip, Is.Not.Null);
+            Assert.That(loadedWithSkip!.GrandfatheredMultiSeason, Is.False);
+            Assert.That(loadedWithFlag, Is.Not.Null);
+            Assert.That(loadedWithFlag!.GrandfatheredMultiSeason, Is.False);
+            Assert.That(probeInvoked, Is.False);
+            Assert.That(Directory.Exists(sealDir), Is.False);
+        });
+    }
+
+    /// <summary><see cref="AdminPanelAuthExtensions.AddAdminPanelAuth"/> uses ephemeral in-memory data protection in <c>-demo</c> mode without creating key folders or probe files.</summary>
+    [Test]
+    public void AddAdminPanelAuthInDemoModeSkipsPersistentDataProtectionKeys()
+    {
+        var keysDir = Path.Combine(this._tempDir, "dp-keys");
+        var services = new ServiceCollection();
+        services.AddSingleton(new AdminAuditSettings { IsDemo = true });
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["AdminPanel:Auth:DataProtectionKeyPath"] = keysDir,
+            })
+            .Build();
+
+        services.AddAdminPanelAuth(config);
+        using var provider = services.BuildServiceProvider();
+        var status = provider.GetRequiredService<DataProtectionKeyStorageStatus>();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(status.Error, Is.Null);
+            Assert.That(status.Path, Is.EqualTo("(in-memory demo)"));
+            Assert.That(Directory.Exists(keysDir), Is.False);
+        });
+    }
+
+    /// <summary><see cref="AdminGoogleAuthService.TryPersistPendingHostLink"/> skips persistence when <see cref="GrandfatherSealStore.DisableForDemo"/> is set.</summary>
+    [Test]
+    public void TryPersistPendingHostLinkSkipsDiskWriteInDemoMode()
+    {
+        var stateFile = Path.Combine(this._tempDir, "hub-state", HubFolderLimits.StateFileName);
+        var callbackInvoked = false;
+        GrandfatherSealStore.DisableForDemo = true;
+        var receipt = new AdminGoogleAuthStateStore.PendingHostLinkReceipt(
+            PayloadBase64: "eyJ0ZXN0Ijp0cnVlfQ==",
+            SignatureBase64: "AAAA",
+            KeyId: "test",
+            AccountToken: "tok",
+            MachineId: "m1",
+            LegacyMachineId: null,
+            FolderCode: "0123456789abcdef",
+            OverridePublicKeyPem: null,
+            PinnedPublicKeyPem: null,
+            TargetStateFilePath: stateFile,
+            AllowTestOverrides: true,
+            SaveHostLinkWithTestKey: _ =>
+            {
+                callbackInvoked = true;
+                return new HNMO.Integrity.HostLinkValidationResult(HNMO.Integrity.HostLinkValidationStatus.Valid, "ok");
+            });
+
+        AdminGoogleAuthService.TryPersistPendingHostLink(receipt);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(callbackInvoked, Is.False);
+            Assert.That(File.Exists(stateFile), Is.False);
+            Assert.That(Directory.Exists(Path.GetDirectoryName(stateFile)!), Is.False);
         });
     }
 

@@ -196,7 +196,10 @@ public sealed class HostOverviewService
         {
             seasons.Add(new HostSeasonState(descriptor.Key, enabled, await probe.ConfigureAwait(false)));
         }
-        var licence = this._settings.GetLicenseStatus(settings.LicenseFilePath);
+        var rawLicence = this._settings.GetLicenseStatus(settings.LicenseFilePath);
+        var licence = isHostComputer || string.IsNullOrEmpty(rawLicence.ResolvedPath)
+            ? rawLicence
+            : rawLicence with { ResolvedPath = FolderSeatStatus.DisplayNameOf(rawLicence.ResolvedPath) };
         var backup = Safe(() => ControlOperations.ListBackups(saveDir).FirstOrDefault());
         var incidents = Safe(() => CrashWatchStore.ListIncidents(saveDir)) ?? [];
         var rawSeat = FolderSeat.Status;

@@ -44,6 +44,7 @@ public partial class Licence : ComponentBase, IDisposable
     private HubBankTransfer? _bank;
     private string? _bankQrSvg;
     private string? _message;
+    private string? _messageDetail;
     private bool _messageIsError;
     private bool _busy;
     private string _upgradeTo = string.Empty;
@@ -412,7 +413,8 @@ public partial class Licence : ComponentBase, IDisposable
         }
     }
 
-    private void Say(string message, bool error) => (this._message, this._messageIsError) = (message, error);
+    private void Say(string message, bool error, string? detail = null) =>
+        (this._message, this._messageIsError, this._messageDetail) = (message, error, detail);
 
     private async Task OnLicenseUploadAsync(InputFileChangeEventArgs e)
     {
@@ -430,14 +432,31 @@ public partial class Licence : ComponentBase, IDisposable
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Failed reading uploaded plan file.");
-            this.Say(this.SafeErrorMessage(ex), error: true);
+            this.SayError(ex);
         }
     }
 
-    private string SafeErrorMessage(Exception ex) =>
-        this.IsHostComputer
+    private void SayError(Exception ex)
+    {
+        var scrubbed = this.SafeErrorMessage(ex);
+        var detail = this.IsHostComputer && !string.Equals(ex.Message, scrubbed, StringComparison.Ordinal)
             ? ex.Message
-            : FolderSeatStatus.ScrubPaths(ex.Message, this._settings?.LicenseFilePath, this._status?.ResolvedPath, this.SettingsService.SettingsFilePath);
+            : null;
+        this.Say(scrubbed, error: true, detail);
+    }
+
+    private string SafeErrorMessage(Exception ex)
+    {
+        var serverDir = AppContext.BaseDirectory;
+        var installFolder = Path.GetFullPath(Path.Combine(serverDir, ".."));
+        return FolderSeatStatus.ScrubPaths(
+            ex.Message,
+            this._settings?.LicenseFilePath,
+            this._status?.ResolvedPath,
+            this.SettingsService.SettingsFilePath,
+            Path.Combine(serverDir, HNMO.Integrity.PlayerLicense.FileName),
+            Path.Combine(installFolder, HNMO.Integrity.PlayerLicense.FileName));
+    }
 
     private async Task SaveLicenseTextAsync()
     {
@@ -473,7 +492,7 @@ public partial class Licence : ComponentBase, IDisposable
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Failed saving or applying plan file.");
-            this.Say(this.SafeErrorMessage(ex), error: true);
+            this.SayError(ex);
         }
     }
 
@@ -498,7 +517,7 @@ public partial class Licence : ComponentBase, IDisposable
         }
         catch (Exception ex)
         {
-            this.Say(ex.Message, error: true);
+            this.SayError(ex);
         }
     }
 

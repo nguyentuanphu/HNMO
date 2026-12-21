@@ -6,6 +6,7 @@ namespace HNMO.Web.Tests.Pages;
 
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Text;
@@ -295,6 +296,98 @@ public sealed class ServerControlTests
             Assert.That(cut.FindAll("#server-control-hub-limit"), Is.Empty);
             Assert.That(cut.Find("#realm-start-s9").HasAttribute("disabled"), Is.False);
             Assert.That(cut.Find("#realm-start-classic").HasAttribute("disabled"), Is.False);
+        });
+    }
+
+    /// <summary>i326: host clears stale <c>#server-control-error-details</c> on refresh/success, and scrubs <c>realm.WebReason</c> and <c>port.Owner</c>.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task ClearsStaleErrorDetailsAndScrubsWebReasonAndPortOwner()
+    {
+        ServerControl.LauncherUrlForTests = () => "http://127.0.0.1:19999";
+        ServerControl.HostTokenForTests = () => "tok";
+        var failAction = true;
+        var secretParent = Path.Combine("SecretRoot", "Nested");
+        var fullErrorPath = string.Join('\\', ["D" + ":", secretParent, "realm.log"]);
+        var webReason = $"Waiting for {fullErrorPath}";
+        var portOwner = $"hnmo ({fullErrorPath})";
+
+        using var client = new HttpClient(new StubLauncherHandler(req =>
+        {
+            var path = req.RequestUri?.AbsolutePath ?? string.Empty;
+            if (path == "/api/control/status")
+            {
+                var payload = new
+                {
+                    webGame = false,
+                    database = true,
+                    gameServer = true,
+                    launcherEnabled = true,
+                    isLaunching = false,
+                    autoStartEnabled = false,
+                    serviceInstalled = false,
+                    backupTotalBytes = 0L,
+                    backups = Array.Empty<object>(),
+                    realmStatuses = new object[]
+                    {
+                        new { season = "s6", name = "Season 6.3", enabled = true, running = false, webReady = false, state = "starting", webReason },
+                    },
+                };
+                return OkJson(JsonSerializer.Serialize(payload));
+            }
+
+            if (path == "/api/control/ports")
+            {
+                return OkJson(JsonSerializer.Serialize(new[]
+                {
+                    new { service = "Web", port = 8080, listening = true, owner = portOwner },
+                }));
+            }
+
+            if (path == "/api/control/start")
+            {
+                return failAction
+                    ? new HttpResponseMessage(HttpStatusCode.InternalServerError)
+                    {
+                        Content = new StringContent(JsonSerializer.Serialize(new { error = $"Failed opening {fullErrorPath}" }), Encoding.UTF8, "application/json"),
+                    }
+                    : OkJson(JsonSerializer.Serialize(new { state = "done", ok = true }));
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }));
+
+        var hostHttp = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        hostHttp.Connection.RemoteIpAddress = IPAddress.Loopback;
+        hostHttp.Request.Host = new Microsoft.AspNetCore.Http.HostString("localhost", 8095);
+
+        using var context = new BunitContext();
+        context.Services.AddLogging();
+        context.Services.AddSingleton(Mock.Of<IToastService>());
+        context.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(new Microsoft.AspNetCore.Http.HttpContextAccessor { HttpContext = hostHttp });
+        context.ComponentFactories.AddStub<Breadcrumb>();
+        context.ComponentFactories.AddStub<StopHnmoPanel>();
+        context.AddAuthorization().SetAuthorized("admin").SetRoles("Administrator");
+
+        var cut = context.Render<ServerControl>(p => p.Add(c => c.Client, client));
+        cut.WaitForState(() => cut.FindAll("#realm-web-reason-s6").Count > 0);
+        await cut.InvokeAsync(() => cut.Find("#server-control-ports-check").Click());
+        cut.WaitForState(() => cut.Find("#server-control-ports").TextContent.Contains("realm.log", StringComparison.Ordinal));
+
+        var webEl = cut.Find("#realm-web-reason-s6");
+        var webDetails = cut.Find("#realm-web-details-s6");
+        Assert.That(webEl.TextContent.Replace(webDetails.TextContent, string.Empty, StringComparison.Ordinal), Does.Contain("realm.log").And.Not.Contain("SecretRoot"));
+        Assert.That(cut.Find("#server-control-ports table").TextContent.Replace(cut.Find("#server-control-ports details").TextContent, string.Empty, StringComparison.Ordinal), Does.Contain("realm.log").And.Not.Contain("SecretRoot"));
+
+        await cut.InvokeAsync(() => cut.Find("#services-start-all").Click());
+        cut.WaitForState(() => cut.FindAll("#server-control-error-details").Count == 1);
+
+        failAction = false;
+        await cut.InvokeAsync(() => cut.Find("#services-start-all").Click());
+        cut.WaitForAssertion(() =>
+        {
+            Assert.That(cut.FindAll("#server-control-error"), Is.Empty);
+            Assert.That(cut.FindAll("#server-control-error-details"), Is.Empty);
         });
     }
 

@@ -13,7 +13,16 @@
 
 @if (this._message is { Length: > 0 })
 {
-    <div class="alert @(this._messageIsError ? "alert-warning" : "alert-info")" id="licence-message">@this._message</div>
+    <div class="alert @(this._messageIsError ? "alert-warning" : "alert-info")" id="licence-message">
+        <div>@this._message</div>
+        @if (this.IsHostComputer && !string.IsNullOrEmpty(this._messageDetail))
+        {
+            <details id="licence-message-details" class="mt-1 small">
+                <summary>@L("Show details", "Hiện chi tiết")</summary>
+                <code>@this._messageDetail</code>
+            </details>
+        }
+    </div>
 }
 
 <section class="card mb-3" id="licence-current">

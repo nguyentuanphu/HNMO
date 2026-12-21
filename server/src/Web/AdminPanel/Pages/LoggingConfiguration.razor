@@ -126,3 +126,10 @@ else
         <span class="oi oi-reload" aria-hidden="true"></span> @Resources.Reload
     </button>
 </div>
+@if (this.IsHostComputer && !string.IsNullOrEmpty(this._saveErrorDetail))
+{
+    <details id="logging-save-error-details" class="mt-2 small text-danger">
+        <summary>@L("Show details", "Hiện chi tiết")</summary>
+        <code>@this._saveErrorDetail</code>
+    </details>
+}
