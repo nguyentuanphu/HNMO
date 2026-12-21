@@ -8,6 +8,7 @@ using System.Globalization;
 using HNMO.DataModel.Configuration;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Properties;
+using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components.Form;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
@@ -54,6 +55,9 @@ public sealed partial class EditConfig : EditBase
         [nameof(AutoForm<object>.OnValidSubmit)] = EventCallback.Factory.Create(this, this.SaveChangesAsync),
         [nameof(AutoForm<object>.OnRefresh)] = EventCallback.Factory.Create(this, this.RefreshAsync),
     };
+
+    /// <inheritdoc />
+    protected override bool IsTypeAllowed(Type? type) => RawEditorTypeAllowList.IsAllowed(type);
 
     /// <inheritdoc />
     protected override string? GetEditorsMarkup()

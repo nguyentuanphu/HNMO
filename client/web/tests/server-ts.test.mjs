@@ -93,6 +93,12 @@ const MIGRATED_PAIRS = [
     kind: 'admin-script',
   },
   {
+    ts: 'server/src/Web/AdminPanel/Scripts/createHostAccount.ts',
+    js: 'server/src/Web/AdminPanel/wwwroot/js/createHostAccount.js',
+    config: 'server/src/Web/tsconfig.admin-scripts.json',
+    kind: 'admin-script',
+  },
+  {
     ts: 'server/src/Web/Map/Scripts/map-launcher.ts',
     js: 'server/src/Web/Map/wwwroot/js/map-launcher.js',
     config: 'server/src/Web/tsconfig.map-launcher.json',
@@ -215,6 +221,7 @@ test('server Web TypeScript configs pass strict --noEmit and Map tsconfig exclud
   assert.deepEqual(adminScriptsConfig.files, [
     'AdminPanel/Scripts/auth.ts',
     'AdminPanel/Scripts/clipboard.ts',
+    'AdminPanel/Scripts/createHostAccount.ts',
   ]);
   assert.equal('include' in adminScriptsConfig, false);
 });

@@ -37,7 +37,7 @@ public partial class Licence : ComponentBase, IDisposable
     private DeveloperHubState _hub = new();
     private HubLicenceCatalogue? _catalogue;
     private HubFeaturePolicySnapshot _featurePolicy = new();
-    private string _overridePauseText = string.Empty;
+    private HostHubLinkStatus _hubLinkStatus = new(false, null, null, [], null, "Not linked");
     private string _currency = "vnd";
     private string _billing = "year";
     private string? _payUrl;
@@ -180,6 +180,11 @@ public partial class Licence : ComponentBase, IDisposable
         this._settings = this.SettingsService.Load();
         this._status = this.SettingsService.GetLicenseStatus(this._settings.LicenseFilePath);
         this._hub = DeveloperHub.ReadState();
+        this._hubLinkStatus = this.ServiceProvider.GetService<ISeasonAdmissionService>()?.GetLinkStatus()
+            ?? this.ServiceProvider.GetService<IHostHubLinkService>()?.GetOfflineStatus()
+            ?? (this.SettingsService.IsHubAccountLinked()
+                ? new HostHubLinkStatus(true, null, null, [], null, "Linked")
+                : new HostHubLinkStatus(false, null, null, [], null, "Not linked"));
         this.LoadFeatureGateState();
         if (this._hub.Purchase?.Bank is { } bank && this._bank is null)
         {
@@ -199,22 +204,26 @@ public partial class Licence : ComponentBase, IDisposable
     private void LoadFeatureGateState()
     {
         this._featurePolicy = HubFeaturePolicyAdapter.Read(this._hub.PackagesJson, FeatureGateStatePathForTests?.Invoke());
-        this._overridePauseText = string.Join(", ", this._featurePolicy.HostPausedFeatures);
     }
 
-    private async Task SaveFeaturePausesAsync()
+    private IReadOnlyList<string> GrandfatheredSeasonNames()
     {
-        if (this._busy || !await this.AllowedAsync().ConfigureAwait(true))
+        if (this._settings is not { GrandfatheredMultiSeason: true, VerifiedGrandfatheredSeasons.Count: >= 2 } settings)
         {
-            return;
+            return [];
         }
 
-        var keys = this._overridePauseText
-            .Split([',', ';', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        HubFeaturePolicyAdapter.SaveHostPauses(FeatureGateStatePathForTests?.Invoke(), keys);
-        this.LoadFeatureGateState();
-        this.ToastService.ShowSuccess(L("Saved local feature pause settings.", "Đã lưu cài đặt tạm ngưng tính năng cục bộ."));
-        this.Say(L("Saved local feature pause list (disable-only; hub policy stays authoritative).", "Đã lưu danh sách tạm ngưng cục bộ (chỉ tắt thêm; chính sách hub vẫn giữ quyền cao nhất)."), error: false);
+        var ordered = HnmoSeasonInstance.AllSeasons
+            .Select(s => s.Key)
+            .Where(settings.VerifiedGrandfatheredSeasons.Contains)
+            .Select(SeasonText)
+            .ToArray();
+        return ordered.Length >= 2
+            ? ordered
+            : settings.VerifiedGrandfatheredSeasons
+                .OrderBy(s => s, StringComparer.OrdinalIgnoreCase)
+                .Select(SeasonText)
+                .ToArray();
     }
 
     /// <summary>The folders this licence can still add (the limit is 50 including the first).</summary>

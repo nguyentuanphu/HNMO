@@ -6,7 +6,9 @@
 <style>
   body { color-scheme: light dark; font: 1rem system-ui, sans-serif; max-width: 46rem; margin: 8vh auto; padding: 1rem; }
   button, select, a.btn { font: inherit; padding: .45rem .8rem; margin-right: .5rem; }
+  [hidden] { display: none !important; }
   .reason { padding: .75rem 1rem; border-left: 4px solid #d97706; background: rgba(217, 119, 6, .12); margin: 1rem 0; }
+  .untrusted-card { padding: 1rem 1.25rem; border: 1px solid rgba(128,128,128,.35); border-left: 4px solid #d97706; border-radius: 6px; background: rgba(217, 119, 6, .12); margin: 1.25rem 0; line-height: 1.5; }
   .actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: 1rem 0; }
   pre { max-height: 22rem; overflow: auto; padding: .75rem; border: 1px solid rgba(128,128,128,.35); border-radius: 6px; font-size: .85rem; white-space: pre-wrap; }
   footer { margin-top: 2rem; font-size: .8rem; }
@@ -30,9 +32,10 @@
     <option value="en">EN</option><option value="vi">VI</option>
   </select>
   <h1 id="heading"></h1>
+  <section id="untrustedCard" class="untrusted-card" role="alert" hidden></section>
   <p id="status" role="status"></p>
   <p id="reason" class="reason" hidden></p>
-  <div class="actions">
+  <div class="actions" id="actions">
     <button id="restart" type="button" disabled></button>
     <button id="showLog" type="button" disabled></button>
     <a id="downloadLog" href="/api/control/logs/download?file=launcher.log" hidden></a>

@@ -9,6 +9,16 @@
 <h1>@ServerControlText.Title</h1>
 <PageHelp Text="@ServerControlText.Help" />
 
+@if (this._untrustedBrowser)
+{
+    <section class="card mb-3 border-warning" id="server-control-untrusted" role="alert">
+        <div class="card-body">
+            <p class="mb-0">@L("Open HNMO from the HNMO icon next to the clock → Open admin panel.", "Mở HNMO từ biểu tượng HNMO cạnh đồng hồ → Mở trang quản trị.")</p>
+        </div>
+    </section>
+}
+else
+{
 @if (!string.IsNullOrEmpty(this._error))
 {
     <div class="alert alert-warning" role="alert" id="server-control-error">
@@ -132,14 +142,15 @@
                                     }
                                     @if (!string.IsNullOrWhiteSpace(realm.LastError))
                                     {
-                                        var scrubbedLastError = ScrubLauncherText(realm.LastError);
+                                        var sanitizedLastError = SanitizeDisplayText(realm.LastError);
+                                        var scrubbedLastError = ScrubLauncherText(sanitizedLastError);
                                         <div class="small text-danger mt-1" id="realm-error-@realm.Season">
                                             <div>@scrubbedLastError</div>
-                                            @if (this.IsHostComputer && !string.Equals(scrubbedLastError, realm.LastError, StringComparison.Ordinal))
+                                            @if (this.IsHostComputer && !string.Equals(scrubbedLastError, sanitizedLastError, StringComparison.Ordinal))
                                             {
                                                 <details id="realm-error-details-@realm.Season" class="mt-1">
                                                     <summary>@L("Show details", "Hiện chi tiết")</summary>
-                                                    <code>@realm.LastError</code>
+                                                    <code>@sanitizedLastError</code>
                                                 </details>
                                             }
                                         </div>
@@ -161,14 +172,15 @@
                                     }
                                 @if (!string.IsNullOrWhiteSpace(realm.WebReason) && realm.State == "starting")
                                 {
-                                    var scrubbedWebReason = ScrubLauncherText(realm.WebReason);
+                                    var sanitizedWebReason = SanitizeDisplayText(realm.WebReason);
+                                    var scrubbedWebReason = ScrubLauncherText(sanitizedWebReason);
                                     <div class="small text-muted mt-1" id="realm-web-reason-@realm.Season">
                                         <div>@scrubbedWebReason</div>
-                                        @if (this.IsHostComputer && !string.Equals(scrubbedWebReason, realm.WebReason, StringComparison.Ordinal))
+                                        @if (this.IsHostComputer && !string.Equals(scrubbedWebReason, sanitizedWebReason, StringComparison.Ordinal))
                                         {
                                             <details id="realm-web-details-@realm.Season" class="mt-1">
                                                 <summary>@L("Show details", "Hiện chi tiết")</summary>
-                                                <code>@realm.WebReason</code>
+                                                <code>@sanitizedWebReason</code>
                                             </details>
                                         }
                                     </div>
@@ -424,3 +436,4 @@ else
 }
 
 <StopHnmoPanel />
+}
