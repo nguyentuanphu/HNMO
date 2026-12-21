@@ -4013,91 +4013,159 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         var adminBase = adminUrl.TrimEnd('/');
         var saveTimeout = GracefulSaveTimeout;
         string? failureReason = null;
+        string? saveNoticeNonFatalFailure = null;
         var shutdownAccepted = false;
+        int? shutdownSavedCount = null;
 
-        if (options.HostSetupToken.Length > 0)
+        HttpRequestMessage CreateLegacyNoticeRequest()
         {
-            using var saveStepCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            saveStepCts.CancelAfter(saveTimeout);
-            try
+            var req = new HttpRequestMessage(HttpMethod.Post, $"{adminBase}{LauncherHostUpdateActions.NoticePath}")
             {
-                using var noticeReq = new HttpRequestMessage(HttpMethod.Post, $"{adminBase}{LauncherHostUpdateActions.NoticePath}")
+                Content = new StringContent(JsonSerializer.Serialize(new { minutesLeft = 0, savePlayers = true }), Encoding.UTF8, "application/json"),
+            };
+            req.Headers.TryAddWithoutValidation(HostSetupSecret.HeaderName, options.HostSetupToken);
+            return req;
+        }
+
+        if (!string.IsNullOrEmpty(shutdownToken))
+        {
+            var saveResult = await this.SendGracefulHttpWithRetryAsync(
+                () =>
                 {
-                    Content = new StringContent(JsonSerializer.Serialize(new { minutesLeft = 0, savePlayers = true }), Encoding.UTF8, "application/json"),
-                };
-                noticeReq.Headers.TryAddWithoutValidation(HostSetupSecret.HeaderName, options.HostSetupToken);
-                using var noticeResp = await GracefulShutdownClient.SendAsync(noticeReq, saveStepCts.Token).ConfigureAwait(false);
-                if (!noticeResp.IsSuccessStatusCode)
+                    var req = new HttpRequestMessage(HttpMethod.Post, $"{adminBase}/api/internal/save-players");
+                    req.Headers.TryAddWithoutValidation("X-HNMO-Shutdown-Token", shutdownToken);
+                    return req;
+                },
+                process,
+                name,
+                "save-players",
+                saveTimeout,
+                treatNotFoundAsDistinct: true,
+                cancellationToken).ConfigureAwait(false);
+
+            if (saveResult.Outcome == ShutdownRequestOutcome.NotFound)
+            {
+                if (options.HostSetupToken.Length > 0)
                 {
-                    failureReason = $"{name} save-players request returned HTTP {(int)noticeResp.StatusCode}.";
+                    logger.LogInformation("{Name} does not expose /api/internal/save-players (HTTP 404); falling back to legacy update-notice.", name);
+                    saveResult = await this.SendGracefulHttpWithRetryAsync(
+                        CreateLegacyNoticeRequest,
+                        process,
+                        name,
+                        "save-players",
+                        saveTimeout,
+                        treatNotFoundAsDistinct: false,
+                        cancellationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    logger.LogInformation("{Name} does not expose /api/internal/save-players (HTTP 404) and no host setup token is configured; proceeding to shutdown-and-save.", name);
                 }
             }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+
+            if (saveResult.Outcome == ShutdownRequestOutcome.Success)
             {
-                throw;
+                var (preSaveOk, preSavedCount) = ParseShutdownSaveResponse(saveResult.Body);
+                if (!preSaveOk)
+                {
+                    saveNoticeNonFatalFailure = $"{name} save-players response reported ok=false.";
+                    logger.LogWarning("{Reason} Proceeding to shutdown-and-save.", saveNoticeNonFatalFailure);
+                }
+                else if (preSavedCount.HasValue)
+                {
+                    logger.LogInformation("{Name} pre-save completed (saved={Saved}).", name, preSavedCount.Value);
+                }
             }
-            catch (OperationCanceledException) when (saveStepCts.IsCancellationRequested)
+            else if (saveResult.Outcome == ShutdownRequestOutcome.TimedOut)
             {
-                failureReason = $"{name} save-players request timed out after {saveTimeout.TotalSeconds:0.#}s.";
+                failureReason = saveResult.Error;
             }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
+            else if (saveResult.Outcome == ShutdownRequestOutcome.Failed)
             {
-                failureReason = $"{name} save-players request failed ({ex.Message}).";
+                saveNoticeNonFatalFailure = saveResult.Error;
+                logger.LogWarning("{Reason} Proceeding to shutdown-and-save.", saveNoticeNonFatalFailure);
+            }
+        }
+        else if (options.HostSetupToken.Length > 0)
+        {
+            var saveResult = await this.SendGracefulHttpWithRetryAsync(
+                CreateLegacyNoticeRequest,
+                process,
+                name,
+                "save-players",
+                saveTimeout,
+                treatNotFoundAsDistinct: false,
+                cancellationToken).ConfigureAwait(false);
+
+            if (saveResult.Outcome == ShutdownRequestOutcome.TimedOut)
+            {
+                failureReason = saveResult.Error;
+            }
+            else if (saveResult.Outcome == ShutdownRequestOutcome.Failed)
+            {
+                saveNoticeNonFatalFailure = saveResult.Error;
+                logger.LogWarning("{Reason} Proceeding to shutdown-and-save.", saveNoticeNonFatalFailure);
             }
         }
 
         if (!string.IsNullOrEmpty(shutdownToken))
         {
-            using var shutdownStepCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            shutdownStepCts.CancelAfter(saveTimeout);
-            try
+            if (process.HasExited)
             {
-                using var shutdownReq = new HttpRequestMessage(HttpMethod.Post, $"{adminBase}/api/internal/shutdown");
-                shutdownReq.Headers.TryAddWithoutValidation("X-HNMO-Shutdown-Token", shutdownToken);
-                using var shutdownResp = await GracefulShutdownClient.SendAsync(shutdownReq, shutdownStepCts.Token).ConfigureAwait(false);
-                if (shutdownResp.IsSuccessStatusCode)
+                var exitedErr = BuildAlreadyExitedReason(name, process, emergencyStop: false);
+                if (failureReason is null)
                 {
-                    shutdownAccepted = true;
+                    failureReason = exitedErr;
                 }
                 else
                 {
-                    var shutdownErr = $"{name} shutdown-and-save request returned HTTP {(int)shutdownResp.StatusCode}.";
-                    if (failureReason is null)
+                    logger.LogWarning("{Reason}", exitedErr);
+                }
+            }
+            else
+            {
+                var shutdownResult = await this.SendGracefulHttpWithRetryAsync(
+                    () =>
                     {
-                        failureReason = shutdownErr;
+                        var req = new HttpRequestMessage(HttpMethod.Post, $"{adminBase}/api/internal/shutdown");
+                        req.Headers.TryAddWithoutValidation("X-HNMO-Shutdown-Token", shutdownToken);
+                        return req;
+                    },
+                    process,
+                    name,
+                    "shutdown-and-save",
+                    saveTimeout,
+                    treatNotFoundAsDistinct: false,
+                    cancellationToken).ConfigureAwait(false);
+
+                if (shutdownResult.Outcome == ShutdownRequestOutcome.Success)
+                {
+                    var (confirmed, savedCount) = ParseShutdownSaveResponse(shutdownResult.Body);
+                    if (confirmed)
+                    {
+                        shutdownAccepted = true;
+                        shutdownSavedCount = savedCount;
                     }
                     else
                     {
-                        logger.LogWarning("{Reason}", shutdownErr);
+                        var shutdownErr = $"{name} shutdown-and-save response reported ok=false.";
+                        if (failureReason is null)
+                        {
+                            failureReason = shutdownErr;
+                        }
+                        else
+                        {
+                            logger.LogWarning("{Reason}", shutdownErr);
+                        }
                     }
                 }
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (OperationCanceledException) when (shutdownStepCts.IsCancellationRequested)
-            {
-                var shutdownErr = $"{name} shutdown-and-save request timed out after {saveTimeout.TotalSeconds:0.#}s.";
-                if (failureReason is null)
+                else if (failureReason is null)
                 {
-                    failureReason = shutdownErr;
+                    failureReason = shutdownResult.Error;
                 }
                 else
                 {
-                    logger.LogWarning("{Reason}", shutdownErr);
-                }
-            }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
-            {
-                var shutdownErr = $"{name} shutdown-and-save request failed ({ex.Message}).";
-                if (failureReason is null)
-                {
-                    failureReason = shutdownErr;
-                }
-                else
-                {
-                    logger.LogWarning("{Reason}", shutdownErr);
+                    logger.LogWarning("{Reason}", shutdownResult.Error);
                 }
             }
         }
@@ -4124,7 +4192,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             }
         }
 
-        if (exitedGracefully && failureReason is null)
+        if (exitedGracefully && shutdownAccepted && failureReason is null)
         {
             var exitCode = TryReadExitCode(process);
             if (exitCode is int code && code != 0)
@@ -4133,12 +4201,28 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             }
             else
             {
+                if (shutdownSavedCount.HasValue)
+                {
+                    logger.LogInformation("{Name} stopped gracefully (saved={Saved}).", name, shutdownSavedCount.Value);
+                }
+                else
+                {
+                    logger.LogInformation("{Name} stopped gracefully.", name);
+                }
+
                 return new StopOutcome(ProcessExited: true, GracefulSaveCommitted: true, FailureReason: null);
             }
         }
 
-        var cause = failureReason ?? $"{name} did not stop gracefully within {stopTimeout.TotalSeconds:0.#}s (process exit wait timed out after shutdown was accepted).";
-        logger.LogWarning("{Reason} Terminating {Name} process.", cause, name);
+        var cause = failureReason ?? saveNoticeNonFatalFailure ?? $"{name} did not stop gracefully within {stopTimeout.TotalSeconds:0.#}s (process exit wait timed out after shutdown was accepted).";
+        if (!process.HasExited)
+        {
+            logger.LogWarning("{Reason} Terminating {Name} process.", cause, name);
+        }
+        else
+        {
+            logger.LogWarning("{Reason}", cause);
+        }
 
         var ranForceKill = false;
         try
@@ -4182,6 +4266,223 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             ? $"{name} was force-killed after graceful save failed/timed out and may have lost unsaved progress ({cause}) / {name} đã bị buộc dừng sau khi lưu người chơi thất bại/hết giờ và có thể đã mất dữ liệu chưa lưu."
             : $"{name} exited without confirming saved progress ({cause}) / {name} đã thoát nhưng không xác nhận được việc lưu dữ liệu.";
         return new StopOutcome(ProcessExited: true, GracefulSaveCommitted: false, FailureReason: honestMessage, WasForceKilled: ranForceKill);
+    }
+
+    private enum ShutdownRequestOutcome
+    {
+        Success,
+        NotFound,
+        Failed,
+        TimedOut,
+    }
+
+    private readonly record struct HttpRetryResult(
+        ShutdownRequestOutcome Outcome,
+        string? Body,
+        string? Error);
+
+    private async Task<HttpRetryResult> SendGracefulHttpWithRetryAsync(
+        Func<HttpRequestMessage> createRequest,
+        Process process,
+        string name,
+        string stepName,
+        TimeSpan budget,
+        bool treatNotFoundAsDistinct,
+        CancellationToken cancellationToken)
+    {
+        using var stepCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        stepCts.CancelAfter(budget);
+        var startTimestamp = Stopwatch.GetTimestamp();
+        string? lastError = null;
+        var attempt = 0;
+
+        while (true)
+        {
+            attempt++;
+            System.Net.Http.Headers.RetryConditionHeaderValue? retryAfterHeader = null;
+
+            try
+            {
+                using var req = createRequest();
+                using var resp = await GracefulShutdownClient.SendAsync(req, stepCts.Token).ConfigureAwait(false);
+                if (resp.IsSuccessStatusCode)
+                {
+                    var body = await resp.Content.ReadAsStringAsync(stepCts.Token).ConfigureAwait(false);
+                    return new HttpRetryResult(ShutdownRequestOutcome.Success, body, null);
+                }
+
+                var statusCode = (int)resp.StatusCode;
+                if (treatNotFoundAsDistinct && resp.StatusCode == System.Net.HttpStatusCode.NotFound)
+                {
+                    return new HttpRetryResult(ShutdownRequestOutcome.NotFound, null, $"{name} {stepName} request returned HTTP 404.");
+                }
+
+                lastError = $"{name} {stepName} request returned HTTP {statusCode}.";
+                if (resp.StatusCode == System.Net.HttpStatusCode.TooManyRequests || statusCode >= 500)
+                {
+                    retryAfterHeader = resp.Headers.RetryAfter;
+                }
+                else
+                {
+                    return new HttpRetryResult(ShutdownRequestOutcome.Failed, null, lastError);
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (OperationCanceledException) when (stepCts.IsCancellationRequested)
+            {
+                var timeoutMsg = lastError is null
+                    ? $"{name} {stepName} request timed out after {budget.TotalSeconds:0.#}s."
+                    : $"{name} {stepName} request timed out after {budget.TotalSeconds:0.#}s (last error: {lastError}).";
+                return new HttpRetryResult(ShutdownRequestOutcome.TimedOut, null, timeoutMsg);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
+            {
+                lastError = $"{name} {stepName} request failed ({ex.Message}).";
+                if (ex is not HttpRequestException)
+                {
+                    return new HttpRetryResult(ShutdownRequestOutcome.Failed, null, lastError);
+                }
+            }
+
+            if (process.HasExited)
+            {
+                return new HttpRetryResult(ShutdownRequestOutcome.Failed, null, lastError);
+            }
+
+            var remaining = budget - Stopwatch.GetElapsedTime(startTimestamp);
+            if (remaining <= TimeSpan.FromMilliseconds(25) || stepCts.IsCancellationRequested)
+            {
+                var timeoutMsg = $"{name} {stepName} request timed out after {budget.TotalSeconds:0.#}s (last error: {lastError}).";
+                return new HttpRetryResult(ShutdownRequestOutcome.TimedOut, null, timeoutMsg);
+            }
+
+            var delay = ComputeRetryDelay(attempt, retryAfterHeader, remaining);
+            logger.LogWarning(
+                "{Name} {Step} attempt {Attempt} failed ({Reason}); retrying in {DelayMs}ms (remaining {RemainingMs}ms).",
+                name,
+                stepName,
+                attempt,
+                lastError,
+                (int)delay.TotalMilliseconds,
+                (int)remaining.TotalMilliseconds);
+
+            if (delay > TimeSpan.Zero)
+            {
+                using var delayCts = CancellationTokenSource.CreateLinkedTokenSource(stepCts.Token);
+                var delayTask = Task.Delay(delay, delayCts.Token);
+                var exitTask = SafeWaitForProcessExitAsync(process, delayCts.Token);
+                try
+                {
+                    await Task.WhenAny(delayTask, exitTask).ConfigureAwait(false);
+                }
+                finally
+                {
+                    delayCts.Cancel();
+                }
+
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
+                if (process.HasExited)
+                {
+                    return new HttpRetryResult(ShutdownRequestOutcome.Failed, null, lastError);
+                }
+
+                if (stepCts.IsCancellationRequested)
+                {
+                    var timeoutMsg = $"{name} {stepName} request timed out after {budget.TotalSeconds:0.#}s (last error: {lastError}).";
+                    return new HttpRetryResult(ShutdownRequestOutcome.TimedOut, null, timeoutMsg);
+                }
+            }
+        }
+    }
+
+    private static TimeSpan ComputeRetryDelay(
+        int attempt,
+        System.Net.Http.Headers.RetryConditionHeaderValue? retryAfter,
+        TimeSpan remaining)
+    {
+        var shift = Math.Min(Math.Max(attempt - 1, 0), 5);
+        var backoffMs = Math.Min(250 * (1 << shift), 5_000);
+        var delay = TimeSpan.FromMilliseconds(backoffMs);
+
+        if (retryAfter is not null)
+        {
+            if (retryAfter.Delta is { } delta && delta > TimeSpan.Zero)
+            {
+                delay = delta;
+            }
+            else if (retryAfter.Date is { } date)
+            {
+                var dateDelta = date - DateTimeOffset.UtcNow;
+                if (dateDelta > TimeSpan.Zero)
+                {
+                    delay = dateDelta;
+                }
+            }
+        }
+
+        return delay <= remaining ? delay : remaining;
+    }
+
+    private static async Task SafeWaitForProcessExitAsync(Process process, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (InvalidOperationException)
+        {
+        }
+    }
+
+    private static (bool Confirmed, int? SavedCount) ParseShutdownSaveResponse(string? body)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            return (true, null);
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return (false, null);
+            }
+
+            int? savedCount = null;
+            foreach (var prop in doc.RootElement.EnumerateObject())
+            {
+                if (string.Equals(prop.Name, "ok", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (prop.Value.ValueKind != JsonValueKind.True)
+                    {
+                        return (false, null);
+                    }
+                }
+                else if (string.Equals(prop.Name, "saved", StringComparison.OrdinalIgnoreCase)
+                    && prop.Value.ValueKind == JsonValueKind.Number
+                    && prop.Value.TryGetInt32(out var parsed))
+                {
+                    savedCount = parsed;
+                }
+            }
+
+            return (true, savedCount);
+        }
+        catch (JsonException)
+        {
+            return (false, null);
+        }
     }
 
     private static int? TryReadExitCode(Process process)
@@ -5441,7 +5742,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             start.Environment[HostSettingsStore.EnvironmentVariableName] = options.SettingsFilePath;
         }
 
-        this._serverShutdownToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+        this._serverShutdownToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
         start.Environment["HNMO_SHUTDOWN_TOKEN"] = this._serverShutdownToken;
 
         this._serverLogWriter?.Dispose();
@@ -5632,7 +5933,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     start.Environment[HostSettingsStore.EnvironmentVariableName] = options.SettingsFilePath;
                 }
 
-                secondary.ShutdownToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+                secondary.ShutdownToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
                 start.Environment["HNMO_SHUTDOWN_TOKEN"] = secondary.ShutdownToken;
                 secondary.IntentionalStop = false;
                 secondary.DownReason = null;
