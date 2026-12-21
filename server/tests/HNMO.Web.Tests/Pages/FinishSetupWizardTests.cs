@@ -41,6 +41,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -252,10 +253,11 @@ public sealed class FinishSetupWizardTests : IDisposable
 
     /// <summary>
     /// Verifies paid plans never bypass Hub linking for multi-season admission and that
-    /// Arena is allowed with Classic 0.97d OR both Season 6.3 and Season 9 when Hub-linked (i306).
+    /// Arena is allowed with any one other season (Season 6.3, Season 9, or Classic) when Hub-linked,
+    /// while Arena alone is refused (owner decision 21 Dec).
     /// </summary>
     [Test]
-    public void Step1PaidPlanNeverBypassesHubLinkAndAllowsArenaWithClassicOrS6AndS9()
+    public void Step1PaidPlanNeverBypassesHubLinkAndAllowsArenaWithAnyOneOtherSeason()
     {
         Assert.That(typeof(SetupWizardSeasonsDraft).GetProperty("HasPaidPlan"), Is.Null);
 
@@ -274,26 +276,47 @@ public sealed class FinishSetupWizardTests : IDisposable
             Assert.That(unlinkedPaidHost.WizardService.LoadChecklist().Seasons, Is.False);
         }
 
-        // Hub-linked host cannot enable Arena with only Season 6.3 (no Classic and no Season 9).
+        // Hub-linked host: Arena alone is refused; Arena + S6.3, Arena + S9, and Arena + Classic are all allowed.
         var linkedHost = this.CreateHarness(hubLinked: true);
         using (var context = this.CreateWizardContext(linkedHost))
         {
             var cut = context.Render<FinishSetup>();
 
-            Assert.That(cut.Find("#wizard-arena-requires-both").TextContent, Does.Contain("Classic 0.97d").And.Contain("Season 6.3").And.Contain("Season 9"));
+            // Arena alone -> inline warning shown and save refused.
+            cut.Find("#wizard-season-s6").Change(false);
+            cut.Find("#wizard-season-s9").Change(false);
+            cut.Find("#wizard-season-classic").Change(false);
             cut.Find("#wizard-season-arena").Change(true);
+            Assert.That(cut.Find("#wizard-arena-requires-both").TextContent, Does.Contain("Arena needs one other season on: Season 6.3, Season 9 or Classic"));
             cut.Find("#wizard-save-step-1").Click();
             cut.WaitForElement("#wizard-errors");
-            Assert.That(cut.Find("#wizard-errors").TextContent, Does.Contain("Classic 0.97d").And.Contain("Season 6.3").And.Contain("Season 9"));
+            Assert.That(cut.Find("#wizard-errors").TextContent, Does.Contain("Arena needs one other season on: Season 6.3, Season 9 or Classic"));
             Assert.That(linkedHost.WizardService.LoadChecklist().Seasons, Is.False);
 
-            // Per owner decision i306: Arena + Classic 0.97d is allowed even without S6.3 + S9.
-            cut.Find("#wizard-season-s6").Change(false);
-            cut.Find("#wizard-season-classic").Change(true);
+            // Arena + Season 6.3 -> allowed.
+            cut.Find("#wizard-season-s6").Change(true);
             Assert.That(cut.FindAll("#wizard-arena-requires-both"), Is.Empty);
             cut.Find("#wizard-save-step-1").Click();
             cut.WaitForElement("#wizard-status");
             Assert.That(linkedHost.WizardService.LoadChecklist().Seasons, Is.True);
+
+            // Arena + Season 9 -> allowed.
+            cut.Find("#wizard-season-s6").Change(false);
+            cut.Find("#wizard-season-s9").Change(true);
+            Assert.That(cut.FindAll("#wizard-arena-requires-both"), Is.Empty);
+            cut.Find("#wizard-save-step-1").Click();
+            cut.WaitForElement("#wizard-status");
+            Assert.That(linkedHost.HostSettingsService.SavedSettings?.SeasonNineEnabled, Is.True);
+            Assert.That(linkedHost.HostSettingsService.SavedSettings?.ArenaEnabled, Is.True);
+
+            // Arena + Classic -> allowed.
+            cut.Find("#wizard-season-s9").Change(false);
+            cut.Find("#wizard-season-classic").Change(true);
+            Assert.That(cut.FindAll("#wizard-arena-requires-both"), Is.Empty);
+            cut.Find("#wizard-save-step-1").Click();
+            cut.WaitForElement("#wizard-status");
+            Assert.That(linkedHost.HostSettingsService.SavedSettings?.ClassicEnabled, Is.True);
+            Assert.That(linkedHost.HostSettingsService.SavedSettings?.ArenaEnabled, Is.True);
         }
     }
 
@@ -805,14 +828,18 @@ public sealed class FinishSetupWizardTests : IDisposable
     }
 
     /// <summary>
-    /// Verifies owner rule K1 (11 Dec): first-run auto-sign-in and admin login always land on Dashboard (<c>/</c>)
-    /// even when the optional wizard checklist is incomplete, and verifies Dashboard <c>Index</c> links to <c>host-profile</c>.
+    /// Verifies post-auto-signin redirects to <c>/finish-setup</c> only while first-run auto-open is pending,
+    /// leaves <c>Login.razor.cs</c> without a forced wizard redirect (Dashboard hands off the pending flag instead),
+    /// and confirms Dashboard <c>Index</c> links to <c>host-profile</c>.
     /// </summary>
     [Test]
-    public void AutoSignInAndLoginAlwaysLandOnDashboardPerK1AndDashboardLinksToHostProfile()
+    public void AutoSignInOnlyRedirectsToWizardWhenFirstRunPendingAndDashboardLinksToHostProfile()
     {
         var host = this.CreateHarness();
         Assert.That(HostSetupEndpoints.GetRedirectAfterAutoSignIn(host.WizardService), Is.EqualTo("/"));
+
+        host.WizardService.MarkFirstRunAutoOpenPending();
+        Assert.That(HostSetupEndpoints.GetRedirectAfterAutoSignIn(host.WizardService), Is.EqualTo("/finish-setup"));
 
         host.WizardService.DismissWizard();
         Assert.That(HostSetupEndpoints.GetRedirectAfterAutoSignIn(host.WizardService), Is.EqualTo("/"));
@@ -824,7 +851,7 @@ public sealed class FinishSetupWizardTests : IDisposable
         Assert.That(HostSetupEndpoints.GetRedirectAfterAutoSignIn(host.WizardService), Is.EqualTo("/"));
         Assert.That(HostSetupEndpoints.GetRedirectAfterAutoSignIn(null), Is.EqualTo("/"));
 
-        // Verify Login.razor.cs never forces navigation to finish-setup after admin login.
+        // Verify Login.razor.cs does not force navigation to finish-setup after admin login (Index consumes the pending flag).
         var dir = new DirectoryInfo(NUnit.Framework.TestContext.CurrentContext.TestDirectory);
         string? loginPath = null;
         while (dir is not null)
@@ -847,6 +874,148 @@ public sealed class FinishSetupWizardTests : IDisposable
         var dash = dashCtx.Render<Index>();
         Assert.That(dash.Markup, Does.Not.Contain("href=\"game-name\""));
         Assert.That(dash.Find("#finish-setup-checklist").InnerHtml, Does.Contain("href=\"host-profile\""));
+    }
+
+    /// <summary>
+    /// Walks the real first-account flow (<see cref="HostSetupEndpoints.HandleFirstAccountAsync"/> POST ->
+    /// <see cref="HostSetupEndpoints.GetRedirectAfterAutoSignIn"/> -> <see cref="FinishSetup"/> -> Skip ->
+    /// Dashboard <see cref="Index"/>), verifying the wizard auto-opens once, Skip keeps the user on <c>/</c>
+    /// with <c>#finish-setup-checklist</c> visible without re-opening, a rejected second POST does not re-arm
+    /// auto-open, and the Dashboard hand-off path works if <c>auto-signin</c> was not used.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    [NonParallelizable]
+    public async Task FirstAccountEndpointAutoOpensWizardOnceThenSkipStaysOnDashboardAsync()
+    {
+        var previousToken = Environment.GetEnvironmentVariable(HostSetupEndpoints.TokenVariableName);
+        var previousHubState = HNMO.GameLogic.DeveloperHub.StateFile;
+        var settingsPath = HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+        var settingsExisted = File.Exists(settingsPath);
+        var previousSettingsBytes = settingsExisted ? File.ReadAllBytes(settingsPath) : null;
+        Environment.SetEnvironmentVariable(HostSetupEndpoints.TokenVariableName, null);
+        HNMO.GameLogic.DeveloperHub.StateFile = Path.Combine(this._tempDir.FullName, "developer-hub.json");
+        HNMO.GameLogic.DeveloperHub.ResetMemoryState();
+
+        try
+        {
+            var host = this.CreateHarness();
+            using var firstAccountServices = CreateFirstAccountServices(host.WizardService);
+            var firstAccountService = firstAccountServices.GetRequiredService<FirstHostAccountService>();
+
+            Assert.That(host.WizardService.LoadChecklist().PendingFirstRunAutoOpen, Is.False);
+            Assert.That(HostSetupEndpoints.GetRedirectAfterAutoSignIn(host.WizardService), Is.EqualTo("/"));
+
+            var httpContext = CreateLoopbackJsonContext(firstAccountServices);
+            var result = await HostSetupEndpoints.HandleFirstAccountAsync(
+                httpContext,
+                new HostSetupEndpoints.FirstAccountRequest(
+                    "owner",
+                    "owner@example.com",
+                    "very-strong-host-pass",
+                    "very-strong-host-pass",
+                    DisclaimerAccepted: true),
+                firstAccountService).ConfigureAwait(false);
+            await result.ExecuteAsync(httpContext).ConfigureAwait(false);
+
+            Assert.That(httpContext.Response.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
+            httpContext.Response.Body.Position = 0;
+            using (var doc = await JsonDocument.ParseAsync(httpContext.Response.Body).ConfigureAwait(false))
+            {
+                Assert.That(doc.RootElement.GetProperty("status").GetString(), Is.EqualTo("Done"));
+                Assert.That(doc.RootElement.GetProperty("signInToken").GetString(), Is.Not.Empty);
+            }
+
+            Assert.That(host.WizardService.LoadChecklist().PendingFirstRunAutoOpen, Is.True);
+            Assert.That(host.WizardService.LoadChecklist().ShouldAutoOpenOnFirstRun, Is.True);
+            Assert.That(HostSetupEndpoints.GetRedirectAfterAutoSignIn(host.WizardService), Is.EqualTo("/finish-setup"));
+
+            // Opening /finish-setup consumes the one-time auto-open marker; Skip returns to Dashboard / and persists dismissal.
+            using (var wizCtx = this.CreateWizardContext(host))
+            {
+                var nav = wizCtx.Services.GetRequiredService<NavigationManager>();
+                nav.NavigateTo("finish-setup");
+                var wiz = wizCtx.Render<FinishSetup>();
+                Assert.That(host.WizardService.LoadChecklist().PendingFirstRunAutoOpen, Is.False);
+
+                wiz.Find("#wizard-skip-btn").Click();
+                Assert.That(nav.ToBaseRelativePath(nav.Uri), Is.EqualTo(string.Empty));
+            }
+
+            // Dashboard stays on / with #finish-setup-checklist resume card and never re-auto-opens.
+            for (var visit = 0; visit < 2; visit++)
+            {
+                using var dashCtx = this.CreateDashboardContext(host);
+                var nav = dashCtx.Services.GetRequiredService<NavigationManager>();
+                var dash = dashCtx.Render<Index>();
+                Assert.That(nav.ToBaseRelativePath(nav.Uri), Is.EqualTo(string.Empty));
+                Assert.That(dash.Find("#finish-setup-checklist"), Is.Not.Null);
+                Assert.That(dash.Find("#finish-setup-launch").TextContent, Does.Contain("Resume setup"));
+            }
+
+            Assert.That(HostSetupEndpoints.GetRedirectAfterAutoSignIn(host.WizardService), Is.EqualTo("/"));
+
+            // A rejected second first-account POST must not re-arm auto-open.
+            var rejectedContext = CreateLoopbackJsonContext(firstAccountServices);
+            var rejectedResult = await HostSetupEndpoints.HandleFirstAccountAsync(
+                rejectedContext,
+                new HostSetupEndpoints.FirstAccountRequest(
+                    "second",
+                    "second@example.com",
+                    "another-strong-host-pass",
+                    "another-strong-host-pass",
+                    DisclaimerAccepted: true),
+                firstAccountService).ConfigureAwait(false);
+            await rejectedResult.ExecuteAsync(rejectedContext).ConfigureAwait(false);
+            Assert.That(rejectedContext.Response.StatusCode, Is.EqualTo(StatusCodes.Status409Conflict));
+            Assert.That(host.WizardService.LoadChecklist().PendingFirstRunAutoOpen, Is.False);
+
+            // Manual /login fallback: when auto-signin was skipped, Dashboard Index consumes the pending flag and opens /finish-setup once.
+            var fallbackHost = this.CreateHarness();
+            using var fallbackServices = CreateFirstAccountServices(fallbackHost.WizardService);
+            var fallbackFirstAccount = fallbackServices.GetRequiredService<FirstHostAccountService>();
+            var fallbackHttp = CreateLoopbackJsonContext(fallbackServices);
+            var fallbackResult = await HostSetupEndpoints.HandleFirstAccountAsync(
+                fallbackHttp,
+                new HostSetupEndpoints.FirstAccountRequest(
+                    "owner",
+                    "owner@example.com",
+                    "very-strong-host-pass",
+                    "very-strong-host-pass",
+                    DisclaimerAccepted: true),
+                fallbackFirstAccount).ConfigureAwait(false);
+            await fallbackResult.ExecuteAsync(fallbackHttp).ConfigureAwait(false);
+            Assert.That(fallbackHttp.Response.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
+
+            using (var dashCtx = this.CreateDashboardContext(fallbackHost))
+            {
+                var nav = dashCtx.Services.GetRequiredService<NavigationManager>();
+                dashCtx.Render<Index>();
+                Assert.That(nav.ToBaseRelativePath(nav.Uri), Is.EqualTo("finish-setup"));
+            }
+
+            Assert.That(fallbackHost.WizardService.LoadChecklist().PendingFirstRunAutoOpen, Is.False);
+            using (var dashCtx = this.CreateDashboardContext(fallbackHost))
+            {
+                var nav = dashCtx.Services.GetRequiredService<NavigationManager>();
+                dashCtx.Render<Index>();
+                Assert.That(nav.ToBaseRelativePath(nav.Uri), Is.EqualTo(string.Empty));
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(HostSetupEndpoints.TokenVariableName, previousToken);
+            HNMO.GameLogic.DeveloperHub.StateFile = previousHubState;
+            HNMO.GameLogic.DeveloperHub.ResetMemoryState();
+            if (settingsExisted && previousSettingsBytes is not null)
+            {
+                File.WriteAllBytes(settingsPath, previousSettingsBytes);
+            }
+            else if (File.Exists(settingsPath))
+            {
+                File.Delete(settingsPath);
+            }
+        }
     }
 
     /// <summary>
@@ -926,6 +1095,53 @@ public sealed class FinishSetupWizardTests : IDisposable
             Assert.That(dash.Find("#finish-setup-checklist").TextContent, Does.Contain("5 / 5"));
             Assert.That(dash.Find("#finish-setup-launch").TextContent, Does.Contain("Review setup"));
         }
+    }
+
+    private static ServiceProvider CreateFirstAccountServices(ISetupWizardService wizardService)
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddDataProtection();
+        services.AddSingleton<IAdminUserRepository, InMemoryAdminUserRepository>();
+        services.AddSingleton<IApiKeyRepository, InMemoryApiKeyRepository>();
+        services.AddSingleton(Microsoft.Extensions.Options.Options.Create(new AdminPanelAuthOptions()));
+        services.AddSingleton<AdminUserSecretProtector>();
+        services.AddSingleton<IPasswordHasher<AdminUser>, BCryptPasswordHasher>();
+        services.AddSingleton<BootstrapAdminUserProvider>();
+        services.AddSingleton<AdminUserAvailabilityService>();
+        services.AddSingleton<AdminPanelSetupMode>();
+        services.AddScoped<AdminUserStore>();
+        services.AddScoped<IUserStore<AdminUser>>(provider => provider.GetRequiredService<AdminUserStore>());
+        services.AddIdentityCore<AdminUser>(options =>
+            {
+                options.Password.RequiredLength = 12;
+                options.Password.RequireDigit = false;
+                options.Password.RequireLowercase = false;
+                options.Password.RequireUppercase = false;
+                options.Password.RequireNonAlphanumeric = false;
+            })
+            .AddDefaultTokenProviders();
+        services.AddSingleton(provider => new FirstHostAccountService(
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            provider.GetRequiredService<IAdminUserRepository>(),
+            provider.GetRequiredService<AdminUserAvailabilityService>(),
+            provider.GetRequiredService<AdminPanelSetupMode>(),
+            provider.GetRequiredService<ILogger<FirstHostAccountService>>(),
+            apiKeys: provider.GetRequiredService<IApiKeyRepository>()));
+        services.AddSingleton(wizardService);
+        return services.BuildServiceProvider();
+    }
+
+    private static DefaultHttpContext CreateLoopbackJsonContext(IServiceProvider services)
+    {
+        var context = new DefaultHttpContext
+        {
+            RequestServices = services,
+        };
+        context.Connection.RemoteIpAddress = IPAddress.Loopback;
+        context.Request.Host = new HostString("127.0.0.1:8095");
+        context.Response.Body = new MemoryStream();
+        return context;
     }
 
     private static void SetCultures(string cultureName)

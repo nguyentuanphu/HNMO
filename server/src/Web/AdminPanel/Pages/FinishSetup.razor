@@ -237,10 +237,10 @@ else
                             <span>
                                 <strong class="d-block">@L("Arena", "Đấu trường (Arena)")</strong>
                                 <span class="small text-body-secondary">@L("Cross-realm PvP arena battles and balanced templates.", "Đấu trường PvP liên cụm với nhân vật cân bằng sẵn.")</span>
-                                @if (!this._snapshot.Seasons.ClassicEnabled && (!this._snapshot.Seasons.SeasonSixEnabled || !this._snapshot.Seasons.SeasonNineEnabled))
+                                @if (!this._snapshot.Seasons.SeasonSixEnabled && !this._snapshot.Seasons.SeasonNineEnabled && !this._snapshot.Seasons.ClassicEnabled)
                                 {
                                     <span class="d-block small text-warning-emphasis mt-1" id="wizard-arena-requires-both">
-                                        @L("Requires Classic 0.97d or both Season 6.3 and Season 9 enabled (plus a Hub link).", "Yêu cầu bật Classic 0.97d hoặc cả Season 6.3 và Season 9 (và liên kết Hub).")
+                                        @L("Arena needs one other season on: Season 6.3, Season 9 or Classic (plus a Hub link).", "Đấu trường (Arena) cần bật thêm ít nhất một mùa giải khác: Season 6.3, Season 9 hoặc Classic (và liên kết Hub).")
                                     </span>
                                 }
                             </span>

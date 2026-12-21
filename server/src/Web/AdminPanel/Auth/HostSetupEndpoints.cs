@@ -92,9 +92,9 @@ public static class HostSetupEndpoints
                         CookieAuthenticationDefaults.AuthenticationScheme,
                         CreateAutoSignInPrincipal(user),
                         new AuthenticationProperties { IsPersistent = true }).ConfigureAwait(false);
-                    // Owner rule K1 (11 Dec): never force a 3rd setup step on first run;
-                    // the optional Finish setup wizard opens only from the Dashboard checklist.
-                    return Results.Redirect(GetRedirectAfterAutoSignIn(wizardService: null));
+                    var wizardService = context.RequestServices.GetService(typeof(ISetupWizardService)) as ISetupWizardService;
+                    // Owner rule (21 Dec): auto-open the 5-step /finish-setup wizard once after the first host account is created (with Skip).
+                    return Results.Redirect(GetRedirectAfterAutoSignIn(wizardService));
                 })
             .AllowAnonymous();
 
@@ -543,17 +543,15 @@ public static class HostSetupEndpoints
     }
 
     /// <summary>
-    /// Resolves the post-auto-signin destination: always opens the Dashboard (<c>/</c>).
-    /// Per owner rule K1 (11 Dec), the optional <c>/finish-setup</c> wizard is never forced on first run
-    /// and opens only from the Dashboard checklist entry.
+    /// Resolves the post-auto-signin destination: opens the 5-step <c>/finish-setup</c> wizard once right after
+    /// the first host account is created (when <see cref="SetupWizardChecklistState.ShouldAutoOpenOnFirstRun"/> is set);
+    /// otherwise opens the Dashboard (<c>/</c>). Per owner rule (21 Dec), the wizard auto-opens with Skip and does not
+    /// re-open once opened, skipped, or completed.
     /// </summary>
-    /// <param name="wizardService">Unused; kept for signature compatibility.</param>
-    /// <returns>The local redirect URL (<c>/</c>).</returns>
+    /// <param name="wizardService">Optional setup wizard state service.</param>
+    /// <returns>The local redirect URL (<c>/finish-setup</c> or <c>/</c>).</returns>
     internal static string GetRedirectAfterAutoSignIn(ISetupWizardService? wizardService)
-    {
-        _ = wizardService;
-        return "/";
-    }
+        => wizardService?.LoadChecklist().ShouldAutoOpenOnFirstRun == true ? "/finish-setup" : "/";
 
     /// <summary>
     /// The cookie principal of the one-time sign-in after the first host account: the same claims as a password login
@@ -639,6 +637,12 @@ public static class HostSetupEndpoints
                         s.HeardFrom = heardFrom;
                     }
                 });
+            }
+
+            // Owner rule (21 Dec): auto-open the 5-step /finish-setup wizard once after first host account creation (with Skip).
+            if (context.RequestServices.GetService(typeof(ISetupWizardService)) is ISetupWizardService wizardService)
+            {
+                wizardService.MarkFirstRunAutoOpenPending();
             }
         }
 

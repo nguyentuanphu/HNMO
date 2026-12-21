@@ -239,16 +239,15 @@ public sealed class FeaturePagesTests
         }
     }
 
-    /// <summary>The Payments overview shows the Beta disclaimer and explains host plans vs player packages in EN and VI.</summary>
+    /// <summary>The Payments overview explains host plans vs player packages in EN and VI without duplicating the shared Beta notice.</summary>
     /// <param name="culture">The UI language.</param>
-    /// <param name="expectedBadge">Expected Beta label text.</param>
     /// <param name="expectedHostPlanWord">Expected host plan link text.</param>
-    [TestCase("en", "Beta: host checks and is responsible", "Server plan")]
-    [TestCase("vi", "Bản thử nghiệm (Beta): chủ server tự kiểm tra và chịu trách nhiệm", "Gói máy chủ")]
-    public void PaymentsOverviewShowsBetaDisclaimerAndHostVsPlayerPlanExplanation(string culture, string expectedBadge, string expectedHostPlanWord)
+    [TestCase("en", "Server plan")]
+    [TestCase("vi", "Gói máy chủ")]
+    public void PaymentsOverviewExplainsHostVsPlayerPlansWithoutDuplicateBetaCopy(string culture, string expectedHostPlanWord)
     {
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
-        var file = Path.Combine(Path.GetTempPath(), $"hnmo-payments-beta-{Guid.NewGuid():N}.json");
+        var file = Path.Combine(Path.GetTempPath(), $"hnmo-payments-scope-{Guid.NewGuid():N}.json");
         try
         {
             var store = BankTopUpPendingStore.Open(file);
@@ -256,11 +255,11 @@ public sealed class FeaturePagesTests
             context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
             var page = context.Render<PaymentsOverview>(p => p.Add(c => c.Store, store));
 
-            Assert.That(page.Find("#payments-beta-badge").TextContent, Is.EqualTo(expectedBadge));
-            var disclaimer = page.Find("#payments-beta-disclaimer");
-            Assert.That(disclaimer.TextContent, Does.Contain(expectedHostPlanWord));
-            Assert.That(disclaimer.QuerySelector("a[href='server-plan']"), Is.Not.Null);
-            Assert.That(disclaimer.QuerySelector("a[href='bank-topups']"), Is.Not.Null);
+            var scopeNote = page.Find("#payments-scope-note");
+            Assert.That(scopeNote.TextContent, Does.Contain(expectedHostPlanWord));
+            Assert.That(scopeNote.QuerySelector("a[href='server-plan']"), Is.Not.Null);
+            Assert.That(scopeNote.QuerySelector("a[href='bank-topups']"), Is.Not.Null);
+            Assert.That(page.Markup, Does.Not.Contain("Beta: host checks and is responsible"));
         }
         finally
         {
