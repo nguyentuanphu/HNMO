@@ -11,6 +11,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Bunit;
 using HNMO.Interfaces;
+using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Web.AdminPanel;
 using HNMO.Web.AdminPanel.Auth;
@@ -524,6 +525,10 @@ public sealed class BrowserHostAccountSetupTests
             sp.GetRequiredService<AdminPanelSetupMode>(),
             NullLogger<FirstHostAccountService>.Instance,
             apiKeys: apiKeys));
+        builder.Services.AddSingleton<ISetupWizardService>(sp => new SetupWizardService(
+            sp,
+            NullLogger<SetupWizardService>.Instance,
+            new InMemoryHnmoPlayerStateRowBackend()));
 
         var app = builder.Build();
         app.UseAuthentication();
