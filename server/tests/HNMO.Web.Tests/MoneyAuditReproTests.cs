@@ -12,13 +12,16 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.Escrow;
 using HNMO.GameLogic.PlugIns.TopUpMilestones;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Services;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
@@ -273,7 +276,10 @@ public sealed class MoneyAuditReproTests
 
     private TopUpController CreateController(bool active, BankTopUpConfiguration cfg, string? token = CassoToken, (bool Active, EscrowConfiguration Config)? escrow = null)
     {
-        cfg.CassoSecureToken = token ?? string.Empty;
+        var protector = new WebhookSecretProtector(new EphemeralDataProtectionProvider());
+        cfg.CassoSecureToken = string.IsNullOrEmpty(token)
+            ? string.Empty
+            : protector.Protect(token, WebhookSecretProtection.BankTopUpCassoContext);
         var rows = new List<PlugInConfiguration>
         {
             new() { TypeId = typeof(BankTopUpPlugIn).GUID, IsActive = active, CustomConfiguration = JsonSerializer.Serialize(cfg) },
@@ -287,7 +293,10 @@ public sealed class MoneyAuditReproTests
         context.Setup(c => c.GetAsync<PlugInConfiguration>(It.IsAny<CancellationToken>())).ReturnsAsync((IEnumerable<PlugInConfiguration>)rows);
         var provider = new Mock<IPersistenceContextProvider>();
         provider.Setup(p => p.CreateNewTypedContext(It.IsAny<Type>(), It.IsAny<bool>(), It.IsAny<GameConfiguration?>())).Returns(context.Object);
-        var http = new DefaultHttpContext();
+        var services = new ServiceCollection()
+            .AddSingleton<IWebhookSecretProtector>(protector)
+            .BuildServiceProvider();
+        var http = new DefaultHttpContext { RequestServices = services };
         http.Request.Headers["secure-token"] = CassoToken;
         return new TopUpController(provider.Object, this._service, NullLogger<TopUpController>.Instance)
         {
