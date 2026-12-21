@@ -47,7 +47,7 @@
                             <button type="button"
                                     id="donate-amount-other"
                                     class="btn btn-sm @(this._customSelected ? "btn-primary" : "btn-outline-secondary")"
-                                    title="@L("Enter another amount (minimum 10,000 VND)", "Nhập số tiền khác (tối thiểu 10.000 VND)")"
+                                    title="@FormatOtherAmountTooltip()"
                                     disabled="@this._busy"
                                     @onclick="this.SelectCustom">
                                 @L("Other", "Khác")
@@ -56,8 +56,17 @@
                         @if (this._customSelected)
                         {
                             <div class="mt-2">
-                                <label class="form-label small mb-1" for="donate-custom-amount">@L("Other amount (minimum 10,000 VND)", "Số tiền khác (tối thiểu 10.000 VND)")</label>
-                                <input id="donate-custom-amount" type="number" min="@DeveloperHub.MinimumDonateVnd" max="@DeveloperHub.MaximumDonateVnd" step="1000" class="form-control form-control-sm" @bind="this._customAmountText" />
+                                <label class="form-label small mb-1" for="donate-custom-amount">@FormatOtherAmountLabel()</label>
+                                <input id="donate-custom-amount"
+                                       type="number"
+                                       min="@DeveloperHub.MinimumDonateVnd"
+                                       max="@DeveloperHub.MaximumDonateVnd"
+                                       step="1000"
+                                       class="form-control form-control-sm"
+                                       disabled="@this._busy"
+                                       value="@this._customAmountText"
+                                       @oninput="this.OnCustomAmountChanged"
+                                       @onchange="this.OnCustomAmountChanged" />
                             </div>
                         }
                     </div>
@@ -132,20 +141,26 @@
                         <div id="donate-error" class="alert alert-warning py-2 small mb-2" role="alert">@this._errorMessage</div>
                     }
 
-                    @if (this._activeProvider == "payos" && this._checkout is { Started: true } qrCheckout)
+                    @if (this._activeProvider == "payos" && this.HasRenderableCheckout)
                     {
                         <div id="donate-result-qr" class="border rounded p-3 text-center mb-2">
                             @if (!string.IsNullOrEmpty(this._qrSvg))
                             {
                                 <div id="donate-qr-code" class="mx-auto mb-2" style="width:220px;max-width:100%;">@((MarkupString)this._qrSvg)</div>
+                                <div id="donate-qr-amount" class="fw-bold fs-5 mb-1">@FormatVnd(this._activeAmount)</div>
+                                <div id="donate-qr-hint" class="small text-body-secondary">@L("Open your bank app → Scan", "Mở app ngân hàng → Quét")</div>
+                                @if (this._safeCheckoutUrl is { } payosUrl)
+                                {
+                                    <div class="mt-2">
+                                        <a id="donate-payos-link" href="@payosUrl" target="_blank" rel="noopener noreferrer" class="small">@L("Open PayOS page", "Mở trang PayOS")</a>
+                                    </div>
+                                }
                             }
-                            <div id="donate-qr-amount" class="fw-bold fs-5 mb-1">@FormatVnd(this._activeAmount)</div>
-                            <div id="donate-qr-hint" class="small text-body-secondary">@L("Open your bank app → Scan", "Mở app ngân hàng → Quét")</div>
-                            @if (qrCheckout.Url is { } payosUrl)
+                            else if (this._safeCheckoutUrl is { } payosOnlyUrl)
                             {
-                                <div class="mt-2">
-                                    <a id="donate-payos-link" href="@payosUrl" target="_blank" rel="noopener noreferrer" class="small">@L("Open PayOS page", "Mở trang PayOS")</a>
-                                </div>
+                                <div id="donate-qr-amount" class="fw-bold fs-5 mb-1">@FormatVnd(this._activeAmount)</div>
+                                <div id="donate-qr-hint" class="small text-body-secondary mb-2">@L("Open the PayOS payment page to scan the bank QR.", "Mở trang thanh toán PayOS để quét mã QR ngân hàng.")</div>
+                                <a id="donate-payos-link" href="@payosOnlyUrl" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-primary">@L("Open PayOS page", "Mở trang PayOS")</a>
                             }
                         </div>
                     }
@@ -179,7 +194,7 @@
                             </div>
                         </div>
                     }
-                    else if (this._activeProvider == "stripe" && this._checkout?.Url is { } stripeUrl)
+                    else if (this._activeProvider == "stripe" && this._safeCheckoutUrl is { } stripeUrl)
                     {
                         <div id="donate-result-other" class="border rounded p-3 text-center mb-2">
                             <a id="donate-stripe-link" href="@stripeUrl" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-primary">
@@ -196,7 +211,7 @@
                         </div>
                     }
 
-                    @if (this._checkout is { Started: true })
+                    @if (this.HasRenderableCheckout)
                     {
                         <div id="donate-thank-you" class="alert alert-success py-2 small mb-0" role="status">
                             @donate.ThankYou.ForCulture()

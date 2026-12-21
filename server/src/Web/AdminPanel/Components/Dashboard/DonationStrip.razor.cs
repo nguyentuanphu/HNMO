@@ -20,6 +20,7 @@ using QRCoder;
 public partial class DonationStrip : ComponentBase, IDisposable
 {
     private readonly CancellationTokenSource _closing = new();
+    private bool _disposed;
     private HubDonateSettings? _donate;
     private bool _screenOpen;
     private bool _busy;
@@ -30,8 +31,20 @@ public partial class DonationStrip : ComponentBase, IDisposable
     private string? _activeProvider;
     private HubCheckout? _checkout;
     private string? _qrSvg;
+    private string? _safeCheckoutUrl;
     private string? _errorMessage;
     private string? _manualCopyText;
+    private string? _pendingIdempotencyKey;
+    private string? _pendingIdempotencyProvider;
+    private long _pendingIdempotencyAmount;
+
+    private enum AmountValidationStatus
+    {
+        Valid,
+        BlankOrInvalid,
+        BelowMinimum,
+        AboveMaximum,
+    }
 
     /// <summary>Gets or sets the optional catalogue loader used by tests.</summary>
     [Parameter]
@@ -40,6 +53,9 @@ public partial class DonationStrip : ComponentBase, IDisposable
     /// <summary>Gets or sets the optional checkout starter used by tests.</summary>
     [Parameter]
     public Func<long, string, string, string, Task<HubCheckout>>? StartCheckoutAsync { get; set; }
+
+    private static bool IsVi
+        => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
 
     [Inject]
     private IJSRuntime JsRuntime { get; set; } = null!;
@@ -53,13 +69,33 @@ public partial class DonationStrip : ComponentBase, IDisposable
     {
         get
         {
-            var amount = this.ResolveAmount();
-            return amount is not null && amount.Value < this.MinCardVnd;
+            var status = this.ValidateSelectedAmount(out var amount);
+            return status is AmountValidationStatus.BelowMinimum or AmountValidationStatus.BlankOrInvalid
+                || (status == AmountValidationStatus.Valid && amount < this.MinCardVnd);
         }
     }
 
+    private bool HasRenderableCheckout => this._activeProvider switch
+    {
+        "payos" => !string.IsNullOrEmpty(this._qrSvg) || !string.IsNullOrEmpty(this._safeCheckoutUrl),
+        "bank" => this._checkout?.Bank is not null,
+        "stripe" => !string.IsNullOrEmpty(this._safeCheckoutUrl),
+        _ => false,
+    };
+
     /// <inheritdoc />
-    public void Dispose() => this._closing.Cancel();
+    public void Dispose()
+    {
+        if (this._disposed)
+        {
+            return;
+        }
+
+        this._disposed = true;
+        this._closing.Cancel();
+        this._closing.Dispose();
+        GC.SuppressFinalize(this);
+    }
 
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
@@ -94,25 +130,74 @@ public partial class DonationStrip : ComponentBase, IDisposable
     }
 
     private static string L(string en, string vi)
-        => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+        => IsVi ? vi : en;
 
-    private static string FormatVnd(long amount)
+    private static string FormatVndEn(long amount)
         => string.Format(CultureInfo.InvariantCulture, "{0:N0} VND", amount);
 
     private static string FormatVndVi(long amount)
-        => FormatVnd(amount).Replace(',', '.');
+        => FormatVndEn(amount).Replace(',', '.');
+
+    private static string FormatVnd(long amount)
+        => IsVi ? FormatVndVi(amount) : FormatVndEn(amount);
+
+    private static string FormatOtherAmountTooltip()
+        => L(
+            $"Enter another amount (minimum {FormatVndEn(DeveloperHub.MinimumDonateVnd)})",
+            $"Nhập số tiền khác (tối thiểu {FormatVndVi(DeveloperHub.MinimumDonateVnd)})");
+
+    private static string FormatOtherAmountLabel()
+        => L(
+            $"Other amount (minimum {FormatVndEn(DeveloperHub.MinimumDonateVnd)})",
+            $"Số tiền khác (tối thiểu {FormatVndVi(DeveloperHub.MinimumDonateVnd)})");
 
     private static string FormatMinAmountError(long minVnd)
-        => L($"Enter an amount of at least {FormatVnd(minVnd)}.", $"Hãy nhập số tiền từ {FormatVndVi(minVnd)} trở lên.");
+        => L($"Enter an amount of at least {FormatVndEn(minVnd)}.", $"Hãy nhập số tiền từ {FormatVndVi(minVnd)} trở lên.");
+
+    private static string FormatMaxAmountError(long maxVnd)
+        => L($"Enter an amount of at most {FormatVndEn(maxVnd)}.", $"Hãy nhập số tiền tối đa {FormatVndVi(maxVnd)}.");
+
+    private static string FormatInvalidAmountError(long minVnd, long maxVnd)
+        => L(
+            $"Enter a whole VND amount between {FormatVndEn(minVnd)} and {FormatVndEn(maxVnd)}.",
+            $"Hãy nhập số tiền nguyên từ {FormatVndVi(minVnd)} đến {FormatVndVi(maxVnd)}.");
 
     private static string FormatCardMinimumNote(long minCardVnd)
-        => L($"Card, Apple Pay, and Google Pay require at least {FormatVnd(minCardVnd)}.", $"Thẻ, Apple Pay và Google Pay yêu cầu tối thiểu {FormatVndVi(minCardVnd)}.");
+        => L(
+            $"Card, Apple Pay, and Google Pay require at least {FormatVndEn(minCardVnd)}.",
+            $"Thẻ, Apple Pay và Google Pay yêu cầu tối thiểu {FormatVndVi(minCardVnd)}.");
 
-    private static string RenderQrSvg(string payload)
+    private static string? TryRenderQrSvg(string? rawQrPayload)
     {
-        using var generator = new QRCodeGenerator();
-        using var data = generator.CreateQrCode(payload, QRCodeGenerator.ECCLevel.M);
-        return new SvgQRCode(data).GetGraphic(4, "#000000", "#ffffff", drawQuietZones: true);
+        if (!DeveloperHub.TryNormalizeDonationQrPayload(rawQrPayload, out var payload))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var generator = new QRCodeGenerator();
+            using var data = generator.CreateQrCode(payload, QRCodeGenerator.ECCLevel.M);
+            return new SvgQRCode(data).GetGraphic(4, "#000000", "#ffffff", drawQuietZones: true);
+        }
+        catch (Exception ex) when (ex is QRCoder.Exceptions.DataTooLongException or ArgumentException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    private void ClearCheckoutState()
+    {
+        this._checkout = null;
+        this._qrSvg = null;
+        this._safeCheckoutUrl = null;
+        this._activeProvider = null;
+        this._activeAmount = 0;
+        this._errorMessage = null;
+        this._manualCopyText = null;
+        this._pendingIdempotencyKey = null;
+        this._pendingIdempotencyProvider = null;
+        this._pendingIdempotencyAmount = 0;
     }
 
     private void OpenScreen()
@@ -127,72 +212,167 @@ public partial class DonationStrip : ComponentBase, IDisposable
         // Only closes the modal; the top strip stays visible and never hides by itself.
         this._screenOpen = false;
         this._manualCopyText = null;
+        this._pendingIdempotencyKey = null;
+        this._pendingIdempotencyProvider = null;
+        this._pendingIdempotencyAmount = 0;
     }
 
     private void SelectAmount(long amount)
     {
         this._customSelected = false;
         this._selectedAmount = amount;
-        this._errorMessage = null;
+        this.ClearCheckoutState();
     }
 
     private void SelectCustom()
     {
         this._customSelected = true;
-        this._errorMessage = null;
+        this.ClearCheckoutState();
     }
 
-    private long? ResolveAmount()
+    private void OnCustomAmountChanged(ChangeEventArgs e)
+    {
+        var next = e.Value?.ToString() ?? string.Empty;
+        if (!string.Equals(this._customAmountText, next, StringComparison.Ordinal))
+        {
+            this._customAmountText = next;
+            this.ClearCheckoutState();
+        }
+    }
+
+    private AmountValidationStatus ValidateSelectedAmount(out long amount)
     {
         if (!this._customSelected)
         {
-            return this._selectedAmount >= DeveloperHub.MinimumDonateVnd && this._selectedAmount <= DeveloperHub.MaximumDonateVnd
-                ? this._selectedAmount
-                : null;
+            amount = this._selectedAmount;
+            if (amount < DeveloperHub.MinimumDonateVnd)
+            {
+                return AmountValidationStatus.BelowMinimum;
+            }
+
+            if (amount > DeveloperHub.MaximumDonateVnd)
+            {
+                return AmountValidationStatus.AboveMaximum;
+            }
+
+            return AmountValidationStatus.Valid;
         }
 
-        if (!long.TryParse(this._customAmountText?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
+        var raw = this._customAmountText?.Trim();
+        if (string.IsNullOrEmpty(raw))
         {
-            return null;
+            amount = 0;
+            return AmountValidationStatus.BlankOrInvalid;
         }
 
-        return parsed >= DeveloperHub.MinimumDonateVnd && parsed <= DeveloperHub.MaximumDonateVnd ? parsed : null;
+        if (!long.TryParse(raw, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var parsed))
+        {
+            amount = 0;
+            var withoutPlus = raw.TrimStart('+');
+            if (withoutPlus.Length > 0 && withoutPlus.All(char.IsAsciiDigit))
+            {
+                return AmountValidationStatus.AboveMaximum;
+            }
+
+            if (raw.StartsWith('-') && raw.Length > 1 && raw[1..].All(char.IsAsciiDigit))
+            {
+                return AmountValidationStatus.BelowMinimum;
+            }
+
+            return AmountValidationStatus.BlankOrInvalid;
+        }
+
+        amount = parsed;
+        if (parsed < DeveloperHub.MinimumDonateVnd)
+        {
+            return AmountValidationStatus.BelowMinimum;
+        }
+
+        if (parsed > DeveloperHub.MaximumDonateVnd)
+        {
+            return AmountValidationStatus.AboveMaximum;
+        }
+
+        return AmountValidationStatus.Valid;
+    }
+
+    private string GetOrCreateIdempotencyKey(string provider, long amount)
+    {
+        if (this._pendingIdempotencyKey is { Length: > 0 } existing
+            && string.Equals(this._pendingIdempotencyProvider, provider, StringComparison.Ordinal)
+            && this._pendingIdempotencyAmount == amount)
+        {
+            return existing;
+        }
+
+        var created = Guid.NewGuid().ToString("N");
+        this._pendingIdempotencyKey = created;
+        this._pendingIdempotencyProvider = provider;
+        this._pendingIdempotencyAmount = amount;
+        return created;
     }
 
     private async Task StartProviderAsync(string provider)
     {
-        if (this._busy || this._donate is not { ShowStrip: true })
+        if (this._disposed || this._busy || this._donate is not { ShowStrip: true })
         {
             return;
         }
 
-        var amount = this.ResolveAmount();
-        if (amount is null)
+        var cancellationToken = this._closing.Token;
+        if (cancellationToken.IsCancellationRequested)
         {
-            this._errorMessage = FormatMinAmountError(DeveloperHub.MinimumDonateVnd);
             return;
         }
 
-        if (provider == "stripe" && amount.Value < this.MinCardVnd)
+        if (provider is not ("payos" or "bank" or "stripe"))
         {
+            this.ClearCheckoutState();
+            this._errorMessage = L("Unsupported donation method.", "Phương thức ủng hộ không hợp lệ.");
+            return;
+        }
+
+        var amountStatus = this.ValidateSelectedAmount(out var selectedAmount);
+        if (amountStatus != AmountValidationStatus.Valid)
+        {
+            this.ClearCheckoutState();
+            this._errorMessage = amountStatus switch
+            {
+                AmountValidationStatus.BelowMinimum => FormatMinAmountError(provider == "stripe" ? this.MinCardVnd : DeveloperHub.MinimumDonateVnd),
+                AmountValidationStatus.AboveMaximum => FormatMaxAmountError(DeveloperHub.MaximumDonateVnd),
+                _ => FormatInvalidAmountError(DeveloperHub.MinimumDonateVnd, DeveloperHub.MaximumDonateVnd),
+            };
+            return;
+        }
+
+        if (provider == "stripe" && selectedAmount < this.MinCardVnd)
+        {
+            this.ClearCheckoutState();
             this._errorMessage = FormatMinAmountError(this.MinCardVnd);
             return;
         }
 
+        var idempotencyKey = this.GetOrCreateIdempotencyKey(provider, selectedAmount);
         this._busy = true;
         this._errorMessage = null;
         this._manualCopyText = null;
-        this._activeProvider = provider;
-        this._activeAmount = amount.Value;
         this._checkout = null;
         this._qrSvg = null;
+        this._safeCheckoutUrl = null;
+        this._activeProvider = null;
+        this._activeAmount = 0;
 
         try
         {
             var hubState = DeveloperHub.ReadState();
-            var starter = this.StartCheckoutAsync ?? ((a, p, n, c) => DeveloperHub.StartDonationCheckoutAsync(a, p, n, c));
-            var result = await starter(amount.Value, provider, hubState.HostName, hubState.HostContact).ConfigureAwait(true);
-            this._checkout = result;
+            var result = this.StartCheckoutAsync is { } customStarter
+                ? await customStarter(selectedAmount, provider, hubState.HostName, hubState.HostContact).ConfigureAwait(true)
+                : await DeveloperHub.StartDonationCheckoutAsync(selectedAmount, provider, hubState.HostName, hubState.HostContact, idempotencyKey: idempotencyKey).ConfigureAwait(true);
+            if (this._disposed || cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+
             if (!result.Started)
             {
                 this._errorMessage = L(result.En, result.Vi);
@@ -201,23 +381,84 @@ public partial class DonationStrip : ComponentBase, IDisposable
 
             if (provider == "payos")
             {
-                var qrSource = !string.IsNullOrWhiteSpace(result.QrCode) ? result.QrCode : result.Url;
-                if (!string.IsNullOrWhiteSpace(qrSource))
+                var qrSvg = TryRenderQrSvg(result.QrCode);
+                var hasSafeUrl = DeveloperHub.TryValidateDonationCheckoutUrl(result.Url, "payos", out var safePayosUrl);
+                if (string.IsNullOrEmpty(qrSvg) && !hasSafeUrl)
                 {
-                    this._qrSvg = RenderQrSvg(qrSource);
+                    this._errorMessage = L("The hub gave no valid payment page.", "Hub không trả trang thanh toán hợp lệ.");
+                    return;
                 }
+
+                this._qrSvg = qrSvg;
+                this._safeCheckoutUrl = hasSafeUrl ? safePayosUrl : null;
+                this._checkout = result;
+                this._activeProvider = "payos";
+                this._activeAmount = selectedAmount;
+                this._pendingIdempotencyKey = null;
             }
-            else if (provider == "stripe" && result.Url is { } stripeUrl)
+            else if (provider == "bank")
             {
-                try
+                if (result.Bank is not { } bank
+                    || bank.Amount != selectedAmount
+                    || bank.Amount < DeveloperHub.MinimumDonateVnd
+                    || bank.Amount > DeveloperHub.MaximumDonateVnd
+                    || string.IsNullOrWhiteSpace(bank.Account)
+                    || string.IsNullOrWhiteSpace(bank.Note))
                 {
-                    await this.JsRuntime.InvokeVoidAsync("open", this._closing.Token, stripeUrl, "_blank", "noopener").ConfigureAwait(true);
+                    this._errorMessage = L("The hub returned invalid bank transfer details.", "Hub trả thông tin chuyển khoản không hợp lệ.");
+                    return;
                 }
-                catch (JSException)
+
+                this._checkout = result;
+                this._activeProvider = "bank";
+                this._activeAmount = selectedAmount;
+                this._pendingIdempotencyKey = null;
+            }
+            else
+            {
+                if (!DeveloperHub.TryValidateDonationCheckoutUrl(result.Url, "stripe", out var safeStripeUrl))
                 {
-                    // Fallback link inside the screen still opens the Stripe page.
+                    this._errorMessage = L("The hub gave no valid payment page.", "Hub không trả trang thanh toán hợp lệ.");
+                    return;
+                }
+
+                this._safeCheckoutUrl = safeStripeUrl;
+                this._checkout = result;
+                this._activeProvider = "stripe";
+                this._activeAmount = selectedAmount;
+                this._pendingIdempotencyKey = null;
+
+                if (!this._disposed && !cancellationToken.IsCancellationRequested)
+                {
+                    try
+                    {
+                        await this.JsRuntime.InvokeVoidAsync("open", cancellationToken, safeStripeUrl, "_blank", "noopener").ConfigureAwait(true);
+                    }
+                    catch (Exception ex) when (ex is JSException or OperationCanceledException or ObjectDisposedException)
+                    {
+                        // Fallback link inside the screen still opens the Stripe page.
+                    }
                 }
             }
+        }
+        catch (OperationCanceledException) when (this._disposed || cancellationToken.IsCancellationRequested)
+        {
+            // Component disposed while checkout was in flight.
+        }
+        catch (ObjectDisposedException) when (this._disposed)
+        {
+            // Component disposed while checkout was in flight.
+        }
+        catch (Exception)
+        {
+            this._checkout = null;
+            this._qrSvg = null;
+            this._safeCheckoutUrl = null;
+            this._activeProvider = null;
+            this._activeAmount = 0;
+            this._errorMessage = L(
+                "Could not start the donation right now; please try again in a moment.",
+                "Chưa thể tạo giao dịch ủng hộ lúc này; vui lòng thử lại sau giây lát.");
         }
         finally
         {
@@ -227,15 +468,42 @@ public partial class DonationStrip : ComponentBase, IDisposable
 
     private async Task CopyAsync(string text)
     {
+        if (this._disposed || string.IsNullOrEmpty(text))
+        {
+            return;
+        }
+
+        var cancellationToken = this._closing.Token;
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+
         try
         {
-            await this.JsRuntime.InvokeVoidAsync("navigator.clipboard.writeText", this._closing.Token, text).ConfigureAwait(true);
+            await this.JsRuntime.InvokeVoidAsync("navigator.clipboard.writeText", cancellationToken, text).ConfigureAwait(true);
+            if (this._disposed || cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+
             this._manualCopyText = null;
             this.ServiceProvider.GetService<IToastService>()?.ShowSuccess(L("Copied.", "Đã copy."));
         }
-        catch (JSException)
+        catch (OperationCanceledException) when (this._disposed || cancellationToken.IsCancellationRequested)
         {
-            this._manualCopyText = text;
+            // Component disposed while clipboard call was in flight.
+        }
+        catch (ObjectDisposedException) when (this._disposed)
+        {
+            // Component disposed while clipboard call was in flight.
+        }
+        catch (Exception ex) when (ex is JSException or OperationCanceledException or InvalidOperationException)
+        {
+            if (!this._disposed)
+            {
+                this._manualCopyText = text;
+            }
         }
     }
 }
