@@ -33,6 +33,35 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
     /// </summary>
     private const int CurrentFormatVersion = 2;
 
+    internal const string ResetIdentitySequencesSql = """
+        DO $$
+        DECLARE
+            seq text;
+            max_id bigint;
+        BEGIN
+            seq := pg_get_serial_sequence('hnmo.chat_log', 'id');
+            IF seq IS NOT NULL THEN
+                SELECT MAX(id) INTO max_id FROM hnmo.chat_log;
+                IF max_id IS NULL THEN
+                    PERFORM setval(seq, 1, false);
+                ELSE
+                    PERFORM setval(seq, max_id, true);
+                END IF;
+            END IF;
+
+            seq := pg_get_serial_sequence('hnmo.item_trace_event', 'id');
+            IF seq IS NOT NULL THEN
+                EXECUTE 'SELECT MAX(id)::bigint FROM hnmo.item_trace_event' INTO max_id;
+                IF max_id IS NULL THEN
+                    PERFORM setval(seq, 1, false);
+                ELSE
+                    PERFORM setval(seq, max_id, true);
+                END IF;
+            END IF;
+        END
+        $$;
+        """;
+
     private const string TableEntryExtension = ".bin";
 
     private static readonly string[] IncludedSchemas =
@@ -42,6 +71,7 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
         SchemaNames.Guild,
         SchemaNames.Friend,
         SchemaNames.AdminPanel,
+        SchemaNames.Hnmo,
     ];
 
     /// <inheritdoc />
@@ -127,6 +157,9 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
         await MigrateToSnapshotStateAsync<AdminPanelContext>(manifest.AdminPanelMigrations, cancellationToken).ConfigureAwait(false);
 
         await using var connection = await CreateConnectionAsync(cancellationToken).ConfigureAwait(false);
+        PostgresBootstrap.InvalidateSharedSchemaCache(connection.ConnectionString);
+        await EnsureHnmoSchemaAsync(connection, cancellationToken).ConfigureAwait(false);
+
         var existingTables = (await GetTableNamesAsync(connection, cancellationToken).ConfigureAwait(false))
             .Select(table => table.ToString())
             .ToHashSet(StringComparer.Ordinal);
@@ -158,6 +191,7 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
         }
 
         await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        await ResetIdentitySequencesAsync(connection, cancellationToken).ConfigureAwait(false);
         await connection.CloseAsync().ConfigureAwait(false);
 
         // Bring the restored data to the current state of this server.
@@ -247,6 +281,20 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
         {
             // That's expected when there is no database yet.
         }
+    }
+
+    private static async Task EnsureHnmoSchemaAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = PostgresBootstrap.SharedSchemaSql + PostgresItemTraceStore.SchemaSql;
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task ResetIdentitySequencesAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = ResetIdentitySequencesSql;
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task<NpgsqlConnection> CreateConnectionAsync(CancellationToken cancellationToken)

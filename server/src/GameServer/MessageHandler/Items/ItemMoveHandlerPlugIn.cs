@@ -32,14 +32,19 @@ internal class ItemMoveHandlerPlugIn : IPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
-        ItemMoveRequest message = packet;
-
         // to make it compatible with multiple versions, we just handle the data which is coming after that manually
         var itemSize = 12;
         if (player is RemotePlayer remotePlayer)
         {
             itemSize = remotePlayer.ItemSerializer.NeededSpace;
         }
+
+        if (packet.Length < 7 + itemSize)
+        {
+            return;
+        }
+
+        ItemMoveRequest message = packet;
 
         var toStorage = (ItemStorageKind)packet.Span[5 + itemSize];
         byte toSlot = packet.Span[6 + itemSize];

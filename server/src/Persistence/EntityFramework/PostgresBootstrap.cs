@@ -268,6 +268,16 @@ public static class PostgresBootstrap
             cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>Clears the in-process shared-schema cache entry for <paramref name="connectionString"/> (e.g. after database recreation).</summary>
+    /// <param name="connectionString">The Npgsql connection string.</param>
+    internal static void InvalidateSharedSchemaCache(string connectionString)
+    {
+        if (!string.IsNullOrWhiteSpace(connectionString))
+        {
+            EnsuredSharedSchema.TryRemove(NormalizeCacheKey(connectionString), out _);
+        }
+    }
+
     /// <summary>
     /// Ensures the shared <c>hnmo</c> schema, feature tables, indexes, and role grants exist while the caller
     /// already holds <see cref="WithDatabaseBootstrapLockAsync"/> on <paramref name="conn"/>.
