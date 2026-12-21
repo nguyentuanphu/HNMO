@@ -4,6 +4,7 @@
 
 using System.Net;
 using System.Net.Sockets;
+using System.Text.Json;
 using HNMO.Integrity;
 using HNMO.Interfaces;
 using Microsoft.Extensions.Hosting;
@@ -310,6 +311,274 @@ public class I304AdmissionAndSyncTests
             Assert.That(classicDecision.ReasonKey, Is.EqualTo("bootPrimaryFallback"));
             Assert.That(s9Decision.Allowed, Is.False);
         });
+    }
+
+    [Test]
+    public void EvaluateRealmStartOrBootAndCloneWithoutSeasonNinePreserveGrandfatherProofForClassic()
+    {
+        var options = new LauncherOptions
+        {
+            SavePath = this._saveDir,
+            SeasonNineDataAvailable = false,
+            SeasonSixEnabled = true,
+            SeasonNineEnabled = true,
+            ClassicEnabled = true,
+        };
+        var launcher = new GameLauncher(options, this._saveDir, new StubLifetime(), NullLogger<GameLauncher>.Instance);
+        var verifiedSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            HnmoSeasonInstance.SeasonSix,
+            HnmoSeasonInstance.Classic,
+        };
+        var settings = new HostSettings
+        {
+            SeasonSixEnabled = true,
+            SeasonNineEnabled = true,
+            ArenaEnabled = false,
+            ClassicEnabled = true,
+            GrandfatheredMultiSeason = true,
+            GrandfatheredVersion = HostSettingsStore.CurrentGrandfatherSchemaVersion,
+            GrandfatheredSeasons = [HnmoSeasonInstance.Classic, HnmoSeasonInstance.SeasonSix],
+            GrandfatheredSignature = "test-grandfather-hmac",
+            VerifiedGrandfatheredSeasons = verifiedSet,
+        };
+
+        var cloned = GameLauncher.CloneWithoutSeasonNine(settings);
+        var classicCold = launcher.EvaluateRealmStartOrBoot(
+            settings,
+            HnmoSeasonInstance.Classic,
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+        var classicWhileS6Running = launcher.EvaluateRealmStartOrBoot(
+            settings,
+            HnmoSeasonInstance.Classic,
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { HnmoSeasonInstance.SeasonSix });
+        var s6WhileClassicRunning = launcher.EvaluateRealmStartOrBoot(
+            settings,
+            HnmoSeasonInstance.SeasonSix,
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { HnmoSeasonInstance.Classic });
+        var s9Decision = launcher.EvaluateRealmStartOrBoot(
+            settings,
+            HnmoSeasonInstance.SeasonNine,
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cloned.SeasonNineEnabled, Is.False);
+            Assert.That(cloned.GrandfatheredMultiSeason, Is.True);
+            Assert.That(cloned.GrandfatheredVersion, Is.EqualTo(HostSettingsStore.CurrentGrandfatherSchemaVersion));
+            Assert.That(cloned.GrandfatheredSeasons, Is.EquivalentTo(new[] { HnmoSeasonInstance.Classic, HnmoSeasonInstance.SeasonSix }));
+            Assert.That(cloned.GrandfatheredSignature, Is.EqualTo("test-grandfather-hmac"));
+            Assert.That(cloned.VerifiedGrandfatheredSeasons, Is.Not.Null);
+            Assert.That(cloned.VerifiedGrandfatheredSeasons, Is.EquivalentTo(new[] { HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.Classic }));
+            Assert.That(classicCold.Allowed, Is.True, "Grandfathered Classic must not be locked out on cold boot when S9 is enabled without Data_S9.");
+            Assert.That(classicCold.IsGrandfathered, Is.True);
+            Assert.That(classicWhileS6Running.Allowed, Is.True, "Grandfathered Classic must not be locked out while S6 is already running.");
+            Assert.That(classicWhileS6Running.IsGrandfathered, Is.True);
+            Assert.That(s6WhileClassicRunning.Allowed, Is.True);
+            Assert.That(s9Decision.Allowed, Is.False, "Non-grandfathered S9 without Data_S9 must remain blocked.");
+        });
+    }
+
+    [Test]
+    public async Task RevertSeasonFlagsAndPersistLockedSkipsDiskWriteForAllOffInvalidArenaOrConcurrentSaveAsync()
+    {
+        var settingsPath = Path.Combine(this._saveDir, HostSettingsStore.FileName);
+        HostSettingsStore.Save(settingsPath, new HostSettings
+        {
+            SeasonSixEnabled = true,
+            SeasonNineEnabled = false,
+            ArenaEnabled = false,
+            ClassicEnabled = false,
+        });
+
+        var options = new LauncherOptions
+        {
+            SavePath = this._saveDir,
+            SettingsFilePath = settingsPath,
+            SeasonSixEnabled = true,
+            SeasonNineEnabled = true,
+            ArenaEnabled = false,
+            ClassicEnabled = false,
+        };
+        var launcher = new GameLauncher(options, this._saveDir, new StubLifetime(), NullLogger<GameLauncher>.Instance);
+
+        // 1) Initial/unconfigured all-false flags must revert in-memory options without persisting an invalid all-off config.
+        launcher.RevertSeasonFlagsAndPersistLocked(
+            prevS6: false,
+            prevS9: false,
+            prevArena: false,
+            prevClassic: false,
+            prevWasS6: false);
+        var afterAllOff = HostSettingsStore.TryLoad(settingsPath)!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(options.SeasonSixEnabled, Is.False);
+            Assert.That(options.SeasonNineEnabled, Is.False);
+            Assert.That(afterAllOff.SeasonSixEnabled, Is.True, "All-off revert must never overwrite hnmo-settings.json.");
+        });
+
+        // 2) Invalid Arena dependency flags (S6 + Arena without S9 or Classic) must never be written to disk.
+        HostSettingsStore.Save(settingsPath, new HostSettings
+        {
+            SeasonSixEnabled = false,
+            SeasonNineEnabled = false,
+            ArenaEnabled = false,
+            ClassicEnabled = true,
+        });
+        launcher.RevertSeasonFlagsAndPersistLocked(
+            prevS6: true,
+            prevS9: false,
+            prevArena: true,
+            prevClassic: false,
+            prevWasS6: true);
+        using (var rawDoc = JsonDocument.Parse(await File.ReadAllTextAsync(settingsPath)))
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(options.SeasonSixEnabled, Is.True);
+                Assert.That(options.ArenaEnabled, Is.True);
+                Assert.That(rawDoc.RootElement.GetProperty("ClassicEnabled").GetBoolean(), Is.True);
+                Assert.That(rawDoc.RootElement.GetProperty("SeasonSixEnabled").GetBoolean(), Is.False);
+                Assert.That(rawDoc.RootElement.GetProperty("ArenaEnabled").GetBoolean(), Is.False);
+            });
+        }
+
+        // 3) Concurrent AdminPanel save (disk differs from observedSettings) must not be clobbered.
+        launcher.RevertSeasonFlagsAndPersistLocked(
+            prevS6: true,
+            prevS9: false,
+            prevArena: false,
+            prevClassic: false,
+            prevWasS6: true,
+            observedSettings: new HostSettings
+            {
+                SeasonSixEnabled = false,
+                SeasonNineEnabled = true,
+                ArenaEnabled = false,
+                ClassicEnabled = false,
+            });
+        var afterConcurrent = HostSettingsStore.TryLoad(settingsPath)!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(afterConcurrent.ClassicEnabled, Is.True, "Concurrent AdminPanel settings save must not be overwritten.");
+            Assert.That(afterConcurrent.SeasonSixEnabled, Is.False);
+        });
+
+        // 4) Valid revert when disk still matches observedSettings updates hnmo-settings.json cleanly.
+        launcher.RevertSeasonFlagsAndPersistLocked(
+            prevS6: true,
+            prevS9: false,
+            prevArena: false,
+            prevClassic: false,
+            prevWasS6: true,
+            observedSettings: new HostSettings
+            {
+                SeasonSixEnabled = false,
+                SeasonNineEnabled = false,
+                ArenaEnabled = false,
+                ClassicEnabled = true,
+            });
+        var afterValidRevert = HostSettingsStore.TryLoad(settingsPath)!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(afterValidRevert.SeasonSixEnabled, Is.True);
+            Assert.That(afterValidRevert.ClassicEnabled, Is.False);
+        });
+    }
+
+    [Test]
+    public async Task SyncSecondaryProgramsDetailedAsyncPoolRestartPrimaryFailureRollsBackPrimaryAndArenaAsync()
+    {
+        var (launcher, options, settingsPath, connectBase) = this.CreateFakeHostLauncher(
+            s6: true,
+            s9: true,
+            arena: true,
+            classic: false,
+            s9DataAvailable: true);
+        launcher.OverrideHubLinkReaderForTest = () => new HostHubLinkStatus(true, "h@example.test", "acc-test", ["google"], DateTimeOffset.UtcNow, "ok");
+        using var watcherCts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        try
+        {
+            var initial = await launcher.StartGameOutcomeAsync();
+            Assert.That(initial.State, Is.EqualTo(RealmOperationState.Done), $"Initial 3-realm start failed: {launcher.LastError}");
+            Assert.That(launcher.IsRealmRunningForTest(HnmoSeasonInstance.SeasonSix), Is.True);
+
+            var serverDir = options.ServerPath;
+            var delayDirective = Path.Combine(serverDir, "s6.start-delay-ms");
+            var failDirective = Path.Combine(serverDir, "s6.fail-early-exit");
+            var eventsLog = Path.Combine(serverDir, "s6.events.log");
+            await File.WriteAllTextAsync(delayDirective, "400", watcherCts.Token);
+            await File.WriteAllTextAsync(failDirective, "1", watcherCts.Token);
+
+            var clearOnceTask = Task.Run(
+                async () =>
+                {
+                    while (!watcherCts.IsCancellationRequested)
+                    {
+                        if (File.Exists(eventsLog))
+                        {
+                            string logText;
+                            try
+                            {
+                                logText = await File.ReadAllTextAsync(eventsLog, watcherCts.Token);
+                            }
+                            catch (IOException)
+                            {
+                                logText = string.Empty;
+                            }
+
+                            if (logText.Contains("EARLY_EXIT:", StringComparison.Ordinal))
+                            {
+                                File.Delete(failDirective);
+                                File.Delete(delayDirective);
+                                return;
+                            }
+                        }
+
+                        await Task.Delay(10, watcherCts.Token);
+                    }
+                },
+                watcherCts.Token);
+
+            HostSettingsStore.Save(settingsPath, new HostSettings
+            {
+                LauncherEnabled = true,
+                ConnectServerPort = connectBase,
+                AdminPort = new Uri(options.AdminUrl).Port,
+                DatabasePort = options.DatabasePort,
+                SeasonSixEnabled = true,
+                SeasonNineEnabled = true,
+                ArenaEnabled = true,
+                ClassicEnabled = true,
+            });
+
+            var outcome = await launcher.SyncSecondaryProgramsDetailedAsync();
+            await clearOnceTask;
+
+            var s9 = launcher.FindSecondary(HnmoSeasonInstance.SeasonNine)!;
+            var arena = launcher.FindSecondary(HnmoSeasonInstance.Arena)!;
+            var diskAfter = HostSettingsStore.TryLoad(settingsPath)!;
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(outcome.Accepted, Is.False);
+                Assert.That(outcome.Stopped, Is.EqualTo(0), "All pool-restarted realms (S6, S9, Arena) must roll back cleanly.");
+                Assert.That(launcher.IsRealmRunningForTest(HnmoSeasonInstance.SeasonSix), Is.True, "Pool-restarted S6 must be rolled back onto standard pools.");
+                Assert.That(s9.Process, Is.Not.Null);
+                Assert.That(s9.Process!.HasExited, Is.False);
+                Assert.That(s9.LaunchedProgramCount, Is.EqualTo(3));
+                Assert.That(arena.Process, Is.Not.Null);
+                Assert.That(arena.Process!.HasExited, Is.False, "Arena must also roll back once S6 is included in rollback.");
+                Assert.That(arena.LaunchedProgramCount, Is.EqualTo(3));
+                Assert.That(options.ClassicEnabled, Is.False);
+                Assert.That(diskAfter.ClassicEnabled, Is.False);
+            });
+        }
+        finally
+        {
+            await watcherCts.CancelAsync();
+            await launcher.StopAsync(CancellationToken.None);
+        }
     }
 
     [Test]

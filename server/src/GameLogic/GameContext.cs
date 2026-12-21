@@ -347,17 +347,25 @@ public class GameContext : AsyncDisposable, IGameContext
 
             if (Volatile.Read(ref this._periodicTasksStopped) != 0)
             {
+                var resumed = false;
                 try
                 {
                     this._tasksTimer.Change(1000, 1000);
                     this._recoverTimer.Change(this.Configuration.RecoveryInterval, this.Configuration.RecoveryInterval);
                     Volatile.Write(ref this._periodicTasksStopped, 0);
+                    resumed = true;
                 }
                 catch (ObjectDisposedException)
                 {
                     // Timers were concurrently disposed during shutdown; leave stopped flag set.
-                    StopTimerSafely(this._tasksTimer);
-                    Volatile.Write(ref this._periodicTasksStopped, 1);
+                }
+                finally
+                {
+                    if (!resumed)
+                    {
+                        StopTimerSafely(this._tasksTimer);
+                        Volatile.Write(ref this._periodicTasksStopped, 1);
+                    }
                 }
             }
         }
