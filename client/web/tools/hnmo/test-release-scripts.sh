@@ -390,9 +390,9 @@ per_os_build() { # <downloads dir> <version> <target> [signing key, with the too
   local f="$1/per-os/$3/HNMO"; rm -rf "$f"; mkdir -p "$f/server" "$f/web/wwwroot/js"
   printf 'one' > "$f/server/a.dll"; printf 'only %s' "$3" > "$f/server/os-$3.dll"; printf 'bundle' > "$f/web/wwwroot/js/main.min.js"
   case "$3" in
-    win-x64) printf 'startup' > "$f/server/HNMO.Startup.dll"; printf 'exe' > "$f/server/HNMO.Startup.exe"; printf 'web' > "$f/web/HNMO.exe" ;;
+    win-x64) printf 'exe' > "$f/server/HNMO.Startup.exe"; printf 'web' > "$f/web/HNMO.exe" ;;
     macos) printf 'startup' > "$f/server/HNMO.Startup.dll"; printf 'web' > "$f/web/HNMO.dll" ;;
-    *) printf 'startup' > "$f/server/HNMO.Startup.dll"; printf 'elf' > "$f/server/HNMO.Startup"; printf 'web' > "$f/web/HNMO" ;;
+    *) printf 'elf' > "$f/server/HNMO.Startup"; printf 'web' > "$f/web/HNMO" ;;
   esac
   python3 - "${PER_OS_TOOLS:-$tools}/write-update-manifest.py" "$f" "$2" "$3" <<'PY'
 import importlib.util, sys

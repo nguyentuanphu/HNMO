@@ -43,9 +43,9 @@ HAS_OPENSSL = shutil.which('openssl') is not None
 HAS_GIT = shutil.which('git') is not None
 
 PROGRAMS = {
-    'win-x64': ['server/HNMO.Startup.exe', 'server/HNMO.Startup.dll', 'web/HNMO.exe'],
-    'linux-x64': ['server/HNMO.Startup', 'server/HNMO.Startup.dll', 'web/HNMO'],
-    'osx-arm64': ['server/HNMO.Startup', 'server/HNMO.Startup.dll', 'web/HNMO'],
+    'win-x64': ['server/HNMO.Startup.exe', 'web/HNMO.exe'],
+    'linux-x64': ['server/HNMO.Startup', 'web/HNMO'],
+    'osx-arm64': ['server/HNMO.Startup', 'web/HNMO'],
     'portable': ['server/HNMO.Startup.dll', 'web/HNMO.dll', 'server/HNMO.Startup.runtimeconfig.json'],
     'macos': ['server/HNMO.Startup.dll', 'web/HNMO.dll', 'server/HNMO.Startup.runtimeconfig.json'],
 }
@@ -128,6 +128,7 @@ class SigningTests(unittest.TestCase):
         self.assertIn('server/HNMO.Startup.exe', files)
         self.assertIn('web/HNMO.exe', files)
         self.assertNotIn('server/HNMO.Startup', files)
+        self.assertNotIn('server/HNMO.Startup.dll', files)
         self.assertNotIn('web/HNMO', files)
         self.assertIn('version.json', files)
         self.assertIn('launcher/start-hidden.vbs', files)
@@ -143,6 +144,7 @@ class SigningTests(unittest.TestCase):
             self.assertIn('server/HNMO.Startup', files)
             self.assertIn('web/HNMO', files)
             self.assertNotIn('server/HNMO.Startup.exe', files)
+            self.assertNotIn('server/HNMO.Startup.dll', files)
 
     # W06: the portable folder has no app hosts; its .dll files and start-up files are listed.
     def test_portable_package_file_set(self):
@@ -674,9 +676,10 @@ class CreditAllowlistTests(unittest.TestCase):
         return folder
 
     def test_exact_credit_allowlist_tags_credit_and_excludes_host_content(self):
-        for target, web_bin, non_credit_extra in (
-            ('portable', 'web/HNMO.dll', ()),
-            ('win-x64', 'web/HNMO.exe', ('server/HNMO.Startup.exe',)),
+        for target, web_bin, credit_extra, non_credit_extra in (
+            ('portable', 'web/HNMO.dll', (), ('server/HNMO.Startup.dll',)),
+            ('win-x64', 'web/HNMO.exe', ('server/HNMO.Startup.exe',), ()),
+            ('linux-x64', 'web/HNMO', ('server/HNMO.Startup',), ()),
         ):
             with self.subTest(target=target):
                 folder = self._build_full_package(target)
@@ -705,13 +708,13 @@ class CreditAllowlistTests(unittest.TestCase):
                     'web/wwwroot/js/calculator.min.js',
                     'web/wwwroot/js/chunk-ABCD1234.js',
                     *(f'web/wwwroot/{h}' for h in self.PUBLIC_CREDIT_HTML + self.BRIDGE_CREDIT_HTML),
+                    *credit_extra,
                 }
                 for rel in sorted(expected_credit):
                     self.assertIn(rel, by_path, f'missing credit entry {rel}')
                     self.assertEqual(by_path[rel].get('role'), 'credit', f'expected role=credit for {rel}')
 
                 expected_non_credit = {
-                    'server/HNMO.Startup.dll',
                     'server/HNMO.GameLogic.dll',
                     'server/HNMO.Network.dll',
                     'server/HNMO.Startup.runtimeconfig.json',
@@ -725,6 +728,9 @@ class CreditAllowlistTests(unittest.TestCase):
                 for rel in sorted(expected_non_credit):
                     self.assertIn(rel, by_path, f'missing security entry {rel}')
                     self.assertNotIn('role', by_path[rel], f'non-credit file {rel} must not have credit role')
+
+                if target != 'portable':
+                    self.assertNotIn('server/HNMO.Startup.dll', by_path)
 
                 excluded = (
                     'save/hnmo-settings.json',

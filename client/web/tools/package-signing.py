@@ -123,6 +123,8 @@ CREDIT_SERVER_STATIC = (
 )
 CREDIT_LAUNCHER_BINARIES = ('launcher/Start HNMO.exe', 'launcher/Start HNMO.dll')
 CREDIT_EXACT_PATHS = frozenset({
+    'server/HNMO.Startup.exe',
+    'server/HNMO.Startup',
     'server/HNMO.Web.AdminPanel.dll',
     'web/HNMO.dll',
     'web/HNMO.exe',
@@ -183,9 +185,9 @@ def required_files(target: str) -> list[str]:
         # the app hosts of the build machine are removed, the .dll files start it.
         return ['server/HNMO.Startup.dll', 'web/HNMO.dll']
     if target.startswith('win-'):
-        return ['server/HNMO.Startup.exe', 'server/HNMO.Startup.dll', 'web/HNMO.exe']
+        return ['server/HNMO.Startup.exe', 'web/HNMO.exe']
     if target.startswith(('linux-', 'osx-')):
-        return ['server/HNMO.Startup', 'server/HNMO.Startup.dll', 'web/HNMO']
+        return ['server/HNMO.Startup', 'web/HNMO']
     raise ValueError(f'unknown package target {target!r}')
 
 

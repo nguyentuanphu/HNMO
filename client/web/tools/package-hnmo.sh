@@ -112,6 +112,7 @@ mkdir -p "$OUT"
 NET_MAJOR="$(sed -n 's#.*<TargetFramework>net\([0-9]*\)\..*#\1#p' "$WEB/bridge/HNMO.Web.csproj" | head -1)"
 NET_MAJOR="${NET_MAJOR:-10}"
 OBF_TARGETS="$WEB/tools/hnmo/HnmoObfuscar.targets"
+STARTUP_OBF_TARGETS="$WEB/tools/hnmo/HnmoStartupBundleObfuscar.targets"
 OBF_RUNNER="$WEB/tools/hnmo/run-obfuscar.mjs"
 HNMO_PACKAGED_PROPS=(-p:HnmoPackagedBuild=true)
 if [ "${HNMO_OFFICIAL_RELEASE:-0}" = 1 ]; then
@@ -162,10 +163,19 @@ if [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; then
     # The runtime's own licence texts stay with it (ThirdPartyNotices, LICENSE).
   done
 else
-  # Per-OS archive: publish server/ and web/ self-contained with native apphosts so 1.0.7 -> 1.0.8
+  # Per-OS archive: publish server/ and web/ self-contained single-file with native apphosts so 1.0.7 -> 1.0.8
   # upgrades, Run keys, services, shortcuts and the stripped-env updater runner all keep working without DOTNET_ROOT.
+  STARTUP_OBF_ARGS=()
+  if [ "${HNMO_SKIP_OBFUSCAR:-0}" != 1 ]; then
+    STARTUP_OBF_ARGS=(
+      "-p:CustomAfterMicrosoftCommonTargets=$STARTUP_OBF_TARGETS"
+      "-p:HnmoObfuscateStartupBundle=true"
+      "-p:HnmoObfuscarConfig=$WEB/tools/hnmo/obfuscar.xml.in"
+    )
+  fi
   dotnet publish "$SERVER_SOURCE/src/Startup/HNMO.Startup.csproj" -c Release -r "$RUNTIME" --self-contained \
-    -p:PublishSingleFile=false \
+    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
+    "${STARTUP_OBF_ARGS[@]}" \
     -p:DebugType=none -p:DebugSymbols=false -p:GenerateDocumentationFile=false \
     -p:AllowedReferenceRelatedFileExtensions=.no-related-files \
     "${HNMO_PACKAGED_PROPS[@]}" \
@@ -252,14 +262,13 @@ elif [ -f "$NATIVE_PREBUILT" ]; then
   cp -f "$NATIVE_PREBUILT" "$OUT/server/$native_lib_name"
 fi
 
-# Layer 3 hardening: obfuscate server assemblies (and bridge/tray) cleanly via modular Obfuscar templates.
-if [ "${HNMO_SKIP_OBFUSCAR:-0}" != 1 ]; then
+# Layer 3 hardening: obfuscate loose server and bridge assemblies for portable/macos via modular Obfuscar templates.
+# Per-OS builds obfuscate HNMO.Startup and HNMO.Web assemblies pre-bundle via MSBuild targets above.
+if [ "${HNMO_SKIP_OBFUSCAR:-0}" != 1 ] && { [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; }; then
   echo "Obfuscating server assemblies (Obfuscar)"
   node "$OBF_RUNNER" --config "$WEB/tools/hnmo/obfuscar.xml.in" --in-dir "$OUT/server" --net-major "$NET_MAJOR"
-  if [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; then
-    echo "Obfuscating web bridge assembly (Obfuscar)"
-    node "$OBF_RUNNER" --config "$WEB/tools/hnmo/obfuscar-bridge.xml.in" --in-dir "$OUT/web" --net-major "$NET_MAJOR"
-  fi
+  echo "Obfuscating web bridge assembly (Obfuscar)"
+  node "$OBF_RUNNER" --config "$WEB/tools/hnmo/obfuscar-bridge.xml.in" --in-dir "$OUT/web" --net-major "$NET_MAJOR"
 fi
 
 # Strip any precompressed .br/.gz copies from server/wwwroot and pack ItemEditor icons into items.zip.
