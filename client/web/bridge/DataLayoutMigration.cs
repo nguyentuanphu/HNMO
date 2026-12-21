@@ -124,21 +124,46 @@ internal static class DataLayoutMigration
         var fullDataPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dataPath));
         var s9PacksPath = Path.Combine(fullDataPath, PacksFolderName, S9FolderName);
         var s9LoosePath = Path.Combine(fullDataPath, S9FolderName);
-        if (HasPackFiles(s9PacksPath) || HasAnyFiles(s9LoosePath))
-        {
-            return GameFiles.FromPacksDirectory(s9PacksPath, logger, gameFiles, looseRoot: s9LoosePath);
-        }
-
         var dataParent = Path.GetDirectoryName(fullDataPath) ?? contentRoot;
         var legacyS9Path = Path.GetFullPath(Path.Combine(dataParent, LegacyS9FolderName));
-        if (!string.Equals(legacyS9Path, gameFiles.Root, StringComparison.OrdinalIgnoreCase)
-            && HasAnyFiles(legacyS9Path))
+        var hasLegacyS9 = !string.Equals(legacyS9Path, gameFiles.Root, StringComparison.OrdinalIgnoreCase)
+            && HasAnyFiles(legacyS9Path);
+
+        if (HasPackFiles(s9PacksPath) || HasAnyFiles(s9LoosePath))
+        {
+            GameFiles? legacyFallback = null;
+            if (hasLegacyS9)
+            {
+                logger?.LogWarning(
+                    "Legacy {LegacyFolder} directory '{LegacyPath}' still contains files alongside Data/packs/s9 or Data/s9; layering it underneath the new layout until migration completes.",
+                    LegacyS9FolderName,
+                    legacyS9Path);
+                legacyFallback = GameFiles.FromPacksDirectory(
+                    Path.Combine(legacyS9Path, PacksFolderName),
+                    logger,
+                    gameFiles,
+                    looseRoot: legacyS9Path);
+            }
+
+            return GameFiles.FromPacksDirectory(
+                s9PacksPath,
+                logger,
+                gameFiles,
+                looseRoot: s9LoosePath,
+                fallback: legacyFallback);
+        }
+
+        if (hasLegacyS9)
         {
             logger?.LogInformation(
                 "Using legacy {LegacyFolder} directory '{LegacyPath}' because no Data/packs/s9 or Data/s9 overlay was found.",
                 LegacyS9FolderName,
                 legacyS9Path);
-            return new GameFiles(legacyS9Path, logger, gameFiles);
+            return GameFiles.FromPacksDirectory(
+                Path.Combine(legacyS9Path, PacksFolderName),
+                logger,
+                gameFiles,
+                looseRoot: legacyS9Path);
         }
 
         return null;

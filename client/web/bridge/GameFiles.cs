@@ -44,6 +44,7 @@ internal sealed class GameFiles : IDisposable
     private readonly DataPackArchive? _packs;
     private readonly bool _enumerateLoose;
     private readonly bool _allowLooseFallback;
+    private readonly GameFiles? _fallback;
     private readonly ConcurrentDictionary<string, Dictionary<string, string>?> _directories = new();
 
     // The web game asks for files that are often not there on purpose: an interface document in the theme's folder
@@ -68,31 +69,34 @@ internal sealed class GameFiles : IDisposable
         ILogger? logger,
         GameFiles? baseFiles,
         bool enumerateLoose,
-        bool allowLooseFallback)
+        bool allowLooseFallback,
+        GameFiles? fallback = null)
     {
         this._root = Path.GetFullPath(root);
         this._logger = logger;
         this._packs = DataPackArchive.TryLoad(packsDirectory, baseFiles?._packs);
         this._enumerateLoose = enumerateLoose;
         this._allowLooseFallback = allowLooseFallback;
+        this._fallback = fallback;
     }
 
-    /// <summary>Loads packed assets directly from <paramref name="packsPath"/> (for example <c>Data/packs/s9</c>), optionally falling back to <paramref name="looseRoot"/> (for example <c>Data/s9</c>) for migrated custom loose files.</summary>
+    /// <summary>Loads packed assets directly from <paramref name="packsPath"/> (for example <c>Data/packs/s9</c>), optionally falling back to <paramref name="looseRoot"/> (for example <c>Data/s9</c>) for migrated custom loose files and an optional <paramref name="fallback"/> overlay (for example an un-migrated <c>Data_S9</c> folder).</summary>
     public static GameFiles FromPacksDirectory(
         string packsPath,
         ILogger? logger = null,
         GameFiles? baseFiles = null,
-        string? looseRoot = null)
+        string? looseRoot = null,
+        GameFiles? fallback = null)
     {
         var fullPacksPath = Path.GetFullPath(packsPath);
         var hasLooseRoot = !string.IsNullOrWhiteSpace(looseRoot);
         var root = hasLooseRoot ? Path.GetFullPath(looseRoot!) : fullPacksPath;
-        return new GameFiles(root, fullPacksPath, logger, baseFiles, enumerateLoose: hasLooseRoot, allowLooseFallback: hasLooseRoot);
+        return new GameFiles(root, fullPacksPath, logger, baseFiles, enumerateLoose: hasLooseRoot, allowLooseFallback: hasLooseRoot, fallback: fallback);
     }
 
     public string Root => this._root;
 
-    public bool UsingPacks => this._packs is not null;
+    public bool UsingPacks => this._packs is not null || (this._fallback?.UsingPacks ?? false);
 
     public int PackCount => this._packs?.PackCount ?? 0;
 
@@ -104,6 +108,7 @@ internal sealed class GameFiles : IDisposable
     public void Dispose()
     {
         this._packs?.Dispose();
+        this._fallback?.Dispose();
     }
 
     private void ReportMissing(string relativePath)
@@ -146,14 +151,16 @@ internal sealed class GameFiles : IDisposable
 
             if (!this._allowLooseFallback)
             {
-                return false;
+                return this._fallback is not null
+                    && await this._fallback.TryServeAsync(context, relativePath).ConfigureAwait(false);
             }
         }
 
         var file = this.Resolve(relativePath);
         if (file is null)
         {
-            return false;
+            return this._fallback is not null
+                && await this._fallback.TryServeAsync(context, relativePath).ConfigureAwait(false);
         }
 
         var info = new FileInfo(file);
@@ -497,6 +504,11 @@ internal sealed class GameFiles : IDisposable
 
             if (!this._allowLooseFallback)
             {
+                if (this._fallback is not null)
+                {
+                    return this._fallback.TryGetSize(relativePath, out size);
+                }
+
                 size = 0;
                 return false;
             }
@@ -505,6 +517,11 @@ internal sealed class GameFiles : IDisposable
         var file = this.Resolve(relativePath);
         if (file is null)
         {
+            if (this._fallback is not null)
+            {
+                return this._fallback.TryGetSize(relativePath, out size);
+            }
+
             size = 0;
             return false;
         }
@@ -601,6 +618,11 @@ internal sealed class GameFiles : IDisposable
         if (this._packs is not null)
         {
             paths = paths.Concat(this._packs.EntryPaths);
+        }
+
+        if (this._fallback is not null)
+        {
+            paths = paths.Concat(this._fallback.ListRelativePaths());
         }
 
         return paths

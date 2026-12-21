@@ -297,19 +297,105 @@ public class DataLayoutMigrationTests
         var s9Stage = Path.Combine(this._root, "stage-s9");
         var packedBytes = "new-layout-pack-asset"u8.ToArray();
         WriteFile(Path.Combine(dataDir, "World1", "base.bmd"), "base"u8.ToArray());
-        WriteFile(Path.Combine(s9Stage, "World92", "new_layout.bmd"), packedBytes);
+        WriteFile(Path.Combine(s9Stage, "World92", "shared.bmd"), packedBytes);
         DataPackArchive.BuildPacks(s9Stage, Path.Combine(dataDir, "packs", "s9"), allowlistPath: null);
+        WriteFile(Path.Combine(this._root, "Data_S9", "World92", "shared.bmd"), "legacy-stale-asset"u8.ToArray());
         WriteFile(Path.Combine(this._root, "Data_S9", "World92", "legacy_only.bmd"), "legacy-asset"u8.ToArray());
 
         using var baseFiles = new GameFiles(dataDir);
         using var s9Files = DataLayoutMigration.OpenSeasonNineFiles(dataDir, configuredS9Data: null, this._root, baseFiles, logger: null);
 
         Assert.That(s9Files, Is.Not.Null);
-        Assert.That(s9Files!.ListRelativePaths(), Is.EqualTo(new[] { "world92/new_layout.bmd" }));
-        Assert.That(await s9Files.TryServeAsync(NewGetContext(), "World92/legacy_only.bmd").ConfigureAwait(false), Is.False);
-        var packedCtx = NewGetContext();
-        Assert.That(await s9Files.TryServeAsync(packedCtx, "World92/new_layout.bmd").ConfigureAwait(false), Is.True);
-        Assert.That(ReadBody(packedCtx), Is.EqualTo(packedBytes));
+        Assert.That(s9Files!.ListRelativePaths(), Is.EquivalentTo(new[] { "world92/legacy_only.bmd", "world92/shared.bmd" }));
+
+        var sharedCtx = NewGetContext();
+        Assert.That(await s9Files.TryServeAsync(sharedCtx, "World92/shared.bmd").ConfigureAwait(false), Is.True);
+        Assert.That(ReadBody(sharedCtx), Is.EqualTo(packedBytes));
+
+        var legacyCtx = NewGetContext();
+        Assert.That(await s9Files.TryServeAsync(legacyCtx, "World92/legacy_only.bmd").ConfigureAwait(false), Is.True);
+        Assert.That(ReadBody(legacyCtx), Is.EqualTo("legacy-asset"u8.ToArray()));
+    }
+
+    [Test]
+    public async Task OpenSeasonNineFiles_AfterPartialMigration_LayersMigratedAndUnmigratedS9OverBaseAsync()
+    {
+        var dataDir = Path.Combine(this._root, "Data");
+        WriteFile(Path.Combine(dataDir, "World1", "base_only.bmd"), "s6-base-only"u8.ToArray());
+        WriteFile(Path.Combine(dataDir, "World93", "shared_unmigrated.bmd"), "s6-stale-base"u8.ToArray());
+
+        var stage92 = Path.Combine(this._root, "stage-92");
+        var stage93 = Path.Combine(this._root, "stage-93");
+        WriteFile(Path.Combine(stage92, "World92", "migrated.bmd"), "s9-migrated-pack"u8.ToArray());
+        WriteFile(Path.Combine(stage93, "World93", "unmigrated.bmd"), "s9-unmigrated-pack"u8.ToArray());
+        WriteFile(Path.Combine(stage93, "World93", "shared_unmigrated.bmd"), "s9-unmigrated-shared"u8.ToArray());
+        var legacyPacksDir = Path.Combine(this._root, "Data_S9", "packs");
+        DataPackArchive.BuildPacks(stage92, legacyPacksDir, allowlistPath: null);
+        var tempOut = Path.Combine(this._root, "stage-93-out");
+        DataPackArchive.BuildPacks(stage93, tempOut, allowlistPath: null);
+        foreach (var builtPack in Directory.GetFiles(tempOut, "*.hpk"))
+        {
+            File.Copy(builtPack, Path.Combine(legacyPacksDir, Path.GetFileName(builtPack)), overwrite: true);
+        }
+
+        WriteFile(Path.Combine(this._root, "Data_S9", "Custom", "migrated.bmd"), "s9-migrated-loose"u8.ToArray());
+        WriteFile(Path.Combine(this._root, "Data_S9", "Z_Unmigrated", "unmigrated.bmd"), "s9-unmigrated-loose"u8.ToArray());
+
+        // Simulate a mid-run migration failure when verifying packs/world93.hpk (after Custom/migrated.bmd and packs/world92.hpk).
+        var midRunFailed = false;
+        (long Length, byte[] Sha256) FailingMidRunHash(string path)
+        {
+            if (midRunFailed || Path.GetFileName(path).StartsWith("world93.hpk", StringComparison.OrdinalIgnoreCase))
+            {
+                midRunFailed = true;
+                throw new IOException("Simulated disk full mid-migration");
+            }
+
+            var bytes = File.ReadAllBytes(path);
+            return (bytes.LongLength, SHA256.HashData(bytes));
+        }
+
+        var partialResult = DataLayoutMigration.TryMigrateCore(this._root, logger: null, lockWait: TimeSpan.FromSeconds(5), FailingMidRunHash);
+        Assert.That(partialResult.ErrorCount, Is.GreaterThan(0));
+        Assert.That(Directory.Exists(Path.Combine(this._root, "Data_S9")), Is.True);
+        Assert.That(File.Exists(Path.Combine(dataDir, "packs", "s9", "world92.hpk")), Is.True);
+        Assert.That(File.Exists(Path.Combine(dataDir, "s9", "Custom", "migrated.bmd")), Is.True);
+        Assert.That(File.Exists(Path.Combine(dataDir, "packs", "s9", "world93.hpk")), Is.False);
+        Assert.That(File.Exists(Path.Combine(dataDir, "s9", "Z_Unmigrated", "unmigrated.bmd")), Is.False);
+
+        using var baseFiles = new GameFiles(dataDir);
+        using var s9Files = DataLayoutMigration.OpenSeasonNineFiles(dataDir, configuredS9Data: null, this._root, baseFiles, logger: null);
+
+        Assert.That(s9Files, Is.Not.Null);
+        Assert.That(s9Files!.ListRelativePaths(), Is.EquivalentTo(new[]
+        {
+            "custom/migrated.bmd",
+            "world92/migrated.bmd",
+            "world93/shared_unmigrated.bmd",
+            "world93/unmigrated.bmd",
+            "z_unmigrated/unmigrated.bmd",
+        }));
+
+        var migratedPackCtx = NewGetContext();
+        Assert.That(await s9Files.TryServeAsync(migratedPackCtx, "World92/migrated.bmd").ConfigureAwait(false), Is.True);
+        Assert.That(ReadBody(migratedPackCtx), Is.EqualTo("s9-migrated-pack"u8.ToArray()));
+
+        var unmigratedPackCtx = NewGetContext();
+        Assert.That(await s9Files.TryServeAsync(unmigratedPackCtx, "World93/unmigrated.bmd").ConfigureAwait(false), Is.True);
+        Assert.That(ReadBody(unmigratedPackCtx), Is.EqualTo("s9-unmigrated-pack"u8.ToArray()));
+
+        var migratedLooseCtx = NewGetContext();
+        Assert.That(await s9Files.TryServeAsync(migratedLooseCtx, "Custom/migrated.bmd").ConfigureAwait(false), Is.True);
+        Assert.That(ReadBody(migratedLooseCtx), Is.EqualTo("s9-migrated-loose"u8.ToArray()));
+
+        var unmigratedLooseCtx = NewGetContext();
+        Assert.That(await s9Files.TryServeAsync(unmigratedLooseCtx, "Z_Unmigrated/unmigrated.bmd").ConfigureAwait(false), Is.True);
+        Assert.That(ReadBody(unmigratedLooseCtx), Is.EqualTo("s9-unmigrated-loose"u8.ToArray()));
+
+        // Shared asset must resolve from un-migrated S9 pack rather than falling through to S6.3 base.
+        var sharedCtx = NewGetContext();
+        Assert.That(await s9Files.TryServeAsync(sharedCtx, "World93/shared_unmigrated.bmd").ConfigureAwait(false), Is.True);
+        Assert.That(ReadBody(sharedCtx), Is.EqualTo("s9-unmigrated-shared"u8.ToArray()));
     }
 
     [Test]
