@@ -1,5 +1,6 @@
 #include "SdlTtfFontSet.h"
 
+#include "Core/Text/Utf8Path.h"
 #include "Core/Utilities/Log/MuLogger.h"
 #include "Data/SeasonData/SeasonDataRoot.h"
 
@@ -41,7 +42,7 @@ constexpr bool IsBoldRole(std::size_t role)
 
 [[nodiscard]] std::string BundledFontPath(const char* relativePath)
 {
-    return ResolveBundledFontPath(relativePath).string();
+    return ResolveBundledFontPath(Core::Text::PathFromUtf8(relativePath)).string();
 }
 
 [[nodiscard]] std::string FindDeveloperFontPath()
@@ -112,9 +113,14 @@ using FontBufferCache = std::map<std::string, std::vector<std::uint8_t>>;
     if (const auto it = cache.find(key); it != cache.end())
         return &it->second;
 
-    const std::filesystem::path packagedPath = ResolveBundledFontPath(relativePath);
+    const std::filesystem::path relativeFs = Core::Text::PathFromUtf8(relativePath);
+    const std::wstring wideRelative = relativeFs.wstring();
+    const std::wstring readPath =
+        (Data::SeasonData::IsPakActive() && Data::SeasonData::PakContains(wideRelative))
+            ? wideRelative
+            : ResolveBundledFontPath(relativeFs).wstring();
     std::vector<std::uint8_t> bytes;
-    if (!Data::SeasonData::ReadPakOrDiskBytes(packagedPath.wstring(), bytes, &errorOut) || bytes.empty())
+    if (!Data::SeasonData::ReadPakOrDiskBytes(readPath, bytes, &errorOut) || bytes.empty())
     {
         if (errorOut.empty())
             errorOut = "empty font data";

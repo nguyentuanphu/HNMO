@@ -98,7 +98,8 @@ Rml::FileHandle ThemeFileInterface::Open(const Rml::String& path)
         std::vector<uint8_t> bytes;
         if (!Data::SeasonData::ReadPakOrDiskBytes(wideResolved, bytes))
             return 0;
-        file->contents.assign(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+        if (!bytes.empty())
+            file->contents.assign(reinterpret_cast<const char*>(bytes.data()), bytes.size());
         if (const auto theme = ThemeDirectoryForResource(path);
             theme && Core::Text::PathFromUtf8(path).extension() == ".rcss" &&
             file->contents.find("token(") != std::string::npos)

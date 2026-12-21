@@ -13,6 +13,7 @@
 #include "App/Control/DrawPurityCheck.h"
 #include "Core/Utilities/DrawSpawnCheck.h"
 #include "Core/Text/Utf8.h"
+#include "Core/Text/Utf8Path.h"
 #include "App/Platform/DiagnosticFrameCaptureSchedule.h"
 #include "App/Platform/DiagnosticFrameCaptureWriter.h"
 #include "Core/Platform/OneTimeLoginTicket.h"
@@ -1784,10 +1785,13 @@ bool RegisterBundledFonts()
     UnregisterBundledFonts();
     const auto registerPath = [](const char* relativePath)
     {
+        const std::wstring wideRelative = Core::Text::PathFromUtf8(relativePath).wstring();
         const std::wstring path = BundledFontFullPath(relativePath);
+        const std::wstring& readPath =
+            (Data::SeasonData::IsPakActive() && Data::SeasonData::PakContains(wideRelative)) ? wideRelative : path;
         std::vector<uint8_t> bytes;
         std::string readError;
-        if (!Data::SeasonData::ReadPakOrDiskBytes(path, bytes, &readError) || bytes.empty())
+        if (!Data::SeasonData::ReadPakOrDiskBytes(readPath, bytes, &readError) || bytes.empty())
         {
             mu::log::Get("render")->error("GDI -- bundled font missing path='{}' error='{}'", WideToUtf8(path),
                                           readError.empty() ? "empty font data" : readError);

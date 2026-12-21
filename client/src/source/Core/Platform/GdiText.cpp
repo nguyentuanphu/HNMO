@@ -27,6 +27,7 @@
 
 #include "Core/Platform/WinNls.h"      // WideCharToMultiByte / CP_UTF8
 #include "Core/Platform/BundledFonts.h" // curated font list shared with Windows
+#include "Core/Text/Utf8Path.h"
 #include "Core/Utilities/Log/MuLogger.h"
 #include "Data/SeasonData/SeasonDataRoot.h"
 
@@ -127,14 +128,20 @@ namespace
     // name lets a chosen font work even when it is not installed system-wide, so
     // every option the UI offers is guaranteed present. Names match what the
     // options UI lists and what config stores.
-    std::string BundledFontPath(const std::string& family, bool bold)
+    const char* BundledFontRelativePath(const std::string& family, bool bold)
     {
         if (family == kBundledFixedFont.family)
-            return ResolveBundledFontPath(bold ? kBundledFixedFont.bold : kBundledFixedFont.regular).string();
+            return bold ? kBundledFixedFont.bold : kBundledFixedFont.regular;
         for (const auto& e : kBundledFonts)
             if (family == e.family)
-                return ResolveBundledFontPath(bold ? e.bold : e.regular).string();
-        return {};
+                return bold ? e.bold : e.regular;
+        return nullptr;
+    }
+
+    std::string BundledFontPath(const std::string& family, bool bold)
+    {
+        const char* rel = BundledFontRelativePath(family, bold);
+        return rel ? ResolveBundledFontPath(Core::Text::PathFromUtf8(rel)).string() : std::string{};
     }
 
     // Loads (and caches) the TTF face for a UI font family + weight. The cache is
@@ -157,10 +164,18 @@ namespace
         }
         MuGdiFace& face = s_cache[key];   // default-inserts the (empty) entry
 
+        const char* bundledRelative = BundledFontRelativePath(family, bold);
         const std::string bundledPath = BundledFontPath(family, bold);
         if (!bundledPath.empty())
         {
-            if (Data::SeasonData::ReadPakOrDiskBytes(std::filesystem::path(bundledPath).wstring(), face.data) &&
+            const std::wstring wideRelative =
+                bundledRelative ? Core::Text::PathFromUtf8(bundledRelative).wstring() : std::wstring{};
+            const std::wstring widePath = Core::Text::PathFromUtf8(bundledPath).wstring();
+            const std::wstring& readPath =
+                (!wideRelative.empty() && Data::SeasonData::IsPakActive() && Data::SeasonData::PakContains(wideRelative))
+                    ? wideRelative
+                    : widePath;
+            if (Data::SeasonData::ReadPakOrDiskBytes(readPath, face.data) &&
                 !face.data.empty() &&
                 stbtt_InitFont(&face.info, face.data.data(), stbtt_GetFontOffsetForIndex(face.data.data(), 0)))
             {

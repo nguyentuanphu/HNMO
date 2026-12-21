@@ -112,11 +112,17 @@ if ($ffmpeg) {
   Write-Host ("Converted {0}/{1} WAV sound effects to OGG Vorbis" -f $converted, $wavFiles.Count)
 }
 
-# Subset fonts to EN+VI Unicode ranges when fonttools (pyftsubset) is available.
+# Subset Latin/UI fonts to EN+VI Unicode ranges when fonttools (pyftsubset) is available.
+# Exclude CJK/Hangul fonts so their glyphs are not stripped.
 $pyftsubset = Get-Command pyftsubset -ErrorAction SilentlyContinue
 if ($pyftsubset -and (Test-Path -LiteralPath (Join-Path $Out 'fonts') -PathType Container)) {
   $ttfFiles = @(Get-ChildItem -LiteralPath (Join-Path $Out 'fonts') -Recurse -File -Filter '*.ttf')
   foreach ($ttf in $ttfFiles) {
+    $baseLower = $ttf.Name.ToLowerInvariant()
+    if ($baseLower -match '^(nanum|notosanscjk|notoserifcjk|notosansjp|notosanskr|notosanssc|notosanstc|sourcehansans|sourcehanserif)' -or
+        $baseLower -match '(cjk|hangul)') {
+      continue
+    }
     $sub = "$($ttf.FullName).sub"
     & $pyftsubset.Source $ttf.FullName "--unicodes=U+0020-007E,U+00A0-024F,U+1E00-1EFF,U+2000-206F,U+20AC" "--output-file=$sub"
     if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $sub)) {
@@ -128,6 +134,7 @@ if ($pyftsubset -and (Test-Path -LiteralPath (Join-Path $Out 'fonts') -PathType 
 }
 
 # Copy font licence and notice files to licenses\ before fonts\ is packed and removed.
+# Preserve relative paths under licenses\ and fail closed on destination collisions.
 $fontsDir = Join-Path $Out 'fonts'
 $licensesDir = Join-Path $Out 'licenses'
 if (Test-Path -LiteralPath $fontsDir -PathType Container) {
@@ -139,8 +146,22 @@ if (Test-Path -LiteralPath $fontsDir -PathType Container) {
   })
   if ($licenseFiles.Count -gt 0) {
     New-Item -ItemType Directory -Path $licensesDir -Force | Out-Null
+    $fontsRoot = [System.IO.Path]::GetFullPath($fontsDir).TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar
     foreach ($lic in $licenseFiles) {
-      Copy-Item -LiteralPath $lic.FullName -Destination (Join-Path $licensesDir $lic.Name) -Force
+      $licFull = [System.IO.Path]::GetFullPath($lic.FullName)
+      if (-not $licFull.StartsWith($fontsRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
+        throw "Font licence file escaped fonts directory: $($lic.FullName)"
+      }
+      $relLic = $licFull.Substring($fontsRoot.Length)
+      $destLic = Join-Path $licensesDir $relLic
+      $destDir = Split-Path -Parent $destLic
+      if (-not (Test-Path -LiteralPath $destDir -PathType Container)) {
+        New-Item -ItemType Directory -Path $destDir -Force | Out-Null
+      }
+      if (Test-Path -LiteralPath $destLic -PathType Leaf) {
+        throw "Duplicate font licence destination path: $relLic"
+      }
+      Copy-Item -LiteralPath $lic.FullName -Destination $destLic
     }
   }
 }

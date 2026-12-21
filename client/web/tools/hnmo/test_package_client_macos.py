@@ -210,6 +210,94 @@ class PackageClientMacOsTests(unittest.TestCase):
         self.assertNotEqual(proc.returncode, 0)
         self.assertIn("hnmo-server.json", proc.stderr)
 
+    def test_refuses_missing_font_licenses(self) -> None:
+        fonts_dir = self.build_dir / "Main.app" / "Contents" / "MacOS" / "fonts"
+        (fonts_dir / "DejaVuSans-LICENSE").unlink()
+        (fonts_dir / "MuMapName-NOTICE").unlink()
+        proc = self._run_packager(self.root / "out-no-licenses")
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("licenses", proc.stderr.lower())
+
+    def test_refuses_missing_fonts_dir_without_repo_fallback(self) -> None:
+        # Stage the script outside the repo checkout so REPO_ROOT/client/src/bin/fonts does not mask missing FONT_SRC.
+        isolated_tools = self.root / "isolated" / "client" / "web" / "tools" / "hnmo"
+        isolated_tools.mkdir(parents=True)
+        shutil.copy2(SCRIPT, isolated_tools / SCRIPT.name)
+        shutil.copy2(TOOLS_DIR / "pack-client-data.py", isolated_tools / "pack-client-data.py")
+        shutil.rmtree(self.build_dir / "Main.app" / "Contents" / "MacOS" / "fonts")
+
+        env = os.environ.copy()
+        env["PYTHON_BIN"] = sys.executable
+        proc = subprocess.run(
+            [
+                self.bash,
+                str(isolated_tools / SCRIPT.name),
+                "-b", str(self.build_dir),
+                "-l", str(self.launcher_dir),
+                "-v", "1.0.8",
+                "-o", str(self.root / "out-no-fonts"),
+            ],
+            env=env,
+            text=True,
+            capture_output=True,
+        )
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("fonts/", proc.stderr)
+
+    def test_preserves_nested_license_paths_and_excludes_cjk_from_pyftsubset(self) -> None:
+        fonts_dir = self.build_dir / "Main.app" / "Contents" / "MacOS" / "fonts"
+        (fonts_dir / "subA").mkdir()
+        (fonts_dir / "subB").mkdir()
+        (fonts_dir / "subA" / "OFL.txt").write_text("license A\n", encoding="utf-8")
+        (fonts_dir / "subB" / "OFL.txt").write_text("license B\n", encoding="utf-8")
+        for cjk_font in (
+            "NanumGothic-Regular.ttf",
+            "NotoSansJP-Regular.otf",
+            "NotoSansSC-Regular.otf",
+            "NotoSansTC-Regular.otf",
+        ):
+            (fonts_dir / cjk_font).write_bytes(b"CJK-FONT")
+
+        subset_log = self.root / "pyftsubset.log"
+        shim = self.fake_bin / "pyftsubset"
+        shim.write_text(
+            "#!/usr/bin/env bash\n"
+            f"echo \"$1\" >> \"{subset_log.as_posix()}\"\n"
+            "for arg in \"$@\"; do\n"
+            "  case \"$arg\" in\n"
+            "    --output-file=*) cp \"$1\" \"${arg#--output-file=}\" ;;\n"
+            "  esac\n"
+            "done\n",
+            encoding="utf-8",
+        )
+        shim.chmod(0o755)
+        for tool in ("codesign", "xattr"):
+            tshim = self.fake_bin / tool
+            tshim.write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+            tshim.chmod(0o755)
+
+        out_dir = self.root / "out-licenses-cjk"
+        sep = ";" if os.name == "nt" else ":"
+        proc = self._run_packager(out_dir, env_extra={"PATH": f"{self.fake_bin}{sep}{os.environ.get('PATH', '')}"})
+        self.assertEqual(proc.returncode, 0, msg=f"STDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}")
+
+        res = out_dir / "HNMO.app" / "Contents" / "Resources"
+        self.assertEqual((res / "licenses" / "subA" / "OFL.txt").read_text(encoding="utf-8"), "license A\n")
+        self.assertEqual((res / "licenses" / "subB" / "OFL.txt").read_text(encoding="utf-8"), "license B\n")
+
+        if subset_log.is_file():
+            subset_calls = [Path(line.strip()).name for line in subset_log.read_text(encoding="utf-8").splitlines() if line.strip()]
+            self.assertIn("DejaVuSans.ttf", subset_calls)
+            for cjk_font in (
+                "NanumGothic-Regular.ttf",
+                "NotoSansJP-Regular.otf",
+                "NotoSansSC-Regular.otf",
+                "NotoSansTC-Regular.otf",
+            ):
+                self.assertNotIn(cjk_font, subset_calls)
+        else:
+            self.fail("Expected pyftsubset shim to be invoked for DejaVuSans.ttf")
+
     def test_no_banned_original_game_name_or_duplicate_icon_in_macos_launcher(self) -> None:
         repo_root = TOOLS_DIR.parents[3]
         banned_re = re.compile(r"\b" + "mu" + r"\s*" + "online" + r"\b", re.IGNORECASE)

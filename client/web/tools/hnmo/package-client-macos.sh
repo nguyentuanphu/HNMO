@@ -287,28 +287,62 @@ elif [ -d "$REPO_ROOT/client/src/bin/fonts" ]; then
   FONT_SRC="$REPO_ROOT/client/src/bin/fonts"
 fi
 
-if [ -n "$FONT_SRC" ]; then
-  mkdir -p "$PACK_STAGE/fonts"
-  cp -R "$FONT_SRC/." "$PACK_STAGE/fonts/"
-  if command -v pyftsubset >/dev/null 2>&1; then
-    for font_file in "$PACK_STAGE/fonts"/*.ttf "$PACK_STAGE/fonts"/*.otf; do
-      [ -f "$font_file" ] || continue
-      sub_tmp="${font_file}.subset.tmp"
-      if pyftsubset "$font_file" --unicodes="U+0020-007E,U+00A0-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF" --layout-features='*' --output-file="$sub_tmp" >/dev/null 2>&1 && [ -s "$sub_tmp" ]; then
-        mv "$sub_tmp" "$font_file"
-      else
-        rm -f "$sub_tmp"
-      fi
-    done
+if [ -z "$FONT_SRC" ]; then
+  echo "ERROR: Could not locate bundled fonts/ directory for Data/hnmo.pak." >&2
+  exit 1
+fi
+
+mkdir -p "$PACK_STAGE/fonts"
+cp -R "$FONT_SRC/." "$PACK_STAGE/fonts/"
+if command -v pyftsubset >/dev/null 2>&1; then
+  while IFS= read -r -d '' font_file; do
+    font_base_lc="$(basename "$font_file" | tr '[:upper:]' '[:lower:]')"
+    case "$font_base_lc" in
+      nanum*|notosanscjk*|notoserifcjk*|notosansjp*|notosanskr*|notosanssc*|notosanstc*|*cjk*|*hangul*|sourcehansans*|sourcehanserif*)
+        continue
+        ;;
+    esac
+    sub_tmp="${font_file}.subset.tmp"
+    if pyftsubset "$font_file" --unicodes="U+0020-007E,U+00A0-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF" --layout-features='*' --output-file="$sub_tmp" >/dev/null 2>&1 && [ -s "$sub_tmp" ]; then
+      mv "$sub_tmp" "$font_file"
+    else
+      rm -f "$sub_tmp"
+    fi
+  done < <(find "$PACK_STAGE/fonts" -type f \( -iname '*.ttf' -o -iname '*.otf' \) -print0)
+fi
+while IFS= read -r -d '' lic_file; do
+  rel_lic="${lic_file#"$PACK_STAGE/fonts/"}"
+  if [ "$rel_lic" = "$lic_file" ] || [ -z "$rel_lic" ]; then
+    echo "ERROR: Font license file escaped fonts staging directory: $lic_file" >&2
+    exit 1
   fi
-  while IFS= read -r -d '' lic_file; do
-    mkdir -p "$RESOURCES_DIR/licenses"
-    cp "$lic_file" "$RESOURCES_DIR/licenses/$(basename "$lic_file")"
-  done < <(find "$PACK_STAGE/fonts" -type f \( \
-    -iname 'ofl.txt' -o -iname 'license*' -o -iname 'notice*' -o \
-    -iname '*-license' -o -iname '*-license.txt' -o \
-    -iname '*-notice' -o -iname '*-notice.txt' \
-  \) -print0)
+  dest_lic="$RESOURCES_DIR/licenses/$rel_lic"
+  dest_dir="$(dirname "$dest_lic")"
+  dest_base_lc="$(basename "$dest_lic" | tr '[:upper:]' '[:lower:]')"
+  if [ -e "$dest_lic" ]; then
+    echo "ERROR: Duplicate font license destination path: $rel_lic" >&2
+    exit 1
+  fi
+  if [ -d "$dest_dir" ]; then
+    while IFS= read -r -d '' existing_lic; do
+      existing_base_lc="$(basename "$existing_lic" | tr '[:upper:]' '[:lower:]')"
+      if [ "$existing_base_lc" = "$dest_base_lc" ]; then
+        echo "ERROR: Duplicate font license destination path: $rel_lic" >&2
+        exit 1
+      fi
+    done < <(find "$dest_dir" -maxdepth 1 -type f -print0)
+  fi
+  mkdir -p "$dest_dir"
+  cp "$lic_file" "$dest_lic"
+done < <(find "$PACK_STAGE/fonts" -type f \( \
+  -iname 'ofl.txt' -o -iname 'license*' -o -iname 'notice*' -o \
+  -iname '*-license' -o -iname '*-license.txt' -o \
+  -iname '*-notice' -o -iname '*-notice.txt' \
+\) -print0)
+
+if [ ! -d "$RESOURCES_DIR/licenses" ] || [ -z "$(find "$RESOURCES_DIR/licenses" -type f -print -quit)" ]; then
+  echo "ERROR: Missing or empty Contents/Resources/licenses/ directory." >&2
+  exit 1
 fi
 
 if command -v ffmpeg >/dev/null 2>&1; then
@@ -431,6 +465,11 @@ fi
 
 if find "$APP_DIR" \( -type d -iname 'fonts' -o -type f \( -iname '*.ttf' -o -iname '*.otf' -o -iname 'hnmoicon.png' -o -iname 'hnmo.ico' \) \) | grep -q .; then
   echo "ERROR: Loose fonts or icon files found inside HNMO.app." >&2
+  exit 1
+fi
+
+if [ ! -d "$RESOURCES_DIR/licenses" ] || [ -z "$(find "$RESOURCES_DIR/licenses" -type f -print -quit)" ]; then
+  echo "ERROR: Missing or empty Contents/Resources/licenses/ directory." >&2
   exit 1
 fi
 
