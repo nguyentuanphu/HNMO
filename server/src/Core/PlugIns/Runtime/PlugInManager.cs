@@ -7,16 +7,16 @@ namespace HNMO.Core.PlugIns
     using System;
     using System.Collections.Generic;
     using System.ComponentModel;
-    using System.ComponentModel.Design;
-    using System.Linq;
     using System.Reflection;
+    using System.Runtime.InteropServices;
+    using System.Text;
     using System.Text.Json.Serialization;
     using System.Threading;
     using Microsoft.Extensions.DependencyInjection;
     using Microsoft.Extensions.Logging;
 
     /// <summary>
-    /// Coordinates discovery, registration, dependency-injected instantiation, lifecycle,
+    /// Coordinates discovery, registration, dependency-injected instantiation, lifecycle state transitions,
     /// configuration hot-reload, runtime policy gating, and dispatch containers for HNMO plug-ins.
     /// Runtime compilation of <see cref="PlugInConfiguration.CustomPlugInSource"/> and external DLL loading
     /// via <see cref="PlugInConfiguration.ExternalAssemblyName"/> are intentionally disabled in Core v1.
@@ -28,29 +28,29 @@ namespace HNMO.Core.PlugIns
         /// </summary>
         public const string DisableGeneratedRegistriesSwitch = "HNMO.PlugIns.DisableGeneratedRegistries";
 
-        private static readonly MethodInfo RegisterPlugInMethod = typeof(PlugInManager)
-            .GetMethods(BindingFlags.Instance | BindingFlags.Public)
-            .Single(static m => m.Name == nameof(RegisterPlugIn) && m.IsGenericMethodDefinition && m.GetParameters().Length == 0);
+        private static readonly MethodInfo GenericRegisterEntryPoint = LocateGenericRegisterEntryPoint();
 
         [ThreadStatic]
-        private static object? _lastCreatedPlugIn;
+        private static BatchInstanceCell? _activeBatchCell;
 
-        [ThreadStatic]
-        private static bool _isBatchRegistering;
+        private readonly Lock _catalogGate = new Lock();
+        private readonly Lock _endpointGate = new Lock();
+        private readonly Lock _customRootGate = new Lock();
+        private readonly Dictionary<Guid, CatalogEntry> _catalogById = new Dictionary<Guid, CatalogEntry>();
+        private readonly List<PlugInConfiguration> _trackedConfigRows = new List<PlugInConfiguration>();
+        private readonly Dictionary<Type, object> _plugInPoints = new Dictionary<Type, object>();
+        private readonly Dictionary<Type, HashSet<Type>> _implementationsByCustomRoot = new Dictionary<Type, HashSet<Type>>();
+        private readonly ILoggerFactory _logFactory;
+        private readonly ILogger<PlugInManager> _diagnosticLogger;
+        private readonly ScopedHostServiceProvider _scopedServices;
+        private Func<Guid, bool>? _runtimePolicyPredicate;
 
-        private readonly Lock _activationLock = new();
-        private readonly Lock _plugInPointsLock = new();
-        private readonly Lock _knownPerInterfaceLock = new();
-        private readonly Dictionary<Guid, Type> _knownPlugIns = new();
-        private readonly HashSet<Guid> _activePlugIns = new();
-        private readonly HashSet<Guid> _blockedByPolicy = new();
-        private readonly List<PlugInConfiguration> _observedConfigurations = new();
-        private readonly Dictionary<Type, object> _plugInPoints = new();
-        private readonly Dictionary<Type, HashSet<Type>> _knownPlugInsPerInterfaceType = new();
-        private readonly ILoggerFactory _loggerFactory;
-        private readonly ILogger<PlugInManager> _logger;
-        private readonly IServiceProvider _serviceProvider;
-        private Func<Guid, bool>? _isPlugInAllowed;
+        private enum CatalogDisposition : byte
+        {
+            Disabled = 0,
+            Enabled = 1,
+            SuppressedByPolicy = 2,
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="PlugInManager"/> class.
@@ -64,7 +64,7 @@ namespace HNMO.Core.PlugIns
             ILoggerFactory loggerFactory,
             IServiceProvider serviceProvider,
             ReferenceHandler? customConfigReferenceHandler)
-            : this(configurations, loggerFactory, serviceProvider, customConfigReferenceHandler, null)
+            : this(configurations, loggerFactory, serviceProvider, customConfigReferenceHandler, isPlugInAllowed: null)
         {
         }
 
@@ -83,11 +83,14 @@ namespace HNMO.Core.PlugIns
             ReferenceHandler? customConfigReferenceHandler,
             Func<Guid, bool>? isPlugInAllowed)
         {
-            this._loggerFactory = loggerFactory ?? throw new ArgumentNullException(nameof(loggerFactory));
-            this._logger = loggerFactory.CreateLogger<PlugInManager>();
-            this._serviceProvider = serviceProvider ?? throw new ArgumentNullException(nameof(serviceProvider));
+            var resolvedLoggerFactory = loggerFactory ?? throw new ArgumentNullException(nameof(loggerFactory));
+            var resolvedServices = serviceProvider ?? throw new ArgumentNullException(nameof(serviceProvider));
+
+            this._logFactory = resolvedLoggerFactory;
+            this._diagnosticLogger = resolvedLoggerFactory.CreateLogger<PlugInManager>();
+            this._scopedServices = new ScopedHostServiceProvider(this, resolvedLoggerFactory, resolvedServices);
             this.CustomConfigReferenceHandler = customConfigReferenceHandler;
-            Volatile.Write(ref this._isPlugInAllowed, isPlugInAllowed);
+            Volatile.Write(ref this._runtimePolicyPredicate, isPlugInAllowed);
 
             if (configurations is not null)
             {
@@ -114,16 +117,7 @@ namespace HNMO.Core.PlugIns
         /// <summary>
         /// Gets a point-in-time snapshot of all known plug-in types.
         /// </summary>
-        public IReadOnlyCollection<Type> KnownPlugInTypes
-        {
-            get
-            {
-                lock (this._activationLock)
-                {
-                    return this._knownPlugIns.Values.ToArray();
-                }
-            }
-        }
+        public IReadOnlyCollection<Type> KnownPlugInTypes => this.SnapshotCatalogTypes();
 
         /// <summary>
         /// Gets the JSON reference handler used when deserializing custom plug-in configurations.
@@ -133,7 +127,7 @@ namespace HNMO.Core.PlugIns
         /// <summary>
         /// Gets a value indicating whether a runtime policy gate delegate is currently attached.
         /// </summary>
-        public bool HasRuntimePolicyGate => Volatile.Read(ref this._isPlugInAllowed) is not null;
+        public bool HasRuntimePolicyGate => Volatile.Read(ref this._runtimePolicyPredicate) is not null;
 
         /// <summary>
         /// Discovers concrete types decorated with <see cref="PlugInAttribute"/> in <paramref name="assembly"/>.
@@ -142,8 +136,8 @@ namespace HNMO.Core.PlugIns
         /// <returns>The discovered plug-in types in definition order.</returns>
         public static IEnumerable<Type> DiscoverPlugInTypes(Assembly assembly)
         {
-            ArgumentNullException.ThrowIfNull(assembly);
-            return PlugInRegistryStore.DiscoverTypesStrict(assembly);
+            var targetAssembly = assembly ?? throw new ArgumentNullException(nameof(assembly));
+            return PlugInRegistryStore.DiscoverTypesStrict(targetAssembly);
         }
 
         /// <summary>
@@ -151,18 +145,8 @@ namespace HNMO.Core.PlugIns
         /// </summary>
         public void DiscoverAndRegisterPlugIns()
         {
-            var discovered = new List<PlugInRegistration>();
-            foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
-            {
-                if (!PlugInRegistryStore.ShouldScanAssembly(assembly))
-                {
-                    continue;
-                }
-
-                discovered.AddRange(this.DiscoverAssemblyRegistrations(assembly, strictReflection: false));
-            }
-
-            this.RegisterBatchWithValidation(discovered);
+            var candidates = this.ScanLoadedDomainAssemblies(typeFilter: null);
+            this.CommitValidatedRegistrationBatch(candidates);
         }
 
         /// <summary>
@@ -171,9 +155,9 @@ namespace HNMO.Core.PlugIns
         /// <param name="assembly">The assembly to scan.</param>
         public void DiscoverAndRegisterPlugIns(Assembly assembly)
         {
-            ArgumentNullException.ThrowIfNull(assembly);
-            var discovered = this.DiscoverAssemblyRegistrations(assembly, strictReflection: true).ToList();
-            this.RegisterBatchWithValidation(discovered);
+            var targetAssembly = assembly ?? throw new ArgumentNullException(nameof(assembly));
+            var candidates = new List<PlugInRegistration>(this.ResolveRegistrationsForAssembly(targetAssembly, propagateLoadFailures: true));
+            this.CommitValidatedRegistrationBatch(candidates);
         }
 
         /// <summary>
@@ -182,25 +166,9 @@ namespace HNMO.Core.PlugIns
         /// <typeparam name="T">The base type or interface filter.</typeparam>
         public void DiscoverAndRegisterPlugInsOf<T>()
         {
-            var targetType = typeof(T);
-            var discovered = new List<PlugInRegistration>();
-            foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
-            {
-                if (!PlugInRegistryStore.ShouldScanAssembly(assembly))
-                {
-                    continue;
-                }
-
-                foreach (var registration in this.DiscoverAssemblyRegistrations(assembly, strictReflection: false))
-                {
-                    if (targetType.IsAssignableFrom(registration.Type))
-                    {
-                        discovered.Add(registration);
-                    }
-                }
-            }
-
-            this.RegisterPlugIns(discovered);
+            var requiredContract = typeof(T);
+            var filtered = this.ScanLoadedDomainAssemblies(candidateType => requiredContract.IsAssignableFrom(candidateType));
+            this.ExecuteRegistrationSequence(filtered);
         }
 
         /// <summary>
@@ -212,61 +180,31 @@ namespace HNMO.Core.PlugIns
             where TPlugInInterface : class
             where TPlugInClass : class, TPlugInInterface
         {
-            var interfaceType = typeof(TPlugInInterface);
-            var plugInType = typeof(TPlugInClass);
+            var contractType = typeof(TPlugInInterface);
+            var implementationType = typeof(TPlugInClass);
 
-            this.RegisterPlugInType(plugInType);
+            this.EnsureCatalogEntry(implementationType);
 
-            if (interfaceType.GetCustomAttribute<PlugInPointAttribute>() is not null)
+            if (contractType.GetCustomAttribute<PlugInPointAttribute>() is not null)
             {
-                var instance = this.GetOrCreatePlugInInstance(plugInType);
-                if (instance is not TPlugInInterface typedInstance)
+                if (this.AcquireOrConstructPlugInInstance(implementationType) is TPlugInInterface typedPlugIn)
                 {
-                    return;
-                }
-
-                this.RegisterPlugInAtPlugInPoint(typedInstance);
-                return;
-            }
-
-            var rootContainerInterface = FindCustomPlugInContainerRoot(interfaceType);
-            if (rootContainerInterface is not null)
-            {
-                lock (this._knownPerInterfaceLock)
-                {
-                    if (!this._knownPlugInsPerInterfaceType.TryGetValue(rootContainerInterface, out var set))
-                    {
-                        set = new HashSet<Type>();
-                        this._knownPlugInsPerInterfaceType[rootContainerInterface] = set;
-                    }
-
-                    set.Add(plugInType);
-                }
-
-                var guid = plugInType.GUID;
-                lock (this._activationLock)
-                {
-                    if (this.IsPlugInAllowedByPolicy(guid))
-                    {
-                        this._blockedByPolicy.Remove(guid);
-                        if (this._activePlugIns.Add(guid))
-                        {
-                            this.PlugInActivated?.Invoke(this, new PlugInEventArgs(plugInType));
-                        }
-                    }
-                    else
-                    {
-                        this._blockedByPolicy.Add(guid);
-                    }
+                    this.RegisterPlugInAtPlugInPoint(typedPlugIn);
                 }
 
                 return;
             }
 
-            this._logger.LogWarning(
-                "Interface {InterfaceType} on plug-in {PlugInType} is neither a [{PlugInPointAttr}] nor a [{CustomContainerAttr}]; skipping registration.",
-                interfaceType.FullName,
-                plugInType.FullName,
+            if (ResolveCustomContainerRoot(contractType) is { } customRoot)
+            {
+                this.BindTypeToCustomRoot(customRoot, implementationType);
+                return;
+            }
+
+            this._diagnosticLogger.LogWarning(
+                "Skipping {ImplementationType} on {ContractType}: missing [{PointAttr}] or [{ContainerAttr}].",
+                implementationType.FullName,
+                contractType.FullName,
                 nameof(PlugInPointAttribute),
                 nameof(CustomPlugInContainerAttribute));
         }
@@ -275,43 +213,24 @@ namespace HNMO.Core.PlugIns
         /// Registers a plug-in instance at the <typeparamref name="TPlugInInterface"/> plug-in point.
         /// </summary>
         /// <typeparam name="TPlugInInterface">The plug-in point interface.</typeparam>
-        /// <param name="instance">The plug-in instance carrying <see cref="System.Runtime.InteropServices.GuidAttribute"/>.</param>
-        /// <exception cref="ArgumentException">Thrown when the instance type lacks <see cref="System.Runtime.InteropServices.GuidAttribute"/>.</exception>
+        /// <param name="instance">The plug-in instance carrying <see cref="GuidAttribute"/>.</param>
+        /// <exception cref="ArgumentException">Thrown when the instance type lacks <see cref="GuidAttribute"/>.</exception>
         /// <exception cref="InvalidPlugInProxyException">Thrown when an existing container entry does not implement <see cref="IPlugInContainer{TPlugIn}"/>.</exception>
         public void RegisterPlugInAtPlugInPoint<TPlugInInterface>(TPlugInInterface instance)
             where TPlugInInterface : class
         {
-            ArgumentNullException.ThrowIfNull(instance);
-
-            var plugInType = instance.GetType();
-            if (plugInType.GetCustomAttribute<System.Runtime.InteropServices.GuidAttribute>() is null)
+            var targetInstance = instance ?? throw new ArgumentNullException(nameof(instance));
+            var implementationType = targetInstance.GetType();
+            if (implementationType.GetCustomAttribute<GuidAttribute>() is null)
             {
                 throw new ArgumentException(
-                    $"Plug-in type '{plugInType.FullName}' must be decorated with [{nameof(System.Runtime.InteropServices.GuidAttribute)}].",
+                    $"Plug-in class '{implementationType.FullName}' requires [{nameof(GuidAttribute)}].",
                     nameof(instance));
             }
 
-            this.RegisterPlugInType(plugInType);
-            var container = this.GetOrCreatePlugInPointContainer<TPlugInInterface>();
-
-            var guid = plugInType.GUID;
-            bool allowActive;
-            lock (this._activationLock)
-            {
-                allowActive = this.IsPlugInAllowedByPolicy(guid);
-                if (allowActive)
-                {
-                    this._blockedByPolicy.Remove(guid);
-                    this._activePlugIns.Add(guid);
-                }
-                else
-                {
-                    this._blockedByPolicy.Add(guid);
-                    this._activePlugIns.Remove(guid);
-                }
-            }
-
-            container.AddPlugIn(instance, allowActive);
+            var endpointContainer = this.ResolveOrCreateEndpointContainer<TPlugInInterface>();
+            var startActive = this.RecordInitialPointDisposition(implementationType);
+            endpointContainer.AddPlugIn(targetInstance, startActive);
         }
 
         /// <summary>
@@ -321,11 +240,16 @@ namespace HNMO.Core.PlugIns
         /// <returns>The registered plug-in types.</returns>
         public IEnumerable<Type> GetKnownPlugInsOf<T>()
         {
-            lock (this._knownPerInterfaceLock)
+            lock (this._customRootGate)
             {
-                return this._knownPlugInsPerInterfaceType.TryGetValue(typeof(T), out var set)
-                    ? set.ToArray()
-                    : Array.Empty<Type>();
+                if (!this._implementationsByCustomRoot.TryGetValue(typeof(T), out var bucket) || bucket.Count == 0)
+                {
+                    return Array.Empty<Type>();
+                }
+
+                var snapshot = new Type[bucket.Count];
+                bucket.CopyTo(snapshot);
+                return snapshot;
             }
         }
 
@@ -337,16 +261,10 @@ namespace HNMO.Core.PlugIns
         public IEnumerable<TPlugIn> GetActivePlugInsOf<TPlugIn>()
             where TPlugIn : class
         {
-            lock (this._plugInPointsLock)
-            {
-                if (this._plugInPoints.TryGetValue(typeof(TPlugIn), out var entry)
-                    && entry is IPlugInContainer<TPlugIn> container)
-                {
-                    return container.ActivePlugIns;
-                }
-            }
-
-            return Array.Empty<TPlugIn>();
+            var slot = this.LookupEndpointSlot(typeof(TPlugIn));
+            return slot is IPlugInContainer<TPlugIn> typedContainer
+                ? typedContainer.ActivePlugIns
+                : Array.Empty<TPlugIn>();
         }
 
         /// <summary>
@@ -356,15 +274,8 @@ namespace HNMO.Core.PlugIns
         /// <typeparam name="TPlugIn">The broadcast plug-in point interface.</typeparam>
         /// <returns>The dispatch proxy, or <see langword="null"/>.</returns>
         public TPlugIn? GetPlugInPoint<TPlugIn>()
-            where TPlugIn : class
-        {
-            lock (this._plugInPointsLock)
-            {
-                return this._plugInPoints.TryGetValue(typeof(TPlugIn), out var entry)
-                    ? entry as TPlugIn
-                    : null;
-            }
-        }
+            where TPlugIn : class =>
+            this.LookupEndpointSlot(typeof(TPlugIn)) as TPlugIn;
 
         /// <summary>
         /// Gets the strategy provider registered for <typeparamref name="TStrategy"/>, or <see langword="null"/> if none was registered.
@@ -374,15 +285,8 @@ namespace HNMO.Core.PlugIns
         /// <returns>The strategy provider, or <see langword="null"/>.</returns>
         public IStrategyPlugInProvider<TKey, TStrategy>? GetStrategyProvider<TKey, TStrategy>()
             where TKey : notnull
-            where TStrategy : class, IStrategyPlugIn<TKey>
-        {
-            lock (this._plugInPointsLock)
-            {
-                return this._plugInPoints.TryGetValue(typeof(TStrategy), out var entry)
-                    ? entry as IStrategyPlugInProvider<TKey, TStrategy>
-                    : null;
-            }
-        }
+            where TStrategy : class, IStrategyPlugIn<TKey> =>
+            this.LookupEndpointSlot(typeof(TStrategy)) as IStrategyPlugInProvider<TKey, TStrategy>;
 
         /// <summary>
         /// Gets the currently effective strategy for <paramref name="key"/>, or <see langword="null"/>.
@@ -393,10 +297,8 @@ namespace HNMO.Core.PlugIns
         /// <returns>The effective strategy, or <see langword="null"/>.</returns>
         public TStrategy? GetStrategy<TKey, TStrategy>(TKey key)
             where TKey : notnull
-            where TStrategy : class, IStrategyPlugIn<TKey>
-        {
-            return this.GetStrategyProvider<TKey, TStrategy>()?[key];
-        }
+            where TStrategy : class, IStrategyPlugIn<TKey> =>
+            this.GetStrategyProvider<TKey, TStrategy>()?[key];
 
         /// <summary>
         /// Gets the currently effective strategy for string <paramref name="key"/>, or <see langword="null"/>.
@@ -405,10 +307,8 @@ namespace HNMO.Core.PlugIns
         /// <param name="key">The strategy key.</param>
         /// <returns>The effective strategy, or <see langword="null"/>.</returns>
         public TStrategy? GetStrategy<TStrategy>(string key)
-            where TStrategy : class, IStrategyPlugIn<string>
-        {
-            return this.GetStrategy<string, TStrategy>(key);
-        }
+            where TStrategy : class, IStrategyPlugIn<string> =>
+            this.GetStrategy<string, TStrategy>(key);
 
         /// <summary>
         /// Returns whether <paramref name="plugInType"/> is currently active.
@@ -417,8 +317,8 @@ namespace HNMO.Core.PlugIns
         /// <returns><see langword="true"/> if active; otherwise <see langword="false"/>.</returns>
         public bool IsPlugInActive(Type plugInType)
         {
-            ArgumentNullException.ThrowIfNull(plugInType);
-            return this.IsPlugInActive(plugInType.GUID);
+            var targetType = plugInType ?? throw new ArgumentNullException(nameof(plugInType));
+            return this.IsPlugInActive(targetType.GUID);
         }
 
         /// <summary>
@@ -428,9 +328,10 @@ namespace HNMO.Core.PlugIns
         /// <returns><see langword="true"/> if active; otherwise <see langword="false"/>.</returns>
         public bool IsPlugInActive(Guid plugInTypeId)
         {
-            lock (this._activationLock)
+            lock (this._catalogGate)
             {
-                return this._activePlugIns.Contains(plugInTypeId);
+                return this._catalogById.TryGetValue(plugInTypeId, out var record)
+                    && record.Disposition == CatalogDisposition.Enabled;
             }
         }
 
@@ -442,29 +343,22 @@ namespace HNMO.Core.PlugIns
         /// <param name="configurations">The configuration rows to observe and apply.</param>
         public void ReadConfigurations(IEnumerable<PlugInConfiguration> configurations)
         {
-            ArgumentNullException.ThrowIfNull(configurations);
-
-            PlugInConfiguration[] previous;
-            lock (this._activationLock)
+            var incomingRows = configurations ?? throw new ArgumentNullException(nameof(configurations));
+            var detachedRows = this.DrainTrackedConfigRows();
+            for (var index = 0; index < detachedRows.Length; index++)
             {
-                previous = this._observedConfigurations.ToArray();
-                this._observedConfigurations.Clear();
+                detachedRows[index].PropertyChanged -= this.HandleObservedConfigMutation;
             }
 
-            foreach (var oldConfig in previous)
-            {
-                oldConfig.PropertyChanged -= this.OnConfigurationPropertyChanged;
-            }
-
-            foreach (var configuration in configurations)
+            foreach (var row in incomingRows)
             {
                 try
                 {
-                    this.ReadConfiguration(configuration);
+                    this.ApplyConfigurationRow(row);
                 }
-                catch (Exception ex)
+                catch (Exception applyError)
                 {
-                    this._logger.LogError(ex, "Failed to apply plug-in configuration {Configuration}.", configuration);
+                    this._diagnosticLogger.LogError(applyError, "Configuration row {Configuration} failed during application.", row);
                 }
             }
         }
@@ -476,18 +370,13 @@ namespace HNMO.Core.PlugIns
         /// <param name="configuration">The updated configuration model.</param>
         public void ConfigurePlugIn(Type plugInType, PlugInConfiguration configuration)
         {
-            ArgumentNullException.ThrowIfNull(plugInType);
-            ArgumentNullException.ThrowIfNull(configuration);
+            var targetType = plugInType ?? throw new ArgumentNullException(nameof(plugInType));
+            var configModel = configuration ?? throw new ArgumentNullException(nameof(configuration));
 
-            lock (this._activationLock)
+            if (this.IsRegisteredInCatalog(targetType.GUID))
             {
-                if (!this._knownPlugIns.ContainsKey(plugInType.GUID))
-                {
-                    return;
-                }
+                this.EmitConfigurationChanged(targetType, configModel);
             }
-
-            this.PlugInConfigurationChanged?.Invoke(this, new PlugInConfigurationChangedEventArgs(plugInType, configuration));
         }
 
         /// <summary>
@@ -497,18 +386,11 @@ namespace HNMO.Core.PlugIns
         /// <param name="configuration">The updated configuration model.</param>
         public void ConfigurePlugIn(Guid plugInTypeId, PlugInConfiguration configuration)
         {
-            ArgumentNullException.ThrowIfNull(configuration);
-
-            Type? plugInType;
-            lock (this._activationLock)
+            var configModel = configuration ?? throw new ArgumentNullException(nameof(configuration));
+            if (this.TryResolveCatalogType(plugInTypeId, out var resolvedType) && resolvedType is not null)
             {
-                if (!this._knownPlugIns.TryGetValue(plugInTypeId, out plugInType))
-                {
-                    return;
-                }
+                this.EmitConfigurationChanged(resolvedType, configModel);
             }
-
-            this.PlugInConfigurationChanged?.Invoke(this, new PlugInConfigurationChangedEventArgs(plugInType, configuration));
         }
 
         /// <summary>
@@ -523,8 +405,8 @@ namespace HNMO.Core.PlugIns
         /// <param name="plugInType">The plug-in class type.</param>
         public void ActivatePlugIn(Type plugInType)
         {
-            ArgumentNullException.ThrowIfNull(plugInType);
-            this.ActivatePlugIn(plugInType.GUID);
+            var targetType = plugInType ?? throw new ArgumentNullException(nameof(plugInType));
+            this.ActivatePlugIn(targetType.GUID);
         }
 
         /// <summary>
@@ -533,28 +415,29 @@ namespace HNMO.Core.PlugIns
         /// <param name="plugInTypeId">The plug-in GUID.</param>
         public void ActivatePlugIn(Guid plugInTypeId)
         {
-            lock (this._activationLock)
+            lock (this._catalogGate)
             {
-                if (!this._knownPlugIns.TryGetValue(plugInTypeId, out var plugInType))
+                if (!this._catalogById.TryGetValue(plugInTypeId, out var record))
                 {
                     return;
                 }
 
-                if (!this.IsPlugInAllowedByPolicy(plugInTypeId))
+                var wasEnabled = record.Disposition == CatalogDisposition.Enabled;
+                if (!this.EvaluateRuntimePolicy(plugInTypeId))
                 {
-                    this._blockedByPolicy.Add(plugInTypeId);
-                    if (this._activePlugIns.Remove(plugInTypeId))
+                    record.Disposition = CatalogDisposition.SuppressedByPolicy;
+                    if (wasEnabled)
                     {
-                        this.PlugInDeactivated?.Invoke(this, new PlugInEventArgs(plugInType));
+                        this.EmitDeactivatedUnsafe(record.ImplementationType);
                     }
 
                     return;
                 }
 
-                this._blockedByPolicy.Remove(plugInTypeId);
-                if (this._activePlugIns.Add(plugInTypeId))
+                record.Disposition = CatalogDisposition.Enabled;
+                if (!wasEnabled)
                 {
-                    this.PlugInActivated?.Invoke(this, new PlugInEventArgs(plugInType));
+                    this.EmitActivatedUnsafe(record.ImplementationType);
                 }
             }
         }
@@ -571,74 +454,80 @@ namespace HNMO.Core.PlugIns
         /// <param name="plugInType">The plug-in class type.</param>
         public void DeactivatePlugIn(Type plugInType)
         {
-            ArgumentNullException.ThrowIfNull(plugInType);
-            this.DeactivatePlugIn(plugInType.GUID);
+            var targetType = plugInType ?? throw new ArgumentNullException(nameof(plugInType));
+            this.DeactivatePlugIn(targetType.GUID);
         }
 
         /// <summary>
         /// Explicitly deactivates the plug-in identified by <paramref name="plugInTypeId"/>, clearing any policy-blocked marker.
         /// </summary>
         /// <param name="plugInTypeId">The plug-in GUID.</param>
-        public void DeactivatePlugIn(Guid plugInTypeId)
-        {
-            this.DeactivatePlugInInternal(plugInTypeId, blockedByPolicy: false);
-        }
+        public void DeactivatePlugIn(Guid plugInTypeId) =>
+            this.TransitionToDisabledState(plugInTypeId, markPolicySuppressed: false);
 
         /// <summary>
         /// Attaches or replaces the runtime policy gate delegate.
         /// </summary>
         /// <param name="isPlugInAllowed">The policy gate predicate, or <see langword="null"/> to allow all plug-ins.</param>
-        public void SetRuntimePolicyGate(Func<Guid, bool>? isPlugInAllowed)
-        {
-            Volatile.Write(ref this._isPlugInAllowed, isPlugInAllowed);
-        }
+        public void SetRuntimePolicyGate(Func<Guid, bool>? isPlugInAllowed) =>
+            Volatile.Write(ref this._runtimePolicyPredicate, isPlugInAllowed);
 
         /// <summary>
         /// Reconciles all known plug-ins against the current runtime policy gate without mutating persisted <see cref="PlugInConfiguration.IsActive"/> flags.
         /// </summary>
         public void ApplyRuntimePolicy()
         {
-            List<(Type PlugInType, PlugInConfiguration Configuration)> pendingConfigRefreshes = new();
+            List<(Type ImplementationType, PlugInConfiguration Row)>? deferredRefreshes = null;
 
-            lock (this._activationLock)
+            lock (this._catalogGate)
             {
-                var knownSnapshot = this._knownPlugIns.ToArray();
-                for (var i = 0; i < knownSnapshot.Length; i++)
+                var snapshot = this.CopyCatalogPairsUnsafe();
+                for (var index = 0; index < snapshot.Length; index++)
                 {
-                    var (guid, plugInType) = knownSnapshot[i];
-                    if (!this.IsPlugInAllowedByPolicy(guid))
+                    var (id, record) = snapshot[index];
+                    if (!this.EvaluateRuntimePolicy(id))
                     {
-                        if (this._activePlugIns.Contains(guid))
+                        if (record.Disposition == CatalogDisposition.Enabled)
                         {
-                            this._blockedByPolicy.Add(guid);
-                            this._activePlugIns.Remove(guid);
-                            this.PlugInDeactivated?.Invoke(this, new PlugInEventArgs(plugInType));
+                            record.Disposition = CatalogDisposition.SuppressedByPolicy;
+                            this.EmitDeactivatedUnsafe(record.ImplementationType);
                         }
+
+                        continue;
                     }
-                    else if (this._blockedByPolicy.Remove(guid))
+
+                    if (record.Disposition != CatalogDisposition.SuppressedByPolicy)
                     {
-                        var latestConfig = this.FindLatestObservedConfigurationUnsafe(guid);
-                        if (latestConfig is not null && !latestConfig.IsActive)
-                        {
-                            continue;
-                        }
+                        continue;
+                    }
 
-                        if (this._activePlugIns.Add(guid))
-                        {
-                            this.PlugInActivated?.Invoke(this, new PlugInEventArgs(plugInType));
-                        }
+                    var latestRow = this.FindNewestTrackedRowUnsafe(id);
+                    if (latestRow is { IsActive: false })
+                    {
+                        record.Disposition = CatalogDisposition.Disabled;
+                        continue;
+                    }
 
-                        if (latestConfig is not null)
-                        {
-                            pendingConfigRefreshes.Add((plugInType, latestConfig));
-                        }
+                    record.Disposition = CatalogDisposition.Enabled;
+                    this.EmitActivatedUnsafe(record.ImplementationType);
+
+                    if (latestRow is not null)
+                    {
+                        deferredRefreshes ??= new List<(Type, PlugInConfiguration)>();
+                        deferredRefreshes.Add((record.ImplementationType, latestRow));
                     }
                 }
             }
 
-            foreach (var (plugInType, configuration) in pendingConfigRefreshes)
+            if (deferredRefreshes is null)
             {
-                this.PlugInConfigurationChanged?.Invoke(this, new PlugInConfigurationChangedEventArgs(plugInType, configuration));
+                return;
+            }
+
+            for (var index = 0; index < deferredRefreshes.Count; index++)
+            {
+                var (implementationType, row) = deferredRefreshes[index];
+                this.EmitConfigurationChanged(implementationType, row);
             }
         }
 
@@ -649,380 +538,627 @@ namespace HNMO.Core.PlugIns
         /// <param name="plugInType">The target plug-in type.</param>
         public void NotifyObservedConfigurationRefresh(Type plugInType)
         {
-            ArgumentNullException.ThrowIfNull(plugInType);
+            var targetType = plugInType ?? throw new ArgumentNullException(nameof(plugInType));
+            var id = targetType.GUID;
+            PlugInConfiguration? newestRow;
 
-            var guid = plugInType.GUID;
-            PlugInConfiguration? latestConfig;
-            lock (this._activationLock)
+            lock (this._catalogGate)
             {
-                if (!this._activePlugIns.Contains(guid))
+                if (!this._catalogById.TryGetValue(id, out var record)
+                    || record.Disposition != CatalogDisposition.Enabled)
                 {
                     return;
                 }
 
-                latestConfig = this.FindLatestObservedConfigurationUnsafe(guid);
-                if (latestConfig is null)
+                newestRow = this.FindNewestTrackedRowUnsafe(id);
+                if (newestRow is null)
                 {
-                    this.PlugInActivated?.Invoke(this, new PlugInEventArgs(plugInType));
+                    this.EmitActivatedUnsafe(targetType);
                     return;
                 }
             }
 
-            this.PlugInConfigurationChanged?.Invoke(this, new PlugInConfigurationChangedEventArgs(plugInType, latestConfig));
+            this.EmitConfigurationChanged(targetType, newestRow);
         }
 
-        private static Type? FindCustomPlugInContainerRoot(Type interfaceType)
+        private static MethodInfo LocateGenericRegisterEntryPoint()
         {
-            if (interfaceType.GetCustomAttribute<CustomPlugInContainerAttribute>() is not null)
+            var methods = typeof(PlugInManager).GetMethods(BindingFlags.Instance | BindingFlags.Public);
+            for (var index = 0; index < methods.Length; index++)
             {
-                return interfaceType;
-            }
-
-            foreach (var baseInterface in interfaceType.GetInterfaces())
-            {
-                if (baseInterface.GetCustomAttribute<CustomPlugInContainerAttribute>() is not null)
-                {
-                    return baseInterface;
-                }
-            }
-
-            return null;
-        }
-
-        private static bool TryGetStrategyKeyType(Type interfaceType, out Type? keyType)
-        {
-            foreach (var candidate in interfaceType.GetInterfaces().Prepend(interfaceType))
-            {
-                if (candidate.IsGenericType && candidate.GetGenericTypeDefinition() == typeof(IStrategyPlugIn<>))
-                {
-                    keyType = candidate.GetGenericArguments()[0];
-                    return true;
-                }
-            }
-
-            keyType = null;
-            return false;
-        }
-
-        private static List<PlugInRegistration> BuildReflectionRegistrations(IEnumerable<Type> plugInTypes)
-        {
-            var registrations = new List<PlugInRegistration>();
-            foreach (var plugInType in plugInTypes)
-            {
-                var capturedType = plugInType;
-                registrations.Add(new PlugInRegistration(capturedType, manager => manager.RegisterPlugInInterfaces(capturedType)));
-            }
-
-            return registrations;
-        }
-
-        private IEnumerable<PlugInRegistration> DiscoverAssemblyRegistrations(Assembly assembly, bool strictReflection)
-        {
-            var registry = PlugInRegistryStore.GetRegistry(assembly);
-            if (registry is not null)
-            {
-                return registry.PlugIns;
-            }
-
-            var types = strictReflection
-                ? PlugInRegistryStore.DiscoverTypesStrict(assembly)
-                : PlugInRegistryStore.DiscoverTypesSafely(assembly);
-            return BuildReflectionRegistrations(types);
-        }
-
-        private void RegisterBatchWithValidation(List<PlugInRegistration> candidates)
-        {
-            this.ValidateNoDuplicateGuids(candidates);
-
-            List<PlugInRegistration> newRegistrations;
-            lock (this._activationLock)
-            {
-                newRegistrations = candidates
-                    .Where(r => !this._knownPlugIns.ContainsKey(r.Type.GUID))
-                    .ToList();
-            }
-
-            this.RegisterPlugIns(newRegistrations);
-        }
-
-        private void ValidateNoDuplicateGuids(List<PlugInRegistration> candidates)
-        {
-            var uniqueTypes = new HashSet<Type>();
-            lock (this._activationLock)
-            {
-                foreach (var existingType in this._knownPlugIns.Values)
-                {
-                    uniqueTypes.Add(existingType);
-                }
-            }
-
-            foreach (var candidate in candidates)
-            {
-                uniqueTypes.Add(candidate.Type);
-            }
-
-            var duplicates = uniqueTypes
-                .GroupBy(static t => t.GUID)
-                .Where(static g => g.Count() > 1)
-                .ToList();
-
-            if (duplicates.Count == 0)
-            {
-                return;
-            }
-
-            var details = string.Join(
-                "; ",
-                duplicates.Select(static g => $"{g.Key}: {string.Join(", ", g.Select(static t => t.FullName ?? t.Name))}"));
-            throw new DuplicatePlugInGuidException($"Duplicate plug-in GUIDs detected: {details}");
-        }
-
-        private void RegisterPlugIns(IEnumerable<PlugInRegistration> registrations)
-        {
-            foreach (var registration in registrations)
-            {
-                _isBatchRegistering = true;
-                _lastCreatedPlugIn = null;
-                try
-                {
-                    registration.Register(this);
-                }
-                finally
-                {
-                    _lastCreatedPlugIn = null;
-                    _isBatchRegistering = false;
-                }
-            }
-        }
-
-        private void RegisterPlugInInterfaces(Type plugInType)
-        {
-            var seenContainerRoots = new HashSet<Type>();
-            foreach (var iface in plugInType.GetInterfaces())
-            {
-                if (iface.GetCustomAttribute<PlugInPointAttribute>() is not null)
-                {
-                    var closedMethod = RegisterPlugInMethod.MakeGenericMethod(iface, plugInType);
-                    closedMethod.Invoke(this, null);
-                    continue;
-                }
-
-                var rootContainer = FindCustomPlugInContainerRoot(iface);
-                if (rootContainer is not null && seenContainerRoots.Add(rootContainer))
-                {
-                    var closedMethod = RegisterPlugInMethod.MakeGenericMethod(rootContainer, plugInType);
-                    closedMethod.Invoke(this, null);
-                }
-            }
-        }
-
-        private void RegisterPlugInType(Type plugInType)
-        {
-            lock (this._activationLock)
-            {
-                this._knownPlugIns[plugInType.GUID] = plugInType;
-            }
-        }
-
-        private object? GetOrCreatePlugInInstance(Type plugInType)
-        {
-            if (_isBatchRegistering && _lastCreatedPlugIn is not null && _lastCreatedPlugIn.GetType() == plugInType)
-            {
-                return _lastCreatedPlugIn;
-            }
-
-            try
-            {
-                var instance = this.CreateInstanceWithManagerServices(plugInType);
-                if (_isBatchRegistering)
-                {
-                    _lastCreatedPlugIn = instance;
-                }
-
-                return instance;
-            }
-            catch (Exception ex)
-            {
-                this._logger.LogError(ex, "Failed to create plug-in instance of type {PlugInType}.", plugInType.FullName);
-                return null;
-            }
-        }
-
-        private object CreateInstanceWithManagerServices(Type targetType)
-        {
-            using var serviceContainer = new ServiceContainer(this._serviceProvider);
-            serviceContainer.AddService(typeof(PlugInManager), this);
-            serviceContainer.AddService(typeof(ILoggerFactory), this._loggerFactory);
-            return ActivatorUtilities.CreateInstance(serviceContainer, targetType);
-        }
-
-        private IPlugInContainer<TPlugInInterface> GetOrCreatePlugInPointContainer<TPlugInInterface>()
-            where TPlugInInterface : class
-        {
-            var interfaceType = typeof(TPlugInInterface);
-            lock (this._plugInPointsLock)
-            {
-                if (this._plugInPoints.TryGetValue(interfaceType, out var existing))
-                {
-                    if (existing is IPlugInContainer<TPlugInInterface> typedContainer)
-                    {
-                        return typedContainer;
-                    }
-
-                    throw new InvalidPlugInProxyException(
-                        $"Existing plug-in point entry for '{interfaceType.FullName}' is of type '{existing.GetType().FullName}' and does not implement '{typeof(IPlugInContainer<TPlugInInterface>).FullName}'.",
-                        existing.GetType(),
-                        typeof(IPlugInContainer<TPlugInInterface>));
-                }
-
-                IPlugInContainer<TPlugInInterface> created;
-                if (TryGetStrategyKeyType(interfaceType, out var keyType))
-                {
-                    var providerType = typeof(StrategyPlugInProvider<,>).MakeGenericType(keyType!, interfaceType);
-                    created = (IPlugInContainer<TPlugInInterface>)this.CreateInstanceWithManagerServices(providerType);
-                }
-                else if (PlugInProxyRegistry.TryCreate<TPlugInInterface>(this, out var registeredProxy) && registeredProxy is not null)
-                {
-                    created = registeredProxy;
-                }
-                else
-                {
-                    created = BroadcastProxyEmitter.CreateProxy<TPlugInInterface>(this, this._loggerFactory);
-                }
-
-                this._plugInPoints[interfaceType] = created;
-                return created;
-            }
-        }
-
-        private void ReadConfiguration(PlugInConfiguration configuration)
-        {
-            ArgumentNullException.ThrowIfNull(configuration);
-
-            Type? plugInType;
-            lock (this._activationLock)
-            {
-                this._knownPlugIns.TryGetValue(configuration.TypeId, out plugInType);
-            }
-
-            if (plugInType is null)
-            {
-                if (!string.IsNullOrWhiteSpace(configuration.ExternalAssemblyName))
-                {
-                    this._logger.LogWarning(
-                        "External plug-in assembly loading is disabled in HNMO.Core.PlugIns; skipping {Configuration}.",
-                        configuration);
-                }
-                else if (!string.IsNullOrWhiteSpace(configuration.CustomPlugInSource))
-                {
-                    this._logger.LogWarning(
-                        "Runtime compilation of CustomPlugInSource is disabled in HNMO.Core.PlugIns; skipping {Configuration}.",
-                        configuration);
-                }
-
-                this._logger.LogWarning("Unknown plug-in type id {TypeId} referenced by configuration {Configuration}.", configuration.TypeId, configuration);
-                return;
-            }
-
-            if (configuration.IsActive)
-            {
-                this.ActivatePlugIn(plugInType);
-            }
-            else
-            {
-                this.DeactivatePlugIn(plugInType);
-            }
-
-            this.ConfigurePlugIn(plugInType, configuration);
-            configuration.PropertyChanged += this.OnConfigurationPropertyChanged;
-
-            lock (this._activationLock)
-            {
-                this._observedConfigurations.Add(configuration);
-            }
-        }
-
-        private void OnConfigurationPropertyChanged(object? sender, PropertyChangedEventArgs e)
-        {
-            if (sender is not PlugInConfiguration configuration)
-            {
-                return;
-            }
-
-            Type? plugInType;
-            lock (this._activationLock)
-            {
-                if (!this._knownPlugIns.TryGetValue(configuration.TypeId, out plugInType))
-                {
-                    return;
-                }
-            }
-
-            if (string.Equals(e.PropertyName, nameof(PlugInConfiguration.IsActive), StringComparison.Ordinal))
-            {
-                if (configuration.IsActive)
-                {
-                    this.ActivatePlugIn(plugInType);
-                    if (this.IsPlugInActive(plugInType))
-                    {
-                        this.ConfigurePlugIn(plugInType, configuration);
-                    }
-                }
-                else
-                {
-                    this.DeactivatePlugIn(plugInType);
-                }
-            }
-            else if (string.Equals(e.PropertyName, nameof(PlugInConfiguration.CustomConfiguration), StringComparison.Ordinal))
-            {
-                this.ConfigurePlugIn(plugInType, configuration);
-            }
-        }
-
-        private void DeactivatePlugInInternal(Guid plugInTypeId, bool blockedByPolicy)
-        {
-            lock (this._activationLock)
-            {
-                if (!this._knownPlugIns.TryGetValue(plugInTypeId, out var plugInType))
-                {
-                    return;
-                }
-
-                if (blockedByPolicy)
-                {
-                    this._blockedByPolicy.Add(plugInTypeId);
-                }
-                else
-                {
-                    this._blockedByPolicy.Remove(plugInTypeId);
-                }
-
-                if (this._activePlugIns.Remove(plugInTypeId))
-                {
-                    this.PlugInDeactivated?.Invoke(this, new PlugInEventArgs(plugInType));
-                }
-            }
-        }
-
-        private bool IsPlugInAllowedByPolicy(Guid plugInTypeId)
-        {
-            var gate = Volatile.Read(ref this._isPlugInAllowed);
-            return gate is null || gate(plugInTypeId);
-        }
-
-        private PlugInConfiguration? FindLatestObservedConfigurationUnsafe(Guid plugInTypeId)
-        {
-            for (var i = this._observedConfigurations.Count - 1; i >= 0; i--)
-            {
-                var candidate = this._observedConfigurations[i];
-                if (candidate.TypeId == plugInTypeId)
+                var candidate = methods[index];
+                if (string.Equals(candidate.Name, nameof(RegisterPlugIn), StringComparison.Ordinal)
+                    && candidate.IsGenericMethodDefinition
+                    && candidate.GetParameters().Length == 0)
                 {
                     return candidate;
                 }
             }
 
-            return null;
+            throw new MissingMethodException(typeof(PlugInManager).FullName, nameof(RegisterPlugIn));
         }
+
+        private static Type? ResolveCustomContainerRoot(Type candidateInterface)
+        {
+            if (candidateInterface.GetCustomAttribute<CustomPlugInContainerAttribute>() is not null)
+            {
+                return candidateInterface;
+            }
+
+            Type? matchedRoot = default;
+            var ancestors = candidateInterface.GetInterfaces();
+            for (var index = 0; index < ancestors.Length; index++)
+            {
+                if (ancestors[index].GetCustomAttribute<CustomPlugInContainerAttribute>() is not null)
+                {
+                    matchedRoot = ancestors[index];
+                    break;
+                }
+            }
+
+            return matchedRoot;
+        }
+
+        private static Type? ExtractStrategyKeyType(Type pointInterface)
+        {
+            if (IsStrategyContract(pointInterface, out var directKey))
+            {
+                return directKey;
+            }
+
+            Type? resolvedKey = default;
+            var ancestors = pointInterface.GetInterfaces();
+            for (var index = 0; index < ancestors.Length; index++)
+            {
+                if (IsStrategyContract(ancestors[index], out var inheritedKey))
+                {
+                    resolvedKey = inheritedKey;
+                    break;
+                }
+            }
+
+            return resolvedKey;
+        }
+
+        private static bool IsStrategyContract(Type inspected, out Type? keyType)
+        {
+            var matchesStrategy = inspected.IsGenericType && inspected.GetGenericTypeDefinition() == typeof(IStrategyPlugIn<>);
+            keyType = matchesStrategy ? inspected.GetGenericArguments()[0] : default;
+            return matchesStrategy;
+        }
+
+        private static List<PlugInRegistration> WrapReflectedTypes(IEnumerable<Type> discoveredTypes)
+        {
+            var descriptors = new List<PlugInRegistration>();
+            foreach (var implementationType in discoveredTypes)
+            {
+                var capturedType = implementationType;
+                descriptors.Add(new PlugInRegistration(capturedType, host => host.BindAllContractsViaReflection(capturedType)));
+            }
+
+            return descriptors;
+        }
+
+        private List<PlugInRegistration> ScanLoadedDomainAssemblies(Func<Type, bool>? typeFilter)
+        {
+            var collected = new List<PlugInRegistration>();
+            var domainAssemblies = AppDomain.CurrentDomain.GetAssemblies();
+
+            for (var index = 0; index < domainAssemblies.Length; index++)
+            {
+                var assembly = domainAssemblies[index];
+                if (!PlugInRegistryStore.ShouldScanAssembly(assembly))
+                {
+                    continue;
+                }
+
+                foreach (var descriptor in this.ResolveRegistrationsForAssembly(assembly, propagateLoadFailures: false))
+                {
+                    if (typeFilter is null || typeFilter(descriptor.Type))
+                    {
+                        collected.Add(descriptor);
+                    }
+                }
+            }
+
+            return collected;
+        }
+
+        private IEnumerable<PlugInRegistration> ResolveRegistrationsForAssembly(Assembly assembly, bool propagateLoadFailures)
+        {
+            if (PlugInRegistryStore.GetRegistry(assembly) is { } generatedRegistry)
+            {
+                return generatedRegistry.PlugIns;
+            }
+
+            var reflectedTypes = propagateLoadFailures
+                ? PlugInRegistryStore.DiscoverTypesStrict(assembly)
+                : PlugInRegistryStore.DiscoverTypesSafely(assembly);
+            return WrapReflectedTypes(reflectedTypes);
+        }
+
+        private void CommitValidatedRegistrationBatch(List<PlugInRegistration> batchCandidates)
+        {
+            this.EnsureNoGuidCollisions(batchCandidates);
+
+            var unseenDescriptors = new List<PlugInRegistration>(capacity: batchCandidates.Count);
+            lock (this._catalogGate)
+            {
+                for (var index = 0; index < batchCandidates.Count; index++)
+                {
+                    var descriptor = batchCandidates[index];
+                    if (!this._catalogById.ContainsKey(descriptor.Type.GUID))
+                    {
+                        unseenDescriptors.Add(descriptor);
+                    }
+                }
+            }
+
+            this.ExecuteRegistrationSequence(unseenDescriptors);
+        }
+
+        private void EnsureNoGuidCollisions(List<PlugInRegistration> batchCandidates)
+        {
+            var distinctTypes = new HashSet<Type>();
+            lock (this._catalogGate)
+            {
+                foreach (var existing in this._catalogById.Values)
+                {
+                    distinctTypes.Add(existing.ImplementationType);
+                }
+            }
+
+            for (var index = 0; index < batchCandidates.Count; index++)
+            {
+                distinctTypes.Add(batchCandidates[index].Type);
+            }
+
+            var typesByGuid = new Dictionary<Guid, List<Type>>(capacity: distinctTypes.Count);
+            var hasCollision = false;
+            foreach (var candidateType in distinctTypes)
+            {
+                var id = candidateType.GUID;
+                if (!typesByGuid.TryGetValue(id, out var bucket))
+                {
+                    bucket = new List<Type>(capacity: 1) { candidateType };
+                    typesByGuid[id] = bucket;
+                }
+                else
+                {
+                    bucket.Add(candidateType);
+                    hasCollision = true;
+                }
+            }
+
+            if (!hasCollision)
+            {
+                return;
+            }
+
+            var messageBuilder = new StringBuilder("Conflicting plug-in GUID registrations: ");
+            var separatorNeeded = false;
+            foreach (var (collidingGuid, bucket) in typesByGuid)
+            {
+                if (bucket.Count < 2)
+                {
+                    continue;
+                }
+
+                if (separatorNeeded)
+                {
+                    messageBuilder.Append("; ");
+                }
+
+                separatorNeeded = true;
+                messageBuilder.Append(collidingGuid).Append(" => ");
+                for (var idx = 0; idx < bucket.Count; idx++)
+                {
+                    if (idx > 0)
+                    {
+                        messageBuilder.Append(", ");
+                    }
+
+                    messageBuilder.Append(bucket[idx].FullName ?? bucket[idx].Name);
+                }
+            }
+
+            throw new DuplicatePlugInGuidException(messageBuilder.ToString());
+        }
+
+        // Preserved non-public entry point exercised by multi-interface batch parity tests.
+        private void RegisterPlugIns(IEnumerable<PlugInRegistration> batch) =>
+            this.ExecuteRegistrationSequence(batch);
+
+        private void ExecuteRegistrationSequence(IEnumerable<PlugInRegistration> descriptors)
+        {
+            foreach (var descriptor in descriptors)
+            {
+                _activeBatchCell = new BatchInstanceCell();
+                try
+                {
+                    descriptor.Register(this);
+                }
+                finally
+                {
+                    _activeBatchCell = null;
+                }
+            }
+        }
+
+        private void BindAllContractsViaReflection(Type implementationType)
+        {
+            var boundRoots = new HashSet<Type>();
+            var implementedInterfaces = implementationType.GetInterfaces();
+
+            for (var index = 0; index < implementedInterfaces.Length; index++)
+            {
+                var contract = implementedInterfaces[index];
+                if (contract.GetCustomAttribute<PlugInPointAttribute>() is not null)
+                {
+                    GenericRegisterEntryPoint.MakeGenericMethod(contract, implementationType).Invoke(this, parameters: null);
+                    continue;
+                }
+
+                if (ResolveCustomContainerRoot(contract) is { } rootContract && boundRoots.Add(rootContract))
+                {
+                    GenericRegisterEntryPoint.MakeGenericMethod(rootContract, implementationType).Invoke(this, parameters: null);
+                }
+            }
+        }
+
+        private void EnsureCatalogEntry(Type implementationType)
+        {
+            var id = implementationType.GUID;
+            lock (this._catalogGate)
+            {
+                if (!this._catalogById.TryGetValue(id, out var existing))
+                {
+                    this._catalogById[id] = new CatalogEntry(implementationType);
+                }
+                else if (existing.ImplementationType != implementationType)
+                {
+                    existing.ImplementationType = implementationType;
+                }
+            }
+        }
+
+        private bool RecordInitialPointDisposition(Type implementationType)
+        {
+            var id = implementationType.GUID;
+            lock (this._catalogGate)
+            {
+                if (!this._catalogById.TryGetValue(id, out var record))
+                {
+                    record = new CatalogEntry(implementationType);
+                    this._catalogById[id] = record;
+                }
+                else
+                {
+                    record.ImplementationType = implementationType;
+                }
+
+                var allowed = this.EvaluateRuntimePolicy(id);
+                record.Disposition = allowed
+                    ? CatalogDisposition.Enabled
+                    : CatalogDisposition.SuppressedByPolicy;
+                return allowed;
+            }
+        }
+
+        private void BindTypeToCustomRoot(Type customRoot, Type implementationType)
+        {
+            lock (this._customRootGate)
+            {
+                if (!this._implementationsByCustomRoot.TryGetValue(customRoot, out var bucket))
+                {
+                    bucket = new HashSet<Type>();
+                    this._implementationsByCustomRoot[customRoot] = bucket;
+                }
+
+                bucket.Add(implementationType);
+            }
+
+            var id = implementationType.GUID;
+            lock (this._catalogGate)
+            {
+                var record = this._catalogById[id];
+                if (this.EvaluateRuntimePolicy(id))
+                {
+                    if (record.Disposition != CatalogDisposition.Enabled)
+                    {
+                        record.Disposition = CatalogDisposition.Enabled;
+                        this.EmitActivatedUnsafe(implementationType);
+                    }
+                }
+                else if (record.Disposition != CatalogDisposition.Enabled)
+                {
+                    record.Disposition = CatalogDisposition.SuppressedByPolicy;
+                }
+            }
+        }
+
+        private object? AcquireOrConstructPlugInInstance(Type implementationType)
+        {
+            var cell = _activeBatchCell;
+            if (cell?.ReusableInstance is { } cached && cached.GetType() == implementationType)
+            {
+                return cached;
+            }
+
+            try
+            {
+                var constructed = ActivatorUtilities.CreateInstance(this._scopedServices, implementationType);
+                if (cell is not null)
+                {
+                    cell.ReusableInstance = constructed;
+                }
+
+                return constructed;
+            }
+            catch (Exception constructionError)
+            {
+                this._diagnosticLogger.LogError(
+                    constructionError,
+                    "Unable to instantiate plug-in class {ImplementationType}.",
+                    implementationType.FullName);
+                return default;
+            }
+        }
+
+        private object? LookupEndpointSlot(Type contractType)
+        {
+            lock (this._endpointGate)
+            {
+                return this._plugInPoints.GetValueOrDefault(contractType);
+            }
+        }
+
+        private IPlugInContainer<TContract> ResolveOrCreateEndpointContainer<TContract>()
+            where TContract : class
+        {
+            var contractType = typeof(TContract);
+            lock (this._endpointGate)
+            {
+                if (this._plugInPoints.TryGetValue(contractType, out var existingSlot))
+                {
+                    if (existingSlot is IPlugInContainer<TContract> validContainer)
+                    {
+                        return validContainer;
+                    }
+
+                    throw new InvalidPlugInProxyException(
+                        $"Endpoint slot for '{contractType.FullName}' holds incompatible type '{existingSlot.GetType().FullName}'.",
+                        existingSlot.GetType(),
+                        typeof(IPlugInContainer<TContract>));
+                }
+
+                var createdSlot = this.CreateEndpointContainerCore<TContract>();
+                this._plugInPoints[contractType] = createdSlot;
+                return createdSlot;
+            }
+        }
+
+        private IPlugInContainer<TContract> CreateEndpointContainerCore<TContract>()
+            where TContract : class
+        {
+            var contractType = typeof(TContract);
+            if (ExtractStrategyKeyType(contractType) is { } keyType)
+            {
+                var closedProviderType = typeof(StrategyPlugInProvider<,>).MakeGenericType(keyType, contractType);
+                return (IPlugInContainer<TContract>)ActivatorUtilities.CreateInstance(this._scopedServices, closedProviderType);
+            }
+
+            if (PlugInProxyRegistry.TryCreate<TContract>(this, out var precompiledProxy) && precompiledProxy is not null)
+            {
+                return precompiledProxy;
+            }
+
+            return BroadcastProxyEmitter.CreateProxy<TContract>(this, this._logFactory);
+        }
+
+        private PlugInConfiguration[] DrainTrackedConfigRows()
+        {
+            lock (this._catalogGate)
+            {
+                if (this._trackedConfigRows.Count == 0)
+                {
+                    return Array.Empty<PlugInConfiguration>();
+                }
+
+                var drained = this._trackedConfigRows.ToArray();
+                this._trackedConfigRows.Clear();
+                return drained;
+            }
+        }
+
+        private void ApplyConfigurationRow(PlugInConfiguration row)
+        {
+            var configRow = row ?? throw new ArgumentNullException(nameof(row));
+            if (!this.TryResolveCatalogType(configRow.TypeId, out var resolvedType) || resolvedType is null)
+            {
+                this.LogUnresolvedConfigurationRow(configRow);
+                return;
+            }
+
+            if (configRow.IsActive)
+            {
+                this.ActivatePlugIn(resolvedType);
+            }
+            else
+            {
+                this.DeactivatePlugIn(resolvedType);
+            }
+
+            this.ConfigurePlugIn(resolvedType, configRow);
+            configRow.PropertyChanged += this.HandleObservedConfigMutation;
+
+            lock (this._catalogGate)
+            {
+                this._trackedConfigRows.Add(configRow);
+            }
+        }
+
+        private void LogUnresolvedConfigurationRow(PlugInConfiguration configRow)
+        {
+            if (!string.IsNullOrWhiteSpace(configRow.ExternalAssemblyName))
+            {
+                this._diagnosticLogger.LogWarning(
+                    "External assembly loading is disabled in Core v1; ignoring {Configuration}.",
+                    configRow);
+            }
+            else if (!string.IsNullOrWhiteSpace(configRow.CustomPlugInSource))
+            {
+                this._diagnosticLogger.LogWarning(
+                    "CustomPlugInSource compilation is disabled in Core v1; ignoring {Configuration}.",
+                    configRow);
+            }
+
+            this._diagnosticLogger.LogWarning(
+                "Unknown plug-in identifier {TypeId} in {Configuration}.",
+                configRow.TypeId,
+                configRow);
+        }
+
+        private void HandleObservedConfigMutation(object? sender, PropertyChangedEventArgs changeArgs)
+        {
+            if (sender is not PlugInConfiguration mutatedRow)
+            {
+                return;
+            }
+
+            if (!this.TryResolveCatalogType(mutatedRow.TypeId, out var resolvedType) || resolvedType is null)
+            {
+                return;
+            }
+
+            if (string.Equals(changeArgs.PropertyName, nameof(PlugInConfiguration.IsActive), StringComparison.Ordinal))
+            {
+                if (!mutatedRow.IsActive)
+                {
+                    this.DeactivatePlugIn(resolvedType);
+                    return;
+                }
+
+                this.ActivatePlugIn(resolvedType);
+                if (this.IsPlugInActive(resolvedType))
+                {
+                    this.ConfigurePlugIn(resolvedType, mutatedRow);
+                }
+            }
+            else if (string.Equals(changeArgs.PropertyName, nameof(PlugInConfiguration.CustomConfiguration), StringComparison.Ordinal))
+            {
+                this.ConfigurePlugIn(resolvedType, mutatedRow);
+            }
+        }
+
+        private void TransitionToDisabledState(Guid plugInTypeId, bool markPolicySuppressed)
+        {
+            lock (this._catalogGate)
+            {
+                if (!this._catalogById.TryGetValue(plugInTypeId, out var record))
+                {
+                    return;
+                }
+
+                var wasEnabled = record.Disposition == CatalogDisposition.Enabled;
+                record.Disposition = markPolicySuppressed
+                    ? CatalogDisposition.SuppressedByPolicy
+                    : CatalogDisposition.Disabled;
+
+                if (wasEnabled)
+                {
+                    this.EmitDeactivatedUnsafe(record.ImplementationType);
+                }
+            }
+        }
+
+        private Type[] SnapshotCatalogTypes()
+        {
+            lock (this._catalogGate)
+            {
+                var count = this._catalogById.Count;
+                if (count == 0)
+                {
+                    return Array.Empty<Type>();
+                }
+
+                var result = new Type[count];
+                var index = 0;
+                foreach (var entry in this._catalogById.Values)
+                {
+                    result[index++] = entry.ImplementationType;
+                }
+
+                return result;
+            }
+        }
+
+        private KeyValuePair<Guid, CatalogEntry>[] CopyCatalogPairsUnsafe()
+        {
+            var count = this._catalogById.Count;
+            if (count == 0)
+            {
+                return Array.Empty<KeyValuePair<Guid, CatalogEntry>>();
+            }
+
+            var pairs = new KeyValuePair<Guid, CatalogEntry>[count];
+            var index = 0;
+            foreach (var pair in this._catalogById)
+            {
+                pairs[index++] = pair;
+            }
+
+            return pairs;
+        }
+
+        private bool IsRegisteredInCatalog(Guid plugInTypeId)
+        {
+            lock (this._catalogGate)
+            {
+                return this._catalogById.ContainsKey(plugInTypeId);
+            }
+        }
+
+        private bool TryResolveCatalogType(Guid plugInTypeId, out Type? resolvedType)
+        {
+            lock (this._catalogGate)
+            {
+                var found = this._catalogById.TryGetValue(plugInTypeId, out var record);
+                resolvedType = found ? record!.ImplementationType : default;
+                return found;
+            }
+        }
+
+        private bool EvaluateRuntimePolicy(Guid plugInTypeId)
+        {
+            var predicate = Volatile.Read(ref this._runtimePolicyPredicate);
+            return predicate is null || predicate(plugInTypeId);
+        }
+
+        private PlugInConfiguration? FindNewestTrackedRowUnsafe(Guid plugInTypeId)
+        {
+            PlugInConfiguration? latestMatch = default;
+            for (var cursor = this._trackedConfigRows.Count - 1; cursor >= 0; cursor--)
+            {
+                var row = this._trackedConfigRows[cursor];
+                if (row.TypeId == plugInTypeId)
+                {
+                    latestMatch = row;
+                    break;
+                }
+            }
+
+            return latestMatch;
+        }
+
+        private void EmitActivatedUnsafe(Type implementationType) =>
+            this.PlugInActivated?.Invoke(this, new PlugInEventArgs(implementationType));
+
+        private void EmitDeactivatedUnsafe(Type implementationType) =>
+            this.PlugInDeactivated?.Invoke(this, new PlugInEventArgs(implementationType));
+
+        private void EmitConfigurationChanged(Type implementationType, PlugInConfiguration configModel) =>
+            this.PlugInConfigurationChanged?.Invoke(this, new PlugInConfigurationChangedEventArgs(implementationType, configModel));
 
         /// <summary>
         /// Thrown when two distinct plug-in types share the same <see cref="Type.GUID"/>.
@@ -1066,6 +1202,55 @@ namespace HNMO.Core.PlugIns
             /// Gets the expected container interface type.
             /// </summary>
             public Type ExpectedType { get; }
+        }
+
+        private sealed class CatalogEntry
+        {
+            public CatalogEntry(Type implementationType)
+            {
+                this.ImplementationType = implementationType;
+            }
+
+            public Type ImplementationType { get; set; }
+
+            public CatalogDisposition Disposition { get; set; }
+        }
+
+        private sealed class BatchInstanceCell
+        {
+            public object? ReusableInstance { get; set; }
+        }
+
+        private sealed class ScopedHostServiceProvider : IServiceProvider
+        {
+            private readonly PlugInManager _ownerManager;
+            private readonly ILoggerFactory _logFactory;
+            private readonly IServiceProvider _parentProvider;
+
+            public ScopedHostServiceProvider(
+                PlugInManager ownerManager,
+                ILoggerFactory logFactory,
+                IServiceProvider parentProvider)
+            {
+                this._ownerManager = ownerManager;
+                this._logFactory = logFactory;
+                this._parentProvider = parentProvider;
+            }
+
+            public object? GetService(Type serviceType)
+            {
+                if (serviceType == typeof(PlugInManager))
+                {
+                    return this._ownerManager;
+                }
+
+                if (serviceType == typeof(ILoggerFactory))
+                {
+                    return this._logFactory;
+                }
+
+                return this._parentProvider.GetService(serviceType);
+            }
         }
     }
 }

@@ -5,10 +5,11 @@
 namespace HNMO.Core.PlugIns
 {
     using System;
+    using System.Collections.Concurrent;
     using System.Collections.Generic;
     using System.ComponentModel;
-    using System.Linq;
     using System.Reflection;
+    using System.Text.Json.Serialization;
     using System.Threading;
     using System.Threading.Tasks;
     using Microsoft.Extensions.Logging;
@@ -16,15 +17,16 @@ namespace HNMO.Core.PlugIns
 
     /// <summary>
     /// Base class for plug-in point containers and custom plug-in containers.
-    /// Subscribes to <see cref="PlugInManager"/> lifecycle events and releases subscriptions on <see cref="Dispose()"/>.
+    /// Maintains copy-on-write active snapshots and releases <see cref="PlugInManager"/> subscriptions on <see cref="Dispose()"/>.
     /// </summary>
     /// <typeparam name="TPlugIn">The plug-in interface type managed by this container.</typeparam>
     public class PlugInContainerBase<TPlugIn> : IPlugInContainer<TPlugIn>, IDisposable
         where TPlugIn : class
     {
-        private readonly Dictionary<Type, TPlugIn> _knownPlugInsByType = new();
-        private readonly List<TPlugIn> _activePlugIns = new();
-        private int _isDisposed;
+        private readonly Dictionary<Type, TPlugIn> _rosterByType = new Dictionary<Type, TPlugIn>();
+        private readonly List<TPlugIn> _activeRoster = new List<TPlugIn>();
+        private TPlugIn[] _activeSnapshot = Array.Empty<TPlugIn>();
+        private int _disposeState;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="PlugInContainerBase{TPlugIn}"/> class.
@@ -33,22 +35,22 @@ namespace HNMO.Core.PlugIns
         /// <param name="loggerFactory">The logger factory used for dispatch and lifecycle diagnostics.</param>
         protected PlugInContainerBase(PlugInManager manager, ILoggerFactory loggerFactory)
         {
-            this.Manager = manager ?? throw new ArgumentNullException(nameof(manager));
-            this.LoggerFactory = loggerFactory ?? throw new ArgumentNullException(nameof(loggerFactory));
-            this.Logger = loggerFactory.CreateLogger(this.GetType());
+            var hostManager = manager ?? throw new ArgumentNullException(nameof(manager));
+            var logFactory = loggerFactory ?? throw new ArgumentNullException(nameof(loggerFactory));
 
-            this.Manager.PlugInActivated += this.HandlePlugInActivated;
-            this.Manager.PlugInDeactivated += this.HandlePlugInDeactivated;
-            this.Manager.PlugInConfigurationChanged += this.HandlePlugInConfigurationChanged;
+            this.Manager = hostManager;
+            this.LoggerFactory = logFactory;
+            this.Logger = logFactory.CreateLogger(this.GetType());
+            this.AttachLifecycleListeners(hostManager);
         }
 
         /// <inheritdoc />
-        public IEnumerable<TPlugIn> ActivePlugIns => this.SnapshotActivePlugIns();
+        public IEnumerable<TPlugIn> ActivePlugIns => Array.AsReadOnly(this.CaptureActiveSnapshot());
 
         /// <summary>
         /// Gets a value indicating whether this container has been disposed.
         /// </summary>
-        protected bool IsDisposed => Volatile.Read(ref this._isDisposed) != 0;
+        protected bool IsDisposed => Volatile.Read(ref this._disposeState) != 0;
 
         /// <summary>
         /// Gets the owning <see cref="PlugInManager"/>.
@@ -68,34 +70,22 @@ namespace HNMO.Core.PlugIns
         /// <summary>
         /// Gets the async reader/writer lock protecting known and active plug-in collections.
         /// </summary>
-        protected AsyncReaderWriterLock Lock { get; } = new();
+        protected AsyncReaderWriterLock Lock { get; } = new AsyncReaderWriterLock();
 
         /// <summary>
         /// Gets a point-in-time snapshot of all known plug-in instances in this container.
         /// </summary>
-        protected IReadOnlyCollection<TPlugIn> KnownPlugIns
-        {
-            get
-            {
-                using (this.Lock.ReaderLock())
-                {
-                    return this._knownPlugInsByType.Values.ToArray();
-                }
-            }
-        }
+        protected IReadOnlyCollection<TPlugIn> KnownPlugIns => this.CopyKnownRoster();
 
         /// <inheritdoc />
         public virtual void AddPlugIn(TPlugIn plugIn, bool isActive)
         {
-            ArgumentNullException.ThrowIfNull(plugIn);
-
-            using (this.Lock.WriterLock())
+            var member = plugIn ?? throw new ArgumentNullException(nameof(plugIn));
+            using var writeLease = this.EnterWriterScope();
+            this._rosterByType[member.GetType()] = member;
+            if (isActive)
             {
-                this._knownPlugInsByType[plugIn.GetType()] = plugIn;
-                if (isActive)
-                {
-                    this.ActivatePlugIn(plugIn);
-                }
+                this.ActivatePlugIn(member);
             }
         }
 
@@ -103,31 +93,55 @@ namespace HNMO.Core.PlugIns
         public void Dispose()
         {
             this.Dispose(disposing: true);
-            GC.SuppressFinalize(this);
+            GC.SuppressFinalize(obj: this);
         }
 
-        /// <summary>
-        /// Captures a point-in-time snapshot array of currently active plug-in instances.
-        /// </summary>
-        /// <returns>An array containing the active instances in registration order.</returns>
-        protected TPlugIn[] SnapshotActivePlugIns()
+        internal IDisposable EnterReaderScope() => this.Lock.ReaderLock();
+
+        internal IDisposable EnterWriterScope() => this.Lock.WriterLock();
+
+        internal void IncludeInActiveRoster(TPlugIn member)
         {
-            using (this.Lock.ReaderLock())
+            if (this._activeRoster.Contains(member))
             {
-                return this._activePlugIns.Count == 0 ? Array.Empty<TPlugIn>() : this._activePlugIns.ToArray();
+                return;
+            }
+
+            this._activeRoster.Add(member);
+            this.RefreshActiveSnapshotUnsafe();
+        }
+
+        internal void ExcludeFromActiveRoster(TPlugIn member)
+        {
+            if (this._activeRoster.Remove(member))
+            {
+                this.RefreshActiveSnapshotUnsafe();
             }
         }
 
-        /// <summary>
-        /// Captures a snapshot of currently active plug-in instances implementing <paramref name="interfaceType"/>.
-        /// </summary>
-        /// <param name="interfaceType">The specialized interface type to filter by.</param>
-        /// <returns>Matching active plug-in instances.</returns>
-        protected IReadOnlyList<TPlugIn> SnapshotActivePlugInsOf(Type interfaceType)
+        internal TPlugIn? FindFirstActiveAssignableUnsafe(Type contractType)
         {
-            using (this.Lock.ReaderLock())
+            TPlugIn? matchedMember = default;
+            var count = this._activeRoster.Count;
+            for (var index = 0; index < count; index++)
             {
-                return this._activePlugIns.Where(p => interfaceType.IsInstanceOfType(p)).ToArray();
+                var candidate = this._activeRoster[index];
+                if (contractType.IsInstanceOfType(candidate))
+                {
+                    matchedMember = candidate;
+                    break;
+                }
+            }
+
+            return matchedMember;
+        }
+
+        internal void PromoteKnownMemberToActive(Type implementationType)
+        {
+            using var writeLease = this.EnterWriterScope();
+            if (this._rosterByType.TryGetValue(implementationType, out var existingMember))
+            {
+                this.ActivatePlugIn(existingMember);
             }
         }
 
@@ -135,10 +149,7 @@ namespace HNMO.Core.PlugIns
         /// Gets known plug-in instances without acquiring <see cref="Lock"/>. Callers must hold the reader or writer lock.
         /// </summary>
         /// <returns>The live known plug-in values.</returns>
-        protected IReadOnlyCollection<TPlugIn> GetKnownPlugInsUnsafe()
-        {
-            return this._knownPlugInsByType.Values;
-        }
+        protected IReadOnlyCollection<TPlugIn> GetKnownPlugInsUnsafe() => this._rosterByType.Values;
 
         /// <summary>
         /// Gets active plug-in instances implementing <paramref name="interfaceType"/> without acquiring <see cref="Lock"/>.
@@ -148,7 +159,23 @@ namespace HNMO.Core.PlugIns
         /// <returns>Matching active plug-in instances.</returns>
         protected IReadOnlyList<TPlugIn> GetActivePlugInsOfUnsafe(Type interfaceType)
         {
-            return this._activePlugIns.Where(p => interfaceType.IsInstanceOfType(p)).ToArray();
+            var total = this._activeRoster.Count;
+            if (total == 0)
+            {
+                return Array.Empty<TPlugIn>();
+            }
+
+            var filtered = new List<TPlugIn>(capacity: total);
+            for (var index = 0; index < total; index++)
+            {
+                var candidate = this._activeRoster[index];
+                if (interfaceType.IsInstanceOfType(candidate))
+                {
+                    filtered.Add(candidate);
+                }
+            }
+
+            return filtered;
         }
 
         /// <summary>
@@ -158,16 +185,14 @@ namespace HNMO.Core.PlugIns
         /// <returns>The removed instance, or <see langword="null"/> if not known.</returns>
         protected TPlugIn? RemoveKnownPlugIn(Type plugInType)
         {
-            using (this.Lock.WriterLock())
+            using var writeLease = this.EnterWriterScope();
+            if (!this._rosterByType.Remove(plugInType, out var evicted))
             {
-                if (!this._knownPlugInsByType.Remove(plugInType, out var removed))
-                {
-                    return null;
-                }
-
-                this.DeactivatePlugIn(removed);
-                return removed;
+                return default;
             }
+
+            this.DeactivatePlugIn(evicted);
+            return evicted;
         }
 
         /// <summary>
@@ -177,47 +202,27 @@ namespace HNMO.Core.PlugIns
         /// <returns><see langword="true"/> if known; otherwise <see langword="false"/>.</returns>
         protected bool ContainsKnownPlugIn(Type plugInType)
         {
-            using (this.Lock.ReaderLock())
-            {
-                return this._knownPlugInsByType.ContainsKey(plugInType);
-            }
+            using var readLease = this.EnterReaderScope();
+            return this._rosterByType.ContainsKey(plugInType);
         }
 
         /// <summary>
         /// Activates a known plug-in instance. Must be called while holding the writer lock.
         /// </summary>
         /// <param name="plugIn">The plug-in instance.</param>
-        protected virtual void ActivatePlugIn(TPlugIn plugIn)
-        {
-            if (!this._activePlugIns.Contains(plugIn))
-            {
-                this._activePlugIns.Add(plugIn);
-            }
-        }
+        protected virtual void ActivatePlugIn(TPlugIn plugIn) => this.IncludeInActiveRoster(plugIn);
 
         /// <summary>
         /// Deactivates a known plug-in instance. Must be called while holding the writer lock.
         /// </summary>
         /// <param name="plugIn">The plug-in instance.</param>
-        protected virtual void DeactivatePlugIn(TPlugIn plugIn)
-        {
-            this._activePlugIns.Remove(plugIn);
-        }
+        protected virtual void DeactivatePlugIn(TPlugIn plugIn) => this.ExcludeFromActiveRoster(plugIn);
 
         /// <summary>
         /// Called when the owning manager activates a plug-in type.
         /// </summary>
         /// <param name="plugInType">The activated plug-in type.</param>
-        protected virtual void OnPlugInActivated(Type plugInType)
-        {
-            using (this.Lock.WriterLock())
-            {
-                if (this._knownPlugInsByType.TryGetValue(plugInType, out var plugIn))
-                {
-                    this.ActivatePlugIn(plugIn);
-                }
-            }
-        }
+        protected virtual void OnPlugInActivated(Type plugInType) => this.PromoteKnownMemberToActive(plugInType);
 
         /// <summary>
         /// Called when the owning manager deactivates a plug-in type.
@@ -225,12 +230,10 @@ namespace HNMO.Core.PlugIns
         /// <param name="plugInType">The deactivated plug-in type.</param>
         protected virtual void OnPlugInDeactivated(Type plugInType)
         {
-            using (this.Lock.WriterLock())
+            using var writeLease = this.EnterWriterScope();
+            if (this._rosterByType.TryGetValue(plugInType, out var existingMember))
             {
-                if (this._knownPlugInsByType.TryGetValue(plugInType, out var plugIn))
-                {
-                    this.DeactivatePlugIn(plugIn);
-                }
+                this.DeactivatePlugIn(existingMember);
             }
         }
 
@@ -241,134 +244,84 @@ namespace HNMO.Core.PlugIns
         /// <param name="configuration">The updated configuration model.</param>
         protected virtual void OnPlugInConfigurationChanged(Type plugInType, PlugInConfiguration configuration)
         {
-            TPlugIn? plugIn;
-            using (this.Lock.ReaderLock())
+            if (!this.TryResolveKnownMember(plugInType, out var targetMember) || targetMember is null)
             {
-                if (!this._knownPlugInsByType.TryGetValue(plugInType, out plugIn))
+                return;
+            }
+
+            PlugInCustomConfigApplier.TryBindConfiguration(
+                targetMember,
+                plugInType,
+                configuration,
+                this.Manager.CustomConfigReferenceHandler);
+        }
+
+        /// <summary>
+        /// Executes a synchronous broadcast invocation across a point-in-time active snapshot.
+        /// </summary>
+        /// <param name="stepInvoker">The compiled per-member invocation thunk.</param>
+        /// <param name="callArgs">The packed call arguments.</param>
+        /// <param name="cancellationGate">The first <see cref="CancelEventArgs"/> parameter, when present.</param>
+        protected void ExecuteSyncBroadcast(
+            Action<TPlugIn, object?[]> stepInvoker,
+            object?[] callArgs,
+            CancelEventArgs? cancellationGate)
+        {
+            var members = this.CaptureActiveSnapshot();
+            var cursor = 0;
+            while (cursor < members.Length)
+            {
+                if (IsCancellationRequested(cancellationGate))
                 {
                     return;
                 }
-            }
 
-            var supportInterface = plugInType.GetCustomConfigurationSupportInterfaceType();
-            if (supportInterface is null)
-            {
-                return;
-            }
-
-            var configType = plugInType.GetCustomConfigurationType();
-            if (configType is null)
-            {
-                return;
-            }
-
-            var deserialized = configuration.GetConfiguration(configType, this.Manager.CustomConfigReferenceHandler);
-            var property = supportInterface.GetProperty(nameof(ISupportCustomConfiguration<object>.Configuration));
-            property?.SetValue(plugIn, deserialized);
-        }
-
-        /// <summary>
-        /// Dispatches a synchronous broadcast call across a snapshot of active plug-ins.
-        /// </summary>
-        /// <param name="method">The interface method to invoke.</param>
-        /// <param name="args">The boxed invocation arguments.</param>
-        /// <param name="cancelArgs">The first <see cref="CancelEventArgs"/> argument, if any.</param>
-        protected void DispatchVoid(MethodInfo method, object?[] args, CancelEventArgs? cancelArgs)
-        {
-            var snapshot = this.SnapshotActivePlugIns();
-            for (var i = 0; i < snapshot.Length; i++)
-            {
-                if (cancelArgs is { Cancel: true })
-                {
-                    break;
-                }
-
-                var plugIn = snapshot[i];
+                var currentMember = members[cursor++];
                 try
                 {
-                    method.Invoke(plugIn, args);
+                    stepInvoker(currentMember, callArgs);
                 }
-                catch (TargetInvocationException ex) when (ex.InnerException is not null)
+                catch (Exception dispatchFailure)
                 {
-                    this.LogPlugInError(plugIn, ex.InnerException);
-                }
-                catch (Exception ex)
-                {
-                    this.LogPlugInError(plugIn, ex);
+                    this.RecordMemberDispatchFailure(currentMember, dispatchFailure);
                 }
             }
         }
 
         /// <summary>
-        /// Dispatches an asynchronous <see cref="Task"/> broadcast call sequentially across a snapshot of active plug-ins.
+        /// Executes an asynchronous <see cref="Task"/> broadcast invocation sequentially across a point-in-time active snapshot.
         /// </summary>
-        /// <param name="method">The interface method to invoke.</param>
-        /// <param name="args">The boxed invocation arguments.</param>
-        /// <param name="cancelArgs">The first <see cref="CancelEventArgs"/> argument, if any.</param>
-        /// <returns>A <see cref="Task"/> completing once all eligible plug-ins finish.</returns>
-        protected async Task DispatchTaskAsync(MethodInfo method, object?[] args, CancelEventArgs? cancelArgs)
+        /// <param name="stepInvoker">The compiled per-member invocation thunk.</param>
+        /// <param name="callArgs">The packed call arguments.</param>
+        /// <param name="cancellationGate">The first <see cref="CancelEventArgs"/> parameter, when present.</param>
+        /// <returns>A <see cref="Task"/> completing once all eligible members finish.</returns>
+        protected Task ExecuteTaskBroadcastAsync(
+            Func<TPlugIn, object?[], Task> stepInvoker,
+            object?[] callArgs,
+            CancelEventArgs? cancellationGate)
         {
-            var snapshot = this.SnapshotActivePlugIns();
-            for (var i = 0; i < snapshot.Length; i++)
-            {
-                if (cancelArgs is { Cancel: true })
-                {
-                    break;
-                }
-
-                var plugIn = snapshot[i];
-                try
-                {
-                    if (method.Invoke(plugIn, args) is Task task)
-                    {
-                        await task.ConfigureAwait(false);
-                    }
-                }
-                catch (TargetInvocationException ex) when (ex.InnerException is not null)
-                {
-                    this.LogPlugInError(plugIn, ex.InnerException);
-                }
-                catch (Exception ex)
-                {
-                    this.LogPlugInError(plugIn, ex);
-                }
-            }
+            var members = this.CaptureActiveSnapshot();
+            return members.Length == 0
+                ? Task.CompletedTask
+                : this.RunTaskBroadcastSequenceAsync(members, stepInvoker, callArgs, cancellationGate);
         }
 
         /// <summary>
-        /// Dispatches an asynchronous <see cref="ValueTask"/> broadcast call sequentially across a snapshot of active plug-ins.
+        /// Executes an asynchronous <see cref="ValueTask"/> broadcast invocation sequentially across a point-in-time active snapshot.
         /// </summary>
-        /// <param name="method">The interface method to invoke.</param>
-        /// <param name="args">The boxed invocation arguments.</param>
-        /// <param name="cancelArgs">The first <see cref="CancelEventArgs"/> argument, if any.</param>
-        /// <returns>A <see cref="ValueTask"/> completing once all eligible plug-ins finish.</returns>
-        protected async ValueTask DispatchValueTaskAsync(MethodInfo method, object?[] args, CancelEventArgs? cancelArgs)
+        /// <param name="stepInvoker">The compiled per-member invocation thunk.</param>
+        /// <param name="callArgs">The packed call arguments.</param>
+        /// <param name="cancellationGate">The first <see cref="CancelEventArgs"/> parameter, when present.</param>
+        /// <returns>A <see cref="ValueTask"/> completing once all eligible members finish.</returns>
+        protected ValueTask ExecuteValueTaskBroadcastAsync(
+            Func<TPlugIn, object?[], ValueTask> stepInvoker,
+            object?[] callArgs,
+            CancelEventArgs? cancellationGate)
         {
-            var snapshot = this.SnapshotActivePlugIns();
-            for (var i = 0; i < snapshot.Length; i++)
-            {
-                if (cancelArgs is { Cancel: true })
-                {
-                    break;
-                }
-
-                var plugIn = snapshot[i];
-                try
-                {
-                    if (method.Invoke(plugIn, args) is ValueTask valueTask)
-                    {
-                        await valueTask.ConfigureAwait(false);
-                    }
-                }
-                catch (TargetInvocationException ex) when (ex.InnerException is not null)
-                {
-                    this.LogPlugInError(plugIn, ex.InnerException);
-                }
-                catch (Exception ex)
-                {
-                    this.LogPlugInError(plugIn, ex);
-                }
-            }
+            var members = this.CaptureActiveSnapshot();
+            return members.Length == 0
+                ? ValueTask.CompletedTask
+                : this.RunValueTaskBroadcastSequenceAsync(members, stepInvoker, callArgs, cancellationGate);
         }
 
         /// <summary>
@@ -377,56 +330,198 @@ namespace HNMO.Core.PlugIns
         /// <param name="disposing"><see langword="true"/> when called from <see cref="Dispose()"/>.</param>
         protected virtual void Dispose(bool disposing)
         {
-            if (Interlocked.Exchange(ref this._isDisposed, 1) != 0)
+            var wasAlreadyDisposed = Interlocked.Exchange(ref this._disposeState, value: 1) != 0;
+            if (!wasAlreadyDisposed && disposing)
             {
-                return;
-            }
-
-            if (disposing)
-            {
-                this.Manager.PlugInActivated -= this.HandlePlugInActivated;
-                this.Manager.PlugInDeactivated -= this.HandlePlugInDeactivated;
-                this.Manager.PlugInConfigurationChanged -= this.HandlePlugInConfigurationChanged;
+                this.DetachLifecycleListeners(this.Manager);
             }
         }
 
-        private void LogPlugInError(TPlugIn plugIn, Exception exception)
+        private static bool IsCancellationRequested(CancelEventArgs? cancellationGate) =>
+            cancellationGate is not null && cancellationGate.Cancel;
+
+        private void AttachLifecycleListeners(PlugInManager hostManager)
         {
+            hostManager.PlugInActivated += this.RelayActivatedSignal;
+            hostManager.PlugInDeactivated += this.RelayDeactivatedSignal;
+            hostManager.PlugInConfigurationChanged += this.RelaySettingsUpdatedSignal;
+        }
+
+        private void DetachLifecycleListeners(PlugInManager hostManager)
+        {
+            hostManager.PlugInActivated -= this.RelayActivatedSignal;
+            hostManager.PlugInDeactivated -= this.RelayDeactivatedSignal;
+            hostManager.PlugInConfigurationChanged -= this.RelaySettingsUpdatedSignal;
+        }
+
+        private TPlugIn[] CaptureActiveSnapshot()
+        {
+            using var readLease = this.EnterReaderScope();
+            return this._activeSnapshot;
+        }
+
+        private void RefreshActiveSnapshotUnsafe()
+        {
+            this._activeSnapshot = this._activeRoster.Count == 0
+                ? Array.Empty<TPlugIn>()
+                : this._activeRoster.ToArray();
+        }
+
+        private TPlugIn[] CopyKnownRoster()
+        {
+            using var readLease = this.EnterReaderScope();
+            var count = this._rosterByType.Count;
+            if (count == 0)
+            {
+                return Array.Empty<TPlugIn>();
+            }
+
+            var copy = new TPlugIn[count];
+            this._rosterByType.Values.CopyTo(copy, index: 0);
+            return copy;
+        }
+
+        private bool TryResolveKnownMember(Type implementationType, out TPlugIn? resolved)
+        {
+            using var readLease = this.EnterReaderScope();
+            return this._rosterByType.TryGetValue(implementationType, out resolved);
+        }
+
+        private async Task RunTaskBroadcastSequenceAsync(
+            TPlugIn[] members,
+            Func<TPlugIn, object?[], Task> stepInvoker,
+            object?[] callArgs,
+            CancelEventArgs? cancellationGate)
+        {
+            var cursor = 0;
+            while (cursor < members.Length)
+            {
+                if (IsCancellationRequested(cancellationGate))
+                {
+                    return;
+                }
+
+                var currentMember = members[cursor++];
+                try
+                {
+                    var pendingTask = stepInvoker(currentMember, callArgs);
+                    if (pendingTask is not null)
+                    {
+                        await pendingTask.ConfigureAwait(false);
+                    }
+                }
+                catch (Exception dispatchFailure)
+                {
+                    this.RecordMemberDispatchFailure(currentMember, dispatchFailure);
+                }
+            }
+        }
+
+        private async ValueTask RunValueTaskBroadcastSequenceAsync(
+            TPlugIn[] members,
+            Func<TPlugIn, object?[], ValueTask> stepInvoker,
+            object?[] callArgs,
+            CancelEventArgs? cancellationGate)
+        {
+            var cursor = 0;
+            while (cursor < members.Length)
+            {
+                if (IsCancellationRequested(cancellationGate))
+                {
+                    return;
+                }
+
+                var currentMember = members[cursor++];
+                try
+                {
+                    var pendingStep = stepInvoker(currentMember, callArgs);
+                    if (!pendingStep.IsCompletedSuccessfully)
+                    {
+                        await pendingStep.ConfigureAwait(false);
+                    }
+                }
+                catch (Exception dispatchFailure)
+                {
+                    this.RecordMemberDispatchFailure(currentMember, dispatchFailure);
+                }
+            }
+        }
+
+        private void RecordMemberDispatchFailure(TPlugIn faultingMember, Exception capturedFault)
+        {
+            var rootCause = capturedFault is TargetInvocationException { InnerException: { } unwrapped }
+                ? unwrapped
+                : capturedFault;
+
             this.Logger.LogError(
-                exception,
-                "Error executing plug-in {PlugInType} in container {ContainerType}.",
-                plugIn.GetType().FullName,
+                rootCause,
+                "Broadcast invocation faulted in {MemberType} within {OwnerContainer}.",
+                faultingMember.GetType().FullName,
                 this.GetType().Name);
         }
 
-        private void HandlePlugInActivated(object? sender, PlugInEventArgs e)
+        private void RelayActivatedSignal(object? sender, PlugInEventArgs signal)
         {
-            if (this.IsDisposed)
+            if (!this.IsDisposed)
             {
-                return;
+                this.OnPlugInActivated(signal.PlugInType);
             }
-
-            this.OnPlugInActivated(e.PlugInType);
         }
 
-        private void HandlePlugInDeactivated(object? sender, PlugInEventArgs e)
+        private void RelayDeactivatedSignal(object? sender, PlugInEventArgs signal)
         {
-            if (this.IsDisposed)
+            if (!this.IsDisposed)
             {
-                return;
+                this.OnPlugInDeactivated(signal.PlugInType);
             }
-
-            this.OnPlugInDeactivated(e.PlugInType);
         }
 
-        private void HandlePlugInConfigurationChanged(object? sender, PlugInConfigurationChangedEventArgs e)
+        private void RelaySettingsUpdatedSignal(object? sender, PlugInConfigurationChangedEventArgs signal)
         {
-            if (this.IsDisposed)
+            if (!this.IsDisposed)
             {
-                return;
+                this.OnPlugInConfigurationChanged(signal.PlugInType, signal.Configuration);
             }
+        }
+    }
 
-            this.OnPlugInConfigurationChanged(e.PlugInType, e.Configuration);
+    internal static class PlugInCustomConfigApplier
+    {
+        private static readonly MethodInfo GenericSetterFactory = typeof(PlugInCustomConfigApplier)
+            .GetMethod(nameof(ApplyStronglyTypedConfig), BindingFlags.Static | BindingFlags.NonPublic)!;
+
+        private static readonly ConcurrentDictionary<Type, Action<object, PlugInConfiguration, ReferenceHandler?>?> CompiledBinders =
+            new ConcurrentDictionary<Type, Action<object, PlugInConfiguration, ReferenceHandler?>?>();
+
+        public static void TryBindConfiguration(
+            object targetInstance,
+            Type implementationType,
+            PlugInConfiguration rawConfiguration,
+            ReferenceHandler? referenceHandler)
+        {
+            var binder = CompiledBinders.GetOrAdd(implementationType, BuildConfigBinder);
+            binder?.Invoke(targetInstance, rawConfiguration, referenceHandler);
+        }
+
+        private static Action<object, PlugInConfiguration, ReferenceHandler?>? BuildConfigBinder(Type implementationType)
+        {
+            return implementationType.GetCustomConfigurationType() is { } configModelType
+                ? GenericSetterFactory
+                    .MakeGenericMethod(configModelType)
+                    .CreateDelegate<Action<object, PlugInConfiguration, ReferenceHandler?>>()
+                : default;
+        }
+
+        private static void ApplyStronglyTypedConfig<TConfigModel>(
+            object targetInstance,
+            PlugInConfiguration rawConfiguration,
+            ReferenceHandler? referenceHandler)
+            where TConfigModel : class
+        {
+            if (targetInstance is ISupportCustomConfiguration<TConfigModel> configurableTarget)
+            {
+                configurableTarget.Configuration = rawConfiguration.GetConfiguration<TConfigModel>(referenceHandler);
+            }
         }
     }
 }

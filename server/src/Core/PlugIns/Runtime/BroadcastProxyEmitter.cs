@@ -8,299 +8,489 @@ namespace HNMO.Core.PlugIns
     using System.Collections.Concurrent;
     using System.Collections.Generic;
     using System.ComponentModel;
-    using System.Linq;
     using System.Reflection;
     using System.Reflection.Emit;
+    using System.Text;
     using System.Threading;
     using System.Threading.Tasks;
     using Microsoft.Extensions.Logging;
 
     /// <summary>
-    /// Roslyn-free IL-emission generator for broadcast plug-in point dispatch proxies.
-    /// Emitted proxies derive from <see cref="PlugInContainerBase{TPlugIn}"/> and isolate per-plug-in
-    /// exceptions while honoring <see cref="CancelEventArgs"/> short-circuiting.
+    /// Roslyn-free dynamic IL builder producing <see cref="PlugInContainerBase{TPlugIn}"/> broadcast proxies
+    /// backed by compiled static callvirt thunks rather than runtime reflection invocation.
     /// </summary>
     internal static class BroadcastProxyEmitter
     {
-        private const string DynamicAssemblyPrefix = "HNMO.PlugIns.DynamicProxies";
-        private static readonly ConcurrentDictionary<Type, Type> ProxyTypeCache = new();
-        private static long _sequence;
+        private const string DynamicAssemblyNamespace = "HNMO.PlugIns.DynamicProxies";
+
+        private static readonly MethodInfo EmptyArgumentBufferGetter = typeof(Array)
+            .GetMethod(nameof(Array.Empty), BindingFlags.Public | BindingFlags.Static)!
+            .MakeGenericMethod(typeof(object));
+
+        private static readonly ConcurrentDictionary<Type, Type> EmittedProxyByContract = new ConcurrentDictionary<Type, Type>();
+        private static long _moduleCounter;
+
+        private enum BroadcastReturnKind : byte
+        {
+            VoidSync = 0,
+            TaskAsync = 1,
+            ValueTaskAsync = 2,
+        }
 
         public static IPlugInContainer<TPlugIn> CreateProxy<TPlugIn>(PlugInManager manager, ILoggerFactory loggerFactory)
             where TPlugIn : class
         {
-            var proxyType = GetOrCreateProxyType(typeof(TPlugIn));
-            return (IPlugInContainer<TPlugIn>)Activator.CreateInstance(proxyType, manager, loggerFactory)!;
+            var generatedType = GetOrCreateProxyType(typeof(TPlugIn));
+            return (IPlugInContainer<TPlugIn>)Activator.CreateInstance(generatedType, manager, loggerFactory)!;
         }
 
         public static Type GetOrCreateProxyType(Type interfaceType)
         {
-            ArgumentNullException.ThrowIfNull(interfaceType);
-            ValidateInterface(interfaceType);
-
-            return ProxyTypeCache.GetOrAdd(interfaceType, static iface => EmitProxyType(iface));
+            var contractType = interfaceType ?? throw new ArgumentNullException(nameof(interfaceType));
+            var validatedSlots = InspectAndValidateContract(contractType);
+            return EmittedProxyByContract.GetOrAdd(contractType, _ => BuildProxyClass(contractType, validatedSlots));
         }
 
-        private static void ValidateInterface(Type interfaceType)
+        private static ContractMethodSlot[] InspectAndValidateContract(Type contractType)
         {
-            if (!interfaceType.IsInterface)
+            if (!contractType.IsInterface)
             {
-                throw new ArgumentException($"Plug-in point type '{interfaceType.FullName}' must be an interface.", nameof(interfaceType));
+                throw new ArgumentException(
+                    $"Broadcast contract '{contractType.FullName}' must be an interface type.",
+                    nameof(contractType));
             }
 
-            if (interfaceType.GetCustomAttribute<PlugInPointAttribute>() is null)
+            if (contractType.GetCustomAttribute<PlugInPointAttribute>() is null)
             {
-                throw new ArgumentException($"Interface '{interfaceType.FullName}' must be decorated with [{nameof(PlugInPointAttribute)}].", nameof(interfaceType));
+                throw new ArgumentException(
+                    $"Broadcast contract '{contractType.FullName}' is missing [{nameof(PlugInPointAttribute)}].",
+                    nameof(contractType));
             }
 
-            foreach (var method in CollectInterfaceMethods(interfaceType))
-            {
-                if (method.IsGenericMethodDefinition)
-                {
-                    throw new ArgumentException($"Plug-in point method '{interfaceType.Name}.{method.Name}' cannot be generic.", nameof(interfaceType));
-                }
+            var rawMethods = GatherHierarchyMethods(contractType);
+            var slots = new ContractMethodSlot[rawMethods.Count];
 
-                if (method.ReturnType != typeof(void)
-                    && method.ReturnType != typeof(Task)
-                    && method.ReturnType != typeof(ValueTask))
+            for (var index = 0; index < rawMethods.Count; index++)
+            {
+                var candidateMethod = rawMethods[index];
+                if (candidateMethod.IsGenericMethodDefinition)
                 {
                     throw new ArgumentException(
-                        $"Plug-in point method '{interfaceType.Name}.{method.Name}' has unsupported return type '{method.ReturnType.FullName}'. Only void, Task, and ValueTask are supported.",
-                        nameof(interfaceType));
+                        $"Generic broadcast method '{contractType.Name}.{candidateMethod.Name}' is not supported.",
+                        nameof(contractType));
                 }
 
-                foreach (var parameter in method.GetParameters())
+                var returnKind = ClassifyReturnType(contractType, candidateMethod);
+                var parameters = candidateMethod.GetParameters();
+                var parameterTypes = new Type[parameters.Length];
+                var firstCancelOffset = -1;
+
+                for (var paramIdx = 0; paramIdx < parameters.Length; paramIdx++)
                 {
-                    if (parameter.ParameterType.IsByRef)
+                    var paramType = parameters[paramIdx].ParameterType;
+                    if (paramType.IsByRef)
                     {
                         throw new ArgumentException(
-                            $"Plug-in point method '{interfaceType.Name}.{method.Name}' has unsupported by-ref parameter '{parameter.Name}'.",
-                            nameof(interfaceType));
+                            $"By-ref parameter '{parameters[paramIdx].Name}' on '{contractType.Name}.{candidateMethod.Name}' is not supported.",
+                            nameof(contractType));
                     }
-                }
-            }
-        }
 
-        private static MethodInfo[] CollectInterfaceMethods(Type interfaceType)
-        {
-            var methods = new List<MethodInfo>();
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            var interfaces = new List<Type> { interfaceType };
-            interfaces.AddRange(interfaceType.GetInterfaces());
-
-            foreach (var iface in interfaces)
-            {
-                foreach (var method in iface.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly))
-                {
-                    var key = BuildSignatureKey(method);
-                    if (seen.Add(key))
+                    parameterTypes[paramIdx] = paramType;
+                    if (firstCancelOffset < 0 && typeof(CancelEventArgs).IsAssignableFrom(paramType))
                     {
-                        methods.Add(method);
+                        firstCancelOffset = paramIdx;
                     }
                 }
+
+                slots[index] = new ContractMethodSlot(
+                    index,
+                    candidateMethod,
+                    parameterTypes,
+                    firstCancelOffset,
+                    returnKind,
+                    ResolveDelegateType(contractType, returnKind));
             }
 
-            return methods.ToArray();
+            return slots;
         }
 
-        private static string BuildSignatureKey(MethodInfo method)
+        private static BroadcastReturnKind ClassifyReturnType(Type contractType, MethodInfo method)
         {
-            var parameters = string.Join(",", method.GetParameters().Select(static p => p.ParameterType.FullName ?? p.ParameterType.Name));
-            return $"{method.ReturnType.FullName}|{method.Name}({parameters})";
-        }
-
-        private static Type EmitProxyType(Type interfaceType)
-        {
-            var id = Interlocked.Increment(ref _sequence);
-            var assemblyName = new AssemblyName($"{DynamicAssemblyPrefix}.{id}");
-            var assemblyBuilder = AssemblyBuilder.DefineDynamicAssembly(assemblyName, AssemblyBuilderAccess.Run);
-            var moduleBuilder = assemblyBuilder.DefineDynamicModule($"{assemblyName.Name}.dll");
-
-            var methods = CollectInterfaceMethods(interfaceType);
-            ApplyIgnoresAccessChecks(assemblyBuilder, moduleBuilder, interfaceType, methods);
-
-            var baseType = typeof(PlugInContainerBase<>).MakeGenericType(interfaceType);
-            var proxyTypeName = $"{interfaceType.Name}Proxy_{interfaceType.GUID:N}";
-            var typeBuilder = moduleBuilder.DefineType(
-                proxyTypeName,
-                TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.Class,
-                baseType,
-                new[] { interfaceType });
-
-            var methodsField = typeBuilder.DefineField(
-                "_dispatchedMethods",
-                typeof(MethodInfo[]),
-                FieldAttributes.Private | FieldAttributes.Static);
-
-            EmitConstructor(typeBuilder, baseType);
-
-            var dispatchVoid = baseType.GetMethod("DispatchVoid", BindingFlags.Instance | BindingFlags.NonPublic)!;
-            var dispatchTask = baseType.GetMethod("DispatchTaskAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
-            var dispatchValueTask = baseType.GetMethod("DispatchValueTaskAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
-
-            for (var i = 0; i < methods.Length; i++)
+            var returnType = method.ReturnType;
+            if (returnType == typeof(void))
             {
-                var method = methods[i];
-                var helper = method.ReturnType == typeof(void)
-                    ? dispatchVoid
-                    : method.ReturnType == typeof(Task)
-                        ? dispatchTask
-                        : dispatchValueTask;
-                EmitDispatchMethod(typeBuilder, method, i, methodsField, helper);
+                return BroadcastReturnKind.VoidSync;
             }
 
-            var createdType = typeBuilder.CreateType()!;
-            createdType.GetField("_dispatchedMethods", BindingFlags.Static | BindingFlags.NonPublic)!.SetValue(null, methods);
-            return createdType;
-        }
-
-        private static void ApplyIgnoresAccessChecks(
-            AssemblyBuilder assemblyBuilder,
-            ModuleBuilder moduleBuilder,
-            Type interfaceType,
-            MethodInfo[] methods)
-        {
-            var assemblyNames = new HashSet<string>(StringComparer.Ordinal);
-            AddAssemblyName(assemblyNames, interfaceType.Assembly);
-            AddAssemblyName(assemblyNames, typeof(PlugInContainerBase<>).Assembly);
-
-            foreach (var baseInterface in interfaceType.GetInterfaces())
+            if (returnType == typeof(Task))
             {
-                AddAssemblyName(assemblyNames, baseInterface.Assembly);
+                return BroadcastReturnKind.TaskAsync;
             }
 
-            foreach (var method in methods)
+            if (returnType == typeof(ValueTask))
             {
-                AddAssemblyName(assemblyNames, method.ReturnType.Assembly);
-                foreach (var param in method.GetParameters())
+                return BroadcastReturnKind.ValueTaskAsync;
+            }
+
+            throw new ArgumentException(
+                $"Method '{contractType.Name}.{method.Name}' returns unsupported type '{returnType.FullName}'; expected void, Task, or ValueTask.",
+                nameof(contractType));
+        }
+
+        private static Type ResolveDelegateType(Type contractType, BroadcastReturnKind returnKind)
+        {
+            return returnKind switch
+            {
+                BroadcastReturnKind.VoidSync => typeof(Action<,>).MakeGenericType(contractType, typeof(object?[])),
+                BroadcastReturnKind.TaskAsync => typeof(Func<,,>).MakeGenericType(contractType, typeof(object?[]), typeof(Task)),
+                _ => typeof(Func<,,>).MakeGenericType(contractType, typeof(object?[]), typeof(ValueTask)),
+            };
+        }
+
+        private static List<MethodInfo> GatherHierarchyMethods(Type rootInterface)
+        {
+            var orderedMethods = new List<MethodInfo>();
+            var visitedSignatures = new HashSet<string>(StringComparer.Ordinal);
+
+            AppendDeclaredMethods(rootInterface, orderedMethods, visitedSignatures);
+            var inherited = rootInterface.GetInterfaces();
+            for (var index = 0; index < inherited.Length; index++)
+            {
+                AppendDeclaredMethods(inherited[index], orderedMethods, visitedSignatures);
+            }
+
+            return orderedMethods;
+        }
+
+        private static void AppendDeclaredMethods(
+            Type sourceInterface,
+            List<MethodInfo> destination,
+            HashSet<string> visitedSignatures)
+        {
+            var declared = sourceInterface.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly);
+            for (var index = 0; index < declared.Length; index++)
+            {
+                var method = declared[index];
+                if (visitedSignatures.Add(FormatMethodIdentity(method)))
                 {
-                    AddAssemblyName(assemblyNames, param.ParameterType.Assembly);
+                    destination.Add(method);
+                }
+            }
+        }
+
+        private static string FormatMethodIdentity(MethodInfo method)
+        {
+            var parameters = method.GetParameters();
+            var builder = new StringBuilder(64);
+            builder.Append(method.ReturnType.FullName ?? method.ReturnType.Name)
+                .Append(':')
+                .Append(method.Name)
+                .Append('(');
+
+            for (var index = 0; index < parameters.Length; index++)
+            {
+                if (index > 0)
+                {
+                    builder.Append(',');
+                }
+
+                var paramType = parameters[index].ParameterType;
+                builder.Append(paramType.FullName ?? paramType.Name);
+            }
+
+            builder.Append(')');
+            return builder.ToString();
+        }
+
+        private static Type BuildProxyClass(Type contractType, ContractMethodSlot[] slots)
+        {
+            var sequenceNumber = Interlocked.Increment(ref _moduleCounter);
+            var dynamicAsmName = new AssemblyName($"{DynamicAssemblyNamespace}.Module{sequenceNumber}");
+            var asmBuilder = AssemblyBuilder.DefineDynamicAssembly(dynamicAsmName, AssemblyBuilderAccess.Run);
+            var modBuilder = asmBuilder.DefineDynamicModule($"{dynamicAsmName.Name}.dll");
+
+            GrantInternalVisibility(asmBuilder, modBuilder, contractType, slots);
+
+            var containerBaseType = typeof(PlugInContainerBase<>).MakeGenericType(contractType);
+            var generatedClassName = $"BroadcastProxy_{contractType.Name}_{contractType.GUID:N}";
+            var proxyBuilder = modBuilder.DefineType(
+                generatedClassName,
+                TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.Class,
+                containerBaseType,
+                new[] { contractType });
+
+            DefineForwardingConstructor(proxyBuilder, containerBaseType);
+
+            var syncRunner = containerBaseType.GetMethod("ExecuteSyncBroadcast", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var taskRunner = containerBaseType.GetMethod("ExecuteTaskBroadcastAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var valueTaskRunner = containerBaseType.GetMethod("ExecuteValueTaskBroadcastAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+            for (var index = 0; index < slots.Length; index++)
+            {
+                var slot = slots[index];
+                var delegateField = proxyBuilder.DefineField(
+                    slot.DelegateFieldName,
+                    slot.DelegateFieldType,
+                    FieldAttributes.Private | FieldAttributes.Static);
+
+                DefineStaticCallvirtThunk(proxyBuilder, contractType, slot);
+
+                var runnerMethod = slot.ReturnKind switch
+                {
+                    BroadcastReturnKind.VoidSync => syncRunner,
+                    BroadcastReturnKind.TaskAsync => taskRunner,
+                    _ => valueTaskRunner,
+                };
+
+                DefineInterfaceBridgeMethod(proxyBuilder, slot, delegateField, runnerMethod);
+            }
+
+            var finalizedProxyType = proxyBuilder.CreateType()!;
+            PopulateCompiledThunkFields(finalizedProxyType, slots);
+            return finalizedProxyType;
+        }
+
+        private static void PopulateCompiledThunkFields(Type finalizedProxyType, ContractMethodSlot[] slots)
+        {
+            for (var index = 0; index < slots.Length; index++)
+            {
+                var slot = slots[index];
+                var thunkInfo = finalizedProxyType.GetMethod(slot.ThunkMethodName, BindingFlags.Static | BindingFlags.NonPublic)!;
+                var boundThunk = thunkInfo.CreateDelegate(slot.DelegateFieldType);
+                finalizedProxyType
+                    .GetField(slot.DelegateFieldName, BindingFlags.Static | BindingFlags.NonPublic)!
+                    .SetValue(null, boundThunk);
+            }
+        }
+
+        private static void DefineForwardingConstructor(TypeBuilder proxyBuilder, Type containerBaseType)
+        {
+            var signature = new[] { typeof(PlugInManager), typeof(ILoggerFactory) };
+            var parentCtor = containerBaseType.GetConstructor(
+                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance,
+                binder: null,
+                types: signature,
+                modifiers: null)!;
+
+            var ctorBuilder = proxyBuilder.DefineConstructor(
+                MethodAttributes.Public,
+                CallingConventions.Standard,
+                signature);
+
+            var ilStream = ctorBuilder.GetILGenerator();
+            ilStream.Emit(OpCodes.Ldarg_0);
+            ilStream.Emit(OpCodes.Ldarg_1);
+            ilStream.Emit(OpCodes.Ldarg_2);
+            ilStream.Emit(OpCodes.Call, parentCtor);
+            ilStream.Emit(OpCodes.Ret);
+        }
+
+        private static void DefineStaticCallvirtThunk(
+            TypeBuilder proxyBuilder,
+            Type contractType,
+            ContractMethodSlot slot)
+        {
+            var thunkBuilder = proxyBuilder.DefineMethod(
+                slot.ThunkMethodName,
+                MethodAttributes.Private | MethodAttributes.Static | MethodAttributes.HideBySig,
+                slot.ContractMethod.ReturnType,
+                new[] { contractType, typeof(object?[]) });
+
+            var ilStream = thunkBuilder.GetILGenerator();
+            ilStream.Emit(OpCodes.Ldarg_0);
+
+            if (slot.ContractMethod.DeclaringType is { } ownerInterface && ownerInterface != contractType)
+            {
+                ilStream.Emit(OpCodes.Castclass, ownerInterface);
+            }
+
+            for (var paramIdx = 0; paramIdx < slot.ParameterTypes.Length; paramIdx++)
+            {
+                ilStream.Emit(OpCodes.Ldarg_1);
+                ilStream.Emit(OpCodes.Ldc_I4, paramIdx);
+                ilStream.Emit(OpCodes.Ldelem_Ref);
+                ilStream.Emit(OpCodes.Unbox_Any, slot.ParameterTypes[paramIdx]);
+            }
+
+            ilStream.Emit(OpCodes.Callvirt, slot.ContractMethod);
+            ilStream.Emit(OpCodes.Ret);
+        }
+
+        private static void DefineInterfaceBridgeMethod(
+            TypeBuilder proxyBuilder,
+            ContractMethodSlot slot,
+            FieldBuilder delegateField,
+            MethodInfo runnerMethod)
+        {
+            var bridgeBuilder = proxyBuilder.DefineMethod(
+                slot.BridgeMethodName,
+                MethodAttributes.Private | MethodAttributes.HideBySig | MethodAttributes.NewSlot | MethodAttributes.Virtual | MethodAttributes.Final,
+                slot.ContractMethod.ReturnType,
+                slot.ParameterTypes);
+
+            var ilStream = bridgeBuilder.GetILGenerator();
+            var argBufferLocal = ilStream.DeclareLocal(typeof(object?[]));
+
+            if (slot.ParameterTypes.Length == 0)
+            {
+                ilStream.Emit(OpCodes.Call, EmptyArgumentBufferGetter);
+                ilStream.Emit(OpCodes.Stloc, argBufferLocal);
+            }
+            else
+            {
+                ilStream.Emit(OpCodes.Ldc_I4, slot.ParameterTypes.Length);
+                ilStream.Emit(OpCodes.Newarr, typeof(object));
+                ilStream.Emit(OpCodes.Stloc, argBufferLocal);
+
+                for (var paramIdx = 0; paramIdx < slot.ParameterTypes.Length; paramIdx++)
+                {
+                    var currentType = slot.ParameterTypes[paramIdx];
+                    ilStream.Emit(OpCodes.Ldloc, argBufferLocal);
+                    ilStream.Emit(OpCodes.Ldc_I4, paramIdx);
+                    ilStream.Emit(OpCodes.Ldarg, paramIdx + 1);
+                    if (currentType.IsValueType || currentType.IsGenericParameter)
+                    {
+                        ilStream.Emit(OpCodes.Box, currentType);
+                    }
+
+                    ilStream.Emit(OpCodes.Stelem_Ref);
                 }
             }
 
-            if (assemblyNames.Count == 0)
+            ilStream.Emit(OpCodes.Ldarg_0);
+            ilStream.Emit(OpCodes.Ldsfld, delegateField);
+            ilStream.Emit(OpCodes.Ldloc, argBufferLocal);
+
+            if (slot.FirstCancelParamOffset >= 0)
+            {
+                ilStream.Emit(OpCodes.Ldarg, slot.FirstCancelParamOffset + 1);
+            }
+            else
+            {
+                ilStream.Emit(OpCodes.Ldnull);
+            }
+
+            ilStream.Emit(OpCodes.Call, runnerMethod);
+            ilStream.Emit(OpCodes.Ret);
+
+            proxyBuilder.DefineMethodOverride(bridgeBuilder, slot.ContractMethod);
+        }
+
+        private static void GrantInternalVisibility(
+            AssemblyBuilder asmBuilder,
+            ModuleBuilder modBuilder,
+            Type contractType,
+            ContractMethodSlot[] slots)
+        {
+            var targetAssemblies = new HashSet<string>(StringComparer.Ordinal);
+            var visitedTypes = new HashSet<Type>();
+            CollectTypeAssemblies(contractType, targetAssemblies, visitedTypes);
+            CollectTypeAssemblies(typeof(PlugInContainerBase<>), targetAssemblies, visitedTypes);
+
+            var inheritedInterfaces = contractType.GetInterfaces();
+            for (var index = 0; index < inheritedInterfaces.Length; index++)
+            {
+                CollectTypeAssemblies(inheritedInterfaces[index], targetAssemblies, visitedTypes);
+            }
+
+            for (var slotIdx = 0; slotIdx < slots.Length; slotIdx++)
+            {
+                var slot = slots[slotIdx];
+                CollectTypeAssemblies(slot.ContractMethod.ReturnType, targetAssemblies, visitedTypes);
+                for (var paramIdx = 0; paramIdx < slot.ParameterTypes.Length; paramIdx++)
+                {
+                    CollectTypeAssemblies(slot.ParameterTypes[paramIdx], targetAssemblies, visitedTypes);
+                }
+            }
+
+            if (targetAssemblies.Count == 0)
             {
                 return;
             }
 
-            var attrTypeBuilder = moduleBuilder.DefineType(
+            var bypassAttrCtor = EmitBypassVisibilityAttribute(modBuilder);
+            foreach (var assemblySimpleName in targetAssemblies)
+            {
+                asmBuilder.SetCustomAttribute(new CustomAttributeBuilder(bypassAttrCtor, new object[] { assemblySimpleName }));
+            }
+        }
+
+        private static void CollectTypeAssemblies(
+            Type inspectedType,
+            HashSet<string> targetAssemblies,
+            HashSet<Type> visitedTypes)
+        {
+            if (!visitedTypes.Add(inspectedType))
+            {
+                return;
+            }
+
+            var simpleName = inspectedType.Assembly.GetName().Name;
+            if (!string.IsNullOrEmpty(simpleName))
+            {
+                targetAssemblies.Add(simpleName);
+            }
+
+            if (inspectedType.HasElementType && inspectedType.GetElementType() is { } elementType)
+            {
+                CollectTypeAssemblies(elementType, targetAssemblies, visitedTypes);
+            }
+
+            if (inspectedType.IsGenericType)
+            {
+                var typeArgs = inspectedType.GetGenericArguments();
+                for (var index = 0; index < typeArgs.Length; index++)
+                {
+                    CollectTypeAssemblies(typeArgs[index], targetAssemblies, visitedTypes);
+                }
+            }
+
+            if (!inspectedType.IsGenericParameter && inspectedType.DeclaringType is { } enclosingType)
+            {
+                CollectTypeAssemblies(enclosingType, targetAssemblies, visitedTypes);
+            }
+        }
+
+        private static ConstructorInfo EmitBypassVisibilityAttribute(ModuleBuilder modBuilder)
+        {
+            var attrBuilder = modBuilder.DefineType(
                 "System.Runtime.CompilerServices.IgnoresAccessChecksToAttribute",
                 TypeAttributes.NotPublic | TypeAttributes.Sealed | TypeAttributes.Class,
                 typeof(Attribute));
-            var baseAttrCtor = typeof(Attribute).GetConstructor(BindingFlags.NonPublic | BindingFlags.Instance, null, Type.EmptyTypes, null)!;
-            var attrCtorBuilder = attrTypeBuilder.DefineConstructor(
+
+            var parentAttrCtor = typeof(Attribute).GetConstructor(
+                BindingFlags.NonPublic | BindingFlags.Instance,
+                binder: null,
+                types: Type.EmptyTypes,
+                modifiers: null)!;
+
+            var ctorBuilder = attrBuilder.DefineConstructor(
                 MethodAttributes.Public,
                 CallingConventions.Standard,
                 new[] { typeof(string) });
-            var attrIl = attrCtorBuilder.GetILGenerator();
-            attrIl.Emit(OpCodes.Ldarg_0);
-            attrIl.Emit(OpCodes.Call, baseAttrCtor);
-            attrIl.Emit(OpCodes.Ret);
 
-            var attrType = attrTypeBuilder.CreateType()!;
-            var attrCtor = attrType.GetConstructor(new[] { typeof(string) })!;
+            var ilStream = ctorBuilder.GetILGenerator();
+            ilStream.Emit(OpCodes.Ldarg_0);
+            ilStream.Emit(OpCodes.Call, parentAttrCtor);
+            ilStream.Emit(OpCodes.Ret);
 
-            foreach (var name in assemblyNames)
-            {
-                assemblyBuilder.SetCustomAttribute(new CustomAttributeBuilder(attrCtor, new object[] { name }));
-            }
+            var builtAttribute = attrBuilder.CreateType()!;
+            return builtAttribute.GetConstructor(new[] { typeof(string) })!;
         }
 
-        private static void AddAssemblyName(HashSet<string> target, Assembly assembly)
+        private sealed record ContractMethodSlot(
+            int SlotOrdinal,
+            MethodInfo ContractMethod,
+            Type[] ParameterTypes,
+            int FirstCancelParamOffset,
+            BroadcastReturnKind ReturnKind,
+            Type DelegateFieldType)
         {
-            var name = assembly.GetName().Name;
-            if (!string.IsNullOrEmpty(name))
-            {
-                target.Add(name);
-            }
-        }
+            public string DelegateFieldName => $"_thunkSlot{this.SlotOrdinal}";
 
-        private static void EmitConstructor(TypeBuilder typeBuilder, Type baseType)
-        {
-            var baseCtor = baseType.GetConstructor(
-                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance,
-                null,
-                new[] { typeof(PlugInManager), typeof(ILoggerFactory) },
-                null)!;
+            public string ThunkMethodName => $"InvokeTarget_{this.SlotOrdinal}";
 
-            var ctor = typeBuilder.DefineConstructor(
-                MethodAttributes.Public,
-                CallingConventions.Standard,
-                new[] { typeof(PlugInManager), typeof(ILoggerFactory) });
-
-            var il = ctor.GetILGenerator();
-            il.Emit(OpCodes.Ldarg_0);
-            il.Emit(OpCodes.Ldarg_1);
-            il.Emit(OpCodes.Ldarg_2);
-            il.Emit(OpCodes.Call, baseCtor);
-            il.Emit(OpCodes.Ret);
-        }
-
-        private static void EmitDispatchMethod(
-            TypeBuilder typeBuilder,
-            MethodInfo interfaceMethod,
-            int methodIndex,
-            FieldBuilder methodsField,
-            MethodInfo dispatchHelper)
-        {
-            var parameters = interfaceMethod.GetParameters();
-            var parameterTypes = parameters.Select(static p => p.ParameterType).ToArray();
-            var cancelArgIndex = -1;
-            for (var p = 0; p < parameters.Length; p++)
-            {
-                if (typeof(CancelEventArgs).IsAssignableFrom(parameters[p].ParameterType))
-                {
-                    cancelArgIndex = p;
-                    break;
-                }
-            }
-
-            var methodName = $"{interfaceMethod.DeclaringType?.Name ?? "Interface"}_{interfaceMethod.Name}_{methodIndex}";
-            var methodBuilder = typeBuilder.DefineMethod(
-                methodName,
-                MethodAttributes.Private | MethodAttributes.HideBySig | MethodAttributes.NewSlot | MethodAttributes.Virtual | MethodAttributes.Final,
-                interfaceMethod.ReturnType,
-                parameterTypes);
-
-            var il = methodBuilder.GetILGenerator();
-            var argsLocal = il.DeclareLocal(typeof(object[]));
-
-            il.Emit(OpCodes.Ldc_I4, parameters.Length);
-            il.Emit(OpCodes.Newarr, typeof(object));
-            il.Emit(OpCodes.Stloc, argsLocal);
-
-            for (var p = 0; p < parameters.Length; p++)
-            {
-                il.Emit(OpCodes.Ldloc, argsLocal);
-                il.Emit(OpCodes.Ldc_I4, p);
-                il.Emit(OpCodes.Ldarg, p + 1);
-                if (parameters[p].ParameterType.IsValueType || parameters[p].ParameterType.IsGenericParameter)
-                {
-                    il.Emit(OpCodes.Box, parameters[p].ParameterType);
-                }
-
-                il.Emit(OpCodes.Stelem_Ref);
-            }
-
-            il.Emit(OpCodes.Ldarg_0);
-            il.Emit(OpCodes.Ldsfld, methodsField);
-            il.Emit(OpCodes.Ldc_I4, methodIndex);
-            il.Emit(OpCodes.Ldelem_Ref);
-            il.Emit(OpCodes.Ldloc, argsLocal);
-
-            if (cancelArgIndex >= 0)
-            {
-                il.Emit(OpCodes.Ldarg, cancelArgIndex + 1);
-            }
-            else
-            {
-                il.Emit(OpCodes.Ldnull);
-            }
-
-            il.Emit(OpCodes.Call, dispatchHelper);
-            il.Emit(OpCodes.Ret);
-
-            typeBuilder.DefineMethodOverride(methodBuilder, interfaceMethod);
+            public string BridgeMethodName => $"Bridge_{this.ContractMethod.Name}_{this.SlotOrdinal}";
         }
     }
 }

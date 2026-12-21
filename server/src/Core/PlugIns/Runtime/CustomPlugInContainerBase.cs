@@ -7,18 +7,19 @@ namespace HNMO.Core.PlugIns
     using System;
     using System.Collections.Concurrent;
     using System.Collections.Generic;
-    using System.Linq;
     using System.Reflection;
     using Microsoft.Extensions.Logging;
 
     /// <summary>
-    /// Abstract base class for custom plug-in containers managing specialized interfaces derived from <typeparamref name="TPlugIn"/>.
+    /// Abstract base class for custom plug-in containers indexing effective implementations per derived sub-contract of <typeparamref name="TPlugIn"/>.
     /// </summary>
     /// <typeparam name="TPlugIn">The root interface annotated with <see cref="CustomPlugInContainerAttribute"/>.</typeparam>
     public abstract class CustomPlugInContainerBase<TPlugIn> : PlugInContainerBase<TPlugIn>, ICustomPlugInContainer<TPlugIn>
         where TPlugIn : class
     {
-        private readonly ConcurrentDictionary<Type, TPlugIn> _currentlyEffectivePlugIns = new();
+        private static readonly ConcurrentDictionary<Type, Type[]> SubContractCache = new ConcurrentDictionary<Type, Type[]>();
+
+        private readonly ConcurrentDictionary<Type, TPlugIn> _effectiveSlotByContract = new ConcurrentDictionary<Type, TPlugIn>();
 
         /// <summary>
         /// Initializes a new instance of the <see cref="CustomPlugInContainerBase{TPlugIn}"/> class.
@@ -29,19 +30,14 @@ namespace HNMO.Core.PlugIns
         protected CustomPlugInContainerBase(PlugInManager manager, ILoggerFactory loggerFactory)
             : base(manager, loggerFactory)
         {
-            if (typeof(TPlugIn).GetCustomAttribute<CustomPlugInContainerAttribute>() is null)
-            {
-                throw new ArgumentException(
-                    $"Root custom plug-in interface '{typeof(TPlugIn).FullName}' must be decorated with [{nameof(CustomPlugInContainerAttribute)}].",
-                    nameof(TPlugIn));
-            }
+            EnsureValidRootContract();
         }
 
         /// <inheritdoc />
         public T? GetPlugIn<T>()
             where T : class, TPlugIn
         {
-            return this._currentlyEffectivePlugIns.TryGetValue(typeof(T), out var plugIn) ? plugIn as T : null;
+            return this._effectiveSlotByContract.GetValueOrDefault(typeof(T)) as T;
         }
 
         /// <summary>
@@ -49,12 +45,9 @@ namespace HNMO.Core.PlugIns
         /// </summary>
         protected void Initialize()
         {
-            foreach (var plugInType in this.Manager.GetKnownPlugInsOf<TPlugIn>())
+            foreach (var candidateType in this.Manager.GetKnownPlugInsOf<TPlugIn>())
             {
-                if (this.Manager.IsPlugInActive(plugInType) && !this.ContainsKnownPlugIn(plugInType))
-                {
-                    this.CreatePlugInIfSuitable(plugInType);
-                }
+                this.TryMaterializeActiveCandidate(candidateType);
             }
         }
 
@@ -71,10 +64,7 @@ namespace HNMO.Core.PlugIns
         /// <param name="currentEffectivePlugIn">The currently effective plug-in.</param>
         /// <param name="activatedPlugIn">The newly activated plug-in.</param>
         /// <returns><see langword="true"/> to replace the current plug-in; otherwise <see langword="false"/>.</returns>
-        protected virtual bool IsNewPlugInReplacingOld(TPlugIn currentEffectivePlugIn, TPlugIn activatedPlugIn)
-        {
-            return false;
-        }
+        protected virtual bool IsNewPlugInReplacingOld(TPlugIn currentEffectivePlugIn, TPlugIn activatedPlugIn) => false;
 
         /// <summary>
         /// Determines the fallback effective plug-in for <paramref name="interfaceType"/> after the current effective instance is deactivated.
@@ -82,63 +72,112 @@ namespace HNMO.Core.PlugIns
         /// </summary>
         /// <param name="interfaceType">The specialized interface type.</param>
         /// <returns>The replacement instance, or <see langword="null"/>.</returns>
-        protected virtual TPlugIn? DetermineEffectivePlugIn(Type interfaceType)
-        {
-            return this.GetActivePlugInsOfUnsafe(interfaceType).FirstOrDefault();
-        }
+        protected virtual TPlugIn? DetermineEffectivePlugIn(Type interfaceType) =>
+            this.FindFirstActiveAssignableUnsafe(interfaceType);
 
         /// <inheritdoc />
         protected override void ActivatePlugIn(TPlugIn plugIn)
         {
-            base.ActivatePlugIn(plugIn);
+            this.IncludeInActiveRoster(plugIn);
 
-            foreach (var interfaceType in GetSpecializedInterfaces(plugIn.GetType()))
+            var subContracts = ResolveSubContracts(plugIn.GetType());
+            for (var index = 0; index < subContracts.Length; index++)
             {
-                this._currentlyEffectivePlugIns.AddOrUpdate(
-                    interfaceType,
-                    plugIn,
-                    (_, current) => this.IsNewPlugInReplacingOld(current, plugIn) ? plugIn : current);
+                this.ArbitrateContractSlot(subContracts[index], plugIn);
             }
         }
 
         /// <inheritdoc />
         protected override void DeactivatePlugIn(TPlugIn plugIn)
         {
-            base.DeactivatePlugIn(plugIn);
+            this.ExcludeFromActiveRoster(plugIn);
 
-            foreach (var interfaceType in GetSpecializedInterfaces(plugIn.GetType()))
+            var subContracts = ResolveSubContracts(plugIn.GetType());
+            for (var index = 0; index < subContracts.Length; index++)
             {
-                if (!this._currentlyEffectivePlugIns.TryGetValue(interfaceType, out var current)
-                    || !ReferenceEquals(current, plugIn))
-                {
-                    continue;
-                }
-
-                this._currentlyEffectivePlugIns.TryRemove(new KeyValuePair<Type, TPlugIn>(interfaceType, plugIn));
-                var fallback = this.DetermineEffectivePlugIn(interfaceType);
-                if (fallback is not null)
-                {
-                    this._currentlyEffectivePlugIns[interfaceType] = fallback;
-                }
+                this.EvictIncumbentAndPromoteFallback(subContracts[index], plugIn);
             }
         }
 
         /// <inheritdoc />
         protected override void OnPlugInActivated(Type plugInType)
         {
-            if (typeof(TPlugIn).IsAssignableFrom(plugInType) && !this.ContainsKnownPlugIn(plugInType))
+            if (!typeof(TPlugIn).IsAssignableFrom(plugInType))
+            {
+                return;
+            }
+
+            if (!this.ContainsKnownPlugIn(plugInType))
             {
                 this.CreatePlugInIfSuitable(plugInType);
                 return;
             }
 
-            base.OnPlugInActivated(plugInType);
+            this.PromoteKnownMemberToActive(plugInType);
         }
 
-        private static IEnumerable<Type> GetSpecializedInterfaces(Type plugInType)
+        private static void EnsureValidRootContract()
         {
-            return plugInType.GetInterfaces()
-                .Where(static iface => iface != typeof(TPlugIn) && typeof(TPlugIn).IsAssignableFrom(iface));
+            var rootType = typeof(TPlugIn);
+            if (rootType.GetCustomAttribute<CustomPlugInContainerAttribute>() is null)
+            {
+                throw new ArgumentException(
+                    $"Custom container root '{rootType.FullName}' requires [{nameof(CustomPlugInContainerAttribute)}].",
+                    nameof(TPlugIn));
+            }
+        }
+
+        private static Type[] ResolveSubContracts(Type concretePlugInType) =>
+            SubContractCache.GetOrAdd(concretePlugInType, ComputeDerivedSubContracts);
+
+        private static Type[] ComputeDerivedSubContracts(Type concretePlugInType)
+        {
+            var rootContract = typeof(TPlugIn);
+            var allInterfaces = concretePlugInType.GetInterfaces();
+            var matched = new List<Type>(capacity: allInterfaces.Length);
+
+            for (var index = 0; index < allInterfaces.Length; index++)
+            {
+                var candidate = allInterfaces[index];
+                if (candidate != rootContract && rootContract.IsAssignableFrom(candidate))
+                {
+                    matched.Add(candidate);
+                }
+            }
+
+            return matched.Count == 0 ? Array.Empty<Type>() : matched.ToArray();
+        }
+
+        private void TryMaterializeActiveCandidate(Type candidateType)
+        {
+            if (!this.ContainsKnownPlugIn(candidateType) && this.Manager.IsPlugInActive(candidateType))
+            {
+                this.CreatePlugInIfSuitable(candidateType);
+            }
+        }
+
+        private void ArbitrateContractSlot(Type subContract, TPlugIn challenger)
+        {
+            this._effectiveSlotByContract.AddOrUpdate(
+                subContract,
+                challenger,
+                (_, incumbent) => this.IsNewPlugInReplacingOld(incumbent, challenger) ? challenger : incumbent);
+        }
+
+        private void EvictIncumbentAndPromoteFallback(Type subContract, TPlugIn departing)
+        {
+            if (!this._effectiveSlotByContract.TryGetValue(subContract, out var incumbent)
+                || !ReferenceEquals(incumbent, departing))
+            {
+                return;
+            }
+
+            this._effectiveSlotByContract.TryRemove(KeyValuePair.Create(subContract, departing));
+            var replacement = this.DetermineEffectivePlugIn(subContract);
+            if (replacement is not null)
+            {
+                this._effectiveSlotByContract[subContract] = replacement;
+            }
         }
     }
 }

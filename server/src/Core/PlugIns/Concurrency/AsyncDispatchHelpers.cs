@@ -25,36 +25,31 @@ namespace HNMO.Core.PlugIns
     public delegate ValueTask AsyncEventHandler<in T>(T eventArgs);
 
     /// <summary>
-    /// Sequential, exception-aggregating invocation helpers for asynchronous event delegates.
+    /// Sequential, fault-collecting invocation helpers for asynchronous event delegates.
     /// </summary>
     public static class EventExtensions
     {
         /// <summary>
         /// Invokes every subscriber sequentially, awaiting each before starting the next.
         /// Single exceptions are rethrown preserving their original stack trace; multiple exceptions
-        /// are wrapped in an <see cref="AggregateException"/>.
+        /// are combined into an <see cref="AggregateException"/>.
         /// </summary>
         /// <param name="handler">The multicast or single-target handler.</param>
         /// <returns>A <see cref="ValueTask"/> representing completion of all subscribers.</returns>
         public static ValueTask SafeInvokeAsync(this AsyncEventHandler? handler)
         {
-            if (handler is null)
+            return handler switch
             {
-                return ValueTask.CompletedTask;
-            }
-
-            if (handler.HasSingleTarget)
-            {
-                return handler();
-            }
-
-            return InvokeMulticastAsync(handler);
+                null => default,
+                { HasSingleTarget: true } soloCallback => soloCallback.Invoke(),
+                var chain => RunSequentialNoArgChainAsync(chain.GetInvocationList()),
+            };
         }
 
         /// <summary>
         /// Invokes every subscriber sequentially with <paramref name="eventArgs"/>, awaiting each before starting the next.
         /// Single exceptions are rethrown preserving their original stack trace; multiple exceptions
-        /// are wrapped in an <see cref="AggregateException"/>.
+        /// are combined into an <see cref="AggregateException"/>.
         /// </summary>
         /// <typeparam name="T">The event argument type.</typeparam>
         /// <param name="handler">The multicast or single-target handler.</param>
@@ -62,103 +57,130 @@ namespace HNMO.Core.PlugIns
         /// <returns>A <see cref="ValueTask"/> representing completion of all subscribers.</returns>
         public static ValueTask SafeInvokeAsync<T>(this AsyncEventHandler<T>? handler, T eventArgs)
         {
-            if (handler is null)
+            return handler switch
             {
-                return ValueTask.CompletedTask;
-            }
-
-            if (handler.HasSingleTarget)
-            {
-                return handler(eventArgs);
-            }
-
-            return InvokeMulticastAsync(handler, eventArgs);
+                null => default,
+                { HasSingleTarget: true } soloCallback => soloCallback.Invoke(eventArgs),
+                var chain => RunSequentialPayloadChainAsync(chain.GetInvocationList(), eventArgs),
+            };
         }
 
-        private static async ValueTask InvokeMulticastAsync(AsyncEventHandler handler)
+        private static async ValueTask RunSequentialNoArgChainAsync(Delegate[] subscribers)
         {
-            List<Exception>? exceptions = null;
-            foreach (var entry in handler.GetInvocationList())
+            var faultAccumulator = default(SubscriberFaultLedger);
+            var cursor = 0;
+            while (cursor < subscribers.Length)
             {
+                var stepCallback = (AsyncEventHandler)subscribers[cursor++];
                 try
                 {
-                    await ((AsyncEventHandler)entry)().ConfigureAwait(false);
+                    var pendingStep = stepCallback.Invoke();
+                    if (!pendingStep.IsCompletedSuccessfully)
+                    {
+                        await pendingStep.ConfigureAwait(false);
+                    }
                 }
-                catch (Exception ex)
+                catch (Exception stepFailure)
                 {
-                    exceptions ??= new List<Exception>();
-                    exceptions.Add(ex);
+                    faultAccumulator.Record(stepFailure);
                 }
             }
 
-            ThrowIfAny(exceptions);
+            faultAccumulator.RethrowIfFaulted();
         }
 
-        private static async ValueTask InvokeMulticastAsync<T>(AsyncEventHandler<T> handler, T eventArgs)
+        private static async ValueTask RunSequentialPayloadChainAsync<T>(Delegate[] subscribers, T payload)
         {
-            List<Exception>? exceptions = null;
-            foreach (var entry in handler.GetInvocationList())
+            var faultAccumulator = default(SubscriberFaultLedger);
+            var cursor = 0;
+            while (cursor < subscribers.Length)
             {
+                var stepCallback = (AsyncEventHandler<T>)subscribers[cursor++];
                 try
                 {
-                    await ((AsyncEventHandler<T>)entry)(eventArgs).ConfigureAwait(false);
+                    var pendingStep = stepCallback.Invoke(payload);
+                    if (!pendingStep.IsCompletedSuccessfully)
+                    {
+                        await pendingStep.ConfigureAwait(false);
+                    }
                 }
-                catch (Exception ex)
+                catch (Exception stepFailure)
                 {
-                    exceptions ??= new List<Exception>();
-                    exceptions.Add(ex);
+                    faultAccumulator.Record(stepFailure);
                 }
             }
 
-            ThrowIfAny(exceptions);
+            faultAccumulator.RethrowIfFaulted();
         }
 
-        private static void ThrowIfAny(List<Exception>? exceptions)
+        private struct SubscriberFaultLedger
         {
-            if (exceptions is null || exceptions.Count == 0)
+            private Exception? _primaryFault;
+            private List<Exception>? _collectedFaults;
+
+            public void Record(Exception capturedFault)
             {
-                return;
+                if (this._primaryFault is null)
+                {
+                    this._primaryFault = capturedFault;
+                    return;
+                }
+
+                this._collectedFaults ??= new List<Exception>(capacity: 4) { this._primaryFault };
+                this._collectedFaults.Add(capturedFault);
             }
 
-            if (exceptions.Count == 1)
+            public readonly void RethrowIfFaulted()
             {
-                ExceptionDispatchInfo.Capture(exceptions[0]).Throw();
-            }
+                if (this._collectedFaults is { } multipleFaults)
+                {
+                    throw new AggregateException(multipleFaults);
+                }
 
-            throw new AggregateException(exceptions);
+                if (this._primaryFault is { } singleFault)
+                {
+                    ExceptionDispatchInfo.Throw(singleFault);
+                }
+            }
         }
     }
 
     /// <summary>
-    /// Helpers for acquiring disposable async lock scopes.
+    /// Helpers for acquiring disposable async semaphore leases.
     /// </summary>
     public static class AsyncLockExtensions
     {
         /// <summary>
-        /// Asynchronously waits on <paramref name="semaphore"/> and returns a scope that releases it on disposal.
+        /// Asynchronously waits on <paramref name="semaphore"/> and returns a lease that releases it on disposal.
         /// </summary>
         /// <param name="semaphore">The semaphore to acquire.</param>
         /// <param name="cancellationToken">An optional cancellation token.</param>
         /// <returns>An <see cref="IDisposable"/> lease releasing the semaphore once.</returns>
-        public static async ValueTask<IDisposable> LockAsync(this SemaphoreSlim semaphore, CancellationToken cancellationToken = default)
+        public static ValueTask<IDisposable> LockAsync(this SemaphoreSlim semaphore, CancellationToken cancellationToken = default)
         {
-            ArgumentNullException.ThrowIfNull(semaphore);
-            await semaphore.WaitAsync(cancellationToken).ConfigureAwait(false);
-            return new SemaphoreReleaser(semaphore);
+            var targetGate = semaphore ?? throw new ArgumentNullException(nameof(semaphore));
+            return IssueSemaphoreLeaseAsync(targetGate, cancellationToken);
         }
 
-        private sealed class SemaphoreReleaser : IDisposable
+        private static async ValueTask<IDisposable> IssueSemaphoreLeaseAsync(SemaphoreSlim targetGate, CancellationToken cancellationToken)
         {
-            private SemaphoreSlim? _semaphore;
+            await targetGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            return new GateLeaseTicket(targetGate);
+        }
 
-            public SemaphoreReleaser(SemaphoreSlim semaphore)
+        private sealed class GateLeaseTicket : IDisposable
+        {
+            private SemaphoreSlim? _heldGate;
+
+            public GateLeaseTicket(SemaphoreSlim heldGate)
             {
-                this._semaphore = semaphore;
+                this._heldGate = heldGate;
             }
 
             public void Dispose()
             {
-                Interlocked.Exchange(ref this._semaphore, null)?.Release();
+                var gateToRelease = Interlocked.Exchange(ref this._heldGate, value: null);
+                gateToRelease?.Release(releaseCount: 1);
             }
         }
     }
