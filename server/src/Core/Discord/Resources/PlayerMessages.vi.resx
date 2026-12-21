@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="DiscordLinkCode" xml:space="preserve"><value>Mã liên kết Discord của bạn là {0}. Trong Discord, chọn lệnh /link của bot trong danh sách và nhập mã trong vòng {1} phút.</value></data>
+  <data name="DiscordLinked" xml:space="preserve"><value>Tài khoản của bạn đã liên kết với người dùng Discord {0}, hiển thị là {1}. Dùng /discord unlink để gỡ liên kết.</value></data>
+  <data name="DiscordNotLinked" xml:space="preserve"><value>Tài khoản của bạn chưa liên kết với Discord. Dùng /discord link để lấy mã liên kết.</value></data>
+  <data name="DiscordUnlinked" xml:space="preserve"><value>Tài khoản của bạn không còn liên kết với Discord.</value></data>
+  <data name="GuildChatMirrored" xml:space="preserve"><value>Chat guild của bạn được sao sang Discord. Thành viên đã liên kết Discord có thể đọc và viết ở đó.</value></data>
+  <data name="AllianceChatMirrored" xml:space="preserve"><value>Chat liên minh của bạn được sao sang Discord. Thành viên đã liên kết Discord có thể đọc và viết ở đó.</value></data>
+  <data name="DiscordNotifications" xml:space="preserve"><value>Tin nhắn riêng trong Discord về: {0}. Bật hoặc tắt bằng /discord notify login, letter hoặc friend.</value></data>
+</root>
