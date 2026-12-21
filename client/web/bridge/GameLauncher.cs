@@ -2346,7 +2346,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         InstallIdChoice choice,
         bool allowDatabaseRestore,
         CancellationToken cancellationToken = default,
-        bool allowMissingRealms = false)
+        bool allowMissingRealms = false,
+        bool allowLegacyUnverified = false)
     {
         var fullSaveDir = Path.GetFullPath(saveDirectory);
         if (this.IsRestoreBlockedByUpdate(fileName, fullSaveDir))
@@ -2391,6 +2392,20 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     Error: new InstallIdChoiceRequiredException().Message);
             }
 
+            try
+            {
+                ControlOperations.VerifyBackupArchiveChecksums(fullSaveDir, fileName, allowLegacyUnverified);
+            }
+            catch (LegacyBackupUnverifiedException ex)
+            {
+                return new RestoreExecutionOutcome(
+                    Ok: false,
+                    DbRestored: false,
+                    StatusCode: StatusCodes.Status409Conflict,
+                    ErrorKey: "legacyBackupUnverified",
+                    Error: ex.Message);
+            }
+
             var stopReport = await this.StopNowWithReportUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);
             if (!stopReport.AllRealmsExited || this.AnyRealmProcessRunning())
             {
@@ -2423,7 +2438,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 runId => Volatile.Write(ref this._activeRestoreRunId, runId),
                 logger,
                 CancellationToken.None,
-                allowMissingRealms: allowMissingRealms).ConfigureAwait(false);
+                allowMissingRealms: allowMissingRealms,
+                allowLegacyUnverified: allowLegacyUnverified).ConfigureAwait(false);
 
             return new RestoreExecutionOutcome(true, dbRestored, StatusCodes.Status200OK, null, null);
         }

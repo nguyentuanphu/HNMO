@@ -193,7 +193,8 @@ internal static class DatabaseRestoreCoordinator
         CancellationToken cancellationToken,
         string databaseHost = "127.0.0.1",
         string databaseUsername = "postgres",
-        bool allowMissingRealms = false)
+        bool allowMissingRealms = false,
+        bool allowLegacyUnverified = false)
     {
         var runDir = ControlOperations.CreateRestoreSnapshotRunDirectory(fullSaveDir, out var runId, restrictDirectory);
         onActiveRunChanged?.Invoke(runId);
@@ -232,7 +233,9 @@ internal static class DatabaseRestoreCoordinator
                     {
                         await using var s = open();
                         sectionDatabases = await InspectDumpSectionsAsync(s, cancellationToken).ConfigureAwait(false);
-                    }).ConfigureAwait(false);
+                    },
+                    encryptionKey: null,
+                    allowLegacyUnverified: allowLegacyUnverified).ConfigureAwait(false);
                 isMultiSection = sectionDatabases is not null;
                 targets = sectionDatabases ?? [MainDatabaseName];
                 existingDbs = await DiscoverExistingAllowlistedDatabasesAsync(
@@ -321,7 +324,9 @@ internal static class DatabaseRestoreCoordinator
                             dbRestored = true;
                         }
                         : null,
-                    externalSnapshotRunDirectory: runDir).ConfigureAwait(false);
+                    externalSnapshotRunDirectory: runDir,
+                    encryptionKey: null,
+                    allowLegacyUnverified: allowLegacyUnverified).ConfigureAwait(false);
 
                 restoreSucceeded = true;
                 ControlOperations.WriteRestoreSnapshotManifest(

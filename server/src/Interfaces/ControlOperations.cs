@@ -644,6 +644,28 @@ public static class ControlOperations
         return zip.Entries.Any(e => e.FullName.Equals("database.sql", StringComparison.OrdinalIgnoreCase));
     }
 
+    /// <summary>
+    /// Validates backup archive checksums before stopping live services or modifying files.
+    /// Genuine pre-manifest and format-1 archives without <c>EntrySha256</c> throw
+    /// <see cref="LegacyBackupUnverifiedException"/> unless <paramref name="allowLegacyUnverified"/> is <see langword="true"/>;
+    /// forged downgraded archives carrying partial checksums always throw <see cref="InvalidDataException"/>.
+    /// </summary>
+    /// <param name="saveDirectory">The <c>save/</c> directory.</param>
+    /// <param name="backupFileName">The backup archive file name inside <c>save/backups</c>.</param>
+    /// <param name="allowLegacyUnverified">When <see langword="true"/>, permits genuine pre-manifest or format-1 backups without checksums.</param>
+    /// <param name="encryptionKey">Optional explicit 32-byte key for encrypted archives.</param>
+    public static void VerifyBackupArchiveChecksums(
+        string saveDirectory,
+        string backupFileName,
+        bool allowLegacyUnverified = false,
+        byte[]? encryptionKey = null)
+    {
+        var fullSaveDir = Path.GetFullPath(saveDirectory);
+        var zipPath = BackupPath(fullSaveDir, backupFileName);
+        using var zip = OpenBackupArchive(zipPath, out _, encryptionKey);
+        VerifyBackupChecksums(zip, allowLegacyUnverified);
+    }
+
     /// <summary>Runs a read-only pass over <c>database.sql</c> inside a backup archive before any files or DBs are mutated.</summary>
     /// <param name="saveDirectory">The <c>save/</c> directory.</param>
     /// <param name="backupFileName">The backup archive file name.</param>
@@ -1917,20 +1939,26 @@ public static class ControlOperations
                 return;
             }
 
-            throw new InvalidDataException($"Backup archive is missing required manifest '{BackupContentsEntryName}' (pass allowLegacyUnverified: true only for trusted pre-manifest backups).");
+            throw new LegacyBackupUnverifiedException(
+                $"This is an older backup, not checksum-verified (missing manifest '{BackupContentsEntryName}'). Confirm to restore it anyway. / Đây là bản sao lưu cũ, chưa được xác minh mã kiểm tra (thiếu tệp kê khai '{BackupContentsEntryName}'). Hãy xác nhận nếu bạn vẫn muốn khôi phục.");
         }
 
         if (contents.Format < BackupContents.CurrentFormatVersion)
         {
-            if (!allowLegacyUnverified)
+            // Genuine 1.0.7 format-1 backups never carry EntrySha256; a downgraded format carrying partial or forged hashes is always rejected.
+            if (contents.EntrySha256 is not null)
             {
-                throw new InvalidDataException($"Backup archive uses legacy format {contents.Format} below required format {BackupContents.CurrentFormatVersion} (pass allowLegacyUnverified: true only for trusted legacy backups).");
+                throw new InvalidDataException(
+                    $"Backup archive uses downgraded format {contents.Format} with unexpected SHA-256 checksum entries and cannot be restored.");
             }
 
-            if (contents.EntrySha256 is null)
+            if (allowLegacyUnverified)
             {
                 return;
             }
+
+            throw new LegacyBackupUnverifiedException(
+                $"This is an older backup, not checksum-verified (format {contents.Format}). Confirm to restore it anyway. / Đây là bản sao lưu cũ, chưa được xác minh mã kiểm tra (định dạng {contents.Format}). Hãy xác nhận nếu bạn vẫn muốn khôi phục.");
         }
 
         if (contents.EntrySha256 is null || contents.EntrySha256.Count == 0)

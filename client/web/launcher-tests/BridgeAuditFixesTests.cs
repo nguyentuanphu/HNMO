@@ -620,7 +620,7 @@ public sealed class BridgeAuditFixesTests
             Assert.That(ControlOperations.IsLeftOutOfBackup("client-update/signing-key.pem"), Is.True, "Private signing key must be excluded from backups");
             Assert.That(ControlOperations.IsLeftOutOfBackup("client-update/blobs/deadbeef"), Is.True, "Client update blobs must be excluded from backups");
 
-            var backup = ControlOperations.CreateBackupZip(saveDir, utcNow: new DateTimeOffset(2026, 12, 17, 6, 0, 0, TimeSpan.Zero));
+            var backup = ControlOperations.CreateBackupZip(saveDir, databaseDumpSqlPath: null, utcNow: new DateTimeOffset(2026, 12, 17, 6, 0, 0, TimeSpan.Zero), encrypt: false);
             using (var zip = ZipFile.OpenRead(Path.Combine(saveDir, "backups", backup.FileName)))
             {
                 var entryNames = zip.Entries.Select(e => e.FullName).ToList();
@@ -1157,7 +1157,7 @@ public sealed class BridgeAuditFixesTests
         try
         {
             Environment.SetEnvironmentVariable("HNMO_CLIENT_UPDATE_SIGNING_KEY_FILE", customKeyPath);
-            var backup = ControlOperations.CreateBackupZip(save, utcNow: new DateTimeOffset(2026, 12, 17, 2, 0, 0, TimeSpan.Zero));
+            var backup = ControlOperations.CreateBackupZip(save, databaseDumpSqlPath: null, utcNow: new DateTimeOffset(2026, 12, 17, 2, 0, 0, TimeSpan.Zero), encrypt: false);
             using var zip = ZipFile.OpenRead(Path.Combine(save, "backups", backup.FileName));
             var entries = zip.Entries.Select(e => e.FullName).ToList();
             Assert.That(entries, Does.Contain("save/hnmo-state.json"));
@@ -1969,9 +1969,24 @@ public sealed class BridgeAuditFixesTests
             Directory.CreateDirectory(Path.Combine(env.SaveDir, "backups"));
             using (var zip = ZipFile.Open(Path.Combine(env.SaveDir, "backups", "slow-restore.zip"), ZipArchiveMode.Create))
             {
-                var sqlEntry = zip.CreateEntry("database.sql");
-                await using var w = new StreamWriter(sqlEntry.Open(), Encoding.UTF8);
-                await w.WriteAsync("-- HNMO_DB_BEGIN hnmo\n-- SLOW_SQL\n-- HNMO_DB_END hnmo\n");
+                var sqlBytes = Encoding.UTF8.GetBytes("-- HNMO_DB_BEGIN hnmo\n-- SLOW_SQL\n-- HNMO_DB_END hnmo\n");
+                using (var s = zip.CreateEntry("database.sql").Open())
+                {
+                    await s.WriteAsync(sqlBytes);
+                }
+
+                using (var m = zip.CreateEntry(ControlOperations.BackupContentsEntryName).Open())
+                {
+                    JsonSerializer.Serialize(
+                        m,
+                        new BackupContents(
+                            BackupContents.CurrentFormatVersion,
+                            ["hnmo"],
+                            new Dictionary<string, string>
+                            {
+                                ["database.sql"] = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(sqlBytes)),
+                            }));
+                }
             }
 
             restoreTask = env.Launcher.ExecuteBackupRestoreAsync(env.SaveDir, "slow-restore.zip", InstallIdChoice.KeepThisFolder, allowDatabaseRestore: true, allowMissingRealms: true);

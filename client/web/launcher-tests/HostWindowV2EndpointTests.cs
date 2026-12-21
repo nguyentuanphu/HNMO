@@ -38,8 +38,8 @@ public class HostWindowV2EndpointTests
         Directory.CreateDirectory(Path.Combine(save, "backups"));
         File.WriteAllText(Path.Combine(save, "hnmo-state.json"), "{\"ok\":true}");
 
-        var cfgOnly = ControlOperations.CreateBackupZip(save, utcNow: new DateTimeOffset(2026, 12, 15, 9, 0, 0, TimeSpan.Zero));
-        var withDb = ControlOperations.CreateBackupZip(save, utcNow: new DateTimeOffset(2026, 12, 16, 9, 0, 0, TimeSpan.Zero));
+        var cfgOnly = ControlOperations.CreateBackupZip(save, databaseDumpSqlPath: null, utcNow: new DateTimeOffset(2026, 12, 15, 9, 0, 0, TimeSpan.Zero), encrypt: false);
+        var withDb = ControlOperations.CreateBackupZip(save, databaseDumpSqlPath: null, utcNow: new DateTimeOffset(2026, 12, 16, 9, 0, 0, TimeSpan.Zero), encrypt: false);
         var withDbPath = Path.Combine(save, "backups", withDb.FileName);
         using (var zip = ZipFile.Open(withDbPath, ZipArchiveMode.Update))
         {

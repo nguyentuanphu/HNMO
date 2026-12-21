@@ -332,7 +332,7 @@ public sealed class DbSafetyBatch1Tests
             w.Write("{\"evil\":true}");
         }
 
-        Assert.That(() => ControlOperations.RestoreBackupZip(saveDir, noManifestName), Throws.TypeOf<InvalidDataException>().With.Message.Contain("backup-contents.json"));
+        Assert.That(() => ControlOperations.RestoreBackupZip(saveDir, noManifestName), Throws.TypeOf<LegacyBackupUnverifiedException>().With.Message.Contain("backup-contents.json"));
 
         // Oversized backup-contents.json (> 4 MiB) must throw InvalidDataException instead of skipping verification.
         var oversizedName = "oversized-manifest.zip";
@@ -402,7 +402,7 @@ public sealed class DbSafetyBatch1Tests
         Assert.That(legacyInfo.HasChecksums, Is.False);
         Assert.That(legacyInfo.IsEncrypted, Is.False);
 
-        Assert.That(() => ControlOperations.RestoreBackupZip(saveDir, legacyName), Throws.TypeOf<InvalidDataException>());
+        Assert.That(() => ControlOperations.RestoreBackupZip(saveDir, legacyName), Throws.TypeOf<LegacyBackupUnverifiedException>().With.Message.Contain("older backup, not checksum-verified"));
         ControlOperations.RestoreBackupZip(saveDir, legacyName, InstallIdChoice.NotGiven, null, allowLegacyUnverified: true);
         Assert.That(File.ReadAllText(Path.Combine(saveDir, "hnmo-state.json")), Is.EqualTo("{\"legacy\":true}"));
     }
@@ -761,10 +761,11 @@ public sealed class DbSafetyBatch1Tests
         using (var zip = ZipFile.OpenRead(zipPath))
         {
             Assert.That(() => ControlOperations.VerifyBackupChecksums(zip, allowLegacyUnverified: false), Throws.TypeOf<InvalidDataException>());
-            Assert.That(() => ControlOperations.VerifyBackupChecksums(zip, allowLegacyUnverified: true), Throws.TypeOf<InvalidDataException>().With.Message.Contain("database.sql"));
+            Assert.That(() => ControlOperations.VerifyBackupChecksums(zip, allowLegacyUnverified: true), Throws.TypeOf<InvalidDataException>());
         }
 
         Assert.That(() => ControlOperations.RestoreBackupZip(saveDir, downgradeName), Throws.TypeOf<InvalidDataException>());
+        Assert.That(() => ControlOperations.RestoreBackupZip(saveDir, downgradeName, InstallIdChoice.NotGiven, null, allowLegacyUnverified: true), Throws.TypeOf<InvalidDataException>());
         Assert.That(File.ReadAllText(Path.Combine(saveDir, "hnmo-state.json")), Is.EqualTo("{\"live\":true}"));
 
         var info = ControlOperations.ListBackups(saveDir).Single(b => b.FileName == downgradeName);
