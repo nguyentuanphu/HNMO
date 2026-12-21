@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="IpResolverType_Auto_Name" xml:space="preserve">
+    <value>Automatic</value>
+  </data>
+  <data name="IpResolverType_Auto_Description" xml:space="preserve">
+    <value>Selects Loopback in Development and Public otherwise.</value>
+  </data>
+  <data name="IpResolverType_Public_Name" xml:space="preserve">
+    <value>Public IP</value>
+  </data>
+  <data name="IpResolverType_Public_Description" xml:space="preserve">
+    <value>Discovers the public IPv4 address using HTTPS lookup services.</value>
+  </data>
+  <data name="IpResolverType_Local_Name" xml:space="preserve">
+    <value>Local IP</value>
+  </data>
+  <data name="IpResolverType_Local_Description" xml:space="preserve">
+    <value>Uses a private IPv4 address from a local network interface.</value>
+  </data>
+  <data name="IpResolverType_Loopback_Name" xml:space="preserve">
+    <value>Loopback</value>
+  </data>
+  <data name="IpResolverType_Loopback_Description" xml:space="preserve">
+    <value>Advertises the local loopback address (127.0.0.1).</value>
+  </data>
+  <data name="IpResolverType_Custom_Name" xml:space="preserve">
+    <value>Custom</value>
+  </data>
+  <data name="IpResolverType_Custom_Description" xml:space="preserve">
+    <value>Advertises an explicit IPv4 address or resolved host name.</value>
+  </data>
+</root>

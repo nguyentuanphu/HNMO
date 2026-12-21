@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="IpResolverType_Auto_Name" xml:space="preserve">
+    <value>Tự động</value>
+  </data>
+  <data name="IpResolverType_Auto_Description" xml:space="preserve">
+    <value>Chọn Loopback trong môi trường phát triển và IP công cộng cho các trường hợp khác.</value>
+  </data>
+  <data name="IpResolverType_Public_Name" xml:space="preserve">
+    <value>IP công cộng</value>
+  </data>
+  <data name="IpResolverType_Public_Description" xml:space="preserve">
+    <value>Tự động xác định địa chỉ IPv4 công cộng qua các dịch vụ HTTPS.</value>
+  </data>
+  <data name="IpResolverType_Local_Name" xml:space="preserve">
+    <value>IP nội bộ</value>
+  </data>
+  <data name="IpResolverType_Local_Description" xml:space="preserve">
+    <value>Sử dụng địa chỉ IPv4 nội bộ từ giao diện mạng cục bộ.</value>
+  </data>
+  <data name="IpResolverType_Loopback_Name" xml:space="preserve">
+    <value>Loopback</value>
+  </data>
+  <data name="IpResolverType_Loopback_Description" xml:space="preserve">
+    <value>Quảng bá địa chỉ loopback cục bộ (127.0.0.1).</value>
+  </data>
+  <data name="IpResolverType_Custom_Name" xml:space="preserve">
+    <value>Tùy chỉnh</value>
+  </data>
+  <data name="IpResolverType_Custom_Description" xml:space="preserve">
+    <value>Quảng bá địa chỉ IPv4 hoặc tên miền chỉ định.</value>
+  </data>
+</root>

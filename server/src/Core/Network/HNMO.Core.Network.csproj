@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>HNMO.Core.Network</AssemblyName>
+    <RootNamespace>HNMO.Network</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <WarningsAsErrors>nullable;CS4014;VSTHRD110;VSTHRD100</WarningsAsErrors>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+    <Authors>HNMO</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageId>HNMO.Core.Network</PackageId>
+    <Description>Clean-room core networking library implementing framing, wire obfuscation, transport lifecycle, bridge PROXY v1, pre-auth gating, and endpoint addressing for HNMO.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\PlugIns\HNMO.PlugIns.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="Nito.AsyncEx.Coordination" />
+    <PackageReference Include="Pipelines.Sockets.Unofficial" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Update="Properties\Resources.resx">
+      <LogicalName>HNMO.Network.Properties.Resources.resources</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Update="Properties\PlugInResources.resx">
+      <LogicalName>HNMO.Network.Properties.PlugInResources.resources</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+</Project>
