@@ -1,0 +1,389 @@
+{
+  "$schema": "../schema/packet-spec.schema.json",
+  "schemaVersion": "hnmo-packet-spec-v1.1",
+  "documentKind": "packetGroup",
+  "group": "ChatServer",
+  "csharpNamespace": "HNMO.Network.Packets.ChatServer",
+  "pinnedCommit": "9c94f4c61",
+  "fixesCommit": "492719cae",
+  "counts": {
+    "catalogPackets": 7,
+    "rawExtensionPackets": 0,
+    "totalPackets": 7,
+    "topLevelStructures": 0,
+    "packetLocalStructures": 1,
+    "topLevelEnums": 0,
+    "packetLocalEnums": 0
+  },
+  "structures": [],
+  "enums": [],
+  "packets": [
+    {
+      "id": "CH-00-Authenticate",
+      "contractName": "Authenticate",
+      "direction": "c2s",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0x00",
+      "subcode": null,
+      "subcodeNote": "header-slot-reserved-unspecified",
+      "wireKey": "00",
+      "lengthMode": "fixed",
+      "fixedLength": 16,
+      "minLength": 16,
+      "encrypted": false,
+      "wireEncryption": "none",
+      "handlerExpectsEncrypted": false,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "generated",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": true,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false
+      },
+      "fields": [
+        {
+          "name": "RoomId",
+          "offset": 4,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Token",
+          "offset": 6,
+          "type": "bytes",
+          "webWireType": "Binary",
+          "lengthBytes": 10,
+          "transform": "xor3-ascii-digits"
+        }
+      ]
+    },
+    {
+      "id": "CH-01-LeaveChatRoom",
+      "contractName": "LeaveChatRoom",
+      "direction": "c2s",
+      "frame": "C1",
+      "headerType": "C1Header",
+      "hasSubCode": false,
+      "headerBytes": 3,
+      "opcode": "0x01",
+      "subcode": null,
+      "wireKey": "01",
+      "lengthMode": "fixed",
+      "fixedLength": 3,
+      "minLength": 3,
+      "encrypted": false,
+      "wireEncryption": "none",
+      "handlerExpectsEncrypted": false,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "generated",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": false,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "note": "Server treats opcode 0x01 as silent no-op"
+      },
+      "fields": []
+    },
+    {
+      "id": "CH-01-00-ChatRoomClientJoined",
+      "contractName": "ChatRoomClientJoined",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0x01",
+      "subcode": "0x00",
+      "wireKey": "01:00",
+      "lengthMode": "fixed",
+      "fixedLength": 15,
+      "minLength": 15,
+      "encrypted": false,
+      "wireEncryption": "none",
+      "handlerExpectsEncrypted": false,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "generated",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": true,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false
+      },
+      "fields": [
+        {
+          "name": "ClientIndex",
+          "offset": 4,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "Name",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "lengthBytes": 10
+        }
+      ]
+    },
+    {
+      "id": "CH-01-01-ChatRoomClientLeft",
+      "contractName": "ChatRoomClientLeft",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0x01",
+      "subcode": "0x01",
+      "wireKey": "01:01",
+      "lengthMode": "fixed",
+      "fixedLength": 15,
+      "minLength": 15,
+      "encrypted": false,
+      "wireEncryption": "none",
+      "handlerExpectsEncrypted": false,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "generated",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": true,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false
+      },
+      "fields": [
+        {
+          "name": "ClientIndex",
+          "offset": 4,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "Name",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "lengthBytes": 10
+        }
+      ]
+    },
+    {
+      "id": "CH-02-ChatRoomClients",
+      "contractName": "ChatRoomClients",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2Header",
+      "hasSubCode": false,
+      "headerBytes": 4,
+      "opcode": "0x02",
+      "subcode": null,
+      "wireKey": "02",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 8,
+      "encrypted": false,
+      "wireEncryption": "none",
+      "handlerExpectsEncrypted": false,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "excluded-struct-array",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": true,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false
+      },
+      "fields": [
+        {
+          "name": "ClientCount",
+          "offset": 6,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "Clients",
+          "offset": 8,
+          "type": "struct[]",
+          "webWireType": "Structure[]",
+          "variable": true,
+          "array": {
+            "elementType": "ChatClient",
+            "countField": "ClientCount"
+          }
+        }
+      ],
+      "reservedBytes": [
+        4,
+        5,
+        7
+      ],
+      "structures": [
+        {
+          "name": "ChatClient",
+          "scope": "ChatRoomClients",
+          "lengthMode": "fixed",
+          "fixedLength": 11,
+          "fields": [
+            {
+              "name": "Index",
+              "offset": 0,
+              "type": "u8",
+              "webWireType": "Byte"
+            },
+            {
+              "name": "Name",
+              "offset": 1,
+              "type": "string",
+              "webWireType": "String",
+              "encoding": "utf-8",
+              "nullTerminated": true,
+              "lengthBytes": 10
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CH-04-ChatMessage",
+      "contractName": "ChatMessage",
+      "direction": "bidi",
+      "frame": "C1",
+      "headerType": "C1Header",
+      "hasSubCode": false,
+      "headerBytes": 3,
+      "opcode": "0x04",
+      "subcode": null,
+      "wireKey": "04",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "none",
+      "handlerExpectsEncrypted": false,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "generated",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": true,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false
+      },
+      "fields": [
+        {
+          "name": "SenderIndex",
+          "offset": 3,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "MessageLength",
+          "offset": 4,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "Message",
+          "offset": 5,
+          "type": "bytes",
+          "webWireType": "Binary",
+          "variable": true,
+          "transform": "xor3-utf8",
+          "lengthField": "MessageLength",
+          "maxLengthBytes": 250,
+          "note": "FIX-NOW (492719cae): Outbound SendMessageAsync rejects UTF-8 payload > 250 bytes (ArgumentOutOfRangeException; max C1 frame = 5 + 250 = 255 bytes, zero modulo-256 wrap). Inbound ReadPacketAsync validates packet.Length > 4 && (packet[4] + 5) <= packet.Length and clamps UTF-8 string extraction to MessageLength (packet[4])."
+        }
+      ]
+    },
+    {
+      "id": "CH-05-KeepAlive",
+      "contractName": "KeepAlive",
+      "direction": "c2s",
+      "frame": "C1",
+      "headerType": "C1Header",
+      "hasSubCode": false,
+      "headerBytes": 3,
+      "opcode": "0x05",
+      "subcode": null,
+      "wireKey": "05",
+      "lengthMode": "fixed",
+      "fixedLength": 3,
+      "minLength": 3,
+      "encrypted": false,
+      "wireEncryption": "none",
+      "handlerExpectsEncrypted": false,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "generated",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": true,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false
+      },
+      "fields": []
+    }
+  ]
+}

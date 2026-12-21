@@ -1,0 +1,687 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:hnmo:packet-spec:v1.1",
+  "title": "HNMO Unified Packet Specification Schema v1.1",
+  "description": "HNMO-owned Draft 2020-12 JSON Schema covering all protocol groups (ClientToServer, ServerToClient, ConnectServer, ChatServer, PacketHeaders, CommonEnums), shared type catalogs, master index, and deterministic wire test vectors.",
+  "oneOf": [
+    { "$ref": "#/$defs/indexDocument" },
+    { "$ref": "#/$defs/packetHeadersDocument" },
+    { "$ref": "#/$defs/commonEnumsDocument" },
+    { "$ref": "#/$defs/sharedTypesDocument" },
+    { "$ref": "#/$defs/packetGroupDocument" },
+    { "$ref": "#/$defs/testVectorsDocument" }
+  ],
+  "$defs": {
+    "hexByte": {
+      "type": "string",
+      "pattern": "^0x[0-9A-F]{2}$"
+    },
+    "hexStream": {
+      "type": "string",
+      "pattern": "^([0-9A-F]{2}( [0-9A-F]{2})*)?$"
+    },
+    "commitSha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{9,40}$"
+    },
+    "frameType": {
+      "type": "string",
+      "enum": ["C1", "C2", "C3", "C4"]
+    },
+    "headerStructName": {
+      "type": "string",
+      "enum": [
+        "C1Header",
+        "C1HeaderWithSubCode",
+        "C2Header",
+        "C2HeaderWithSubCode",
+        "C3Header",
+        "C3HeaderWithSubCode",
+        "C4Header",
+        "C4HeaderWithSubCode"
+      ]
+    },
+    "direction": {
+      "type": "string",
+      "enum": ["c2s", "s2c", "bidi"]
+    },
+    "protocolGroup": {
+      "type": "string",
+      "enum": ["ClientToServer", "ServerToClient", "ConnectServer", "ChatServer"]
+    },
+    "wireEncryption": {
+      "type": "string",
+      "enum": ["none", "xor32", "xor32+simpleModulus"]
+    },
+    "fieldType": {
+      "type": "string",
+      "enum": ["bool", "u8", "u16", "u32", "u64", "f32", "f64", "enum", "string", "bytes", "struct[]"]
+    },
+    "webWireType": {
+      "type": "string",
+      "enum": [
+        "Boolean",
+        "Byte",
+        "ShortLittleEndian",
+        "ShortBigEndian",
+        "IntegerLittleEndian",
+        "IntegerBigEndian",
+        "LongLittleEndian",
+        "LongBigEndian",
+        "Float",
+        "Double",
+        "Enum",
+        "String",
+        "Binary",
+        "Structure[]"
+      ]
+    },
+    "endian": {
+      "type": "string",
+      "enum": ["le", "be"]
+    },
+    "transform": {
+      "type": "string",
+      "enum": ["xor3-utf8", "xor3-ascii-digits"]
+    },
+    "bitfieldSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bitOffset", "bitWidth"],
+      "properties": {
+        "bitOffset": { "type": "integer", "minimum": 0, "maximum": 7 },
+        "bitWidth": { "type": "integer", "minimum": 1, "maximum": 8 }
+      }
+    },
+    "arraySpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["elementType"],
+      "properties": {
+        "elementType": { "type": "string", "minLength": 1 },
+        "countField": { "type": "string", "minLength": 1 },
+        "fixedElementCount": { "type": "integer", "minimum": 0 },
+        "customIndexer": { "type": "boolean" }
+      }
+    },
+    "fieldDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "offset", "type", "webWireType"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "offset": { "type": "integer", "minimum": 0 },
+        "type": { "$ref": "#/$defs/fieldType" },
+        "webWireType": { "$ref": "#/$defs/webWireType" },
+        "endian": { "$ref": "#/$defs/endian" },
+        "encoding": { "type": "string", "enum": ["utf-8"] },
+        "nullTerminated": { "type": "boolean" },
+        "lengthBytes": { "type": "integer", "minimum": 1 },
+        "maxLengthBytes": { "type": "integer", "minimum": 1 },
+        "lengthField": { "type": "string", "minLength": 1 },
+        "variable": { "type": "boolean" },
+        "bitfield": { "$ref": "#/$defs/bitfieldSpec" },
+        "webLengthOmitted": { "type": "boolean" },
+        "enumRef": { "type": "string", "minLength": 1 },
+        "array": { "$ref": "#/$defs/arraySpec" },
+        "customIndexer": { "type": "boolean" },
+        "transform": { "$ref": "#/$defs/transform" },
+        "defaultValue": { "type": ["boolean", "integer", "number", "string"] },
+        "defaultSymbol": { "type": "string", "minLength": 1 },
+        "defaultNote": { "type": "string" },
+        "note": { "type": "string" }
+      }
+    },
+    "enumValue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "value"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "value": { "type": "integer", "minimum": 0, "maximum": 2147483647 }
+      }
+    },
+    "enumDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "scope", "csharpNamespace", "wireType", "csharpUnderlyingType", "values"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "scope": { "type": "string", "minLength": 1 },
+        "csharpNamespace": { "type": "string", "minLength": 1 },
+        "wireType": { "const": "u8" },
+        "csharpUnderlyingType": { "const": "int" },
+        "values": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/enumValue" }
+        }
+      }
+    },
+    "structDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "scope", "lengthMode", "fixedLength", "fields"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "scope": { "type": "string", "minLength": 1 },
+        "lengthMode": { "type": "string", "enum": ["fixed", "variable"] },
+        "fixedLength": { "type": ["integer", "null"], "minimum": 1 },
+        "fields": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/fieldDef" }
+        },
+        "reservedBytes": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "headerDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "scope",
+        "frame",
+        "hasSubCode",
+        "fixedLength",
+        "frameByte",
+        "defaultWireEncryption",
+        "lengthFieldWidth",
+        "lengthFieldEndian",
+        "codeOffset",
+        "subCodeOffset",
+        "fields"
+      ],
+      "properties": {
+        "name": { "$ref": "#/$defs/headerStructName" },
+        "scope": { "const": "PacketHeaders" },
+        "frame": { "$ref": "#/$defs/frameType" },
+        "hasSubCode": { "type": "boolean" },
+        "fixedLength": { "type": "integer", "enum": [3, 4, 5] },
+        "frameByte": { "$ref": "#/$defs/hexByte" },
+        "defaultWireEncryption": { "$ref": "#/$defs/wireEncryption" },
+        "lengthFieldWidth": { "type": "integer", "enum": [1, 2] },
+        "lengthFieldEndian": { "type": ["string", "null"], "enum": ["be", null] },
+        "codeOffset": { "type": "integer", "enum": [2, 3] },
+        "subCodeOffset": { "type": ["integer", "null"], "enum": [3, 4, null] },
+        "fields": {
+          "type": "array",
+          "minItems": 3,
+          "items": { "$ref": "#/$defs/fieldDef" }
+        }
+      }
+    },
+    "realmSupport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["s63", "s9", "arena", "classic097d"],
+      "properties": {
+        "s63": { "type": "boolean" },
+        "s9": { "type": "boolean" },
+        "arena": { "type": "boolean" },
+        "classic097d": { "type": "boolean" }
+      }
+    },
+    "versionInfo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["minClient", "maxClient", "language", "handlerPresent", "realms", "legacy075_095"],
+      "properties": {
+        "minClient": { "type": ["string", "null"] },
+        "maxClient": { "type": ["string", "null"] },
+        "language": { "type": ["string", "null"] },
+        "handlerPresent": { "type": ["boolean", "null"] },
+        "realms": { "$ref": "#/$defs/realmSupport" },
+        "legacy075_095": { "type": "boolean" },
+        "classic097dClientNote": { "type": "string" },
+        "note": { "type": "string" }
+      }
+    },
+    "multiplexDiscriminator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["strategy", "jsonField", "requiredJsonKeys", "payloadShape"],
+      "properties": {
+        "strategy": { "const": "json-top-level-key" },
+        "jsonField": { "type": "string", "minLength": 1 },
+        "requiredJsonKeys": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "forbiddenJsonKeys": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "payloadShape": { "type": "string", "minLength": 1 }
+      }
+    },
+    "packetDef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "contractName",
+        "direction",
+        "frame",
+        "headerType",
+        "hasSubCode",
+        "headerBytes",
+        "opcode",
+        "subcode",
+        "wireKey",
+        "lengthMode",
+        "fixedLength",
+        "minLength",
+        "encrypted",
+        "wireEncryption",
+        "handlerExpectsEncrypted",
+        "source",
+        "codegenMode",
+        "desktopBinding",
+        "versions",
+        "fields"
+      ],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "contractName": { "type": "string", "minLength": 1 },
+        "direction": { "$ref": "#/$defs/direction" },
+        "frame": { "$ref": "#/$defs/frameType" },
+        "headerType": { "$ref": "#/$defs/headerStructName" },
+        "hasSubCode": { "type": "boolean" },
+        "headerBytes": { "type": "integer", "enum": [3, 4, 5] },
+        "opcode": { "$ref": "#/$defs/hexByte" },
+        "subcode": { "type": ["string", "null"], "pattern": "^0x[0-9A-F]{2}$" },
+        "subcodeNote": { "type": "string" },
+        "wireKey": { "type": "string", "pattern": "^[0-9A-F]{2}(:[0-9A-F]{2})?$" },
+        "lengthMode": { "type": "string", "enum": ["fixed", "variable"] },
+        "fixedLength": { "type": ["integer", "null"], "minimum": 3 },
+        "minLength": { "type": "integer", "minimum": 3 },
+        "encrypted": { "type": "boolean" },
+        "wireEncryption": { "$ref": "#/$defs/wireEncryption" },
+        "handlerExpectsEncrypted": { "type": ["boolean", "null"] },
+        "source": { "type": "string", "enum": ["catalog", "raw-server-extension"] },
+        "codegenMode": { "type": "string", "enum": ["standard", "custom-partial", "raw-only"] },
+        "desktopBinding": {
+          "type": "string",
+          "enum": ["generated", "excluded-struct-array", "not-applicable"]
+        },
+        "collisionGroup": { "type": "string", "minLength": 1 },
+        "multiplexDiscriminator": { "$ref": "#/$defs/multiplexDiscriminator" },
+        "dualFixedSlotArrays": { "type": "boolean" },
+        "customLayoutNote": { "type": "string" },
+        "versions": { "$ref": "#/$defs/versionInfo" },
+        "fields": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/fieldDef" }
+        },
+        "reservedBytes": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 0 }
+        },
+        "structures": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/structDef" }
+        },
+        "enums": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/enumDef" }
+        }
+      }
+    },
+    "crossGroupEnumRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "definedInGroup", "csharpNamespace", "referencedBy", "values"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "definedInGroup": { "$ref": "#/$defs/protocolGroup" },
+        "csharpNamespace": { "type": "string", "minLength": 1 },
+        "referencedBy": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "values": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/enumValue" }
+        }
+      }
+    },
+    "groupManifestEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "csharpNamespace",
+        "files",
+        "catalogPackets",
+        "rawExtensionPackets",
+        "totalPackets",
+        "topLevelStructures",
+        "packetLocalStructures",
+        "topLevelEnums",
+        "packetLocalEnums"
+      ],
+      "properties": {
+        "csharpNamespace": { "type": "string", "minLength": 1 },
+        "sharedTypesFile": { "type": "string", "minLength": 1 },
+        "files": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "catalogPackets": { "type": "integer", "minimum": 0 },
+        "rawExtensionPackets": { "type": "integer", "minimum": 0 },
+        "totalPackets": { "type": "integer", "minimum": 0 },
+        "topLevelStructures": { "type": "integer", "minimum": 0 },
+        "packetLocalStructures": { "type": "integer", "minimum": 0 },
+        "topLevelEnums": { "type": "integer", "minimum": 0 },
+        "packetLocalEnums": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "indexDocument": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "$schema",
+        "schemaVersion",
+        "documentKind",
+        "specVersion",
+        "pinnedCommit",
+        "fixesCommit",
+        "headersFile",
+        "commonEnumsFile",
+        "totals",
+        "groups",
+        "collisionGroups",
+        "headerByteAliases",
+        "bitAliasedOffsets",
+        "fixNowApplied"
+      ],
+      "properties": {
+        "$schema": { "type": "string" },
+        "schemaVersion": { "const": "hnmo-packet-spec-v1.1" },
+        "documentKind": { "const": "index" },
+        "specVersion": { "const": "v1.1" },
+        "pinnedCommit": { "$ref": "#/$defs/commitSha" },
+        "fixesCommit": { "$ref": "#/$defs/commitSha" },
+        "headersFile": { "type": "string", "minLength": 1 },
+        "commonEnumsFile": { "type": "string", "minLength": 1 },
+        "totals": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "catalogPackets",
+            "rawExtensionPackets",
+            "totalPackets",
+            "headers",
+            "commonEnums",
+            "topLevelStructures",
+            "packetLocalStructures",
+            "totalStructuresIncludingHeaders",
+            "topLevelEnums",
+            "packetLocalEnums",
+            "totalEnumsIncludingCommon"
+          ],
+          "properties": {
+            "catalogPackets": { "type": "integer", "minimum": 0 },
+            "rawExtensionPackets": { "type": "integer", "minimum": 0 },
+            "totalPackets": { "type": "integer", "minimum": 0 },
+            "headers": { "type": "integer", "minimum": 1 },
+            "commonEnums": { "type": "integer", "minimum": 0 },
+            "topLevelStructures": { "type": "integer", "minimum": 0 },
+            "packetLocalStructures": { "type": "integer", "minimum": 0 },
+            "totalStructuresIncludingHeaders": { "type": "integer", "minimum": 0 },
+            "topLevelEnums": { "type": "integer", "minimum": 0 },
+            "packetLocalEnums": { "type": "integer", "minimum": 0 },
+            "totalEnumsIncludingCommon": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "groups": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ClientToServer", "ServerToClient", "ConnectServer", "ChatServer"],
+          "properties": {
+            "ClientToServer": { "$ref": "#/$defs/groupManifestEntry" },
+            "ServerToClient": { "$ref": "#/$defs/groupManifestEntry" },
+            "ConnectServer": { "$ref": "#/$defs/groupManifestEntry" },
+            "ChatServer": { "$ref": "#/$defs/groupManifestEntry" }
+          }
+        },
+        "collisionGroups": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ClientToServer", "ServerToClient", "ConnectServer", "ChatServer"],
+          "properties": {
+            "ClientToServer": {
+              "type": "object",
+              "additionalProperties": { "type": "array", "items": { "type": "string" } }
+            },
+            "ServerToClient": {
+              "type": "object",
+              "additionalProperties": { "type": "array", "items": { "type": "string" } }
+            },
+            "ConnectServer": {
+              "type": "object",
+              "additionalProperties": { "type": "array", "items": { "type": "string" } }
+            },
+            "ChatServer": {
+              "type": "object",
+              "additionalProperties": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        },
+        "headerByteAliases": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "bitAliasedOffsets": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "fixNowApplied": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "packetHeadersDocument": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["$schema", "schemaVersion", "documentKind", "group", "csharpNamespace", "pinnedCommit", "fixesCommit", "counts", "headers"],
+      "properties": {
+        "$schema": { "type": "string" },
+        "schemaVersion": { "const": "hnmo-packet-spec-v1.1" },
+        "documentKind": { "const": "headers" },
+        "group": { "const": "PacketHeaders" },
+        "csharpNamespace": { "const": "HNMO.Network.Packets" },
+        "pinnedCommit": { "$ref": "#/$defs/commitSha" },
+        "fixesCommit": { "$ref": "#/$defs/commitSha" },
+        "counts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["headers"],
+          "properties": {
+            "headers": { "type": "integer", "const": 8 }
+          }
+        },
+        "headers": {
+          "type": "array",
+          "minItems": 8,
+          "maxItems": 8,
+          "items": { "$ref": "#/$defs/headerDef" }
+        }
+      }
+    },
+    "commonEnumsDocument": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["$schema", "schemaVersion", "documentKind", "group", "csharpNamespace", "pinnedCommit", "fixesCommit", "counts", "enums", "crossGroupEnumRefs"],
+      "properties": {
+        "$schema": { "type": "string" },
+        "schemaVersion": { "const": "hnmo-packet-spec-v1.1" },
+        "documentKind": { "const": "commonEnums" },
+        "group": { "const": "CommonEnums" },
+        "csharpNamespace": { "const": "HNMO.Network.Packets" },
+        "pinnedCommit": { "$ref": "#/$defs/commitSha" },
+        "fixesCommit": { "$ref": "#/$defs/commitSha" },
+        "counts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enums", "crossGroupEnumRefs"],
+          "properties": {
+            "enums": { "type": "integer", "minimum": 0 },
+            "crossGroupEnumRefs": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "enums": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/enumDef" }
+        },
+        "crossGroupEnumRefs": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/crossGroupEnumRef" }
+        }
+      }
+    },
+    "sharedTypesDocument": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["$schema", "schemaVersion", "documentKind", "group", "csharpNamespace", "pinnedCommit", "fixesCommit", "counts", "structures", "enums"],
+      "properties": {
+        "$schema": { "type": "string" },
+        "schemaVersion": { "const": "hnmo-packet-spec-v1.1" },
+        "documentKind": { "const": "sharedTypes" },
+        "group": { "$ref": "#/$defs/protocolGroup" },
+        "csharpNamespace": { "type": "string", "minLength": 1 },
+        "pinnedCommit": { "$ref": "#/$defs/commitSha" },
+        "fixesCommit": { "$ref": "#/$defs/commitSha" },
+        "counts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["topLevelStructures", "topLevelEnums"],
+          "properties": {
+            "topLevelStructures": { "type": "integer", "minimum": 0 },
+            "topLevelEnums": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "structures": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/structDef" }
+        },
+        "enums": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/enumDef" }
+        }
+      }
+    },
+    "packetGroupDocument": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["$schema", "schemaVersion", "documentKind", "group", "csharpNamespace", "pinnedCommit", "fixesCommit", "counts", "structures", "enums", "packets"],
+      "properties": {
+        "$schema": { "type": "string" },
+        "schemaVersion": { "const": "hnmo-packet-spec-v1.1" },
+        "documentKind": { "const": "packetGroup" },
+        "group": { "$ref": "#/$defs/protocolGroup" },
+        "domain": { "type": "string", "minLength": 1 },
+        "csharpNamespace": { "type": "string", "minLength": 1 },
+        "pinnedCommit": { "$ref": "#/$defs/commitSha" },
+        "fixesCommit": { "$ref": "#/$defs/commitSha" },
+        "counts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "catalogPackets",
+            "rawExtensionPackets",
+            "totalPackets",
+            "topLevelStructures",
+            "packetLocalStructures",
+            "topLevelEnums",
+            "packetLocalEnums"
+          ],
+          "properties": {
+            "catalogPackets": { "type": "integer", "minimum": 0 },
+            "rawExtensionPackets": { "type": "integer", "minimum": 0 },
+            "totalPackets": { "type": "integer", "minimum": 0 },
+            "topLevelStructures": { "type": "integer", "minimum": 0 },
+            "packetLocalStructures": { "type": "integer", "minimum": 0 },
+            "topLevelEnums": { "type": "integer", "minimum": 0 },
+            "packetLocalEnums": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "structures": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/structDef" }
+        },
+        "enums": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/enumDef" }
+        },
+        "packets": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/packetDef" }
+        }
+      }
+    },
+    "vectorCase": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["vectorId", "group", "packetId", "contractName", "kind", "description", "inputs", "expectedOutcome"],
+      "properties": {
+        "vectorId": { "type": "string", "minLength": 1 },
+        "group": { "$ref": "#/$defs/protocolGroup" },
+        "packetId": { "type": "string", "minLength": 1 },
+        "contractName": { "type": "string", "minLength": 1 },
+        "kind": {
+          "type": "string",
+          "enum": ["serialize", "deserialize", "roundtrip", "boundary-reject", "dispatch", "multiplex"]
+        },
+        "realms": { "$ref": "#/$defs/realmSupport" },
+        "fixNowRef": { "type": "string" },
+        "description": { "type": "string", "minLength": 1 },
+        "inputs": { "type": "object" },
+        "wireHex": { "$ref": "#/$defs/hexStream" },
+        "wireLength": { "type": "integer", "minimum": 0 },
+        "expectedOutcome": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status"],
+          "properties": {
+            "status": { "type": "string", "enum": ["valid", "rejected", "dropped", "dispatched"] },
+            "wireHex": { "$ref": "#/$defs/hexStream" },
+            "wireLength": { "type": "integer", "minimum": 0 },
+            "decodedFields": { "type": "object" },
+            "dispatchedPacket": { "type": "string" },
+            "encrypted": { "type": "boolean" },
+            "errorKind": { "type": "string" },
+            "note": { "type": "string" }
+          }
+        }
+      }
+    },
+    "testVectorsDocument": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["$schema", "schemaVersion", "documentKind", "suiteName", "pinnedCommit", "fixesCommit", "vectorCount", "vectors"],
+      "properties": {
+        "$schema": { "type": "string" },
+        "schemaVersion": { "const": "hnmo-packet-spec-v1.1" },
+        "documentKind": { "const": "testVectors" },
+        "suiteName": { "type": "string", "minLength": 1 },
+        "pinnedCommit": { "$ref": "#/$defs/commitSha" },
+        "fixesCommit": { "$ref": "#/$defs/commitSha" },
+        "vectorCount": { "type": "integer", "minimum": 1 },
+        "vectors": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/vectorCase" }
+        }
+      }
+    }
+  }
+}

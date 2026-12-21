@@ -1,0 +1,2705 @@
+{
+  "$schema": "../schema/packet-spec.schema.json",
+  "schemaVersion": "hnmo-packet-spec-v1.1",
+  "documentKind": "packetGroup",
+  "group": "ServerToClient",
+  "domain": "hnmo-extensions",
+  "csharpNamespace": "HNMO.Network.Packets.ServerToClient",
+  "pinnedCommit": "9c94f4c61",
+  "fixesCommit": "492719cae",
+  "counts": {
+    "catalogPackets": 49,
+    "rawExtensionPackets": 1,
+    "totalPackets": 50,
+    "topLevelStructures": 0,
+    "packetLocalStructures": 1,
+    "topLevelEnums": 0,
+    "packetLocalEnums": 3
+  },
+  "structures": [],
+  "enums": [],
+  "packets": [
+    {
+      "id": "S2C-F5-01-AvailableChatCommand",
+      "contractName": "AvailableChatCommand",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x01",
+      "wireKey": "F5:01",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 345,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": "106.3",
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false
+      },
+      "fields": [
+        {
+          "name": "Index",
+          "offset": 5,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "Count",
+          "offset": 6,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "MinimumCharacterStatus",
+          "offset": 7,
+          "type": "enum",
+          "webWireType": "Enum",
+          "enumRef": "CharacterStatus"
+        },
+        {
+          "name": "ParameterCount",
+          "offset": 8,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "Command",
+          "offset": 9,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "lengthBytes": 32
+        },
+        {
+          "name": "Name",
+          "offset": 41,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "lengthBytes": 48
+        },
+        {
+          "name": "Description",
+          "offset": 89,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "lengthBytes": 256
+        },
+        {
+          "name": "Parameters",
+          "offset": 345,
+          "type": "struct[]",
+          "webWireType": "Structure[]",
+          "variable": true,
+          "array": {
+            "elementType": "ChatCommandParameter",
+            "countField": "ParameterCount"
+          }
+        }
+      ],
+      "structures": [
+        {
+          "name": "ChatCommandParameter",
+          "scope": "AvailableChatCommand",
+          "lengthMode": "fixed",
+          "fixedLength": 152,
+          "fields": [
+            {
+              "name": "IsRequired",
+              "offset": 0,
+              "type": "bool",
+              "webWireType": "Boolean"
+            },
+            {
+              "name": "Type",
+              "offset": 1,
+              "type": "enum",
+              "webWireType": "Enum",
+              "enumRef": "ChatCommandParameterType"
+            },
+            {
+              "name": "Name",
+              "offset": 2,
+              "type": "string",
+              "webWireType": "String",
+              "encoding": "utf-8",
+              "nullTerminated": true,
+              "lengthBytes": 32
+            },
+            {
+              "name": "ShortName",
+              "offset": 34,
+              "type": "string",
+              "webWireType": "String",
+              "encoding": "utf-8",
+              "nullTerminated": true,
+              "lengthBytes": 20
+            },
+            {
+              "name": "ValidValues",
+              "offset": 54,
+              "type": "string",
+              "webWireType": "String",
+              "encoding": "utf-8",
+              "nullTerminated": true,
+              "lengthBytes": 48
+            },
+            {
+              "name": "ValueReference",
+              "offset": 102,
+              "type": "enum",
+              "webWireType": "Enum",
+              "enumRef": "ChatCommandValueReference"
+            },
+            {
+              "name": "HasRange",
+              "offset": 103,
+              "type": "bool",
+              "webWireType": "Boolean"
+            },
+            {
+              "name": "Minimum",
+              "offset": 104,
+              "type": "u64",
+              "webWireType": "LongLittleEndian",
+              "endian": "le"
+            },
+            {
+              "name": "Maximum",
+              "offset": 112,
+              "type": "u64",
+              "webWireType": "LongLittleEndian",
+              "endian": "le"
+            },
+            {
+              "name": "ValueReferenceGroupWith",
+              "offset": 120,
+              "type": "string",
+              "webWireType": "String",
+              "encoding": "utf-8",
+              "nullTerminated": true,
+              "lengthBytes": 32
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-03-DiscordIntegrationInfo",
+      "contractName": "DiscordIntegrationInfo",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xF5",
+      "subcode": "0x03",
+      "wireKey": "F5:03",
+      "lengthMode": "fixed",
+      "fixedLength": 224,
+      "minLength": 224,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": "106.3",
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false
+      },
+      "fields": [
+        {
+          "name": "IsAccountLinked",
+          "offset": 4,
+          "type": "bool",
+          "webWireType": "Boolean"
+        },
+        {
+          "name": "IsGuildChatBridged",
+          "offset": 5,
+          "type": "bool",
+          "webWireType": "Boolean"
+        },
+        {
+          "name": "IsAllianceChatBridged",
+          "offset": 6,
+          "type": "bool",
+          "webWireType": "Boolean"
+        },
+        {
+          "name": "IsWorldChatBridged",
+          "offset": 7,
+          "type": "bool",
+          "webWireType": "Boolean"
+        },
+        {
+          "name": "RichPresenceApplicationId",
+          "offset": 8,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "lengthBytes": 20
+        },
+        {
+          "name": "RichPresenceLargeImageKey",
+          "offset": 28,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "lengthBytes": 32
+        },
+        {
+          "name": "RichPresenceSmallImageKey",
+          "offset": 60,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "lengthBytes": 32
+        },
+        {
+          "name": "InviteUrl",
+          "offset": 92,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "lengthBytes": 100
+        },
+        {
+          "name": "LinkedUserName",
+          "offset": 192,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "lengthBytes": 32
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-05-DiscordLinkCode",
+      "contractName": "DiscordLinkCode",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xF5",
+      "subcode": "0x05",
+      "wireKey": "F5:05",
+      "lengthMode": "fixed",
+      "fixedLength": 16,
+      "minLength": 16,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": "106.3",
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false
+      },
+      "fields": [
+        {
+          "name": "Result",
+          "offset": 4,
+          "type": "enum",
+          "webWireType": "Enum",
+          "enumRef": "DiscordLinkCodeResult"
+        },
+        {
+          "name": "LinkCode",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "lengthBytes": 10
+        },
+        {
+          "name": "ValidMinutes",
+          "offset": 15,
+          "type": "u8",
+          "webWireType": "Byte"
+        }
+      ],
+      "enums": [
+        {
+          "name": "DiscordLinkCodeResult",
+          "scope": "DiscordLinkCode",
+          "csharpNamespace": "HNMO.Network.Packets.ServerToClient.DiscordLinkCode",
+          "wireType": "u8",
+          "csharpUnderlyingType": "int",
+          "values": [
+            {
+              "name": "Success",
+              "value": 0
+            },
+            {
+              "name": "NotAvailable",
+              "value": 1
+            },
+            {
+              "name": "TooSoon",
+              "value": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-07-ExternalChatMessage",
+      "contractName": "ExternalChatMessage",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x07",
+      "wireKey": "F5:07",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 55,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": "106.3",
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false
+      },
+      "fields": [
+        {
+          "name": "Source",
+          "offset": 5,
+          "type": "enum",
+          "webWireType": "Enum",
+          "enumRef": "ExternalChatSource"
+        },
+        {
+          "name": "Scope",
+          "offset": 6,
+          "type": "enum",
+          "webWireType": "Enum",
+          "enumRef": "ExternalChatScope"
+        },
+        {
+          "name": "SenderName",
+          "offset": 7,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "lengthBytes": 48
+        },
+        {
+          "name": "Message",
+          "offset": 55,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ],
+      "enums": [
+        {
+          "name": "ExternalChatSource",
+          "scope": "ExternalChatMessage",
+          "csharpNamespace": "HNMO.Network.Packets.ServerToClient.ExternalChatMessage",
+          "wireType": "u8",
+          "csharpUnderlyingType": "int",
+          "values": [
+            {
+              "name": "Discord",
+              "value": 0
+            }
+          ]
+        },
+        {
+          "name": "ExternalChatScope",
+          "scope": "ExternalChatMessage",
+          "csharpNamespace": "HNMO.Network.Packets.ServerToClient.ExternalChatMessage",
+          "wireType": "u8",
+          "csharpUnderlyingType": "int",
+          "values": [
+            {
+              "name": "Guild",
+              "value": 0
+            },
+            {
+              "name": "Alliance",
+              "value": 1
+            },
+            {
+              "name": "World",
+              "value": 2
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-09-HnmoMissionsState",
+      "contractName": "HnmoMissionsState",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x09",
+      "wireKey": "F5:09",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-0C-HnmoWorldBossesState",
+      "contractName": "HnmoWorldBossesState",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x0C",
+      "wireKey": "F5:0C",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-0F-HnmoOnboardingState",
+      "contractName": "HnmoOnboardingState",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x0F",
+      "wireKey": "F5:0F",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-12-HnmoGuildsState",
+      "contractName": "HnmoGuildsState",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x12",
+      "wireKey": "F5:12",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-15-HnmoCommunityState",
+      "contractName": "HnmoCommunityState",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x15",
+      "wireKey": "F5:15",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-18-HnmoTopRacesState",
+      "contractName": "HnmoTopRacesState",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x18",
+      "wireKey": "F5:18",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-1B-HnmoGiftCodesState",
+      "contractName": "HnmoGiftCodesState",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x1B",
+      "wireKey": "F5:1B",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-1E-HnmoResetsState",
+      "contractName": "HnmoResetsState",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x1E",
+      "wireKey": "F5:1E",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-21-HnmoAccountSafetyState",
+      "contractName": "HnmoAccountSafetyState",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x21",
+      "wireKey": "F5:21",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-26-HnmoVipState",
+      "contractName": "HnmoVipState",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x26",
+      "wireKey": "F5:26",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 9,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": "0.97",
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "note": "Registered with MinimumClient(0,97) so Classic 0.97d also receives VIP state."
+      },
+      "fields": [
+        {
+          "name": "RequestId",
+          "offset": 5,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Json",
+          "offset": 9,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-28-HnmoGiftBoxState",
+      "contractName": "HnmoGiftBoxState",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x28",
+      "wireKey": "F5:28",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 9,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "RequestId",
+          "offset": 5,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Json",
+          "offset": 9,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-29-HnmoBanNotice",
+      "contractName": "HnmoBanNotice",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x29",
+      "wireKey": "F5:29",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only"
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-2A-HnmoNewsNotice",
+      "contractName": "HnmoNewsNotice",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x2A",
+      "wireKey": "F5:2A",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-2B-HnmoKickNotice",
+      "contractName": "HnmoKickNotice",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x2B",
+      "wireKey": "F5:2B",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only"
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-2C-HnmoMuunState",
+      "contractName": "HnmoMuunState",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x2C",
+      "wireKey": "F5:2C",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": false,
+          "s9": true,
+          "arena": false,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-31-HnmoTopUpMilestonesState",
+      "contractName": "HnmoTopUpMilestonesState",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x31",
+      "wireKey": "F5:31",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-33-HnmoTimetableState",
+      "contractName": "HnmoTimetableState",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x33",
+      "wireKey": "F5:33",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-35-HnmoLuckyNumberState",
+      "contractName": "HnmoLuckyNumberState",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x35",
+      "wireKey": "F5:35",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-37-HnmoMarriageState",
+      "contractName": "HnmoMarriageState",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x37",
+      "wireKey": "F5:37",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-39-HnmoMarketState",
+      "contractName": "HnmoMarketState",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x39",
+      "wireKey": "F5:39",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-3B-HnmoJewelBankState",
+      "contractName": "HnmoJewelBankState",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x3B",
+      "wireKey": "F5:3B",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-3D-HnmoCatchupCapState",
+      "contractName": "HnmoCatchupCapState",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x3D",
+      "wireKey": "F5:3D",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-3F-HnmoSeasonPlanState",
+      "contractName": "HnmoSeasonPlanState",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x3F",
+      "wireKey": "F5:3F",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-41-HnmoLeftoversState",
+      "contractName": "HnmoLeftoversState",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x41",
+      "wireKey": "F5:41",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-43-HnmoMountChainState",
+      "contractName": "HnmoMountChainState",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x43",
+      "wireKey": "F5:43",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-45-HnmoPartyOptionsState",
+      "contractName": "HnmoPartyOptionsState",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x45",
+      "wireKey": "F5:45",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-47-HnmoRankingState",
+      "contractName": "HnmoRankingState",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x47",
+      "wireKey": "F5:47",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions. FIX-NOW (492719cae): C2HeaderWithSubCode places opcode 0xF5 at bytes[3] and subcode 0x47 at bytes[4] (minimum frame length >= 5; UTF-8 NUL-terminated Json starts at offset 5)."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-49-HnmoCustomRanksState",
+      "contractName": "HnmoCustomRanksState",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x49",
+      "wireKey": "F5:49",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-4B-HnmoTeleportNpcState",
+      "contractName": "HnmoTeleportNpcState",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x4B",
+      "wireKey": "F5:4B",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-4D-HnmoEscrowState",
+      "contractName": "HnmoEscrowState",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x4D",
+      "wireKey": "F5:4D",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-4F-HnmoVaultPageState",
+      "contractName": "HnmoVaultPageState",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x4F",
+      "wireKey": "F5:4F",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-51-HnmoItemStackState",
+      "contractName": "HnmoItemStackState",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x51",
+      "wireKey": "F5:51",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-53-HnmoArenaTravelState",
+      "contractName": "HnmoArenaTravelState",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x53",
+      "wireKey": "F5:53",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-55-HnmoBugReportState",
+      "contractName": "HnmoBugReportState",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x55",
+      "wireKey": "F5:55",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-57-HnmoUltimateAutoPlayPolicy",
+      "contractName": "HnmoUltimateAutoPlayPolicy",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x57",
+      "wireKey": "F5:57",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-59-HnmoSeasonNineClientState",
+      "contractName": "HnmoSeasonNineClientState",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x59",
+      "wireKey": "F5:59",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": false,
+          "s9": true,
+          "arena": false,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-5C-HnmoPentagramState",
+      "contractName": "HnmoPentagramState",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x5C",
+      "wireKey": "F5:5C",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": false,
+          "s9": true,
+          "arena": false,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-5D-HnmoElementalHit",
+      "contractName": "HnmoElementalHit",
+      "direction": "s2c",
+      "frame": "C1",
+      "headerType": "C1HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 4,
+      "opcode": "0xF5",
+      "subcode": "0x5D",
+      "wireKey": "F5:5D",
+      "lengthMode": "fixed",
+      "fixedLength": 11,
+      "minLength": 11,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": false,
+          "s9": true,
+          "arena": false,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "TargetId",
+          "offset": 4,
+          "type": "u16",
+          "webWireType": "ShortBigEndian",
+          "endian": "be"
+        },
+        {
+          "name": "Damage",
+          "offset": 6,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Element",
+          "offset": 10,
+          "type": "u8",
+          "webWireType": "Byte"
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-62-HnmoGremoryCaseList",
+      "contractName": "HnmoGremoryCaseList",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x62",
+      "wireKey": "F5:62",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "collisionGroup": "F5:62",
+      "multiplexDiscriminator": {
+        "strategy": "json-top-level-key",
+        "jsonField": "Json",
+        "requiredJsonKeys": [
+          "ok"
+        ],
+        "payloadShape": "{\"ok\": boolean, \"rewards\"?: array, \"message\"?: string}"
+      },
+      "customLayoutNote": "Multiplexed on C2 F5 62 with SyncSkillCooldowns. Disambiguated by top-level JSON key 'ok' (isGremoryListJson: non-null non-array object containing 'ok').",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": false,
+          "s9": true,
+          "arena": false,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-62-SyncSkillCooldowns",
+      "contractName": "SyncSkillCooldowns",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x62",
+      "wireKey": "F5:62",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 13,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "raw-server-extension",
+      "codegenMode": "raw-only",
+      "desktopBinding": "not-applicable",
+      "collisionGroup": "F5:62",
+      "multiplexDiscriminator": {
+        "strategy": "json-top-level-key",
+        "jsonField": "Json",
+        "requiredJsonKeys": [
+          "c"
+        ],
+        "forbiddenJsonKeys": [
+          "ok"
+        ],
+        "payloadShape": "{\"c\": [[skillNumber, remainingMs, totalMs], ...]}"
+      },
+      "customLayoutNote": "Raw non-XML S2C packet multiplexed on C2 F5 62 with HnmoGremoryCaseList. UTF-8 NUL-terminated JSON payload at offset 5 disambiguated by top-level array key 'c' (without 'ok'); max wire length 65535 bytes (silently skipped if exceeded).",
+      "versions": {
+        "minClient": "106.3",
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": true,
+          "s9": true,
+          "arena": true,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "note": "Raw non-XML S2C packet sent on world entry; shares C2 F5 62 with HnmoGremoryCaseList."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true,
+          "note": "JSON object with key 'c' containing array of [int skillNumber, int remainingMs, int totalMs] tuples."
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-64-HnmoGremoryCaseClaimResult",
+      "contractName": "HnmoGremoryCaseClaimResult",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x64",
+      "wireKey": "F5:64",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": false,
+          "s9": true,
+          "arena": false,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-66-HnmoGremoryCaseNotice",
+      "contractName": "HnmoGremoryCaseNotice",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x66",
+      "wireKey": "F5:66",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": false,
+          "s9": true,
+          "arena": false,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-68-HnmoMatchingState",
+      "contractName": "HnmoMatchingState",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x68",
+      "wireKey": "F5:68",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": false,
+          "s9": true,
+          "arena": false,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-69-HnmoMatchingNotice",
+      "contractName": "HnmoMatchingNotice",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x69",
+      "wireKey": "F5:69",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": false,
+          "s9": true,
+          "arena": false,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-6B-HnmoStoreSearchResult",
+      "contractName": "HnmoStoreSearchResult",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x6B",
+      "wireKey": "F5:6B",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": false,
+          "s9": true,
+          "arena": false,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    },
+    {
+      "id": "S2C-F5-6D-HnmoMuRummyState",
+      "contractName": "HnmoMuRummyState",
+      "direction": "s2c",
+      "frame": "C2",
+      "headerType": "C2HeaderWithSubCode",
+      "hasSubCode": true,
+      "headerBytes": 5,
+      "opcode": "0xF5",
+      "subcode": "0x6D",
+      "wireKey": "F5:6D",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "minLength": 5,
+      "encrypted": false,
+      "wireEncryption": "xor32",
+      "handlerExpectsEncrypted": null,
+      "source": "catalog",
+      "codegenMode": "standard",
+      "desktopBinding": "not-applicable",
+      "versions": {
+        "minClient": null,
+        "maxClient": null,
+        "language": null,
+        "handlerPresent": null,
+        "realms": {
+          "s63": false,
+          "s9": true,
+          "arena": false,
+          "classic097d": true
+        },
+        "legacy075_095": false,
+        "classic097dClientNote": "extended-client-106.3-only",
+        "note": "Requires extended client (106,3); legacy native (0,97) and (6,3) clients do not handle F5 HNMO extensions."
+      },
+      "fields": [
+        {
+          "name": "Json",
+          "offset": 5,
+          "type": "string",
+          "webWireType": "String",
+          "encoding": "utf-8",
+          "nullTerminated": true,
+          "variable": true
+        }
+      ]
+    }
+  ]
+}

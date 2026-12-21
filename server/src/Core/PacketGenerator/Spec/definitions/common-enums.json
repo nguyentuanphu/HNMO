@@ -1,0 +1,442 @@
+{
+  "$schema": "../schema/packet-spec.schema.json",
+  "schemaVersion": "hnmo-packet-spec-v1.1",
+  "documentKind": "commonEnums",
+  "group": "CommonEnums",
+  "csharpNamespace": "HNMO.Network.Packets",
+  "pinnedCommit": "9c94f4c61",
+  "fixesCommit": "492719cae",
+  "counts": {
+    "enums": 7,
+    "crossGroupEnumRefs": 4
+  },
+  "enums": [
+    {
+      "name": "ItemStorageKind",
+      "scope": "CommonEnums",
+      "csharpNamespace": "HNMO.Network.Packets",
+      "wireType": "u8",
+      "csharpUnderlyingType": "int",
+      "values": [
+        {
+          "name": "Inventory",
+          "value": 0
+        },
+        {
+          "name": "Trade",
+          "value": 1
+        },
+        {
+          "name": "Vault",
+          "value": 2
+        },
+        {
+          "name": "ChaosMachine",
+          "value": 3
+        },
+        {
+          "name": "PlayerShop",
+          "value": 4
+        },
+        {
+          "name": "PetTrainer",
+          "value": 5
+        },
+        {
+          "name": "Refinery",
+          "value": 6
+        },
+        {
+          "name": "Smelting",
+          "value": 7
+        },
+        {
+          "name": "ItemRestore",
+          "value": 8
+        },
+        {
+          "name": "ChaosCardMaster",
+          "value": 9
+        },
+        {
+          "name": "CherryBlossomSpirit",
+          "value": 10
+        },
+        {
+          "name": "SeedCrafting",
+          "value": 11
+        },
+        {
+          "name": "SeedSphereCrafting",
+          "value": 12
+        },
+        {
+          "name": "SeedMountCrafting",
+          "value": 13
+        },
+        {
+          "name": "SeedUnmountCrafting",
+          "value": 14
+        },
+        {
+          "name": "LuckyItemTrade",
+          "value": 15
+        },
+        {
+          "name": "LuckyItemRefinery",
+          "value": 16
+        }
+      ]
+    },
+    {
+      "name": "LegacyQuestState",
+      "scope": "CommonEnums",
+      "csharpNamespace": "HNMO.Network.Packets",
+      "wireType": "u8",
+      "csharpUnderlyingType": "int",
+      "values": [
+        {
+          "name": "Undefined",
+          "value": 0
+        },
+        {
+          "name": "Active",
+          "value": 1
+        },
+        {
+          "name": "Complete",
+          "value": 2
+        },
+        {
+          "name": "Inactive",
+          "value": 3
+        }
+      ]
+    },
+    {
+      "name": "CharacterClassNumber",
+      "scope": "CommonEnums",
+      "csharpNamespace": "HNMO.Network.Packets",
+      "wireType": "u8",
+      "csharpUnderlyingType": "int",
+      "values": [
+        {
+          "name": "DarkWizard",
+          "value": 0
+        },
+        {
+          "name": "SoulMaster",
+          "value": 2
+        },
+        {
+          "name": "GrandMaster",
+          "value": 3
+        },
+        {
+          "name": "DarkKnight",
+          "value": 4
+        },
+        {
+          "name": "BladeKnight",
+          "value": 6
+        },
+        {
+          "name": "BladeMaster",
+          "value": 7
+        },
+        {
+          "name": "FairyElf",
+          "value": 8
+        },
+        {
+          "name": "MuseElf",
+          "value": 10
+        },
+        {
+          "name": "HighElf",
+          "value": 11
+        },
+        {
+          "name": "MagicGladiator",
+          "value": 12
+        },
+        {
+          "name": "DuelMaster",
+          "value": 13
+        },
+        {
+          "name": "DarkLord",
+          "value": 16
+        },
+        {
+          "name": "LordEmperor",
+          "value": 17
+        },
+        {
+          "name": "Summoner",
+          "value": 20
+        },
+        {
+          "name": "BloodySummoner",
+          "value": 22
+        },
+        {
+          "name": "DimensionMaster",
+          "value": 23
+        },
+        {
+          "name": "RageFighter",
+          "value": 24
+        },
+        {
+          "name": "FistMaster",
+          "value": 25
+        }
+      ]
+    },
+    {
+      "name": "CharacterStatAttribute",
+      "scope": "CommonEnums",
+      "csharpNamespace": "HNMO.Network.Packets",
+      "wireType": "u8",
+      "csharpUnderlyingType": "int",
+      "values": [
+        {
+          "name": "Strength",
+          "value": 0
+        },
+        {
+          "name": "Agility",
+          "value": 1
+        },
+        {
+          "name": "Vitality",
+          "value": 2
+        },
+        {
+          "name": "Energy",
+          "value": 3
+        },
+        {
+          "name": "Leadership",
+          "value": 4
+        }
+      ]
+    },
+    {
+      "name": "CharacterHeroState",
+      "scope": "CommonEnums",
+      "csharpNamespace": "HNMO.Network.Packets",
+      "wireType": "u8",
+      "csharpUnderlyingType": "int",
+      "values": [
+        {
+          "name": "New",
+          "value": 0
+        },
+        {
+          "name": "Hero",
+          "value": 1
+        },
+        {
+          "name": "LightHero",
+          "value": 2
+        },
+        {
+          "name": "Normal",
+          "value": 3
+        },
+        {
+          "name": "PlayerKillWarning",
+          "value": 4
+        },
+        {
+          "name": "PlayerKiller1stStage",
+          "value": 5
+        },
+        {
+          "name": "PlayerKiller2ndStage",
+          "value": 6
+        }
+      ]
+    },
+    {
+      "name": "LogOutType",
+      "scope": "CommonEnums",
+      "csharpNamespace": "HNMO.Network.Packets",
+      "wireType": "u8",
+      "csharpUnderlyingType": "int",
+      "values": [
+        {
+          "name": "CloseGame",
+          "value": 0
+        },
+        {
+          "name": "BackToCharacterSelection",
+          "value": 1
+        },
+        {
+          "name": "BackToServerSelection",
+          "value": 2
+        }
+      ]
+    },
+    {
+      "name": "MiniGameType",
+      "scope": "CommonEnums",
+      "csharpNamespace": "HNMO.Network.Packets",
+      "wireType": "u8",
+      "csharpUnderlyingType": "int",
+      "values": [
+        {
+          "name": "Undefined",
+          "value": 0
+        },
+        {
+          "name": "DevilSquare",
+          "value": 1
+        },
+        {
+          "name": "BloodCastle",
+          "value": 2
+        },
+        {
+          "name": "CursedTemple",
+          "value": 3
+        },
+        {
+          "name": "ChaosCastle",
+          "value": 4
+        },
+        {
+          "name": "IllusionTemple",
+          "value": 5
+        },
+        {
+          "name": "Doppelganger",
+          "value": 6
+        }
+      ]
+    }
+  ],
+  "crossGroupEnumRefs": [
+    {
+      "name": "GuildMemberRole",
+      "definedInGroup": "ServerToClient",
+      "csharpNamespace": "HNMO.Network.Packets.ServerToClient",
+      "referencedBy": [
+        "ClientToServer.GuildRoleAssignRequest.Role"
+      ],
+      "values": [
+        {
+          "name": "NormalMember",
+          "value": 0
+        },
+        {
+          "name": "BattleMaster",
+          "value": 32
+        },
+        {
+          "name": "AssistantMaster",
+          "value": 64
+        },
+        {
+          "name": "GuildMaster",
+          "value": 128
+        },
+        {
+          "name": "Undefined",
+          "value": 255
+        }
+      ]
+    },
+    {
+      "name": "PetType",
+      "definedInGroup": "ClientToServer",
+      "csharpNamespace": "HNMO.Network.Packets.ClientToServer",
+      "referencedBy": [
+        "ServerToClient.PetMode.Pet",
+        "ServerToClient.PetAttack.Pet",
+        "ServerToClient.PetInfoResponse.Pet"
+      ],
+      "values": [
+        {
+          "name": "DarkRaven",
+          "value": 0
+        },
+        {
+          "name": "DarkHorse",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "name": "PetCommandMode",
+      "definedInGroup": "ClientToServer",
+      "csharpNamespace": "HNMO.Network.Packets.ClientToServer",
+      "referencedBy": [
+        "ServerToClient.PetMode.PetCommandMode"
+      ],
+      "values": [
+        {
+          "name": "Normal",
+          "value": 0
+        },
+        {
+          "name": "AttackRandom",
+          "value": 1
+        },
+        {
+          "name": "AttackWithOwner",
+          "value": 2
+        },
+        {
+          "name": "AttackTarget",
+          "value": 3
+        }
+      ]
+    },
+    {
+      "name": "StorageType",
+      "definedInGroup": "ClientToServer",
+      "csharpNamespace": "HNMO.Network.Packets.ClientToServer",
+      "referencedBy": [
+        "ServerToClient.PetInfoResponse.Storage"
+      ],
+      "values": [
+        {
+          "name": "Inventory",
+          "value": 0
+        },
+        {
+          "name": "Vault",
+          "value": 1
+        },
+        {
+          "name": "TradeOwn",
+          "value": 2
+        },
+        {
+          "name": "TradeOther",
+          "value": 3
+        },
+        {
+          "name": "Crafting",
+          "value": 4
+        },
+        {
+          "name": "PersonalShop",
+          "value": 5
+        },
+        {
+          "name": "NpcShop",
+          "value": 6
+        },
+        {
+          "name": "InventoryPetSlot",
+          "value": 254
+        }
+      ]
+    }
+  ]
+}

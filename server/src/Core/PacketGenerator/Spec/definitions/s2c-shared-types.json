@@ -1,0 +1,1159 @@
+{
+  "$schema": "../schema/packet-spec.schema.json",
+  "schemaVersion": "hnmo-packet-spec-v1.1",
+  "documentKind": "sharedTypes",
+  "group": "ServerToClient",
+  "csharpNamespace": "HNMO.Network.Packets.ServerToClient",
+  "pinnedCommit": "9c94f4c61",
+  "fixesCommit": "492719cae",
+  "counts": {
+    "topLevelStructures": 8,
+    "topLevelEnums": 24
+  },
+  "structures": [
+    {
+      "name": "StoredItem",
+      "scope": "group",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "fields": [
+        {
+          "name": "ItemSlot",
+          "offset": 0,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "ItemData",
+          "offset": 1,
+          "type": "bytes",
+          "webWireType": "Binary",
+          "variable": true
+        }
+      ]
+    },
+    {
+      "name": "PlayerShopItem",
+      "scope": "group",
+      "lengthMode": "fixed",
+      "fixedLength": 20,
+      "fields": [
+        {
+          "name": "ItemSlot",
+          "offset": 0,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "ItemData",
+          "offset": 1,
+          "type": "bytes",
+          "webWireType": "Binary",
+          "lengthBytes": 12
+        },
+        {
+          "name": "Price",
+          "offset": 16,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        }
+      ],
+      "reservedBytes": [
+        13,
+        14,
+        15
+      ]
+    },
+    {
+      "name": "PlayerShopItemExtended",
+      "scope": "group",
+      "lengthMode": "variable",
+      "fixedLength": null,
+      "fields": [
+        {
+          "name": "MoneyPrice",
+          "offset": 0,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "PriceItemType",
+          "offset": 4,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "RequiredItemAmount",
+          "offset": 6,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "ItemSlot",
+          "offset": 8,
+          "type": "u8",
+          "webWireType": "Byte"
+        },
+        {
+          "name": "ItemData",
+          "offset": 9,
+          "type": "bytes",
+          "webWireType": "Binary",
+          "variable": true
+        }
+      ]
+    },
+    {
+      "name": "QuestIdentification",
+      "scope": "group",
+      "lengthMode": "fixed",
+      "fixedLength": 4,
+      "fields": [
+        {
+          "name": "Number",
+          "offset": 0,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "Group",
+          "offset": 2,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        }
+      ]
+    },
+    {
+      "name": "QuestCondition",
+      "scope": "group",
+      "lengthMode": "fixed",
+      "fixedLength": 26,
+      "fields": [
+        {
+          "name": "Type",
+          "offset": 0,
+          "type": "enum",
+          "webWireType": "Enum",
+          "enumRef": "ConditionType"
+        },
+        {
+          "name": "RequirementId",
+          "offset": 4,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "RequiredCount",
+          "offset": 6,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "CurrentCount",
+          "offset": 10,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "RequiredItemData",
+          "offset": 14,
+          "type": "bytes",
+          "webWireType": "Binary",
+          "lengthBytes": 12
+        }
+      ],
+      "reservedBytes": [
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "name": "QuestReward",
+      "scope": "group",
+      "lengthMode": "fixed",
+      "fixedLength": 22,
+      "fields": [
+        {
+          "name": "Type",
+          "offset": 0,
+          "type": "enum",
+          "webWireType": "Enum",
+          "enumRef": "RewardType"
+        },
+        {
+          "name": "RewardId",
+          "offset": 4,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "RewardCount",
+          "offset": 6,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "RewardedItemData",
+          "offset": 10,
+          "type": "bytes",
+          "webWireType": "Binary",
+          "lengthBytes": 12
+        }
+      ],
+      "reservedBytes": [
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "name": "QuestConditionExtended",
+      "scope": "group",
+      "lengthMode": "fixed",
+      "fixedLength": 28,
+      "fields": [
+        {
+          "name": "Type",
+          "offset": 0,
+          "type": "enum",
+          "webWireType": "Enum",
+          "enumRef": "ConditionType"
+        },
+        {
+          "name": "RequirementId",
+          "offset": 2,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "RequiredCount",
+          "offset": 4,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "CurrentCount",
+          "offset": 8,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "RequiredItemData",
+          "offset": 12,
+          "type": "bytes",
+          "webWireType": "Binary",
+          "lengthBytes": 15
+        }
+      ],
+      "reservedBytes": [
+        1,
+        27
+      ]
+    },
+    {
+      "name": "QuestRewardExtended",
+      "scope": "group",
+      "lengthMode": "fixed",
+      "fixedLength": 24,
+      "fields": [
+        {
+          "name": "Type",
+          "offset": 0,
+          "type": "enum",
+          "webWireType": "Enum",
+          "enumRef": "RewardType"
+        },
+        {
+          "name": "RewardId",
+          "offset": 2,
+          "type": "u16",
+          "webWireType": "ShortLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "RewardCount",
+          "offset": 4,
+          "type": "u32",
+          "webWireType": "IntegerLittleEndian",
+          "endian": "le"
+        },
+        {
+          "name": "RewardedItemData",
+          "offset": 8,
+          "type": "bytes",
+          "webWireType": "Binary",
+          "lengthBytes": 15
+        }
+      ],
+      "reservedBytes": [
+        1,
+        23
+      ]
+    }
+  ],
+  "enums": [
+    {
+      "name": "GensType",
+      "scope": "group",
+      "csharpNamespace": "HNMO.Network.Packets.ServerToClient",
+      "wireType": "u8",
+      "csharpUnderlyingType": "int",
+      "values": [
+        {
+          "name": "Undefined",
+          "value": 0
+        },
+        {
+          "name": "Duprian",
+          "value": 1
+        },
+        {
+          "name": "Vanert",
+          "value": 2
+        }
+      ]
+    },
+    {
+      "name": "GuildMemberRole",
+      "scope": "group",
+      "csharpNamespace": "HNMO.Network.Packets.ServerToClient",
+      "wireType": "u8",
+      "csharpUnderlyingType": "int",
+      "values": [
+        {
+          "name": "NormalMember",
+          "value": 0
+        },
+        {
+          "name": "BattleMaster",
+          "value": 32
+        },
+        {
+          "name": "AssistantMaster",
+          "value": 64
+        },
+        {
+          "name": "GuildMaster",
+          "value": 128
+        },
+        {
+          "name": "Undefined",
+          "value": 255
+        }
+      ]
+    },
+    {
+      "name": "GuildWarType",
+      "scope": "group",
+      "csharpNamespace": "HNMO.Network.Packets.ServerToClient",
+      "wireType": "u8",
+      "csharpUnderlyingType": "int",
+      "values": [
+        {
+          "name": "Normal",
+          "value": 0
+        },
+        {
+          "name": "Soccer",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "name": "GuildRelationshipType",
+      "scope": "group",
+      "csharpNamespace": "HNMO.Network.Packets.ServerToClient",
+      "wireType": "u8",
+      "csharpUnderlyingType": "int",
+      "values": [
+        {
+          "name": "Undefined",
+          "value": 0
+        },
+        {
+          "name": "Alliance",
+          "value": 1
+        },
+        {
+          "name": "Hostility",
+          "value": 2
+        }
+      ]
+    },
+    {
+      "name": "GuildRelationshipRequestType",
+      "scope": "group",
+      "csharpNamespace": "HNMO.Network.Packets.ServerToClient",
+      "wireType": "u8",
+      "csharpUnderlyingType": "int",
+      "values": [
+        {
+          "name": "Undefined",
+          "value": 0
+        },
+        {
+          "name": "Join",
+          "value": 1
+        },
+        {
+          "name": "Leave",
+          "value": 2
+        }
+      ]
+    },
+    {
+      "name": "CharacterStatus",
+      "scope": "group",
+      "csharpNamespace": "HNMO.Network.Packets.ServerToClient",
+      "wireType": "u8",
+      "csharpUnderlyingType": "int",
+      "values": [
+        {
+          "name": "Normal",
+          "value": 0
+        },
+        {
+          "name": "Banned",
+          "value": 1
+        },
+        {
+          "name": "GameMaster",
+          "value": 32
+        }
+      ]
+    },
+    {
+      "name": "ConditionType",
+      "scope": "group",
+      "csharpNamespace": "HNMO.Network.Packets.ServerToClient",
+      "wireType": "u8",
+      "csharpUnderlyingType": "int",
+      "values": [
+        {
+          "name": "None",
+          "value": 0
+        },
+        {
+          "name": "MonsterKills",
+          "value": 1
+        },
+        {
+          "name": "Skill",
+          "value": 2
+        },
+        {
+          "name": "Item",
+          "value": 4
+        },
+        {
+          "name": "Level",
+          "value": 8
+        },
+        {
+          "name": "ClientAction",
+          "value": 16
+        },
+        {
+          "name": "RequestBuff",
+          "value": 32
+        },
+        {
+          "name": "EventMapPlayerKills",
+          "value": 64
+        },
+        {
+          "name": "EventMapMonsterKills",
+          "value": 65
+        },
+        {
+          "name": "BloodCastleGate",
+          "value": 66
+        },
+        {
+          "name": "WinBloodCastle",
+          "value": 256
+        },
+        {
+          "name": "WinChaosCastle",
+          "value": 257
+        },
+        {
+          "name": "WinDevilSquare",
+          "value": 258
+        },
+        {
+          "name": "WinIllusionTemple",
+          "value": 259
+        },
+        {
+          "name": "DevilSquarePoints",
+          "value": 260
+        },
+        {
+          "name": "Money",
+          "value": 261
+        },
+        {
+          "name": "PvpPoints",
+          "value": 262
+        },
+        {
+          "name": "NpcTalk",
+          "value": 263
+        }
+      ]
+    },
+    {
+      "name": "ConditionTypeExtended",
+      "scope": "group",
+      "csharpNamespace": "HNMO.Network.Packets.ServerToClient",
+      "wireType": "u8",
+      "csharpUnderlyingType": "int",
+      "values": [
+        {
+          "name": "None",
+          "value": 0
+        },
+        {
+          "name": "MonsterKills",
+          "value": 1
+        },
+        {
+          "name": "Skill",
+          "value": 2
+        },
+        {
+          "name": "Item",
+          "value": 3
+        },
+        {
+          "name": "Level",
+          "value": 4
+        },
+        {
+          "name": "ClientAction",
+          "value": 5
+        },
+        {
+          "name": "RequestBuff",
+          "value": 6
+        },
+        {
+          "name": "EventMapPlayerKills",
+          "value": 7
+        },
+        {
+          "name": "EventMapMonsterKills",
+          "value": 8
+        },
+        {
+          "name": "BloodCastleGate",
+          "value": 9
+        },
+        {
+          "name": "WinBloodCastle",
+          "value": 10
+        },
+        {
+          "name": "WinChaosCastle",
+          "value": 11
+        },
+        {
+          "name": "WinDevilSquare",
+          "value": 12
+        },
+        {
+          "name": "WinIllusionTemple",
+          "value": 13
+        },
+        {
+          "name": "DevilSquarePoints",
+          "value": 14
+        },
+        {
+          "name": "Money",
+          "value": 15
+        },
+        {
+          "name": "PvpPoints",
+          "value": 16
+        },
+        {
+          "name": "NpcTalk",
+          "value": 17
+        }
+      ]
+    },
+    {
+      "name": "RewardType",
+      "scope": "group",
+      "csharpNamespace": "HNMO.Network.Packets.ServerToClient",
+      "wireType": "u8",
+      "csharpUnderlyingType": "int",
+      "values": [
+        {
+          "name": "None",
+          "value": 0
+        },
+        {
+          "name": "Experience",
+          "value": 1
+        },
+        {
+          "name": "Money",
+          "value": 2
+        },
+        {
+          "name": "Item",
+          "value": 4
+        },
+        {
+          "name": "GensContribution",
+          "value": 16
+        },
+        {
+          "name": "Random",
+          "value": 32
+        }
+      ]
+    },
+    {
+      "name": "SocketOption",
+      "scope": "group",
+      "csharpNamespace": "HNMO.Network.Packets.ServerToClient",
+      "wireType": "u8",
+      "csharpUnderlyingType": "int",
+      "values": [
+        {
+          "name": "FireAttackWizByLevelIncrease",
+          "value": 0
+        },
+        {
+          "name": "FireAttackSpeedIncrease",
+          "value": 1
+        },
+        {
+          "name": "FireMaxDmgIncrease",
+          "value": 2
+        },
+        {
+          "name": "FireMinDmgIncrease",
+          "value": 3
+        },
+        {
+          "name": "FireAttackWizIncrease",
+          "value": 4
+        },
+        {
+          "name": "FireAgCostDecrease",
+          "value": 5
+        },
+        {
+          "name": "WaterBlockRateIncrease",
+          "value": 10
+        },
+        {
+          "name": "WaterDefenseIncrease",
+          "value": 11
+        },
+        {
+          "name": "WaterShieldProtectionIncrease",
+          "value": 12
+        },
+        {
+          "name": "WaterDamageReduction4",
+          "value": 13
+        },
+        {
+          "name": "WaterDamageReduction5",
+          "value": 14
+        },
+        {
+          "name": "IceLifeIncrease",
+          "value": 16
+        },
+        {
+          "name": "IceManaIncrease",
+          "value": 17
+        },
+        {
+          "name": "IceSkillAttackIncrease",
+          "value": 18
+        },
+        {
+          "name": "IceAttackRateIncrease",
+          "value": 19
+        },
+        {
+          "name": "IceDurabilityIncrease",
+          "value": 20
+        },
+        {
+          "name": "WindAutoLifeRecoveryIncrease",
+          "value": 21
+        },
+        {
+          "name": "WindMaxHealthIncrease",
+          "value": 22
+        },
+        {
+          "name": "WindMaxManaIncrease",
+          "value": 23
+        },
+        {
+          "name": "WindAutoManaRecoverIncrease",
+          "value": 24
+        },
+        {
+          "name": "WindMaxAgIncrease",
+          "value": 25
+        },
+        {
+          "name": "WindAutoAgRecoverIncrease",
+          "value": 26
+        },
+        {
+          "name": "LightningExcDmgIncrease",
+          "value": 29
+        },
+        {
+          "name": "LightningExcDmgRateIncrease",
+          "value": 30
+        },
+        {
+          "name": "LightningCritDmgIncrease",
+          "value": 31
+        },
+        {
+          "name": "LightningCritDmgRateIncrease",
+          "value": 32
+        },
+        {
+          "name": "EarthHealhIncrease",
+          "value": 36
+        },
+        {
+          "name": "EmptySocket",
+          "value": 254
+        },
+        {
+          "name": "NoSocket",
+          "value": 255
+        }
+      ]
+    },
+    {
+      "name": "CharacterCreationUnlockFlags",
+      "scope": "group",
+      "csharpNamespace": "HNMO.Network.Packets.ServerToClient",
+      "wireType": "u8",
+      "csharpUnderlyingType": "int",
+      "values": [
+        {
+          "name": "None",
+          "value": 0
+        },
+        {
+          "name": "Summoner",
+          "value": 1
+        },
+        {
+          "name": "DarkLord",
+          "value": 2
+        },
+        {
+          "name": "MagicGladiator",
+          "value": 4
+        },
+        {
+          "name": "RageFighter",
+          "value": 8
+        }
+      ]
+    },
+    {
+      "name": "DamageKind",
+      "scope": "group",
+      "csharpNamespace": "HNMO.Network.Packets.ServerToClient",
+      "wireType": "u8",
+      "csharpUnderlyingType": "int",
+      "values": [
+        {
+          "name": "NormalRed",
+          "value": 0
+        },
+        {
+          "name": "IgnoreDefenseCyan",
+          "value": 1
+        },
+        {
+          "name": "ExcellentLightGreen",
+          "value": 2
+        },
+        {
+          "name": "CriticalBlue",
+          "value": 3
+        },
+        {
+          "name": "ReflectedLightPink",
+          "value": 4
+        },
+        {
+          "name": "PoisonDarkGreen",
+          "value": 5
+        },
+        {
+          "name": "DarkPink",
+          "value": 6
+        },
+        {
+          "name": "White",
+          "value": 7
+        }
+      ]
+    },
+    {
+      "name": "ChatCommandParameterType",
+      "scope": "group",
+      "csharpNamespace": "HNMO.Network.Packets.ServerToClient",
+      "wireType": "u8",
+      "csharpUnderlyingType": "int",
+      "values": [
+        {
+          "name": "Text",
+          "value": 0
+        },
+        {
+          "name": "Number",
+          "value": 1
+        },
+        {
+          "name": "Boolean",
+          "value": 2
+        }
+      ]
+    },
+    {
+      "name": "ChatCommandValueReference",
+      "scope": "group",
+      "csharpNamespace": "HNMO.Network.Packets.ServerToClient",
+      "wireType": "u8",
+      "csharpUnderlyingType": "int",
+      "values": [
+        {
+          "name": "None",
+          "value": 0
+        },
+        {
+          "name": "CharacterName",
+          "value": 1
+        },
+        {
+          "name": "AccountName",
+          "value": 2
+        },
+        {
+          "name": "GuildName",
+          "value": 3
+        },
+        {
+          "name": "Map",
+          "value": 4
+        },
+        {
+          "name": "MapCoordinateX",
+          "value": 5
+        },
+        {
+          "name": "MapCoordinateY",
+          "value": 6
+        },
+        {
+          "name": "ItemGroup",
+          "value": 7
+        },
+        {
+          "name": "ItemNumber",
+          "value": 8
+        },
+        {
+          "name": "MonsterNumber",
+          "value": 9
+        },
+        {
+          "name": "ObjectId",
+          "value": 10
+        },
+        {
+          "name": "SkillNumber",
+          "value": 11
+        },
+        {
+          "name": "LanguageIsoCode",
+          "value": 12
+        }
+      ]
+    },
+    {
+      "name": "CastleSiegeState",
+      "scope": "group",
+      "csharpNamespace": "HNMO.Network.Packets.ServerToClient",
+      "wireType": "u8",
+      "csharpUnderlyingType": "int",
+      "values": [
+        {
+          "name": "Idle1",
+          "value": 0
+        },
+        {
+          "name": "RegisterGuild",
+          "value": 1
+        },
+        {
+          "name": "Idle2",
+          "value": 2
+        },
+        {
+          "name": "RegisterMark",
+          "value": 3
+        },
+        {
+          "name": "Idle3",
+          "value": 4
+        },
+        {
+          "name": "Notify",
+          "value": 5
+        },
+        {
+          "name": "Ready",
+          "value": 6
+        },
+        {
+          "name": "Start",
+          "value": 7
+        },
+        {
+          "name": "End",
+          "value": 8
+        },
+        {
+          "name": "EndCycle",
+          "value": 9
+        }
+      ]
+    },
+    {
+      "name": "CastleSiegeTaxType",
+      "scope": "group",
+      "csharpNamespace": "HNMO.Network.Packets.ServerToClient",
+      "wireType": "u8",
+      "csharpUnderlyingType": "int",
+      "values": [
+        {
+          "name": "Undefined",
+          "value": 0
+        },
+        {
+          "name": "ChaosMachine",
+          "value": 1
+        },
+        {
+          "name": "Store",
+          "value": 2
+        },
+        {
+          "name": "HuntingZoneEntranceFee",
+          "value": 3
+        }
+      ]
+    },
+    {
+      "name": "CastleSiegeCrownSwitchStateType",
+      "scope": "group",
+      "csharpNamespace": "HNMO.Network.Packets.ServerToClient",
+      "wireType": "u8",
+      "csharpUnderlyingType": "int",
+      "values": [
+        {
+          "name": "Released",
+          "value": 0
+        },
+        {
+          "name": "OccupiedByCurrentPlayer",
+          "value": 1
+        },
+        {
+          "name": "OccupiedByOtherPlayer",
+          "value": 2
+        }
+      ]
+    },
+    {
+      "name": "CastleSiegeCrownAccessStateType",
+      "scope": "group",
+      "csharpNamespace": "HNMO.Network.Packets.ServerToClient",
+      "wireType": "u8",
+      "csharpUnderlyingType": "int",
+      "values": [
+        {
+          "name": "Started",
+          "value": 0
+        },
+        {
+          "name": "Succeeded",
+          "value": 1
+        },
+        {
+          "name": "Failed",
+          "value": 2
+        },
+        {
+          "name": "OccupiedByOtherPlayer",
+          "value": 3
+        },
+        {
+          "name": "OccupiedByOtherSide",
+          "value": 4
+        }
+      ]
+    },
+    {
+      "name": "CastleSiegeCrownState",
+      "scope": "group",
+      "csharpNamespace": "HNMO.Network.Packets.ServerToClient",
+      "wireType": "u8",
+      "csharpUnderlyingType": "int",
+      "values": [
+        {
+          "name": "Accessible",
+          "value": 0
+        },
+        {
+          "name": "Protected",
+          "value": 1
+        },
+        {
+          "name": "RegistrationSucceeded",
+          "value": 2
+        }
+      ]
+    },
+    {
+      "name": "CastleSiegeBattleProcessState",
+      "scope": "group",
+      "csharpNamespace": "HNMO.Network.Packets.ServerToClient",
+      "wireType": "u8",
+      "csharpUnderlyingType": "int",
+      "values": [
+        {
+          "name": "CrownRegistrationStarted",
+          "value": 0
+        },
+        {
+          "name": "CrownRegistrationSucceeded",
+          "value": 1
+        }
+      ]
+    },
+    {
+      "name": "CastleSiegeJoinSide",
+      "scope": "group",
+      "csharpNamespace": "HNMO.Network.Packets.ServerToClient",
+      "wireType": "u8",
+      "csharpUnderlyingType": "int",
+      "values": [
+        {
+          "name": "None",
+          "value": 0
+        },
+        {
+          "name": "Defense",
+          "value": 1
+        },
+        {
+          "name": "Attack1",
+          "value": 2
+        },
+        {
+          "name": "Attack2",
+          "value": 3
+        },
+        {
+          "name": "Attack3",
+          "value": 4
+        }
+      ]
+    },
+    {
+      "name": "CastleSiegeGuildCommandType",
+      "scope": "group",
+      "csharpNamespace": "HNMO.Network.Packets.ServerToClient",
+      "wireType": "u8",
+      "csharpUnderlyingType": "int",
+      "values": [
+        {
+          "name": "Attack",
+          "value": 0
+        },
+        {
+          "name": "Defend",
+          "value": 1
+        },
+        {
+          "name": "Wait",
+          "value": 2
+        }
+      ]
+    },
+    {
+      "name": "CastleSiegeMachineType",
+      "scope": "group",
+      "csharpNamespace": "HNMO.Network.Packets.ServerToClient",
+      "wireType": "u8",
+      "csharpUnderlyingType": "int",
+      "values": [
+        {
+          "name": "Attack",
+          "value": 1
+        },
+        {
+          "name": "Defense",
+          "value": 2
+        }
+      ]
+    },
+    {
+      "name": "CastleSiegeMiniMapNpcType",
+      "scope": "group",
+      "csharpNamespace": "HNMO.Network.Packets.ServerToClient",
+      "wireType": "u8",
+      "csharpUnderlyingType": "int",
+      "values": [
+        {
+          "name": "Gate",
+          "value": 0
+        },
+        {
+          "name": "GuardianStatue",
+          "value": 1
+        }
+      ]
+    }
+  ]
+}

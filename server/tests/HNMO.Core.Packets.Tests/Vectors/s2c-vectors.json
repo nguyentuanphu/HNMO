@@ -1,0 +1,504 @@
+{
+  "$schema": "../schema/packet-spec.schema.json",
+  "schemaVersion": "hnmo-packet-spec-v1.1",
+  "documentKind": "testVectors",
+  "suiteName": "s2c-v1.1",
+  "pinnedCommit": "9c94f4c61",
+  "fixesCommit": "492719cae",
+  "vectorCount": 15,
+  "vectors": [
+    {
+      "vectorId": "V-S2C-01",
+      "group": "ServerToClient",
+      "packetId": "S2C-F1-00-GameServerEntered",
+      "contractName": "GameServerEntered",
+      "kind": "roundtrip",
+      "realms": {
+        "s63": true,
+        "s9": true,
+        "arena": true,
+        "classic097d": true
+      },
+      "description": "GameServerEntered (12 bytes) initializes Success=true at offset 4, BE16 PlayerId at 5..6, and dual-aliased VersionString/Version at 7..11.",
+      "inputs": {
+        "Success": true,
+        "PlayerId": 4660,
+        "VersionString": "10405"
+      },
+      "wireHex": "C1 0C F1 00 01 12 34 31 30 34 30 35",
+      "wireLength": 12,
+      "expectedOutcome": {
+        "status": "valid",
+        "wireHex": "C1 0C F1 00 01 12 34 31 30 34 30 35",
+        "wireLength": 12,
+        "decodedFields": {
+          "Success": true,
+          "PlayerId": 4660,
+          "VersionString": "10405"
+        },
+        "encrypted": false
+      }
+    },
+    {
+      "vectorId": "V-S2C-02",
+      "group": "ServerToClient",
+      "packetId": "S2C-0F-WeatherStatusUpdate",
+      "contractName": "WeatherStatusUpdate",
+      "kind": "roundtrip",
+      "realms": {
+        "s63": true,
+        "s9": true,
+        "arena": true,
+        "classic097d": true
+      },
+      "description": "WeatherStatusUpdate packs Weather=2 (bits 4..7) and Variation=5 (bits 0..3) into byte 3 (0x25).",
+      "inputs": {
+        "Weather": 2,
+        "Variation": 5
+      },
+      "wireHex": "C1 04 0F 25",
+      "wireLength": 4,
+      "expectedOutcome": {
+        "status": "valid",
+        "wireHex": "C1 04 0F 25",
+        "wireLength": 4,
+        "decodedFields": {
+          "Weather": 2,
+          "Variation": 5
+        },
+        "encrypted": false
+      }
+    },
+    {
+      "vectorId": "V-S2C-03",
+      "group": "ServerToClient",
+      "packetId": "S2C-20-MoneyDropped",
+      "contractName": "MoneyDropped",
+      "kind": "roundtrip",
+      "realms": {
+        "s63": true,
+        "s9": true,
+        "arena": true,
+        "classic097d": true
+      },
+      "description": "MoneyDropped (21 bytes) encodes non-contiguous BE24 Amount=0x123456 across bytes 10, 11, and 13 (skipping byte 12), IsFreshDrop bit 7 at byte 5, and MoneyGroup=14 in upper nibble of byte 14.",
+      "inputs": {
+        "ItemCount": 1,
+        "IsFreshDrop": true,
+        "Id": 42,
+        "PositionX": 130,
+        "PositionY": 128,
+        "MoneyNumber": 15,
+        "Amount": 1193046,
+        "MoneyGroup": 14
+      },
+      "wireHex": "C2 00 15 20 01 80 2A 82 80 0F 12 34 00 56 E0 00 00 00 00 00 00",
+      "wireLength": 21,
+      "expectedOutcome": {
+        "status": "valid",
+        "wireHex": "C2 00 15 20 01 80 2A 82 80 0F 12 34 00 56 E0 00 00 00 00 00 00",
+        "wireLength": 21,
+        "decodedFields": {
+          "Amount": 1193046,
+          "IsFreshDrop": true,
+          "Id": 32810,
+          "MoneyGroup": 14
+        },
+        "encrypted": false
+      }
+    },
+    {
+      "vectorId": "V-S2C-04",
+      "group": "ServerToClient",
+      "packetId": "S2C-20-MoneyDropped075",
+      "contractName": "MoneyDropped075",
+      "kind": "roundtrip",
+      "realms": {
+        "s63": false,
+        "s9": false,
+        "arena": false,
+        "classic097d": false
+      },
+      "description": "Legacy MoneyDropped075 (14 bytes) encodes contiguous BE24 Amount=0x123456 across bytes 10..12 and packs MoneyNumber/MoneyGroup in byte 9.",
+      "inputs": {
+        "ItemCount": 1,
+        "IsFreshDrop": true,
+        "Id": 42,
+        "PositionX": 130,
+        "PositionY": 128,
+        "MoneyNumber": 15,
+        "MoneyGroup": 14,
+        "Amount": 1193046
+      },
+      "wireHex": "C2 00 0E 20 01 80 2A 82 80 EF 12 34 56 00",
+      "wireLength": 14,
+      "expectedOutcome": {
+        "status": "valid",
+        "wireHex": "C2 00 0E 20 01 80 2A 82 80 EF 12 34 56 00",
+        "wireLength": 14,
+        "decodedFields": {
+          "Amount": 1193046
+        },
+        "encrypted": false
+      }
+    },
+    {
+      "vectorId": "V-S2C-05",
+      "group": "ServerToClient",
+      "packetId": "S2C-A0-LegacyQuestStateList",
+      "contractName": "LegacyQuestStateList",
+      "kind": "roundtrip",
+      "realms": {
+        "s63": true,
+        "s9": true,
+        "arena": true,
+        "classic097d": true
+      },
+      "description": "LegacyQuestStateList packs 5 two-bit LegacyQuestState entries [3, 0, 1, 2, 1] LSB-first starting at offset 4 (total length = 4 + ceil(5/4) = 6 bytes).",
+      "inputs": {
+        "QuestCount": 5,
+        "States": [
+          3,
+          0,
+          1,
+          2,
+          1
+        ]
+      },
+      "wireHex": "C1 06 A0 05 93 01",
+      "wireLength": 6,
+      "expectedOutcome": {
+        "status": "valid",
+        "wireHex": "C1 06 A0 05 93 01",
+        "wireLength": 6,
+        "decodedFields": {
+          "QuestCount": 5,
+          "States": [
+            3,
+            0,
+            1,
+            2,
+            1
+          ]
+        },
+        "encrypted": false
+      }
+    },
+    {
+      "vectorId": "V-S2C-06",
+      "group": "ServerToClient",
+      "packetId": "S2C-1F-AddSummonedMonstersToScope",
+      "contractName": "AddSummonedMonstersToScope",
+      "kind": "roundtrip",
+      "realms": {
+        "s63": true,
+        "s9": true,
+        "arena": true,
+        "classic097d": false
+      },
+      "fixNowRef": "FIX-NOW-1",
+      "description": "AddSummonedMonstersToScope uses 20-byte fixed prefix (EffectCount at entry offset 19, Effects at 20). Monster 0 has a full 10-byte OwnerCharacterName ('Summoner10', non-zero 0x30 at entry byte 18) + 2 effects; Monster 1 starts cleanly at packet offset 27 (5 + 20 + 2).",
+      "inputs": {
+        "MonsterCount": 2,
+        "Monster0": {
+          "Id": 8193,
+          "TypeNumber": 150,
+          "OwnerCharacterName": "Summoner10",
+          "EffectCount": 2,
+          "Effects": [
+            7,
+            8
+          ]
+        },
+        "Monster1": {
+          "Id": 8194,
+          "TypeNumber": 151,
+          "OwnerCharacterName": "ElfOwner",
+          "EffectCount": 0,
+          "Effects": []
+        }
+      },
+      "wireHex": "C2 00 2F 1F 02 20 01 00 96 64 65 66 67 30 53 75 6D 6D 6F 6E 65 72 31 30 02 07 08 20 02 00 97 6E 6F 6E 6F 10 45 6C 66 4F 77 6E 65 72 00 00 00",
+      "wireLength": 47,
+      "expectedOutcome": {
+        "status": "valid",
+        "wireHex": "C2 00 2F 1F 02 20 01 00 96 64 65 66 67 30 53 75 6D 6D 6F 6E 65 72 31 30 02 07 08 20 02 00 97 6E 6F 6E 6F 10 45 6C 66 4F 77 6E 65 72 00 00 00",
+        "wireLength": 47,
+        "decodedFields": {
+          "MonsterCount": 2,
+          "Monster0Offset": 5,
+          "Monster0EffectCount": 2,
+          "Monster1Offset": 27,
+          "Monster1OwnerCharacterName": "ElfOwner"
+        },
+        "encrypted": false
+      }
+    },
+    {
+      "vectorId": "V-S2C-07",
+      "group": "ServerToClient",
+      "packetId": "S2C-F5-47-HnmoRankingState",
+      "contractName": "HnmoRankingState",
+      "kind": "deserialize",
+      "realms": {
+        "s63": true,
+        "s9": true,
+        "arena": true,
+        "classic097d": true
+      },
+      "fixNowRef": "FIX-NOW-2",
+      "description": "HnmoRankingState (C2 F5 47) places opcode 0xF5 at bytes[3], subcode 0x47 at bytes[4], requires length >= 5, and decodes UTF-8 NUL-terminated Json at offset 5.",
+      "inputs": {
+        "Json": "{\"rows\":[]}"
+      },
+      "wireHex": "C2 00 11 F5 47 7B 22 72 6F 77 73 22 3A 5B 5D 7D 00",
+      "wireLength": 17,
+      "expectedOutcome": {
+        "status": "valid",
+        "wireHex": "C2 00 11 F5 47 7B 22 72 6F 77 73 22 3A 5B 5D 7D 00",
+        "wireLength": 17,
+        "decodedFields": {
+          "Json": "{\"rows\":[]}"
+        },
+        "encrypted": false
+      }
+    },
+    {
+      "vectorId": "V-S2C-08",
+      "group": "ServerToClient",
+      "packetId": "S2C-F5-47-HnmoRankingState",
+      "contractName": "HnmoRankingState",
+      "kind": "boundary-reject",
+      "realms": {
+        "s63": true,
+        "s9": true,
+        "arena": true,
+        "classic097d": true
+      },
+      "fixNowRef": "FIX-NOW-2",
+      "description": "Truncated 4-byte C2 frame (< 5 bytes minimum for C2HeaderWithSubCode) is ignored safely by web RankingWindow.handle.",
+      "inputs": {
+        "FrameLength": 4
+      },
+      "wireHex": "C2 00 04 F5",
+      "wireLength": 4,
+      "expectedOutcome": {
+        "status": "dropped",
+        "note": "Ignored because bytes.length < 5."
+      }
+    },
+    {
+      "vectorId": "V-S2C-09",
+      "group": "ServerToClient",
+      "packetId": "S2C-F5-62-HnmoGremoryCaseList",
+      "contractName": "HnmoGremoryCaseList",
+      "kind": "multiplex",
+      "realms": {
+        "s63": false,
+        "s9": true,
+        "arena": false,
+        "classic097d": false
+      },
+      "fixNowRef": "FIX-NOW-6",
+      "description": "C2 F5 62 carrying JSON object with top-level key 'ok' routes to HnmoGremoryCaseList and is ignored by parseServerCooldownsPacket.",
+      "inputs": {
+        "Json": "{\"ok\":true,\"rewards\":[]}"
+      },
+      "wireHex": "C2 00 1E F5 62 7B 22 6F 6B 22 3A 74 72 75 65 2C 22 72 65 77 61 72 64 73 22 3A 5B 5D 7D 00",
+      "wireLength": 30,
+      "expectedOutcome": {
+        "status": "dispatched",
+        "dispatchedPacket": "HnmoGremoryCaseList",
+        "decodedFields": {
+          "Json": "{\"ok\":true,\"rewards\":[]}"
+        },
+        "encrypted": false
+      }
+    },
+    {
+      "vectorId": "V-S2C-10",
+      "group": "ServerToClient",
+      "packetId": "S2C-F5-62-SyncSkillCooldowns",
+      "contractName": "SyncSkillCooldowns",
+      "kind": "multiplex",
+      "realms": {
+        "s63": true,
+        "s9": true,
+        "arena": true,
+        "classic097d": true
+      },
+      "fixNowRef": "FIX-NOW-6",
+      "description": "C2 F5 62 carrying JSON object with top-level array key 'c' (and no 'ok' key) routes to SyncSkillCooldowns and is skipped by isGremoryListJson.",
+      "inputs": {
+        "Json": "{\"c\":[[41,1500,5000]]}"
+      },
+      "wireHex": "C2 00 1C F5 62 7B 22 63 22 3A 5B 5B 34 31 2C 31 35 30 30 2C 35 30 30 30 5D 5D 7D 00",
+      "wireLength": 28,
+      "expectedOutcome": {
+        "status": "dispatched",
+        "dispatchedPacket": "SyncSkillCooldowns",
+        "decodedFields": {
+          "Json": "{\"c\":[[41,1500,5000]]}"
+        },
+        "encrypted": false
+      }
+    },
+    {
+      "vectorId": "V-S2C-11",
+      "group": "ServerToClient",
+      "packetId": "S2C-F5-05-DiscordLinkCode",
+      "contractName": "DiscordLinkCode",
+      "kind": "roundtrip",
+      "realms": {
+        "s63": true,
+        "s9": true,
+        "arena": true,
+        "classic097d": true
+      },
+      "description": "DiscordLinkCode (16 bytes) zero-fills its 10-byte LinkCode field at offsets 5..14 and writes ValidMinutes at offset 15.",
+      "inputs": {
+        "Result": 0,
+        "LinkCode": "AB12CD",
+        "ValidMinutes": 10
+      },
+      "wireHex": "C1 10 F5 05 00 41 42 31 32 43 44 00 00 00 00 0A",
+      "wireLength": 16,
+      "expectedOutcome": {
+        "status": "valid",
+        "wireHex": "C1 10 F5 05 00 41 42 31 32 43 44 00 00 00 00 0A",
+        "wireLength": 16,
+        "decodedFields": {
+          "Result": 0,
+          "LinkCode": "AB12CD",
+          "ValidMinutes": 10
+        },
+        "encrypted": false
+      }
+    },
+    {
+      "vectorId": "V-S2C-12",
+      "group": "ServerToClient",
+      "packetId": "S2C-F5-5D-HnmoElementalHit",
+      "contractName": "HnmoElementalHit",
+      "kind": "roundtrip",
+      "realms": {
+        "s63": false,
+        "s9": true,
+        "arena": false,
+        "classic097d": false
+      },
+      "description": "HnmoElementalHit (11 bytes) combines BE16 TargetId (0x0102) at 4..5, LE32 Damage (1234) at 6..9, and u8 Element (3) at 10.",
+      "inputs": {
+        "TargetId": 258,
+        "Damage": 1234,
+        "Element": 3
+      },
+      "wireHex": "C1 0B F5 5D 01 02 D2 04 00 00 03",
+      "wireLength": 11,
+      "expectedOutcome": {
+        "status": "valid",
+        "wireHex": "C1 0B F5 5D 01 02 D2 04 00 00 03",
+        "wireLength": 11,
+        "decodedFields": {
+          "TargetId": 258,
+          "Damage": 1234,
+          "Element": 3
+        },
+        "encrypted": false
+      }
+    },
+    {
+      "vectorId": "V-S2C-13",
+      "group": "ServerToClient",
+      "packetId": "S2C-F3-10-CharacterInventory",
+      "contractName": "CharacterInventory",
+      "kind": "roundtrip",
+      "realms": {
+        "s63": true,
+        "s9": true,
+        "arena": true,
+        "classic097d": true
+      },
+      "description": "CharacterInventory (C4HeaderWithSubCode, encrypted=true) with ItemCount=0 serializes to 6 unencrypted payload bytes before C4 block cipher framing.",
+      "inputs": {
+        "ItemCount": 0
+      },
+      "wireHex": "C4 00 06 F3 10 00",
+      "wireLength": 6,
+      "expectedOutcome": {
+        "status": "valid",
+        "wireHex": "C4 00 06 F3 10 00",
+        "wireLength": 6,
+        "decodedFields": {
+          "ItemCount": 0
+        },
+        "encrypted": true
+      }
+    },
+    {
+      "vectorId": "V-S2C-14",
+      "group": "ServerToClient",
+      "packetId": "S2C-F6-0C-QuestProgress",
+      "contractName": "QuestProgress",
+      "kind": "roundtrip",
+      "realms": {
+        "s63": true,
+        "s9": true,
+        "arena": true,
+        "classic097d": false
+      },
+      "description": "QuestProgress (fixed 251 bytes, dualFixedSlotArrays) keeps GetQuestReward(0) pinned at byte offset 141 even when ConditionCount=1.",
+      "inputs": {
+        "QuestNumber": 1,
+        "QuestGroup": 2,
+        "ConditionCount": 1,
+        "RewardCount": 1
+      },
+      "wireHex": "C1 FB F6 0C 01 00 02 00 01 01 00 01 00 00 00 0A 00 05 00 00 00 02 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 00 E8 03 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+      "wireLength": 251,
+      "expectedOutcome": {
+        "status": "valid",
+        "wireLength": 251,
+        "decodedFields": {
+          "Condition0Offset": 11,
+          "Reward0Offset": 141,
+          "Reward0Count": 1000
+        },
+        "encrypted": false
+      }
+    },
+    {
+      "vectorId": "V-S2C-15",
+      "group": "ServerToClient",
+      "packetId": "S2C-15-ObjectMoved",
+      "contractName": "ObjectMoved",
+      "kind": "serialize",
+      "realms": {
+        "s63": false,
+        "s9": false,
+        "arena": false,
+        "classic097d": true
+      },
+      "description": "On Classic 0.97d (Season == 0), ObjectMoved overwrites HeaderCode (byte 2) from catalog default 0x15 to 0x11.",
+      "inputs": {
+        "HeaderCode": 17,
+        "ObjectId": 4660,
+        "PositionX": 125,
+        "PositionY": 130,
+        "Path": 2
+      },
+      "wireHex": "C1 08 11 12 34 7D 82 02",
+      "wireLength": 8,
+      "expectedOutcome": {
+        "status": "valid",
+        "wireHex": "C1 08 11 12 34 7D 82 02",
+        "wireLength": 8,
+        "decodedFields": {
+          "HeaderCode": 17,
+          "ObjectId": 4660
+        },
+        "encrypted": false
+      }
+    }
+  ]
+}
