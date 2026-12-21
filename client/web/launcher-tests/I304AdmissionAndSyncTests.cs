@@ -129,7 +129,8 @@ public class I304AdmissionAndSyncTests
             SettingsFilePath = string.Empty,
             ServerPath = serverDir,
             ServerProgram = "DummyServer",
-            SeasonSixEnabled = true,
+            // i324: Arena alone (no S6.3, S9 or Classic) is the only invalid Arena combination.
+            SeasonSixEnabled = false,
             SeasonNineEnabled = false,
             ArenaEnabled = true,
             ClassicEnabled = false,
@@ -143,6 +144,8 @@ public class I304AdmissionAndSyncTests
         {
             Assert.That(outcome.Accepted, Is.False);
             Assert.That(outcome.MessageKey, Is.EqualTo("arenaRequiresBoth"));
+            Assert.That(outcome.MessageEn, Is.EqualTo("Arena needs one other season on: Season 6.3, Season 9 or Classic."));
+            Assert.That(outcome.MessageVi, Is.EqualTo("Đấu trường (Arena) cần bật thêm một season khác: Season 6.3, Season 9 hoặc Classic."));
             Assert.That(outcome.Started, Is.EqualTo(0));
             Assert.That(outcome.Stopped, Is.EqualTo(0));
         });
@@ -420,7 +423,7 @@ public class I304AdmissionAndSyncTests
             Assert.That(afterAllOff.SeasonSixEnabled, Is.True, "All-off revert must never overwrite hnmo-settings.json.");
         });
 
-        // 2) Invalid Arena dependency flags (S6 + Arena without S9 or Classic) must never be written to disk.
+        // 2) Invalid Arena dependency flags (i324: Arena alone, without S6.3, S9 or Classic) must never be written to disk.
         HostSettingsStore.Save(settingsPath, new HostSettings
         {
             SeasonSixEnabled = false,
@@ -429,16 +432,16 @@ public class I304AdmissionAndSyncTests
             ClassicEnabled = true,
         });
         launcher.RevertSeasonFlagsAndPersistLocked(
-            prevS6: true,
+            prevS6: false,
             prevS9: false,
             prevArena: true,
             prevClassic: false,
-            prevWasS6: true);
+            prevWasS6: false);
         using (var rawDoc = JsonDocument.Parse(await File.ReadAllTextAsync(settingsPath)))
         {
             Assert.Multiple(() =>
             {
-                Assert.That(options.SeasonSixEnabled, Is.True);
+                Assert.That(options.SeasonSixEnabled, Is.False);
                 Assert.That(options.ArenaEnabled, Is.True);
                 Assert.That(rawDoc.RootElement.GetProperty("ClassicEnabled").GetBoolean(), Is.True);
                 Assert.That(rawDoc.RootElement.GetProperty("SeasonSixEnabled").GetBoolean(), Is.False);
@@ -771,7 +774,9 @@ public class I304AdmissionAndSyncTests
     [Test]
     public async Task SeasonSixCrashAutoRestartRestartsCascadeStoppedArenaWhenDependenciesMetAsync()
     {
-        var (launcher, _, _, _) = this.CreateFakeHostLauncher(s6: true, s9: true, arena: true, classic: false, s9DataAvailable: true);
+        // i324: Arena runs with any one other season. With S6.3 as Arena's only other season, an S6.3 crash
+        // cascade-stops Arena, and the S6.3 crash auto-restart must bring Arena back once S6.3 runs again.
+        var (launcher, _, _, _) = this.CreateFakeHostLauncher(s6: true, s9: false, arena: true, classic: false, s9DataAvailable: true);
         launcher.OverrideHubLinkReaderForTest = () => new HostHubLinkStatus(true, "h@example.test", "acc-test", ["google"], DateTimeOffset.UtcNow, "ok");
         MaintenanceSettings.Save(this._saveDir, new MaintenanceSettings
         {
@@ -783,24 +788,20 @@ public class I304AdmissionAndSyncTests
         try
         {
             var initial = await launcher.StartGameOutcomeAsync();
-            Assert.That(initial.State, Is.EqualTo(RealmOperationState.Done), $"Initial S6+S9+Arena start failed: {launcher.LastError}");
+            Assert.That(initial.State, Is.EqualTo(RealmOperationState.Done), $"Initial S6+Arena start failed: {launcher.LastError}");
 
-            var s6Pid0 = int.Parse((await File.ReadAllTextAsync(Path.Combine(this._saveDir, "server.pid"))).Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries)[0]);
+            var s6Pid0 = ReadPrimaryPid(this._saveDir);
             var arenaProg = launcher.FindSecondary(HnmoSeasonInstance.Arena)!;
             var arenaPid0 = arenaProg.Process!.Id;
 
             Assert.Multiple(() =>
             {
                 Assert.That(launcher.IsRealmRunningForTest(HnmoSeasonInstance.SeasonSix), Is.True);
-                Assert.That(launcher.IsRealmRunningForTest(HnmoSeasonInstance.SeasonNine), Is.True);
+                Assert.That(launcher.IsRealmRunningForTest(HnmoSeasonInstance.SeasonNine), Is.False);
                 Assert.That(launcher.IsRealmRunningForTest(HnmoSeasonInstance.Arena), Is.True);
             });
 
-            using (var s6Proc = System.Diagnostics.Process.GetProcessById(s6Pid0))
-            {
-                s6Proc.Kill(entireProcessTree: true);
-                await s6Proc.WaitForExitAsync();
-            }
+            await KillProcessAsync(s6Pid0);
 
             // Wait for S6.3 crash auto-restart AND Arena recovery.
             var deadline = DateTime.UtcNow.AddSeconds(15);
@@ -808,16 +809,7 @@ public class I304AdmissionAndSyncTests
             var arenaHealedPid = arenaPid0;
             while (DateTime.UtcNow < deadline)
             {
-                var pidPath = Path.Combine(this._saveDir, "server.pid");
-                if (File.Exists(pidPath))
-                {
-                    var pidText = (await File.ReadAllTextAsync(pidPath)).Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries)[0];
-                    if (int.TryParse(pidText, out var currentS6Pid))
-                    {
-                        s6HealedPid = currentS6Pid;
-                    }
-                }
-
+                s6HealedPid = TryReadPrimaryPid(this._saveDir) ?? s6HealedPid;
                 if (arenaProg.Process is { HasExited: false } proc)
                 {
                     arenaHealedPid = proc.Id;
@@ -838,7 +830,6 @@ public class I304AdmissionAndSyncTests
             {
                 Assert.That(s6HealedPid, Is.Not.EqualTo(s6Pid0), $"S6.3 should have auto-restarted with a new PID. LastError={launcher.LastError}");
                 Assert.That(launcher.IsRealmRunningForTest(HnmoSeasonInstance.SeasonSix), Is.True);
-                Assert.That(launcher.IsRealmRunningForTest(HnmoSeasonInstance.SeasonNine), Is.True);
                 Assert.That(arenaHealedPid, Is.Not.EqualTo(arenaPid0), $"Arena should have restarted after S6.3 crash recovery. ArenaLastError={arenaProg.LastError}");
                 Assert.That(launcher.IsRealmRunningForTest(HnmoSeasonInstance.Arena), Is.True);
             });
@@ -847,6 +838,97 @@ public class I304AdmissionAndSyncTests
         {
             await launcher.StopAsync(CancellationToken.None);
         }
+    }
+
+    [Test]
+    public async Task SeasonSixCrashKeepsArenaRunningWhileAnotherSeasonStillRunsAsync()
+    {
+        // i324: Arena needs only one other running season. When S6.3 crashes while S9 still runs, Arena is
+        // not cascade-stopped: it keeps the same process while S6.3 auto-restarts.
+        var (launcher, _, _, _) = this.CreateFakeHostLauncher(s6: true, s9: true, arena: true, classic: false, s9DataAvailable: true);
+        launcher.OverrideHubLinkReaderForTest = () => new HostHubLinkStatus(true, "h@example.test", "acc-test", ["google"], DateTimeOffset.UtcNow, "ok");
+        MaintenanceSettings.Save(this._saveDir, new MaintenanceSettings
+        {
+            AutoRestartOnCrash = true,
+            MaxCrashRestartsPerHour = 10,
+            CrashRestartDelaySeconds = 1,
+        });
+
+        try
+        {
+            var initial = await launcher.StartGameOutcomeAsync();
+            Assert.That(initial.State, Is.EqualTo(RealmOperationState.Done), $"Initial S6+S9+Arena start failed: {launcher.LastError}");
+
+            var s6Pid0 = ReadPrimaryPid(this._saveDir);
+            var arenaProg = launcher.FindSecondary(HnmoSeasonInstance.Arena)!;
+            var arenaProc0 = arenaProg.Process!;
+            var arenaPid0 = arenaProc0.Id;
+
+            await KillProcessAsync(s6Pid0);
+
+            var deadline = DateTime.UtcNow.AddSeconds(15);
+            var s6HealedPid = s6Pid0;
+            var arenaEverDown = false;
+            while (DateTime.UtcNow < deadline)
+            {
+                s6HealedPid = TryReadPrimaryPid(this._saveDir) ?? s6HealedPid;
+                if (arenaProc0.HasExited || !ReferenceEquals(arenaProg.Process, arenaProc0))
+                {
+                    arenaEverDown = true;
+                }
+
+                if (s6HealedPid != s6Pid0 && launcher.IsRealmRunningForTest(HnmoSeasonInstance.SeasonSix))
+                {
+                    break;
+                }
+
+                await Task.Delay(100);
+            }
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(s6HealedPid, Is.Not.EqualTo(s6Pid0), $"S6.3 should have auto-restarted with a new PID. LastError={launcher.LastError}");
+                Assert.That(launcher.IsRealmRunningForTest(HnmoSeasonInstance.SeasonSix), Is.True);
+                Assert.That(launcher.IsRealmRunningForTest(HnmoSeasonInstance.SeasonNine), Is.True);
+                Assert.That(arenaEverDown, Is.False, $"Arena must keep running while Season 9 still runs. ArenaLastError={arenaProg.LastError}");
+                Assert.That(arenaProc0.HasExited, Is.False);
+                Assert.That(arenaProg.Process?.Id, Is.EqualTo(arenaPid0));
+                Assert.That(launcher.IsRealmRunningForTest(HnmoSeasonInstance.Arena), Is.True);
+            });
+        }
+        finally
+        {
+            await launcher.StopAsync(CancellationToken.None);
+        }
+    }
+
+    private static int ReadPrimaryPid(string saveDir) =>
+        TryReadPrimaryPid(saveDir) ?? throw new InvalidOperationException("server.pid is missing or unreadable.");
+
+    private static int? TryReadPrimaryPid(string saveDir)
+    {
+        var pidPath = Path.Combine(saveDir, "server.pid");
+        if (!File.Exists(pidPath))
+        {
+            return null;
+        }
+
+        try
+        {
+            var parts = File.ReadAllText(pidPath).Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            return parts.Length > 0 && int.TryParse(parts[0], out var pid) ? pid : null;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+    }
+
+    private static async Task KillProcessAsync(int pid)
+    {
+        using var proc = System.Diagnostics.Process.GetProcessById(pid);
+        proc.Kill(entireProcessTree: true);
+        await proc.WaitForExitAsync();
     }
 
     private static int FindFreePortPairBase(int offset, int minBaseOffset)

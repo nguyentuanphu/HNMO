@@ -7013,9 +7013,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             else if (wantAutoRestart && !arenaDepsOk)
             {
                 secondary.DownReason = "arena-requires-running-realms";
-                refusalEn = "Arena cannot auto-restart while neither Classic nor both Season 6.3 and Season 9 are running.";
-                refusalVi = "Đấu trường (Arena) không thể tự khởi động lại khi Classic hoặc cả Season 6.3 và Season 9 chưa chạy.";
-                logger.LogWarning("Refused crash auto-restart for Arena because neither Classic nor both Season 6.3 and Season 9 are running.");
+                refusalEn = "Arena cannot auto-restart until one other season is running: Season 6.3, Season 9 or Classic.";
+                refusalVi = "Đấu trường (Arena) không thể tự khởi động lại khi chưa có season nào khác đang chạy: Season 6.3, Season 9 hoặc Classic.";
+                logger.LogWarning("Refused crash auto-restart for Arena because no other season (Season 6.3, Season 9 or Classic) is running.");
             }
 
             var incident = new CrashIncident
