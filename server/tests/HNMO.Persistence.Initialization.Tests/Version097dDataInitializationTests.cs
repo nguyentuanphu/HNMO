@@ -52,10 +52,14 @@ internal class Version097dDataInitializationTests
                 "Only Blood Castle 1-6 and Devil Square 1-4 may be active in 0.97d.");
 
             var bc6 = activeMiniGames.Single(m => m.Type == MiniGameType.BloodCastle && m.GameLevel == 6);
+            Assert.That(bc6.MinimumCharacterLevel, Is.EqualTo(281));
+            Assert.That(bc6.MinimumSpecialCharacterLevel, Is.EqualTo(261));
             Assert.That(bc6.MaximumCharacterLevel, Is.EqualTo(350));
             Assert.That(bc6.MaximumSpecialCharacterLevel, Is.EqualTo(350));
 
             var ds4 = activeMiniGames.Single(m => m.Type == MiniGameType.DevilSquare && m.GameLevel == 4);
+            Assert.That(ds4.MinimumCharacterLevel, Is.EqualTo(231));
+            Assert.That(ds4.MinimumSpecialCharacterLevel, Is.EqualTo(211));
             Assert.That(ds4.MaximumCharacterLevel, Is.EqualTo(350));
             Assert.That(ds4.MaximumSpecialCharacterLevel, Is.EqualTo(350));
 

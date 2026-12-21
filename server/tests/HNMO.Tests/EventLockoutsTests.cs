@@ -8,14 +8,18 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.Items;
+using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.CastleSiege;
+using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.PlayerActions.MiniGames;
 using HNMO.GameLogic.PlugIns;
 using Microsoft.Extensions.Logging;
 using Moq;
 using NUnit.Framework;
+using BasicModel = HNMO.Persistence.BasicModel;
 
 /// <summary>
 /// Regression tests for B57, B58, and B59 event lockouts across all four realms
@@ -86,6 +90,92 @@ public sealed class EventLockoutsTests
         {
             Assert.That(bc6.IsInLevelRange(player), Is.False);
             Assert.That(ds4.IsInLevelRange(player), Is.False);
+        });
+    }
+
+    /// <summary>
+    /// B57: When Classic mini-game entry is refused (level too low, level too high, or post-0.97d tier
+    /// unavailable), neither the ticket item nor the entrance fee is consumed.
+    /// </summary>
+    /// <param name="type">The mini-game type.</param>
+    /// <param name="gameLevel">The requested event level.</param>
+    /// <param name="characterLevel">The player's character level.</param>
+    /// <param name="expectedResult">The expected refusal result.</param>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [TestCase(MiniGameType.BloodCastle, (byte)6, 280, EnterResult.CharacterLevelTooLow)]
+    [TestCase(MiniGameType.BloodCastle, (byte)6, 351, EnterResult.CharacterLevelTooHigh)]
+    [TestCase(MiniGameType.BloodCastle, (byte)7, 350, EnterResult.Failed)]
+    [TestCase(MiniGameType.DevilSquare, (byte)4, 230, EnterResult.CharacterLevelTooLow)]
+    [TestCase(MiniGameType.DevilSquare, (byte)4, 351, EnterResult.CharacterLevelTooHigh)]
+    [TestCase(MiniGameType.DevilSquare, (byte)5, 350, EnterResult.Failed)]
+    public async Task ClassicEntryRefusalDoesNotConsumeTicketOrFeeAsync(
+        MiniGameType type,
+        byte gameLevel,
+        int characterLevel,
+        EnterResult expectedResult)
+    {
+        ClassicRules.ActiveOverride = true;
+
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        ConfigureCharacterClass(player, isMasterClass: false, isSpecialCharacter: false);
+        player.Attributes![Stats.Level] = characterLevel;
+
+        const int initialMoney = 1_000_000;
+        player.SelectedCharacter!.Inventory!.Money = initialMoney;
+        Assert.That(player.Money, Is.EqualTo(initialMoney));
+
+        var entranceMap = player.GameContext.Configuration.Maps.First();
+        entranceMap.IsActive = true;
+        entranceMap.Number = 0; // Lorencia (allowed in Classic)
+        entranceMap.Discriminator = 0;
+        var entranceGate = new ExitGate { Map = entranceMap, IsSpawnGate = true };
+
+        var ticketDef = new BasicModel.ItemDefinition
+        {
+            Group = 13,
+            Number = type == MiniGameType.BloodCastle ? (short)18 : (short)19,
+            Width = 1,
+            Height = 1,
+            Durability = 1,
+        };
+        var ticketItem = new BasicModel.Item
+        {
+            Definition = ticketDef,
+            Level = gameLevel,
+            Durability = 1,
+        };
+        await player.Inventory!.AddItemAsync(ticketItem).ConfigureAwait(false);
+        var ticketSlot = ticketItem.ItemSlot;
+
+        var bc6 = CreateMiniGame(MiniGameType.BloodCastle, 6, 281, ClassicRules.MaximumLevel, 261, ClassicRules.MaximumLevel, entranceGate);
+        bc6.EntranceFee = 100_000;
+        bc6.TicketItem = ticketDef;
+
+        var bc7 = CreateMiniGame(MiniGameType.BloodCastle, 7, 331, 400, 311, 400, entranceGate, isActive: false);
+        bc7.EntranceFee = 100_000;
+        bc7.TicketItem = ticketDef;
+
+        var ds4 = CreateMiniGame(MiniGameType.DevilSquare, 4, 231, ClassicRules.MaximumLevel, 211, ClassicRules.MaximumLevel, entranceGate);
+        ds4.EntranceFee = 100_000;
+        ds4.TicketItem = ticketDef;
+
+        var ds5 = CreateMiniGame(MiniGameType.DevilSquare, 5, 281, 330, 261, 310, entranceGate, isActive: false);
+        ds5.EntranceFee = 100_000;
+        ds5.TicketItem = ticketDef;
+
+        Mock.Get(player.GameContext.Configuration)
+            .Setup(c => c.MiniGameDefinitions)
+            .Returns(new List<MiniGameDefinition> { bc6, bc7, ds4, ds5 });
+
+        await new EnterMiniGameAction().TryEnterMiniGameAsync(player, type, gameLevel, ticketSlot).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMiniGameEnterResultPlugIn>()!)
+                .Verify(v => v.ShowResultAsync(type, expectedResult), Times.Once);
+            Assert.That(player.Money, Is.EqualTo(initialMoney), "No entrance fee may be taken on refusal.");
+            Assert.That(player.Inventory.GetItem(ticketSlot), Is.SameAs(ticketItem), "No ticket may be consumed on refusal.");
+            Assert.That(ticketItem.Durability, Is.EqualTo(1));
         });
     }
 
