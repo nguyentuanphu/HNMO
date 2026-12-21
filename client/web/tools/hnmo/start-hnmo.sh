@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Starts HNMO: the save game database, the game server with its admin panel, and the
-# game, which opens in your browser.
+# web game (no browser opens automatically after initial host-account setup; pass --open-browser to open one).
 # Silent background mode by default (owner's choice: no Terminal window stays open); stop with
-# ./stop-hnmo.sh or "Stop HNMO" in the admin panel / control page.
+# ./stop-hnmo.sh or "Stop HNMO" in the admin panel.
 # Visible console mode: pass --foreground (or --window / --console) or set "ConsoleWindow": true
 # in save/hnmo-settings.json (or HNMO_FOREGROUND=1 / HNMO_WINDOW=1).
 set -euo pipefail
@@ -20,11 +20,35 @@ case "${1:-}" in
   --create-admin|--reset-admin-password) cli=1 ;;
 esac
 
+is_truthy() {
+  case "$(printf '%s' "${1:-}" | tr '[:upper:]' '[:lower:]' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')" in
+    1|true|yes) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+has_graphical_desktop() {
+  if [ -n "${SSH_TTY:-}${SSH_CONNECTION:-}${SSH_CLIENT:-}" ]; then
+    return 1
+  fi
+  if [ "$(uname -s)" = Linux ]; then
+    [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]
+    return $?
+  fi
+  return 0
+}
+
 foreground="${HNMO_FOREGROUND:-${HNMO_WINDOW:-}}"
 if [ -n "$cli" ]; then foreground=1; fi
+forward_args=()
+open_browser_flag=0
+service_flag=0
 for arg in "$@"; do
   case "$arg" in
     --foreground|--window|--console) foreground=1 ;;
+    --open-browser) open_browser_flag=1; forward_args+=("$arg") ;;
+    --no-browser) forward_args+=("$arg") ;;
+    --service) service_flag=1; forward_args+=("$arg") ;;
   esac
 done
 if [ -z "$foreground" ] && [ -f save/hnmo-settings.json ] && grep -qiE '"ConsoleWindow"[[:space:]]*:[[:space:]]*true' save/hnmo-settings.json 2>/dev/null; then
@@ -36,23 +60,44 @@ if [ -z "$foreground" ]; then
   if [ -f save/hnmo.pid ]; then
     existing_pid="$(tr -d '[:space:]' < save/hnmo.pid 2>/dev/null || true)"
     if [ -n "$existing_pid" ] && kill -0 "$existing_pid" 2>/dev/null; then
-      echo "HNMO is already running (PID $existing_pid). Opening browser or run ./stop-hnmo.sh to stop it."
-      echo "HNMO đang chạy sẵn (PID $existing_pid). Dùng ./stop-hnmo.sh nếu muốn tắt."
-      admin_port="$(sed -n 's/.*"AdminPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1)"
+      port=""
+      admin_port=""
+      if [ -r save/hnmo-settings.json ]; then
+        port="$(sed -n 's/.*"WebPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1 || true)"
+        admin_port="$(sed -n 's/.*"AdminPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1 || true)"
+      fi
+      port="${port:-8080}"
       admin_port="${admin_port:-8095}"
       if [ -f save/host-account-ready.json ]; then
         admin_url="http://127.0.0.1:$admin_port/server-control"
       else
-        # First run: pass the host secret after the # (never sent to a server or a log); AdminPanel strips it in <head>.
         admin_url="http://127.0.0.1:$admin_port/create-host-account"
-        if [ -r save/host-setup.token ]; then admin_url="$admin_url#host=$(tr -d '[:space:]' < save/host-setup.token 2>/dev/null || true)"; fi
       fi
-      if command -v open >/dev/null 2>&1; then open "$admin_url" >/dev/null 2>&1 || true
-      elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$admin_url" >/dev/null 2>&1 || true; fi
+      game_url="http://localhost:$port/"
+      echo "HNMO is already running (PID $existing_pid). Admin: $admin_url  Game: $game_url (LAN address is shown in the admin panel). Use --open-browser to open a browser, or ./stop-hnmo.sh to stop."
+      echo "HNMO đang chạy sẵn (PID $existing_pid). Quản trị: $admin_url  Game: $game_url (xem địa chỉ LAN trong trang quản trị). Dùng --open-browser để mở trình duyệt, hoặc ./stop-hnmo.sh để tắt."
+      should_open=0
+      if { [ "$open_browser_flag" -eq 1 ] || is_truthy "${HNMO_OPEN_BROWSER:-}"; } \
+        && ! { [ "$service_flag" -eq 1 ] || is_truthy "${HNMO_NO_BROWSER:-}"; } \
+        && has_graphical_desktop; then
+        should_open=1
+      fi
+      if [ "$should_open" -eq 1 ]; then
+        open_url="$admin_url"
+        if [ ! -f save/host-account-ready.json ] && [ -r save/host-setup.token ]; then
+          # First run: pass the host secret after the # (never sent to a server or a log); AdminPanel strips it in <head>.
+          open_url="$open_url#host=$(tr -d '[:space:]' < save/host-setup.token 2>/dev/null || true)"
+        fi
+        if [ "$(uname -s)" = Darwin ]; then
+          if command -v open >/dev/null 2>&1; then open "$open_url" >/dev/null 2>&1 || true; fi
+        else
+          if command -v xdg-open >/dev/null 2>&1; then xdg-open "$open_url" >/dev/null 2>&1 || true; fi
+        fi
+      fi
       exit 0
     fi
   fi
-  HNMO_FOREGROUND=1 nohup "$0" --foreground > save/logs/console.log 2>&1 &
+  HNMO_FOREGROUND=1 nohup "$0" --foreground ${forward_args[@]+"${forward_args[@]}"} > save/logs/console.log 2>&1 &
   child=$!
   echo "$child" > save/hnmo.pid
   # A start that finds an update it can't go back from by itself stops at once with exit code 75 (its message is in
@@ -76,9 +121,9 @@ if [ -z "$foreground" ]; then
       fi
     fi
   fi
-  echo "HNMO is starting in the background; the game opens in your browser."
+  echo "HNMO is starting in the background. Pass --open-browser to open a browser automatically."
   echo "Log: the admin panel's \"Server log\" (or save/logs). Stop: \"Stop HNMO\" there, or ./stop-hnmo.sh."
-  echo "HNMO đang khởi động chạy nền; game sẽ mở trong trình duyệt. Tắt: \"Tắt HNMO\" trong admin panel, hoặc ./stop-hnmo.sh."
+  echo "HNMO đang khởi động chạy nền. Thêm --open-browser nếu muốn tự mở trình duyệt. Tắt: \"Tắt HNMO\" trong trang quản trị, hoặc ./stop-hnmo.sh."
   exit 0
 fi
 
@@ -86,7 +131,7 @@ if [ -z "$cli" ]; then
 echo "HNMO is starting. Please wait: the first start creates the save game database and can take"
 echo "several minutes (later starts take about a minute). Each step is shown here; keep this window open."
 echo "A bar with a percentage shows how far the start is. When it says \"HNMO is ready\", the last lines"
-echo "name the address to open (the game opens in your browser by itself; if not, type that address there)."
+echo "name the addresses to open (the game and the admin panel)."
 echo
 fi
 cd web
@@ -107,13 +152,18 @@ case "$platform-$machine" in
 esac
 web_dir="$(pwd -P)"
 root_dir="$(cd .. && pwd -P)"
+if [ -n "$cli" ]; then
+  exec_args=("$@")
+else
+  exec_args=(${forward_args[@]+"${forward_args[@]}"})
+fi
 if [ -f HNMO.dll ]; then
   if [ -n "$rid" ] && [ -x "$root_dir/runtime/$rid/dotnet" ]; then
     export DOTNET_ROOT="$root_dir/runtime/$rid"
-    exec "$root_dir/runtime/$rid/dotnet" "$web_dir/HNMO.dll" ${cli:+"$@"}
+    exec "$root_dir/runtime/$rid/dotnet" "$web_dir/HNMO.dll" ${exec_args[@]+"${exec_args[@]}"}
   fi
-  if command -v dotnet >/dev/null; then exec dotnet "$web_dir/HNMO.dll" ${cli:+"$@"}; fi
+  if command -v dotnet >/dev/null; then exec dotnet "$web_dir/HNMO.dll" ${exec_args[@]+"${exec_args[@]}"}; fi
   echo "No .NET runtime for $(uname -s) $(uname -m) in this folder (runtime/). Install .NET 10 (https://dot.net) and start again."
   exit 1
 fi
-exec "$web_dir/HNMO" ${cli:+"$@"}
+exec "$web_dir/HNMO" ${exec_args[@]+"${exec_args[@]}"}

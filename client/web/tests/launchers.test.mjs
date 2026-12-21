@@ -934,3 +934,250 @@ try {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('unix launcher files use LF line endings and contain no stale auto-open browser wording', () => {
+  for (const name of ['start-hnmo.sh', 'Start HNMO.command', 'Start HNMO.desktop']) {
+    const raw = fs.readFileSync(path.join(HNMO_DIR, name), 'utf8');
+    assert.ok(!raw.includes('\r'), `${name} must use pure LF line endings`);
+  }
+  const startSh = fs.readFileSync(path.join(HNMO_DIR, 'start-hnmo.sh'), 'utf8');
+  assert.doesNotMatch(startSh, /which opens in your browser/i);
+  assert.doesNotMatch(startSh, /the game opens in your browser/i);
+  assert.doesNotMatch(startSh, /Opening browser or run/i);
+  assert.doesNotMatch(startSh, /sẽ mở trong trình duyệt/i);
+
+  const desktop = fs.readFileSync(path.join(HNMO_DIR, 'Start HNMO.desktop'), 'utf8');
+  assert.doesNotMatch(desktop, /open HNMO in your browser/i);
+  assert.doesNotMatch(desktop, /mở HNMO trong trình duyệt/i);
+});
+
+function createFakeStartHnmoRoot({ fakeUname = null, withOpen = true, withXdgOpen = true, writeLivePid = false, port = 18080, adminPort = 18095, hostAccountReady = false } = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hnmo-start-sh-'));
+  const fakeBin = path.join(root, 'fake-bin');
+  const saveDir = path.join(root, 'save');
+  const webDir = path.join(root, 'web');
+  const dataPacks = path.join(root, 'Data', 'packs');
+  fs.mkdirSync(fakeBin, { recursive: true });
+  fs.mkdirSync(saveDir, { recursive: true });
+  fs.mkdirSync(webDir, { recursive: true });
+  fs.mkdirSync(dataPacks, { recursive: true });
+
+  for (const name of ['start-hnmo.sh', 'Start HNMO.command']) {
+    const dest = path.join(root, name);
+    fs.copyFileSync(path.join(HNMO_DIR, name), dest);
+    fs.chmodSync(dest, 0o755);
+  }
+
+  fs.writeFileSync(path.join(saveDir, 'hnmo-settings.json'), `{"WebPort":${port},"AdminPort":${adminPort}}\n`, 'utf8');
+  fs.writeFileSync(path.join(saveDir, 'host-setup.token'), 'unix-tok\n', 'utf8');
+  if (hostAccountReady) {
+    fs.writeFileSync(path.join(saveDir, 'host-account-ready.json'), '{}\n', 'utf8');
+  }
+
+  const openLog = path.join(root, 'open.log');
+  const argsLog = path.join(root, 'hnmo-args.log');
+  const rootPosix = root.replace(/\\/g, '/');
+
+  if (withOpen) {
+    const openPath = path.join(fakeBin, 'open');
+    fs.writeFileSync(openPath, `#!/usr/bin/env bash\nprintf 'open %s\\n' "$*" >> "${rootPosix}/open.log"\n`, 'utf8');
+    fs.chmodSync(openPath, 0o755);
+  }
+  if (withXdgOpen) {
+    const xdgPath = path.join(fakeBin, 'xdg-open');
+    fs.writeFileSync(xdgPath, `#!/usr/bin/env bash\nprintf 'xdg-open %s\\n' "$*" >> "${rootPosix}/open.log"\n`, 'utf8');
+    fs.chmodSync(xdgPath, 0o755);
+  }
+  if (fakeUname) {
+    const unamePath = path.join(fakeBin, 'uname');
+    fs.writeFileSync(
+      unamePath,
+      `#!/usr/bin/env bash\nif [ "\${1:-}" = "-s" ]; then echo "${fakeUname}"; else echo "x86_64"; fi\n`,
+      'utf8',
+    );
+    fs.chmodSync(unamePath, 0o755);
+  }
+
+  const fakeHnmo = path.join(webDir, 'HNMO');
+  fs.writeFileSync(
+    fakeHnmo,
+    `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${rootPosix}/hnmo-args.log"\n`,
+    'utf8',
+  );
+  fs.chmodSync(fakeHnmo, 0o755);
+
+  if (writeLivePid) {
+    fs.writeFileSync(path.join(saveDir, 'hnmo.pid'), '0\n', 'utf8');
+  }
+
+  return { root, fakeBin, openLog, argsLog };
+}
+
+function buildStartHnmoEnv(fakeBin, extraEnv = {}) {
+  const env = { ...process.env };
+  let pathVal = '';
+  for (const key of Object.keys(env)) {
+    if (key.toLowerCase() === 'path') {
+      pathVal = env[key] || '';
+      delete env[key];
+    }
+  }
+  for (const key of ['SSH_TTY', 'SSH_CONNECTION', 'SSH_CLIENT', 'DISPLAY', 'WAYLAND_DISPLAY', 'HNMO_NO_BROWSER', 'HNMO_OPEN_BROWSER', 'HNMO_FOREGROUND', 'HNMO_WINDOW']) {
+    delete env[key];
+  }
+  env.PATH = `${fakeBin}${path.delimiter}${pathVal}`;
+  Object.assign(env, extraEnv);
+  return env;
+}
+
+test('start-hnmo.sh already-running PID suppresses browser by default and honors --open-browser, env, --service, and desktop checks', () => {
+  const bash = resolveBashExecutable();
+  if (process.platform === 'win32' && !fs.existsSync(bash)) {
+    return;
+  }
+
+  const runCase = (args, extraEnv, opts = {}) => {
+    const { root, fakeBin, openLog } = createFakeStartHnmoRoot({ writeLivePid: true, ...opts });
+    try {
+      const fakeBinArg = fakeBin.replace(/\\/g, '/');
+      const res = spawnSync(
+        bash,
+        ['-c', 'fb="$1"; if command -v cygpath >/dev/null 2>&1; then fb="$(cygpath -u "$fb")"; fi; export PATH="$fb:$PATH"; shift; sleep 30 & pid=$!; trap "kill $pid 2>/dev/null || true; wait $pid 2>/dev/null || true" EXIT; printf "%s\\n" "$pid" > save/hnmo.pid; ./start-hnmo.sh "$@"', '--', fakeBinArg, ...args],
+        {
+          cwd: root,
+          env: buildStartHnmoEnv(fakeBin, extraEnv),
+          encoding: 'utf8',
+        },
+      );
+      assert.equal(res.status, 0, res.stderr || res.stdout);
+      const calls = fs.existsSync(openLog) ? fs.readFileSync(openLog, 'utf8').trim() : '';
+      return { stdout: res.stdout, calls };
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  };
+
+  // Default (first run): no browser opened, clear EN + VI admin/game URLs printed without /control or #host token.
+  const def = runCase([], {}, { fakeUname: 'Linux', withOpen: false });
+  assert.equal(def.calls, '');
+  assert.match(def.stdout, /http:\/\/127\.0\.0\.1:18095\/create-host-account/);
+  assert.match(def.stdout, /http:\/\/localhost:18080\//);
+  assert.doesNotMatch(def.stdout, /\/control\b/);
+  assert.doesNotMatch(def.stdout, /unix-tok/);
+  assert.match(def.stdout, /HNMO đang chạy sẵn/);
+
+  // Default (after host account setup): prints /server-control and opens nothing.
+  const defReady = runCase([], {}, { fakeUname: 'Linux', withOpen: false, hostAccountReady: true });
+  assert.equal(defReady.calls, '');
+  assert.match(defReady.stdout, /http:\/\/127\.0\.0\.1:18095\/server-control/);
+  assert.match(defReady.stdout, /http:\/\/localhost:18080\//);
+  assert.doesNotMatch(defReady.stdout, /\/control\b/);
+
+  // Explicit --open-browser on Linux with DISPLAY picks xdg-open even when an `open` binary is also on PATH.
+  const explicitFlag = runCase(['--open-browser'], { DISPLAY: ':0' }, { fakeUname: 'Linux', withOpen: true, withXdgOpen: true });
+  assert.equal(explicitFlag.calls, 'xdg-open http://127.0.0.1:18095/create-host-account#host=unix-tok');
+
+  // After host account setup, --open-browser opens /server-control without #host fragment.
+  const explicitReady = runCase(['--open-browser'], { DISPLAY: ':0' }, { fakeUname: 'Linux', withOpen: true, withXdgOpen: true, hostAccountReady: true });
+  assert.equal(explicitReady.calls, 'xdg-open http://127.0.0.1:18095/server-control');
+
+  // Missing save/hnmo-settings.json still falls back to AdminPort 8095 and WebPort 8080 without failing under set -euo pipefail.
+  {
+    const { root, fakeBin, openLog } = createFakeStartHnmoRoot({ writeLivePid: true, fakeUname: 'Linux', withOpen: false });
+    try {
+      fs.unlinkSync(path.join(root, 'save', 'hnmo-settings.json'));
+      const fakeBinArg = fakeBin.replace(/\\/g, '/');
+      const res = spawnSync(
+        bash,
+        ['-c', 'fb="$1"; if command -v cygpath >/dev/null 2>&1; then fb="$(cygpath -u "$fb")"; fi; export PATH="$fb:$PATH"; shift; sleep 30 & pid=$!; trap "kill $pid 2>/dev/null || true; wait $pid 2>/dev/null || true" EXIT; printf "%s\\n" "$pid" > save/hnmo.pid; ./start-hnmo.sh "$@"', '--', fakeBinArg],
+        { cwd: root, env: buildStartHnmoEnv(fakeBin), encoding: 'utf8' },
+      );
+      assert.equal(res.status, 0, res.stderr || res.stdout);
+      assert.match(res.stdout, /http:\/\/127\.0\.0\.1:8095\/create-host-account/);
+      assert.match(res.stdout, /http:\/\/localhost:8080\//);
+      assert.doesNotMatch(res.stdout, /\/control\b/);
+      assert.equal(fs.existsSync(openLog), false);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }
+
+  // Explicit HNMO_OPEN_BROWSER=1 on macOS opens via open.
+  const explicitEnv = runCase([], { HNMO_OPEN_BROWSER: '1' }, { fakeUname: 'Darwin', withXdgOpen: false });
+  assert.equal(explicitEnv.calls, 'open http://127.0.0.1:18095/create-host-account#host=unix-tok');
+
+  // HNMO_NO_BROWSER=1 and --service both beat --open-browser.
+  const noBrowserEnv = runCase(['--open-browser'], { DISPLAY: ':0', HNMO_NO_BROWSER: '1' }, { fakeUname: 'Linux', withOpen: false });
+  assert.equal(noBrowserEnv.calls, '');
+  const serviceFlag = runCase(['--open-browser', '--service'], { DISPLAY: ':0', HNMO_OPEN_BROWSER: '1' }, { fakeUname: 'Linux', withOpen: false });
+  assert.equal(serviceFlag.calls, '');
+
+  // SSH and headless Linux without DISPLAY/WAYLAND_DISPLAY suppress browser even with --open-browser.
+  const ssh = runCase(['--open-browser'], { DISPLAY: ':0', SSH_CONNECTION: '1.2.3.4 22 5.6.7.8 9' }, { fakeUname: 'Linux', withOpen: false });
+  assert.equal(ssh.calls, '');
+  const headlessLinux = runCase(['--open-browser'], {}, { fakeUname: 'Linux', withOpen: false });
+  assert.equal(headlessLinux.calls, '');
+});
+
+test('start-hnmo.sh and Start HNMO.command forward --open-browser, --no-browser, and --service in foreground and background', async () => {
+  const bash = resolveBashExecutable();
+  if (process.platform === 'win32' && !fs.existsSync(bash)) {
+    return;
+  }
+
+  // Foreground forwarding (including zero-flag empty array path).
+  for (const [args, expected] of [
+    [['--foreground'], ''],
+    [['--foreground', '--open-browser'], '--open-browser'],
+    [['--foreground', '--no-browser'], '--no-browser'],
+    [['--foreground', '--service'], '--service'],
+  ]) {
+    const { root, fakeBin, argsLog } = createFakeStartHnmoRoot();
+    try {
+      const res = spawnSync(bash, ['./start-hnmo.sh', ...args], {
+        cwd: root,
+        env: buildStartHnmoEnv(fakeBin),
+        encoding: 'utf8',
+      });
+      assert.equal(res.status, 0, res.stderr || res.stdout);
+      assert.equal(fs.readFileSync(argsLog, 'utf8').trim(), expected);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }
+
+  // Background nohup forwarding + Start HNMO.command forwarding (including zero-flag empty array path).
+  const waitForArgs = async (argsLog) => {
+    for (let i = 0; i < 40; i += 1) {
+      if (fs.existsSync(argsLog)) {
+        const content = fs.readFileSync(argsLog, 'utf8');
+        if (content.includes('\n')) {
+          return content.trim();
+        }
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    return null;
+  };
+
+  for (const [entry, args, expected] of [
+    ['./start-hnmo.sh', [], ''],
+    ['./start-hnmo.sh', ['--open-browser', '--no-browser'], '--open-browser --no-browser'],
+    ['./Start HNMO.command', ['--open-browser'], '--open-browser'],
+    ['./start-hnmo.sh', ['--service'], '--service'],
+  ]) {
+    const { root, fakeBin, argsLog } = createFakeStartHnmoRoot();
+    try {
+      const res = spawnSync(bash, [entry, ...args], {
+        cwd: root,
+        env: buildStartHnmoEnv(fakeBin),
+        encoding: 'utf8',
+      });
+      assert.equal(res.status, 0, res.stderr || res.stdout);
+      const forwarded = await waitForArgs(argsLog);
+      assert.equal(forwarded, expected, `${entry} ${args.join(' ')}`);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }
+});

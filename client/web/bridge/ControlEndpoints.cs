@@ -754,12 +754,7 @@ internal static class ControlEndpoints
             var tailscaleIp = HNMO.Web.TailscaleHelper.DetectLocalTailscaleIpv4();
             var tailscaleUrl = tailscaleIp is null ? null : $"http://{tailscaleIp}:{options.WebPort}/";
             var tailscaleQrSvg = tailscaleUrl is null ? null : HNMO.Web.TailscaleHelper.BuildQrSvg(tailscaleUrl);
-            var lanIp = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
-                .Where(n => n.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up
-                    && n.NetworkInterfaceType != System.Net.NetworkInformation.NetworkInterfaceType.Loopback)
-                .SelectMany(n => n.GetIPProperties().UnicastAddresses)
-                .Select(a => a.Address)
-                .FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a))?.ToString();
+            var lanIp = GameLauncher.TryGetLanIpv4();
             var lanUrl = lanIp is null ? $"http://localhost:{options.WebPort}/" : $"http://{lanIp}:{options.WebPort}/";
 
             var (s6On, s9On, _, classicOn, adminUrls) = ResolveEnabledRealmTargets(launcher, options, saveDir, hostSettings);
@@ -2416,10 +2411,10 @@ internal static class ControlEndpoints
         var (exe, argsPrefix) = BuildLaunchTarget(contentRoot, processPath);
         var dotnetRoot = GetBundledDotnetRoot(exe);
         var execLine = string.IsNullOrEmpty(argsPrefix)
-            ? $"\"{exe}\""
+            ? $"\"{exe}\" --service"
             : dotnetRoot is not null
-                ? $"\"/usr/bin/env\" \"DOTNET_ROOT={dotnetRoot}\" \"{exe}\" {argsPrefix.TrimEnd()}"
-                : $"\"{exe}\" {argsPrefix.TrimEnd()}";
+                ? $"\"/usr/bin/env\" \"DOTNET_ROOT={dotnetRoot}\" \"{exe}\" {argsPrefix.TrimEnd()} --service"
+                : $"\"{exe}\" {argsPrefix.TrimEnd()} --service";
         return $"[Desktop Entry]\nType=Application\nName=HNMO\nExec={execLine}\nPath={contentRoot}\nTerminal=false\n";
     }
 
@@ -2433,11 +2428,13 @@ internal static class ControlEndpoints
             args.Add(Path.Combine(contentRoot, "HNMO.dll"));
         }
 
+        args.Add("--service");
         var argsXml = string.Concat(args.Select(a => $"<string>{System.Security.SecurityElement.Escape(a)}</string>"));
         var dotnetRoot = GetBundledDotnetRoot(exe);
-        var envXml = dotnetRoot is not null
-            ? $"<key>EnvironmentVariables</key><dict><key>DOTNET_ROOT</key><string>{System.Security.SecurityElement.Escape(dotnetRoot)}</string></dict>"
+        var dotnetEnv = dotnetRoot is not null
+            ? $"<key>DOTNET_ROOT</key><string>{System.Security.SecurityElement.Escape(dotnetRoot)}</string>"
             : string.Empty;
+        var envXml = $"<key>EnvironmentVariables</key><dict>{dotnetEnv}<key>HNMO_NO_BROWSER</key><string>1</string></dict>";
         return $"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict><key>Label</key><string>com.hnmo.launcher</string><key>ProgramArguments</key><array>{argsXml}</array>{envXml}<key>WorkingDirectory</key><string>{System.Security.SecurityElement.Escape(contentRoot)}</string><key>RunAtLoad</key><true/></dict></plist>\n";
     }
 
@@ -2446,7 +2443,8 @@ internal static class ControlEndpoints
     {
         var (exe, argsPrefix) = BuildLaunchTarget(contentRoot, processPath);
         var dotnetRoot = GetBundledDotnetRoot(exe);
-        var envLine = dotnetRoot is not null ? $"Environment=\"DOTNET_ROOT={dotnetRoot}\"\n" : string.Empty;
+        var envLine = (dotnetRoot is not null ? $"Environment=\"DOTNET_ROOT={dotnetRoot}\"\n" : string.Empty)
+            + "Environment=\"HNMO_NO_BROWSER=1\"\n";
         return $"[Unit]\nDescription=HNMO Game Server & Web Bridge\nAfter=network.target\n\n[Service]\nWorkingDirectory={contentRoot}\n{envLine}ExecStart=\"{exe}\" {argsPrefix}--contentRoot \"{contentRoot}\" --service\nRestart=on-failure\n\n[Install]\nWantedBy=default.target\n";
     }
 

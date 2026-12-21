@@ -2883,17 +2883,86 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
     }
 
-    internal static bool ShouldSuppressBrowserHeadless(string[] args, string? noBrowserEnv)
+    internal static bool HasGraphicalDesktop()
+        => HasGraphicalDesktop(OperatingSystem.IsWindows(), OperatingSystem.IsMacOS(), OperatingSystem.IsLinux(), Environment.GetEnvironmentVariable);
+
+    internal static bool HasGraphicalDesktop(bool isWindows, bool isMacOS, bool isLinux, Func<string, string?> getEnv)
     {
-        if (args.Any(arg => string.Equals(arg, "--service", StringComparison.OrdinalIgnoreCase)))
+        if (!string.IsNullOrWhiteSpace(getEnv("SSH_TTY"))
+            || !string.IsNullOrWhiteSpace(getEnv("SSH_CONNECTION"))
+            || !string.IsNullOrWhiteSpace(getEnv("SSH_CLIENT")))
         {
-            return true;
+            return false;
         }
 
-        var env = noBrowserEnv?.Trim();
+        if (isLinux)
+        {
+            return !string.IsNullOrWhiteSpace(getEnv("DISPLAY"))
+                || !string.IsNullOrWhiteSpace(getEnv("WAYLAND_DISPLAY"));
+        }
+
+        return isMacOS || isWindows;
+    }
+
+    private static bool IsTruthyEnv(string? value)
+    {
+        var env = value?.Trim();
         return string.Equals(env, "1", StringComparison.Ordinal)
             || string.Equals(env, "true", StringComparison.OrdinalIgnoreCase)
             || string.Equals(env, "yes", StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static bool ShouldSuppressBrowserHeadless(string[] args, string? noBrowserEnv)
+        => args.Any(arg => string.Equals(arg, "--service", StringComparison.OrdinalIgnoreCase))
+            || IsTruthyEnv(noBrowserEnv);
+
+    internal static (bool HeadlessNoBrowser, bool NoBrowser, bool OpenBrowserExplicit) ResolveBrowserPolicy(
+        string[] args,
+        string? noBrowserEnv,
+        string? openBrowserEnv,
+        bool isWindows,
+        bool isMacOS,
+        bool isLinux,
+        bool hasDesktop)
+    {
+        if (ShouldSuppressBrowserHeadless(args, noBrowserEnv))
+        {
+            return (true, false, false);
+        }
+
+        if (args.Any(arg => string.Equals(arg, "--open-browser", StringComparison.OrdinalIgnoreCase))
+            || IsTruthyEnv(openBrowserEnv))
+        {
+            return (!hasDesktop, false, true);
+        }
+
+        if (args.Any(arg => string.Equals(arg, "--no-browser", StringComparison.OrdinalIgnoreCase))
+            || isLinux
+            || isMacOS)
+        {
+            return (!hasDesktop, true, false);
+        }
+
+        _ = isWindows;
+        return (false, false, false);
+    }
+
+    internal static string? TryGetLanIpv4()
+    {
+        try
+        {
+            return System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+                .Where(n => n.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up
+                    && n.NetworkInterfaceType != System.Net.NetworkInformation.NetworkInterfaceType.Loopback)
+                .SelectMany(n => n.GetIPProperties().UnicastAddresses)
+                .Select(a => a.Address)
+                .FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && !System.Net.IPAddress.IsLoopback(a))
+                ?.ToString();
+        }
+        catch (Exception ex) when (ex is System.Net.NetworkInformation.NetworkInformationException or PlatformNotSupportedException)
+        {
+            return null;
+        }
     }
 
     internal void OpenStartingPageOnce()
@@ -2903,7 +2972,11 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             return;
         }
 
-        var url = this.WithHostSecret($"http://localhost:{options.WebPort}{StartingPage.PagePath}");
+        var url = options.NoBrowser
+            && !this.HasHostAccountReady()
+            && File.Exists(Path.Combine(this.SaveFullPath, "setup-complete.json"))
+            ? this.WithHostSecret($"{this.PrimaryAdminUrl.TrimEnd('/')}/create-host-account")
+            : this.WithHostSecret($"http://localhost:{options.WebPort}{StartingPage.PagePath}");
         this._earlyOpen = Task.Run(() => this.OpenBrowserForTest(url, logger));
     }
 
@@ -4234,21 +4307,31 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             }
 
             var primaryAdminUrl = this.PrimaryAdminUrl;
+            var adminSetupUrl = $"{primaryAdminUrl.TrimEnd('/')}/create-host-account";
+            var adminControlUrl = $"{primaryAdminUrl.TrimEnd('/')}/server-control";
+            var playUrl = !string.IsNullOrWhiteSpace(options.OpenBrowserUrl)
+                ? options.OpenBrowserUrl
+                : $"http://localhost:{options.WebPort}/";
+            var lanIp = TryGetLanIpv4();
+            var lanUrl = lanIp is null ? null : $"http://{lanIp}:{options.WebPort}/";
             progress.Complete(this.WebIssue is null ? "HNMO is ready" : "HNMO is running; the web game can't connect yet");
             ActiveProgress = null;
             this._progress = null;
             this._stage = (int)StartupStage.Ready;
-            var adminSetupUrl = $"{primaryAdminUrl.TrimEnd('/')}/create-host-account";
-            var adminControlUrl = $"{primaryAdminUrl.TrimEnd('/')}/server-control";
-            logger.LogInformation("HNMO is ready. Play: {Play}  Admin panel: {Admin} (this computer only)", options.OpenBrowserUrl, adminControlUrl);
             var firstRun = !this.HasHostAccountReady();
+            var activeAdminUrl = firstRun ? adminSetupUrl : adminControlUrl;
+            logger.LogInformation(
+                "HNMO is ready. Play: {Play}  Admin panel: {Admin} (this computer only){Lan}",
+                playUrl,
+                activeAdminUrl,
+                lanUrl is null ? string.Empty : $"  LAN: {lanUrl}");
             var target = firstRun ? adminSetupUrl : options.OpenBrowserUrl;
             // The starting page is open already and goes on by itself (the first run to AdminPanel /create-host-account): no second tab.
             // Only when the early attempt found no browser is another one tried here, with the final address.
-            // A start the person asked for later (the control page's Start, a crash restart) opens nothing: they are in a browser already.
+            // A start the person asked for later (the admin panel's Start, a crash restart) opens nothing: they are in a browser already.
             var opened = await this.OpenReadyBrowserIfNeededAsync(openControlOnFailure, firstRun, target).ConfigureAwait(false);
             // The last lines of the window: the exact addresses, whether or not a browser opened by itself.
-            foreach (var line in ReadyLines(firstRun, firstRun ? adminSetupUrl : adminControlUrl, options.OpenBrowserUrl, primaryAdminUrl, opened))
+            foreach (var line in ReadyLines(firstRun, activeAdminUrl, playUrl, primaryAdminUrl, opened, lanUrl, options.WebPort))
             {
                 Console.WriteLine(line);
                 logger.LogInformation(LauncherConsoleLoggerProvider.ProgressEvent, "{Line}", line);
@@ -4279,7 +4362,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 // (The starting page, when it opened, shows the same error with a link to the control page.)
                 if (this.ShouldOpenBrowserOnStart && !await this.EarlyOpenSucceededAsync().ConfigureAwait(false))
                 {
-                    this.OpenBrowserForTest(this.WithHostSecret($"http://localhost:{options.WebPort}/control"), null);
+                    var failurePath = this.HasHostAccountReady() ? "/server-control" : "/create-host-account";
+                    this.OpenBrowserForTest(this.WithHostSecret($"{this.PrimaryAdminUrl.TrimEnd('/')}{failurePath}"), null);
                 }
             }
 
@@ -4317,32 +4401,41 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
         var trayFirstRunControl = options.NoBrowser && !this.HasHostAccountReady();
         var url = trayFirstRunControl
-            ? this.WithHostSecret($"http://localhost:{options.WebPort}/control")
+            ? this.WithHostSecret($"{this.PrimaryAdminUrl.TrimEnd('/')}/create-host-account")
             : firstRun
                 ? this.WithHostSecret(target)
                 : target;
         return this.OpenBrowserForTest(url, logger);
     }
 
-    /// <summary>The last lines of the start window: where to go next (first run: the control page's setup).</summary>
-    internal static IReadOnlyList<string> ReadyLines(bool firstRun, string controlUrl, string? playUrl, string adminUrl, bool browserOpened)
+    /// <summary>The last lines of the start window: where to go next (first run: AdminPanel host account setup).</summary>
+    internal static IReadOnlyList<string> ReadyLines(bool firstRun, string controlUrl, string? playUrl, string adminUrl, bool browserOpened, string? lanUrl = null, int webPort = 8080)
     {
+        var effectivePlayUrl = string.IsNullOrWhiteSpace(playUrl)
+            ? $"http://localhost:{webPort}/"
+            : playUrl;
+        var lanPart = string.IsNullOrWhiteSpace(lanUrl) ? string.Empty : $"   LAN: {lanUrl}";
         var lines = new List<string>();
         if (!browserOpened)
         {
             lines.Add("No browser opened by itself. Open the address below yourself (copy it into your browser).");
+            lines.Add("Không tự mở trình duyệt. Hãy tự mở địa chỉ bên dưới (sao chép vào trình duyệt của bạn).");
         }
 
+        lines.Add("HNMO is ready.");
+        lines.Add("HNMO đã sẵn sàng.");
         if (firstRun)
         {
             lines.Add($"Open {controlUrl} to finish the setup");
             lines.Add("(first run: create the host account in the admin panel; the setup wizard opens right after)");
-            lines.Add($"Play: {playUrl}   Admin panel: {adminUrl} (this computer only)");
+            lines.Add($"Play: {effectivePlayUrl}   Admin panel: {adminUrl} (this computer only){lanPart}");
+            lines.Add($"Mở {controlUrl} để hoàn tất cài đặt. Chơi: {effectivePlayUrl}   Trang quản trị: {adminUrl} (chỉ máy này){lanPart}");
         }
         else
         {
-            lines.Add($"Play: {playUrl}");
-            lines.Add($"Server control: {controlUrl}   Admin panel: {adminUrl} (this computer only)");
+            lines.Add($"Play: {effectivePlayUrl}");
+            lines.Add($"Server control: {controlUrl}   Admin panel: {adminUrl} (this computer only){lanPart}");
+            lines.Add($"Chơi: {effectivePlayUrl}   Điều khiển máy chủ: {controlUrl}   Trang quản trị: {adminUrl} (chỉ máy này){lanPart}");
         }
 
         return lines;
@@ -5952,6 +6045,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             return false;
         }
 
+        if ((OperatingSystem.IsLinux() || OperatingSystem.IsMacOS()) && !HasGraphicalDesktop())
+        {
+            Note(logger, $"No graphical desktop detected; open this address yourself: {url}");
+            return false;
+        }
+
         foreach (var (name, start) in BrowserAttempts(url))
         {
             try
@@ -5997,11 +6096,17 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
         else if (OperatingSystem.IsMacOS())
         {
-            yield return ("open", () => Process.Start(new ProcessStartInfo("open", [url]) { UseShellExecute = false }));
+            if (HasGraphicalDesktop())
+            {
+                yield return ("open", () => Process.Start(new ProcessStartInfo("open", [url]) { UseShellExecute = false }));
+            }
         }
         else
         {
-            yield return ("xdg-open", () => Process.Start(new ProcessStartInfo("xdg-open", [url]) { UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true }));
+            if (HasGraphicalDesktop())
+            {
+                yield return ("xdg-open", () => Process.Start(new ProcessStartInfo("xdg-open", [url]) { UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true }));
+            }
         }
     }
 }

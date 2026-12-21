@@ -321,16 +321,19 @@ portalOptions.ResolveApiBaseUrl = ResolvePrimaryAdminUrl;
 portalOptions.ResolveSecondaryApiBaseUrl = BuildSecondaryApiBaseUrlResolver(LoadLiveSettings, launcherOptions, AdminAt);
 portalOptions.ResolveConnectServerPort = ResolvePrimaryConnectPort;
 
-var headlessNoBrowser = GameLauncher.ShouldSuppressBrowserHeadless(args, Environment.GetEnvironmentVariable("HNMO_NO_BROWSER"));
-var noBrowser = args.Any(arg => string.Equals(arg, "--no-browser", StringComparison.OrdinalIgnoreCase));
+var hasDesktop = GameLauncher.HasGraphicalDesktop();
+var (headlessNoBrowser, noBrowser, _) = GameLauncher.ResolveBrowserPolicy(
+    args,
+    Environment.GetEnvironmentVariable("HNMO_NO_BROWSER"),
+    Environment.GetEnvironmentVariable("HNMO_OPEN_BROWSER"),
+    OperatingSystem.IsWindows(),
+    OperatingSystem.IsMacOS(),
+    OperatingSystem.IsLinux(),
+    hasDesktop);
 var resolvedSaveDir = Path.GetFullPath(Path.Combine(bridgeRoot, launcherOptions.SavePath));
 var hostAccountReady = File.Exists(Path.Combine(resolvedSaveDir, HostAccountEndpoints.HostAccountReadyFileName));
 launcherOptions.HeadlessNoBrowser = headlessNoBrowser;
 launcherOptions.NoBrowser = noBrowser;
-if (headlessNoBrowser || noBrowser)
-{
-    launcherOptions.OpenBrowserUrl = null;
-}
 
 // Started again while this HNMO (or another) already runs: its web port is taken. An HNMO there answers /health:
 // open its control page instead of failing on the port (owner's report, 2026-11-21: a second start only failed).
