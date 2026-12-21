@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 
@@ -155,7 +156,7 @@ public class NoBrowserOnStartTests
     }
 
     [Test]
-    public async Task TrayFirstRun_WithoutHostAccountReady_AndSetupComplete_OpensControlWithHostSecretOnce()
+    public async Task TrayFirstRun_WithoutHostAccountReady_AndSetupComplete_OpensStartingPageWithHostSecretOnce()
     {
         var (launcher, _, opened, tempDir) = CreateLauncher(
             noBrowser: true,
@@ -169,6 +170,45 @@ public class NoBrowserOnStartTests
             launcher.OpenStartingPageOnce();
             launcher.OpenStartingPageOnce();
             Assert.That(await launcher.EarlyOpenSucceededAsync().ConfigureAwait(false), Is.True);
+            Assert.That(opened, Is.EqualTo(new[] { "http://localhost:18080/starting#host=secret-token" }));
+        }
+        finally
+        {
+            CleanupDir(tempDir);
+        }
+    }
+
+    [Test]
+    public async Task TrayFirstRun_WhenEarlyOpenFails_ReadyPathStillOpensHostAccountSetup()
+    {
+        var (launcher, _, opened, tempDir) = CreateLauncher(
+            noBrowser: true,
+            openBrowserUrl: null,
+            headlessNoBrowser: false,
+            hostAccountReady: false,
+            setupComplete: true);
+        var attempts = 0;
+        launcher.OpenBrowserForTest = (url, _) =>
+        {
+            attempts++;
+            if (attempts == 1)
+            {
+                return false;
+            }
+
+            opened.Add(url);
+            return true;
+        };
+        try
+        {
+            launcher.OpenStartingPageOnce();
+            Assert.That(await launcher.EarlyOpenSucceededAsync().ConfigureAwait(false), Is.False);
+
+            var readyOpened = await launcher.OpenReadyBrowserIfNeededAsync(
+                openControlOnFailure: true,
+                firstRun: true,
+                target: null).ConfigureAwait(false);
+            Assert.That(readyOpened, Is.True);
             Assert.That(opened, Is.EqualTo(new[] { "http://127.0.0.1:8095/create-host-account#host=secret-token" }));
         }
         finally
@@ -463,7 +503,7 @@ public class NoBrowserOnStartTests
             firstLauncher.OpenStartingPageOnce();
             firstLauncher.OpenStartingPageOnce();
             Assert.That(await firstLauncher.EarlyOpenSucceededAsync().ConfigureAwait(false), Is.True);
-            Assert.That(firstOpened, Is.EqualTo(new[] { "http://127.0.0.1:8095/create-host-account#host=secret-token" }));
+            Assert.That(firstOpened, Is.EqualTo(new[] { "http://localhost:18080/starting#host=secret-token" }));
 
             secondLauncher.OpenStartingPageOnce();
             Assert.That(await secondLauncher.EarlyOpenSucceededAsync().ConfigureAwait(false), Is.False);
@@ -517,6 +557,7 @@ public class NoBrowserOnStartTests
         Assert.That(firstJoined, Does.Contain("HNMO is ready"));
         Assert.That(firstJoined, Does.Contain("HNMO đã sẵn sàng"));
         Assert.That(firstJoined, Does.Contain("Open http://127.0.0.1:8095/create-host-account to finish the setup"));
+        Assert.That(firstJoined, Does.Contain("--create-admin"));
         Assert.That(firstJoined, Does.Contain("Play: http://localhost:18080/"));
         Assert.That(firstJoined, Does.Not.Contain("Play: (null)"));
         Assert.That(firstJoined, Does.Not.Contain("Control: http://localhost:"));
@@ -567,5 +608,53 @@ public class NoBrowserOnStartTests
         var plistBundled = ControlEndpoints.BuildMacOsLaunchAgentPlist("/Applications/HNMO/web", "/Applications/HNMO/runtime/osx-arm64/dotnet");
         Assert.That(plistBundled, Does.Contain("<string>--service</string>"));
         Assert.That(plistBundled, Does.Contain("<key>HNMO_NO_BROWSER</key><string>1</string>"));
+    }
+
+    [Test]
+    public void OpenBrowser_RedactsHostSecretFragmentFromLogsAndConsole()
+    {
+        Assert.That(
+            GameLauncher.RedactFragment("http://localhost:18080/starting#host=secret-token"),
+            Is.EqualTo("http://localhost:18080/starting"));
+        Assert.That(
+            GameLauncher.RedactFragment("http://localhost:18080/starting"),
+            Is.EqualTo("http://localhost:18080/starting"));
+
+        var logMessages = new List<string>();
+        var logger = new CapturingLogger(logMessages);
+        var passedUrls = new List<string>();
+
+        var ok = GameLauncher.OpenBrowser(
+            "http://127.0.0.1:8095/create-host-account#host=secret-token",
+            logger,
+            url =>
+            {
+                passedUrls.Add(url);
+                return [("stub", () => null)];
+            });
+
+        Assert.That(ok, Is.True);
+        Assert.That(passedUrls, Is.EqualTo(new[] { "http://127.0.0.1:8095/create-host-account#host=secret-token" }));
+
+        var failed = GameLauncher.OpenBrowser(
+            "http://localhost:18080/starting#host=secret-token",
+            logger,
+            _ => []);
+
+        Assert.That(failed, Is.False);
+        Assert.That(logMessages, Is.Not.Empty);
+        foreach (var message in logMessages)
+        {
+            Assert.That(message, Does.Not.Contain("#host="));
+            Assert.That(message, Does.Not.Contain("secret-token"));
+        }
+    }
+
+    private sealed class CapturingLogger(List<string> messages) : ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            => messages.Add(formatter(state, exception));
     }
 }

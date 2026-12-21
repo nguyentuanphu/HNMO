@@ -6,7 +6,9 @@
 # Visible console mode: pass --foreground (or --window / --console) or set "ConsoleWindow": true
 # in save/hnmo-settings.json (or HNMO_FOREGROUND=1 / HNMO_WINDOW=1).
 set -euo pipefail
-cd "$(dirname "$0")"
+script_dir="$(cd "$(dirname "$0")" && pwd -P)"
+script_path="$script_dir/$(basename "$0")"
+cd "$script_dir"
 if [ ! -d Data/Monsters ] && [ ! -d Data/packs ]; then
   echo "The game data is missing. Copy the Data folder of the game into $(pwd)/Data."
   exit 1
@@ -42,12 +44,13 @@ foreground="${HNMO_FOREGROUND:-${HNMO_WINDOW:-}}"
 if [ -n "$cli" ]; then foreground=1; fi
 forward_args=()
 open_browser_flag=0
+no_browser_flag=0
 service_flag=0
 for arg in "$@"; do
   case "$arg" in
     --foreground|--window|--console) foreground=1 ;;
     --open-browser) open_browser_flag=1; forward_args+=("$arg") ;;
-    --no-browser) forward_args+=("$arg") ;;
+    --no-browser) no_browser_flag=1; forward_args+=("$arg") ;;
     --service) service_flag=1; forward_args+=("$arg") ;;
   esac
 done
@@ -62,12 +65,31 @@ if [ -z "$foreground" ]; then
     if [ -n "$existing_pid" ] && kill -0 "$existing_pid" 2>/dev/null; then
       port=""
       admin_port=""
+      s6_enabled=1
+      s9_enabled=0
+      classic_enabled=0
       if [ -r save/hnmo-settings.json ]; then
         port="$(sed -n 's/.*"WebPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1 || true)"
         admin_port="$(sed -n 's/.*"AdminPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1 || true)"
+        if grep -qiE '"SeasonSixEnabled"[[:space:]]*:[[:space:]]*false' save/hnmo-settings.json 2>/dev/null; then
+          s6_enabled=0
+        fi
+        if grep -qiE '"SeasonNineEnabled"[[:space:]]*:[[:space:]]*true' save/hnmo-settings.json 2>/dev/null; then
+          s9_enabled=1
+        fi
+        if grep -qiE '"ClassicEnabled"[[:space:]]*:[[:space:]]*true' save/hnmo-settings.json 2>/dev/null; then
+          classic_enabled=1
+        fi
       fi
       port="${port:-8080}"
       admin_port="${admin_port:-8095}"
+      if [ "$s6_enabled" -eq 0 ]; then
+        if [ "$s9_enabled" -eq 1 ]; then
+          admin_port=$((admin_port + 1))
+        elif [ "$classic_enabled" -eq 1 ]; then
+          admin_port=$((admin_port + 3))
+        fi
+      fi
       if [ -f save/host-account-ready.json ]; then
         admin_url="http://127.0.0.1:$admin_port/server-control"
       else
@@ -77,10 +99,12 @@ if [ -z "$foreground" ]; then
       echo "HNMO is already running (PID $existing_pid). Admin: $admin_url  Game: $game_url (LAN address is shown in the admin panel). Use --open-browser to open a browser, or ./stop-hnmo.sh to stop."
       echo "HNMO đang chạy sẵn (PID $existing_pid). Quản trị: $admin_url  Game: $game_url (xem địa chỉ LAN trong trang quản trị). Dùng --open-browser để mở trình duyệt, hoặc ./stop-hnmo.sh để tắt."
       should_open=0
-      if { [ "$open_browser_flag" -eq 1 ] || is_truthy "${HNMO_OPEN_BROWSER:-}"; } \
-        && ! { [ "$service_flag" -eq 1 ] || is_truthy "${HNMO_NO_BROWSER:-}"; } \
-        && has_graphical_desktop; then
-        should_open=1
+      if ! { [ "$service_flag" -eq 1 ] || is_truthy "${HNMO_NO_BROWSER:-}"; } && has_graphical_desktop; then
+        if [ "$open_browser_flag" -eq 1 ] || is_truthy "${HNMO_OPEN_BROWSER:-}"; then
+          should_open=1
+        elif [ "$no_browser_flag" -eq 0 ] && [ ! -f save/host-account-ready.json ]; then
+          should_open=1
+        fi
       fi
       if [ "$should_open" -eq 1 ]; then
         open_url="$admin_url"
@@ -97,7 +121,7 @@ if [ -z "$foreground" ]; then
       exit 0
     fi
   fi
-  HNMO_FOREGROUND=1 nohup "$0" --foreground ${forward_args[@]+"${forward_args[@]}"} > save/logs/console.log 2>&1 &
+  HNMO_FOREGROUND=1 nohup "$script_path" --foreground ${forward_args[@]+"${forward_args[@]}"} > save/logs/console.log 2>&1 &
   child=$!
   echo "$child" > save/hnmo.pid
   # A start that finds an update it can't go back from by itself stops at once with exit code 75 (its message is in

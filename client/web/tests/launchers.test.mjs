@@ -951,7 +951,7 @@ test('unix launcher files use LF line endings and contain no stale auto-open bro
   assert.doesNotMatch(desktop, /mở HNMO trong trình duyệt/i);
 });
 
-function createFakeStartHnmoRoot({ fakeUname = null, withOpen = true, withXdgOpen = true, writeLivePid = false, port = 18080, adminPort = 18095, hostAccountReady = false } = {}) {
+function createFakeStartHnmoRoot({ fakeUname = null, withOpen = true, withXdgOpen = true, writeLivePid = false, port = 18080, adminPort = 18095, hostAccountReady = false, settingsExtra = {} } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hnmo-start-sh-'));
   const fakeBin = path.join(root, 'fake-bin');
   const saveDir = path.join(root, 'save');
@@ -968,7 +968,7 @@ function createFakeStartHnmoRoot({ fakeUname = null, withOpen = true, withXdgOpe
     fs.chmodSync(dest, 0o755);
   }
 
-  fs.writeFileSync(path.join(saveDir, 'hnmo-settings.json'), `{"WebPort":${port},"AdminPort":${adminPort}}\n`, 'utf8');
+  fs.writeFileSync(path.join(saveDir, 'hnmo-settings.json'), `${JSON.stringify({ WebPort: port, AdminPort: adminPort, ...settingsExtra })}\n`, 'utf8');
   fs.writeFileSync(path.join(saveDir, 'host-setup.token'), 'unix-tok\n', 'utf8');
   if (hostAccountReady) {
     fs.writeFileSync(path.join(saveDir, 'host-account-ready.json'), '{}\n', 'utf8');
@@ -1117,6 +1117,35 @@ test('start-hnmo.sh already-running PID suppresses browser by default and honors
   assert.equal(ssh.calls, '');
   const headlessLinux = runCase(['--open-browser'], {}, { fakeUname: 'Linux', withOpen: false });
   assert.equal(headlessLinux.calls, '');
+
+  // Live-PID graphical desktop (Linux DISPLAY=:0 and macOS Darwin): auto-opens #host=<token> while host-account-ready.json is missing,
+  // suppresses auto-open once host-account-ready.json exists, and honors explicit --no-browser.
+  const linuxFirstRunDesktop = runCase([], { DISPLAY: ':0' }, { fakeUname: 'Linux', withOpen: false, hostAccountReady: false });
+  assert.equal(linuxFirstRunDesktop.calls, 'xdg-open http://127.0.0.1:18095/create-host-account#host=unix-tok');
+  const linuxReadyDesktop = runCase([], { DISPLAY: ':0' }, { fakeUname: 'Linux', withOpen: false, hostAccountReady: true });
+  assert.equal(linuxReadyDesktop.calls, '');
+  const linuxExplicitNoBrowser = runCase(['--no-browser'], { DISPLAY: ':0' }, { fakeUname: 'Linux', withOpen: false, hostAccountReady: false });
+  assert.equal(linuxExplicitNoBrowser.calls, '');
+
+  const darwinFirstRunDesktop = runCase([], {}, { fakeUname: 'Darwin', withXdgOpen: false, hostAccountReady: false });
+  assert.equal(darwinFirstRunDesktop.calls, 'open http://127.0.0.1:18095/create-host-account#host=unix-tok');
+  const darwinReadyDesktop = runCase([], {}, { fakeUname: 'Darwin', withXdgOpen: false, hostAccountReady: true });
+  assert.equal(darwinReadyDesktop.calls, '');
+
+  // Primary realm AdminPort offset: +1 when S6 off & S9 on; +3 when S6 & S9 off & Classic on.
+  const s9Only = runCase(['--open-browser'], { DISPLAY: ':0' }, {
+    fakeUname: 'Linux',
+    withOpen: false,
+    settingsExtra: { SeasonSixEnabled: false, SeasonNineEnabled: true, ClassicEnabled: false },
+  });
+  assert.equal(s9Only.calls, 'xdg-open http://127.0.0.1:18096/create-host-account#host=unix-tok');
+
+  const classicOnly = runCase(['--open-browser'], { DISPLAY: ':0' }, {
+    fakeUname: 'Linux',
+    withOpen: false,
+    settingsExtra: { SeasonSixEnabled: false, SeasonNineEnabled: false, ClassicEnabled: true },
+  });
+  assert.equal(classicOnly.calls, 'xdg-open http://127.0.0.1:18098/create-host-account#host=unix-tok');
 });
 
 test('start-hnmo.sh and Start HNMO.command forward --open-browser, --no-browser, and --service in foreground and background', async () => {
@@ -1176,6 +1205,24 @@ test('start-hnmo.sh and Start HNMO.command forward --open-browser, --no-browser,
       assert.equal(res.status, 0, res.stderr || res.stdout);
       const forwarded = await waitForArgs(argsLog);
       assert.equal(forwarded, expected, `${entry} ${args.join(' ')}`);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }
+
+  // Invoking start-hnmo.sh via a relative subdirectory path in background mode resolves absolute script path before cd.
+  {
+    const { root, fakeBin, argsLog } = createFakeStartHnmoRoot();
+    try {
+      const relEntry = `./${path.basename(root)}/start-hnmo.sh`;
+      const res = spawnSync(bash, [relEntry, '--open-browser'], {
+        cwd: path.dirname(root),
+        env: buildStartHnmoEnv(fakeBin),
+        encoding: 'utf8',
+      });
+      assert.equal(res.status, 0, res.stderr || res.stdout);
+      const forwarded = await waitForArgs(argsLog);
+      assert.equal(forwarded, '--open-browser', relEntry);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

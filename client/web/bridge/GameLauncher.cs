@@ -3297,11 +3297,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             return;
         }
 
-        var url = options.NoBrowser
-            && !this.HasHostAccountReady()
-            && File.Exists(Path.Combine(this.SaveFullPath, "setup-complete.json"))
-            ? this.WithHostSecret($"{this.PrimaryAdminUrl.TrimEnd('/')}/create-host-account")
-            : this.WithHostSecret($"http://localhost:{options.WebPort}{StartingPage.PagePath}");
+        var url = this.WithHostSecret($"http://localhost:{options.WebPort}{StartingPage.PagePath}");
         this._earlyOpen = Task.Run(() => this.OpenBrowserForTest(url, logger));
     }
 
@@ -5250,6 +5246,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         {
             lines.Add("No browser opened by itself. Open the address below yourself (copy it into your browser).");
             lines.Add("Không tự mở trình duyệt. Hãy tự mở địa chỉ bên dưới (sao chép vào trình duyệt của bạn).");
+            if (firstRun)
+            {
+                lines.Add("Headless / SSH without a browser? Run: ./start-hnmo.sh --create-admin --email you@example.com");
+            }
         }
 
         lines.Add("HNMO is ready.");
@@ -7273,20 +7273,33 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     /// <param name="url">The address.</param>
     /// <param name="logger">Where the result is noted (null: the console).</param>
     /// <returns>True when an attempt started without an error (the browser can still be slow to show).</returns>
+    internal static string RedactFragment(string url)
+    {
+        var hashIndex = url.IndexOf('#');
+        return hashIndex >= 0 ? url[..hashIndex] : url;
+    }
+
     internal static bool OpenBrowser(string? url, ILogger? logger = null)
+        => OpenBrowser(url, logger, browserAttempts: null);
+
+    internal static bool OpenBrowser(
+        string? url,
+        ILogger? logger,
+        Func<string, IEnumerable<(string Name, Func<Process?> Start)>>? browserAttempts)
     {
         if (string.IsNullOrEmpty(url))
         {
             return false;
         }
 
+        var safeUrl = RedactFragment(url);
         if ((OperatingSystem.IsLinux() || OperatingSystem.IsMacOS()) && !HasGraphicalDesktop())
         {
-            Note(logger, $"No graphical desktop detected; open this address yourself: {url}");
+            Note(logger, $"No graphical desktop detected; open this address yourself: {safeUrl}");
             return false;
         }
 
-        foreach (var (name, start) in BrowserAttempts(url))
+        foreach (var (name, start) in (browserAttempts ?? BrowserAttempts)(url))
         {
             try
             {
@@ -7296,7 +7309,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     throw new InvalidOperationException($"{name} ended with exit code {started.ExitCode}");
                 }
 
-                Note(logger, $"Browser opened with {name}: {url}");
+                Note(logger, $"Browser opened with {name}: {safeUrl}");
                 return true;
             }
             catch (Exception ex)
@@ -7305,7 +7318,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             }
         }
 
-        Note(logger, $"No browser could be opened by HNMO. Open this address yourself: {url}");
+        Note(logger, $"No browser could be opened by HNMO. Open this address yourself: {safeUrl}");
         return false;
     }
 
