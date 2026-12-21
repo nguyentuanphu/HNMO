@@ -229,7 +229,7 @@ else
                             <li>
                                 <strong>[@notice.Realm]</strong>
                                 <code>@notice.AccountLogin</code>@if (!string.IsNullOrWhiteSpace(notice.CharacterName)) { <span> / <code>@notice.CharacterName</code></span> }
-                                — @notice.SourceStorage &rarr; <strong>@notice.Destination</strong> (@notice.ItemCount @L("item(s)", "vật phẩm")): @notice.ItemSummary
+                                — @LocalizeStorageToken(notice.SourceStorage) &rarr; <strong>@LocalizeStorageToken(notice.Destination)</strong> (@notice.ItemCount @L("item(s)", "vật phẩm")): @notice.ItemSummary
                             </li>
                         }
                     </ul>

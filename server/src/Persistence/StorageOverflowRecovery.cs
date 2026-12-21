@@ -257,8 +257,9 @@ public static class StorageOverflowNoticeStore
 
             return JsonSerializer.Deserialize<List<StorageOverflowNotice>>(row.PayloadJson) ?? [];
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            System.Diagnostics.Trace.TraceWarning($"Failed to load storage overflow notices: {ex.Message}");
             return [];
         }
     }
@@ -270,16 +271,23 @@ public static class StorageOverflowNoticeStore
             return;
         }
 
-        if (notices.Count == 0)
+        try
         {
-            _persistentBackend.UpsertBatch([], [(FeatureKey, ScopeId)]);
-            return;
-        }
+            if (notices.Count == 0)
+            {
+                _persistentBackend.UpsertBatch([], [(FeatureKey, ScopeId)]);
+                return;
+            }
 
-        var json = JsonSerializer.Serialize(notices);
-        _persistentBackend.UpsertBatch(
-            [new HnmoFeatureRow(FeatureKey, ScopeId, json, DateTime.UtcNow)],
-            []);
+            var json = JsonSerializer.Serialize(notices);
+            _persistentBackend.UpsertBatch(
+                [new HnmoFeatureRow(FeatureKey, ScopeId, json, DateTime.UtcNow)],
+                []);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            System.Diagnostics.Trace.TraceWarning($"Failed to persist storage overflow notices: {ex.Message}");
+        }
     }
 }
 
@@ -292,8 +300,15 @@ public static class StorageOverflowRecoveryStore
     /// <summary>Feature key in <c>hnmo.player_feature_state</c> used to persist recovered overflow items.</summary>
     public const string FeatureKey = "storage.overflow.items";
 
+    /// <summary>Feature key used to quarantine corrupt recovery payloads instead of overwriting them.</summary>
+    public const string CorruptFeatureKey = "storage.overflow.corrupt";
+
     private static readonly ConcurrentDictionary<string, List<StorageOverflowItemSnapshot>> InMemoryBuckets = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<string, string> InMemoryQuarantine = new(StringComparer.Ordinal);
     private static readonly object Gate = new();
+
+    /// <summary>Gets quarantined corrupt payloads keyed by quarantine scope id (for diagnostics and tests).</summary>
+    public static IReadOnlyDictionary<string, string> QuarantinedPayloads => InMemoryQuarantine;
 
     /// <summary>Builds the canonical scope key for an account, character, and source storage.</summary>
     /// <param name="accountLogin">Account login name.</param>
@@ -390,12 +405,82 @@ public static class StorageOverflowRecoveryStore
         }
     }
 
+    /// <summary>Builds the feature-row upsert or delete needed to append <paramref name="items"/> transactionally.</summary>
+    /// <param name="backend">Optional durable row backend used to read current items.</param>
+    /// <param name="accountLogin">Account login name.</param>
+    /// <param name="characterName">Character name.</param>
+    /// <param name="sourceStorage">Source storage kind.</param>
+    /// <param name="items">Items to append.</param>
+    /// <returns>Feature row to upsert and list of snapshot item IDs.</returns>
+    public static (HnmoFeatureRow Row, List<Guid> ItemIds) BuildAppendRow(
+        IHnmoPlayerStateRowBackend? backend,
+        string accountLogin,
+        string characterName,
+        string sourceStorage,
+        IReadOnlyList<StorageOverflowItemSnapshot> items)
+    {
+        var scopeId = BuildScopeKey(accountLogin, characterName, sourceStorage);
+        lock (Gate)
+        {
+            var existing = LoadUnlocked(backend, scopeId);
+            var existingIds = existing.Select(i => i.ItemId).Where(id => id != Guid.Empty).ToHashSet();
+            var addedIds = new List<Guid>(items.Count);
+            foreach (var item in items)
+            {
+                if (item.ItemId != Guid.Empty && existingIds.Contains(item.ItemId))
+                {
+                    continue;
+                }
+
+                existing.Add(item);
+                if (item.ItemId != Guid.Empty)
+                {
+                    existingIds.Add(item.ItemId);
+                    addedIds.Add(item.ItemId);
+                }
+            }
+
+            var json = JsonSerializer.Serialize(existing);
+            return (new HnmoFeatureRow(FeatureKey, scopeId, json, DateTime.UtcNow), addedIds);
+        }
+    }
+
+    /// <summary>Builds the feature-row upsert or delete needed to remove <paramref name="recoveredItemIds"/> transactionally.</summary>
+    /// <param name="backend">Optional durable row backend used to read current items.</param>
+    /// <param name="accountLogin">Account login name.</param>
+    /// <param name="characterName">Character name.</param>
+    /// <param name="sourceStorage">Source storage kind.</param>
+    /// <param name="recoveredItemIds">Recovered item identifiers.</param>
+    /// <returns>Upsert row (if items remain) or delete key (if empty).</returns>
+    public static (HnmoFeatureRow? Upsert, (string Feature, string ScopeId)? Delete) BuildRemoveMutation(
+        IHnmoPlayerStateRowBackend? backend,
+        string accountLogin,
+        string characterName,
+        string sourceStorage,
+        IReadOnlyCollection<Guid> recoveredItemIds)
+    {
+        var scopeId = BuildScopeKey(accountLogin, characterName, sourceStorage);
+        lock (Gate)
+        {
+            var existing = LoadUnlocked(backend, scopeId);
+            var remaining = existing.Where(i => !recoveredItemIds.Contains(i.ItemId)).ToList();
+            if (remaining.Count == 0)
+            {
+                return (null, (FeatureKey, scopeId));
+            }
+
+            var json = JsonSerializer.Serialize(remaining);
+            return (new HnmoFeatureRow(FeatureKey, scopeId, json, DateTime.UtcNow), null);
+        }
+    }
+
     /// <summary>Clears all in-memory recovery buckets (intended for tests).</summary>
     public static void ClearAll()
     {
         lock (Gate)
         {
             InMemoryBuckets.Clear();
+            InMemoryQuarantine.Clear();
         }
     }
 
@@ -411,8 +496,9 @@ public static class StorageOverflowRecoveryStore
                 {
                     return JsonSerializer.Deserialize<List<StorageOverflowItemSnapshot>>(row.PayloadJson) ?? [];
                 }
-                catch (JsonException)
+                catch (JsonException ex)
                 {
+                    QuarantineCorruptPayload(backend, scopeId, row.PayloadJson, ex);
                     return [];
                 }
             }
@@ -421,6 +507,23 @@ public static class StorageOverflowRecoveryStore
         }
 
         return InMemoryBuckets.TryGetValue(scopeId, out var list) ? [.. list] : [];
+    }
+
+    private static void QuarantineCorruptPayload(IHnmoPlayerStateRowBackend backend, string scopeId, string payloadJson, JsonException ex)
+    {
+        var quarantineScope = $"{scopeId}|{DateTime.UtcNow:yyyyMMddHHmmssfff}";
+        InMemoryQuarantine[quarantineScope] = payloadJson;
+        System.Diagnostics.Trace.TraceError($"Corrupt storage overflow recovery payload for scope '{scopeId}' quarantined under '{quarantineScope}': {ex.Message}");
+        try
+        {
+            backend.UpsertBatch(
+                [new HnmoFeatureRow(CorruptFeatureKey, quarantineScope, payloadJson, DateTime.UtcNow)],
+                []);
+        }
+        catch (Exception backendEx) when (backendEx is not OperationCanceledException)
+        {
+            System.Diagnostics.Trace.TraceWarning($"Could not persist quarantined overflow payload for '{scopeId}': {backendEx.Message}");
+        }
     }
 
     private static void SaveUnlocked(IHnmoPlayerStateRowBackend? backend, string scopeId, List<StorageOverflowItemSnapshot> items)

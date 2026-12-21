@@ -115,6 +115,32 @@ public partial class HostOverviewPanel : ComponentBase, IDisposable
         ? L($"{(int)uptime.TotalDays} d {uptime.Hours} h", $"{(int)uptime.TotalDays} ngày {uptime.Hours} giờ")
         : L($"{(int)uptime.TotalHours} h {uptime.Minutes} min", $"{(int)uptime.TotalHours} giờ {uptime.Minutes} phút");
 
+    private static string LocalizeStorageToken(string token)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return token;
+        }
+
+        var parts = token.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        for (var i = 0; i < parts.Length; i++)
+        {
+            parts[i] = parts[i] switch
+            {
+                "Inventory" => L("Inventory", "Túi đồ"),
+                "Vault" => L("Vault", "Rương đồ"),
+                "AccountVault" => L("AccountVault", "Rương đồ"),
+                "PersonalShop" => L("PersonalShop", "Cửa hàng cá nhân"),
+                "OverflowRecovery" => L("OverflowRecovery", "Kho khôi phục"),
+                "MerchantStore" => L("MerchantStore", "Cửa hàng NPC"),
+                "SkippedFromNpcGrid" => L("SkippedFromNpcGrid", "Bỏ qua khỏi lưới NPC"),
+                _ => parts[i],
+            };
+        }
+
+        return string.Join("+", parts);
+    }
+
     private async Task CheckNowAsync()
     {
         if (this._disposed)

@@ -626,6 +626,238 @@ public class StorageOverflowRecoveryTests
     }
 
     /// <summary>
+    /// Verifies that when saving fails after a PersonalShop overflow item was relocated into Inventory,
+    /// the item is removed from the inventory grid and restored to its original shop slot.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task SavesDisabled_PersonalShopOverflowRelocatedToInventory_ClearsInventoryGridAndRestoresSlotAsync()
+    {
+        StorageOverflowHandler.CurrentRealm = () => "s6";
+        var smallDef = CreateItemDef(group: 14, number: 13, width: 1, height: 1, name: "Jewel of Bless");
+        var largeDef = CreateItemDef(group: 0, number: 29, width: 2, height: 2, name: "Shop Sword");
+        var (context, _) = CreateContextWithTestLogger(smallDef, largeDef);
+        var player = await CreatePersistedTestPlayerAsync(context, "acc_shop_nosave").ConfigureAwait(false);
+        var character = CreatePersistedCharacter(context, player, "ShopNoSaveChar");
+
+        var firstShopSlot = InventoryConstants.FirstStoreItemSlotIndex;
+        for (byte offset = 0; offset < InventoryConstants.StoreSize; offset++)
+        {
+            var blockerItem = player.PersistenceContext.CreateNew<Item>();
+            blockerItem.Definition = smallDef;
+            blockerItem.ItemSlot = (byte)(firstShopSlot + offset);
+            blockerItem.Durability = 1;
+            blockerItem.Serial = Guid.NewGuid();
+            character.Inventory!.Items.Add(blockerItem);
+        }
+
+        var shopOverflowItem = player.PersistenceContext.CreateNew<Item>();
+        shopOverflowItem.Definition = largeDef;
+        shopOverflowItem.ItemSlot = firstShopSlot;
+        shopOverflowItem.Durability = 20;
+        shopOverflowItem.Serial = Guid.NewGuid();
+        character.Inventory!.Items.Add(shopOverflowItem);
+        await player.PersistenceContext.SaveChangesAsync().ConfigureAwait(false);
+
+        player.DisableSaves();
+        await player.SetSelectedCharacterAsync(character).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(player.SelectedCharacter, Is.SameAs(character));
+            Assert.That(shopOverflowItem.ItemSlot, Is.EqualTo(firstShopSlot), "Original personal shop slot must be restored.");
+            Assert.That(player.Inventory!.Items.Any(i => ReferenceEquals(i, shopOverflowItem)), Is.False, "Inventory grid must not retain the rolled-back shop item.");
+            Assert.That(character.Inventory.Items.Any(i => ReferenceEquals(i, shopOverflowItem)), Is.True);
+        });
+    }
+
+    /// <summary>
+    /// Verifies that recovery restore is idempotent: if an item with the same <c>ItemId</c> or non-empty <c>Serial</c>
+    /// already exists in Inventory or Vault, the snapshot is skipped and pruned without duplication.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task IdempotentRestore_SkipsAndPrunesSnapshot_WhenItemWithSameIdOrSerialAlreadyExistsAsync()
+    {
+        StorageOverflowHandler.CurrentRealm = () => "s9";
+        var largeDef = CreateItemDef(group: 0, number: 30, width: 2, height: 2, name: "Crash-Safe Sword");
+        var (context, _) = CreateContextWithTestLogger(largeDef);
+        var player = await CreatePersistedTestPlayerAsync(context, "acc_idempotent").ConfigureAwait(false);
+        var character = CreatePersistedCharacter(context, player, "IdempotentChar");
+
+        var existingSerial = Guid.NewGuid();
+        var existingItem = player.PersistenceContext.CreateNew<Item>();
+        existingItem.Definition = largeDef;
+        existingItem.ItemSlot = InventoryConstants.EquippableSlotsCount;
+        existingItem.Durability = 35;
+        existingItem.Serial = existingSerial;
+        character.Inventory!.Items.Add(existingItem);
+        await player.PersistenceContext.SaveChangesAsync().ConfigureAwait(false);
+
+        StorageOverflowRecoveryStore.SaveOverflowItems(
+            null,
+            "acc_idempotent",
+            "IdempotentChar",
+            "Inventory",
+            [
+                new StorageOverflowItemSnapshot(
+                    Guid.NewGuid(),
+                    largeDef.Group,
+                    largeDef.Number,
+                    Level: 9,
+                    Durability: 35,
+                    HasSkill: false,
+                    SocketCount: 0,
+                    Serial: existingSerial,
+                    PetExperience: 0,
+                    PentagramElement: 0,
+                    PentagramErrtels: null,
+                    StorePrice: null,
+                    StorePriceCoinTypeValue: null,
+                    StorePriceItemGroup: null,
+                    StorePriceItemNumber: null,
+                    Options: [],
+                    ItemSetGroups: [],
+                    SourceStorage: "Inventory",
+                    OriginalSlot: 12,
+                    MovedAtUtc: DateTime.UtcNow),
+            ]);
+
+        await player.SetSelectedCharacterAsync(character).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(character.Inventory.Items.Count, Is.EqualTo(1), "Duplicate item must not be materialized.");
+            Assert.That(StorageOverflowRecoveryStore.LoadOverflowItems(null, "acc_idempotent", "IdempotentChar", "Inventory"), Is.Empty, "Stale duplicate snapshot must be pruned.");
+        });
+    }
+
+    /// <summary>
+    /// Verifies that persistence exceptions from <see cref="IHnmoPlayerStateRowBackend"/> never block
+    /// character entry or vault open, and keep in-memory storage items intact.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ThrowingBackend_NeverBlocksCharacterEntryOrVaultOpen_AndPreservesInMemoryItemsAsync()
+    {
+        StorageOverflowHandler.CurrentRealm = () => "classic";
+        var smallDef = CreateItemDef(group: 14, number: 13, width: 1, height: 1, name: "Jewel of Bless");
+        var largeDef = CreateItemDef(group: 0, number: 31, width: 2, height: 2, name: "Fault-Tolerant Sword");
+        var (context, logger) = CreateContextWithTestLogger(smallDef, largeDef);
+        var player = await CreatePersistedTestPlayerAsync(context, "acc_throwing").ConfigureAwait(false);
+        var character = CreatePersistedCharacter(context, player, "ThrowingChar");
+        await player.SetSelectedCharacterAsync(character).ConfigureAwait(false);
+
+        player.Account!.Vault = player.PersistenceContext.CreateNew<ItemStorage>();
+        for (byte slot = 0; slot < InventoryConstants.WarehouseSize; slot++)
+        {
+            var vaultItem = player.PersistenceContext.CreateNew<Item>();
+            vaultItem.Definition = smallDef;
+            vaultItem.ItemSlot = slot;
+            vaultItem.Durability = 1;
+            vaultItem.Serial = Guid.NewGuid();
+            player.Account.Vault.Items.Add(vaultItem);
+        }
+
+        for (byte slot = InventoryConstants.EquippableSlotsCount; slot < InventoryConstants.FirstExtensionItemSlotIndex; slot++)
+        {
+            var invItem = player.PersistenceContext.CreateNew<Item>();
+            invItem.Definition = smallDef;
+            invItem.ItemSlot = slot;
+            invItem.Durability = 1;
+            invItem.Serial = Guid.NewGuid();
+            character.Inventory!.Items.Add(invItem);
+        }
+
+        var invOverflow = player.PersistenceContext.CreateNew<Item>();
+        invOverflow.Definition = largeDef;
+        invOverflow.ItemSlot = InventoryConstants.EquippableSlotsCount;
+        invOverflow.Serial = Guid.NewGuid();
+        character.Inventory!.Items.Add(invOverflow);
+
+        var vaultOverflow = player.PersistenceContext.CreateNew<Item>();
+        vaultOverflow.Definition = largeDef;
+        vaultOverflow.ItemSlot = 0;
+        vaultOverflow.Serial = Guid.NewGuid();
+        player.Account.Vault.Items.Add(vaultOverflow);
+
+        var throwingBackend = new ThrowingRowBackend();
+        await StorageOverflowHandler.HandleCharacterStorageOverflowAsync(player, player.Inventory!, player.ShopStorage!, throwingBackend).ConfigureAwait(false);
+        var vaultStorage = new Storage(InventoryConstants.WarehouseSize, player.Account.Vault, throwOnOverflow: false);
+        await StorageOverflowHandler.HandleVaultOverflowAsync(player, vaultStorage, throwingBackend).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(character.Inventory.Items.Count, Is.EqualTo(65), "In-memory inventory items must be restored when backend throws.");
+            Assert.That(player.Account.Vault.Items.Count, Is.EqualTo(InventoryConstants.WarehouseSize + 1), "In-memory vault items must be restored when backend throws.");
+            Assert.That(logger.WarningMessages.Count, Is.GreaterThanOrEqualTo(2));
+        });
+    }
+
+    /// <summary>
+    /// Verifies that <see cref="StorageOverflowNoticeStore"/> persists notices to its configured
+    /// <see cref="IHnmoPlayerStateRowBackend"/> and reloads them across restarts.
+    /// </summary>
+    [Test]
+    public void PersistentNoticeStore_SurvivesMemoryClearAndReloadsFromBackend()
+    {
+        var backend = new InMemoryHnmoPlayerStateRowBackend();
+        StorageOverflowNoticeStore.ConfigurePersistentBackend(backend);
+        try
+        {
+            var notice = new StorageOverflowNotice(
+                Guid.NewGuid(),
+                DateTime.UtcNow,
+                "s6",
+                "acc_persist",
+                "CharPersist",
+                "Inventory",
+                "AccountVault",
+                1,
+                "Sword(Slot:12,+9)",
+                RequiresManualRecovery: false);
+
+            StorageOverflowNoticeStore.Record(notice);
+
+            // Simulate process restart by reconfiguring backend and reading into a fresh in-memory cache.
+            StorageOverflowNoticeStore.ConfigurePersistentBackend(null);
+            StorageOverflowNoticeStore.Clear();
+            StorageOverflowNoticeStore.ConfigurePersistentBackend(backend);
+
+            var reloaded = StorageOverflowNoticeStore.GetCurrentNotices();
+            Assert.That(reloaded.Count, Is.EqualTo(1));
+            Assert.That(reloaded[0].AccountLogin, Is.EqualTo("acc_persist"));
+            Assert.That(reloaded[0].CharacterName, Is.EqualTo("CharPersist"));
+        }
+        finally
+        {
+            StorageOverflowNoticeStore.ConfigurePersistentBackend(null);
+        }
+    }
+
+    /// <summary>
+    /// Verifies that a corrupt JSON recovery row is quarantined instead of being silently overwritten.
+    /// </summary>
+    [Test]
+    public void CorruptJsonRecoveryRow_IsQuarantinedInsteadOfOverwritten()
+    {
+        var backend = new InMemoryHnmoPlayerStateRowBackend();
+        var scopeId = StorageOverflowRecoveryStore.BuildScopeKey("acc_corrupt", "CorruptChar", "Inventory");
+        backend.UpsertBatch(
+            [new HnmoFeatureRow(StorageOverflowRecoveryStore.FeatureKey, scopeId, "{not-valid-json", DateTime.UtcNow)],
+            []);
+
+        var loaded = StorageOverflowRecoveryStore.LoadOverflowItems(backend, "acc_corrupt", "CorruptChar", "Inventory");
+        Assert.Multiple(() =>
+        {
+            Assert.That(loaded, Is.Empty);
+            Assert.That(backend.LoadAll(StorageOverflowRecoveryStore.CorruptFeatureKey).Count, Is.EqualTo(1));
+            Assert.That(backend.LoadAll(StorageOverflowRecoveryStore.CorruptFeatureKey)[0].PayloadJson, Is.EqualTo("{not-valid-json"));
+            Assert.That(StorageOverflowRecoveryStore.QuarantinedPayloads.Values, Does.Contain("{not-valid-json"));
+        });
+    }
+
+    /// <summary>
     /// Verifies that a merchant NPC whose <see cref="MonsterDefinition.MerchantStore"/> contains
     /// items that no longer fit into the NPC grid does not throw on load and emits an admin notice.
     /// </summary>
@@ -783,6 +1015,21 @@ public class StorageOverflowRecoveryTests
             LastBackup: null,
             Problems: [],
             StorageOverflows: notices);
+    }
+
+    private sealed class ThrowingRowBackend : IHnmoPlayerStateRowBackend
+    {
+        public void EnsureSchema() => throw new InvalidOperationException("Simulated backend failure.");
+
+        public IReadOnlyList<HnmoFeatureRow> LoadAll(string feature) => throw new InvalidOperationException("Simulated backend load failure.");
+
+        public void UpsertBatch(IReadOnlyList<HnmoFeatureRow> upserts, IReadOnlyList<(string Feature, string ScopeId)> deletes) => throw new InvalidOperationException("Simulated backend write failure.");
+
+        public int ArchiveExpired(DateTime cutoffUtc, string? feature = null) => 0;
+
+        public int CountRows(string? feature = null) => 0;
+
+        public int CountArchivedRows(string? feature = null) => 0;
     }
 
     private sealed class LocalTestPlayer(IGameContext gameContext) : Player(gameContext)

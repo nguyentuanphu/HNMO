@@ -1611,6 +1611,27 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     }
 
     /// <summary>
+    /// Saves this player's own <see cref="PersistenceContext"/> together with feature-state row mutations in one transaction when supported.
+    /// </summary>
+    /// <param name="upserts">Feature rows to upsert.</param>
+    /// <param name="deletes">Feature row keys to delete.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns><c>true</c> if saved; <c>false</c> if refused or failed.</returns>
+    internal async ValueTask<bool> SaveOwnContextAsync(
+        IReadOnlyList<HnmoFeatureRow> upserts,
+        IReadOnlyList<(string Feature, string ScopeId)> deletes,
+        CancellationToken cancellationToken = default)
+    {
+        if (this._persistence.SavesDisabled)
+        {
+            this.Logger.LogWarning("A direct save of {Player} is refused: an asset operation's outcome was lost, and the player is disconnected without a save.", this.Name);
+            return false;
+        }
+
+        return await this.PersistenceContext.SaveChangesWithFeatureStatesAsync(upserts, deletes, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Handles a packet of this player while holding its persistence lock, unless its packets are dropped
     /// (<see cref="IsDroppingPackets"/>): checked again once the lock is held, so a packet queued behind an action whose
     /// commit lost its answer isn't handled (K3 round 10, SF-1).

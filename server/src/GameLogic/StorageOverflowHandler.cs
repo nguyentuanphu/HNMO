@@ -34,7 +34,7 @@ internal static class StorageOverflowHandler
         IHnmoPlayerStateRowBackend? recoveryBackend = null)
     {
         var overflowEntries = new List<(Item Item, string SourceStorage)>();
-        var relocatedShopItems = new List<(Item Item, byte OriginalSlot)>();
+        var relocatedShopItems = new List<(Storage TargetStorage, Item Item, byte OriginalSlot)>();
 
         if (shopStorage is ShopStorage concreteShop && concreteShop.OverflowItems.Count > 0)
         {
@@ -43,7 +43,7 @@ internal static class StorageOverflowHandler
                 var originalSlot = item.ItemSlot;
                 if (inventory is Storage invStorage && invStorage.TryPlaceExistingItemInAnyFreeSlot(item))
                 {
-                    relocatedShopItems.Add((item, originalSlot));
+                    relocatedShopItems.Add((invStorage, item, originalSlot));
                     continue;
                 }
 
@@ -73,15 +73,12 @@ internal static class StorageOverflowHandler
                 var shopRelocationSaved = await TrySaveOwnContextAsync(player, "relocating personal shop overflow into inventory").ConfigureAwait(false);
                 if (!shopRelocationSaved)
                 {
-                    foreach (var (relocatedItem, originalSlot) in relocatedShopItems)
-                    {
-                        relocatedItem.ItemSlot = originalSlot;
-                    }
+                    await RevertRelocatedShopItemsAsync(character, relocatedShopItems).ConfigureAwait(false);
                 }
             }
 
-            await TryRestoreFromRecoveryAsync(player, inventory, accountLogin, characterName, "Inventory", backend).ConfigureAwait(false);
-            await TryRestoreFromRecoveryAsync(player, inventory, accountLogin, characterName, "PersonalShop", backend).ConfigureAwait(false);
+            await TryRestoreFromRecoveryAsync(player, inventory, accountLogin, characterName, "Inventory", backend, recoveryBackend is not null).ConfigureAwait(false);
+            await TryRestoreFromRecoveryAsync(player, inventory, accountLogin, characterName, "PersonalShop", backend, recoveryBackend is not null).ConfigureAwait(false);
             return;
         }
 
@@ -119,29 +116,61 @@ internal static class StorageOverflowHandler
             }
         }
 
+        var useTransactionalFeatureWrites = recoveryBackend is null
+            && player.PersistenceContext is { SupportsTransactionalFeatureStateWrites: true };
+
         var writtenRecoveryIds = new List<(string SourceStorage, List<Guid> Ids)>();
+        var transactionalUpserts = new List<HnmoFeatureRow>();
+        var recoveryWriteFailed = false;
+
         if (movedToRecovery.Count > 0)
         {
             foreach (var group in movedToRecovery.GroupBy(e => e.SourceStorage, StringComparer.Ordinal))
             {
                 var snapshots = group.Select(e => ToSnapshot(e.Item, e.SourceStorage)).ToList();
-                StorageOverflowRecoveryStore.SaveOverflowItems(backend, accountLogin, characterName, group.Key, snapshots);
-                writtenRecoveryIds.Add((group.Key, snapshots.Select(s => s.ItemId).ToList()));
+                try
+                {
+                    if (useTransactionalFeatureWrites)
+                    {
+                        var (row, _) = StorageOverflowRecoveryStore.BuildAppendRow(backend, accountLogin, characterName, group.Key, snapshots);
+                        transactionalUpserts.Add(row);
+                    }
+                    else
+                    {
+                        StorageOverflowRecoveryStore.SaveOverflowItems(backend, accountLogin, characterName, group.Key, snapshots);
+                        writtenRecoveryIds.Add((group.Key, snapshots.Select(s => s.ItemId).ToList()));
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    recoveryWriteFailed = true;
+                    player.Logger.LogWarning(
+                        ex,
+                        "Failed to persist recovery overflow items for account {Account}, character {Character} in realm {Realm}; restoring in-memory storage.",
+                        accountLogin,
+                        characterName,
+                        realm);
+                    break;
+                }
             }
         }
 
-        var saved = await TrySaveOwnContextAsync(player, "moving storage overflow items").ConfigureAwait(false);
+        var saved = false;
+        if (!recoveryWriteFailed)
+        {
+            saved = useTransactionalFeatureWrites && transactionalUpserts.Count > 0
+                ? await TrySaveOwnContextWithFeatureStatesAsync(player, transactionalUpserts, [], "moving storage overflow items").ConfigureAwait(false)
+                : await TrySaveOwnContextAsync(player, "moving storage overflow items").ConfigureAwait(false);
+        }
+
         if (!saved)
         {
             foreach (var (sourceStorage, ids) in writtenRecoveryIds)
             {
-                StorageOverflowRecoveryStore.RemoveOverflowItems(backend, accountLogin, characterName, sourceStorage, ids);
+                TryRemoveOverflowItemsSafe(backend, accountLogin, characterName, sourceStorage, ids, player.Logger);
             }
 
-            foreach (var (relocatedItem, originalSlot) in relocatedShopItems)
-            {
-                relocatedItem.ItemSlot = originalSlot;
-            }
+            await RevertRelocatedShopItemsAsync(character, relocatedShopItems).ConfigureAwait(false);
 
             if (vaultStorage is not null)
             {
@@ -178,17 +207,19 @@ internal static class StorageOverflowHandler
                 movedToVault.Count,
                 summary);
 
-            StorageOverflowNoticeStore.Record(new StorageOverflowNotice(
-                Guid.NewGuid(),
-                DateTime.UtcNow,
-                realm,
-                accountLogin,
-                characterName,
-                string.Join("+", movedToVault.Select(e => e.SourceStorage).Distinct(StringComparer.Ordinal)),
-                "AccountVault",
-                movedToVault.Count,
-                summary,
-                RequiresManualRecovery: false));
+            TryRecordNoticeSafe(
+                new StorageOverflowNotice(
+                    Guid.NewGuid(),
+                    DateTime.UtcNow,
+                    realm,
+                    accountLogin,
+                    characterName,
+                    string.Join("+", movedToVault.Select(e => e.SourceStorage).Distinct(StringComparer.Ordinal)),
+                    "AccountVault",
+                    movedToVault.Count,
+                    summary,
+                    RequiresManualRecovery: false),
+                player.Logger);
         }
 
         if (movedToRecovery.Count > 0)
@@ -202,17 +233,19 @@ internal static class StorageOverflowHandler
                 movedToRecovery.Count,
                 summary);
 
-            StorageOverflowNoticeStore.Record(new StorageOverflowNotice(
-                Guid.NewGuid(),
-                DateTime.UtcNow,
-                realm,
-                accountLogin,
-                characterName,
-                string.Join("+", movedToRecovery.Select(e => e.SourceStorage).Distinct(StringComparer.Ordinal)),
-                "OverflowRecovery",
-                movedToRecovery.Count,
-                summary,
-                RequiresManualRecovery: true));
+            TryRecordNoticeSafe(
+                new StorageOverflowNotice(
+                    Guid.NewGuid(),
+                    DateTime.UtcNow,
+                    realm,
+                    accountLogin,
+                    characterName,
+                    string.Join("+", movedToRecovery.Select(e => e.SourceStorage).Distinct(StringComparer.Ordinal)),
+                    "OverflowRecovery",
+                    movedToRecovery.Count,
+                    summary,
+                    RequiresManualRecovery: true),
+                player.Logger);
         }
 
         await NotifyPlayerAsync(player, movedToVault.Count, movedToRecovery.Count).ConfigureAwait(false);
@@ -238,7 +271,7 @@ internal static class StorageOverflowHandler
 
         if (vaultStorage.OverflowItems.Count == 0)
         {
-            await TryRestoreVaultFromRecoveryAsync(player, vaultStorage, accountLogin, backend).ConfigureAwait(false);
+            await TryRestoreVaultFromRecoveryAsync(player, vaultStorage, accountLogin, backend, recoveryBackend is not null).ConfigureAwait(false);
             return;
         }
 
@@ -252,12 +285,47 @@ internal static class StorageOverflowHandler
 
         var snapshots = overflow.Select(i => ToSnapshot(i, "Vault")).ToList();
         var snapshotIds = snapshots.Select(s => s.ItemId).ToList();
-        StorageOverflowRecoveryStore.SaveOverflowItems(backend, accountLogin, string.Empty, "Vault", snapshots);
+        var useTransactionalFeatureWrites = recoveryBackend is null
+            && player.PersistenceContext is { SupportsTransactionalFeatureStateWrites: true };
 
-        var saved = await TrySaveOwnContextAsync(player, "moving vault overflow items").ConfigureAwait(false);
+        HnmoFeatureRow? transactionalUpsert = null;
+        var recoveryWriteFailed = false;
+        try
+        {
+            if (useTransactionalFeatureWrites)
+            {
+                (transactionalUpsert, _) = StorageOverflowRecoveryStore.BuildAppendRow(backend, accountLogin, string.Empty, "Vault", snapshots);
+            }
+            else
+            {
+                StorageOverflowRecoveryStore.SaveOverflowItems(backend, accountLogin, string.Empty, "Vault", snapshots);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            recoveryWriteFailed = true;
+            player.Logger.LogWarning(
+                ex,
+                "Failed to persist vault recovery overflow items for account {Account} in realm {Realm}; restoring in-memory vault.",
+                accountLogin,
+                realm);
+        }
+
+        var saved = false;
+        if (!recoveryWriteFailed)
+        {
+            saved = useTransactionalFeatureWrites && transactionalUpsert is not null
+                ? await TrySaveOwnContextWithFeatureStatesAsync(player, [transactionalUpsert], [], "moving vault overflow items").ConfigureAwait(false)
+                : await TrySaveOwnContextAsync(player, "moving vault overflow items").ConfigureAwait(false);
+        }
+
         if (!saved)
         {
-            StorageOverflowRecoveryStore.RemoveOverflowItems(backend, accountLogin, string.Empty, "Vault", snapshotIds);
+            if (!recoveryWriteFailed && !useTransactionalFeatureWrites)
+            {
+                TryRemoveOverflowItemsSafe(backend, accountLogin, string.Empty, "Vault", snapshotIds, player.Logger);
+            }
+
             foreach (var item in overflow)
             {
                 item.ItemSlot = originalSlots[item];
@@ -280,17 +348,19 @@ internal static class StorageOverflowHandler
             overflow.Count,
             summary);
 
-        StorageOverflowNoticeStore.Record(new StorageOverflowNotice(
-            Guid.NewGuid(),
-            DateTime.UtcNow,
-            realm,
-            accountLogin,
-            characterName,
-            "Vault",
-            "OverflowRecovery",
-            overflow.Count,
-            summary,
-            RequiresManualRecovery: true));
+        TryRecordNoticeSafe(
+            new StorageOverflowNotice(
+                Guid.NewGuid(),
+                DateTime.UtcNow,
+                realm,
+                accountLogin,
+                characterName,
+                "Vault",
+                "OverflowRecovery",
+                overflow.Count,
+                summary,
+                RequiresManualRecovery: true),
+            player.Logger);
 
         await NotifyPlayerAsync(player, movedToVaultCount: 0, movedToRecoveryCount: overflow.Count).ConfigureAwait(false);
     }
@@ -335,17 +405,31 @@ internal static class StorageOverflowHandler
             merchantStorage.OverflowItems.Count,
             summary);
 
-        StorageOverflowNoticeStore.Record(new StorageOverflowNotice(
-            Guid.NewGuid(),
-            DateTime.UtcNow,
-            realm,
-            mapName,
-            npcName,
-            "MerchantStore",
-            "SkippedFromNpcGrid",
-            merchantStorage.OverflowItems.Count,
-            summary,
-            RequiresManualRecovery: true));
+        TryRecordNoticeSafe(
+            new StorageOverflowNotice(
+                Guid.NewGuid(),
+                DateTime.UtcNow,
+                realm,
+                mapName,
+                npcName,
+                "MerchantStore",
+                "SkippedFromNpcGrid",
+                merchantStorage.OverflowItems.Count,
+                summary,
+                RequiresManualRecovery: true),
+            logger);
+    }
+
+    private static async ValueTask RevertRelocatedShopItemsAsync(
+        Character? character,
+        List<(Storage TargetStorage, Item Item, byte OriginalSlot)> relocatedShopItems)
+    {
+        foreach (var (targetStorage, relocatedItem, originalSlot) in relocatedShopItems)
+        {
+            await targetStorage.RemoveItemAsync(relocatedItem).ConfigureAwait(false);
+            relocatedItem.ItemSlot = originalSlot;
+            AddExactItemIfMissing(character?.Inventory?.Items, relocatedItem);
+        }
     }
 
     private static async ValueTask TryRestoreFromRecoveryAsync(
@@ -354,22 +438,40 @@ internal static class StorageOverflowHandler
         string accountLogin,
         string characterName,
         string sourceStorage,
-        IHnmoPlayerStateRowBackend? backend)
+        IHnmoPlayerStateRowBackend? backend,
+        bool explicitBackend)
     {
         if (player.PersistenceContext is null || string.IsNullOrWhiteSpace(accountLogin))
         {
             return;
         }
 
-        var saved = StorageOverflowRecoveryStore.LoadOverflowItems(backend, accountLogin, characterName, sourceStorage);
+        IReadOnlyList<StorageOverflowItemSnapshot> saved;
+        try
+        {
+            saved = StorageOverflowRecoveryStore.LoadOverflowItems(backend, accountLogin, characterName, sourceStorage);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            player.Logger.LogWarning(ex, "Failed to load {SourceStorage} overflow recovery items for account {Account}, character {Character}.", sourceStorage, accountLogin, characterName);
+            return;
+        }
+
         if (saved.Count == 0)
         {
             return;
         }
 
         var restored = new List<(Item Item, Guid SnapshotId)>();
+        var staleDuplicateIds = new List<Guid>();
         foreach (var snap in saved)
         {
+            if (IsAlreadyPresentInPlayerStorages(player, snap))
+            {
+                staleDuplicateIds.Add(snap.ItemId);
+                continue;
+            }
+
             var item = TryMaterializeItem(player, snap);
             if (item is null)
             {
@@ -386,12 +488,29 @@ internal static class StorageOverflowHandler
             }
         }
 
-        if (restored.Count == 0)
+        if (restored.Count == 0 && staleDuplicateIds.Count == 0)
         {
             return;
         }
 
-        var committed = await TrySaveOwnContextAsync(player, $"restoring {sourceStorage} overflow items").ConfigureAwait(false);
+        var idsToRemove = restored.Select(r => r.SnapshotId).Concat(staleDuplicateIds).ToList();
+        var useTransactionalFeatureWrites = !explicitBackend
+            && player.PersistenceContext is { SupportsTransactionalFeatureStateWrites: true };
+
+        bool committed;
+        if (useTransactionalFeatureWrites)
+        {
+            var (upsert, delete) = StorageOverflowRecoveryStore.BuildRemoveMutation(backend, accountLogin, characterName, sourceStorage, idsToRemove);
+            var upserts = upsert is not null ? new[] { upsert } : Array.Empty<HnmoFeatureRow>();
+            var deletes = delete.HasValue ? new[] { delete.Value } : Array.Empty<(string, string)>();
+            committed = await TrySaveOwnContextWithFeatureStatesAsync(player, upserts, deletes, $"restoring {sourceStorage} overflow items").ConfigureAwait(false);
+        }
+        else
+        {
+            committed = restored.Count == 0
+                || await TrySaveOwnContextAsync(player, $"restoring {sourceStorage} overflow items").ConfigureAwait(false);
+        }
+
         if (!committed)
         {
             foreach (var (item, _) in restored)
@@ -403,41 +522,72 @@ internal static class StorageOverflowHandler
             return;
         }
 
-        var recoveredIds = restored.Select(r => r.SnapshotId).ToList();
-        StorageOverflowRecoveryStore.RemoveOverflowItems(backend, accountLogin, characterName, sourceStorage, recoveredIds);
-        if (StorageOverflowRecoveryStore.LoadOverflowItems(backend, accountLogin, characterName, sourceStorage).Count == 0)
+        if (!useTransactionalFeatureWrites)
         {
-            StorageOverflowNoticeStore.Resolve(accountLogin, characterName, sourceStorage);
+            TryRemoveOverflowItemsSafe(backend, accountLogin, characterName, sourceStorage, idsToRemove, player.Logger);
         }
 
-        player.Logger.LogInformation(
-            "Recovered {Count} previously overflowed {SourceStorage} item(s) into inventory for account {Account}, character {Character}.",
-            recoveredIds.Count,
-            sourceStorage,
-            accountLogin,
-            characterName);
+        try
+        {
+            if (StorageOverflowRecoveryStore.LoadOverflowItems(backend, accountLogin, characterName, sourceStorage).Count == 0)
+            {
+                StorageOverflowNoticeStore.Resolve(accountLogin, characterName, sourceStorage);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            player.Logger.LogWarning(ex, "Failed to verify remaining {SourceStorage} recovery items for account {Account}, character {Character}.", sourceStorage, accountLogin, characterName);
+        }
+
+        if (restored.Count > 0)
+        {
+            player.Logger.LogInformation(
+                "Recovered {Count} previously overflowed {SourceStorage} item(s) into inventory for account {Account}, character {Character}.",
+                restored.Count,
+                sourceStorage,
+                accountLogin,
+                characterName);
+        }
     }
 
     private static async ValueTask TryRestoreVaultFromRecoveryAsync(
         Player player,
         Storage vaultStorage,
         string accountLogin,
-        IHnmoPlayerStateRowBackend? backend)
+        IHnmoPlayerStateRowBackend? backend,
+        bool explicitBackend)
     {
         if (player.PersistenceContext is null || string.IsNullOrWhiteSpace(accountLogin))
         {
             return;
         }
 
-        var saved = StorageOverflowRecoveryStore.LoadOverflowItems(backend, accountLogin, string.Empty, "Vault");
+        IReadOnlyList<StorageOverflowItemSnapshot> saved;
+        try
+        {
+            saved = StorageOverflowRecoveryStore.LoadOverflowItems(backend, accountLogin, string.Empty, "Vault");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            player.Logger.LogWarning(ex, "Failed to load vault overflow recovery items for account {Account}.", accountLogin);
+            return;
+        }
+
         if (saved.Count == 0)
         {
             return;
         }
 
         var restored = new List<(Item Item, Guid SnapshotId)>();
+        var staleDuplicateIds = new List<Guid>();
         foreach (var snap in saved)
         {
+            if (IsAlreadyPresentInPlayerStorages(player, snap))
+            {
+                staleDuplicateIds.Add(snap.ItemId);
+                continue;
+            }
+
             var item = TryMaterializeItem(player, snap);
             if (item is null)
             {
@@ -454,12 +604,29 @@ internal static class StorageOverflowHandler
             }
         }
 
-        if (restored.Count == 0)
+        if (restored.Count == 0 && staleDuplicateIds.Count == 0)
         {
             return;
         }
 
-        var committed = await TrySaveOwnContextAsync(player, "restoring vault overflow items").ConfigureAwait(false);
+        var idsToRemove = restored.Select(r => r.SnapshotId).Concat(staleDuplicateIds).ToList();
+        var useTransactionalFeatureWrites = !explicitBackend
+            && player.PersistenceContext is { SupportsTransactionalFeatureStateWrites: true };
+
+        bool committed;
+        if (useTransactionalFeatureWrites)
+        {
+            var (upsert, delete) = StorageOverflowRecoveryStore.BuildRemoveMutation(backend, accountLogin, string.Empty, "Vault", idsToRemove);
+            var upserts = upsert is not null ? new[] { upsert } : Array.Empty<HnmoFeatureRow>();
+            var deletes = delete.HasValue ? new[] { delete.Value } : Array.Empty<(string, string)>();
+            committed = await TrySaveOwnContextWithFeatureStatesAsync(player, upserts, deletes, "restoring vault overflow items").ConfigureAwait(false);
+        }
+        else
+        {
+            committed = restored.Count == 0
+                || await TrySaveOwnContextAsync(player, "restoring vault overflow items").ConfigureAwait(false);
+        }
+
         if (!committed)
         {
             foreach (var (item, _) in restored)
@@ -471,17 +638,54 @@ internal static class StorageOverflowHandler
             return;
         }
 
-        var recoveredIds = restored.Select(r => r.SnapshotId).ToList();
-        StorageOverflowRecoveryStore.RemoveOverflowItems(backend, accountLogin, string.Empty, "Vault", recoveredIds);
-        if (StorageOverflowRecoveryStore.LoadOverflowItems(backend, accountLogin, string.Empty, "Vault").Count == 0)
+        if (!useTransactionalFeatureWrites)
         {
-            StorageOverflowNoticeStore.Resolve(accountLogin, string.Empty, "Vault");
+            TryRemoveOverflowItemsSafe(backend, accountLogin, string.Empty, "Vault", idsToRemove, player.Logger);
         }
 
-        player.Logger.LogInformation(
-            "Recovered {Count} previously overflowed vault item(s) into AccountVault for account {Account}.",
-            recoveredIds.Count,
-            accountLogin);
+        try
+        {
+            if (StorageOverflowRecoveryStore.LoadOverflowItems(backend, accountLogin, string.Empty, "Vault").Count == 0)
+            {
+                StorageOverflowNoticeStore.Resolve(accountLogin, string.Empty, "Vault");
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            player.Logger.LogWarning(ex, "Failed to verify remaining vault recovery items for account {Account}.", accountLogin);
+        }
+
+        if (restored.Count > 0)
+        {
+            player.Logger.LogInformation(
+                "Recovered {Count} previously overflowed vault item(s) into AccountVault for account {Account}.",
+                restored.Count,
+                accountLogin);
+        }
+    }
+
+    private static bool IsAlreadyPresentInPlayerStorages(Player player, StorageOverflowItemSnapshot snap)
+    {
+        bool Matches(Item item) =>
+            (snap.ItemId != Guid.Empty && item.GetId() == snap.ItemId)
+            || (snap.Serial is { } serial && serial != Guid.Empty && item.Serial == serial);
+
+        if (player.SelectedCharacter?.Inventory?.Items is { } invItems && invItems.Any(Matches))
+        {
+            return true;
+        }
+
+        if (player.Account?.Vault?.Items is { } vaultItems && vaultItems.Any(Matches))
+        {
+            return true;
+        }
+
+        if (player.Vault?.ItemStorage.Items is { } openVaultItems && openVaultItems.Any(Matches))
+        {
+            return true;
+        }
+
+        return false;
     }
 
     private static async ValueTask<bool> TrySaveOwnContextAsync(Player player, string operation)
@@ -499,6 +703,58 @@ internal static class StorageOverflowHandler
         {
             player.Logger.LogWarning(ex, "Failed to save player context while {Operation} for account {Account}.", operation, player.Account?.LoginName);
             return false;
+        }
+    }
+
+    private static async ValueTask<bool> TrySaveOwnContextWithFeatureStatesAsync(
+        Player player,
+        IReadOnlyList<HnmoFeatureRow> upserts,
+        IReadOnlyList<(string Feature, string ScopeId)> deletes,
+        string operation)
+    {
+        if (player.PersistenceContext is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            return await player.SaveOwnContextAsync(upserts, deletes).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            player.Logger.LogWarning(ex, "Failed to commit transactional context while {Operation} for account {Account}.", operation, player.Account?.LoginName);
+            return false;
+        }
+    }
+
+    private static void TryRemoveOverflowItemsSafe(
+        IHnmoPlayerStateRowBackend? backend,
+        string accountLogin,
+        string characterName,
+        string sourceStorage,
+        IReadOnlyCollection<Guid> ids,
+        ILogger logger)
+    {
+        try
+        {
+            StorageOverflowRecoveryStore.RemoveOverflowItems(backend, accountLogin, characterName, sourceStorage, ids);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Failed to remove overflow recovery items for account {Account}, character {Character}, storage {SourceStorage}.", accountLogin, characterName, sourceStorage);
+        }
+    }
+
+    private static void TryRecordNoticeSafe(StorageOverflowNotice notice, ILogger? logger)
+    {
+        try
+        {
+            StorageOverflowNoticeStore.Record(notice);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger?.LogWarning(ex, "Failed to record storage overflow notice for {Account}/{Character}.", notice.AccountLogin, notice.CharacterName);
         }
     }
 
