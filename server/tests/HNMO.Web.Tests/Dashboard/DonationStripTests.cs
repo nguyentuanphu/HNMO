@@ -457,4 +457,49 @@ public class DonationStripTests
 
         Assert.That(disposeCtx.JSInterop.Invocations.Any(i => i.Identifier == "open"), Is.False, "Must never call window.open after Dispose.");
     }
+
+    /// <summary>
+    /// Renders immediately without blocking when the hub hangs (e.g., firewall drops traffic),
+    /// shows the strip once the post-render fetch completes, and ignores late completion after Dispose.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task RendersImmediatelyWhileHubPendingAndHandlesLateOrDisposedCompletionAsync()
+    {
+        using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var pending = new TaskCompletionSource<HubLicenceCatalogue>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var loadCalls = 0;
+        var cut = ctx.Render<DonationStrip>(p => p
+            .Add(c => c.LoadCatalogueAsync, () =>
+            {
+                loadCalls++;
+                return pending.Task;
+            }));
+
+        // First render completes immediately without waiting for the hub.
+        Assert.That(loadCalls, Is.EqualTo(1));
+        Assert.That(cut.FindAll("#dashboard-donation-strip"), Is.Empty);
+
+        // Once the post-render fetch succeeds, the strip appears.
+        pending.SetResult(new HubLicenceCatalogue(true, [], true, true, string.Empty, true, SampleDonate()));
+        await cut.WaitForAssertionAsync(() =>
+        {
+            Assert.That(cut.FindAll("#dashboard-donation-strip"), Has.Count.EqualTo(1));
+        }).ConfigureAwait(false);
+
+        // If the component is disposed while a hung hub request is still in flight, late completion or timeout does not throw.
+        using var disposeCtx = new BunitContext();
+        disposeCtx.JSInterop.Mode = JSRuntimeMode.Loose;
+        var hung = new TaskCompletionSource<HubLicenceCatalogue>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var disposedCut = disposeCtx.Render<DonationStrip>(p => p
+            .Add(c => c.LoadCatalogueAsync, () => hung.Task));
+
+        Assert.That(disposedCut.FindAll("#dashboard-donation-strip"), Is.Empty);
+        disposedCut.Instance.Dispose();
+        hung.SetException(new TaskCanceledException("hub timed out"));
+        await Task.Yield();
+        Assert.That(disposedCut.FindAll("#dashboard-donation-strip"), Is.Empty);
+    }
 }

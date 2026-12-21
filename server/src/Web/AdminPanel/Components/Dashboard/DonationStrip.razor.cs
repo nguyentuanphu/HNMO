@@ -98,12 +98,22 @@ public partial class DonationStrip : ComponentBase, IDisposable
     }
 
     /// <inheritdoc />
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (!firstRender || this._disposed || this._closing.IsCancellationRequested)
+        {
+            return;
+        }
+
         try
         {
             var loader = this.LoadCatalogueAsync ?? (() => DeveloperHub.GetPackagesAsync());
             var catalogue = await loader().ConfigureAwait(true);
+            if (this._disposed || this._closing.IsCancellationRequested)
+            {
+                return;
+            }
+
             if (!catalogue.Ok || catalogue.Donate is not { ShowStrip: true } donate)
             {
                 this._donate = null;
@@ -121,11 +131,16 @@ public partial class DonationStrip : ComponentBase, IDisposable
                 this._customSelected = true;
                 this._customAmountText = "50000";
             }
+
+            this.StateHasChanged();
         }
         catch (Exception)
         {
             // Hide the strip whenever the hub cannot be reached.
-            this._donate = null;
+            if (!this._disposed)
+            {
+                this._donate = null;
+            }
         }
     }
 

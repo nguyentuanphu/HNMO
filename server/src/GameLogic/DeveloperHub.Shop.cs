@@ -39,6 +39,9 @@ public static partial class DeveloperHub
     /// <summary>How often the host may refresh the package list by hand.</summary>
     public static readonly TimeSpan PackageRefreshLimit = TimeSpan.FromMinutes(5);
 
+    /// <summary>How long a failed package fetch waits before trying the hub again (when not forced).</summary>
+    public static readonly TimeSpan PackageFailureBackoff = TimeSpan.FromMinutes(5);
+
     /// <summary>How often the hub may be asked for an awaited licence outside the schedule (page opened, button).</summary>
     public static readonly TimeSpan ManualCheckLimit = TimeSpan.FromSeconds(30);
 
@@ -65,6 +68,8 @@ public static partial class DeveloperHub
     private static HubLicenceCatalogue? _packages;
     private static DateTime _packagesFetchedUtc;
     private static DateTime _packagesForcedUtc;
+    private static HubLicenceCatalogue? _lastFailure;
+    private static DateTime _packagesFailedUtc;
 
     /// <summary>Gets the hub's licence packages and its payment ways, from the 6-hour cache when it is fresh.</summary>
     /// <param name="force">Asks the hub even when the cache is fresh (at most once in <see cref="PackageRefreshLimit"/>).</param>
@@ -96,6 +101,20 @@ public static partial class DeveloperHub
                 return hubKnownUnreachable ? _packages! with { Donate = null } : _packages!;
             }
 
+            var inFailureBackoff = _packagesFailedUtc != default && now >= _packagesFailedUtc && now - _packagesFailedUtc < PackageFailureBackoff;
+            if (inFailureBackoff && !mayForce)
+            {
+                if (_packages is not null)
+                {
+                    return _packages with { Donate = null };
+                }
+
+                if (_lastFailure is not null)
+                {
+                    return _lastFailure;
+                }
+            }
+
             if (mayForce)
             {
                 _packagesForcedUtc = now;
@@ -112,12 +131,12 @@ public static partial class DeveloperHub
             var text = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
             if (!response.IsSuccessStatusCode || ParseCatalogue(text) is not { } catalogue)
             {
-                return CachedWithoutDonateOr(new HubLicenceCatalogue(false, [], false, false, $"The hub answered {(int)response.StatusCode}."));
+                return CachedWithoutDonateOr(new HubLicenceCatalogue(false, [], false, false, $"The hub answered {(int)response.StatusCode}."), now);
             }
 
             lock (PackageLock)
             {
-                (_packages, _packagesFetchedUtc) = (catalogue, now);
+                (_packages, _packagesFetchedUtc, _lastFailure, _packagesFailedUtc) = (catalogue, now, null, default);
             }
 
             ChangeState(s =>
@@ -131,7 +150,7 @@ public static partial class DeveloperHub
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException)
         {
-            return CachedWithoutDonateOr(new HubLicenceCatalogue(false, [], false, false, $"The hub can't be reached: {ex.Message}"));
+            return CachedWithoutDonateOr(new HubLicenceCatalogue(false, [], false, false, $"The hub can't be reached: {ex.Message}"), now);
         }
     }
 
@@ -178,7 +197,7 @@ public static partial class DeveloperHub
     private static TimeSpan AtLeast(TimeSpan wait, int? retryAfterSeconds) =>
         retryAfterSeconds is > 0 and <= 86_400 && TimeSpan.FromSeconds(retryAfterSeconds.Value) > wait ? TimeSpan.FromSeconds(retryAfterSeconds.Value) : wait;
 
-    private static HubLicenceCatalogue CachedWithoutDonateOr(HubLicenceCatalogue failure)
+    private static HubLicenceCatalogue CachedWithoutDonateOr(HubLicenceCatalogue failure, DateTime failedAtUtc)
     {
         ChangeState(s =>
         {
@@ -190,11 +209,14 @@ public static partial class DeveloperHub
 
         lock (PackageLock)
         {
+            _packagesFailedUtc = failedAtUtc;
             if (_packages is null)
             {
+                _lastFailure = failure;
                 return failure;
             }
 
+            _lastFailure = null;
             _packages = _packages with { Donate = null };
             return _packages;
         }
@@ -918,7 +940,7 @@ public static partial class DeveloperHub
     {
         lock (PackageLock)
         {
-            (_packages, _packagesFetchedUtc, _packagesForcedUtc) = (null, default, default);
+            (_packages, _packagesFetchedUtc, _packagesForcedUtc, _lastFailure, _packagesFailedUtc) = (null, default, default, null, default);
         }
     }
 
@@ -1078,6 +1100,8 @@ public static partial class DeveloperHub
             _packages = null;
             _packagesFetchedUtc = default;
             _packagesForcedUtc = default;
+            _lastFailure = null;
+            _packagesFailedUtc = default;
         }
     }
 }
