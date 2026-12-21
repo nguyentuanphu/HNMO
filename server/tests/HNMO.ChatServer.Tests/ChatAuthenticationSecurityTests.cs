@@ -7,9 +7,11 @@ namespace HNMO.ChatServer.Tests;
 using System.Buffers;
 using System.Globalization;
 using System.Net;
+using System.Net.Sockets;
 using System.Text;
 using HNMO.Interfaces;
 using HNMO.Network;
+using HNMO.Network.PlugIns;
 using HNMO.Network.Xor;
 using HNMO.PlugIns;
 using Microsoft.Extensions.Logging;
@@ -32,46 +34,69 @@ public class ChatAuthenticationSecurityTests
     {
         var loggerFactory = new NullLoggerFactory();
         using var server = new ChatServer(new StaticIpResolver(IPAddress.Loopback), loggerFactory, new PlugInManager(null, loggerFactory, null, null));
-        var roomId = await server.CreateChatRoomAsync().ConfigureAwait(false);
-
-        const int sampleCount = 256;
-        var byte0Values = new HashSet<byte>();
-        var byte1Values = new HashSet<byte>();
-        var byte2Values = new HashSet<byte>();
-        var byte3Values = new HashSet<byte>();
-        var tokenValues = new HashSet<uint>();
-        var byte0MatchesIndexCount = 0;
-
-        for (var i = 0; i < sampleCount; i++)
+        var settings = new ChatServerSettings
         {
-            var info = await server.RegisterClientAsync(roomId, $"User{i}").ConfigureAwait(false);
-            Assert.That(info, Is.Not.Null);
-            Assert.That(info!.AuthenticationToken.Length, Is.InRange(1, 10));
-            Assert.That(uint.TryParse(info.AuthenticationToken, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed), Is.True);
+            ClientTimeout = TimeSpan.FromSeconds(30),
+            ClientCleanUpInterval = TimeSpan.FromMinutes(10),
+            RoomCleanUpInterval = TimeSpan.FromMinutes(10),
+        };
+        settings.Endpoints.Add(new ChatServerEndpoint
+        {
+            NetworkPort = GetFreePort(),
+            ClientVersion = new ClientVersion(6, 3, ClientLanguage.English),
+        });
+        server.Initialize(settings);
+        await server.StartAsync().ConfigureAwait(false);
 
-            var b0 = (byte)(parsed & 0xFF);
-            var b1 = (byte)((parsed >> 8) & 0xFF);
-            var b2 = (byte)((parsed >> 16) & 0xFF);
-            var b3 = (byte)((parsed >> 24) & 0xFF);
+        try
+        {
+            Assert.That(server.ServerState, Is.EqualTo(ServerState.Started));
+            var roomId = await server.CreateChatRoomAsync().ConfigureAwait(false);
+            Assert.That(roomId, Is.Not.EqualTo(ushort.MaxValue));
 
-            if (b0 == info.Index)
+            const int sampleCount = 256;
+            var byte0Values = new HashSet<byte>();
+            var byte1Values = new HashSet<byte>();
+            var byte2Values = new HashSet<byte>();
+            var byte3Values = new HashSet<byte>();
+            var tokenValues = new HashSet<uint>();
+            var byte0MatchesIndexCount = 0;
+
+            for (var i = 0; i < sampleCount; i++)
             {
-                byte0MatchesIndexCount++;
+                var info = await server.RegisterClientAsync(roomId, $"User{i}").ConfigureAwait(false);
+                Assert.That(info, Is.Not.Null);
+                Assert.That(info!.AuthenticationToken.Length, Is.InRange(1, 10));
+                Assert.That(uint.TryParse(info.AuthenticationToken, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed), Is.True);
+
+                var b0 = (byte)(parsed & 0xFF);
+                var b1 = (byte)((parsed >> 8) & 0xFF);
+                var b2 = (byte)((parsed >> 16) & 0xFF);
+                var b3 = (byte)((parsed >> 24) & 0xFF);
+
+                if (b0 == info.Index)
+                {
+                    byte0MatchesIndexCount++;
+                }
+
+                byte0Values.Add(b0);
+                byte1Values.Add(b1);
+                byte2Values.Add(b2);
+                byte3Values.Add(b3);
+                tokenValues.Add(parsed);
             }
 
-            byte0Values.Add(b0);
-            byte1Values.Add(b1);
-            byte2Values.Add(b2);
-            byte3Values.Add(b3);
-            tokenValues.Add(parsed);
+            Assert.That(byte0MatchesIndexCount, Is.LessThan(sampleCount), "Token byte 0 must not be fixed to the predictable client index.");
+            Assert.That(byte1Values.Count, Is.GreaterThan(10), "Token byte 1 must vary instead of being fixed to zero.");
+            Assert.That(byte0Values.Count, Is.GreaterThan(100));
+            Assert.That(byte2Values.Count, Is.GreaterThan(100));
+            Assert.That(byte3Values.Count, Is.GreaterThan(100));
+            Assert.That(tokenValues.Count, Is.GreaterThanOrEqualTo(sampleCount - 1));
         }
-
-        Assert.That(byte0MatchesIndexCount, Is.LessThan(sampleCount), "Token byte 0 must not be fixed to the predictable client index.");
-        Assert.That(byte1Values.Count, Is.GreaterThan(10), "Token byte 1 must vary instead of being fixed to zero.");
-        Assert.That(byte0Values.Count, Is.GreaterThan(100));
-        Assert.That(byte2Values.Count, Is.GreaterThan(100));
-        Assert.That(byte3Values.Count, Is.GreaterThan(100));
-        Assert.That(tokenValues.Count, Is.GreaterThanOrEqualTo(sampleCount - 1));
+        finally
+        {
+            await server.ShutdownAsync().ConfigureAwait(false);
+        }
     }
 
     /// <summary>
@@ -378,5 +403,12 @@ public class ChatAuthenticationSecurityTests
                 }
             }
         }
+    }
+
+    private static int GetFreePort()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return ((IPEndPoint)listener.LocalEndpoint).Port;
     }
 }
