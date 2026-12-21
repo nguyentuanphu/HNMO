@@ -13,6 +13,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.Discord;
 using HNMO.Discord.ChatBridge;
 using HNMO.Discord.Provisioning;
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.GameEvents;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -22,6 +23,7 @@ using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Routing;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -117,6 +119,16 @@ public partial class DiscordSetup : IDisposable
 
     [Inject]
     private ILogger<DiscordSetup> Logger { get; set; } = null!;
+
+    private bool IsHostComputer =>
+        this.ServiceProvider.GetService<IHttpContextAccessor>()?.HttpContext is { } http
+        && HostComputerRequest.IsFromHostComputer(http);
+
+    private string DisplayConfigurationFileName =>
+        FolderSeatStatus.DisplayNameOf(this.ConfigurationService.FilePath);
+
+    private bool HasFullConfigurationPath =>
+        FolderSeatStatus.LooksLikeFullPath(this.ConfigurationService.FilePath);
 
     private bool IsCheckingServer { get; set; }
 
@@ -267,6 +279,12 @@ public partial class DiscordSetup : IDisposable
         return Resources.ResourceManager.GetString($"DiscordCheckLinkedRole_{state}", Resources.Culture) ?? state.ToString();
     }
 
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
+    private string ScrubErrorMessage(string message) =>
+        FolderSeatStatus.ScrubPaths(message, this.ConfigurationService.FilePath);
+
     private static string UiText(string key, params object[] args)
     {
         var text = Resources.ResourceManager.GetString(key, CultureInfo.CurrentUICulture) ?? key;
@@ -330,7 +348,7 @@ public partial class DiscordSetup : IDisposable
         {
             this.Logger.LogError(ex, "Couldn't load the Discord settings from {filePath}.", this.ConfigurationService.FilePath);
             this._settings = null;
-            this._loadError = ex.Message;
+            this._loadError = this.ScrubErrorMessage(ex.Message);
         }
     }
 
@@ -435,9 +453,11 @@ public partial class DiscordSetup : IDisposable
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException or InvalidOperationException)
         {
-            this._applyStatus = string.Format(Resources.DiscordSaveError, ex.Message);
+            var detail = this.IsHostComputer ? ex.Message : this.ScrubErrorMessage(ex.Message);
+            var errorText = string.Format(Resources.DiscordSaveError, detail);
+            this._applyStatus = errorText;
             this.Logger.LogError(ex, "Couldn't save the Discord settings to {filePath}.", this.ConfigurationService.FilePath);
-            this.ToastService.ShowError(string.Format(Resources.DiscordSaveError, ex.Message));
+            this.ToastService.ShowError(errorText);
         }
         finally
         {

@@ -190,13 +190,30 @@
         </div>
         @if (this._settings is not null)
         {
-            <div class="col-md-6">
-                <label class="form-label" for="license-path" title="@L("Where the plan file is kept", "Nơi giữ tệp gói")">@L("Plan file path (advanced)", "Đường dẫn tệp gói (nâng cao)")</label>
-                <div class="input-group">
-                    <input id="license-path" type="text" class="form-control" title="@L("Where the plan file is kept", "Nơi giữ tệp gói")" @bind="this._settings.LicenseFilePath" />
-                    <button type="button" class="btn btn-outline-secondary" id="license-path-save" title="@L("Save the plan file path", "Lưu đường dẫn tệp gói")" @onclick="this.SaveLicensePathAsync">@HNMO.Web.AdminPanel.Properties.Resources.Save</button>
+            if (this.IsHostComputer)
+            {
+                <div class="col-md-6">
+                    <label class="form-label" for="license-path" title="@L("Where the plan file is kept", "Nơi giữ tệp gói")">@L("Plan file path (advanced)", "Đường dẫn tệp gói (nâng cao)")</label>
+                    <details id="license-path-details">
+                        <summary>@L("Show details", "Hiện chi tiết")</summary>
+                        <div class="input-group mt-2">
+                            <input id="license-path" type="text" class="form-control" title="@L("Where the plan file is kept", "Nơi giữ tệp gói")" @bind="this._settings.LicenseFilePath" />
+                            <button type="button" class="btn btn-outline-secondary" id="license-path-save" title="@L("Save the plan file path", "Lưu đường dẫn tệp gói")" @onclick="this.SaveLicensePathAsync">@HNMO.Web.AdminPanel.Properties.Resources.Save</button>
+                        </div>
+                    </details>
                 </div>
-            </div>
+            }
+            else
+            {
+                var planFileName = string.IsNullOrWhiteSpace(this._settings.LicenseFilePath)
+                    ? HNMO.Integrity.PlayerLicense.FileName
+                    : FolderSeatStatus.DisplayNameOf(this._settings.LicenseFilePath);
+                <div class="col-md-6" id="license-path-remote">
+                    <label class="form-label" for="license-file-name" title="@L("Name of the plan file", "Tên tệp gói")">@L("Plan file (advanced)", "Tệp gói (nâng cao)")</label>
+                    <input id="license-file-name" type="text" class="form-control" readonly title="@L("Edit the full path on the host computer.", "Chỉnh sửa đường dẫn đầy đủ trên máy chủ.")" value="@planFileName" />
+                    <small class="text-muted">@L("Edit the full path on the host computer.", "Chỉnh sửa đường dẫn đầy đủ trên máy chủ.")</small>
+                </div>
+            }
         }
     </div>
 </section>

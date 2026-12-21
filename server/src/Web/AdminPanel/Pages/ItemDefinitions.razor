@@ -31,10 +31,17 @@
                 <strong>@L("Customized items synced to web client:", "Vật phẩm tùy biến đồng bộ bản web:")</strong>
                 <span class="badge bg-primary ms-1">@this._overrides.Count</span>
             </div>
-            <div class="small text-muted">
+            <div class="small text-muted" id="item-data-root-info">
                 @if (this._resolvedDataRoot is not null)
                 {
-                    @L($"Loose Data folder detected: {this._resolvedDataRoot}", $"Đã tìm thấy thư mục Data rời: {this._resolvedDataRoot}")
+                    @L($"Loose Data folder detected: {this.DisplayDataRootName}", $"Đã tìm thấy thư mục Data rời: {this.DisplayDataRootName}")
+                    @if (this.IsHostComputer && this.HasFullDataRootPath)
+                    {
+                        <details id="item-data-root-details" class="mt-1">
+                            <summary>@L("Show details", "Hiện chi tiết")</summary>
+                            <code>@this._resolvedDataRoot</code>
+                        </details>
+                    }
                 }
                 else
                 {

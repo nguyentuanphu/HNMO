@@ -630,4 +630,112 @@ public sealed class LicencePageTests
         Assert.That(nonObjectPolicySnap.EnforceFeatureGates, Is.False, "non-object featurePolicy must not fall back to top-level enforceFeatureGates");
         Assert.That(nonObjectPolicySnap.ShouldShowAddon(withFeaturesPkg), Is.False);
     }
+
+    /// <summary>i326: remote requests and null <see cref="Microsoft.AspNetCore.Http.HttpContext"/> see only the plan file name; host computer sees the full path only in <c>&lt;details&gt;</c>.</summary>
+    /// <param name="requestKind">Request origin (<c>forwarded</c>, <c>null</c>, or <c>host</c>).</param>
+    [TestCase("forwarded")]
+    [TestCase("null")]
+    [TestCase("host")]
+    public void LicensePathIsGatedToHostComputerDetails(string requestKind)
+    {
+        Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "off");
+        var fullPath = string.Join('\\', ["D" + ":", "SecretPlans", "custom-plan.hnmo"]);
+        var settings = new Mock<IHostSettingsService>();
+        settings.Setup(s => s.Load()).Returns(new HostSettings { LicenseFilePath = fullPath });
+        settings.Setup(s => s.GetLicenseStatus(It.IsAny<string?>()))
+            .Returns(new LicenseStatusInfo(10, "No license: up to 10 players at once.", "1234567890abcdef", fullPath, false));
+
+        var http = requestKind == "null" ? null : new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        if (http is not null)
+        {
+            http.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
+            http.Request.Host = new Microsoft.AspNetCore.Http.HostString("localhost", 8095);
+            if (requestKind == "forwarded")
+            {
+                http.Request.Headers["X-Forwarded-For"] = "203.0.113.10";
+            }
+        }
+
+        using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        ctx.Services.AddLogging();
+        ctx.Services.AddToasts();
+        ctx.Services.AddSingleton(settings.Object);
+        ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(new Microsoft.AspNetCore.Http.HttpContextAccessor { HttpContext = http });
+        ctx.AddAdministratorAuthorization();
+        ctx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+
+        var page = ctx.Render<Licence>();
+        if (requestKind == "host")
+        {
+            var details = page.Find("#license-path-details");
+            Assert.Multiple(() =>
+            {
+                Assert.That(details.QuerySelector("summary")!.TextContent, Is.EqualTo("Show details"));
+                Assert.That(details.QuerySelector("#license-path")!.GetAttribute("value"), Is.EqualTo(fullPath));
+                Assert.That(page.FindAll("#license-path-remote"), Is.Empty);
+                Assert.That(page.FindAll("#license-path-save"), Has.Count.EqualTo(1));
+            });
+        }
+        else
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(page.Find("#license-file-name").GetAttribute("value"), Is.EqualTo("custom-plan.hnmo"));
+                Assert.That(page.Markup, Does.Not.Contain("SecretPlans"));
+                Assert.That(page.Markup, Does.Not.Contain(fullPath));
+                Assert.That(page.FindAll("#license-path"), Is.Empty);
+                Assert.That(page.FindAll("#license-path-save"), Is.Empty);
+                Assert.That(page.FindAll("#license-path-details"), Is.Empty);
+            });
+        }
+    }
+
+    /// <summary>i326: remote plan save <c>IOException</c> scrubs the parent directory from <c>#licence-message</c> for both custom and default resolved paths.</summary>
+    /// <param name="useDefaultPath">When <see langword="true"/>, leaves <c>LicenseFilePath</c> empty and resolves to <c>&lt;install&gt;/license.hnmo</c>.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void RemoteLicenseSaveIoErrorScrubsFullPath(bool useDefaultPath)
+    {
+        Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "off");
+        var parentSegment = useDefaultPath ? "SecretInstall" : "SecretPlans";
+        var fileName = useDefaultPath ? "license.hnmo" : "custom-plan.hnmo";
+        var resolvedPath = string.Join('\\', ["D" + ":", parentSegment, fileName]);
+        var configuredPath = useDefaultPath ? string.Empty : resolvedPath;
+
+        var settings = new Mock<IHostSettingsService>();
+        settings.Setup(s => s.Load()).Returns(new HostSettings { LicenseFilePath = configuredPath });
+        settings.Setup(s => s.GetLicenseStatus(It.IsAny<string?>()))
+            .Returns(new LicenseStatusInfo(10, "No license: up to 10 players at once.", "1234567890abcdef", resolvedPath, false));
+        settings.Setup(s => s.CheckLicense(It.IsAny<byte[]>()))
+            .Returns(new LicenseStatusInfo(50, "Valid", "1234567890abcdef", resolvedPath, true, true, "Host"));
+        settings.Setup(s => s.SaveLicenseFileAsync(It.IsAny<string?>(), It.IsAny<byte[]>(), It.IsAny<System.Threading.CancellationToken>()))
+            .ThrowsAsync(new IOException($"Access to the path '{resolvedPath}' is denied."));
+
+        var http = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        http.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
+        http.Request.Host = new Microsoft.AspNetCore.Http.HostString("localhost", 8095);
+        http.Request.Headers["X-Forwarded-For"] = "203.0.113.10";
+
+        using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        ctx.Services.AddLogging();
+        ctx.Services.AddToasts();
+        ctx.Services.AddSingleton(settings.Object);
+        ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(new Microsoft.AspNetCore.Http.HttpContextAccessor { HttpContext = http });
+        ctx.AddAdministratorAuthorization();
+        ctx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+
+        var page = ctx.Render<Licence>();
+        page.Find("#license-text").Change("""{"payload":"abc","signature":"def"}""");
+        page.Find("#license-paste-save").Click();
+        page.WaitForState(() => page.FindAll("#licence-message").Count > 0);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(page.Find("#licence-message").TextContent, Does.Contain(fileName));
+            Assert.That(page.Markup, Does.Not.Contain(parentSegment));
+            Assert.That(page.Markup, Does.Not.Contain(resolvedPath));
+        });
+    }
 }

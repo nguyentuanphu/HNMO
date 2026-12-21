@@ -4,14 +4,18 @@
 
 namespace HNMO.Web.AdminPanel.Pages;
 
+using System.Globalization;
 using System.IO;
 using System.Text.Json;
+using HNMO.GameLogic;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Properties;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
@@ -37,6 +41,25 @@ public partial class LoggingConfiguration
     [Inject]
     private ILogger<LoggingConfiguration> Logger { get; set; } = null!;
 
+    [Inject]
+    private IServiceProvider ServiceProvider { get; set; } = null!;
+
+    private bool IsHostComputer =>
+        this.ServiceProvider.GetService<IHttpContextAccessor>()?.HttpContext is { } http
+        && HostComputerRequest.IsFromHostComputer(http);
+
+    private string DisplayConfigurationFileName =>
+        FolderSeatStatus.DisplayNameOf(this.LoggingConfigurationService.FilePath);
+
+    private bool HasFullConfigurationPath =>
+        FolderSeatStatus.LooksLikeFullPath(this.LoggingConfigurationService.FilePath);
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
+    private string ScrubErrorMessage(string message) =>
+        FolderSeatStatus.ScrubPaths(message, this.LoggingConfigurationService.FilePath);
+
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
@@ -59,7 +82,7 @@ public partial class LoggingConfiguration
         {
             this.Logger.LogError(ex, "Couldn't load the logging configuration from {filePath}.", this.LoggingConfigurationService.FilePath);
             this._settings = null;
-            this._loadError = ex.Message;
+            this._loadError = this.ScrubErrorMessage(ex.Message);
         }
     }
 
@@ -116,7 +139,8 @@ public partial class LoggingConfiguration
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
             this.Logger.LogError(ex, "Couldn't save the logging configuration to {filePath}.", this.LoggingConfigurationService.FilePath);
-            this.ToastService.ShowError(string.Format(Resources.LoggingConfigurationSaveError, ex.Message));
+            var detail = this.IsHostComputer ? ex.Message : this.ScrubErrorMessage(ex.Message);
+            this.ToastService.ShowError(string.Format(Resources.LoggingConfigurationSaveError, detail));
         }
         catch (Exception ex)
         {
