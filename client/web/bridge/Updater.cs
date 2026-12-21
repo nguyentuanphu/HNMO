@@ -1170,7 +1170,7 @@ internal sealed class HnmoUpdater
             await File.WriteAllTextAsync(newManifest, JsonSerializer.Serialize(next), cancellationToken).ConfigureAwait(false);
         }
 
-        var (extraPorts, extraAdminPorts) = UpdateApplier.ResolveExtraHostPorts(this._saveDir, this._adminPort);
+        var (extraPorts, extraAdminPorts) = UpdateApplier.ResolveExtraHostPorts(this._saveDir, this.CurrentAdminPort);
         var plan = new UpdatePlan(
             this._root,
             installed.Version,
@@ -2058,6 +2058,167 @@ internal static class UpdateApplier
         Confirm(plan);
     }
 
+    internal sealed record RealmPortBinding(string Season, int AdminPort, int GamePortOffset, bool SplitDatabase);
+
+    internal const string SharedHostRealmId = "shared";
+
+    internal sealed record HostPortTopology(
+        bool StandaloneSharedHostMode,
+        bool SplitSeasonSixDatabase,
+        int PrimaryAdminPort,
+        int PrimaryConnectServerPort,
+        int DatabasePort,
+        IReadOnlyList<RealmPortBinding> Realms,
+        int[] ExtraTcpPorts,
+        int[] ExtraAdminPorts)
+    {
+        public bool IsZeroSeasonSharedHost => this.StandaloneSharedHostMode && this.Realms.Count == 0;
+    }
+
+    internal sealed record FullSplitHealthReport(
+        bool SharedHostHealthy,
+        IReadOnlyList<(string Season, int AdminPort, bool Healthy, string? Warning)> RealmResults,
+        IReadOnlyList<string> Warnings)
+    {
+        public bool AllRealmsHealthy => this.RealmResults.All(r => r.Healthy);
+    }
+
+    internal sealed record OrderedLifecycleResult(
+        bool Ok,
+        IReadOnlyList<string> Steps,
+        string? Error = null);
+
+    internal static HostPortTopology ResolveHostPortTopology(
+        HostSettings settings,
+        int fallbackAdminPort = 8095,
+        bool? standaloneSharedHostOverride = null,
+        bool? splitSeasonSixOverride = null)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        var sharedMode = standaloneSharedHostOverride ?? HnmoSeasonInstance.IsStandaloneSharedHostEnabled(settings);
+        var splitS6 = splitSeasonSixOverride ?? (sharedMode || HnmoSeasonInstance.IsSplitSeasonSixEnabled());
+        var s6On = settings.SeasonSixEnabled;
+        var s9On = settings.SeasonNineEnabled;
+        var classicOn = settings.ClassicEnabled || settings.IsExtensionFlagTrue(HostSettings.ClassicEnabledKey);
+        var arenaOn = settings.ArenaEnabled && HnmoSeasonInstance.HasArenaDependencies(s6On, s9On, classicOn);
+
+        var effectiveAdmin = settings.AdminPort > 0 ? settings.AdminPort : fallbackAdminPort;
+        var connectPort = settings.ConnectServerPort;
+
+        var primaryAdmin = sharedMode
+            ? effectiveAdmin
+            : !s6On && s9On
+                ? effectiveAdmin + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonNine)
+                : !s6On && !s9On && classicOn
+                    ? effectiveAdmin + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic)
+                    : effectiveAdmin;
+
+        var primaryConnect = sharedMode
+            ? connectPort
+            : !s6On && s9On
+                ? connectPort + HnmoSeasonInstance.SeasonNinePortOffset
+                : !s6On && !s9On && classicOn
+                    ? connectPort + HnmoSeasonInstance.ClassicPortOffset
+                    : connectPort;
+
+        var realms = new List<RealmPortBinding>(4);
+        if (effectiveAdmin > 0)
+        {
+            if (s6On)
+            {
+                var s6Offset = HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonSix, sharedMode);
+                realms.Add(new RealmPortBinding(HnmoSeasonInstance.SeasonSix, effectiveAdmin + s6Offset, HnmoSeasonInstance.PortOffsetFor(HnmoSeasonInstance.SeasonSix), splitS6));
+            }
+
+            if (s9On)
+            {
+                realms.Add(new RealmPortBinding(HnmoSeasonInstance.SeasonNine, effectiveAdmin + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonNine, sharedMode), HnmoSeasonInstance.SeasonNinePortOffset, true));
+            }
+
+            if (arenaOn)
+            {
+                realms.Add(new RealmPortBinding(HnmoSeasonInstance.Arena, effectiveAdmin + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Arena, sharedMode), HnmoSeasonInstance.ArenaPortOffset, true));
+            }
+
+            if (classicOn)
+            {
+                realms.Add(new RealmPortBinding(HnmoSeasonInstance.Classic, effectiveAdmin + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic, sharedMode), HnmoSeasonInstance.ClassicPortOffset, true));
+            }
+        }
+
+        var extraAdminPorts = realms
+            .Select(r => r.AdminPort)
+            .Where(p => p > 0 && (sharedMode || p != primaryAdmin))
+            .Distinct()
+            .ToArray();
+
+        var tcpPorts = new List<int>(6);
+        if (settings.DatabasePort > 0)
+        {
+            tcpPorts.Add(settings.DatabasePort);
+        }
+
+        if (connectPort > 0)
+        {
+            if (sharedMode)
+            {
+                // In full-split Shared Host mode, Shared Host owns the single pinned ConnectServerPort.
+                tcpPorts.Add(connectPort);
+            }
+            else
+            {
+                if (s6On || (!s9On && !classicOn))
+                {
+                    tcpPorts.Add(connectPort);
+                }
+
+                if (s9On)
+                {
+                    tcpPorts.Add(connectPort + HnmoSeasonInstance.SeasonNinePortOffset);
+                }
+
+                if (arenaOn)
+                {
+                    tcpPorts.Add(connectPort + HnmoSeasonInstance.ArenaPortOffset);
+                }
+
+                if (classicOn)
+                {
+                    tcpPorts.Add(connectPort + HnmoSeasonInstance.ClassicPortOffset);
+                }
+            }
+        }
+
+        return new HostPortTopology(
+            sharedMode,
+            splitS6,
+            primaryAdmin,
+            primaryConnect,
+            settings.DatabasePort,
+            realms,
+            tcpPorts.Distinct().ToArray(),
+            extraAdminPorts);
+    }
+
+    internal static HostPortTopology? TryResolveHostPortTopology(
+        string saveDir,
+        int baseAdminPort,
+        bool? standaloneSharedHostOverride = null,
+        bool? splitSeasonSixOverride = null)
+    {
+        var settingsPath = Path.Combine(saveDir, HostSettingsStore.FileName);
+        if (!File.Exists(settingsPath))
+        {
+            return null;
+        }
+
+        var settings = HostSettingsStore.TryLoad(settingsPath);
+        return settings is null
+            ? null
+            : ResolveHostPortTopology(settings, baseAdminPort, standaloneSharedHostOverride, splitSeasonSixOverride);
+    }
+
     internal static (int[] ExtraTcpPorts, int[] ExtraAdminPorts) ResolveExtraHostPorts(string saveDir, int baseAdminPort, UpdatePlan? plan = null)
     {
         if (plan is { ExtraPorts: { Length: > 0 } ep } || plan is { ExtraAdminPorts: { Length: > 0 } eap })
@@ -2065,54 +2226,10 @@ internal static class UpdateApplier
             return (plan?.ExtraPorts ?? [], plan?.ExtraAdminPorts ?? []);
         }
 
-        var settingsPath = Path.Combine(saveDir, HostSettingsStore.FileName);
-        if (!File.Exists(settingsPath))
-        {
-            return ([], []);
-        }
-
-        var settings = HostSettingsStore.TryLoad(settingsPath);
-        if (settings is null)
-        {
-            return ([], []);
-        }
-
-        var tcpPorts = new List<int>();
-        var adminPorts = new List<int>();
-        if (settings.DatabasePort > 0)
-        {
-            tcpPorts.Add(settings.DatabasePort);
-        }
-
-        if (settings.ConnectServerPort > 0)
-        {
-            tcpPorts.Add(settings.ConnectServerPort);
-            if (settings.SeasonNineEnabled)
-            {
-                tcpPorts.Add(settings.ConnectServerPort + HnmoSeasonInstance.SeasonNinePortOffset);
-            }
-
-            if (settings.ArenaEnabled)
-            {
-                tcpPorts.Add(settings.ConnectServerPort + HnmoSeasonInstance.ArenaPortOffset);
-            }
-        }
-
-        var effectiveAdmin = settings.AdminPort > 0 ? settings.AdminPort : baseAdminPort;
-        if (effectiveAdmin > 0)
-        {
-            if (settings.SeasonNineEnabled)
-            {
-                adminPorts.Add(effectiveAdmin + 1);
-            }
-
-            if (settings.ArenaEnabled)
-            {
-                adminPorts.Add(effectiveAdmin + 2);
-            }
-        }
-
-        return (tcpPorts.Distinct().ToArray(), adminPorts.Distinct().ToArray());
+        var topology = TryResolveHostPortTopology(saveDir, baseAdminPort);
+        return topology is null
+            ? ([], [])
+            : (topology.ExtraTcpPorts, topology.ExtraAdminPorts);
     }
 
     private static Task<bool> IsHealthyAsync(int webPort, int adminPort) => IsHealthyAsync(webPort, adminPort, null, null);
@@ -2144,7 +2261,7 @@ internal static class UpdateApplier
             return (false, []);
         }
 
-        // Core S6.3 web + admin confirmed the update; secondary realms and optional ports emit warnings only (Must-Fix #9).
+        // Core web + primary/Shared Host admin confirmed first; realm admin panels and optional TCP ports follow.
         var warnings = new List<string>();
         if (extraAdminPorts is not null)
         {
@@ -2183,6 +2300,182 @@ internal static class UpdateApplier
         }
 
         return (true, warnings);
+    }
+
+    internal static async Task<FullSplitHealthReport> CheckFullSplitHealthAsync(
+        int webPort,
+        HostPortTopology topology,
+        Func<string, CancellationToken, Task<int>>? probeHttpStatusAsync = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(topology);
+
+        using var ownedHttp = probeHttpStatusAsync is null ? new HttpClient { Timeout = TimeSpan.FromSeconds(3) } : null;
+        async Task<int> ProbeAsync(string url, CancellationToken ct)
+        {
+            if (probeHttpStatusAsync is not null)
+            {
+                return await probeHttpStatusAsync(url, ct).ConfigureAwait(false);
+            }
+
+            try
+            {
+                return (int)(await ownedHttp!.GetAsync(url, ct).ConfigureAwait(false)).StatusCode;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                return 0;
+            }
+        }
+
+        // Phase 1: Verify Web + Shared Host (AdminPort + 0) healthy BEFORE probing any realm.
+        var webStatus = await ProbeAsync($"http://127.0.0.1:{webPort}/health", cancellationToken).ConfigureAwait(false);
+        var sharedStatus = await ProbeAsync($"http://127.0.0.1:{topology.PrimaryAdminPort}/", cancellationToken).ConfigureAwait(false);
+        if (webStatus is < 200 or >= 300 || sharedStatus is <= 0 or >= 500)
+        {
+            return new FullSplitHealthReport(false, [], []);
+        }
+
+        // Phase 2: Shared Host is healthy; probe enabled realms in canonical order.
+        var realmResults = new List<(string Season, int AdminPort, bool Healthy, string? Warning)>(topology.Realms.Count);
+        var warnings = new List<string>();
+        foreach (var realm in topology.Realms)
+        {
+            if (realm.AdminPort <= 0)
+            {
+                continue;
+            }
+
+            var status = await ProbeAsync($"http://127.0.0.1:{realm.AdminPort}/", cancellationToken).ConfigureAwait(false);
+            if (status is > 0 and < 500)
+            {
+                realmResults.Add((realm.Season, realm.AdminPort, true, null));
+            }
+            else
+            {
+                var warning = status == 0
+                    ? $"Warning: realm '{realm.Season}' admin port {realm.AdminPort} did not respond."
+                    : $"Warning: realm '{realm.Season}' admin port {realm.AdminPort} returned HTTP {status}.";
+                warnings.Add(warning);
+                realmResults.Add((realm.Season, realm.AdminPort, false, warning));
+            }
+        }
+
+        return new FullSplitHealthReport(true, realmResults, warnings);
+    }
+
+    internal static IReadOnlyList<RealmPortBinding> OrderRealmsForStart(IReadOnlyList<RealmPortBinding> realms) =>
+        realms
+            .OrderBy(r => r.Season == HnmoSeasonInstance.Arena ? 1 : 0)
+            .ThenBy(r => r.Season switch
+            {
+                HnmoSeasonInstance.SeasonSix => 0,
+                HnmoSeasonInstance.SeasonNine => 1,
+                HnmoSeasonInstance.Classic => 2,
+                HnmoSeasonInstance.Arena => 3,
+                _ => 4,
+            })
+            .ToArray();
+
+    internal static IReadOnlyList<RealmPortBinding> OrderRealmsForStop(IReadOnlyList<RealmPortBinding> realms) =>
+        realms
+            .OrderBy(r => r.Season == HnmoSeasonInstance.Arena ? 0 : 1)
+            .ThenBy(r => r.Season switch
+            {
+                HnmoSeasonInstance.Arena => 0,
+                HnmoSeasonInstance.Classic => 1,
+                HnmoSeasonInstance.SeasonNine => 2,
+                HnmoSeasonInstance.SeasonSix => 3,
+                _ => 4,
+            })
+            .ToArray();
+
+    internal static async Task<OrderedLifecycleResult> StartSharedHostThenRealmsAsync(
+        HostPortTopology topology,
+        Func<CancellationToken, Task<bool>> startSharedHostAsync,
+        Func<CancellationToken, Task<bool>> verifySharedHostHealthyAsync,
+        Func<RealmPortBinding, CancellationToken, Task<bool>> startRealmAsync,
+        Func<RealmPortBinding, CancellationToken, Task<bool>>? verifyRealmHealthyAsync = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(topology);
+        ArgumentNullException.ThrowIfNull(startSharedHostAsync);
+        ArgumentNullException.ThrowIfNull(verifySharedHostHealthyAsync);
+        ArgumentNullException.ThrowIfNull(startRealmAsync);
+
+        var steps = new List<string>();
+        if (!await startSharedHostAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return new OrderedLifecycleResult(false, steps, "Shared Host failed to start.");
+        }
+
+        steps.Add($"start:{SharedHostRealmId}");
+        if (!await verifySharedHostHealthyAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return new OrderedLifecycleResult(false, steps, "Shared Host failed health verification; realms were not started.");
+        }
+
+        steps.Add($"healthy:{SharedHostRealmId}");
+        foreach (var realm in OrderRealmsForStart(topology.Realms))
+        {
+            if (!await startRealmAsync(realm, cancellationToken).ConfigureAwait(false))
+            {
+                return new OrderedLifecycleResult(false, steps, $"Realm '{realm.Season}' failed to start.");
+            }
+
+            steps.Add($"start:{realm.Season}");
+            if (verifyRealmHealthyAsync is not null)
+            {
+                if (!await verifyRealmHealthyAsync(realm, cancellationToken).ConfigureAwait(false))
+                {
+                    return new OrderedLifecycleResult(false, steps, $"Realm '{realm.Season}' failed health verification.");
+                }
+
+                steps.Add($"healthy:{realm.Season}");
+            }
+        }
+
+        return new OrderedLifecycleResult(true, steps);
+    }
+
+    internal static async Task<OrderedLifecycleResult> StopRealmsThenSharedHostAsync(
+        HostPortTopology topology,
+        Func<RealmPortBinding, CancellationToken, Task<bool>> stopRealmAsync,
+        Func<CancellationToken, Task<bool>> stopSharedHostAsync,
+        bool forceSharedHostStopOnRealmFailure = false,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(topology);
+        ArgumentNullException.ThrowIfNull(stopRealmAsync);
+        ArgumentNullException.ThrowIfNull(stopSharedHostAsync);
+
+        var steps = new List<string>();
+        var failedRealms = new List<string>();
+        foreach (var realm in OrderRealmsForStop(topology.Realms))
+        {
+            var ok = await stopRealmAsync(realm, cancellationToken).ConfigureAwait(false);
+            steps.Add(ok ? $"stop:{realm.Season}" : $"stop-failed:{realm.Season}");
+            if (!ok)
+            {
+                failedRealms.Add(realm.Season);
+            }
+        }
+
+        if (failedRealms.Count > 0 && !forceSharedHostStopOnRealmFailure)
+        {
+            return new OrderedLifecycleResult(false, steps, $"Realm(s) did not stop cleanly ({string.Join(", ", failedRealms)}); Shared Host was kept running.");
+        }
+
+        var sharedOk = await stopSharedHostAsync(cancellationToken).ConfigureAwait(false);
+        steps.Add(sharedOk ? $"stop:{SharedHostRealmId}" : $"stop-failed:{SharedHostRealmId}");
+        if (!sharedOk)
+        {
+            return new OrderedLifecycleResult(false, steps, "Shared Host did not stop cleanly.");
+        }
+
+        return failedRealms.Count == 0
+            ? new OrderedLifecycleResult(true, steps)
+            : new OrderedLifecycleResult(false, steps, $"Realm(s) did not stop cleanly ({string.Join(", ", failedRealms)}).");
     }
 
     /// <summary>
@@ -3523,13 +3816,31 @@ internal static class UpdateApplier
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
         UpdaterHostToken.Add(http, saveDir);
+        var shutdownSucceeded = false;
         try
         {
-            await http.PostAsync($"http://127.0.0.1:{webPort}/api/control/shutdown", null).ConfigureAwait(false);
+            using var response = await http.PostAsync($"http://127.0.0.1:{webPort}/api/control/shutdown", null).ConfigureAwait(false);
+            shutdownSucceeded = response.IsSuccessStatusCode;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
             // not running
+        }
+
+        if (!shutdownSucceeded && TryResolveHostPortTopology(saveDir, 0) is { StandaloneSharedHostMode: true } topology)
+        {
+            // Best-effort realm save-players notice before Shared Host ports drain when control endpoint was unreachable.
+            foreach (var realm in OrderRealmsForStop(topology.Realms))
+            {
+                try
+                {
+                    await http.PostAsJsonAsync($"http://127.0.0.1:{realm.AdminPort}{LauncherHostUpdateActions.NoticePath}", new { minutesLeft = 0, savePlayers = true }).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+                {
+                    // best effort
+                }
+            }
         }
 
         await WaitForPortsFreeAsync(portsToFree.Length > 0 ? portsToFree : [webPort]).ConfigureAwait(false);
