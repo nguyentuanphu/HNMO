@@ -460,6 +460,68 @@ public sealed class SeasonAdmissionServiceTests
         }
     }
 
+    [Test]
+    public void EvaluateStart_EnforcesUnlinkedCapAndGrandfatherSetAgainstUnionWithRunningRealms()
+    {
+        var dir = CreateTempSaveDir();
+        var sealDir = CreateTempSaveDir();
+        GrandfatherSealStore.StoreDirectoryOverrideForTests = sealDir;
+        GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = _ => [HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine];
+        try
+        {
+            var service = CreateUnlinkedService(dir);
+
+            // Unlinked host with S6 still running while SeasonSixEnabled=false and SeasonNineEnabled=true.
+            var s9Only = new HostSettings
+            {
+                SeasonSixEnabled = false,
+                SeasonNineEnabled = true,
+                ArenaEnabled = false,
+                ClassicEnabled = false,
+            };
+            var runningS6 = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { HnmoSeasonInstance.SeasonSix };
+            var unlinkedStart = service.EvaluateStart(s9Only, HnmoSeasonInstance.SeasonNine, runningS6);
+            var unlinkedSameSeason = service.EvaluateStart(s9Only, HnmoSeasonInstance.SeasonNine, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { HnmoSeasonInstance.SeasonNine });
+
+            // Grandfathered {s6, s9} host: S6 running + S9 start allowed; Classic running + S6 start denied.
+            var settingsPath = Path.Combine(dir, HostSettingsStore.FileName);
+            File.WriteAllText(settingsPath, """{"seasonNineEnabled":true,"arenaEnabled":false}""");
+            var gf = HostSettingsStore.TryLoad(settingsPath)!;
+            var gfStartS9 = gf.CloneAdmissionSnapshot();
+            gfStartS9.SeasonSixEnabled = false;
+            gfStartS9.SeasonNineEnabled = true;
+
+            var gfStartS6 = gf.CloneAdmissionSnapshot();
+            gfStartS6.SeasonSixEnabled = true;
+            gfStartS6.SeasonNineEnabled = false;
+
+            var gfAllowed = service.EvaluateStart(gfStartS9, HnmoSeasonInstance.SeasonNine, runningS6);
+            var gfDenied = service.EvaluateStart(
+                gfStartS6,
+                HnmoSeasonInstance.SeasonSix,
+                new HashSet<string>(StringComparer.OrdinalIgnoreCase) { HnmoSeasonInstance.Classic });
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(unlinkedStart.Allowed, Is.False);
+                Assert.That(unlinkedStart.ReasonKey, Is.EqualTo(SeasonAdmissionRules.HubLinkRequiredErrorKey));
+                Assert.That(unlinkedSameSeason.Allowed, Is.True);
+
+                Assert.That(gfAllowed.Allowed, Is.True);
+                Assert.That(gfAllowed.IsGrandfathered, Is.True);
+                Assert.That(gfDenied.Allowed, Is.False);
+                Assert.That(gfDenied.ReasonKey, Is.EqualTo(SeasonAdmissionRules.HubLinkRequiredErrorKey));
+            });
+        }
+        finally
+        {
+            GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = null;
+            GrandfatherSealStore.StoreDirectoryOverrideForTests = null;
+            Cleanup(sealDir);
+            Cleanup(dir);
+        }
+    }
+
     private static byte[] EphemeralPublicKeyPem()
     {
         using var kp = new TestEd25519KeyPair();

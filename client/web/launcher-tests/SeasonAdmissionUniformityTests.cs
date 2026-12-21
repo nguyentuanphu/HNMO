@@ -225,17 +225,19 @@ public sealed class SeasonAdmissionUniformityTests
         HostSettingsStore.Save(settingsPath, updated);
 
         using var syncResp = await env.Http.PostAsync("/api/control/seasons/sync", null).ConfigureAwait(false);
-        Assert.That(syncResp.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+        Assert.That(syncResp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
         var syncBody = await syncResp.Content.ReadFromJsonAsync<JsonElement>().ConfigureAwait(false);
-        var s9Snap = syncBody.GetProperty("realmStatuses").EnumerateArray()
-            .Single(el => el.GetProperty("season").GetString() == HnmoSeasonInstance.SeasonNine);
+        var statuses = syncBody.GetProperty("realmStatuses").EnumerateArray()
+            .ToDictionary(el => el.GetProperty("season").GetString()!, StringComparer.OrdinalIgnoreCase);
         Assert.Multiple(() =>
         {
             Assert.That(syncBody.GetProperty("ok").GetBoolean(), Is.False);
+            Assert.That(syncBody.GetProperty("accepted").GetBoolean(), Is.False);
             Assert.That(syncBody.GetProperty("started").GetInt32(), Is.EqualTo(0));
             Assert.That(syncBody.GetProperty("stopped").GetInt32(), Is.EqualTo(0));
-            Assert.That(syncBody.GetProperty("messageKey").GetString(), Is.EqualTo(SeasonAdmissionRules.HubLinkRequiredErrorKey));
-            Assert.That(s9Snap.GetProperty("downReason").GetString(), Is.EqualTo("missing-data"));
+            Assert.That(syncBody.GetProperty("messageKey").GetString(), Is.EqualTo("s9DataMissing"));
+            Assert.That(statuses["s9"].GetProperty("downReason").GetString(), Is.EqualTo("missing-data"));
+            Assert.That(statuses["s6"].GetProperty("downReason").ValueKind, Is.EqualTo(JsonValueKind.Null));
         });
         Assert.That(await env.QueryLiveAdminPidAsync("s6").ConfigureAwait(false), Is.EqualTo(s6Pid));
 
@@ -255,12 +257,16 @@ public sealed class SeasonAdmissionUniformityTests
         Assert.Multiple(() =>
         {
             Assert.That(multiDecision.Allowed, Is.False);
-            Assert.That(multiDecision.ReasonKey, Is.EqualTo(SeasonAdmissionRules.HubLinkRequiredErrorKey));
+            Assert.That(multiDecision.ReasonKey, Is.EqualTo("s9DataMissing"));
         });
 
-        // Boot fallback with S6+S9 unlinked and Data_S9 missing still runs S6 and marks S9 missing-data (never hub-link-required).
+        // Boot evaluates against effective S9=false when Data_S9 is missing, so S6+S9 unlinked allows S6 without hub-link-required.
         var bootMulti = env.Launcher.EvaluateBootAdmission(updated);
-        Assert.That(bootMulti.PermittedSeasons, Is.EquivalentTo(new[] { HnmoSeasonInstance.SeasonSix }));
+        Assert.Multiple(() =>
+        {
+            Assert.That(bootMulti.Decision.Allowed, Is.True);
+            Assert.That(bootMulti.PermittedSeasons, Is.EquivalentTo(new[] { HnmoSeasonInstance.SeasonSix }));
+        });
 
         // Boot with S9-only and Data_S9 missing fails explicitly with s9DataMissing.
         var s9Only = HostSettingsStore.TryLoad(settingsPath)!;
@@ -289,8 +295,8 @@ public sealed class SeasonAdmissionUniformityTests
         var bootPlan = env.Launcher.EvaluateBootAdmission(settings);
         Assert.Multiple(() =>
         {
-            Assert.That(bootPlan.Decision.Allowed, Is.False);
-            Assert.That(bootPlan.Decision.ReasonKey, Is.EqualTo(SeasonAdmissionRules.HubLinkRequiredErrorKey));
+            Assert.That(bootPlan.Decision.Allowed, Is.True);
+            Assert.That(bootPlan.Decision.ReasonKey, Is.EqualTo("allowed"));
             Assert.That(bootPlan.PermittedSeasons, Is.EquivalentTo(new[] { HnmoSeasonInstance.Classic }));
         });
 
@@ -533,6 +539,591 @@ public sealed class SeasonAdmissionUniformityTests
             Assert.That(GetBoolField(env.Launcher, "_wasSeasonSixEnabled"), Is.True);
         });
         Assert.That(await env.QueryLiveAdminPidAsync("s6").ConfigureAwait(false), Is.EqualTo(s6Pid), "saveRestorePending must not stop running S6 before returning 409");
+    }
+
+    [Test]
+    public async Task MissingS9Data_RefusesS6AndClassicSwitchArenaAndUnlinkedStoppedS6PlusS9Async()
+    {
+        // (a) s6 -> s9 without Data_S9 refuses 400 s9DataMissing without stopping running s6.
+        await using (var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+            s6Enabled: true,
+            s9Enabled: false,
+            arenaEnabled: false,
+            s9DataAvailable: false,
+            hubLinked: false).ConfigureAwait(false))
+        {
+            Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+            var s6Pid = await env.ReadCurrentPidAsync("s6").ConfigureAwait(false);
+            var options = GetLauncherOptions(env.Launcher);
+
+            var settingsPath = Path.Combine(env.SaveDir, HostSettingsStore.FileName);
+            var toS9 = HostSettingsStore.TryLoad(settingsPath)!;
+            toS9.SeasonSixEnabled = false;
+            toS9.SeasonNineEnabled = true;
+            HostSettingsStore.Save(settingsPath, toS9);
+
+            using var resp = await env.Http.PostAsync("/api/control/seasons/sync", null).ConfigureAwait(false);
+            Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            var body = await resp.Content.ReadFromJsonAsync<JsonElement>().ConfigureAwait(false);
+            var statuses = body.GetProperty("realmStatuses").EnumerateArray()
+                .ToDictionary(el => el.GetProperty("season").GetString()!, StringComparer.OrdinalIgnoreCase);
+            Assert.Multiple(() =>
+            {
+                Assert.That(body.GetProperty("messageKey").GetString(), Is.EqualTo("s9DataMissing"));
+                Assert.That(body.GetProperty("started").GetInt32(), Is.EqualTo(0));
+                Assert.That(body.GetProperty("stopped").GetInt32(), Is.EqualTo(0));
+                Assert.That(statuses["s9"].GetProperty("downReason").GetString(), Is.EqualTo("missing-data"));
+                Assert.That(statuses["s6"].GetProperty("downReason").ValueKind, Is.EqualTo(JsonValueKind.Null));
+                Assert.That(options.SeasonSixEnabled, Is.True);
+                Assert.That(options.SeasonNineEnabled, Is.False);
+            });
+            Assert.That(await env.QueryLiveAdminPidAsync("s6").ConfigureAwait(false), Is.EqualTo(s6Pid));
+        }
+
+        // (a) classic -> s9 without Data_S9 refuses 400 s9DataMissing without stopping running classic.
+        await using (var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+            s6Enabled: false,
+            s9Enabled: false,
+            arenaEnabled: false,
+            s9DataAvailable: false,
+            hubLinked: false,
+            classicEnabled: true).ConfigureAwait(false))
+        {
+            Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+            var classicPid = await env.ReadCurrentPidAsync("classic").ConfigureAwait(false);
+
+            var settingsPath = Path.Combine(env.SaveDir, HostSettingsStore.FileName);
+            var toS9 = HostSettingsStore.TryLoad(settingsPath)!;
+            toS9.ClassicEnabled = false;
+            toS9.SeasonNineEnabled = true;
+            HostSettingsStore.Save(settingsPath, toS9);
+
+            using var resp = await env.Http.PostAsync("/api/control/seasons/sync", null).ConfigureAwait(false);
+            Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            var body = await resp.Content.ReadFromJsonAsync<JsonElement>().ConfigureAwait(false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(body.GetProperty("messageKey").GetString(), Is.EqualTo("s9DataMissing"));
+                Assert.That(body.GetProperty("stopped").GetInt32(), Is.EqualTo(0));
+            });
+            Assert.That(await env.QueryLiveAdminPidAsync("classic").ConfigureAwait(false), Is.EqualTo(classicPid));
+        }
+
+        // (b) s6 + s9 + arena without Data_S9 refuses sync with 400 s9DataMissing, evaluates Arena against effective s9=false, and strips arena on boot.
+        await using (var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+            s6Enabled: true,
+            s9Enabled: true,
+            arenaEnabled: true,
+            s9DataAvailable: false,
+            hubLinked: true).ConfigureAwait(false))
+        {
+            var settings = HostSettingsStore.TryLoad(Path.Combine(env.SaveDir, HostSettingsStore.FileName))!;
+            var bootPlan = env.Launcher.EvaluateBootAdmission(settings);
+            Assert.Multiple(() =>
+            {
+                Assert.That(bootPlan.Decision.Allowed, Is.True);
+                Assert.That(bootPlan.PermittedSeasons, Is.EquivalentTo(new[] { HnmoSeasonInstance.SeasonSix }));
+            });
+
+            using var syncResp = await env.Http.PostAsync("/api/control/seasons/sync", null).ConfigureAwait(false);
+            Assert.That(syncResp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            var syncBody = await syncResp.Content.ReadFromJsonAsync<JsonElement>().ConfigureAwait(false);
+            Assert.That(syncBody.GetProperty("messageKey").GetString(), Is.EqualTo("s9DataMissing"));
+
+            using var arenaResp = await env.Http.PostAsync("/api/control/realms/arena/start", null).ConfigureAwait(false);
+            Assert.That(arenaResp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            var arenaBody = await arenaResp.Content.ReadFromJsonAsync<JsonElement>().ConfigureAwait(false);
+            Assert.That(arenaBody.GetProperty("messageKey").GetString(), Is.EqualTo("arenaRequiresBoth"));
+
+            var arenaDecision = await env.Launcher.CheckAdmissionForStartAsync(HnmoSeasonInstance.Arena).ConfigureAwait(false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(arenaDecision.Allowed, Is.False);
+                Assert.That(arenaDecision.ReasonKey, Is.EqualTo("arenaRequiresBoth"));
+            });
+        }
+
+        // (c) unlinked stopped s6 + s9 without Data_S9 refuses 400 s9DataMissing and never marks s6 as hub-link-required.
+        await using (var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+            s6Enabled: true,
+            s9Enabled: true,
+            arenaEnabled: false,
+            s9DataAvailable: false,
+            hubLinked: false).ConfigureAwait(false))
+        {
+            using var syncResp = await env.Http.PostAsync("/api/control/seasons/sync", null).ConfigureAwait(false);
+            Assert.That(syncResp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            var syncBody = await syncResp.Content.ReadFromJsonAsync<JsonElement>().ConfigureAwait(false);
+            var statuses = syncBody.GetProperty("realmStatuses").EnumerateArray()
+                .ToDictionary(el => el.GetProperty("season").GetString()!, StringComparer.OrdinalIgnoreCase);
+            Assert.Multiple(() =>
+            {
+                Assert.That(syncBody.GetProperty("messageKey").GetString(), Is.EqualTo("s9DataMissing"));
+                Assert.That(statuses["s9"].GetProperty("downReason").GetString(), Is.EqualTo("missing-data"));
+                Assert.That(statuses["s6"].GetProperty("downReason").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            });
+        }
+    }
+
+    [Test]
+    public async Task StartS9_WhileDisabledSeasonSixStillRunning_UnlinkedReturns409AndKeepsS6RunningAsync()
+    {
+        await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+            s6Enabled: true,
+            s9Enabled: false,
+            arenaEnabled: false,
+            hubLinked: false).ConfigureAwait(false);
+
+        Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        var s6Pid = await env.ReadCurrentPidAsync("s6").ConfigureAwait(false);
+
+        var settingsPath = Path.Combine(env.SaveDir, HostSettingsStore.FileName);
+        var updated = HostSettingsStore.TryLoad(settingsPath)!;
+        updated.SeasonSixEnabled = false;
+        updated.SeasonNineEnabled = true;
+        HostSettingsStore.Save(settingsPath, updated);
+
+        using var resp = await env.Http.PostAsync("/api/control/realms/s9/start", null).ConfigureAwait(false);
+        Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+        var body = await resp.Content.ReadFromJsonAsync<JsonElement>().ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(body.GetProperty("ok").GetBoolean(), Is.False);
+            Assert.That(body.GetProperty("messageKey").GetString(), Is.EqualTo(SeasonAdmissionRules.HubLinkRequiredErrorKey));
+        });
+        Assert.That(await env.QueryLiveAdminPidAsync("s6").ConfigureAwait(false), Is.EqualTo(s6Pid));
+        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("s9"), CancellationToken.None).ConfigureAwait(false), Is.False);
+
+        // RealmStatusSnapshots keeps live S6 reported as running even though live.SeasonSixEnabled == false.
+        var s6Snap = env.Launcher.RealmStatusSnapshots()
+            .Select(item => JsonSerializer.SerializeToElement(item))
+            .Single(el => el.GetProperty("season").GetString() == HnmoSeasonInstance.SeasonSix);
+        Assert.Multiple(() =>
+        {
+            Assert.That(s6Snap.GetProperty("enabled").GetBoolean(), Is.False);
+            Assert.That(s6Snap.GetProperty("running").GetBoolean(), Is.True);
+            Assert.That(s6Snap.GetProperty("state").GetString(), Is.Not.EqualTo("off"));
+        });
+    }
+
+    [Test]
+    public async Task SeasonsSync_PortInUseUpfrontAndPostStopFailureRollbackAndUnified400SchemaAsync()
+    {
+        await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+            s6Enabled: true,
+            s9Enabled: false,
+            arenaEnabled: false,
+            hubLinked: false).ConfigureAwait(false);
+
+        Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        var s6Pid = await env.ReadCurrentPidAsync("s6").ConfigureAwait(false);
+        var options = GetLauncherOptions(env.Launcher);
+        var settingsPath = Path.Combine(env.SaveDir, HostSettingsStore.FileName);
+
+        // 1. Unified 400 schema from /api/control/seasons/sync when settings are invalid all-off.
+        var allOff = HostSettingsStore.TryLoad(settingsPath)!;
+        allOff.SeasonSixEnabled = false;
+        allOff.SeasonNineEnabled = false;
+        allOff.ArenaEnabled = false;
+        allOff.ClassicEnabled = false;
+        HostSettingsStore.Save(settingsPath, allOff);
+
+        using (var allOffResp = await env.Http.PostAsync("/api/control/seasons/sync", null).ConfigureAwait(false))
+        {
+            Assert.That(allOffResp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            var allOffBody = await allOffResp.Content.ReadFromJsonAsync<JsonElement>().ConfigureAwait(false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(allOffBody.GetProperty("ok").GetBoolean(), Is.False);
+                Assert.That(allOffBody.GetProperty("accepted").GetBoolean(), Is.False);
+                Assert.That(allOffBody.GetProperty("started").GetInt32(), Is.EqualTo(0));
+                Assert.That(allOffBody.GetProperty("stopped").GetInt32(), Is.EqualTo(0));
+                Assert.That(allOffBody.GetProperty("messageKey").GetString(), Is.EqualTo("atLeastOneSeasonRequired"));
+                Assert.That(allOffBody.TryGetProperty("realms", out var realmsEl) && realmsEl.ValueKind == JsonValueKind.Array, Is.True);
+                Assert.That(allOffBody.TryGetProperty("realmStatuses", out var rsEl) && rsEl.ValueKind == JsonValueKind.Array, Is.True);
+            });
+        }
+
+        // 2. Upfront port availability check refuses s6 -> s9 before stopping running s6.
+        var toS9 = HostSettingsStore.TryLoad(settingsPath)!;
+        toS9.SeasonSixEnabled = false;
+        toS9.SeasonNineEnabled = true;
+        HostSettingsStore.Save(settingsPath, toS9);
+
+        using (var blocker = new System.Net.Sockets.TcpListener(IPAddress.Loopback, env.ConnectPortFor("s9")))
+        {
+            blocker.Start();
+            using var portResp = await env.Http.PostAsync("/api/control/seasons/sync", null).ConfigureAwait(false);
+            Assert.That(portResp.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+            var portBody = await portResp.Content.ReadFromJsonAsync<JsonElement>().ConfigureAwait(false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(portBody.GetProperty("messageKey").GetString(), Is.EqualTo("portInUse"));
+                Assert.That(portBody.GetProperty("started").GetInt32(), Is.EqualTo(0));
+                Assert.That(portBody.GetProperty("stopped").GetInt32(), Is.EqualTo(0));
+                Assert.That(options.SeasonSixEnabled, Is.True);
+                Assert.That(options.SeasonNineEnabled, Is.False);
+            });
+            Assert.That(await env.QueryLiveAdminPidAsync("s6").ConfigureAwait(false), Is.EqualTo(s6Pid), "Upfront portInUse must never stop running S6");
+            blocker.Stop();
+        }
+
+        // 3. Post-stop failure (s9 fails-early-exit after s6 stopped) returns non-200, reverts flags + disk settings, and rolls back s6.
+        env.SetDirective("s9", "fail-early-exit", string.Empty);
+        using (var failResp = await env.Http.PostAsync("/api/control/seasons/sync", null).ConfigureAwait(false))
+        {
+            Assert.That(failResp.StatusCode, Is.EqualTo(HttpStatusCode.InternalServerError));
+            var failBody = await failResp.Content.ReadFromJsonAsync<JsonElement>().ConfigureAwait(false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(failBody.GetProperty("ok").GetBoolean(), Is.False);
+                Assert.That(failBody.GetProperty("accepted").GetBoolean(), Is.False);
+                Assert.That(failBody.GetProperty("messageKey").GetString(), Is.EqualTo("processExitedEarly"));
+                Assert.That(options.SeasonSixEnabled, Is.True);
+                Assert.That(options.SeasonNineEnabled, Is.False);
+            });
+        }
+
+        var reloadedAfterRollback = HostSettingsStore.TryLoad(settingsPath)!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(reloadedAfterRollback.SeasonSixEnabled, Is.True, "Disk settings must revert to S6 on failed sync");
+            Assert.That(reloadedAfterRollback.SeasonNineEnabled, Is.False, "Disk settings must revert S9 off on failed sync");
+        });
+        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("s6"), CancellationToken.None).ConfigureAwait(false), Is.True, "Rollback must bring S6 back online");
+        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("s9"), CancellationToken.None).ConfigureAwait(false), Is.False);
+    }
+
+    [Test]
+    public async Task ProbePre108GrandfatherAndReevaluateBoot_FirstBootWithMissingS9Data_HandlesUnlinkedAndGrandfatheredAsync()
+    {
+        var prevStore = GrandfatherSealStore.StoreDirectoryOverrideForTests;
+        var prevProbe = GrandfatherSealStore.Pre108RealmsProbeOverrideForTests;
+        GrandfatherSealStore.RegisterPre108DatabaseProbe(null);
+        try
+        {
+            // Case 1: unlinked s9 + classic on first boot with Data_S9 missing -> Allowed=true, Permitted={classic}.
+            var sealDir1 = Path.Combine(Path.GetTempPath(), $"hnmo-i304-fb1-{Guid.NewGuid():N}");
+            GrandfatherSealStore.StoreDirectoryOverrideForTests = sealDir1;
+            GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = null;
+            GrandfatherSealStore.RegisterPre108DatabaseProbe(null);
+            try
+            {
+                await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+                    s6Enabled: false,
+                    s9Enabled: true,
+                    arenaEnabled: false,
+                    s9DataAvailable: false,
+                    hubLinked: false,
+                    classicEnabled: true).ConfigureAwait(false);
+                Assert.That(GrandfatherSealStore.IsChecked(env.SaveDir), Is.False);
+
+                GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = static _ => [];
+                var (_, bootPlan) = env.Launcher.ProbePre108GrandfatherAndReevaluateBoot();
+                Assert.Multiple(() =>
+                {
+                    Assert.That(GrandfatherSealStore.IsChecked(env.SaveDir), Is.True);
+                    Assert.That(bootPlan.Decision.Allowed, Is.True);
+                    Assert.That(bootPlan.PermittedSeasons, Is.EquivalentTo(new[] { HnmoSeasonInstance.Classic }));
+                });
+            }
+            finally
+            {
+                GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = null;
+                if (Directory.Exists(sealDir1))
+                {
+                    try { Directory.Delete(sealDir1, recursive: true); } catch { }
+                }
+            }
+
+            // Case 2: grandfathered {s6, s9} on first boot with Data_S9 missing -> Permitted={s6}.
+            var sealDir2 = Path.Combine(Path.GetTempPath(), $"hnmo-i304-fb2-{Guid.NewGuid():N}");
+            GrandfatherSealStore.StoreDirectoryOverrideForTests = sealDir2;
+            GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = null;
+            GrandfatherSealStore.RegisterPre108DatabaseProbe(null);
+            try
+            {
+                await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+                    s6Enabled: true,
+                    s9Enabled: true,
+                    arenaEnabled: false,
+                    s9DataAvailable: false,
+                    hubLinked: false).ConfigureAwait(false);
+                Assert.That(GrandfatherSealStore.IsChecked(env.SaveDir), Is.False);
+
+                GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = static _ => [HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine];
+                var (_, bootPlan) = env.Launcher.ProbePre108GrandfatherAndReevaluateBoot();
+                Assert.Multiple(() =>
+                {
+                    Assert.That(GrandfatherSealStore.IsChecked(env.SaveDir), Is.True);
+                    Assert.That(bootPlan.Decision.Allowed, Is.True);
+                    Assert.That(bootPlan.PermittedSeasons, Is.EquivalentTo(new[] { HnmoSeasonInstance.SeasonSix }));
+                });
+            }
+            finally
+            {
+                GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = null;
+                if (Directory.Exists(sealDir2))
+                {
+                    try { Directory.Delete(sealDir2, recursive: true); } catch { }
+                }
+            }
+
+            // Case 3: grandfathered {s6, s9, classic} on first boot with Data_S9 missing -> grandfather fields preserved, Permitted={s6, classic}.
+            var sealDir3 = Path.Combine(Path.GetTempPath(), $"hnmo-i304-fb3-{Guid.NewGuid():N}");
+            GrandfatherSealStore.StoreDirectoryOverrideForTests = sealDir3;
+            GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = null;
+            GrandfatherSealStore.RegisterPre108DatabaseProbe(null);
+            try
+            {
+                await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+                    s6Enabled: true,
+                    s9Enabled: true,
+                    arenaEnabled: false,
+                    s9DataAvailable: false,
+                    hubLinked: false,
+                    classicEnabled: true).ConfigureAwait(false);
+                Assert.That(GrandfatherSealStore.IsChecked(env.SaveDir), Is.False);
+
+                GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = static _ => [HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine, HnmoSeasonInstance.Classic];
+                var (_, bootPlan) = env.Launcher.ProbePre108GrandfatherAndReevaluateBoot();
+                Assert.Multiple(() =>
+                {
+                    Assert.That(GrandfatherSealStore.IsChecked(env.SaveDir), Is.True);
+                    Assert.That(bootPlan.Decision.Allowed, Is.True);
+                    Assert.That(bootPlan.Decision.IsGrandfathered, Is.True);
+                    Assert.That(bootPlan.PermittedSeasons, Is.EquivalentTo(new[] { HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.Classic }));
+                });
+            }
+            finally
+            {
+                GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = null;
+                if (Directory.Exists(sealDir3))
+                {
+                    try { Directory.Delete(sealDir3, recursive: true); } catch { }
+                }
+            }
+        }
+        finally
+        {
+            GrandfatherSealStore.RegisterPre108DatabaseProbe(null);
+            GrandfatherSealStore.StoreDirectoryOverrideForTests = prevStore;
+            GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = prevProbe;
+        }
+    }
+
+    [Test]
+    public async Task CrashWatch_RecordsAutoRestartedFalseWhenAdmissionRefusedAsync()
+    {
+        await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+            s6Enabled: true,
+            s9Enabled: true,
+            arenaEnabled: false,
+            hubLinked: true).ConfigureAwait(false);
+
+        MaintenanceSettings.Save(env.SaveDir, new MaintenanceSettings
+        {
+            AutoRestartOnCrash = true,
+            MaxCrashRestartsPerHour = 10,
+            CrashRestartDelaySeconds = 60,
+        });
+        Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+
+        // Revoke Hub link and kill S9 -> incident recorded with AutoRestarted = false and DownReason = hub-link-required.
+        env.Launcher.OverrideHubLinkReaderForTest = static () => new HostHubLinkStatus(false, null, null, [], null, "unlinked");
+        var s9Pid = await env.ReadCurrentPidAsync("s9").ConfigureAwait(false);
+        using (var proc = Process.GetProcessById(s9Pid))
+        {
+            proc.Kill(entireProcessTree: true);
+            await proc.WaitForExitAsync().ConfigureAwait(false);
+        }
+
+        await WaitForIncidentAsync(env.SaveDir).ConfigureAwait(false);
+        var s9Incident = CrashWatchStore.ListIncidents(env.SaveDir)
+            .First(i => i.SummaryEn.StartsWith("[Season 9]", StringComparison.Ordinal));
+        var s9Snap = env.Launcher.RealmStatusSnapshots()
+            .Select(item => JsonSerializer.SerializeToElement(item))
+            .Single(el => el.GetProperty("season").GetString() == HnmoSeasonInstance.SeasonNine);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(s9Incident.AutoRestarted, Is.False);
+            Assert.That(s9Incident.SummaryEn, Does.Not.Contain("Auto-restarting"));
+            Assert.That(s9Incident.SummaryEn, Does.Contain("auto-restart was skipped"));
+            Assert.That(s9Snap.GetProperty("downReason").GetString(), Is.EqualTo(SeasonAdmissionRules.HubLinkRequiredDownReason));
+        });
+    }
+
+    [Test]
+    public async Task StartArena_AfterPoolResizeSiblingDisabled_RechecksDependenciesAndReturns409Async()
+    {
+        await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+            s6Enabled: false,
+            s9Enabled: false,
+            arenaEnabled: false,
+            hubLinked: true,
+            classicEnabled: true).ConfigureAwait(false);
+
+        Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        var settingsPath = Path.Combine(env.SaveDir, HostSettingsStore.FileName);
+        var enabledArena = HostSettingsStore.TryLoad(settingsPath)!;
+        enabledArena.ArenaEnabled = true;
+        HostSettingsStore.Save(settingsPath, enabledArena);
+
+        // Force Classic LaunchedProgramCount into compact profile (>=4) so starting Arena triggers a pool-resize stop of Classic,
+        // and mark Classic disabled right as its sibling restart would run? We simulate by setting ClassicLaunchedProgramCount=4 and
+        // disabling Classic via fail-save-exit? Simpler: set fail-early-exit on Classic so Classic stops for resize, fails to restart,
+        // and StartRealmCoreAsync("arena") must re-check AreArenaDependenciesRunningUnlocked() and refuse Arena with 409!
+        var classicSec = GetSecondaryField(env.Launcher, HnmoSeasonInstance.Classic);
+        classicSec.GetType().GetField("LaunchedProgramCount", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.SetValue(classicSec, DatabaseConnectionLimits.ProgramsPerServer);
+        env.SetDirective("classic", "fail-early-exit", string.Empty);
+
+        var outcome = await env.Launcher.StartRealmCoreAsync(HnmoSeasonInstance.Arena).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome.Ok, Is.False);
+            Assert.That(outcome.HttpStatusCode, Is.EqualTo((int)HttpStatusCode.Conflict));
+            Assert.That(outcome.MessageKey, Is.EqualTo("arenaRequiresRunningRealms"));
+        });
+        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("arena"), CancellationToken.None).ConfigureAwait(false), Is.False);
+    }
+
+    [Test]
+    public async Task StartS6_PoolResizeWithArenaAndClassicSiblings_RestartsClassicBeforeArenaAndSkipsArenaWhenClassicFailsAsync()
+    {
+        await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+            s6Enabled: true,
+            s9Enabled: false,
+            arenaEnabled: true,
+            hubLinked: true,
+            classicEnabled: true).ConfigureAwait(false);
+
+        Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        Assert.That(await env.Launcher.StopRealmAsync(HnmoSeasonInstance.SeasonSix).ConfigureAwait(false), Is.True);
+
+        // Force Arena and Classic into compact pool profile (>=4) so starting S6 triggers a sibling resize restart of both.
+        // Classic fails early on restart; because Classic must restart before Arena, Arena must be skipped and refused cleanly.
+        var classicSec = GetSecondaryField(env.Launcher, HnmoSeasonInstance.Classic);
+        var arenaSec = GetSecondaryField(env.Launcher, HnmoSeasonInstance.Arena);
+        classicSec.GetType().GetField("LaunchedProgramCount", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.SetValue(classicSec, DatabaseConnectionLimits.ProgramsPerServer);
+        arenaSec.GetType().GetField("LaunchedProgramCount", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.SetValue(arenaSec, DatabaseConnectionLimits.ProgramsPerServer);
+        env.SetDirective("classic", "fail-early-exit", string.Empty);
+
+        var outcome = await env.Launcher.StartRealmCoreAsync(HnmoSeasonInstance.SeasonSix).ConfigureAwait(false);
+        Assert.That(outcome.Ok, Is.True, outcome.Error);
+        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("classic"), CancellationToken.None).ConfigureAwait(false), Is.False);
+        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("arena"), CancellationToken.None).ConfigureAwait(false), Is.False, "Arena must not restart before Classic or while Classic is down");
+
+        var arenaSnap = env.Launcher.RealmStatusSnapshots()
+            .Select(item => JsonSerializer.SerializeToElement(item))
+            .Single(el => el.GetProperty("season").GetString() == HnmoSeasonInstance.Arena);
+        Assert.That(arenaSnap.GetProperty("downReason").GetString(), Is.EqualTo("arena-requires-running-realms"));
+    }
+
+    [Test]
+    public async Task SeasonsSync_MissingBinaryWhileRunningAndRollbackWhenSettingsSaveFails_AreAtomicAsync()
+    {
+        await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+            s6Enabled: true,
+            s9Enabled: false,
+            arenaEnabled: false,
+            hubLinked: true).ConfigureAwait(false);
+
+        Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        var options = GetLauncherOptions(env.Launcher);
+        var settingsPath = Path.Combine(env.SaveDir, HostSettingsStore.FileName);
+
+        // 1. Missing binary while host is running refuses upfront even when no realm is being stopped, without mutating options.
+        var enableS9 = HostSettingsStore.TryLoad(settingsPath)!;
+        enableS9.SeasonNineEnabled = true;
+        HostSettingsStore.Save(settingsPath, enableS9);
+        var savedProgram = options.ServerProgram;
+        options.ServerProgram = "MissingServerBinary";
+        try
+        {
+            using var missingResp = await env.Http.PostAsync("/api/control/seasons/sync", null).ConfigureAwait(false);
+            Assert.That(missingResp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            var missingBody = await missingResp.Content.ReadFromJsonAsync<JsonElement>().ConfigureAwait(false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(missingBody.GetProperty("messageKey").GetString(), Is.EqualTo("serverProgramMissing"));
+                Assert.That(options.SeasonNineEnabled, Is.False);
+            });
+        }
+        finally
+        {
+            options.ServerProgram = savedProgram;
+        }
+
+        // 2. Rollback still restarts stopped S6 even if persisting reverted hnmo-settings.json throws an I/O error.
+        var switchToS9 = HostSettingsStore.TryLoad(settingsPath)!;
+        switchToS9.SeasonSixEnabled = false;
+        switchToS9.SeasonNineEnabled = true;
+        HostSettingsStore.Save(settingsPath, switchToS9);
+        env.SetDirective("s9", "fail-early-exit", string.Empty);
+
+        using (var lockStream = new FileStream(settingsPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            using var failResp = await env.Http.PostAsync("/api/control/seasons/sync", null).ConfigureAwait(false);
+            Assert.That(failResp.StatusCode, Is.EqualTo(HttpStatusCode.InternalServerError));
+            var failBody = await failResp.Content.ReadFromJsonAsync<JsonElement>().ConfigureAwait(false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(failBody.GetProperty("messageKey").GetString(), Is.EqualTo("processExitedEarly"));
+                Assert.That(options.SeasonSixEnabled, Is.True);
+                Assert.That(options.SeasonNineEnabled, Is.False);
+            });
+            Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("s6"), CancellationToken.None).ConfigureAwait(false), Is.True, "Rollback must restart S6 even when settings save fails");
+            Assert.That(lockStream.CanRead, Is.True);
+        }
+    }
+
+    [Test]
+    public async Task SeasonSixZeroExitWhenDisabled_CascadesArenaStopAsync()
+    {
+        await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+            s6Enabled: true,
+            s9Enabled: true,
+            arenaEnabled: true,
+            hubLinked: true).ConfigureAwait(false);
+
+        Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("arena"), CancellationToken.None).ConfigureAwait(false), Is.True);
+
+        var settingsPath = Path.Combine(env.SaveDir, HostSettingsStore.FileName);
+        var disabledS6 = HostSettingsStore.TryLoad(settingsPath)!;
+        disabledS6.SeasonSixEnabled = false;
+        HostSettingsStore.Save(settingsPath, disabledS6);
+
+        var shutdownToken = (string)typeof(GameLauncher).GetField("_serverShutdownToken", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(env.Launcher)!;
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{env.AdminPortFor("s6")}/api/internal/shutdown");
+        req.Headers.TryAddWithoutValidation("X-HNMO-Shutdown-Token", shutdownToken);
+        using var resp = await env.Http.SendAsync(req).ConfigureAwait(false);
+        Assert.That(resp.IsSuccessStatusCode, Is.True);
+
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+        while (DateTime.UtcNow < deadline && await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("arena"), CancellationToken.None).ConfigureAwait(false))
+        {
+            await Task.Delay(100).ConfigureAwait(false);
+        }
+
+        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("arena"), CancellationToken.None).ConfigureAwait(false), Is.False, "Arena must cascade stop on S6 zero-exit when auto-restart is blocked");
+        Assert.That(env.Launcher.DownReason, Is.EqualTo("stopped"));
+    }
+
+    private static object GetSecondaryField(GameLauncher launcher, string season)
+    {
+        var arr = (Array)typeof(GameLauncher).GetField("_secondary", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(launcher)!;
+        foreach (var item in arr)
+        {
+            var s = (string)item!.GetType().GetProperty("Season", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.GetValue(item)!;
+            if (string.Equals(s, season, StringComparison.OrdinalIgnoreCase))
+            {
+                return item;
+            }
+        }
+
+        throw new InvalidOperationException($"Secondary '{season}' not found.");
     }
 
     private static async Task WaitForIncidentAsync(string saveDir)
