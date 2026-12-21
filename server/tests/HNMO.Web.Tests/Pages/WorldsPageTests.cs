@@ -38,7 +38,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 /// <summary>
-/// bUnit and API tests for the Admin Panel Worlds page (<c>/worlds</c>) and <see cref="WebsiteController.GetWorlds"/> (ROADMAP 15.7).
+/// bUnit and API tests for the Admin Panel Worlds page (<c>/worlds</c>) and <see cref="WebsiteController.GetWorldsAsync"/> (ROADMAP 15.7).
 /// </summary>
 [TestFixture]
 public sealed class WorldsPageTests
@@ -96,9 +96,10 @@ public sealed class WorldsPageTests
         Assert.That(cut.Find("details.page-help").TextContent, Does.Contain("Tạo thế giới từ mẫu"));
     }
 
-    /// <summary>Verifies <see cref="WebsiteController.GetWorlds"/> exposes grouped world snapshots.</summary>
+    /// <summary>Verifies <see cref="WebsiteController.GetWorldsAsync"/> exposes grouped world snapshots.</summary>
+    /// <returns>A task.</returns>
     [Test]
-    public void WebsiteControllerExposesGroupedWorlds()
+    public async Task WebsiteControllerExposesGroupedWorldsAsync()
     {
         var serverMock = new Mock<IGameServer>();
         serverMock.SetupGet(s => s.Id).Returns(0);
@@ -110,7 +111,7 @@ public sealed class WorldsPageTests
             new Dictionary<int, IGameServer> { [0] = serverMock.Object },
             this._registry);
 
-        var result = controller.GetWorlds() as OkObjectResult;
+        var result = await controller.GetWorldsAsync().ConfigureAwait(false) as OkObjectResult;
         Assert.That(result, Is.Not.Null);
         Assert.That(result!.StatusCode, Is.EqualTo(200));
     }

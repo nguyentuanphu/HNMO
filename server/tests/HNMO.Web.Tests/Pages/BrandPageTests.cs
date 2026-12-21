@@ -635,7 +635,7 @@ public sealed class BrandPageTests
     }
 
     /// <summary>
-    /// Verifies i263: <see cref="WebsiteController.Get"/> emits <c>brandName</c> and applies <c>HostSettings.Brand.Name</c>
+    /// Verifies i263: <see cref="WebsiteController.GetAsync"/> emits <c>brandName</c> and applies <c>HostSettings.Brand.Name</c>
     /// to the uncustomized default <c>"main"</c> world while preserving explicit per-realm overrides, and
     /// <see cref="WebsiteController.GetLauncherInfoAsync"/> never falls back to <c>GameServerDefinition.Description</c> (<c>"Server 0"</c>).
     /// </summary>
@@ -681,8 +681,8 @@ public sealed class BrandPageTests
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
         };
 
-        // 1. Default "main" world resolves to HostSettings.Brand.Name ("Titan MU") on Get() and GetWorlds().
-        var getOk = controller.Get() as OkObjectResult;
+        // 1. Default "main" world resolves to HostSettings.Brand.Name ("Titan MU") on GetAsync() and GetWorldsAsync().
+        var getOk = await controller.GetAsync().ConfigureAwait(false) as OkObjectResult;
         Assert.That(getOk, Is.Not.Null);
         using (var getDoc = JsonDocument.Parse(JsonSerializer.Serialize(getOk!.Value, JsonSerializerOptions.Web)))
         {
@@ -697,7 +697,7 @@ public sealed class BrandPageTests
 
         // 2. White-label gate OFF emits DefaultName and does NOT rewrite the default world name.
         gate.SetAllowed(false);
-        var getOffOk = controller.Get() as OkObjectResult;
+        var getOffOk = await controller.GetAsync().ConfigureAwait(false) as OkObjectResult;
         Assert.That(getOffOk, Is.Not.Null);
         using (var offDoc = JsonDocument.Parse(JsonSerializer.Serialize(getOffOk!.Value, JsonSerializerOptions.Web)))
         {
@@ -720,7 +720,7 @@ public sealed class BrandPageTests
             IsDefault = true,
             IsRunning = true,
         });
-        var customGetOk = controller.Get() as OkObjectResult;
+        var customGetOk = await controller.GetAsync().ConfigureAwait(false) as OkObjectResult;
         Assert.That(customGetOk, Is.Not.Null);
         using (var customDoc = JsonDocument.Parse(JsonSerializer.Serialize(customGetOk!.Value, JsonSerializerOptions.Web)))
         {
@@ -730,7 +730,7 @@ public sealed class BrandPageTests
             Assert.That(mainWorld.GetProperty("nameVi").GetString(), Is.EqualTo("Khởi Nguyên Tùy Chỉnh"));
         }
 
-        var customWorldsOk = controller.GetWorlds() as OkObjectResult;
+        var customWorldsOk = await controller.GetWorldsAsync().ConfigureAwait(false) as OkObjectResult;
         Assert.That(customWorldsOk, Is.Not.Null);
         using (var worldsDoc = JsonDocument.Parse(JsonSerializer.Serialize(customWorldsOk!.Value, JsonSerializerOptions.Web)))
         {
@@ -750,7 +750,7 @@ public sealed class BrandPageTests
             IsDefault = true,
             IsRunning = true,
         });
-        var partialWorldsOk = controller.GetWorlds() as OkObjectResult;
+        var partialWorldsOk = await controller.GetWorldsAsync().ConfigureAwait(false) as OkObjectResult;
         Assert.That(partialWorldsOk, Is.Not.Null);
         using (var partialDoc = JsonDocument.Parse(JsonSerializer.Serialize(partialWorldsOk!.Value, JsonSerializerOptions.Web)))
         {
@@ -781,6 +781,136 @@ public sealed class BrandPageTests
         {
             Assert.That(infoDoc.RootElement.GetProperty("name").GetString(), Is.EqualTo(HostBrandSettings.DefaultName));
             Assert.That(infoDoc.RootElement.GetProperty("name").GetString(), Is.Not.EqualTo("Server 0"));
+        }
+    }
+
+    /// <summary>
+    /// Verifies <see cref="WebsiteController.GetAsync"/> and <see cref="WebsiteController.GetWorldsAsync"/>
+    /// match <see cref="HostBrandResolver"/>'s legacy <see cref="GameNameConfiguration"/> fallback when
+    /// <c>HostSettings.Brand.Name</c> is empty or <see cref="IHostSettingsService"/> is absent.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task WebsiteController_GetAndGetWorlds_FallBackToLegacyGameNameConfigurationAsync()
+    {
+        var legacyProvider = new InMemoryPersistenceContextProvider();
+        using (var setup = legacyProvider.CreateNewContext())
+        {
+            var configuration = setup.CreateNew<GameConfiguration>();
+            var plugin = setup.CreateNew<PlugInConfiguration>();
+            plugin.TypeId = typeof(GameNamePlugIn).GUID;
+            plugin.IsActive = true;
+            plugin.CustomConfiguration = JsonSerializer.Serialize(new GameNameConfiguration { Name = "Legacy Realms MU" });
+            configuration.PlugInConfigurations.Add(plugin);
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var gameConfig = new HNMO.Persistence.BasicModel.GameConfiguration();
+        var mapDef = new HNMO.Persistence.BasicModel.GameMapDefinition { Number = 0, Name = "Lorencia", TerrainData = new byte[ushort.MaxValue + 3] };
+        gameConfig.Maps.Add(mapDef);
+        var gameServerDef = new GameServerDefinition
+        {
+            ServerID = 0,
+            Description = "Server 0",
+            GameConfiguration = gameConfig,
+            ServerConfiguration = new HNMO.Persistence.BasicModel.GameServerConfiguration
+            {
+                MaximumPlayers = 100,
+                Maps = { mapDef },
+            },
+        };
+        var gameServer = new HNMO.GameServer.GameServer(
+            gameServerDef,
+            Mock.Of<IGuildServer>(),
+            Mock.Of<IEventPublisher>(),
+            Mock.Of<ILoginServer>(),
+            legacyProvider,
+            Mock.Of<IFriendServer>(),
+            NullLoggerFactory.Instance,
+            new PlugInManager([], NullLoggerFactory.Instance, null, null),
+            Mock.Of<IConfigurationChangeMediator>());
+
+        var servers = new Dictionary<int, IGameServer> { [0] = gameServer };
+        var registry = new WorldRegistryService();
+        registry.EnsureDefaultWorld([0]);
+
+        // Case A: upgraded host with empty Brand.Name and MigratedFromSeasonSix == false migrates from legacy plug-in.
+        var unmigratedSettings = new HostSettings
+        {
+            PublicAddress = this._storedSettings.PublicAddress,
+            Brand = new HostBrandSettings { Name = string.Empty, MigratedFromSeasonSix = false },
+        };
+        HostSettingsStore.Save(this._settingsPath, unmigratedSettings);
+        var settingsService = new HostSettingsService(this._tempDir);
+        var brandState = new HostBrandState();
+        var gate = new ToggleWhiteLabelGate();
+
+        var migratedController = new WebsiteController(servers, registry, legacyProvider, settingsService, brandState, gate)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+        };
+
+        var getOk = await migratedController.GetAsync().ConfigureAwait(false) as OkObjectResult;
+        Assert.That(getOk, Is.Not.Null);
+        using (var getDoc = JsonDocument.Parse(JsonSerializer.Serialize(getOk!.Value, JsonSerializerOptions.Web)))
+        {
+            Assert.That(getDoc.RootElement.GetProperty("brandName").GetString(), Is.EqualTo("Legacy Realms MU"));
+            var mainWorld = getDoc.RootElement.GetProperty("worlds")[0];
+            Assert.That(mainWorld.GetProperty("nameEn").GetString(), Is.EqualTo("Legacy Realms MU"));
+            Assert.That(mainWorld.GetProperty("nameVi").GetString(), Is.EqualTo("Legacy Realms MU"));
+            var serverRow = getDoc.RootElement.GetProperty("servers")[0];
+            Assert.That(serverRow.GetProperty("worldNameEn").GetString(), Is.EqualTo("Legacy Realms MU"));
+            Assert.That(serverRow.GetProperty("worldNameVi").GetString(), Is.EqualTo("Legacy Realms MU"));
+        }
+
+        var worldsOk = await migratedController.GetWorldsAsync().ConfigureAwait(false) as OkObjectResult;
+        Assert.That(worldsOk, Is.Not.Null);
+        using (var worldsDoc = JsonDocument.Parse(JsonSerializer.Serialize(worldsOk!.Value, JsonSerializerOptions.Web)))
+        {
+            var mainWorld = worldsDoc.RootElement.GetProperty("worlds")[0];
+            Assert.That(mainWorld.GetProperty("nameEn").GetString(), Is.EqualTo("Legacy Realms MU"));
+            Assert.That(mainWorld.GetProperty("nameVi").GetString(), Is.EqualTo("Legacy Realms MU"));
+            Assert.That(worldsDoc.RootElement.TryGetProperty("brandName", out _), Is.False);
+        }
+
+        // Case B: no IHostSettingsService at all still falls back to legacy GameNameConfiguration.
+        var prevEnv = Environment.GetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName);
+        try
+        {
+            Environment.SetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName, null);
+            var noSettingsController = new WebsiteController(servers, registry, legacyProvider, null, null, gate)
+            {
+                ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+            };
+
+            var getNoSettingsOk = await noSettingsController.GetAsync().ConfigureAwait(false) as OkObjectResult;
+            Assert.That(getNoSettingsOk, Is.Not.Null);
+            using (var doc = JsonDocument.Parse(JsonSerializer.Serialize(getNoSettingsOk!.Value, JsonSerializerOptions.Web)))
+            {
+                Assert.That(doc.RootElement.GetProperty("brandName").GetString(), Is.EqualTo("Legacy Realms MU"));
+                Assert.That(doc.RootElement.GetProperty("worlds")[0].GetProperty("nameEn").GetString(), Is.EqualTo("Legacy Realms MU"));
+            }
+
+            var worldsNoSettingsOk = await noSettingsController.GetWorldsAsync().ConfigureAwait(false) as OkObjectResult;
+            Assert.That(worldsNoSettingsOk, Is.Not.Null);
+            using (var doc = JsonDocument.Parse(JsonSerializer.Serialize(worldsNoSettingsOk!.Value, JsonSerializerOptions.Web)))
+            {
+                Assert.That(doc.RootElement.GetProperty("worlds")[0].GetProperty("nameVi").GetString(), Is.EqualTo("Legacy Realms MU"));
+            }
+
+            // Case C: white-label gate OFF blocks legacy fallback too.
+            gate.SetAllowed(false);
+            var getOffOk = await noSettingsController.GetAsync().ConfigureAwait(false) as OkObjectResult;
+            Assert.That(getOffOk, Is.Not.Null);
+            using (var doc = JsonDocument.Parse(JsonSerializer.Serialize(getOffOk!.Value, JsonSerializerOptions.Web)))
+            {
+                Assert.That(doc.RootElement.GetProperty("brandName").GetString(), Is.EqualTo(HostBrandSettings.DefaultName));
+                Assert.That(doc.RootElement.GetProperty("worlds")[0].GetProperty("nameEn").GetString(), Is.EqualTo("World 1 — Origin"));
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName, prevEnv);
         }
     }
 

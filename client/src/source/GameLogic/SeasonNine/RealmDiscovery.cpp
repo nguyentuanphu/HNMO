@@ -763,6 +763,10 @@ std::optional<RealmKey> PreferredDesktopRealm(const SeasonsDiscoveryResult& disc
     {
         return RealmKey::Classic;
     }
+    if (CanDialRealm(discovery, RealmKey::Arena))
+    {
+        return RealmKey::Arena;
+    }
     return std::nullopt;
 }
 

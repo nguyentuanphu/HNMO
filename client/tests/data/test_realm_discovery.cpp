@@ -756,6 +756,17 @@ TEST_CASE("Classic-only discovery hides disabled S6 and S9 tabs and prefers Clas
     CHECK(classicOnly.classic.state == RealmState::Active);
     CHECK(RealmTabsToShow(classicOnly) == std::vector<RealmKey>{RealmKey::Classic});
     CHECK(PreferredDesktopRealm(classicOnly) == RealmKey::Classic);
+
+    const auto arenaOnly = ParseSeasonsJson(R"({
+        "s6": false,
+        "s9": false,
+        "arena": true,
+        "classic": false,
+        "connect": { "s6": null, "s9": null, "arena": 44606, "classic": null }
+    })");
+    REQUIRE(arenaOnly.ok);
+    CHECK(RealmTabsToShow(arenaOnly) == std::vector<RealmKey>{RealmKey::Arena});
+    CHECK(PreferredDesktopRealm(arenaOnly) == RealmKey::Arena);
 }
 
 TEST_CASE("CanToggleVipHotkey blocks Alt+U VIP hotkey in Classic realm and allows it on S6/S9 [data][season]")

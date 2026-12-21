@@ -47,14 +47,24 @@ public sealed class WebsiteController(
     private static bool IsUncustomizedMainWorldName(string? value) =>
         string.IsNullOrWhiteSpace(value) || DefaultMainWorldNames.Contains(value.Trim());
 
-    private static string ResolveEffectiveHostBrandName(HostSettings? hostSettings, IHubFeatureGate? gate)
+    private async ValueTask<string> ResolveEffectiveHostBrandNameAsync(HostSettings? hostSettings, CancellationToken cancellationToken)
     {
-        if (!(gate ?? HubFeatureGate.Default).IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId))
+        if (!(featureGate ?? HubFeatureGate.Default).IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId))
         {
             return string.Empty;
         }
 
-        return HostBrandSettings.SanitizeName(hostSettings?.Brand?.Name);
+        if (hostSettingsService is null)
+        {
+            var envBrandName = HostBrandSettings.SanitizeName(hostSettings?.Brand?.Name);
+            if (!string.IsNullOrWhiteSpace(envBrandName))
+            {
+                return envBrandName;
+            }
+        }
+
+        var snapshot = await HostBrandResolver.LoadAsync(hostSettingsService, persistence, brandState, featureGate, cancellationToken).ConfigureAwait(false);
+        return HostBrandSettings.SanitizeName(snapshot.Brand.Name);
     }
 
     private static void ApplyHostBrandToDefaultMainWorld(IReadOnlyList<WorldPublicSummary> worlds, string configuredBrandName)
@@ -146,16 +156,17 @@ public sealed class WebsiteController(
     /// <summary>Reads configured worlds grouped with their sub-servers and Sydney opening times.</summary>
     /// <returns>Grouped worlds list filtered to enabled playable seasons.</returns>
     [HttpGet("worlds")]
-    public IActionResult GetWorlds()
+    public async ValueTask<IActionResult> GetWorldsAsync()
     {
         var registry = worldRegistry ?? CreateDefaultWorldRegistry();
         var registered = servers.Values.OfType<IGameServer>().OrderBy(s => s.Id).ToArray();
         var hostSettings = this.LoadHostSettings();
+        var ct = this.HttpContext?.RequestAborted ?? CancellationToken.None;
         var worlds = registry.BuildGroupedSnapshot(registered, DateTimeOffset.UtcNow, GetPublicPlayerCount)
             .Where(w => HnmoSeasonInstance.TryParse(w.Season, out var canonical)
                 && HnmoSeasonInstance.IsEnabled(hostSettings, canonical))
             .ToArray();
-        ApplyHostBrandToDefaultMainWorld(worlds, ResolveEffectiveHostBrandName(hostSettings, featureGate));
+        ApplyHostBrandToDefaultMainWorld(worlds, await this.ResolveEffectiveHostBrandNameAsync(hostSettings, ct).ConfigureAwait(false));
         if (this.HttpContext is not null)
         {
             this.Response.Headers.CacheControl = "no-store";
@@ -421,7 +432,7 @@ public sealed class WebsiteController(
     /// <summary>Reads current rates, maps, classes and event rules without account data.</summary>
     /// <returns>A fresh snapshot, or 503 while no game server is available.</returns>
     [HttpGet]
-    public IActionResult Get()
+    public async ValueTask<IActionResult> GetAsync()
     {
         var running = servers.Values.OfType<GameServer>().OrderBy(server => server.Context.Id).ToArray();
         if (running.Length == 0)
@@ -430,7 +441,8 @@ public sealed class WebsiteController(
         }
 
         var nowUtc = DateTimeOffset.UtcNow;
-        var configuredBrandName = ResolveEffectiveHostBrandName(this.TryLoadHostSettings(), featureGate);
+        var ct = this.HttpContext?.RequestAborted ?? CancellationToken.None;
+        var configuredBrandName = await this.ResolveEffectiveHostBrandNameAsync(this.TryLoadHostSettings(), ct).ConfigureAwait(false);
         var brandName = string.IsNullOrWhiteSpace(configuredBrandName) ? HostBrandSettings.DefaultName : configuredBrandName;
         var fallbackWorldNameEn = string.IsNullOrWhiteSpace(configuredBrandName) ? "World 1" : configuredBrandName;
         var fallbackWorldNameVi = string.IsNullOrWhiteSpace(configuredBrandName) ? "Thế giới 1" : configuredBrandName;
