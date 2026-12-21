@@ -554,12 +554,22 @@ internal sealed class GameFiles : IDisposable
     private string? ResolveIgnoringCase(string relativePath)
     {
         var current = this._root;
+        var isFirstPart = true;
         foreach (var part in relativePath.Split('/', StringSplitOptions.RemoveEmptyEntries))
         {
             if (part is "." or ".." || part.Contains('\\'))
             {
                 return null;
             }
+
+            if (isFirstPart && !this._allowLooseFallback
+                && (part.Equals("packs", StringComparison.OrdinalIgnoreCase)
+                    || part.Equals("s9", StringComparison.OrdinalIgnoreCase)))
+            {
+                return null;
+            }
+
+            isFirstPart = false;
 
             if (this._directories.Count > 4096)
             {

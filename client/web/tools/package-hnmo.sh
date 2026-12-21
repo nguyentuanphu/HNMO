@@ -417,7 +417,11 @@ elif [ "$WITH_DATA" = 1 ]; then
       "$CLIENT_REPO/src/bin/Data_S9.same-as-Data.txt" "$S9_WORK/pack" --base-allowlist "$S9_WORK/base-allowlist.txt"
     HNMO_S9_DATA_DIR="$S9_WORK/pack"
   fi
-  if [ -n "${HNMO_S9_DATA_DIR:-}" ] && [ -d "$HNMO_S9_DATA_DIR" ]; then
+  if [ -n "${HNMO_S9_DATA_DIR:-}" ]; then
+    if [ ! -d "$HNMO_S9_DATA_DIR" ]; then
+      echo "ERROR: HNMO_S9_DATA_DIR=$HNMO_S9_DATA_DIR does not exist or is not a directory." >&2
+      exit 1
+    fi
     echo "Staging the Season 9 data pack from $HNMO_S9_DATA_DIR outside package output"
     S9_STAGE="$(mktemp -d)"
     cp -rf "$HNMO_S9_DATA_DIR/." "$S9_STAGE/"
@@ -498,19 +502,51 @@ elif [ "$WITH_DATA" = 1 ]; then
     S9_BEFORE_FILES="$(find "$S9_STAGE" -type f | wc -l | tr -d ' ')"
     S9_BEFORE_MB="$(du -sm "$S9_STAGE" | awk '{print $1}')"
     S9_ALLOWLIST_FILE="$(mktemp)"
-    echo "Building web Season 9 allowlist and packing Data/packs/s9"
-    (cd "$S9_STAGE" && find . -type f ! -path './packs/*' \
+    (cd "$S9_STAGE" && find . -type f ! -path './packs/*' ! -regex '^\./[^/]*\.[hH][pP][kK]$' \
       ! -iname '*.psd' ! -iname '*.attbak' ! -iname '*.bak' ! -iname '*.tmp' \
       ! -iname '*.xcf' ! -iname '*.pdn' ! -iname '*.orig' \
       ! -iname 'thumbs.db' ! -iname 'desktop.ini' ! -iname 'descript.ion' ! -iname '.ds_store' \
       | sed 's|^\./||') > "$S9_ALLOWLIST_FILE"
-    if [ "${HNMO_SKIP_KTX2:-0}" != 1 ]; then
-      echo "Converting Season 9 3D textures to KTX2 (UASTC/ETC1S with mipmaps)"
-      node "$WEB/tools/convert-textures-ktx2.mjs" "$S9_STAGE" "$S9_ALLOWLIST_FILE"
+    S9_LOOSE_COUNT="$(wc -l < "$S9_ALLOWLIST_FILE" | tr -d ' ')"
+    S9_PREPACKED_TOP="$(find "$S9_STAGE" -maxdepth 1 -type f -iname '*.hpk' | wc -l | tr -d ' ')"
+    S9_PREPACKED_SUB=0
+    if [ -d "$S9_STAGE/packs" ]; then
+      S9_PREPACKED_SUB="$(find "$S9_STAGE/packs" -maxdepth 1 -type f -iname '*.hpk' | wc -l | tr -d ' ')"
     fi
-    mkdir -p "$OUT/Data/packs/s9"
-    dotnet run --project "$WEB/bridge/HNMO.Web.csproj" --no-build -c Release -p:HnmoServerSource="$SERVER_SOURCE" -- \
-      --pack "$S9_STAGE" "$OUT/Data/packs/s9" --allowlist "$S9_ALLOWLIST_FILE" --base-packs "$OUT/Data/packs" "${PACK_ARGS[@]}"
+    if [ "$S9_PREPACKED_TOP" -gt 0 ] && [ "$S9_PREPACKED_SUB" -gt 0 ]; then
+      rm -f "$S9_ALLOWLIST_FILE"
+      echo "ERROR: HNMO_S9_DATA_DIR=$HNMO_S9_DATA_DIR contains .hpk packs at both the root and packs/; layout is ambiguous." >&2
+      exit 1
+    fi
+    if [ "$S9_LOOSE_COUNT" -gt 0 ] && { [ "$S9_PREPACKED_TOP" -gt 0 ] || [ "$S9_PREPACKED_SUB" -gt 0 ]; }; then
+      rm -f "$S9_ALLOWLIST_FILE"
+      echo "ERROR: HNMO_S9_DATA_DIR=$HNMO_S9_DATA_DIR mixes loose Season 9 files and pre-packed .hpk files; provide either loose source files or a pre-packed directory." >&2
+      exit 1
+    fi
+    if [ "$S9_LOOSE_COUNT" -eq 0 ]; then
+      if [ "$S9_PREPACKED_TOP" -gt 0 ]; then
+        echo "Copying pre-packed Season 9 .hpk files into Data/packs/s9"
+        mkdir -p "$OUT/Data/packs/s9"
+        find "$S9_STAGE" -maxdepth 1 -type f -iname '*.hpk' -exec cp -f {} "$OUT/Data/packs/s9/" \;
+      elif [ "$S9_PREPACKED_SUB" -gt 0 ]; then
+        echo "Copying pre-packed Season 9 .hpk files from packs/ into Data/packs/s9"
+        mkdir -p "$OUT/Data/packs/s9"
+        find "$S9_STAGE/packs" -maxdepth 1 -type f -iname '*.hpk' -exec cp -f {} "$OUT/Data/packs/s9/" \;
+      else
+        rm -f "$S9_ALLOWLIST_FILE"
+        echo "ERROR: HNMO_S9_DATA_DIR=$HNMO_S9_DATA_DIR contains no loose Season 9 files or .hpk packs." >&2
+        exit 1
+      fi
+    else
+      echo "Building web Season 9 allowlist and packing Data/packs/s9"
+      if [ "${HNMO_SKIP_KTX2:-0}" != 1 ]; then
+        echo "Converting Season 9 3D textures to KTX2 (UASTC/ETC1S with mipmaps)"
+        node "$WEB/tools/convert-textures-ktx2.mjs" "$S9_STAGE" "$S9_ALLOWLIST_FILE"
+      fi
+      mkdir -p "$OUT/Data/packs/s9"
+      dotnet run --project "$WEB/bridge/HNMO.Web.csproj" --no-build -c Release -p:HnmoServerSource="$SERVER_SOURCE" -- \
+        --pack "$S9_STAGE" "$OUT/Data/packs/s9" --allowlist "$S9_ALLOWLIST_FILE" --base-packs "$OUT/Data/packs" "${PACK_ARGS[@]}"
+    fi
     rm -f "$S9_ALLOWLIST_FILE"
     rm -rf "$S9_STAGE"
     S9_STAGE=""

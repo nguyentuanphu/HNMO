@@ -133,7 +133,11 @@ class GuardTests(unittest.TestCase):
         self.assertFalse(guard.is_forbidden_relpath("Data/packs/s9/world92.hpk"))
         self.assertFalse(guard.is_forbidden_relpath("HNMO/Data/packs/s9/Interface/GFx/MainFrame.gfx"))
         self.assertFalse(guard.is_forbidden_relpath("HNMO/data/s9/Interface/x.OZD"))
-        self.assertFalse(guard.is_forbidden_relpath("HNMO/data/s9/Interface/RmlUi/themes/s9/mainframe.png"))
+        # Forbidden segments (s9_cache/, derived themes/s9/ assets) are still forbidden inside Data/packs/s9 and Data/s9.
+        self.assertTrue(guard.is_forbidden_relpath("HNMO/data/s9/Interface/RmlUi/themes/s9/mainframe.png"))
+        self.assertTrue(guard.is_forbidden_relpath("HNMO/data/packs/s9/s9_cache/abc/x.png"))
+        self.assertTrue(guard.is_forbidden_relpath("HNMO/data/s9/s9_cache/abc/manifest.json"))
+        self.assertFalse(guard.is_forbidden_relpath("HNMO/data/s9/Interface/RmlUi/themes/s9/theme.ini"))
         # Legacy Data_S9 and look-alike folder names are not exempted.
         self.assertTrue(guard.is_forbidden_relpath("Data_S9/Interface/x.OZD"))
         self.assertTrue(guard.is_forbidden_relpath("HNMO/data_s9/Interface/RmlUi/themes/s9/mainframe.png"))
@@ -181,10 +185,25 @@ class GuardTests(unittest.TestCase):
             }),
         )
         self.assertEqual(self.run_guard(zipped), 0)
-        # The Data/packs, Data/packs/s9 and Data/s9 folders given on their own pass too.
+        # The Data/packs, Data/packs/s9, Data/s9 folders and direct single-.hpk inside Data/packs/s9 pass too.
         self.assertEqual(self.run_guard(pkg / "Data/packs"), 0)
         self.assertEqual(self.run_guard(pkg / "Data/packs/s9"), 0)
         self.assertEqual(self.run_guard(pkg / "Data/s9"), 0)
+        self.assertEqual(self.run_guard(pkg / "Data/packs/s9/interface.hpk"), 0)
+        # Forbidden segments (s9_cache/, derived themes/s9/) must still fail inside Data/packs/s9 and Data/s9 (loose, zip, HPK1/HPK2, direct .hpk).
+        for bad_entry in ("s9_cache/abc/x.png", "Interface/RmlUi/themes/s9/mainframe.png"):
+            with self.subTest(bad_entry=bad_entry):
+                (pkg / "Data/packs/s9/bad.hpk").write_bytes(hpk2_bytes([bad_entry]))
+                self.assertEqual(self.run_guard(pkg / "Data/packs/s9/bad.hpk"), 1)
+                self.assertEqual(self.run_guard(pkg / "Data/packs/s9"), 1)
+                (pkg / "Data/packs/s9/bad.hpk").write_bytes(hpk_bytes([bad_entry]))
+                self.assertEqual(self.run_guard(pkg / "Data/packs/s9/bad.hpk"), 1)
+                (pkg / "Data/packs/s9/bad.hpk").unlink()
+                bad_zip = self.write("bad-s9-seg.zip", zip_bytes({"HNMO/Data/packs/s9/interface.hpk": hpk2_bytes([bad_entry])}))
+                self.assertEqual(self.run_guard(bad_zip), 1)
+                loose_bad = self.write(f"HNMO/Data/s9/{bad_entry}")
+                self.assertEqual(self.run_guard(pkg / "Data/s9"), 1)
+                loose_bad.unlink()
         # Legacy Data_S9 and S9-only assets in base Data/packs/ are still rejected as leaks.
         legacy_zip = self.write("legacy.zip", zip_bytes({f"HNMO/Data_S9/{LEAK}": b"x"}))
         self.assertEqual(self.run_guard(legacy_zip), 1)

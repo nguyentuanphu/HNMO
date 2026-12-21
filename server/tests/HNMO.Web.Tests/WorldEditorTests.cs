@@ -9,6 +9,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using HNMO.Interfaces;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Pages;
@@ -17,6 +18,8 @@ using HNMO.Web.Shared.Components.TerrainEditor;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 /// <summary>
 /// Verification tests for ROADMAP 14.24 3D World Editor routes, authorization, asset unwrapping, and dual Server+Web terrain sync.
@@ -280,5 +283,120 @@ public class WorldEditorTests
         Assert.That(Path.GetFullPath(rebuiltS9Pack), Is.EqualTo(Path.GetFullPath(Path.Combine(singleHostS9PacksDir, "world1.hpk"))));
         Assert.That(rebuiltS9Count, Is.EqualTo(1));
         Assert.That(File.ReadAllBytes(baseWorld1Pack), Is.EqualTo(baseWorld1Bytes));
+    }
+
+    /// <summary>
+    /// Verifies the DI constructor under <see cref="HnmoSeasonInstance.SeasonNine"/> reads <c>Data/s9</c> -&gt;
+    /// <c>Data/packs/s9</c> -&gt; base <c>Data/packs</c>, reports packed worlds in <see cref="WorldEditorDataService.HasWorldAssets"/>,
+    /// and writes/rebuilds Season 9 edits exclusively into <c>Data/s9</c> and <c>Data/packs/s9</c> without touching base <c>Data/packs</c>.
+    /// </summary>
+    /// <returns>Asynchronous task.</returns>
+    [Test]
+    public async Task DiConstructor_SeasonNine_ReadsOverlayAndNeverOverwritesBasePacksAsync()
+    {
+        var dataDir = Path.Combine(this._tempRoot, "Data");
+        var basePacksDir = Path.Combine(dataDir, "packs");
+        var s9PacksDir = Path.Combine(basePacksDir, "s9");
+        var s9LooseDir = Path.Combine(dataDir, "s9");
+        var webDir = Path.Combine(this._tempRoot, "web", "wwwroot", "data");
+        Directory.CreateDirectory(basePacksDir);
+        Directory.CreateDirectory(s9PacksDir);
+        Directory.CreateDirectory(Path.Combine(webDir, "World1"));
+
+        var baseWorld1Height = Enumerable.Repeat((byte)0x11, 64).ToArray();
+        var baseWorld1PackPath = Path.Combine(basePacksDir, "world1.hpk");
+        var baseWorld1Bytes = WriteSingleEntryHpk2(baseWorld1PackPath, "World1/TerrainHeight.OZB", baseWorld1Height);
+
+        var s9World83Height = Enumerable.Repeat((byte)0x83, 96).ToArray();
+        var s9World83PackPath = Path.Combine(s9PacksDir, "world83.hpk");
+        WriteSingleEntryHpk2(s9World83PackPath, "World83/TerrainHeight.OZB", s9World83Height);
+
+        var webWorld1Override = Enumerable.Repeat((byte)0xFE, 32).ToArray();
+        await File.WriteAllBytesAsync(Path.Combine(webDir, "World1", "TerrainHeight.OZB"), webWorld1Override);
+
+        var s9LooseGrass = new byte[] { 0xFF, 0xD8, 0xFF, 0xDB };
+        Directory.CreateDirectory(Path.Combine(s9LooseDir, "World1"));
+        await File.WriteAllBytesAsync(Path.Combine(s9LooseDir, "World1", "TileGrass01.jpg"), s9LooseGrass);
+
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["HNMO:DataPath"] = dataDir,
+                ["HNMO:WebDataPath"] = webDir,
+            })
+            .Build();
+
+        var s9Services = new ServiceCollection();
+        s9Services.AddSingleton<IConfiguration>(config);
+        s9Services.AddSingleton(new AdminPanelSeason(HnmoSeasonInstance.SeasonNine));
+        s9Services.AddSingleton<WorldEditorDataService>();
+        using var s9Provider = s9Services.BuildServiceProvider();
+        var s9Editor = s9Provider.GetRequiredService<WorldEditorDataService>();
+
+        // Packed S9-only map 82 (World83) and base map 0 (World1) are both detected by HasWorldAssets.
+        Assert.That(s9Editor.HasWorldAssets(82), Is.True);
+        Assert.That(s9Editor.HasWorldAssets(0), Is.True);
+
+        var world83Read = await s9Editor.TryReadDataBytesAsync("World83/TerrainHeight.OZB", CancellationToken.None);
+        Assert.That(world83Read, Is.Not.Null);
+        Assert.That(world83Read!.Value.Bytes, Is.EqualTo(s9World83Height));
+
+        // Reads fall back to base Data/packs (ignoring base web loose override) and prefer Data/s9 loose files.
+        var world1Fallback = await s9Editor.TryReadDataBytesAsync("World1/TerrainHeight.OZB", CancellationToken.None);
+        Assert.That(world1Fallback, Is.Not.Null);
+        Assert.That(world1Fallback!.Value.Bytes, Is.EqualTo(baseWorld1Height));
+
+        var grassRead = await s9Editor.TryReadDataBytesAsync("World1/TileGrass01.jpg", CancellationToken.None);
+        Assert.That(grassRead, Is.Not.Null);
+        Assert.That(grassRead!.Value.Bytes, Is.EqualTo(s9LooseGrass));
+
+        // Writes and pack rebuilds target exclusively Data/s9 and Data/packs/s9, never base Data/packs or base webDir.
+        var attrs = new byte[TerrainFileConverter.TileCount];
+        attrs[42] = 0x05;
+        var writtenAtt = s9Editor.WriteClientAttributes(0, attrs);
+        Assert.That(writtenAtt, Has.Count.EqualTo(1));
+        Assert.That(Path.GetFullPath(writtenAtt[0]), Is.EqualTo(Path.GetFullPath(Path.Combine(s9LooseDir, "World1", "EncTerrain1.att"))));
+        Assert.That(File.Exists(Path.Combine(dataDir, "World1", "EncTerrain1.att")), Is.False);
+        Assert.That(File.Exists(Path.Combine(webDir, "World1", "EncTerrain1.att")), Is.False);
+
+        var rawObj = new byte[34];
+        rawObj[2] = 1;
+        var writtenObj = s9Editor.WriteClientObjects(82, rawObj);
+        Assert.That(writtenObj, Has.Count.EqualTo(1));
+        Assert.That(Path.GetFullPath(writtenObj[0]), Is.EqualTo(Path.GetFullPath(Path.Combine(s9LooseDir, "World83", "EncTerrain83.obj"))));
+
+        var writtenMinimap = s9Editor.WriteClientMinimap(82, Enumerable.Repeat((byte)0x40, 2 * 2 * 4).ToArray(), 2, 2);
+        Assert.That(writtenMinimap, Has.Count.EqualTo(1));
+        Assert.That(Path.GetFullPath(writtenMinimap[0]), Is.EqualTo(Path.GetFullPath(Path.Combine(s9LooseDir, "World83", "mini_map.ozt"))));
+
+        var (rebuiltWorld1Pack, world1Count) = s9Editor.RebuildWorldPack(0);
+        Assert.That(Path.GetFullPath(rebuiltWorld1Pack), Is.EqualTo(Path.GetFullPath(Path.Combine(s9PacksDir, "world1.hpk"))));
+        Assert.That(world1Count, Is.GreaterThanOrEqualTo(2));
+        Assert.That(File.ReadAllBytes(baseWorld1PackPath), Is.EqualTo(baseWorld1Bytes));
+
+        var (rebuiltWorld83Pack, world83Count) = s9Editor.RebuildWorldPack(82);
+        Assert.That(Path.GetFullPath(rebuiltWorld83Pack), Is.EqualTo(Path.GetFullPath(s9World83PackPath)));
+        Assert.That(world83Count, Is.GreaterThanOrEqualTo(3));
+
+        // Under SeasonSix, S9-only World83 must stay invisible.
+        var s6Services = new ServiceCollection();
+        s6Services.AddSingleton<IConfiguration>(config);
+        s6Services.AddSingleton(new AdminPanelSeason(HnmoSeasonInstance.SeasonSix));
+        s6Services.AddSingleton<WorldEditorDataService>();
+        using var s6Provider = s6Services.BuildServiceProvider();
+        var s6Editor = s6Provider.GetRequiredService<WorldEditorDataService>();
+        Assert.That(s6Editor.HasWorldAssets(82), Is.False);
+        Assert.That(await s6Editor.TryReadDataBytesAsync("World83/TerrainHeight.OZB", CancellationToken.None), Is.Null);
+    }
+
+    private static byte[] WriteSingleEntryHpk2(string packPath, string entryPath, byte[] payload)
+    {
+        var hash = HNMO.Packaging.HpkSha256.Compute(payload);
+        var (stored, comp) = HNMO.Packaging.HpkCodec.CompressPayload(payload, entryPath, "application/octet-stream");
+        HNMO.Packaging.HpkCodec.WriteHpk2(
+            packPath,
+            [new HNMO.Packaging.HpkWriteBlobSpec(hash, stored, payload.LongLength, comp, HNMO.Packaging.HpkBlobFlags.None)],
+            [new HNMO.Packaging.HpkWriteEntrySpec(entryPath.ToLowerInvariant(), entryPath, 0, 0)]);
+        return File.ReadAllBytes(packPath);
     }
 }

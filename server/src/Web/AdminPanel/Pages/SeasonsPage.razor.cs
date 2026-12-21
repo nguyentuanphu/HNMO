@@ -242,8 +242,8 @@ public partial class SeasonsPage : IDisposable
         if (this._settings.SeasonNineEnabled && !this.SeasonNineDataAvailable)
         {
             this._errors.Add(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi"
-                ? "Gói dữ liệu Season 9 (Data_S9) chưa có trong bản cài đặt này nên không thể bật Season 9."
-                : "The Season 9 data pack (Data_S9) is not included in this installation, so Season 9 cannot be enabled.");
+                ? "Gói dữ liệu Season 9 (Data/packs/s9) chưa có trong bản cài đặt này nên không thể bật Season 9."
+                : "The Season 9 data pack (Data/packs/s9) is not included in this installation, so Season 9 cannot be enabled.");
             return;
         }
 

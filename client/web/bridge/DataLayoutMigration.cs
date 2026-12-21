@@ -38,16 +38,46 @@ internal static class DataLayoutMigration
     private const string TempMarker = ".tmp-";
     private const int TempGuidHexLength = 32;
     private static readonly TimeSpan StaleTempMinAge = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan DefaultMigrationLockWait = TimeSpan.FromSeconds(30);
 
     /// <summary>Returns true when <paramref name="packsDirectory"/> exists and contains at least one top-level <c>.hpk</c> file.</summary>
     internal static bool HasPackFiles(string packsDirectory) =>
         Directory.Exists(packsDirectory)
         && Directory.EnumerateFiles(packsDirectory, "*.hpk", SearchOption.TopDirectoryOnly).Any();
 
-    /// <summary>Returns true when <paramref name="directory"/> exists and contains at least one file recursively.</summary>
-    internal static bool HasAnyFiles(string directory) =>
-        Directory.Exists(directory)
-        && Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories).Any();
+    /// <summary>Returns true when <paramref name="directory"/> exists and contains at least one non-link file recursively (without following links).</summary>
+    internal static bool HasAnyFiles(string directory)
+    {
+        if (!Directory.Exists(directory) || IsLinkOrReparsePoint(new DirectoryInfo(directory)))
+        {
+            return false;
+        }
+
+        var stack = new Stack<string>();
+        stack.Push(directory);
+        while (stack.Count > 0)
+        {
+            var current = stack.Pop();
+            foreach (var entry in new DirectoryInfo(current).EnumerateFileSystemInfos())
+            {
+                if (IsLinkOrReparsePoint(entry))
+                {
+                    continue;
+                }
+
+                if (entry is DirectoryInfo)
+                {
+                    stack.Push(entry.FullName);
+                }
+                else
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>Opens the Season 9 overlay <see cref="GameFiles"/> for <c>HNMO:S9DataPath</c> or the default <c>Data/packs/s9</c> (+ optional <c>Data/s9</c>) layout.</summary>
     internal static GameFiles? OpenSeasonNineFiles(
@@ -86,8 +116,14 @@ internal static class DataLayoutMigration
         return GameFiles.FromPacksDirectory(s9PacksPath, logger, gameFiles, looseRoot: s9LoosePath);
     }
 
-    /// <summary>Migrates <c>&lt;root&gt;/Data_S9</c> into <c>&lt;root&gt;/Data/packs/s9</c> and <c>&lt;root&gt;/Data/s9</c> with SHA-256 verification before any source deletion.</summary>
-    internal static DataLayoutMigrationResult TryMigrate(string root, ILogger? logger = null)
+    /// <summary>
+    /// Migrates <c>&lt;root&gt;/Data_S9</c> into <c>&lt;root&gt;/Data/packs/s9</c> and <c>&lt;root&gt;/Data/s9</c> with SHA-256 verification before any source deletion.
+    /// Holds <see cref="UpdateApplier.HoldStartLock"/> for the duration so concurrent starts and update confirmations cannot race migration.
+    /// After a 1.0.7 -&gt; 1.0.8 self-update, the first unconfirmed boot skips migration while <c>journal.jsonl</c> or <c>verify.json</c> remain;
+    /// on the next start after confirmation, packs move to <c>Data/packs/s9</c> and custom loose files move to <c>Data/s9</c>. If a legacy pack differs
+    /// from a newer shipped pack in <c>Data/packs/s9</c>, <c>PartialConflict</c> leaves <c>Data_S9</c> intact while still copying non-conflicting custom loose files to <c>Data/s9</c>.
+    /// </summary>
+    internal static DataLayoutMigrationResult TryMigrate(string root, ILogger? logger = null, TimeSpan? lockWait = null)
     {
         var fullRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var legacyDir = Path.Combine(fullRoot, LegacyS9FolderName);
@@ -106,16 +142,33 @@ internal static class DataLayoutMigration
         var dataDir = Path.Combine(fullRoot, DataFolderName);
         var s9PacksDir = Path.Combine(dataDir, PacksFolderName, S9FolderName);
         var s9LooseDir = Path.Combine(dataDir, S9FolderName);
+        var updatesDir = Path.Combine(fullRoot, "save", "updates");
+        var startLockPath = Path.Combine(updatesDir, UpdateApplier.StartLockFileName);
 
         if (UpdatePaths.GoesThroughLink(fullRoot, legacyDir)
             || UpdatePaths.GoesThroughLink(fullRoot, dataDir)
             || UpdatePaths.GoesThroughLink(fullRoot, Path.Combine(dataDir, PacksFolderName))
             || UpdatePaths.GoesThroughLink(fullRoot, s9PacksDir)
-            || UpdatePaths.GoesThroughLink(fullRoot, s9LooseDir))
+            || UpdatePaths.GoesThroughLink(fullRoot, s9LooseDir)
+            || UpdatePaths.GoesThroughLink(fullRoot, updatesDir)
+            || UpdatePaths.GoesThroughLink(fullRoot, startLockPath))
         {
             var msg = $"Skipping Data_S9 migration in '{fullRoot}': source or destination crosses a symbolic link or reparse point.";
             logger?.LogWarning("{Message}", msg);
             return new DataLayoutMigrationResult(DataLayoutMigrationStatus.SkippedLink, 0, 0, 0, 0, 0, 0, 0, msg);
+        }
+
+        using var startLock = UpdateApplier.HoldStartLock(fullRoot, lockWait ?? DefaultMigrationLockWait);
+        if (startLock is null)
+        {
+            var msg = $"Skipping Data_S9 migration in '{fullRoot}': another start, migration, or update check holds the start lock.";
+            logger?.LogInformation("{Message}", msg);
+            return new DataLayoutMigrationResult(DataLayoutMigrationStatus.SkippedPendingUpdate, 0, 0, 0, 0, 0, 0, 0, msg);
+        }
+
+        if (!Directory.Exists(legacyDir))
+        {
+            return new DataLayoutMigrationResult(DataLayoutMigrationStatus.NotNeeded, 0, 0, 0, 0, 0, 0, 0, null);
         }
 
         if (HasPendingUpdateOrRollback(fullRoot, out var pendingReason))
@@ -131,20 +184,12 @@ internal static class DataLayoutMigration
         List<string> sourceDirs;
         try
         {
-            if (ContainsLinkInside(fullRoot, legacyDir, out var linkedEntry))
+            if (!TryScanLegacyTree(fullRoot, legacyDir, out sourceFiles, out sourceDirs, out var linkedEntry))
             {
                 var msg = $"Skipping Data_S9 migration in '{fullRoot}': entry '{linkedEntry}' is a symbolic link or reparse point.";
                 logger?.LogWarning("{Message}", msg);
                 return new DataLayoutMigrationResult(DataLayoutMigrationStatus.SkippedLink, 0, 0, 0, 0, 0, 0, cleanedTemps, msg);
             }
-
-            sourceFiles = Directory.EnumerateFiles(legacyDir, "*", SearchOption.AllDirectories)
-                .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
-                .ToList();
-            sourceDirs = Directory.EnumerateDirectories(legacyDir, "*", SearchOption.AllDirectories)
-                .OrderByDescending(p => p.Length)
-                .ThenBy(p => p, StringComparer.OrdinalIgnoreCase)
-                .ToList();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -331,8 +376,9 @@ internal static class DataLayoutMigration
         {
             try
             {
-                if (!UpdatePaths.GoesThroughLink(fullRoot, sourcePath))
+                if (!UpdatePaths.GoesThroughLink(fullRoot, sourcePath) && !IsLinkOrReparsePoint(new FileInfo(sourcePath)))
                 {
+                    ClearReadOnlyIfNonLink(sourcePath, isDirectory: false);
                     File.Delete(sourcePath);
                 }
                 else
@@ -423,20 +469,81 @@ internal static class DataLayoutMigration
         return false;
     }
 
-    private static bool ContainsLinkInside(string fullRoot, string directory, out string? linkedEntry)
+    private static bool IsLinkOrReparsePoint(FileSystemInfo info)
     {
-        foreach (var entry in Directory.EnumerateFileSystemEntries(directory, "*", SearchOption.AllDirectories))
+        if (info.LinkTarget is not null)
         {
-            var info = Directory.Exists(entry) ? (FileSystemInfo)new DirectoryInfo(entry) : new FileInfo(entry);
-            if (info.LinkTarget is not null || info.Attributes.HasFlag(FileAttributes.ReparsePoint) || UpdatePaths.GoesThroughLink(fullRoot, entry))
+            return true;
+        }
+
+        var attrs = info.Attributes;
+        return attrs != (FileAttributes)(-1) && attrs.HasFlag(FileAttributes.ReparsePoint);
+    }
+
+    private static void ClearReadOnlyIfNonLink(string path, bool isDirectory)
+    {
+        FileSystemInfo info = isDirectory ? new DirectoryInfo(path) : new FileInfo(path);
+        if (!info.Exists || IsLinkOrReparsePoint(info))
+        {
+            return;
+        }
+
+        if (info.Attributes.HasFlag(FileAttributes.ReadOnly))
+        {
+            info.Attributes &= ~FileAttributes.ReadOnly;
+        }
+    }
+
+    private static bool TryScanLegacyTree(
+        string fullRoot,
+        string legacyDir,
+        out List<string> files,
+        out List<string> dirs,
+        out string? linkedEntry)
+    {
+        files = [];
+        dirs = [];
+        linkedEntry = null;
+
+        var rootInfo = new DirectoryInfo(legacyDir);
+        if (IsLinkOrReparsePoint(rootInfo) || UpdatePaths.GoesThroughLink(fullRoot, legacyDir))
+        {
+            linkedEntry = Path.GetRelativePath(fullRoot, legacyDir);
+            return false;
+        }
+
+        var stack = new Stack<string>();
+        stack.Push(legacyDir);
+        while (stack.Count > 0)
+        {
+            var currentDir = stack.Pop();
+            foreach (var entry in new DirectoryInfo(currentDir).EnumerateFileSystemInfos())
             {
-                linkedEntry = Path.GetRelativePath(fullRoot, entry);
-                return true;
+                if (IsLinkOrReparsePoint(entry) || UpdatePaths.GoesThroughLink(fullRoot, entry.FullName))
+                {
+                    linkedEntry = Path.GetRelativePath(fullRoot, entry.FullName);
+                    return false;
+                }
+
+                if (entry is DirectoryInfo)
+                {
+                    dirs.Add(entry.FullName);
+                    stack.Push(entry.FullName);
+                }
+                else
+                {
+                    files.Add(entry.FullName);
+                }
             }
         }
 
-        linkedEntry = null;
-        return false;
+        files.Sort(StringComparer.OrdinalIgnoreCase);
+        dirs.Sort((a, b) =>
+        {
+            var byLen = b.Length.CompareTo(a.Length);
+            return byLen != 0 ? byLen : StringComparer.OrdinalIgnoreCase.Compare(a, b);
+        });
+        return true;
     }
 
     private static int CleanStaleTempFiles(string fullRoot, string targetDir)
@@ -450,39 +557,52 @@ internal static class DataLayoutMigration
         var removed = 0;
         try
         {
-            foreach (var file in Directory.EnumerateFiles(targetDir, "*.tmp-*", SearchOption.AllDirectories))
+            var stack = new Stack<string>();
+            stack.Push(targetDir);
+            while (stack.Count > 0)
             {
-                var fileName = Path.GetFileName(file);
-                var markerIndex = fileName.LastIndexOf(TempMarker, StringComparison.OrdinalIgnoreCase);
-                if (markerIndex < 0)
+                var currentDir = stack.Pop();
+                foreach (var entry in new DirectoryInfo(currentDir).EnumerateFileSystemInfos())
                 {
-                    continue;
-                }
+                    if (IsLinkOrReparsePoint(entry) || UpdatePaths.GoesThroughLink(fullRoot, entry.FullName))
+                    {
+                        continue;
+                    }
 
-                var suffix = fileName.AsSpan(markerIndex + TempMarker.Length);
-                if (!IsGuidHexSuffix(suffix))
-                {
-                    continue;
-                }
+                    if (entry is DirectoryInfo)
+                    {
+                        stack.Push(entry.FullName);
+                        continue;
+                    }
 
-                if (UpdatePaths.GoesThroughLink(fullRoot, file))
-                {
-                    continue;
-                }
+                    var file = entry.FullName;
+                    var fileName = entry.Name;
+                    var markerIndex = fileName.LastIndexOf(TempMarker, StringComparison.OrdinalIgnoreCase);
+                    if (markerIndex < 0)
+                    {
+                        continue;
+                    }
 
-                if (File.GetLastWriteTimeUtc(file) >= staleCutoffUtc)
-                {
-                    continue;
-                }
+                    var suffix = fileName.AsSpan(markerIndex + TempMarker.Length);
+                    if (!IsGuidHexSuffix(suffix))
+                    {
+                        continue;
+                    }
 
-                if (!CanOpenExclusively(file))
-                {
-                    continue;
-                }
+                    if (entry.LastWriteTimeUtc >= staleCutoffUtc)
+                    {
+                        continue;
+                    }
 
-                if (TryDeleteFile(file))
-                {
-                    removed++;
+                    if (!CanOpenExclusively(file))
+                    {
+                        continue;
+                    }
+
+                    if (TryDeleteFile(file))
+                    {
+                        removed++;
+                    }
                 }
             }
         }
@@ -577,6 +697,7 @@ internal static class DataLayoutMigration
 
                 if (!Directory.EnumerateFileSystemEntries(dir).Any())
                 {
+                    ClearReadOnlyIfNonLink(dir, isDirectory: true);
                     Directory.Delete(dir, recursive: false);
                 }
                 else
@@ -597,6 +718,7 @@ internal static class DataLayoutMigration
             {
                 if (!Directory.EnumerateFileSystemEntries(legacyDir).Any())
                 {
+                    ClearReadOnlyIfNonLink(legacyDir, isDirectory: true);
                     Directory.Delete(legacyDir, recursive: false);
                 }
                 else
@@ -618,11 +740,12 @@ internal static class DataLayoutMigration
     {
         try
         {
-            if (!File.Exists(path))
+            if (!File.Exists(path) || IsLinkOrReparsePoint(new FileInfo(path)))
             {
                 return false;
             }
 
+            ClearReadOnlyIfNonLink(path, isDirectory: false);
             File.Delete(path);
             return true;
         }

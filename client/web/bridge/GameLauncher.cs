@@ -202,21 +202,21 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     internal bool IsArenaEnabled() => (LoadLiveHostSettings(options)?.ArenaEnabled ?? options.ArenaEnabled)
         && HnmoSeasonInstance.HasArenaDependencies(
             this.IsSeasonSixEnabled(),
-            this.IsSeasonNineEnabled(),
+            this.IsSeasonNineEnabled() && options.SeasonNineDataAvailable,
             this.IsClassicEnabled());
 
     internal bool IsClassicEnabled() => LoadLiveHostSettings(options)?.ClassicEnabled ?? options.ClassicEnabled;
 
     internal int ActiveProgramCount() =>
         (this.IsSeasonSixEnabled() ? 1 : 0)
-        + (this.IsSeasonNineEnabled() ? 1 : 0)
+        + (this.IsSeasonNineEnabled() && options.SeasonNineDataAvailable ? 1 : 0)
         + (this.IsArenaEnabled() ? 1 : 0)
         + (this.IsClassicEnabled() ? 1 : 0);
 
     internal static int ActiveProgramCount(LauncherOptions options) =>
         (options.SeasonSixEnabled ? 1 : 0)
-        + (options.SeasonNineEnabled ? 1 : 0)
-        + (options.ArenaEnabled && options.SeasonSixEnabled && options.SeasonNineEnabled ? 1 : 0)
+        + (options.SeasonNineEnabled && options.SeasonNineDataAvailable ? 1 : 0)
+        + (options.ArenaEnabled && HnmoSeasonInstance.HasArenaDependencies(options.SeasonSixEnabled, options.SeasonNineEnabled && options.SeasonNineDataAvailable, options.ClassicEnabled) ? 1 : 0)
         + (options.ClassicEnabled ? 1 : 0);
 
     internal string PrimaryAdminUrl
@@ -276,7 +276,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 return (live?.ArenaEnabled ?? options.ArenaEnabled)
                     && HnmoSeasonInstance.HasArenaDependencies(
                         live?.SeasonSixEnabled ?? options.SeasonSixEnabled,
-                        live?.SeasonNineEnabled ?? options.SeasonNineEnabled,
+                        (live?.SeasonNineEnabled ?? options.SeasonNineEnabled) && options.SeasonNineDataAvailable,
                         live?.ClassicEnabled ?? options.ClassicEnabled);
             },
             () => (LoadLiveHostSettings(options)?.ConnectServerPort ?? options.ConnectServerPort) + HnmoSeasonInstance.ArenaPortOffset,
@@ -1037,7 +1037,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         var s6Enabled = this.IsSeasonSixEnabled();
         var s9Enabled = this.IsSeasonNineEnabled();
         var classicEnabled = this.IsClassicEnabled();
-        if (normalized == HnmoSeasonInstance.Arena && !HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Enabled, classicEnabled))
+        if (normalized == HnmoSeasonInstance.Arena && !HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Enabled && options.SeasonNineDataAvailable, classicEnabled))
         {
             return (
                 false,
@@ -1936,7 +1936,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             var s6Enabled = settings.SeasonSixEnabled;
             var s9Enabled = settings.SeasonNineEnabled;
             var classicEnabled = settings.ClassicEnabled;
-            var arenaEnabled = settings.ArenaEnabled && HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Enabled, classicEnabled);
+            var arenaEnabled = settings.ArenaEnabled && HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Enabled && options.SeasonNineDataAvailable, classicEnabled);
             options.SeasonSixEnabled = s6Enabled;
             options.SeasonNineEnabled = s9Enabled;
             options.ArenaEnabled = arenaEnabled;
@@ -5922,6 +5922,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
                 start.Environment["DB_ADMIN_PW"] = options.DatabasePassword;
                 start.Environment[HnmoSeasonInstance.EnvironmentVariableName] = secondary.Season;
+                start.Environment["HNMO_S9_DATA_AVAILABLE"] = options.SeasonNineDataAvailable ? "1" : "0";
                 ServerStartArguments.ApplyEnvironment(start.Environment, gameAddress, refreshSeconds);
                 if (options.HostSetupToken.Length > 0)
                 {

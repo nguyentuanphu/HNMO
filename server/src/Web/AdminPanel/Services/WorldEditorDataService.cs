@@ -12,6 +12,7 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using HNMO.Interfaces;
 using HNMO.Packaging;
 using HNMO.Web.Shared.Components.TerrainEditor;
 using Microsoft.Extensions.Configuration;
@@ -55,6 +56,7 @@ public sealed class WorldEditorDataService : IDisposable
     private readonly ILogger<WorldEditorDataService>? _logger;
     private readonly string? _explicitServerDataDir;
     private readonly string? _explicitWebDataDir;
+    private readonly bool _isSeasonNine;
     private readonly object _packCacheLock = new();
     private readonly Dictionary<string, CachedPackSet> _packCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly HpkDecompressorPool _decompressorPool = new();
@@ -66,14 +68,18 @@ public sealed class WorldEditorDataService : IDisposable
     /// <param name="hostSettings">Optional host settings service.</param>
     /// <param name="configuration">Optional application configuration.</param>
     /// <param name="logger">Optional logger.</param>
+    /// <param name="season">Optional admin panel season override; defaults to <see cref="HnmoSeasonInstance.Current"/>.</param>
     public WorldEditorDataService(
         IHostSettingsService? hostSettings = null,
         IConfiguration? configuration = null,
-        ILogger<WorldEditorDataService>? logger = null)
+        ILogger<WorldEditorDataService>? logger = null,
+        AdminPanelSeason? season = null)
     {
         this._hostSettings = hostSettings;
         this._configuration = configuration;
         this._logger = logger;
+        var effectiveSeason = season?.Season ?? HnmoSeasonInstance.Current;
+        this._isSeasonNine = string.Equals(effectiveSeason, HnmoSeasonInstance.SeasonNine, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -174,7 +180,22 @@ public sealed class WorldEditorDataService : IDisposable
     public bool HasWorldAssets(short mapNumber)
     {
         var folder = GetWorldFolderNumber(mapNumber);
-        return this.TryResolveDataFilePath($"World{folder}/TerrainHeight.OZB") is not null;
+        var relPath = $"World{folder}/TerrainHeight.OZB";
+        if (this.TryResolveDataFilePath(relPath) is not null)
+        {
+            return true;
+        }
+
+        var (serverDir, _) = this.ResolveDirectories();
+        foreach (var packsDir in this.ResolveReadPacksDirs(serverDir))
+        {
+            if (Directory.Exists(packsDir) && this.HasPackEntryCached(packsDir, relPath))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Reads a relative data file (<c>World1/...</c> or <c>Object1/...</c>), unwrapping <c>.ozj</c>/<c>.ozt</c> when needed.</summary>
@@ -204,10 +225,10 @@ public sealed class WorldEditorDataService : IDisposable
             }
         }
 
-        if (!string.IsNullOrWhiteSpace(serverDir))
+        var relPath = string.Join('/', parts);
+        foreach (var packsDir in this.ResolveReadPacksDirs(serverDir))
         {
-            var packsDir = ResolvePacksDir(serverDir);
-            if (Directory.Exists(packsDir) && this.TryReadFromPacksCached(packsDir, string.Join('/', parts)) is { } packed)
+            if (Directory.Exists(packsDir) && this.TryReadFromPacksCached(packsDir, relPath) is { } packed)
             {
                 return packed;
             }
@@ -306,7 +327,7 @@ public sealed class WorldEditorDataService : IDisposable
                 ? webDir
                 : throw new InvalidOperationException("No data directory is configured.");
 
-        var packsDir = ResolvePacksDir(packRoot);
+        var packsDir = ResolvePacksDir(packRoot, this._isSeasonNine);
 
         Directory.CreateDirectory(packsDir);
         this.InvalidatePackCache(packsDir);
@@ -500,13 +521,29 @@ public sealed class WorldEditorDataService : IDisposable
         return sb.ToString();
     }
 
-    private static string ResolvePacksDir(string dataDir)
+    private static string ResolvePacksDir(string dataDir, bool isSeasonNine)
     {
         var normalized = Path.GetFullPath(dataDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var name = Path.GetFileName(normalized);
         var parent = Path.GetDirectoryName(normalized);
         if (parent is not null && string.Equals(Path.GetFileName(parent), "packs", StringComparison.OrdinalIgnoreCase))
         {
             return normalized;
+        }
+
+        if (isSeasonNine)
+        {
+            if (string.Equals(name, "Data_S9", StringComparison.OrdinalIgnoreCase))
+            {
+                return Path.Combine(normalized, "packs");
+            }
+
+            if (string.Equals(name, "s9", StringComparison.OrdinalIgnoreCase) && parent is not null)
+            {
+                return Path.GetFullPath(Path.Combine(parent, "packs", "s9"));
+            }
+
+            return Path.Combine(normalized, "packs", "s9");
         }
 
         var childPacks = Path.Combine(normalized, "packs");
@@ -515,10 +552,10 @@ public sealed class WorldEditorDataService : IDisposable
             return childPacks;
         }
 
-        if (string.Equals(Path.GetFileName(normalized), "s9", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(name, "s9", StringComparison.OrdinalIgnoreCase) && parent is not null)
         {
-            var s9OverlayPacks = Path.GetFullPath(Path.Combine(normalized, "..", "packs", "s9"));
-            if (Directory.Exists(s9OverlayPacks) || Directory.Exists(Path.Combine(normalized, "..", "packs")))
+            var s9OverlayPacks = Path.GetFullPath(Path.Combine(parent, "packs", "s9"));
+            if (Directory.Exists(s9OverlayPacks) || Directory.Exists(Path.Combine(parent, "packs")))
             {
                 return s9OverlayPacks;
             }
@@ -526,6 +563,47 @@ public sealed class WorldEditorDataService : IDisposable
 
         var siblingPacks = Path.GetFullPath(Path.Combine(normalized, "..", "packs"));
         return Directory.Exists(siblingPacks) ? siblingPacks : childPacks;
+    }
+
+    private static string ResolveSeasonNineLooseDir(string serverDir)
+    {
+        var normalized = Path.GetFullPath(serverDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var name = Path.GetFileName(normalized);
+        var parent = Path.GetDirectoryName(normalized);
+
+        // Already pointing at Data/packs/s9 -> loose S9 edits live in sibling Data/s9.
+        if (string.Equals(name, "s9", StringComparison.OrdinalIgnoreCase)
+            && parent is not null
+            && string.Equals(Path.GetFileName(parent), "packs", StringComparison.OrdinalIgnoreCase))
+        {
+            var dataRoot = Path.GetDirectoryName(parent);
+            return dataRoot is not null ? Path.Combine(dataRoot, "s9") : normalized;
+        }
+
+        // Already pointing at Data/s9 or legacy Data_S9 -> keep it directly.
+        if (string.Equals(name, "s9", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "Data_S9", StringComparison.OrdinalIgnoreCase))
+        {
+            return normalized;
+        }
+
+        return Path.Combine(normalized, "s9");
+    }
+
+    private IEnumerable<string> ResolveReadPacksDirs(string? serverDir)
+    {
+        if (string.IsNullOrWhiteSpace(serverDir))
+        {
+            yield break;
+        }
+
+        var primaryPacksDir = ResolvePacksDir(serverDir, this._isSeasonNine);
+        yield return primaryPacksDir;
+
+        if (this._isSeasonNine && TryGetSiblingDataPacksDir(primaryPacksDir) is { } basePacksDir)
+        {
+            yield return basePacksDir;
+        }
     }
 
     private static string? TryGetSiblingDataPacksDir(string fullPacksDir)
@@ -836,6 +914,24 @@ public sealed class WorldEditorDataService : IDisposable
         }
     }
 
+    private bool HasPackEntryCached(string packsDir, string relativePath)
+    {
+        var fullPacksDir = Path.GetFullPath(packsDir);
+        var normalized = relativePath.Replace('\\', '/').ToLowerInvariant();
+        var signature = ComputePackDirectorySignature(fullPacksDir);
+
+        lock (this._packCacheLock)
+        {
+            if (this._disposed)
+            {
+                return false;
+            }
+
+            var cached = this.GetOrBuildCachedPackSetLocked(fullPacksDir, signature);
+            return TryLookupEntry(cached, normalized, out _);
+        }
+    }
+
     private (byte[] Bytes, string ContentType)? TryReadFromPacksCached(string packsDir, string relativeLower)
     {
         var fullPacksDir = Path.GetFullPath(packsDir);
@@ -853,22 +949,8 @@ public sealed class WorldEditorDataService : IDisposable
                 return null;
             }
 
-            if (!this._packCache.TryGetValue(fullPacksDir, out var cached) || !string.Equals(cached.Signature, signature, StringComparison.Ordinal))
-            {
-                cached?.Dispose();
-                cached = BuildCachedPackSet(fullPacksDir, signature);
-                this._packCache[fullPacksDir] = cached;
-            }
-
-            hasEntry = cached.Entries.TryGetValue(normalized, out entry);
-            if (!hasEntry)
-            {
-                var ext = Path.GetExtension(normalized);
-                if (FallbackExtensions.TryGetValue(ext, out var fallback))
-                {
-                    hasEntry = cached.Entries.TryGetValue(normalized[..^ext.Length] + fallback, out entry);
-                }
-            }
+            var cached = this.GetOrBuildCachedPackSetLocked(fullPacksDir, signature);
+            hasEntry = TryLookupEntry(cached, normalized, out entry);
 
             if (hasEntry)
             {
@@ -913,6 +995,34 @@ public sealed class WorldEditorDataService : IDisposable
                 entry.Handle.DangerousRelease();
             }
         }
+    }
+
+    private CachedPackSet GetOrBuildCachedPackSetLocked(string fullPacksDir, string signature)
+    {
+        if (!this._packCache.TryGetValue(fullPacksDir, out var cached) || !string.Equals(cached.Signature, signature, StringComparison.Ordinal))
+        {
+            cached?.Dispose();
+            cached = BuildCachedPackSet(fullPacksDir, signature);
+            this._packCache[fullPacksDir] = cached;
+        }
+
+        return cached;
+    }
+
+    private static bool TryLookupEntry(CachedPackSet cached, string normalized, out CachedEntryRecord entry)
+    {
+        if (cached.Entries.TryGetValue(normalized, out entry))
+        {
+            return true;
+        }
+
+        var ext = Path.GetExtension(normalized);
+        if (FallbackExtensions.TryGetValue(ext, out var fallback))
+        {
+            return cached.Entries.TryGetValue(normalized[..^ext.Length] + fallback, out entry);
+        }
+
+        return false;
     }
 
     private static void WriteAtomic(string destinationPath, byte[] bytes)
@@ -970,6 +1080,12 @@ public sealed class WorldEditorDataService : IDisposable
             Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "web", "wwwroot", "data")),
             Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "client", "web", "public", "data")),
             Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), "client", "web", "public", "data")));
+
+        if (this._isSeasonNine)
+        {
+            // Season 9 reads Data/s9 -> Data/packs/s9 -> base Data/packs and writes exclusively to Data/s9 and Data/packs/s9.
+            return (string.IsNullOrWhiteSpace(serverDir) ? null : ResolveSeasonNineLooseDir(serverDir), null);
+        }
 
         return (serverDir, webDir);
     }

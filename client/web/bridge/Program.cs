@@ -482,7 +482,7 @@ IReadOnlyList<RealmSource> RealmSources()
     var connectPort = live?.ConnectServerPort ?? launcherOptions.ConnectServerPort;
     var adminPort = live?.AdminPort;
     var s6Enabled = live?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
-    var s9Enabled = live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
+    var s9Enabled = (live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled) && launcherOptions.SeasonNineDataAvailable;
     var classicEnabled = live?.ClassicEnabled ?? launcherOptions.ClassicEnabled;
     var arenaEnabled = (live?.ArenaEnabled ?? launcherOptions.ArenaEnabled) && HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Enabled, classicEnabled);
     return
@@ -528,6 +528,9 @@ if (!isToolCommand
     && string.IsNullOrWhiteSpace(configuredS9Data)
     && string.Equals(fullDataPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), Path.Combine(hnmoFolder, "Data"), StringComparison.OrdinalIgnoreCase))
 {
+    // Acquires UpdateApplier.HoldStartLock internally so migration cannot race another start or update confirmation.
+    // On the first unconfirmed boot after a 1.0.7 -> 1.0.8 self-update, journal.jsonl/verify.json defer migration until the next start;
+    // once confirmed, packs move to Data/packs/s9 and custom loose files move to Data/s9 (preserving Data_S9 on PartialConflict).
     DataLayoutMigration.TryMigrate(hnmoFolder, app.Logger);
 }
 // Each season has its own data root: /data/... is the base game (Season 6.3) for everyone, /data/s9/... is
@@ -853,7 +856,7 @@ IReadOnlyList<ClientDownloadSeason> BuildDownloadSeasons(ClientDownloadMetadata 
 {
     var liveDownloadSettings = LoadLiveSettings();
     var s6On = liveDownloadSettings?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
-    var s9On = liveDownloadSettings?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
+    var s9On = (liveDownloadSettings?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled) && launcherOptions.SeasonNineDataAvailable;
     var classicOn = liveDownloadSettings?.ClassicEnabled ?? launcherOptions.ClassicEnabled;
     var arenaOn = (liveDownloadSettings?.ArenaEnabled ?? launcherOptions.ArenaEnabled) && HnmoSeasonInstance.HasArenaDependencies(s6On, s9On, classicOn);
     var baseConnectPort = liveDownloadSettings?.ConnectServerPort ?? launcherOptions.ConnectServerPort;
@@ -1485,7 +1488,7 @@ internal partial class Program
         {
             var l = loadLiveSettings();
             var s6 = l?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
-            var s9 = l?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
+            var s9 = (l?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled) && launcherOptions.SeasonNineDataAvailable;
             var classic = l?.ClassicEnabled ?? launcherOptions.ClassicEnabled;
             var arena = (l?.ArenaEnabled ?? launcherOptions.ArenaEnabled) && HnmoSeasonInstance.HasArenaDependencies(s6, s9, classic);
             return season switch

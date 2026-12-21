@@ -64,19 +64,31 @@ def is_s9_overlay_relpath(rel_path: str) -> bool:
     return any("/" + seg in norm for seg in SEASON9_OVERLAY_SEGMENTS)
 
 
-def is_forbidden_relpath(rel_path: str) -> bool:
+def is_forbidden_segment_relpath(rel_path: str) -> bool:
     norm = "/" + rel_path.replace("\\", "/").lower().lstrip("/")
-    if is_s9_overlay_relpath(norm):
-        return False
     _, ext = os.path.splitext(norm)
-    if ext in FORBIDDEN_EXTS:
-        return True
     for seg in FORBIDDEN_SEGMENTS:
         if "/" + seg in norm:
             if seg == THEME_SEGMENT and "/s9_cache/" not in norm and ext in THEME_SOURCE_EXTS:
                 continue
             return True
     return False
+
+
+def is_forbidden_relpath(rel_path: str) -> bool:
+    norm = "/" + rel_path.replace("\\", "/").lower().lstrip("/")
+    if is_forbidden_segment_relpath(norm):
+        return True
+    if is_s9_overlay_relpath(norm):
+        return False
+    _, ext = os.path.splitext(norm)
+    return ext in FORBIDDEN_EXTS
+
+
+def _entry_is_forbidden(names: list[str], allow_s9_assets: bool) -> bool:
+    if allow_s9_assets:
+        return any(is_forbidden_segment_relpath(name) for name in names)
+    return any(is_forbidden_relpath(name) for name in names)
 
 
 def is_editor_junk_relpath(rel_path: str) -> bool:
@@ -140,7 +152,7 @@ def scan_hpk_stream(
         for i, (names, offset, length) in enumerate(entries):
             if offset < pos or length < 0 or offset + length > total_size:
                 raise ArchiveError(f"{label}: entry {i} ({names[1]!r}) points outside the pack")
-            if (not allow_s9_assets and any(is_forbidden_relpath(name) for name in names)) or (
+            if _entry_is_forbidden(names, allow_s9_assets) or (
                 reject_editor_files and any(is_editor_junk_relpath(name) for name in names)
             ):
                 leaks.append(f"{label}!/{names[1]}")
@@ -191,7 +203,7 @@ def scan_hpk_stream(
                 raise ArchiveError(f"{label}: blob {b} points outside the pack")
 
         for names in entries_meta:
-            if (not allow_s9_assets and any(is_forbidden_relpath(name) for name in names)) or (
+            if _entry_is_forbidden(names, allow_s9_assets) or (
                 reject_editor_files and any(is_editor_junk_relpath(name) for name in names)
             ):
                 leaks.append(f"{label}!/{names[1]}")
@@ -324,7 +336,14 @@ def scan_target(target: Path, reject_editor_files: bool = False) -> tuple[list[s
     elif target.is_file():
         lower = target.name.lower()
         if lower.endswith(".zip") or lower.endswith(".hpk"):
-            check_file(target, target.name)
+            rel = target.name
+            if lower.endswith(".hpk"):
+                parent_parts = tuple(p.lower() for p in target.resolve().parent.parts)
+                if len(parent_parts) >= 3 and parent_parts[-3:] == ("data", "packs", "s9"):
+                    rel = f"Data/packs/s9/{target.name}"
+                elif len(parent_parts) >= 2 and parent_parts[-2:] == ("data", "packs"):
+                    rel = f"Data/packs/{target.name}"
+            check_file(target, rel)
         else:
             errors.append(f"{target}: unsupported target (give a folder, .zip or .hpk)")
     else:

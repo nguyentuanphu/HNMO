@@ -1,5 +1,6 @@
 using System.Text.Json;
 using HNMO.Network;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 
@@ -117,6 +118,57 @@ public class SeasonsPayloadTests
     }
 
     [Test]
+    public void BuildSeasonsPayloadAndLauncherGateArenaOnSeasonNineDataAvailability()
+    {
+        var noClassic = new LauncherOptions
+        {
+            Enabled = true,
+            SeasonSixEnabled = true,
+            SeasonNineEnabled = true,
+            ArenaEnabled = true,
+            ClassicEnabled = false,
+            SeasonNineDataAvailable = false,
+            SettingsFilePath = string.Empty,
+        };
+
+        var payloadNoClassic = Serialize(ControlEndpoints.BuildSeasonsPayload(noClassic, null, null, seasonNineDataAvailable: false));
+        Assert.That(payloadNoClassic.GetProperty("s9").GetBoolean(), Is.False);
+        Assert.That(payloadNoClassic.GetProperty("arena").GetBoolean(), Is.False);
+        Assert.That(payloadNoClassic.GetProperty("connect").GetProperty("s9").ValueKind, Is.EqualTo(JsonValueKind.Null));
+        Assert.That(payloadNoClassic.GetProperty("chat").GetProperty("s9").ValueKind, Is.EqualTo(JsonValueKind.Null));
+        Assert.That(payloadNoClassic.GetProperty("realms").GetProperty("s9").GetProperty("state").GetString(), Is.EqualTo(ReadinessStates.Off));
+        Assert.That(payloadNoClassic.GetProperty("realms").GetProperty("s9").GetProperty("ready").GetBoolean(), Is.False);
+        Assert.That(payloadNoClassic.GetProperty("connect").GetProperty("arena").ValueKind, Is.EqualTo(JsonValueKind.Null));
+
+        var launcherNoClassic = new GameLauncher(noClassic, Path.GetTempPath(), new UnusedLifetime(), NullLogger<GameLauncher>.Instance);
+        Assert.That(launcherNoClassic.IsArenaEnabled(), Is.False);
+        var check = launcherNoClassic.CheckStartRealm("arena");
+        Assert.That(check.Allowed, Is.False);
+        Assert.That(check.MessageKey, Is.EqualTo("arenaRequiresBoth"));
+
+        var withClassic = new LauncherOptions
+        {
+            Enabled = true,
+            SeasonSixEnabled = false,
+            SeasonNineEnabled = true,
+            ArenaEnabled = true,
+            ClassicEnabled = true,
+            SeasonNineDataAvailable = false,
+            SettingsFilePath = string.Empty,
+        };
+
+        var payloadWithClassic = Serialize(ControlEndpoints.BuildSeasonsPayload(withClassic, null, null, seasonNineDataAvailable: false));
+        Assert.That(payloadWithClassic.GetProperty("s9").GetBoolean(), Is.False);
+        Assert.That(payloadWithClassic.GetProperty("connect").GetProperty("s9").ValueKind, Is.EqualTo(JsonValueKind.Null));
+        Assert.That(payloadWithClassic.GetProperty("chat").GetProperty("s9").ValueKind, Is.EqualTo(JsonValueKind.Null));
+        Assert.That(payloadWithClassic.GetProperty("realms").GetProperty("s9").GetProperty("state").GetString(), Is.EqualTo(ReadinessStates.Off));
+        Assert.That(payloadWithClassic.GetProperty("realms").GetProperty("s9").GetProperty("ready").GetBoolean(), Is.False);
+        Assert.That(payloadWithClassic.GetProperty("arena").GetBoolean(), Is.True);
+        var launcherWithClassic = new GameLauncher(withClassic, Path.GetTempPath(), new UnusedLifetime(), NullLogger<GameLauncher>.Instance);
+        Assert.That(launcherWithClassic.IsArenaEnabled(), Is.True);
+    }
+
+    [Test]
     public void GetChatServerPortFallsBackToReadinessStateEndpointsWhenCatalogSnapshotMissing()
     {
         var catalog = CreateCatalog();
@@ -198,5 +250,18 @@ public class SeasonsPayloadTests
     {
         public Task<IRelayChannel> OpenAsync(string host, int port, bool encrypted, CancellationToken cancellationToken) =>
             throw new InvalidOperationException("No relay connection is expected in this test.");
+    }
+
+    private sealed class UnusedLifetime : IHostApplicationLifetime
+    {
+        public CancellationToken ApplicationStarted => CancellationToken.None;
+
+        public CancellationToken ApplicationStopping => CancellationToken.None;
+
+        public CancellationToken ApplicationStopped => CancellationToken.None;
+
+        public void StopApplication()
+        {
+        }
     }
 }

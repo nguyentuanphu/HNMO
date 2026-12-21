@@ -265,6 +265,94 @@ public class DataLayoutMigrationTests
         Assert.That(s9Files, Is.Null);
     }
 
+    [Test]
+    public void TryMigrate_DeletesReadOnlyLegacyEntriesAfterVerification()
+    {
+        var packPath = WriteFile(Path.Combine(this._root, "Data_S9", "packs", "world92.hpk"), "readonly-s9-pack"u8.ToArray());
+        var looseDir = Path.Combine(this._root, "Data_S9", "Custom");
+        var loosePath = WriteFile(Path.Combine(looseDir, "extra.bmd"), "readonly-loose"u8.ToArray());
+        File.SetAttributes(packPath, File.GetAttributes(packPath) | FileAttributes.ReadOnly);
+        File.SetAttributes(loosePath, File.GetAttributes(loosePath) | FileAttributes.ReadOnly);
+        var looseDirInfo = new DirectoryInfo(looseDir);
+        looseDirInfo.Attributes |= FileAttributes.ReadOnly;
+
+        var result = DataLayoutMigration.TryMigrate(this._root);
+
+        Assert.That(result.Status, Is.EqualTo(DataLayoutMigrationStatus.Migrated));
+        Assert.That(Directory.Exists(Path.Combine(this._root, "Data_S9")), Is.False);
+        Assert.That(File.ReadAllBytes(Path.Combine(this._root, "Data", "packs", "s9", "world92.hpk")), Is.EqualTo("readonly-s9-pack"u8.ToArray()));
+        Assert.That(File.ReadAllBytes(Path.Combine(this._root, "Data", "s9", "Custom", "extra.bmd")), Is.EqualTo("readonly-loose"u8.ToArray()));
+    }
+
+    [Test]
+    public void TryMigrate_AndGoesThroughLink_RejectDanglingLinksBeforeCreateDirectory()
+    {
+        var missingTarget = Path.Combine(this._root, "does-not-exist-target");
+        var dataDir = Path.Combine(this._root, "Data");
+        if (!TryCreateDirectoryLink(dataDir, missingTarget))
+        {
+            Assert.Ignore("Unable to create dangling directory link/junction in this environment.");
+        }
+
+        try
+        {
+            var dest = Path.Combine(dataDir, "packs", "s9", "world92.hpk");
+            Assert.That(UpdatePaths.GoesThroughLink(this._root, dest), Is.True);
+
+            WriteFile(Path.Combine(this._root, "Data_S9", "packs", "world92.hpk"), "keep-me"u8.ToArray());
+            var result = DataLayoutMigration.TryMigrate(this._root);
+
+            Assert.That(result.Status, Is.EqualTo(DataLayoutMigrationStatus.SkippedLink));
+            Assert.That(File.Exists(Path.Combine(this._root, "Data_S9", "packs", "world92.hpk")), Is.True);
+            Assert.That(Directory.Exists(missingTarget), Is.False);
+        }
+        finally
+        {
+            var info = new DirectoryInfo(dataDir);
+            if (info.LinkTarget is not null || (info.Attributes != (FileAttributes)(-1) && info.Attributes.HasFlag(FileAttributes.ReparsePoint)))
+            {
+                Directory.Delete(dataDir, recursive: false);
+            }
+        }
+    }
+
+    [Test]
+    public void TryMigrate_SkipsWhenStartLockIsHeld()
+    {
+        var srcFile = WriteFile(Path.Combine(this._root, "Data_S9", "packs", "world92.hpk"), "locked-migration"u8.ToArray());
+        using var held = UpdateApplier.HoldStartLock(this._root, TimeSpan.Zero);
+        Assert.That(held, Is.Not.Null);
+
+        var result = DataLayoutMigration.TryMigrate(this._root, logger: null, lockWait: TimeSpan.Zero);
+
+        Assert.That(result.Status, Is.EqualTo(DataLayoutMigrationStatus.SkippedPendingUpdate));
+        Assert.That(File.Exists(srcFile), Is.True);
+        Assert.That(Directory.Exists(Path.Combine(this._root, "Data", "packs", "s9")), Is.False);
+    }
+
+    [Test]
+    public async Task LooseGameFiles_RefusesTopLevelPacksAndS9MatchingListRelativePathsAsync()
+    {
+        var dataDir = Path.Combine(this._root, "Data");
+        WriteFile(Path.Combine(dataDir, "World1", "ok.bmd"), "world1-ok"u8.ToArray());
+        WriteFile(Path.Combine(dataDir, "s9", "Custom", "secret.bmd"), "s9-secret"u8.ToArray());
+        WriteFile(Path.Combine(dataDir, "packs", "s9", "note.txt"), "pack-secret"u8.ToArray());
+
+        using var baseFiles = new GameFiles(dataDir);
+        Assert.That(baseFiles.UsingPacks, Is.False);
+        Assert.That(baseFiles.ListRelativePaths(), Is.EqualTo(new[] { "world1/ok.bmd" }));
+
+        var okCtx = NewGetContext();
+        Assert.That(await baseFiles.TryServeAsync(okCtx, "World1/ok.bmd").ConfigureAwait(false), Is.True);
+        Assert.That(ReadBody(okCtx), Is.EqualTo("world1-ok"u8.ToArray()));
+
+        Assert.That(await baseFiles.TryServeAsync(NewGetContext(), "s9/Custom/secret.bmd").ConfigureAwait(false), Is.False);
+        Assert.That(await baseFiles.TryServeAsync(NewGetContext(), "S9/Custom/secret.bmd").ConfigureAwait(false), Is.False);
+        Assert.That(await baseFiles.TryServeAsync(NewGetContext(), "packs/s9/note.txt").ConfigureAwait(false), Is.False);
+        Assert.That(baseFiles.TryGetSize("s9/Custom/secret.bmd", out _), Is.False);
+        Assert.That(baseFiles.TryGetSize("packs/s9/note.txt", out _), Is.False);
+    }
+
     private static DefaultHttpContext NewGetContext()
     {
         var ctx = new DefaultHttpContext();
