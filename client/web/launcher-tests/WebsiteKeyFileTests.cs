@@ -159,6 +159,6 @@ public sealed class WebsiteKeyFileTests
 
         Assert.That(HostAccountCli.Describe("Done", parsed, System.Net.HttpStatusCode.OK, "created"), Does.Contain("website connection was made"));
         Assert.That(HostAccountCli.Describe("Done", parsed, System.Net.HttpStatusCode.OK, "kept"), Does.Contain("was kept"));
-        Assert.That(HostAccountCli.Describe("Done", parsed, System.Net.HttpStatusCode.OK, "failed"), Does.Contain("API keys").And.Contain("save/api-key.txt"));
+        Assert.That(HostAccountCli.Describe("Done", parsed, System.Net.HttpStatusCode.OK, "failed"), Does.Contain("API keys").And.Contain("/server-control").And.Not.Contain("save/api-key.txt"));
     }
 }

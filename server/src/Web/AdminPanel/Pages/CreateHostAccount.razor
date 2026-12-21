@@ -4,6 +4,7 @@
 @using HNMO.Web.AdminPanel.Auth
 
 <AdminPageTitle>@(this._isVi ? "Tạo tài khoản chủ máy" : "Create the host account")</AdminPageTitle>
+<PageHelp Text="@(this._isVi ? "Tạo tài khoản quản trị viên đầu tiên trên máy chủ. Thông tin e-mail chỉ lưu riêng trên máy này và bạn cần đồng ý với lưu ý trách nhiệm chủ máy chủ trước khi tiếp tục sang bước thiết lập." : "Create the first administrator account on the host computer. Your e-mail stays private on this computer, and you must accept the host responsibility notice before continuing to setup.")" />
 
 @if (!this._redirecting)
 {
@@ -12,8 +13,8 @@
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
             <h2 class="h4 card-title mb-0" data-copy="haTitle">@(this._isVi ? "Tạo tài khoản chủ máy" : "Create the host account")</h2>
             <div class="btn-group btn-group-sm" role="group" aria-label="Language">
-                <button type="button" id="langEn" class="btn @(!this._isVi ? "btn-primary" : "btn-outline-secondary")">EN</button>
-                <button type="button" id="langVi" class="btn @(this._isVi ? "btn-primary" : "btn-outline-secondary")">VI</button>
+                <button type="button" id="langEn" class="btn @(!this._isVi ? "btn-primary" : "btn-outline-secondary")" title="@(this._isVi ? "Chuyển sang tiếng Anh" : "Switch interface to English")">EN</button>
+                <button type="button" id="langVi" class="btn @(this._isVi ? "btn-primary" : "btn-outline-secondary")" title="@(this._isVi ? "Chuyển sang tiếng Việt" : "Switch interface to Vietnamese")">VI</button>
             </div>
         </div>
 
@@ -91,16 +92,16 @@
                         <label class="form-label" for="haHeardFrom" data-copy="haHeardFrom">@(this._isVi ? "Bạn biết đến HNMO qua đâu? (tùy chọn)" : "How did you hear about HNMO? (optional)")</label>
                         <select id="haHeardFrom" class="form-select">
                             <option value="" data-copy="haHeardFromNone">@(this._isVi ? "Không muốn trả lời" : "Prefer not to say")</option>
-                            <option value="fb" data-copy="haHeardFromFb">Facebook</option>
-                            <option value="yt" data-copy="haHeardFromYt">YouTube</option>
-                            <option value="google" data-copy="haHeardFromGoogle">Google</option>
+                            <option value="fb" data-copy="haHeardFromFb">@(this._isVi ? "Mạng xã hội Facebook" : "Facebook")</option>
+                            <option value="yt" data-copy="haHeardFromYt">@(this._isVi ? "Kênh YouTube" : "YouTube")</option>
+                            <option value="google" data-copy="haHeardFromGoogle">@(this._isVi ? "Tìm kiếm Google" : "Google")</option>
                             <option value="friend" data-copy="haHeardFromFriend">@(this._isVi ? "Bạn bè giới thiệu" : "Friend / word of mouth")</option>
                             <option value="other" data-copy="haHeardFromOther">@(this._isVi ? "Khác" : "Other")</option>
                         </select>
                     </div>
                     <div class="col-md-6">
                         <label class="form-label" for="cfgSetupGameAddress" data-copy="cfgSetupGameAddress">@(this._isVi ? "Địa chỉ game (tùy chọn, public / tên miền / IP)" : "Game address (optional, public / DNS / IP)")</label>
-                        <input id="cfgSetupGameAddress" class="form-control" type="text" maxlength="253" autocomplete="off" placeholder="public or play.example.com" />
+                        <input id="cfgSetupGameAddress" class="form-control" type="text" maxlength="253" autocomplete="off" placeholder="@(this._isVi ? "public hoặc play.example.com" : "public or play.example.com")" />
                     </div>
                     <div class="col-md-6">
                         <label class="form-label" for="cfgSetupGameAddressRefresh" data-copy="cfgSetupGameAddressRefresh">@(this._isVi ? "Chu kỳ tra lại địa chỉ (giây, tùy chọn)" : "Address refresh (sec, optional)")</label>
@@ -125,7 +126,7 @@
                         <div class="row g-3">
                             <div class="col-md-6">
                                 <label class="form-label" for="haBrandName" data-copy="haBrandName">@(this._isVi ? "Tên máy chủ" : "Server name")</label>
-                                <input id="haBrandName" class="form-control" type="text" maxlength="60" placeholder="HenryN Mu Online" />
+                                <input id="haBrandName" class="form-control" type="text" maxlength="60" placeholder="@(this._isVi ? "Ví dụ: MU Của Bạn" : "HenryN Mu Online")" />
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label" for="haBrandAccent" data-copy="haBrandAccent">@(this._isVi ? "Màu nhấn (#RRGGBB)" : "Accent color (#RRGGBB)")</label>
@@ -146,7 +147,7 @@
                     </label>
                 </div>
 
-                <button type="submit" id="haSubmit" class="btn btn-primary w-100" disabled data-copy="haSubmit">
+                <button type="submit" id="haSubmit" class="btn btn-primary w-100" disabled data-copy="haSubmit" title="@(this._isVi ? "Tạo tài khoản chủ máy và tiếp tục thiết lập" : "Create the host account and continue setup")">
                     @(this._isVi ? "Tạo tài khoản và tiếp tục thiết lập" : "Create account and continue setup")
                 </button>
             </form>

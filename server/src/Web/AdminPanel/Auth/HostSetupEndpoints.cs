@@ -159,8 +159,9 @@ public static class HostSetupEndpoints
                         CookieAuthenticationDefaults.AuthenticationScheme,
                         CreateAutoSignInPrincipal(user),
                         new AuthenticationProperties { IsPersistent = true }).ConfigureAwait(false);
-                    // A4: first-run account creation completes directly into the setup wizard.
-                    return Results.Redirect(GetRedirectAfterAutoSignIn(wizardService: null));
+                    // A4: first-run account creation hands off to the setup wizard unless it was already skipped or completed.
+                    var wizardService = context.RequestServices.GetService(typeof(ISetupWizardService)) as ISetupWizardService;
+                    return Results.Redirect(GetRedirectAfterAutoSignIn(wizardService));
                 })
             .AllowAnonymous();
 
@@ -610,13 +611,18 @@ public static class HostSetupEndpoints
 
     /// <summary>
     /// Resolves the post-auto-signin destination after first-run host account creation:
-    /// hands off directly to the <c>/finish-setup</c> wizard.
+    /// redirects to <c>/finish-setup</c> only when the wizard has not been dismissed/skipped or completed;
+    /// otherwise returns <c>"/"</c>.
     /// </summary>
-    /// <param name="wizardService">Unused; kept for signature compatibility.</param>
-    /// <returns>The local redirect URL (<c>/finish-setup</c>).</returns>
+    /// <param name="wizardService">The optional setup wizard service used to inspect persisted wizard state.</param>
+    /// <returns>The local redirect URL (<c>/finish-setup</c> or <c>/</c>).</returns>
     internal static string GetRedirectAfterAutoSignIn(ISetupWizardService? wizardService)
     {
-        _ = wizardService;
+        if (wizardService is not null && !wizardService.LoadChecklist().ShouldPromptWizard)
+        {
+            return "/";
+        }
+
         return "/finish-setup";
     }
 
@@ -939,14 +945,16 @@ public static class HostSetupEndpoints
         var websiteConnection = HostAccountReadyMarker.WriteWebsiteKeyIfMissing(keyPath, created.WebsiteKey, logger);
         HostAccountReadyMarker.EnsureWrittenIfMissing(saveDir, logger);
 
-        var redirectUrl = $"/login?user={Uri.EscapeDataString(trimmedName)}&returnUrl={Uri.EscapeDataString(GetRedirectAfterAutoSignIn(null))}";
+        var wizardService = context.RequestServices.GetService(typeof(ISetupWizardService)) as ISetupWizardService;
+        var postSignInUrl = GetRedirectAfterAutoSignIn(wizardService);
+        var redirectUrl = $"/login?user={Uri.EscapeDataString(trimmedName)}&returnUrl={Uri.EscapeDataString(postSignInUrl)}";
         if (createdUser is not null)
         {
             await context.SignInAsync(
                 CookieAuthenticationDefaults.AuthenticationScheme,
                 CreateAutoSignInPrincipal(createdUser),
                 new AuthenticationProperties { IsPersistent = true }).ConfigureAwait(false);
-            redirectUrl = GetRedirectAfterAutoSignIn(null);
+            redirectUrl = postSignInUrl;
         }
 
         // Never return the raw websiteKey to the browser; it is stored only in save/api-key.txt.
