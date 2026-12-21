@@ -5708,6 +5708,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             start.Environment["DOTNET_ROOT"] = bundledRuntimeDir;
         }
 
+        ApplyBundleExtractDirectory(start.Environment, this.SaveFullPath);
+
         start.Environment["ASPNETCORE_URLS"] = adminUrl;
         start.Environment[HostSettingsStore.LauncherWebPortVariableName] = options.WebPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
         if (this._databaseMaxConnections is { } maxConnections)
@@ -5901,6 +5903,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     RedirectStandardError = true,
                     CreateNoWindow = true,
                 };
+                ApplyBundleExtractDirectory(start.Environment, this.SaveFullPath);
                 start.Environment["ASPNETCORE_URLS"] = adminUrl;
                 start.Environment[HostSettingsStore.LauncherWebPortVariableName] = options.WebPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 if (this._databaseMaxConnections is { } maxConnections)
@@ -6131,6 +6134,39 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
 
         return (apphostPath, arguments, bundledDotnet is null ? null : Path.GetDirectoryName(bundledDotnet));
+    }
+
+    internal const string BundleExtractBaseDirEnvironmentVariable = "DOTNET_BUNDLE_EXTRACT_BASE_DIR";
+
+    internal static string? ApplyBundleExtractDirectory(
+        IDictionary<string, string?> environment,
+        string? saveDirectory,
+        bool onlyIfUnset = false)
+    {
+        if (string.IsNullOrWhiteSpace(saveDirectory))
+        {
+            return null;
+        }
+
+        if (onlyIfUnset
+            && environment.TryGetValue(BundleExtractBaseDirEnvironmentVariable, out var existing)
+            && !string.IsNullOrWhiteSpace(existing))
+        {
+            return existing;
+        }
+
+        var bundleExtractDir = Path.Combine(saveDirectory, "bundle-extract");
+        try
+        {
+            Directory.CreateDirectory(bundleExtractDir);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Hardened or read-only root: still pass the path so single-file hosts do not fall back to $HOME.
+        }
+
+        environment[BundleExtractBaseDirEnvironmentVariable] = bundleExtractDir;
+        return bundleExtractDir;
     }
 
     private static string? FindBundledDotnet(string serverDirectory)
