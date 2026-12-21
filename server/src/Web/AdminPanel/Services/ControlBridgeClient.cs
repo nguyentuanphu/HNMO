@@ -203,7 +203,7 @@ public interface IControlBridgeClient
 /// <inheritdoc />
 public sealed partial class ControlBridgeClient : IControlBridgeClient
 {
-    private const string StatusRoute = "/api/control/status";
+    private const string BridgeSnapshotEndpoint = "/api/control/status";
     private const string MaintenanceSettingsRoute = "/api/control/maintenance-settings";
     private const string VacuumRoute = "/api/control/vacuum";
     private const string ClientUpdateRoute = "/api/control/client-update";
@@ -365,7 +365,7 @@ public sealed partial class ControlBridgeClient : IControlBridgeClient
 
     /// <inheritdoc />
     public Task<ControlBridgeResult<ControlMaintenanceTimestampsDto>> GetMaintenanceTimestampsAsync(CancellationToken cancellationToken = default) =>
-        this.SendJsonAsync<ControlMaintenanceTimestampsDto>(HttpMethod.Get, StatusRoute, body: null, secretToScrub: null, DefaultTimeout, cancellationToken);
+        this.SendJsonAsync<ControlMaintenanceTimestampsDto>(HttpMethod.Get, BridgeSnapshotEndpoint, body: null, secretToScrub: null, DefaultTimeout, cancellationToken);
 
     /// <inheritdoc />
     public Task<ControlBridgeResult<MaintenanceSettings>> SaveMaintenanceSettingsAsync(MaintenanceSettings settings, CancellationToken cancellationToken = default)
