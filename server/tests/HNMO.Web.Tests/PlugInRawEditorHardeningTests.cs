@@ -9,6 +9,7 @@ using System.Reflection;
 using HNMO.DataModel.Configuration;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.Pages;
+using HNMO.Web.Shared.Models;
 
 /// <summary>
 /// Verifies generic admin editors cannot expose or mutate plugin source or external assembly fields.
@@ -25,6 +26,20 @@ public class PlugInRawEditorHardeningTests
     public void PlugInCodeAndAssemblyPropertiesAreNotBrowsable(string propertyName)
     {
         var property = typeof(PlugInConfiguration).GetProperty(propertyName, BindingFlags.Public | BindingFlags.Instance);
+        Assert.That(property, Is.Not.Null);
+        var browsable = property!.GetCustomAttribute<BrowsableAttribute>();
+        Assert.That(browsable?.Browsable, Is.False);
+    }
+
+    /// <summary>
+    /// Verifies <see cref="PlugInConfigurationViewItem.CustomPlugInSource"/> and
+    /// <see cref="PlugInConfigurationViewItem.ExternalAssemblyName"/> are also marked non-browsable.
+    /// </summary>
+    [TestCase(nameof(PlugInConfigurationViewItem.CustomPlugInSource))]
+    [TestCase(nameof(PlugInConfigurationViewItem.ExternalAssemblyName))]
+    public void PlugInViewItemCodeAndAssemblyPropertiesAreNotBrowsable(string propertyName)
+    {
+        var property = typeof(PlugInConfigurationViewItem).GetProperty(propertyName, BindingFlags.Public | BindingFlags.Instance);
         Assert.That(property, Is.Not.Null);
         var browsable = property!.GetCustomAttribute<BrowsableAttribute>();
         Assert.That(browsable?.Browsable, Is.False);
@@ -48,9 +63,18 @@ public class PlugInRawEditorHardeningTests
         Assert.That(editBaseMethod.Invoke(editConfig, null), Is.Null);
         Assert.That(editGridMethod.Invoke(editGrid, null), Is.Null);
 
+        editTypeString.SetValue(editConfig, typeof(PlugInConfigurationSubclass).FullName!);
+        gridTypeString.SetValue(editGrid, typeof(PlugInConfigurationSubclass).FullName!);
+        Assert.That(editBaseMethod.Invoke(editConfig, null), Is.Null);
+        Assert.That(editGridMethod.Invoke(editGrid, null), Is.Null);
+
         editTypeString.SetValue(editConfig, typeof(GameConfiguration).FullName!);
         gridTypeString.SetValue(editGrid, typeof(GameConfiguration).FullName!);
         Assert.That(editBaseMethod.Invoke(editConfig, null), Is.EqualTo(typeof(GameConfiguration)));
         Assert.That(editGridMethod.Invoke(editGrid, null), Is.EqualTo(typeof(GameConfiguration)));
+    }
+
+    private sealed class PlugInConfigurationSubclass : PlugInConfiguration
+    {
     }
 }

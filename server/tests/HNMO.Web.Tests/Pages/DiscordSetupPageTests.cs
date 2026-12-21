@@ -433,6 +433,22 @@ public class DiscordSetupPageTests
         Assert.That(string.Join("\n", logged), Does.Not.Contain(fakeToken));
     }
 
+    /// <summary>
+    /// Removing a webhook clears any validation error shown for that category.
+    /// </summary>
+    [Test]
+    public void RemoveWebhookClearsValidationError()
+    {
+        var cut = this.RenderLoaded();
+        const string badUrl = "https://evil.example/api/webhooks/999/bad-token";
+        cut.Find("tbody input[type=password]").Change(badUrl);
+        cut.FindAll("button").First(b => b.TextContent.Contains(Resources.Save)).Click();
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll(".invalid-feedback"), Is.Not.Empty));
+
+        cut.FindAll("tbody button").Single(b => b.TextContent.Contains(Resources.Remove)).Click();
+        cut.WaitForAssertion(() => Assert.That(cut.FindAll(".invalid-feedback"), Is.Empty));
+    }
+
     private sealed class CapturingLogger<T>(List<string> messages) : ILogger<T>
     {
         public IDisposable? BeginScope<TState>(TState state)

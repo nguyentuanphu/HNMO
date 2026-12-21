@@ -4,7 +4,9 @@
 
 namespace HNMO.ChatServer;
 
+using System.Buffers.Binary;
 using System.ComponentModel;
+using System.Globalization;
 using System.Net;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
@@ -141,7 +143,8 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
 
         var ipAddress = await this._addressResolver.ResolveIPv4Async().ConfigureAwait(false);
         var index = room.GetNextClientIndex();
-        var authenticationInfo = new ChatServerAuthenticationInfo(index, roomId, clientName, ipAddress.ToString(), this.GetRandomAuthenticationToken(index));
+        var token = this.GenerateUniqueRoomToken(room);
+        var authenticationInfo = new ChatServerAuthenticationInfo(index, roomId, clientName, ipAddress.ToString(), token);
         room.RegisterClient(authenticationInfo);
         return authenticationInfo;
     }
@@ -315,19 +318,28 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
     }
 
     /// <summary>
-    /// Gets a random authentication token.
+    /// Generates a cryptographically random 32-bit unsigned integer authentication token encoded as invariant decimal text.
     /// </summary>
-    /// <param name="clientIndex">Index of the client.</param>
-    /// <returns>The random authentication token as a string.</returns>
-    /// <remarks>
-    ///  This is the original way of generating the token - not especially secure, but to keep it simple, I leave it that way.
-    /// </remarks>
-    private string GetRandomAuthenticationToken(byte clientIndex)
+    /// <returns>The random authentication token string.</returns>
+    private string GetRandomAuthenticationToken()
     {
-        var authenticationToken = new byte[] { clientIndex, 0, 0, 0 };
-        this._randomNumberGenerator.GetBytes(authenticationToken, 2, 2);
-        var tokenAsString = authenticationToken.MakeDwordBigEndian(0).ToString();
-        return tokenAsString;
+        Span<byte> authenticationToken = stackalloc byte[sizeof(uint)];
+        this._randomNumberGenerator.GetBytes(authenticationToken);
+        return BinaryPrimitives.ReadUInt32LittleEndian(authenticationToken).ToString(CultureInfo.InvariantCulture);
+    }
+
+    private string GenerateUniqueRoomToken(ChatRoom room)
+    {
+        for (var attempt = 0; attempt < 16; attempt++)
+        {
+            var candidate = this.GetRandomAuthenticationToken();
+            if (!room.HasPendingToken(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        throw new InvalidOperationException("Failed to generate a unique chat room authentication token.");
     }
 
     private async ValueTask ChatClientAcceptingAsync(CancelEventArgs e)

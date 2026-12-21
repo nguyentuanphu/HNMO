@@ -7,15 +7,19 @@ namespace HNMO.GameLogic.PlugIns.BugReports;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 /// <summary>
 /// Sends a bug report to the HNMO developer's Discord channel (the webhook link the developer gives each server's owner).
 /// Only the report and its technical details go: no login, e-mail, IP or password; the character only when the owner
 /// allows it. The server is named by its license.
 /// </summary>
-public static class BugReportForwarder
+public static partial class BugReportForwarder
 {
     private const string WebhookPathPrefix = "/api/webhooks/";
+    private const string RedactedPlaceholder = "<redacted>";
+    private const int MinimumExactSecretLength = 8;
+    private const int RedactTimeoutMilliseconds = 250;
 
     private static readonly HashSet<string> AllowedWebhookHosts = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -86,15 +90,13 @@ public static class BugReportForwarder
     public static bool TryValidateDiscordWebhook(string? url, out Uri? webhookUri)
     {
         webhookUri = null;
-        if (string.IsNullOrWhiteSpace(url))
+        if (string.IsNullOrWhiteSpace(url) || url.Any(char.IsControl))
         {
             return false;
         }
 
         var trimmed = url.Trim();
         if (trimmed.Contains('\\', StringComparison.Ordinal)
-            || trimmed.Contains('\r', StringComparison.Ordinal)
-            || trimmed.Contains('\n', StringComparison.Ordinal)
             || trimmed.Contains('#', StringComparison.Ordinal)
             || !Uri.TryCreate(trimmed, UriKind.Absolute, out var uri))
         {
@@ -176,9 +178,57 @@ public static class BugReportForwarder
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            return (false, ex.Message);
+            return (false, RedactError(ex.Message, webhookUrl, webhookUri));
         }
     }
+
+    private static string RedactError(string? message, string rawWebhookUrl, Uri validatedUri)
+    {
+        if (string.IsNullOrEmpty(message))
+        {
+            return string.Empty;
+        }
+
+        var secrets = new List<string>();
+        AddSecret(secrets, rawWebhookUrl.Trim());
+        AddSecret(secrets, validatedUri.OriginalString.Trim());
+        if (validatedUri.AbsolutePath.StartsWith(WebhookPathPrefix, StringComparison.Ordinal))
+        {
+            foreach (var segment in validatedUri.AbsolutePath[WebhookPathPrefix.Length..].Split('/'))
+            {
+                AddSecret(secrets, segment);
+            }
+        }
+
+        secrets.Sort(static (a, b) => b.Length.CompareTo(a.Length));
+        var result = message;
+        foreach (var secret in secrets)
+        {
+            result = result.Replace(secret, RedactedPlaceholder, StringComparison.Ordinal);
+        }
+
+        try
+        {
+            return WebhookRedactionPattern().Replace(result, RedactedPlaceholder);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return RedactedPlaceholder;
+        }
+    }
+
+    private static void AddSecret(List<string> secrets, string? value)
+    {
+        if (!string.IsNullOrWhiteSpace(value)
+            && value.Length >= MinimumExactSecretLength
+            && !secrets.Contains(value, StringComparer.Ordinal))
+        {
+            secrets.Add(value);
+        }
+    }
+
+    [GeneratedRegex(@"(?:https?(?::|%3a)(?:/|\\/|%2f){2}(?:[A-Za-z0-9._-]+(?::[A-Za-z0-9._-]*)?@)?[A-Za-z0-9.-]+(?::\d{1,5})?)?(?:/|\\/|%2f)api(?:/|\\/|%2f)(?:v\d+(?:/|\\/|%2f))?webhooks(?:/|\\/|%2f)(?:\\/|[^\s""'<>)\]}\\.,;])+(?:[.,;]+(?:\\/|[^\s""'<>)\]}\\.,;])+)*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: RedactTimeoutMilliseconds)]
+    private static partial Regex WebhookRedactionPattern();
 
     private static bool IsSafeWebhookSegment(string segment) =>
         segment.Length > 0

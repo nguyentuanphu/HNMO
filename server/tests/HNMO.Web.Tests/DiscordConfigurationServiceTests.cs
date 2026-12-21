@@ -192,6 +192,37 @@ public class DiscordConfigurationServiceTests
         Assert.That(ex!.Message, Does.Not.Contain("fake-leak-token"));
     }
 
+    /// <summary>
+    /// Saving trims validated webhook URLs with leading/trailing spaces.
+    /// </summary>
+    [Test]
+    public async Task SaveAsyncTrimsValidatedWebhookUrlsAsync()
+    {
+        var service = this.CreateService();
+        var settings = await service.LoadAsync().ConfigureAwait(false);
+        settings.Webhooks[DiscordChannelCategory.Notices] = "  https://discord.com/api/webhooks/123456/trimmed-token  ";
+
+        await service.SaveAsync(settings).ConfigureAwait(false);
+        var reloaded = await service.LoadAsync().ConfigureAwait(false);
+
+        Assert.That(reloaded.Webhooks[DiscordChannelCategory.Notices], Is.EqualTo("https://discord.com/api/webhooks/123456/trimmed-token"));
+    }
+
+    /// <summary>
+    /// Format errors thrown while binding configuration redact embedded Discord secrets.
+    /// </summary>
+    [Test]
+    public void LoadAsyncRedactsSecretsInFormatException()
+    {
+        const string fakeWebhook = "https://discord.com/api/webhooks/123456/format-leak-token";
+        File.WriteAllText(this._filePath, $$"""{ "Discord": { "Bot": { "GuildId": "{{fakeWebhook}}" } } }""");
+        var service = new DiscordConfigurationService(this._filePath, new ConfigurationBuilder().Build());
+
+        var ex = Assert.CatchAsync(async () => await service.LoadAsync().ConfigureAwait(false));
+        Assert.That(ex, Is.InstanceOf<FormatException>().Or.InstanceOf<InvalidOperationException>());
+        Assert.That(ex!.ToString(), Does.Not.Contain("format-leak-token"));
+    }
+
     private DiscordConfigurationService CreateService()
     {
         return new DiscordConfigurationService(this._filePath, new ConfigurationBuilder().AddJsonFile(this._filePath).Build());

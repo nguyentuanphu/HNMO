@@ -135,6 +135,127 @@ public class DiscordChatCommandPlugInTest
         Assert.That(results, Is.EqualTo(new[] { DiscordLinkCodeResult.TooSoon }));
     }
 
+    /// <summary>
+    /// Tests that link-code cooldown persists across reconnects for the same account ID
+    /// and that passing <see cref="TimeProvider.System"/> shares state with the default constructor.
+    /// </summary>
+    [Test]
+    public async Task LinkCooldownPersistsAcrossReconnectAndSharesSystemTimeProviderAsync()
+    {
+        var sharedAccountId = Guid.NewGuid();
+        var player1 = await CreatePlayerWithDiscordFeatureAsync().ConfigureAwait(false);
+        var account1 = new Mock<DataModel.Entities.Account>();
+        account1.As<HNMO.Persistence.IIdentifiable>().SetupGet(a => a.Id).Returns(sharedAccountId);
+        player1.Account = account1.Object;
+        var reconnected = await CreatePlayerWithDiscordFeatureAsync().ConfigureAwait(false);
+        var reconnectedAccount = new Mock<DataModel.Entities.Account>();
+        reconnectedAccount.As<HNMO.Persistence.IIdentifiable>().SetupGet(a => a.Id).Returns(sharedAccountId);
+        reconnected.Account = reconnectedAccount.Object;
+
+        Assert.That(new DiscordIntegrationAction().TryStartLinkCode(player1), Is.True);
+        Assert.That(new DiscordIntegrationAction(TimeProvider.System).TryStartLinkCode(reconnected), Is.False);
+    }
+
+    /// <summary>
+    /// Tests that link-code cooldown uses monotonic time and reports remaining seconds even if wall-clock jumps backward.
+    /// </summary>
+    [Test]
+    public async Task LinkCooldownUsesMonotonicTimeAndReportsRemainingSecondsAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        player.SelectedCharacter!.Name = "Hero";
+        player.Account!.LanguageIsoCode = "en";
+        player.Culture = CultureInfo.GetCultureInfo("en");
+        var messages = new List<string>();
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!)
+            .Setup(v => v.ShowMessageAsync(It.IsAny<string>(), It.IsAny<Interfaces.MessageType>()))
+            .Callback<string, Interfaces.MessageType>((message, _) => messages.Add(message))
+            .Returns(ValueTask.CompletedTask);
+
+        var time = new ManualTimeProvider();
+        var action = new DiscordIntegrationAction(time);
+        var plugIn = new DiscordChatCommandPlugIn(action);
+
+        var previousCulture = CultureInfo.CurrentUICulture;
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+        try
+        {
+            await plugIn.HandleCommandAsync(player, "/discord link").ConfigureAwait(false);
+
+            // Simulate wall-clock jump backward while monotonic clock advances by 12 seconds.
+            time.JumpWallClockBackward(TimeSpan.FromHours(1));
+            time.AdvanceMonotonic(TimeSpan.FromSeconds(12));
+            await plugIn.HandleCommandAsync(player, "/discord link").ConfigureAwait(false);
+            Assert.That(messages[^1], Does.Contain("wait 18 seconds"));
+
+            time.AdvanceMonotonic(TimeSpan.FromSeconds(18));
+            await plugIn.HandleCommandAsync(player, "/discord link").ConfigureAwait(false);
+            Assert.That(messages[^1], Does.Contain("code to link Discord"));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previousCulture;
+        }
+    }
+
+    /// <summary>
+    /// Tests that a failed code creation releases the cooldown reservation so the player can retry immediately.
+    /// </summary>
+    [Test]
+    public async Task LinkCooldownIsReleasedWhenCreateCodeThrowsAsync()
+    {
+        var shouldThrow = false;
+        var createCodeAttempts = 0;
+        var innerProvider = new Persistence.InMemory.InMemoryPersistenceContextProvider();
+        var failingProvider = new Mock<IPersistenceContextProvider>();
+        failingProvider.Setup(p => p.CreateNewPlayerContext(It.IsAny<DataModel.Configuration.GameConfiguration>()))
+            .Returns((DataModel.Configuration.GameConfiguration config) =>
+            {
+                if (shouldThrow)
+                {
+                    createCodeAttempts++;
+                    throw new InvalidOperationException("transient failure");
+                }
+
+                return innerProvider.CreateNewPlayerContext(config);
+            });
+        failingProvider.Setup(p => p.CreateNewContext(It.IsAny<DataModel.Configuration.GameConfiguration>()))
+            .Returns((DataModel.Configuration.GameConfiguration config) => innerProvider.CreateNewContext(config));
+        failingProvider.Setup(p => p.CreateNewConfigurationContext())
+            .Returns(() => innerProvider.CreateNewConfigurationContext());
+        failingProvider.Setup(p => p.CreateNewGuildContext())
+            .Returns(() => innerProvider.CreateNewGuildContext());
+        failingProvider.Setup(p => p.CreateNewFriendServerContext())
+            .Returns(() => innerProvider.CreateNewFriendServerContext());
+        var gameConfiguration = PlayerTestHelper.CreateGameConfiguration();
+        var mapInitializer = new MapInitializer(gameConfiguration, Microsoft.Extensions.Logging.Abstractions.NullLogger<MapInitializer>.Instance, NullDropGenerator.Instance, null);
+        var failingContext = new GameContext(
+            gameConfiguration,
+            failingProvider.Object,
+            mapInitializer,
+            Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance,
+            new PlugIns.PlugInManager(null, Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance, null, null),
+            NullDropGenerator.Instance,
+            new ConfigurationChangeMediator());
+        mapInitializer.PlugInManager = failingContext.PlugInManager;
+        mapInitializer.PathFinderPool = failingContext.PathFinderPool;
+        var player = await PlayerTestHelper.CreatePlayerAsync(failingContext).ConfigureAwait(false);
+        player.SelectedCharacter!.Name = "Hero";
+
+        var time = new ManualTimeProvider();
+        var action = new DiscordIntegrationAction(time);
+        var plugIn = new DiscordChatCommandPlugIn(action);
+
+        shouldThrow = true;
+        await plugIn.HandleCommandAsync(player, "/discord link").ConfigureAwait(false);
+        Assert.That(createCodeAttempts, Is.EqualTo(1));
+
+        // Cooldown must not be consumed after failure, so a retry succeeds immediately.
+        shouldThrow = false;
+        await plugIn.HandleCommandAsync(player, "/discord link").ConfigureAwait(false);
+        Assert.That(await this.GetLinkAsync(player).ConfigureAwait(false), Is.Not.Null);
+    }
+
     private static async Task<Player> CreatePlayerWithDiscordFeatureAsync()
     {
         var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
@@ -154,9 +275,22 @@ public class DiscordChatCommandPlugInTest
     private sealed class ManualTimeProvider : TimeProvider
     {
         private DateTimeOffset _now = new(2026, 12, 21, 6, 0, 0, TimeSpan.Zero);
+        private long _timestamp = 1_000_000_000;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
 
         public override DateTimeOffset GetUtcNow() => this._now;
 
-        public void Advance(TimeSpan duration) => this._now += duration;
+        public override long GetTimestamp() => this._timestamp;
+
+        public void Advance(TimeSpan duration)
+        {
+            this._now += duration;
+            this._timestamp += duration.Ticks;
+        }
+
+        public void AdvanceMonotonic(TimeSpan duration) => this._timestamp += duration.Ticks;
+
+        public void JumpWallClockBackward(TimeSpan duration) => this._now -= duration;
     }
 }

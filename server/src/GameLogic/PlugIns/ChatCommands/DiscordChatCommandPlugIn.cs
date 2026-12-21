@@ -63,13 +63,24 @@ public class DiscordChatCommandPlugIn : ChatCommandPlugInBase<DiscordChatCommand
         switch (arguments.Action?.ToLowerInvariant())
         {
             case DiscordChatCommandArgs.LinkAction:
-                if (!this._action.TryStartLinkCode(player))
+                if (!this._action.TryStartLinkCode(player, out var remaining, out var reservation))
                 {
-                    await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.DiscordLinkCodeCooldown), (int)DiscordIntegrationAction.LinkCodeCooldown.TotalSeconds).ConfigureAwait(false);
+                    var remainingSeconds = Math.Max(1, (int)Math.Ceiling(remaining.TotalSeconds));
+                    await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.DiscordLinkCodeCooldown), remainingSeconds).ConfigureAwait(false);
                     break;
                 }
 
-                var code = await service.CreateCodeAsync(accountId, AccountLinkService.DiscordProvider, player.SelectedCharacter?.Name).ConfigureAwait(false);
+                string code;
+                try
+                {
+                    code = await service.CreateCodeAsync(accountId, AccountLinkService.DiscordProvider, player.SelectedCharacter?.Name).ConfigureAwait(false);
+                }
+                catch
+                {
+                    this._action.ReleaseLinkCodeCooldown(player, reservation);
+                    throw;
+                }
+
                 await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.DiscordLinkCode), code, (int)AccountLinkService.CodeValidity.TotalMinutes).ConfigureAwait(false);
                 break;
             case DiscordChatCommandArgs.UnlinkAction:

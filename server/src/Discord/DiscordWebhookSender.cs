@@ -28,6 +28,8 @@ public sealed class DiscordWebhookSender : DiscordMessageQueue
     /// </summary>
     private const int MaximumAttempts = 5;
 
+    private const int MaxErrorBodyBytes = 16 * 1024;
+
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web)
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
@@ -35,6 +37,7 @@ public sealed class DiscordWebhookSender : DiscordMessageQueue
     };
 
     private readonly Uri _webhookUrl;
+    private readonly string[] _webhookSecrets;
     private readonly HttpClient _httpClient;
     private readonly TimeProvider _timeProvider;
 
@@ -56,6 +59,7 @@ public sealed class DiscordWebhookSender : DiscordMessageQueue
         }
 
         this._webhookUrl = validatedUri;
+        this._webhookSecrets = DiscordSecretRedactor.ExpandWebhookSecrets([validatedUri.OriginalString]).OfType<string>().ToArray();
         this._httpClient = httpClient;
         this._timeProvider = timeProvider ?? TimeProvider.System;
     }
@@ -122,8 +126,8 @@ public sealed class DiscordWebhookSender : DiscordMessageQueue
                 else if (response.StatusCode == HttpStatusCode.BadRequest)
                 {
                     // The URL is fine, but Discord didn't accept the content. Retrying wouldn't help.
-                    var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-                    var redactedBody = DiscordSecretRedactor.Redact(body, additionalSecrets: [this._webhookUrl.OriginalString]);
+                    var body = await ReadCappedBodyAsync(response.Content, MaxErrorBodyBytes, cancellationToken).ConfigureAwait(false);
+                    var redactedBody = DiscordSecretRedactor.Redact(body, additionalSecrets: this._webhookSecrets);
                     this.Logger.LogError("Discord rejected the content of {count} message(s): {response}", embeds.Count, redactedBody);
                     return;
                 }
@@ -137,14 +141,14 @@ public sealed class DiscordWebhookSender : DiscordMessageQueue
             catch (HttpRequestException ex)
             {
                 delay = TimeSpan.FromSeconds(Math.Pow(2, attempt));
-                var error = DiscordSecretRedactor.FormatException(ex, additionalSecrets: [this._webhookUrl.OriginalString]);
+                var error = DiscordSecretRedactor.FormatException(ex, additionalSecrets: this._webhookSecrets);
                 this.Logger.LogWarning("Discord isn't reachable, retrying after {delay}: {error}", delay, error);
             }
             catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
             {
                 // The request timed out, see DiscordHttpClient.Timeout.
                 delay = TimeSpan.FromSeconds(Math.Pow(2, attempt));
-                var error = DiscordSecretRedactor.FormatException(ex, additionalSecrets: [this._webhookUrl.OriginalString]);
+                var error = DiscordSecretRedactor.FormatException(ex, additionalSecrets: this._webhookSecrets);
                 this.Logger.LogWarning("Discord didn't answer in time, retrying after {delay}: {error}", delay, error);
             }
 
@@ -152,6 +156,32 @@ public sealed class DiscordWebhookSender : DiscordMessageQueue
         }
 
         this.Logger.LogError("Couldn't send {count} message(s) to Discord after {attempts} attempts; they are dropped.", embeds.Count, MaximumAttempts);
+    }
+
+    /// <inheritdoc />
+    protected override string FormatException(Exception exception)
+        => DiscordSecretRedactor.FormatException(exception, additionalSecrets: this._webhookSecrets);
+
+    private static async Task<string> ReadCappedBodyAsync(HttpContent content, int maxBytes, CancellationToken cancellationToken)
+    {
+        await using var stream = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        var buffer = new byte[maxBytes + 1];
+        var total = 0;
+        while (total < buffer.Length)
+        {
+            var read = await stream.ReadAsync(buffer.AsMemory(total, buffer.Length - total), cancellationToken).ConfigureAwait(false);
+            if (read == 0)
+            {
+                break;
+            }
+
+            total += read;
+        }
+
+        var truncated = total > maxBytes;
+        var length = truncated ? maxBytes : total;
+        var text = Encoding.UTF8.GetString(buffer, 0, length);
+        return truncated ? text + "... (truncated)" : text;
     }
 
     private static WebhookMessage CreateMessage(IReadOnlyList<DiscordEmbed> embeds)

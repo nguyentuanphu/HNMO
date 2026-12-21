@@ -388,13 +388,13 @@ public sealed class DiscordIntegration : IManageableServer, IGameEventListener, 
     private string Redact(string? text, DiscordSettings? settings = null)
     {
         var active = settings ?? this.Settings;
-        return DiscordSecretRedactor.Redact(text, active.Bot.Token, active.Webhooks.Values);
+        return DiscordSecretRedactor.Redact(text, active.Bot.Token, DiscordSecretRedactor.ExpandWebhookSecrets(active.Webhooks.Values));
     }
 
     private string Redact(Exception exception, DiscordSettings? settings = null)
     {
         var active = settings ?? this.Settings;
-        return DiscordSecretRedactor.FormatException(exception, active.Bot.Token, active.Webhooks.Values);
+        return DiscordSecretRedactor.FormatException(exception, active.Bot.Token, DiscordSecretRedactor.ExpandWebhookSecrets(active.Webhooks.Values));
     }
 
     /// <summary>

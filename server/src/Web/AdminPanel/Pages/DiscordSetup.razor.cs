@@ -224,7 +224,7 @@ public partial class DiscordSetup : IDisposable
         {
             return layoutFile is { Length: > 0 } ? DiscordServerLayout.Load(layoutFile) : DiscordServerLayout.LoadDefault();
         }
-        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException or InvalidOperationException)
+        catch (Exception ex) when (ex is IOException or JsonException or FormatException or UnauthorizedAccessException or InvalidOperationException)
         {
             return DiscordServerLayout.LoadDefault();
         }
@@ -327,7 +327,7 @@ public partial class DiscordSetup : IDisposable
             await this.LoadPublisherStateAsync().ConfigureAwait(true);
             this._savedInputs = this.SerializeInputs();
         }
-        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException or InvalidOperationException)
+        catch (Exception ex) when (ex is IOException or JsonException or FormatException or UnauthorizedAccessException or InvalidOperationException)
         {
             var redacted = this.Redact(ex.Message);
             this.Logger.LogError("Couldn't load the Discord settings from {filePath}: {error}", this.ConfigurationService.FilePath, this.Redact(ex));
@@ -407,6 +407,7 @@ public partial class DiscordSetup : IDisposable
     {
         this._settings?.Webhooks.Remove(category);
         this._newWebhooks.Remove(category);
+        this._validationErrors.Remove("discordWebhook-" + category);
     }
 
     private async Task SaveAsync()
@@ -435,7 +436,7 @@ public partial class DiscordSetup : IDisposable
 
             await this.LoadAsync().ConfigureAwait(true);
         }
-        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException or InvalidOperationException)
+        catch (Exception ex) when (ex is IOException or JsonException or FormatException or UnauthorizedAccessException or InvalidOperationException)
         {
             var redacted = this.Redact(ex.Message);
             this._applyStatus = string.Format(Resources.DiscordSaveError, redacted);
@@ -600,6 +601,9 @@ public partial class DiscordSetup : IDisposable
         => DiscordSecretRedactor.FormatException(exception, this.EffectiveToken, this.GetConfiguredWebhookSecrets());
 
     private IEnumerable<string?> GetConfiguredWebhookSecrets()
+        => DiscordSecretRedactor.ExpandWebhookSecrets(this.EnumerateConfiguredWebhookUrls());
+
+    private IEnumerable<string?> EnumerateConfiguredWebhookUrls()
     {
         if (this._settings?.Webhooks.Values is { } settingsWebhooks)
         {

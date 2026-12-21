@@ -4,6 +4,8 @@
 
 namespace HNMO.ChatServer;
 
+using System.Net;
+using System.Security.Cryptography;
 using System.Threading;
 using HNMO.Interfaces;
 using Microsoft.Extensions.Logging;
@@ -16,9 +18,9 @@ internal sealed class ChatRoom : IDisposable
     private readonly ILogger<ChatRoom> _logger;
 
     /// <summary>
-    /// Nicknames of the registered Clients.
+    /// Pending client registrations bound to this room.
     /// </summary>
-    private readonly IList<ChatServerAuthenticationInfo> _registeredClients;
+    private readonly List<RegisteredClient> _registeredClients;
 
     /// <summary>
     /// Gets the <see cref="IChatClient"/>s which are currently connected to the ChatRoom.
@@ -41,7 +43,7 @@ internal sealed class ChatRoom : IDisposable
         this._logger = logger;
         this._logger.LogDebug("Creating room {RoomId}", roomId);
         this._connectedClients = new List<IChatClient>(2);
-        this._registeredClients = new List<ChatServerAuthenticationInfo>(2);
+        this._registeredClients = new List<RegisteredClient>(2);
         this.RoomId = roomId;
         this.AuthenticationRequiredUntil = DateTime.Now.AddSeconds(10);
     }
@@ -81,7 +83,8 @@ internal sealed class ChatRoom : IDisposable
     /// over the games connection.
     /// </summary>
     /// <param name="authenticationInfo">Authentication information of the participant.</param>
-    public void RegisterClient(ChatServerAuthenticationInfo authenticationInfo)
+    /// <param name="expectedClientAddress">Optional client IP address to bind the registration to when known.</param>
+    public void RegisterClient(ChatServerAuthenticationInfo authenticationInfo, IPAddress? expectedClientAddress = null)
     {
         if (authenticationInfo.RoomId != this.RoomId)
         {
@@ -89,6 +92,7 @@ internal sealed class ChatRoom : IDisposable
                 $"The RoomId of the authentication info ({authenticationInfo.RoomId}) does not match with this RoomId ({this.RoomId}).");
         }
 
+        var normalizedAddress = NormalizeAddress(expectedClientAddress);
         lock (this._syncRoot)
         {
             if (this._isClosing)
@@ -97,7 +101,28 @@ internal sealed class ChatRoom : IDisposable
             }
 
             this.AuthenticationRequiredUntil = authenticationInfo.AuthenticationRequiredUntil;
-            this._registeredClients.Add(authenticationInfo);
+            this._registeredClients.Add(new RegisteredClient(authenticationInfo, normalizedAddress));
+        }
+    }
+
+    /// <summary>
+    /// Checks whether a pending registration in this room currently uses the specified token.
+    /// </summary>
+    /// <param name="token">The candidate token.</param>
+    /// <returns><c>true</c> if already pending; otherwise <c>false</c>.</returns>
+    internal bool HasPendingToken(string token)
+    {
+        lock (this._syncRoot)
+        {
+            foreach (var entry in this._registeredClients)
+            {
+                if (TokensEqualConstantTime(entry.Info.AuthenticationToken, token))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
     }
 
@@ -168,20 +193,32 @@ internal sealed class ChatRoom : IDisposable
     /// The specified client will join the chatroom, if its registered. The Nickname is set to the clients object.
     /// </summary>
     /// <param name="chatClient">The chat client.</param>
+    /// <param name="expectedClientIndex">Optional expected client index bound to the token.</param>
+    /// <param name="expectedClientAddress">Optional connecting client IP address checked when the registration binds an address.</param>
     /// <returns>True, if the <paramref name="chatClient"/> provides the correct registered id with it's token.</returns>
-    internal async ValueTask<bool> TryJoinAsync(IChatClient chatClient)
+    internal async ValueTask<bool> TryJoinAsync(IChatClient chatClient, byte? expectedClientIndex = null, IPAddress? expectedClientAddress = null)
     {
         if (chatClient is null)
         {
             throw new ArgumentNullException(nameof(chatClient));
         }
 
-        this._logger.LogDebug("Client {ChatClientIndex} is trying to join the room {RoomId} with token '{AuthenticationToken}'", chatClient.Index, this.RoomId, chatClient.AuthenticationToken);
+        var providedToken = chatClient.AuthenticationToken;
+        if (string.IsNullOrEmpty(providedToken))
+        {
+            this._logger.LogInformation("Client {ChatClientIndex} tried to join room {RoomId} without an authentication token.", chatClient.Index, this.RoomId);
+            return false;
+        }
 
+        this._logger.LogDebug("Client {ChatClientIndex} is trying to join room {RoomId}.", chatClient.Index, this.RoomId);
+
+        var normalizedClientAddress = NormalizeAddress(expectedClientAddress);
         IChatClient[]? existingClients = null;
         IChatClient[]? roomClientSnapshot = null;
         ChatServerAuthenticationInfo? expiredInfo = null;
         var notRegistered = false;
+        var bindingMismatch = false;
+        var alreadyJoined = false;
 
         lock (this._syncRoot)
         {
@@ -190,43 +227,81 @@ internal sealed class ChatRoom : IDisposable
                 throw new ObjectDisposedException("Chat room is already disposed.");
             }
 
-            var authenticationInformation = this._registeredClients.FirstOrDefault(info => string.Equals(info.AuthenticationToken, chatClient.AuthenticationToken));
-            if (authenticationInformation != null)
+            if (this._connectedClients.Contains(chatClient))
             {
-                if (authenticationInformation.AuthenticationRequiredUntil < DateTime.Now)
-                {
-                    expiredInfo = authenticationInformation;
-                }
-                else
-                {
-                    chatClient.Nickname = authenticationInformation.ClientName;
-                    chatClient.Index = authenticationInformation.Index;
-                    this._registeredClients.Remove(authenticationInformation);
-                    existingClients = this._connectedClients.ToArray();
-                    this._connectedClients.Add(chatClient);
-                    roomClientSnapshot = this._connectedClients.ToArray();
-                }
+                alreadyJoined = true;
             }
             else
             {
-                notRegistered = true;
+                RegisteredClient? matched = null;
+                foreach (var entry in this._registeredClients)
+                {
+                    if (TokensEqualConstantTime(entry.Info.AuthenticationToken, providedToken))
+                    {
+                        matched = entry;
+                    }
+                }
+
+                if (matched is not null)
+                {
+                    var authenticationInformation = matched.Info;
+                    if (authenticationInformation.RoomId != this.RoomId)
+                    {
+                        bindingMismatch = true;
+                    }
+                    else if (authenticationInformation.AuthenticationRequiredUntil < DateTime.Now)
+                    {
+                        this._registeredClients.Remove(matched);
+                        expiredInfo = authenticationInformation;
+                    }
+                    else if ((expectedClientIndex is { } requiredIndex && authenticationInformation.Index != requiredIndex)
+                             || (chatClient.Nickname is not null && !string.Equals(chatClient.Nickname, authenticationInformation.ClientName, StringComparison.Ordinal))
+                             || (matched.BoundAddress is not null && !Equals(matched.BoundAddress, normalizedClientAddress)))
+                    {
+                        bindingMismatch = true;
+                    }
+                    else
+                    {
+                        this._registeredClients.Remove(matched);
+                        chatClient.Nickname = authenticationInformation.ClientName;
+                        chatClient.Index = authenticationInformation.Index;
+                        existingClients = this._connectedClients.ToArray();
+                        this._connectedClients.Add(chatClient);
+                        roomClientSnapshot = this._connectedClients.ToArray();
+                    }
+                }
+                else
+                {
+                    notRegistered = true;
+                }
             }
+        }
+
+        if (alreadyJoined)
+        {
+            this._logger.LogInformation("Client {ChatClientIndex} tried to authenticate more than once in room {RoomId}.", chatClient.Index, this.RoomId);
+            return false;
         }
 
         if (expiredInfo is not null)
         {
             this._logger.LogInformation(
-                "Client {ChatClientIndex} has tried to join the room {RoomId} with token '{AuthenticationToken}', but was too late. It was valid until {AuthenticationRequiredUntil}.",
+                "Client {ChatClientIndex} tried to join room {RoomId}, but the authentication token had expired (valid until {AuthenticationRequiredUntil}).",
                 chatClient.Index,
                 this.RoomId,
-                chatClient.AuthenticationToken,
                 expiredInfo.AuthenticationRequiredUntil);
+            return false;
+        }
+
+        if (bindingMismatch)
+        {
+            this._logger.LogInformation("Client {ChatClientIndex} failed authentication binding check for room {RoomId}.", chatClient.Index, this.RoomId);
             return false;
         }
 
         if (notRegistered)
         {
-            this._logger.LogInformation("Client {ChatClientIndex} has tried to join the room {RoomId} with token '{AuthenticationToken}', but was not registered.", chatClient.Index, this.RoomId, chatClient.AuthenticationToken);
+            this._logger.LogInformation("Client {ChatClientIndex} tried to join room {RoomId}, but was not registered.", chatClient.Index, this.RoomId);
             return false;
         }
 
@@ -312,4 +387,25 @@ internal sealed class ChatRoom : IDisposable
             }
         }
     }
+
+    private static IPAddress? NormalizeAddress(IPAddress? address)
+        => address is { IsIPv4MappedToIPv6: true } ? address.MapToIPv4() : address;
+
+    private static bool TokensEqualConstantTime(string expected, string provided)
+    {
+        var expectedByteCount = Encoding.UTF8.GetByteCount(expected);
+        var providedByteCount = Encoding.UTF8.GetByteCount(provided);
+        if (expectedByteCount == 0 || providedByteCount == 0)
+        {
+            return false;
+        }
+
+        Span<byte> expectedBytes = expectedByteCount <= 64 ? stackalloc byte[expectedByteCount] : new byte[expectedByteCount];
+        Span<byte> providedBytes = providedByteCount <= 64 ? stackalloc byte[providedByteCount] : new byte[providedByteCount];
+        Encoding.UTF8.GetBytes(expected, expectedBytes);
+        Encoding.UTF8.GetBytes(provided, providedBytes);
+        return CryptographicOperations.FixedTimeEquals(expectedBytes, providedBytes);
+    }
+
+    private sealed record RegisteredClient(ChatServerAuthenticationInfo Info, IPAddress? BoundAddress);
 }

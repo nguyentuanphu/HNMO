@@ -98,6 +98,14 @@ public class DiscordConfigurationService
         {
             throw new JsonException(DiscordSecretRedactor.Redact(ex.Message));
         }
+        catch (FormatException ex)
+        {
+            throw new FormatException(DiscordSecretRedactor.Redact(ex.Message));
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new InvalidOperationException(DiscordSecretRedactor.FormatException(ex));
+        }
     }
 
     /// <summary>
@@ -219,7 +227,7 @@ public class DiscordConfigurationService
 
     private void ValidateWebhooks(DiscordSettings settings)
     {
-        foreach (var (category, url) in settings.Webhooks)
+        foreach (var (category, url) in settings.Webhooks.ToList())
         {
             if (this.IsDefinedElsewhere($"Webhooks:{category}"))
             {
@@ -230,6 +238,8 @@ public class DiscordConfigurationService
             {
                 throw new InvalidOperationException($"The Discord webhook URL for {category} is invalid.");
             }
+
+            settings.Webhooks[category] = url.Trim();
         }
     }
 

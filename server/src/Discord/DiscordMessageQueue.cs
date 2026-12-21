@@ -116,6 +116,14 @@ public abstract class DiscordMessageQueue : IAsyncDisposable
     /// <returns>The task.</returns>
     protected abstract Task SendAsync(IReadOnlyList<DiscordEmbed> embeds, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Formats an exception with Discord secrets redacted before logging.
+    /// </summary>
+    /// <param name="exception">The exception to format.</param>
+    /// <returns>The redacted exception text.</returns>
+    protected virtual string FormatException(Exception exception)
+        => DiscordSecretRedactor.FormatException(exception);
+
     private async Task RunAsync()
     {
         var reader = this._queue.Reader;
@@ -148,7 +156,7 @@ public abstract class DiscordMessageQueue : IAsyncDisposable
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     // One faulty message must not stop the whole queue.
-                    this.Logger.LogError(ex, "Unexpected error when sending {count} message(s) to Discord; they are dropped.", batch.Count);
+                    this.Logger.LogError("Unexpected error when sending {count} message(s) to Discord; they are dropped: {error}", batch.Count, this.FormatException(ex));
                 }
             }
         }

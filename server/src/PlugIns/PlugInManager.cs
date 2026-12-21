@@ -579,15 +579,19 @@ public class PlugInManager
     }
 
     /// <summary>
+    /// Determines whether loading external plugin assemblies from disk is explicitly enabled.
+    /// </summary>
+    /// <returns><c>true</c> if enabled via <see cref="EnableExternalPlugInAssembliesSwitch"/>; otherwise <c>false</c>.</returns>
+    private static bool IsExternalAssemblyLoadingEnabled()
+        => AppContext.TryGetSwitch(EnableExternalPlugInAssembliesSwitch, out var enabled) && enabled;
+
+    /// <summary>
     /// Gets the absolute path of an external plugin assembly, which has to be located in the
     /// <see cref="ExternalPlugInsDirectoryName"/> directory of the application.
     /// </summary>
     /// <param name="assemblyName">The file name of the assembly.</param>
     /// <returns>The absolute path.</returns>
     /// <exception cref="ArgumentException">The name is not a plain file name.</exception>
-    private static bool IsExternalAssemblyLoadingEnabled()
-        => AppContext.TryGetSwitch(EnableExternalPlugInAssembliesSwitch, out var enabled) && enabled;
-
     private static string GetExternalAssemblyPath(string assemblyName)
     {
         // Assembly.LoadFile requires an absolute path, and the path must not depend on the current directory.
@@ -675,9 +679,9 @@ public class PlugInManager
         if (!this._knownPlugIns.ContainsKey(configuration.TypeId))
         {
             if (!string.IsNullOrEmpty(configuration.ExternalAssemblyName)
-                && !loadedAssemblies.Contains(configuration.ExternalAssemblyName.ToLower()))
+                && !loadedAssemblies.Contains(configuration.ExternalAssemblyName.ToLowerInvariant()))
             {
-                loadedAssemblies.Add(configuration.ExternalAssemblyName.ToLower());
+                loadedAssemblies.Add(configuration.ExternalAssemblyName.ToLowerInvariant());
 
                 if (!IsExternalAssemblyLoadingEnabled())
                 {
