@@ -248,9 +248,9 @@ internal static class HostAccountEndpoints
     private const int MaxBodyBytes = 8 * 1024;
 
     /// <summary>
-    /// K1: written once the host account exists, so /control still shows the Control tools when the admin panel is down.
-    /// It must never be <c>setup-complete.json</c>: that file makes /control serve the recovery page and turns off the
-    /// launcher's first-run, and a packaged install never writes it.
+    /// Written once the host account exists. Used by <c>/control</c> (redirects to admin <c>/server-control</c> when the
+    /// admin panel is up, serves <c>control-recovery.html</c> when it is down) and by the launcher's first-run check.
+    /// Kept separate from <c>setup-complete.json</c> (fallback game-name marker), which a packaged install never writes.
     /// </summary>
     public const string HostAccountReadyFileName = "host-account-ready.json";
 
@@ -287,8 +287,8 @@ internal static class HostAccountEndpoints
                 var needsFirstAccount = document.RootElement.GetProperty("needsFirstAccount").GetBoolean();
                 if (!hostAccountReady && databaseReady && !needsFirstAccount)
                 {
-                    // K1: an install from before K1 already has its host account. Note it once, so a later start with the
-                    // admin panel down still shows the Control tools and not the first-run progress.
+                    // A3: an install from before host-account-ready.json already has its host account. Note it once, so later
+                    // starts clear firstRun and /control redirects to /server-control when the admin panel is up (or serves control-recovery.html when down).
                     await TryWriteHostAccountReadyAsync(hostAccountReadyPath, app.Logger, ctx.RequestAborted).ConfigureAwait(false);
                     hostAccountReady = IsHostAccountReady();
                 }
@@ -567,6 +567,56 @@ internal static class HostAccountEndpoints
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
             logger?.LogWarning(ex, "Could not write host-account-ready marker after host account setup.");
+        }
+    }
+
+    /// <summary>
+    /// Whether the host account exists, for the host window: <c>true</c> once <see cref="HostAccountReadyFileName"/>
+    /// exists or the admin panel says the first account is made; <c>false</c> only when the admin panel answers that it
+    /// still needs the first account; <c>null</c> while unknown (admin panel not up, database not ready).
+    /// </summary>
+    /// <param name="http">HTTP client.</param>
+    /// <param name="options">Launcher options (host setup token).</param>
+    /// <param name="adminUrl">The primary admin panel URL.</param>
+    /// <param name="saveDir">The save folder.</param>
+    /// <param name="logger">Logger.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    /// <returns>The state, or <c>null</c> when unknown.</returns>
+    internal static async Task<bool?> ProbeHostAccountReadyAsync(HttpClient http, LauncherOptions options, string adminUrl, string saveDir, ILogger? logger, CancellationToken cancellationToken)
+    {
+        var readyPath = Path.Combine(saveDir, HostAccountReadyFileName);
+        if (File.Exists(readyPath))
+        {
+            return true;
+        }
+
+        try
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            cts.CancelAfter(TimeSpan.FromSeconds(3));
+            using var response = await SendAsync(http, options, adminUrl, HttpMethod.Get, null, cts.Token).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false));
+            if (!document.RootElement.GetProperty("databaseReady").GetBoolean())
+            {
+                return null;
+            }
+
+            if (document.RootElement.GetProperty("needsFirstAccount").GetBoolean())
+            {
+                return false;
+            }
+
+            await TryWriteHostAccountReadyAsync(readyPath, logger, cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or JsonException or KeyNotFoundException or InvalidOperationException or UriFormatException)
+        {
+            return null;
         }
     }
 

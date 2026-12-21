@@ -261,13 +261,16 @@ public class EveryAdminPageHelpTests
         gameSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(gameConfig);
         services.AddSingleton(gameSource.Object);
 
+        var accountContext = provider.CreateNewPlayerContext(gameConfig);
         var accountSource = new Mock<IDataSource<Account>>();
-        accountSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(account);
         accountSource.Setup(s => s.IsSupporting(typeof(Account))).Returns(true);
-        accountSource.Setup(s => s.Get(account.GetId())).Returns((HNMO.Persistence.IIdentifiable)account);
         accountSource.Setup(s => s.GetAll(typeof(Account))).Returns(new[] { account });
-        accountSource.Setup(s => s.GetContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(new Mock<IContext>().Object);
-        services.AddSingleton(accountSource.Object);
+        accountSource.Setup(s => s.Get(account.GetId())).Returns((HNMO.Persistence.IIdentifiable)account);
+        accountSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(account);
+        accountSource.As<IDataSource>().Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(account);
+        accountSource.Setup(s => s.GetContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(accountContext);
+        accountSource.Setup(s => s.Dispose()).Callback(accountContext.Dispose);
+        services.AddSingleton<IDataSource<Account>>(_ => accountSource.Object);
 
         var loginMock = new Mock<ILoginServer>();
         loginMock.Setup(s => s.GetSnapshotAsync()).ReturnsAsync(new Dictionary<string, byte>());
@@ -411,8 +414,8 @@ public class EveryAdminPageHelpTests
                 "MapId" or "mapId" => map.GetId(),
                 "TypeString" or "typeString" when pageType == typeof(EditAccount) => typeof(Account).FullName,
                 "TypeString" or "typeString" => typeof(GameMapDefinition).FullName,
-                "Id" when pageType == typeof(EditAccount) => account.GetId(),
                 "Id" when pageType == typeof(EditConnectionServer) => connectServer.GetId(),
+                "Id" when pageType == typeof(EditAccount) => account.GetId(),
                 "Id" => map.GetId(),
                 "AccountId" => account.GetId(),
                 _ => null,

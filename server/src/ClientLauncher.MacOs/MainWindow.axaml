@@ -47,7 +47,7 @@
     </Border>
 
     <!-- Mockup V2 Two-Column Content -->
-    <Grid x:Name="MainContentGrid" ColumnDefinitions="*,365" ColumnSpacing="16">
+    <Grid x:Name="MainContentGrid" ColumnDefinitions="*,396" ColumnSpacing="16">
 
       <!-- Left Column: Hero Banner + Selected Server Details -->
       <Grid Grid.Column="0" RowDefinitions="245,*" RowSpacing="14">
@@ -133,7 +133,7 @@
           </ScrollViewer>
 
           <!-- Season / Realm Selector Chips -->
-          <UniformGrid Grid.Row="2" x:Name="SeasonChipsGrid" Columns="4" ColumnSpacing="6" />
+          <UniformGrid Grid.Row="2" x:Name="SeasonChipsGrid" Columns="2" ColumnSpacing="6" RowSpacing="6" />
 
           <!-- Status & Progress Row -->
           <StackPanel Grid.Row="3" Spacing="4">

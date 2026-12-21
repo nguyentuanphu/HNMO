@@ -274,14 +274,22 @@
             }
             else if (this.BlockedFeatureId is { } blockedFeature)
             {
+                var hostPaused = HubFeaturePolicySnapshot.FromGate(this.FeatureGate).IsHostPaused(blockedFeature);
                 <div class="alert alert-warning" role="alert" id="feature-gate-route-guard">
                     <h2 class="h5">@L("Feature currently unavailable", "Tính năng hiện không khả dụng")</h2>
                     <p class="mb-2">
-                        @L(
-                            $"Access to this page is disabled by your current Hub feature policy or local host pause ({blockedFeature}). Open Server Plan to review active features, add-ons, or pauses.",
-                            $"Trang này hiện bị tắt bởi chính sách tính năng Hub hoặc tạm ngưng cục bộ ({blockedFeature}). Mở trang Gói máy chủ để kiểm tra tính năng, gói thêm hoặc tạm ngưng.")
+                        @(hostPaused
+                            ? L("Paused by you (Server settings).", "Bạn đã tạm dừng (Cài đặt máy chủ).")
+                            : L("Turned off by HNMO for safety.", "Đã tạm tắt bởi HNMO vì lý do an toàn."))
                     </p>
-                    <a class="btn btn-primary btn-sm" href="server-plan">@L("Server plan", "Gói máy chủ")</a>
+                    @if (hostPaused)
+                    {
+                        <a class="btn btn-primary btn-sm" href="host-settings#settings-paused-features">@L("Server settings", "Cài đặt máy chủ")</a>
+                    }
+                    else
+                    {
+                        <a class="btn btn-primary btn-sm" href="server-plan">@L("Server plan", "Gói máy chủ")</a>
+                    }
                 </div>
             }
             else

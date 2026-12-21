@@ -22,6 +22,46 @@ internal sealed class HubFeaturePolicySnapshot
     /// <summary>Gets features disabled for this host by Hub policy.</summary>
     public IReadOnlyList<string> HubHostDisabledFeatures { get; init; } = [];
 
+    /// <summary>Gets a value indicating whether any feature is disabled by the Hub (globally or for this host).</summary>
+    public bool HasHubDisabledFeatures => this.HubGlobalDisable.Count > 0 || this.HubHostDisabledFeatures.Count > 0;
+
+    /// <summary>Gets a value indicating whether any feature is paused locally by the host.</summary>
+    public bool HasHostPausedFeatures => this.HostPausedFeatures.Count > 0;
+
+    /// <summary>Creates a classification snapshot from a runtime <see cref="IHubFeatureGate"/>.</summary>
+    /// <param name="gate">The runtime feature gate.</param>
+    /// <returns>A snapshot reflecting effective Hub disables and host-side pauses.</returns>
+    public static HubFeaturePolicySnapshot FromGate(IHubFeatureGate gate)
+    {
+        ArgumentNullException.ThrowIfNull(gate);
+        var policy = gate.CurrentPolicy;
+        return new HubFeaturePolicySnapshot
+        {
+            EnforceFeatureGates = policy.EnforceFeatureGates,
+            IsVerifiedPolicy = policy.IsVerified,
+            HubGlobalDisable = policy.GlobalDisable,
+            HubHostDisabledFeatures = policy.DisabledFeatures,
+            HubEnabledFeatures = policy.EnabledFeatures,
+            HostPausedFeatures = gate.GetHostPausedFeatures(),
+        };
+    }
+
+    /// <summary>Returns <see langword="true"/> when <paramref name="featureId"/> (or its parent group) is disabled by the Hub.</summary>
+    /// <param name="featureId">Feature or sub-feature identifier.</param>
+    /// <returns><see langword="true"/> if disabled by the Hub.</returns>
+    internal bool IsHubDisabled(string? featureId) =>
+        !string.IsNullOrWhiteSpace(featureId)
+        && (IsDisabledInSet(featureId, this.HubGlobalDisable)
+            || IsDisabledInSet(featureId, this.HubHostDisabledFeatures));
+
+    /// <summary>Returns <see langword="true"/> when <paramref name="featureId"/> (or its parent group) is paused locally by the host and not disabled by the Hub.</summary>
+    /// <param name="featureId">Feature or sub-feature identifier.</param>
+    /// <returns><see langword="true"/> if paused locally only.</returns>
+    internal bool IsHostPaused(string? featureId) =>
+        !string.IsNullOrWhiteSpace(featureId)
+        && !this.IsHubDisabled(featureId)
+        && IsDisabledInSet(featureId, this.HostPausedFeatures);
+
     /// <summary>Gets features enabled by Hub policy.</summary>
     public IReadOnlyList<string> HubEnabledFeatures { get; init; } = [];
 

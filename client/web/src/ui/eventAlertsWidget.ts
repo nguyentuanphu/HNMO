@@ -55,7 +55,7 @@ export async function mountEventAlertsWidget(container: HTMLElement, getLanguage
   const refreshConfig = async () => {
     try {
       const resp = await fetch('/website/event-alerts', { cache: 'no-store' });
-      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      if (!resp.ok) throw new Error('alerts_unavailable');
       config = (await resp.json()) as EventAlertsPublicConfig;
       if (config.categories?.length) {
         selected = new Set(config.categories);
@@ -164,12 +164,15 @@ export async function mountEventAlertsWidget(container: HTMLElement, getLanguage
             events: [...selected],
           }),
         });
-        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        if (!resp.ok) throw new Error(tx('Could not save event alerts right now.', 'Chưa lưu được thông báo sự kiện.'));
         statusError = false;
         statusText = tx('Subscribed to selected event alerts!', 'Đã đăng ký nhận thông báo sự kiện thành công!');
       } catch (err) {
         statusError = true;
-        statusText = err instanceof Error ? err.message : String(err);
+        const msg = err instanceof Error ? err.message : '';
+        statusText = msg && !/\bHTTP\s+[45]\d{2}\b/i.test(msg)
+          ? msg
+          : tx('Could not save event alerts right now.', 'Chưa lưu được thông báo sự kiện.');
       }
       render();
     });
