@@ -5,13 +5,37 @@
 @using HNMO.Web.AdminPanel.Components.Layout
 @using HNMO.Web.Shared.Components.ItemEdit
 
-<EditShell HelpText="@HelpResources.PageHelpTextEditAccount" Model="@this.Model" ModelType="@this.Type" PersistenceContext="@this.PersistenceContext" IsOwningContext="@this.IsOwningContext" DownloadMarkup="@this.DownloadMarkup" EditorsMarkup="@this.GetEditorsMarkup()">
+@if (!this.IsTypeAllowed(this.Type))
+{
+    <div class="alert alert-danger" role="alert">@HelpResources.RawEditorTypeNotAllowed</div>
+    return;
+}
+
+<EditShell HelpText="@HelpResources.PageHelpTextEditAccount" Model="@this.Model" ModelType="@this.Type" PersistenceContext="@this.PersistenceContext" IsOwningContext="@this.IsOwningContext" IsReadOnly="@(!this.CanWrite)" SaveContextAsync="@(this.CanWrite ? this.SaveFromChildAsync : null)" DownloadMarkup="@this.DownloadMarkup" EditorsMarkup="@this.GetEditorsMarkup()">
+    @if (!this.CanWrite)
+    {
+        <div class="alert alert-info" role="status">@HelpResources.EditAccountReadOnlyBanner</div>
+    }
+
     @if (this.Type == typeof(Account) && this.Model is Account vipAccount)
     {
         <AccountVipStatus LoginName="@vipAccount.LoginName" />
     }
 
-    @if (this.Type == typeof(Item))
+    @if (!this.CanWrite)
+    {
+        <fieldset disabled>
+            @if (this.Type == typeof(Item))
+            {
+                <ItemEdit Item="@((Item)this.Model!)" />
+            }
+            else if (this.AutoFormType is not null)
+            {
+                <DynamicComponent Type="@this.AutoFormType" Parameters="@this.AutoFormParameters" />
+            }
+        </fieldset>
+    }
+    else if (this.Type == typeof(Item))
     {
         <ItemEdit Item="@((Item)this.Model!)" OnValidSubmit="this.SaveChangesAsync" />
     }
