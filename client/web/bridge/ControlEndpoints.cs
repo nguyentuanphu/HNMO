@@ -209,6 +209,12 @@ internal sealed record ControlRestoreRequest(string FileName, string? InstallId 
 
 internal sealed record ControlSnapshotActionRequest(string SnapshotId);
 
+internal sealed record ControlClientUpdatePublishRequest(
+    string Version,
+    string? MinVersion,
+    bool ForceUpdate,
+    string? BrandName);
+
 internal sealed record ControlRouteDecision(string? RedirectUrl, string? HtmlFile);
 
 internal static class ControlEndpoints
@@ -328,6 +334,8 @@ internal static class ControlEndpoints
         var setupMarker = Path.Combine(saveDir, "setup-complete.json");
         var hostAccountReadyMarker = Path.Combine(saveDir, HostAccountEndpoints.HostAccountReadyFileName);
         var hostStopping = app.Services.GetService<IHostApplicationLifetime>()?.ApplicationStopping ?? CancellationToken.None;
+        var tunnel = new CloudflaredTunnelService(contentRoot, logger);
+        app.Lifetime.ApplicationStopping.Register(tunnel.Dispose);
 
         static bool IsLoopback(HttpContext ctx) => HostOnly.IsHostRequest(ctx);
 
@@ -1252,6 +1260,62 @@ internal static class ControlEndpoints
             return Results.File(path, contentType, fileName);
         });
 
+        app.MapGet("/api/control/maintenance-settings", (HttpContext ctx) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            return Results.Ok(MaintenanceSettings.Load(saveDir));
+        });
+
+        app.MapPost("/api/control/maintenance-settings", (HttpContext ctx, MaintenanceSettings req) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            MaintenanceSettings.Save(saveDir, req);
+            launcher?.RotateLogsIfNeeded();
+            var cfg = MaintenanceSettings.Load(saveDir);
+            ControlOperations.ApplyBackupRetention(saveDir, cfg.BackupKeepDaily, cfg.BackupKeepWeekly, cfg.BackupKeepMonthly);
+            return Results.Ok(new
+            {
+                cfg.MaxLogDays,
+                cfg.MaxLogTotalMb,
+                cfg.MaxLogFileMb,
+                cfg.DbLogRetentionDays,
+                cfg.AutoBackupEnabled,
+                cfg.AutoBackupHourSydney,
+                cfg.BackupKeepDaily,
+                cfg.BackupKeepWeekly,
+                cfg.BackupKeepMonthly,
+                cfg.VacuumIntervalHours,
+                cfg.LowDiskWarningMb,
+                cfg.AutoRestartOnCrash,
+                cfg.MaxCrashRestartsPerHour,
+                cfg.CrashRestartDelaySeconds,
+            });
+        });
+
+        app.MapPost("/api/control/vacuum", async (HttpContext ctx) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            if (maintenance is null)
+            {
+                return Results.BadRequest(new { message = "Maintenance service is unavailable.", messageKey = "maintenanceUnavailable" });
+            }
+
+            var result = await maintenance.RunMaintenanceCycleAsync(forceBackup: false, forceVacuum: true, ctx.RequestAborted).ConfigureAwait(false);
+            return Results.Ok(result);
+        });
+
         app.MapPost("/api/control/autostart", (HttpContext ctx, ControlAutoStartRequest req) =>
         {
             if (!HasHostToken(ctx))
@@ -1635,6 +1699,113 @@ internal static class ControlEndpoints
             return resolved is null
                 ? Results.NotFound()
                 : Results.File(resolved, "application/octet-stream");
+        });
+
+        // Host control endpoints for managing published desktop client updates (i130).
+        app.MapGet("/api/control/client-update", (HttpContext ctx) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            var filesRoot = HNMO.Web.ClientUpdateService.FilesRoot(saveDir);
+            var stagedFileCount = Directory.Exists(filesRoot)
+                ? Directory.EnumerateFiles(filesRoot, "*", SearchOption.AllDirectories).Count()
+                : 0;
+            var manifest = HNMO.Web.ClientUpdateService.ReadManifest(saveDir);
+            return Results.Ok(new
+            {
+                filesDir = filesRoot,
+                stagedFileCount,
+                manifest,
+            });
+        });
+
+        app.MapPost("/api/control/client-update/publish", async (HttpContext ctx) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            ControlClientUpdatePublishRequest? req;
+            try
+            {
+                req = await ctx.Request.ReadFromJsonAsync<ControlClientUpdatePublishRequest>(ctx.RequestAborted).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+            {
+                return Results.BadRequest(new { error = "Invalid request body." });
+            }
+
+            if (req is null || string.IsNullOrWhiteSpace(req.Version))
+            {
+                return Results.BadRequest(new { error = "Version is required." });
+            }
+
+            var manifest = HNMO.Web.ClientUpdateService.Publish(
+                saveDir,
+                req.Version,
+                req.MinVersion,
+                req.ForceUpdate,
+                req.BrandName);
+            return Results.Ok(new
+            {
+                ok = true,
+                filesDir = HNMO.Web.ClientUpdateService.FilesRoot(saveDir),
+                manifest,
+            });
+        });
+
+        app.MapGet("/api/control/tunnel/status", (HttpContext ctx) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            return Results.Ok(tunnel.GetStatus());
+        });
+
+        app.MapPost("/api/control/tunnel/start", async (HttpContext ctx) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            CloudflaredStartRequest? body;
+            try
+            {
+                body = await ctx.Request.ReadFromJsonAsync<CloudflaredStartRequest>(ctx.RequestAborted).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+            {
+                return Results.BadRequest(new { error = "Invalid request body." });
+            }
+
+            if (body is null)
+            {
+                return Results.BadRequest(new { error = "Invalid request body." });
+            }
+
+            var (ok, statusCode, error, status) = await tunnel
+                .StartAsync(options.WebPort, body.Mode, body.Token, body.PublicUrl, ctx.RequestAborted)
+                .ConfigureAwait(false);
+            return ok
+                ? Results.Ok(status)
+                : Results.Json(new { error, status }, statusCode: statusCode);
+        });
+
+        app.MapPost("/api/control/tunnel/stop", async (HttpContext ctx) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            return Results.Ok(await tunnel.StopAsync().ConfigureAwait(false));
         });
 
         app.MapPost("/api/auto-error", async (HttpContext ctx) =>

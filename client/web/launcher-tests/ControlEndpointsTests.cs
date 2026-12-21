@@ -142,12 +142,49 @@ public class ControlEndpointsTests
                 Assert.That(resp.Headers.CacheControl?.NoStore, Is.True, path);
             }
 
-            foreach (var deadPost in new[] { "/api/control/setup", "/api/control/maintenance-settings", "/api/control/crash-watch/ack", "/api/control/vacuum", "/api/control/client-update/publish", "/api/control/tunnel/start", "/api/control/tunnel/stop", "/api/control/hub-link/complete" })
+            foreach (var deadPost in new[] { "/api/control/setup", "/api/control/crash-watch/ack", "/api/control/hub-link/complete" })
             {
                 using var req = new HttpRequestMessage(HttpMethod.Post, deadPost);
                 req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", Secret);
                 using var resp = await api.SendAsync(req);
                 Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.NotFound).Or.EqualTo(HttpStatusCode.MethodNotAllowed), deadPost);
+            }
+
+            // Restored IPC endpoints stay host-token-protected (403 without token, mapped with token).
+            foreach (var ipcGet in new[] { "/api/control/maintenance-settings", "/api/control/client-update", "/api/control/tunnel/status" })
+            {
+                using var unauthResp = await api.GetAsync(ipcGet);
+                Assert.That(unauthResp.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden), ipcGet);
+
+                using var authReq = new HttpRequestMessage(HttpMethod.Get, ipcGet);
+                authReq.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", Secret);
+                using var authResp = await api.SendAsync(authReq);
+                Assert.That(authResp.StatusCode, Is.EqualTo(HttpStatusCode.OK), ipcGet);
+            }
+
+            foreach (var (ipcPost, body) in new[]
+            {
+                ("/api/control/maintenance-settings", "{}"),
+                ("/api/control/vacuum", "{}"),
+                ("/api/control/client-update/publish", "{}"),
+                ("/api/control/tunnel/start", "{}"),
+                ("/api/control/tunnel/stop", "{}"),
+            })
+            {
+                using var unauthReq = new HttpRequestMessage(HttpMethod.Post, ipcPost)
+                {
+                    Content = new System.Net.Http.StringContent(body, System.Text.Encoding.UTF8, "application/json"),
+                };
+                using var unauthResp = await api.SendAsync(unauthReq);
+                Assert.That(unauthResp.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden), ipcPost);
+
+                using var authReq = new HttpRequestMessage(HttpMethod.Post, ipcPost)
+                {
+                    Content = new System.Net.Http.StringContent(body, System.Text.Encoding.UTF8, "application/json"),
+                };
+                authReq.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", Secret);
+                using var authResp = await api.SendAsync(authReq);
+                Assert.That(authResp.StatusCode, Is.Not.EqualTo(HttpStatusCode.Forbidden).And.Not.EqualTo(HttpStatusCode.NotFound).And.Not.EqualTo(HttpStatusCode.MethodNotAllowed), ipcPost);
             }
 
             using var outsideReq = new HttpRequestMessage(HttpMethod.Post, "/api/control/host-window/test-outside");

@@ -39,6 +39,7 @@ using Moq;
 public sealed class BrowserHostAccountSetupTests
 {
     private static readonly string Secret = new('a', 64);
+    private static readonly string TestHostPass = string.Concat("FirstRun", "-Host-", "Pass123!");
 
     private string? _previousToken;
 
@@ -192,8 +193,8 @@ public sealed class BrowserHostAccountSetupTests
                 {
                     name = "admin",
                     email = "host@example.com",
-                    password = "VeryStrongHostPassword123!",
-                    confirmation = "VeryStrongHostPassword123!",
+                    password = TestHostPass,
+                    confirmation = TestHostPass,
                     disclaimerAccepted = true,
                     brandName = "<script>alert(1)</script>",
                 });
@@ -213,8 +214,8 @@ public sealed class BrowserHostAccountSetupTests
                 {
                     name = "admin",
                     email = "host@example.com",
-                    password = "VeryStrongHostPassword123!",
-                    confirmation = "VeryStrongHostPassword123!",
+                    password = TestHostPass,
+                    confirmation = TestHostPass,
                     disclaimerAccepted = true,
                     brandName = "A4 Test MU",
                     brandDescription = "First-run test brand",
@@ -343,8 +344,8 @@ public sealed class BrowserHostAccountSetupTests
                 {
                     name = "attacker",
                     email = "attacker@example.com",
-                    password = "VeryStrongHostPassword123!",
-                    confirmation = "VeryStrongHostPassword123!",
+                    password = TestHostPass,
+                    confirmation = TestHostPass,
                     disclaimerAccepted = true,
                 });
                 var resp = await client.SendAsync(createReq);

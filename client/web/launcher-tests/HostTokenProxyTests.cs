@@ -44,15 +44,16 @@ public class HostTokenProxyTests
             Assert.That(page.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(page.Headers.TryGetValues("Set-Cookie", out var pageCookies) ? pageCookies : [], Is.Empty);
 
-            // Without the secret: no status/ports/update/stop/logs/start.
-            foreach (var getPath in new[] { "/api/control/status", "/api/control/ports", "/api/control/update", "/api/control/updates", "/api/control/logs", "/api/control/logs/download" })
+            // Without the secret: no status/ports/settings/update/stop/logs/start/client-update/tunnel.
+            foreach (var getPath in new[] { "/api/control/status", "/api/control/ports", "/api/control/update", "/api/control/updates", "/api/control/maintenance-settings", "/api/control/client-update", "/api/control/tunnel/status", "/api/control/logs", "/api/control/logs/download" })
             {
                 Assert.That((await visitor.GetAsync(getPath)).StatusCode, Is.EqualTo(HttpStatusCode.Forbidden), getPath);
             }
 
-            foreach (var postPath in new[] { "/api/control/shutdown", "/api/control/start", "/api/control/stop", "/api/control/restart", "/api/control/backup" })
+            foreach (var postPath in new[] { "/api/control/shutdown", "/api/control/start", "/api/control/stop", "/api/control/restart", "/api/control/backup", "/api/control/vacuum", "/api/control/maintenance-settings", "/api/control/client-update/publish", "/api/control/tunnel/start", "/api/control/tunnel/stop" })
             {
-                Assert.That((await visitor.PostAsync(postPath, null)).StatusCode, Is.EqualTo(HttpStatusCode.Forbidden), postPath);
+                using var body = new StringContent("{}", System.Text.Encoding.UTF8, "application/json");
+                Assert.That((await visitor.PostAsync(postPath, body)).StatusCode, Is.EqualTo(HttpStatusCode.Forbidden), postPath);
             }
 
             // A wrong or missing secret claims nothing.
@@ -85,6 +86,9 @@ public class HostTokenProxyTests
 
             Assert.That((await visitor.GetAsync("/api/control/status")).StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That((await visitor.GetAsync("/api/control/ports")).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await visitor.GetAsync("/api/control/maintenance-settings")).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await visitor.GetAsync("/api/control/client-update")).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await visitor.GetAsync("/api/control/tunnel/status")).StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That((await visitor.GetAsync("/api/control/logs")).StatusCode, Is.Not.EqualTo(HttpStatusCode.Forbidden));
         }
         finally
@@ -114,6 +118,7 @@ public class HostTokenProxyTests
             using var visitor = new HttpClient { BaseAddress = new Uri(address) };
 
             Assert.That((await visitor.GetAsync("/api/control/status")).StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            Assert.That((await visitor.GetAsync("/api/control/maintenance-settings")).StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
             Assert.That((await visitor.PostAsync("/api/control/claim", null)).StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
             Assert.That((await visitor.PostAsync("/api/control/shutdown", null)).StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
 

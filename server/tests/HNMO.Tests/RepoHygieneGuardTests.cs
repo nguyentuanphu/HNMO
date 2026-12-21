@@ -410,10 +410,10 @@ public partial class RepoHygieneGuardTests
     [
         new("server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", "e6dff71855abf1fecc21f5e6da3d99a732f376dfa425d8470a378834388b47d4"),
         new("client/web/launcher-tests/BackupRestoreEndpointTests.cs", "290ca9c770203fb0c76177777481deaea22ccbfa947ba8913efda626829cc35e"),
-        new("client/web/launcher-tests/ControlEndpointsTests.cs", "79d288827448f575f462c8c8f221639d1ff283bf3c5250cad0d6737d4c50ee20"),
+        new("client/web/launcher-tests/ControlEndpointsTests.cs", "d27290f2b7c3b233464e0f3fbf6dadb7c3b2b48840485a4ee5d7d1fba6c6333d"),
         new("client/web/launcher-tests/HostAccountSetupMarkerTests.cs", "c5ad4c9310c532c15787ab9099a27be3eab1564aa654852dcef1d76288ad02d1"),
-        new("client/web/launcher-tests/WebsiteKeyFileTests.cs", "1e8b0ddb8c2cb3bbf3a5ba93983c0d2da95afe41807516e4804d64555fb83e7a"),
-        new("client/web/launcher-tests/HostTokenProxyTests.cs", "eb9b211d8db328e64153c0af824f6f1d37702cf435f4311ed02e9068c8418bcd"),
+        new("client/web/launcher-tests/WebsiteKeyFileTests.cs", "c28a277dcd5e8e2c47ef8317df863c976d42b314187dd1153d1ed6d1eda3edeb"),
+        new("client/web/launcher-tests/HostTokenProxyTests.cs", "ecf08a2c3097562986087384bef4058dd944b58f5e022e9569468e275a28341a"),
     ];
 
     private static readonly FileSha256Entry[] RequiredLegacyBinaryAllowEntries =
@@ -628,7 +628,6 @@ public partial class RepoHygieneGuardTests
         new("client/web/launcher-tests/TrayStateTests.cs", string.Concat("C:", "\\Games\\HNMO\\")),
         new("client/web/launcher-tests/TrayStateTests.cs", string.Concat("c:", "\\games\\hnmo")),
         new("client/web/tests/auto-errors.test.mjs", string.Concat("/home/", "private-name.js")),
-        new("client/web/tests/e2e/crash-watch.spec.ts", string.Concat("'C:", "\\\\'")),
         new("client/web/tests/launchers.test.mjs", string.Concat("C:", "\\\\Program Files\\\\Git\\\\bin\\\\bash.exe")),
         new("client/web/tests/r2-upload.test.mjs", string.Concat("C:", "\\\\Program Files\\\\Git\\\\bin\\\\bash.exe")),
         new("client/web/tools/hnmo/smoke-security-obfuscated.py", string.Concat("C:", "\\Program Files\\nodejs\\node.exe")),
