@@ -1581,6 +1581,10 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// <summary>Gets a value indicating whether this player's context is never written again (see <see cref="DisconnectWithoutSave"/>).</summary>
     internal bool SavesDisabled => this._persistence.SavesDisabled;
 
+    /// <summary>Turns this player's saves off without disconnecting (for deterministic save-failure tests).</summary>
+    /// <returns><c>true</c> if saves were enabled before.</returns>
+    internal bool DisableSaves() => this._persistence.DisableSaves();
+
     /// <summary>
     /// Gets a value indicating whether the packets of this player are dropped (K3 round 10, SF-1): set at once, before any
     /// await, when a commit lost its answer (<see cref="DisconnectWithoutSave"/>), so no packet queued behind the running

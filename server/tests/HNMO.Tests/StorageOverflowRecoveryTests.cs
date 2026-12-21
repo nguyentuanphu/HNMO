@@ -369,7 +369,7 @@ public class StorageOverflowRecoveryTests
                     MovedAtUtc: DateTime.UtcNow),
             ]);
 
-        player.DisconnectWithoutSave(Guid.NewGuid(), Guid.NewGuid());
+        player.DisableSaves();
         await StorageOverflowHandler.HandleCharacterStorageOverflowAsync(player, player.Inventory!, player.ShopStorage!).ConfigureAwait(false);
 
         Assert.Multiple(() =>
@@ -429,7 +429,7 @@ public class StorageOverflowRecoveryTests
             Serial = Guid.NewGuid(),
         });
 
-        player.DisconnectWithoutSave(Guid.NewGuid(), Guid.NewGuid());
+        player.DisableSaves();
         await player.SetSelectedCharacterAsync(character).ConfigureAwait(false);
 
         Assert.Multiple(() =>
@@ -438,6 +438,191 @@ public class StorageOverflowRecoveryTests
             Assert.That(StorageOverflowRecoveryStore.LoadOverflowItems(null, "acc_nosave_move", "NoSaveMoveChar", "Inventory"), Is.Empty);
             Assert.That(StorageOverflowNoticeStore.GetCurrentNotices(), Is.Empty);
         });
+    }
+
+    /// <summary>
+    /// Verifies across all 4 realms that when saving fails during an Inventory-to-Vault overflow move,
+    /// the item is restored back into <see cref="Character.Inventory"/> with its original slot so a later save preserves it.
+    /// </summary>
+    /// <param name="realm">Target realm key.</param>
+    /// <returns>The task.</returns>
+    [TestCase("s6")]
+    [TestCase("s9")]
+    [TestCase("arena")]
+    [TestCase("classic")]
+    public async Task SavesDisabled_InventoryOverflowToVault_RestoresInMemoryAndSurvivesLaterSaveAcrossRealmsAsync(string realm)
+    {
+        StorageOverflowHandler.CurrentRealm = () => realm;
+        var smallDef = CreateItemDef(group: 14, number: 13, width: 1, height: 1, name: "Jewel of Bless");
+        var largeDef = CreateItemDef(group: 0, number: 27, width: 2, height: 2, name: "Resized Blade");
+        var (context, _) = CreateContextWithTestLogger(smallDef, largeDef);
+        var player = await CreatePersistedTestPlayerAsync(context, $"acc_inv_vault_{realm}").ConfigureAwait(false);
+        var character = CreatePersistedCharacter(context, player, $"CharInvVault_{realm}");
+
+        for (byte slot = InventoryConstants.EquippableSlotsCount; slot < InventoryConstants.FirstExtensionItemSlotIndex; slot++)
+        {
+            var smallItem = player.PersistenceContext.CreateNew<Item>();
+            smallItem.Definition = smallDef;
+            smallItem.ItemSlot = slot;
+            smallItem.Durability = 1;
+            smallItem.Serial = Guid.NewGuid();
+            character.Inventory!.Items.Add(smallItem);
+        }
+
+        var expectedSerial = Guid.NewGuid();
+        var overflowItem = player.PersistenceContext.CreateNew<Item>();
+        overflowItem.Definition = largeDef;
+        overflowItem.ItemSlot = InventoryConstants.EquippableSlotsCount;
+        overflowItem.Level = 9;
+        overflowItem.Durability = 33;
+        overflowItem.Serial = expectedSerial;
+        character.Inventory!.Items.Add(overflowItem);
+        await player.PersistenceContext.SaveChangesAsync().ConfigureAwait(false);
+
+        player.DisableSaves();
+        await player.SetSelectedCharacterAsync(character).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(player.SelectedCharacter, Is.SameAs(character), "Entry must still never be blocked.");
+            Assert.That(character.Inventory.Items.Count, Is.EqualTo(65));
+            Assert.That(overflowItem.ItemSlot, Is.EqualTo(InventoryConstants.EquippableSlotsCount));
+            Assert.That(player.Account!.Vault?.Items ?? [], Is.Empty);
+            Assert.That(StorageOverflowNoticeStore.GetCurrentNotices(), Is.Empty);
+        });
+
+        // A later save on a fresh persistence context must still have the item in Inventory.
+        using var verifyContext = context.PersistenceContextProvider.CreateNewPlayerContext(context.Configuration);
+        var reloadedAccount = await verifyContext.GetAccountByLoginNameAsync($"acc_inv_vault_{realm}").ConfigureAwait(false);
+        var reloadedChar = reloadedAccount!.Characters.Single(c => c.Name == $"CharInvVault_{realm}");
+        Assert.That(reloadedChar.Inventory!.Items.Any(i => i.Serial == expectedSerial && i.ItemSlot == InventoryConstants.EquippableSlotsCount), Is.True);
+    }
+
+    /// <summary>
+    /// Verifies across all 4 realms that when saving fails during an Inventory-to-Recovery overflow move,
+    /// the item is restored back into <see cref="Character.Inventory"/> with its original slot so a later save preserves it.
+    /// </summary>
+    /// <param name="realm">Target realm key.</param>
+    /// <returns>The task.</returns>
+    [TestCase("s6")]
+    [TestCase("s9")]
+    [TestCase("arena")]
+    [TestCase("classic")]
+    public async Task SavesDisabled_InventoryOverflowToRecovery_RestoresInMemoryAndSurvivesLaterSaveAcrossRealmsAsync(string realm)
+    {
+        StorageOverflowHandler.CurrentRealm = () => realm;
+        var smallDef = CreateItemDef(group: 14, number: 14, width: 1, height: 1, name: "Jewel of Soul");
+        var largeDef = CreateItemDef(group: 0, number: 28, width: 2, height: 2, name: "Resized Staff");
+        var (context, _) = CreateContextWithTestLogger(smallDef, largeDef);
+        var player = await CreatePersistedTestPlayerAsync(context, $"acc_inv_rec_{realm}").ConfigureAwait(false);
+        var character = CreatePersistedCharacter(context, player, $"CharInvRec_{realm}");
+        player.Account!.Vault = player.PersistenceContext.CreateNew<ItemStorage>();
+
+        for (byte slot = 0; slot < InventoryConstants.WarehouseSize; slot++)
+        {
+            var vaultItem = player.PersistenceContext.CreateNew<Item>();
+            vaultItem.Definition = smallDef;
+            vaultItem.ItemSlot = slot;
+            vaultItem.Durability = 1;
+            vaultItem.Serial = Guid.NewGuid();
+            player.Account.Vault.Items.Add(vaultItem);
+        }
+
+        for (byte slot = InventoryConstants.EquippableSlotsCount; slot < InventoryConstants.FirstExtensionItemSlotIndex; slot++)
+        {
+            var invItem = player.PersistenceContext.CreateNew<Item>();
+            invItem.Definition = smallDef;
+            invItem.ItemSlot = slot;
+            invItem.Durability = 1;
+            invItem.Serial = Guid.NewGuid();
+            character.Inventory!.Items.Add(invItem);
+        }
+
+        var expectedSerial = Guid.NewGuid();
+        var overflowItem = player.PersistenceContext.CreateNew<Item>();
+        overflowItem.Definition = largeDef;
+        overflowItem.ItemSlot = InventoryConstants.EquippableSlotsCount;
+        overflowItem.Level = 11;
+        overflowItem.Durability = 40;
+        overflowItem.Serial = expectedSerial;
+        character.Inventory!.Items.Add(overflowItem);
+        await player.PersistenceContext.SaveChangesAsync().ConfigureAwait(false);
+
+        player.DisableSaves();
+        await player.SetSelectedCharacterAsync(character).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(player.SelectedCharacter, Is.SameAs(character), "Entry must still never be blocked.");
+            Assert.That(character.Inventory.Items.Count, Is.EqualTo(65));
+            Assert.That(overflowItem.ItemSlot, Is.EqualTo(InventoryConstants.EquippableSlotsCount));
+            Assert.That(StorageOverflowRecoveryStore.LoadOverflowItems(null, $"acc_inv_rec_{realm}", $"CharInvRec_{realm}", "Inventory"), Is.Empty);
+            Assert.That(StorageOverflowNoticeStore.GetCurrentNotices(), Is.Empty);
+        });
+
+        using var verifyContext = context.PersistenceContextProvider.CreateNewPlayerContext(context.Configuration);
+        var reloadedAccount = await verifyContext.GetAccountByLoginNameAsync($"acc_inv_rec_{realm}").ConfigureAwait(false);
+        var reloadedChar = reloadedAccount!.Characters.Single(c => c.Name == $"CharInvRec_{realm}");
+        Assert.That(reloadedChar.Inventory!.Items.Any(i => i.Serial == expectedSerial && i.ItemSlot == InventoryConstants.EquippableSlotsCount), Is.True);
+    }
+
+    /// <summary>
+    /// Verifies across all 4 realms that when saving fails during a Vault overflow move,
+    /// the item is restored back into <see cref="Account.Vault"/> with its original slot so a later save preserves it.
+    /// </summary>
+    /// <param name="realm">Target realm key.</param>
+    /// <returns>The task.</returns>
+    [TestCase("s6")]
+    [TestCase("s9")]
+    [TestCase("arena")]
+    [TestCase("classic")]
+    public async Task SavesDisabled_VaultOverflow_RestoresInMemoryAndSurvivesLaterSaveAcrossRealmsAsync(string realm)
+    {
+        StorageOverflowHandler.CurrentRealm = () => realm;
+        var smallDef = CreateItemDef(group: 14, number: 16, width: 1, height: 1, name: "Jewel of Life");
+        var largeDef = CreateItemDef(group: 7, number: 12, width: 2, height: 2, name: "Resized Armor");
+        var (context, _) = CreateContextWithTestLogger(smallDef, largeDef);
+        var player = await CreatePersistedTestPlayerAsync(context, $"acc_vault_nosave_{realm}").ConfigureAwait(false);
+        var character = CreatePersistedCharacter(context, player, $"CharVaultNoSave_{realm}");
+        await player.SetSelectedCharacterAsync(character).ConfigureAwait(false);
+
+        player.Account!.Vault = player.PersistenceContext.CreateNew<ItemStorage>();
+        for (byte slot = 0; slot < InventoryConstants.WarehouseSize; slot++)
+        {
+            var vaultItem = player.PersistenceContext.CreateNew<Item>();
+            vaultItem.Definition = smallDef;
+            vaultItem.ItemSlot = slot;
+            vaultItem.Durability = 1;
+            vaultItem.Serial = Guid.NewGuid();
+            player.Account.Vault.Items.Add(vaultItem);
+        }
+
+        var expectedSerial = Guid.NewGuid();
+        var overflowItem = player.PersistenceContext.CreateNew<Item>();
+        overflowItem.Definition = largeDef;
+        overflowItem.ItemSlot = 0;
+        overflowItem.Level = 12;
+        overflowItem.Durability = 50;
+        overflowItem.Serial = expectedSerial;
+        player.Account.Vault.Items.Add(overflowItem);
+        await player.PersistenceContext.SaveChangesAsync().ConfigureAwait(false);
+
+        player.DisableSaves();
+        var vaultStorage = new Storage(InventoryConstants.WarehouseSize, player.Account.Vault, throwOnOverflow: false);
+        await StorageOverflowHandler.HandleVaultOverflowAsync(player, vaultStorage).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vaultStorage.Items.Count(), Is.EqualTo(InventoryConstants.WarehouseSize));
+            Assert.That(player.Account.Vault.Items.Count, Is.EqualTo(InventoryConstants.WarehouseSize + 1));
+            Assert.That(overflowItem.ItemSlot, Is.EqualTo(0));
+            Assert.That(StorageOverflowRecoveryStore.LoadOverflowItems(null, $"acc_vault_nosave_{realm}", string.Empty, "Vault"), Is.Empty);
+            Assert.That(StorageOverflowNoticeStore.GetCurrentNotices(), Is.Empty);
+        });
+
+        using var verifyContext = context.PersistenceContextProvider.CreateNewPlayerContext(context.Configuration);
+        var reloadedAccount = await verifyContext.GetAccountByLoginNameAsync($"acc_vault_nosave_{realm}").ConfigureAwait(false);
+        Assert.That(reloadedAccount!.Vault!.Items.Any(i => i.Serial == expectedSerial && i.ItemSlot == 0), Is.True);
     }
 
     /// <summary>
@@ -557,6 +742,30 @@ public class StorageOverflowRecoveryTests
         await player.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
         await player.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
         return player;
+    }
+
+    private static async ValueTask<Player> CreatePersistedTestPlayerAsync(GameContext context, string loginName)
+    {
+        var player = new LocalTestPlayer(context);
+        var account = player.PersistenceContext.CreateNew<Account>();
+        account.LoginName = loginName;
+        player.Account = account;
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
+        return player;
+    }
+
+    private static Character CreatePersistedCharacter(GameContext context, Player player, string name)
+    {
+        var template = PlayerTestHelper.CreateCharacter(context);
+        var character = player.PersistenceContext.CreateNew<Character>();
+        character.Name = name;
+        character.CharacterClass = template.CharacterClass;
+        character.CurrentMap = template.CurrentMap;
+        character.Inventory = player.PersistenceContext.CreateNew<ItemStorage>();
+        player.Account!.Characters.Add(character);
+        return character;
     }
 
     private static HostOverview CreateOverview(IReadOnlyList<StorageOverflowNotice> notices)

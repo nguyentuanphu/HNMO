@@ -34,15 +34,16 @@ internal static class StorageOverflowHandler
         IHnmoPlayerStateRowBackend? recoveryBackend = null)
     {
         var overflowEntries = new List<(Item Item, string SourceStorage)>();
-        var relocatedInInventory = false;
+        var relocatedShopItems = new List<(Item Item, byte OriginalSlot)>();
 
         if (shopStorage is ShopStorage concreteShop && concreteShop.OverflowItems.Count > 0)
         {
             foreach (var item in concreteShop.OverflowItems)
             {
+                var originalSlot = item.ItemSlot;
                 if (inventory is Storage invStorage && invStorage.TryPlaceExistingItemInAnyFreeSlot(item))
                 {
-                    relocatedInInventory = true;
+                    relocatedShopItems.Add((item, originalSlot));
                     continue;
                 }
 
@@ -67,14 +68,27 @@ internal static class StorageOverflowHandler
 
         if (overflowEntries.Count == 0)
         {
-            if (relocatedInInventory)
+            if (relocatedShopItems.Count > 0)
             {
-                await TrySaveOwnContextAsync(player, "relocating personal shop overflow into inventory").ConfigureAwait(false);
+                var shopRelocationSaved = await TrySaveOwnContextAsync(player, "relocating personal shop overflow into inventory").ConfigureAwait(false);
+                if (!shopRelocationSaved)
+                {
+                    foreach (var (relocatedItem, originalSlot) in relocatedShopItems)
+                    {
+                        relocatedItem.ItemSlot = originalSlot;
+                    }
+                }
             }
 
             await TryRestoreFromRecoveryAsync(player, inventory, accountLogin, characterName, "Inventory", backend).ConfigureAwait(false);
             await TryRestoreFromRecoveryAsync(player, inventory, accountLogin, characterName, "PersonalShop", backend).ConfigureAwait(false);
             return;
+        }
+
+        var originalSlots = new Dictionary<Item, byte>(ReferenceEqualityComparer.Instance);
+        foreach (var entry in overflowEntries)
+        {
+            originalSlots.TryAdd(entry.Item, entry.Item.ItemSlot);
         }
 
         var movedToVault = new List<(Item Item, string SourceStorage)>();
@@ -124,8 +138,29 @@ internal static class StorageOverflowHandler
                 StorageOverflowRecoveryStore.RemoveOverflowItems(backend, accountLogin, characterName, sourceStorage, ids);
             }
 
+            foreach (var (relocatedItem, originalSlot) in relocatedShopItems)
+            {
+                relocatedItem.ItemSlot = originalSlot;
+            }
+
+            if (vaultStorage is not null)
+            {
+                foreach (var entry in movedToVault)
+                {
+                    await vaultStorage.RemoveItemAsync(entry.Item).ConfigureAwait(false);
+                    entry.Item.ItemSlot = originalSlots[entry.Item];
+                    AddExactItemIfMissing(character?.Inventory?.Items, entry.Item);
+                }
+            }
+
+            foreach (var entry in movedToRecovery)
+            {
+                entry.Item.ItemSlot = originalSlots[entry.Item];
+                AddExactItemIfMissing(character?.Inventory?.Items, entry.Item);
+            }
+
             player.Logger.LogWarning(
-                "Storage overflow persistence was not committed for account {Account}, character {Character} in realm {Realm}; rolled back recovery entries to prevent duplication.",
+                "Storage overflow persistence was not committed for account {Account}, character {Character} in realm {Realm}; restored in-memory items and rolled back recovery entries.",
                 accountLogin,
                 characterName,
                 realm);
@@ -208,8 +243,10 @@ internal static class StorageOverflowHandler
         }
 
         var overflow = vaultStorage.OverflowItems.ToList();
+        var originalSlots = new Dictionary<Item, byte>(ReferenceEqualityComparer.Instance);
         foreach (var item in overflow)
         {
+            originalSlots.TryAdd(item, item.ItemSlot);
             RemoveExactItem(vaultStorage.ItemStorage.Items, item);
         }
 
@@ -221,8 +258,14 @@ internal static class StorageOverflowHandler
         if (!saved)
         {
             StorageOverflowRecoveryStore.RemoveOverflowItems(backend, accountLogin, string.Empty, "Vault", snapshotIds);
+            foreach (var item in overflow)
+            {
+                item.ItemSlot = originalSlots[item];
+                AddExactItemIfMissing(vaultStorage.ItemStorage.Items, item);
+            }
+
             player.Logger.LogWarning(
-                "Vault overflow persistence was not committed for account {Account} in realm {Realm}; rolled back recovery entries to prevent duplication.",
+                "Vault overflow persistence was not committed for account {Account} in realm {Realm}; restored in-memory vault items and rolled back recovery entries.",
                 accountLogin,
                 realm);
             return;
@@ -595,6 +638,24 @@ internal static class StorageOverflowHandler
                 : $"{movedToRecoveryCount} overflow item(s) were moved to safe recovery storage. Free space and relog, or contact an admin.";
             await player.ShowBlueMessageAsync(msg).ConfigureAwait(false);
         }
+    }
+
+    private static void AddExactItemIfMissing(ICollection<Item>? items, Item target)
+    {
+        if (items is null)
+        {
+            return;
+        }
+
+        foreach (var existing in items)
+        {
+            if (ReferenceEquals(existing, target))
+            {
+                return;
+            }
+        }
+
+        items.Add(target);
     }
 
     private static void RemoveExactItem(ICollection<Item>? items, Item target)
