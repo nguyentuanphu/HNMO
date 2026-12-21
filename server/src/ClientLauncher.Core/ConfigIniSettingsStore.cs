@@ -76,11 +76,6 @@ public static class ConfigIniSettingsStore
         if (OperatingSystem.IsMacOS())
         {
             var home = Environment.GetEnvironmentVariable("HOME");
-            if (string.IsNullOrWhiteSpace(home))
-            {
-                home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            }
-
             return !string.IsNullOrWhiteSpace(home)
                 ? Path.Combine(home, "Library", "Application Support", UserConfigFolderName)
                 : string.Empty;
@@ -93,11 +88,6 @@ public static class ConfigIniSettingsStore
         }
 
         var linuxHome = Environment.GetEnvironmentVariable("HOME");
-        if (string.IsNullOrWhiteSpace(linuxHome))
-        {
-            linuxHome = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        }
-
         return !string.IsNullOrWhiteSpace(linuxHome)
             ? Path.Combine(linuxHome, ".config", UserConfigFolderName)
             : string.Empty;
