@@ -1215,6 +1215,7 @@ internal sealed class HostWindowForm : Form
     internal static readonly IReadOnlySet<string> AllowedWithoutHostAccount = new HashSet<string>(StringComparer.Ordinal)
     {
         "create-account", "admin-panel", "web-game", "start-hnmo", "restart-hnmo", "stop-hnmo", "cancel-restart", "view-logs",
+        "settings-language", // owner 21 Dec: EN / VI can be switched before the host account exists
     };
 
     /// <summary>Gets the texts of the "create the host account first" hints shown in locked sections.</summary>
@@ -1246,7 +1247,8 @@ internal sealed class HostWindowForm : Form
             {
                 if (!this._lockHints.Contains(row))
                 {
-                    row.Enabled = !locked;
+                    // Owner 21 Dec: the EN / VI language row stays usable without a host account.
+                    row.Enabled = !locked || row.Contains(this._langEnBtn) || row == this._langEnBtn.Parent;
                 }
             }
 

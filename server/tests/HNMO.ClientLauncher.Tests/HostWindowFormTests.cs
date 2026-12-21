@@ -304,7 +304,7 @@ public class HostWindowFormTests
             Assert.That(form.ActionButtons["copy-lan"].All(b => !b.Enabled), Is.True, "Connection locked");
 
             // #753 review: every Overview / Seasons action is locked too, not only the realm buttons.
-            foreach (var key in new[] { "backup-now", "backup-history", "message-all", "schedule-restart", "maintenance", "weekend-boost", "online-players", "open-save-folder", "settings-language" })
+            foreach (var key in new[] { "backup-now", "backup-history", "message-all", "schedule-restart", "maintenance", "weekend-boost", "online-players", "open-save-folder" })
             {
                 Assert.That(form.ActionButtons[key].All(b => !b.Enabled), Is.True, $"{key} locked without a host account");
             }
@@ -312,7 +312,8 @@ public class HostWindowFormTests
             Assert.That(GetPrivateField<ComboBox>(form, "_restartMinutesCombo").Enabled, Is.False, "Restart minutes locked");
             Assert.That(form.ActionButtons["view-logs"].Any(b => b.Enabled), Is.True, "Logs stay readable from Overview");
             Assert.That(form.ActionButtons.Keys.Where(k => !HostWindowForm.AllowedWithoutHostAccount.Contains(k)).SelectMany(k => form.ActionButtons[k]).All(b => !b.Enabled), Is.True, "Only the allowed actions stay open");
-            Assert.That(GetPrivateField<Button>(form, "_langViBtn").Enabled, Is.False, "Settings locked");
+            Assert.That(form.ActionButtons["settings-language"].All(b => b.Enabled), Is.True, "Owner 21 Dec: EN / VI stays switchable without a host account");
+            Assert.That(GetPrivateField<Button>(form, "_langViBtn").Parent!.Enabled, Is.True, "Language row stays enabled");
             Assert.That(GetPrivateField<Button>(form, "_hubLinkBtn").Enabled, Is.False, "Settings locked");
             Assert.That(GetPrivateField<TextBox>(form, "_playersSearchBox").Enabled, Is.False, "Players locked");
             Assert.That(form.LockHintTexts, Has.Count.EqualTo(4));
