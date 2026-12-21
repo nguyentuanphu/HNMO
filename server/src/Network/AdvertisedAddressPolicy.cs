@@ -141,5 +141,37 @@ public static class AdvertisedAddressPolicy
         return false;
     }
 
+    /// <summary>
+    /// Determines whether an address is non-public and must not be sent to external internet clients in gateway mode:
+    /// anything matched by <see cref="IsPrivateNetworkAddress"/> (loopback including <c>127.127.127.127</c> and <c>::1</c>,
+    /// RFC 1918 <c>10/8</c>, <c>172.16/12</c>, <c>192.168/16</c>, link-local <c>169.254/16</c> and <c>fe80::/10</c>,
+    /// IPv6 site-local, and unique-local <c>fc00::/7</c>), plus IPv4 <c>0.0.0.0/8</c>, CGNAT <c>100.64.0.0/10</c>,
+    /// and IPv6 unspecified <c>::</c>.
+    /// </summary>
+    /// <param name="address">The address.</param>
+    /// <returns><c>true</c> for a non-public address.</returns>
+    public static bool IsNonPublicAddress(IPAddress address)
+    {
+        var a = Normalize(address);
+        if (IsPrivateNetworkAddress(a))
+        {
+            return true;
+        }
+
+        if (a.AddressFamily == AddressFamily.InterNetwork)
+        {
+            var b = a.GetAddressBytes();
+            return b[0] == 0
+                   || (b[0] == 100 && b[1] >= 64 && b[1] <= 127);
+        }
+
+        if (a.AddressFamily == AddressFamily.InterNetworkV6)
+        {
+            return a.Equals(IPAddress.IPv6Any);
+        }
+
+        return false;
+    }
+
     private static IPAddress Normalize(IPAddress address) => address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
 }

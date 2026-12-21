@@ -24,7 +24,7 @@ public sealed class ServerSeasonOption
     /// <summary>Gets or sets the display name.</summary>
     public string Name { get; set; } = "Season 6.3";
 
-    /// <summary>Gets or sets the short realm badge (e.g. <c>S6.3</c>, <c>S9</c>, <c>0.97d</c>).</summary>
+    /// <summary>Gets or sets the short realm badge (e.g. <c>S6.3</c>, <c>S9</c>, <c>Arena</c>, <c>Classic</c>).</summary>
     public string Badge { get; set; } = "S6.3";
 
     /// <summary>Gets or sets the connect server port.</summary>
@@ -355,7 +355,7 @@ public static class ServerCatalog
             Status = root.TryGetProperty("status", out var st) ? st.GetString() ?? "online" : "online",
             MaintenanceNote = root.TryGetProperty("maintenanceNote", out var mn) ? mn.GetString() ?? string.Empty : string.Empty,
             PlayersOnline = root.TryGetProperty("playersOnline", out var po) && po.TryGetInt32(out var count) ? count : 0,
-            ServerVersion = root.TryGetProperty("version", out var v) ? v.GetString() : null,
+            ServerVersion = NormalizeVersionString(root.TryGetProperty("version", out var v) ? v.GetString() : null),
         };
 
         if (root.TryGetProperty("news", out var newsArr) && newsArr.ValueKind == JsonValueKind.Array)
@@ -422,18 +422,26 @@ public static class ServerCatalog
             foreach (var item in seasonsArr.EnumerateArray())
             {
                 var id = item.TryGetProperty("id", out var idProp) ? idProp.GetString() ?? "s6" : "s6";
-                var defaultBadge = id.ToLowerInvariant() switch
+                var normalizedId = id.Trim().ToLowerInvariant();
+                var defaultName = normalizedId switch
                 {
-                    "s9" => "S9",
-                    "classic" => "0.97d",
-                    _ => "S6.3",
+                    "s6" => "Season 6.3",
+                    "s9" => "Season 9",
+                    "arena" => "Arena",
+                    "classic" => "Classic 0.97d",
+                    _ => id,
                 };
+                var defaultBadge = GetDefaultSeasonBadge(id);
+                var defaultPortOffset = GetDefaultSeasonPortOffset(id);
+                var defaultPort = entry.Port + defaultPortOffset <= 65535 ? entry.Port + defaultPortOffset : entry.Port;
+                var rawName = item.TryGetProperty("name", out var sn) ? sn.GetString() : null;
+                var rawBadge = item.TryGetProperty("badge", out var sb) ? sb.GetString() : null;
                 entry.Seasons.Add(new ServerSeasonOption
                 {
                     Id = id,
-                    Name = item.TryGetProperty("name", out var sn) ? sn.GetString() ?? "Season 6.3" : "Season 6.3",
-                    Badge = item.TryGetProperty("badge", out var sb) ? sb.GetString() ?? defaultBadge : defaultBadge,
-                    Port = item.TryGetProperty("port", out var sp) && sp.TryGetInt32(out var sport) ? sport : entry.Port,
+                    Name = string.IsNullOrWhiteSpace(rawName) ? defaultName : rawName,
+                    Badge = string.IsNullOrWhiteSpace(rawBadge) ? defaultBadge : rawBadge,
+                    Port = item.TryGetProperty("port", out var sp) && sp.TryGetInt32(out var sport) && sport is >= 1 and <= 65535 ? sport : defaultPort,
                     Online = item.TryGetProperty("online", out var on) && on.ValueKind == JsonValueKind.True,
                     DescriptionEn = item.TryGetProperty("descriptionEn", out var de) ? de.GetString() ?? string.Empty : string.Empty,
                     DescriptionVi = item.TryGetProperty("descriptionVi", out var dv) ? dv.GetString() ?? string.Empty : string.Empty,
@@ -587,6 +595,43 @@ public static class ServerCatalog
             return null;
         }
     }
+
+    /// <summary>Strips whitespace and repeated leading <c>v</c>/<c>V</c> prefixes from a version string.</summary>
+    internal static string? NormalizeVersionString(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        var stripped = raw.Trim().TrimStart('v', 'V');
+        return string.IsNullOrWhiteSpace(stripped) ? null : stripped;
+    }
+
+    /// <summary>Returns the default short badge label for a realm season id.</summary>
+    internal static string GetDefaultSeasonBadge(string? seasonId)
+    {
+        var raw = seasonId?.Trim() ?? string.Empty;
+        return raw.ToLowerInvariant() switch
+        {
+            "s6" => "S6.3",
+            "s9" => "S9",
+            "arena" => "Arena",
+            "classic" => "Classic",
+            "" => "S6.3",
+            _ => raw.ToUpperInvariant(),
+        };
+    }
+
+    /// <summary>Returns the standard ConnectServer port offset for a realm season id.</summary>
+    internal static int GetDefaultSeasonPortOffset(string? seasonId) =>
+        (seasonId?.Trim().ToLowerInvariant()) switch
+        {
+            "s9" => 100,
+            "arena" => 200,
+            "classic" => 300,
+            _ => 0,
+        };
 
     private static string SafeHttps(JsonElement obj, string prop)
     {

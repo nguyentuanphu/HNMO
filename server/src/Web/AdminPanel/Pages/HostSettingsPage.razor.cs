@@ -10,6 +10,7 @@ using System.Globalization;
 using System.Linq;
 using System.Security.Claims;
 using System.Threading.Tasks;
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -19,6 +20,7 @@ using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Properties;
 using HNMO.Web.AdminPanel.Services;
+using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -45,6 +47,13 @@ public partial class HostSettingsPage
     private string _websiteAdminPath = WebsiteConfiguration.DefaultAdminPath;
     private bool _isHubLinked;
     private bool _arenaAutoDisabledNotice;
+    private IReadOnlyList<string> _pausedFeatures = [];
+    private string _pausedFeaturesText = string.Empty;
+    private string? _pausedFeaturesMessage;
+    private bool _pausedFeaturesIsWarning;
+
+    /// <summary>Gets or sets the state file path override for paused features (tests only).</summary>
+    internal static Func<string>? FeatureGateStatePathForTests { get; set; }
 
     [Inject]
     private IHostSettingsService SettingsService { get; set; } = default!;
@@ -89,6 +98,50 @@ public partial class HostSettingsPage
         this._initialPorts = [this._settings.WebPort, this._settings.AdminPort, this._settings.ConnectServerPort, this._settings.DatabasePort];
         this._arenaAutoDisabledNotice = this._settings.ArenaAutoDisabledOnLoad
             || HostSettingsStore.HasPendingArenaAutoDisableNotice(this.SettingsService.SettingsFilePath);
+        this.LoadPausedFeatures();
+    }
+
+    private string? ResolvePauseStatePath() =>
+        FeatureGateStatePathForTests?.Invoke()
+        ?? Licence.FeatureGateStatePathForTests?.Invoke()
+        ?? HubFeatureGate.ResolveDefaultPauseStatePath();
+
+    private void LoadPausedFeatures()
+    {
+        var snapshot = HubFeaturePolicyAdapter.Read(packagesJson: null, hostPauseStatePath: this.ResolvePauseStatePath());
+        this._pausedFeatures = snapshot.HostPausedFeatures;
+        this._pausedFeaturesText = string.Join(", ", this._pausedFeatures);
+    }
+
+    private void SavePausedFeatures()
+    {
+        if (!this.IsHostComputer)
+        {
+            return;
+        }
+
+        var keys = this._pausedFeaturesText
+            .Split([',', ';', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        HubFeaturePolicyAdapter.SaveHostPauses(this.ResolvePauseStatePath(), keys);
+        this.LoadPausedFeatures();
+        if (keys.Length > 0 && this._pausedFeatures.Count == 0)
+        {
+            this._pausedFeaturesIsWarning = true;
+            this._pausedFeaturesMessage = L("No matching feature names were paused.", "Không có tên tính năng phù hợp để tạm dừng.");
+            return;
+        }
+
+        this._pausedFeaturesIsWarning = false;
+        this._pausedFeaturesMessage = this._pausedFeatures.Count > 0
+            ? L("Paused features saved.", "Đã lưu danh sách tính năng tạm dừng.")
+            : L("All features enabled.", "Đã bật lại mọi tính năng.");
+        this.ServiceProvider.GetService<IToastService>()?.ShowSuccess(this._pausedFeaturesMessage);
+    }
+
+    private void ClearPausedFeatures()
+    {
+        this._pausedFeaturesText = string.Empty;
+        this.SavePausedFeatures();
     }
 
     private bool IsSeasonSwitchDisabledByHubLimit(string season)
