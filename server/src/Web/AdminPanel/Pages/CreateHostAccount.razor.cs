@@ -25,8 +25,22 @@ public partial class CreateHostAccount : IAsyncDisposable
     private bool _isVi;
     private bool _isFromAfar;
     private bool _redirecting;
+    private bool _dbReady;
+    private bool _openOffline;
+    private string? _initialErrorCode;
+    private string? _initialStatusMessage;
     private string _localCreateUrl = "http://127.0.0.1:8095/create-host-account";
     private IJSObjectReference? _module;
+
+    /// <summary>Gets or sets an optional Google/Hub error code returned on callback redirect.</summary>
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "error")]
+    public string? ErrorQuery { get; set; }
+
+    /// <summary>Gets or sets an optional query flag (<c>1</c>/<c>true</c>) to open the offline local form immediately.</summary>
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "offline")]
+    public string? OfflineQuery { get; set; }
 
     [Inject]
     private IServiceProvider ServiceProvider { get; set; } = null!;
@@ -53,6 +67,13 @@ public partial class CreateHostAccount : IAsyncDisposable
     {
         await base.OnInitializedAsync().ConfigureAwait(true);
         this._isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+        this._openOffline = string.Equals(this.OfflineQuery, "1", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(this.OfflineQuery, "true", StringComparison.OrdinalIgnoreCase);
+        if (!string.IsNullOrWhiteSpace(this.ErrorQuery))
+        {
+            this._initialErrorCode = this.ErrorQuery.Trim();
+            this._initialStatusMessage = AdminGoogleAuthService.GetLocalizedHubErrorMessage(this._initialErrorCode, this._isVi);
+        }
 
         if (this.AuditSettings?.IsDemo is true)
         {
@@ -73,6 +94,7 @@ public partial class CreateHostAccount : IAsyncDisposable
         if (firstHostService is not null)
         {
             var state = await firstHostService.GetStateAsync().ConfigureAwait(true);
+            this._dbReady = state.DatabaseReady;
             if (state.DatabaseReady && !state.NeedsFirstAccount)
             {
                 // 1.0.7 -> 1.0.8 upgrade: only write marker once DB confirms an existing account (never from AnyUserExistsAsync contention).

@@ -16866,6 +16866,12 @@ namespace HNMO.Web.AdminPanel.Properties {
         public static string GoogleSignInErrorAccountDisabled => ResourceManager.GetString("GoogleSignInErrorAccountDisabled", resourceCulture)!;
 
         /// <summary>Looks up a localized string.</summary>
+        public static string GoogleSignInErrorHubAccountDisabled => ResourceManager.GetString("GoogleSignInErrorHubAccountDisabled", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleSignInErrorMachineOwned => ResourceManager.GetString("GoogleSignInErrorMachineOwned", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
         public static string GoogleSignInErrorLockedOut => ResourceManager.GetString("GoogleSignInErrorLockedOut", resourceCulture)!;
 
         /// <summary>Looks up a localized string.</summary>

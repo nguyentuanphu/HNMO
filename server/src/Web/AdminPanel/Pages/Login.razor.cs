@@ -430,6 +430,8 @@ public partial class Login : IAsyncDisposable
             "google-requires-https" => Resources.GoogleSignInErrorRequiresHttps,
             "google-2fa-setup-required" => Resources.GoogleSignInErrorTwoFactorSetup,
             "google-account-disabled" => Resources.GoogleSignInErrorAccountDisabled,
+            "google-hub-account-disabled" => Resources.GoogleSignInErrorHubAccountDisabled,
+            "google-machine-owned" => Resources.GoogleSignInErrorMachineOwned,
             "google-locked-out" => Resources.GoogleSignInErrorLockedOut,
             "google-cancelled" => Resources.GoogleSignInErrorCancelled,
             _ => null,

@@ -115,6 +115,8 @@ public partial class AccountSecurity : IAsyncDisposable
         this._googleErrorMessage = this.ErrorQuery switch
         {
             "google-conflict" => Resources.GoogleSignInErrorConflict,
+            "google-hub-account-disabled" => Resources.GoogleSignInErrorHubAccountDisabled,
+            "google-machine-owned" => Resources.GoogleSignInErrorMachineOwned,
             "google-cancelled" => Resources.GoogleSignInErrorCancelled,
             "google-requires-https" => Resources.GoogleSignInErrorRequiresHttps,
             "google-unavailable" => Resources.GoogleSignInErrorUnavailable,

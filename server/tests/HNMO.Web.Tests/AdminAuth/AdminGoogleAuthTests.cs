@@ -1056,6 +1056,54 @@ public sealed class AdminGoogleAuthTests
     }
 
     /// <summary>
+    /// L3: verifies HubRelay <c>/api/admin-auth/exchange</c> refusal codes <c>account-disabled</c> and
+    /// <c>machine-owned</c> redirect cleanly to <c>/login</c> with distinct error codes and zero auth cookies.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task HubRelayExchangeRefusalsMapAccountDisabledAndMachineOwnedAsync()
+    {
+        await using var harness = await TestHarness.StartAsync(
+            useDirectModelB: false,
+            modeOverride: nameof(AdminGoogleSignInMode.HubRelay),
+            configureDirectClientId: string.Empty,
+            configureDirectClientSecret: string.Empty).ConfigureAwait(false);
+
+        harness.MockUpstream.OverrideExchangeErrorCode = "account-disabled";
+        var (disabledRes, disabledCookies) = await harness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false);
+        Assert.That(disabledRes.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+        Assert.That(disabledRes.Headers.Location?.ToString(), Does.Contain("/login?error=google-hub-account-disabled"));
+        Assert.That(disabledCookies.Any(c => c.Name == AdminAuthenticationDefaults.CookieName), Is.False);
+
+        harness.MockUpstream.OverrideExchangeErrorCode = "machine-owned";
+        var (ownedRes, ownedCookies) = await harness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false);
+        Assert.That(ownedRes.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+        Assert.That(ownedRes.Headers.Location?.ToString(), Does.Contain("/login?error=google-machine-owned"));
+        Assert.That(ownedCookies.Any(c => c.Name == AdminAuthenticationDefaults.CookieName), Is.False);
+
+        // Security review MEDIUM #2: flow=link refusal redirects to /account/security and audits PrincipalName="link".
+        var linkUser = await harness.CreateUserAsync("linkaudit", AdminRoles.Administrator).ConfigureAwait(false);
+        var stateStore = harness.Services.GetRequiredService<AdminGoogleAuthStateStore>();
+        var (linkTx, linkCookie) = stateStore.CreateOAuthTransaction(
+            AdminGoogleSignInMode.HubRelay,
+            $"{harness.Client.BaseAddress!.ToString().TrimEnd('/')}{AdminAuthenticationDefaults.GoogleCallbackEndpointPath}",
+            string.Empty,
+            AdminGoogleFlowKind.Link,
+            linkUser.Id);
+        harness.MockUpstream.OverrideExchangeErrorCode = "account-disabled";
+        using var linkReq = harness.CreateCallbackRequest(
+            "link-code",
+            linkTx.State,
+            new CookieHeaderValue(AdminAuthenticationDefaults.OAuthStateCookieName, linkCookie, false, true, "/"),
+            fromAfar: false);
+        using var linkRes = await harness.Client.SendAsync(linkReq).ConfigureAwait(false);
+        Assert.That(linkRes.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+        Assert.That(linkRes.Headers.Location?.ToString(), Does.Contain("/account/security?error=google-hub-account-disabled"));
+        var audits = await harness.ReadAuditAsync().ConfigureAwait(false);
+        Assert.That(audits.Any(a => a.Operation == "admin_auth_google_failed" && a.PrincipalName == "link"), Is.True);
+    }
+
+    /// <summary>
     /// Verifies <see cref="AdminGoogleAuthStateStore.TryCreateLoginCircuitHandoff"/> rejects malformed, oversized,
     /// wrong-key, wrong-purpose, or bad-payload trusted-browser and pending-2FA cookies without allocating handoffs.
     /// </summary>
@@ -1697,6 +1745,8 @@ public sealed class AdminGoogleAuthTests
 
         public bool CorruptPkceCheck { get; set; }
 
+        public string? OverrideExchangeErrorCode { get; set; }
+
         public string? OverrideNonce { get; set; }
 
         public string? FixedJti { get; set; }
@@ -1793,6 +1843,14 @@ public sealed class AdminGoogleAuthTests
                 if (this.CorruptPkceCheck)
                 {
                     return new HttpResponseMessage(HttpStatusCode.BadRequest);
+                }
+
+                if (!string.IsNullOrEmpty(this.OverrideExchangeErrorCode))
+                {
+                    return new HttpResponseMessage(this.OverrideExchangeErrorCode == "machine-owned" ? HttpStatusCode.Conflict : HttpStatusCode.Forbidden)
+                    {
+                        Content = JsonContent.Create(new { error = this.OverrideExchangeErrorCode }),
+                    };
                 }
 
                 var now = DateTimeOffset.UtcNow;

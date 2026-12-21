@@ -350,6 +350,7 @@ public static class AdminPanelEdgeProtection
             || path.StartsWithSegments(AdminAuthenticationDefaults.SignInEndpointPath, StringComparison.OrdinalIgnoreCase)
             || path.StartsWithSegments(AdminAuthenticationDefaults.SignOutEndpointPath, StringComparison.OrdinalIgnoreCase)
             || path.StartsWithSegments(AdminAuthenticationDefaults.GoogleStartEndpointPath, StringComparison.OrdinalIgnoreCase)
+            || path.StartsWithSegments(AdminAuthenticationDefaults.GoogleFirstHostStartEndpointPath, StringComparison.OrdinalIgnoreCase)
             || path.StartsWithSegments(AdminAuthenticationDefaults.GoogleCallbackEndpointPath, StringComparison.OrdinalIgnoreCase);
 
     private static bool IsHostSetupRoute(PathString path)
