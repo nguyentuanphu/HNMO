@@ -111,8 +111,34 @@ public static class AssetOperationCommitter
     /// <param name="request">The operation.</param>
     public static void MarkOutcomeLost(Player player, AssetOperationRequest request)
     {
-        UncertainOperations[request.AccountId] = new UncertainEntry(request.OperationId, UtcNow(), Interlocked.Increment(ref _nextGeneration));
-        player.DisconnectWithoutSave(request.AccountId, request.OperationId);
+        var now = UtcNow();
+        while (true)
+        {
+            if (UncertainOperations.TryGetValue(request.AccountId, out var existing))
+            {
+                if (now - existing.SinceUtc < UncertainLimit)
+                {
+                    // Preserve the active uncertain operation ID so a later call cannot overwrite it
+                    // or clear protection prematurely when an unrelated disconnect completes.
+                    player.DisconnectWithoutSave(request.AccountId, request.OperationId);
+                    return;
+                }
+
+                if (UncertainOperations.TryRemove(new KeyValuePair<Guid, UncertainEntry>(request.AccountId, existing)))
+                {
+                    player.Logger.LogError("Asset operation {Operation} of account {Account}: its outcome was still unknown after {Limit}; replacing with lost operation {NewOperation}.", existing.OperationId, request.AccountId, UncertainLimit, request.OperationId);
+                }
+
+                continue;
+            }
+
+            var entry = new UncertainEntry(request.OperationId, now, Interlocked.Increment(ref _nextGeneration));
+            if (UncertainOperations.TryAdd(request.AccountId, entry))
+            {
+                player.DisconnectWithoutSave(request.AccountId, request.OperationId);
+                return;
+            }
+        }
     }
 
     /// <summary>
