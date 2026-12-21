@@ -125,16 +125,25 @@ public sealed class SeasonAdmissionIntegrationTests
             Assert.That(unlinkedBody.GetProperty("ok").GetBoolean(), Is.False);
             Assert.That(unlinkedBody.GetProperty("messageKey").GetString(), Is.Not.EqualTo(SeasonAdmissionRules.HubLinkRequiredErrorKey));
 
-            // Syncing S9 while unlinked & S6 running refuses with 409 and sets DownReason = hub-link-required without touching disk config.
+            // Syncing S9 while unlinked & S6 running refuses with 409, sets DownReason = hub-link-required, and reverts refused flags on disk.
             launcher.MarkRealmRunningForTest(HnmoSeasonInstance.SeasonSix, true);
             var unlinkedSync = await host.PostAsync("/api/control/seasons/sync", null);
             Assert.That(unlinkedSync.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
             var unlinkedSyncBody = await unlinkedSync.Content.ReadFromJsonAsync<JsonElement>();
             var s9Snap = unlinkedSyncBody.GetProperty("realmStatuses").EnumerateArray().Single(e => e.GetProperty("season").GetString() == "s9");
             Assert.That(s9Snap.GetProperty("downReason").GetString(), Is.EqualTo(SeasonAdmissionRules.HubLinkRequiredDownReason));
+            var diskAfterUnlinkedSync = HostSettingsStore.TryLoad(settingsPath);
+            Assert.That(diskAfterUnlinkedSync?.SeasonSixEnabled, Is.False);
+            Assert.That(diskAfterUnlinkedSync?.SeasonNineEnabled, Is.True);
 
             // Simulate non-grandfathered unlink downgrade with 2 running realms: per-realm restart refuses 409 BEFORE stopping,
             // while host /api/control/restart uses EvaluateBoot fallback (fails cleanly on serverProgramMissing -> 400, not admission).
+            HostSettingsStore.Save(settingsPath, new HostSettings
+            {
+                SeasonSixEnabled = true,
+                SeasonNineEnabled = true,
+                DatabasePassword = TestPassword,
+            });
             launcher.MarkRealmRunningForTest(HnmoSeasonInstance.SeasonNine, true);
             var blockedRestartS6 = await host.PostAsync("/api/control/realms/s6/restart", null);
             Assert.That(blockedRestartS6.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));

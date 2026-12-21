@@ -61,45 +61,139 @@ public sealed unsafe class NativeSecurityBridge : IDisposable
     public static NativeSecurityBridge Create(string? nativeLibraryPath, bool requireNative)
     {
         nint handle = 0;
+        var sawInvalidCandidate = false;
         if (!string.IsNullOrWhiteSpace(nativeLibraryPath))
         {
             if (NativeLibrary.TryLoad(nativeLibraryPath, out var loaded))
             {
-                handle = loaded;
+                handle = AcceptOrFree(loaded, ref sawInvalidCandidate);
             }
-        }
-        else if (NativeLibrary.TryLoad(NativeLibraryName, typeof(NativeSecurityBridge).Assembly, DllImportSearchPath.ApplicationDirectory, out var adjacent))
-        {
-            handle = adjacent;
         }
         else
         {
-            foreach (var candidate in GetDefaultCandidatePaths())
+            if (NativeLibrary.TryLoad(NativeLibraryName, typeof(NativeSecurityBridge).Assembly, DllImportSearchPath.ApplicationDirectory, out var adjacent))
             {
-                if (File.Exists(candidate) && NativeLibrary.TryLoad(candidate, out var candidateHandle))
-                {
-                    handle = candidateHandle;
-                    break;
-                }
+                handle = AcceptOrFree(adjacent, ref sawInvalidCandidate);
+            }
+
+            if (handle == 0)
+            {
+                handle = ProbeLibraryWithRequiredExports(
+                    GetDefaultCandidatePaths(includeBaseDirectory: false),
+                    File.Exists,
+                    static path => NativeLibrary.TryLoad(path, out var loaded) ? loaded : 0,
+                    NativeLibrary.Free,
+                    HasRequiredExports,
+                    out var sawInvalidDefault);
+                sawInvalidCandidate |= sawInvalidDefault;
             }
         }
 
         if (requireNative && handle == 0)
         {
+            if (sawInvalidCandidate)
+            {
+                throw new EntryPointNotFoundException(
+                    string.IsNullOrWhiteSpace(nativeLibraryPath)
+                        ? $"Native security library '{NativeLibraryName}' was found, but no candidate provided all required C-ABI exports."
+                        : $"Native security library '{NativeLibraryName}' loaded from '{nativeLibraryPath}' did not provide all required C-ABI exports.");
+            }
+
             throw new DllNotFoundException(
                 string.IsNullOrWhiteSpace(nativeLibraryPath)
                     ? $"Required native security library '{NativeLibraryName}' could not be loaded."
                     : $"Required native security library '{NativeLibraryName}' could not be loaded from '{nativeLibraryPath}'.");
         }
 
-        if (requireNative && !HasRequiredExports(handle))
+        return new NativeSecurityBridge(handle, requireNative);
+    }
+
+    /// <summary>
+    /// Probes candidate native library paths in order, releasing and skipping any loaded library
+    /// that does not export every required C-ABI entry point so stale libraries earlier in the probe
+    /// order fall through to newer candidates.
+    /// </summary>
+    /// <param name="candidates">Ordered candidate file paths.</param>
+    /// <param name="exists">Predicate checking whether a candidate exists.</param>
+    /// <param name="tryLoad">Delegate attempting to load a candidate and returning a handle or <c>0</c>.</param>
+    /// <param name="free">Delegate releasing a rejected library handle.</param>
+    /// <param name="hasRequiredExports">Predicate validating all required C-ABI exports.</param>
+    /// <param name="sawInvalidCandidate">Outputs <see langword="true"/> if at least one candidate loaded without required exports.</param>
+    /// <returns>The first valid loaded handle, or <c>0</c> if none satisfied all required exports.</returns>
+    public static nint ProbeLibraryWithRequiredExports(
+        IEnumerable<string> candidates,
+        Func<string, bool> exists,
+        Func<string, nint> tryLoad,
+        Action<nint> free,
+        Func<nint, bool> hasRequiredExports,
+        out bool sawInvalidCandidate)
+    {
+        ArgumentNullException.ThrowIfNull(candidates);
+        ArgumentNullException.ThrowIfNull(exists);
+        ArgumentNullException.ThrowIfNull(tryLoad);
+        ArgumentNullException.ThrowIfNull(free);
+        ArgumentNullException.ThrowIfNull(hasRequiredExports);
+
+        sawInvalidCandidate = false;
+        foreach (var candidate in candidates)
         {
-            NativeLibrary.Free(handle);
-            throw new EntryPointNotFoundException(
-                $"Native security library '{NativeLibraryName}' is missing one or more required C-ABI exports.");
+            if (!exists(candidate))
+            {
+                continue;
+            }
+
+            var candidateHandle = tryLoad(candidate);
+            if (candidateHandle == 0)
+            {
+                continue;
+            }
+
+            var accepted = false;
+            try
+            {
+                accepted = hasRequiredExports(candidateHandle);
+            }
+            finally
+            {
+                if (!accepted)
+                {
+                    free(candidateHandle);
+                }
+            }
+
+            if (accepted)
+            {
+                return candidateHandle;
+            }
+
+            sawInvalidCandidate = true;
         }
 
-        return new NativeSecurityBridge(handle, requireNative);
+        return 0;
+    }
+
+    private static nint AcceptOrFree(nint loaded, ref bool sawInvalidCandidate)
+    {
+        var accepted = false;
+        try
+        {
+            accepted = HasRequiredExports(loaded);
+        }
+        finally
+        {
+            if (!accepted)
+            {
+                NativeLibrary.Free(loaded);
+            }
+        }
+
+        if (accepted)
+        {
+            return loaded;
+        }
+
+        sawInvalidCandidate = true;
+        return 0;
     }
 
     /// <summary>Queries the C-ABI version exported by the native library, or <c>1</c> in managed fallback mode.</summary>
@@ -352,8 +446,9 @@ public sealed unsafe class NativeSecurityBridge : IDisposable
     }
 
     /// <summary>Returns the default filesystem probe paths searched for <c>HNMO.Security.Native</c>.</summary>
+    /// <param name="includeBaseDirectory">Whether to include the root <see cref="AppContext.BaseDirectory"/> candidate.</param>
     /// <returns>Ordered candidate file paths relative to <see cref="AppContext.BaseDirectory"/>.</returns>
-    internal static IReadOnlyList<string> GetDefaultCandidatePaths()
+    internal static IReadOnlyList<string> GetDefaultCandidatePaths(bool includeBaseDirectory = true)
     {
         var baseDir = AppContext.BaseDirectory;
         var nativeFileName = RuntimeInformation.IsOSPlatform(OSPlatform.Windows)
@@ -373,13 +468,16 @@ public sealed unsafe class NativeSecurityBridge : IDisposable
             _ => RuntimeInformation.RuntimeIdentifier,
         };
 
-        return
-        [
-            Path.Combine(baseDir, nativeFileName),
-            Path.Combine(baseDir, "Native", nativeFileName),
-            Path.Combine(baseDir, "runtimes", RuntimeInformation.RuntimeIdentifier, "native", nativeFileName),
-            Path.Combine(baseDir, "runtimes", portableRid, "native", nativeFileName),
-        ];
+        var paths = new List<string>(4);
+        if (includeBaseDirectory)
+        {
+            paths.Add(Path.Combine(baseDir, nativeFileName));
+        }
+
+        paths.Add(Path.Combine(baseDir, "Native", nativeFileName));
+        paths.Add(Path.Combine(baseDir, "runtimes", RuntimeInformation.RuntimeIdentifier, "native", nativeFileName));
+        paths.Add(Path.Combine(baseDir, "runtimes", portableRid, "native", nativeFileName));
+        return paths;
     }
 
     private static bool HasRequiredExports(nint handle)
