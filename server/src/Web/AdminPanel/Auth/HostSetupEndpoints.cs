@@ -4,6 +4,7 @@
 
 namespace HNMO.Web.AdminPanel.Auth;
 
+using System.IO;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -40,6 +41,17 @@ public static class HostSetupEndpoints
     /// <summary>The path of this program's endpoint snapshot (the web bridge on this computer only).</summary>
     public const string EndpointsPath = "/api/internal/endpoints";
 
+    /// <summary>The path of the browser loopback host-claim endpoint.</summary>
+    public const string BrowserClaimPath = "/api/host-setup/claim";
+
+    /// <summary>The path of the browser loopback first-run status endpoint.</summary>
+    public const string BrowserStatusPath = "/api/host-setup/browser-status";
+
+    /// <summary>The path of the browser loopback first host account creation endpoint.</summary>
+    public const string BrowserFirstAccountPath = "/api/host-setup/browser-first-account";
+
+    private const int MaxBrowserBodyBytes = 8 * 1024;
+
     /// <summary>
     /// Maps the endpoints.
     /// </summary>
@@ -47,6 +59,61 @@ public static class HostSetupEndpoints
     /// <returns>The same builder.</returns>
     public static IEndpointRouteBuilder MapHostSetupEndpoints(this IEndpointRouteBuilder endpoints)
     {
+        endpoints.MapPost(
+                BrowserClaimPath,
+                (HttpContext context) =>
+                {
+                    context.Response.Headers.CacheControl = "no-store";
+                    if (!HostSetupBrowserGuard.HasValidHostToken(context, allowCookie: false))
+                    {
+                        return Results.StatusCode(StatusCodes.Status403Forbidden);
+                    }
+
+                    var expected = Environment.GetEnvironmentVariable(TokenVariableName)!;
+                    HostSetupBrowserGuard.IssueHostCookie(context, expected);
+                    return Results.Ok(new { ok = true });
+                })
+            .AllowAnonymous()
+            .DisableAntiforgery();
+
+        endpoints.MapGet(
+                BrowserStatusPath,
+                async (HttpContext context, FirstHostAccountService service) =>
+                {
+                    context.Response.Headers.CacheControl = "no-store";
+                    if (!HostSetupBrowserGuard.HasValidHostToken(context, allowCookie: true))
+                    {
+                        return Results.StatusCode(StatusCodes.Status403Forbidden);
+                    }
+
+                    var saveDir = HostAccountReadyMarker.ResolveSaveDir(context.RequestServices);
+                    var state = await service.GetStateAsync(context.RequestAborted).ConfigureAwait(false);
+                    var ready = HostAccountReadyMarker.IsReady(saveDir);
+                    if (!ready && state.DatabaseReady && !state.NeedsFirstAccount)
+                    {
+                        // 1.0.7 -> 1.0.8 upgrade: record existing account once so future starts go straight to /login.
+                        var logger = context.RequestServices.GetService(typeof(Microsoft.Extensions.Logging.ILoggerFactory)) is Microsoft.Extensions.Logging.ILoggerFactory lf
+                            ? lf.CreateLogger(nameof(HostSetupEndpoints))
+                            : null;
+                        HostAccountReadyMarker.EnsureWrittenIfMissing(saveDir, logger);
+                        ready = HostAccountReadyMarker.IsReady(saveDir);
+                    }
+
+                    return Results.Json(new
+                    {
+                        databaseReady = state.DatabaseReady,
+                        needsFirstAccount = !ready && state.NeedsFirstAccount,
+                        hostAccountReady = ready,
+                    });
+                })
+            .AllowAnonymous();
+
+        endpoints.MapPost(
+                BrowserFirstAccountPath,
+                async (HttpContext context, FirstHostAccountService service, IAdminUserRepository users) =>
+                    await HandleBrowserFirstAccountAsync(context, service, users).ConfigureAwait(false))
+            .AllowAnonymous()
+            .DisableAntiforgery();
         endpoints.MapGet(
                 FirstAccountPath,
                 async (HttpContext context, FirstHostAccountService service) =>
@@ -196,6 +263,7 @@ public static class HostSetupEndpoints
                             primaryBindAddress = e.PrimaryBindAddress,
                             primaryPort = e.PrimaryPort,
                             primaryState = e.PrimaryState.ToString(),
+                            primaryError = e.PrimaryError,
                             advertisedHost = e.AdvertisedHost,
                             advertisedPort = e.AdvertisedPort,
                             bridgeBindAddress = e.BridgeBindAddress,
@@ -603,10 +671,21 @@ public static class HostSetupEndpoints
         context.Response.Headers.CacheControl = "no-store";
         if (created.Status == HostAccountStatus.Done)
         {
-            var settingsPath = HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+            var settingsPath = HostAccountReadyMarker.ResolveSettingsPath(context.RequestServices);
             var settings = HNMO.Interfaces.HostSettingsStore.LoadOrCreateStrict(settingsPath);
             settings.HostDisclaimerAcceptedAtUtc = DateTimeOffset.UtcNow;
             settings.HostLoginName = request.Name?.Trim() ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(settings.HostAdminUserId)
+                && !string.IsNullOrWhiteSpace(request.Name)
+                && context.RequestServices.GetService(typeof(IAdminUserRepository)) is IAdminUserRepository userRepo)
+            {
+                var createdUser = await userRepo.GetByNormalizedLoginNameAsync(request.Name.Trim().ToUpperInvariant(), context.RequestAborted).ConfigureAwait(false);
+                if (createdUser is not null)
+                {
+                    settings.HostAdminUserId = createdUser.Id.ToString();
+                }
+            }
+
             settings.HostDisclaimerVersion = string.IsNullOrWhiteSpace(request.DisclaimerVersion)
                 ? HNMO.Interfaces.HostSettings.CurrentHostDisclaimerVersion
                 : request.DisclaimerVersion.Trim();
@@ -657,6 +736,245 @@ public static class HostSetupEndpoints
             ? service.CreateOneTimeSignInToken(request.Name.Trim())
             : null;
         return ToResult(created.Status, created.WebsiteKey, signInToken);
+    }
+
+    internal static async Task<IResult> HandleBrowserFirstAccountAsync(
+        HttpContext context,
+        FirstHostAccountService service,
+        IAdminUserRepository users)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        if (!HostSetupBrowserGuard.HasValidHostToken(context, allowCookie: true))
+        {
+            return Results.StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        if (!string.Equals(context.Request.Headers[HostSetupBrowserGuard.BrowserRequestHeaderName].ToString(), "1", StringComparison.Ordinal))
+        {
+            return Results.StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        if (!context.Request.HasJsonContentType())
+        {
+            return Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
+        }
+
+        var settingsPath = HostAccountReadyMarker.ResolveSettingsPath(context.RequestServices);
+        var saveDir = HostAccountReadyMarker.ResolveSaveDir(context.RequestServices) ?? Path.GetDirectoryName(settingsPath) ?? AppContext.BaseDirectory;
+        if (HostAccountReadyMarker.IsReady(saveDir))
+        {
+            // Fail closed when the ready marker already exists, even if the database is empty or swapped.
+            return Results.Json(new { status = "NotAllowed", redirectUrl = "/login" }, statusCode: StatusCodes.Status409Conflict);
+        }
+
+        using var buffer = new MemoryStream();
+        var chunk = new byte[1024];
+        int read;
+        while ((read = await context.Request.Body.ReadAsync(chunk, context.RequestAborted).ConfigureAwait(false)) > 0)
+        {
+            await buffer.WriteAsync(chunk.AsMemory(0, read), context.RequestAborted).ConfigureAwait(false);
+            if (buffer.Length > MaxBrowserBodyBytes)
+            {
+                return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+            }
+        }
+
+        BrowserFirstAccountRequest? request;
+        try
+        {
+            request = System.Text.Json.JsonSerializer.Deserialize<BrowserFirstAccountRequest>(
+                buffer.ToArray(),
+                new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return Results.Json(new { status = "InvalidRequest" }, statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        if (request is null)
+        {
+            return Results.Json(new { status = "InvalidRequest" }, statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        if (!request.DisclaimerAccepted)
+        {
+            return Results.Json(new { status = "DisclaimerRequired" }, statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        var gameAddress = request.GameAddress?.Trim() ?? string.Empty;
+        if (!HNMO.Interfaces.HostSettingsValidator.IsValidGameAddress(gameAddress))
+        {
+            return Results.Json(new { status = "InvalidGameAddress" }, statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        if (request.GameAddressRefreshSeconds is { } refresh && refresh != 0 && refresh is < 30 or > 86400)
+        {
+            return Results.Json(new { status = "InvalidGameAddressRefresh" }, statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        var isVi = request.Language?.StartsWith("vi", StringComparison.OrdinalIgnoreCase) == true
+            || (string.IsNullOrWhiteSpace(request.Language)
+                && context.Request.Headers.AcceptLanguage.ToString().StartsWith("vi", StringComparison.OrdinalIgnoreCase));
+
+        var logger = context.RequestServices.GetService(typeof(Microsoft.Extensions.Logging.ILoggerFactory)) is Microsoft.Extensions.Logging.ILoggerFactory lf
+            ? lf.CreateLogger(nameof(HostSetupEndpoints))
+            : null;
+
+        var brandName = request.BrandName?.Trim();
+        var brandDesc = request.BrandDescription?.Trim();
+        var brandAccent = request.BrandAccent?.Trim();
+        var hasBrand = !string.IsNullOrWhiteSpace(brandName)
+            || !string.IsNullOrWhiteSpace(brandDesc)
+            || !string.IsNullOrWhiteSpace(brandAccent);
+        if (hasBrand)
+        {
+            var candidateBrand = new HNMO.Interfaces.HostBrandSettings
+            {
+                Name = brandName ?? string.Empty,
+                ShortDescription = brandDesc ?? string.Empty,
+                AccentColor = brandAccent ?? string.Empty,
+                MigratedFromSeasonSix = true,
+            };
+            var brandErrors = HNMO.Interfaces.HostSettingsValidator.ValidateBrand(candidateBrand, requireName: false, vi: isVi);
+            if (brandErrors.Count > 0)
+            {
+                return Results.Json(
+                    new
+                    {
+                        status = "InvalidBrand",
+                        error = "invalidBrand",
+                        message = brandErrors[0],
+                        errors = brandErrors,
+                    },
+                    statusCode: StatusCodes.Status400BadRequest);
+            }
+        }
+
+        var created = await service.CreateFirstWithWebsiteKeyAsync(request.Name, request.Email, request.Password, request.Confirmation, context.RequestAborted).ConfigureAwait(false);
+        if (created.Status == HostAccountStatus.NotAllowed)
+        {
+            HostAccountReadyMarker.EnsureWrittenIfMissing(saveDir, logger);
+            return Results.Json(new { status = "NotAllowed", redirectUrl = "/login" }, statusCode: StatusCodes.Status409Conflict);
+        }
+
+        if (created.Status != HostAccountStatus.Done)
+        {
+            return ToResult(created.Status);
+        }
+
+        var trimmedName = request.Name?.Trim() ?? string.Empty;
+        var createdUser = trimmedName.Length > 0
+            ? await users.GetByNormalizedLoginNameAsync(trimmedName.ToUpperInvariant(), context.RequestAborted).ConfigureAwait(false)
+            : null;
+
+        var settings = HNMO.Interfaces.HostSettingsStore.LoadOrCreateStrict(settingsPath);
+        settings.HostDisclaimerAcceptedAtUtc = DateTimeOffset.UtcNow;
+        settings.HostLoginName = trimmedName;
+        if (string.IsNullOrWhiteSpace(settings.HostAdminUserId) && createdUser is not null)
+        {
+            settings.HostAdminUserId = createdUser.Id.ToString();
+        }
+
+        settings.HostDisclaimerVersion = string.IsNullOrWhiteSpace(request.DisclaimerVersion)
+            ? HNMO.Interfaces.HostSettings.CurrentHostDisclaimerVersion
+            : request.DisclaimerVersion.Trim();
+        if (gameAddress.Length > 0)
+        {
+            settings.GameAddress = gameAddress;
+        }
+
+        if (request.GameAddressRefreshSeconds is { } validRefresh)
+        {
+            settings.GameAddressRefreshSeconds = validRefresh;
+        }
+
+        HNMO.Interfaces.HostSettingsStore.Save(settingsPath, settings);
+
+        bool? brandSaved = null;
+        string? brandSaveError = null;
+        if (hasBrand)
+        {
+            try
+            {
+                settings.Brand ??= new HNMO.Interfaces.HostBrandSettings();
+                if (!string.IsNullOrWhiteSpace(brandName))
+                {
+                    settings.Brand.Name = brandName;
+                }
+
+                if (!string.IsNullOrWhiteSpace(brandDesc))
+                {
+                    settings.Brand.ShortDescription = brandDesc;
+                }
+
+                if (!string.IsNullOrWhiteSpace(brandAccent))
+                {
+                    settings.Brand.AccentColor = brandAccent;
+                }
+
+                settings.Brand.MigratedFromSeasonSix = true;
+                HNMO.Interfaces.HostSettingsStore.Save(settingsPath, settings);
+                brandSaved = true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+            {
+                brandSaved = false;
+                brandSaveError = isVi
+                    ? "Không thể lưu cài đặt thương hiệu do lỗi đọc/ghi tệp."
+                    : "Could not save brand settings due to a file I/O error.";
+            }
+        }
+
+        var hostName = request.HostName?.Trim() ?? string.Empty;
+        var hostContact = request.HostContact?.Trim() ?? string.Empty;
+        var heardFrom = HNMO.GameLogic.DeveloperHub.NormalizeHeardFrom(request.HeardFrom);
+        if (hostName.Length > 0 || hostContact.Length > 0 || heardFrom is not null)
+        {
+            HNMO.GameLogic.DeveloperHub.ChangeState(s =>
+            {
+                if (hostName.Length > 0)
+                {
+                    s.HostName = hostName;
+                }
+
+                if (hostContact.Length > 0)
+                {
+                    s.HostContact = hostContact;
+                }
+
+                if (heardFrom is not null)
+                {
+                    s.HeardFrom = heardFrom;
+                }
+            });
+        }
+
+        var keyPath = HostAccountReadyMarker.ResolveWebsiteKeyPath(context.RequestServices, saveDir);
+        var websiteConnection = HostAccountReadyMarker.WriteWebsiteKeyIfMissing(keyPath, created.WebsiteKey, logger);
+        HostAccountReadyMarker.EnsureWrittenIfMissing(saveDir, logger);
+
+        var wizardService = context.RequestServices.GetService(typeof(ISetupWizardService)) as ISetupWizardService;
+        wizardService?.MarkFirstRunAutoOpenPending();
+        var postSignInUrl = GetRedirectAfterAutoSignIn(wizardService);
+        var redirectUrl = $"/login?user={Uri.EscapeDataString(trimmedName)}&returnUrl={Uri.EscapeDataString(postSignInUrl)}";
+        if (createdUser is not null)
+        {
+            await context.SignInAsync(
+                CookieAuthenticationDefaults.AuthenticationScheme,
+                CreateAutoSignInPrincipal(createdUser),
+                new AuthenticationProperties { IsPersistent = true }).ConfigureAwait(false);
+            redirectUrl = postSignInUrl;
+        }
+
+        // Never return the raw websiteKey to the browser; it is stored only in save/api-key.txt.
+        return Results.Json(new
+        {
+            status = "Done",
+            websiteConnection,
+            brandSaved,
+            brandSaveError,
+            redirectUrl,
+        });
     }
 
     private static string? ResolveHostWindowStateFile(HttpContext context)
@@ -738,6 +1056,39 @@ public static class HostSetupEndpoints
         string? HeardFrom = null,
         string? GameAddress = null,
         int? GameAddressRefreshSeconds = null);
+
+    /// <summary>The browser first-run account creation request body.</summary>
+    /// <param name="Name">The login name.</param>
+    /// <param name="Email">The private e-mail address.</param>
+    /// <param name="Password">The password.</param>
+    /// <param name="Confirmation">The password again.</param>
+    /// <param name="DisclaimerAccepted">Whether the host read and accepted the developer disclaimer.</param>
+    /// <param name="DisclaimerVersion">The version of the disclaimer text accepted.</param>
+    /// <param name="HostName">Optional host name saved for developer hub reports.</param>
+    /// <param name="HostContact">Optional host contact saved for developer hub reports.</param>
+    /// <param name="HeardFrom">Optional allow-listed source tag saved for the first-setup report.</param>
+    /// <param name="GameAddress">Optional public host address (<c>public</c>, DNS name, or IPv4) for gateway hosting.</param>
+    /// <param name="GameAddressRefreshSeconds">Optional lookup refresh interval in seconds (0 or 30..86400).</param>
+    /// <param name="BrandName">Optional initial server brand name.</param>
+    /// <param name="BrandDescription">Optional initial server brand short description.</param>
+    /// <param name="BrandAccent">Optional initial server brand accent hex color.</param>
+    /// <param name="Language">Preferred UI language (<c>en</c> or <c>vi</c>).</param>
+    public sealed record BrowserFirstAccountRequest(
+        string? Name,
+        string? Email,
+        string? Password,
+        string? Confirmation,
+        bool DisclaimerAccepted = false,
+        string? DisclaimerVersion = null,
+        string? HostName = null,
+        string? HostContact = null,
+        string? HeardFrom = null,
+        string? GameAddress = null,
+        int? GameAddressRefreshSeconds = null,
+        string? BrandName = null,
+        string? BrandDescription = null,
+        string? BrandAccent = null,
+        string? Language = null);
 
     /// <summary>The body of the password reset.</summary>
     /// <param name="Name">The login name; empty for the only Administrator.</param>

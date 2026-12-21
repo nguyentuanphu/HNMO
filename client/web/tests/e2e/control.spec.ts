@@ -4,23 +4,33 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import zlib from 'node:zlib';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const BRIDGE_DIR = path.resolve(__dirname, '../../bridge');
 const PUBLIC_DIR = path.resolve(__dirname, '../../public');
 
-test.describe('/control page logs, retention, backups, and disk usage', () => {
-  test('renders disk usage, searches active + gzipped logs, saves settings, backs up and restores in EN + VI', async ({ page }) => {
+async function expectControlRedirectOrRecovery(
+  getResp: () => Promise<import('@playwright/test').APIResponse>,
+): Promise<void> {
+  const resp = await getResp();
+  expect([200, 302]).toContain(resp.status());
+  if (resp.status() === 302) {
+    const location = resp.headers().location ?? '';
+    expect(location).toMatch(/\/(create-host-account|server-control)$/);
+    expect(location).not.toContain('#host=');
+  } else {
+    const html = await resp.text();
+    expect(html).toContain('id="hnmo-dev-credit"');
+    expect(html).not.toContain('id="hostSignIn"');
+    expect(html).not.toContain('id="cfgMaxLogDays"');
+    expect(html).not.toContain('id="websiteConnectionCard"');
+    expect(html).not.toContain('id="hostAccountCard"');
+  }
+}
+
+test.describe('/control removal, recovery fallback, and host-token API security', () => {
+  test('serves recovery page without legacy /control DOM and enforces host token and proxy rules', async ({ request }) => {
     const tmpSave = fs.mkdtempSync(path.join(os.tmpdir(), 'hnmo-control-e2e-'));
-    const logsDir = path.join(tmpSave, 'logs');
-    fs.mkdirSync(logsDir, { recursive: true });
-    fs.writeFileSync(path.join(logsDir, 'server.log'), 'live-line: Server ready on port 55901\n', 'utf8');
-    fs.writeFileSync(path.join(logsDir, 'database.log'), 'db-line: PostgreSQL checkpoint complete\n', 'utf8');
-    fs.writeFileSync(
-      path.join(logsDir, 'server.2026-11-15.1.log.gz'),
-      zlib.gzipSync(Buffer.from('archived-line: Player Alice traded item\n', 'utf8')),
-    );
     fs.writeFileSync(path.join(tmpSave, 'hnmo-state.json'), '{"v":1,"sections":{"test":"before"}}', 'utf8');
     fs.writeFileSync(path.join(tmpSave, 'setup-complete.json'), '{"completedUtc":"2026-12-11T00:00:00Z"}', 'utf8');
 
@@ -63,7 +73,7 @@ test.describe('/control page logs, retention, backups, and disk usage', () => {
       expect(hostToken).toMatch(/^[0-9a-f]{64}$/);
 
       // Security checks: no token, wrong token, and proxy headers must all get 403 even on loopback.
-      for (const endpoint of ['/api/control/status', '/api/control/ports', '/api/control/update']) {
+      for (const endpoint of ['/api/control/status', '/api/control/ports', '/api/control/update', '/api/control/maintenance-settings', '/api/control/client-update', '/api/control/tunnel/status']) {
         expect((await fetch(`${base}${endpoint}`)).status, `${endpoint} without token`).toBe(403);
         expect((await fetch(`${base}${endpoint}`, {
           headers: { 'X-HNMO-Host-Token': '0'.repeat(64) },
@@ -73,69 +83,25 @@ test.describe('/control page logs, retention, backups, and disk usage', () => {
         })).status, `${endpoint} through proxy`).toBe(403);
       }
 
-      page.on('dialog', (dialog) => { void dialog.accept(); });
-      await page.route('**/api/control/host-account', route => route.fulfill({
-        json: { adminReachable: false, needsFirstAccount: false, databaseReady: true, setupComplete: true },
-      }));
+      for (const endpoint of ['/api/control/maintenance-settings', '/api/control/vacuum', '/api/control/client-update/publish', '/api/control/tunnel/start', '/api/control/tunnel/stop']) {
+        expect((await fetch(`${base}${endpoint}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{}',
+        })).status, `${endpoint} POST without token`).toBe(403);
+      }
 
-      // Opening /control without the #host secret fails closed and shows the host sign-in notice.
-      await page.goto(`${base}/control`, { waitUntil: 'domcontentloaded' });
-      await expect(page.locator('#hostSignIn')).toBeVisible();
+      for (const removedEndpoint of ['/api/control/setup', '/api/control/crash-watch/ack', '/api/control/hub-link/complete']) {
+        const res = await fetch(`${base}${removedEndpoint}`, {
+          method: 'POST',
+          headers: { 'X-HNMO-Host-Token': hostToken, 'Content-Type': 'application/json' },
+          body: '{}',
+        });
+        expect([404, 405], `${removedEndpoint} should remain removed`).toContain(res.status);
+      }
 
-      // Navigate away first so #host=<secret> triggers a fresh document load rather than an in-page hash jump.
-      await page.goto('about:blank');
-      await page.goto(`${base}/control#host=${hostToken}`, { waitUntil: 'domcontentloaded' });
-      await expect(page.locator('#diskSummary')).toContainText('Drive (');
-      await expect(page.locator('#hostSignIn')).toHaveCount(0);
-      expect(new URL(page.url()).hash).toBe('');
-
-      // Help toggle and EN/VI language switch
-      await page.click('#helpBtn');
-      await expect(page.locator('#helpBox')).toBeVisible();
-      await page.click('#langVi');
-      await expect(page.locator('[data-i18n="title"]')).toHaveText('Bảng điều khiển HNMO');
-      await page.click('#langEn');
-
-      // Log search across both active and gzipped logs
-      await page.fill('#logSearch', 'archived-line');
-      await page.click('#btnLogSearch');
-      await expect(page.locator('#logOutput')).toContainText('Player Alice traded item');
-
-      // Save retention settings and verify persisted to host-settings.json
-      await page.fill('#cfgMaxLogDays', '30');
-      await page.click('#btnSaveMaint');
-      await expect(page.locator('#statusMsg')).toContainText('Retention settings saved');
-      const savedSettings = JSON.parse(fs.readFileSync(path.join(tmpSave, 'host-settings.json'), 'utf8'));
-      expect(savedSettings.Maintenance.MaxLogDays).toBe(30);
-
-      // Backup now, mutate state file, then restore via UI button (a backup of this folder: no identity question)
-      fs.writeFileSync(path.join(tmpSave, 'install-id'), '0123456789abcdef0123456789abcdef', 'utf8');
-      await expect(page.getByText('Keep backup files private')).toBeVisible();
-      await page.click('#btnBackup');
-      await expect(page.locator('#backupRows tr')).toHaveCount(1);
-      fs.writeFileSync(path.join(tmpSave, 'hnmo-state.json'), '{"corrupted":true}', 'utf8');
-      await page.locator('#backupRows button[data-restore]').first().click();
-      await expect(page.locator('#statusMsg')).toContainText('restored');
-      expect(fs.readFileSync(path.join(tmpSave, 'hnmo-state.json'), 'utf8')).toContain('"before"');
-      await expect(page.locator('#restoreIdDialog')).not.toBeVisible();
-
-      // The same backup seen from another folder (another install id): the host picks the identity, nothing pre-selected.
-      fs.writeFileSync(path.join(tmpSave, 'install-id'), 'fedcba9876543210fedcba9876543210', 'utf8');
-      fs.writeFileSync(path.join(tmpSave, 'hnmo-state.json'), '{"corrupted":true}', 'utf8');
-      await page.locator('#backupRows button[data-restore]').first().click();
-      const idDialog = page.locator('#restoreIdDialog');
-      await expect(idDialog).toBeVisible();
-      await expect(idDialog.locator('input[name="installId"]:checked')).toHaveCount(0);
-      await expect(page.locator('#restoreIdConfirm')).toBeDisabled();
-      await idDialog.locator('input[value="keepThisFolder"]').check();
-      await expect(page.locator('#restoreIdConfirm')).toBeEnabled();
-      await page.locator('#restoreIdConfirm').click();
-      await expect(idDialog).not.toBeVisible();
-      const restoreLog = path.join(tmpSave, 'logs', 'restore.log');
-      await expect.poll(() => (fs.existsSync(restoreLog) ? fs.readFileSync(restoreLog, 'utf8') : '')).toContain("keep this folder's install id");
-      await expect(page.locator('#statusMsg')).toContainText('restored');
-      expect(fs.readFileSync(path.join(tmpSave, 'hnmo-state.json'), 'utf8')).toContain('"before"');
-      expect(fs.readFileSync(path.join(tmpSave, 'install-id'), 'utf8')).toBe('fedcba9876543210fedcba9876543210');
+      await expectControlRedirectOrRecovery(() => request.get(`${base}/control`, { maxRedirects: 0 }));
+      await expectControlRedirectOrRecovery(() => request.get(`${base}/control/console`, { maxRedirects: 0 }));
     } finally {
       child.kill();
       await new Promise((r) => setTimeout(r, 200));
@@ -144,49 +110,11 @@ test.describe('/control page logs, retention, backups, and disk usage', () => {
   });
 });
 
-for (const [language, expectedLang, disk, log, backup, error] of [
-  ['en', 'en', 'Drive (', 'All logs', 'Backup created: fictional.zip', 'Launcher is disabled.'],
-  ['vi', 'vi', 'Ổ đĩa (', 'Tất cả nhật ký', 'Đã tạo bản sao lưu: fictional.zip', 'Trình khởi chạy đang tắt.'],
-  ['de', 'en', 'Drive (', 'All logs', 'Backup created: fictional.zip', 'Launcher is disabled.'],
-  ['zh-CN', 'en', 'Drive (', 'All logs', 'Backup created: fictional.zip', 'Launcher is disabled.'],
-]) {
-  test(`control runtime messages expose EN/VI only (lang=${language})`, async ({ page }) => {
-    await page.route('**/api/control/host-account', route => route.fulfill({
-      json: { adminReachable: false, needsFirstAccount: false, databaseReady: true, setupComplete: true },
-    }));
-    await page.route('**/api/control/status', route => route.fulfill({ json: {
-      disk: { driveRoot: '/', isLowDisk: true, lowDiskWarningMb: 64 },
-      backups: [],
-      crashWatch: {
-        unacknowledgedCount: 1,
-        incidents: [{ occurredAtSydney: '2026-11-24 22:01', exitCode: 17, autoRestarted: true, delaySeconds: 12 }],
-      },
-    } }));
-    await page.route('**/api/control/logs?*', route => route.fulfill({ json: { files: [], lines: [] } }));
-    await page.route('**/api/control/backup', route => route.fulfill({ json: { fileName: 'fictional.zip' } }));
-    await page.route('**/api/control/start', route => route.fulfill({
-      status: 400, json: { message: 'Launcher is disabled.', messageKey: 'launcherDisabled' },
-    }));
-
-    await page.goto(`/control?lang=${language}`);
-    await expect(page.locator('.lang-btns button')).toHaveCount(2);
-    await expect(page.locator('#langEn')).toBeVisible();
-    await expect(page.locator('#langVi')).toBeVisible();
-    await expect(page.locator('html')).toHaveAttribute('lang', expectedLang);
-    await expect(page.locator('#diskSummary')).toContainText(disk);
-    await expect(page.locator('#crashBannerDetail')).toContainText(/17.*12/);
-    await expect(page.locator('#logFileSelect option').first()).toHaveText(log);
-    await page.locator('#btnBackup').click();
-    await expect(page.locator('#statusMsg')).toHaveText(backup);
-    await page.locator('#btnStart').click();
-    await expect(page.locator('#statusMsg')).toContainText(error);
-  });
-}
-
-test('launcher keeps static control files private and requires a valid host token for /api/control/*', async ({ request, page }) => {
-  expect((await request.get('/control/console')).status()).toBe(404);
+test('launcher keeps static control files private, redirects or serves recovery on /control/*, and requires a valid host token for /api/control/*', async ({ request }) => {
   expect((await request.get('/control.html')).status()).toBe(404);
   expect((await request.get('/control-recovery.html')).status()).toBe(404);
+  await expectControlRedirectOrRecovery(() => request.get('/control', { maxRedirects: 0 }));
+  await expectControlRedirectOrRecovery(() => request.get('/control/console', { maxRedirects: 0 }));
 
   const tokenFile = path.resolve(BRIDGE_DIR, '../save/host-setup.token');
   const hostToken = (process.env.HNMO_HOST_SETUP_TOKEN ?? (fs.existsSync(tokenFile) ? fs.readFileSync(tokenFile, 'utf8') : '')).trim();
@@ -217,109 +145,13 @@ test('launcher keeps static control files private and requires a valid host toke
   expect(services.slice(0, 5)).toEqual(['web', 'admin', 'game', 'classic', 'database']);
   for (const service of services.slice(5)) expect(service).toMatch(/^(s6|s9|arena) (ConnectServer|GameServer|ChatServer)( \d+)?( bridge)?$/);
   expect(services.slice(5).some(service => service.endsWith(' bridge')), 'the Realm endpoints include their bridge listeners').toBe(true);
-
-  // Real browser console holding the secret via #host claims its cookie and drives status/update/ports.
-  await page.route('**/api/control/host-account', route => route.fulfill({
-    json: { adminReachable: false, needsFirstAccount: false, databaseReady: true, setupComplete: true },
-  }));
-  await page.goto(`/control#host=${hostToken}`, { waitUntil: 'domcontentloaded' });
-  await page.click('#btnCheckPorts');
-  await expect(page.locator('#portInfo')).toContainText('44406');
-  await expect(page.locator('#hostSignIn')).toHaveCount(0);
 });
 
-test('F1: website setup is removed from account.html and lives on /control with EN + VI and rotate', async ({ page }) => {
+test('F1: website setup is removed from account.html and legacy /control UI is gone', async ({ page, request }) => {
   await page.route('**/portal/status', route => route.fulfill({ json: { ready: false } }));
   await page.goto('/account.html', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('#setupPanel')).toHaveCount(0);
   await expect(page.locator('#setupForm')).toHaveCount(0);
 
-  const tokenFile = path.resolve(BRIDGE_DIR, '../save/host-setup.token');
-  const hostToken = (process.env.HNMO_HOST_SETUP_TOKEN ?? (fs.existsSync(tokenFile) ? fs.readFileSync(tokenFile, 'utf8') : '')).trim();
-  expect(hostToken).toMatch(/^[0-9a-f]{64}$/);
-
-  let ready = false;
-  const setupRequests: { apiKey?: string; rotate?: string }[] = [];
-  await page.unroute('**/portal/status');
-  await page.route('**/portal/status', route => route.fulfill({ json: { ready } }));
-  await page.route('**/portal/setup', async route => {
-    const body = route.request().postDataJSON() as { apiKey?: string; rotate?: string };
-    setupRequests.push(body);
-    if (body.apiKey === 'bad-key') {
-      await route.fulfill({ status: 400, json: { error: 'The game server refused this key (Unauthorized).' } });
-      return;
-    }
-    ready = true;
-    await route.fulfill({ json: { saved: true } });
-  });
-  await page.route('**/api/control/host-account', route => route.fulfill({
-    json: { adminReachable: false, needsFirstAccount: false, databaseReady: true, setupComplete: true },
-  }));
-
-  await page.goto('about:blank');
-  await page.goto(`/control#host=${hostToken}`, { waitUntil: 'domcontentloaded' });
-  await page.click('#langEn');
-  await expect(page.locator('#websiteConnectionCard')).toBeVisible();
-  await expect(page.locator('#wcStatusText')).toHaveText('Not connected');
-  await page.locator('#websiteConnectionCard').screenshot({ path: 'test-results/f1-control-not-connected-en.png' });
-
-  await page.fill('#wcApiKey', 'bad-key');
-  await page.click('#wcSubmit');
-  await expect(page.locator('#wcMessage')).toContainText('The game server refused this key');
-
-  await page.fill('#wcApiKey', 'valid-key-123');
-  await page.click('#wcSubmit');
-  await expect(page.locator('#wcMessage')).toContainText('Saved. Registration is ready.');
-  await expect(page.locator('#wcStatusText')).toHaveText('Connected');
-  await expect(page.locator('#btnWcReplace')).toBeVisible();
-
-  await page.click('#btnWcReplace');
-  await expect(page.locator('#wcSetupBox')).toBeVisible();
-  await page.fill('#wcApiKey', 'rotated-key-456');
-  await page.click('#wcSubmit');
-  expect(setupRequests.at(-1)).toEqual({ apiKey: 'rotated-key-456', rotate: 'true' });
-
-  await page.click('#langVi');
-  await expect(page.locator('#wcStatusText')).toHaveText('Đã kết nối');
-  await expect(page.locator('#btnWcReplace')).toHaveText('Thay khóa');
-  await page.locator('#websiteConnectionCard').screenshot({ path: 'test-results/f1-control-connected-vi.png' });
-});
-
-test('F2: host account setup requires reading and accepting the developer disclaimer in EN + VI', async ({ page }) => {
-  const tokenFile = path.resolve(BRIDGE_DIR, '../save/host-setup.token');
-  const hostToken = (process.env.HNMO_HOST_SETUP_TOKEN ?? (fs.existsSync(tokenFile) ? fs.readFileSync(tokenFile, 'utf8') : '')).trim();
-  expect(hostToken).toMatch(/^[0-9a-f]{64}$/);
-
-  let postedBody: Record<string, unknown> | null = null;
-  await page.route('**/api/control/host-account', async route => {
-    if (route.request().method() === 'POST') {
-      postedBody = route.request().postDataJSON() as Record<string, unknown>;
-      await route.fulfill({ status: 400, json: { status: 'InvalidName' } });
-      return;
-    }
-    await route.fulfill({ json: { adminReachable: true, needsFirstAccount: true, databaseReady: true } });
-  });
-
-  await page.goto('about:blank');
-  await page.goto(`/control#host=${hostToken}`, { waitUntil: 'domcontentloaded' });
-  await page.click('#langEn');
-  await expect(page.locator('#hostAccountCard')).toBeVisible();
-  await expect(page.locator('#haDisclaimerBox')).toContainText('HNMO Developments only develops the HNMO software.');
-  await expect(page.locator('#haSubmit')).toBeDisabled();
-  await page.locator('#hostAccountCard').screenshot({ path: 'test-results/f2-host-account-en.png' });
-
-  await page.click('#langVi');
-  await expect(page.locator('#haDisclaimerBox')).toContainText('HNMO Developments chỉ phát triển phần mềm HNMO.');
-  await expect(page.locator('#haSubmit')).toBeDisabled();
-  await page.locator('#hostAccountCard').screenshot({ path: 'test-results/f2-host-account-vi.png' });
-
-  await page.fill('#haEmail', 'host@example.com');
-  await page.fill('#haPassword', 'very-strong-host-pass');
-  await page.fill('#haConfirm', 'very-strong-host-pass');
-  await page.check('#haDisclaimerCheck');
-  await expect(page.locator('#haSubmit')).toBeEnabled();
-  await page.click('#haSubmit');
-
-  await expect.poll(() => postedBody).not.toBeNull();
-  expect(postedBody).toMatchObject({ disclaimerAccepted: true, disclaimerVersion: '2026-12-10' });
+  await expectControlRedirectOrRecovery(() => request.get('/control', { maxRedirects: 0 }));
 });

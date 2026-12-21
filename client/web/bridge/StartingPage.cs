@@ -74,16 +74,27 @@ internal static class StartingPage
     /// <summary>Builds the answer for one visitor.</summary>
     /// <param name="snapshot">The launcher's state.</param>
     /// <param name="isHost">True when the request comes from the person at the host computer (HostOnly).</param>
-    /// <returns>The answer; a public visitor never gets the error text, the log folder or the control page's address.</returns>
-    public static StartingInfo Describe(StartupSnapshot snapshot, bool isHost)
+    /// <param name="adminUrl">Optional loopback AdminPanel base URL (defaults to <c>http://127.0.0.1:8095</c>).</param>
+    /// <returns>The answer; a public visitor never gets the error text, the log folder or the control/admin address.</returns>
+    public static StartingInfo Describe(StartupSnapshot snapshot, bool isHost, string? adminUrl = null)
     {
         var ready = snapshot.Stage is StartupStage.Ready or StartupStage.Idle;
         var failed = snapshot.Stage == StartupStage.Failed;
         var percent = ready ? 100 : Math.Clamp(snapshot.Percent, 0, 99);
         var phase = ready ? "ready" : PhaseKey(snapshot.Phase);
-        // The first run goes on at the control page (the owner account and the game name); only the host may open it.
+        // First run goes directly to AdminPanel's /create-host-account; startup failure uses /control (control-recovery.html when admin is down).
         var firstRun = isHost && snapshot.FirstRun;
-        var next = isHost && (snapshot.FirstRun || failed) ? "/control" : "/";
+        var next = "/";
+        if (isHost && snapshot.FirstRun)
+        {
+            var adminBase = NormalizeLoopbackAdminBase(adminUrl);
+            next = $"{adminBase}/create-host-account";
+        }
+        else if (isHost && failed)
+        {
+            next = "/control";
+        }
+
         return new StartingInfo(
             percent,
             failed ? "failed" : phase,
@@ -95,6 +106,20 @@ internal static class StartingPage
             failed && isHost ? snapshot.Error ?? "The start failed." : null,
             failed && isHost ? LogHint : null,
             (int)Math.Max(0, snapshot.Elapsed.TotalSeconds));
+    }
+
+    private static string NormalizeLoopbackAdminBase(string? adminUrl)
+    {
+        if (Uri.TryCreate(adminUrl, UriKind.Absolute, out var uri)
+            && uri.Scheme == Uri.UriSchemeHttp
+            && (uri.Host.Equals("127.0.0.1", StringComparison.OrdinalIgnoreCase)
+                || uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+                || (IPAddress.TryParse(uri.Host.Trim('[', ']'), out var addr) && IPAddress.IsLoopback(addr))))
+        {
+            return $"{uri.Scheme}://{uri.Authority}";
+        }
+
+        return "http://127.0.0.1:8095";
     }
 
     internal static string? TryReadSetupGameName(string? saveDir)
@@ -157,7 +182,8 @@ internal static class StartingPage
         GameLauncher launcher,
         string webRoot,
         Func<string>? expectedHostToken = null,
-        Func<string?>? resolveRealmName = null)
+        Func<string?>? resolveRealmName = null,
+        Func<string>? resolveAdminUrl = null)
     {
         app.MapGet(PagePath, async (HttpContext context) =>
         {
@@ -192,7 +218,7 @@ internal static class StartingPage
         {
             context.Response.Headers.CacheControl = "no-store";
             var isHost = HostOnly.HasHostToken(context, expectedHostToken?.Invoke() ?? string.Empty);
-            return Results.Json(Describe(launcher.GetStartupSnapshot(), isHost));
+            return Results.Json(Describe(launcher.GetStartupSnapshot(), isHost, resolveAdminUrl?.Invoke()));
         }).RequireRateLimiting("per-visitor");
     }
 

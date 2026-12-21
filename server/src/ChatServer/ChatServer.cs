@@ -34,6 +34,12 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
     private readonly Lock _clientsLock = new();
 
     private readonly IList<ChatServerListener> _listeners = new List<ChatServerListener>();
+    private readonly IList<ChatServerListener> _failedListeners = new List<ChatServerListener>();
+    private readonly Lock _listenersLock = new();
+    private readonly Lock _lifecycleLock = new();
+
+    private CancellationTokenSource? _startRetryCts;
+    private int _startRetryAttempts;
 
     private Timer? _clientCleanupTimer;
     private Timer? _roomCleanupTimer;
@@ -106,6 +112,22 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
         }
     }
 
+    /// <summary>
+    /// Gets a value indicating whether the server has been initialized with settings.
+    /// </summary>
+    public bool IsInitialized => this._settings is not null;
+
+    private bool HasBoundPrimaryListener
+    {
+        get
+        {
+            lock (this._listenersLock)
+            {
+                return this._listeners.Any(l => l.IsPrimaryBound);
+            }
+        }
+    }
+
     private ChatServerSettings Settings => this._settings ?? throw new InvalidOperationException("The server was not initialized before");
 
     /// <inheritdoc />
@@ -131,6 +153,18 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
     /// <inheritdoc/>
     public async ValueTask<ChatServerAuthenticationInfo?> RegisterClientAsync(ushort roomId, string clientName)
     {
+        if (this.ServerState != ServerState.Started || !this.HasBoundPrimaryListener)
+        {
+            this._logger.LogWarning("RegisterClient: Chat server is not ready (state: {State}) for room {RoomId} and '{ClientName}'.", this.ServerState, roomId, clientName);
+            return null;
+        }
+
+        if (roomId == ushort.MaxValue)
+        {
+            this._logger.LogWarning("RegisterClient: Invalid chat room sentinel id {RoomId} for '{ClientName}'.", roomId, clientName);
+            return null;
+        }
+
         var room = this._manager.GetChatRoom(roomId);
         if (room is null)
         {
@@ -139,7 +173,9 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
             throw new ArgumentException(errorMessage, nameof(roomId));
         }
 
-        var ipAddress = await this._addressResolver.ResolveIPv4Async().ConfigureAwait(false);
+        var ipAddress = this._addressResolver is ConfigurableIpResolver configurableIpResolver
+            ? await configurableIpResolver.ResolveInitialNonBlockingAsync().ConfigureAwait(false)
+            : await this._addressResolver.ResolveIPv4Async().ConfigureAwait(false);
         var index = room.GetNextClientIndex();
         var authenticationInfo = new ChatServerAuthenticationInfo(index, roomId, clientName, ipAddress.ToString(), this.GetRandomAuthenticationToken(index));
         room.RegisterClient(authenticationInfo);
@@ -149,13 +185,19 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
     /// <inheritdoc/>
     public ValueTask<ushort> CreateChatRoomAsync()
     {
+        if (this.ServerState != ServerState.Started || !this.HasBoundPrimaryListener)
+        {
+            this._logger.LogWarning("CreateChatRoom: Chat server is not ready (state: {State}).", this.ServerState);
+            return ValueTask.FromResult(ushort.MaxValue);
+        }
+
         return ValueTask.FromResult(this._manager.CreateChatRoom());
     }
 
     /// <inheritdoc />
     public async Task StartAsync(CancellationToken cancellationToken)
     {
-        await this.StartAsync().ConfigureAwait(false);
+        await this.StartWithRetryAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -163,46 +205,7 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
     /// </summary>
     public async ValueTask StartAsync()
     {
-        if (this.ServerState != ServerState.Stopped)
-        {
-            return;
-        }
-
-        this._logger.LogInformation("Begin starting");
-        var oldState = this.ServerState;
-        this.ServerState = HNMO.Interfaces.ServerState.Starting;
-        try
-        {
-            this.CreateListeners();
-            foreach (var listener in this._listeners)
-            {
-                listener.Start();
-            }
-
-            this.CreateCleanupTimers();
-
-            this.ServerState = HNMO.Interfaces.ServerState.Started;
-            this._logger.LogInformation("Finished starting");
-        }
-        catch (Exception ex)
-        {
-            this._logger.LogError(ex, "Error while starting");
-            this.RemoveCleanupTimers();
-            foreach (var listener in this._listeners)
-            {
-                try
-                {
-                    listener.Stop();
-                }
-                catch (Exception stopEx)
-                {
-                    this._logger.LogDebug(stopEx, "Error while stopping partial listener after failed start.");
-                }
-            }
-
-            this._listeners.Clear();
-            this.ServerState = oldState;
-        }
+        await this.StartWithRetryAsync(CancellationToken.None).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -229,20 +232,33 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
     /// <inheritdoc/>
     public async ValueTask ShutdownAsync()
     {
-        if (this.ServerState != ServerState.Started)
+        List<ChatServerListener> listenersSnapshot;
+        lock (this._lifecycleLock)
         {
-            return;
+            this.CancelStartRetryCore();
+            if (this._serverState != ServerState.Started)
+            {
+                return;
+            }
+
+            this._logger.LogInformation("Begin shutdown");
+            this._serverState = HNMO.Interfaces.ServerState.Stopping;
+            this.RemoveCleanupTimers();
+            lock (this._listenersLock)
+            {
+                listenersSnapshot = this._listeners.ToList();
+                this._listeners.Clear();
+            }
         }
 
-        this._logger.LogInformation("Begin shutdown");
-        this.ServerState = HNMO.Interfaces.ServerState.Stopping;
-        this.RemoveCleanupTimers();
-        foreach (var listener in this._listeners)
+        this.RaisePropertyChanged(nameof(this.ServerState));
+
+        foreach (var listener in listenersSnapshot)
         {
             listener.Stop();
         }
 
-        this._listeners.Clear();
+        this.ClearFailedListeners();
 
         this._logger.LogDebug("Disconnecting all clients");
         List<IChatClient> clients;
@@ -263,7 +279,12 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
             }
         }
 
-        this.ServerState = HNMO.Interfaces.ServerState.Stopped;
+        lock (this._lifecycleLock)
+        {
+            this._serverState = HNMO.Interfaces.ServerState.Stopped;
+        }
+
+        this.RaisePropertyChanged(nameof(this.ServerState));
         this._logger.LogInformation("Finished shutdown");
     }
 
@@ -272,13 +293,232 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
     /// </summary>
     public void Dispose()
     {
-        if (!this._isDisposed)
+        lock (this._lifecycleLock)
         {
+            if (this._isDisposed)
+            {
+                return;
+            }
+
             this._isDisposed = true;
-            this._randomNumberGenerator.Dispose();
-            this._clientCleanupTimer?.Dispose();
-            this._roomCleanupTimer?.Dispose();
+            this.CancelStartRetryCore();
         }
+
+        this.ClearFailedListeners();
+        this._randomNumberGenerator.Dispose();
+        this._clientCleanupTimer?.Dispose();
+        this._roomCleanupTimer?.Dispose();
+    }
+
+    private ValueTask StartWithRetryAsync(CancellationToken cancellationToken)
+    {
+        ServerState? notifyState = null;
+        var shouldLogRetry = false;
+        lock (this._lifecycleLock)
+        {
+            if (this._isDisposed || this._serverState != ServerState.Stopped)
+            {
+                return ValueTask.CompletedTask;
+            }
+
+            if (this.TryStartCore(isRetry: false, out notifyState))
+            {
+                this._startRetryAttempts = 0;
+                this.CancelStartRetryCore();
+            }
+            else if (!this._isDisposed && !cancellationToken.IsCancellationRequested && this._settings is { Endpoints.Count: > 0 } && this._startRetryCts is null)
+            {
+                this._startRetryAttempts = 1;
+                var cts = cancellationToken.CanBeCanceled
+                    ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)
+                    : new CancellationTokenSource();
+                this._startRetryCts = cts;
+                shouldLogRetry = true;
+                _ = Task.Run(() => this.RetryBindLoopAsync(cts));
+            }
+        }
+
+        if (notifyState is not null)
+        {
+            this.RaisePropertyChanged(nameof(this.ServerState));
+        }
+
+        if (shouldLogRetry)
+        {
+            this._logger.LogWarning(
+                "ChatServer primary listener bind failed; retrying in background every {Delay} s at most until bound or stopped.",
+                BridgeListenerHost.MaximumRetryDelay.TotalSeconds);
+        }
+
+        return ValueTask.CompletedTask;
+    }
+
+    private bool TryStartCore(bool isRetry, out ServerState? notifyState)
+    {
+        notifyState = null;
+        if (!isRetry)
+        {
+            this._logger.LogInformation("Begin starting");
+        }
+
+        var oldState = this._serverState;
+        if (!isRetry)
+        {
+            this._serverState = HNMO.Interfaces.ServerState.Starting;
+        }
+
+        try
+        {
+            this.ClearFailedListeners();
+            this.CreateListeners();
+            List<ChatServerListener> listenersSnapshot;
+            lock (this._listenersLock)
+            {
+                listenersSnapshot = this._listeners.ToList();
+            }
+
+            foreach (var listener in listenersSnapshot)
+            {
+                listener.Start();
+            }
+
+            if (listenersSnapshot.Count == 0 || !listenersSnapshot.Any(l => l.IsPrimaryBound))
+            {
+                throw new InvalidOperationException("No chat server listener bound a primary port.");
+            }
+
+            this.CreateCleanupTimers();
+
+            this._serverState = HNMO.Interfaces.ServerState.Started;
+            notifyState = HNMO.Interfaces.ServerState.Started;
+            this._logger.LogInformation("Finished starting");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            if (!isRetry || this._startRetryAttempts % 60 == 0)
+            {
+                this._logger.LogError(ex, "Error while starting");
+            }
+
+            this.RemoveCleanupTimers();
+            List<ChatServerListener> listenersSnapshot;
+            lock (this._listenersLock)
+            {
+                listenersSnapshot = this._listeners.ToList();
+                this._listeners.Clear();
+            }
+
+            foreach (var listener in listenersSnapshot)
+            {
+                try
+                {
+                    if (listener.IsPrimaryBound)
+                    {
+                        listener.Stop();
+                    }
+                    else
+                    {
+                        lock (this._listenersLock)
+                        {
+                            this._failedListeners.Add(listener);
+                        }
+                    }
+                }
+                catch (Exception stopEx)
+                {
+                    this._logger.LogDebug(stopEx, "Error while stopping partial listener after failed start.");
+                }
+            }
+
+            this._serverState = oldState;
+            return false;
+        }
+    }
+
+    private async Task RetryBindLoopAsync(CancellationTokenSource cts)
+    {
+        var token = cts.Token;
+        try
+        {
+            while (!token.IsCancellationRequested)
+            {
+                int failures;
+                lock (this._lifecycleLock)
+                {
+                    if (this._isDisposed || !ReferenceEquals(this._startRetryCts, cts) || this._serverState != ServerState.Stopped)
+                    {
+                        return;
+                    }
+
+                    failures = Math.Max(1, this._startRetryAttempts);
+                }
+
+                await Task.Delay(BridgeListenerHost.RetryDelay(failures), token).ConfigureAwait(false);
+
+                ServerState? notifyState = null;
+                var bound = false;
+                var recoveredAfter = 0;
+                lock (this._lifecycleLock)
+                {
+                    if (this._isDisposed || token.IsCancellationRequested || !ReferenceEquals(this._startRetryCts, cts) || this._serverState != ServerState.Stopped)
+                    {
+                        return;
+                    }
+
+                    if (this.TryStartCore(isRetry: true, out notifyState))
+                    {
+                        recoveredAfter = this._startRetryAttempts;
+                        this._startRetryAttempts = 0;
+                        this._startRetryCts = null;
+                        bound = true;
+                    }
+                    else
+                    {
+                        this._startRetryAttempts++;
+                    }
+                }
+
+                if (notifyState is not null)
+                {
+                    this.RaisePropertyChanged(nameof(this.ServerState));
+                }
+
+                if (bound)
+                {
+                    this._logger.LogWarning("ChatServer primary listener bound and started after {Attempts} failed attempt(s).", recoveredAfter);
+                    return;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Shutdown or disposal cancelled the retry loop.
+        }
+        catch (Exception ex)
+        {
+            this._logger.LogError(ex, "ChatServer bind retry loop ended unexpectedly.");
+        }
+        finally
+        {
+            lock (this._lifecycleLock)
+            {
+                if (ReferenceEquals(this._startRetryCts, cts))
+                {
+                    this._startRetryCts = null;
+                }
+            }
+
+            cts.Dispose();
+        }
+    }
+
+    private void CancelStartRetryCore()
+    {
+        var cts = this._startRetryCts;
+        this._startRetryCts = null;
+        this._startRetryAttempts = 0;
+        cts?.Cancel();
     }
 
     private void CreateCleanupTimers()
@@ -302,15 +542,40 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
         this._roomCleanupTimer = null;
     }
 
+    private void ClearFailedListeners()
+    {
+        List<ChatServerListener> failedSnapshot;
+        lock (this._listenersLock)
+        {
+            failedSnapshot = this._failedListeners.ToList();
+            this._failedListeners.Clear();
+        }
+
+        foreach (var listener in failedSnapshot)
+        {
+            try
+            {
+                listener.Stop();
+            }
+            catch (Exception ex)
+            {
+                this._logger.LogDebug(ex, "Error while clearing failed chat listener registration.");
+            }
+        }
+    }
+
     private void CreateListeners()
     {
         var idleTimeout = this.Settings.ClientTimeout > TimeSpan.Zero ? this.Settings.ClientTimeout : (TimeSpan?)null;
-        foreach (var endpoint in this.Settings.Endpoints)
+        lock (this._listenersLock)
         {
-            var listener = new ChatServerListener(endpoint, this._plugInManager, this._loggerFactory, idleTimeout);
-            listener.ClientAccepted += this.ChatClientAcceptedAsync;
-            listener.ClientAccepting += this.ChatClientAcceptingAsync;
-            this._listeners.Add(listener);
+            foreach (var endpoint in this.Settings.Endpoints)
+            {
+                var listener = new ChatServerListener(endpoint, this._plugInManager, this._loggerFactory, idleTimeout);
+                listener.ClientAccepted += this.ChatClientAcceptedAsync;
+                listener.ClientAccepting += this.ChatClientAcceptingAsync;
+                this._listeners.Add(listener);
+            }
         }
     }
 

@@ -13,7 +13,7 @@ using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
 
 /// <summary>
-/// Admin Panel page displaying Crash Watch incidents, admin notices, and <c>/control</c> auto-restart policy settings.
+/// Admin Panel page displaying Crash Watch incidents, admin notices, and launcher auto-restart policy settings.
 /// </summary>
 public partial class CrashWatch : ComponentBase
 {
