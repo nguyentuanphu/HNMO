@@ -592,7 +592,8 @@ public class SeasonsPageTests
                 {
                     new { season = "s6", state = "ready", downReason = (string?)null },
                     new { season = "s9", state = "stopped", downReason = SeasonAdmissionRules.HubLinkRequiredDownReason },
-                    new { season = "classic", state = "stopped", downReason = SeasonAdmissionRules.HubLinkRequiredDownReason },
+                    new { season = "arena", state = "stopped", downReason = "arena-requires-running-realms" },
+                    new { season = "classic", state = "stopped", downReason = "missing-data" },
                 },
             }));
             app.MapPost("/api/control/seasons/sync", () => Results.Json(
@@ -621,7 +622,8 @@ public class SeasonsPageTests
             cut.WaitForAssertion(() =>
             {
                 Assert.That(cut.Find("#season-s9-down-reason").TextContent, Does.Contain("HNMO Hub").And.Not.Contain("hub-link-required"));
-                Assert.That(cut.Find("#season-classic-down-reason").TextContent, Does.Contain("HNMO Hub").And.Not.Contain("hub-link-required"));
+                Assert.That(cut.Find("#season-arena-down-reason").TextContent, Does.Contain("one other season").And.Not.Contain("arena-requires-running-realms"));
+                Assert.That(cut.Find("#season-classic-down-reason").TextContent, Does.Contain("Data_S9").And.Not.Contain("missing-data"));
             });
 
             // Simulate link cleared server-side just before sync runs.

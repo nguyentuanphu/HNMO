@@ -366,7 +366,7 @@ internal static class ControlEndpoints
             }
 
             var s6 = live?.SeasonSixEnabled ?? opts.SeasonSixEnabled;
-            var s9 = live?.SeasonNineEnabled ?? opts.SeasonNineEnabled;
+            var s9 = (live?.SeasonNineEnabled ?? opts.SeasonNineEnabled) && opts.SeasonNineDataAvailable;
             var classic = live?.ClassicEnabled ?? opts.ClassicEnabled;
             var arena = (live?.ArenaEnabled ?? opts.ArenaEnabled) && HnmoSeasonInstance.HasArenaDependencies(s6, s9, classic);
             if (s6)
@@ -2040,7 +2040,7 @@ internal static class ControlEndpoints
             : null;
 
         var s6Enabled = live?.SeasonSixEnabled ?? options.SeasonSixEnabled;
-        var s9Enabled = live?.SeasonNineEnabled ?? options.SeasonNineEnabled;
+        var s9Enabled = (live?.SeasonNineEnabled ?? options.SeasonNineEnabled) && seasonNineDataAvailable;
         var classicEnabled = live?.ClassicEnabled ?? options.ClassicEnabled;
         var arenaEnabled = (live?.ArenaEnabled ?? options.ArenaEnabled) && HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Enabled, classicEnabled);
 
@@ -2284,7 +2284,7 @@ internal static class ControlEndpoints
     {
         var live = preloaded ?? LoadLiveSettings(options, saveDir);
         var s6On = live?.SeasonSixEnabled ?? launcher?.IsSeasonSixEnabled() ?? options.SeasonSixEnabled;
-        var s9On = live?.SeasonNineEnabled ?? launcher?.IsSeasonNineEnabled() ?? options.SeasonNineEnabled;
+        var s9On = (live?.SeasonNineEnabled ?? launcher?.IsSeasonNineEnabled() ?? options.SeasonNineEnabled) && options.SeasonNineDataAvailable;
         var classicOn = live?.ClassicEnabled ?? launcher?.IsClassicEnabled() ?? options.ClassicEnabled;
         var arenaOn = (live?.ArenaEnabled ?? launcher?.IsArenaEnabled() ?? options.ArenaEnabled)
             && HnmoSeasonInstance.HasArenaDependencies(s6On, s9On, classicOn);

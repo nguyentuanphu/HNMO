@@ -61,12 +61,15 @@ public partial class HostSettingsPage
     /// <summary>Gets a value indicating whether this page was opened on the host computer itself (audit 2.5).</summary>
     private bool IsHostComputer { get; set; }
 
+    private bool SeasonNineDataAvailable { get; set; } = true;
+
     /// <inheritdoc />
     protected override void OnInitialized()
     {
         // Ports, paths and the database password: only from the host computer, never through the website's admin path or
         // another proxy.
         this.IsHostComputer = HostComputerRequest.IsFromHostComputer(this.HttpContextAccessor.HttpContext);
+        this.SeasonNineDataAvailable = Environment.GetEnvironmentVariable("HNMO_S9_DATA_AVAILABLE") != "0";
         this._isHubLinked = this.ServiceProvider.GetService<ISeasonAdmissionService>()?.GetLinkStatus().IsLinked
             ?? this.ServiceProvider.GetService<IHostHubLinkService>()?.GetOfflineStatus().IsLinked
             ?? this.SettingsService.IsHubAccountLinked();
@@ -114,11 +117,15 @@ public partial class HostSettingsPage
     }
 
     private string SeasonSwitchTitle(string season) =>
-        !this.IsSeasonSwitchDisabledByHubLimit(season)
-            ? Resources.SeasonsEnableLabel
-            : season == HnmoSeasonInstance.Arena
-                ? Resources.SeasonsHubLimitArenaHint
-                : Resources.SeasonsHubLimitToggleHint;
+        season == HnmoSeasonInstance.SeasonNine && !this.SeasonNineDataAvailable
+            ? L(
+                "The Season 9 data pack (Data_S9) is not included in this installation, so Season 9 cannot be enabled.",
+                "Gói dữ liệu Season 9 (Data_S9) chưa có trong bản cài đặt này nên không thể bật Season 9.")
+            : !this.IsSeasonSwitchDisabledByHubLimit(season)
+                ? Resources.SeasonsEnableLabel
+                : season == HnmoSeasonInstance.Arena
+                    ? Resources.SeasonsHubLimitArenaHint
+                    : Resources.SeasonsHubLimitToggleHint;
 
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
@@ -188,6 +195,13 @@ public partial class HostSettingsPage
         this._statusMessage = null;
         this._timeZoneNotice = null;
         this._gameAddressNotice = null;
+        if (this._settings.SeasonNineEnabled && !this.SeasonNineDataAvailable)
+        {
+            this._errors.Add(L(
+                "The Season 9 data pack (Data_S9) is not included in this installation, so Season 9 cannot be enabled.",
+                "Gói dữ liệu Season 9 (Data_S9) chưa có trong bản cài đặt này nên không thể bật Season 9."));
+            return;
+        }
         this._settings.TimeZoneId = this._settings.TimeZoneId?.Trim() ?? string.Empty;
         this._settings.RelayAllowedHosts = this._relayAllowedHostsText
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);

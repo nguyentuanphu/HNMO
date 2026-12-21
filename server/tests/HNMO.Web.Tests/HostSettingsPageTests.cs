@@ -505,4 +505,56 @@ public class HostSettingsPageTests
             System.Globalization.CultureInfo.CurrentUICulture = previous;
         }
     }
+
+    /// <summary>Verifies HostSettingsPage disables enabling S9 and blocks saving S9+Arena when Data_S9 is absent.</summary>
+    [Test]
+    public void HostSettingsBlocksSavingSeasonNineWhenDataPackMissing()
+    {
+        var previous = System.Globalization.CultureInfo.CurrentUICulture;
+        var prevS9Data = Environment.GetEnvironmentVariable("HNMO_S9_DATA_AVAILABLE");
+        try
+        {
+            System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("en");
+            Environment.SetEnvironmentVariable("HNMO_S9_DATA_AVAILABLE", "0");
+
+            // Turning S9 on is disabled when Data_S9 is missing.
+            using var offCtx = new BunitContext();
+            var offService = new FakeHostSettingsService(new HostSettings { DatabasePassword = "pw", SeasonSixEnabled = true }) { IsHubLinked = true };
+            offCtx.Services.AddSingleton<IHostSettingsService>(offService);
+            offCtx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+            offCtx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(HostRequest(forwarded: false));
+            var offCut = offCtx.Render<HostSettingsPage>();
+            Assert.Multiple(() =>
+            {
+                Assert.That(offCut.Find("#season-nine-enabled").HasAttribute("disabled"), Is.True);
+                Assert.That(offCut.Find("#host-settings-s9-missing-data").TextContent, Does.Contain("Data_S9"));
+            });
+
+            // Existing S9 + Arena config without Data_S9 cannot be saved while S9 remains enabled, and can be unchecked.
+            using var onCtx = new BunitContext();
+            var onService = new FakeHostSettingsService(new HostSettings
+            {
+                DatabasePassword = "pw",
+                SeasonSixEnabled = false,
+                SeasonNineEnabled = true,
+                ArenaEnabled = true,
+            }) { IsHubLinked = true };
+            onCtx.Services.AddSingleton<IHostSettingsService>(onService);
+            onCtx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+            onCtx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(HostRequest(forwarded: false));
+            var onCut = onCtx.Render<HostSettingsPage>();
+            Assert.That(onCut.Find("#season-nine-enabled").HasAttribute("disabled"), Is.False);
+            onCut.Find("#save-host-settings-btn").Click();
+            Assert.Multiple(() =>
+            {
+                Assert.That(onService.SavedSettings, Is.Null);
+                Assert.That(onCut.Find("#host-settings-errors").TextContent, Does.Contain("Data_S9"));
+            });
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HNMO_S9_DATA_AVAILABLE", prevS9Data);
+            System.Globalization.CultureInfo.CurrentUICulture = previous;
+        }
+    }
 }

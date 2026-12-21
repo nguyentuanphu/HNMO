@@ -471,7 +471,7 @@ IReadOnlyList<RealmSource> RealmSources()
     var connectPort = live?.ConnectServerPort ?? launcherOptions.ConnectServerPort;
     var adminPort = live?.AdminPort;
     var s6Enabled = live?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
-    var s9Enabled = live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
+    var s9Enabled = (live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled) && launcherOptions.SeasonNineDataAvailable;
     var classicEnabled = live?.ClassicEnabled ?? launcherOptions.ClassicEnabled;
     var arenaEnabled = (live?.ArenaEnabled ?? launcherOptions.ArenaEnabled) && HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Enabled, classicEnabled);
     return
@@ -612,12 +612,14 @@ string? LiveSeasonAdminUrl(int offset, Func<HostSettings?, bool> enabledSelector
     return fallbackUrl;
 }
 
-string? LiveSeasonNineAdminUrl() => LiveSeasonAdminUrl(1, s => s!.SeasonNineEnabled, launcherOptions.SeasonNineEnabled, launcherOptions.SeasonNineAdminUrl);
+string? LiveSeasonNineAdminUrl() => launcherOptions.SeasonNineDataAvailable
+    ? LiveSeasonAdminUrl(1, s => s!.SeasonNineEnabled, launcherOptions.SeasonNineEnabled, launcherOptions.SeasonNineAdminUrl)
+    : null;
 string? LiveArenaAdminUrl()
 {
     var live = LoadLiveSettings();
     var s6 = live?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
-    var s9 = live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
+    var s9 = (live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled) && launcherOptions.SeasonNineDataAvailable;
     var classic = live?.ClassicEnabled ?? launcherOptions.ClassicEnabled;
     if (!HnmoSeasonInstance.HasArenaDependencies(s6, s9, classic))
     {
@@ -842,7 +844,7 @@ IReadOnlyList<ClientDownloadSeason> BuildDownloadSeasons(ClientDownloadMetadata 
 {
     var liveDownloadSettings = LoadLiveSettings();
     var s6On = liveDownloadSettings?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
-    var s9On = liveDownloadSettings?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
+    var s9On = (liveDownloadSettings?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled) && launcherOptions.SeasonNineDataAvailable;
     var classicOn = liveDownloadSettings?.ClassicEnabled ?? launcherOptions.ClassicEnabled;
     var arenaOn = (liveDownloadSettings?.ArenaEnabled ?? launcherOptions.ArenaEnabled) && HnmoSeasonInstance.HasArenaDependencies(s6On, s9On, classicOn);
     var baseConnectPort = liveDownloadSettings?.ConnectServerPort ?? launcherOptions.ConnectServerPort;
@@ -1474,7 +1476,7 @@ internal partial class Program
         {
             var l = loadLiveSettings();
             var s6 = l?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
-            var s9 = l?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
+            var s9 = (l?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled) && launcherOptions.SeasonNineDataAvailable;
             var classic = l?.ClassicEnabled ?? launcherOptions.ClassicEnabled;
             var arena = (l?.ArenaEnabled ?? launcherOptions.ArenaEnabled) && HnmoSeasonInstance.HasArenaDependencies(s6, s9, classic);
             return season switch

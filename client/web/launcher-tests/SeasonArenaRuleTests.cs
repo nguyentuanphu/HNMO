@@ -182,6 +182,83 @@ public sealed class SeasonArenaRuleTests
     }
 
     [Test]
+    public void SeasonNineWithMissingDataDoesNotSatisfyArenaDependenciesInLauncherOrResolver()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-s9-missing-arena-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var settingsPath = Path.Combine(tempDir, "hnmo-settings.json");
+            HostSettingsStore.Save(settingsPath, new HostSettings
+            {
+                SeasonSixEnabled = false,
+                SeasonNineEnabled = true,
+                ArenaEnabled = true,
+                ClassicEnabled = false,
+                AdminPort = 8095,
+                ConnectServerPort = 44406,
+            });
+            var options = new LauncherOptions
+            {
+                Enabled = true,
+                SavePath = tempDir,
+                ServerPath = Path.Combine(tempDir, "server"),
+                SettingsFilePath = settingsPath,
+                SeasonSixEnabled = false,
+                SeasonNineEnabled = true,
+                SeasonNineDataAvailable = false,
+                ArenaEnabled = true,
+                ClassicEnabled = false,
+                AdminUrl = "http://127.0.0.1:8095",
+                ConnectServerPort = 44406,
+            };
+
+            var launcher = new GameLauncher(options, tempDir, new StubLifetime(), NullLogger<GameLauncher>.Instance);
+            var startArena = launcher.CheckStartRealm(HnmoSeasonInstance.Arena);
+            var resolver = Program.BuildSecondaryApiBaseUrlResolver(
+                () => HostSettingsStore.TryLoad(settingsPath),
+                options,
+                (offset, adminPort) => $"http://127.0.0.1:{(adminPort ?? 8095) + offset}");
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(launcher.IsArenaEnabled(), Is.False);
+                Assert.That(launcher.ActiveProgramCount(), Is.EqualTo(0));
+                Assert.That(GameLauncher.ActiveProgramCount(options), Is.EqualTo(0));
+                Assert.That(startArena.Allowed, Is.False);
+                Assert.That(startArena.MessageKey, Is.EqualTo("arenaRequiresBoth"));
+                Assert.That(resolver(HnmoSeasonInstance.SeasonNine), Is.Null);
+                Assert.That(resolver(HnmoSeasonInstance.Arena), Is.Null);
+            });
+
+            // S6.3 + S9(missing Data_S9) + Arena: stopping S6.3 must be refused because S9 lacks Data_S9.
+            HostSettingsStore.Save(settingsPath, new HostSettings
+            {
+                SeasonSixEnabled = true,
+                SeasonNineEnabled = true,
+                ArenaEnabled = true,
+                ClassicEnabled = false,
+                AdminPort = 8095,
+                ConnectServerPort = 44406,
+            });
+            var stopS6 = launcher.CheckStopRealm(HnmoSeasonInstance.SeasonSix);
+            Assert.Multiple(() =>
+            {
+                Assert.That(launcher.IsArenaEnabled(), Is.True);
+                Assert.That(stopS6.Allowed, Is.False);
+                Assert.That(stopS6.MessageKey, Is.EqualTo("atLeastOneSeasonRequired"));
+            });
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                try { Directory.Delete(tempDir, recursive: true); } catch { }
+            }
+        }
+    }
+
+    [Test]
     public async Task ControlEndpointsRefuseInvalidRealmStopsAndArenaStartWithEnViMessagesAndRouteS9PrimaryAsync()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-ep-{Guid.NewGuid():N}");

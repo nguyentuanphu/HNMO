@@ -154,7 +154,7 @@ import type { Character } from './game/characters.js';
 import type { EquipmentAppearance, EquipmentSlotName } from './game/items.js';
 import type { CharacterListEntry } from './net/session.js';
 import { Connection } from './net/connection.js';
-import { realmDiscovery, refreshInitialDiscovery, routeOf, type RealmDiscovery, type RealmKey } from './net/realmDiscovery.js';
+import { effectiveSeasonSixConnect, homeReturnRealm, realmDiscovery, refreshInitialDiscovery, routeOf, travelFallbackRealm, type RealmDiscovery, type RealmKey } from './net/realmDiscovery.js';
 import { read } from './net/packets.js';
 import { clearResumePlan, loadResumePlan, Reconnector, saveResumePlan, type ResumePlan } from './net/reconnect.js';
 import { ReconnectDialog, type ReconnectStep } from './ui/reconnectDialog.js';
@@ -1857,9 +1857,9 @@ async function travelDestination(settings: LoginSettings, connectServer: { host:
   if (!want.realm) {
     const inBase = base.find((s) => matches(s) && (want.port === undefined || s.connect.port === want.port));
     if (inBase) return inBase;
-    if (want.column !== 's9') throw new DestinationGoneError(destinationGone());
   }
-  const realm: RealmKey = want.realm ?? 's9';
+  const realm = travelFallbackRealm(want.column, want.realm);
+  if (!realm) throw new DestinationGoneError(destinationGone());
   const fresh = await realmDiscovery().requireFresh();
   const route = fresh.fresh ? routeOf(fresh.realms[realm], connectServer) : null;
   if (!route || (want.port !== undefined && route.port !== want.port)) throw new DestinationGoneError(destinationGone());
@@ -1884,10 +1884,8 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
   await languageReady;
   const s6View = discovery.seasonSixView();
   const s6Disabled = s6View.state === 'disabled';
-  const effectiveConnect = s6Disabled
-    ? { host: settings.host, port: 0 }
-    : (s6View.state === 'active' && s6View.port ? { host: settings.host, port: s6View.port } : connectServer);
-  seasonSixConnect = s6Disabled ? null : effectiveConnect;
+  const effectiveConnect = effectiveSeasonSixConnect(s6View, connectServer);
+  seasonSixConnect = effectiveConnect;
   const [seasonSixServers, serverMeta] = s6Disabled
     ? [[] as Awaited<ReturnType<typeof fetchServerList>>, new Map<number, WebsiteServerMeta>()]
     : await Promise.all([fetchServerList(settings.relay, effectiveConnect), fetchServerMetadata()]);
@@ -1914,7 +1912,7 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
     if (go === 'home' && !home) throw new DestinationGoneError(destinationGone());
     const target = go === 'arena'
       ? await travelDestination(settings, effectiveConnect, base, serverMeta, { column: 'arena', realm: 'arena' })
-      : await travelDestination(settings, effectiveConnect, base, serverMeta, { column: home!.column, serverId: home!.serverId, realm: s6Disabled && (home!.column === 's9' || home!.column === 'classic') ? home!.column : undefined });
+      : await travelDestination(settings, effectiveConnect, base, serverMeta, { column: home!.column, serverId: home!.serverId, realm: homeReturnRealm(home!.column, s6Disabled) });
     ui.servers.hidden = true;
     try {
       await enterChosenServer(settings, target, ticket);

@@ -262,7 +262,8 @@ public sealed class ServerControlTests
                     {
                         new { season = "s6", name = "Season 6.3", enabled = true, running = true, webReady = true, state = "ready", downReason = (string?)null },
                         new { season = "s9", name = "Season 9", enabled = true, running = false, webReady = false, state = "stopped", downReason = hubLinked ? (string?)null : SeasonAdmissionRules.HubLinkRequiredDownReason },
-                        new { season = "classic", name = "Classic 0.97d", enabled = true, running = false, webReady = false, state = "stopped", downReason = hubLinked ? (string?)null : SeasonAdmissionRules.HubLinkRequiredDownReason },
+                        new { season = "arena", name = "Arena", enabled = true, running = false, webReady = false, state = "stopped", downReason = "arena-requires-running-realms" },
+                        new { season = "classic", name = "Classic 0.97d", enabled = true, running = false, webReady = false, state = "stopped", downReason = hubLinked ? "missing-data" : SeasonAdmissionRules.HubLinkRequiredDownReason },
                     },
                 };
                 return OkJson(JsonSerializer.Serialize(payload));
@@ -286,6 +287,9 @@ public sealed class ServerControlTests
             Assert.That(cut.Find("#realm-start-s9").HasAttribute("disabled"), Is.True);
             Assert.That(cut.Find("#realm-start-classic").HasAttribute("disabled"), Is.True);
             Assert.That(cut.Find("[data-realm='s9']").TextContent, Does.Not.Contain("hub-link-required").And.Contain("HNMO Hub"));
+            Assert.That(
+                cut.Find("[data-realm='arena']").TextContent,
+                Does.Not.Contain("arena-requires-running-realms").And.Contain(culture.StartsWith("vi", StringComparison.OrdinalIgnoreCase) ? "một season khác" : "one other season"));
         });
 
         hubLinked = true;
@@ -295,6 +299,9 @@ public sealed class ServerControlTests
             Assert.That(cut.FindAll("#server-control-hub-limit"), Is.Empty);
             Assert.That(cut.Find("#realm-start-s9").HasAttribute("disabled"), Is.False);
             Assert.That(cut.Find("#realm-start-classic").HasAttribute("disabled"), Is.False);
+            Assert.That(
+                cut.Find("[data-realm='classic']").TextContent,
+                Does.Not.Contain("missing-data").And.Contain(culture.StartsWith("vi", StringComparison.OrdinalIgnoreCase) ? "Thiếu gói dữ liệu Season 9 (Data_S9)" : "Season 9 data pack (Data_S9)"));
         });
     }
 

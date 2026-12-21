@@ -91,7 +91,7 @@ public static class GrandfatherSealStore
             var detected = NormalizeSeasons(probe(normalizedSaveDir));
             var playableCount = detected.Count(static s =>
                 s is HnmoSeasonInstance.SeasonSix or HnmoSeasonInstance.SeasonNine or HnmoSeasonInstance.Classic);
-            var granted = playableCount >= 2 ? detected : [];
+            var granted = detected.Length >= 2 && playableCount >= 1 ? detected : [];
 
             var record = new SealRecord
             {
