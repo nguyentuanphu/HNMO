@@ -141,6 +141,10 @@ public static class BridgeRuntimeFeaturePolicy
                 overridePublicKeyPem: overridePublicKeyPem);
         }
 
+        IReadOnlyList<SeasonSwitchEntry>? cachedSwitches = LastValidPolicyByFile.TryGetValue(fullPath, out var priorValid)
+            ? priorValid.SeasonSwitches
+            : null;
+
         JsonObject? root;
         try
         {
@@ -158,7 +162,8 @@ public static class BridgeRuntimeFeaturePolicy
                     0,
                     null,
                     null,
-                    stateCorrupt: true);
+                    stateCorrupt: true,
+                    lastVerifiedSeasonSwitches: cachedSwitches);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -202,7 +207,8 @@ public static class BridgeRuntimeFeaturePolicy
                 prevRev,
                 prevGlobal,
                 prevDisabled,
-                stateCorrupt: true);
+                stateCorrupt: true,
+                lastVerifiedSeasonSwitches: cachedSwitches);
         }
 
         var policyNode = root["FeaturePolicy"] ?? root["featurePolicy"];
@@ -221,7 +227,8 @@ public static class BridgeRuntimeFeaturePolicy
             rev,
             lastGlobal,
             lastDisabled,
-            stateCorrupt: false);
+            stateCorrupt: false,
+            lastVerifiedSeasonSwitches: cachedSwitches);
 
         if (evaluated.IsVerified || evaluated.Status == FeaturePolicyStatus.Expired)
         {

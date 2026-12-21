@@ -81,6 +81,30 @@
             </div>
         </div>
     }
+    @if (this._status.SeasonSwitches is { Count: > 0 } hubSwitches)
+    {
+        <div id="server-control-hub-season-switches" class="mb-3" role="alert">
+            @foreach (var sw in hubSwitches)
+            {
+                <div class="alert @(sw.EmergencyStop ? "alert-danger" : "alert-warning") py-2 px-3 mb-2"
+                     id="server-control-hub-switch-@sw.Season"
+                     data-source="hub"
+                     data-season="@sw.Season"
+                     data-mode="@sw.Mode">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <div>
+                            <span class="badge @(sw.EmergencyStop ? "bg-danger" : "bg-warning text-dark") me-2">@L("HNMO Hub Notice", "Thông báo từ Hub HNMO")</span>
+                            <span>@L(sw.MessageEn, sw.MessageVi)</span>
+                        </div>
+                        @if (sw.Until is { } until)
+                        {
+                            <span class="small text-muted">@L($"Until: {until.ToUniversalTime():yyyy-MM-dd HH:mm} UTC", $"Đến: {until.ToUniversalTime():yyyy-MM-dd HH:mm} UTC")</span>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    }
     <section class="card mb-3" id="server-control-realms">
         <div class="card-header d-flex justify-content-between align-items-center">
             <h2 class="h5 mb-0">@L("Realms", "Các cụm máy chủ")</h2>
@@ -113,6 +137,17 @@
                                         <strong>@realm.Name</strong>
                                         <span class="badge @RealmBadgeClass(realm.State)" id="realm-status-@realm.Season">@RealmStateLabel(realm.State)</span>
                                     </div>
+                                    @{ var hubSwitch = this.GetHubSeasonSwitch(realm.Season); }
+                                    @if (hubSwitch is not null)
+                                    {
+                                        <div class="small mt-1" id="realm-hub-switch-@realm.Season">
+                                            <span class="badge @(hubSwitch.EmergencyStop ? "bg-danger" : "bg-warning text-dark")">
+                                                @(hubSwitch.EmergencyStop
+                                                    ? L("Emergency stop by HNMO", "HNMO dừng khẩn cấp")
+                                                    : L("Turned off by HNMO", "HNMO đã tắt"))
+                                            </span>
+                                        </div>
+                                    }
                                     @if (realm.ElapsedSeconds is { } elapsed && realm.State is "starting" or "restarting")
                                     {
                                         <div class="small text-muted">@L($"Elapsed: {elapsed}s", $"Đã chạy: {elapsed}s")</div>
@@ -136,13 +171,14 @@
                             </div>
                             <div class="d-flex flex-wrap gap-1 mt-3">
                                 <button type="button" class="btn btn-sm btn-outline-success" id="realm-start-@realm.Season"
-                                        title="@(this.IsRealmStartDisabledByHubLimit(realm) ? Resources.SeasonsHubLimitToggleHint : Resources.SeasonsEnableLabel)"
-                                        disabled="@(this._busy || !this._status.LauncherEnabled || realm.State is "ready" or "starting" or "restarting" || this.IsRealmStartDisabledByHubLimit(realm))"
+                                        title="@(hubSwitch is not null ? L(hubSwitch.MessageEn, hubSwitch.MessageVi) : this.IsRealmStartDisabledByHubLimit(realm) ? Resources.SeasonsHubLimitToggleHint : Resources.SeasonsEnableLabel)"
+                                        disabled="@(this._busy || !this._status.LauncherEnabled || realm.State is "ready" or "starting" or "restarting" || hubSwitch is not null || this.IsRealmStartDisabledByHubLimit(realm))"
                                         @onclick='() => this.RealmActionAsync(realm.Season, "start")'>
                                     @L("Start", "Bật")
                                 </button>
                                 <button type="button" class="btn btn-sm btn-outline-warning" id="realm-restart-@realm.Season"
-                                        disabled="@(this._busy || !this._status.LauncherEnabled || realm.State == "off")"
+                                        title="@(hubSwitch is not null ? L(hubSwitch.MessageEn, hubSwitch.MessageVi) : null)"
+                                        disabled="@(this._busy || !this._status.LauncherEnabled || realm.State == "off" || hubSwitch is not null)"
                                         @onclick='() => this.RealmActionAsync(realm.Season, "restart")'>
                                     @L("Restart", "Khởi động lại")
                                 </button>

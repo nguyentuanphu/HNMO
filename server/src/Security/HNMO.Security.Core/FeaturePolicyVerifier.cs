@@ -263,14 +263,14 @@ public static class FeaturePolicyVerifier
             using (payloadDoc)
             {
                 var signedRoot = payloadDoc.RootElement;
-                if (!TryParseClaims(signedRoot, out var claims, out var versionError))
+                if (!TryParseClaims(signedRoot, out var claims, out var versionError, out var signedRawSwitches, out var signedHasSeasonSwitches))
                 {
                     return versionError
                         ? new(FeaturePolicyStatus.UnsupportedVersion, false, "Feature policy version is unsupported.")
                         : new(FeaturePolicyStatus.Malformed, false, "Signed feature policy claims are missing or invalid.");
                 }
 
-                if (!OuterEnvelopeMatchesClaims(outer, claims))
+                if (!OuterEnvelopeMatchesClaims(outer, claims, signedRawSwitches, signedHasSeasonSwitches))
                 {
                     return new(FeaturePolicyStatus.EnvelopeMismatch, false, "Top-level feature policy fields do not match signed claims.");
                 }
@@ -335,10 +335,17 @@ public static class FeaturePolicyVerifier
             ? bytes[3..]
             : bytes;
 
-    private static bool TryParseClaims(JsonElement root, out FeaturePolicyClaims claims, out bool unsupportedVersion)
+    private static bool TryParseClaims(
+        JsonElement root,
+        out FeaturePolicyClaims claims,
+        out bool unsupportedVersion,
+        out SeasonSwitchRaw[] rawSwitches,
+        out bool hasNonNullSeasonSwitches)
     {
         claims = null!;
         unsupportedVersion = false;
+        rawSwitches = [];
+        hasNonNullSeasonSwitches = false;
         if (root.ValueKind != JsonValueKind.Object)
         {
             return false;
@@ -373,6 +380,12 @@ public static class FeaturePolicyVerifier
             return false;
         }
 
+        var trimmedMachine = machine.Trim();
+        if (!TryParseSeasonSwitches(root, trimmedMachine, out var seasonSwitches, out rawSwitches, out hasNonNullSeasonSwitches))
+        {
+            return false;
+        }
+
         bool? folderLimitEnforced = null;
         if (root.TryGetProperty("folderLimitEnforced", out var folderLimitEl) && folderLimitEl.ValueKind != JsonValueKind.Null)
         {
@@ -386,7 +399,7 @@ public static class FeaturePolicyVerifier
 
         claims = new FeaturePolicyClaims(
             version,
-            machine.Trim(),
+            trimmedMachine,
             gatesEl.GetBoolean(),
             globalDisable,
             enabledFeatures,
@@ -394,13 +407,18 @@ public static class FeaturePolicyVerifier
             revision,
             issuedAt,
             expiresAt,
-            folderLimitEnforced);
+            folderLimitEnforced,
+            seasonSwitches);
         return true;
     }
 
-    private static bool OuterEnvelopeMatchesClaims(JsonElement outer, FeaturePolicyClaims signed)
+    private static bool OuterEnvelopeMatchesClaims(
+        JsonElement outer,
+        FeaturePolicyClaims signed,
+        SeasonSwitchRaw[] signedRawSwitches,
+        bool signedHasNonNullSeasonSwitches)
     {
-        if (!TryParseClaims(outer, out var outerClaims, out _))
+        if (!TryParseClaims(outer, out var outerClaims, out _, out var outerRawSwitches, out var outerHasNonNullSeasonSwitches))
         {
             return false;
         }
@@ -415,10 +433,298 @@ public static class FeaturePolicyVerifier
             return false;
         }
 
+        if (outerHasNonNullSeasonSwitches != signedHasNonNullSeasonSwitches
+            || !RawSeasonSwitchesEqual(outerRawSwitches, signedRawSwitches))
+        {
+            return false;
+        }
+
         return ListsEqual(outerClaims.GlobalDisable, signed.GlobalDisable)
             && ListsEqual(outerClaims.EnabledFeatures, signed.EnabledFeatures)
             && ListsEqual(outerClaims.DisabledFeatures, signed.DisabledFeatures);
     }
+
+    private static bool TryParseSeasonSwitches(
+        JsonElement root,
+        string claimsMachine,
+        out SeasonSwitchEntry[] switches,
+        out SeasonSwitchRaw[] rawEntries,
+        out bool hasNonNullProperty)
+    {
+        switches = [];
+        rawEntries = [];
+        hasNonNullProperty = false;
+
+        if (!root.TryGetProperty("seasonSwitches", out var el) || el.ValueKind == JsonValueKind.Null)
+        {
+            return true;
+        }
+
+        if (el.ValueKind != JsonValueKind.Array)
+        {
+            return false;
+        }
+
+        hasNonNullProperty = true;
+        var count = el.GetArrayLength();
+        if (count > SeasonSwitchEntry.CanonicalSeasons.Count)
+        {
+            return false;
+        }
+
+        if (count == 0)
+        {
+            return true;
+        }
+
+        var parsedList = new List<SeasonSwitchEntry>(count);
+        var rawList = new List<SeasonSwitchRaw>(count);
+        var lastOrder = -1;
+
+        foreach (var item in el.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object)
+            {
+                return false;
+            }
+
+            if (!TryGetExactString(item, "season", out var season))
+            {
+                return false;
+            }
+
+            var order = SeasonSwitchEntry.GetCanonicalOrder(season);
+            if (order < 0 || order <= lastOrder)
+            {
+                return false;
+            }
+
+            lastOrder = order;
+
+            if (!TryGetExactString(item, "mode", out var mode)
+                || (mode != SeasonSwitchEntry.ModeTurnOff && mode != SeasonSwitchEntry.ModeEmergencyStop))
+            {
+                return false;
+            }
+
+            if (!item.TryGetProperty("emergencyStop", out var emergEl)
+                || (emergEl.ValueKind != JsonValueKind.True && emergEl.ValueKind != JsonValueKind.False))
+            {
+                return false;
+            }
+
+            var emergencyStop = emergEl.GetBoolean();
+            if (emergencyStop != string.Equals(mode, SeasonSwitchEntry.ModeEmergencyStop, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            if (!TryGetExactString(item, "scope", out var scope)
+                || (scope != SeasonSwitchEntry.ScopeGlobal && scope != SeasonSwitchEntry.ScopeHosts))
+            {
+                return false;
+            }
+
+            if (!item.TryGetProperty("machineIds", out var machineIdsEl) || machineIdsEl.ValueKind != JsonValueKind.Array)
+            {
+                return false;
+            }
+
+            var machineIdCount = machineIdsEl.GetArrayLength();
+            var machineIds = new string[machineIdCount];
+            var idx = 0;
+            foreach (var midEl in machineIdsEl.EnumerateArray())
+            {
+                if (midEl.ValueKind != JsonValueKind.String)
+                {
+                    return false;
+                }
+
+                var mid = midEl.GetString();
+                if (string.IsNullOrWhiteSpace(mid) || !string.Equals(mid, mid.Trim(), StringComparison.Ordinal))
+                {
+                    return false;
+                }
+
+                machineIds[idx++] = mid;
+            }
+
+            if (scope == SeasonSwitchEntry.ScopeGlobal)
+            {
+                if (machineIds.Length != 0)
+                {
+                    return false;
+                }
+            }
+            else if (machineIds.Length != 1 || !string.Equals(machineIds[0], claimsMachine, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            if (!TryGetExactString(item, "reasonEn", out var reasonEn)
+                || reasonEn.Length > SeasonSwitchEntry.MaxReasonLength)
+            {
+                return false;
+            }
+
+            if (!TryGetExactString(item, "reasonVi", out var reasonVi)
+                || reasonVi.Length > SeasonSwitchEntry.MaxReasonLength)
+            {
+                return false;
+            }
+
+            if (!item.TryGetProperty("until", out var untilEl))
+            {
+                return false;
+            }
+
+            DateTimeOffset? until = null;
+            string? untilRaw = null;
+            if (untilEl.ValueKind == JsonValueKind.Null)
+            {
+                until = null;
+                untilRaw = null;
+            }
+            else if (untilEl.ValueKind == JsonValueKind.String)
+            {
+                untilRaw = untilEl.GetString();
+                if (!TryParseStrictIsoUtcString(untilRaw, out var parsedUntil))
+                {
+                    return false;
+                }
+
+                until = parsedUntil;
+            }
+            else
+            {
+                return false;
+            }
+
+            if (!TryGetExactString(item, "updatedAt", out var updatedAtRaw)
+                || !TryParseStrictIsoUtcString(updatedAtRaw, out var updatedAt))
+            {
+                return false;
+            }
+
+            if (!TryGetExactString(item, "updatedBy", out var updatedBy)
+                || updatedBy.Length > 64)
+            {
+                return false;
+            }
+
+            parsedList.Add(new SeasonSwitchEntry(
+                season,
+                mode,
+                emergencyStop,
+                scope,
+                machineIds,
+                reasonEn,
+                reasonVi,
+                until,
+                updatedAt,
+                updatedBy));
+            rawList.Add(new SeasonSwitchRaw(
+                season,
+                mode,
+                emergencyStop,
+                scope,
+                machineIds,
+                reasonEn,
+                reasonVi,
+                untilRaw,
+                updatedAtRaw,
+                updatedBy));
+        }
+
+        switches = parsedList.ToArray();
+        rawEntries = rawList.ToArray();
+        return true;
+    }
+
+    private static bool RawSeasonSwitchesEqual(SeasonSwitchRaw[] a, SeasonSwitchRaw[] b)
+    {
+        if (a.Length != b.Length)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < a.Length; i++)
+        {
+            var x = a[i];
+            var y = b[i];
+            if (!string.Equals(x.Season, y.Season, StringComparison.Ordinal)
+                || !string.Equals(x.Mode, y.Mode, StringComparison.Ordinal)
+                || x.EmergencyStop != y.EmergencyStop
+                || !string.Equals(x.Scope, y.Scope, StringComparison.Ordinal)
+                || !ListsEqual(x.MachineIds, y.MachineIds)
+                || !string.Equals(x.ReasonEn, y.ReasonEn, StringComparison.Ordinal)
+                || !string.Equals(x.ReasonVi, y.ReasonVi, StringComparison.Ordinal)
+                || !string.Equals(x.UntilRaw, y.UntilRaw, StringComparison.Ordinal)
+                || !string.Equals(x.UpdatedAtRaw, y.UpdatedAtRaw, StringComparison.Ordinal)
+                || !string.Equals(x.UpdatedBy, y.UpdatedBy, StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool TryGetExactString(JsonElement obj, string propName, out string value)
+    {
+        value = string.Empty;
+        if (!obj.TryGetProperty(propName, out var el) || el.ValueKind != JsonValueKind.String)
+        {
+            return false;
+        }
+
+        var str = el.GetString();
+        if (string.IsNullOrWhiteSpace(str))
+        {
+            return false;
+        }
+
+        value = str;
+        return true;
+    }
+
+    private static bool TryParseStrictIsoUtcString(string? str, out DateTimeOffset timestamp)
+    {
+        timestamp = default;
+        if (string.IsNullOrWhiteSpace(str) || !string.Equals(str, str.Trim(), StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (!DateTimeOffset.TryParse(
+                str,
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.RoundtripKind,
+                out var parsed))
+        {
+            return false;
+        }
+
+        if (parsed.Offset != TimeSpan.Zero)
+        {
+            return false;
+        }
+
+        timestamp = parsed.ToUniversalTime();
+        return true;
+    }
+
+    private readonly record struct SeasonSwitchRaw(
+        string Season,
+        string Mode,
+        bool EmergencyStop,
+        string Scope,
+        string[] MachineIds,
+        string ReasonEn,
+        string ReasonVi,
+        string? UntilRaw,
+        string UpdatedAtRaw,
+        string UpdatedBy);
 
     private static bool ListsEqual(IReadOnlyList<string> a, IReadOnlyList<string> b)
     {
@@ -479,7 +785,7 @@ public static class FeaturePolicyVerifier
             }
 
             var normalized = SecurityLicenseParser.NormalizeFeatureId(item.GetString());
-            if (normalized is null)
+            if (normalized is null || SeasonSwitchEntry.IsReservedSeasonFeatureId(normalized))
             {
                 return false;
             }

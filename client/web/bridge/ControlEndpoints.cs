@@ -495,6 +495,7 @@ internal static class ControlEndpoints
             var tailscaleQrSvg = tailscaleUrl is null ? null : HNMO.Web.TailscaleHelper.BuildQrSvg(tailscaleUrl);
             var hubLinked = launcher?.IsHubAccountLinked()
                 ?? new HNMO.Integrity.SeasonAdmissionService(saveDir).GetLinkStatus().IsLinked;
+            var seasonSwitches = ResolveSeasonSwitchBanners(launcher, saveDir);
             return Results.Ok(new
             {
                 webGame = s6Readiness?.WebReady ?? true,
@@ -503,6 +504,8 @@ internal static class ControlEndpoints
                 desktopReady = s6Readiness?.DesktopReady,
                 hubLinked,
                 maxConcurrentSeasons = SeasonAdmissionRules.MaxPlayableSeasons(hubLinked),
+                hubSeasonSwitchActive = seasonSwitches.Count > 0,
+                seasonSwitches,
                 realms = readiness?.All() ?? [],
                 realmStatuses = launcher?.RealmStatusSnapshots() ?? [],
                 tailscaleUrl,
@@ -865,6 +868,7 @@ internal static class ControlEndpoints
                         ? legacyName
                         : hostBrand.EffectiveName);
 
+            var seasonSwitches = ResolveSeasonSwitchBanners(launcher, saveDir);
             return Results.Ok(new
             {
                 gameName,
@@ -882,6 +886,8 @@ internal static class ControlEndpoints
                 disk,
                 ramUsedMb = workingSetMb,
                 realmStatuses,
+                hubSeasonSwitchActive = seasonSwitches.Count > 0,
+                seasonSwitches,
                 snapshots,
                 backups,
                 lastBackup = backups.FirstOrDefault(),
@@ -1194,6 +1200,7 @@ internal static class ControlEndpoints
         if (launcher is not null)
         {
             launcher.IsUpdateInProgress = () => updater.IsBusy;
+            updater.OnFeaturePolicyUpdated = () => _ = Task.Run(() => launcher.ApplyActiveSeasonSwitchesAsync(hostStopping));
         }
 
         // The host update flow (owner, 12 Dec 2026; HostUpdateService.cs): a weekly look at the latest file, the banners and
@@ -2265,6 +2272,29 @@ internal static class ControlEndpoints
             ? Path.Combine(saveDir, HostSettingsStore.FileName)
             : options.SettingsFilePath;
         return HostSettingsStore.TryLoad(path);
+    }
+
+    private static IReadOnlyList<HNMO.Integrity.SeasonSwitchBanner> ResolveSeasonSwitchBanners(GameLauncher? launcher, string saveDir)
+    {
+        if (launcher is not null)
+        {
+            return launcher.GetSeasonSwitchBanners();
+        }
+
+        var machineId = HostMachineIdentity.MachineId;
+        var legacyMachineId = HostMachineIdentity.LegacyMachineId;
+        var nowUtc = DateTimeOffset.UtcNow;
+        var policy = HNMO.Integrity.BridgeRuntimeFeaturePolicy.EvaluatePersistedPolicy(
+            Path.Combine(saveDir, HubFolderLimits.StateFileName),
+            nowUtc,
+            machineId,
+            legacyMachineId);
+        return HNMO.Integrity.SeasonSwitchEvaluator.BuildBanners(
+            policy,
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+            nowUtc,
+            machineId,
+            legacyMachineId);
     }
 
     private static string RealmAdminUrl(LauncherOptions options, HostSettings? live, string season)

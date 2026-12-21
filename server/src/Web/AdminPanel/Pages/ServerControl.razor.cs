@@ -137,6 +137,9 @@ public partial class ServerControl : ComponentBase, IDisposable
         _ => L("The first start of Season 9 takes a few minutes.", "Lần khởi động đầu tiên của Season 9 mất vài phút."),
     };
 
+    private SeasonSwitchBannerDto? GetHubSeasonSwitch(string season) =>
+        this._status?.SeasonSwitches?.FirstOrDefault(s => string.Equals(s.Season, season, StringComparison.OrdinalIgnoreCase));
+
     private bool IsHubLinked() =>
         this._status?.HubLinked
         ?? this.Services.GetService<IHostSettingsService>()?.IsHubAccountLinked()
@@ -562,7 +565,25 @@ public partial class ServerControl : ComponentBase, IDisposable
         List<RealmStatusDto>? RealmStatuses,
         List<RestoreSnapshotDto>? RestoreSnapshots = null,
         bool? HubLinked = null,
-        int? MaxConcurrentSeasons = null);
+        int? MaxConcurrentSeasons = null,
+        bool? HubSeasonSwitchActive = null,
+        List<SeasonSwitchBannerDto>? SeasonSwitches = null);
+
+    private sealed record SeasonSwitchBannerDto(
+        string Season,
+        string SeasonDisplayNameEn,
+        string SeasonDisplayNameVi,
+        string Mode,
+        bool EmergencyStop,
+        string Scope,
+        string ReasonEn,
+        string ReasonVi,
+        DateTimeOffset? Until,
+        DateTimeOffset UpdatedAt,
+        bool StillRunning,
+        string MessageEn,
+        string MessageVi,
+        string Source = "hub");
 
     private sealed record RestoreSnapshotDto(
         string Id,

@@ -399,6 +399,7 @@ public static partial class DeveloperHub
         DeveloperHubState state;
         bool isCorrupt = false;
         (IReadOnlyList<string> GlobalDisable, IReadOnlyList<string> DisabledFeatures) cachedKills;
+        IReadOnlyList<HNMO.Security.Core.SeasonSwitchEntry>? cachedSeasonSwitches = null;
         string? file;
         string machineId;
         string legacyMachineId;
@@ -506,6 +507,10 @@ public static partial class DeveloperHub
             }
 
             LastVerifiedKillsByStore.TryGetValue(StateKeyOf(file), out cachedKills);
+            if (LastVerifiedPoliciesByStore.TryGetValue(StateKeyOf(file), out var priorPolicy))
+            {
+                cachedSeasonSwitches = priorPolicy.LastVerifiedSeasonSwitches;
+            }
         }
 
         var clockHw = DateTimeOffset.TryParse(
@@ -527,7 +532,8 @@ public static partial class DeveloperHub
             state.FeaturePolicyRevision,
             mergedGlobal,
             mergedDisabled,
-            isCorrupt);
+            isCorrupt,
+            cachedSeasonSwitches);
 
         if (!isCorrupt && (effective.IsVerified || effective.Status == HNMO.Security.Core.FeaturePolicyStatus.Expired))
         {
@@ -537,7 +543,7 @@ public static partial class DeveloperHub
                 LastVerifiedKillsByStore[key] = (effective.GlobalDisable, effective.DisabledFeatures);
                 if (state.FeaturePolicy is not null)
                 {
-                    LastVerifiedPoliciesByStore[key] = PersistedPolicySnapshot.FromState(state);
+                    LastVerifiedPoliciesByStore[key] = PersistedPolicySnapshot.FromState(state, effective.SeasonSwitches);
                 }
 
                 if (!useSharedCache)
@@ -554,6 +560,16 @@ public static partial class DeveloperHub
             var validUntil = effective.Status == HNMO.Security.Core.FeaturePolicyStatus.Valid && effective.ExpiresAt is { } exp
                 ? (exp <= utcOffset ? utcOffset.AddTicks(-1) : (exp <= maxValidUntil ? exp.AddTicks(-1) : maxValidUntil))
                 : maxValidUntil;
+            if (effective.SeasonSwitches is { Count: > 0 } seasonSwitches)
+            {
+                for (int i = 0; i < seasonSwitches.Count; i++)
+                {
+                    if (seasonSwitches[i].Until is { } until && until > utcOffset && until <= validUntil)
+                    {
+                        validUntil = until.AddTicks(-1);
+                    }
+                }
+            }
 
             lock (StateLock)
             {
@@ -1089,7 +1105,10 @@ public static partial class DeveloperHub
 
         if (state.FeaturePolicy is not null)
         {
-            LastVerifiedPoliciesByStore[key] = PersistedPolicySnapshot.FromState(state);
+            var existingSwitches = LastVerifiedPoliciesByStore.TryGetValue(key, out var existing)
+                ? existing.LastVerifiedSeasonSwitches
+                : null;
+            LastVerifiedPoliciesByStore[key] = PersistedPolicySnapshot.FromState(state, existingSwitches);
         }
         else if (state.FeaturePolicyRevision == 0 && state.LastVerifiedGlobalDisable.Count == 0 && state.LastVerifiedDisabledFeatures.Count == 0)
         {
@@ -1320,15 +1339,19 @@ public static partial class DeveloperHub
         long FeaturePolicyRevision,
         string? FeaturePolicyClockHighWaterUtc,
         IReadOnlyList<string> LastVerifiedGlobalDisable,
-        IReadOnlyList<string> LastVerifiedDisabledFeatures)
+        IReadOnlyList<string> LastVerifiedDisabledFeatures,
+        IReadOnlyList<HNMO.Security.Core.SeasonSwitchEntry>? LastVerifiedSeasonSwitches = null)
     {
-        public static PersistedPolicySnapshot FromState(DeveloperHubState state)
+        public static PersistedPolicySnapshot FromState(
+            DeveloperHubState state,
+            IReadOnlyList<HNMO.Security.Core.SeasonSwitchEntry>? seasonSwitches = null)
             => new(
                 state.FeaturePolicy?.DeepClone().AsObject(),
                 state.FeaturePolicyRevision,
                 state.FeaturePolicyClockHighWaterUtc,
                 [.. state.LastVerifiedGlobalDisable],
-                [.. state.LastVerifiedDisabledFeatures]);
+                [.. state.LastVerifiedDisabledFeatures],
+                seasonSwitches is { Count: > 0 } ? [.. seasonSwitches] : []);
 
         public DeveloperHubState ToState()
             => new()
