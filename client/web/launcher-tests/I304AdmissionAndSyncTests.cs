@@ -174,6 +174,7 @@ public class I304AdmissionAndSyncTests
 
             var outcome = await launcher.SyncSecondaryProgramsDetailedAsync();
             var s9 = launcher.FindSecondary(HnmoSeasonInstance.SeasonNine);
+            var diskAfterRefusal = HostSettingsStore.TryLoad(settingsPath);
 
             Assert.Multiple(() =>
             {
@@ -184,6 +185,8 @@ public class I304AdmissionAndSyncTests
                 Assert.That(outcome.Stopped, Is.EqualTo(0));
                 Assert.That(options.SeasonSixEnabled, Is.True);
                 Assert.That(options.SeasonNineEnabled, Is.False);
+                Assert.That(diskAfterRefusal?.SeasonSixEnabled, Is.True, "Refused pre-stop sync must revert SeasonSixEnabled on disk.");
+                Assert.That(diskAfterRefusal?.SeasonNineEnabled, Is.False, "Refused pre-stop sync must revert SeasonNineEnabled on disk.");
                 Assert.That(launcher.IsRealmRunningForTest(HnmoSeasonInstance.SeasonSix), Is.True, "Running S6 must not be stopped when Data_S9 is missing.");
                 Assert.That(s9?.DownReason, Is.EqualTo("missing-data"));
             });
@@ -762,6 +765,87 @@ public class I304AdmissionAndSyncTests
                 {
                 }
             }
+        }
+    }
+
+    [Test]
+    public async Task SeasonSixCrashAutoRestartRestartsCascadeStoppedArenaWhenDependenciesMetAsync()
+    {
+        var (launcher, _, _, _) = this.CreateFakeHostLauncher(s6: true, s9: true, arena: true, classic: false, s9DataAvailable: true);
+        launcher.OverrideHubLinkReaderForTest = () => new HostHubLinkStatus(true, "h@example.test", "acc-test", ["google"], DateTimeOffset.UtcNow, "ok");
+        MaintenanceSettings.Save(this._saveDir, new MaintenanceSettings
+        {
+            AutoRestartOnCrash = true,
+            MaxCrashRestartsPerHour = 10,
+            CrashRestartDelaySeconds = 1,
+        });
+
+        try
+        {
+            var initial = await launcher.StartGameOutcomeAsync();
+            Assert.That(initial.State, Is.EqualTo(RealmOperationState.Done), $"Initial S6+S9+Arena start failed: {launcher.LastError}");
+
+            var s6Pid0 = int.Parse((await File.ReadAllTextAsync(Path.Combine(this._saveDir, "server.pid"))).Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries)[0]);
+            var arenaProg = launcher.FindSecondary(HnmoSeasonInstance.Arena)!;
+            var arenaPid0 = arenaProg.Process!.Id;
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(launcher.IsRealmRunningForTest(HnmoSeasonInstance.SeasonSix), Is.True);
+                Assert.That(launcher.IsRealmRunningForTest(HnmoSeasonInstance.SeasonNine), Is.True);
+                Assert.That(launcher.IsRealmRunningForTest(HnmoSeasonInstance.Arena), Is.True);
+            });
+
+            using (var s6Proc = System.Diagnostics.Process.GetProcessById(s6Pid0))
+            {
+                s6Proc.Kill(entireProcessTree: true);
+                await s6Proc.WaitForExitAsync();
+            }
+
+            // Wait for S6.3 crash auto-restart AND Arena recovery.
+            var deadline = DateTime.UtcNow.AddSeconds(15);
+            var s6HealedPid = s6Pid0;
+            var arenaHealedPid = arenaPid0;
+            while (DateTime.UtcNow < deadline)
+            {
+                var pidPath = Path.Combine(this._saveDir, "server.pid");
+                if (File.Exists(pidPath))
+                {
+                    var pidText = (await File.ReadAllTextAsync(pidPath)).Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries)[0];
+                    if (int.TryParse(pidText, out var currentS6Pid))
+                    {
+                        s6HealedPid = currentS6Pid;
+                    }
+                }
+
+                if (arenaProg.Process is { HasExited: false } proc)
+                {
+                    arenaHealedPid = proc.Id;
+                }
+
+                if (s6HealedPid != s6Pid0
+                    && arenaHealedPid != arenaPid0
+                    && launcher.IsRealmRunningForTest(HnmoSeasonInstance.SeasonSix)
+                    && launcher.IsRealmRunningForTest(HnmoSeasonInstance.Arena))
+                {
+                    break;
+                }
+
+                await Task.Delay(100);
+            }
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(s6HealedPid, Is.Not.EqualTo(s6Pid0), $"S6.3 should have auto-restarted with a new PID. LastError={launcher.LastError}");
+                Assert.That(launcher.IsRealmRunningForTest(HnmoSeasonInstance.SeasonSix), Is.True);
+                Assert.That(launcher.IsRealmRunningForTest(HnmoSeasonInstance.SeasonNine), Is.True);
+                Assert.That(arenaHealedPid, Is.Not.EqualTo(arenaPid0), $"Arena should have restarted after S6.3 crash recovery. ArenaLastError={arenaProg.LastError}");
+                Assert.That(launcher.IsRealmRunningForTest(HnmoSeasonInstance.Arena), Is.True);
+            });
+        }
+        finally
+        {
+            await launcher.StopAsync(CancellationToken.None);
         }
     }
 
