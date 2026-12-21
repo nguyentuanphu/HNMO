@@ -107,7 +107,7 @@ internal class AccountCoinsPostgreSqlTests
         using (var setup = this._contextProvider.CreateNewPlayerContext(this._configuration))
         {
             var account = setup.CreateNew<Account>();
-            account.LoginName = "pgcoin_" + Guid.NewGuid().ToString("N")[..8];
+            account.LoginName = "pc" + Guid.NewGuid().ToString("N")[..8];
             account.WCoinC = 100;
             account.WCoinP = int.MaxValue - 5;
             account.GoblinPoints = 0;

@@ -508,7 +508,8 @@ public class CoinConcurrencyD5BatchATests
     }
 
     /// <summary>
-    /// H2: verifies an unknown-outcome exception during personal-store save propagates without restoring buyer
+    /// H2: verifies an unknown-outcome exception during personal-store save disconnects the buyer without saving,
+    /// keeps the pending sale row, and returns <see cref="ShopPaymentResult.Pending"/> without restoring buyer
     /// coins or queueing a refund grant, while <see cref="PersistenceConflictException"/> rolls back cleanly.
     /// </summary>
     /// <returns>The test task.</returns>
@@ -525,13 +526,28 @@ public class CoinConcurrencyD5BatchATests
         SaveOutcomeProxy.Install(buyer, onSave: () => ValueTask.FromException<bool>(new InvalidOperationException("connection dropped")));
 
         var exchange = new AccountCoinShopCurrencyExchange();
+        var opId = Guid.NewGuid();
         using var itemContext = gameContext.PersistenceContextProvider.CreateNewTradeContext();
-        var purchase = new ShopPurchase(buyer, seller, new ShopPrice(30, CoinType: CashShopCoinType.WCoinC), itemContext);
+        var purchase = new ShopPurchase(buyer, seller, new ShopPrice(30, CoinType: CashShopCoinType.WCoinC), itemContext) { OperationId = opId };
 
-        Assert.ThrowsAsync<InvalidOperationException>(async () => await exchange.TryPayAsync(purchase).ConfigureAwait(false));
-        Assert.That(buyer.Account.WCoinC, Is.EqualTo(70), "unknown commit outcome must not restore buyer coins");
-        var pendingRefunds = await buyer.PersistenceContext.GetPendingCashShopCoinGrantsAsync(buyerId).ConfigureAwait(false);
-        Assert.That(pendingRefunds, Is.Empty, "unknown commit outcome must not queue a refund grant");
+        try
+        {
+            Assert.That(await exchange.TryPayAsync(purchase).ConfigureAwait(false), Is.EqualTo(ShopPaymentResult.Pending));
+            Assert.That(buyer.SavesDisabled, Is.True, "unknown commit outcome must disconnect buyer without saving");
+            if (buyer.DisconnectWithoutSaveTask is not null)
+            {
+                await buyer.DisconnectWithoutSaveTask.ConfigureAwait(false);
+            }
+
+            Assert.That(PlayerStorePendingSaleStore.ListAll().Any(p => p.OperationId == opId), Is.True, "unknown commit outcome must keep pending sale row");
+            Assert.That(buyer.Account.WCoinC, Is.EqualTo(70), "unknown commit outcome must not restore buyer coins");
+            var pendingRefunds = await buyer.PersistenceContext.GetPendingCashShopCoinGrantsAsync(buyerId).ConfigureAwait(false);
+            Assert.That(pendingRefunds, Is.Empty, "unknown commit outcome must not queue a refund grant");
+        }
+        finally
+        {
+            PlayerStorePendingSaleStore.Remove(opId);
+        }
 
         // Pre-commit PersistenceConflictException rolls back buyer coins and removes both grants.
         var seller2 = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
