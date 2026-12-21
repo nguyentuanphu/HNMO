@@ -202,6 +202,25 @@ public sealed class BankTopUpPendingTests
         Assert.That(BankTopUps.VietQrPayload(bin, account, holder, amount, message), Is.EqualTo(expected));
     }
 
+    /// <summary>PR #766 review #7: <see cref="BankTopUpService.ResolveParkedAsync"/> refuses automatic <c>VndPerCoin</c> conversion for non-VND parked transfers.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ResolveParkedAsync_RefusesNonVndCurrencyAsync()
+    {
+        var creditResult = await this._service.CreditAsync(
+            new BankTransfer("casso", "usd-1", "FTUSD1", 100, "HNMO buyer", "0123456789", Currency: "USD"),
+            this._config).ConfigureAwait(false);
+        Assert.That(creditResult, Is.EqualTo(BankTopUpResult.WrongRecipientOrCurrency));
+
+        var parked = this._store.Parked().Single();
+        Assert.That(parked.Currency, Is.EqualTo("USD"));
+
+        var resolveResult = await this._service.ResolveParkedAsync(parked.Id, "buyer", this._config, "admin").ConfigureAwait(false);
+        Assert.That(resolveResult, Is.EqualTo(BankTopUpResult.WrongRecipientOrCurrency));
+        Assert.That((await this._wallet.GetSummaryAsync("buyer").ConfigureAwait(false))!.Grants, Is.Empty);
+        Assert.That(this._store.FindParked(parked.Id)!.Status, Is.EqualTo(BankTopUpParkedStatus.NeedsReview));
+    }
+
     /// <summary>The page needs the cash shop policy; saving the settings checks the Administrator policy again.</summary>
     [Test]
     public void ThePageNeedsTheCashShopPolicy()

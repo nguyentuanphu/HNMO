@@ -146,7 +146,7 @@ public sealed class MarketPlugIn :
                 null,
                 gameContext.Configuration,
                 logger,
-                TimeSpan.FromSeconds(15)).ConfigureAwait(false);
+                MarketReconciler.DefaultMinAgeForRelease).ConfigureAwait(false);
             await MarketReconciler.ReconcileCoinPayoutsInGameAsync(engine, gameContext, logger).ConfigureAwait(false);
         }
         catch (Exception ex)
@@ -298,6 +298,7 @@ public sealed class MarketPlugIn :
         MarketListing? listing = null;
         var feePaid = false;
         var saved = false;
+        var keepOnUncertain = false;
         try
         {
             snapshot.StorageId = held.Id;
@@ -328,25 +329,39 @@ public sealed class MarketPlugIn :
                 }
             }
 
+            // Default to fail-closed before calling SaveProgressAsync so any unknown-outcome exception keeps
+            // the listing, held item, and listing fee intact instead of risking a duplicate item.
+            keepOnUncertain = true;
             try
             {
                 saved = await player.SaveProgressAsync().ConfigureAwait(false);
             }
-            catch (Exception ex)
+            catch (PersistenceConflictException ex)
             {
-                player.Logger.LogError(ex, "Market: listing {ListingId} couldn't be saved.", listing.Id);
+                player.Logger.LogWarning(ex, "Market: persistence conflict saving listing {ListingId}.", listing.Id);
                 saved = false;
+                keepOnUncertain = false;
             }
 
             if (!saved)
             {
+                if (player.SavesDisabled)
+                {
+                    player.Logger.LogError("Market: save outcome lost for listing {ListingId} of {Login} (SavesDisabled); keeping listing and held item without rollback.", listing.Id, login);
+                    await this.NotifyAsync(player, "ListingPending", "Could not confirm saving your listing; please relog to check its status.", "Chưa xác nhận được lưu tin đăng; vui lòng đăng nhập lại để kiểm tra trạng thái.").ConfigureAwait(false);
+                    return;
+                }
+
+                keepOnUncertain = false;
                 await this.NotifyAsync(player, "ListFailed", "The item could not be listed; it stays in your bag.", "Không thể đăng bán; vật phẩm vẫn ở trong túi đồ.").ConfigureAwait(false);
                 return;
             }
+
+            keepOnUncertain = false;
         }
         finally
         {
-            if (!saved)
+            if (!saved && !keepOnUncertain && !player.SavesDisabled)
             {
                 if (listing is not null)
                 {
@@ -815,6 +830,12 @@ public sealed class MarketPlugIn :
                 return;
             }
 
+            if (player.SavesDisabled)
+            {
+                await this.NotifyAsync(player, "AccessPending", "Could not confirm your previous save; please relog before purchasing access.", "Chưa xác nhận được lần lưu trước; vui lòng đăng nhập lại trước khi mở quyền.").ConfigureAwait(false);
+                return;
+            }
+
             await player.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
             var balance = account.GetCashShopCoins(cfg.AccessFeeCoinType);
             if (!account.TrySubtractCashShopCoins(cfg.AccessFeeCoinType, fee))
@@ -986,7 +1007,7 @@ public sealed class MarketPlugIn :
         }
 
         var account = player.Account;
-        if (account is null)
+        if (account is null || player.SavesDisabled)
         {
             return false;
         }

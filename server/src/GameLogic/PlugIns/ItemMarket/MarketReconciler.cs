@@ -17,6 +17,9 @@ using HNMO.Persistence;
 /// </summary>
 public static class MarketReconciler
 {
+    /// <summary>Default minimum age before live-tick reconciliation probes/releases a pending purchase (matches personal-store grace period).</summary>
+    public static readonly TimeSpan DefaultMinAgeForRelease = TimeSpan.FromMinutes(3);
+
     /// <summary>Tracks in-process active purchase attempts so periodic ticks never race a live debit.</summary>
     private static readonly ConcurrentDictionary<Guid, byte> ActiveAttempts = new();
 

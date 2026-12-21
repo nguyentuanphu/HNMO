@@ -392,8 +392,9 @@ public class CoinConcurrencyD5BatchATests
         Assert.That(adjustCalled, Is.False);
         Assert.That(saveCalled, Is.False);
         Assert.That(dirtyAccount.WCoinC, Is.EqualTo(50));
+        // PR #766 review #5: dirty coin edits must return before staging a pending grant on the dirty context.
         var deferredGrants = await dirtyPlayer.PersistenceContext.GetPendingCashShopCoinGrantsAsync(dirtyId).ConfigureAwait(false);
-        Assert.That(deferredGrants.Single().Amount, Is.EqualTo(10));
+        Assert.That(deferredGrants, Is.Empty);
 
         // 2. Missing non-empty account ID skips without inserting a FK-violating grant.
         var missingPlayer = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
@@ -466,12 +467,44 @@ public class CoinConcurrencyD5BatchATests
         Assert.That(firstReceipt.Reference, Does.StartWith($"playtime:{rfId:N}:"));
         Assert.That(rfId, Is.Not.EqualTo(Guid.Empty));
 
+        // PR #766 review #6: while pending receipt flush keeps failing, the next tick must NOT call TryAdjustAccountCoinsAsync.
+        var adjustWhileFlushFailing = false;
+        SaveOutcomeProxy.Install(
+            receiptFailPlayer,
+            onAdjust: () => adjustWhileFlushFailing = true,
+            onSave: () => failReceiptSave ? ValueTask.FromResult(false) : null);
+        plugIn.ForceStart();
+        await plugIn.ExecuteTaskAsync((GameContext)receiptFailPlayer.GameContext).ConfigureAwait(false);
+        Assert.That(adjustWhileFlushFailing, Is.False, "Must not issue further direct credits while pending receipt flush fails.");
+        Assert.That(rfAccount.GoblinPoints, Is.EqualTo(10));
+
         // Next tick flushes the pending receipt idempotently once saves recover.
         failReceiptSave = false;
         plugIn.ForceStart();
         await plugIn.ExecuteTaskAsync((GameContext)receiptFailPlayer.GameContext).ConfigureAwait(false);
         var flushedHistory = await receiptFailPlayer.PersistenceContext.GetCashShopCoinHistoryAsync(rfId, 0, 10).ConfigureAwait(false);
         Assert.That(flushedHistory.Count(h => h.Reference == firstReceipt.Reference), Is.EqualTo(1));
+
+        // PR #766 review #6: a post-commit exception while saving the receipt still notifies the player.
+        var notifyPlayer = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        notifyPlayer.GameContext.FeaturePlugIns.AddPlugIn(new CashShopFeaturePlugIn(), true);
+        notifyPlayer.Attributes![Stats.Level] = 10;
+        var nAccount = notifyPlayer.PersistenceContext.CreateNew<Account>();
+        nAccount.GoblinPoints = 0;
+        Assert.That(await notifyPlayer.PersistenceContext.SaveChangesAsync().ConfigureAwait(false), Is.True);
+        notifyPlayer.Account = nAccount;
+        await notifyPlayer.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+        await notifyPlayer.GameContext.AddPlayerAsync(notifyPlayer).ConfigureAwait(false);
+        var notified = false;
+        Mock.Get(notifyPlayer.ViewPlugIns.GetPlugIn<HNMO.GameLogic.Views.IShowMessagePlugIn>()!)
+            .Setup(v => v.ShowMessageAsync(It.IsAny<string>(), It.IsAny<HNMO.Interfaces.MessageType>()))
+            .Callback(() => notified = true)
+            .Returns(ValueTask.CompletedTask);
+        SaveOutcomeProxy.Install(notifyPlayer, onSave: () => throw new InvalidOperationException("Simulated post-commit receipt throw"));
+        plugIn.ForceStart();
+        await plugIn.ExecuteTaskAsync((GameContext)notifyPlayer.GameContext).ConfigureAwait(false);
+        Assert.That(nAccount.GoblinPoints, Is.EqualTo(10));
+        Assert.That(notified, Is.True, "Player must still be notified after atomic credit succeeded even if receipt save threw.");
     }
 
     /// <summary>

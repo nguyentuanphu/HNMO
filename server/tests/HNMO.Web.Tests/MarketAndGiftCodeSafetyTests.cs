@@ -456,6 +456,147 @@ public sealed class MarketAndGiftCodeSafetyTests
         Assert.That(engine.PeekDeliveries("buyer"), Has.Count.EqualTo(1));
     }
 
+    /// <summary>PR #766 review #3: When <c>coinContext.SaveChangesAsync</c> throws a non-conflict exception (even with no receipt found), <see cref="WebsiteMarketController.BuyAsync"/> returns <c>PaymentPending</c> and retains <c>PendingPurchase</c>.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task WebsiteMarketControllerKeepsPendingPurchaseOnUncertainCoinSaveExceptionAsync()
+    {
+        var realmDb = new InMemoryPersistenceContextProvider();
+        var sharedDb = new InMemoryPersistenceContextProvider();
+        var gameConfig = new GameConfiguration();
+        var stateFile = Path.Combine(this._dir, "hnmo-state-uncertain.json");
+        var marketCfg = new MarketConfiguration { FileName = stateFile, FeePercent = 10, AllowWebsite = true, AllowWCoinC = true, AccessFee = 0, BuyerAccessFee = 0 };
+        using (var plugCtx = realmDb.CreateNewTypedContext(typeof(PlugInConfiguration), true))
+        {
+            var row = plugCtx.CreateNew<PlugInConfiguration>();
+            row.TypeId = typeof(MarketPlugIn).GUID;
+            row.IsActive = true;
+            row.SetConfiguration(marketCfg, null);
+            await plugCtx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        using (var sharedCtx = sharedDb.CreateNewPlayerContext(gameConfig))
+        {
+            var buyer = sharedCtx.CreateNew<Account>();
+            buyer.LoginName = "buyer";
+            buyer.PasswordHash = BCrypt.Net.BCrypt.HashPassword("pass123", 4);
+            buyer.WCoinC = 500;
+            var seller = sharedCtx.CreateNew<Account>();
+            seller.LoginName = "seller";
+            seller.PasswordHash = BCrypt.Net.BCrypt.HashPassword("pass123", 4);
+            await sharedCtx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        using (var realmCtx = realmDb.CreateNewPlayerContext(gameConfig))
+        {
+            var buyerRealm = realmCtx.CreateNew<Account>();
+            buyerRealm.LoginName = "buyer";
+            buyerRealm.PasswordHash = BCrypt.Net.BCrypt.HashPassword("pass123", 4);
+            buyerRealm.WCoinC = 500;
+            await realmCtx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var engine = new MarketEngine(marketCfg, MarketStore.Open(stateFile), enabled: true);
+        engine.CreateListing("seller", "S1", new MarketItemSnapshot { Group = 14, Number = 13, NameEn = "Bless", NameVi = "Ước Nguyện" }, MarketCurrency.WCoinC, 200, DateTime.UtcNow, out var listing);
+
+        var throwingShared = new FailingSharedPersistenceProvider(sharedDb, () => true);
+        var configSource = new Mock<IDataSource<GameConfiguration>>();
+        configSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(gameConfig);
+        var serverProvider = new Mock<IServerProvider>();
+        serverProvider.Setup(s => s.Servers).Returns([]);
+
+        var controller = new WebsiteMarketController(realmDb, configSource.Object, serverProvider.Object, NullLogger<WebsiteMarketController>.Instance, null, throwingShared)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+        };
+
+        var result = (ContentResult)await controller.BuyAsync(new MarketActionRequest("buyer", "pass123", listing!.Id)).ConfigureAwait(false);
+        using var doc = JsonDocument.Parse(result.Content!);
+        Assert.That(doc.RootElement.GetProperty("result").GetString(), Is.EqualTo("PaymentPending"));
+        Assert.That(engine.Store.Read(d => d.Listings.Any(l => l.Id == listing.Id)), Is.False, "Listing must NOT be restored on uncertain save exception.");
+        Assert.That(engine.ListPendingPurchases(), Has.Count.EqualTo(1), "PendingPurchase must stay for deferred reconciliation.");
+    }
+
+    /// <summary>PR #766 review #8: <see cref="WebsiteMarketController.BuyAsync"/> leaves excess pending grants unapplied instead of throwing <see cref="OverflowException"/>.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task WebsiteMarketControllerAppliesFittingPendingGrantsWithoutOverflowAsync()
+    {
+        var realmDb = new InMemoryPersistenceContextProvider();
+        var sharedDb = new InMemoryPersistenceContextProvider();
+        var sharedAdapter = new TestSharedPersistenceProvider(sharedDb);
+        var gameConfig = new GameConfiguration();
+        var stateFile = Path.Combine(this._dir, "hnmo-state-overflow.json");
+        var marketCfg = new MarketConfiguration { FileName = stateFile, FeePercent = 10, AllowWebsite = true, AllowWCoinC = true, AccessFee = 0, BuyerAccessFee = 0 };
+        using (var plugCtx = realmDb.CreateNewTypedContext(typeof(PlugInConfiguration), true))
+        {
+            var row = plugCtx.CreateNew<PlugInConfiguration>();
+            row.TypeId = typeof(MarketPlugIn).GUID;
+            row.IsActive = true;
+            row.SetConfiguration(marketCfg, null);
+            await plugCtx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        Guid buyerId;
+        using (var sharedCtx = sharedDb.CreateNewPlayerContext(gameConfig))
+        {
+            var buyer = sharedCtx.CreateNew<Account>();
+            buyer.LoginName = "buyer";
+            buyer.PasswordHash = BCrypt.Net.BCrypt.HashPassword("pass123", 4);
+            buyer.WCoinC = int.MaxValue - 50;
+            buyerId = buyer.GetId();
+            var seller = sharedCtx.CreateNew<Account>();
+            seller.LoginName = "seller";
+            seller.PasswordHash = BCrypt.Net.BCrypt.HashPassword("pass123", 4);
+            var overflowGrant = sharedCtx.CreateNew<CashShopCoinGrant>();
+            overflowGrant.AccountId = buyerId;
+            overflowGrant.CoinType = CashShopCoinType.WCoinC;
+            overflowGrant.Amount = 100;
+            overflowGrant.CreatedAt = DateTime.UtcNow;
+            overflowGrant.Reference = "overflow-grant-1";
+            overflowGrant.Reason = "Overflow test";
+            await sharedCtx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        using (var realmCtx = realmDb.CreateNewPlayerContext(gameConfig))
+        {
+            var buyerRealm = realmCtx.CreateNew<Account>();
+            buyerRealm.LoginName = "buyer";
+            buyerRealm.PasswordHash = BCrypt.Net.BCrypt.HashPassword("pass123", 4);
+            buyerRealm.WCoinC = int.MaxValue - 50;
+            await realmCtx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var engine = new MarketEngine(marketCfg, MarketStore.Open(stateFile), enabled: true);
+        engine.CreateListing("seller", "S1", new MarketItemSnapshot { Group = 14, Number = 13, NameEn = "Bless", NameVi = "Ước Nguyện" }, MarketCurrency.WCoinC, 200, DateTime.UtcNow, out var listing);
+
+        var configSource = new Mock<IDataSource<GameConfiguration>>();
+        configSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(gameConfig);
+        var serverProvider = new Mock<IServerProvider>();
+        serverProvider.Setup(s => s.Servers).Returns([]);
+
+        var controller = new WebsiteMarketController(realmDb, configSource.Object, serverProvider.Object, NullLogger<WebsiteMarketController>.Instance, null, sharedAdapter)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+        };
+
+        var result = (ContentResult)await controller.BuyAsync(new MarketActionRequest("buyer", "pass123", listing!.Id)).ConfigureAwait(false);
+        using var doc = JsonDocument.Parse(result.Content!);
+        Assert.That(doc.RootElement.GetProperty("result").GetString(), Is.EqualTo("Bought"));
+
+        using var checkShared = sharedDb.CreateNewPlayerContext(gameConfig);
+        var buyerAfter = await checkShared.GetAccountByLoginNameAsync("buyer").ConfigureAwait(false);
+        Assert.That(buyerAfter!.WCoinC, Is.EqualTo(int.MaxValue - 250));
+        var stillPending = await checkShared.GetPendingCashShopCoinGrantsAsync(buyerAfter.GetId()).ConfigureAwait(false);
+        Assert.That(stillPending.Select(g => g.Amount), Is.EqualTo(new[] { 100 }));
+    }
+
+    private sealed class FailingSharedPersistenceProvider(InMemoryPersistenceContextProvider inner, Func<bool> shouldThrow) : ISharedPersistenceContextProvider
+    {
+        public IPlayerContext CreateNewPlayerContext(GameConfiguration gameConfiguration)
+            => FailingSavePlayerContextProxy.Wrap(inner.CreateNewPlayerContext(gameConfiguration), shouldThrow);
+    }
+
     private sealed class TestSharedPersistenceProvider(InMemoryPersistenceContextProvider inner) : ISharedPersistenceContextProvider
     {
         public IPlayerContext CreateNewPlayerContext(GameConfiguration gameConfiguration) => inner.CreateNewPlayerContext(gameConfiguration);

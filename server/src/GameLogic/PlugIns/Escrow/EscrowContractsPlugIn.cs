@@ -1294,6 +1294,15 @@ public sealed class EscrowContractsPlugIn :
 
         if (!saved)
         {
+            if (player.SavesDisabled)
+            {
+                // H2 fail-safe: uncertain coordinated coin commit; never withdraw the contract, release held items,
+                // or refund Zen/coins/Jewel Bank after the save outcome was lost.
+                player.Logger.LogError("Escrow: save outcome lost for {ContractId} of {Login} (SavesDisabled); keeping contract and held goods pending without rollback.", created.ContractId, login);
+                await this.SendStateAsync(player, true, "The escrow save could not be confirmed; please relog to check its status.", "Chưa xác nhận được lưu hợp đồng ký gửi; vui lòng đăng nhập lại để kiểm tra.", true).ConfigureAwait(false);
+                return;
+            }
+
             // The bag and the Zen in the database still have the goods: the contract mustn't have them too. It is
             // withdrawn (nobody can have taken it yet in this moment) and everything goes back to the seller.
             if (engine.WithdrawUnsavedContract(created.ContractId))
@@ -1418,6 +1427,14 @@ public sealed class EscrowContractsPlugIn :
 
             if (!saved)
             {
+                if (player.SavesDisabled)
+                {
+                    // H2 fail-safe: uncertain coordinated coin commit; keep reservation and debit intact for relog/reconciliation.
+                    player.Logger.LogError("Escrow: save outcome lost for Direct VND reservation {ContractId} of {Login} (SavesDisabled); keeping reservation without refund.", reserved.ContractId, login);
+                    await this.SendStateAsync(player, true, "Could not confirm your coin balance save; reservation is kept pending. Please relog to check.", "Chưa xác nhận được lưu số dư xu; hợp đồng vẫn đang tạm giữ. Vui lòng đăng nhập lại để kiểm tra.", true).ConfigureAwait(false);
+                    return;
+                }
+
                 if (direct.ReleaseReservationOnSaveFailure(reserved.ContractId, login)
                     && reserved.BuyerTotalDebit <= int.MaxValue)
                 {

@@ -180,7 +180,7 @@ public sealed class MoneySafetyPlugInTests
         Assert.That(await unknownBuyer.PersistenceContext.GetPendingCashShopCoinGrantsAsync(unknownBuyer.Account.GetId()).ConfigureAwait(false), Is.Empty);
     }
 
-    /// <summary>M5: ListItemAsync save failure catches exception, rolls back Zen fee, removes listing, and restores item to inventory.</summary>
+    /// <summary>M5 + H2: ListItemAsync rolls back on pre-commit <see cref="PersistenceConflictException"/>, propagates unknown <see cref="InvalidOperationException"/> without rollback, and keeps listing/held item/fee on <c>SavesDisabled</c>.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task MarketPlugIn_ListItemSaveThrows_RollsBackListingHeldItemAndZenFeeAsync()
@@ -192,20 +192,160 @@ public sealed class MoneySafetyPlugInTests
         var bless = new BasicModel.ItemDefinition { Group = 14, Number = 13, Width = 1, Height = 1, Durability = 1, IsActive = true };
         context.Configuration.Items.Add(bless);
 
-        var seller = await CreateOnlinePlayerAsync(context, "seller1", "Seller1", zen: 1000).ConfigureAwait(false);
-        var item = seller.PersistenceContext.CreateNew<Item>();
-        item.Definition = bless;
-        item.Durability = 1;
-        await seller.Inventory!.AddItemAsync(InventoryConstants.EquippableSlotsCount, item).ConfigureAwait(false);
+        var sellerConflict = await CreateOnlinePlayerAsync(context, "seller1", "Seller1", zen: 1000).ConfigureAwait(false);
+        var item1 = sellerConflict.PersistenceContext.CreateNew<Item>();
+        item1.Definition = bless;
+        item1.Durability = 1;
+        await sellerConflict.Inventory!.AddItemAsync(InventoryConstants.EquippableSlotsCount, item1).ConfigureAwait(false);
 
         var market = MarketPlugIn.Get(context)!;
         hook.ShouldThrowOnSave = true;
+        hook.ExceptionFactory = () => new PersistenceConflictException(new InvalidOperationException("Simulated pre-commit conflict"));
 
-        await market.ListItemAsync(seller, InventoryConstants.EquippableSlotsCount, MarketCurrency.WCoinC, 200).ConfigureAwait(false);
+        await market.ListItemAsync(sellerConflict, InventoryConstants.EquippableSlotsCount, MarketCurrency.WCoinC, 200).ConfigureAwait(false);
 
-        Assert.That(seller.Money, Is.EqualTo(1000), "Listing Zen fee must be rolled back on save failure.");
-        Assert.That(market.GetEngine().Store.Read(d => d.Listings), Is.Empty, "Listing must be withdrawn on save failure.");
-        Assert.That(seller.Inventory.GetItem(InventoryConstants.EquippableSlotsCount), Is.Not.Null, "Held item must be returned to bag on save failure.");
+        Assert.That(sellerConflict.Money, Is.EqualTo(1000), "Listing Zen fee must be rolled back on pre-commit conflict.");
+        Assert.That(market.GetEngine().Store.Read(d => d.Listings), Is.Empty, "Listing must be withdrawn on pre-commit conflict.");
+        Assert.That(sellerConflict.Inventory.GetItem(InventoryConstants.EquippableSlotsCount), Is.Not.Null, "Held item must be returned to bag on pre-commit conflict.");
+
+        // Unknown-outcome exception propagates without withdrawing listing, releasing held item, or refunding fee.
+        hook.ShouldThrowOnSave = false;
+        hook.ExceptionFactory = null;
+        var sellerUnknown = await CreateOnlinePlayerAsync(context, "seller2", "Seller2", zen: 1000).ConfigureAwait(false);
+        var item2 = sellerUnknown.PersistenceContext.CreateNew<Item>();
+        item2.Definition = bless;
+        item2.Durability = 1;
+        await sellerUnknown.Inventory!.AddItemAsync(InventoryConstants.EquippableSlotsCount, item2).ConfigureAwait(false);
+        hook.ShouldThrowOnSave = true;
+
+        Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await market.ListItemAsync(sellerUnknown, InventoryConstants.EquippableSlotsCount, MarketCurrency.WCoinC, 200).ConfigureAwait(false));
+        Assert.That(sellerUnknown.Money, Is.EqualTo(850), "Zen fee must not be refunded on unknown save outcome.");
+        Assert.That(market.GetEngine().Store.Read(d => d.Listings.Count(l => l.SellerLogin == "seller2")), Is.EqualTo(1), "Listing must stay on unknown save outcome.");
+        Assert.That(sellerUnknown.Inventory.GetItem(InventoryConstants.EquippableSlotsCount), Is.Null, "Held item must not be returned to bag on unknown save outcome.");
+
+        // Uncertain coordinated save (false + SavesDisabled) leaves listing, held item, and fee intact.
+        hook.ShouldThrowOnSave = false;
+        var sellerDisabled = await CreateOnlinePlayerAsync(context, "seller3", "Seller3", zen: 1000).ConfigureAwait(false);
+        var item3 = sellerDisabled.PersistenceContext.CreateNew<Item>();
+        item3.Definition = bless;
+        item3.Durability = 1;
+        await sellerDisabled.Inventory!.AddItemAsync(InventoryConstants.EquippableSlotsCount, item3).ConfigureAwait(false);
+        CoinConcurrencyD5BatchATests.SaveOutcomeProxy.Install(sellerDisabled, onSave: () =>
+        {
+            sellerDisabled.DisableSavesForTests();
+            return ValueTask.FromResult(false);
+        });
+
+        await market.ListItemAsync(sellerDisabled, InventoryConstants.EquippableSlotsCount, MarketCurrency.WCoinC, 200).ConfigureAwait(false);
+        Assert.That(sellerDisabled.Money, Is.EqualTo(850), "Zen fee must not be refunded when SavesDisabled is set.");
+        Assert.That(market.GetEngine().Store.Read(d => d.Listings.Count(l => l.SellerLogin == "seller3")), Is.EqualTo(1), "Listing must stay when SavesDisabled is set.");
+        Assert.That(sellerDisabled.Inventory.GetItem(InventoryConstants.EquippableSlotsCount), Is.Null, "Held item must not be returned to bag when SavesDisabled is set.");
+    }
+
+    /// <summary>PR #766 review #4: <see cref="MarketReconciler.DefaultMinAgeForRelease"/> is at least 3 minutes and skips a 15-second-old website pending purchase.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task MarketReconciler_DefaultMinAgeForRelease_IsAtLeastThreeMinutesAndSkipsFifteenSecondRowAsync()
+    {
+        Assert.That(MarketReconciler.DefaultMinAgeForRelease, Is.GreaterThanOrEqualTo(TimeSpan.FromMinutes(3)));
+        var cfg = new MarketConfiguration { FileName = Path.Combine(this._dir, "mkt-age.json"), AllowWCoinC = true, AllowWebsite = true };
+        var engine = new MarketEngine(cfg, MarketStore.Open(cfg.FileName), enabled: true);
+        engine.CreateListing("seller", "S1", new MarketItemSnapshot { Group = 14, Number = 13, NameEn = "Bless", NameVi = "Ước Nguyện" }, MarketCurrency.WCoinC, 100, DateTime.UtcNow, out var listing);
+        var (claim, pending) = engine.TryClaimAndRecordPendingPurchase(Guid.NewGuid(), "buyer", listing!.Id, "website", DateTime.UtcNow.AddSeconds(-15));
+        Assert.That(claim.Result, Is.EqualTo(MarketClaimResult.Claimed));
+        Assert.That(pending, Is.Not.Null);
+
+        var provider = new InMemoryPersistenceContextProvider();
+        var resolved = await MarketReconciler.ReconcilePendingPurchasesAsync(
+            engine,
+            provider,
+            null,
+            new GameConfiguration(),
+            NullLogger.Instance,
+            MarketReconciler.DefaultMinAgeForRelease).ConfigureAwait(false);
+
+        Assert.That(resolved, Is.Zero);
+        Assert.That(engine.ListPendingPurchases(), Has.Count.EqualTo(1));
+    }
+
+    /// <summary>PR #766 review #8: <see cref="MarketPlugIn"/> refuses upfront when <c>player.SavesDisabled</c> is set on access and coin purchase branches.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task MarketPlugIn_UpfrontSavesDisabled_RefusesAccessAndBuyerCoinPaymentAsync()
+    {
+        var cfg = new MarketConfiguration { FileName = Path.Combine(this._dir, "mkt-sd.json"), AccessFee = 50, AccessFeeCoinType = CashShopCoinType.WCoinC, BuyerAccessFee = 0, AllowWCoinC = true, SafeZoneOnly = false };
+        var context = GameContextTestHelper.CreateGameContext([new PlugInConfiguration { TypeId = typeof(MarketPlugIn).GUID, IsActive = true, CustomConfiguration = JsonSerializer.Serialize(cfg) }]);
+        var buyer = await CreateOnlinePlayerAsync(context, "sd_buyer", "SdBuyer", wCoinC: 500).ConfigureAwait(false);
+        var market = MarketPlugIn.Get(context)!;
+        market.GetEngine().CreateListing("other", "O1", new MarketItemSnapshot { Group = 14, Number = 13, NameEn = "Bless", NameVi = "Ước Nguyện" }, MarketCurrency.WCoinC, 100, DateTime.UtcNow, out var listing);
+        buyer.DisableSavesForTests();
+
+        await market.PayAccessAsync(buyer, seller: true).ConfigureAwait(false);
+        Assert.That(buyer.Account!.WCoinC, Is.EqualTo(500));
+        Assert.That(market.GetEngine().HasAccess("sd_buyer"), Is.False);
+
+        await market.BuyAsync(buyer, listing!.Id).ConfigureAwait(false);
+        Assert.That(buyer.Account.WCoinC, Is.EqualTo(500));
+        Assert.That(market.GetEngine().Store.Read(d => d.Listings.Any(l => l.Id == listing.Id)), Is.True);
+        Assert.That(market.GetEngine().ListPendingPurchases(), Is.Empty);
+    }
+
+    /// <summary>PR #766 review #1: <see cref="EscrowContractsPlugIn"/> keeps contract/held item/Zen/coins on <c>SavesDisabled</c> in create and Direct VND reserve.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task EscrowContractsPlugIn_SavesDisabledOnCreateAndDirectVndReserve_DoesNotRollbackAsync()
+    {
+        var cfg = new EscrowConfiguration
+        {
+            Enabled = true,
+            DirectVndEnabled = true,
+            DirectVndComplianceAcknowledged = true,
+            DirectVndServiceFeeCoins = 25,
+            DirectVndServiceFeeCurrency = EscrowCurrency.WCoinC,
+            DirectVndFeePayer = EscrowFeePayer.Buyer,
+            RequireSecondPassword = false,
+            MinAccountAgeDays = 0,
+            FileName = Path.Combine(this._dir, "escrow-sd.json"),
+        };
+        var context = GameContextTestHelper.CreateGameContext([new PlugInConfiguration { TypeId = typeof(EscrowContractsPlugIn).GUID, IsActive = true, CustomConfiguration = JsonSerializer.Serialize(cfg) }]);
+        var escrow = EscrowContractsPlugIn.Get(context)!;
+
+        // 1) CreateContractCoreAsync with uncertain save (false + SavesDisabled) must NOT withdraw contract or refund Zen.
+        var seller = await CreateOnlinePlayerAsync(context, "esc_s1", "EscS1", wCoinC: 500, zen: 50_000).ConfigureAwait(false);
+        seller.Account!.RegistrationDate = DateTime.UtcNow.AddYears(-1);
+        CoinConcurrencyD5BatchATests.SaveOutcomeProxy.Install(seller, onSave: () =>
+        {
+            seller.DisableSavesForTests();
+            return ValueTask.FromResult(false);
+        });
+        var createPayload = JsonSerializer.Serialize(new
+        {
+            escrowedZen = 10_000,
+            priceCurrency = "WCoinC",
+            priceAmount = 100,
+            confirmHighValue = true,
+        });
+        await escrow.HandlePacketAsync(seller, 1, createPayload).ConfigureAwait(false);
+        Assert.That(escrow.GetEngine().Store.Read(d => d.Contracts.Count(c => c.SellerLogin == "esc_s1")), Is.EqualTo(1), "Contract must NOT be withdrawn when SavesDisabled is set.");
+        Assert.That(seller.Money, Is.EqualTo(40_000), "Zen must NOT be refunded when SavesDisabled is set.");
+
+        // 2) ReserveDirectVndFromPlayerAsync with uncertain save (false + SavesDisabled) must NOT release reservation or refund fee coins.
+        var direct = escrow.GetDirectEngine();
+        var vndContract = direct.CreateDirectVndContract("other_s", "OtherS", string.Empty, null, 1_000, null, 300_000, "970436", "VCB", "123456", "OTHER", 0, null, 24, true, DateTime.UtcNow).Contract!;
+        var buyer = await CreateOnlinePlayerAsync(context, "esc_b1", "EscB1", wCoinC: 200, zen: 5_000).ConfigureAwait(false);
+        buyer.Account!.RegistrationDate = DateTime.UtcNow.AddYears(-1);
+        CoinConcurrencyD5BatchATests.SaveOutcomeProxy.Install(buyer, onSave: () =>
+        {
+            buyer.DisableSavesForTests();
+            return ValueTask.FromResult(false);
+        });
+        var reservePayload = JsonSerializer.Serialize(new { contractId = vndContract.ContractId });
+        await escrow.HandlePacketAsync(buyer, 6, reservePayload).ConfigureAwait(false);
+        var after = escrow.GetEngine().Store.Read(d => d.Contracts.Single(c => c.ContractId == vndContract.ContractId));
+        Assert.That(after.Status, Is.EqualTo(EscrowContractStatus.ReservedForPayment), "Reservation must NOT be released when SavesDisabled is set.");
+        Assert.That(after.AcceptedByLogin, Is.EqualTo("esc_b1"));
+        Assert.That(buyer.Account.WCoinC, Is.EqualTo(175), "Service fee coins must NOT be refunded when SavesDisabled is set.");
     }
 
     /// <summary>M5 + H2: All 5 economy mutations roll back exact price on pre-commit <see cref="PersistenceConflictException"/> and refuse to refund coins or undo state on unknown-outcome <see cref="InvalidOperationException"/>.</summary>

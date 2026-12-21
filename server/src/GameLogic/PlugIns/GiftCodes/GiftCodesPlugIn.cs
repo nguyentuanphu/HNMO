@@ -264,7 +264,8 @@ public class GiftCodesPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn, I
     /// <returns>The result.</returns>
     public async ValueTask<GiftCodeCoinsResult> GiveCoinsAsync(IGameContext gameContext, GiftCodePendingCoins coins)
     {
-        var result = await GiftCodeRewards.GrantCoinsAsync(gameContext.PersistenceContextProvider, gameContext.Configuration, coins, gameContext.LoggerFactory.CreateLogger<GiftCodesPlugIn>()).ConfigureAwait(false);
+        var sharedPersistence = HNMO.Persistence.SharedPersistenceResolver.Resolve(gameContext.PersistenceContextProvider);
+        var result = await GiftCodeRewards.GrantCoinsAsync(gameContext.PersistenceContextProvider, gameContext.Configuration, coins, gameContext.LoggerFactory.CreateLogger<GiftCodesPlugIn>(), sharedPersistence).ConfigureAwait(false);
         if (result == GiftCodeCoinsResult.Failed)
         {
             return result;

@@ -381,6 +381,9 @@ public partial class BankTopUps
                 case BankTopUpResult.BelowMinimum:
                     this.ToastService.ShowError(L("Amount yields less than 1 coin at the current rate.", "Số tiền không đủ 1 coin theo tỉ giá hiện tại."));
                     break;
+                case BankTopUpResult.WrongRecipientOrCurrency:
+                    this.ToastService.ShowError(L("Not credited: non-VND transfers cannot be converted automatically with the VND rate.", "Không cộng được: giao dịch không phải VNĐ không thể tự quy đổi theo tỉ giá VNĐ."));
+                    break;
                 default:
                     this.ToastService.ShowError(L("Not credited: check the target account login.", "Không cộng được: hãy kiểm tra lại tên tài khoản nhận."));
                     break;

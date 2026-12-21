@@ -315,6 +315,12 @@ public class BankTopUpService
                 return parked.Status == BankTopUpParkedStatus.Resolved ? BankTopUpResult.AlreadyCredited : BankTopUpResult.Rejected;
             }
 
+            if (!string.Equals((parked.Currency ?? string.Empty).Trim(), "VND", StringComparison.OrdinalIgnoreCase))
+            {
+                this._logger.LogWarning("Top-up parked {ParkedId}: refused automatic VndPerCoin resolution for non-VND currency {Currency}.", parked.Id, parked.Currency);
+                return BankTopUpResult.WrongRecipientOrCurrency;
+            }
+
             var coins = CoinsFor(parked.AmountVnd, configuration.VndPerCoin);
             if (coins < 1)
             {

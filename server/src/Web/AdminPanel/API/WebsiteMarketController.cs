@@ -256,9 +256,36 @@ public sealed class WebsiteMarketController(
                             cancellationToken).ConfigureAwait(false);
                     }
 
-                    var newBalance = checked((int)(baseBalance + pending.Sum(g => (long)g.Amount) - listing.Price));
-                    SetAccountCoins(coinAccount, coinType, newBalance);
+                    // Apply only grants that fit in int without overflowing int.MaxValue; leave any excess pending.
+                    var runningBalance = (long)baseBalance;
+                    var appliedGrants = new List<CashShopCoinGrant>(pending.Count);
                     foreach (var p in pending)
+                    {
+                        if (p.Amount > 0 && runningBalance + p.Amount > int.MaxValue)
+                        {
+                            continue;
+                        }
+
+                        runningBalance += p.Amount;
+                        appliedGrants.Add(p);
+                    }
+
+                    var netAfterDebit = runningBalance - listing.Price;
+                    if (netAfterDebit is < 0 or > int.MaxValue)
+                    {
+                        return await this.ActionResponseAsync(
+                            engine,
+                            context,
+                            account,
+                            "BalanceOverflow",
+                            $"Cannot deduct {listing.Price:N0} {listing.Currency} right now because pending grants exceed the balance cap.",
+                            $"Không thể trừ {listing.Price:N0} {listing.Currency} lúc này do phần coin chờ vượt giới hạn số dư.",
+                            cancellationToken).ConfigureAwait(false);
+                    }
+
+                    var newBalance = (int)netAfterDebit;
+                    SetAccountCoins(coinAccount, coinType, newBalance);
+                    foreach (var p in appliedGrants)
                     {
                         p.AppliedAt = now;
                     }
@@ -275,27 +302,23 @@ public sealed class WebsiteMarketController(
 
                     bool saved;
                     var uncertain = false;
-                    // Keep PendingPurchase until coin debit is proven absent; never restore the listing after commit
-                    // or if a subsequent mirror save, payout queueing, or finalization throws.
+                    // Keep PendingPurchase until coin debit is proven absent; never restore the listing after commit,
+                    // on an unknown save exception (never trust a single immediate negative probe), or if subsequent steps throw.
                     keepPendingForReconciliation = true;
                     try
                     {
                         saved = await coinContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
                     }
+                    catch (PersistenceConflictException ex)
+                    {
+                        logger.LogWarning(ex, "Item Market (website): persistence conflict saving coin debit for {ListingId}.", listing.Id);
+                        saved = false;
+                    }
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {
-                        logger.LogWarning(ex, "Item Market (website): coin debit save threw for {ListingId}; probing receipt {Reference}.", listing.Id, pendingPurchase.PaymentReference);
-                        try
-                        {
-                            using var probe = shared.CreateNewPlayerContext(configuration);
-                            saved = await probe.GetCashShopCoinGrantByReferenceAsync(pendingPurchase.PaymentReference, CancellationToken.None).ConfigureAwait(false) is not null;
-                        }
-                        catch (Exception probeEx)
-                        {
-                            logger.LogError(probeEx, "Item Market (website): receipt probe failed for {ListingId}; keeping pending purchase for reconciliation.", listing.Id);
-                            saved = false;
-                            uncertain = true;
-                        }
+                        logger.LogError(ex, "Item Market (website): coin debit save outcome uncertain for {ListingId} (receipt {Reference}); keeping pending purchase for deferred reconciliation.", listing.Id, pendingPurchase.PaymentReference);
+                        saved = false;
+                        uncertain = true;
                     }
 
                     if (uncertain)

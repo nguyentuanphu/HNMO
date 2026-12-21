@@ -117,7 +117,7 @@ public class GoblinPointsForPlayTimePlugIn : IPeriodicTaskPlugIn, ISupportCustom
                 }
 
                 // Retry any balance receipt whose prior save returned false before awarding more points
-                // (even if the balance is now capped at int.MaxValue).
+                // (even if the balance is now capped at int.MaxValue). Do not issue further direct credits until flushed.
                 if (this._pendingReceiptRefs.TryGetValue(player, out var pendingReceipts) && !pendingReceipts.IsEmpty)
                 {
                     if (await player.SaveProgressAsync().ConfigureAwait(false))
@@ -127,9 +127,10 @@ public class GoblinPointsForPlayTimePlugIn : IPeriodicTaskPlugIn, ISupportCustom
                     else
                     {
                         player.Logger.LogError(
-                            "Play time couldn't flush {Count} pending balance receipt(s) for player {Player}; will retry next tick.",
+                            "Play time couldn't flush {Count} pending balance receipt(s) for player {Player}; will retry next tick without issuing further credits.",
                             pendingReceipts.Count,
                             player);
+                        return false;
                     }
                 }
 
@@ -152,26 +153,38 @@ public class GoblinPointsForPlayTimePlugIn : IPeriodicTaskPlugIn, ISupportCustom
                     if (updated is { } balances)
                     {
                         account.GoblinPoints = balances.GoblinPoints;
-                        var receipt = CashShopBalanceReceipt.Record(player.PersistenceContext, account, CashShopCoinType.GoblinPoints, credit, CashShopBalanceReason.PlayTime);
-                        if (receipt is not null)
+                        try
                         {
-                            var receiptRef = $"playtime:{accountId:N}:{Guid.NewGuid():N}";
-                            receipt.Reference = receiptRef;
-                            var playerPending = this._pendingReceiptRefs.GetOrCreateValue(player);
-                            playerPending.TryAdd(receiptRef, 0);
-                            if (await player.SaveProgressAsync().ConfigureAwait(false))
+                            var receipt = CashShopBalanceReceipt.Record(player.PersistenceContext, account, CashShopCoinType.GoblinPoints, credit, CashShopBalanceReason.PlayTime);
+                            if (receipt is not null)
                             {
-                                playerPending.TryRemove(receiptRef, out _);
+                                var receiptRef = $"playtime:{accountId:N}:{Guid.NewGuid():N}";
+                                receipt.Reference = receiptRef;
+                                var playerPending = this._pendingReceiptRefs.GetOrCreateValue(player);
+                                playerPending.TryAdd(receiptRef, 0);
+                                if (await player.SaveProgressAsync().ConfigureAwait(false))
+                                {
+                                    playerPending.TryRemove(receiptRef, out _);
+                                }
+                                else
+                                {
+                                    player.Logger.LogError(
+                                        "Play time credited {Credit} Goblin Points to account {AccountId} ({Player}), but saving the balance receipt {Reference} returned false; queued for idempotent retry.",
+                                        credit,
+                                        accountId,
+                                        player,
+                                        receiptRef);
+                                }
                             }
-                            else
-                            {
-                                player.Logger.LogError(
-                                    "Play time credited {Credit} Goblin Points to account {AccountId} ({Player}), but saving the balance receipt {Reference} returned false; queued for idempotent retry.",
-                                    credit,
-                                    accountId,
-                                    player,
-                                    receiptRef);
-                            }
+                        }
+                        catch (Exception ex) when (ex is not OperationCanceledException)
+                        {
+                            player.Logger.LogError(
+                                ex,
+                                "Play time credited {Credit} Goblin Points to account {AccountId} ({Player}), but recording/saving the balance receipt threw; player will still be notified.",
+                                credit,
+                                accountId,
+                                player);
                         }
 
                         return true;
@@ -202,6 +215,12 @@ public class GoblinPointsForPlayTimePlugIn : IPeriodicTaskPlugIn, ISupportCustom
                         || GiftBoxCollection.HasUnconfirmed(player.PersistenceContext);
                 }
 
+                if (hasDirtyCoinEdits)
+                {
+                    // Defer persistence while uncommitted coin edits or unconfirmed wallet/gift-box ops exist.
+                    return false;
+                }
+
                 var grant = CashShopCoinExtensions.CreatePendingCoinGrant(
                     player.PersistenceContext,
                     accountId,
@@ -210,11 +229,6 @@ public class GoblinPointsForPlayTimePlugIn : IPeriodicTaskPlugIn, ISupportCustom
                     CashShopBalanceReason.PlayTime,
                     GrantedBy,
                     "playtime");
-                if (hasDirtyCoinEdits)
-                {
-                    // Defer persistence while uncommitted coin edits or unconfirmed wallet/gift-box ops exist.
-                    return false;
-                }
 
                 if (!await player.SaveProgressAsync().ConfigureAwait(false))
                 {
