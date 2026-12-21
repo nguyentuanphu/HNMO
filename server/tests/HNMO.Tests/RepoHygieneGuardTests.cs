@@ -410,10 +410,10 @@ public partial class RepoHygieneGuardTests
     [
         new("server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", "e6dff71855abf1fecc21f5e6da3d99a732f376dfa425d8470a378834388b47d4"),
         new("client/web/launcher-tests/BackupRestoreEndpointTests.cs", "290ca9c770203fb0c76177777481deaea22ccbfa947ba8913efda626829cc35e"),
-        new("client/web/launcher-tests/ControlEndpointsTests.cs", "c764ff7327bbcec93383d7103ba82571395a2afeb0ebe77f3abef31f75c73574"),
-        new("client/web/launcher-tests/HostAccountSetupMarkerTests.cs", "37cb2a4b6f642f98052398569400cdd5e0256af32df1a1e3ec849de96eacdc36"),
-        new("client/web/launcher-tests/WebsiteKeyFileTests.cs", "d0d1a7451270fef780028fd411c6d8019d0b5e7a683ef54268dc3a66bd000ca4"),
-        new("client/web/launcher-tests/HostTokenProxyTests.cs", "79e8e6b687556e8b3dcf46d40dbc8846a4173fa6dae6df8418abba04664a499e"),
+        new("client/web/launcher-tests/ControlEndpointsTests.cs", "d27290f2b7c3b233464e0f3fbf6dadb7c3b2b48840485a4ee5d7d1fba6c6333d"),
+        new("client/web/launcher-tests/HostAccountSetupMarkerTests.cs", "c5ad4c9310c532c15787ab9099a27be3eab1564aa654852dcef1d76288ad02d1"),
+        new("client/web/launcher-tests/WebsiteKeyFileTests.cs", "c28a277dcd5e8e2c47ef8317df863c976d42b314187dd1153d1ed6d1eda3edeb"),
+        new("client/web/launcher-tests/HostTokenProxyTests.cs", "ecf08a2c3097562986087384bef4058dd944b58f5e022e9569468e275a28341a"),
     ];
 
     private static readonly FileSha256Entry[] RequiredLegacyBinaryAllowEntries =
@@ -628,7 +628,6 @@ public partial class RepoHygieneGuardTests
         new("client/web/launcher-tests/TrayStateTests.cs", string.Concat("C:", "\\Games\\HNMO\\")),
         new("client/web/launcher-tests/TrayStateTests.cs", string.Concat("c:", "\\games\\hnmo")),
         new("client/web/tests/auto-errors.test.mjs", string.Concat("/home/", "private-name.js")),
-        new("client/web/tests/e2e/crash-watch.spec.ts", string.Concat("'C:", "\\\\'")),
         new("client/web/tests/launchers.test.mjs", string.Concat("C:", "\\\\Program Files\\\\Git\\\\bin\\\\bash.exe")),
         new("client/web/tests/r2-upload.test.mjs", string.Concat("C:", "\\\\Program Files\\\\Git\\\\bin\\\\bash.exe")),
         new("client/web/tools/hnmo/smoke-security-obfuscated.py", string.Concat("C:", "\\Program Files\\nodejs\\node.exe")),

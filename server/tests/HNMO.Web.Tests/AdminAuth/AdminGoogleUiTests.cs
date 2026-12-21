@@ -305,6 +305,43 @@ public sealed class AdminGoogleUiTests
         Assert.That(refreshed!.SecurityStamp, Is.Not.EqualTo("stamp-1"));
     }
 
+    /// <summary>A4: a passwordless Google-first user cannot unlink Google until a password is set.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task AccountSecurityRefusesGoogleUnlinkWhenUserHasNoPasswordAsync()
+    {
+        var users = new InMemoryAdminUserRepository();
+        var ext = new InMemoryAdminUserExternalLoginRepository(users);
+
+        using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        ctx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+        ctx.ComponentFactories.AddStub<PageHelp>();
+
+        var dp = new EphemeralDataProtectionProvider();
+        var hasher = new BCryptPasswordHasher();
+        var user = new AdminUser
+        {
+            Id = Guid.NewGuid(),
+            LoginName = "googlehost",
+            NormalizedLoginName = "GOOGLEHOST",
+            Roles = AdminRoles.Administrator,
+            PasswordHash = string.Empty,
+            SecurityStamp = "stamp-nopw",
+        };
+        await users.AddAsync(user).ConfigureAwait(false);
+        await ext.BindDirectAsync(user.Id, ExternalLoginProviders.Google, "sub-googlehost", "host@example.com", user.Id).ConfigureAwait(false);
+
+        RegisterSecurityServices(ctx, users, ext, dp, hasher, user);
+
+        var cut = ctx.Render<AccountSecurity>();
+        cut.Find("#google-unlink-btn").Click();
+        cut.Find("#google-unlink-confirm-btn").Click();
+
+        Assert.That(await ext.GetByUserIdAsync(user.Id).ConfigureAwait(false), Is.Not.Null, "Passwordless host must not be able to unlink Google.");
+        Assert.That(cut.Markup, Does.Contain("Set a password before unlinking Google"));
+    }
+
     /// <summary>
     /// <see cref="HostSettingsPage"/> renders Google Sign-In settings only on the host computer, encrypts client secret,
     /// and hides all Google OAuth configuration when accessed remotely through the website.

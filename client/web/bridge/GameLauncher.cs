@@ -4346,16 +4346,17 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             ActiveProgress = null;
             this._progress = null;
             this._stage = (int)StartupStage.Ready;
-            logger.LogInformation("HNMO is ready. Play: {Play}  Control: http://localhost:{WebPort}/control  Admin panel: {Admin} (this computer only)", options.OpenBrowserUrl, options.WebPort, primaryAdminUrl);
-            var controlUrl = $"http://localhost:{options.WebPort}/control";
+            var adminSetupUrl = $"{primaryAdminUrl.TrimEnd('/')}/create-host-account";
+            var adminControlUrl = $"{primaryAdminUrl.TrimEnd('/')}/server-control";
+            logger.LogInformation("HNMO is ready. Play: {Play}  Admin panel: {Admin} (this computer only)", options.OpenBrowserUrl, adminControlUrl);
             var firstRun = !this.HasHostAccountReady();
-            var target = firstRun ? controlUrl : options.OpenBrowserUrl;
-            // The starting page is open already and goes on by itself (the first run to the control page): no second tab.
+            var target = firstRun ? adminSetupUrl : options.OpenBrowserUrl;
+            // The starting page is open already and goes on by itself (the first run to AdminPanel /create-host-account): no second tab.
             // Only when the early attempt found no browser is another one tried here, with the final address.
             // A start the person asked for later (the control page's Start, a crash restart) opens nothing: they are in a browser already.
             var opened = await this.OpenReadyBrowserIfNeededAsync(openControlOnFailure, firstRun, target).ConfigureAwait(false);
             // The last lines of the window: the exact addresses, whether or not a browser opened by itself.
-            foreach (var line in ReadyLines(firstRun, controlUrl, options.OpenBrowserUrl, primaryAdminUrl, opened))
+            foreach (var line in ReadyLines(firstRun, firstRun ? adminSetupUrl : adminControlUrl, options.OpenBrowserUrl, primaryAdminUrl, opened))
             {
                 Console.WriteLine(line);
                 logger.LogInformation(LauncherConsoleLoggerProvider.ProgressEvent, "{Line}", line);
@@ -4443,13 +4444,13 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         if (firstRun)
         {
             lines.Add($"Open {controlUrl} to finish the setup");
-            lines.Add("(first run: the page asks for the owner account and the game name; the game opens after that)");
+            lines.Add("(first run: create the host account in the admin panel; the setup wizard opens right after)");
             lines.Add($"Play: {playUrl}   Admin panel: {adminUrl} (this computer only)");
         }
         else
         {
             lines.Add($"Play: {playUrl}");
-            lines.Add($"Control: {controlUrl}   Admin panel: {adminUrl} (this computer only)");
+            lines.Add($"Server control: {controlUrl}   Admin panel: {adminUrl} (this computer only)");
         }
 
         return lines;
