@@ -6,14 +6,24 @@ import {
   assertBoundedRamGrowth,
   assertEnabledRealmsRunning,
   FOUR_REALMS,
+  parseExpectedRealms,
+  probeConnectServerHello,
   runHttpEdgeBurst,
   runTcpChurnAndSlowlorisFlood,
 } from './release/b9-b10-helpers.mjs';
 
-test('i313 B9 helpers exercise real loopback TCP churn + slowloris sockets cleanly', async () => {
+test('i313 B9 helpers exercise real loopback TCP churn, PROXY flush, slowloris & hello probe cleanly', async () => {
   const accepted = [];
+  const receivedChunks = [];
+  let sendHello = false;
   const server = net.createServer((sock) => {
     accepted.push(sock);
+    sock.on('data', (chunk) => {
+      receivedChunks.push(chunk.toString('ascii'));
+      if (sendHello) {
+        sock.write(Buffer.from([0xC1, 0x04, 0x00, 0x01]));
+      }
+    });
     sock.on('error', () => {});
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -30,17 +40,28 @@ test('i313 B9 helpers exercise real loopback TCP churn + slowloris sockets clean
     });
     assert.equal(result.churnAccepted, 30);
     assert.equal(result.slowOpened, 4);
+    const joined = receivedChunks.join('');
+    assert.match(joined, /PROXY TCP4 203\.0\.113\.10 127\.0\.0\.1 32000 44405\r\n/);
+
+    sendHello = true;
+    const hello = await probeConnectServerHello({
+      port,
+      bridgeProxyIp: '198.51.100.30',
+      targetGamePort: 44405,
+    });
+    assert.deepEqual([...hello], [0xC1, 0x04, 0x00, 0x01]);
   } finally {
     for (const sock of accepted) sock.destroy();
     await new Promise((resolve) => server.close(resolve));
   }
 });
 
-test('i313 B9 HTTP edge burst classifies 200 and 429 with zero 5xx', async () => {
+test('i313 B9 HTTP edge burst classifies 200, 429, and otherStatus with zero 5xx', async () => {
   let hits = 0;
   const server = http.createServer((_req, res) => {
     hits++;
-    res.writeHead(hits > 5 ? 429 : 200, { 'Content-Type': 'application/json' });
+    const status = hits <= 5 ? 200 : hits <= 14 ? 429 : 404;
+    res.writeHead(status, { 'Content-Type': 'application/json' });
     res.end('{}');
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -53,27 +74,35 @@ test('i313 B9 HTTP edge burst classifies 200 and 429 with zero 5xx', async () =>
       concurrency: 1,
     });
     assert.equal(counts.ok2xx, 5);
-    assert.equal(counts.limited429, 10);
+    assert.equal(counts.limited429, 9);
+    assert.equal(counts.otherStatus, 1);
     assert.equal(counts.server5xx, 0);
     assert.equal(counts.transportErr, 0);
   } finally {
+    server.closeAllConnections?.();
     await new Promise((resolve) => server.close(resolve));
   }
 });
 
-test('i313 B10 realm summary & RAM growth helpers validate all 4 realms', () => {
+test('i313 B10 realm summary, HNMO_REALMS parser & RAM growth helpers validate real realmStatuses schema', () => {
+  assert.equal(Object.isFrozen(FOUR_REALMS), true);
+  assert.deepEqual(parseExpectedRealms(undefined), []);
+  assert.deepEqual(parseExpectedRealms(' s6, Arena '), ['s6', 'arena']);
+  assert.throws(() => parseExpectedRealms('s6,typo'), /typo/);
+
   const summary = {
-    seasons: FOUR_REALMS.map((key) => ({ key, enabled: true, running: true })),
+    realmStatuses: FOUR_REALMS.map((season) => ({ season, enabled: true, running: true })),
   };
-  assert.deepEqual(assertEnabledRealmsRunning(summary, FOUR_REALMS), FOUR_REALMS);
+  assert.deepEqual(assertEnabledRealmsRunning(summary, FOUR_REALMS), [...FOUR_REALMS]);
   assert.throws(
     () =>
       assertEnabledRealmsRunning(
-        { seasons: [{ key: 's6', enabled: true, running: false }] },
+        { realmStatuses: [{ season: 's6', enabled: true, running: false }] },
         ['s6'],
       ),
     /s6/,
   );
+  assert.throws(() => assertEnabledRealmsRunning(summary, ['unknown']), /unknown/);
 
   assertBoundedRamGrowth(500, 560);
   assert.throws(() => assertBoundedRamGrowth(500, 750), /exceeding limit/);

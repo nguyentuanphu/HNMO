@@ -1,4 +1,6 @@
-export const FOUR_REALMS: string[];
+export const FOUR_REALMS: readonly ['s6', 's9', 'arena', 'classic'];
+
+export function parseExpectedRealms(raw: string | undefined): string[];
 
 export function runTcpChurnAndSlowlorisFlood(options: {
   host?: string;
@@ -17,16 +19,26 @@ export function runTcpChurnAndSlowlorisFlood(options: {
   slowOpened: number;
 }>;
 
+export function probeConnectServerHello(options: {
+  host?: string;
+  port: number;
+  bridgeProxyIp?: string | null;
+  targetGamePort?: number | null;
+  timeoutMs?: number;
+}): Promise<Buffer>;
+
 export function runHttpEdgeBurst(options: {
   url: string;
   burstCount?: number;
   concurrency?: number;
   headers?: Record<string, string>;
+  timeoutMs?: number;
 }): Promise<{
   ok2xx: number;
   auth401or403: number;
   limited429: number;
   server5xx: number;
+  otherStatus: number;
   transportErr: number;
 }>;
 
@@ -37,6 +49,6 @@ export function assertBoundedRamGrowth(
 ): void;
 
 export function assertEnabledRealmsRunning(
-  summary: { seasons?: Array<{ key?: string; realm?: string; enabled?: boolean; running?: boolean }> } | null | undefined,
-  expectedRealms?: string[],
+  summary: { realmStatuses?: Array<{ season?: string; enabled?: boolean; running?: boolean }> } | null | undefined,
+  expectedRealms?: readonly string[],
 ): string[];

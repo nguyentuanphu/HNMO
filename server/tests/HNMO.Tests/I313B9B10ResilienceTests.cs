@@ -19,11 +19,9 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions;
 using HNMO.GameLogic.Views.Login;
-using HNMO.GameServer;
 using HNMO.Integrity;
 using HNMO.Interfaces;
 using HNMO.Network;
-using HNMO.Network.Packets;
 using HNMO.Network.PlugIns;
 using HNMO.Persistence;
 using HNMO.Security.Core;
@@ -68,6 +66,7 @@ public sealed class I313B9B10ResilienceTests
         this._savedHubEnv = Environment.GetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName);
 
         LoginAttemptGuard.Reset();
+        LicensedPlayerLimit.ResetVerification();
         DeveloperHub.ResetMemoryState();
         BridgeRuntimeFeaturePolicy.ClearCachedPoliciesForTests();
 
@@ -85,6 +84,7 @@ public sealed class I313B9B10ResilienceTests
         ProxyHeader.BridgePortOffset = this._savedBridgeOffset;
         ProxyHeader.RequiredDeadline = this._savedProxyDeadline;
         LoginAttemptGuard.Reset();
+        LicensedPlayerLimit.ResetVerification();
 
         DeveloperHub.ResetMemoryState();
         BridgeRuntimeFeaturePolicy.ClearCachedPoliciesForTests();
@@ -110,9 +110,11 @@ public sealed class I313B9B10ResilienceTests
     }
 
     /// <summary>
-    /// B9: Drives real rapid TCP socket churn, slowloris half-open stalled bridge sockets, and malformed strike
-    /// floods from external TEST-NET attacker IPs against ConnectServer, verifying bounded slots, zero slot leaks,
-    /// attacker IP blocking, and uninterrupted hello handshake for a clean player IP.
+    /// B9: Drives real rapid TCP socket churn (exceeding per-IP burst bucket), slowloris half-open stalled
+    /// bridge sockets, and malformed strike floods from external TEST-NET attacker IPs against ConnectServer,
+    /// verifying slowloris disconnects, zero slot leaks in both <see cref="ClientListener"/> and
+    /// <see cref="ClientConnectionCountPlugin"/>, attacker rate-limit and strike blocking, and uninterrupted
+    /// hello handshake for a clean player IP.
     /// </summary>
     /// <returns>Async test task.</returns>
     [Test]
@@ -132,17 +134,18 @@ public sealed class I313B9B10ResilienceTests
         {
             MaxConcurrentPerIp = 8,
             BurstPerIp = 12,
-            ReplenishPerSecond = 2.0,
+            ReplenishPerSecond = 0.2,
             MalformedStrikeThreshold = 1,
             MalformedIpStrikeThreshold = 2,
             BanDuration = TimeSpan.FromMinutes(2),
             ExemptLoopback = false,
         };
+        var countPlugin = new ClientConnectionCountPlugin(settings.Object, NullLogger<ClientConnectionCountPlugin>.Instance);
         var listener = new ClientListener(server.Object, NullLoggerFactory.Instance, gateOptions);
-        listener.ClientSocketAcceptPlugins.Add(new ClientConnectionCountPlugin(settings.Object, NullLogger<ClientConnectionCountPlugin>.Instance));
+        listener.ClientSocketAcceptPlugins.Add(countPlugin);
 
         await listener.StartListenerAsync(CancellationToken.None).ConfigureAwait(false);
-        var slowSockets = new List<TcpClient>(16);
+        var slowSockets = new List<TcpClient>(12);
         try
         {
             // 1. Slowloris half-open sockets that send partial PROXY lines and stall past RequiredDeadline.
@@ -154,7 +157,7 @@ public sealed class I313B9B10ResilienceTests
                 await slow.GetStream().WriteAsync(Encoding.ASCII.GetBytes("PROXY TCP4 203.0.113.10 ")).ConfigureAwait(false);
             }
 
-            // 2. Rapid 120-connection TCP burst/churn from attacker IP 203.0.113.20.
+            // 2. Rapid 120-connection TCP burst/churn from attacker IP 203.0.113.20 (exhausts BurstPerIp=12).
             for (var i = 0; i < 120; i++)
             {
                 using var churn = new TcpClient(AddressFamily.InterNetwork);
@@ -163,28 +166,61 @@ public sealed class I313B9B10ResilienceTests
                 await churn.GetStream().WriteAsync(proxyLine).ConfigureAwait(false);
             }
 
+            // Verify rate-limited churn IP cannot immediately open another session while its token bucket is empty.
+            using (var rateLimitedProbe = new TcpClient(AddressFamily.InterNetwork))
+            {
+                await rateLimitedProbe.ConnectAsync(IPAddress.Loopback, bridgePort).WaitAsync(TestTimeout).ConfigureAwait(false);
+                await TryWriteAsync(rateLimitedProbe, Encoding.ASCII.GetBytes($"PROXY TCP4 203.0.113.20 127.0.0.1 39999 {port}\r\n")).ConfigureAwait(false);
+                var limitedHello = await ReadHelloOrEmptyAsync(rateLimitedProbe, TimeSpan.FromSeconds(1)).ConfigureAwait(false);
+                Assert.That(limitedHello, Is.Empty, "Rate-limited churn IP must not receive ConnectServer hello.");
+                Assert.That(await DidCloseWithinAsync(rateLimitedProbe, TimeSpan.FromSeconds(2)).ConfigureAwait(false), Is.True, "Rate-limited churn socket must be closed.");
+            }
+
             // 3. Malformed strike flood from 203.0.113.99 to trip the per-IP strike threshold (2).
             for (var strike = 0; strike < 3; strike++)
             {
                 using var bad = new TcpClient(AddressFamily.InterNetwork);
                 await bad.ConnectAsync(IPAddress.Loopback, bridgePort).WaitAsync(TestTimeout).ConfigureAwait(false);
-                await bad.GetStream().WriteAsync(Encoding.ASCII.GetBytes($"PROXY TCP4 203.0.113.99 127.0.0.1 {42000 + strike} {port}\r\n")).ConfigureAwait(false);
+                await TryWriteAsync(bad, Encoding.ASCII.GetBytes($"PROXY TCP4 203.0.113.99 127.0.0.1 {42000 + strike} {port}\r\n")).ConfigureAwait(false);
                 await ReadHelloOrEmptyAsync(bad, TimeSpan.FromMilliseconds(500)).ConfigureAwait(false);
-                // Short bogus frame triggers malformed strike & disconnect.
-                await bad.GetStream().WriteAsync(new byte[] { 0xC1, 0x03, 0x05 }).ConfigureAwait(false);
-                await DidCloseWithinAsync(bad, TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+                // Short bogus frame triggers malformed strike & disconnect; tolerate EPIPE/ECONNRESET if already banned.
+                await TryWriteAsync(bad, new byte[] { 0xC1, 0x03, 0x05 }).ConfigureAwait(false);
+                Assert.That(await DidCloseWithinAsync(bad, TimeSpan.FromSeconds(2)).ConfigureAwait(false), Is.True, $"Malformed strike {strike + 1} socket must close.");
             }
 
-            // Give half-open PROXY deadline + disconnect cleanup time to reclaim all flood/slowloris slots.
-            await WaitUntilAsync(() => listener.ClientCount == 0, TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            // Verify 203.0.113.99 is actually banned on a subsequent connection (BurstPerIp=12 still has plenty of tokens).
+            using (var bannedProbe = new TcpClient(AddressFamily.InterNetwork))
+            {
+                await bannedProbe.ConnectAsync(IPAddress.Loopback, bridgePort).WaitAsync(TestTimeout).ConfigureAwait(false);
+                await TryWriteAsync(bannedProbe, Encoding.ASCII.GetBytes($"PROXY TCP4 203.0.113.99 127.0.0.1 42999 {port}\r\n")).ConfigureAwait(false);
+                var bannedHello = await ReadHelloOrEmptyAsync(bannedProbe, TimeSpan.FromSeconds(1)).ConfigureAwait(false);
+                Assert.That(bannedHello, Is.Empty, "Banned attacker IP must not receive ConnectServer hello.");
+                Assert.That(await DidCloseWithinAsync(bannedProbe, TimeSpan.FromSeconds(2)).ConfigureAwait(false), Is.True, "Banned attacker IP socket must be closed.");
+            }
+
+            // Assert every slowloris half-open socket was actively closed by the bridge deadline (they never enter Clients).
+            for (var i = 0; i < slowSockets.Count; i++)
+            {
+                Assert.That(await DidCloseWithinAsync(slowSockets[i], TimeSpan.FromSeconds(3)).ConfigureAwait(false), Is.True, $"Slowloris socket #{i} must be closed after RequiredDeadline.");
+            }
+
+            // Give disconnect cleanup time to reclaim all flood/slowloris slots.
+            Assert.That(await WaitUntilAsync(() => listener.ClientCount == 0, TimeSpan.FromSeconds(5)).ConfigureAwait(false), Is.True, "Timed out waiting for ConnectServer client count to return to 0.");
             Assert.That(listener.ClientCount, Is.Zero, "Slowloris and churned flood sockets must release every connection slot.");
+            Assert.That(countPlugin.GetConnectionCount(IPAddress.Parse("203.0.113.10")), Is.Zero, "Slowloris IP counter must return to 0.");
+            Assert.That(countPlugin.GetConnectionCount(IPAddress.Parse("203.0.113.20")), Is.Zero, "Churn flood IP counter must return to 0.");
+            Assert.That(countPlugin.GetConnectionCount(IPAddress.Parse("203.0.113.99")), Is.Zero, "Banned attacker IP counter must return to 0.");
 
             // Clean unaffected player IP connects smoothly and receives the 4-byte ConnectServer hello.
-            using var healthy = new TcpClient(AddressFamily.InterNetwork);
-            await healthy.ConnectAsync(IPAddress.Loopback, bridgePort).WaitAsync(TestTimeout).ConfigureAwait(false);
-            await healthy.GetStream().WriteAsync(Encoding.ASCII.GetBytes($"PROXY TCP4 198.51.100.10 127.0.0.1 45001 {port}\r\n")).ConfigureAwait(false);
-            var hello = await ReadHelloBytesAsync(healthy, TimeSpan.FromSeconds(3)).ConfigureAwait(false);
-            Assert.That(hello, Is.EqualTo(new byte[] { 0xC1, 0x04, 0x00, 0x01 }), "Clean player IP must still receive ConnectServer hello.");
+            using (var healthy = new TcpClient(AddressFamily.InterNetwork))
+            {
+                await healthy.ConnectAsync(IPAddress.Loopback, bridgePort).WaitAsync(TestTimeout).ConfigureAwait(false);
+                await healthy.GetStream().WriteAsync(Encoding.ASCII.GetBytes($"PROXY TCP4 198.51.100.10 127.0.0.1 45001 {port}\r\n")).ConfigureAwait(false);
+                var hello = await ReadHelloBytesAsync(healthy, TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+                Assert.That(hello, Is.EqualTo(new byte[] { 0xC1, 0x04, 0x00, 0x01 }), "Clean player IP must still receive ConnectServer hello.");
+            }
+
+            Assert.That(await WaitUntilAsync(() => countPlugin.GetConnectionCount(IPAddress.Parse("198.51.100.10")) == 0, TimeSpan.FromSeconds(3)).ConfigureAwait(false), Is.True, "Clean player IP counter must return to 0 after disconnect.");
         }
         finally
         {
@@ -231,7 +267,8 @@ public sealed class I313B9B10ResilienceTests
                 Assert.That(hello.Length, Is.EqualTo(4));
             }
 
-            await WaitUntilAsync(() => connectServer.CurrentConnections == 3, TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+            Assert.That(await WaitUntilAsync(() => connectServer.CurrentConnections == 3, TimeSpan.FromSeconds(3)).ConfigureAwait(false), Is.True, "Expected 3 active connections from 203.0.113.50.");
+            Assert.That(connectServer.CurrentConnections, Is.EqualTo(3));
 
             // 4th connection from the same IP must be refused by ClientConnectionCountPlugin.
             using (var fourthSameIp = new TcpClient(AddressFamily.InterNetwork))
@@ -252,7 +289,8 @@ public sealed class I313B9B10ResilienceTests
                 Assert.That(hello.Length, Is.EqualTo(4));
             }
 
-            await WaitUntilAsync(() => connectServer.CurrentConnections == 6, TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+            Assert.That(await WaitUntilAsync(() => connectServer.CurrentConnections == 6, TimeSpan.FromSeconds(3)).ConfigureAwait(false), Is.True, "Expected 6 active connections reaching global MaxConnections.");
+            Assert.That(connectServer.CurrentConnections, Is.EqualTo(6));
 
             // Clean IP attempting to enter when global MaxConnections=6 is reached must be refused immediately.
             using (var blockedByGlobalCap = new TcpClient(AddressFamily.InterNetwork))
@@ -268,7 +306,8 @@ public sealed class I313B9B10ResilienceTests
             }
 
             heldFlooders.Clear();
-            await WaitUntilAsync(() => connectServer.CurrentConnections == 0, TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            Assert.That(await WaitUntilAsync(() => connectServer.CurrentConnections == 0, TimeSpan.FromSeconds(5)).ConfigureAwait(false), Is.True, "Expected all 6 connection slots to recover to 0 after flooders disconnect.");
+            Assert.That(connectServer.CurrentConnections, Is.Zero);
 
             using var recoveredClean = new TcpClient(AddressFamily.InterNetwork);
             await recoveredClean.ConnectAsync(IPAddress.Loopback, bridgePort).WaitAsync(TestTimeout).ConfigureAwait(false);
@@ -314,35 +353,60 @@ public sealed class I313B9B10ResilienceTests
         DeveloperHub.RememberFolderLimits(new JsonObject { ["featurePolicy"] = JsonNode.Parse(policyBytes) }, now.UtcDateTime, now);
 
         await using var stub503 = new LocalHttp503Blackhole();
-        var closedPort = GetUnusedPort();
+        var targets = new[] { (Label: "503", Url: stub503.BaseUrl), (Label: "closed", Url: string.Empty) };
 
-        foreach (var hubUrl in new[] { stub503.BaseUrl, $"http://127.0.0.1:{closedPort}" })
+        foreach (var target in targets)
         {
+            var hubUrl = target.Label == "closed" ? $"http://127.0.0.1:{GetUnusedPort()}" : target.Url;
             Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, hubUrl);
             DeveloperHub.ResetMemoryState();
             DeveloperHub.SetTestFeaturePolicyPublicKeyPem(pubPem);
+            DeveloperHub.ChangeState(s =>
+            {
+                s.SetupTriedUtc = null;
+                s.LastWeeklyTryUtc = null;
+            });
 
             using var httpClient = new HttpClient { Timeout = TimeSpan.FromMilliseconds(800) };
             var update = await DeveloperHub.CheckForUpdateAsync("1.0.8", client: httpClient).ConfigureAwait(false);
             Assert.That(update.Authorized, Is.False);
+            Assert.That(update.Denied, Is.False);
+            Assert.That(update.Error, Is.Not.Empty);
+            Assert.That(update.Error, Does.Not.Contain("No hub or machine id."));
+            if (target.Label == "503")
+            {
+                Assert.That(update.Error, Does.Contain("503"));
+            }
 
             var weekly = new DeveloperHubWeeklyService(
                 new EmptyServerProvider(),
                 new StubHostLicenseProvider(),
                 NullLogger<DeveloperHubWeeklyService>.Instance,
                 () => true);
-            await weekly.RunOnceIfPrimaryAsync().ConfigureAwait(false);
+            var ranPrimary = await weekly.RunOnceIfPrimaryAsync().ConfigureAwait(false);
+            Assert.That(ranPrimary, Is.True, $"Expected weekly service to execute against {target.Label} Hub target.");
+
+            var afterState = DeveloperHub.ReadState();
+            Assert.That(afterState.SetupTriedUtc, Is.Not.Null, $"Expected SendSetupAsync attempt against {target.Label} Hub target (not skipped by backoff).");
+            Assert.That(afterState.LastWeeklyTryUtc, Is.Not.Null, $"Expected SendWeeklyAsync attempt against {target.Label} Hub target (not skipped by backoff).");
+            if (target.Label == "503")
+            {
+                Assert.That(stub503.RequestCount, Is.GreaterThanOrEqualTo(3), "Expected update-check, setup, and weekly calls to hit local HTTP 503 stub.");
+            }
 
             var gate = new HubFeatureGate(
                 () => DeveloperHub.EvaluateFeaturePolicy(now.UtcDateTime),
                 () => DeveloperHub.StateFile);
+            var evaluated = gate.EvaluatePolicy(now.UtcDateTime);
+            Assert.That(evaluated.Status, Is.EqualTo(FeaturePolicyStatus.Valid));
+            Assert.That(evaluated.IsVerified, Is.True);
 
             foreach (var realm in AllFourRealms)
             {
-                Assert.That(gate.IsRealmAllowed(realm, now.UtcDateTime), Is.True, $"Realm {realm} must stay admitted while Hub is down.");
-                Assert.That(gate.IsFeatureAllowedForRealm("payments-vip:vip", realm, now.UtcDateTime), Is.True, $"Signed VIP entitlement must remain active on {realm}.");
-                Assert.That(gate.IsFeatureAllowedForRealm("payments-vip:escrow", realm, now.UtcDateTime), Is.False, $"Signed disabled feature must stay blocked on {realm}.");
-                Assert.That(gate.IsFeatureAllowedForRealm("studio-content:arena", realm, now.UtcDateTime), Is.False, $"Signed globalDisable must stay blocked on {realm}.");
+                Assert.That(gate.IsRealmAllowed(realm, now.UtcDateTime), Is.True, $"Realm {realm} must stay admitted while Hub is down ({target.Label}).");
+                Assert.That(gate.IsFeatureAllowedForRealm("payments-vip:vip", realm, now.UtcDateTime), Is.True, $"Signed VIP entitlement must remain active on {realm} ({target.Label}).");
+                Assert.That(gate.IsFeatureAllowedForRealm("payments-vip:escrow", realm, now.UtcDateTime), Is.False, $"Signed disabled feature must stay blocked on {realm} ({target.Label}).");
+                Assert.That(gate.IsFeatureAllowedForRealm("studio-content:arena", realm, now.UtcDateTime), Is.False, $"Signed globalDisable must stay blocked on {realm} ({target.Label}).");
             }
         }
 
@@ -350,9 +414,10 @@ public sealed class I313B9B10ResilienceTests
     }
 
     /// <summary>
-    /// B10: With Hub returning HTTP 503 or connection-refused, verifies that expired (>14d offline)
-    /// and tampered policies keep verified Hub kill-switches enforced across all 4 realms, never unlock
-    /// killed features, keep player protection active, and never lock out player logins.
+    /// B10: With a real local HTTP 503 listener as Hub, verifies that expired (&gt;14d offline),
+    /// invalid-signature (tampered well-formed envelope), and corrupt/truncated JSON policies keep
+    /// verified Hub kill-switches enforced across all 4 realms, never retain expired entitlements,
+    /// keep player protection active, and never lock out player logins.
     /// </summary>
     /// <returns>Async test task.</returns>
     [Test]
@@ -378,30 +443,70 @@ public sealed class I313B9B10ResilienceTests
 
         await using var stub503 = new LocalHttp503Blackhole();
         Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, stub503.BaseUrl);
+        using var httpClient = new HttpClient { Timeout = TimeSpan.FromMilliseconds(800) };
+        var update = await DeveloperHub.CheckForUpdateAsync("1.0.8", client: httpClient).ConfigureAwait(false);
+        Assert.That(update.Authorized, Is.False);
+        Assert.That(update.Denied, Is.False);
+        Assert.That(update.Error, Does.Contain("503"));
+        Assert.That(stub503.RequestCount, Is.GreaterThan(0), "Expected Hub check to hit the local HTTP 503 listener.");
 
         // 1. Expired signed policy while Hub is returning 503.
         var expiredGate = new HubFeatureGate(
             () => DeveloperHub.EvaluateFeaturePolicy(checkNow.UtcDateTime),
             () => DeveloperHub.StateFile);
-        Assert.That(expiredGate.EvaluatePolicy(checkNow.UtcDateTime).Status, Is.EqualTo(FeaturePolicyStatus.Expired));
-        foreach (var realm in AllFourRealms)
-        {
-            Assert.That(expiredGate.IsFeatureAllowedForRealm("payments-vip:escrow", realm, checkNow.UtcDateTime), Is.False);
-            Assert.That(expiredGate.IsFeatureAllowedForRealm("payments-vip:vip", realm, checkNow.UtcDateTime), Is.False);
-            Assert.That(expiredGate.IsFeatureAllowedForRealm("enterprise-security:account-safety", realm, checkNow.UtcDateTime), Is.True);
-        }
+        var expiredEval = expiredGate.EvaluatePolicy(checkNow.UtcDateTime);
+        Assert.That(expiredEval.Status, Is.EqualTo(FeaturePolicyStatus.Expired));
+        Assert.That(expiredEval.IsVerified, Is.False);
+        Assert.That(expiredEval.EnforceFeatureGates, Is.False);
+        Assert.That(expiredEval.EnabledFeatures, Is.Empty, "Expired policy must clear enabledFeatures entitlements.");
+        AssertFourRealmKillAndProtectionBehavior(expiredGate, checkNow.UtcDateTime, "expired");
 
-        // 2. Corrupt/tampered state file on disk while Hub is unreachable.
+        // 2. Tampered Ed25519 signature inside an otherwise well-formed persisted state & envelope.
+        var stateJson = JsonNode.Parse(File.ReadAllText(DeveloperHub.StateFile!))!.AsObject();
+        var policyObj = stateJson["FeaturePolicy"]!.AsObject();
+        var sigBytes = Convert.FromBase64String(policyObj["signature"]!.GetValue<string>());
+        sigBytes[0] ^= 0xFF;
+        policyObj["signature"] = Convert.ToBase64String(sigBytes);
+        File.WriteAllText(DeveloperHub.StateFile!, stateJson.ToJsonString());
+
+        var tamperedGate = new HubFeatureGate(
+            () => DeveloperHub.EvaluateFeaturePolicy(checkNow.UtcDateTime),
+            () => DeveloperHub.StateFile);
+        var tamperedEval = tamperedGate.EvaluatePolicy(checkNow.UtcDateTime);
+        Assert.That(tamperedEval.Status, Is.EqualTo(FeaturePolicyStatus.InvalidSignature));
+        Assert.That(tamperedEval.IsVerified, Is.False);
+        Assert.That(tamperedEval.EnforceFeatureGates, Is.False);
+        Assert.That(tamperedEval.EnabledFeatures, Is.Empty);
+        AssertFourRealmKillAndProtectionBehavior(tamperedGate, checkNow.UtcDateTime, "invalid-signature");
+
+        // 3. Corrupt/truncated state file on disk while Hub is unreachable.
         File.WriteAllText(DeveloperHub.StateFile!, "{corrupted-policy-json");
-        var corruptEval = DeveloperHub.EvaluateFeaturePolicy(checkNow.UtcDateTime);
+        var corruptGate = new HubFeatureGate(
+            () => DeveloperHub.EvaluateFeaturePolicy(checkNow.UtcDateTime),
+            () => DeveloperHub.StateFile);
+        var corruptEval = corruptGate.EvaluatePolicy(checkNow.UtcDateTime);
         Assert.That(corruptEval.Status, Is.EqualTo(FeaturePolicyStatus.Malformed));
         Assert.That(corruptEval.IsVerified, Is.False);
-        Assert.That(corruptEval.IsFeatureAllowed("payments-vip:escrow"), Is.False);
-        Assert.That(corruptEval.IsFeatureAllowed("enterprise-security:account-safety"), Is.True);
+        Assert.That(corruptEval.EnforceFeatureGates, Is.False);
+        Assert.That(corruptEval.EnabledFeatures, Is.Empty);
+        AssertFourRealmKillAndProtectionBehavior(corruptGate, checkNow.UtcDateTime, "malformed");
 
         await AssertHealthyPlayerLoginSucceedsWhileHubDownAsync().ConfigureAwait(false);
     }
 
+    private static void AssertFourRealmKillAndProtectionBehavior(HubFeatureGate gate, DateTime checkNowUtc, string label)
+    {
+        foreach (var realm in AllFourRealms)
+        {
+            Assert.That(gate.IsRealmAllowed(realm, checkNowUtc), Is.True, $"Realm {realm} must stay allowed ({label}).");
+            Assert.That(gate.IsFeatureAllowedForRealm("studio-content:arena", realm, checkNowUtc), Is.False, $"globalDisable must remain blocked on {realm} ({label}).");
+            Assert.That(gate.IsFeatureAllowedForRealm("payments-vip:escrow", realm, checkNowUtc), Is.False, $"disabledFeatures escrow must remain blocked on {realm} ({label}).");
+            Assert.That(gate.IsFeatureAllowedForRealm("payments-vip:vip", realm, checkNowUtc), Is.False, $"disabledFeatures vip must remain blocked on {realm} ({label}).");
+            Assert.That(gate.IsFeatureAllowedForRealm("enterprise-security:account-safety", realm, checkNowUtc), Is.True, $"Account safety protection must stay active on {realm} ({label}).");
+        }
+    }
+
+    /// <summary>Verifies <see cref="LoginAction"/> completes with <see cref="LoginResult.Ok"/> while the Hub endpoint is down.</summary>
     private static async Task AssertHealthyPlayerLoginSucceedsWhileHubDownAsync()
     {
         var account = new Persistence.BasicModel.Account { LoginName = "b10clean" };
@@ -488,17 +593,26 @@ public sealed class I313B9B10ResilienceTests
         return buf[..total];
     }
 
-    private static async Task ReadHelloOrEmptyAsync(TcpClient client, TimeSpan timeout)
+    private static async Task TryWriteAsync(TcpClient client, byte[] bytes)
     {
         try
         {
-            _ = await ReadHelloBytesAsync(client, timeout).ConfigureAwait(false);
+            await client.GetStream().WriteAsync(bytes).ConfigureAwait(false);
         }
-        catch (TimeoutException)
+        catch (Exception ex) when (ex is IOException or SocketException or ObjectDisposedException)
         {
         }
-        catch (IOException)
+    }
+
+    private static async Task<byte[]> ReadHelloOrEmptyAsync(TcpClient client, TimeSpan timeout)
+    {
+        try
         {
+            return await ReadHelloBytesAsync(client, timeout).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is TimeoutException or IOException or SocketException or ObjectDisposedException)
+        {
+            return [];
         }
     }
 
@@ -523,15 +637,26 @@ public sealed class I313B9B10ResilienceTests
         }
     }
 
-    private static async Task WaitUntilAsync(Func<bool> predicate, TimeSpan timeout)
+    private static async Task<bool> WaitUntilAsync(Func<bool> predicate, TimeSpan timeout)
     {
         var deadline = DateTime.UtcNow + timeout;
-        while (!predicate() && DateTime.UtcNow < deadline)
+        while (!predicate())
         {
+            if (DateTime.UtcNow >= deadline)
+            {
+                return false;
+            }
+
             await Task.Delay(25).ConfigureAwait(false);
         }
+
+        return true;
     }
 
+    /// <summary>
+    /// Reserves two distinct ephemeral loopback ports simultaneously before releasing them for ConnectServer bind.
+    /// A brief TOCTOU window remains because <see cref="ClientListener"/> binds its own socket using <see cref="ProxyHeader.BridgePortOffset"/>.
+    /// </summary>
     private static (int Port, int BridgePort) GetFreePortPair()
     {
         using var first = new TcpListener(IPAddress.Loopback, 0);
@@ -642,9 +767,17 @@ public sealed class I313B9B10ResilienceTests
 
     private sealed class LocalHttp503Blackhole : IAsyncDisposable
     {
+        private static readonly byte[] ResponsePayload =
+            Encoding.ASCII.GetBytes("HTTP/1.1 503 Service Unavailable\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}");
+
+        private static readonly byte[] HeaderTerminator = "\r\n\r\n"u8.ToArray();
+
         private readonly TcpListener _listener;
         private readonly CancellationTokenSource _cts = new();
+        private readonly ConcurrentDictionary<int, Task> _inFlight = new();
         private readonly Task _acceptLoop;
+        private int _nextClientId;
+        private int _requestCount;
 
         public LocalHttp503Blackhole()
         {
@@ -656,6 +789,8 @@ public sealed class I313B9B10ResilienceTests
 
         public int Port { get; }
 
+        public int RequestCount => Volatile.Read(ref this._requestCount);
+
         public string BaseUrl => $"http://127.0.0.1:{this.Port}";
 
         public async ValueTask DisposeAsync()
@@ -666,11 +801,19 @@ public sealed class I313B9B10ResilienceTests
             {
                 await this._acceptLoop.ConfigureAwait(false);
             }
-            catch (OperationCanceledException)
+            catch (Exception ex) when (ex is OperationCanceledException or SocketException)
             {
             }
-            catch (SocketException)
+
+            if (!this._inFlight.IsEmpty)
             {
+                try
+                {
+                    await Task.WhenAll(this._inFlight.Values).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is OperationCanceledException or SocketException or IOException)
+                {
+                }
             }
 
             this._cts.Dispose();
@@ -678,28 +821,60 @@ public sealed class I313B9B10ResilienceTests
 
         private async Task AcceptLoopAsync(CancellationToken ct)
         {
-            var payload = Encoding.ASCII.GetBytes("HTTP/1.1 503 Service Unavailable\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}");
             while (!ct.IsCancellationRequested)
             {
+                TcpClient client;
                 try
                 {
-                    using var client = await this._listener.AcceptTcpClientAsync(ct).ConfigureAwait(false);
+                    client = await this._listener.AcceptTcpClientAsync(ct).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is OperationCanceledException or SocketException)
+                {
+                    break;
+                }
+
+                var id = Interlocked.Increment(ref this._nextClientId);
+                var task = Task.Run(() => this.HandleClientAsync(id, client, ct));
+                this._inFlight[id] = task;
+            }
+        }
+
+        private async Task HandleClientAsync(int id, TcpClient client, CancellationToken serverCt)
+        {
+            try
+            {
+                using (client)
+                using (var connCts = CancellationTokenSource.CreateLinkedTokenSource(serverCt))
+                {
+                    connCts.CancelAfter(TimeSpan.FromSeconds(2));
                     var stream = client.GetStream();
-                    var drain = new byte[1024];
-                    _ = await stream.ReadAsync(drain, ct).ConfigureAwait(false);
-                    await stream.WriteAsync(payload, ct).ConfigureAwait(false);
+                    var buffer = new byte[16 * 1024];
+                    var total = 0;
+                    while (total < buffer.Length)
+                    {
+                        var read = await stream.ReadAsync(buffer.AsMemory(total, buffer.Length - total), connCts.Token).ConfigureAwait(false);
+                        if (read == 0)
+                        {
+                            break;
+                        }
+
+                        total += read;
+                        if (buffer.AsSpan(0, total).IndexOf(HeaderTerminator) >= 0)
+                        {
+                            break;
+                        }
+                    }
+
+                    Interlocked.Increment(ref this._requestCount);
+                    await stream.WriteAsync(ResponsePayload, connCts.Token).ConfigureAwait(false);
                 }
-                catch (OperationCanceledException)
-                {
-                    break;
-                }
-                catch (SocketException)
-                {
-                    break;
-                }
-                catch (IOException)
-                {
-                }
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or SocketException or IOException)
+            {
+            }
+            finally
+            {
+                this._inFlight.TryRemove(id, out _);
             }
         }
     }
