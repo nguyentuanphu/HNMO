@@ -33,6 +33,13 @@ public sealed record FolderSeatStatus(bool Enforced, bool HasSeat, int Allowed, 
             "have", "had", "can", "will", "would", "should", "did", "does", "via", "under", "over",
         }.GetAlternateLookup<ReadOnlySpan<char>>();
 
+    private static readonly HashSet<string>.AlternateLookup<ReadOnlySpan<char>> FolderNameConnectors =
+        new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "of", "in", "on", "at", "to", "for", "from", "by", "with", "and", "or",
+            "as", "under", "over", "into", "onto", "after", "before",
+        }.GetAlternateLookup<ReadOnlySpan<char>>();
+
     private static readonly HashSet<string>.AlternateLookup<ReadOnlySpan<char>> KnownFileExtensions =
         new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -518,12 +525,6 @@ public sealed record FolderSeatStatus(bool Enforced, bool HasSeat, int Allowed, 
             }
 
             var word = text.AsSpan(nextStart, nextEnd - nextStart);
-            var trimmedWord = TrimTrailingCommaOrDot(word);
-            if (trimmedWord.Length > 0 && ProseConnectors.Contains(trimmedWord))
-            {
-                return -1;
-            }
-
             if (nextEnd < text.Length && IsPathDelimiter(text[nextEnd]))
             {
                 var sepEnd = nextEnd;
@@ -532,7 +533,21 @@ public sealed record FolderSeatStatus(bool Enforced, bool HasSeat, int Allowed, 
                     sepEnd++;
                 }
 
+                if (text[nextEnd] == '/' && !LooksLikeValidPathContinuationAfterSlash(text, sepEnd))
+                {
+                    return -1;
+                }
+
                 return sepEnd;
+            }
+
+            var trimmedWord = TrimTrailingCommaOrDot(word);
+            if (trimmedWord.Length > 0 && ProseConnectors.Contains(trimmedWord))
+            {
+                if (!FolderNameConnectors.Contains(trimmedWord) || !IsFollowedByPathSegmentBeforeProse(text, nextEnd))
+                {
+                    return -1;
+                }
             }
 
             if (EndsWithKnownFileExtension(word))
@@ -544,6 +559,92 @@ public sealed record FolderSeatStatus(bool Enforced, bool HasSeat, int Allowed, 
         }
 
         return -1;
+    }
+
+    private static bool IsFollowedByPathSegmentBeforeProse(string text, int pos)
+    {
+        var i = pos;
+        for (var words = 0; words < 2 && i < text.Length && text[i] is ' ' or '\t'; words++)
+        {
+            while (i < text.Length && text[i] is ' ' or '\t')
+            {
+                i++;
+            }
+
+            if (i >= text.Length || IsPathDelimiter(text[i]) || StartsAnotherPathAt(text, i))
+            {
+                return false;
+            }
+
+            var tokEnd = ReadPathToken(text, i);
+            if (tokEnd == i)
+            {
+                return false;
+            }
+
+            if (tokEnd < text.Length && IsPathDelimiter(text[tokEnd]))
+            {
+                return true;
+            }
+
+            var trimmed = TrimTrailingCommaOrDot(text.AsSpan(i, tokEnd - i));
+            if (trimmed.Length > 0 && ProseConnectors.Contains(trimmed))
+            {
+                return false;
+            }
+
+            i = tokEnd;
+        }
+
+        return false;
+    }
+
+    private static bool LooksLikeValidPathContinuationAfterSlash(string text, int sepEnd)
+    {
+        var i = sepEnd;
+        for (var words = 0; words < 4 && i < text.Length; words++)
+        {
+            var tokEnd = ReadPathToken(text, i);
+            if (tokEnd == i)
+            {
+                return words > 0;
+            }
+
+            if (tokEnd < text.Length && IsPathDelimiter(text[tokEnd]))
+            {
+                return true;
+            }
+
+            var word = text.AsSpan(i, tokEnd - i);
+            if (EndsWithKnownFileExtension(word))
+            {
+                return true;
+            }
+
+            var trimmed = TrimTrailingCommaOrDot(word);
+            if (words > 0 && trimmed.Length > 0 && ProseConnectors.Contains(trimmed))
+            {
+                return true;
+            }
+
+            if (tokEnd >= text.Length || text[tokEnd] is not (' ' or '\t'))
+            {
+                return words == 0;
+            }
+
+            i = tokEnd;
+            while (i < text.Length && text[i] is ' ' or '\t')
+            {
+                i++;
+            }
+
+            if (i >= text.Length || StartsAnotherPathAt(text, i))
+            {
+                return words == 0;
+            }
+        }
+
+        return false;
     }
 
     private static int ReadPathToken(string text, int pos)

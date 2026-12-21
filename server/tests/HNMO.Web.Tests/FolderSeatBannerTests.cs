@@ -422,6 +422,27 @@ public sealed class FolderSeatBannerTests
                 FolderSeatStatus.ScrubAbsolutePathsInText($"Failed to start {winSpacedExe} because it could not open logs\\web.log"),
                 Is.EqualTo("Failed to start My App.exe because it could not open logs\\web.log"));
 
+            // Connector words inside folder names (with case variations) and prose slash-pairs after paths.
+            foreach (var name in new[] { "Anh To", "anh to", "ANH TO", "Tran Can", "tran can", "Heroes of Mu", "heroes of mu", "HEROES OF MU" })
+            {
+                var spacedConnectorWin = WinPath("Users", name, "HNMO", "server", "HNMO.Startup.exe");
+                var spacedConnectorPosix = PosixPath("Users", name, "HNMO", "server", "HNMO.Startup.exe");
+                Assert.That(
+                    FolderSeatStatus.ScrubAbsolutePathsInText($"Failed to start {spacedConnectorWin}: permission denied"),
+                    Is.EqualTo("Failed to start HNMO.Startup.exe: permission denied"));
+                Assert.That(
+                    FolderSeatStatus.ScrubAbsolutePathsInText($"Failed to start {spacedConnectorPosix}: permission denied"),
+                    Is.EqualTo("Failed to start HNMO.Startup.exe: permission denied"));
+            }
+
+            var logsDir = string.Join('\\', ["C" + ":", "HNMO", "logs"]);
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"Path {logsDir} denied read/write access"),
+                Is.EqualTo("Path logs denied read/write access"));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"Missing {logsDir} and/or config"),
+                Is.EqualTo("Missing logs and/or config"));
+
             // Item 4: trailing '/' trimming on Unix root paths.
             Assert.That(FolderSeatStatus.ScrubAbsolutePathsInText($"Missing {posixTrailing}"), Is.EqualTo("Missing HNMO"));
             Assert.That(FolderSeatStatus.ScrubAbsolutePathsInText($"Missing {posixTrailing} "), Is.EqualTo("Missing HNMO "));
