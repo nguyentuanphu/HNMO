@@ -70,6 +70,7 @@ internal sealed class TrayAppContext : ApplicationContext
     private bool _diskAlerted;
     private bool _hostStopped;
     private bool _pollInFlight;
+    private bool _lifecycleBusy;
     private bool _summaryInFlight;
     private string? _lastSummaryError;
     private DateTime _hostUpdateCheckedUtc = DateTime.MinValue;
@@ -83,15 +84,15 @@ internal sealed class TrayAppContext : ApplicationContext
         this.Settings = TraySettings.Load(rootDir);
 
         var menu = new ContextMenuStrip();
-        menu.Items.Add(TrayState.L("Host window", "Cửa sổ chủ máy", this.Settings.Language), null, (_, _) => this.ShowControlWindow());
+        this.AddMenuItem(menu, "Host window", "Cửa sổ chủ máy", (_, _) => this.ShowControlWindow());
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(TrayState.L("Open the game", "Mở game", this.Settings.Language), null, (_, _) => this.OpenGame());
-        menu.Items.Add(TrayState.L("Open the admin panel", "Mở admin panel", this.Settings.Language), null, (_, _) => this.OpenAdminPanel());
-        menu.Items.Add(TrayState.L("Show the log", "Xem nhật ký", this.Settings.Language), null, (_, _) => this.OpenLog());
+        this.AddMenuItem(menu, "Open the game", "Mở game", (_, _) => this.OpenGame());
+        this.AddMenuItem(menu, "Open the admin panel", "Mở trang quản trị", (_, _) => this.OpenAdminPanel());
+        this.AddMenuItem(menu, "Show the log", "Xem nhật ký", (_, _) => this.OpenLog());
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(TrayState.L("Restart HNMO", "Khởi động lại HNMO", this.Settings.Language), null, async (_, _) => await this.RestartAsync().ConfigureAwait(true));
-        menu.Items.Add(TrayState.L("Stop HNMO", "Tắt HNMO", this.Settings.Language), null, async (_, _) => await this.StopHnmoAsync(confirm: true).ConfigureAwait(true));
-        menu.Items.Add(TrayState.L("Quit (stop HNMO and close)", "Thoát (tắt HNMO và đóng)", this.Settings.Language), null, async (_, _) => await this.QuitAsync().ConfigureAwait(true));
+        this.AddMenuItem(menu, "Restart HNMO", "Khởi động lại HNMO", async (_, _) => await this.RestartAsync().ConfigureAwait(true));
+        this.AddMenuItem(menu, "Stop HNMO", "Tắt HNMO", async (_, _) => await this.StopHnmoAsync(confirm: true).ConfigureAwait(true));
+        this.AddMenuItem(menu, "Quit (stop HNMO and close)", "Thoát (tắt HNMO và đóng)", async (_, _) => await this.QuitAsync().ConfigureAwait(true));
         menu.Items.Add(new ToolStripSeparator());
         this._creditMenuItem = new ToolStripMenuItem(TrayState.DeveloperCreditText(this.Settings.Language)) { Enabled = false };
         menu.Items.Add(this._creditMenuItem);
@@ -142,12 +143,38 @@ internal sealed class TrayAppContext : ApplicationContext
 
     public void SaveSettings() => TraySettings.Save(this._rootDir, this.Settings);
 
+    /// <summary>Gets the tray menu items with their English and Vietnamese text (all re-labelled on a language change).</summary>
+    internal List<(ToolStripMenuItem Item, string En, string Vi)> LocalizedMenuItems { get; } = [];
+
+    /// <summary>Re-labels every tray menu item and the tray tooltip in the current language (#753 review).</summary>
     public void UpdateMenuLanguage()
     {
+        var language = this.Settings.Language;
+        // Test forms run with a bare tray context (no menu yet).
+        if (this.LocalizedMenuItems is { } items)
+        {
+            foreach (var (item, en, vi) in items)
+            {
+                item.Text = TrayState.L(en, vi, language);
+            }
+        }
+
         if (this._creditMenuItem is not null)
         {
-            this._creditMenuItem.Text = TrayState.DeveloperCreditText(this.Settings.Language);
+            this._creditMenuItem.Text = TrayState.DeveloperCreditText(language);
         }
+
+        if (this._notifyIcon is not null)
+        {
+            this._notifyIcon.Text = TrayState.StatusText(this._status, language);
+        }
+    }
+
+    private void AddMenuItem(ContextMenuStrip menu, string en, string vi, EventHandler onClick)
+    {
+        var item = new ToolStripMenuItem(TrayState.L(en, vi, this.Settings.Language), null, onClick);
+        menu.Items.Add(item);
+        this.LocalizedMenuItems.Add((item, en, vi));
     }
 
     public async Task PostJsonAsync(string path, object body)
@@ -387,47 +414,94 @@ internal sealed class TrayAppContext : ApplicationContext
             MessageBoxIcon.Information);
     }
 
-    public async Task RestartAsync()
+    /// <summary>Gets a value indicating whether a Start / Restart / Stop / Quit of HNMO is running now.</summary>
+    internal bool IsLifecycleBusy => this._lifecycleBusy;
+
+    /// <summary>
+    /// Restarts HNMO: graceful shutdown, then a new HNMO. When the shutdown is refused and HNMO still runs, nothing new is
+    /// started (no second copy), the reason is shown and the tray keeps following the running HNMO (#753 review). A second
+    /// click while a Start / Restart / Stop runs does nothing.
+    /// </summary>
+    /// <returns><c>true</c> when HNMO was stopped and started again.</returns>
+    public async Task<bool> RestartAsync()
     {
-        TrayLog.Write(this._rootDir, "Restart HNMO asked from the host window/tray.");
-        this._hostStopped = false;
-        this._stopping = true;
-        this.SetStatus(TrayStatus.Stopping);
-        var shutdownOutcome = await this.StopTreeAsync().ConfigureAwait(true);
-        if (TrayState.FormatLastShutdownNotice(shutdownOutcome, this.Settings.Language) is { Length: > 0 } notice)
+        if (this._lifecycleBusy || this._stopping || this._status is TrayStatus.Stopping)
         {
-            this._notifyIcon.ShowBalloonTip(8000, "HNMO", TrayState.TruncateNotice(notice, 200), ToolTipIcon.Warning);
+            return false;
         }
 
-        this._stopping = false;
-        this._readyNotified = false;
-        this.SetStatus(TrayStatus.Starting);
-        this.StartProcess();
-        this._pollTimer.Start();
+        this._lifecycleBusy = true;
+        try
+        {
+            TrayLog.Write(this._rootDir, "Restart HNMO asked from the host window/tray.");
+            this._stopping = true;
+            this.SetStatus(TrayStatus.Stopping);
+            var (shutdownOutcome, httpOutcome) = await this.StopTreeAsync().ConfigureAwait(true);
+            this._stopping = false;
+            var notice = TrayState.FormatLastShutdownNotice(shutdownOutcome, this.Settings.Language);
+            if (!this.ShutdownStopped(httpOutcome))
+            {
+                this.ReportNotStopped("Restart HNMO", notice);
+                return false;
+            }
+
+            if (notice is { Length: > 0 })
+            {
+                this._notifyIcon.ShowBalloonTip(8000, "HNMO", TrayState.TruncateNotice(notice, 200), ToolTipIcon.Warning);
+            }
+
+            this._hostStopped = false;
+            this._readyNotified = false;
+            this.SetStatus(TrayStatus.Starting);
+            this.DisposeProcess();
+            this.StartProcess();
+            this._pollTimer.Start();
+            return this._process is not null;
+        }
+        finally
+        {
+            this._lifecycleBusy = false;
+        }
     }
 
     /// <summary>
     /// Starts HNMO again after the host stopped it (H5). If HNMO already answers (started some other way), the tray just
-    /// follows it instead of starting a second copy.
+    /// follows it instead of starting a second copy, and forgets its own old, exited process so the next poll does not
+    /// read it as a crash (#753 review).
     /// </summary>
-    /// <returns>A task.</returns>
-    public async Task StartHnmoAsync()
+    /// <returns><c>true</c> when HNMO is starting or already runs.</returns>
+    public async Task<bool> StartHnmoAsync()
     {
-        if (this._status is TrayStatus.Stopping || this._process is { HasExited: false })
+        if (this._lifecycleBusy || this._status is TrayStatus.Stopping || this._process is { HasExited: false })
         {
-            return;
+            return false;
         }
 
-        TrayLog.Write(this._rootDir, "Start HNMO asked from the host window/tray.");
-        this._hostStopped = false;
-        this._readyNotified = false;
-        this.SetStatus(TrayStatus.Starting);
-        if (!await this.IsHealthyAsync().ConfigureAwait(true))
+        this._lifecycleBusy = true;
+        try
         {
-            this.StartProcess();
-        }
+            TrayLog.Write(this._rootDir, "Start HNMO asked from the host window/tray.");
+            this._hostStopped = false;
+            this._readyNotified = false;
+            this.SetStatus(TrayStatus.Starting);
+            var alreadyRunning = await this.IsHealthyAsync().ConfigureAwait(true);
+            this.DisposeProcess();
+            if (alreadyRunning)
+            {
+                TrayLog.Write(this._rootDir, "HNMO already answers on this computer; the tray follows it.");
+            }
+            else
+            {
+                this.StartProcess();
+            }
 
-        this._pollTimer.Start();
+            this._pollTimer.Start();
+            return alreadyRunning || this._process is not null;
+        }
+        finally
+        {
+            this._lifecycleBusy = false;
+        }
     }
 
     /// <summary>
@@ -438,7 +512,7 @@ internal sealed class TrayAppContext : ApplicationContext
     /// <returns><c>true</c> when HNMO was stopped.</returns>
     public async Task<bool> StopHnmoAsync(bool confirm, int? playersOnline = null)
     {
-        if (this._status is TrayStatus.Stopping)
+        if (this._lifecycleBusy || this._stopping || this._status is TrayStatus.Stopping)
         {
             return false;
         }
@@ -452,26 +526,79 @@ internal sealed class TrayAppContext : ApplicationContext
             return false;
         }
 
-        TrayLog.Write(this._rootDir, "Stop HNMO asked from the host window/tray.");
-        this._stopping = true;
-        this.SetStatus(TrayStatus.Stopping);
-        var shutdownOutcome = await this.StopTreeAsync().ConfigureAwait(true);
-        this._hostStopped = true;
-        this._stopping = false;
-        this._readyNotified = false;
-        if (TrayState.FormatLastShutdownNotice(shutdownOutcome, this.Settings.Language) is { Length: > 0 } notice)
+        this._lifecycleBusy = true;
+        try
         {
-            TrayLog.Write(this._rootDir, "Stop HNMO finished with a problem: " + notice);
-            this.SetStatus(TrayStatus.Error);
-            this.SurfaceActionError(notice);
+            TrayLog.Write(this._rootDir, "Stop HNMO asked from the host window/tray.");
+            this._stopping = true;
+            this.SetStatus(TrayStatus.Stopping);
+            var (shutdownOutcome, httpOutcome) = await this.StopTreeAsync().ConfigureAwait(true);
+            this._stopping = false;
+            var notice = TrayState.FormatLastShutdownNotice(shutdownOutcome, this.Settings.Language);
+
+            // Only a real stop counts (#753 review): a refused shutdown leaves HNMO running, so the tray keeps polling it,
+            // keeps Restart/Stop and makes Quit stop it, instead of saying "stopped".
+            if (!this.ShutdownStopped(httpOutcome))
+            {
+                this.ReportNotStopped("Stop HNMO", notice);
+                return false;
+            }
+
+            this._hostStopped = true;
+            this._readyNotified = false;
+            this.DisposeProcess();
+            if (notice is { Length: > 0 })
+            {
+                TrayLog.Write(this._rootDir, "Stop HNMO finished with a problem: " + notice);
+                this.SetStatus(TrayStatus.Error);
+                this.SurfaceActionError(notice);
+            }
+            else
+            {
+                TrayLog.Write(this._rootDir, "HNMO stopped.");
+                this.SetStatus(TrayStatus.Stopped);
+            }
+
+            return true;
         }
-        else
+        finally
         {
-            TrayLog.Write(this._rootDir, "HNMO stopped.");
-            this.SetStatus(TrayStatus.Stopped);
+            this._lifecycleBusy = false;
+        }
+    }
+
+    /// <summary>Whether the last <see cref="StopTreeAsync"/> really stopped HNMO (see <see cref="TrayState.ShutdownStoppedHnmo"/>).</summary>
+    private bool ShutdownStopped(TrayState.TrayLastShutdown? httpOutcome)
+    {
+        bool? ownExited;
+        try
+        {
+            ownExited = this._process is null ? null : this._process.HasExited;
+        }
+        catch (InvalidOperationException)
+        {
+            ownExited = true;
         }
 
-        return true;
+        return TrayState.ShutdownStoppedHnmo(httpOutcome, ownExited);
+    }
+
+    /// <summary>HNMO is still running after a refused shutdown: say why, and keep following it.</summary>
+    private void ReportNotStopped(string what, string? notice)
+    {
+        var text = notice is { Length: > 0 } ? notice : TrayState.ShutdownNotStoppedText(this.Settings.Language);
+        TrayLog.Write(this._rootDir, what + ": HNMO did not stop and keeps running. " + text);
+        this._hostStopped = false;
+        this.SetStatus(TrayStatus.Error);
+        this.SurfaceActionError(text);
+        this._pollTimer.Start();
+    }
+
+    private void DisposeProcess()
+    {
+        var old = this._process;
+        this._process = null;
+        old?.Dispose();
     }
 
     /// <summary>Tray "Quit": stops HNMO when it runs (with a question), then closes the tray.</summary>
@@ -498,25 +625,43 @@ internal sealed class TrayAppContext : ApplicationContext
             "HNMO",
             MessageBoxButtons.YesNo,
             MessageBoxIcon.Question);
-        if (answer != DialogResult.Yes)
+        if (answer != DialogResult.Yes || this._lifecycleBusy || this._stopping)
         {
             return;
         }
 
-        this._stopping = true;
-        this.SetStatus(TrayStatus.Stopping);
-        var shutdownOutcome = await this.StopTreeAsync().ConfigureAwait(true);
-        if (TrayState.FormatLastShutdownNotice(shutdownOutcome, this.Settings.Language) is { Length: > 0 } notice)
+        this._lifecycleBusy = true;
+        try
         {
-            this.SetStatus(TrayStatus.Error);
-            MessageBox.Show(notice, "HNMO", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-        }
-        else
-        {
-            this.SetStatus(TrayStatus.Stopped);
-        }
+            this._stopping = true;
+            this.SetStatus(TrayStatus.Stopping);
+            var (shutdownOutcome, httpOutcome) = await this.StopTreeAsync().ConfigureAwait(true);
+            this._stopping = false;
+            var notice = TrayState.FormatLastShutdownNotice(shutdownOutcome, this.Settings.Language);
+            if (!this.ShutdownStopped(httpOutcome))
+            {
+                // HNMO still runs: the tray stays so the host can still control it.
+                this.ReportNotStopped("Quit", notice);
+                MessageBox.Show(notice ?? TrayState.ShutdownNotStoppedText(this.Settings.Language), "HNMO", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
 
-        this.ExitThread();
+            if (notice is { Length: > 0 })
+            {
+                this.SetStatus(TrayStatus.Error);
+                MessageBox.Show(notice, "HNMO", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            else
+            {
+                this.SetStatus(TrayStatus.Stopped);
+            }
+
+            this.ExitThread();
+        }
+        finally
+        {
+            this._lifecycleBusy = false;
+        }
     }
 
     protected override void Dispose(bool disposing)
@@ -867,7 +1012,11 @@ internal sealed class TrayAppContext : ApplicationContext
         this._controlForm.UpdateStatus(status);
     }
 
-    private async Task<TrayState.TrayLastShutdown?> StopTreeAsync()
+    /// <summary>
+    /// Stops HNMO: graceful <c>/api/control/shutdown</c> first, then (unless it refused) a tree kill of what is left.
+    /// </summary>
+    /// <returns>The outcome to tell the host about, and what the shutdown call itself answered (<c>null</c> if unreachable).</returns>
+    private async Task<(TrayState.TrayLastShutdown? Outcome, TrayState.TrayLastShutdown? Http)> StopTreeAsync()
     {
         var (webPort, _) = TrayState.ReadPorts(this._rootDir);
         var token = TrayState.ReadHostToken(this._rootDir);
@@ -875,21 +1024,21 @@ internal sealed class TrayAppContext : ApplicationContext
         var reachedControl = false;
         try
         {
-            using var stopClient = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
             using var req = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{webPort}/api/control/shutdown");
             if (!string.IsNullOrWhiteSpace(token))
             {
                 req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", token);
             }
 
-            using var res = await stopClient.SendAsync(req).ConfigureAwait(true);
+            using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+            using var res = await this._http.SendAsync(req, cts.Token).ConfigureAwait(true);
             reachedControl = true;
             var body = await res.Content.ReadAsStringAsync().ConfigureAwait(true);
             httpOutcome = TrayState.TryParseLastShutdownJson(body);
             if (httpOutcome is { Ok: false })
             {
                 // Preserve live launcher/DB processes when graceful shutdown reported a refusal/failure instead of force-killing.
-                return httpOutcome;
+                return (httpOutcome, httpOutcome);
             }
 
             if (this._process is not null)
@@ -904,7 +1053,7 @@ internal sealed class TrayAppContext : ApplicationContext
 
         if (reachedControl && httpOutcome is { Ok: true } && this._process is { HasExited: true })
         {
-            return httpOutcome ?? TrayState.ReadLastShutdown(this._rootDir, this._processStartedUtc);
+            return (httpOutcome, httpOutcome);
         }
 
         if (this._process is { HasExited: false } proc)
@@ -912,6 +1061,7 @@ internal sealed class TrayAppContext : ApplicationContext
             try
             {
                 proc.Kill(entireProcessTree: true);
+                await Task.Run(() => proc.WaitForExit(10_000)).ConfigureAwait(true);
             }
             catch
             {
@@ -969,7 +1119,7 @@ internal sealed class TrayAppContext : ApplicationContext
             }
         }
 
-        return httpOutcome ?? TrayState.ReadLastShutdown(this._rootDir, this._processStartedUtc);
+        return (httpOutcome ?? TrayState.ReadLastShutdown(this._rootDir, this._processStartedUtc), httpOutcome);
     }
 
     private static void OpenUrl(string url)

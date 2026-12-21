@@ -104,6 +104,264 @@ public class HostWindowRealmSwitchEndpointTests
         });
     }
 
+    /// <summary>#753 review: a sync that throws writes the old settings back and drops the cache.</summary>
+    [Test]
+    public async Task ApplyAsync_SyncThrows_RollsBackSettingsAndClearsCacheAsync()
+    {
+        await WithSettingsAsync(new HostSettings { SeasonSixEnabled = true, ClassicEnabled = true }, async (save, settingsPath) =>
+        {
+            var decision = await HostWindowSupport.ApplyAsync(
+                settingsPath,
+                "classic",
+                enabled: false,
+                new HNMO.Integrity.SeasonAdmissionService(save),
+                () => new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+                seasonNineDataAvailable: true,
+                _ =>
+                {
+                    Assert.That(HostSettingsStore.TryLoad(settingsPath)!.ClassicEnabled, Is.False, "Saved before the sync");
+                    HostWindowSupport.Cached("probe", TimeSpan.FromHours(1), () => "during-sync");
+                    throw new InvalidOperationException("realm program missing");
+                },
+                CancellationToken.None);
+
+            Assert.That(decision.Allowed, Is.False);
+            Assert.That(decision.StatusCode, Is.EqualTo(500));
+            Assert.That(decision.ReasonKey, Is.EqualTo("syncFailed"));
+            Assert.That(decision.ReasonVi, Does.StartWith("Không thể áp dụng thay đổi"));
+            Assert.That(HostSettingsStore.TryLoad(settingsPath)!.ClassicEnabled, Is.True, "Rolled back");
+            Assert.That(HostWindowSupport.Cached("probe", TimeSpan.FromHours(1), () => "fresh"), Is.EqualTo("fresh"), "Cache dropped on rollback");
+        });
+    }
+
+    /// <summary>#753 review: a refused sync rolls back, drops the cache and passes the launcher's EN/VI reason on.</summary>
+    [Test]
+    public async Task ApplyAsync_SyncRefused_RollsBackAndKeepsReasonAsync()
+    {
+        await WithSettingsAsync(new HostSettings { SeasonSixEnabled = true, ClassicEnabled = true }, async (save, settingsPath) =>
+        {
+            var decision = await HostWindowSupport.ApplyAsync(
+                settingsPath,
+                "s6",
+                enabled: false,
+                new HNMO.Integrity.SeasonAdmissionService(save),
+                () => new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+                seasonNineDataAvailable: true,
+                _ =>
+                {
+                    HostWindowSupport.Cached("probe", TimeSpan.FromHours(1), () => "during-sync");
+                    return Task.FromResult(new RealmActionOutcome(false, 409, "realmBusy", "Season 6.3 is busy.", "Season 6.3 đang bận."));
+                },
+                CancellationToken.None);
+
+            Assert.That(decision.Allowed, Is.False);
+            Assert.That(decision.StatusCode, Is.EqualTo(409));
+            Assert.That(decision.ReasonKey, Is.EqualTo("realmBusy"));
+            Assert.That(decision.ReasonVi, Is.EqualTo("Season 6.3 đang bận."));
+            var saved = HostSettingsStore.TryLoad(settingsPath)!;
+            Assert.That(saved.SeasonSixEnabled, Is.True, "Rolled back");
+            Assert.That(saved.ClassicEnabled, Is.True);
+            Assert.That(HostWindowSupport.Cached("probe", TimeSpan.FromHours(1), () => "fresh"), Is.EqualTo("fresh"));
+        });
+    }
+
+    /// <summary>#753 review: HNMO shutting down mid-sync rolls back instead of leaving the half-made change saved.</summary>
+    [Test]
+    public async Task ApplyAsync_SyncCancelled_RollsBackAsync()
+    {
+        await WithSettingsAsync(new HostSettings { SeasonSixEnabled = true, ClassicEnabled = true }, async (save, settingsPath) =>
+        {
+            using var stopping = new CancellationTokenSource();
+            var decision = await HostWindowSupport.ApplyAsync(
+                settingsPath,
+                "classic",
+                enabled: false,
+                new HNMO.Integrity.SeasonAdmissionService(save),
+                () => new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+                seasonNineDataAvailable: true,
+                ct =>
+                {
+                    stopping.Cancel();
+                    ct.ThrowIfCancellationRequested();
+                    return Task.FromResult(new RealmActionOutcome(true, 200, "ok", "ok", "ok"));
+                },
+                stopping.Token);
+
+            Assert.That(decision.Allowed, Is.False);
+            Assert.That(decision.StatusCode, Is.EqualTo(503));
+            Assert.That(decision.ReasonKey, Is.EqualTo("syncCancelled"));
+            Assert.That(decision.ReasonEn, Does.Contain("shutting down"));
+            Assert.That(decision.ReasonVi, Does.Contain("đang tắt"));
+            Assert.That(HostSettingsStore.TryLoad(settingsPath)!.ClassicEnabled, Is.True, "Rolled back");
+        });
+    }
+
+    /// <summary>#753 review: the running realms are read after the switch lock is taken, not before.</summary>
+    [Test]
+    public async Task ApplyAsync_ReadsRunningRealmsInsideTheSwitchLockAsync()
+    {
+        await WithSettingsAsync(new HostSettings { SeasonSixEnabled = true, ClassicEnabled = true }, async (save, firstPath) =>
+        {
+            var secondPath = Path.Combine(save, "second-" + HostSettingsStore.FileName);
+            HostSettingsStore.Save(secondPath, new HostSettings { SeasonSixEnabled = true, ClassicEnabled = true });
+            var admission = new HNMO.Integrity.SeasonAdmissionService(save);
+            var releaseFirst = new TaskCompletionSource<RealmActionOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var firstInSync = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var secondReadRunning = 0;
+
+            var first = HostWindowSupport.ApplyAsync(
+                firstPath,
+                "classic",
+                enabled: false,
+                admission,
+                () => new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+                seasonNineDataAvailable: true,
+                _ =>
+                {
+                    firstInSync.TrySetResult();
+                    return releaseFirst.Task;
+                },
+                CancellationToken.None);
+            await firstInSync.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+            var second = HostWindowSupport.ApplyAsync(
+                secondPath,
+                "classic",
+                enabled: false,
+                admission,
+                () =>
+                {
+                    Interlocked.Increment(ref secondReadRunning);
+                    return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                },
+                seasonNineDataAvailable: true,
+                _ => Task.FromResult(new RealmActionOutcome(true, 200, "ok", "ok", "ok")),
+                CancellationToken.None);
+
+            await Task.Delay(200);
+            Assert.That(Volatile.Read(ref secondReadRunning), Is.Zero, "Second change waits for the lock before reading the running realms");
+
+            releaseFirst.SetResult(new RealmActionOutcome(true, 200, "ok", "ok", "ok"));
+            Assert.That((await first.WaitAsync(TimeSpan.FromSeconds(10))).Allowed, Is.True);
+            Assert.That((await second.WaitAsync(TimeSpan.FromSeconds(10))).Allowed, Is.True);
+            Assert.That(Volatile.Read(ref secondReadRunning), Is.EqualTo(1));
+        });
+    }
+
+    /// <summary>#753 review: Season 9 cannot be switched on when Data_S9 is not in the install (EN and VI reason).</summary>
+    [Test]
+    public void Evaluate_SeasonNineDataMissing_IsRefusedWithEnAndVi()
+    {
+        var current = new HostSettings { SeasonSixEnabled = true, SeasonNineEnabled = false };
+        var proposed = new HostSettings { SeasonSixEnabled = true, SeasonNineEnabled = true };
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-s9-missing-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var decision = HostWindowSupport.Evaluate(current, proposed, new HNMO.Integrity.SeasonAdmissionService(root), new HashSet<string>(), seasonNineDataAvailable: false, isHubLinked: true, currentlyBoundPorts: null, checkPorts: false);
+            Assert.That(decision.Allowed, Is.False);
+            Assert.That(decision.ReasonKey, Is.EqualTo("seasonNineDataMissing"));
+            Assert.That(decision.ReasonEn, Does.Contain("Data_S9"));
+            Assert.That(decision.ReasonVi, Does.Contain("Data_S9").And.Contain("không thể bật Season 9"));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    /// <summary>#753 review: a settings error comes back with a real Vietnamese reason, not the English one twice.</summary>
+    [Test]
+    public void Evaluate_SettingsInvalid_HasEnglishAndVietnameseReasons()
+    {
+        var current = new HostSettings { SeasonSixEnabled = true, WebPort = 18080, AdminPort = 18080 };
+        var proposed = new HostSettings { SeasonSixEnabled = true, WebPort = 18080, AdminPort = 18080 };
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-settings-invalid-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var decision = HostWindowSupport.Evaluate(current, proposed, new HNMO.Integrity.SeasonAdmissionService(root), new HashSet<string>(), seasonNineDataAvailable: true, isHubLinked: false, currentlyBoundPorts: new HashSet<int> { 18080 }, checkPorts: true);
+            Assert.That(decision.Allowed, Is.False);
+            Assert.That(decision.ReasonKey, Is.EqualTo("settingsInvalid"));
+            Assert.That(decision.ReasonEn, Does.Contain("Port 18080 is assigned to both"));
+            Assert.That(decision.ReasonVi, Does.Contain("Cổng 18080 được gán cho cả"));
+            Assert.That(decision.ReasonVi, Is.Not.EqualTo(decision.ReasonEn));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    /// <summary>Classic 0.97d runs alone: with Classic on, Season 6.3 can be switched off from the host window.</summary>
+    [Test]
+    public async Task RealmSwitch_ClassicStandalone_AllowsTurningSeasonSixOffAsync()
+    {
+        await WithBridgeAsync(new HostSettings { SeasonSixEnabled = true, SeasonNineEnabled = false, ArenaEnabled = false, ClassicEnabled = true }, async (_, host, settingsPath) =>
+        {
+            var off = await host.PostAsJsonAsync("/api/control/host-window/realm-enabled", new { season = "s6", enabled = false });
+            var text = await off.Content.ReadAsStringAsync();
+            Assert.That(off.StatusCode, Is.EqualTo(HttpStatusCode.OK), text);
+            var saved = HostSettingsStore.TryLoad(settingsPath)!;
+            Assert.That(saved.SeasonSixEnabled, Is.False);
+            Assert.That(saved.ClassicEnabled, Is.True);
+        });
+    }
+
+    /// <summary>#753 review: the summary's hostAccountReady is <c>false</c> when the admin panel still needs its first account.</summary>
+    [Test]
+    public async Task ProbeHostAccountReady_IsFalse_WhenTheAdminPanelNeedsTheFirstAccountAsync()
+    {
+        var save = Path.Combine(Path.GetTempPath(), "hnmo-host-account-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(save);
+        try
+        {
+            var body = """{"databaseReady":true,"needsFirstAccount":true}""";
+            using var http = new HttpClient(new FixedJsonHandler(() => body));
+            var options = new LauncherOptions { HostSetupToken = Secret, SavePath = save };
+            Assert.That(await HostAccountEndpoints.ProbeHostAccountReadyAsync(http, options, "http://127.0.0.1:18095", save, null, CancellationToken.None), Is.False);
+            Assert.That(File.Exists(Path.Combine(save, HostAccountEndpoints.HostAccountReadyFileName)), Is.False);
+
+            body = """{"databaseReady":true,"needsFirstAccount":false}""";
+            Assert.That(await HostAccountEndpoints.ProbeHostAccountReadyAsync(http, options, "http://127.0.0.1:18095", save, null, CancellationToken.None), Is.True);
+        }
+        finally
+        {
+            Directory.Delete(save, true);
+        }
+    }
+
+    private static async Task WithSettingsAsync(HostSettings initial, Func<string, string, Task> body)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-realm-apply-" + Guid.NewGuid().ToString("N"));
+        var save = Path.Combine(root, "save");
+        Directory.CreateDirectory(save);
+        var settingsPath = Path.Combine(save, HostSettingsStore.FileName);
+        HostSettingsStore.Save(settingsPath, initial);
+        HostWindowSupport.ClearCache();
+        try
+        {
+            await body(save, settingsPath);
+        }
+        finally
+        {
+            HostWindowSupport.ClearCache();
+            try
+            {
+                Directory.Delete(root, true);
+            }
+            catch (IOException)
+            {
+            }
+        }
+    }
+
+    private sealed class FixedJsonHandler(Func<string> body) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body(), System.Text.Encoding.UTF8, "application/json") });
+    }
+
     private static async Task WithBridgeAsync(HostSettings initial, Func<HttpClient, HttpClient, string, Task> body)
     {
         var root = Path.Combine(Path.GetTempPath(), "hnmo-realm-switch-" + Guid.NewGuid().ToString("N"));

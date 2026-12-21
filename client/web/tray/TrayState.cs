@@ -387,13 +387,94 @@ public static class TrayState
     /// <returns>The question.</returns>
     public static string RealmActionConfirmText(string action, string realmName, int playersOnline, string? language = null)
     {
-        var players = playersOnline <= 0
-            ? L("No players are online there.", "Không có người chơi online ở đó.", language)
-            : L($"{playersOnline} player(s) online there will be saved and disconnected.", $"{playersOnline} người chơi đang online ở đó sẽ được lưu và ngắt kết nối.", language);
+        var players = RealmPlayersImpactText(playersOnline, language);
         return string.Equals(action, "stop", StringComparison.OrdinalIgnoreCase)
             ? L($"Stop {realmName}? {players}", $"Dừng {realmName}? {players}", language)
             : L($"Restart {realmName}? {players}", $"Khởi động lại {realmName}? {players}", language);
     }
+
+    /// <summary>
+    /// What stopping one realm does to its players, worded for 0 players too (shared by the realm buttons and the
+    /// "Starts with HNMO" switch, #753 review).
+    /// </summary>
+    /// <param name="playersOnline">Players online in that realm.</param>
+    /// <param name="language">UI language.</param>
+    /// <returns>One sentence.</returns>
+    public static string RealmPlayersImpactText(int playersOnline, string? language = null) => playersOnline <= 0
+        ? L("No players are online there.", "Không có người chơi online ở đó.", language)
+        : L($"{playersOnline} player(s) online there will be saved and disconnected.", $"{playersOnline} người chơi đang online ở đó sẽ được lưu và ngắt kết nối.", language);
+
+    /// <summary>A control operation as <c>/api/control/operations/{id}</c> and HTTP 202 answers report it.</summary>
+    /// <param name="OperationId">Operation id (to poll).</param>
+    /// <param name="State"><c>accepted</c>, <c>done</c> or <c>failed</c>.</param>
+    /// <param name="Ok">Whether it finished well.</param>
+    /// <param name="MessageEn">English message, if any.</param>
+    /// <param name="MessageVi">Vietnamese message, if any.</param>
+    /// <param name="Error">Raw error, if any.</param>
+    public sealed record TrayControlOperation(string? OperationId, string State, bool Ok, string? MessageEn, string? MessageVi, string? Error)
+    {
+        /// <summary>Gets a value indicating whether the operation has finished (done or failed).</summary>
+        public bool IsFinished => this.State is "done" or "failed";
+    }
+
+    /// <summary>Reads a control operation answer; <c>null</c> when it is not one.</summary>
+    /// <param name="body">The JSON answer.</param>
+    /// <returns>The operation, or <c>null</c>.</returns>
+    public static TrayControlOperation? ParseControlOperation(JsonElement? body)
+    {
+        if (body is not { ValueKind: JsonValueKind.Object } root)
+        {
+            return null;
+        }
+
+        static string? Str(JsonElement e, string name) =>
+            e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+        var state = Str(root, "state") ?? Str(root, "status");
+        if (string.IsNullOrWhiteSpace(state))
+        {
+            return null;
+        }
+
+        var ok = root.TryGetProperty("ok", out var okEl) && okEl.ValueKind == JsonValueKind.True;
+        return new TrayControlOperation(Str(root, "operationId"), state, ok, Str(root, "messageEn"), Str(root, "messageVi"), Str(root, "error") ?? Str(root, "message"));
+    }
+
+    /// <summary>The message of a failed control operation in the UI language.</summary>
+    /// <param name="operation">The operation.</param>
+    /// <param name="language">UI language.</param>
+    /// <returns>The message, or <c>null</c>.</returns>
+    public static string? ControlOperationMessage(TrayControlOperation operation, string? language = null)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        var vi = string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase);
+        return vi
+            ? operation.MessageVi ?? operation.MessageEn ?? operation.Error
+            : operation.MessageEn ?? operation.MessageVi ?? operation.Error;
+    }
+
+    /// <summary>
+    /// Whether a graceful shutdown really stopped HNMO (#753 review): the tray's own HNMO process has exited, or (when
+    /// the tray follows an HNMO it did not start) the shutdown call did not refuse. A refused shutdown with HNMO still
+    /// running is not "stopped".
+    /// </summary>
+    /// <param name="outcome">What <c>/api/control/shutdown</c> answered (or the last-shutdown file), if anything.</param>
+    /// <param name="ownProcessExited"><c>true</c>/<c>false</c> for the tray's own process; <c>null</c> when it has none.</param>
+    /// <returns><c>true</c> when HNMO is stopped.</returns>
+    public static bool ShutdownStoppedHnmo(TrayLastShutdown? outcome, bool? ownProcessExited) => ownProcessExited switch
+    {
+        true => true,
+        false => false,
+        null => outcome is not { Ok: false },
+    };
+
+    /// <summary>The error shown when Stop/Restart HNMO did not stop HNMO and no shutdown notice explains why.</summary>
+    /// <param name="language">UI language.</param>
+    /// <returns>The message.</returns>
+    public static string ShutdownNotStoppedText(string? language = null) => L(
+        "HNMO did not stop, so it keeps running. Try again, or check the admin panel.",
+        "HNMO chưa tắt nên vẫn đang chạy. Hãy thử lại hoặc xem trang quản trị.",
+        language);
 
     /// <summary>Confirmation text for restarting or stopping all of HNMO, naming how many players it disconnects (H5).</summary>
     /// <param name="action"><c>restart</c> or <c>stop</c>.</param>

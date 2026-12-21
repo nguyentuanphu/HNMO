@@ -948,7 +948,8 @@ internal static class ControlEndpoints
                 ? options.SettingsFilePath
                 : Path.Combine(saveDir, "hnmo-settings.json");
             var admission = launcher?.AdmissionServiceForControl() ?? new HNMO.Integrity.SeasonAdmissionService(saveDir);
-            var running = launcher?.RunningRealmsForControl() ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            // Read inside the switch lock (HostWindowSupport.ApplyAsync), so concurrent switch changes see the live list.
+            Func<IReadOnlySet<string>> running = () => launcher?.RunningRealmsForControl() ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             Func<CancellationToken, Task<RealmActionOutcome>>? sync = launcher is null
                 ? null
                 : _ => launcher.SyncSecondaryProgramsDetailedAsync(hostStopping);
@@ -997,7 +998,7 @@ internal static class ControlEndpoints
                 realmSwitches = after is null ? [] : HostWindowSupport.EvaluateSwitches(
                     after,
                     launcher?.AdmissionServiceForControl() ?? admission,
-                    launcher?.RunningRealmsForControl() ?? running,
+                    running(),
                     options.SeasonNineDataAvailable),
                 realmStatuses = launcher?.RealmStatusSnapshots() ?? [],
             });

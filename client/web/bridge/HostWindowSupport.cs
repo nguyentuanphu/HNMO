@@ -150,11 +150,18 @@ internal static class HostWindowSupport
 
         if (checkPorts)
         {
-            var errors = HostSettingsValidator.Validate(proposed, checkPortAvailability: true, currentlyBoundPorts: currentlyBoundPorts, isHubLinked: isHubLinked);
-            if (errors.Count > 0)
+            var errorsEn = HostSettingsValidator.Validate(proposed, checkPortAvailability: true, currentlyBoundPorts, isHubLinked, vietnamese: false);
+            if (errorsEn.Count > 0)
             {
-                var text = string.Join(" ", errors);
-                return new HostWindowRealmSwitchDecision(false, StatusCodes.Status400BadRequest, "settingsInvalid", text, text);
+                // Ask the validator once per language so the host window gets a real Vietnamese reason, not the
+                // bridge-culture (English) one twice (#753 review).
+                var errorsVi = HostSettingsValidator.Validate(proposed, checkPortAvailability: true, currentlyBoundPorts, isHubLinked, vietnamese: true);
+                return new HostWindowRealmSwitchDecision(
+                    false,
+                    StatusCodes.Status400BadRequest,
+                    "settingsInvalid",
+                    string.Join(" ", errorsEn),
+                    errorsVi.Count > 0 ? string.Join(" ", errorsVi) : string.Join(" ", errorsEn));
             }
         }
 
@@ -163,13 +170,16 @@ internal static class HostWindowSupport
 
     /// <summary>
     /// Applies a switch change the way the admin panel's Seasons page saves: same checks, <see cref="HostSettingsStore.Save"/>,
-    /// then the launcher's realm sync; the previous settings are written back when the sync refuses.
+    /// then the launcher's realm sync; the previous settings are written back (and the cache dropped) when the sync
+    /// refuses, fails or is cancelled. This relies on the launcher's seasons sync validating before it changes anything
+    /// in memory: the rollback restores the file, not a half-applied in-memory state.
     /// </summary>
     /// <param name="settingsPath">Host settings file.</param>
     /// <param name="season">Realm key (any accepted spelling).</param>
     /// <param name="enabled">The wanted state.</param>
     /// <param name="admission">The admission service the launcher uses.</param>
-    /// <param name="running">Realms running now.</param>
+    /// <param name="running">Reads the realms running now; called after the switch lock is taken, so two switch changes
+    /// at once never decide on a stale list (#753 review).</param>
     /// <param name="seasonNineDataAvailable">Whether Data_S9 ships in this install.</param>
     /// <param name="sync">Starts/stops realms to match the saved settings (the launcher's seasons sync); <c>null</c> when there is no launcher.</param>
     /// <param name="cancellationToken">Cancellation.</param>
@@ -179,7 +189,7 @@ internal static class HostWindowSupport
         string? season,
         bool enabled,
         ISeasonAdmissionService admission,
-        IReadOnlySet<string> running,
+        Func<IReadOnlySet<string>> running,
         bool seasonNineDataAvailable,
         Func<CancellationToken, Task<RealmActionOutcome>>? sync,
         CancellationToken cancellationToken)
@@ -212,7 +222,7 @@ internal static class HostWindowSupport
             var proposed = WithSwitch(HostSettingsStore.TryLoad(settingsPath) ?? AdmissionCopy(current), normalized, enabled);
             var previous = HostSettingsStore.TryLoad(settingsPath) ?? current;
             var bound = new HashSet<int> { current.WebPort, current.AdminPort, current.ConnectServerPort, current.DatabasePort };
-            var decision = Evaluate(current, proposed, admission, running, seasonNineDataAvailable, SafeIsLinked(admission), bound, checkPorts: true);
+            var decision = Evaluate(current, proposed, admission, running(), seasonNineDataAvailable, SafeIsLinked(admission), bound, checkPorts: true);
             if (!decision.Allowed)
             {
                 return decision;
@@ -225,20 +235,36 @@ internal static class HostWindowSupport
                 return decision;
             }
 
+            void Rollback()
+            {
+                HostSettingsStore.Save(settingsPath, previous);
+                ClearCache();
+            }
+
             RealmActionOutcome outcome;
             try
             {
                 outcome = await sync(cancellationToken).ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (OperationCanceledException)
             {
-                HostSettingsStore.Save(settingsPath, previous);
+                Rollback();
+                return new HostWindowRealmSwitchDecision(
+                    false,
+                    StatusCodes.Status503ServiceUnavailable,
+                    "syncCancelled",
+                    "HNMO is shutting down, so the change was not applied.",
+                    "HNMO đang tắt nên thay đổi chưa được áp dụng.");
+            }
+            catch (Exception ex)
+            {
+                Rollback();
                 return new HostWindowRealmSwitchDecision(false, StatusCodes.Status500InternalServerError, "syncFailed", $"Could not apply the change: {ex.Message}", $"Không thể áp dụng thay đổi: {ex.Message}");
             }
 
             if (!outcome.Accepted)
             {
-                HostSettingsStore.Save(settingsPath, previous);
+                Rollback();
                 return new HostWindowRealmSwitchDecision(false, outcome.StatusCode is >= 400 ? outcome.StatusCode : StatusCodes.Status409Conflict, outcome.MessageKey, outcome.MessageEn, outcome.MessageVi);
             }
 

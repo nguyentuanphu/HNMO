@@ -315,4 +315,73 @@ public class TrayStateTests
         Assert.That(TrayState.CreateHostAccountUrl(18081, null), Is.EqualTo("http://127.0.0.1:18081/control"));
         Assert.That(new Uri(TrayState.CreateHostAccountUrl(8080, "k")).IsLoopback, Is.True);
     }
+
+    /// <summary>#753 review (High 1-3): only a real stop counts as "stopped".</summary>
+    [Test]
+    public void ShutdownStoppedHnmo_CountsOnlyARealStop()
+    {
+        var refused = TrayState.TryParseLastShutdownJson("""{"ok":false,"state":"refused","error":"restore running"}""");
+        var ok = TrayState.TryParseLastShutdownJson("""{"ok":true,"state":"completed"}""");
+        Assert.That(refused, Is.Not.Null);
+        Assert.That(refused!.Ok, Is.False);
+
+        // The tray's own HNMO still runs after a refused shutdown: not stopped (no "stopped" header, no second copy).
+        Assert.That(TrayState.ShutdownStoppedHnmo(refused, ownProcessExited: false), Is.False);
+        Assert.That(TrayState.ShutdownStoppedHnmo(ok, ownProcessExited: false), Is.False, "Still running whatever it answered");
+
+        // Its own HNMO exited: stopped.
+        Assert.That(TrayState.ShutdownStoppedHnmo(refused, ownProcessExited: true), Is.True);
+        Assert.That(TrayState.ShutdownStoppedHnmo(null, ownProcessExited: true), Is.True);
+
+        // An HNMO the tray follows but did not start: stopped unless the shutdown refused.
+        Assert.That(TrayState.ShutdownStoppedHnmo(refused, ownProcessExited: null), Is.False);
+        Assert.That(TrayState.ShutdownStoppedHnmo(ok, ownProcessExited: null), Is.True);
+        Assert.That(TrayState.ShutdownStoppedHnmo(null, ownProcessExited: null), Is.True);
+
+        Assert.That(TrayState.ShutdownNotStoppedText("en"), Does.Contain("did not stop"));
+        Assert.That(TrayState.ShutdownNotStoppedText("vi"), Does.Contain("chưa tắt"));
+    }
+
+    /// <summary>#753 review: realm actions answered with HTTP 202 are followed through /api/control/operations/{id}.</summary>
+    [Test]
+    public void ParseControlOperation_ReadsAcceptedDoneAndFailed()
+    {
+        static JsonElement Json(string text)
+        {
+            using var doc = JsonDocument.Parse(text);
+            return doc.RootElement.Clone();
+        }
+
+        var accepted = TrayState.ParseControlOperation(Json("""{"operationId":"op-1","action":"start","season":"s9","state":"accepted","ok":false}"""));
+        Assert.That(accepted, Is.Not.Null);
+        Assert.That(accepted!.OperationId, Is.EqualTo("op-1"));
+        Assert.That(accepted.IsFinished, Is.False);
+
+        var done = TrayState.ParseControlOperation(Json("""{"operationId":"op-1","state":"done","ok":true}"""));
+        Assert.That(done!.IsFinished, Is.True);
+        Assert.That(done.Ok, Is.True);
+
+        var failed = TrayState.ParseControlOperation(Json("""{"operationId":"op-1","state":"failed","ok":false,"error":"boom","messageEn":"Season 9 could not start.","messageVi":"Season 9 không khởi động được."}"""));
+        Assert.That(failed!.IsFinished, Is.True);
+        Assert.That(TrayState.ControlOperationMessage(failed, "en"), Is.EqualTo("Season 9 could not start."));
+        Assert.That(TrayState.ControlOperationMessage(failed, "vi"), Is.EqualTo("Season 9 không khởi động được."));
+        Assert.That(TrayState.ControlOperationMessage(failed with { MessageEn = null, MessageVi = null }, "en"), Is.EqualTo("boom"));
+
+        Assert.That(TrayState.ParseControlOperation(null), Is.Null);
+        Assert.That(TrayState.ParseControlOperation(Json("""{"ok":true}""")), Is.Null);
+        Assert.That(TrayState.ParseControlOperation(Json("[]")), Is.Null);
+    }
+
+    /// <summary>#753 review: the realm question reads naturally with 0 players, in EN and VI, in every realm.</summary>
+    [Test]
+    public void RealmPlayersImpactText_ReadsNaturallyForZeroAndMore()
+    {
+        Assert.That(TrayState.RealmPlayersImpactText(0, "en"), Is.EqualTo("No players are online there."));
+        Assert.That(TrayState.RealmPlayersImpactText(0, "vi"), Is.EqualTo("Không có người chơi online ở đó."));
+        Assert.That(TrayState.RealmPlayersImpactText(3, "en"), Does.StartWith("3 player(s) online there"));
+        foreach (var realm in new[] { "Season 6.3", "Season 9", "Arena", "Classic 0.97d" })
+        {
+            Assert.That(TrayState.RealmActionConfirmText("stop", realm, 0, "en"), Is.EqualTo($"Stop {realm}? No players are online there."));
+        }
+    }
 }

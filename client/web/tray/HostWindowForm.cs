@@ -52,6 +52,7 @@ internal sealed class HostWindowForm : Form
     private static readonly Color RedBadgeBg = Color.FromArgb(60, 41, 35);     // #3c2923
     private static readonly Color NeutralBadgeBg = Color.FromArgb(41, 49, 43); // #29312b
     private static readonly Color PrimaryBtnFore = Color.FromArgb(24, 32, 25); // #182019
+    private static readonly Dictionary<(string Family, float Size, FontStyle Style), Font> FontCache = [];
 
     private readonly TrayAppContext _tray;
     private readonly System.Windows.Forms.Timer _clockTimer;
@@ -198,7 +199,7 @@ internal sealed class HostWindowForm : Form
         this.StartPosition = FormStartPosition.CenterScreen;
         this.BackColor = BgDark;
         this.ForeColor = TextLight;
-        this.Font = new Font("Segoe UI", 9.5f);
+        this.Font = UiFont(9.5f);
 
         this.FormClosing += async (_, e) =>
         {
@@ -239,7 +240,7 @@ internal sealed class HostWindowForm : Form
         this._serverTitleLabel = new Label
         {
             AutoSize = true,
-            Font = new Font("Segoe UI", 15f, FontStyle.Bold),
+            Font = UiFont(15f, FontStyle.Bold),
             ForeColor = TextLight,
             BackColor = Color.Transparent,
             Text = this.T("Server Operations", "Điều hành máy chủ"),
@@ -284,7 +285,7 @@ internal sealed class HostWindowForm : Form
             AutoSize = true,
             ForeColor = TextMuted,
             BackColor = Color.Transparent,
-            Font = new Font("Segoe UI", 9f),
+            Font = UiFont(9f),
             UseMnemonic = false,
             Margin = new Padding(8, 8, 0, 0),
             Text = string.Empty,
@@ -325,8 +326,8 @@ internal sealed class HostWindowForm : Form
             "Bạn quản lý máy chủ này trong trang quản trị bằng tài khoản host. Hãy tạo ngay; các mục khác sẽ mở khi tài khoản đã có.");
         var createRow = NewFlow();
         var createBtn = this.ActionButton("create-account", "Create host account", "Tạo tài khoản host", ButtonKind.Primary);
-        createBtn.Font = new Font("Segoe UI", 11f, FontStyle.Bold);
-        createBtn.EnabledChanged += (_, _) => createBtn.Font = new Font("Segoe UI", 11f, FontStyle.Bold);
+        createBtn.Font = UiFont(11f, FontStyle.Bold);
+        createBtn.EnabledChanged += (_, _) => createBtn.Font = UiFont(11f, FontStyle.Bold);
         createBtn.Click += (_, _) => this.OpenCreateHostAccount("create-account");
         createRow.Controls.Add(createBtn);
         this._noAccountCard.AddRow(this._noAccountTitle);
@@ -335,7 +336,7 @@ internal sealed class HostWindowForm : Form
         this._bannersContainer.Controls.AddRange([this._noAccountCard, this._relayBannerPanel, this._countdownBannerPanel, this._actionErrorBannerPanel]);
         this._bannersContainer.SizeChanged += (_, _) =>
         {
-            var w = Math.Max(200, this._bannersContainer.ClientSize.Width - this._bannersContainer.Padding.Horizontal);
+            var w = this.BannerWidth();
             foreach (Control banner in this._bannersContainer.Controls)
             {
                 banner.Size = new Size(w, banner.GetPreferredSize(new Size(w, 0)).Height);
@@ -571,7 +572,7 @@ internal sealed class HostWindowForm : Form
         healthBtns.Controls.AddRange([portsBtn, logsConn]);
         healthCard.AddRow(healthBtns);
         this._portsOutputLabel = NewText(string.Empty, 9f, TextMuted);
-        this._portsOutputLabel.Font = new Font("Consolas", 9f);
+        this._portsOutputLabel.Font = UiFont(9f, FontStyle.Regular, "Consolas");
         healthCard.AddRow(this._portsOutputLabel);
         AddRow(connection, healthCard);
 
@@ -668,7 +669,7 @@ internal sealed class HostWindowForm : Form
             TextAlign = ContentAlignment.TopLeft,
             ForeColor = TextMuted,
             BackColor = Color.Transparent,
-            Font = new Font("Segoe UI", 8.25f),
+            Font = UiFont(8.25f),
             UseMnemonic = false,
             Margin = new Padding(0),
             Text = this.FooterText(),
@@ -772,7 +773,7 @@ internal sealed class HostWindowForm : Form
             this._sections[i].Visible = selected;
             this._navButtons[i].BackColor = selected ? GreenBadgeBg : BgDark;
             this._navButtons[i].ForeColor = selected ? GreenAccent : TextMuted;
-            this._navButtons[i].Font = new Font("Segoe UI", 10f, selected ? FontStyle.Bold : FontStyle.Regular);
+            this._navButtons[i].Font = UiFont(10f, selected ? FontStyle.Bold : FontStyle.Regular);
             this._navButtons[i].AccessibleDescription = selected ? "selected" : null;
         }
 
@@ -1200,8 +1201,21 @@ internal sealed class HostWindowForm : Form
         this._restartMinutesCombo.SelectedIndex = Math.Min(selected, 2);
     }
 
-    /// <summary>Gets a value indicating whether HNMO reported that no host account exists yet (unknown counts as no).</summary>
+    /// <summary>
+    /// Gets a value indicating whether HNMO reported that no host account exists yet. Only an explicit <c>false</c> from
+    /// the summary locks the window; a missing or unknown value never locks it.
+    /// </summary>
     internal bool NoHostAccount => this._hostAccountReady == false;
+
+    /// <summary>
+    /// The only actions open while there is no host account (#753 review): the header (create the account, Web game,
+    /// Start / Restart / Stop HNMO), cancelling a scheduled restart, and reading the logs. Every other button, switch and
+    /// the restart-minutes picker is locked.
+    /// </summary>
+    internal static readonly IReadOnlySet<string> AllowedWithoutHostAccount = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "create-account", "admin-panel", "web-game", "start-hnmo", "restart-hnmo", "stop-hnmo", "cancel-restart", "view-logs",
+    };
 
     /// <summary>Gets the texts of the "create the host account first" hints shown in locked sections.</summary>
     internal IReadOnlyList<string> LockHintTexts => this._lockHints.Select(l => l.Text).ToList();
@@ -1389,12 +1403,24 @@ internal sealed class HostWindowForm : Form
 
         this._noAccountCard.Visible = this.NoHostAccount;
         this._bannersContainer.Visible = relayWarning || this._countdownActive || this._hasActionError || this.NoHostAccount;
-        var bw = Math.Max(200, this._bannersContainer.ClientSize.Width - this._bannersContainer.Padding.Horizontal);
+        var bw = this.BannerWidth();
         foreach (Control banner in this._bannersContainer.Controls)
         {
             banner.Size = new Size(bw, banner.GetPreferredSize(new Size(bw, 0)).Height);
             banner.PerformLayout();
         }
+    }
+
+    /// <summary>
+    /// Banner width. The container is docked to the top of the window, so its width is the window's; reading the window
+    /// keeps the first "Create the host account first" card right even before the hidden container was laid out.
+    /// </summary>
+    private int BannerWidth()
+    {
+        var outer = this._bannersContainer.Parent is { } host && host.ClientSize.Width > 0
+            ? host.ClientSize.Width
+            : this._bannersContainer.ClientSize.Width;
+        return Math.Max(200, outer - this._bannersContainer.Padding.Horizontal);
     }
 
     private void UpdateCountdownBannerText()
@@ -1503,7 +1529,7 @@ internal sealed class HostWindowForm : Form
         var title = new Label
         {
             AutoSize = true,
-            Font = new Font("Segoe UI", 10f, FontStyle.Bold),
+            Font = UiFont(10f, FontStyle.Bold),
             ForeColor = TextLight,
             BackColor = Color.Transparent,
             Text = name,
@@ -1519,7 +1545,7 @@ internal sealed class HostWindowForm : Form
         var sub = new Label
         {
             AutoSize = true,
-            Font = new Font("Segoe UI", 9f),
+            Font = UiFont(9f),
             ForeColor = TextMuted,
             BackColor = Color.Transparent,
             UseMnemonic = false,
@@ -1657,7 +1683,7 @@ internal sealed class HostWindowForm : Form
         row.AddRow(new Label
         {
             AutoSize = true,
-            Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+            Font = UiFont(9f, FontStyle.Bold),
             ForeColor = TextLight,
             BackColor = Color.Transparent,
             Text = backup.FileName,
@@ -1667,7 +1693,7 @@ internal sealed class HostWindowForm : Form
         var meta = new Label
         {
             AutoSize = true,
-            Font = new Font("Segoe UI", 8.5f),
+            Font = UiFont(8.5f),
             ForeColor = TextMuted,
             BackColor = Color.Transparent,
             Text = $"{TrayState.FormatOrDash(backup.CreatedSydney)}  ·  {TrayState.FormatBackupSize(backup.SizeBytes)}",
@@ -1777,8 +1803,8 @@ internal sealed class HostWindowForm : Form
         this.T("Starting HNMO…", "Đang bật HNMO…"),
         async () =>
         {
-            await this._tray.StartHnmoAsync().ConfigureAwait(true);
-            return (true, null);
+            var started = await this._tray.StartHnmoAsync().ConfigureAwait(true);
+            return (started, started ? null : this._tray.LastActionError ?? this.T("HNMO could not be started now.", "Chưa bật được HNMO lúc này."));
         },
         this.T("HNMO is starting.", "HNMO đang khởi động.")).ConfigureAwait(true);
 
@@ -1794,8 +1820,8 @@ internal sealed class HostWindowForm : Form
             this.T("Restarting HNMO… saving players", "Đang khởi động lại HNMO… đang lưu người chơi"),
             async () =>
             {
-                await this._tray.RestartAsync().ConfigureAwait(true);
-                return (true, null);
+                var restarted = await this._tray.RestartAsync().ConfigureAwait(true);
+                return (restarted, restarted ? null : this._tray.LastActionError ?? TrayState.ShutdownNotStoppedText(this.CurrentLanguage));
             },
             this.T("HNMO restarted and is starting.", "HNMO đã khởi động lại và đang chạy lên.")).ConfigureAwait(true);
     }
@@ -1829,12 +1855,80 @@ internal sealed class HostWindowForm : Form
 
         var (running, ok) = action switch
         {
-            "start" => (this.T($"Starting {name}…", $"Đang bật {name}…"), this.T($"{name} is starting.", $"{name} đang khởi động.")),
-            "restart" => (this.T($"Restarting {name}…", $"Đang khởi động lại {name}…"), this.T($"{name} is restarting.", $"{name} đang khởi động lại.")),
+            "start" => (this.T($"Starting {name}…", $"Đang bật {name}…"), this.T($"{name} started.", $"{name} đã bật.")),
+            "restart" => (this.T($"Restarting {name}…", $"Đang khởi động lại {name}…"), this.T($"{name} restarted.", $"{name} đã khởi động lại.")),
             _ => (this.T($"Stopping {name}… saving players", $"Đang dừng {name}… đang lưu người chơi"), this.T($"{name} stopped.", $"{name} đã dừng.")),
         };
-        await this.RunActionAsync($"realm-{action}:{season}", running, () => this.PostAsync($"/api/control/realms/{Uri.EscapeDataString(season)}/{action}", new { }), ok).ConfigureAwait(true);
+        await this.RunActionAsync($"realm-{action}:{season}", running, () => this.PostAndFollowOperationAsync($"/api/control/realms/{Uri.EscapeDataString(season)}/{action}", name), ok).ConfigureAwait(true);
         await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
+    }
+
+    /// <summary>Gets or sets how often an accepted (HTTP 202) realm action is checked (tests shorten it).</summary>
+    internal static TimeSpan OperationPollInterval { get; set; } = TimeSpan.FromSeconds(1);
+
+    /// <summary>Gets or sets how long an accepted realm action is followed before the window stops waiting.</summary>
+    internal static TimeSpan OperationPollLimit { get; set; } = TimeSpan.FromMinutes(10);
+
+    /// <summary>
+    /// Posts a realm action; when HNMO answers HTTP 202 (accepted, still running) it follows
+    /// <c>/api/control/operations/{id}</c> until the action is done or failed, so success is only reported once it is
+    /// true (#753 review).
+    /// </summary>
+    /// <param name="path">The control path.</param>
+    /// <param name="name">Realm display name (messages).</param>
+    /// <returns>Whether it worked, and the message to show.</returns>
+    internal async Task<(bool Ok, string? Message)> PostAndFollowOperationAsync(string path, string name)
+    {
+        var res = await this._tray.PostJsonDetailedAsync(path, new { }).ConfigureAwait(true);
+        if (!res.IsSuccess)
+        {
+            return (false, res.ErrorMessage);
+        }
+
+        var op = TrayState.ParseControlOperation(res.Body);
+        if (res.StatusCode != 202 && op is not { State: "accepted" })
+        {
+            return op is { State: "failed" }
+                ? (false, TrayState.ControlOperationMessage(op, this.CurrentLanguage))
+                : (true, null);
+        }
+
+        if (op?.OperationId is not { Length: > 0 } id)
+        {
+            return (true, this.T($"{name}: HNMO accepted the request; watch the realm status.", $"{name}: HNMO đã nhận yêu cầu; hãy theo dõi trạng thái realm."));
+        }
+
+        var deadline = DateTimeOffset.UtcNow + OperationPollLimit;
+        var unreadable = 0;
+        while (DateTimeOffset.UtcNow < deadline)
+        {
+            await Task.Delay(OperationPollInterval).ConfigureAwait(true);
+            if (this.IsDisposed)
+            {
+                return (true, null);
+            }
+
+            var polled = TrayState.ParseControlOperation(await this._tray.GetJsonAsync($"/api/control/operations/{Uri.EscapeDataString(id)}").ConfigureAwait(true));
+            if (polled is null)
+            {
+                if (++unreadable >= 5)
+                {
+                    return (true, this.T($"{name}: HNMO accepted the request but its progress could not be read; watch the realm status.", $"{name}: HNMO đã nhận yêu cầu nhưng không đọc được tiến độ; hãy theo dõi trạng thái realm."));
+                }
+
+                continue;
+            }
+
+            unreadable = 0;
+            if (polled.IsFinished)
+            {
+                return polled.Ok && polled.State == "done"
+                    ? (true, null)
+                    : (false, TrayState.ControlOperationMessage(polled, this.CurrentLanguage) ?? this.T($"{name}: the action failed.", $"{name}: thao tác thất bại."));
+            }
+        }
+
+        return (true, this.T($"{name}: still working in the background; watch the realm status.", $"{name}: vẫn đang xử lý; hãy theo dõi trạng thái realm."));
     }
 
     private async Task ToggleRealmEnabledAsync(HostRealmSwitchRow sw, CheckBox box)
@@ -1852,7 +1946,7 @@ internal sealed class HostWindowForm : Form
         var online = this._realms.FirstOrDefault(r => string.Equals(r.Season, sw.Season, StringComparison.OrdinalIgnoreCase))?.OnlineCount ?? 0;
         var question = wanted
             ? this.T($"Turn on {name}? It will start now and with every HNMO start.", $"Bật {name}? Realm sẽ chạy ngay và mỗi lần HNMO khởi động.")
-            : this.T($"Turn off {name}? It stops now and no longer starts with HNMO. {online} player(s) online there will be saved and disconnected.", $"Tắt {name}? Realm dừng ngay và không chạy cùng HNMO nữa. {online} người chơi đang online ở đó sẽ được lưu và ngắt kết nối.");
+            : TurnOffRealmQuestion(name, online, this.CurrentLanguage);
         if (MessageBox.Show(this, question, name, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
         {
             return;
@@ -1865,6 +1959,15 @@ internal sealed class HostWindowForm : Form
             wanted ? this.T($"{name} now starts with HNMO.", $"{name} giờ chạy cùng HNMO.") : this.T($"{name} no longer starts with HNMO.", $"{name} không còn chạy cùng HNMO.")).ConfigureAwait(true);
         await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
     }
+
+    /// <summary>The question before turning a realm's "Starts with HNMO" switch off (reads naturally with 0 players).</summary>
+    /// <param name="name">Realm display name.</param>
+    /// <param name="online">Players online there.</param>
+    /// <param name="language">UI language.</param>
+    /// <returns>The question.</returns>
+    internal static string TurnOffRealmQuestion(string name, int online, string? language) =>
+        TrayState.L($"Turn off {name}? It stops now and no longer starts with HNMO.", $"Tắt {name}? Realm dừng ngay và không chạy cùng HNMO nữa.", language)
+        + " " + TrayState.RealmPlayersImpactText(online, language);
 
     private static string RealmDisplayNameStatic(string season, string language) => season.ToLowerInvariant() switch
     {
@@ -2191,6 +2294,11 @@ internal sealed class HostWindowForm : Form
             return false;
         }
 
+        if (this.NoHostAccount && !AllowedWithoutHostAccount.Contains(key))
+        {
+            return false;
+        }
+
         var stoppedByHost = this._tray.IsStoppedByHost;
         switch (key)
         {
@@ -2262,13 +2370,62 @@ internal sealed class HostWindowForm : Form
             var sw = this._switches.FirstOrDefault(s => string.Equals(s.Season, season, StringComparison.OrdinalIgnoreCase));
             box.Enabled = this.HnmoUp && !this.NoHostAccount && sw is { CanToggle: true } && !this._busyActions.Contains($"realm-switch:{season}");
         }
+
+        this._restartMinutesCombo.Enabled = !this.NoHostAccount;
     }
 
     // ------------------------------------------------------------------ dialogs kept as dialogs (need a list or a choice)
 
+    /// <summary>
+    /// Marks a dialog as open (#753 review): its button is disabled and a second click does nothing until it closes.
+    /// </summary>
+    /// <param name="key">The busy key (the button's action key, or a dialog-only key).</param>
+    /// <returns><c>false</c> when the window is closed or the dialog is already open.</returns>
+    private bool TryBeginDialog(string key)
+    {
+        if (this.IsDisposed || !this._busyActions.Add(key))
+        {
+            return false;
+        }
+
+        this.UpdateButtonStates();
+        return true;
+    }
+
+    private void EndDialog(string key)
+    {
+        this._busyActions.Remove(key);
+        if (!this.IsDisposed)
+        {
+            this.UpdateButtonStates();
+        }
+    }
+
     private async Task ShowBackupHistoryDialogAsync()
     {
+        if (!this.TryBeginDialog("backup-history"))
+        {
+            return;
+        }
+
+        try
+        {
+            await this.ShowBackupHistoryDialogCoreAsync().ConfigureAwait(true);
+        }
+        finally
+        {
+            this.EndDialog("backup-history");
+        }
+    }
+
+    private async Task ShowBackupHistoryDialogCoreAsync()
+    {
         var fresh = await this._tray.GetJsonAsync("/api/control/backups").ConfigureAwait(true);
+        if (this.IsDisposed)
+        {
+            return;
+        }
+
         if (fresh is { } doc && doc.TryGetProperty("backups", out var arr) && arr.ValueKind == JsonValueKind.Array)
         {
             this.ReadBackups(arr);
@@ -2318,6 +2475,11 @@ internal sealed class HostWindowForm : Form
         {
             backupBtn.Enabled = false;
             await this.TriggerBackupNowAsync().ConfigureAwait(true);
+            if (backupBtn.IsDisposed || dlg.IsDisposed || this.IsDisposed)
+            {
+                return;
+            }
+
             backupBtn.Enabled = true;
             PopulateList();
         };
@@ -2338,16 +2500,40 @@ internal sealed class HostWindowForm : Form
         layout.Controls.Add(buttons, 0, layout.RowCount++);
         dlg.CancelButton = closeBtn;
         dlg.ShowDialog(this);
-        this.RenderBackupRows();
+        if (!this.IsDisposed)
+        {
+            this.RenderBackupRows();
+        }
     }
 
+    // TODO(#765 follow-up): the restore answer can ask for a confirm/retry (legacyBackupUnverified, restoreMissingRealms);
+    // that flow is not handled here yet and stays a separate PR (#753 review item 7).
     private async Task ConfirmAndRestoreBackupAsync(HostBackupEntry backup)
     {
-        var origin = await this._tray.GetJsonAsync($"/api/control/backup-origin?file={Uri.EscapeDataString(backup.FileName)}").ConfigureAwait(true);
-        var fromOtherFolder = origin is { } origDoc && origDoc.TryGetProperty("fromOtherFolder", out var fo) && fo.ValueKind == JsonValueKind.True;
+        // One restore question at a time, and none while a restore runs.
+        if (this._busyActions.Any(k => k.StartsWith("restore:", StringComparison.Ordinal)) || !this.TryBeginDialog("restore-confirm"))
+        {
+            return;
+        }
 
-        var selectedChoice = this.ShowRestoreTargetConfirmationDialog(backup, fromOtherFolder);
-        if (selectedChoice is null)
+        string? selectedChoice;
+        try
+        {
+            var origin = await this._tray.GetJsonAsync($"/api/control/backup-origin?file={Uri.EscapeDataString(backup.FileName)}").ConfigureAwait(true);
+            if (this.IsDisposed)
+            {
+                return;
+            }
+
+            var fromOtherFolder = origin is { } origDoc && origDoc.TryGetProperty("fromOtherFolder", out var fo) && fo.ValueKind == JsonValueKind.True;
+            selectedChoice = this.ShowRestoreTargetConfirmationDialog(backup, fromOtherFolder);
+        }
+        finally
+        {
+            this.EndDialog("restore-confirm");
+        }
+
+        if (selectedChoice is null || this.IsDisposed)
         {
             return;
         }
@@ -2395,7 +2581,7 @@ internal sealed class HostWindowForm : Form
 
         var buttons = NewFlow();
         var confirmBtn = CreateButton(this.T("Restore backup", "Khôi phục ngay"), RedBadgeBg, RedAccent, NoticeBorder);
-        confirmBtn.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+        confirmBtn.Font = UiFont(9.5f, FontStyle.Bold);
         confirmBtn.DialogResult = DialogResult.OK;
         var cancelBtn = CreateButton(this.T("Cancel", "Hủy"), BgButton, TextLight, BorderLine);
         cancelBtn.DialogResult = DialogResult.Cancel;
@@ -2417,6 +2603,61 @@ internal sealed class HostWindowForm : Form
 
     private async Task ShowLogsDialogAsync()
     {
+        if (!this.TryBeginDialog("view-logs"))
+        {
+            return;
+        }
+
+        try
+        {
+            await this.ShowLogsDialogCoreAsync().ConfigureAwait(true);
+        }
+        finally
+        {
+            this.EndDialog("view-logs");
+        }
+    }
+
+    /// <summary>
+    /// Reads the last lines of a log file for the logs dialog (#753 review: called off the UI thread). The file may be
+    /// open for writing by HNMO, so it is shared for read/write; I/O errors come back as a readable line, never thrown.
+    /// </summary>
+    /// <param name="path">The log file.</param>
+    /// <param name="lines">How many lines from the end.</param>
+    /// <param name="language">UI language for the messages.</param>
+    /// <returns>The text to show.</returns>
+    internal static string ReadLogTail(string path, int lines, string? language)
+    {
+        try
+        {
+            if (!File.Exists(path))
+            {
+                return TrayState.L("No logs available yet.", "Chưa có nhật ký.", language);
+            }
+
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            var tail = new Queue<string>(lines);
+            while (reader.ReadLine() is { } line)
+            {
+                if (tail.Count == lines)
+                {
+                    tail.Dequeue();
+                }
+
+                tail.Enqueue(line);
+            }
+
+            return string.Join(Environment.NewLine, tail);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return TrayState.L("Could not read the log: ", "Không đọc được nhật ký: ", language) + ex.Message;
+        }
+    }
+
+    private async Task ShowLogsDialogCoreAsync()
+    {
         using var dlg = CreateModalDialog(this.T("Server logs", "Nhật ký máy chủ"), 720, 500);
         var layout = DialogLayout(dlg);
         var tools = NewFlow();
@@ -2435,7 +2676,7 @@ internal sealed class HostWindowForm : Form
             ReadOnly = true,
             ScrollBars = ScrollBars.Both,
             WordWrap = false,
-            Font = new Font("Consolas", 9f),
+            Font = UiFont(9f, FontStyle.Regular, "Consolas"),
             BackColor = BgCardInner,
             ForeColor = TextLight,
             BorderStyle = BorderStyle.FixedSingle,
@@ -2446,25 +2687,31 @@ internal sealed class HostWindowForm : Form
         async Task LoadAsync()
         {
             var file = fileSelect.SelectedItem?.ToString() ?? "all";
+            var language = this.CurrentLanguage;
+            string text;
             if (file == "tray.log")
             {
                 var trayLog = TrayLog.PathFor(this._tray.RootDir);
-                logBox.Text = File.Exists(trayLog) ? string.Join(Environment.NewLine, File.ReadLines(trayLog).TakeLast(200)) : this.T("No logs available yet.", "Chưa có nhật ký.");
-                return;
-            }
-
-            var q = searchBox.Text.Trim();
-            var res = await this._tray.GetJsonAsync($"/api/control/logs?file={Uri.EscapeDataString(file)}&q={Uri.EscapeDataString(q)}&lines=200").ConfigureAwait(true);
-            if (res is { } doc && doc.TryGetProperty("lines", out var linesEl) && linesEl.ValueKind == JsonValueKind.Array)
-            {
-                logBox.Text = string.Join(Environment.NewLine, linesEl.EnumerateArray().Select(x => x.GetString() ?? string.Empty));
+                text = await Task.Run(() => ReadLogTail(trayLog, 200, language)).ConfigureAwait(true);
             }
             else
             {
-                var fallback = Path.Combine(this._tray.RootDir, "save", "logs", "launcher.log");
-                logBox.Text = File.Exists(fallback)
-                    ? string.Join(Environment.NewLine, File.ReadLines(fallback).TakeLast(120))
-                    : this.T("No logs available yet.", "Chưa có nhật ký.");
+                var q = searchBox.Text.Trim();
+                var res = await this._tray.GetJsonAsync($"/api/control/logs?file={Uri.EscapeDataString(file)}&q={Uri.EscapeDataString(q)}&lines=200").ConfigureAwait(true);
+                if (res is { } doc && doc.TryGetProperty("lines", out var linesEl) && linesEl.ValueKind == JsonValueKind.Array)
+                {
+                    text = string.Join(Environment.NewLine, linesEl.EnumerateArray().Select(x => x.ValueKind == JsonValueKind.String ? x.GetString() ?? string.Empty : string.Empty));
+                }
+                else
+                {
+                    var fallback = Path.Combine(this._tray.RootDir, "save", "logs", "launcher.log");
+                    text = await Task.Run(() => ReadLogTail(fallback, 120, language)).ConfigureAwait(true);
+                }
+            }
+
+            if (!logBox.IsDisposed && !dlg.IsDisposed)
+            {
+                logBox.Text = text;
             }
         }
 
@@ -2480,6 +2727,11 @@ internal sealed class HostWindowForm : Form
             if (sfd.ShowDialog(dlg) == DialogResult.OK)
             {
                 var ok = await this._tray.DownloadFileAsync($"/api/control/logs/download?file={Uri.EscapeDataString(targetFile)}", sfd.FileName).ConfigureAwait(true);
+                if (dlg.IsDisposed)
+                {
+                    return;
+                }
+
                 MessageBox.Show(dlg, ok ? this.T("Log downloaded.", "Đã tải file nhật ký.") : this.T("Could not download log.", "Không thể tải file nhật ký."), "HNMO");
             }
         };
@@ -2491,6 +2743,11 @@ internal sealed class HostWindowForm : Form
 
         this.PushRecent(this.T("Opened the server logs.", "Đã mở nhật ký máy chủ."));
         await LoadAsync().ConfigureAwait(true);
+        if (this.IsDisposed)
+        {
+            return;
+        }
+
         dlg.ShowDialog(this);
     }
 
@@ -2634,7 +2891,7 @@ internal sealed class HostWindowForm : Form
             TextAlign = ContentAlignment.MiddleLeft,
             ForeColor = fore,
             BackColor = Color.Transparent,
-            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+            Font = UiFont(9.5f, FontStyle.Bold),
             UseMnemonic = false,
             Margin = new Padding(0, 2, 0, 4),
         };
@@ -2742,11 +2999,33 @@ internal sealed class HostWindowForm : Form
         Padding = new Padding(0),
     };
 
+    /// <summary>
+    /// Shared fonts (#753 review): every label, button, row rebuild (every 1.5 s) and section switch reuses one
+    /// <see cref="Font"/> per family/size/style instead of making a new GDI font each time. They live for the process.
+    /// </summary>
+    /// <param name="size">Size in points.</param>
+    /// <param name="style">Style.</param>
+    /// <param name="family">Font family.</param>
+    /// <returns>The shared font.</returns>
+    internal static Font UiFont(float size, FontStyle style = FontStyle.Regular, string family = "Segoe UI")
+    {
+        lock (FontCache)
+        {
+            if (!FontCache.TryGetValue((family, size, style), out var font))
+            {
+                font = new Font(family, size, style);
+                FontCache[(family, size, style)] = font;
+            }
+
+            return font;
+        }
+    }
+
     private static Label NewText(string text, float size, Color color, bool bold = false) => new()
     {
         AutoSize = true,
         Text = text,
-        Font = new Font("Segoe UI", size, bold ? FontStyle.Bold : FontStyle.Regular),
+        Font = UiFont(size, bold ? FontStyle.Bold : FontStyle.Regular),
         ForeColor = color,
         BackColor = Color.Transparent,
         UseMnemonic = false,
@@ -2782,7 +3061,7 @@ internal sealed class HostWindowForm : Form
             ShowInTaskbar = false,
             BackColor = BgCard,
             ForeColor = TextLight,
-            Font = new Font("Segoe UI", 9.5f),
+            Font = UiFont(9.5f),
         };
         dlg.Load += (_, _) =>
         {
@@ -2797,7 +3076,7 @@ internal sealed class HostWindowForm : Form
             Dock = DockStyle.Top,
             AutoSize = true,
             Padding = new Padding(20, 16, 20, 0),
-            Font = new Font("Segoe UI", 13.5f, FontStyle.Bold),
+            Font = UiFont(13.5f, FontStyle.Bold),
             ForeColor = TextLight,
             Text = title,
             UseMnemonic = false,
@@ -2837,7 +3116,7 @@ internal sealed class HostWindowForm : Form
         btn.BackColor = back;
         btn.ForeColor = fore;
         btn.FlatAppearance.BorderColor = border;
-        btn.Font = new Font("Segoe UI", 9.25f, bold ? FontStyle.Bold : FontStyle.Regular);
+        btn.Font = UiFont(9.25f, bold ? FontStyle.Bold : FontStyle.Regular);
     }
 
     private static Label CreatePillLabel(Color back, Color fore)
@@ -2847,7 +3126,7 @@ internal sealed class HostWindowForm : Form
             AutoSize = false,
             Size = new Size(136, 24),
             TextAlign = ContentAlignment.MiddleCenter,
-            Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+            Font = UiFont(8.5f, FontStyle.Bold),
             BackColor = back,
             ForeColor = fore,
             UseMnemonic = false,

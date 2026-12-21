@@ -4,6 +4,7 @@
 
 namespace HNMO.ClientLauncher.Tests;
 
+using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Net;
@@ -238,7 +239,7 @@ public class HostWindowFormTests
 
             var seasonRows = GetPrivateField<Control>(form, "_seasonRowsPanel");
             var texts = string.Join(" | ", DescendantsOf<Label>(seasonRows).Select(l => l.Text));
-            Assert.That(texts, Does.Contain(language == "vi" ? "Arena cần Classic" : "Arena needs Classic"));
+            Assert.That(texts, Does.Contain(language == "vi" ? "yêu cầu bật Classic hoặc cả Season 6.3 và Season 9" : "Arena requires Classic or both Season 6.3 and Season 9"));
 
             AssertNoClippedLabels(seasonRows, $"{language} 100%");
             form.Scale(new SizeF(1.5F, 1.5F));
@@ -301,6 +302,16 @@ public class HostWindowFormTests
             Assert.That(form.ActionButtons.Where(kv => kv.Key.StartsWith("realm-", StringComparison.Ordinal)).SelectMany(kv => kv.Value).All(b => !b.Enabled), Is.True, "Realm buttons locked");
             Assert.That(form.RealmSwitchBoxes.Values.All(b => !b.Enabled), Is.True, "Realm switches locked");
             Assert.That(form.ActionButtons["copy-lan"].All(b => !b.Enabled), Is.True, "Connection locked");
+
+            // #753 review: every Overview / Seasons action is locked too, not only the realm buttons.
+            foreach (var key in new[] { "backup-now", "backup-history", "message-all", "schedule-restart", "maintenance", "weekend-boost", "online-players", "open-save-folder", "settings-language" })
+            {
+                Assert.That(form.ActionButtons[key].All(b => !b.Enabled), Is.True, $"{key} locked without a host account");
+            }
+
+            Assert.That(GetPrivateField<ComboBox>(form, "_restartMinutesCombo").Enabled, Is.False, "Restart minutes locked");
+            Assert.That(form.ActionButtons["view-logs"].Any(b => b.Enabled), Is.True, "Logs stay readable from Overview");
+            Assert.That(form.ActionButtons.Keys.Where(k => !HostWindowForm.AllowedWithoutHostAccount.Contains(k)).SelectMany(k => form.ActionButtons[k]).All(b => !b.Enabled), Is.True, "Only the allowed actions stay open");
             Assert.That(GetPrivateField<Button>(form, "_langViBtn").Enabled, Is.False, "Settings locked");
             Assert.That(GetPrivateField<Button>(form, "_hubLinkBtn").Enabled, Is.False, "Settings locked");
             Assert.That(GetPrivateField<TextBox>(form, "_playersSearchBox").Enabled, Is.False, "Players locked");
@@ -325,6 +336,9 @@ public class HostWindowFormTests
             Assert.That(form.ActionButtons["create-account"].Single().Enabled, Is.False);
             Assert.That(form.ActionButtons["realm-stop:s6"].All(b => b.Enabled), Is.True);
             Assert.That(form.ActionButtons["copy-lan"].All(b => b.Enabled), Is.True);
+            Assert.That(form.ActionButtons["backup-now"].All(b => b.Enabled), Is.True);
+            Assert.That(form.ActionButtons["maintenance"].All(b => b.Enabled), Is.True);
+            Assert.That(GetPrivateField<ComboBox>(form, "_restartMinutesCombo").Enabled, Is.True);
         }
         finally
         {
@@ -687,6 +701,331 @@ public class HostWindowFormTests
         }
     }
 
+    /// <summary>#753 review: fonts are shared, so section switches and 1.5 s row rebuilds make no new GDI fonts.</summary>
+    [Test]
+    public void Fonts_AreSharedAcrossRebuildsAndSectionSwitches()
+    {
+        Assert.That(HostWindowForm.UiFont(9.25f, FontStyle.Bold), Is.SameAs(HostWindowForm.UiFont(9.25f, FontStyle.Bold)));
+        Assert.That(HostWindowForm.UiFont(9f, FontStyle.Regular, "Consolas"), Is.Not.SameAs(HostWindowForm.UiFont(9f)));
+
+        using var form = CreateForm("en", out var tempDir);
+        try
+        {
+            form.UpdateStatus(TrayStatus.Ready);
+            form.ApplySummary(CreateSampleSummary());
+            var nav = GetPrivateField<Button[]>(form, "_navButtons");
+            form.SelectSection(HostWindowForm.SectionSeasons);
+            var selectedFont = nav[HostWindowForm.SectionSeasons].Font;
+            var rowFont = form.ActionButtons["realm-stop:s6"][0].Font;
+            for (var i = 0; i < 5; i++)
+            {
+                form.SelectSection(HostWindowForm.SectionOverview);
+                form.SelectSection(HostWindowForm.SectionSeasons);
+                form.ApplySummary(CreateSampleSummary());
+            }
+
+            Assert.That(nav[HostWindowForm.SectionSeasons].Font, Is.SameAs(selectedFont));
+            Assert.That(nav[HostWindowForm.SectionOverview].Font, Is.SameAs(HostWindowForm.UiFont(10f)));
+            Assert.That(form.ActionButtons["realm-stop:s6"][0].Font, Is.SameAs(rowFont), "Rebuilt realm rows reuse the shared font");
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>#753 review (High 1): a refused shutdown does not mark HNMO stopped; the tray keeps following it.</summary>
+    [Test]
+    public async Task StopHnmo_RefusedShutdown_DoesNotMarkStoppedAsync()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        using var live = StartSleeper();
+        try
+        {
+            var tray = WireTray(form, path => path.EndsWith("/api/control/shutdown", StringComparison.Ordinal)
+                ? (HttpStatusCode.Conflict, """{"ok":false,"state":"refused","error":"A restore is running.","summaryEn":"HNMO did not stop: a restore is running.","summaryVi":"HNMO chưa tắt: đang khôi phục."}""")
+                : (HttpStatusCode.OK, "{}"));
+            SetTrayField(tray, "_process", live);
+
+            var stopped = await tray.StopHnmoAsync(confirm: false);
+
+            Assert.That(stopped, Is.False);
+            Assert.That(tray.IsStoppedByHost, Is.False, "Not stopped: polling, Restart/Stop and Quit keep working");
+            Assert.That(live.HasExited, Is.False, "The live HNMO was not killed");
+            Assert.That(GetTrayField<object>(tray, "_process"), Is.SameAs(live));
+            Assert.That(tray.CurrentStatus, Is.EqualTo(TrayStatus.Error));
+            Assert.That(tray.LastActionError, Is.Not.Null.And.Not.Empty);
+            Assert.That(tray.IsLifecycleBusy, Is.False);
+        }
+        finally
+        {
+            KillQuietly(live);
+            DisposeTrayParts(form);
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>#753 review (High 2): Restart with a refused shutdown starts no second HNMO; a second click while busy is ignored.</summary>
+    [Test]
+    public async Task Restart_RefusedShutdown_StartsNoDuplicate_AndIgnoresReentryAsync()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        using var live = StartSleeper();
+        try
+        {
+            var shutdownCalls = 0;
+            var tray = WireTray(form, path =>
+            {
+                if (path.EndsWith("/api/control/shutdown", StringComparison.Ordinal))
+                {
+                    shutdownCalls++;
+                    return (HttpStatusCode.Conflict, """{"ok":false,"state":"refused","error":"busy"}""");
+                }
+
+                return (HttpStatusCode.OK, "{}");
+            });
+            SetTrayField(tray, "_process", live);
+
+            SetTrayField(tray, "_lifecycleBusy", true);
+            Assert.That(await tray.RestartAsync(), Is.False, "Re-entry while busy");
+            Assert.That(await tray.StopHnmoAsync(confirm: false), Is.False, "Re-entry while busy");
+            Assert.That(shutdownCalls, Is.Zero);
+            SetTrayField(tray, "_lifecycleBusy", false);
+
+            var restarted = await tray.RestartAsync();
+
+            Assert.That(restarted, Is.False);
+            Assert.That(shutdownCalls, Is.EqualTo(1));
+            Assert.That(GetTrayField<object>(tray, "_process"), Is.SameAs(live), "No second HNMO started");
+            Assert.That(live.HasExited, Is.False);
+            Assert.That(GetTrayField<bool>(tray, "_stopping"), Is.False);
+            Assert.That(tray.IsStoppedByHost, Is.False);
+            Assert.That(tray.CurrentStatus, Is.EqualTo(TrayStatus.Error));
+        }
+        finally
+        {
+            KillQuietly(live);
+            DisposeTrayParts(form);
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>#753 review (High 1/3): a real stop marks HNMO stopped; Start then follows an HNMO started elsewhere and drops the old exited process.</summary>
+    [Test]
+    public async Task Stop_ThenStartWhileRunningElsewhere_ForgetsTheOldProcessAsync()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        using var exited = Process.Start(new ProcessStartInfo("cmd.exe", "/c exit 0") { CreateNoWindow = true, UseShellExecute = false })!;
+        exited.WaitForExit();
+        try
+        {
+            var tray = WireTray(form, path => path.EndsWith("/api/control/shutdown", StringComparison.Ordinal)
+                ? (HttpStatusCode.OK, """{"ok":true,"state":"completed"}""")
+                : (HttpStatusCode.OK, "{}"));
+            SetTrayField(tray, "_process", exited);
+
+            Assert.That(await tray.StopHnmoAsync(confirm: false), Is.True);
+            Assert.That(tray.IsStoppedByHost, Is.True);
+            Assert.That(tray.CurrentStatus, Is.EqualTo(TrayStatus.Stopped));
+
+            Assert.That(GetTrayField<object?>(tray, "_process"), Is.Null, "A stopped HNMO process is forgotten");
+
+            // A stale, exited process reference (the review's case); /health answers because HNMO was started elsewhere.
+            using var stale = Process.Start(new ProcessStartInfo("cmd.exe", "/c exit 0") { CreateNoWindow = true, UseShellExecute = false })!;
+            stale.WaitForExit();
+            SetTrayField(tray, "_process", stale);
+            Assert.That(await tray.StartHnmoAsync(), Is.True);
+            Assert.That(GetTrayField<object?>(tray, "_process"), Is.Null, "The exited process is forgotten, so the next poll is not read as a crash");
+            Assert.That(tray.IsStoppedByHost, Is.False);
+            Assert.That(tray.CurrentStatus, Is.EqualTo(TrayStatus.Starting));
+        }
+        finally
+        {
+            DisposeTrayParts(form);
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>#753 review: changing the language re-labels every tray menu item, not only the credit line.</summary>
+    [Test]
+    public void UpdateMenuLanguage_RelabelsEveryTrayMenuItem()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        try
+        {
+            var tray = GetPrivateField<TrayAppContext>(form, "_tray");
+            var items = new[] { ("Host window", "Cửa sổ chủ máy"), ("Restart HNMO", "Khởi động lại HNMO"), ("Quit (stop HNMO and close)", "Thoát (tắt HNMO và đóng)") }
+                .Select(t => (new ToolStripMenuItem(t.Item1), t.Item1, t.Item2)).ToList();
+            SetTrayField(tray, "<LocalizedMenuItems>k__BackingField", items);
+            using var credit = new ToolStripMenuItem("credit");
+            SetTrayField(tray, "_creditMenuItem", credit);
+
+            form.SetLanguage("vi");
+            Assert.That(items.Select(i => i.Item1.Text), Is.EqualTo(new[] { "Cửa sổ chủ máy", "Khởi động lại HNMO", "Thoát (tắt HNMO và đóng)" }));
+            Assert.That(credit.Text, Is.EqualTo(TrayState.DeveloperCreditText("vi")));
+            form.SetLanguage("en");
+            Assert.That(items.Select(i => i.Item1.Text), Is.EqualTo(new[] { "Host window", "Restart HNMO", "Quit (stop HNMO and close)" }));
+            foreach (var (item, _, _) in items)
+            {
+                item.Dispose();
+            }
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>#753 review: an accepted (HTTP 202) realm action is followed until it is done or failed before reporting.</summary>
+    /// <param name="language">The UI language (<c>en</c> or <c>vi</c>).</param>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public async Task RealmAction_Accepted_IsFollowedUntilDoneOrFailedAsync(string language)
+    {
+        using var form = CreateForm(language, out var tempDir);
+        var before = HostWindowForm.OperationPollInterval;
+        HostWindowForm.OperationPollInterval = TimeSpan.FromMilliseconds(10);
+        try
+        {
+            var polls = 0;
+            var finalState = """{"operationId":"op-7","state":"done","ok":true}""";
+            var tray = WireTray(form, path =>
+            {
+                if (path.EndsWith("/api/control/realms/s9/start", StringComparison.Ordinal))
+                {
+                    return (HttpStatusCode.Accepted, """{"operationId":"op-7","action":"start","season":"s9","state":"accepted","ok":false}""");
+                }
+
+                if (path.EndsWith("/api/control/operations/op-7", StringComparison.Ordinal))
+                {
+                    return ++polls < 3
+                        ? (HttpStatusCode.OK, """{"operationId":"op-7","state":"accepted","ok":false}""")
+                        : (HttpStatusCode.OK, finalState);
+                }
+
+                return (HttpStatusCode.NotFound, "{}");
+            });
+
+            var done = await form.PostAndFollowOperationAsync("/api/control/realms/s9/start", "Season 9");
+            Assert.That(done.Ok, Is.True);
+            Assert.That(polls, Is.EqualTo(3), "Kept polling while accepted");
+
+            polls = 0;
+            finalState = """{"operationId":"op-7","state":"failed","ok":false,"messageEn":"Season 9 could not start.","messageVi":"Season 9 không khởi động được."}""";
+            var failed = await form.PostAndFollowOperationAsync("/api/control/realms/s9/start", "Season 9");
+            Assert.That(failed.Ok, Is.False);
+            Assert.That(failed.Message, Is.EqualTo(language == "vi" ? "Season 9 không khởi động được." : "Season 9 could not start."));
+        }
+        finally
+        {
+            HostWindowForm.OperationPollInterval = before;
+            DisposeTrayParts(form);
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>#753 review: logs are read with the file shared (HNMO may be writing it) and I/O problems never throw.</summary>
+    [Test]
+    public void ReadLogTail_ReadsAFileBeingWritten_AndReportsMissingFiles()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "hnmo-log-tail-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var path = Path.Combine(dir, "launcher.log");
+            using (var writer = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.ReadWrite))
+            {
+                var bytes = Encoding.UTF8.GetBytes(string.Join("\n", Enumerable.Range(1, 300).Select(i => $"line {i}")));
+                writer.Write(bytes);
+                writer.Flush();
+
+                var tail = HostWindowForm.ReadLogTail(path, 200, "en");
+                var lines = tail.Split(Environment.NewLine);
+                Assert.That(lines, Has.Length.EqualTo(200));
+                Assert.That(lines[0], Is.EqualTo("line 101"));
+                Assert.That(lines[^1], Is.EqualTo("line 300"));
+            }
+
+            Assert.That(HostWindowForm.ReadLogTail(Path.Combine(dir, "missing.log"), 10, "vi"), Is.EqualTo("Chưa có nhật ký."));
+            using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                Assert.That(HostWindowForm.ReadLogTail(path, 10, "en"), Does.StartWith("Could not read the log: "));
+            }
+        }
+        finally
+        {
+            TryDeleteDir(dir);
+        }
+    }
+
+    /// <summary>#753 review: turning a realm off reads naturally with 0 players (shared wording), in every realm.</summary>
+    [Test]
+    public void TurnOffRealmQuestion_ReadsNaturallyWithZeroPlayers()
+    {
+        foreach (var realm in new[] { "Season 6.3", "Season 9", "Arena", "Classic 0.97d" })
+        {
+            Assert.That(HostWindowForm.TurnOffRealmQuestion(realm, 0, "en"), Is.EqualTo($"Turn off {realm}? It stops now and no longer starts with HNMO. No players are online there."));
+            Assert.That(HostWindowForm.TurnOffRealmQuestion(realm, 0, "vi"), Does.EndWith("Không có người chơi online ở đó."));
+        }
+
+        Assert.That(HostWindowForm.TurnOffRealmQuestion("Season 9", 2, "en"), Does.EndWith("2 player(s) online there will be saved and disconnected."));
+    }
+
+    private static TrayAppContext WireTray(HostWindowForm form, Func<string, (HttpStatusCode Status, string Body)> route)
+    {
+        var tray = GetPrivateField<TrayAppContext>(form, "_tray");
+        SetTrayField(tray, "_controlForm", form);
+        SetTrayField(tray, "_http", new HttpClient(new RoutingHttpHandler(route)));
+        SetTrayField(tray, "_notifyIcon", new NotifyIcon());
+        SetTrayField(tray, "_pollTimer", new System.Windows.Forms.Timer { Interval = 60_000 });
+        return tray;
+    }
+
+    private static void DisposeTrayParts(HostWindowForm form)
+    {
+        var tray = GetPrivateField<TrayAppContext>(form, "_tray");
+        (GetTrayField<object?>(tray, "_pollTimer") as IDisposable)?.Dispose();
+        (GetTrayField<object?>(tray, "_notifyIcon") as IDisposable)?.Dispose();
+        (GetTrayField<object?>(tray, "_currentIcon") as IDisposable)?.Dispose();
+        (GetTrayField<object?>(tray, "_http") as IDisposable)?.Dispose();
+    }
+
+    private static void SetTrayField(TrayAppContext tray, string name, object? value) =>
+        typeof(TrayAppContext).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(tray, value);
+
+    private static T GetTrayField<T>(TrayAppContext tray, string name) =>
+        (T)typeof(TrayAppContext).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(tray)!;
+
+    private static Process StartSleeper() =>
+        Process.Start(new ProcessStartInfo("ping.exe", "-n 120 127.0.0.1") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true })!;
+
+    private static void KillQuietly(Process process)
+    {
+        try
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+                process.WaitForExit(5000);
+            }
+        }
+        catch (InvalidOperationException)
+        {
+        }
+    }
+
+    private sealed class RoutingHttpHandler(Func<string, (HttpStatusCode Status, string Body)> route) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var (status, body) = route(request.RequestUri!.AbsolutePath);
+            return Task.FromResult(new HttpResponseMessage(status)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json"),
+            });
+        }
+    }
+
     private sealed class StubHttpHandler(Func<(HttpStatusCode Status, string Body)> nextResponse) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -821,8 +1160,8 @@ public class HostWindowFormTests
           "hostAccountReady": {{(hostAccountReady is null ? "null" : hostAccountReady.Value ? "true" : "false")}},
           "realmSwitches": [
             { "season": "s6", "enabled": true, "canToggle": true },
-            { "season": "s9", "enabled": true, "canToggle": true },
-            { "season": "arena", "enabled": false, "canToggle": false, "reasonEn": "Arena needs Classic to be on. Turn on Classic 0.97d first, or turn on both Season 6.3 and Season 9, then turn on Arena again.", "reasonVi": "Arena cần Classic được bật. Hãy bật Classic 0.97d trước, hoặc bật cả Season 6.3 và Season 9, rồi bật lại Arena." }
+            { "season": "s9", "enabled": false, "canToggle": true },
+            { "season": "arena", "enabled": false, "canToggle": false, "reasonEn": "Arena requires Classic or both Season 6.3 and Season 9 to be enabled.", "reasonVi": "Đấu trường (Arena) yêu cầu bật Classic hoặc cả Season 6.3 và Season 9." }
           ],
           "scheduledRestart": {{countdownJson}}
         }
