@@ -1113,7 +1113,7 @@ test('start-hnmo.sh already-running PID suppresses browser by default and honors
   assert.equal(serviceFlag.calls, '');
 
   // SSH and headless Linux without DISPLAY/WAYLAND_DISPLAY suppress browser even with --open-browser.
-  const ssh = runCase(['--open-browser'], { DISPLAY: ':0', SSH_CONNECTION: '1.2.3.4 22 5.6.7.8 9' }, { fakeUname: 'Linux', withOpen: false });
+  const ssh = runCase(['--open-browser'], { DISPLAY: ':0', SSH_CONNECTION: '198.51.100.1 22 203.0.113.1 9' }, { fakeUname: 'Linux', withOpen: false });
   assert.equal(ssh.calls, '');
   const headlessLinux = runCase(['--open-browser'], {}, { fakeUname: 'Linux', withOpen: false });
   assert.equal(headlessLinux.calls, '');
