@@ -889,6 +889,7 @@ internal static class ControlEndpoints
                 () => ControlOperations.GetDiskUsage(saveDir, settings.LowDiskWarningMb));
             var dbUp = await ProbeTcpAsync("127.0.0.1", options.DatabasePort, ctx.RequestAborted).ConfigureAwait(false);
             var realmSwitches = BuildRealmSwitches(launcher, options, saveDir, hostSettings);
+            var hostAccountReady = await HostAccountEndpoints.ProbeHostAccountReadyAsync(http, options, launcher?.PrimaryAdminUrl ?? options.PrimaryAdminUrl, saveDir, logger, ctx.RequestAborted).ConfigureAwait(false);
             var primaryHostSeason = HnmoSeasonInstance.GetPrimarySeason(s6On, s9On, classicOn);
             var s6Readiness = readiness?.Get(primaryHostSeason);
             var backups = ControlOperations.ListBackups(saveDir);
@@ -930,6 +931,7 @@ internal static class ControlEndpoints
                 scheduledRestart = HostRestartCountdown.Status(),
                 lastShutdown = launcher?.LastShutdown ?? GameLauncher.TryReadLastShutdown(saveDir),
                 realmSwitches,
+                hostAccountReady,
             });
         });
 

@@ -191,6 +191,19 @@ public static class TrayState
         return string.IsNullOrWhiteSpace(hostToken) ? baseUrl : $"{baseUrl}#host={hostToken.Trim()}";
     }
 
+    /// <summary>
+    /// The first-run page where the host makes the host account (the /control first-run flow), on 127.0.0.1 so the admin
+    /// sign-in origin matches, carrying the host setup key in the fragment (never sent to a server log).
+    /// </summary>
+    /// <param name="webPort">Web port.</param>
+    /// <param name="hostToken">Host setup key from save/host-setup.token.</param>
+    /// <returns>The URL.</returns>
+    public static string CreateHostAccountUrl(int webPort, string? hostToken)
+    {
+        var baseUrl = $"http://127.0.0.1:{webPort}/control";
+        return string.IsNullOrWhiteSpace(hostToken) ? baseUrl : $"{baseUrl}#host={hostToken.Trim()}";
+    }
+
     public static string AdminUrl(int adminPort) => $"http://127.0.0.1:{adminPort}/";
 
     public static string LogUrl(int adminPort) => $"http://127.0.0.1:{adminPort}/server-log";

@@ -179,6 +179,11 @@ internal sealed class HostWindowForm : Form
     private DateTimeOffset? _stoppingSinceUtc;
     private bool _hasActionError;
     private bool _hubLinked;
+    private bool? _hostAccountReady;
+    private readonly CardPanel _noAccountCard;
+    private readonly Label _noAccountTitle;
+    private readonly Label _noAccountWhy;
+    private readonly List<Label> _lockHints = [];
     private string? _hubMaskedEmail;
 
     public HostWindowForm(TrayAppContext tray)
@@ -254,7 +259,17 @@ internal sealed class HostWindowForm : Form
         this._headerActionsPanel = NewFlow();
         this._headerActionsPanel.Margin = new Padding(0, 6, 0, 0);
         var adminBtn = this.ActionButton("admin-panel", "Admin panel", "Trang quản trị", ButtonKind.Primary);
-        adminBtn.Click += (_, _) => this.RunLocal("admin-panel", this.T("Opened the admin panel.", "Đã mở trang quản trị."), this._tray.OpenAdminPanel);
+        adminBtn.Click += (_, _) =>
+        {
+            if (this.NoHostAccount)
+            {
+                this.OpenCreateHostAccount("admin-panel");
+            }
+            else
+            {
+                this.RunLocal("admin-panel", this.T("Opened the admin panel.", "Đã mở trang quản trị."), this._tray.OpenAdminPanel);
+            }
+        };
         var gameBtn = this.ActionButton("web-game", "Web game", "Mở game web", ButtonKind.Normal);
         gameBtn.Click += (_, _) => this.RunLocal("web-game", this.T("Opened the web game.", "Đã mở game web."), this._tray.OpenGame);
         var startBtn = this.ActionButton("start-hnmo", "▷ Start HNMO", "▷ Bật HNMO", ButtonKind.Normal);
@@ -299,7 +314,25 @@ internal sealed class HostWindowForm : Form
             this._hasActionError = false;
             this.UpdateHeaderBadgeAndBanners();
         };
-        this._bannersContainer.Controls.AddRange([this._relayBannerPanel, this._countdownBannerPanel, this._actionErrorBannerPanel]);
+        // Owner 21 Dec: no host account yet -> one big card first, with the only way forward.
+        this._noAccountCard = new CardPanel(GreenBadgeBg, BgDark) { Margin = new Padding(0, 4, 0, 10), Padding = new Padding(20, 14, 20, 14), Visible = false };
+        this._noAccountTitle = NewText(string.Empty, 15f, TextLight, bold: true);
+        this._noAccountWhy = NewText(string.Empty, 10f, TextLight);
+        this.Loc(this._noAccountTitle, "Create the host account first", "Tạo tài khoản host trước");
+        this.Loc(
+            this._noAccountWhy,
+            "You manage this server from the admin panel with the host account. Create it now; the other sections open as soon as it exists.",
+            "Bạn quản lý máy chủ này trong trang quản trị bằng tài khoản host. Hãy tạo ngay; các mục khác sẽ mở khi tài khoản đã có.");
+        var createRow = NewFlow();
+        var createBtn = this.ActionButton("create-account", "Create host account", "Tạo tài khoản host", ButtonKind.Primary);
+        createBtn.Font = new Font("Segoe UI", 11f, FontStyle.Bold);
+        createBtn.EnabledChanged += (_, _) => createBtn.Font = new Font("Segoe UI", 11f, FontStyle.Bold);
+        createBtn.Click += (_, _) => this.OpenCreateHostAccount("create-account");
+        createRow.Controls.Add(createBtn);
+        this._noAccountCard.AddRow(this._noAccountTitle);
+        this._noAccountCard.AddRow(this._noAccountWhy);
+        this._noAccountCard.AddRow(createRow);
+        this._bannersContainer.Controls.AddRange([this._noAccountCard, this._relayBannerPanel, this._countdownBannerPanel, this._actionErrorBannerPanel]);
         this._bannersContainer.SizeChanged += (_, _) =>
         {
             var w = Math.Max(200, this._bannersContainer.ClientSize.Width - this._bannersContainer.Padding.Horizontal);
@@ -937,6 +970,9 @@ internal sealed class HostWindowForm : Form
         this._weekendBoost = boost;
         this._databaseUp = summary.TryGetProperty("database", out var dbEl) && dbEl.ValueKind == JsonValueKind.True;
         this._webGameReady = summary.TryGetProperty("webGame", out var wEl) && wEl.ValueKind == JsonValueKind.True;
+        this._hostAccountReady = summary.TryGetProperty("hostAccountReady", out var harEl) && harEl.ValueKind is JsonValueKind.True or JsonValueKind.False
+            ? harEl.GetBoolean()
+            : null;
         this._webGameReason = summary.TryGetProperty("webGameReason", out var wgrEl) && wgrEl.ValueKind == JsonValueKind.String ? wgrEl.GetString() : null;
         this._desktopReady = summary.TryGetProperty("desktopReady", out var drEl) && (drEl.ValueKind == JsonValueKind.True || drEl.ValueKind == JsonValueKind.False)
             ? drEl.GetBoolean()
@@ -1164,8 +1200,71 @@ internal sealed class HostWindowForm : Form
         this._restartMinutesCombo.SelectedIndex = Math.Min(selected, 2);
     }
 
+    /// <summary>Gets a value indicating whether HNMO reported that no host account exists yet (unknown counts as no).</summary>
+    internal bool NoHostAccount => this._hostAccountReady == false;
+
+    /// <summary>Gets the texts of the "create the host account first" hints shown in locked sections.</summary>
+    internal IReadOnlyList<string> LockHintTexts => this._lockHints.Select(l => l.Text).ToList();
+
+    private static readonly int[] AccountLockedSections = [SectionPlayers, SectionConnection, SectionEvents, SectionSettings];
+
+    private void OpenCreateHostAccount(string key) =>
+        this.RunLocal(key, this.T("Opened the host account page.", "Đã mở trang tạo tài khoản host."), this._tray.OpenCreateHostAccountPage);
+
+    /// <summary>
+    /// No host account yet (owner 21 Dec): Admin panel becomes "Create host account", and Players, Connection, Events and
+    /// Settings are locked with a hint. Switches back as soon as the summary says the account exists.
+    /// </summary>
+    private void ApplyHostAccountState()
+    {
+        var locked = this.NoHostAccount;
+        this.SetActionText("admin-panel", locked ? "Create host account" : "Admin panel", locked ? "Tạo tài khoản host" : "Trang quản trị");
+        var hintsPresent = this._lockHints.Count > 0;
+        foreach (var (page, stack) in this._stacks)
+        {
+            var index = Array.IndexOf(this._sections, page);
+            if (Array.IndexOf(AccountLockedSections, index) < 0)
+            {
+                continue;
+            }
+
+            foreach (Control row in stack.Controls)
+            {
+                if (!this._lockHints.Contains(row))
+                {
+                    row.Enabled = !locked;
+                }
+            }
+
+            if (locked && !hintsPresent)
+            {
+                var hint = NewText(string.Empty, 10.5f, AmberAccent, bold: true);
+                hint.Margin = new Padding(0, 0, 0, 10);
+                this.Loc(hint, "Create the host account first", "Tạo tài khoản host trước");
+                stack.AddRow(hint);
+                stack.Controls.SetChildIndex(hint, 0);
+                this._lockHints.Add(hint);
+            }
+        }
+
+        if (!locked && hintsPresent)
+        {
+            foreach (var hint in this._lockHints)
+            {
+                this._localized.Remove(hint);
+                hint.Parent?.Controls.Remove(hint);
+                hint.Dispose();
+            }
+
+            this._lockHints.Clear();
+        }
+
+        this._noAccountCard.Visible = locked;
+    }
+
     private void ApplyStateTexts()
     {
+        this.ApplyHostAccountState();
         this.SetActionText(
             "maintenance",
             this._maintenanceMode ? "◇ Maintenance mode: ON — turn off" : "◇ Maintenance mode: Off — turn on",
@@ -1288,7 +1387,8 @@ internal sealed class HostWindowForm : Form
             this.UpdateCountdownBannerText();
         }
 
-        this._bannersContainer.Visible = relayWarning || this._countdownActive || this._hasActionError;
+        this._noAccountCard.Visible = this.NoHostAccount;
+        this._bannersContainer.Visible = relayWarning || this._countdownActive || this._hasActionError || this.NoHostAccount;
         var bw = Math.Max(200, this._bannersContainer.ClientSize.Width - this._bannersContainer.Padding.Horizontal);
         foreach (Control banner in this._bannersContainer.Controls)
         {
@@ -2102,6 +2202,8 @@ internal sealed class HostWindowForm : Form
                 return this.HnmoUp;
             case "cancel-restart":
                 return this.HnmoUp && this._countdownActive;
+            case "create-account":
+                return this.HnmoUp && this.NoHostAccount;
             case "admin-panel":
             case "web-game":
             case "event-timetable":
@@ -2120,6 +2222,11 @@ internal sealed class HostWindowForm : Form
         var colon = key.IndexOf(':', StringComparison.Ordinal);
         if (colon > 0 && key.StartsWith("realm-", StringComparison.Ordinal))
         {
+            if (this.NoHostAccount)
+            {
+                return false;
+            }
+
             var verb = key[..colon];
             var season = key[(colon + 1)..];
             var realm = this._realms.FirstOrDefault(r => string.Equals(r.Season, season, StringComparison.OrdinalIgnoreCase));
@@ -2153,7 +2260,7 @@ internal sealed class HostWindowForm : Form
         foreach (var (season, box) in this._realmSwitchBoxes)
         {
             var sw = this._switches.FirstOrDefault(s => string.Equals(s.Season, season, StringComparison.OrdinalIgnoreCase));
-            box.Enabled = this.HnmoUp && sw is { CanToggle: true } && !this._busyActions.Contains($"realm-switch:{season}");
+            box.Enabled = this.HnmoUp && !this.NoHostAccount && sw is { CanToggle: true } && !this._busyActions.Contains($"realm-switch:{season}");
         }
     }
 

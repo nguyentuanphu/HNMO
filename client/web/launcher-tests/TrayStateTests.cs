@@ -307,4 +307,12 @@ public class TrayStateTests
         Assert.That(TrayState.FormatControlError(409, body, "en"), Is.EqualTo("Arena needs Classic."));
         Assert.That(TrayState.FormatControlError(409, body, "vi"), Is.EqualTo("Arena cần Classic."));
     }
+
+    [Test]
+    public void CreateHostAccountUrl_Uses127001AndCarriesTheHostKeyInTheFragment()
+    {
+        Assert.That(TrayState.CreateHostAccountUrl(8080, " abc123 "), Is.EqualTo("http://127.0.0.1:8080/control#host=abc123"));
+        Assert.That(TrayState.CreateHostAccountUrl(18081, null), Is.EqualTo("http://127.0.0.1:18081/control"));
+        Assert.That(new Uri(TrayState.CreateHostAccountUrl(8080, "k")).IsLoopback, Is.True);
+    }
 }

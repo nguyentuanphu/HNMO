@@ -263,6 +263,76 @@ public class HostWindowFormTests
     }
 
     /// <summary>
+    /// Owner 21 Dec: with no host account yet the window shows "Create the host account first", locks realm buttons,
+    /// switches and the Players/Connection/Events/Settings sections, keeps Start/Restart/Stop HNMO and Web game, and
+    /// goes back to normal as soon as the summary says the account exists. Unknown state never locks.
+    /// </summary>
+    /// <param name="language">The UI language (<c>en</c> or <c>vi</c>).</param>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void NoHostAccount_ShowsCreateCard_LocksSections_AndUnlocksWhenReady(string language)
+    {
+        using var form = CreateForm(language, out var tempDir);
+        try
+        {
+            var vi = language == "vi";
+            form.UpdateStatus(TrayStatus.Ready);
+            form.ApplySummary(CreateSampleSummary());
+            Assert.That(form.NoHostAccount, Is.False, "Missing hostAccountReady (unknown) must not lock the window");
+            var card = GetPrivateField<Control>(form, "_noAccountCard");
+            Assert.That(card.Visible, Is.False);
+
+            form.ApplySummary(CreateSampleSummary(hostAccountReady: false));
+            form.PerformLayout();
+            Assert.That(form.NoHostAccount, Is.True);
+            Assert.That(card.Visible, Is.True);
+            Assert.That(GetPrivateField<Label>(form, "_noAccountTitle").Text, Is.EqualTo(vi ? "Tạo tài khoản host trước" : "Create the host account first"));
+            Assert.That(form.ActionButtons["create-account"].Single().Text, Is.EqualTo(vi ? "Tạo tài khoản host" : "Create host account"));
+            Assert.That(form.ActionButtons["create-account"].Single().Enabled, Is.True);
+            Assert.That(form.ActionButtons["admin-panel"].Single().Text, Is.EqualTo(vi ? "Tạo tài khoản host" : "Create host account"));
+            foreach (var key in new[] { "start-hnmo", "restart-hnmo", "stop-hnmo", "web-game" })
+            {
+                Assert.That(form.ActionButtons.ContainsKey(key), Is.True, key);
+            }
+
+            Assert.That(form.ActionButtons["restart-hnmo"].All(b => b.Enabled), Is.True);
+            Assert.That(form.ActionButtons["stop-hnmo"].All(b => b.Enabled), Is.True);
+            Assert.That(form.ActionButtons["web-game"].All(b => b.Enabled), Is.True);
+            Assert.That(form.ActionButtons.Where(kv => kv.Key.StartsWith("realm-", StringComparison.Ordinal)).SelectMany(kv => kv.Value).All(b => !b.Enabled), Is.True, "Realm buttons locked");
+            Assert.That(form.RealmSwitchBoxes.Values.All(b => !b.Enabled), Is.True, "Realm switches locked");
+            Assert.That(form.ActionButtons["copy-lan"].All(b => !b.Enabled), Is.True, "Connection locked");
+            Assert.That(GetPrivateField<Button>(form, "_langViBtn").Enabled, Is.False, "Settings locked");
+            Assert.That(GetPrivateField<Button>(form, "_hubLinkBtn").Enabled, Is.False, "Settings locked");
+            Assert.That(GetPrivateField<TextBox>(form, "_playersSearchBox").Enabled, Is.False, "Players locked");
+            Assert.That(form.LockHintTexts, Has.Count.EqualTo(4));
+            Assert.That(form.LockHintTexts, Is.All.EqualTo(vi ? "Tạo tài khoản host trước" : "Create the host account first"));
+
+            // Card text is not clipped at 100 % and 150 %.
+            AssertNoClippedLabels(card, $"{language} 100%");
+            form.Scale(new SizeF(1.5F, 1.5F));
+            form.Size = new Size(1080, 760);
+            form.PerformLayout();
+            form.ApplySummary(CreateSampleSummary(hostAccountReady: false));
+            AssertNoClippedLabels(card, $"{language} 150%");
+            Assert.That(card.Height, Is.GreaterThanOrEqualTo(card.GetPreferredSize(new Size(card.Width, 0)).Height));
+
+            // The account now exists: back to normal without a restart.
+            form.ApplySummary(CreateSampleSummary(hostAccountReady: true));
+            Assert.That(form.NoHostAccount, Is.False);
+            Assert.That(card.Visible, Is.False);
+            Assert.That(form.LockHintTexts, Is.Empty);
+            Assert.That(form.ActionButtons["admin-panel"].Single().Text, Is.EqualTo(vi ? "Trang quản trị" : "Admin panel"));
+            Assert.That(form.ActionButtons["create-account"].Single().Enabled, Is.False);
+            Assert.That(form.ActionButtons["realm-stop:s6"].All(b => b.Enabled), Is.True);
+            Assert.That(form.ActionButtons["copy-lan"].All(b => b.Enabled), Is.True);
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>
     /// Overview KPI cards render title, value, and subtitle without clipping, and any label containing '&amp;' disables
     /// WinForms mnemonics.
     /// </summary>
@@ -717,7 +787,8 @@ public class HostWindowFormTests
         bool webGame = true,
         string? webGameReason = null,
         int? countdownSeconds = null,
-        int? countdownMinutes = null)
+        int? countdownMinutes = null,
+        bool? hostAccountReady = null)
     {
         var countdownJson = countdownSeconds.HasValue
             ? $$"""{ "active": true, "remainingSeconds": {{countdownSeconds.Value}}, "minutes": {{countdownMinutes ?? 5}} }"""
@@ -747,6 +818,7 @@ public class HostWindowFormTests
             { "fileName": "backup-2026-12-15-090000.zip", "sizeBytes": 524288, "createdSydney": "2026-12-15 09:00", "hasDatabaseDump": false }
           ],
           "backupTotalBytes": 2621440,
+          "hostAccountReady": {{(hostAccountReady is null ? "null" : hostAccountReady.Value ? "true" : "false")}},
           "realmSwitches": [
             { "season": "s6", "enabled": true, "canToggle": true },
             { "season": "s9", "enabled": true, "canToggle": true },
