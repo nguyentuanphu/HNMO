@@ -1,0 +1,345 @@
+{
+  "source": "runtime:cbcfbc6c0:HNMO.Discord",
+  "toGameText": [
+    {
+      "input": "Hello",
+      "maxLength": 100,
+      "output": "Hello"
+    },
+    {
+      "input": "**bold** _italic_ ~~strike~~ `code` ||spoiler||",
+      "maxLength": 100,
+      "output": "bold italic strike code spoiler"
+    },
+    {
+      "input": "Hi <@123456> <@!654321> and <@&42> in <#77>",
+      "maxLength": 100,
+      "output": "Hi and in"
+    },
+    {
+      "input": "@everyone @here look",
+      "maxLength": 100,
+      "output": "look"
+    },
+    {
+      "input": "Nice <:pepe:123456789> <a:dance:42>",
+      "maxLength": 100,
+      "output": "Nice :pepe: :dance:"
+    },
+    {
+      "input": "Line 1\nLine 2\r\n\t\u0007Line 3",
+      "maxLength": 100,
+      "output": "Line 1 Line 2 Line 3"
+    },
+    {
+      "input": "  \t\r\n  ",
+      "maxLength": 100,
+      "output": ""
+    },
+    {
+      "input": "Hello wonderful world",
+      "maxLength": 15,
+      "output": "Hello wonderful"
+    },
+    {
+      "input": "Hello   world",
+      "maxLength": 6,
+      "output": "Hello"
+    },
+    {
+      "input": "back\\slash *star*",
+      "maxLength": 100,
+      "output": "backslash star"
+    }
+  ],
+  "toDiscordText": [
+    {
+      "sender": "Hero_1",
+      "message": "*wow*",
+      "output": "**Hero\\_1**: \\*wow\\*"
+    },
+    {
+      "sender": "GM",
+      "message": "a\\b|c`d~e#f",
+      "output": "**GM**: a\\\\b\\|c\\`d\\~e\\#f"
+    }
+  ],
+  "toGameSender": [
+    {
+      "characterName": "Bob",
+      "sender": "@Bob",
+      "isBridged": true
+    },
+    {
+      "characterName": "NineChar9",
+      "sender": "@NineChar9",
+      "isBridged": true
+    },
+    {
+      "characterName": "LongName10",
+      "sender": "@LongName1",
+      "isBridged": true
+    },
+    {
+      "characterName": "VeryLongCharacterName",
+      "sender": "@VeryLongC",
+      "isBridged": true
+    }
+  ],
+  "characterNameAndBridgedPrefix": [
+    {
+      "name": "@Bob",
+      "regex": null,
+      "allowedInCharacterName": false,
+      "isValidCharacterName": false,
+      "isBridged": true,
+      "strippedName": "Bob"
+    },
+    {
+      "name": "Bo@b",
+      "regex": ".*",
+      "allowedInCharacterName": false,
+      "isValidCharacterName": false,
+      "isBridged": false,
+      "strippedName": "Bo@b"
+    },
+    {
+      "name": "Bob",
+      "regex": null,
+      "allowedInCharacterName": true,
+      "isValidCharacterName": true,
+      "isBridged": false,
+      "strippedName": "Bob"
+    },
+    {
+      "name": "Bob",
+      "regex": "^[a-z]+$",
+      "allowedInCharacterName": true,
+      "isValidCharacterName": false,
+      "isBridged": false,
+      "strippedName": "Bob"
+    },
+    {
+      "name": "bob",
+      "regex": "^[a-z]+$",
+      "allowedInCharacterName": true,
+      "isValidCharacterName": true,
+      "isBridged": false,
+      "strippedName": "bob"
+    },
+    {
+      "name": "@",
+      "regex": null,
+      "allowedInCharacterName": false,
+      "isValidCharacterName": false,
+      "isBridged": false,
+      "strippedName": "@"
+    }
+  ],
+  "floodGuard": {
+    "windowSeconds": 60,
+    "sweepInterval": 100,
+    "limit2Timeline": [
+      {
+        "step": 1,
+        "user": 1,
+        "tSeconds": 0,
+        "allowed": true
+      },
+      {
+        "step": 2,
+        "user": 1,
+        "tSeconds": 0,
+        "allowed": true
+      },
+      {
+        "step": 3,
+        "user": 1,
+        "tSeconds": 0,
+        "allowed": false
+      },
+      {
+        "step": 4,
+        "user": 2,
+        "tSeconds": 0,
+        "allowed": true
+      },
+      {
+        "step": 5,
+        "user": 1,
+        "tSeconds": 59,
+        "allowed": false
+      },
+      {
+        "step": 6,
+        "user": 1,
+        "tSeconds": 60,
+        "allowed": true
+      }
+    ],
+    "limitZeroClampedToOne": [
+      true,
+      false
+    ],
+    "sweep": {
+      "before100thRegistration": 99,
+      "after100thRegistrationAfter2Min": 1
+    }
+  },
+  "bindingModeChecks": [
+    {
+      "mode": "Both",
+      "isHosted": false,
+      "serverId": 100,
+      "allowedList": [
+        200
+      ],
+      "result": "ServerNotAllowed"
+    },
+    {
+      "mode": "Both",
+      "isHosted": false,
+      "serverId": 200,
+      "allowedList": [
+        200
+      ],
+      "result": "Allowed"
+    },
+    {
+      "mode": "Both",
+      "isHosted": true,
+      "serverId": 100,
+      "allowedList": [
+        200
+      ],
+      "result": "Allowed"
+    },
+    {
+      "mode": "Both",
+      "isHosted": true,
+      "serverId": 200,
+      "allowedList": [
+        200
+      ],
+      "result": "Allowed"
+    },
+    {
+      "mode": "HostedOnly",
+      "isHosted": false,
+      "serverId": 100,
+      "allowedList": [
+        200
+      ],
+      "result": "ModeNotAllowed"
+    },
+    {
+      "mode": "HostedOnly",
+      "isHosted": false,
+      "serverId": 200,
+      "allowedList": [
+        200
+      ],
+      "result": "ModeNotAllowed"
+    },
+    {
+      "mode": "HostedOnly",
+      "isHosted": true,
+      "serverId": 100,
+      "allowedList": [
+        200
+      ],
+      "result": "Allowed"
+    },
+    {
+      "mode": "HostedOnly",
+      "isHosted": true,
+      "serverId": 200,
+      "allowedList": [
+        200
+      ],
+      "result": "Allowed"
+    },
+    {
+      "mode": "GuildOwnedOnly",
+      "isHosted": false,
+      "serverId": 100,
+      "allowedList": [
+        200
+      ],
+      "result": "ServerNotAllowed"
+    },
+    {
+      "mode": "GuildOwnedOnly",
+      "isHosted": false,
+      "serverId": 200,
+      "allowedList": [
+        200
+      ],
+      "result": "Allowed"
+    },
+    {
+      "mode": "GuildOwnedOnly",
+      "isHosted": true,
+      "serverId": 100,
+      "allowedList": [
+        200
+      ],
+      "result": "ModeNotAllowed"
+    },
+    {
+      "mode": "GuildOwnedOnly",
+      "isHosted": true,
+      "serverId": 200,
+      "allowedList": [
+        200
+      ],
+      "result": "ModeNotAllowed"
+    }
+  ],
+  "hostedChannelPermissions": {
+    "normal": {
+      "removals": [
+        3
+      ],
+      "changes": [
+        {
+          "UserId": 1,
+          "allow": 68608,
+          "deny": 0,
+          "canManageMessages": "Inherit"
+        },
+        {
+          "UserId": 2,
+          "allow": 76800,
+          "deny": 0,
+          "canManageMessages": "Allow"
+        },
+        {
+          "UserId": 4,
+          "allow": 68608,
+          "deny": 0,
+          "canManageMessages": "Inherit"
+        },
+        {
+          "UserId": 5,
+          "allow": 68608,
+          "deny": 0,
+          "canManageMessages": "Inherit"
+        }
+      ],
+      "notFitting": []
+    },
+    "fullChannelModeratorFirst": {
+      "removals": [],
+      "changes": [
+        {
+          "UserId": 9,
+          "canManageMessages": "Allow"
+        }
+      ],
+      "notFitting": [
+        4
+      ]
+    }
+  }
+}

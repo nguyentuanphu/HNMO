@@ -1,0 +1,118 @@
+{
+  "source": "runtime:cbcfbc6c0:HNMO.Discord",
+  "httpTimeoutSeconds": 10,
+  "maxEmbedsPerMessage": 10,
+  "maxTotalEmbedTextLength": 6000,
+  "maxChatMessageLength": 2000,
+  "webhookPayloadSample": {
+    "embeds": [
+      {
+        "title": "@everyone hello",
+        "description": "desc",
+        "color": 3447003,
+        "timestamp": "2026-12-21T05:00:00.0000000Z",
+        "footer": {
+          "text": "Server: Test"
+        }
+      },
+      {
+        "title": "no-footer",
+        "description": "desc2",
+        "color": 15158332,
+        "timestamp": "2026-12-21T05:00:00.0000000Z"
+      }
+    ],
+    "allowed_mentions": {
+      "parse": []
+    }
+  },
+  "httpRetryMatrix": [
+    {
+      "caseName": "204-ok",
+      "attemptCount": 1
+    },
+    {
+      "caseName": "429-body-retry-then-204",
+      "attemptCount": 2
+    },
+    {
+      "caseName": "400-no-retry",
+      "attemptCount": 1
+    },
+    {
+      "caseName": "401-no-retry",
+      "attemptCount": 1
+    },
+    {
+      "caseName": "403-no-retry",
+      "attemptCount": 1
+    },
+    {
+      "caseName": "404-no-retry",
+      "attemptCount": 1
+    },
+    {
+      "caseName": "500-retry-then-204",
+      "attemptCount": 2
+    },
+    {
+      "caseName": "500-exhaust-5-attempts",
+      "attemptCount": 5
+    }
+  ],
+  "queueOverflowCapacity2": [
+    [
+      "1"
+    ],
+    [
+      "3",
+      "4"
+    ]
+  ],
+  "embedBatchSplitAt6000": [
+    [
+      {
+        "title": "1",
+        "descLen": 1
+      }
+    ],
+    [
+      {
+        "title": "2",
+        "descLen": 4096
+      }
+    ],
+    [
+      {
+        "title": "3",
+        "descLen": 4096
+      }
+    ]
+  ],
+  "chatQueueBatchingAndTruncation": [
+    {
+      "length": 5,
+      "preview": "first"
+    },
+    {
+      "length": 12,
+      "preview": "second\nthird"
+    },
+    {
+      "length": 2000,
+      "preview": "zzzzzzzzzzzzzzzzzzzz..."
+    }
+  ],
+  "pendingRoleRevocations": {
+    "countAfterDuplicateAdd": 2,
+    "revokedWhenDbUnknown": 0,
+    "countAfterDbUnknown": 2,
+    "remainingAfterRelinkUser1": [
+      {
+        "UserId": 2,
+        "GuildId": 100,
+        "RoleName": "Linked Player"
+      }
+    ]
+  }
+}

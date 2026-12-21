@@ -1,0 +1,109 @@
+{
+  "source": "runtime:cbcfbc6c0:HNMO.Discord+HNMO.GameLogic",
+  "botTokenParsing": [
+    {
+      "Label": "valid-unpadded",
+      "hasValue": true,
+      "applicationId": "123456789012345678"
+    },
+    {
+      "Label": "valid-17-digits",
+      "hasValue": true,
+      "applicationId": "12345678901234567"
+    },
+    {
+      "Label": "too-few-parts",
+      "hasValue": true,
+      "applicationId": null
+    },
+    {
+      "Label": "two-parts-only",
+      "hasValue": true,
+      "applicationId": null
+    },
+    {
+      "Label": "non-numeric-id",
+      "hasValue": true,
+      "applicationId": null
+    },
+    {
+      "Label": "empty-first-segment",
+      "hasValue": true,
+      "applicationId": null
+    },
+    {
+      "Label": "empty",
+      "hasValue": true,
+      "applicationId": null
+    },
+    {
+      "Label": "null",
+      "hasValue": false,
+      "applicationId": null
+    }
+  ],
+  "inviteUrlVector": {
+    "applicationId": "123456789012345678",
+    "permissionsBitmask": 8858463312,
+    "url": "https://discord.com/oauth2/authorize?client_id=123456789012345678&scope=bot+applications.commands&permissions=8858463312"
+  },
+  "accountLinkCodeRules": {
+    "validityMinutes": 10,
+    "linkCodeCooldownSeconds": 30,
+    "sampleFormatMatches4Dash4": true,
+    "storedHashEqualsSha256OfNormalized": true,
+    "storedIsNotPlaintext": true,
+    "codeHashClearedOnRedeem": true,
+    "acceptedAtExact10MinBoundary": true,
+    "rejectedAt10Min1Sec": true,
+    "acceptedLowercaseWithoutDash": true
+  },
+  "configServiceManagedKeys": {
+    "source": "static-analysis-and-existing-test:DiscordConfigurationServiceTests",
+    "note": "HNMO.Web.AdminPanel is outside the minimal runtime closure; vectors transcribed from DiscordConfigurationService.cs and DiscordConfigurationServiceTests.cs at cbcfbc6c0.",
+    "cases": [
+      {
+        "key": "Bot:Token",
+        "envVar": "Discord__Bot__Token",
+        "definedInEnv": true,
+        "copiedToAppsettingsOnSave": false,
+        "editableInUi": false
+      },
+      {
+        "key": "Webhooks:Notices",
+        "envVar": "Discord__Webhooks__Notices",
+        "definedInEnv": true,
+        "copiedToAppsettingsOnSave": false,
+        "editableInUi": false
+      },
+      {
+        "key": "EventAnnouncingServerIds",
+        "envVar": "Discord__EventAnnouncingServerIds",
+        "definedInEnv": true,
+        "copiedToAppsettingsOnSave": false,
+        "editableInUi": false
+      },
+      {
+        "key": "Webhooks:Events",
+        "envVar": "Discord__Webhooks__Events",
+        "definedInEnv": false,
+        "copiedToAppsettingsOnSave": true,
+        "editableInUi": true
+      },
+      {
+        "key": "Webhooks:Notices (whitespace)",
+        "envVar": null,
+        "definedInEnv": false,
+        "removedFromFileOnSave": true,
+        "editableInUi": true
+      },
+      {
+        "key": "Bot:IsEnabled (read-only)",
+        "envVar": null,
+        "definedInEnv": false,
+        "omittedFromFileOnSave": true,
+        "editableInUi": false
+      }
+    ]
+  }
+}

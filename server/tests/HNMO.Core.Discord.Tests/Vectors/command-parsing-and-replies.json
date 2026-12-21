@@ -1,0 +1,997 @@
+{
+  "source": "runtime:cbcfbc6c0:HNMO.Discord",
+  "cultureFallback": [
+    {
+      "input": "en",
+      "cultureName": "en",
+      "isInvariant": false
+    },
+    {
+      "input": "vi",
+      "cultureName": "vi",
+      "isInvariant": false
+    },
+    {
+      "input": "de",
+      "cultureName": "de",
+      "isInvariant": false
+    },
+    {
+      "input": "xx-INVALID",
+      "cultureName": "",
+      "isInvariant": true
+    }
+  ],
+  "scopeParsing": [
+    {
+      "input": null,
+      "parsed": "Guild"
+    },
+    {
+      "input": "",
+      "parsed": "Guild"
+    },
+    {
+      "input": "guild",
+      "parsed": "Guild"
+    },
+    {
+      "input": "alliance",
+      "parsed": "Alliance"
+    },
+    {
+      "input": "ALLIANCE",
+      "parsed": "Guild"
+    },
+    {
+      "input": "other",
+      "parsed": "Guild"
+    }
+  ],
+  "languages": [
+    {
+      "language": "en",
+      "slashCommandDefinitions": [
+        {
+          "Name": "online",
+          "OptionName": null,
+          "description": "Shows how many players are online.",
+          "optionDescription": null
+        },
+        {
+          "Name": "who",
+          "OptionName": "character",
+          "description": "Shows information about a character.",
+          "optionDescription": "The name of the character."
+        },
+        {
+          "Name": "guild",
+          "OptionName": "name",
+          "description": "Shows information about a guild.",
+          "optionDescription": "The name of the guild."
+        },
+        {
+          "Name": "events",
+          "OptionName": null,
+          "description": "Shows the events of the next 24 hours.",
+          "optionDescription": null
+        },
+        {
+          "Name": "rank",
+          "OptionName": null,
+          "description": "Shows the best characters.",
+          "optionDescription": null
+        },
+        {
+          "Name": "link",
+          "OptionName": "code",
+          "description": "Links your Discord user to your game account.",
+          "optionDescription": "The code which you got in the game with /discord link."
+        },
+        {
+          "Name": "unlink",
+          "OptionName": null,
+          "description": "Removes the link to your game account.",
+          "optionDescription": null
+        },
+        {
+          "Name": "character",
+          "OptionName": "name",
+          "description": "Selects the character of your account, as which you appear.",
+          "optionDescription": "The name of the character."
+        },
+        {
+          "Name": "announce",
+          "OptionName": "text",
+          "description": "Sends a notice to all players in the game and into the announcements channel. For game masters.",
+          "optionDescription": "The text of the notice."
+        },
+        {
+          "Name": "kick",
+          "OptionName": "character",
+          "description": "Disconnects a character from the game. For game masters.",
+          "optionDescription": "The name of the character."
+        },
+        {
+          "Name": "ban",
+          "OptionName": "character",
+          "description": "Bans the account of a character, which is online. For game masters.",
+          "optionDescription": "The name of the character."
+        }
+      ],
+      "infoCommands": [
+        {
+          "command": "online",
+          "argument": null,
+          "title": "Online players",
+          "description": "Server 1: **12** / 100\nServer 2: offline\nTotal: **12** players",
+          "colorHex": "0x3498DB"
+        },
+        {
+          "command": "who",
+          "argument": "Hero",
+          "title": "Hero",
+          "description": "Blade Knight\nLevel 400, Master level 120, Resets 2\nOnline on Server 1",
+          "colorHex": "0x3498DB"
+        },
+        {
+          "command": "who",
+          "argument": "Novice",
+          "title": "Novice",
+          "description": "Dark Wizard\nLevel 50\nOffline",
+          "colorHex": "0x3498DB"
+        },
+        {
+          "command": "who",
+          "argument": "Nobody_",
+          "title": "Nobody_",
+          "description": "There is no character with the name **Nobody\\_**.",
+          "colorHex": "0x3498DB"
+        },
+        {
+          "command": "guild",
+          "argument": "Legends",
+          "title": "Legends",
+          "description": "Guild master: Hero\nMembers: 12\nOnline: Hero, Elf",
+          "colorHex": "0x3498DB"
+        },
+        {
+          "command": "guild",
+          "argument": "Lonely",
+          "title": "Lonely",
+          "description": "Members: 1\nOnline: -",
+          "colorHex": "0x3498DB"
+        },
+        {
+          "command": "guild",
+          "argument": "Unknown",
+          "title": "Unknown",
+          "description": "There is no guild with the name **Unknown**.",
+          "colorHex": "0x3498DB"
+        },
+        {
+          "command": "events",
+          "argument": null,
+          "title": "Upcoming events",
+          "description": "<t:1797832800:R> Blood Castle",
+          "colorHex": "0x3498DB"
+        },
+        {
+          "command": "rank",
+          "argument": null,
+          "title": "Ranking",
+          "description": "1. **Hero** (Blade Knight) – Level 400, Master level 120, Resets 2\n2. **Novice** (Dark Wizard) – Level 50",
+          "colorHex": "0x3498DB"
+        },
+        {
+          "command": "nonexistent",
+          "argument": null,
+          "title": "nonexistent",
+          "description": "Sorry, that didn't work. Please try again later.",
+          "colorHex": "0x3498DB"
+        },
+        {
+          "command": "events-empty",
+          "argument": null,
+          "title": "Upcoming events",
+          "description": "There are no events in the next 24 hours.",
+          "colorHex": "0x3498DB"
+        },
+        {
+          "command": "rank-empty",
+          "argument": null,
+          "title": "Ranking",
+          "description": "There are no characters yet.",
+          "colorHex": "0x3498DB"
+        },
+        {
+          "command": "who-error",
+          "argument": "Hero",
+          "title": "who",
+          "description": "Sorry, that didn't work. Please try again later.",
+          "colorHex": "0x3498DB"
+        }
+      ],
+      "setupReport": {
+        "title": "Setup of the Discord server",
+        "description": "**Created:** \\#events, @GM\n**Already existing:** \\#general\n**Visible to everyone:** Staff, because their roles couldn't be created.\n**Failed:** Staff (Missing Permissions)\nPlease check that the bot has the permissions \"Manage Channels\" and \"Manage Roles\", and that its role is above the roles which it should manage."
+      },
+      "setupAdminRequired": {
+        "title": "Setup of the Discord server",
+        "description": "Only administrators can set up this Discord server."
+      },
+      "accountCommands": [
+        {
+          "op": "unlink-not-linked",
+          "title": "Game account",
+          "description": "Your Discord user isn't linked to a game account. Get a code in the game with /discord link, and enter it here with /link.",
+          "roleChanges": []
+        },
+        {
+          "op": "link-invalid",
+          "title": "Game account",
+          "description": "The code is invalid or expired. Get a new one in the game with /discord link.",
+          "roleChanges": []
+        },
+        {
+          "op": "link-valid",
+          "title": "Game account",
+          "description": "Your Discord user is linked to your game account now. You appear as **Hero**; choose another character with /character.",
+          "roleChanges": [
+            {
+              "UserId": 42,
+              "IsLinked": true
+            }
+          ]
+        },
+        {
+          "op": "character-selected",
+          "title": "Game account",
+          "description": "You appear as **Alt** now.",
+          "roleChanges": []
+        },
+        {
+          "op": "character-not-of-account",
+          "title": "Game account",
+          "description": "Your account has no character named Ghost.",
+          "roleChanges": []
+        },
+        {
+          "op": "notify-login-and-letter",
+          "title": "Game account",
+          "description": "You get direct messages about: Login attempts, Letters"
+        },
+        {
+          "op": "notify-none",
+          "title": "Game account",
+          "description": "You get direct messages about: nothing"
+        },
+        {
+          "op": "notify-not-linked",
+          "title": "Game account",
+          "description": "Your Discord user isn't linked to a game account. Get a code in the game with /discord link, and enter it here with /link."
+        },
+        {
+          "op": "link-replaces-previous",
+          "title": "Game account",
+          "description": "Your Discord user is linked to your game account now. You appear as **Hero**; choose another character with /character.",
+          "roleChanges": [
+            {
+              "UserId": 43,
+              "IsLinked": true
+            },
+            {
+              "UserId": 42,
+              "IsLinked": false
+            }
+          ]
+        },
+        {
+          "op": "unlink-ok",
+          "title": "Game account",
+          "description": "Your Discord user isn't linked to a game account anymore.",
+          "roleChanges": [
+            {
+              "UserId": 43,
+              "IsLinked": false
+            }
+          ]
+        }
+      ],
+      "gameMasterCommands": [
+        {
+          "op": "no-role",
+          "replyTitle": "Game master",
+          "replyDescription": "Only game masters can use this command. You need the role GM, and a game master character of your linked account selected with /character.",
+          "staffAlert": null,
+          "announcement": null
+        },
+        {
+          "op": "announce-all-ok",
+          "replyTitle": "Game master",
+          "replyDescription": "The notice was sent: Hello",
+          "staffAlert": {
+            "Title": "Game master command",
+            "Description": "gmUser (Hero) used /announce Hello",
+            "colorHex": "0xE67E22"
+          },
+          "announcement": {
+            "Title": "Notice",
+            "Description": "Hello",
+            "colorHex": "0x9B59B6",
+            "Footer": null
+          }
+        },
+        {
+          "op": "announce-partial",
+          "replyTitle": "Game master",
+          "replyDescription": "The notice was sent to 1 of 2 game servers: Hello",
+          "staffAlert": {
+            "Title": "Game master command",
+            "Description": "gmUser (Hero) used /announce Hello",
+            "colorHex": "0xE67E22"
+          },
+          "announcement": {
+            "Title": "Notice",
+            "Description": "Hello",
+            "colorHex": "0x9B59B6",
+            "Footer": null
+          }
+        },
+        {
+          "op": "announce-all-fail",
+          "replyTitle": "Game master",
+          "replyDescription": "The notice was sent to 0 of 1 game servers: Hello",
+          "staffAlert": {
+            "Title": "Game master command",
+            "Description": "gmUser (Hero) used /announce Hello",
+            "colorHex": "0xE67E22"
+          },
+          "announcement": null
+        },
+        {
+          "op": "announce-201-too-long",
+          "replyTitle": "Game master",
+          "replyDescription": "The notice can have at most 200 characters.",
+          "staffAlert": null,
+          "announcement": null
+        },
+        {
+          "op": "kick-online",
+          "replyTitle": "Game master",
+          "replyDescription": "Victim was disconnected.",
+          "staffAlert": {
+            "Title": "Game master command",
+            "Description": "gmUser (Hero) used /kick Victim",
+            "colorHex": "0xE67E22"
+          },
+          "announcement": null
+        },
+        {
+          "op": "kick-offline",
+          "replyTitle": "Game master",
+          "replyDescription": "Nobody isn't online.",
+          "staffAlert": {
+            "Title": "Game master command",
+            "Description": "gmUser (Hero) used /kick Nobody",
+            "colorHex": "0xE67E22"
+          },
+          "announcement": null
+        },
+        {
+          "op": "ban-online",
+          "replyTitle": "Game master",
+          "replyDescription": "The account of Victim was banned.",
+          "staffAlert": {
+            "Title": "Game master command",
+            "Description": "gmUser (Hero) used /ban Victim",
+            "colorHex": "0xE67E22"
+          },
+          "announcement": null
+        },
+        {
+          "op": "ban-offline",
+          "replyTitle": "Game master",
+          "replyDescription": "Nobody isn't online.",
+          "staffAlert": {
+            "Title": "Game master command",
+            "Description": "gmUser (Hero) used /ban Nobody",
+            "colorHex": "0xE67E22"
+          },
+          "announcement": null
+        }
+      ],
+      "chatPostAnswers": [
+        {
+          "result": "Sent",
+          "title": "Chat",
+          "description": "The message was sent as Hero\\_1."
+        },
+        {
+          "result": "NotBridged",
+          "title": "Chat",
+          "description": "This channel isn't bound to a chat of the game."
+        },
+        {
+          "result": "NotLinked",
+          "title": "Chat",
+          "description": "Your Discord user isn't linked to a game account. Get a code in the game with /discord link, and enter it here with /link."
+        },
+        {
+          "result": "NoCharacter",
+          "title": "Chat",
+          "description": "Select a character of your account with /character first."
+        },
+        {
+          "result": "NotMember",
+          "title": "Chat",
+          "description": "Your character Hero\\_1 isn't a member of the guild or alliance of this channel. Select another character with /character."
+        },
+        {
+          "result": "ChatBanned",
+          "title": "Chat",
+          "description": "Your chat is banned."
+        },
+        {
+          "result": "TooFast",
+          "title": "Chat",
+          "description": "You're sending messages too fast. Please wait a moment."
+        },
+        {
+          "result": "Filtered",
+          "title": "Chat",
+          "description": "The message isn't allowed in the game."
+        },
+        {
+          "result": "Empty",
+          "title": "Chat",
+          "description": "The message is empty."
+        }
+      ],
+      "chatBindAnswers": [
+        {
+          "result": "Success",
+          "title": "Guild chat",
+          "description": "This channel is bound to the chat of the guild Legends now. The messages are mirrored in both directions."
+        },
+        {
+          "result": "ModeNotAllowed",
+          "title": "Guild chat",
+          "description": "The server owner doesn't allow this kind of binding."
+        },
+        {
+          "result": "ServerNotAllowed",
+          "title": "Guild chat",
+          "description": "The server owner doesn't allow bindings on this Discord server."
+        },
+        {
+          "result": "NotLinked",
+          "title": "Guild chat",
+          "description": "Your Discord user isn't linked to a game account. Get a code in the game with /discord link, and enter it here with /link."
+        },
+        {
+          "result": "NotGuildMaster",
+          "title": "Guild chat",
+          "description": "Only the guild master can do this. Select your guild master character with /character."
+        },
+        {
+          "result": "NotAllianceMaster",
+          "title": "Guild chat",
+          "description": "Only the master of an alliance can bind the chat of the alliance."
+        },
+        {
+          "result": "ChannelInUse",
+          "title": "Guild chat",
+          "description": "This channel is already bound to the chat of another guild or alliance."
+        },
+        {
+          "result": "NotBound",
+          "title": "Guild chat",
+          "description": "This channel isn't bound to a chat of the game."
+        },
+        {
+          "result": "AlreadyBound",
+          "title": "Guild chat",
+          "description": "The chat of Legends is already bound to <#123>. Use /guildchat unbind in that channel first."
+        }
+      ],
+      "directMessages": {
+        "optOutCount": 0,
+        "loginAttempt": [
+          {
+            "UserId": 42,
+            "Title": "Game account",
+            "Description": "Somebody tried to log into your account on Server 1, while you were logged in. If it wasn't you, change your password."
+          }
+        ],
+        "letterReceived": [
+          {
+            "UserId": 42,
+            "Title": "Game account",
+            "Description": "Hero received a letter from Elf\\_1: \\*Secret\\*"
+          }
+        ],
+        "friendOnline": [
+          {
+            "UserId": 42,
+            "Title": "Game account",
+            "Description": "Your friend Elf is online."
+          }
+        ],
+        "friendInvisibleCount": 0
+      }
+    },
+    {
+      "language": "vi",
+      "slashCommandDefinitions": [
+        {
+          "Name": "online",
+          "OptionName": null,
+          "description": "Hiển thị có bao nhiêu người chơi đang trực tuyến.",
+          "optionDescription": null
+        },
+        {
+          "Name": "who",
+          "OptionName": "character",
+          "description": "Hiển thị thông tin về một nhân vật.",
+          "optionDescription": "Tên của nhân vật."
+        },
+        {
+          "Name": "guild",
+          "OptionName": "name",
+          "description": "Hiển thị thông tin về bang hội.",
+          "optionDescription": "Tên của hội."
+        },
+        {
+          "Name": "events",
+          "OptionName": null,
+          "description": "Hiển thị các sự kiện trong 24 giờ tới.",
+          "optionDescription": null
+        },
+        {
+          "Name": "rank",
+          "OptionName": null,
+          "description": "Hiển thị các nhân vật tốt nhất.",
+          "optionDescription": null
+        },
+        {
+          "Name": "link",
+          "OptionName": "code",
+          "description": "Liên kết người dùng Discord với tài khoản trò chơi của bạn.",
+          "optionDescription": "Mã bạn nhận được trong trò chơi bằng liên kết /discord."
+        },
+        {
+          "Name": "unlink",
+          "OptionName": null,
+          "description": "Xóa liên kết đến tài khoản trò chơi của bạn.",
+          "optionDescription": null
+        },
+        {
+          "Name": "character",
+          "OptionName": "name",
+          "description": "Chọn ký tự của tài khoản của bạn khi bạn xuất hiện.",
+          "optionDescription": "Tên của nhân vật."
+        },
+        {
+          "Name": "announce",
+          "OptionName": "text",
+          "description": "Gửi thông báo tới tất cả người chơi trong trò chơi và vào kênh thông báo. Dành cho bậc thầy trò chơi.",
+          "optionDescription": "Văn bản của thông báo."
+        },
+        {
+          "Name": "kick",
+          "OptionName": "character",
+          "description": "Ngắt kết nối một nhân vật khỏi trò chơi. Dành cho bậc thầy trò chơi.",
+          "optionDescription": "Tên của nhân vật."
+        },
+        {
+          "Name": "ban",
+          "OptionName": "character",
+          "description": "Cấm tài khoản của một nhân vật đang trực tuyến. Dành cho bậc thầy trò chơi.",
+          "optionDescription": "Tên của nhân vật."
+        }
+      ],
+      "infoCommands": [
+        {
+          "command": "online",
+          "argument": null,
+          "title": "Người chơi trực tuyến",
+          "description": "Server 1: **12** / 100\nServer 2: ngoại tuyến\nTổng số: **12** người chơi",
+          "colorHex": "0x3498DB"
+        },
+        {
+          "command": "who",
+          "argument": "Hero",
+          "title": "Hero",
+          "description": "Ky si kiem\nCấp độ 400, Cấp độ chính 120, Đặt lại 2\nTrực tuyến trên Server 1",
+          "colorHex": "0x3498DB"
+        },
+        {
+          "command": "who",
+          "argument": "Novice",
+          "title": "Novice",
+          "description": "Dark Wizard\nCấp độ 50\nKhông có trong game",
+          "colorHex": "0x3498DB"
+        },
+        {
+          "command": "who",
+          "argument": "Nobody_",
+          "title": "Nobody_",
+          "description": "Không có ký tự nào có tên **Nobody\\_**.",
+          "colorHex": "0x3498DB"
+        },
+        {
+          "command": "guild",
+          "argument": "Legends",
+          "title": "Legends",
+          "description": "Chủ hội: Hero\nThành viên: 12\nTrực tuyến: Hero, Elf",
+          "colorHex": "0x3498DB"
+        },
+        {
+          "command": "guild",
+          "argument": "Lonely",
+          "title": "Lonely",
+          "description": "Thành viên: 1\nTrực tuyến: -",
+          "colorHex": "0x3498DB"
+        },
+        {
+          "command": "guild",
+          "argument": "Unknown",
+          "title": "Unknown",
+          "description": "Không có bang hội nào có tên **Unknown**.",
+          "colorHex": "0x3498DB"
+        },
+        {
+          "command": "events",
+          "argument": null,
+          "title": "Sự kiện sắp tới",
+          "description": "<t:1797832800:R> Blood Castle",
+          "colorHex": "0x3498DB"
+        },
+        {
+          "command": "rank",
+          "argument": null,
+          "title": "Xếp hạng",
+          "description": "1. **Hero** (Blade Knight) – Cấp độ 400, Cấp độ chính 120, Đặt lại 2\n2. **Novice** (Dark Wizard) – Cấp độ 50",
+          "colorHex": "0x3498DB"
+        },
+        {
+          "command": "nonexistent",
+          "argument": null,
+          "title": "nonexistent",
+          "description": "Xin lỗi, điều đó không hiệu quả. Vui lòng thử lại sau.",
+          "colorHex": "0x3498DB"
+        },
+        {
+          "command": "events-empty",
+          "argument": null,
+          "title": "Sự kiện sắp tới",
+          "description": "Không có sự kiện nào trong 24 giờ tới.",
+          "colorHex": "0x3498DB"
+        },
+        {
+          "command": "rank-empty",
+          "argument": null,
+          "title": "Xếp hạng",
+          "description": "Chưa có nhân vật nào.",
+          "colorHex": "0x3498DB"
+        },
+        {
+          "command": "who-error",
+          "argument": "Hero",
+          "title": "who",
+          "description": "Xin lỗi, điều đó không hiệu quả. Vui lòng thử lại sau.",
+          "colorHex": "0x3498DB"
+        }
+      ],
+      "setupReport": {
+        "title": "Thiết lập máy chủ Discord",
+        "description": "**Đã tạo:** \\#events, @GM\n**Đã tồn tại:** \\#general\n**Hiển thị với mọi người:** Staff, vì không thể tạo vai trò của họ.\n**Không thành công:** Staff (Missing Permissions)\nVui lòng kiểm tra xem bot có quyền \"Quản lý kênh\" và \"Quản lý vai trò\" hay không và vai trò của nó có cao hơn các vai trò mà nó phải quản lý hay không."
+      },
+      "setupAdminRequired": {
+        "title": "Thiết lập máy chủ Discord",
+        "description": "Chỉ quản trị viên mới có thể thiết lập máy chủ Discord này."
+      },
+      "accountCommands": [
+        {
+          "op": "unlink-not-linked",
+          "title": "Tài khoản trò chơi",
+          "description": "Người dùng Discord của bạn không được liên kết với tài khoản trò chơi. Nhận mã trong trò chơi bằng liên kết /discord và nhập mã đó vào đây bằng /link.",
+          "roleChanges": []
+        },
+        {
+          "op": "link-invalid",
+          "title": "Tài khoản trò chơi",
+          "description": "Mã không hợp lệ hoặc đã hết hạn. Nhận một cái mới trong trò chơi bằng liên kết /discord.",
+          "roleChanges": []
+        },
+        {
+          "op": "link-valid",
+          "title": "Tài khoản trò chơi",
+          "description": "Người dùng Discord của bạn hiện đã được liên kết với tài khoản trò chơi của bạn. Bạn xuất hiện với tên **Hero**; chọn một ký tự khác có /character.",
+          "roleChanges": [
+            {
+              "UserId": 42,
+              "IsLinked": true
+            }
+          ]
+        },
+        {
+          "op": "character-selected",
+          "title": "Tài khoản trò chơi",
+          "description": "Bây giờ bạn xuất hiện dưới dạng **Alt**.",
+          "roleChanges": []
+        },
+        {
+          "op": "character-not-of-account",
+          "title": "Tài khoản trò chơi",
+          "description": "Tài khoản của bạn không có nhân vật tên Ghost.",
+          "roleChanges": []
+        },
+        {
+          "op": "notify-login-and-letter",
+          "title": "Tài khoản trò chơi",
+          "description": "Bạn nhận được tin nhắn trực tiếp về: Số lần đăng nhập, Thư"
+        },
+        {
+          "op": "notify-none",
+          "title": "Tài khoản trò chơi",
+          "description": "Bạn nhận được tin nhắn trực tiếp về: không có gì"
+        },
+        {
+          "op": "notify-not-linked",
+          "title": "Tài khoản trò chơi",
+          "description": "Người dùng Discord của bạn không được liên kết với tài khoản trò chơi. Nhận mã trong trò chơi bằng liên kết /discord và nhập mã đó vào đây bằng /link."
+        },
+        {
+          "op": "link-replaces-previous",
+          "title": "Tài khoản trò chơi",
+          "description": "Người dùng Discord của bạn hiện đã được liên kết với tài khoản trò chơi của bạn. Bạn xuất hiện với tên **Hero**; chọn một ký tự khác có /character.",
+          "roleChanges": [
+            {
+              "UserId": 43,
+              "IsLinked": true
+            },
+            {
+              "UserId": 42,
+              "IsLinked": false
+            }
+          ]
+        },
+        {
+          "op": "unlink-ok",
+          "title": "Tài khoản trò chơi",
+          "description": "Người dùng Discord của bạn không còn được liên kết với tài khoản trò chơi nữa.",
+          "roleChanges": [
+            {
+              "UserId": 43,
+              "IsLinked": false
+            }
+          ]
+        }
+      ],
+      "gameMasterCommands": [
+        {
+          "op": "no-role",
+          "replyTitle": "Bậc thầy trò chơi",
+          "replyDescription": "Chỉ người quản lý trò chơi mới có thể sử dụng lệnh này. Bạn cần có vai trò GM và nhân vật chủ trò chơi của tài khoản được liên kết của bạn được chọn bằng /character.",
+          "staffAlert": null,
+          "announcement": null
+        },
+        {
+          "op": "announce-all-ok",
+          "replyTitle": "Bậc thầy trò chơi",
+          "replyDescription": "Thông báo đã được gửi: Hello",
+          "staffAlert": {
+            "Title": "Lệnh của người quản lý trò chơi",
+            "Description": "gmUser (Hero) đã qua sử dụng /announce Hello",
+            "colorHex": "0xE67E22"
+          },
+          "announcement": {
+            "Title": "Thông báo",
+            "Description": "Hello",
+            "colorHex": "0x9B59B6",
+            "Footer": null
+          }
+        },
+        {
+          "op": "announce-partial",
+          "replyTitle": "Bậc thầy trò chơi",
+          "replyDescription": "Thông báo được gửi tới 1 của máy chủ trò chơi 2: Hello",
+          "staffAlert": {
+            "Title": "Lệnh của người quản lý trò chơi",
+            "Description": "gmUser (Hero) đã qua sử dụng /announce Hello",
+            "colorHex": "0xE67E22"
+          },
+          "announcement": {
+            "Title": "Thông báo",
+            "Description": "Hello",
+            "colorHex": "0x9B59B6",
+            "Footer": null
+          }
+        },
+        {
+          "op": "announce-all-fail",
+          "replyTitle": "Bậc thầy trò chơi",
+          "replyDescription": "Thông báo được gửi tới 0 của máy chủ trò chơi 1: Hello",
+          "staffAlert": {
+            "Title": "Lệnh của người quản lý trò chơi",
+            "Description": "gmUser (Hero) đã qua sử dụng /announce Hello",
+            "colorHex": "0xE67E22"
+          },
+          "announcement": null
+        },
+        {
+          "op": "announce-201-too-long",
+          "replyTitle": "Bậc thầy trò chơi",
+          "replyDescription": "Thông báo có thể có tối đa các ký tự 200.",
+          "staffAlert": null,
+          "announcement": null
+        },
+        {
+          "op": "kick-online",
+          "replyTitle": "Bậc thầy trò chơi",
+          "replyDescription": "Victim đã bị ngắt kết nối.",
+          "staffAlert": {
+            "Title": "Lệnh của người quản lý trò chơi",
+            "Description": "gmUser (Hero) đã qua sử dụng /kick Victim",
+            "colorHex": "0xE67E22"
+          },
+          "announcement": null
+        },
+        {
+          "op": "kick-offline",
+          "replyTitle": "Bậc thầy trò chơi",
+          "replyDescription": "Nobody không trực tuyến.",
+          "staffAlert": {
+            "Title": "Lệnh của người quản lý trò chơi",
+            "Description": "gmUser (Hero) đã qua sử dụng /kick Nobody",
+            "colorHex": "0xE67E22"
+          },
+          "announcement": null
+        },
+        {
+          "op": "ban-online",
+          "replyTitle": "Bậc thầy trò chơi",
+          "replyDescription": "Tài khoản của Victim đã bị cấm.",
+          "staffAlert": {
+            "Title": "Lệnh của người quản lý trò chơi",
+            "Description": "gmUser (Hero) đã qua sử dụng /ban Victim",
+            "colorHex": "0xE67E22"
+          },
+          "announcement": null
+        },
+        {
+          "op": "ban-offline",
+          "replyTitle": "Bậc thầy trò chơi",
+          "replyDescription": "Nobody không trực tuyến.",
+          "staffAlert": {
+            "Title": "Lệnh của người quản lý trò chơi",
+            "Description": "gmUser (Hero) đã qua sử dụng /ban Nobody",
+            "colorHex": "0xE67E22"
+          },
+          "announcement": null
+        }
+      ],
+      "chatPostAnswers": [
+        {
+          "result": "Sent",
+          "title": "Trò chuyện",
+          "description": "Tin nhắn được gửi dưới dạng Hero\\_1."
+        },
+        {
+          "result": "NotBridged",
+          "title": "Trò chuyện",
+          "description": "Kênh này không bị ràng buộc vào cuộc trò chuyện về trò chơi."
+        },
+        {
+          "result": "NotLinked",
+          "title": "Trò chuyện",
+          "description": "Người dùng Discord của bạn không được liên kết với tài khoản trò chơi. Nhận mã trong trò chơi bằng liên kết /discord và nhập mã đó vào đây bằng /link."
+        },
+        {
+          "result": "NoCharacter",
+          "title": "Trò chuyện",
+          "description": "Trước tiên, hãy chọn một ký tự trong tài khoản của bạn bằng ký tự /."
+        },
+        {
+          "result": "NotMember",
+          "title": "Trò chuyện",
+          "description": "Nhân vật Hero\\_1 của bạn không phải là thành viên của bang hội hoặc liên minh của kênh này. Chọn một ký tự khác có ký tự /."
+        },
+        {
+          "result": "ChatBanned",
+          "title": "Trò chuyện",
+          "description": "Trò chuyện của bạn bị cấm."
+        },
+        {
+          "result": "TooFast",
+          "title": "Trò chuyện",
+          "description": "Bạn đang gửi tin nhắn quá nhanh. Xin vui lòng chờ một lát."
+        },
+        {
+          "result": "Filtered",
+          "title": "Trò chuyện",
+          "description": "Tin nhắn không được phép trong trò chơi."
+        },
+        {
+          "result": "Empty",
+          "title": "Trò chuyện",
+          "description": "Tin nhắn trống rỗng."
+        }
+      ],
+      "chatBindAnswers": [
+        {
+          "result": "Success",
+          "title": "Trò chuyện bang hội",
+          "description": "Kênh này hiện được kết nối với cuộc trò chuyện của bang hội Legends. Các tin nhắn được phản chiếu theo cả hai hướng."
+        },
+        {
+          "result": "ModeNotAllowed",
+          "title": "Trò chuyện bang hội",
+          "description": "Chủ sở hữu máy chủ không cho phép loại ràng buộc này."
+        },
+        {
+          "result": "ServerNotAllowed",
+          "title": "Trò chuyện bang hội",
+          "description": "Chủ sở hữu máy chủ không cho phép liên kết trên máy chủ Discord này."
+        },
+        {
+          "result": "NotLinked",
+          "title": "Trò chuyện bang hội",
+          "description": "Người dùng Discord của bạn không được liên kết với tài khoản trò chơi. Nhận mã trong trò chơi bằng liên kết /discord và nhập mã đó vào đây bằng /link."
+        },
+        {
+          "result": "NotGuildMaster",
+          "title": "Trò chuyện bang hội",
+          "description": "Chỉ có chủ bang hội mới có thể làm điều này. Chọn nhân vật chủ bang hội của bạn bằng /character."
+        },
+        {
+          "result": "NotAllianceMaster",
+          "title": "Trò chuyện bang hội",
+          "description": "Chỉ có chủ nhân của liên minh mới có thể ràng buộc cuộc trò chuyện của liên minh."
+        },
+        {
+          "result": "ChannelInUse",
+          "title": "Trò chuyện bang hội",
+          "description": "Kênh này đã bị ràng buộc với cuộc trò chuyện của bang hội hoặc liên minh khác."
+        },
+        {
+          "result": "NotBound",
+          "title": "Trò chuyện bang hội",
+          "description": "Kênh này không bị ràng buộc vào cuộc trò chuyện về trò chơi."
+        },
+        {
+          "result": "AlreadyBound",
+          "title": "Trò chuyện bang hội",
+          "description": "Cuộc trò chuyện của Legends đã được liên kết với <#123>. Trước tiên hãy sử dụng /guildchat hủy liên kết trong kênh đó."
+        }
+      ],
+      "directMessages": {
+        "optOutCount": 0,
+        "loginAttempt": [
+          {
+            "UserId": 42,
+            "Title": "Tài khoản trò chơi",
+            "Description": "Ai đó đã cố đăng nhập vào tài khoản của bạn trên Server 1 trong khi bạn đang đăng nhập. Nếu đó không phải là bạn, hãy thay đổi mật khẩu của bạn."
+          }
+        ],
+        "letterReceived": [
+          {
+            "UserId": 42,
+            "Title": "Tài khoản trò chơi",
+            "Description": "Hero đã nhận được thư từ Elf\\_1: \\*Secret\\*"
+          }
+        ],
+        "friendOnline": [
+          {
+            "UserId": 42,
+            "Title": "Tài khoản trò chơi",
+            "Description": "Bạn của bạn Elf đang trực tuyến."
+          }
+        ],
+        "friendInvisibleCount": 0
+      }
+    }
+  ]
+}

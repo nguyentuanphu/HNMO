@@ -1,0 +1,1092 @@
+{
+  "source": "runtime:cbcfbc6c0:HNMO.Discord",
+  "fixedTimestampUtc": "2026-12-21T05:00:00.0000000Z",
+  "eventFormatting": [
+    {
+      "id": "en:minigame-opened",
+      "language": "en",
+      "season": "s6",
+      "eventType": "MiniGameEntranceOpenedEvent",
+      "serverId": 0,
+      "output": {
+        "category": "Events",
+        "title": "Blood Castle opens",
+        "description": "The entrance closes <t:1797830100:R>.",
+        "colorHex": "0x3498DB",
+        "colorInt": 3447003,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Server: Server 1"
+      }
+    },
+    {
+      "id": "en:minigame-started-ignored",
+      "language": "en",
+      "season": "s6",
+      "eventType": "MiniGameStartedEvent",
+      "serverId": 0,
+      "output": null
+    },
+    {
+      "id": "en:minigame-ended-winner",
+      "language": "en",
+      "season": "s6",
+      "eventType": "MiniGameEndedEvent",
+      "serverId": 0,
+      "output": {
+        "category": "Events",
+        "title": "Blood Castle",
+        "description": "**Hero\\_1** won Blood Castle 2!",
+        "colorHex": "0x3498DB",
+        "colorInt": 3447003,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Server: Server 1"
+      }
+    },
+    {
+      "id": "en:minigame-ended-no-winner-ignored",
+      "language": "en",
+      "season": "s6",
+      "eventType": "MiniGameEndedEvent",
+      "serverId": 0,
+      "output": null
+    },
+    {
+      "id": "en:invasion-started",
+      "language": "en",
+      "season": "s6",
+      "eventType": "InvasionStartedEvent",
+      "serverId": 0,
+      "output": {
+        "category": "Events",
+        "title": "Golden Invasion",
+        "description": "Monsters invade Lorencia, Devias!",
+        "colorHex": "0x3498DB",
+        "colorInt": 3447003,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Server: Server 1"
+      }
+    },
+    {
+      "id": "en:invasion-ended",
+      "language": "en",
+      "season": "s6",
+      "eventType": "InvasionEndedEvent",
+      "serverId": 0,
+      "output": {
+        "category": "Events",
+        "title": "Golden Invasion",
+        "description": "The invasion is over.",
+        "colorHex": "0x3498DB",
+        "colorInt": 3447003,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Server: Server 1"
+      }
+    },
+    {
+      "id": "en:castle-siege-register",
+      "language": "en",
+      "season": "s6",
+      "eventType": "CastleSiegeStateChangedEvent",
+      "serverId": 0,
+      "output": {
+        "category": "CastleSiege",
+        "title": "Castle Siege",
+        "description": "The guild registration for the castle siege is open until <t:1797836400:f>.",
+        "colorHex": "0xE67E22",
+        "colorInt": 15105570,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Server: Server 1"
+      }
+    },
+    {
+      "id": "en:castle-siege-ready",
+      "language": "en",
+      "season": "s6",
+      "eventType": "CastleSiegeStateChangedEvent",
+      "serverId": 0,
+      "output": {
+        "category": "CastleSiege",
+        "title": "Castle Siege",
+        "description": "The battle for the castle starts <t:1797836400:R>.",
+        "colorHex": "0xE67E22",
+        "colorInt": 15105570,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Server: Server 1"
+      }
+    },
+    {
+      "id": "en:castle-siege-start",
+      "language": "en",
+      "season": "s6",
+      "eventType": "CastleSiegeStateChangedEvent",
+      "serverId": 0,
+      "output": {
+        "category": "CastleSiege",
+        "title": "Castle Siege",
+        "description": "The battle for the castle started! It ends <t:1797836400:R>.",
+        "colorHex": "0xE67E22",
+        "colorInt": 15105570,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Server: Server 1"
+      }
+    },
+    {
+      "id": "en:castle-siege-end-with-owner",
+      "language": "en",
+      "season": "s6",
+      "eventType": "CastleSiegeStateChangedEvent",
+      "serverId": 0,
+      "output": {
+        "category": "CastleSiege",
+        "title": "Castle Siege",
+        "description": "The battle is over. **Winners** owns the castle.",
+        "colorHex": "0xE67E22",
+        "colorInt": 15105570,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Server: Server 1"
+      }
+    },
+    {
+      "id": "en:castle-siege-end-no-owner",
+      "language": "en",
+      "season": "s6",
+      "eventType": "CastleSiegeStateChangedEvent",
+      "serverId": 0,
+      "output": {
+        "category": "CastleSiege",
+        "title": "Castle Siege",
+        "description": "The battle is over. No guild owns the castle.",
+        "colorHex": "0xE67E22",
+        "colorInt": 15105570,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Server: Server 1"
+      }
+    },
+    {
+      "id": "en:castle-siege-idle-ignored",
+      "language": "en",
+      "season": "s6",
+      "eventType": "CastleSiegeStateChangedEvent",
+      "serverId": 0,
+      "output": null
+    },
+    {
+      "id": "en:item-drop-exc-anc-lvl",
+      "language": "en",
+      "season": "s6",
+      "eventType": "MonsterItemDroppedEvent",
+      "serverId": 1,
+      "output": {
+        "category": "WorldNews",
+        "title": "Rare drop",
+        "description": "**Hero** found **Excellent Ancient Sword of Destruction +9** from Kundun in Kalima 7.",
+        "colorHex": "0x2ECC71",
+        "colorInt": 3066993,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Server: Server 2"
+      }
+    },
+    {
+      "id": "en:item-drop-exc-only",
+      "language": "en",
+      "season": "s6",
+      "eventType": "MonsterItemDroppedEvent",
+      "serverId": 1,
+      "output": {
+        "category": "WorldNews",
+        "title": "Rare drop",
+        "description": "**Elf** found **Excellent Divine Bow** from Balgass in Crywolf.",
+        "colorHex": "0x2ECC71",
+        "colorInt": 3066993,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Server: Server 2"
+      }
+    },
+    {
+      "id": "en:item-drop-anc-only",
+      "language": "en",
+      "season": "s6",
+      "eventType": "MonsterItemDroppedEvent",
+      "serverId": 1,
+      "output": {
+        "category": "WorldNews",
+        "title": "Rare drop",
+        "description": "**Wizard** found **Ancient Staff +13** from Selupan in Raklion.",
+        "colorHex": "0x2ECC71",
+        "colorInt": 3066993,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Server: Server 2"
+      }
+    },
+    {
+      "id": "en:item-drop-plain",
+      "language": "en",
+      "season": "s6",
+      "eventType": "MonsterItemDroppedEvent",
+      "serverId": 1,
+      "output": {
+        "category": "WorldNews",
+        "title": "Rare drop",
+        "description": "**Knight** found **Short Sword** from Bull Fighter in Lorencia.",
+        "colorHex": "0x2ECC71",
+        "colorInt": 3066993,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Server: Server 2"
+      }
+    },
+    {
+      "id": "en:boss-killed",
+      "language": "en",
+      "season": "s6",
+      "eventType": "BossKilledEvent",
+      "serverId": 1,
+      "output": {
+        "category": "WorldNews",
+        "title": "Boss defeated",
+        "description": "**Hero** defeated **Kundun** in Kalima 7!",
+        "colorHex": "0xE74C3C",
+        "colorInt": 15158332,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Server: Server 2"
+      }
+    },
+    {
+      "id": "en:level-milestone-normal",
+      "language": "en",
+      "season": "s6",
+      "eventType": "CharacterLevelMilestoneEvent",
+      "serverId": 0,
+      "output": {
+        "category": "WorldNews",
+        "title": "Milestone",
+        "description": "**Hero** (Blade Knight) reached level 400!",
+        "colorHex": "0xF1C40F",
+        "colorInt": 15844367,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Server: Server 1"
+      }
+    },
+    {
+      "id": "en:level-milestone-master",
+      "language": "en",
+      "season": "s6",
+      "eventType": "CharacterLevelMilestoneEvent",
+      "serverId": 0,
+      "output": {
+        "category": "WorldNews",
+        "title": "Milestone",
+        "description": "**Hero** (Blade Master) reached master level 100!",
+        "colorHex": "0xF1C40F",
+        "colorInt": 15844367,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Server: Server 1"
+      }
+    },
+    {
+      "id": "en:world-boss-soon",
+      "language": "en",
+      "season": "s6",
+      "eventType": "WorldBossAnnouncedEvent",
+      "serverId": 0,
+      "output": {
+        "category": "Events",
+        "title": "Red Dragon",
+        "description": "Red Dragon appears in 5 min (<t:1797830100:R>)",
+        "colorHex": "0x3498DB",
+        "colorInt": 3447003,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Server: Server 1"
+      }
+    },
+    {
+      "id": "en:world-boss-spawn",
+      "language": "en",
+      "season": "s6",
+      "eventType": "WorldBossAnnouncedEvent",
+      "serverId": 0,
+      "output": {
+        "category": "Events",
+        "title": "Red Dragon",
+        "description": "Red Dragon spawned in Lorencia",
+        "colorHex": "0x3498DB",
+        "colorInt": 3447003,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Server: Server 1"
+      }
+    },
+    {
+      "id": "en:world-boss-kill",
+      "language": "en",
+      "season": "s6",
+      "eventType": "WorldBossAnnouncedEvent",
+      "serverId": 0,
+      "output": {
+        "category": "Events",
+        "title": "Red Dragon",
+        "description": "Hero defeated Red Dragon",
+        "colorHex": "0xE74C3C",
+        "colorInt": 15158332,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Server: Server 1"
+      }
+    },
+    {
+      "id": "en:community-rare-drop",
+      "language": "en",
+      "season": "s6",
+      "eventType": "CommunityHighlightEvent",
+      "serverId": 0,
+      "output": {
+        "category": "WorldNews",
+        "title": "Highlight",
+        "description": "Hero found Exc Sword",
+        "colorHex": "0x2ECC71",
+        "colorInt": 3066993,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Server: Server 1"
+      }
+    },
+    {
+      "id": "en:community-boss-kill",
+      "language": "en",
+      "season": "s6",
+      "eventType": "CommunityHighlightEvent",
+      "serverId": 0,
+      "output": {
+        "category": "WorldNews",
+        "title": "Highlight",
+        "description": "Hero killed boss",
+        "colorHex": "0xE74C3C",
+        "colorInt": 15158332,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Server: Server 1"
+      }
+    },
+    {
+      "id": "en:community-guild-level",
+      "language": "en",
+      "season": "s6",
+      "eventType": "CommunityHighlightEvent",
+      "serverId": 0,
+      "output": {
+        "category": "WorldNews",
+        "title": "Highlight",
+        "description": "Legends reached level 5",
+        "colorHex": "0xF1C40F",
+        "colorInt": 15844367,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Server: Server 1"
+      }
+    },
+    {
+      "id": "en:global-notice-markdown",
+      "language": "en",
+      "season": "s6",
+      "eventType": "GlobalNoticeEvent",
+      "serverId": 0,
+      "output": {
+        "category": "Notices",
+        "title": "Notice",
+        "description": "\\*\\*Event\\*\\* at \\_8\\_ \\~soon\\~ \\`now\\` \\|\\|hide\\|\\| \\>q \\[a\\]\\(b\\)\\#1\\\\",
+        "colorHex": "0x9B59B6",
+        "colorInt": 10181046,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Server: Server 1"
+      }
+    },
+    {
+      "id": "vi:minigame-opened",
+      "language": "vi",
+      "season": "s6",
+      "eventType": "MiniGameEntranceOpenedEvent",
+      "serverId": 0,
+      "output": {
+        "category": "Events",
+        "title": "Huyet Lau mở ra",
+        "description": "Lối vào đóng <t:1797830100:R>.",
+        "colorHex": "0x3498DB",
+        "colorInt": 3447003,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Máy chủ: Server 1"
+      }
+    },
+    {
+      "id": "vi:minigame-started-ignored",
+      "language": "vi",
+      "season": "s6",
+      "eventType": "MiniGameStartedEvent",
+      "serverId": 0,
+      "output": null
+    },
+    {
+      "id": "vi:minigame-ended-winner",
+      "language": "vi",
+      "season": "s6",
+      "eventType": "MiniGameEndedEvent",
+      "serverId": 0,
+      "output": {
+        "category": "Events",
+        "title": "Blood Castle",
+        "description": "**Hero\\_1** đã thắng Blood Castle 2!",
+        "colorHex": "0x3498DB",
+        "colorInt": 3447003,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Máy chủ: Server 1"
+      }
+    },
+    {
+      "id": "vi:minigame-ended-no-winner-ignored",
+      "language": "vi",
+      "season": "s6",
+      "eventType": "MiniGameEndedEvent",
+      "serverId": 0,
+      "output": null
+    },
+    {
+      "id": "vi:invasion-started",
+      "language": "vi",
+      "season": "s6",
+      "eventType": "InvasionStartedEvent",
+      "serverId": 0,
+      "output": {
+        "category": "Events",
+        "title": "Golden Invasion",
+        "description": "Quái vật xâm chiếm Lorencia, Devias!",
+        "colorHex": "0x3498DB",
+        "colorInt": 3447003,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Máy chủ: Server 1"
+      }
+    },
+    {
+      "id": "vi:invasion-ended",
+      "language": "vi",
+      "season": "s6",
+      "eventType": "InvasionEndedEvent",
+      "serverId": 0,
+      "output": {
+        "category": "Events",
+        "title": "Golden Invasion",
+        "description": "Cuộc xâm lược đã kết thúc.",
+        "colorHex": "0x3498DB",
+        "colorInt": 3447003,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Máy chủ: Server 1"
+      }
+    },
+    {
+      "id": "vi:castle-siege-register",
+      "language": "vi",
+      "season": "s6",
+      "eventType": "CastleSiegeStateChangedEvent",
+      "serverId": 0,
+      "output": {
+        "category": "CastleSiege",
+        "title": "Công thành chiến",
+        "description": "Việc đăng ký bang hội cho cuộc vây hãm lâu đài được mở cho đến <t:1797836400:f>.",
+        "colorHex": "0xE67E22",
+        "colorInt": 15105570,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Máy chủ: Server 1"
+      }
+    },
+    {
+      "id": "vi:castle-siege-ready",
+      "language": "vi",
+      "season": "s6",
+      "eventType": "CastleSiegeStateChangedEvent",
+      "serverId": 0,
+      "output": {
+        "category": "CastleSiege",
+        "title": "Công thành chiến",
+        "description": "Cuộc chiến giành lâu đài bắt đầu <t:1797836400:R>.",
+        "colorHex": "0xE67E22",
+        "colorInt": 15105570,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Máy chủ: Server 1"
+      }
+    },
+    {
+      "id": "vi:castle-siege-start",
+      "language": "vi",
+      "season": "s6",
+      "eventType": "CastleSiegeStateChangedEvent",
+      "serverId": 0,
+      "output": {
+        "category": "CastleSiege",
+        "title": "Công thành chiến",
+        "description": "Cuộc chiến giành lâu đài bắt đầu! Nó kết thúc <t:1797836400:R>.",
+        "colorHex": "0xE67E22",
+        "colorInt": 15105570,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Máy chủ: Server 1"
+      }
+    },
+    {
+      "id": "vi:castle-siege-end-with-owner",
+      "language": "vi",
+      "season": "s6",
+      "eventType": "CastleSiegeStateChangedEvent",
+      "serverId": 0,
+      "output": {
+        "category": "CastleSiege",
+        "title": "Công thành chiến",
+        "description": "Trận chiến kết thúc. **Winners** sở hữu lâu đài.",
+        "colorHex": "0xE67E22",
+        "colorInt": 15105570,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Máy chủ: Server 1"
+      }
+    },
+    {
+      "id": "vi:castle-siege-end-no-owner",
+      "language": "vi",
+      "season": "s6",
+      "eventType": "CastleSiegeStateChangedEvent",
+      "serverId": 0,
+      "output": {
+        "category": "CastleSiege",
+        "title": "Công thành chiến",
+        "description": "Trận chiến kết thúc. Không có bang hội nào sở hữu lâu đài.",
+        "colorHex": "0xE67E22",
+        "colorInt": 15105570,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Máy chủ: Server 1"
+      }
+    },
+    {
+      "id": "vi:castle-siege-idle-ignored",
+      "language": "vi",
+      "season": "s6",
+      "eventType": "CastleSiegeStateChangedEvent",
+      "serverId": 0,
+      "output": null
+    },
+    {
+      "id": "vi:item-drop-exc-anc-lvl",
+      "language": "vi",
+      "season": "s6",
+      "eventType": "MonsterItemDroppedEvent",
+      "serverId": 1,
+      "output": {
+        "category": "WorldNews",
+        "title": "Giọt hiếm",
+        "description": "**Hero** được tìm thấy **Đồ hoàn hảo Thần Sword of Destruction +9** từ Kundun trong Kalima 7.",
+        "colorHex": "0x2ECC71",
+        "colorInt": 3066993,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Máy chủ: Server 2"
+      }
+    },
+    {
+      "id": "vi:item-drop-exc-only",
+      "language": "vi",
+      "season": "s6",
+      "eventType": "MonsterItemDroppedEvent",
+      "serverId": 1,
+      "output": {
+        "category": "WorldNews",
+        "title": "Giọt hiếm",
+        "description": "**Elf** được tìm thấy **Đồ hoàn hảo Divine Bow** từ Balgass trong Crywolf.",
+        "colorHex": "0x2ECC71",
+        "colorInt": 3066993,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Máy chủ: Server 2"
+      }
+    },
+    {
+      "id": "vi:item-drop-anc-only",
+      "language": "vi",
+      "season": "s6",
+      "eventType": "MonsterItemDroppedEvent",
+      "serverId": 1,
+      "output": {
+        "category": "WorldNews",
+        "title": "Giọt hiếm",
+        "description": "**Wizard** được tìm thấy **Thần Staff +13** từ Selupan trong Raklion.",
+        "colorHex": "0x2ECC71",
+        "colorInt": 3066993,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Máy chủ: Server 2"
+      }
+    },
+    {
+      "id": "vi:item-drop-plain",
+      "language": "vi",
+      "season": "s6",
+      "eventType": "MonsterItemDroppedEvent",
+      "serverId": 1,
+      "output": {
+        "category": "WorldNews",
+        "title": "Giọt hiếm",
+        "description": "**Knight** được tìm thấy **Short Sword** từ Bull Fighter trong Lorencia.",
+        "colorHex": "0x2ECC71",
+        "colorInt": 3066993,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Máy chủ: Server 2"
+      }
+    },
+    {
+      "id": "vi:boss-killed",
+      "language": "vi",
+      "season": "s6",
+      "eventType": "BossKilledEvent",
+      "serverId": 1,
+      "output": {
+        "category": "WorldNews",
+        "title": "Boss bị đánh bại",
+        "description": "**Hero** đã đánh bại **Kundun** trong Kalima 7!",
+        "colorHex": "0xE74C3C",
+        "colorInt": 15158332,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Máy chủ: Server 2"
+      }
+    },
+    {
+      "id": "vi:level-milestone-normal",
+      "language": "vi",
+      "season": "s6",
+      "eventType": "CharacterLevelMilestoneEvent",
+      "serverId": 0,
+      "output": {
+        "category": "WorldNews",
+        "title": "Cột mốc quan trọng",
+        "description": "**Hero** (Blade Knight) đã đạt đến cấp độ 400!",
+        "colorHex": "0xF1C40F",
+        "colorInt": 15844367,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Máy chủ: Server 1"
+      }
+    },
+    {
+      "id": "vi:level-milestone-master",
+      "language": "vi",
+      "season": "s6",
+      "eventType": "CharacterLevelMilestoneEvent",
+      "serverId": 0,
+      "output": {
+        "category": "WorldNews",
+        "title": "Cột mốc quan trọng",
+        "description": "**Hero** (Blade Master) đã đạt cấp độ cao nhất 100!",
+        "colorHex": "0xF1C40F",
+        "colorInt": 15844367,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Máy chủ: Server 1"
+      }
+    },
+    {
+      "id": "vi:world-boss-soon",
+      "language": "vi",
+      "season": "s6",
+      "eventType": "WorldBossAnnouncedEvent",
+      "serverId": 0,
+      "output": {
+        "category": "Events",
+        "title": "Rong Do",
+        "description": "Rong Do xuat hien sau 5 phut (<t:1797830100:R>)",
+        "colorHex": "0x3498DB",
+        "colorInt": 3447003,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Máy chủ: Server 1"
+      }
+    },
+    {
+      "id": "vi:world-boss-spawn",
+      "language": "vi",
+      "season": "s6",
+      "eventType": "WorldBossAnnouncedEvent",
+      "serverId": 0,
+      "output": {
+        "category": "Events",
+        "title": "Rong Do",
+        "description": "Rong Do da xuat hien tai Lorencia",
+        "colorHex": "0x3498DB",
+        "colorInt": 3447003,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Máy chủ: Server 1"
+      }
+    },
+    {
+      "id": "vi:world-boss-kill",
+      "language": "vi",
+      "season": "s6",
+      "eventType": "WorldBossAnnouncedEvent",
+      "serverId": 0,
+      "output": {
+        "category": "Events",
+        "title": "Rong Do",
+        "description": "Hero da ha Rong Do",
+        "colorHex": "0xE74C3C",
+        "colorInt": 15158332,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Máy chủ: Server 1"
+      }
+    },
+    {
+      "id": "vi:community-rare-drop",
+      "language": "vi",
+      "season": "s6",
+      "eventType": "CommunityHighlightEvent",
+      "serverId": 0,
+      "output": {
+        "category": "WorldNews",
+        "title": "Đánh dấu",
+        "description": "Hero nhat duoc Kiem hoan hao",
+        "colorHex": "0x2ECC71",
+        "colorInt": 3066993,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Máy chủ: Server 1"
+      }
+    },
+    {
+      "id": "vi:community-boss-kill",
+      "language": "vi",
+      "season": "s6",
+      "eventType": "CommunityHighlightEvent",
+      "serverId": 0,
+      "output": {
+        "category": "WorldNews",
+        "title": "Đánh dấu",
+        "description": "Hero ha boss",
+        "colorHex": "0xE74C3C",
+        "colorInt": 15158332,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Máy chủ: Server 1"
+      }
+    },
+    {
+      "id": "vi:community-guild-level",
+      "language": "vi",
+      "season": "s6",
+      "eventType": "CommunityHighlightEvent",
+      "serverId": 0,
+      "output": {
+        "category": "WorldNews",
+        "title": "Đánh dấu",
+        "description": "Legends dat cap 5",
+        "colorHex": "0xF1C40F",
+        "colorInt": 15844367,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Máy chủ: Server 1"
+      }
+    },
+    {
+      "id": "vi:global-notice-markdown",
+      "language": "vi",
+      "season": "s6",
+      "eventType": "GlobalNoticeEvent",
+      "serverId": 0,
+      "output": {
+        "category": "Notices",
+        "title": "Thông báo",
+        "description": "\\*\\*Event\\*\\* at \\_8\\_ \\~soon\\~ \\`now\\` \\|\\|hide\\|\\| \\>q \\[a\\]\\(b\\)\\#1\\\\",
+        "colorHex": "0x9B59B6",
+        "colorInt": 10181046,
+        "timestampUtc": "2026-12-21T05:00:00.0000000Z",
+        "footer": "Máy chủ: Server 1"
+      }
+    }
+  ],
+  "realmFooterFormatting": [
+    {
+      "season": "s6",
+      "hasServerName": true,
+      "footer": "Server: RealmGS-2"
+    },
+    {
+      "season": "s6",
+      "hasServerName": false,
+      "footer": null
+    },
+    {
+      "season": "s9",
+      "hasServerName": true,
+      "footer": "[S9] Server: RealmGS-2"
+    },
+    {
+      "season": "s9",
+      "hasServerName": false,
+      "footer": "S9"
+    },
+    {
+      "season": "arena",
+      "hasServerName": true,
+      "footer": "[Arena] Server: RealmGS-2"
+    },
+    {
+      "season": "arena",
+      "hasServerName": false,
+      "footer": "Arena"
+    },
+    {
+      "season": "classic",
+      "hasServerName": true,
+      "footer": "[Classic] Server: RealmGS-2"
+    },
+    {
+      "season": "classic",
+      "hasServerName": false,
+      "footer": "Classic"
+    }
+  ],
+  "statusAndPresence": [
+    {
+      "language": "en",
+      "season": "s6",
+      "seasonLabel": "",
+      "statusTitle": "Server status",
+      "presenceOnline": "12 players online",
+      "presenceEmpty": "0 players online",
+      "onlineEmbed": {
+        "Title": "Server status",
+        "Description": "\uD83D\uDFE2 **Server\\_1**: 12 / 100 players\n\uD83D\uDD34 **Server 2**: offline",
+        "colorHex": "0x2ECC71"
+      },
+      "offlineEmbed": {
+        "Title": "Server status",
+        "Description": "\uD83D\uDD34 **Server 1**: offline",
+        "colorHex": "0xE74C3C"
+      },
+      "emptyEmbed": {
+        "Title": "Server status",
+        "Description": "No game server is running.",
+        "colorHex": "0xE74C3C"
+      }
+    },
+    {
+      "language": "en",
+      "season": "s9",
+      "seasonLabel": "S9",
+      "statusTitle": "Server status [S9]",
+      "presenceOnline": "12 players online [S9]",
+      "presenceEmpty": "0 players online [S9]",
+      "onlineEmbed": {
+        "Title": "Server status [S9]",
+        "Description": "\uD83D\uDFE2 **Server\\_1**: 12 / 100 players\n\uD83D\uDD34 **Server 2**: offline",
+        "colorHex": "0x2ECC71"
+      },
+      "offlineEmbed": {
+        "Title": "Server status [S9]",
+        "Description": "\uD83D\uDD34 **Server 1**: offline",
+        "colorHex": "0xE74C3C"
+      },
+      "emptyEmbed": {
+        "Title": "Server status [S9]",
+        "Description": "No game server is running.",
+        "colorHex": "0xE74C3C"
+      }
+    },
+    {
+      "language": "en",
+      "season": "arena",
+      "seasonLabel": "Arena",
+      "statusTitle": "Server status [Arena]",
+      "presenceOnline": "12 players online [Arena]",
+      "presenceEmpty": "0 players online [Arena]",
+      "onlineEmbed": {
+        "Title": "Server status [Arena]",
+        "Description": "\uD83D\uDFE2 **Server\\_1**: 12 / 100 players\n\uD83D\uDD34 **Server 2**: offline",
+        "colorHex": "0x2ECC71"
+      },
+      "offlineEmbed": {
+        "Title": "Server status [Arena]",
+        "Description": "\uD83D\uDD34 **Server 1**: offline",
+        "colorHex": "0xE74C3C"
+      },
+      "emptyEmbed": {
+        "Title": "Server status [Arena]",
+        "Description": "No game server is running.",
+        "colorHex": "0xE74C3C"
+      }
+    },
+    {
+      "language": "en",
+      "season": "classic",
+      "seasonLabel": "Classic",
+      "statusTitle": "Server status [Classic]",
+      "presenceOnline": "12 players online [Classic]",
+      "presenceEmpty": "0 players online [Classic]",
+      "onlineEmbed": {
+        "Title": "Server status [Classic]",
+        "Description": "\uD83D\uDFE2 **Server\\_1**: 12 / 100 players\n\uD83D\uDD34 **Server 2**: offline",
+        "colorHex": "0x2ECC71"
+      },
+      "offlineEmbed": {
+        "Title": "Server status [Classic]",
+        "Description": "\uD83D\uDD34 **Server 1**: offline",
+        "colorHex": "0xE74C3C"
+      },
+      "emptyEmbed": {
+        "Title": "Server status [Classic]",
+        "Description": "No game server is running.",
+        "colorHex": "0xE74C3C"
+      }
+    },
+    {
+      "language": "vi",
+      "season": "s6",
+      "seasonLabel": "",
+      "statusTitle": "Trạng thái máy chủ",
+      "presenceOnline": "Người chơi 12 trực tuyến",
+      "presenceEmpty": "Người chơi 0 trực tuyến",
+      "onlineEmbed": {
+        "Title": "Trạng thái máy chủ",
+        "Description": "\uD83D\uDFE2 **Server\\_1**: Người chơi 12 / 100\n\uD83D\uDD34 **Server 2**: ngoại tuyến",
+        "colorHex": "0x2ECC71"
+      },
+      "offlineEmbed": {
+        "Title": "Trạng thái máy chủ",
+        "Description": "\uD83D\uDD34 **Server 1**: ngoại tuyến",
+        "colorHex": "0xE74C3C"
+      },
+      "emptyEmbed": {
+        "Title": "Trạng thái máy chủ",
+        "Description": "Không có máy chủ trò chơi đang chạy.",
+        "colorHex": "0xE74C3C"
+      }
+    },
+    {
+      "language": "vi",
+      "season": "s9",
+      "seasonLabel": "S9",
+      "statusTitle": "Trạng thái máy chủ [S9]",
+      "presenceOnline": "Người chơi 12 trực tuyến [S9]",
+      "presenceEmpty": "Người chơi 0 trực tuyến [S9]",
+      "onlineEmbed": {
+        "Title": "Trạng thái máy chủ [S9]",
+        "Description": "\uD83D\uDFE2 **Server\\_1**: Người chơi 12 / 100\n\uD83D\uDD34 **Server 2**: ngoại tuyến",
+        "colorHex": "0x2ECC71"
+      },
+      "offlineEmbed": {
+        "Title": "Trạng thái máy chủ [S9]",
+        "Description": "\uD83D\uDD34 **Server 1**: ngoại tuyến",
+        "colorHex": "0xE74C3C"
+      },
+      "emptyEmbed": {
+        "Title": "Trạng thái máy chủ [S9]",
+        "Description": "Không có máy chủ trò chơi đang chạy.",
+        "colorHex": "0xE74C3C"
+      }
+    },
+    {
+      "language": "vi",
+      "season": "arena",
+      "seasonLabel": "Arena",
+      "statusTitle": "Trạng thái máy chủ [Arena]",
+      "presenceOnline": "Người chơi 12 trực tuyến [Arena]",
+      "presenceEmpty": "Người chơi 0 trực tuyến [Arena]",
+      "onlineEmbed": {
+        "Title": "Trạng thái máy chủ [Arena]",
+        "Description": "\uD83D\uDFE2 **Server\\_1**: Người chơi 12 / 100\n\uD83D\uDD34 **Server 2**: ngoại tuyến",
+        "colorHex": "0x2ECC71"
+      },
+      "offlineEmbed": {
+        "Title": "Trạng thái máy chủ [Arena]",
+        "Description": "\uD83D\uDD34 **Server 1**: ngoại tuyến",
+        "colorHex": "0xE74C3C"
+      },
+      "emptyEmbed": {
+        "Title": "Trạng thái máy chủ [Arena]",
+        "Description": "Không có máy chủ trò chơi đang chạy.",
+        "colorHex": "0xE74C3C"
+      }
+    },
+    {
+      "language": "vi",
+      "season": "classic",
+      "seasonLabel": "Classic",
+      "statusTitle": "Trạng thái máy chủ [Classic]",
+      "presenceOnline": "Người chơi 12 trực tuyến [Classic]",
+      "presenceEmpty": "Người chơi 0 trực tuyến [Classic]",
+      "onlineEmbed": {
+        "Title": "Trạng thái máy chủ [Classic]",
+        "Description": "\uD83D\uDFE2 **Server\\_1**: Người chơi 12 / 100\n\uD83D\uDD34 **Server 2**: ngoại tuyến",
+        "colorHex": "0x2ECC71"
+      },
+      "offlineEmbed": {
+        "Title": "Trạng thái máy chủ [Classic]",
+        "Description": "\uD83D\uDD34 **Server 1**: ngoại tuyến",
+        "colorHex": "0xE74C3C"
+      },
+      "emptyEmbed": {
+        "Title": "Trạng thái máy chủ [Classic]",
+        "Description": "Không có máy chủ trò chơi đang chạy.",
+        "colorHex": "0xE74C3C"
+      }
+    }
+  ],
+  "markdownEscape": [
+    {
+      "input": "plain",
+      "escaped": "plain"
+    },
+    {
+      "input": "a\\b*c_d~e`f|g>h[i]j(k)l#m",
+      "escaped": "a\\\\b\\*c\\_d\\~e\\`f\\|g\\>h\\[i\\]j\\(k\\)l\\#m"
+    },
+    {
+      "input": "**bold** @everyone <@123>",
+      "escaped": "\\*\\*bold\\*\\* @everyone <@123\\>"
+    },
+    {
+      "input": "no-escape: !?.,:;-+='\"/$%&",
+      "escaped": "no-escape: !?.,:;-+='\"/$%&"
+    }
+  ],
+  "embedLimit": [
+    {
+      "inputLengths": {
+        "titleLen": 256,
+        "descLen": 4096,
+        "footerLen": 2048
+      },
+      "outputLengths": {
+        "titleLen": 256,
+        "descLen": 4096,
+        "footerLen": 2048,
+        "textLength": 6400
+      },
+      "endsWithEllipsis": {
+        "title": false,
+        "desc": false,
+        "footer": false
+      }
+    },
+    {
+      "inputLengths": {
+        "titleLen": 257,
+        "descLen": 4097,
+        "footerLen": 2049
+      },
+      "outputLengths": {
+        "titleLen": 256,
+        "descLen": 4096,
+        "footerLen": 2048,
+        "textLength": 6400
+      },
+      "endsWithEllipsis": {
+        "title": true,
+        "desc": true,
+        "footer": true
+      }
+    },
+    {
+      "inputLengths": {
+        "titleLen": 300,
+        "descLen": 5000,
+        "footerLen": 2500
+      },
+      "outputLengths": {
+        "titleLen": 256,
+        "descLen": 4096,
+        "footerLen": 2048,
+        "textLength": 6400
+      },
+      "endsWithEllipsis": {
+        "title": true,
+        "desc": true,
+        "footer": true
+      }
+    }
+  ]
+}

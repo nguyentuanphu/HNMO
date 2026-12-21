@@ -1,0 +1,827 @@
+{
+  "source": "runtime:cbcfbc6c0:HNMO.Discord",
+  "deliveryRoutes": [
+    {
+      "useBot": null,
+      "botState": "Stopped",
+      "categoryDisabled": false,
+      "hasBotChannel": false,
+      "hasWebhook": false,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": null,
+      "botState": "Stopped",
+      "categoryDisabled": false,
+      "hasBotChannel": false,
+      "hasWebhook": true,
+      "resolvedChannelId": null,
+      "resolvedWebhook": "<webhook-url>"
+    },
+    {
+      "useBot": null,
+      "botState": "Stopped",
+      "categoryDisabled": false,
+      "hasBotChannel": true,
+      "hasWebhook": false,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": null,
+      "botState": "Stopped",
+      "categoryDisabled": false,
+      "hasBotChannel": true,
+      "hasWebhook": true,
+      "resolvedChannelId": null,
+      "resolvedWebhook": "<webhook-url>"
+    },
+    {
+      "useBot": null,
+      "botState": "Stopped",
+      "categoryDisabled": true,
+      "hasBotChannel": false,
+      "hasWebhook": false,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": null,
+      "botState": "Stopped",
+      "categoryDisabled": true,
+      "hasBotChannel": false,
+      "hasWebhook": true,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": null,
+      "botState": "Stopped",
+      "categoryDisabled": true,
+      "hasBotChannel": true,
+      "hasWebhook": false,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": null,
+      "botState": "Stopped",
+      "categoryDisabled": true,
+      "hasBotChannel": true,
+      "hasWebhook": true,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": null,
+      "botState": "Starting",
+      "categoryDisabled": false,
+      "hasBotChannel": false,
+      "hasWebhook": false,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": null,
+      "botState": "Starting",
+      "categoryDisabled": false,
+      "hasBotChannel": false,
+      "hasWebhook": true,
+      "resolvedChannelId": null,
+      "resolvedWebhook": "<webhook-url>"
+    },
+    {
+      "useBot": null,
+      "botState": "Starting",
+      "categoryDisabled": false,
+      "hasBotChannel": true,
+      "hasWebhook": false,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": null,
+      "botState": "Starting",
+      "categoryDisabled": false,
+      "hasBotChannel": true,
+      "hasWebhook": true,
+      "resolvedChannelId": null,
+      "resolvedWebhook": "<webhook-url>"
+    },
+    {
+      "useBot": null,
+      "botState": "Starting",
+      "categoryDisabled": true,
+      "hasBotChannel": false,
+      "hasWebhook": false,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": null,
+      "botState": "Starting",
+      "categoryDisabled": true,
+      "hasBotChannel": false,
+      "hasWebhook": true,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": null,
+      "botState": "Starting",
+      "categoryDisabled": true,
+      "hasBotChannel": true,
+      "hasWebhook": false,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": null,
+      "botState": "Starting",
+      "categoryDisabled": true,
+      "hasBotChannel": true,
+      "hasWebhook": true,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": null,
+      "botState": "Started",
+      "categoryDisabled": false,
+      "hasBotChannel": false,
+      "hasWebhook": false,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": null,
+      "botState": "Started",
+      "categoryDisabled": false,
+      "hasBotChannel": false,
+      "hasWebhook": true,
+      "resolvedChannelId": null,
+      "resolvedWebhook": "<webhook-url>"
+    },
+    {
+      "useBot": null,
+      "botState": "Started",
+      "categoryDisabled": false,
+      "hasBotChannel": true,
+      "hasWebhook": false,
+      "resolvedChannelId": 42,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": null,
+      "botState": "Started",
+      "categoryDisabled": false,
+      "hasBotChannel": true,
+      "hasWebhook": true,
+      "resolvedChannelId": 42,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": null,
+      "botState": "Started",
+      "categoryDisabled": true,
+      "hasBotChannel": false,
+      "hasWebhook": false,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": null,
+      "botState": "Started",
+      "categoryDisabled": true,
+      "hasBotChannel": false,
+      "hasWebhook": true,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": null,
+      "botState": "Started",
+      "categoryDisabled": true,
+      "hasBotChannel": true,
+      "hasWebhook": false,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": null,
+      "botState": "Started",
+      "categoryDisabled": true,
+      "hasBotChannel": true,
+      "hasWebhook": true,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": true,
+      "botState": "Stopped",
+      "categoryDisabled": false,
+      "hasBotChannel": false,
+      "hasWebhook": false,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": true,
+      "botState": "Stopped",
+      "categoryDisabled": false,
+      "hasBotChannel": false,
+      "hasWebhook": true,
+      "resolvedChannelId": null,
+      "resolvedWebhook": "<webhook-url>"
+    },
+    {
+      "useBot": true,
+      "botState": "Stopped",
+      "categoryDisabled": false,
+      "hasBotChannel": true,
+      "hasWebhook": false,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": true,
+      "botState": "Stopped",
+      "categoryDisabled": false,
+      "hasBotChannel": true,
+      "hasWebhook": true,
+      "resolvedChannelId": null,
+      "resolvedWebhook": "<webhook-url>"
+    },
+    {
+      "useBot": true,
+      "botState": "Stopped",
+      "categoryDisabled": true,
+      "hasBotChannel": false,
+      "hasWebhook": false,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": true,
+      "botState": "Stopped",
+      "categoryDisabled": true,
+      "hasBotChannel": false,
+      "hasWebhook": true,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": true,
+      "botState": "Stopped",
+      "categoryDisabled": true,
+      "hasBotChannel": true,
+      "hasWebhook": false,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": true,
+      "botState": "Stopped",
+      "categoryDisabled": true,
+      "hasBotChannel": true,
+      "hasWebhook": true,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": true,
+      "botState": "Starting",
+      "categoryDisabled": false,
+      "hasBotChannel": false,
+      "hasWebhook": false,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": true,
+      "botState": "Starting",
+      "categoryDisabled": false,
+      "hasBotChannel": false,
+      "hasWebhook": true,
+      "resolvedChannelId": null,
+      "resolvedWebhook": "<webhook-url>"
+    },
+    {
+      "useBot": true,
+      "botState": "Starting",
+      "categoryDisabled": false,
+      "hasBotChannel": true,
+      "hasWebhook": false,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": true,
+      "botState": "Starting",
+      "categoryDisabled": false,
+      "hasBotChannel": true,
+      "hasWebhook": true,
+      "resolvedChannelId": null,
+      "resolvedWebhook": "<webhook-url>"
+    },
+    {
+      "useBot": true,
+      "botState": "Starting",
+      "categoryDisabled": true,
+      "hasBotChannel": false,
+      "hasWebhook": false,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": true,
+      "botState": "Starting",
+      "categoryDisabled": true,
+      "hasBotChannel": false,
+      "hasWebhook": true,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": true,
+      "botState": "Starting",
+      "categoryDisabled": true,
+      "hasBotChannel": true,
+      "hasWebhook": false,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": true,
+      "botState": "Starting",
+      "categoryDisabled": true,
+      "hasBotChannel": true,
+      "hasWebhook": true,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": true,
+      "botState": "Started",
+      "categoryDisabled": false,
+      "hasBotChannel": false,
+      "hasWebhook": false,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": true,
+      "botState": "Started",
+      "categoryDisabled": false,
+      "hasBotChannel": false,
+      "hasWebhook": true,
+      "resolvedChannelId": null,
+      "resolvedWebhook": "<webhook-url>"
+    },
+    {
+      "useBot": true,
+      "botState": "Started",
+      "categoryDisabled": false,
+      "hasBotChannel": true,
+      "hasWebhook": false,
+      "resolvedChannelId": 42,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": true,
+      "botState": "Started",
+      "categoryDisabled": false,
+      "hasBotChannel": true,
+      "hasWebhook": true,
+      "resolvedChannelId": 42,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": true,
+      "botState": "Started",
+      "categoryDisabled": true,
+      "hasBotChannel": false,
+      "hasWebhook": false,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": true,
+      "botState": "Started",
+      "categoryDisabled": true,
+      "hasBotChannel": false,
+      "hasWebhook": true,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": true,
+      "botState": "Started",
+      "categoryDisabled": true,
+      "hasBotChannel": true,
+      "hasWebhook": false,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": true,
+      "botState": "Started",
+      "categoryDisabled": true,
+      "hasBotChannel": true,
+      "hasWebhook": true,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": false,
+      "botState": "Stopped",
+      "categoryDisabled": false,
+      "hasBotChannel": false,
+      "hasWebhook": false,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": false,
+      "botState": "Stopped",
+      "categoryDisabled": false,
+      "hasBotChannel": false,
+      "hasWebhook": true,
+      "resolvedChannelId": null,
+      "resolvedWebhook": "<webhook-url>"
+    },
+    {
+      "useBot": false,
+      "botState": "Stopped",
+      "categoryDisabled": false,
+      "hasBotChannel": true,
+      "hasWebhook": false,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": false,
+      "botState": "Stopped",
+      "categoryDisabled": false,
+      "hasBotChannel": true,
+      "hasWebhook": true,
+      "resolvedChannelId": null,
+      "resolvedWebhook": "<webhook-url>"
+    },
+    {
+      "useBot": false,
+      "botState": "Stopped",
+      "categoryDisabled": true,
+      "hasBotChannel": false,
+      "hasWebhook": false,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": false,
+      "botState": "Stopped",
+      "categoryDisabled": true,
+      "hasBotChannel": false,
+      "hasWebhook": true,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": false,
+      "botState": "Stopped",
+      "categoryDisabled": true,
+      "hasBotChannel": true,
+      "hasWebhook": false,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": false,
+      "botState": "Stopped",
+      "categoryDisabled": true,
+      "hasBotChannel": true,
+      "hasWebhook": true,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": false,
+      "botState": "Starting",
+      "categoryDisabled": false,
+      "hasBotChannel": false,
+      "hasWebhook": false,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": false,
+      "botState": "Starting",
+      "categoryDisabled": false,
+      "hasBotChannel": false,
+      "hasWebhook": true,
+      "resolvedChannelId": null,
+      "resolvedWebhook": "<webhook-url>"
+    },
+    {
+      "useBot": false,
+      "botState": "Starting",
+      "categoryDisabled": false,
+      "hasBotChannel": true,
+      "hasWebhook": false,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": false,
+      "botState": "Starting",
+      "categoryDisabled": false,
+      "hasBotChannel": true,
+      "hasWebhook": true,
+      "resolvedChannelId": null,
+      "resolvedWebhook": "<webhook-url>"
+    },
+    {
+      "useBot": false,
+      "botState": "Starting",
+      "categoryDisabled": true,
+      "hasBotChannel": false,
+      "hasWebhook": false,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": false,
+      "botState": "Starting",
+      "categoryDisabled": true,
+      "hasBotChannel": false,
+      "hasWebhook": true,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": false,
+      "botState": "Starting",
+      "categoryDisabled": true,
+      "hasBotChannel": true,
+      "hasWebhook": false,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": false,
+      "botState": "Starting",
+      "categoryDisabled": true,
+      "hasBotChannel": true,
+      "hasWebhook": true,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": false,
+      "botState": "Started",
+      "categoryDisabled": false,
+      "hasBotChannel": false,
+      "hasWebhook": false,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": false,
+      "botState": "Started",
+      "categoryDisabled": false,
+      "hasBotChannel": false,
+      "hasWebhook": true,
+      "resolvedChannelId": null,
+      "resolvedWebhook": "<webhook-url>"
+    },
+    {
+      "useBot": false,
+      "botState": "Started",
+      "categoryDisabled": false,
+      "hasBotChannel": true,
+      "hasWebhook": false,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": false,
+      "botState": "Started",
+      "categoryDisabled": false,
+      "hasBotChannel": true,
+      "hasWebhook": true,
+      "resolvedChannelId": null,
+      "resolvedWebhook": "<webhook-url>"
+    },
+    {
+      "useBot": false,
+      "botState": "Started",
+      "categoryDisabled": true,
+      "hasBotChannel": false,
+      "hasWebhook": false,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": false,
+      "botState": "Started",
+      "categoryDisabled": true,
+      "hasBotChannel": false,
+      "hasWebhook": true,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": false,
+      "botState": "Started",
+      "categoryDisabled": true,
+      "hasBotChannel": true,
+      "hasWebhook": false,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    },
+    {
+      "useBot": false,
+      "botState": "Started",
+      "categoryDisabled": true,
+      "hasBotChannel": true,
+      "hasWebhook": true,
+      "resolvedChannelId": null,
+      "resolvedWebhook": null
+    }
+  ],
+  "channelRouting": [
+    {
+      "scenario": "layout-defaults",
+      "categories": {
+        "Events": 10,
+        "CastleSiege": 10,
+        "WorldNews": null,
+        "Notices": null,
+        "StaffAlerts": 40
+      },
+      "statusChannelId": 20,
+      "worldChatChannelId": 30
+    },
+    {
+      "scenario": "explicit-override",
+      "categories": {
+        "Events": 99,
+        "CastleSiege": 10,
+        "WorldNews": null,
+        "Notices": null,
+        "StaffAlerts": null
+      },
+      "statusChannelId": 88,
+      "worldChatChannelId": 30
+    }
+  ],
+  "roleHierarchy": [
+    {
+      "scenario": "bot-above",
+      "state": "Assignable"
+    },
+    {
+      "scenario": "target-above",
+      "state": "AboveBot"
+    },
+    {
+      "scenario": "same-pos-bot-older",
+      "state": "Assignable"
+    },
+    {
+      "scenario": "same-pos-target-older",
+      "state": "AboveBot"
+    },
+    {
+      "scenario": "missing-role",
+      "state": "Missing"
+    }
+  ],
+  "layoutValidation": [
+    {
+      "Id": "empty-roles-cats",
+      "valid": true,
+      "error": null
+    },
+    {
+      "Id": "missing-key-name",
+      "valid": false,
+      "error": "The Discord server layout is invalid: Every role needs a key and a name."
+    },
+    {
+      "Id": "duplicate-key-ci",
+      "valid": false,
+      "error": "The Discord server layout is invalid: The channel key 'X' isn't unique."
+    },
+    {
+      "Id": "duplicate-name-ci",
+      "valid": false,
+      "error": "The Discord server layout is invalid: The channel name 'Chat' of 'y' isn't unique."
+    },
+    {
+      "Id": "unknown-visibleTo-role",
+      "valid": false,
+      "error": "The Discord server layout is invalid: The category 'staff' refers to the unknown role 'gm'."
+    }
+  ],
+  "findChannelsAdoption": {
+    "server-status": 2,
+    "world-news": 4,
+    "gm-commands": 7
+  },
+  "notifierFilteringAndDedup": {
+    "emittedCount": 5,
+    "titles": [
+      "Boss defeated",
+      "Blood Castle opens",
+      "Blood Castle opens",
+      "Devil Square opens",
+      "Blood Castle opens"
+    ],
+    "footers": [
+      "Server: GS1",
+      "Server: GS0",
+      "Server: GS0",
+      "Server: GS0",
+      "Server: GS0"
+    ]
+  },
+  "realmIsolation": [
+    {
+      "rawSeason": "s6",
+      "parsedSeason": "s6",
+      "seasonLabel": "",
+      "bindingProvider": "discord",
+      "botDescription": "Discord Bot",
+      "saveFileExample": "save/discord-layout.json"
+    },
+    {
+      "rawSeason": "s9",
+      "parsedSeason": "s9",
+      "seasonLabel": "S9",
+      "bindingProvider": "discord:s9",
+      "botDescription": "Discord Bot [S9]",
+      "saveFileExample": "save/s9/discord-layout.json"
+    },
+    {
+      "rawSeason": "arena",
+      "parsedSeason": "arena",
+      "seasonLabel": "Arena",
+      "bindingProvider": "discord:arena",
+      "botDescription": "Discord Bot [Arena]",
+      "saveFileExample": "save/arena/discord-layout.json"
+    },
+    {
+      "rawSeason": "classic",
+      "parsedSeason": "classic",
+      "seasonLabel": "Classic",
+      "bindingProvider": "discord:classic",
+      "botDescription": "Discord Bot [Classic]",
+      "saveFileExample": "save/classic/discord-layout.json"
+    },
+    {
+      "rawSeason": null,
+      "parsedSeason": "s6",
+      "seasonLabel": "",
+      "bindingProvider": "discord",
+      "botDescription": "Discord Bot",
+      "saveFileExample": "save/discord-layout.json"
+    },
+    {
+      "rawSeason": "unknown",
+      "throws": "ArgumentException",
+      "error": "Unknown HNMO season instance 'unknown'. Supported values: 's6', 's9', 'arena', or 'classic'. (Parameter 'value')"
+    }
+  ],
+  "sharedStoreBindingCounts": {
+    "s6": [
+      {
+        "Provider": "discord",
+        "GuildId": "a0000000-0000-0000-0000-000000000006",
+        "ExternalChannelId": "1006"
+      }
+    ],
+    "s9": [
+      {
+        "Provider": "discord:s9",
+        "GuildId": "a0000000-0000-0000-0000-000000000009",
+        "ExternalChannelId": "1009"
+      }
+    ],
+    "arena": [
+      {
+        "Provider": "discord:arena",
+        "GuildId": "a0000000-0000-0000-0000-00000000000a",
+        "ExternalChannelId": "1010"
+      }
+    ],
+    "classic": [
+      {
+        "Provider": "discord:classic",
+        "GuildId": "a0000000-0000-0000-0000-00000000000c",
+        "ExternalChannelId": "1011"
+      }
+    ]
+  }
+}
