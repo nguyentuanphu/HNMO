@@ -2779,7 +2779,7 @@
     <value>Alle Seasons: Konten, Coins, Website, Neuigkeiten, Sperren, Admin-Benutzer und Host-Einstellungen.</value>
   </data>
   <data name="HostSettingsHostOnly" xml:space="preserve">
-    <value>Host-Einstellungen können nur direkt auf dem Host-Rechner geändert werden (http://localhost:8095).</value>
+    <value>Host-Einstellungen können nur direkt auf dem Host-Rechner geändert werden (http://127.0.0.1:8095).</value>
   </data>
   <data name="ArenaButton" xml:space="preserve">
     <value>Arena</value>
@@ -2803,7 +2803,7 @@
     <value>Season 6.3 läuft immer als Hauptwelt für gemeinsame Konten, Coins und Website-Einstellungen. Schalte Season 9 oder die Arena hier ein oder aus, speichere und starte HNMO neu.</value>
   </data>
   <data name="SeasonsHostOnly" xml:space="preserve">
-    <value>Season-Schalter können nur auf dem Host-Computer gespeichert werden (z. B. http://localhost:8095/seasons). Derzeit schreibgeschützt.</value>
+    <value>Season-Schalter können nur auf dem Host-Computer gespeichert werden (z. B. http://127.0.0.1:8095/seasons). Derzeit schreibgeschützt.</value>
   </data>
   <data name="SeasonsPrimaryBadge" xml:space="preserve">
     <value>Primär (immer aktiv)</value>
