@@ -501,7 +501,7 @@ public sealed class PlayerStorePendingSaleReconciliationTests
     }
 
     /// <summary>
-    /// H1 Place 1: When buyer's SaveProgressAsync throws a non-conflict, non-cancellation exception,
+    /// When the buyer's SaveProgressAsync throws a non-conflict, non-cancellation exception,
     /// the buyer is disconnected without saving, the pending record stays locked (no slot release / no row delete),
     /// and even after the 3-minute release window passes, a later save attempt must NOT commit the debit, receipt, or seller grant.
     /// </summary>
@@ -563,7 +563,7 @@ public sealed class PlayerStorePendingSaleReconciliationTests
     }
 
     /// <summary>
-    /// H1 Place 2: A non-conflict, non-cancellation exception in BuyRequestAction.SaveSaleAsync (coin branch)
+    /// A non-conflict, non-cancellation exception in BuyRequestAction.SaveSaleAsync (coin branch)
     /// disconnects both buyer and seller without saving, closes the store, and keeps the pending record locked
     /// (both via BuyItemAsync and when SaveSaleAsync is invoked directly).
     /// </summary>
@@ -619,7 +619,7 @@ public sealed class PlayerStorePendingSaleReconciliationTests
     }
 
     /// <summary>
-    /// H1 Place 3: When onlineSeller.SaveProgressAsync throws a non-conflict, non-cancellation exception during held-move,
+    /// When onlineSeller.SaveProgressAsync throws a non-conflict, non-cancellation exception during held-move,
     /// the reconciler disconnects the seller without saving, keeps AwaitingDelivery and HeldStorageId intact, and returns cleanly.
     /// </summary>
     /// <returns>The task.</returns>
@@ -685,7 +685,7 @@ public sealed class PlayerStorePendingSaleReconciliationTests
     }
 
     /// <summary>
-    /// Low-Medium #2: Two players with crossed pending sales (B buys from S AND S buys from B) logging in concurrently
+    /// Two players with crossed pending sales (B buys from S AND S buys from B) logging in concurrently
     /// while each holds its own persistence lock (as RemotePlayer.HandlePacketExclusiveAsync does) must finish without deadlock,
     /// settling only their own side and leaving counterpart steps to the counterpart login or periodic timer.
     /// </summary>

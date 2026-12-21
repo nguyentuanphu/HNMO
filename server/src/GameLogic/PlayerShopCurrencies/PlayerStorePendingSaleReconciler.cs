@@ -51,8 +51,21 @@ public static class PlayerStorePendingSaleReconciler
             return await ReconcileCoreAsync(
                 player.GameContext,
                 minAgeForRelease ?? DefaultMinAgeForRelease,
-                p => (accountId != Guid.Empty && (p.BuyerAccountId == accountId || p.SellerAccountId == accountId))
-                    || (characterId != Guid.Empty && (p.BuyerCharacterId == characterId || p.SellerCharacterId == characterId)),
+                p =>
+                {
+                    var isBuyer = (accountId != Guid.Empty && p.BuyerAccountId == accountId)
+                        || (characterId != Guid.Empty && p.BuyerCharacterId == characterId);
+                    var isSeller = (accountId != Guid.Empty && p.SellerAccountId == accountId)
+                        || (characterId != Guid.Empty && p.SellerCharacterId == characterId);
+                    if (p.State == PendingPlayerStoreSaleState.AwaitingDelivery || p.HeldStorageId != Guid.Empty)
+                    {
+                        return isBuyer;
+                    }
+
+                    // At login, only the seller can advance a paid Pending row into held storage.
+                    // Avoid claiming ActiveAttempts on a buyer login so a concurrent seller login is never starved.
+                    return isSeller;
+                },
                 onlySelf: player).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
