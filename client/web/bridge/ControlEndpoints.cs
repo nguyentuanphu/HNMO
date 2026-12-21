@@ -1200,7 +1200,20 @@ internal static class ControlEndpoints
         if (launcher is not null)
         {
             launcher.IsUpdateInProgress = () => updater.IsBusy;
-            updater.OnFeaturePolicyUpdated = () => _ = Task.Run(() => launcher.ApplyActiveSeasonSwitchesAsync(hostStopping));
+            updater.OnFeaturePolicyUpdated = () => _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await launcher.ApplyActiveSeasonSwitchesAsync(hostStopping).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (hostStopping.IsCancellationRequested)
+                {
+                }
+                catch (Exception ex)
+                {
+                    logger.LogWarning(ex, "Applying active Hub season switches failed.");
+                }
+            });
         }
 
         // The host update flow (owner, 12 Dec 2026; HostUpdateService.cs): a weekly look at the latest file, the banners and

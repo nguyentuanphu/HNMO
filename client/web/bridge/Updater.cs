@@ -635,7 +635,7 @@ internal sealed class HnmoUpdater
         this.RememberFeaturePolicy(status, answer, trustedServerUtc);
     }
 
-    private void RememberFeaturePolicy(HttpStatusCode status, string answer, DateTimeOffset? trustedServerUtc = null)
+    internal void RememberFeaturePolicy(HttpStatusCode status, string answer, DateTimeOffset? trustedServerUtc = null)
     {
         if (string.IsNullOrWhiteSpace(answer)
             || !((int)status is >= 200 and < 300 || status is HttpStatusCode.Forbidden or HttpStatusCode.NotFound))
@@ -674,8 +674,15 @@ internal sealed class HnmoUpdater
                     ? (JsonNode.Parse(File.ReadAllText(stateFile)) as JsonObject ?? new JsonObject())
                     : new JsonObject();
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                // Transient read/lock error: never overwrite existing host/account/policy state.
+                this._logger.LogWarning(ex, "Skipping feature policy persistence because {File} could not be read.", stateFile);
+                return;
+            }
+            catch (JsonException ex)
+            {
+                this._logger.LogWarning(ex, "Feature policy state file {File} is corrupted; only updating if a verified policy is accepted.", stateFile);
                 stateObj = new JsonObject();
             }
 
@@ -694,6 +701,7 @@ internal sealed class HnmoUpdater
                     persistedIssuedAt,
                     persistedHw,
                     out var acceptedPolicy,
+                    out var acceptedClaims,
                     out var acceptedRevision,
                     out var acceptedIssuedAtIso,
                     out var nextClockHighWaterIso,
@@ -706,16 +714,27 @@ internal sealed class HnmoUpdater
                 stateObj["FeaturePolicyRevision"] = acceptedRevision;
                 stateObj["FeaturePolicyIssuedAtUtc"] = acceptedIssuedAtIso;
                 stateObj["FeaturePolicyReceivedUtc"] = acceptedReceivedIso;
+                stateObj["LastVerifiedGlobalDisable"] = JsonSerializer.SerializeToNode(acceptedClaims?.GlobalDisable ?? []);
+                stateObj["LastVerifiedDisabledFeatures"] = JsonSerializer.SerializeToNode(acceptedClaims?.DisabledFeatures ?? []);
+                stateObj["LastVerifiedSeasonSwitches"] = JsonSerializer.SerializeToNode(acceptedClaims?.SeasonSwitches ?? []);
                 stateObj.Remove("featurePolicy");
                 stateObj.Remove("featurePolicyRevision");
                 stateObj.Remove("featurePolicyIssuedAtUtc");
                 stateObj.Remove("featurePolicyReceivedUtc");
+                stateObj.Remove("lastVerifiedGlobalDisable");
+                stateObj.Remove("lastVerifiedDisabledFeatures");
+                stateObj.Remove("lastVerifiedSeasonSwitches");
             }
 
             if (nextClockHighWaterIso is not null)
             {
                 stateObj["FeaturePolicyClockHighWaterUtc"] = nextClockHighWaterIso;
                 stateObj.Remove("featurePolicyClockHighWaterUtc");
+            }
+
+            if (!policyAccepted && nextClockHighWaterIso is null)
+            {
+                return;
             }
 
             try

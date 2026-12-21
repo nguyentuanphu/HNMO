@@ -216,6 +216,8 @@ public static class BridgeRuntimeFeaturePolicy
         var clockHw = TryParseIsoUtc((root["FeaturePolicyClockHighWaterUtc"] ?? root["featurePolicyClockHighWaterUtc"])?.GetValue<string?>());
         var lastGlobal = ReadStringArray(root["LastVerifiedGlobalDisable"] ?? root["lastVerifiedGlobalDisable"]);
         var lastDisabled = ReadStringArray(root["LastVerifiedDisabledFeatures"] ?? root["lastVerifiedDisabledFeatures"]);
+        var persistedSwitches = ReadSeasonSwitches(root["LastVerifiedSeasonSwitches"] ?? root["lastVerifiedSeasonSwitches"]);
+        var mergedSwitches = MergeSeasonSwitches(persistedSwitches, cachedSwitches);
 
         var evaluated = SignedFeaturePolicyEvaluator.EvaluateEffective(
             policyNode,
@@ -228,7 +230,7 @@ public static class BridgeRuntimeFeaturePolicy
             lastGlobal,
             lastDisabled,
             stateCorrupt: false,
-            lastVerifiedSeasonSwitches: cachedSwitches);
+            lastVerifiedSeasonSwitches: mergedSwitches);
 
         if (evaluated.IsVerified || evaluated.Status == FeaturePolicyStatus.Expired)
         {
@@ -398,5 +400,68 @@ public static class BridgeRuntimeFeaturePolicy
         }
 
         return result;
+    }
+
+    private static IReadOnlyList<SeasonSwitchEntry> ReadSeasonSwitches(JsonNode? node)
+    {
+        if (node is not JsonArray array || array.Count == 0)
+        {
+            return [];
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<List<SeasonSwitchEntry>>(
+                array.ToJsonString(),
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? [];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
+
+    private static IReadOnlyList<SeasonSwitchEntry> MergeSeasonSwitches(
+        IReadOnlyList<SeasonSwitchEntry>? primary,
+        IReadOnlyList<SeasonSwitchEntry>? secondary)
+    {
+        if ((primary is null || primary.Count == 0) && (secondary is null || secondary.Count == 0))
+        {
+            return [];
+        }
+
+        var bySeason = new Dictionary<string, SeasonSwitchEntry>(StringComparer.OrdinalIgnoreCase);
+        if (secondary is not null)
+        {
+            foreach (var entry in secondary)
+            {
+                if (entry is not null && !string.IsNullOrWhiteSpace(entry.Season))
+                {
+                    bySeason[entry.Season] = entry;
+                }
+            }
+        }
+
+        if (primary is not null)
+        {
+            foreach (var entry in primary)
+            {
+                if (entry is not null && !string.IsNullOrWhiteSpace(entry.Season))
+                {
+                    bySeason[entry.Season] = entry;
+                }
+            }
+        }
+
+        var ordered = new List<SeasonSwitchEntry>(bySeason.Count);
+        foreach (var season in SeasonSwitchEntry.CanonicalSeasons)
+        {
+            if (bySeason.TryGetValue(season, out var entry))
+            {
+                ordered.Add(entry);
+            }
+        }
+
+        return ordered;
     }
 }

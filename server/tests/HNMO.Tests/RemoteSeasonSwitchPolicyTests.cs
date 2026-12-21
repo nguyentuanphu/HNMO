@@ -89,27 +89,49 @@ public sealed class RemoteSeasonSwitchPolicyTests
         }
     }
 
-    /// <summary>Older Hub payloads omitting or nulling <c>seasonSwitches</c> verify as an empty list.</summary>
-    /// <param name="includeNull">Whether to serialize <c>seasonSwitches: null</c> instead of omitting it.</param>
-    [TestCase(false)]
-    [TestCase(true)]
-    public void Verify_MissingOrNullSeasonSwitches_TreatedAsEmptyArray(bool includeNull)
+    /// <summary>Older Hub payloads omitting <c>seasonSwitches</c> verify as an empty list, while explicit <c>null</c> is rejected.</summary>
+    [Test]
+    public void Verify_MissingSeasonSwitches_ValidEmpty_AndExplicitNull_Rejected()
     {
         var now = new DateTimeOffset(2026, 12, 21, 5, 0, 0, TimeSpan.Zero);
-        var envelope = this.BuildSignedEnvelope(
+        var omittedEnvelope = this.BuildSignedEnvelope(
             now,
             revision: 1,
             seasonSwitches: null,
-            includeSeasonSwitchesProperty: includeNull);
+            includeSeasonSwitchesProperty: false);
 
-        var result = FeaturePolicyVerifier.Verify(
-            Encoding.UTF8.GetBytes(envelope.ToJsonString()),
+        var omittedResult = FeaturePolicyVerifier.Verify(
+            Encoding.UTF8.GetBytes(omittedEnvelope.ToJsonString()),
             this._pubKeyPem,
             MachineId,
             now);
+        Assert.That(omittedResult.IsValid, Is.True, omittedResult.Message);
+        Assert.That(omittedResult.Claims!.SeasonSwitches, Is.Empty);
 
-        Assert.That(result.IsValid, Is.True, result.Message);
-        Assert.That(result.Claims!.SeasonSwitches, Is.Empty);
+        // Explicit null in signed payload is rejected as Malformed (matching Hub contract).
+        var nullEnvelope = this.BuildSignedEnvelope(
+            now,
+            revision: 1,
+            seasonSwitches: null,
+            includeSeasonSwitchesProperty: true);
+        var nullResult = FeaturePolicyVerifier.Verify(
+            Encoding.UTF8.GetBytes(nullEnvelope.ToJsonString()),
+            this._pubKeyPem,
+            MachineId,
+            now);
+        Assert.That(nullResult.IsValid, Is.False);
+        Assert.That(nullResult.Status, Is.EqualTo(FeaturePolicyStatus.Malformed));
+
+        // Signed omitted vs outer null is rejected as EnvelopeMismatch.
+        var outerNull = (JsonObject)omittedEnvelope.DeepClone();
+        outerNull["seasonSwitches"] = null;
+        var outerNullResult = FeaturePolicyVerifier.Verify(
+            Encoding.UTF8.GetBytes(outerNull.ToJsonString()),
+            this._pubKeyPem,
+            MachineId,
+            now);
+        Assert.That(outerNullResult.IsValid, Is.False);
+        Assert.That(outerNullResult.Status, Is.EqualTo(FeaturePolicyStatus.EnvelopeMismatch));
     }
 
     /// <summary>All four realms in canonical order verify with both modes, scopes, and null/ISO UTC <c>until</c>.</summary>
@@ -156,6 +178,7 @@ public sealed class RemoteSeasonSwitchPolicyTests
             ("hosts scope with wrong machineId", new JsonArray(BuildSwitch("s6", "turn-off", false, "hosts", ["OTHERMACHINE0000"], "R", "R", null, now))),
             ("hosts scope with extra machineId", new JsonArray(BuildSwitch("s6", "turn-off", false, "hosts", [MachineId, "OTHERMACHINE0000"], "R", "R", null, now))),
             ("hosts scope with empty machineIds", new JsonArray(BuildSwitch("s6", "turn-off", false, "hosts", [], "R", "R", null, now))),
+            ("hosts scope with case-mismatched machineId", new JsonArray(BuildSwitch("s6", "turn-off", false, "hosts", [MachineId.ToLowerInvariant()], "R", "R", null, now))),
             ("out of canonical order", new JsonArray(
                 BuildSwitch("s9", "turn-off", false, "global", [], "R", "R", null, now),
                 BuildSwitch("s6", "turn-off", false, "global", [], "R", "R", null, now))),
@@ -165,7 +188,18 @@ public sealed class RemoteSeasonSwitchPolicyTests
             ("unknown season", new JsonArray(BuildSwitch("s12", "turn-off", false, "global", [], "R", "R", null, now))),
             ("empty reasonEn", new JsonArray(BuildSwitch("s6", "turn-off", false, "global", [], "   ", "R", null, now))),
             ("reasonVi over 300 chars", new JsonArray(BuildSwitch("s6", "turn-off", false, "global", [], "R", new string('a', 301), null, now))),
-            ("non-UTC updatedAt", new JsonArray(new JsonObject
+            ("reasonEn with leading space", new JsonArray(BuildSwitch("s6", "turn-off", false, "global", [], " leading", "R", null, now))),
+            ("reasonEn with trailing space", new JsonArray(BuildSwitch("s6", "turn-off", false, "global", [], "trailing ", "R", null, now))),
+            ("reasonEn with double space", new JsonArray(BuildSwitch("s6", "turn-off", false, "global", [], "two  spaces", "R", null, now))),
+            ("reasonEn with tab", new JsonArray(BuildSwitch("s6", "turn-off", false, "global", [], "a\tb", "R", null, now))),
+            ("reasonEn with C0 control char", new JsonArray(BuildSwitch("s6", "turn-off", false, "global", [], "bad\u0007text", "R", null, now))),
+            ("reasonEn with DEL control char", new JsonArray(BuildSwitch("s6", "turn-off", false, "global", [], "bad\u007ftext", "R", null, now))),
+            ("reasonEn with C1 control char", new JsonArray(BuildSwitch("s6", "turn-off", false, "global", [], "bad\u0085text", "R", null, now))),
+            ("reasonVi with BiDi override char", new JsonArray(BuildSwitch("s6", "turn-off", false, "global", [], "R", "bad\u202etext", null, now))),
+            ("reasonVi with BiDi isolate char", new JsonArray(BuildSwitch("s6", "turn-off", false, "global", [], "R", "bad\u2066text", null, now))),
+            ("reasonVi with Arabic letter mark", new JsonArray(BuildSwitch("s6", "turn-off", false, "global", [], "R", "bad\u061ctext", null, now))),
+            ("updatedBy not owner", new JsonArray(BuildSwitch("s6", "turn-off", false, "global", [], "R", "R", null, now, updatedBy: "admin"))),
+            ("updatedAt with non-UTC offset", new JsonArray(new JsonObject
             {
                 ["season"] = "s6",
                 ["mode"] = "turn-off",
@@ -176,6 +210,58 @@ public sealed class RemoteSeasonSwitchPolicyTests
                 ["reasonVi"] = "R",
                 ["until"] = null,
                 ["updatedAt"] = "2026-12-21T05:00:00+07:00",
+                ["updatedBy"] = "owner",
+            })),
+            ("updatedAt with 7 fractional digits", new JsonArray(new JsonObject
+            {
+                ["season"] = "s6",
+                ["mode"] = "turn-off",
+                ["emergencyStop"] = false,
+                ["scope"] = "global",
+                ["machineIds"] = new JsonArray(),
+                ["reasonEn"] = "R",
+                ["reasonVi"] = "R",
+                ["until"] = null,
+                ["updatedAt"] = "2026-12-21T05:00:00.0000000Z",
+                ["updatedBy"] = "owner",
+            })),
+            ("updatedAt missing milliseconds", new JsonArray(new JsonObject
+            {
+                ["season"] = "s6",
+                ["mode"] = "turn-off",
+                ["emergencyStop"] = false,
+                ["scope"] = "global",
+                ["machineIds"] = new JsonArray(),
+                ["reasonEn"] = "R",
+                ["reasonVi"] = "R",
+                ["until"] = null,
+                ["updatedAt"] = "2026-12-21T05:00:00Z",
+                ["updatedBy"] = "owner",
+            })),
+            ("until with +00:00 instead of Z", new JsonArray(new JsonObject
+            {
+                ["season"] = "s6",
+                ["mode"] = "turn-off",
+                ["emergencyStop"] = false,
+                ["scope"] = "global",
+                ["machineIds"] = new JsonArray(),
+                ["reasonEn"] = "R",
+                ["reasonVi"] = "R",
+                ["until"] = "2026-12-22T05:00:00.000+00:00",
+                ["updatedAt"] = FormatUtcIsoMillis(now),
+                ["updatedBy"] = "owner",
+            })),
+            ("until with invalid calendar date", new JsonArray(new JsonObject
+            {
+                ["season"] = "s6",
+                ["mode"] = "turn-off",
+                ["emergencyStop"] = false,
+                ["scope"] = "global",
+                ["machineIds"] = new JsonArray(),
+                ["reasonEn"] = "R",
+                ["reasonVi"] = "R",
+                ["until"] = "2026-02-30T00:00:00.000Z",
+                ["updatedAt"] = FormatUtcIsoMillis(now),
                 ["updatedBy"] = "owner",
             })),
         };
@@ -346,6 +432,64 @@ public sealed class RemoteSeasonSwitchPolicyTests
         Assert.That(afterCorrupt.GetActiveSeasonSwitch("classic", issued.AddHours(2), MachineId), Is.Not.Null);
     }
 
+    /// <summary>Persists <c>LastVerifiedSeasonSwitches</c> across nulled/omitted <c>FeaturePolicy</c> and cold restarts, and clears them on verified turn-on.</summary>
+    [Test]
+    public void DeveloperHub_RetainsLastVerifiedSeasonSwitchesAcrossNullPolicyAndColdRestart_AndClearsOnTurnOn()
+    {
+        var now = new DateTimeOffset(2026, 12, 21, 5, 0, 0, TimeSpan.Zero);
+        var envSwitch = this.BuildSignedEnvelope(
+            now,
+            revision: 1,
+            new JsonArray(BuildSwitch("s9", "turn-off", false, "global", [], "Hold S9", "Tạm giữ S9", now.AddHours(4), now)));
+
+        var state = new DeveloperHubState();
+        DeveloperHub.ApplyFeaturePolicy(state, new JsonObject { ["featurePolicy"] = envSwitch }, now.UtcDateTime, now, this._pubKeyPem);
+        Assert.That(state.LastVerifiedSeasonSwitches, Has.Count.EqualTo(1));
+        Assert.That(state.LastVerifiedSeasonSwitches[0].Season, Is.EqualTo("s9"));
+
+        // Persist to disk, simulate FeaturePolicy being removed/nulled in valid JSON.
+        var nulledState = new DeveloperHubState
+        {
+            FeaturePolicy = null,
+            FeaturePolicyRevision = state.FeaturePolicyRevision,
+            FeaturePolicyClockHighWaterUtc = state.FeaturePolicyClockHighWaterUtc,
+            LastVerifiedSeasonSwitches = [.. state.LastVerifiedSeasonSwitches],
+        };
+        File.WriteAllText(DeveloperHub.StateFile!, JsonSerializer.Serialize(nulledState));
+
+        // First check in-process (cache retained).
+        var inProc = DeveloperHub.EvaluateFeaturePolicy(now.AddMinutes(5).UtcDateTime, this._pubKeyPem);
+        Assert.That(inProc.GetActiveSeasonSwitch("s9", now.AddMinutes(5), MachineId), Is.Not.Null);
+
+        // Simulate cold restart by resetting in-memory caches completely.
+        DeveloperHub.ResetMemoryState();
+        DeveloperHub.StateFile = Path.Combine(this._tempDir!, "developer-hub.json");
+        DeveloperHub.MachineId = MachineId;
+        DeveloperHub.SetTestFeaturePolicyPublicKeyPem(this._pubKeyPem);
+
+        var coldAfterNull = DeveloperHub.EvaluateFeaturePolicy(now.AddMinutes(10).UtcDateTime, this._pubKeyPem);
+        Assert.That(coldAfterNull.GetActiveSeasonSwitch("s9", now.AddMinutes(10), MachineId), Is.Not.Null, "Cold restart must retain LastVerifiedSeasonSwitches even when FeaturePolicy is null.");
+
+        // BridgeRuntimeFeaturePolicy also retains persisted LastVerifiedSeasonSwitches on cold restart.
+        BridgeRuntimeFeaturePolicy.ClearCachedPoliciesForTests();
+        var bridgeEval = BridgeRuntimeFeaturePolicy.EvaluatePersistedPolicy(DeveloperHub.StateFile!, now.AddMinutes(10), MachineId, string.Empty, this._pubKeyPem);
+        Assert.That(bridgeEval.GetActiveSeasonSwitch("s9", now.AddMinutes(10), MachineId), Is.Not.Null);
+
+        // Now apply a newer verified policy that turns S9 back ON (empty seasonSwitches).
+        var turnOnEnv = this.BuildSignedEnvelope(now.AddMinutes(15), revision: 2, new JsonArray());
+        File.WriteAllText(DeveloperHub.StateFile!, JsonSerializer.Serialize(new DeveloperHubState
+        {
+            FeaturePolicy = (JsonObject)envSwitch.DeepClone(),
+            FeaturePolicyRevision = 1,
+            FeaturePolicyIssuedAtUtc = now.ToString("O"),
+            FeaturePolicyClockHighWaterUtc = now.ToString("O"),
+            LastVerifiedSeasonSwitches = [.. state.LastVerifiedSeasonSwitches],
+        }));
+        DeveloperHub.ChangeState(s => DeveloperHub.ApplyFeaturePolicy(s, new JsonObject { ["featurePolicy"] = turnOnEnv }, now.AddMinutes(15).UtcDateTime, now.AddMinutes(15), this._pubKeyPem));
+        var afterTurnOn = DeveloperHub.EvaluateFeaturePolicy(now.AddMinutes(16).UtcDateTime, this._pubKeyPem);
+        Assert.That(afterTurnOn.GetActiveSeasonSwitch("s9", now.AddMinutes(16), MachineId), Is.Null, "Verified turn-on must clear LastVerifiedSeasonSwitches.");
+    }
+
     /// <summary>Arena dependency blocks start when Hub switches leave no other season startable, and formats EN/VI banners cleanly.</summary>
     [Test]
     public void ArenaDependencyAndBanners_MatchExpectedRulesAndLocalization()
@@ -377,6 +521,17 @@ public sealed class RemoteSeasonSwitchPolicyTests
         var arenaAllowed = SeasonSwitchEvaluator.EvaluateStartBlock(onlyS6Off, "arena", s6Enabled: true, s9Enabled: true, classicEnabled: false, now, MachineId);
         Assert.That(arenaAllowed.Blocked, Is.False);
 
+        // S6 and S9 switched off while Classic stays enabled -> Arena still allowed.
+        var s6AndS9Off = onlyS6Off with
+        {
+            SeasonSwitches =
+            [
+                new SeasonSwitchEntry("s6", "turn-off", false, "global", [], "Bug in S6", "Lỗi ở S6", null, now, "owner"),
+                new SeasonSwitchEntry("s9", "turn-off", false, "global", [], "Bug in S9", "Lỗi ở S9", null, now, "owner"),
+            ],
+        };
+        Assert.That(SeasonSwitchEvaluator.EvaluateStartBlock(s6AndS9Off, "arena", s6Enabled: true, s9Enabled: true, classicEnabled: true, now, MachineId).Blocked, Is.False);
+
         // Banner variants: still running vs stopped.
         var runningBanner = SeasonSwitchEvaluator.BuildBanners(onlyS6Off, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "s6" }, now, MachineId).Single();
         Assert.That(runningBanner.StillRunning, Is.True);
@@ -392,6 +547,9 @@ public sealed class RemoteSeasonSwitchPolicyTests
         Assert.That(stoppedBanner.MessageVi, Does.Not.Contain("vẫn tiếp tục chạy"));
     }
 
+    private static string FormatUtcIsoMillis(DateTimeOffset value)
+        => value.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", System.Globalization.CultureInfo.InvariantCulture);
+
     private static JsonObject BuildSwitch(
         string season,
         string mode,
@@ -401,7 +559,8 @@ public sealed class RemoteSeasonSwitchPolicyTests
         string reasonEn,
         string reasonVi,
         DateTimeOffset? until,
-        DateTimeOffset updatedAt)
+        DateTimeOffset updatedAt,
+        string updatedBy = "owner")
     {
         var ids = new JsonArray();
         foreach (var id in machineIds)
@@ -418,9 +577,9 @@ public sealed class RemoteSeasonSwitchPolicyTests
             ["machineIds"] = ids,
             ["reasonEn"] = reasonEn,
             ["reasonVi"] = reasonVi,
-            ["until"] = until?.ToUniversalTime().ToString("O"),
-            ["updatedAt"] = updatedAt.ToUniversalTime().ToString("O"),
-            ["updatedBy"] = "owner",
+            ["until"] = until is { } u ? FormatUtcIsoMillis(u) : null,
+            ["updatedAt"] = FormatUtcIsoMillis(updatedAt),
+            ["updatedBy"] = updatedBy,
         };
     }
 

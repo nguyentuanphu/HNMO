@@ -455,7 +455,7 @@ public static class FeaturePolicyVerifier
         rawEntries = [];
         hasNonNullProperty = false;
 
-        if (!root.TryGetProperty("seasonSwitches", out var el) || el.ValueKind == JsonValueKind.Null)
+        if (!root.TryGetProperty("seasonSwitches", out var el))
         {
             return true;
         }
@@ -556,19 +556,17 @@ public static class FeaturePolicyVerifier
                     return false;
                 }
             }
-            else if (machineIds.Length != 1 || !string.Equals(machineIds[0], claimsMachine, StringComparison.OrdinalIgnoreCase))
+            else if (machineIds.Length != 1 || !string.Equals(machineIds[0], claimsMachine, StringComparison.Ordinal))
             {
                 return false;
             }
 
-            if (!TryGetExactString(item, "reasonEn", out var reasonEn)
-                || reasonEn.Length > SeasonSwitchEntry.MaxReasonLength)
+            if (!TryGetCleanSeasonReason(item, "reasonEn", out var reasonEn))
             {
                 return false;
             }
 
-            if (!TryGetExactString(item, "reasonVi", out var reasonVi)
-                || reasonVi.Length > SeasonSwitchEntry.MaxReasonLength)
+            if (!TryGetCleanSeasonReason(item, "reasonVi", out var reasonVi))
             {
                 return false;
             }
@@ -607,7 +605,7 @@ public static class FeaturePolicyVerifier
             }
 
             if (!TryGetExactString(item, "updatedBy", out var updatedBy)
-                || updatedBy.Length > 64)
+                || !string.Equals(updatedBy, "owner", StringComparison.Ordinal))
             {
                 return false;
             }
@@ -688,31 +686,95 @@ public static class FeaturePolicyVerifier
         return true;
     }
 
-    private static bool TryParseStrictIsoUtcString(string? str, out DateTimeOffset timestamp)
+    private static bool TryGetCleanSeasonReason(JsonElement obj, string propName, out string value)
     {
-        timestamp = default;
-        if (string.IsNullOrWhiteSpace(str) || !string.Equals(str, str.Trim(), StringComparison.Ordinal))
+        value = string.Empty;
+        if (!TryGetExactString(obj, propName, out var str) || str.Length > SeasonSwitchEntry.MaxReasonLength)
         {
             return false;
         }
 
-        if (!DateTimeOffset.TryParse(
+        if (!string.Equals(str, str.Trim(), StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var previousWasSpace = false;
+        for (int i = 0; i < str.Length; i++)
+        {
+            var ch = str[i];
+            if (ch <= '\u001f'
+                || ch == '\u007f'
+                || ch is >= '\u0080' and <= '\u009f'
+                || ch == '\u061c'
+                || ch is '\u200e' or '\u200f'
+                || ch is >= '\u202a' and <= '\u202e'
+                || ch is >= '\u2066' and <= '\u2069')
+            {
+                return false;
+            }
+
+            if (char.IsWhiteSpace(ch))
+            {
+                if (ch != ' ' || previousWasSpace)
+                {
+                    return false;
+                }
+
+                previousWasSpace = true;
+            }
+            else
+            {
+                previousWasSpace = false;
+            }
+        }
+
+        value = str;
+        return true;
+    }
+
+    private static bool TryParseStrictIsoUtcString(string? str, out DateTimeOffset timestamp)
+    {
+        timestamp = default;
+        if (str is null || str.Length != 24)
+        {
+            return false;
+        }
+
+        // Exact canonical UTC ISO-8601 format matching JS Date.toISOString(): YYYY-MM-DDTHH:mm:ss.sssZ
+        if (!IsAsciiDigit(str[0]) || !IsAsciiDigit(str[1]) || !IsAsciiDigit(str[2]) || !IsAsciiDigit(str[3])
+            || str[4] != '-'
+            || !IsAsciiDigit(str[5]) || !IsAsciiDigit(str[6])
+            || str[7] != '-'
+            || !IsAsciiDigit(str[8]) || !IsAsciiDigit(str[9])
+            || str[10] != 'T'
+            || !IsAsciiDigit(str[11]) || !IsAsciiDigit(str[12])
+            || str[13] != ':'
+            || !IsAsciiDigit(str[14]) || !IsAsciiDigit(str[15])
+            || str[16] != ':'
+            || !IsAsciiDigit(str[17]) || !IsAsciiDigit(str[18])
+            || str[19] != '.'
+            || !IsAsciiDigit(str[20]) || !IsAsciiDigit(str[21]) || !IsAsciiDigit(str[22])
+            || str[23] != 'Z')
+        {
+            return false;
+        }
+
+        if (!DateTimeOffset.TryParseExact(
                 str,
+                "yyyy-MM-dd'T'HH:mm:ss.fff'Z'",
                 CultureInfo.InvariantCulture,
-                DateTimeStyles.RoundtripKind,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
                 out var parsed))
         {
             return false;
         }
 
-        if (parsed.Offset != TimeSpan.Zero)
-        {
-            return false;
-        }
-
-        timestamp = parsed.ToUniversalTime();
+        timestamp = parsed;
         return true;
     }
+
+    private static bool IsAsciiDigit(char ch) => ch is >= '0' and <= '9';
 
     private readonly record struct SeasonSwitchRaw(
         string Season,

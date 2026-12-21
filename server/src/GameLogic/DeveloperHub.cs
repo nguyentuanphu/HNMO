@@ -348,6 +348,9 @@ public static partial class DeveloperHub
             state.FeaturePolicyReceivedUtc = acceptedReceivedIso;
             state.LastVerifiedGlobalDisable = acceptedClaims is not null ? [.. acceptedClaims.GlobalDisable] : [];
             state.LastVerifiedDisabledFeatures = acceptedClaims is not null ? [.. acceptedClaims.DisabledFeatures] : [];
+            state.LastVerifiedSeasonSwitches = acceptedClaims?.SeasonSwitches is { Count: > 0 } acceptedSwitches
+                ? [.. acceptedSwitches]
+                : [];
         }
 
         if (nextClockHighWaterIso is not null)
@@ -359,7 +362,7 @@ public static partial class DeveloperHub
         {
             lock (StateLock)
             {
-                RememberVerifiedKillsLocked(StateFile, state);
+                RememberVerifiedKillsLocked(StateFile, state, acceptedClaims?.SeasonSwitches ?? []);
                 Interlocked.Increment(ref _policyCacheEpoch);
                 _cachedFeaturePolicy = null;
             }
@@ -473,10 +476,6 @@ public static partial class DeveloperHub
                             }
 
                             state = JsonSerializer.Deserialize<DeveloperHubState>(utf8) ?? new DeveloperHubState();
-                            if (state.FeaturePolicy is null)
-                            {
-                                LastVerifiedPoliciesByStore.Remove(StateKeyOf(file));
-                            }
                         }
                         catch (JsonException)
                         {
@@ -522,6 +521,7 @@ public static partial class DeveloperHub
             : (DateTimeOffset?)null;
         var mergedGlobal = MergeFeatureLists(state.LastVerifiedGlobalDisable, cachedKills.GlobalDisable);
         var mergedDisabled = MergeFeatureLists(state.LastVerifiedDisabledFeatures, cachedKills.DisabledFeatures);
+        var mergedSeasonSwitches = MergeSeasonSwitches(state.LastVerifiedSeasonSwitches, cachedSeasonSwitches);
         var effective = HNMO.Integrity.SignedFeaturePolicyEvaluator.EvaluateEffective(
             state.FeaturePolicy,
             machineId,
@@ -533,7 +533,7 @@ public static partial class DeveloperHub
             mergedGlobal,
             mergedDisabled,
             isCorrupt,
-            cachedSeasonSwitches);
+            mergedSeasonSwitches);
 
         if (!isCorrupt && (effective.IsVerified || effective.Status == HNMO.Security.Core.FeaturePolicyStatus.Expired))
         {
@@ -543,7 +543,7 @@ public static partial class DeveloperHub
                 LastVerifiedKillsByStore[key] = (effective.GlobalDisable, effective.DisabledFeatures);
                 if (state.FeaturePolicy is not null)
                 {
-                    LastVerifiedPoliciesByStore[key] = PersistedPolicySnapshot.FromState(state, effective.SeasonSwitches);
+                    LastVerifiedPoliciesByStore[key] = PersistedPolicySnapshot.FromState(state, effective.SeasonSwitches ?? []);
                 }
 
                 if (!useSharedCache)
@@ -1091,10 +1091,16 @@ public static partial class DeveloperHub
 
     private static string StateKeyOf(string? file) => file is null ? "<memory>" : Path.GetFullPath(file);
 
-    private static void RememberVerifiedKillsLocked(string? file, DeveloperHubState state)
+    private static void RememberVerifiedKillsLocked(
+        string? file,
+        DeveloperHubState state,
+        IReadOnlyList<HNMO.Security.Core.SeasonSwitchEntry>? verifiedSeasonSwitches = null)
     {
         var key = StateKeyOf(file);
-        if (state.FeaturePolicyRevision > 0 || state.LastVerifiedGlobalDisable.Count > 0 || state.LastVerifiedDisabledFeatures.Count > 0)
+        if (state.FeaturePolicyRevision > 0
+            || state.LastVerifiedGlobalDisable.Count > 0
+            || state.LastVerifiedDisabledFeatures.Count > 0
+            || state.LastVerifiedSeasonSwitches.Count > 0)
         {
             LastVerifiedKillsByStore[key] = ([.. state.LastVerifiedGlobalDisable], [.. state.LastVerifiedDisabledFeatures]);
         }
@@ -1105,15 +1111,47 @@ public static partial class DeveloperHub
 
         if (state.FeaturePolicy is not null)
         {
-            var existingSwitches = LastVerifiedPoliciesByStore.TryGetValue(key, out var existing)
-                ? existing.LastVerifiedSeasonSwitches
-                : null;
-            LastVerifiedPoliciesByStore[key] = PersistedPolicySnapshot.FromState(state, existingSwitches);
+            var effectiveSwitches = verifiedSeasonSwitches ?? state.LastVerifiedSeasonSwitches;
+            LastVerifiedPoliciesByStore[key] = PersistedPolicySnapshot.FromState(state, effectiveSwitches);
         }
-        else if (state.FeaturePolicyRevision == 0 && state.LastVerifiedGlobalDisable.Count == 0 && state.LastVerifiedDisabledFeatures.Count == 0)
+        else if (state.FeaturePolicyRevision == 0
+            && state.LastVerifiedGlobalDisable.Count == 0
+            && state.LastVerifiedDisabledFeatures.Count == 0
+            && state.LastVerifiedSeasonSwitches.Count == 0)
         {
             LastVerifiedPoliciesByStore.Remove(key);
         }
+    }
+
+    private static IReadOnlyList<HNMO.Security.Core.SeasonSwitchEntry> MergeSeasonSwitches(
+        IReadOnlyList<HNMO.Security.Core.SeasonSwitchEntry>? primary,
+        IReadOnlyList<HNMO.Security.Core.SeasonSwitchEntry>? secondary)
+    {
+        if ((primary is null || primary.Count == 0) && (secondary is null || secondary.Count == 0))
+        {
+            return [];
+        }
+
+        var bySeason = new Dictionary<string, HNMO.Security.Core.SeasonSwitchEntry>(StringComparer.OrdinalIgnoreCase);
+        if (secondary is not null)
+        {
+            foreach (var entry in secondary)
+            {
+                bySeason[entry.Season] = entry;
+            }
+        }
+
+        if (primary is not null)
+        {
+            foreach (var entry in primary)
+            {
+                bySeason[entry.Season] = entry;
+            }
+        }
+
+        return bySeason.Values
+            .OrderBy(e => HNMO.Security.Core.SeasonSwitchEntry.GetCanonicalOrder(e.Season))
+            .ToList();
     }
 
     private static IReadOnlyList<string> MergeFeatureLists(IReadOnlyList<string>? primary, IReadOnlyList<string>? secondary)
@@ -1361,6 +1399,7 @@ public static partial class DeveloperHub
                 FeaturePolicyClockHighWaterUtc = this.FeaturePolicyClockHighWaterUtc,
                 LastVerifiedGlobalDisable = [.. this.LastVerifiedGlobalDisable],
                 LastVerifiedDisabledFeatures = [.. this.LastVerifiedDisabledFeatures],
+                LastVerifiedSeasonSwitches = this.LastVerifiedSeasonSwitches is { Count: > 0 } ? [.. this.LastVerifiedSeasonSwitches] : [],
             };
     }
 }

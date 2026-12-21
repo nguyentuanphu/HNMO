@@ -137,7 +137,16 @@
                                         <strong>@realm.Name</strong>
                                         <span class="badge @RealmBadgeClass(realm.State)" id="realm-status-@realm.Season">@RealmStateLabel(realm.State)</span>
                                     </div>
-                                    @{ var hubSwitch = this.GetHubSeasonSwitch(realm.Season); }
+                                    @{
+                                        var hubSwitch = this.GetHubSeasonSwitch(realm.Season);
+                                        var hubArenaDepBlocked = this.IsArenaBlockedByHubDependency(realm);
+                                        var hubBlocked = hubSwitch is not null || hubArenaDepBlocked;
+                                        var hubBlockTip = hubSwitch is not null
+                                            ? L(hubSwitch.MessageEn, hubSwitch.MessageVi)
+                                            : hubArenaDepBlocked
+                                                ? L("Arena cannot start because HNMO turned off every other available season.", "Đấu trường (Arena) không thể khởi động vì HNMO đã tắt tất cả các season khác.")
+                                                : null;
+                                    }
                                     @if (hubSwitch is not null)
                                     {
                                         <div class="small mt-1" id="realm-hub-switch-@realm.Season">
@@ -145,6 +154,14 @@
                                                 @(hubSwitch.EmergencyStop
                                                     ? L("Emergency stop by HNMO", "HNMO dừng khẩn cấp")
                                                     : L("Turned off by HNMO", "HNMO đã tắt"))
+                                            </span>
+                                        </div>
+                                    }
+                                    else if (hubArenaDepBlocked)
+                                    {
+                                        <div class="small mt-1" id="realm-hub-switch-@realm.Season">
+                                            <span class="badge bg-warning text-dark">
+                                                @L("Blocked by HNMO dependency", "Bị chặn do phụ thuộc HNMO")
                                             </span>
                                         </div>
                                     }
@@ -171,14 +188,14 @@
                             </div>
                             <div class="d-flex flex-wrap gap-1 mt-3">
                                 <button type="button" class="btn btn-sm btn-outline-success" id="realm-start-@realm.Season"
-                                        title="@(hubSwitch is not null ? L(hubSwitch.MessageEn, hubSwitch.MessageVi) : this.IsRealmStartDisabledByHubLimit(realm) ? Resources.SeasonsHubLimitToggleHint : Resources.SeasonsEnableLabel)"
-                                        disabled="@(this._busy || !this._status.LauncherEnabled || realm.State is "ready" or "starting" or "restarting" || hubSwitch is not null || this.IsRealmStartDisabledByHubLimit(realm))"
+                                        title="@(hubBlockTip ?? (this.IsRealmStartDisabledByHubLimit(realm) ? Resources.SeasonsHubLimitToggleHint : Resources.SeasonsEnableLabel))"
+                                        disabled="@(this._busy || !this._status.LauncherEnabled || realm.State is "ready" or "starting" or "restarting" || hubBlocked || this.IsRealmStartDisabledByHubLimit(realm))"
                                         @onclick='() => this.RealmActionAsync(realm.Season, "start")'>
                                     @L("Start", "Bật")
                                 </button>
                                 <button type="button" class="btn btn-sm btn-outline-warning" id="realm-restart-@realm.Season"
-                                        title="@(hubSwitch is not null ? L(hubSwitch.MessageEn, hubSwitch.MessageVi) : null)"
-                                        disabled="@(this._busy || !this._status.LauncherEnabled || realm.State == "off" || hubSwitch is not null)"
+                                        title="@hubBlockTip"
+                                        disabled="@(this._busy || !this._status.LauncherEnabled || realm.State == "off" || hubBlocked)"
                                         @onclick='() => this.RealmActionAsync(realm.Season, "restart")'>
                                     @L("Restart", "Khởi động lại")
                                 </button>
@@ -215,14 +232,17 @@
                     </span>
                 </span>
             </div>
+            @{ var allRealmsBlockedByHub = this.AreAllEnabledRealmsBlockedByHub(); }
             <div class="d-flex flex-wrap gap-2">
                 <button type="button" class="btn btn-sm btn-success" id="services-start-all"
-                        disabled="@(this._busy || !this._status.LauncherEnabled || this._status.IsLaunching)"
+                        title="@(allRealmsBlockedByHub ? L("All enabled seasons are currently turned off by HNMO.", "Tất cả các season đang bật hiện đã bị HNMO tắt.") : null)"
+                        disabled="@(this._busy || !this._status.LauncherEnabled || this._status.IsLaunching || allRealmsBlockedByHub)"
                         @onclick='() => this.PostActionAsync("/api/control/start", L("Starting services…", "Đang khởi động dịch vụ…"))'>
                     @L("Start all", "Bật tất cả")
                 </button>
                 <button type="button" class="btn btn-sm btn-warning" id="services-restart-all"
-                        disabled="@(this._busy || !this._status.LauncherEnabled || this._status.IsLaunching)"
+                        title="@(allRealmsBlockedByHub ? L("All enabled seasons are currently turned off by HNMO.", "Tất cả các season đang bật hiện đã bị HNMO tắt.") : null)"
+                        disabled="@(this._busy || !this._status.LauncherEnabled || this._status.IsLaunching || allRealmsBlockedByHub)"
                         @onclick='() => this.PostActionAsync("/api/control/restart", L("Restarting services…", "Đang khởi động lại dịch vụ…"))'>
                     @L("Restart all", "Khởi động lại tất cả")
                 </button>

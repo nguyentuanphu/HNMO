@@ -3373,6 +3373,33 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 return DetailedLifecycleOutcome.Failure(StatusCodes.Status400BadRequest, "serverProgramMissing", "The game server executable is missing in the server folder.", "Thiếu tệp thực thi máy chủ game trong thư mục server.");
             }
 
+            var hasUnblockedPermittedSeason = false;
+            SeasonSwitchBlockDecision? restartFirstSwitchBlock = null;
+            foreach (var permitted in bootPlan.PermittedSeasons)
+            {
+                var block = this.CheckSeasonSwitchStartBlocked(permitted);
+                if (block.Blocked)
+                {
+                    restartFirstSwitchBlock ??= block;
+                }
+                else
+                {
+                    hasUnblockedPermittedSeason = true;
+                }
+            }
+
+            if (!hasUnblockedPermittedSeason && restartFirstSwitchBlock is not null)
+            {
+                this.LastError = restartFirstSwitchBlock.MessageEn;
+                logger.LogWarning("Refused restart-all before stopping running realms because every permitted season is blocked by Hub season switch: {Reason}", restartFirstSwitchBlock.MessageEn);
+                return DetailedLifecycleOutcome.Failure(
+                    StatusCodes.Status409Conflict,
+                    restartFirstSwitchBlock.ReasonKey!,
+                    restartFirstSwitchBlock.MessageEn!,
+                    restartFirstSwitchBlock.MessageVi!,
+                    $"{restartFirstSwitchBlock.MessageEn} / {restartFirstSwitchBlock.MessageVi}");
+            }
+
             this._serverRestarting = true;
             foreach (var sec in this._secondary)
             {
@@ -3927,6 +3954,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         bool allowForceKill = true,
         SeasonSwitchEntry? emergencySwitch = null)
     {
+        var prevIntentionalStop = this._primaryIntentionalStop;
+        var prevDownReason = this._downReason;
         this._primaryIntentionalStop = true;
         this._downReason = forRestart ? "restarting" : "stopped";
         this.CancelPrimaryStart();
@@ -3968,6 +3997,13 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
         else
         {
+            if (emergencySwitch is not null && !allowForceKill)
+            {
+                // Keep crash auto-restart semantics accurate while the hung process remains alive.
+                this._primaryIntentionalStop = prevIntentionalStop;
+                this._downReason = prevDownReason;
+            }
+
             this._lastPrimaryError = outcome.FailureReason;
             this.LastError = outcome.FailureReason;
         }
@@ -3982,6 +4018,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         bool allowForceKill = true,
         SeasonSwitchEntry? emergencySwitch = null)
     {
+        var prevIntentionalStop = secondary.IntentionalStop;
+        var prevDownReason = secondary.DownReason;
         secondary.IntentionalStop = true;
         secondary.DownReason = forRestart ? "restarting" : "stopped";
         CancelSecondaryStart(secondary);
@@ -4023,6 +4061,13 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
         else
         {
+            if (emergencySwitch is not null && !allowForceKill)
+            {
+                // Keep crash auto-restart semantics accurate while the hung process remains alive.
+                secondary.IntentionalStop = prevIntentionalStop;
+                secondary.DownReason = prevDownReason;
+            }
+
             secondary.LastError = outcome.FailureReason;
         }
 
@@ -4467,6 +4512,41 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 }
 
                 s6Enabled = this.IsSeasonSixEnabled() && bootPlan.PermittedSeasons.Contains(HnmoSeasonInstance.SeasonSix);
+                if (s6Enabled)
+                {
+                    var s6SwitchBlockAfterProbe = this.CheckSeasonSwitchStartBlocked(HnmoSeasonInstance.SeasonSix);
+                    if (s6SwitchBlockAfterProbe.Blocked)
+                    {
+                        s6Enabled = false;
+                        firstSwitchBlock ??= s6SwitchBlockAfterProbe;
+                        if (this._server is not { HasExited: false })
+                        {
+                            this._downReason = s6SwitchBlockAfterProbe.ReasonKey;
+                        }
+
+                        this._lastPrimaryError = s6SwitchBlockAfterProbe.MessageEn;
+                        this.LastError = s6SwitchBlockAfterProbe.MessageEn;
+                        logger.LogWarning("Season switch kept Season 6.3 disabled after grandfather probe: {Reason}", s6SwitchBlockAfterProbe.MessageEn);
+                    }
+                }
+
+                var hasUnblockedSecondaryAfterProbe = this._secondary.Any(s =>
+                    s.Enabled()
+                    && bootPlan.PermittedSeasons.Contains(s.Season)
+                    && !this.CheckSeasonSwitchStartBlocked(s.Season).Blocked);
+                if (!s6Enabled && !hasUnblockedSecondaryAfterProbe && firstSwitchBlock is not null)
+                {
+                    await this.StopNowUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);
+                    this.LastError = firstSwitchBlock.MessageEn;
+                    this._stage = (int)StartupStage.Failed;
+                    return DetailedLifecycleOutcome.Failure(
+                        StatusCodes.Status409Conflict,
+                        firstSwitchBlock.ReasonKey!,
+                        firstSwitchBlock.MessageEn!,
+                        firstSwitchBlock.MessageVi!,
+                        $"{firstSwitchBlock.MessageEn} / {firstSwitchBlock.MessageVi}");
+                }
+
                 if (!s6EnabledBeforeProbe && s6Enabled && await IsPortOpenAsync(connectPort, cancellationToken).ConfigureAwait(false))
                 {
                     await this.StopNowUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);

@@ -154,14 +154,115 @@ public sealed class ServerControlSeasonSwitchTests
         Assert.That(banner.GetAttribute("data-source"), Is.EqualTo("hub"));
         Assert.That(banner.TextContent, Does.Contain(expectedBadge));
         Assert.That(banner.TextContent, Does.Contain(expectedFragment));
-        Assert.That(banner.TextContent, Does.Not.Contain("github.com"));
-        Assert.That(cut.Markup, Does.Not.Contain("github.com"));
+        var forbiddenDomain = "github" + ".com";
+        Assert.That(banner.TextContent, Does.Not.Contain(forbiddenDomain));
+        Assert.That(cut.Markup, Does.Not.Contain(forbiddenDomain));
 
         var startBtn = cut.Find("#realm-start-s6");
         var restartBtn = cut.Find("#realm-restart-s6");
         Assert.That(startBtn.HasAttribute("disabled"), Is.True);
         Assert.That(restartBtn.HasAttribute("disabled"), Is.True);
         Assert.That(cut.Find("#realm-hub-switch-s6").TextContent, Is.Not.Empty);
+        Assert.That(cut.Find("#services-start-all").HasAttribute("disabled"), Is.True);
+        Assert.That(cut.Find("#services-restart-all").HasAttribute("disabled"), Is.True);
+    }
+
+    /// <summary>Disables Arena Start/Restart and global Start/Restart-all when all other enabled realms are switched off by Hub.</summary>
+    /// <param name="cultureName">UI culture (<c>en</c> or <c>vi</c>).</param>
+    /// <param name="expectedArenaBadge">Expected dependency badge text.</param>
+    [TestCase("en", "Blocked by HNMO dependency")]
+    [TestCase("vi", "Bị chặn do phụ thuộc HNMO")]
+    public void HubSeasonSwitch_ArenaDependencyDisablesArenaAndServicesRestartAll(string cultureName, string expectedArenaBadge)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(cultureName);
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(cultureName);
+
+        var payload = JsonSerializer.Serialize(new
+        {
+            webGame = true,
+            webGameReason = (string?)null,
+            database = true,
+            gameServer = true,
+            gameServerDownReason = (string?)null,
+            launcherEnabled = true,
+            isLaunching = false,
+            autoStartEnabled = false,
+            serviceInstalled = false,
+            backupTotalBytes = 0L,
+            backups = Array.Empty<object>(),
+            disk = new { freeMb = 10240L },
+            ports = new { web = 8080, admin = 8095, connectServer = 44406, database = 55432 },
+            hubLinked = true,
+            maxConcurrentSeasons = 4,
+            hubSeasonSwitchActive = true,
+            seasonSwitches = new[]
+            {
+                new
+                {
+                    season = "classic",
+                    seasonDisplayNameEn = "Classic 0.97d",
+                    seasonDisplayNameVi = "Cổ điển 0.97d",
+                    mode = "turn-off",
+                    emergencyStop = false,
+                    scope = "global",
+                    reasonEn = "Hold Classic",
+                    reasonVi = "Tạm giữ Classic",
+                    until = (string?)null,
+                    updatedAt = "2026-12-21T05:00:00.000Z",
+                    stillRunning = true,
+                    messageEn = "Classic 0.97d turned off by HNMO: Hold Classic — keeps running until the next stop/restart.",
+                    messageVi = "Cổ điển 0.97d đã bị HNMO tắt: Tạm giữ Classic — vẫn tiếp tục chạy cho đến lần dừng hoặc khởi động lại tiếp theo.",
+                    source = "hub",
+                },
+            },
+            realmStatuses = new[]
+            {
+                new
+                {
+                    season = "classic",
+                    name = "Classic 0.97d",
+                    enabled = true,
+                    running = true,
+                    webReady = true,
+                    state = "ready",
+                    elapsedSeconds = (int?)null,
+                    firstStartNote = false,
+                    downReason = (string?)null,
+                    webReason = (string?)null,
+                    lastError = (string?)null,
+                },
+                new
+                {
+                    season = "arena",
+                    name = "Arena",
+                    enabled = true,
+                    running = false,
+                    webReady = false,
+                    state = "stopped",
+                    elapsedSeconds = (int?)null,
+                    firstStartNote = false,
+                    downReason = (string?)null,
+                    webReason = (string?)null,
+                    lastError = (string?)null,
+                },
+            },
+        });
+
+        using var client = new HttpClient(new StaticJsonHandler(payload));
+        using var context = new BunitContext();
+        context.Services.AddSingleton(Mock.Of<IToastService>());
+        context.ComponentFactories.AddStub<Breadcrumb>();
+        context.ComponentFactories.AddStub<StopHnmoPanel>();
+        context.AddAuthorization().SetAuthorized("admin").SetRoles("Administrator");
+
+        var cut = context.Render<ServerControl>(p => p.Add(c => c.Client, client));
+        cut.WaitForElement("#realm-hub-switch-arena");
+
+        Assert.That(cut.Find("#realm-hub-switch-arena").TextContent, Does.Contain(expectedArenaBadge));
+        Assert.That(cut.Find("#realm-start-arena").HasAttribute("disabled"), Is.True);
+        Assert.That(cut.Find("#realm-restart-arena").HasAttribute("disabled"), Is.True);
+        Assert.That(cut.Find("#services-start-all").HasAttribute("disabled"), Is.True);
+        Assert.That(cut.Find("#services-restart-all").HasAttribute("disabled"), Is.True);
     }
 
     private sealed class StaticJsonHandler(string json) : HttpMessageHandler

@@ -363,7 +363,7 @@ public sealed class RemoteSeasonSwitchLifecycleTests
             this.BuildSignedEnvelope(now, revision: 1, [BuildSwitch("s6", "turn-off", false, "hosts", [MachineId], "Targeted", "Nhắm máy này", null, now)]));
         Assert.That(env.Launcher.CheckSeasonSwitchStartBlocked("s6").Blocked, Is.True);
 
-        // Tampered outer envelope with mismatched emergencyStop is ignored (policy invalid, never crashes, never stops).
+        // Tampered outer envelope with mismatched reasonEn is ignored (policy invalid, never crashes, never stops).
         var tampered = this.BuildSignedEnvelope(now.AddMinutes(1), revision: 2, [BuildSwitch("s6", "emergency-stop", true, "global", [], "Bad", "Xấu", null, now.AddMinutes(1))]);
         tampered["seasonSwitches"]!.AsArray()[0]!["reasonEn"] = "Tampered!";
         this.WritePersistedPolicy(env.SaveDir, tampered);
@@ -375,6 +375,161 @@ public sealed class RemoteSeasonSwitchLifecycleTests
         var otherMachineEnvelope = this.BuildSignedEnvelope(now.AddMinutes(2), revision: 3, [BuildSwitch("s6", "turn-off", false, "hosts", ["OTHERHOST0000000"], "Other", "Máy khác", null, now.AddMinutes(2))], machine: "OTHERHOST0000000");
         this.WritePersistedPolicy(env.SaveDir, otherMachineEnvelope);
         Assert.That(env.Launcher.CheckSeasonSwitchStartBlocked("s6").Blocked, Is.False);
+    }
+
+    [Test]
+    public async Task EmergencyStop_WhenAlreadyStopped_DoesNotErrorOrSpam_AndReTriggersAfterTurnOnWithNewUpdatedAtAsync()
+    {
+        await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+            s6Enabled: true,
+            s9Enabled: false,
+            arenaEnabled: false,
+            classicEnabled: false).ConfigureAwait(false);
+
+        var now = DateTimeOffset.UtcNow;
+        this.WireSignedPolicy(env, () => now);
+
+        // Realm is already stopped: emergency stop completes cleanly with zero notices and deduplicates.
+        this.WritePersistedPolicy(
+            env.SaveDir,
+            this.BuildSignedEnvelope(now, revision: 1, [BuildSwitch("s6", "emergency-stop", true, "global", [], "Pre-stopped", "Đã dừng sẵn", null, now)]));
+        Assert.That(await env.Launcher.ApplyActiveSeasonSwitchesAsync().ConfigureAwait(false), Is.Empty);
+        Assert.That(await env.ReadEventsAsync("s6").ConfigureAwait(false), Is.Empty);
+
+        // Turn back on, start normally, then issue a NEW emergency-stop with a newer updatedAt -> must stop gracefully!
+        this.WritePersistedPolicy(env.SaveDir, this.BuildSignedEnvelope(now.AddMinutes(1), revision: 2, []));
+        var startOutcome = await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false);
+        Assert.That(startOutcome.State, Is.EqualTo(RealmOperationState.Done), $"{startOutcome.MessageKey}: {startOutcome.MessageEn}");
+        var pid = await env.ReadCurrentPidAsync("s6").ConfigureAwait(false);
+
+        this.WritePersistedPolicy(
+            env.SaveDir,
+            this.BuildSignedEnvelope(now.AddMinutes(2), revision: 3, [BuildSwitch("s6", "emergency-stop", true, "global", [], "Second stop", "Dừng lần hai", null, now.AddMinutes(2))]));
+        var stopped = await env.Launcher.ApplyActiveSeasonSwitchesAsync().ConfigureAwait(false);
+        Assert.That(stopped, Is.EqualTo(new[] { "s6" }));
+        Assert.That(await env.ReadEventsAsync("s6").ConfigureAwait(false), Does.Contain($"SAVED:{pid}").And.Contain($"EXITED:{pid}:0"));
+    }
+
+    [Test]
+    public async Task ArenaDependency_AllowedWhenS6AndS9SwitchedOffWhileClassicStaysEnabledAsync()
+    {
+        await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+            s6Enabled: true,
+            s9Enabled: true,
+            arenaEnabled: true,
+            classicEnabled: true).ConfigureAwait(false);
+
+        var now = DateTimeOffset.UtcNow;
+        this.WireSignedPolicy(env, () => now);
+
+        this.WritePersistedPolicy(
+            env.SaveDir,
+            this.BuildSignedEnvelope(
+                now,
+                revision: 1,
+                [
+                    BuildSwitch("s6", "turn-off", false, "global", [], "S6 hold", "Tạm giữ S6", null, now),
+                    BuildSwitch("s9", "turn-off", false, "global", [], "S9 hold", "Tạm giữ S9", null, now),
+                ]));
+
+        Assert.That(env.Launcher.CheckSeasonSwitchStartBlocked("arena").Blocked, Is.False);
+        Assert.That((await env.Launcher.StartRealmCoreAsync("classic").ConfigureAwait(false)).Ok, Is.True);
+        var arenaStart = await env.Launcher.StartRealmCoreAsync("arena").ConfigureAwait(false);
+        Assert.That(arenaStart.Ok, Is.True, arenaStart.Error);
+
+        Assert.That((await env.Launcher.StopGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+    }
+
+    [Test]
+    public async Task RestartGameCoreAsync_WhenAllEnabledRealmsRunningUnderTurnOff_RefusesWithoutStoppingAsync()
+    {
+        await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+            s6Enabled: true,
+            s9Enabled: false,
+            arenaEnabled: false,
+            classicEnabled: false).ConfigureAwait(false);
+
+        var now = DateTimeOffset.UtcNow;
+        this.WireSignedPolicy(env, () => now);
+        var startOutcome = await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false);
+        Assert.That(startOutcome.State, Is.EqualTo(RealmOperationState.Done), $"{startOutcome.MessageKey}: {startOutcome.MessageEn}");
+        var s6Pid = await env.ReadCurrentPidAsync("s6").ConfigureAwait(false);
+
+        this.WritePersistedPolicy(
+            env.SaveDir,
+            this.BuildSignedEnvelope(now, revision: 1, [BuildSwitch("s6", "turn-off", false, "global", [], "Keep alive", "Giữ chạy", null, now)]));
+
+        var restartOutcome = await env.Launcher.RestartGameCoreAsync().ConfigureAwait(false);
+        Assert.That(restartOutcome.Ok, Is.False);
+        Assert.That(restartOutcome.HttpStatusCode, Is.EqualTo(409));
+        Assert.That(restartOutcome.MessageKey, Is.EqualTo(SeasonSwitchEvaluator.SwitchedOffReasonKey));
+        Assert.That(await env.QueryLiveAdminPidAsync("s6").ConfigureAwait(false), Is.EqualTo(s6Pid), "Restart-all must not stop running realm when all permitted realms are blocked.");
+
+        Assert.That((await env.Launcher.StopGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+    }
+
+    [Test]
+    public async Task FirstUpgradeGrandfatherProbe_WithS6SwitchedOff_DoesNotReEnableS6IntoPortInUseAsync()
+    {
+        await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+            s6Enabled: true,
+            s9Enabled: true,
+            arenaEnabled: false,
+            hubLinked: false).ConfigureAwait(false);
+
+        var now = DateTimeOffset.UtcNow;
+        this.WireSignedPolicy(env, () => now);
+        this.WritePersistedPolicy(
+            env.SaveDir,
+            this.BuildSignedEnvelope(now, revision: 1, [BuildSwitch("s6", "turn-off", false, "global", [], "S6 upgrade hold", "Tạm giữ S6", null, now)]));
+
+        var live = HostSettingsStore.TryLoad(Path.Combine(env.SaveDir, HostSettingsStore.FileName))!;
+        using var dbProbeListener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, live.DatabasePort);
+        dbProbeListener.Start();
+        using var s6PortBlocker = new System.Net.Sockets.TcpListener(IPAddress.Loopback, live.ConnectServerPort);
+        s6PortBlocker.Start();
+
+        var launchOutcome = await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false);
+        Assert.That(launchOutcome.State, Is.EqualTo(RealmOperationState.Failed));
+        Assert.That(launchOutcome.MessageKey, Is.EqualTo(SeasonSwitchEvaluator.SwitchedOffReasonKey), $"Expected seasonSwitchedOffByHub (not portInUse), got {launchOutcome.MessageKey}: {launchOutcome.MessageEn}");
+    }
+
+    [Test]
+    public async Task UpdaterRememberFeaturePolicy_OnCorruptStateFile_DoesNotOverwriteWhenPolicyRejectedAsync()
+    {
+        await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+            s6Enabled: true,
+            s9Enabled: false,
+            arenaEnabled: false,
+            classicEnabled: false).ConfigureAwait(false);
+
+        var statePath = Path.Combine(env.SaveDir, HubFolderLimits.StateFileName);
+        const string corruptPayload = "{corrupt-do-not-wipe";
+        File.WriteAllText(statePath, corruptPayload);
+
+        using var httpClient = new HttpClient();
+        var updater = new HnmoUpdater(
+            env.SaveDir,
+            env.SaveDir,
+            8080,
+            8095,
+            new SimpleHttpClientFactory(httpClient),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance,
+            machineIdProvider: () => MachineId,
+            legacyMachineIdProvider: () => string.Empty);
+
+        var invalidAnswer = JsonSerializer.Serialize(new
+        {
+            featurePolicy = new { version = 1, machine = MachineId, payload = "bad", signature = "bad" },
+        });
+        updater.RememberFeaturePolicy(HttpStatusCode.OK, invalidAnswer);
+
+        Assert.That(File.ReadAllText(statePath), Is.EqualTo(corruptPayload), "Rejected policy must not overwrite state file.");
+    }
+
+    private sealed class SimpleHttpClientFactory(HttpClient client) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => client;
     }
 
     private void WireSignedPolicy(RealmLifecycleControlTests.TestHostEnv env, Func<DateTimeOffset> clock)
@@ -397,6 +552,9 @@ public sealed class RemoteSeasonSwitchLifecycleTests
         };
         File.WriteAllText(path, state.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
     }
+
+    private static string FormatUtcIsoMillis(DateTimeOffset value)
+        => value.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", System.Globalization.CultureInfo.InvariantCulture);
 
     private static JsonObject BuildSwitch(
         string season,
@@ -424,8 +582,8 @@ public sealed class RemoteSeasonSwitchLifecycleTests
             ["machineIds"] = ids,
             ["reasonEn"] = reasonEn,
             ["reasonVi"] = reasonVi,
-            ["until"] = until?.ToUniversalTime().ToString("O"),
-            ["updatedAt"] = updatedAt.ToUniversalTime().ToString("O"),
+            ["until"] = until is { } u ? FormatUtcIsoMillis(u) : null,
+            ["updatedAt"] = FormatUtcIsoMillis(updatedAt),
             ["updatedBy"] = "owner",
         };
     }
