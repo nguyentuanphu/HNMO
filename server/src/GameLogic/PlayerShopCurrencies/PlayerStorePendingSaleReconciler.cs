@@ -28,7 +28,11 @@ public static class PlayerStorePendingSaleReconciler
     /// <summary>Serializes offline seller moves per character id so concurrent reconcilers cannot create two holding storages.</summary>
     private static readonly ConcurrentDictionary<Guid, SemaphoreSlim> OfflineSellerGates = new();
 
-    /// <summary>Reconciles all pending personal-store sales relevant to <paramref name="player"/> (as buyer or seller).</summary>
+    /// <summary>
+    /// Reconciles <paramref name="player"/>'s own side of pending personal-store sales (never taking a counterpart player's
+    /// persistence lock so concurrent crossed logins cannot deadlock; counterpart steps are left to that player's login or
+    /// the periodic <see cref="ReconcileAsync"/> timer).
+    /// </summary>
     /// <param name="player">The player entering the world.</param>
     /// <param name="minAgeForRelease">Optional grace period before releasing an unpaid pending row.</param>
     /// <returns>The number of pending sales settled (removed).</returns>
@@ -48,7 +52,8 @@ public static class PlayerStorePendingSaleReconciler
                 player.GameContext,
                 minAgeForRelease ?? DefaultMinAgeForRelease,
                 p => (accountId != Guid.Empty && (p.BuyerAccountId == accountId || p.SellerAccountId == accountId))
-                    || (characterId != Guid.Empty && (p.BuyerCharacterId == characterId || p.SellerCharacterId == characterId))).ConfigureAwait(false);
+                    || (characterId != Guid.Empty && (p.BuyerCharacterId == characterId || p.SellerCharacterId == characterId)),
+                onlySelf: player).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -70,7 +75,8 @@ public static class PlayerStorePendingSaleReconciler
     private static async ValueTask<int> ReconcileCoreAsync(
         IGameContext gameContext,
         TimeSpan minAgeForRelease,
-        Func<PendingPlayerStoreSale, bool>? filter)
+        Func<PendingPlayerStoreSale, bool>? filter,
+        Player? onlySelf = null)
     {
         var logger = gameContext.LoggerFactory.CreateLogger(typeof(PlayerStorePendingSaleReconciler).FullName ?? nameof(PlayerStorePendingSaleReconciler));
         var pendingList = PlayerStorePendingSaleStore.ListAll(logger);
@@ -104,8 +110,10 @@ public static class PlayerStorePendingSaleReconciler
                     continue;
                 }
 
-                var onlinePlayers = (await gameContext.GetPlayersAsync().ConfigureAwait(false)).ToList();
-                if (await ReconcileSingleAsync(gameContext, onlinePlayers, pending, minAgeForRelease, now, logger).ConfigureAwait(false))
+                var onlinePlayers = onlySelf is not null
+                    ? [onlySelf]
+                    : (await gameContext.GetPlayersAsync().ConfigureAwait(false)).ToList();
+                if (await ReconcileSingleAsync(gameContext, onlinePlayers, pending, minAgeForRelease, now, logger, onlySelf).ConfigureAwait(false))
                 {
                     settled++;
                 }
@@ -129,7 +137,8 @@ public static class PlayerStorePendingSaleReconciler
         PendingPlayerStoreSale pending,
         TimeSpan minAgeForRelease,
         DateTime now,
-        ILogger logger)
+        ILogger logger,
+        Player? onlySelf)
     {
         if (pending.State == PendingPlayerStoreSaleState.Pending)
         {
@@ -146,7 +155,22 @@ public static class PlayerStorePendingSaleReconciler
 
             if (pending.HeldStorageId == Guid.Empty)
             {
-                var moveResult = await MoveItemFromSellerToHeldAsync(gameContext, onlinePlayers, pending, logger).ConfigureAwait(false);
+                HoldOutcome moveResult;
+                if (onlySelf is not null)
+                {
+                    // Login reconciliation never acquires a counterpart player's lock (prevents crossed-login AB-BA deadlock).
+                    if (pending.SellerCharacterId == Guid.Empty || onlySelf.SelectedCharacter?.GetId() != pending.SellerCharacterId)
+                    {
+                        return false;
+                    }
+
+                    moveResult = await MoveItemFromOnlineSellerToHeldAsync(gameContext, onlinePlayers, onlySelf, pending, logger).ConfigureAwait(false);
+                }
+                else
+                {
+                    moveResult = await MoveItemFromSellerToHeldAsync(gameContext, onlinePlayers, pending, logger).ConfigureAwait(false);
+                }
+
                 if (moveResult == HoldOutcome.AlreadyDelivered)
                 {
                     PlayerStorePendingSaleStore.Remove(pending.OperationId, logger);
@@ -159,6 +183,16 @@ public static class PlayerStorePendingSaleReconciler
                     return false;
                 }
             }
+        }
+
+        if (onlySelf is not null)
+        {
+            if (pending.BuyerCharacterId == Guid.Empty || onlySelf.SelectedCharacter?.GetId() != pending.BuyerCharacterId)
+            {
+                return false;
+            }
+
+            return await TryDeliverHeldItemAsync(gameContext, onlinePlayers, pending, logger).ConfigureAwait(false);
         }
 
         // Refresh online list in case the buyer entered while the item was being moved.
@@ -399,6 +433,7 @@ public static class PlayerStorePendingSaleReconciler
             heldStorage.Items.Add(item);
 
             bool saved;
+            var uncertain = false;
             try
             {
                 saved = await onlineSeller.SaveProgressAsync().ConfigureAwait(false);
@@ -408,16 +443,31 @@ public static class PlayerStorePendingSaleReconciler
                 onlineSeller.Logger.LogWarning(ex, "Personal store reconciliation: conflict saving held move for operation {OperationId}.", pending.OperationId);
                 saved = false;
             }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                onlineSeller.Logger.LogError(
+                    ex,
+                    "Personal store reconciliation: uncertain failure saving held move for operation {OperationId}; disconnecting seller without saving and keeping AwaitingDelivery and HeldStorageId {HeldStorageId}.",
+                    pending.OperationId,
+                    heldId);
+                onlineSeller.DisconnectWithoutSave(onlineSeller.Account?.GetId() ?? Guid.Empty, pending.OperationId);
+                uncertain = true;
+                saved = false;
+            }
 
             if (!saved)
             {
-                if (onlineSeller.SavesDisabled)
+                if (uncertain || onlineSeller.SavesDisabled)
                 {
-                    // H2 fail-safe: uncertain commit outcome; keep AwaitingDelivery and HeldStorageId intact.
-                    onlineSeller.Logger.LogError(
-                        "Personal store reconciliation: couldn't confirm held move for operation {OperationId} (SavesDisabled); keeping AwaitingDelivery and HeldStorageId {HeldStorageId}.",
-                        pending.OperationId,
-                        heldId);
+                    if (!uncertain)
+                    {
+                        // H2 fail-safe: uncertain commit outcome; keep AwaitingDelivery and HeldStorageId intact.
+                        onlineSeller.Logger.LogError(
+                            "Personal store reconciliation: couldn't confirm held move for operation {OperationId} (SavesDisabled); keeping AwaitingDelivery and HeldStorageId {HeldStorageId}.",
+                            pending.OperationId,
+                            heldId);
+                    }
+
                     return HoldOutcome.Retry;
                 }
 

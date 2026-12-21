@@ -56,6 +56,8 @@ public sealed class MoneySafetyPlugInTests
     [TearDown]
     public void TearDown()
     {
+        PlayerStorePendingSaleStore.ClearActiveAttemptsForTests();
+        HnmoPlayerStateRowStoreRegistry.ResetForTests();
         if (Directory.Exists(this._dir))
         {
             Directory.Delete(this._dir, recursive: true);
@@ -420,7 +422,8 @@ public sealed class MoneySafetyPlugInTests
         Assert.That(player.Account.WCoinC, Is.EqualTo(1000));
         Assert.That(seller.Account!.WCoinC, Is.EqualTo(10));
 
-        // (b) H2 fail-safe: unknown-outcome InvalidOperationException propagates without refunding coins, queueing refunds, or deleting receipts.
+        // (b) H2 fail-safe: unknown-outcome InvalidOperationException never refunds coins, queues refunds, or deletes receipts.
+        // AccountCoinShopCurrencyExchange additionally catches it, disconnects the buyer without saving, keeps the pending sale, and returns Pending.
         hook.ExceptionFactory = null;
 
         Assert.ThrowsAsync<InvalidOperationException>(async () => await MarketPlugIn.Get(context)!.PayAccessAsync(marketUnknown, seller: true).ConfigureAwait(false));
@@ -446,7 +449,14 @@ public sealed class MoneySafetyPlugInTests
         Assert.That(await jewelUnknown.PersistenceContext.GetLatestCashShopCoinGrantsAsync(jewelUnknown.Account.GetId(), 10).ConfigureAwait(false), Has.Count.EqualTo(1));
 
         var unknownPurchase = new ShopPurchase(storeUnknown, seller, new ShopPrice(60, CoinType: CashShopCoinType.WCoinC), storeUnknown.PersistenceContext);
-        Assert.ThrowsAsync<InvalidOperationException>(async () => await exchange.TryPayAsync(unknownPurchase).ConfigureAwait(false));
+        Assert.That(await exchange.TryPayAsync(unknownPurchase).ConfigureAwait(false), Is.EqualTo(ShopPaymentResult.Pending));
+        Assert.That(storeUnknown.SavesDisabled, Is.True);
+        if (storeUnknown.DisconnectWithoutSaveTask is not null)
+        {
+            await storeUnknown.DisconnectWithoutSaveTask.ConfigureAwait(false);
+        }
+
+        Assert.That(PlayerStorePendingSaleStore.ListAll().Any(p => p.OperationId == unknownPurchase.OperationId), Is.True);
         Assert.That(storeUnknown.Account!.WCoinC, Is.EqualTo(940));
         Assert.That(await storeUnknown.PersistenceContext.GetPendingCashShopCoinGrantsAsync(storeUnknown.Account.GetId()).ConfigureAwait(false), Is.Empty);
         Assert.That(await storeUnknown.PersistenceContext.GetLatestCashShopCoinGrantsAsync(storeUnknown.Account.GetId(), 10).ConfigureAwait(false), Has.Count.EqualTo(1));

@@ -233,12 +233,7 @@ public class BuyRequestAction
                     {
                         // Keep PendingPlayerStoreSale persisted and locked; item was moved in memory and detached from seller,
                         // so disconnect both sessions without saving to prevent stale state from overwriting DB before reconciliation.
-                        player.DisconnectWithoutSave(player.Account?.GetId() ?? Guid.Empty, purchase.OperationId);
-                        requestedPlayer.DisconnectWithoutSave(requestedPlayer.Account?.GetId() ?? Guid.Empty, purchase.OperationId);
-                        if (requestedPlayer.ShopStorage is not null)
-                        {
-                            requestedPlayer.ShopStorage.StoreOpen = false;
-                        }
+                        DisconnectCoinSaleSides(purchase);
 
                         await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.Undefined, null)).ConfigureAwait(false);
                         return;
@@ -380,6 +375,56 @@ public class BuyRequestAction
             return false;
         }
 
+        if (purchase.Price.Kind == ShopPriceKind.AccountCoin)
+        {
+            bool saved;
+            try
+            {
+                saved = await itemContext.SaveChangesAsync().ConfigureAwait(false);
+            }
+            catch (PersistenceConflictException ex)
+            {
+                purchase.Buyer.Logger.LogError(
+                    ex,
+                    "The account-coin sale ({Amount}) of {Item} from {Seller} to {Buyer} hit a persistence conflict; disconnecting both sides without saving and keeping pending sale {OperationId} for reconciliation.",
+                    purchase.Price.Amount,
+                    item,
+                    purchase.Seller.Name,
+                    purchase.Buyer.Name,
+                    purchase.OperationId);
+                DisconnectCoinSaleSides(purchase);
+                return false;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                purchase.Buyer.Logger.LogError(
+                    ex,
+                    "The account-coin sale ({Amount}) of {Item} from {Seller} to {Buyer} threw during SaveChangesAsync; treating commit as uncertain, disconnecting both sides without saving, and keeping pending sale {OperationId} for reconciliation.",
+                    purchase.Price.Amount,
+                    item,
+                    purchase.Seller.Name,
+                    purchase.Buyer.Name,
+                    purchase.OperationId);
+                DisconnectCoinSaleSides(purchase);
+                return false;
+            }
+
+            if (!saved)
+            {
+                purchase.Buyer.Logger.LogCritical(
+                    "The non-Zen sale ({Kind}, {Amount}) of {Item} from {Seller} to {Buyer} returned false from SaveChangesAsync; manual reconciliation may be required.",
+                    purchase.Price.Kind,
+                    purchase.Price.Amount,
+                    item,
+                    purchase.Seller.Name,
+                    purchase.Buyer.Name);
+                DisconnectCoinSaleSides(purchase);
+                return false;
+            }
+
+            return true;
+        }
+
         if (!await itemContext.SaveChangesAsync().ConfigureAwait(false))
         {
             purchase.Buyer.Logger.LogCritical(
@@ -389,13 +434,19 @@ public class BuyRequestAction
                 item,
                 purchase.Seller.Name,
                 purchase.Buyer.Name);
-            if (purchase.Price.Kind == ShopPriceKind.AccountCoin)
-            {
-                return false;
-            }
         }
 
         return true;
+    }
+
+    private static void DisconnectCoinSaleSides(ShopPurchase purchase)
+    {
+        purchase.Buyer.DisconnectWithoutSave(purchase.Buyer.Account?.GetId() ?? Guid.Empty, purchase.OperationId);
+        purchase.Seller.DisconnectWithoutSave(purchase.Seller.Account?.GetId() ?? Guid.Empty, purchase.OperationId);
+        if (purchase.Seller.ShopStorage is not null)
+        {
+            purchase.Seller.ShopStorage.StoreOpen = false;
+        }
     }
 
     private static ItemStorage? ActualStorageOf(ItemStorage? storage) => storage is ItemStorageAdapter adapter ? adapter.ActualStorage : storage;

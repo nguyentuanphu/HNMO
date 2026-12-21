@@ -21,7 +21,9 @@ using HNMO.GameLogic.Views.PlayerShop;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 using Moq;
+using System.IO;
 using System.Reflection;
+using System.Threading;
 
 /// <summary>
 /// Regression tests for durable <see cref="PendingPlayerStoreSale"/> reservation, store-slot locking,
@@ -498,6 +500,322 @@ public sealed class PlayerStorePendingSaleReconciliationTests
         Assert.That(seller.ShopStorage!.GetItem(StoreSlot), Is.Null, "Uncertain seller save must not put item back into ShopStorage.");
     }
 
+    /// <summary>
+    /// H1 Place 1: When buyer's SaveProgressAsync throws a non-conflict, non-cancellation exception,
+    /// the buyer is disconnected without saving, the pending record stays locked (no slot release / no row delete),
+    /// and even after the 3-minute release window passes, a later save attempt must NOT commit the debit, receipt, or seller grant.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task BuyerSaveNonConflictException_DisconnectsAndNeverCommitsDebitLaterAsync()
+    {
+        var (gameContext, seller, buyer, item) = await this.CreateStoreScenarioAsync(buyerCoins: 100, sellerCoins: 5, price: 30).ConfigureAwait(false);
+        Assert.That(await seller.SaveProgressAsync().ConfigureAwait(false), Is.True);
+        Assert.That(await buyer.SaveProgressAsync().ConfigureAwait(false), Is.True);
+        var buyerInner = buyer.PersistenceContext;
+
+        var saveCalls = 0;
+        BlockingSaveOutcomeProxy.Install(buyer, onSave: () =>
+        {
+            saveCalls++;
+            if (saveCalls == 1)
+            {
+                return ValueTask.FromException<bool>(new IOException("simulated lost DB connection"));
+            }
+
+            return buyerInner.SaveChangesAsync();
+        });
+
+        await new BuyRequestAction().BuyItemAsync(buyer, seller, StoreSlot).ConfigureAwait(false);
+
+        Assert.That(buyer.SavesDisabled, Is.True, "Buyer saves must be disabled immediately on non-conflict throw.");
+        Assert.That(buyer.DisconnectWithoutSaveTask, Is.Not.Null);
+        await buyer.DisconnectWithoutSaveTask!.ConfigureAwait(false);
+        Assert.That(seller.SavesDisabled, Is.False, "Seller was not mutated and stays online with the slot locked.");
+        var pending = PlayerStorePendingSaleStore.ListAll().Single();
+        Assert.That(pending.State, Is.EqualTo(PendingPlayerStoreSaleState.Pending));
+        Assert.That(PlayerStorePendingSaleStore.IsActiveAttempt(pending.OperationId), Is.False);
+        Assert.That(PlayerStorePendingSaleStore.IsItemOrSlotLocked(seller, item, StoreSlot), Is.True);
+        Assert.That(seller.ShopStorage!.GetItem(StoreSlot), Is.SameAs(item));
+
+        // Simulate real Postgres where a pre-commit IOException did NOT persist receipt/grant rows
+        // (InMemoryPersistence places CreateNew entities into the repository before SaveChangesAsync commits).
+        var origProvider = gameContext.PersistenceContextProvider;
+        var uncommittedProvider = UncommittedGrantProbeProvider.Wrap(origProvider, pending.ReceiptReference, pending.SellerGrantReference);
+        typeof(GameContext).GetField($"<{nameof(GameContext.PersistenceContextProvider)}>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(gameContext, uncommittedProvider);
+
+        // Before 3 min passes, reconciler keeps the pending row locked.
+        Assert.That(await PlayerStorePendingSaleReconciler.ReconcileAsync(gameContext, PlayerStorePendingSaleReconciler.DefaultMinAgeForRelease).ConfigureAwait(false), Is.Zero);
+        Assert.That(PlayerStorePendingSaleStore.ListAll(), Has.Count.EqualTo(1));
+
+        // Advance past the 3-min release window and run reconciliation (no receipt landed in DB).
+        pending.CreatedAtUtc = DateTime.UtcNow - PlayerStorePendingSaleReconciler.DefaultMinAgeForRelease - TimeSpan.FromSeconds(10);
+        PlayerStorePendingSaleStore.Update(pending);
+        Assert.That(await PlayerStorePendingSaleReconciler.ReconcileAsync(gameContext, PlayerStorePendingSaleReconciler.DefaultMinAgeForRelease).ConfigureAwait(false), Is.EqualTo(1));
+
+        // Even after the window passes, neither SaveProgressAsync nor direct SaveChangesAsync may commit the stale debit/receipt/grant.
+        Assert.That(await buyer.SaveProgressAsync().ConfigureAwait(false), Is.False);
+        Assert.That(await buyer.PersistenceContext.SaveChangesAsync().ConfigureAwait(false), Is.False);
+        Assert.That(await buyerInner.SaveChangesAsync().ConfigureAwait(false), Is.False, "Inner ISaveBlockingContext must be blocked.");
+        Assert.That(((ISaveBlockingContext)buyerInner).SavesBlocked, Is.True);
+        Assert.That(saveCalls, Is.EqualTo(1), "No subsequent save call may reach the underlying context.");
+    }
+
+    /// <summary>
+    /// H1 Place 2: A non-conflict, non-cancellation exception in BuyRequestAction.SaveSaleAsync (coin branch)
+    /// disconnects both buyer and seller without saving, closes the store, and keeps the pending record locked
+    /// (both via BuyItemAsync and when SaveSaleAsync is invoked directly).
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task SaveSaleAccountCoinNonConflictException_DisconnectsBothSidesAndKeepsPendingRowAsync()
+    {
+        var (gameContext, seller, buyer, item) = await this.CreateStoreScenarioAsync(buyerCoins: 100, sellerCoins: 5, price: 30).ConfigureAwait(false);
+        Assert.That(await seller.SaveProgressAsync().ConfigureAwait(false), Is.True);
+        Assert.That(await buyer.SaveProgressAsync().ConfigureAwait(false), Is.True);
+
+        var origProvider = gameContext.PersistenceContextProvider;
+        var wrappedProvider = TradeSaveInterceptProvider.Wrap(origProvider, () =>
+            ValueTask.FromException<bool>(new IOException("simulated trade DB disconnect")));
+        typeof(GameContext).GetField($"<{nameof(GameContext.PersistenceContextProvider)}>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(gameContext, wrappedProvider);
+
+        await new BuyRequestAction().BuyItemAsync(buyer, seller, StoreSlot).ConfigureAwait(false);
+
+        var pending = PlayerStorePendingSaleStore.ListAll().Single();
+        Assert.That(pending.State, Is.EqualTo(PendingPlayerStoreSaleState.Pending));
+        Assert.That(PlayerStorePendingSaleStore.IsActiveAttempt(pending.OperationId), Is.False);
+        Assert.That(buyer.SavesDisabled, Is.True);
+        Assert.That(seller.SavesDisabled, Is.True);
+        Assert.That(seller.ShopStorage!.StoreOpen, Is.False);
+        Assert.That(buyer.DisconnectWithoutSaveTask, Is.Not.Null);
+        Assert.That(seller.DisconnectWithoutSaveTask, Is.Not.Null);
+        await Task.WhenAll(buyer.DisconnectWithoutSaveTask!, seller.DisconnectWithoutSaveTask!).ConfigureAwait(false);
+        Assert.That(await buyer.SaveProgressAsync().ConfigureAwait(false), Is.False);
+        Assert.That(await seller.SaveProgressAsync().ConfigureAwait(false), Is.False);
+
+        // Direct SaveSaleAsync call must also catch and disconnect both sides without escaping.
+        typeof(GameContext).GetField($"<{nameof(GameContext.PersistenceContextProvider)}>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(gameContext, origProvider);
+        var (gc2, seller2, buyer2, item2) = await this.CreateStoreScenarioAsync(buyerCoins: 100, sellerCoins: 5, price: 30).ConfigureAwait(false);
+        using var rawTradeCtx = gc2.PersistenceContextProvider.CreateNewTradeContext();
+        var throwingCtx = TradeSaveInterceptContext.Wrap(rawTradeCtx, () =>
+            ValueTask.FromException<bool>(new InvalidOperationException("boom in SaveSaleAsync")));
+        var directPurchase = new ShopPurchase(buyer2, seller2, new ShopPrice(30, CoinType: CashShopCoinType.WCoinC), throwingCtx) { Item = item2, ItemSlot = StoreSlot };
+        Assert.That(await BuyRequestAction.SaveSaleAsync(directPurchase, item2, throwingCtx).ConfigureAwait(false), Is.False);
+        Assert.That(buyer2.SavesDisabled, Is.True);
+        Assert.That(seller2.SavesDisabled, Is.True);
+        Assert.That(seller2.ShopStorage!.StoreOpen, Is.False);
+        if (buyer2.DisconnectWithoutSaveTask is not null)
+        {
+            await buyer2.DisconnectWithoutSaveTask.ConfigureAwait(false);
+        }
+
+        if (seller2.DisconnectWithoutSaveTask is not null)
+        {
+            await seller2.DisconnectWithoutSaveTask.ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// H1 Place 3: When onlineSeller.SaveProgressAsync throws a non-conflict, non-cancellation exception during held-move,
+    /// the reconciler disconnects the seller without saving, keeps AwaitingDelivery and HeldStorageId intact, and returns cleanly.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ReconcilerOnlineSellerNonConflictException_DisconnectsSellerAndKeepsAwaitingDeliveryAsync()
+    {
+        var (gameContext, seller, buyer, item) = await this.CreateStoreScenarioAsync(buyerCoins: 100, sellerCoins: 5, price: 30).ConfigureAwait(false);
+        Assert.That(await seller.SaveProgressAsync().ConfigureAwait(false), Is.True);
+        Assert.That(await buyer.SaveProgressAsync().ConfigureAwait(false), Is.True);
+
+        var opId = Guid.NewGuid();
+        using (var seed = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration))
+        {
+            var r = seed.CreateNew<CashShopCoinGrant>();
+            r.AccountId = buyer.Account!.GetId();
+            r.CoinType = CashShopCoinType.WCoinC;
+            r.Amount = -30;
+            r.CreatedAt = DateTime.UtcNow;
+            r.AppliedAt = DateTime.UtcNow;
+            r.Reference = $"playerstore-buy:{opId:N}";
+            r.Reason = CashShopBalanceReceipt.Describe(CashShopBalanceReason.PlayerStorePurchase);
+            Assert.That(await seed.SaveChangesAsync().ConfigureAwait(false), Is.True);
+        }
+
+        Assert.That(
+            PlayerStorePendingSaleStore.TryRecordPending(new PendingPlayerStoreSale
+            {
+                OperationId = opId,
+                ReceiptReference = $"playerstore-buy:{opId:N}",
+                SellerGrantReference = $"playerstore:{opId:N}",
+                BuyerAccountId = buyer.Account!.GetId(),
+                BuyerCharacterId = buyer.SelectedCharacter!.GetId(),
+                BuyerLogin = buyer.Account!.LoginName,
+                SellerAccountId = seller.Account!.GetId(),
+                SellerCharacterId = seller.SelectedCharacter!.GetId(),
+                SellerLogin = seller.Account!.LoginName,
+                ItemId = item.GetId(),
+                ItemSlot = StoreSlot,
+                CoinType = CashShopCoinType.WCoinC,
+                Price = 30,
+                CreatedAtUtc = DateTime.UtcNow.AddMinutes(-5),
+                State = PendingPlayerStoreSaleState.Pending,
+            }),
+            Is.True);
+
+        var sellerInner = seller.PersistenceContext;
+        BlockingSaveOutcomeProxy.Install(seller, onSave: () =>
+            ValueTask.FromException<bool>(new IOException("simulated seller DB socket reset")));
+
+        Assert.That(await PlayerStorePendingSaleReconciler.ReconcileAsync(gameContext, TimeSpan.Zero).ConfigureAwait(false), Is.Zero);
+        Assert.That(seller.SavesDisabled, Is.True);
+        Assert.That(seller.DisconnectWithoutSaveTask, Is.Not.Null);
+        await seller.DisconnectWithoutSaveTask!.ConfigureAwait(false);
+        Assert.That(await seller.SaveProgressAsync().ConfigureAwait(false), Is.False);
+        Assert.That(await seller.PersistenceContext.SaveChangesAsync().ConfigureAwait(false), Is.False);
+        Assert.That(await sellerInner.SaveChangesAsync().ConfigureAwait(false), Is.False);
+        Assert.That(PlayerStorePendingSaleStore.IsActiveAttempt(opId), Is.False);
+
+        var kept = PlayerStorePendingSaleStore.ListAll().Single();
+        Assert.That(kept.State, Is.EqualTo(PendingPlayerStoreSaleState.AwaitingDelivery));
+        Assert.That(kept.HeldStorageId, Is.Not.EqualTo(Guid.Empty));
+        Assert.That(seller.ShopStorage!.GetItem(StoreSlot), Is.Null, "Uncertain seller held-move must not restore item into ShopStorage.");
+    }
+
+    /// <summary>
+    /// Low-Medium #2: Two players with crossed pending sales (B buys from S AND S buys from B) logging in concurrently
+    /// while each holds its own persistence lock (as RemotePlayer.HandlePacketExclusiveAsync does) must finish without deadlock,
+    /// settling only their own side and leaving counterpart steps to the counterpart login or periodic timer.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task CrossedConcurrentLogins_DoNotDeadlockAndSettleCleanlyAsync()
+    {
+        var (gameContext, playerS, playerB, itemOfS) = await this.CreateStoreScenarioAsync(buyerCoins: 100, sellerCoins: 100, price: 30).ConfigureAwait(false);
+        var itemOfB = playerB.PersistenceContext.CreateNew<Item>();
+        itemOfB.Definition = this._swordDef;
+        itemOfB.ItemSlot = StoreSlot;
+        itemOfB.Durability = 20;
+        itemOfB.SetStorePrice(new ShopPrice(25, CoinType: CashShopCoinType.WCoinC));
+        await playerB.ShopStorage!.AddItemAsync(StoreSlot, itemOfB).ConfigureAwait(false);
+        playerB.ShopStorage.StoreOpen = true;
+
+        var itemOfSId = itemOfS.GetId();
+        var itemOfBId = itemOfB.GetId();
+        Assert.That(await playerS.SaveProgressAsync().ConfigureAwait(false), Is.True);
+        Assert.That(await playerB.SaveProgressAsync().ConfigureAwait(false), Is.True);
+
+        var opBFromS = Guid.NewGuid();
+        var opSFromB = Guid.NewGuid();
+        using (var seed = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration))
+        {
+            foreach (var (opId, buyerAccId, amount) in new[] { (opBFromS, playerB.Account!.GetId(), -30), (opSFromB, playerS.Account!.GetId(), -25) })
+            {
+                var r = seed.CreateNew<CashShopCoinGrant>();
+                r.AccountId = buyerAccId;
+                r.CoinType = CashShopCoinType.WCoinC;
+                r.Amount = amount;
+                r.CreatedAt = DateTime.UtcNow;
+                r.AppliedAt = DateTime.UtcNow;
+                r.Reference = $"playerstore-buy:{opId:N}";
+                r.Reason = CashShopBalanceReceipt.Describe(CashShopBalanceReason.PlayerStorePurchase);
+            }
+
+            Assert.That(await seed.SaveChangesAsync().ConfigureAwait(false), Is.True);
+        }
+
+        Assert.That(PlayerStorePendingSaleStore.TryRecordPending(new PendingPlayerStoreSale
+        {
+            OperationId = opBFromS,
+            ReceiptReference = $"playerstore-buy:{opBFromS:N}",
+            SellerGrantReference = $"playerstore:{opBFromS:N}",
+            BuyerAccountId = playerB.Account!.GetId(),
+            BuyerCharacterId = playerB.SelectedCharacter!.GetId(),
+            SellerAccountId = playerS.Account!.GetId(),
+            SellerCharacterId = playerS.SelectedCharacter!.GetId(),
+            ItemId = itemOfSId,
+            ItemSlot = StoreSlot,
+            CoinType = CashShopCoinType.WCoinC,
+            Price = 30,
+            CreatedAtUtc = DateTime.UtcNow.AddMinutes(-5),
+            State = PendingPlayerStoreSaleState.Pending,
+        }), Is.True);
+        Assert.That(PlayerStorePendingSaleStore.TryRecordPending(new PendingPlayerStoreSale
+        {
+            OperationId = opSFromB,
+            ReceiptReference = $"playerstore-buy:{opSFromB:N}",
+            SellerGrantReference = $"playerstore:{opSFromB:N}",
+            BuyerAccountId = playerS.Account!.GetId(),
+            BuyerCharacterId = playerS.SelectedCharacter!.GetId(),
+            SellerAccountId = playerB.Account!.GetId(),
+            SellerCharacterId = playerB.SelectedCharacter!.GetId(),
+            ItemId = itemOfBId,
+            ItemSlot = StoreSlot,
+            CoinType = CashShopCoinType.WCoinC,
+            Price = 25,
+            CreatedAtUtc = DateTime.UtcNow.AddMinutes(-5),
+            State = PendingPlayerStoreSaleState.Pending,
+        }), Is.True);
+
+        // Both players enter ReconcileForPlayerAsync simultaneously while each already holds its own persistence lock.
+        using var barrier = new Barrier(2);
+        var loginB = Task.Run(async () =>
+        {
+            await playerB.RunPersistenceExclusiveAsync(async () =>
+            {
+                barrier.SignalAndWait(TimeSpan.FromSeconds(5));
+                await PlayerStorePendingSaleReconciler.ReconcileForPlayerAsync(playerB, TimeSpan.Zero).ConfigureAwait(false);
+            }).ConfigureAwait(false);
+        });
+        var loginS = Task.Run(async () =>
+        {
+            await playerS.RunPersistenceExclusiveAsync(async () =>
+            {
+                barrier.SignalAndWait(TimeSpan.FromSeconds(5));
+                await PlayerStorePendingSaleReconciler.ReconcileForPlayerAsync(playerS, TimeSpan.Zero).ConfigureAwait(false);
+            }).ConfigureAwait(false);
+        });
+
+        var both = Task.WhenAll(loginB, loginS);
+        var finished = await Task.WhenAny(both, Task.Delay(TimeSpan.FromSeconds(10))).ConfigureAwait(false);
+        Assert.That(finished, Is.SameAs(both), "Crossed concurrent logins deadlocked.");
+        await both.ConfigureAwait(false);
+
+        // Both sellers moved their own item into held storage (AwaitingDelivery); timer completes both deliveries.
+        Assert.That(PlayerStorePendingSaleStore.ListAll().All(p => p.State == PendingPlayerStoreSaleState.AwaitingDelivery && p.HeldStorageId != Guid.Empty), Is.True);
+
+        // Also test crossed concurrent logins when both sales are already AwaitingDelivery (no deadlock, both delivered).
+        using var deliveryBarrier = new Barrier(2);
+        var deliverB = Task.Run(async () =>
+        {
+            await playerB.RunPersistenceExclusiveAsync(async () =>
+            {
+                deliveryBarrier.SignalAndWait(TimeSpan.FromSeconds(5));
+                await PlayerStorePendingSaleReconciler.ReconcileForPlayerAsync(playerB, TimeSpan.Zero).ConfigureAwait(false);
+            }).ConfigureAwait(false);
+        });
+        var deliverS = Task.Run(async () =>
+        {
+            await playerS.RunPersistenceExclusiveAsync(async () =>
+            {
+                deliveryBarrier.SignalAndWait(TimeSpan.FromSeconds(5));
+                await PlayerStorePendingSaleReconciler.ReconcileForPlayerAsync(playerS, TimeSpan.Zero).ConfigureAwait(false);
+            }).ConfigureAwait(false);
+        });
+        var bothDelivered = Task.WhenAll(deliverB, deliverS);
+        var deliveryFinished = await Task.WhenAny(bothDelivered, Task.Delay(TimeSpan.FromSeconds(10))).ConfigureAwait(false);
+        Assert.That(deliveryFinished, Is.SameAs(bothDelivered), "Crossed concurrent AwaitingDelivery logins deadlocked.");
+        await bothDelivered.ConfigureAwait(false);
+
+        // Any skipped operation (if single-flight contended during login) finishes on the periodic timer.
+        await PlayerStorePendingSaleReconciler.ReconcileAsync(gameContext, TimeSpan.Zero).ConfigureAwait(false);
+        Assert.That(PlayerStorePendingSaleStore.ListAll(), Is.Empty);
+        Assert.That(playerB.SelectedCharacter!.Inventory!.Items.Count(i => i.GetId() == itemOfSId), Is.EqualTo(1));
+        Assert.That(playerS.SelectedCharacter!.Inventory!.Items.Count(i => i.GetId() == itemOfBId), Is.EqualTo(1));
+    }
+
     /// <summary>Major #6: DeleteCharacterAction refuses deleting a character referenced by a pending personal-store coin sale.</summary>
     /// <returns>The task.</returns>
     [Test]
@@ -638,6 +956,128 @@ public sealed class PlayerStorePendingSaleReconciliationTests
 
         Assert.That(await PlayerStorePendingSaleReconciler.ReconcileAsync(gameContext, PlayerStorePendingSaleReconciler.DefaultMinAgeForRelease).ConfigureAwait(false), Is.Zero);
         Assert.That(PlayerStorePendingSaleStore.ListAll(), Has.Count.EqualTo(1));
+    }
+
+    /// <summary>Composite interface so <see cref="BlockingSaveOutcomeProxy"/> forwards <see cref="ISaveBlockingContext.BlockSaves"/> to the inner context.</summary>
+    public interface IBlockingPlayerContext : IPlayerContext, ISaveBlockingContext
+    {
+    }
+
+    /// <summary>Proxy wrapping an <see cref="IPlayerContext"/> while preserving <see cref="ISaveBlockingContext"/> semantics.</summary>
+    public class BlockingSaveOutcomeProxy : DispatchProxy
+    {
+        private IPlayerContext _inner = null!;
+        private Func<ValueTask<bool>> _onSave = null!;
+
+        /// <summary>Installs the proxy on <paramref name="player"/>.</summary>
+        public static void Install(Player player, Func<ValueTask<bool>> onSave)
+        {
+            var proxy = Create<IBlockingPlayerContext, BlockingSaveOutcomeProxy>();
+            var handler = (BlockingSaveOutcomeProxy)(object)proxy;
+            handler._inner = player.PersistenceContext;
+            handler._onSave = onSave;
+            typeof(Player).GetField($"<{nameof(Player.PersistenceContext)}>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .SetValue(player, proxy);
+        }
+
+        /// <inheritdoc />
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            if (targetMethod!.Name == nameof(ISaveBlockingContext.BlockSaves))
+            {
+                if (this._inner is ISaveBlockingContext blocking)
+                {
+                    blocking.BlockSaves();
+                }
+
+                return null;
+            }
+
+            if (targetMethod.Name == "get_" + nameof(ISaveBlockingContext.SavesBlocked))
+            {
+                return this._inner is ISaveBlockingContext { SavesBlocked: true };
+            }
+
+            if (targetMethod.Name == nameof(IContext.SaveChangesAsync))
+            {
+                if (this._inner is ISaveBlockingContext { SavesBlocked: true })
+                {
+                    return ValueTask.FromResult(false);
+                }
+
+                return this._onSave();
+            }
+
+            try
+            {
+                return targetMethod.Invoke(this._inner, args);
+            }
+            catch (TargetInvocationException ex) when (ex.InnerException is { } inner)
+            {
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(inner);
+                throw;
+            }
+        }
+    }
+
+    /// <summary>Proxy hiding uncommitted coin-grant/receipt references during reconciliation probes (matching real EF rollback).</summary>
+    public class UncommittedGrantProbeProvider : DispatchProxy
+    {
+        private IPersistenceContextProvider _inner = null!;
+        private HashSet<string> _hiddenRefs = null!;
+
+        /// <summary>Wraps <paramref name="inner"/>.</summary>
+        public static IPersistenceContextProvider Wrap(IPersistenceContextProvider inner, params string[] hiddenRefs)
+        {
+            var proxy = Create<IPersistenceContextProvider, UncommittedGrantProbeProvider>();
+            var self = (UncommittedGrantProbeProvider)(object)proxy;
+            self._inner = inner;
+            self._hiddenRefs = new HashSet<string>(hiddenRefs, StringComparer.Ordinal);
+            return proxy;
+        }
+
+        /// <inheritdoc />
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            var result = targetMethod!.Invoke(this._inner, args);
+            if (targetMethod.Name == nameof(IPersistenceContextProvider.CreateNewPlayerContext) && result is IPlayerContext playerCtx)
+            {
+                return UncommittedGrantProbeContext.Wrap(playerCtx, this._hiddenRefs);
+            }
+
+            return result;
+        }
+    }
+
+    /// <summary>Proxy returning <c>null</c> for hidden uncommitted <see cref="CashShopCoinGrant"/> references.</summary>
+    public class UncommittedGrantProbeContext : DispatchProxy
+    {
+        private IPlayerContext _inner = null!;
+        private HashSet<string> _hiddenRefs = null!;
+
+        /// <summary>Wraps <paramref name="inner"/>.</summary>
+        public static IPlayerContext Wrap(IPlayerContext inner, HashSet<string> hiddenRefs)
+        {
+            var proxy = Create<IPlayerContext, UncommittedGrantProbeContext>();
+            var self = (UncommittedGrantProbeContext)(object)proxy;
+            self._inner = inner;
+            self._hiddenRefs = hiddenRefs;
+            return proxy;
+        }
+
+        /// <inheritdoc />
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            if (targetMethod!.Name == nameof(IPlayerContext.GetCashShopCoinGrantByReferenceAsync)
+                && args is { Length: >= 1 }
+                && args[0] is string reference
+                && this._hiddenRefs.Contains(reference))
+            {
+                return ValueTask.FromResult<CashShopCoinGrant?>(null);
+            }
+
+            return targetMethod.Invoke(this._inner, args);
+        }
     }
 
     /// <summary>Proxy wrapping <see cref="IPersistenceContextProvider.CreateNewTradeContext"/> to intercept item sale saves.</summary>

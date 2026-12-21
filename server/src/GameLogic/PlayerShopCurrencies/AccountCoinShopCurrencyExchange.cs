@@ -129,6 +129,7 @@ public sealed class AccountCoinShopCurrencyExchange : IShopCurrencyExchange
                     purchase.Buyer.SelectedCharacter?.Name,
                     sellerRef);
                 bool saved;
+                var uncertain = false;
                 try
                 {
                     saved = await purchase.Buyer.SaveProgressAsync().ConfigureAwait(false);
@@ -138,22 +139,42 @@ public sealed class AccountCoinShopCurrencyExchange : IShopCurrencyExchange
                     purchase.Buyer.Logger.LogWarning(ex, "Persistence conflict saving the account of {buyer} after paying {price} {coinType} in the store of {seller}.", purchase.Buyer, purchase.Price.Amount, coinType, purchase.Seller);
                     saved = false;
                 }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    purchase.Buyer.Logger.LogError(
+                        ex,
+                        "Uncertain failure saving the account of {buyer} after paying {price} {coinType} in the store of {seller}; disconnecting buyer without saving and keeping pending sale {OpId}, receipt {ReceiptRef}, and seller grant {SellerRef} for reconciliation.",
+                        purchase.Buyer,
+                        purchase.Price.Amount,
+                        coinType,
+                        purchase.Seller,
+                        purchase.OperationId,
+                        receipt?.Reference,
+                        sellerRef);
+                    purchase.Buyer.DisconnectWithoutSave(buyerAccount.GetId(), purchase.OperationId);
+                    uncertain = true;
+                    saved = false;
+                }
 
                 if (!saved)
                 {
-                    if (purchase.Buyer.SavesDisabled)
+                    if (uncertain || purchase.Buyer.SavesDisabled)
                     {
-                        // H2 fail-safe: uncertain coordinated commit (SaveWithCoordinatedCoinsAsync disables saves and returns false).
-                        // Keep PendingPlayerStoreSale, receipt, and seller grant for DB-proof reconciliation.
-                        purchase.Buyer.Logger.LogError(
-                            "Couldn't confirm the save of {buyer} after paying {price} {coinType} in the store of {seller} (SavesDisabled); keeping pending sale {OpId}, receipt {ReceiptRef}, and seller grant {SellerRef} for reconciliation.",
-                            purchase.Buyer,
-                            purchase.Price.Amount,
-                            coinType,
-                            purchase.Seller,
-                            purchase.OperationId,
-                            receipt?.Reference,
-                            sellerRef);
+                        if (!uncertain)
+                        {
+                            // H2 fail-safe: uncertain coordinated commit (SaveWithCoordinatedCoinsAsync disables saves and returns false).
+                            // Keep PendingPlayerStoreSale, receipt, and seller grant for DB-proof reconciliation.
+                            purchase.Buyer.Logger.LogError(
+                                "Couldn't confirm the save of {buyer} after paying {price} {coinType} in the store of {seller} (SavesDisabled); keeping pending sale {OpId}, receipt {ReceiptRef}, and seller grant {SellerRef} for reconciliation.",
+                                purchase.Buyer,
+                                purchase.Price.Amount,
+                                coinType,
+                                purchase.Seller,
+                                purchase.OperationId,
+                                receipt?.Reference,
+                                sellerRef);
+                        }
+
                         return ShopPaymentResult.Pending;
                     }
 
