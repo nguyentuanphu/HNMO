@@ -1,3 +1,4 @@
+import { DEFAULT_GAME_NAME } from './gameName.js';
 import { resolveDesktopLaunchTarget, type LauncherInfoSummary } from './desktopLaunch.js';
 import { applyDesktopDownloadLinks } from './desktopLaunch.js';
 
@@ -315,7 +316,7 @@ async function launchDesktopAsync(): Promise<void> {
     ? resolveDesktopLaunchTarget(`?season=${encodeURIComponent(selected)}`, info)
     : resolveDesktopLaunchTarget(location.search, info);
   applyDesktopDownloadLinks(document, season);
-  const name = info?.name || document.title || 'HNMO Server';
+  const name = info?.name || document.title || DEFAULT_GAME_NAME;
   const serverId = info?.serverId || '';
   const params = new URLSearchParams({ host, port: String(port), name, season, url: location.origin });
   if (serverId) params.set('serverId', serverId);

@@ -61,7 +61,8 @@ public sealed class GameLauncherAndIniTests
             44706,
             workDir,
             "alice",
-            "ticket-abc-123");
+            "ticket-abc-123",
+            "  Titan MU\r\n");
 
         Assert.Multiple(() =>
         {
@@ -70,6 +71,28 @@ public sealed class GameLauncherAndIniTests
             Assert.That(startInfo.WorkingDirectory, Is.EqualTo(Path.GetFullPath(resourcesDir)));
             Assert.That(startInfo.Environment["HNMO_LOGIN_USER"], Is.EqualTo("alice"));
             Assert.That(startInfo.Environment["HNMO_LOGIN_TICKET"], Is.EqualTo("ticket-abc-123"));
+            Assert.That(startInfo.Environment["HNMO_HOST_NAME"], Is.EqualTo("Titan MU"));
+        });
+    }
+
+    [Test]
+    public void GameLauncher_SanitizesAndTruncatesHostNameEnvironmentVariable()
+    {
+        var gameExe = Path.Combine(_tempDir, "Main");
+        File.WriteAllBytes(gameExe, new byte[] { 1 });
+
+        var blank = GameLauncher.CreateStartInfo(gameExe, "play.mu.local", 44406, _tempDir, hostName: "   \r\n");
+        var bidiOnly = GameLauncher.CreateStartInfo(gameExe, "play.mu.local", 44406, _tempDir, hostName: "\u202E\u2066\u2069");
+        var stripped = GameLauncher.CreateStartInfo(gameExe, "play.mu.local", 44406, _tempDir, hostName: "  \u202ATitan\t\u202EMU  ");
+        var truncated = GameLauncher.CreateStartInfo(gameExe, "play.mu.local", 44406, _tempDir, hostName: new string('A', 127) + "😀");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(blank.Environment.ContainsKey("HNMO_HOST_NAME"), Is.False);
+            Assert.That(bidiOnly.Environment.ContainsKey("HNMO_HOST_NAME"), Is.False);
+            Assert.That(stripped.Environment["HNMO_HOST_NAME"], Is.EqualTo("Titan MU"));
+            Assert.That(string.Join(" ", stripped.ArgumentList), Does.Not.Contain("Titan MU"));
+            Assert.That(truncated.Environment["HNMO_HOST_NAME"], Is.EqualTo(new string('A', 127)));
         });
     }
 

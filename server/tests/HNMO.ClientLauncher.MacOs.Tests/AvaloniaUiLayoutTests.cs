@@ -113,6 +113,7 @@ public sealed class AvaloniaUiLayoutTests
             Assert.That(capturedStartInfo!.ArgumentList, Is.EqualTo(new[] { "connect", "/urealm.hnmo.vn", "/p44406" }));
             Assert.That(capturedStartInfo.Environment["HNMO_LOGIN_USER"], Is.EqualTo("knight"));
             Assert.That(capturedStartInfo.Environment["HNMO_LOGIN_TICKET"], Is.EqualTo("tok42"));
+            Assert.That(capturedStartInfo.Environment["HNMO_HOST_NAME"], Is.EqualTo("Alpha"));
 
             win.Close();
         }

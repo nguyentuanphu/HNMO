@@ -709,7 +709,8 @@ bool CanDialRealm(const SeasonsDiscoveryResult& discovery, RealmKey realm)
 
 bool IsRealmSupportedOnDesktop(RealmKey realm)
 {
-    return realm == RealmKey::SeasonSix || realm == RealmKey::SeasonNine || realm == RealmKey::Classic;
+    return realm == RealmKey::SeasonSix || realm == RealmKey::SeasonNine || realm == RealmKey::Classic ||
+           realm == RealmKey::Arena;
 }
 
 std::vector<RealmKey> RealmTabsToShow(const SeasonsDiscoveryResult& discovery)
@@ -735,6 +736,11 @@ std::vector<RealmKey> RealmTabsToShow(const SeasonsDiscoveryResult& discovery)
         }
         // Only advertise Classic when the host actually enabled it.
         if (realm == RealmKey::Classic && discovery.classic.state != RealmState::Active)
+        {
+            continue;
+        }
+        // Only advertise Arena when the host actually enabled it.
+        if (realm == RealmKey::Arena && discovery.arena.state != RealmState::Active)
         {
             continue;
         }
@@ -931,8 +937,7 @@ bool RefreshRealmMetadataWithFetcher(const MetadataEndpoint& endpoint, RealmKey 
 
     if (!IsRealmSupportedOnDesktop(targetRealm))
     {
-        // Answered here, without a request: the desktop client has no Arena, so asking the web server would only fail
-        // (or offer a realm it can't enter). The cache and the active realm stay as they are.
+        // Defensive guard for unsupported realm values: no network request, cache stays intact.
         setErr(RealmFailureKind::Unsupported, "targetRealm");
         return false;
     }

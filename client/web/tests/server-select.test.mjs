@@ -79,4 +79,16 @@ test('shared server/channel naming matches desktop FormatSharedChannelLabel acro
   assert.match(mainSrc, /DEFAULT_SERVER_GROUP_NAME/);
   assert.match(mainSrc, /websiteDataUrlForRealm/);
   assert.doesNotMatch(mainSrc, /key === 'arena' \? '' :/);
+  assert.match(mainSrc, /season: 'classic', worldSeason: 'classic'/);
+  assert.match(mainSrc, /serverName: activeServerName/);
+
+  assert.equal(mod.formatCharacterServerTitle({ groupName: 'Dragon MU', channel: 1, vip: true, pvp: false }), '[Dragon MU-1 (VIP Non-PvP)]');
+  assert.equal(mod.formatCharacterServerTitle({ groupName: '', channel: 2, pvp: true }), '[World 1-2 (PvP)]');
+
+  const accountPlaySrc = fs.readFileSync(path.resolve(__dirname, '../src/accountPlay.ts'), 'utf8');
+  assert.doesNotMatch(accountPlaySrc, /'HNMO Server'/);
+  assert.match(accountPlaySrc, /DEFAULT_GAME_NAME/);
+
+  const calcHtml = fs.readFileSync(path.resolve(__dirname, '../public/calculator.html'), 'utf8');
+  assert.match(calcHtml, /<title>\{game\} · Stats &amp; Build Calculator<\/title>/);
 });

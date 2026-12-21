@@ -190,7 +190,7 @@ public static class GameLauncher
 
     /// <summary>
     /// Constructs a hardened <see cref="ProcessStartInfo"/> launching the C++ game client directly.
-    /// Passes one-time website login tickets strictly via environment variables rather than CLI arguments.
+    /// Passes one-time website login tickets and optional host display name strictly via environment variables rather than CLI arguments.
     /// </summary>
     /// <param name="gameExecutablePath">Full path to the game executable.</param>
     /// <param name="host">Server host.</param>
@@ -198,6 +198,7 @@ public static class GameLauncher
     /// <param name="workingDirectory">Working directory containing <c>Data/hnmo.pak</c>, or <c>null</c> to resolve automatically.</param>
     /// <param name="loginUsername">Optional account name for website ticket redeem.</param>
     /// <param name="loginTicket">Optional one-time login ticket (<c>HNMO_LOGIN_TICKET</c>).</param>
+    /// <param name="hostName">Optional configured host display name (<c>HNMO_HOST_NAME</c>).</param>
     /// <returns>Configured <see cref="ProcessStartInfo"/>.</returns>
     public static ProcessStartInfo CreateStartInfo(
         string gameExecutablePath,
@@ -205,7 +206,8 @@ public static class GameLauncher
         int port,
         string? workingDirectory = null,
         string? loginUsername = null,
-        string? loginTicket = null)
+        string? loginTicket = null,
+        string? hostName = null)
     {
         if (string.IsNullOrWhiteSpace(gameExecutablePath))
         {
@@ -235,7 +237,93 @@ public static class GameLauncher
             startInfo.Environment["HNMO_LOGIN_TICKET"] = loginTicket.Trim();
         }
 
+        var sanitizedHostName = NormalizeHostNameForEnvironment(hostName);
+        if (sanitizedHostName is not null)
+        {
+            startInfo.Environment["HNMO_HOST_NAME"] = sanitizedHostName;
+        }
+
         return startInfo;
+    }
+
+    private static bool IsBidiFormatCodePoint(int codePoint) =>
+        (codePoint >= 0x202A && codePoint <= 0x202E)
+        || (codePoint >= 0x2066 && codePoint <= 0x2069);
+
+    private static string? NormalizeHostNameForEnvironment(string? rawHostName)
+    {
+        if (string.IsNullOrWhiteSpace(rawHostName))
+        {
+            return null;
+        }
+
+        const int maxHostNameChars = 128;
+        var cleaned = new System.Text.StringBuilder(Math.Min(rawHostName.Length, maxHostNameChars));
+        var pendingSpace = false;
+        for (var i = 0; i < rawHostName.Length;)
+        {
+            int codePoint;
+            int unitLength;
+            if (char.IsSurrogatePair(rawHostName, i))
+            {
+                codePoint = char.ConvertToUtf32(rawHostName, i);
+                unitLength = 2;
+            }
+            else
+            {
+                var ch = rawHostName[i];
+                if (char.IsSurrogate(ch))
+                {
+                    i++;
+                    continue;
+                }
+
+                codePoint = ch;
+                unitLength = 1;
+            }
+
+            i += unitLength;
+
+            if (IsBidiFormatCodePoint(codePoint))
+            {
+                continue;
+            }
+
+            if (System.Text.Rune.IsControl(new System.Text.Rune(codePoint)) || codePoint == ' ')
+            {
+                if (cleaned.Length > 0)
+                {
+                    pendingSpace = true;
+                }
+
+                continue;
+            }
+
+            var spaceUnits = pendingSpace ? 1 : 0;
+            if (cleaned.Length + spaceUnits + unitLength > maxHostNameChars)
+            {
+                break;
+            }
+
+            if (pendingSpace)
+            {
+                cleaned.Append(' ');
+                pendingSpace = false;
+            }
+
+            if (unitLength == 2)
+            {
+                cleaned.Append(rawHostName[i - 2]);
+                cleaned.Append(rawHostName[i - 1]);
+            }
+            else
+            {
+                cleaned.Append((char)codePoint);
+            }
+        }
+
+        var result = cleaned.ToString().TrimEnd();
+        return result.Length > 0 ? result : null;
     }
 
     /// <summary>

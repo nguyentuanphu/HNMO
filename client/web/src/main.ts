@@ -145,7 +145,7 @@ import { currentSeason, parseSeason, seasonBadge, setSeason, type SeasonKey } fr
 import { groupBySeason, mountSeasonChooser, realmNote, seasonColumnTexts, type ColumnKey } from './ui/seasonColumns.js';
 import { mountRealmBar } from './ui/realmStatusBar.js';
 import { RealmServers } from './net/realmServers.js';
-import { DEFAULT_SERVER_GROUP_NAME, formatSharedChannelLabel, openServerSelect, type ServerSelectGroup, type ServerSelectWindow } from './ui/serverSelectWindow.js';
+import { DEFAULT_SERVER_GROUP_NAME, formatCharacterServerTitle, formatSharedChannelLabel, openServerSelect, type ServerSelectGroup, type ServerSelectWindow } from './ui/serverSelectWindow.js';
 import { showConfirm } from './ui/gameDialogs.js';
 import { type ServerListEntry, fetchServerList, fetchGameServerAddress, withProbeAbort, login, loginWithTicket, fetchCharacters, enterWorld, createCharacter, deleteCharacter, creatableClasses, lastUnlockFlags, sanitizeCharacterNameInput, validateCharacterName, CLASSES } from './net/session.js';
 import type { WorldData } from './world.js';
@@ -1824,7 +1824,7 @@ async function loadRealmServers(settings: LoginSettings, key: RealmKey, route: {
       ...s,
       connect: route,
       season: 'classic',
-      meta: { ...(meta.get(s.id) ?? {}), season: 'classic' },
+      meta: { ...(meta.get(s.id) ?? {}), season: 'classic', worldSeason: 'classic' },
     }));
   }
 
@@ -2678,8 +2678,14 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     syncHudDocking();
     if (itemWindows.bag.isOpen) petInfoWindow.close();
   };
+  const activeServerName = formatCharacterServerTitle({
+    groupName: server.meta?.worldLabel || DEFAULT_SERVER_GROUP_NAME,
+    channel: (server.id % 20) + 1,
+    vip: !!server.meta?.vipOnly,
+    pvp: server.meta?.pvpEnabled,
+  });
   const characterWindow = new CharacterWindow({
-    connection, stats, inventory, classIndex: character.classIndex, name: character.name,
+    connection, stats, inventory, classIndex: character.classIndex, name: character.name, serverName: activeServerName,
     currentSkill: () => skills.skillAt(skills.current),
     pkLevel: () => stats.heroState,
     onQuest: () => quests.toggleMyQuest(),

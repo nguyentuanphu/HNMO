@@ -61,6 +61,20 @@ export interface SharedChannelMetadata {
   load: number;
 }
 
+/** Formats the active server/channel title shown in CharacterWindow, matching desktop ServerList.json characterInfo. */
+export function formatCharacterServerTitle(meta: Omit<SharedChannelMetadata, 'load'>): string {
+  const trimmedDesc = (meta.description ?? '').trim();
+  const trimmedGroup = (meta.groupName ?? '').trim();
+  const group = trimmedGroup || DEFAULT_SERVER_GROUP_NAME;
+  const channel = meta.channel > 0 ? meta.channel : 1;
+  const baseName = trimmedDesc || `${group}-${channel}`;
+
+  const tags: string[] = [];
+  if (meta.vip) tags.push('VIP');
+  if (typeof meta.pvp === 'boolean') tags.push(meta.pvp ? 'PvP' : 'Non-PvP');
+  return `[${tags.length ? `${baseName} (${tags.join(' ')})` : baseName}]`;
+}
+
 /** Formats a server/channel label identically to desktop's Data::ServerList::FormatSharedChannelLabel. */
 export function formatSharedChannelLabel(meta: SharedChannelMetadata): string {
   const trimmedDesc = (meta.description ?? '').trim();
