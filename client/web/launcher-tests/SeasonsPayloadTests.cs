@@ -22,23 +22,27 @@ public class SeasonsPayloadTests
     }
 
     [Test]
-    public void BuildSeasonsPayloadEmitsDefaultChatPortsWhenReadinessHasNoChatEndpoints()
+    public void BuildSeasonsPayloadEmitsNullChatPortsWhenReadinessHasNoChatEndpoints()
     {
         var options = CreateAllEnabledOptions();
         var catalog = CreateCatalog();
         var readiness = new RealmReadiness(new UnusedChannelFactory(), catalog, NullLogger.Instance, new ProxyHeader.OffsetSetting(10_000, null));
+        readiness.Store(ReadyState("s6", 44406));
+        readiness.Store(ReadyState("s9", 44506));
+        readiness.Store(ReadyState("arena", 44606));
+        readiness.Store(ReadyState("classic", 44706));
 
         var payload = Serialize(ControlEndpoints.BuildSeasonsPayload(options, null, readiness));
         var chat = payload.GetProperty("chat");
 
-        Assert.That(chat.GetProperty("s6").GetInt32(), Is.EqualTo(45980));
-        Assert.That(chat.GetProperty("s9").GetInt32(), Is.EqualTo(46080));
-        Assert.That(chat.GetProperty("arena").GetInt32(), Is.EqualTo(46180));
-        Assert.That(chat.GetProperty("classic").GetInt32(), Is.EqualTo(46280));
+        Assert.That(chat.GetProperty("s6").ValueKind, Is.EqualTo(JsonValueKind.Null));
+        Assert.That(chat.GetProperty("s9").ValueKind, Is.EqualTo(JsonValueKind.Null));
+        Assert.That(chat.GetProperty("arena").ValueKind, Is.EqualTo(JsonValueKind.Null));
+        Assert.That(chat.GetProperty("classic").ValueKind, Is.EqualTo(JsonValueKind.Null));
     }
 
     [Test]
-    public void BuildSeasonsPayloadUsesLiveChatServerPortsAndFallsBackWhenInvalidOrMissing()
+    public void BuildSeasonsPayloadUsesLiveChatServerPortsAndEmitsNullWhenInvalidOrMissing()
     {
         var options = CreateAllEnabledOptions();
         var catalog = CreateCatalog(
@@ -47,14 +51,39 @@ public class SeasonsPayloadTests
             RelayRoutingTests.Snapshot("arena", 10_000, ChatEndpoint("CHATSERVER", primary: 46180, advertised: 70000)),
             RelayRoutingTests.Snapshot("classic", 10_000, ChatEndpoint("ChatServer", primary: 46280, advertised: 47234)));
         var readiness = new RealmReadiness(new UnusedChannelFactory(), catalog, NullLogger.Instance, new ProxyHeader.OffsetSetting(10_000, null));
+        readiness.Store(ReadyState("s6", 44406));
+        readiness.Store(ReadyState("s9", 44506));
+        readiness.Store(ReadyState("arena", 44606));
+        readiness.Store(ReadyState("classic", 44706));
 
         var payload = Serialize(ControlEndpoints.BuildSeasonsPayload(options, null, readiness));
         var chat = payload.GetProperty("chat");
 
         Assert.That(chat.GetProperty("s6").GetInt32(), Is.EqualTo(47001), "falls back to PrimaryPort when AdvertisedPort is 0");
         Assert.That(chat.GetProperty("s9").GetInt32(), Is.EqualTo(47123));
-        Assert.That(chat.GetProperty("arena").GetInt32(), Is.EqualTo(46180), "out-of-range advertised port falls back to default");
+        Assert.That(chat.GetProperty("arena").ValueKind, Is.EqualTo(JsonValueKind.Null), "out-of-range advertised port emits null when readiness is present");
         Assert.That(chat.GetProperty("classic").GetInt32(), Is.EqualTo(47234));
+    }
+
+    [Test]
+    public void BuildSeasonsPayloadEmitsNullChatPortsForUnreadyOrSkippedRealmsEvenWithChatEndpoints()
+    {
+        var options = CreateAllEnabledOptions();
+        var catalog = CreateCatalog(
+            RelayRoutingTests.Snapshot("s6", 10_000, ChatEndpoint("ChatServer", primary: 45980, advertised: 47001)),
+            RelayRoutingTests.Snapshot("s9", 10_000, ChatEndpoint("ChatServer", primary: 46080, advertised: 47123)),
+            RelayRoutingTests.Snapshot("arena", 10_000, ChatEndpoint("ChatServer", primary: 46180, advertised: 47223)),
+            RelayRoutingTests.Snapshot("classic", 10_000, ChatEndpoint("ChatServer", primary: 46280, advertised: 47323)));
+        var readiness = new RealmReadiness(new UnusedChannelFactory(), catalog, NullLogger.Instance, new ProxyHeader.OffsetSetting(10_000, null));
+        readiness.Store(ReadyState("s6", 44406));
+
+        var payload = Serialize(ControlEndpoints.BuildSeasonsPayload(options, null, readiness));
+        var chat = payload.GetProperty("chat");
+
+        Assert.That(chat.GetProperty("s6").GetInt32(), Is.EqualTo(47001));
+        Assert.That(chat.GetProperty("s9").ValueKind, Is.EqualTo(JsonValueKind.Null));
+        Assert.That(chat.GetProperty("arena").ValueKind, Is.EqualTo(JsonValueKind.Null));
+        Assert.That(chat.GetProperty("classic").ValueKind, Is.EqualTo(JsonValueKind.Null));
     }
 
     [Test]
@@ -141,6 +170,24 @@ public class SeasonsPayloadTests
 
         return catalog;
     }
+
+    private static RealmReadinessState ReadyState(string realm, int connectPort) =>
+        new(
+            realm,
+            ReadinessStates.Ready,
+            true,
+            true,
+            true,
+            connectPort,
+            DateTime.UtcNow,
+            DateTime.UtcNow,
+            null,
+            [],
+            [],
+            null,
+            null,
+            10_000,
+            null);
 
     private static RealmEndpointInfo ChatEndpoint(string role, int primary, int advertised) =>
         new(role, null, "6.3 English", "0.0.0.0", primary, "Bound", "127.0.0.1", advertised, "127.0.0.1", primary + 10_000, "Bound", null, 0, null);

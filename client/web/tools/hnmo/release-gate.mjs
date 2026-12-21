@@ -528,6 +528,7 @@ export function startCandidateProcess(pkgRoot, entrypoint, port = 0) {
   const env = {
     ...process.env,
     HNMO_DEVELOPER_HUB: 'off',
+    HNMO_NO_BROWSER: '1',
     DOTNET_CLI_TELEMETRY_OPTOUT: '1',
   };
 
