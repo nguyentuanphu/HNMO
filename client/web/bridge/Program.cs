@@ -1231,7 +1231,7 @@ app.Map("/relay", async context =>
         return;
     }
 
-    var browser = HostOnly.RelayedBrowser(context);
+    var browser = HostOnly.RelayedBrowser(context, launcherOptions.HostSetupToken);
     using var socket = await context.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false);
     await RelayAsync(socket, decision, encrypted, browser, context.RequestAborted).ConfigureAwait(false);
 }).RequireRateLimiting("relay-upgrade");

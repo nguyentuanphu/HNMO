@@ -43,6 +43,10 @@ internal static class HostOnly
         return HostSetupSecret.Matches(cookie, expectedToken);
     }
 
+    /// <summary>As the other method, with the secret of this program (<see cref="HostSetupSecret.EnvironmentVariableName"/>).</summary>
+    public static bool HasHostToken(HttpContext context)
+        => HasHostToken(context, Environment.GetEnvironmentVariable(HostSetupSecret.EnvironmentVariableName) ?? string.Empty);
+
     public static void IssueHostTokenCookie(HttpContext context, string token)
     {
         if (string.IsNullOrEmpty(token) || !IsHostRequest(context))
@@ -104,10 +108,10 @@ internal static class HostOnly
 
     /// <summary>
     /// The address the relay tells the game server for a browser's connection. A connection from this computer which isn't
-    /// the host's own browser came through a proxy or tunnel here: its port is 0, so the game server doesn't take the
-    /// player for the host (i230).
+    /// the host's own browser gets port 0, so the game server doesn't take the player for the host (i230). The host's browser
+    /// is known by the cookie which the control page gives it.
     /// </summary>
-    public static IPEndPoint? RelayedBrowser(HttpContext context)
+    public static IPEndPoint? RelayedBrowser(HttpContext context, string hostToken)
     {
         if (context.Connection.RemoteIpAddress is not { } address)
         {
@@ -115,7 +119,7 @@ internal static class HostOnly
         }
 
         var mapped = address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
-        return new IPEndPoint(address, IPAddress.IsLoopback(mapped) && !IsHostRequest(context) ? 0 : context.Connection.RemotePort);
+        return new IPEndPoint(address, IPAddress.IsLoopback(mapped) && !HasHostToken(context, hostToken) ? 0 : context.Connection.RemotePort);
     }
 
     // The same-site iframe makes its own same-origin requests to the launcher. A remote gateway

@@ -183,7 +183,8 @@ internal sealed class PlayerMovement : IDisposable
             return false;
         }
 
-        if (usingFastClick)
+        // A skill's own short move is no fast click.
+        if (usingFastClick && distance > MaxStandardInstantMoveDistance && TestModeGameSpeed.ShouldLogFastClick(this._player))
         {
             var name = this._player.SelectedCharacter?.Name;
             var mapNumber = currentMap.Definition.Number;

@@ -164,17 +164,11 @@ public sealed class TestModeSpeedPolicyTests
         var context = GameContextTestHelper.CreateGameContext();
         this.TurnOn(1, fastClick: true);
         var testPlayer = await CreatePlayerAsync(context, "qatest1").ConfigureAwait(false);
-        var realPlayer = await CreatePlayerAsync(context, "alice").ConfigureAwait(false);
-        var remoteTestPlayer = await CreatePlayerAsync(context, "test1", isOnHostComputer: false).ConfigureAwait(false);
         var map = testPlayer.CurrentMap!;
         var start = new Point(125, 125);
         var target = new Point(145, 140);
         var wall = new Point(150, 150);
-        foreach (var player in new[] { testPlayer, realPlayer, remoteTestPlayer })
-        {
-            player.Position = start;
-        }
-
+        testPlayer.Position = start;
         map.Terrain.WalkMap[start.X, start.Y] = true;
         map.Terrain.WalkMap[target.X, target.Y] = true;
         map.Terrain.WalkMap[wall.X, wall.Y] = false;
@@ -184,14 +178,22 @@ public sealed class TestModeSpeedPolicyTests
         Assert.That(await testPlayer.MoveByClientRequestAsync(target).ConfigureAwait(false), Is.True);
         Assert.That(testPlayer.Position, Is.EqualTo(target));
 
+        var realPlayer = await CreatePlayerAsync(context, "alice").ConfigureAwait(false);
+        var remoteTestPlayer = await CreatePlayerAsync(context, "test1", isOnHostComputer: false).ConfigureAwait(false);
         foreach (var player in new[] { realPlayer, remoteTestPlayer })
         {
+            player.Position = start;
             Assert.That(await player.MoveByClientRequestAsync(target).ConfigureAwait(false), Is.False);
             Assert.That(player.Position, Is.EqualTo(start));
         }
 
+        // With other players on the map it ends for the host's test player too.
+        await Task.Delay(TestModeGameSpeed.MapCheckInterval + TimeSpan.FromMilliseconds(50)).ConfigureAwait(false);
+        Assert.That(await testPlayer.MoveByClientRequestAsync(start).ConfigureAwait(false), Is.False);
+        Assert.That(testPlayer.Position, Is.EqualTo(target));
+
         var audit = TestModeSpeedController.Default.GetAuditEntries();
-        Assert.That(audit.Count(e => e.Action == "use" && e.Actor == "qatest1" && e.FastClickToMove), Is.EqualTo(1), "each use is logged");
+        Assert.That(audit.Count(e => e.Action == "use" && e.Actor == "qatest1" && e.FastClickToMove), Is.EqualTo(1), "the use is logged");
         Assert.That(audit.Any(e => !e.Accepted && e.Actor == "alice"), Is.True);
         Assert.That(audit.Any(e => !e.Accepted && e.Actor == "test1"), Is.True);
     }
@@ -294,6 +296,7 @@ public sealed class TestModeSpeedPolicyTests
                 Assert.That(TestModeGameSpeed.GetMultiplier(testPlayer), Is.EqualTo(1), login);
                 Assert.That(TestModeGameSpeed.GetMultiplier(other), Is.EqualTo(1), login);
                 Assert.That(TestModeGameSpeed.Evaluate(testPlayer).BlockReason, Is.EqualTo(TestModeGameSpeed.OtherPlayerOnMap), login);
+                Assert.That(TestModeGameSpeed.Evaluate(testPlayer).FastClickToMove, Is.False, login);
                 Assert.That(TestModeGameSpeed.Scale(map, normal, TestModeGameSpeed.MinimumRespawnDelay), Is.EqualTo(normal), login);
             });
             await map.RemoveAsync(other).ConfigureAwait(false);
@@ -384,6 +387,14 @@ public sealed class TestModeSpeedPolicyTests
         Assert.That(await new TradeRequestAction().RequestTradeAsync(testPlayer, realPlayer).ConfigureAwait(false), Is.False);
         Assert.That(await new TradeRequestAction().RequestTradeAsync(testPlayer, otherTestPlayer).ConfigureAwait(false), Is.True);
         Assert.That((await dropped.TryPickUpByAsync(testPlayer).ConfigureAwait(false)).Success, Is.True);
+
+        // Nor does another test account in between.
+        var second = new DroppedItem(new BasicModel.Item { Definition = definition, Durability = 1 }, realPlayer.Position, realPlayer.CurrentMap!, otherTestPlayer);
+        Assert.That(second.IsFromTestSpeedUp, Is.True);
+        Assert.That((await second.TryPickUpByAsync(realPlayer).ConfigureAwait(false)).Success, Is.False);
+        Assert.That(TestModeGameSpeed.MustNotExchangeGoods(otherTestPlayer, realPlayer), Is.True);
+        Assert.That(TestModeSpeedController.Default.HasUsedSpeedUp("test3"), Is.True);
+        Assert.That(TestModeSpeedController.Default.HasUsedSpeedUp("alice"), Is.False);
     }
 
     /// <summary>A monster acts faster while the speed is on, and slows down again by itself.</summary>

@@ -46,6 +46,8 @@ public static class TestModeGameSpeed
     /// </summary>
     private static readonly TimeSpan SpeedCheckGrace = TimeSpan.FromSeconds(6);
 
+    private static readonly TimeSpan FastClickLogInterval = TimeSpan.FromSeconds(30);
+
     private static readonly ConditionalWeakTable<Player, PlayerState> PlayerStates = new();
 
     private static readonly ConditionalWeakTable<GameMap, MapState> MapStates = new();
@@ -68,11 +70,11 @@ public static class TestModeGameSpeed
             return decision;
         }
 
-        if (decision.EffectiveMultiplier >= TestModeSpeedController.MinMultiplier
+        if ((decision.EffectiveMultiplier >= TestModeSpeedController.MinMultiplier || decision.FastClickToMove)
             && player.CurrentMap is { } map
             && !IsOnlyForHostTests(map))
         {
-            decision = decision with { EffectiveMultiplier = TestModeSpeedController.OffMultiplier, BlockReason = OtherPlayerOnMap };
+            decision = decision with { EffectiveMultiplier = TestModeSpeedController.OffMultiplier, FastClickToMove = false, BlockReason = OtherPlayerOnMap };
         }
 
         NoteUse(player, decision.EffectiveMultiplier);
@@ -195,8 +197,8 @@ public static class TestModeGameSpeed
     /// <returns>The task.</returns>
     public static ValueTask ShowExchangeRefusedAsync(Player player)
         => player.ShowBlueMessageAsync(player.Culture.TwoLetterISOLanguageName == "vi"
-            ? "Tài khoản thử đã dùng tăng tốc không thể trao đổi vật phẩm với người chơi thật."
-            : "A test account which used the speed-up can't exchange items with real players.");
+            ? "Tài khoản thử không thể trao đổi vật phẩm với người chơi thật sau khi máy chủ này đã dùng tăng tốc."
+            : "Test accounts can't exchange items with real players after the speed-up was used on this server.");
 
     private static bool IsOnHostComputer(Player player) => (player as IHasHostComputerOrigin)?.IsOnHostComputer is true;
 
@@ -266,8 +268,23 @@ public static class TestModeGameSpeed
             $"{character} đang chơi ở tốc độ thử x{multiplier} (bản đồ {map}).");
     }
 
+    /// <summary>
+    /// Whether a fast click-to-move of a player gets an entry now: clicking around must not push the host's own changes out of the list.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <returns><c>true</c> at most once in <see cref="FastClickLogInterval"/>.</returns>
+    internal static bool ShouldLogFastClick(Player player)
+    {
+        var state = PlayerStates.GetOrCreateValue(player);
+        var last = Volatile.Read(ref state.LastLoggedFastClick);
+        return (last == 0 || Stopwatch.GetElapsedTime(last) >= FastClickLogInterval)
+            && Interlocked.CompareExchange(ref state.LastLoggedFastClick, Stopwatch.GetTimestamp(), last) == last;
+    }
+
     private sealed class PlayerState
     {
+        public long LastLoggedFastClick;
+
         public long LastAccelerated;
 
         public int LoggedMultiplier;

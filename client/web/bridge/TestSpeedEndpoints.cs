@@ -17,7 +17,7 @@ internal static class TestSpeedEndpoints
     private static async Task<IResult> GetAsync(HttpContext context, Portal portal)
     {
         context.Response.Headers.CacheControl = "no-store";
-        if (!HostOnly.IsHostRequest(context))
+        if (!HostOnly.HasHostToken(context))
         {
             return Results.Json(
                 new { available = false, eligible = false, speedMultiplier = 1, fastClickToMove = false, blockReason = "host_only" },
@@ -29,7 +29,8 @@ internal static class TestSpeedEndpoints
             return seasonError!;
         }
 
-        var login = portal.TryGetSessionLogin(context) ?? context.Request.Query["login"].ToString().Trim();
+        // The account in the game may be another one than the account on the website: what the game says comes first.
+        var login = context.Request.Query["login"].ToString().Trim() is { Length: > 0 } inGame ? inGame : portal.TryGetSessionLogin(context);
         var path = string.IsNullOrWhiteSpace(login)
             ? "api/website/test-speed"
             : $"api/website/test-speed?login={Uri.EscapeDataString(login)}";
@@ -56,7 +57,7 @@ internal static class TestSpeedEndpoints
     private static async Task<IResult> UpdateAsync(HttpContext context, Portal portal)
     {
         context.Response.Headers.CacheControl = "no-store";
-        if (!HostOnly.IsHostRequest(context) || !WebsiteSessions.IsSameOrigin(context))
+        if (!HostOnly.HasHostToken(context) || !WebsiteSessions.IsSameOrigin(context))
         {
             return Results.Json(
                 new { available = false, eligible = false, speedMultiplier = 1, fastClickToMove = false, error = "host_only" },
@@ -78,7 +79,7 @@ internal static class TestSpeedEndpoints
             return Results.Json(new { error = "request" }, statusCode: 400);
         }
 
-        var effectiveLogin = portal.TryGetSessionLogin(context) ?? body.LoginName?.Trim();
+        var effectiveLogin = body.LoginName?.Trim() is { Length: > 0 } inGame ? inGame : portal.TryGetSessionLogin(context);
         var payload = new
         {
             speedMultiplier = body.SpeedMultiplier,

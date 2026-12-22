@@ -322,9 +322,12 @@ public sealed class TestModeSpeedController
         sink?.Invoke(entry);
     }
 
-    /// <summary>Whether a test account used the speed-up since the server program started.</summary>
+    /// <summary>
+    /// Whether an account may own something from the speed-up since the server program started: the test account which used
+    /// it, and every other test account from then on, because test accounts may pass things on to each other.
+    /// </summary>
     /// <param name="loginName">The account.</param>
-    /// <returns><c>true</c> when it did.</returns>
+    /// <returns><c>true</c> when real accounts must not get anything from it.</returns>
     public bool HasUsedSpeedUp(string? loginName)
     {
         if (!this._isTestModeEnabled || string.IsNullOrWhiteSpace(loginName))
@@ -334,8 +337,18 @@ public sealed class TestModeSpeedController
 
         lock (this._gate)
         {
-            return this._usedByLogin.Contains(loginName.Trim());
+            if (this._usedByLogin.Count == 0)
+            {
+                return false;
+            }
+
+            if (this._usedByLogin.Contains(loginName.Trim()))
+            {
+                return true;
+            }
         }
+
+        return this.IsEligibleTestAccount(loginName);
     }
 
     private void RecordBlockedUsage(string? loginName, int multiplier, bool fastClick, string reasonCode, string details, string detailsVi)
