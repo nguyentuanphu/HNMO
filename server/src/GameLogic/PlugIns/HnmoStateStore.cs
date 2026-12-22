@@ -403,7 +403,7 @@ public sealed class HnmoStateStore
             {
                 try
                 {
-                    this.SaveLocked(updated, removedSections: null);
+                    return this.SaveLocked(updated, removedSections: null, onlyIfMissing: !overwriteExisting) ?? changed;
                 }
                 catch
                 {
@@ -502,6 +502,21 @@ public sealed class HnmoStateStore
         return true;
     }
 
+    private static byte[] ReadAllBytesWithRetry(string path)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                return File.ReadAllBytes(path);
+            }
+            catch (IOException) when (attempt < 5)
+            {
+                Thread.Sleep(10 * (attempt + 1));
+            }
+        }
+    }
+
     private static FileStamp CreateStamp(FileInfo info, byte[] bytes) =>
         new(true, info.Length, info.LastWriteTimeUtc.Ticks, SHA256.HashData(bytes));
 
@@ -515,7 +530,7 @@ public sealed class HnmoStateStore
             }
 
             var info = new FileInfo(path);
-            var bytes = File.ReadAllBytes(path);
+            var bytes = ReadAllBytesWithRetry(path);
             return CreateStamp(info, bytes);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -528,6 +543,12 @@ public sealed class HnmoStateStore
     {
         lock (this._lock)
         {
+            using var fileLock = SharedStateFile.Lock(this._filePath);
+            if (fileLock is null)
+            {
+                throw new TimeoutException($"Timed out waiting for shared state lock on '{this._filePath}'.");
+            }
+
             this._sections.Clear();
             this._lastStamp = FileStamp.Missing;
 
@@ -553,13 +574,13 @@ public sealed class HnmoStateStore
             var migratedFromDirectory = false;
             if (string.Equals(Path.GetFileName(this._filePath), StateFileName, StringComparison.OrdinalIgnoreCase))
             {
-                migratedFromDirectory = this.MigrateLegacyFilesLocked();
+                migratedFromDirectory = this.MigrateLegacyFilesLocked(acquireFileLock: false);
             }
 
             if (loadedFromLegacyFormat && !migratedFromDirectory)
             {
                 var migratedSections = new Dictionary<string, JsonElement>(this._sections, StringComparer.Ordinal);
-                this.SaveLocked(migratedSections, removedSections: null);
+                this.SaveLocked(migratedSections, removedSections: null, acquireFileLock: false);
             }
         }
     }
@@ -576,7 +597,7 @@ public sealed class HnmoStateStore
         try
         {
             var info = new FileInfo(path);
-            var bytes = File.ReadAllBytes(path);
+            var bytes = ReadAllBytesWithRetry(path);
             if (bytes.Length == 0)
             {
                 return false;
@@ -610,7 +631,7 @@ public sealed class HnmoStateStore
         }
     }
 
-    private bool MigrateLegacyFilesLocked()
+    private bool MigrateLegacyFilesLocked(bool acquireFileLock)
     {
         var directory = Path.GetDirectoryName(this._filePath);
         if (string.IsNullOrEmpty(directory) || !Directory.Exists(directory))
@@ -634,7 +655,7 @@ public sealed class HnmoStateStore
             {
                 if (!this._sections.ContainsKey(sectionKey))
                 {
-                    var bytes = File.ReadAllBytes(legacyPath);
+                    var bytes = ReadAllBytesWithRetry(legacyPath);
                     if (bytes.Length > 0)
                     {
                         using var document = JsonDocument.Parse(bytes);
@@ -654,7 +675,7 @@ public sealed class HnmoStateStore
 
         if (migratedSections.Count > 0)
         {
-            this.SaveLocked(migratedSections, removedSections: null);
+            this.SaveLocked(migratedSections, removedSections: null, acquireFileLock: acquireFileLock);
         }
 
         if (toMove.Count > 0)
@@ -733,7 +754,7 @@ public sealed class HnmoStateStore
         }
 
         diskInfo = new FileInfo(this._filePath);
-        diskBytes = File.ReadAllBytes(this._filePath);
+        diskBytes = ReadAllBytesWithRetry(this._filePath);
         if (!this._lastStamp.Exists
             || diskInfo.Length != this._lastStamp.Length
             || diskInfo.LastWriteTimeUtc.Ticks != this._lastStamp.LastWriteTimeUtcTicks)
@@ -745,7 +766,11 @@ public sealed class HnmoStateStore
         return !CryptographicOperations.FixedTimeEquals(hash, this._lastStamp.Sha256);
     }
 
-    private void SaveLocked(IReadOnlyDictionary<string, JsonElement>? updatedSections, IReadOnlyCollection<string>? removedSections)
+    private IReadOnlyList<string>? SaveLocked(
+        IReadOnlyDictionary<string, JsonElement>? updatedSections,
+        IReadOnlyCollection<string>? removedSections,
+        bool onlyIfMissing = false,
+        bool acquireFileLock = true)
     {
         var directory = Path.GetDirectoryName(this._filePath);
         if (!string.IsNullOrEmpty(directory))
@@ -761,9 +786,15 @@ public sealed class HnmoStateStore
         var isUnified = string.Equals(Path.GetFileName(this._filePath), StateFileName, StringComparison.OrdinalIgnoreCase)
             || string.IsNullOrEmpty(this._legacySectionKey);
 
-        using var fileLock = SharedStateFile.Lock(this._filePath);
+        using var fileLock = acquireFileLock ? SharedStateFile.Lock(this._filePath) : null;
+        if (acquireFileLock && fileLock is null)
+        {
+            throw new TimeoutException($"Timed out waiting for shared state lock on '{this._filePath}'.");
+        }
 
         Dictionary<string, JsonElement>? mergedSections = null;
+        List<string>? appliedKeys = onlyIfMissing ? new List<string>() : null;
+        var primaryWasValid = File.Exists(this._filePath);
         byte[] bytes;
         if (isUnified)
         {
@@ -771,22 +802,32 @@ public sealed class HnmoStateStore
             {
                 if (diskBytes is null)
                 {
+                    primaryWasValid = false;
                     mergedSections = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
                 }
                 else
                 {
+                    Dictionary<string, JsonElement>? parsedSections = null;
+                    var parsedOk = false;
                     try
                     {
-                        if (!TryParseUnifiedSections(diskBytes, out mergedSections))
-                        {
-                            mergedSections = this.TryReadBackupSections()
-                                ?? new Dictionary<string, JsonElement>(this._sections, StringComparer.Ordinal);
-                        }
+                        parsedOk = TryParseUnifiedSections(diskBytes, out parsedSections);
                     }
                     catch (JsonException)
                     {
+                        parsedOk = false;
+                    }
+
+                    if (parsedOk && parsedSections is not null)
+                    {
+                        mergedSections = parsedSections;
+                    }
+                    else
+                    {
+                        primaryWasValid = false;
+                        TryCopyQuietly(this._filePath, this._filePath + ".broken");
                         mergedSections = this.TryReadBackupSections()
-                            ?? new Dictionary<string, JsonElement>(this._sections, StringComparer.Ordinal);
+                            ?? throw new InvalidDataException($"Refusing to overwrite damaged state file '{this._filePath}' because no valid backup exists.");
                     }
                 }
 
@@ -794,7 +835,17 @@ public sealed class HnmoStateStore
                 {
                     foreach (var (key, value) in updatedSections)
                     {
-                        mergedSections[key] = value.Clone();
+                        if (onlyIfMissing)
+                        {
+                            if (mergedSections.TryAdd(key, value.Clone()))
+                            {
+                                appliedKeys!.Add(key);
+                            }
+                        }
+                        else
+                        {
+                            mergedSections[key] = value.Clone();
+                        }
                     }
                 }
 
@@ -805,6 +856,26 @@ public sealed class HnmoStateStore
                         mergedSections.Remove(key);
                     }
                 }
+
+                if (onlyIfMissing && appliedKeys!.Count == 0 && (removedSections is null || removedSections.Count == 0))
+                {
+                    this._sections.Clear();
+                    foreach (var (key, value) in mergedSections)
+                    {
+                        this._sections[key] = value;
+                    }
+
+                    if (primaryWasValid)
+                    {
+                        this._lastStamp = TryCaptureStampFromDisk(this._filePath);
+                    }
+
+                    return appliedKeys;
+                }
+            }
+            else if (onlyIfMissing && updatedSections is not null)
+            {
+                appliedKeys!.AddRange(updatedSections.Keys);
             }
 
             var payload = new StateDocument
@@ -833,7 +904,7 @@ public sealed class HnmoStateStore
                 stream.Flush(flushToDisk: true);
             }
 
-            if (File.Exists(this._filePath))
+            if (primaryWasValid && File.Exists(this._filePath))
             {
                 File.Copy(this._filePath, this.BackupFilePath, overwrite: true);
             }
@@ -851,11 +922,6 @@ public sealed class HnmoStateStore
                 }
             }
 
-            if (!File.Exists(this.BackupFilePath))
-            {
-                File.Copy(this._filePath, this.BackupFilePath, overwrite: true);
-            }
-
             if (mergedSections is not null)
             {
                 this._sections.Clear();
@@ -867,6 +933,13 @@ public sealed class HnmoStateStore
 
             var info = new FileInfo(this._filePath);
             this._lastStamp = CreateStamp(info, bytes);
+
+            if (!File.Exists(this.BackupFilePath))
+            {
+                TryCopyQuietly(this._filePath, this.BackupFilePath);
+            }
+
+            return appliedKeys;
         }
         finally
         {
@@ -892,7 +965,7 @@ public sealed class HnmoStateStore
                 return null;
             }
 
-            var backupBytes = File.ReadAllBytes(this.BackupFilePath);
+            var backupBytes = ReadAllBytesWithRetry(this.BackupFilePath);
             return TryParseUnifiedSections(backupBytes, out var sections) ? sections : null;
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)

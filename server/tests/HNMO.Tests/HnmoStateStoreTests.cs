@@ -4,8 +4,10 @@
 
 namespace HNMO.Tests;
 
+using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.AccountSafety;
 using HNMO.GameLogic.PlugIns.Chat;
@@ -17,6 +19,7 @@ using HNMO.GameLogic.PlugIns.Onboarding;
 using HNMO.GameLogic.PlugIns.ResetOptions;
 using HNMO.GameLogic.PlugIns.TopRaces;
 using HNMO.GameLogic.PlugIns.WorldBosses;
+using HNMO.Interfaces;
 using NUnit.Framework;
 
 /// <summary>
@@ -320,6 +323,169 @@ public class HnmoStateStoreTests
             Assert.That(section!.Worker, Is.EqualTo(worker));
             Assert.That(section.Counter, Is.EqualTo(iterations - 1));
         }
+    }
+
+    /// <summary>
+    /// Helper test invoked as a child OS process by <see cref="TwoRealProcessesWritingConcurrentlyPreserveAllSections"/>.
+    /// No-ops when <c>HNMO_STATE_WORKER_PATH</c> is not set.
+    /// </summary>
+    [Test]
+    public void CrossProcessWorker()
+    {
+        var statePath = Environment.GetEnvironmentVariable("HNMO_STATE_WORKER_PATH");
+        var sectionKey = Environment.GetEnvironmentVariable("HNMO_STATE_WORKER_SECTION");
+        if (string.IsNullOrWhiteSpace(statePath) || string.IsNullOrWhiteSpace(sectionKey))
+        {
+            return;
+        }
+
+        var workerId = int.Parse(Environment.GetEnvironmentVariable("HNMO_STATE_WORKER_ID") ?? "1", System.Globalization.CultureInfo.InvariantCulture);
+        var iterations = int.Parse(Environment.GetEnvironmentVariable("HNMO_STATE_WORKER_ITERATIONS") ?? "15", System.Globalization.CultureInfo.InvariantCulture);
+        var opts = new JsonSerializerOptions { WriteIndented = false };
+        var store = new HnmoStateStore(statePath);
+        for (var i = 0; i < iterations; i++)
+        {
+            store.WriteSection(sectionKey, new SampleSection { Worker = workerId, Counter = i }, opts);
+        }
+    }
+
+    /// <summary>
+    /// Verifies that two separate OS processes writing concurrently to the same <c>hnmo-state.json</c>
+    /// preserve all sections without clobbering each other.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task TwoRealProcessesWritingConcurrentlyPreserveAllSections()
+    {
+        var statePath = Path.Combine(this._saveDir, HnmoStateStore.StateFileName);
+        var opts = new JsonSerializerOptions { WriteIndented = false };
+        var seed = new HnmoStateStore(statePath);
+        seed.WriteSection("seed", new SampleSection { Worker = 0, Counter = 1 }, opts);
+
+        var assemblyPath = typeof(HnmoStateStoreTests).Assembly.Location;
+        const int iterations = 15;
+
+        Process StartWorker(string section, int workerId)
+        {
+            var psi = new ProcessStartInfo("dotnet", $"test \"{assemblyPath}\" --filter \"FullyQualifiedName~HnmoStateStoreTests.CrossProcessWorker\"")
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+            psi.Environment["HNMO_STATE_WORKER_PATH"] = statePath;
+            psi.Environment["HNMO_STATE_WORKER_SECTION"] = section;
+            psi.Environment["HNMO_STATE_WORKER_ID"] = workerId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            psi.Environment["HNMO_STATE_WORKER_ITERATIONS"] = iterations.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return Process.Start(psi)!;
+        }
+
+        using var procA = StartWorker("procA", 1);
+        using var procB = StartWorker("procB", 2);
+
+        await Task.WhenAll(procA.WaitForExitAsync(), procB.WaitForExitAsync()).ConfigureAwait(false);
+
+        Assert.That(procA.ExitCode, Is.EqualTo(0), await procA.StandardError.ReadToEndAsync().ConfigureAwait(false));
+        Assert.That(procB.ExitCode, Is.EqualTo(0), await procB.StandardError.ReadToEndAsync().ConfigureAwait(false));
+
+        var reloaded = new HnmoStateStore(statePath);
+        Assert.That(reloaded.ReadSection<SampleSection>("seed", opts)?.Counter, Is.EqualTo(1));
+        Assert.That(reloaded.ReadSection<SampleSection>("procA", opts)?.Counter, Is.EqualTo(iterations - 1));
+        Assert.That(reloaded.ReadSection<SampleSection>("procB", opts)?.Counter, Is.EqualTo(iterations - 1));
+    }
+
+    /// <summary>
+    /// Verifies that when <c>hnmo-state.json</c> on disk is damaged during a save:
+    /// (a) with a valid <c>.bak</c>, <c>.bak</c> is not overwritten with corrupt JSON and the damaged file is preserved as <c>.broken</c>;
+    /// (b) without a valid <c>.bak</c>, the save fails closed without clobbering the damaged primary file.
+    /// </summary>
+    [Test]
+    public void DamagedPrimaryOnDiskDuringSaveDoesNotOverwriteBackupOrClobber()
+    {
+        var statePath = Path.Combine(this._saveDir, HnmoStateStore.StateFileName);
+        var opts = new JsonSerializerOptions { WriteIndented = false };
+
+        var store = new HnmoStateStore(statePath);
+        store.WriteSection("sectionA", new SampleSection { Worker = 1, Counter = 10 }, opts);
+        store.WriteSection("sectionB", new SampleSection { Worker = 2, Counter = 20 }, opts);
+
+        const string corruptJson = "{\"version\":1,\"sections\":{\"broken\":";
+        File.WriteAllText(statePath, corruptJson);
+
+        // (a) Valid .bak exists: merge from .bak, preserve corrupt primary as .broken, do not clobber .bak with corrupt JSON.
+        store.WriteSection("sectionC", new SampleSection { Worker = 3, Counter = 30 }, opts);
+        Assert.That(File.Exists(statePath + ".broken"), Is.True);
+        Assert.That(File.ReadAllText(statePath + ".broken"), Is.EqualTo(corruptJson));
+
+        var reloaded = new HnmoStateStore(statePath);
+        Assert.That(reloaded.ReadSection<SampleSection>("sectionA", opts)?.Counter, Is.EqualTo(10));
+        Assert.That(reloaded.ReadSection<SampleSection>("sectionC", opts)?.Counter, Is.EqualTo(30));
+
+        // (b) No valid .bak exists: fail closed without overwriting the damaged primary file.
+        File.Delete(statePath + ".bak");
+        File.WriteAllText(statePath, corruptJson);
+
+        Assert.Throws<InvalidDataException>(() =>
+            store.WriteSection("sectionD", new SampleSection { Worker = 4, Counter = 40 }, opts));
+        Assert.That(File.ReadAllText(statePath), Is.EqualTo(corruptJson));
+        Assert.That(store.HasSection("sectionD"), Is.False);
+    }
+
+    /// <summary>
+    /// Verifies that when another program holds <see cref="SharedStateFile.Lock"/> past the timeout,
+    /// <see cref="HnmoStateStore.WriteSection{T}"/> throws without touching disk or leaving unpersisted state in memory.
+    /// </summary>
+    [Test]
+    public void WriteSectionFailsCleanlyWhenLockIsHeldByAnotherProgram()
+    {
+        var statePath = Path.Combine(this._saveDir, HnmoStateStore.StateFileName);
+        var opts = new JsonSerializerOptions { WriteIndented = false };
+
+        var store = new HnmoStateStore(statePath);
+        store.WriteSection("sectionA", new SampleSection { Worker = 1, Counter = 10 }, opts);
+
+        using (var externalLock = SharedStateFile.Lock(statePath))
+        {
+            Assert.That(externalLock, Is.Not.Null);
+            Assert.Throws<TimeoutException>(() =>
+                store.WriteSection("sectionB", new SampleSection { Worker = 2, Counter = 20 }, opts));
+        }
+
+        Assert.That(store.HasSection("sectionB"), Is.False);
+        var reloaded = new HnmoStateStore(statePath);
+        Assert.That(reloaded.HasSection("sectionA"), Is.True);
+        Assert.That(reloaded.HasSection("sectionB"), Is.False);
+    }
+
+    /// <summary>
+    /// Verifies that shared host sections (<c>hostFeaturePauses</c> and <c>phoneReach</c>) written from
+    /// S9/Classic/Arena via <see cref="HnmoStateStore.OpenShared"/> and S6.3's own section writes
+    /// over the same <c>hnmo-state.json</c> preserve all sections.
+    /// </summary>
+    [Test]
+    public void SharedHostPauseAndPhoneReachSectionsSurviveConcurrentS6Writes()
+    {
+        var statePath = Path.Combine(this._saveDir, HnmoStateStore.StateFileName);
+        var opts = new JsonSerializerOptions { WriteIndented = false };
+
+        var s6Store = new HnmoStateStore(statePath);
+        var sharedStore = HnmoStateStore.OpenShared(statePath)!;
+
+        // S9/Classic/Arena save hostFeaturePauses and phoneReach while S6.3 writes its own section.
+        var gate = new HubFeatureGate();
+        gate.SetHostPausedFeatures(["trade"], statePath, "s9");
+        gate.SetHostPausedFeatures(["market"], statePath, "classic");
+        sharedStore.WriteSection("phoneReach", new SampleSection { Worker = 9, Counter = 77 }, opts);
+        s6Store.WriteSection("guilds", new SampleSection { Worker = 6, Counter = 88 }, opts);
+
+        Assert.That(sharedStore.ReadSection<SampleSection>("guilds", opts)?.Counter, Is.EqualTo(88));
+        Assert.That(s6Store.ReadSection<SampleSection>("phoneReach", opts)?.Counter, Is.EqualTo(77));
+        Assert.That(s6Store.HasSection("hostFeaturePauses"), Is.True);
+
+        var reloaded = new HnmoStateStore(statePath);
+        Assert.That(reloaded.HasSection("hostFeaturePauses"), Is.True);
+        Assert.That(reloaded.ReadSection<SampleSection>("phoneReach", opts)?.Counter, Is.EqualTo(77));
+        Assert.That(reloaded.ReadSection<SampleSection>("guilds", opts)?.Counter, Is.EqualTo(88));
     }
 
     private sealed class SampleSection
