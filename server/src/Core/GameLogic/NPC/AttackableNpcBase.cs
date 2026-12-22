@@ -216,7 +216,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
             change = this.CurrentMap.QueueNotice(this, ShowAsync);
         }
 
-        this.OnHit(responsible);
+        this.OnHit(attacker.Kind == CombatantKind.Pet ? responsible : attacker);
         if (change is not null)
         {
             await change.ShowAsync().ConfigureAwait(false);
@@ -244,13 +244,31 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
         GC.SuppressFinalize(this);
     }
 
-    /// <summary>Is called when a life begins, already at its new place, but before it is shown. It must not use the map.</summary>
+    /// <summary>Takes a step, unless it's dead or something else has moved it in between.</summary>
+    /// <param name="step">The step.</param>
+    /// <returns><c>true</c> if it took the step.</returns>
+    protected bool TryStep(WalkingStep step)
+    {
+        lock (this._lock)
+        {
+            if (this._health <= 0 || this.Position != step.From)
+            {
+                return false;
+            }
+
+            this.Position = step.To;
+            this.Rotation = step.Direction;
+            return true;
+        }
+    }
+
+    /// <summary>Is called when a life begins, already at its new place, but before it is shown. It must not use the map. An error is logged.</summary>
     protected virtual void OnRevived()
     {
     }
 
     /// <summary>Is called after each hit. It must not wait for anything.</summary>
-    /// <param name="attacker">Who is responsible for the hit.</param>
+    /// <param name="attacker">Who fought: the owner of a pet, but a summoned monster itself.</param>
     protected virtual void OnHit(ICombatant attacker)
     {
     }
@@ -291,7 +309,15 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
     private void Revive()
     {
         this.Rotation = this.SpawnArea.Direction;
-        this.OnRevived();
+        try
+        {
+            this.OnRevived();
+        }
+        catch (Exception exception)
+        {
+            this.CurrentMap.Logger.LogError(exception, "The beginning of the life of monster {Number} failed.", this.Definition.Number);
+        }
+
         var maximum = this.MaximumHealth;
         lock (this._lock)
         {

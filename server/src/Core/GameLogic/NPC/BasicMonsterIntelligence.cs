@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.NPC;
 
+using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.Pathfinding;
 
@@ -12,8 +13,10 @@ using HNMO.Pathfinding;
 /// </summary>
 /// <remarks>
 /// Unconfirmed: after an attack it waits for the attack delay, otherwise for the time of a step; it takes one step at a time and
-/// looks for the way anew each time, without preferring a straight one among equally short ones; it takes the nearest target; who hits it only becomes the target if it has none; a random step goes
-/// to one of the eight neighbours, or nowhere; and one which was led away wanders back.
+/// looks for the way anew each time, without preferring a straight one among equally short ones; without a way it stands still and
+/// keeps the target; it takes the nearest target; who hits it only becomes the target if it has none; a random step goes to one of
+/// the eight neighbours, or nowhere; one which was led away wanders back; it doesn't walk into a safezone, but out of it; and a
+/// summoned one only fights back, but not against its owner.
 /// </remarks>
 /// <param name="monster">The monster.</param>
 public class BasicMonsterIntelligence(Monster monster) : INpcIntelligence
@@ -21,13 +24,13 @@ public class BasicMonsterIntelligence(Monster monster) : INpcIntelligence
     /// <summary>How much further than it sees a monster follows its target.</summary>
     private const int FollowMargin = 2;
 
-    private volatile IAttackable? _target;
-
-    // It also attacks somebody who isn't its enemy, such as a summoned monster, after a hit.
-    private volatile IAttackable? _provoker;
+    private Goal? _goal;
 
     /// <summary>Gets the target at the moment.</summary>
-    public IAttackable? Target => this._target;
+    public IAttackable? Target => this._goal?.Target;
+
+    /// <summary>Gets a value indicating whether it also walks into a safezone.</summary>
+    protected virtual bool WalksInSafezone => false;
 
     /// <summary>Gets the monster.</summary>
     protected Monster Monster => monster;
@@ -52,32 +55,34 @@ public class BasicMonsterIntelligence(Monster monster) : INpcIntelligence
             return definition.AttackDelay;
         }
 
-        return await this.StepAsync(monster.CanWalk ? PathFinderPool.FindFirstStep(monster.CurrentMap.Terrain, monster.Position, target.Position, false) : null).ConfigureAwait(false);
+        return await this.StepAsync(monster.CanWalk ? PathFinderPool.FindFirstStep(monster.CurrentMap.Terrain, monster.Position, target.Position, this.MayEnterSafezone()) : null).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
     public void RegisterHit(ICombatant attacker)
     {
-        if (this._target is null && attacker is IAttackable target)
+        if (attacker is IAttackable target && attacker != monster.SummonedBy)
         {
-            this._provoker = target;
-            this._target = target;
+            Interlocked.CompareExchange(ref this._goal, new(target, true), null);
         }
     }
 
     /// <inheritdoc />
-    public void Forget() => this._target = this._provoker = null;
+    public void Forget() => this._goal = null;
 
     /// <summary>Determines whether it attacks somebody who can be attacked and is in its view.</summary>
     /// <param name="target">The other one.</param>
     /// <returns><c>true</c> if it attacks.</returns>
-    protected virtual bool IsEnemy(IAttackable target) => target.Kind == CombatantKind.Player;
+    protected virtual bool IsEnemy(IAttackable target) => target.Kind == CombatantKind.Player && monster.SummonedBy is null;
+
+    private bool MayEnterSafezone() => this.WalksInSafezone || monster.CurrentMap.Terrain.SafezoneMap[monster.Position.X, monster.Position.Y];
 
     private IAttackable? SelectTarget()
     {
-        var known = this._target;
+        var old = this._goal;
+        var known = old?.Target;
         var range = monster.Definition.ViewRange;
-        if (known is not null && (!this.CanBeTarget(known, range + FollowMargin) || (known != this._provoker && !this.IsEnemy(known))))
+        if (known is not null && (!this.CanBeTarget(known, range + FollowMargin) || (!old!.IsProvoked && !this.IsEnemy(known))))
         {
             known = null;
         }
@@ -87,7 +92,12 @@ public class BasicMonsterIntelligence(Monster monster) : INpcIntelligence
             known = this.FindTarget(range) ?? known;
         }
 
-        this._target = known;
+        // A hit or a new life in between counts more.
+        if (known != old?.Target)
+        {
+            Interlocked.CompareExchange(ref this._goal, known is null ? null : new(known, false), old);
+        }
+
         return known;
     }
 
@@ -126,7 +136,7 @@ public class BasicMonsterIntelligence(Monster monster) : INpcIntelligence
 
         var to = new Point((byte)x, (byte)y);
         var terrain = monster.CurrentMap.Terrain;
-        var isAllowed = terrain.WalkMap[x, y] && !terrain.SafezoneMap[x, y]
+        var isAllowed = terrain.WalkMap[x, y] && (this.MayEnterSafezone() || !terrain.SafezoneMap[x, y])
             && (NpcAttack.IsInRange(monster.Origin, to, range)
                 || monster.Origin.EuclideanDistanceSquaredTo(to) < monster.Origin.EuclideanDistanceSquaredTo(from));
         return isAllowed ? new(from, to, from.GetDirectionTo(to)) : null;
@@ -142,4 +152,9 @@ public class BasicMonsterIntelligence(Monster monster) : INpcIntelligence
         await monster.WalkToAsync(value.To, new[] { value }).ConfigureAwait(false);
         return monster.GetStepDelay(value);
     }
+
+    /// <summary>Whom it follows.</summary>
+    /// <param name="Target">The other one.</param>
+    /// <param name="IsProvoked">Whether it only follows because of a hit, so that also somebody who isn't its enemy stays the target.</param>
+    private sealed record Goal(IAttackable Target, bool IsProvoked);
 }
