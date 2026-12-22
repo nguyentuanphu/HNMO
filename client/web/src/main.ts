@@ -1567,7 +1567,15 @@ function openCharacterStage(characters: CharacterListEntry[]): CharacterStage | 
       // The desktop's CharSelMainWin lays the bar out across the window (its #panel spans it; Connect and Delete anchor
       // to the right edge): here the panel gets the window's width.
       const panel = plates.$('#panel');
-      if (panel) Object.assign(panel.style, { position: 'fixed', left: '0', right: '0', width: '100vw' });
+      if (panel) Object.assign(panel.style, {
+        position: 'fixed',
+        left: '0',
+        right: '0',
+        top: '0',
+        bottom: 'max(8px, env(safe-area-inset-bottom, 0px))',
+        width: '100vw',
+        height: 'auto',
+      });
       refreshPlates();
     })
     .catch((error: unknown) => {
