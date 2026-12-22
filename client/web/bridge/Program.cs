@@ -263,6 +263,8 @@ if (launcherOptions.Enabled || File.Exists(settingsPath))
         return;
     }
 
+    Console.WriteLine("HNMO: settings read / đã đọc cài đặt"); // start-hnmo.sh waits for it
+
     launcherOptions.SettingsFilePath = settingsPath;
     if (!HasArg("--Launcher:Enabled"))
     {

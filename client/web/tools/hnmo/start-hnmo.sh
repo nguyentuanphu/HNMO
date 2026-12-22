@@ -220,14 +220,10 @@ if [ -z "$foreground" ]; then
     fi
   fi
   # A start that can't read the host's settings file stops at once with exit code 77 and names the file: wait until HNMO
-  # has said something (at most 20 s: it waits up to 15 s for a file another program holds), and say it here too.
+  # says that it has read the file (at most 25 s: it waits up to 15 s for a file another program holds), or tell why here.
   if [ -f save/hnmo-settings.json ]; then
-    ticks=100
-    while [ "$ticks" -gt 0 ] && kill -0 "$child" 2>/dev/null && [ ! -s save/logs/console.log ]; do sleep 0.2; ticks=$((ticks - 1)); done
-    if grep -q 'hnmo-settings\.json' save/logs/console.log 2>/dev/null; then
-      ticks=25
-      while [ "$ticks" -gt 0 ] && kill -0 "$child" 2>/dev/null; do sleep 0.2; ticks=$((ticks - 1)); done
-    fi
+    ticks=125
+    while [ "$ticks" -gt 0 ] && kill -0 "$child" 2>/dev/null && ! grep -q 'HNMO: settings read' save/logs/console.log 2>/dev/null; do sleep 0.2; ticks=$((ticks - 1)); done
     if ! kill -0 "$child" 2>/dev/null; then
       status=0
       wait "$child" || status=$?

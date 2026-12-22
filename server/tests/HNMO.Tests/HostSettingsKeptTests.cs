@@ -172,6 +172,154 @@ public class HostSettingsKeptTests
         }
     }
 
+    /// <summary>
+    /// Settings which a page got while the file couldn't be read may be old: they are never saved, even when the file is
+    /// good again by then. The database password isn't changed either.
+    /// </summary>
+    [Test]
+    public async Task OldCopyIsNeverSavedAsync()
+    {
+        var before = Environment.GetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName);
+        Environment.SetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName, this._path);
+        try
+        {
+            var passwords = new Moq.Mock<IDatabasePasswordUpdater>();
+            var service = new HNMO.Web.AdminPanel.Services.HostSettingsService(this._folder, passwordUpdater: passwords.Object);
+            this.WriteSettings(8123);
+            service.Load();
+            File.WriteAllText(this._path, "{");
+            var old = service.Load();
+            this.WriteSettings(8124, repair: true);
+
+            Assert.CatchAsync<IOException>(() => service.SaveAsync(old, "new password"));
+            Assert.Catch<IOException>(() => HostSettingsStore.Save(this._path, old));
+
+            Assert.That(passwords.Invocations, Is.Empty);
+            Assert.That(HostSettingsStore.TryLoad(this._path)!.WebPort, Is.EqualTo(8124));
+            var fresh = service.Load();
+            fresh.WebPort = 8125;
+            await service.SaveAsync(fresh, null).ConfigureAwait(false);
+            Assert.That(HostSettingsStore.TryLoad(this._path)!.WebPort, Is.EqualTo(8125));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName, before);
+        }
+    }
+
+    /// <summary>What was saved last counts as last read.</summary>
+    [Test]
+    public void SavedSettingsAreTheOnesLastRead()
+    {
+        this.WriteSettings(8123);
+        File.WriteAllText(this._path, "{");
+
+        Assert.That(HostSettingsStore.TryLoad(this._path)!.WebPort, Is.EqualTo(8123));
+    }
+
+    /// <summary>A file which becomes free between two looks is read; it is never answered with defaults.</summary>
+    [Test]
+    public void FileWhichBecomesFreeIsNeverAnsweredWithDefaults()
+    {
+        this.WriteSettings(8123);
+        for (var hold = 60; hold <= 180; hold += 10)
+        {
+            var held = new FileStream(this._path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            var free = Task.Run(() =>
+            {
+                Thread.Sleep(hold);
+                held.Dispose();
+            });
+            try
+            {
+                Assert.That(HostSettingsStore.LoadOrCreateStrict(this._path).WebPort, Is.EqualTo(8123));
+            }
+            catch (HostSettingsUnreadableException)
+            {
+                // Still held: said, not guessed.
+            }
+
+            free.GetAwaiter().GetResult();
+        }
+    }
+
+    /// <summary>Defaults are only written where no file is: one the host puts back meanwhile stays.</summary>
+    [Test]
+    public void DefaultsNeverReplaceAFilePutBackMeanwhile()
+    {
+        var before = HostSettingsStore.DefaultsWhenMissing;
+        HostSettingsStore.DefaultsWhenMissing = () =>
+        {
+            File.WriteAllText(this._path, "{ \"WebPort\": 8123 }"); // the host's copy lands after the look
+            return new HostSettings();
+        };
+        try
+        {
+            Assert.That(HostSettingsStore.LoadOrMigrate(this._path).WebPort, Is.EqualTo(8123));
+        }
+        finally
+        {
+            HostSettingsStore.DefaultsWhenMissing = before;
+        }
+
+        Assert.That(HostSettingsStore.TryLoad(this._path)!.WebPort, Is.EqualTo(8123));
+        Assert.That(Directory.GetFiles(this._folder), Has.Length.EqualTo(1), "nothing else is left behind");
+    }
+
+    /// <summary>
+    /// The host restores a backup while HNMO runs and the file is damaged: the settings come from the backup, the database
+    /// password, which a backup leaves out, from what HNMO last read.
+    /// </summary>
+    /// <param name="damaged">What the damaged file holds.</param>
+    [TestCase("{ \"WebPort\": 81")]
+    [TestCase("")]
+    [TestCase("null")]
+    public void RestoringABackupRepairsADamagedFile(string damaged)
+    {
+        HostSettingsStore.Save(this._path, new HostSettings { WebPort = 8123, DatabasePassword = "mine" });
+        var backup = ControlOperations.CreateBackupZip(this._folder);
+        HostSettingsStore.Save(this._path, new HostSettings { WebPort = 8124, DatabasePassword = "newer" });
+        File.WriteAllText(this._path, damaged);
+
+        ControlOperations.RestoreBackupZip(this._folder, backup.FileName);
+
+        var restored = HostSettingsStore.LoadOrMigrate(this._path);
+        Assert.That((restored.WebPort, restored.DatabasePassword, restored.IsOldCopy), Is.EqualTo((8123, "newer", false)));
+    }
+
+    /// <summary>When HNMO never read the file, a restore is refused: the password in it would be lost without a word.</summary>
+    [Test]
+    public void RestoringOverAFileNeverReadIsRefused()
+    {
+        HostSettingsStore.Save(this._path, new HostSettings { WebPort = 8123 });
+        var backup = ControlOperations.CreateBackupZip(this._folder);
+        var other = Directory.CreateDirectory(Path.Combine(this._folder, "other")).FullName;
+        Directory.CreateDirectory(Path.Combine(other, "backups"));
+        File.Copy(Path.Combine(this._folder, "backups", backup.FileName), Path.Combine(other, "backups", backup.FileName));
+        foreach (var key in Directory.GetFiles(this._folder, "*", SearchOption.TopDirectoryOnly).Where(f => Path.GetFileName(f) != HostSettingsStore.FileName))
+        {
+            File.Copy(key, Path.Combine(other, Path.GetFileName(key)));
+        }
+
+        var damaged = Path.Combine(other, HostSettingsStore.FileName);
+        File.WriteAllText(damaged, "{");
+
+        Assert.Catch<InvalidDataException>(() => ControlOperations.RestoreBackupZip(other, backup.FileName, InstallIdChoice.KeepThisFolder));
+
+        Assert.That(File.ReadAllText(damaged), Is.EqualTo("{"));
+    }
+
+    /// <summary>The way out which the message names works: a file with only the database password starts HNMO.</summary>
+    [Test]
+    public void NewFileWithOnlyThePasswordIsEnough()
+    {
+        File.WriteAllText(this._path, "{ \"DatabasePassword\": \"mine\" }");
+
+        Assert.That(HostSettingsStore.LoadOrMigrate(this._path).DatabasePassword, Is.EqualTo("mine"));
+        Assert.That(HostSettingsUnreadableException.En, Does.Contain("{ \"DatabasePassword\": \"your password\" }"));
+        Assert.That(HostSettingsUnreadableException.Vi, Does.Contain("{ \"DatabasePassword\": \"mật khẩu của bạn\" }"));
+    }
+
     /// <summary>The server refuses to start before it does anything else, with its own exit code.</summary>
     [Test]
     public async Task ServerRefusesToStartAsync()

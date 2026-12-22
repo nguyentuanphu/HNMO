@@ -1566,6 +1566,20 @@ internal static class UpdateApplier
         // power cut) before it confirms the new version, the next start puts the old version back (SF1). That this
         // installer runs is told by the lock it holds on save/updates/runner/.in-use (Program.cs), not by the marker.
         var updateFolder = Path.GetDirectoryName(plan.BackupFolder)!;
+        var settingsPath = Path.Combine(saveDir, HostSettingsStore.FileName);
+        try
+        {
+            HostSettingsStore.ThrowIfUnreadable(settingsPath, HostSettingsStore.StartBusyWait);
+        }
+        catch (HostSettingsUnreadableException ex)
+        {
+            Log($"Not installed: {ex.Message}");
+            WriteResult(saveDir, "failed", $"The update to {plan.ToVersion} wasn't installed. {HostSettingsUnreadableException.En}");
+            await WaitForTrayToEndAsync(plan.Root).ConfigureAwait(false);
+            StartHnmo(plan.Root);
+            return 1;
+        }
+
         var marker = VerifyMarker.For(plan, started: false);
         WriteVerifyMarker(updateFolder, marker);
         List<(string Target, string? Backup)> moved;
@@ -1594,6 +1608,16 @@ internal static class UpdateApplier
             Log($"HNMO {plan.ToVersion} runs.{(pruned > 0 ? $" {pruned} emptied folder(s) taken away." : string.Empty)}{(oldBackups > 0 ? $" {oldBackups} older backup(s) taken away." : string.Empty)}");
             WriteResult(saveDir, "done", $"Updated to HNMO {plan.ToVersion}.");
             return 0;
+        }
+
+        if (HostSettingsStore.IsUnreadable(settingsPath))
+        {
+            // The old version couldn't read the file either, and one before 1.0.8 would write default settings over it. The
+            // new version hasn't touched the save game: it stays, and starts once the file is good again.
+            Confirm(plan);
+            Log($"HNMO {plan.ToVersion} is installed but doesn't start: {HostSettingsUnreadableException.Both}");
+            WriteResult(saveDir, "failed", $"HNMO {plan.ToVersion} is installed. {HostSettingsUnreadableException.En}");
+            return 2;
         }
 
         // The new version didn't start: the old files, the old version, then the save game from before. The marker and

@@ -146,9 +146,14 @@ public static class HostSettingsStore
             return settings;
         }
 
-        return LastRead.TryGetValue(Path.GetFullPath(settingsPath), out var lastRead)
-            ? Parse(lastRead, settingsPath, out _, skipGrandfatherCheck)
-            : null;
+        if (!LastRead.TryGetValue(Path.GetFullPath(settingsPath), out var lastRead))
+        {
+            return null;
+        }
+
+        var old = Parse(lastRead, settingsPath, out _, skipGrandfatherCheck);
+        old.IsOldCopy = true;
+        return old;
     }
 
     /// <summary>
@@ -159,13 +164,12 @@ public static class HostSettingsStore
     /// <returns>The loaded or newly created settings.</returns>
     public static HostSettings LoadOrCreateStrict(string settingsPath)
     {
-        if (TryLoadFile(settingsPath, out _) is { } loaded)
+        return Read(settingsPath, BusyWait, out var raw, out var cause) switch
         {
-            return loaded;
-        }
-
-        ThrowIfUnreadable(settingsPath);
-        return DefaultsWhenMissing?.Invoke() ?? new HostSettings();
+            ReadResult.Read => Parse(raw, settingsPath, out _, skipGrandfatherCheck: false),
+            ReadResult.Missing => DefaultsWhenMissing?.Invoke() ?? new HostSettings(),
+            _ => throw new HostSettingsUnreadableException(cause),
+        };
     }
 
     /// <summary>
@@ -174,6 +178,13 @@ public static class HostSettingsStore
     /// accounts; a real install always has its own file.
     /// </summary>
     public static Func<HostSettings>? DefaultsWhenMissing { get; set; }
+
+    /// <summary>
+    /// The content of the settings file which this process last read or saved, for a restore over a damaged file.
+    /// </summary>
+    /// <param name="settingsPath">The settings file path.</param>
+    /// <returns>The content, or <c>null</c> if this process never read the file.</returns>
+    internal static string? GetLastRead(string settingsPath) => LastRead.GetValueOrDefault(Path.GetFullPath(settingsPath));
 
     /// <summary>
     /// Returns whether the settings file is there but can't be read, for the notices.
@@ -194,6 +205,22 @@ public static class HostSettingsStore
         if (Read(settingsPath, busyWait ?? BusyWait, out _, out var cause) == ReadResult.Unreadable)
         {
             throw new HostSettingsUnreadableException(cause);
+        }
+    }
+
+    /// <summary>
+    /// Throws when <paramref name="settings"/> can't be saved now: the file is there but can't be read, or the settings are
+    /// a copy from memory or a stand-in from a time when it couldn't be read.
+    /// </summary>
+    /// <param name="settingsPath">The settings file path.</param>
+    /// <param name="settings">The settings to save.</param>
+    /// <exception cref="HostSettingsUnreadableException">Saving would lose settings of the host.</exception>
+    public static void ThrowIfNotSavable(string settingsPath, HostSettings settings)
+    {
+        ThrowIfUnreadable(settingsPath, SaveBusyWait);
+        if (settings.IsOldCopy)
+        {
+            throw HostSettingsUnreadableException.ForOldCopy();
         }
     }
 
@@ -354,8 +381,16 @@ public static class HostSettingsStore
             MigrateFromConnectionSettingsXml(settings, connectionSettingsXmlPath);
         }
 
-        Save(settingsPath, settings);
-        return settings;
+        try
+        {
+            Write(settingsPath, settings, replace: false);
+            return settings;
+        }
+        catch (IOException) when (File.Exists(settingsPath))
+        {
+            // Another program made the file, or the host put it back, since the look: that one counts.
+            return LoadOrMigrate(settingsPath, webAppSettingsPath, connectionSettingsXmlPath, busyWait);
+        }
     }
 
     /// <summary>
@@ -364,7 +399,10 @@ public static class HostSettingsStore
     /// </summary>
     /// <param name="settingsPath">The destination file path.</param>
     /// <param name="settings">The settings to write.</param>
-    public static void Save(string settingsPath, HostSettings settings)
+    /// <exception cref="HostSettingsUnreadableException">Saving would lose settings of the host.</exception>
+    public static void Save(string settingsPath, HostSettings settings) => Write(settingsPath, settings, replace: true);
+
+    private static void Write(string settingsPath, HostSettings settings, bool replace)
     {
         var fullPath = Path.GetFullPath(settingsPath);
         var directory = Path.GetDirectoryName(fullPath);
@@ -375,7 +413,7 @@ public static class HostSettingsStore
 
         lock (JsonOptions)
         {
-            ThrowIfUnreadable(fullPath, SaveBusyWait);
+            ThrowIfNotSavable(fullPath, settings);
             var dir = Path.GetDirectoryName(fullPath);
             PrepareGrandfatherFieldsForSave(dir, settings);
             var tempPath = $"{fullPath}.{Guid.NewGuid():N}.tmp";
@@ -387,10 +425,11 @@ public static class HostSettingsStore
                 {
                     try
                     {
-                        File.Move(tempPath, fullPath, overwrite: true);
+                        File.Move(tempPath, fullPath, overwrite: replace);
+                        LastRead[fullPath] = json;
                         break;
                     }
-                    catch (Exception ex) when (attempt < 11 && ex is IOException or UnauthorizedAccessException)
+                    catch (Exception ex) when (attempt < 11 && (replace || !File.Exists(fullPath)) && ex is IOException or UnauthorizedAccessException)
                     {
                         System.Threading.Thread.Sleep((attempt + 1) * 10);
                     }

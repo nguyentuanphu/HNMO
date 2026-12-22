@@ -96,6 +96,8 @@ public sealed class HostTimeZoneAuditTests
         var path = Path.Combine(this._tempDir, "hnmo-settings.json");
         await File.WriteAllTextAsync(path, "{ \"TimeZoneId\": \"UTC").ConfigureAwait(false);
         Assert.That(HostSettingsStore.TryLoad(path), Is.Null);
+        Assert.Catch<IOException>(() => HostSettingsStore.Save(path, new HostSettings()), "a damaged file is never written over");
+        File.Delete(path);
 
         var writers = Enumerable.Range(0, 8).Select(i => Task.Run(() =>
         {

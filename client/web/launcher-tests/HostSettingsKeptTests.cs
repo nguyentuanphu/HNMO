@@ -78,6 +78,98 @@ public class HostSettingsKeptTests
         Assert.That(payload, Is.EqualTo(System.Text.Json.JsonSerializer.Serialize(ControlEndpoints.BuildSeasonsPayload(new LauncherOptions { SeasonSixEnabled = false, SeasonNineEnabled = true }, null, null))));
     }
 
+    /// <summary>The season switch of the HNMO window says why it can't save, and doesn't save the settings from before.</summary>
+    [Test]
+    public async Task SeasonSwitchKeepsTheFileAsync()
+    {
+        HostSettingsStore.Save(this._path, new HostSettings { SeasonSixEnabled = true, ClassicEnabled = true });
+        Assert.That(HostSettingsStore.TryLoad(this._path), Is.Not.Null);
+        await File.WriteAllTextAsync(this._path, "{").ConfigureAwait(false);
+
+        var decision = await HostWindowSupport.ApplyAsync(
+            this._path,
+            "classic",
+            enabled: false,
+            new HNMO.Integrity.SeasonAdmissionService(this._folder),
+            () => new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+            seasonNineDataAvailable: true,
+            null,
+            CancellationToken.None).ConfigureAwait(false);
+
+        Assert.That(decision.Allowed, Is.False);
+        Assert.That(decision.ReasonKey, Is.EqualTo("settingsUnreadable"));
+        Assert.That(decision.ReasonEn, Is.EqualTo(HostSettingsUnreadableException.En));
+        Assert.That(decision.ReasonVi, Is.EqualTo(HostSettingsUnreadableException.Vi));
+        Assert.That(await File.ReadAllTextAsync(this._path).ConfigureAwait(false), Is.EqualTo("{"));
+    }
+
+    /// <summary>
+    /// An update isn't installed while the settings file can't be read, and doesn't go back because of it: the version it
+    /// would go back to may write default settings over the file, or can't read it either.
+    /// </summary>
+    /// <param name="damagedBefore">Whether the file is damaged before the installation, or when the new version starts.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task UpdateLeavesTheUnreadableFileAloneAsync(bool damagedBefore)
+    {
+        var save = Directory.CreateDirectory(Path.Combine(this._folder, "save")).FullName;
+        var update = Directory.CreateDirectory(Path.Combine(save, "updates", "1.0.9")).FullName;
+        var stage = Directory.CreateDirectory(Path.Combine(update, "stage")).FullName;
+        var settings = Path.Combine(save, HostSettingsStore.FileName);
+        var version = Path.Combine(this._folder, "version.json");
+        await File.WriteAllTextAsync(version, "{\"version\":\"1.0.8\"}").ConfigureAwait(false);
+        await File.WriteAllTextAsync(settings, damagedBefore ? "{" : "{}").ConfigureAwait(false);
+        var content = System.Text.Encoding.UTF8.GetBytes("{\"version\":\"1.0.9\"}");
+        var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(content));
+        await File.WriteAllBytesAsync(Path.Combine(stage, hash), content).ConfigureAwait(false);
+        var plan = new UpdatePlan(
+            Root: this._folder,
+            FromVersion: "1.0.8",
+            ToVersion: "1.0.9",
+            StagingFolder: stage,
+            BackupFolder: Path.Combine(update, "backup"),
+            Copies: [new UpdateFile("version.json", content.LongLength, hash)],
+            Removes: [],
+            BackupZip: null,
+            WebPort: FreePort(),
+            AdminPort: FreePort());
+        var planFile = Path.Combine(update, "plan.json");
+        await File.WriteAllTextAsync(planFile, System.Text.Json.JsonSerializer.Serialize(plan)).ConfigureAwait(false);
+        var (timeout, start) = (UpdateApplier.StartTimeout, UpdateApplier.StartHnmoForTests);
+        var starts = 0;
+        UpdateApplier.StartTimeout = TimeSpan.FromMilliseconds(500);
+        UpdateApplier.StartHnmoForTests = _ =>
+        {
+            starts++;
+            File.WriteAllText(settings, "{");
+        };
+        try
+        {
+            using var ended = Process.Start(new ProcessStartInfo("dotnet", "--version") { RedirectStandardOutput = true })!;
+            await ended.WaitForExitAsync().ConfigureAwait(false);
+
+            Assert.That(await UpdateApplier.RunAsync(planFile, ended.Id).ConfigureAwait(false), Is.Not.Zero);
+        }
+        finally
+        {
+            (UpdateApplier.StartTimeout, UpdateApplier.StartHnmoForTests) = (timeout, start);
+        }
+
+        Assert.That(starts, Is.EqualTo(1), "HNMO starts once and says there what to do");
+        Assert.That(await File.ReadAllTextAsync(settings).ConfigureAwait(false), Is.EqualTo("{"));
+        Assert.That(await File.ReadAllTextAsync(version).ConfigureAwait(false), Does.Contain(damagedBefore ? "1.0.8" : "1.0.9"));
+        Assert.That(UpdateApplier.CheckPending(this._folder).Folder, Is.Null, "nothing goes back at the next start");
+        var last = await File.ReadAllTextAsync(Path.Combine(save, "updates", "last.json")).ConfigureAwait(false);
+        Assert.That(last, Does.Contain("failed").And.Contain(HostSettingsStore.FileName));
+    }
+
+    private static int FreePort()
+    {
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        return ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+    }
+
     /// <summary>The tray says why and opens the launcher's log.</summary>
     [Test]
     public void TrayNamesTheSettingsFile()
