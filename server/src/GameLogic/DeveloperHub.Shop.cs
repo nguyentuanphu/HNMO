@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic;
 
+using System.Globalization;
 using System.Net.Http;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -17,6 +18,18 @@ using System.Threading;
 /// </summary>
 public static partial class DeveloperHub
 {
+    /// <summary>The minimum host donation amount in VND.</summary>
+    public const long MinimumDonateVnd = 10_000;
+
+    /// <summary>The default minimum host donation amount in VND for Stripe card/wallet payments when the hub omits <c>minCardVnd</c>.</summary>
+    public const long DefaultMinimumCardDonateVnd = 20_000;
+
+    /// <summary>The maximum host donation amount in VND.</summary>
+    public const long MaximumDonateVnd = 500_000_000;
+
+    /// <summary>Maximum character length of an EMVCo QR payload accepted for inline donation QR rendering.</summary>
+    public const int MaxDonationQrPayloadLength = 512;
+
     /// <summary>The most folders a licence allows at once (the hub's limit).</summary>
     public const int MaximumFolders = 50;
 
@@ -25,6 +38,9 @@ public static partial class DeveloperHub
 
     /// <summary>How often the host may refresh the package list by hand.</summary>
     public static readonly TimeSpan PackageRefreshLimit = TimeSpan.FromMinutes(5);
+
+    /// <summary>How long a failed package fetch waits before trying the hub again (when not forced).</summary>
+    public static readonly TimeSpan PackageFailureBackoff = TimeSpan.FromMinutes(5);
 
     /// <summary>How often the hub may be asked for an awaited licence outside the schedule (page opened, button).</summary>
     public static readonly TimeSpan ManualCheckLimit = TimeSpan.FromSeconds(30);
@@ -42,10 +58,18 @@ public static partial class DeveloperHub
         TimeSpan.FromMinutes(4), TimeSpan.FromMinutes(8), TimeSpan.FromMinutes(15),
     ];
 
+    private const int MaxDonatePresetCount = 8;
+    private const int MaxDonateTitleLength = 120;
+    private const int MaxDonateButtonLength = 60;
+    private const int MaxDonateMessageLength = 300;
+    private const int MaxDonationCheckoutUrlLength = 2048;
+
     private static readonly Lock PackageLock = new();
     private static HubLicenceCatalogue? _packages;
     private static DateTime _packagesFetchedUtc;
     private static DateTime _packagesForcedUtc;
+    private static HubLicenceCatalogue? _lastFailure;
+    private static DateTime _packagesFailedUtc;
 
     /// <summary>Gets the hub's licence packages and its payment ways, from the 6-hour cache when it is fresh.</summary>
     /// <param name="force">Asks the hub even when the cache is fresh (at most once in <see cref="PackageRefreshLimit"/>).</param>
@@ -61,9 +85,11 @@ public static partial class DeveloperHub
         }
 
         var now = nowUtc ?? DateTime.UtcNow;
+        var stateSnapshot = ReadState();
+        var hubKnownUnreachable = stateSnapshot.FirstHubUnreachableUtc is not null;
         lock (PackageLock)
         {
-            if (_packages is null && ReadState() is { PackagesJson: { } saved, PackagesFetchedUtc: { } savedAt } && ParseCatalogue(saved) is { } restored)
+            if (_packages is null && stateSnapshot is { PackagesJson: { } saved, PackagesFetchedUtc: { } savedAt } && ParseCatalogue(saved) is { } restored)
             {
                 (_packages, _packagesFetchedUtc) = (restored, savedAt);
             }
@@ -72,7 +98,21 @@ public static partial class DeveloperHub
             var mayForce = force && now - _packagesForcedUtc >= PackageRefreshLimit;
             if (fresh && !mayForce)
             {
-                return _packages!;
+                return hubKnownUnreachable ? _packages! with { Donate = null } : _packages!;
+            }
+
+            var inFailureBackoff = _packagesFailedUtc != default && now >= _packagesFailedUtc && now - _packagesFailedUtc < PackageFailureBackoff;
+            if (inFailureBackoff && !mayForce)
+            {
+                if (_packages is not null)
+                {
+                    return _packages with { Donate = null };
+                }
+
+                if (_lastFailure is not null)
+                {
+                    return _lastFailure;
+                }
             }
 
             if (mayForce)
@@ -91,24 +131,26 @@ public static partial class DeveloperHub
             var text = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
             if (!response.IsSuccessStatusCode || ParseCatalogue(text) is not { } catalogue)
             {
-                return CachedOr(new HubLicenceCatalogue(false, [], false, false, $"The hub answered {(int)response.StatusCode}."));
+                return CachedWithoutDonateOr(new HubLicenceCatalogue(false, [], false, false, $"The hub answered {(int)response.StatusCode}."), now);
             }
 
             lock (PackageLock)
             {
-                (_packages, _packagesFetchedUtc) = (catalogue, now);
+                (_packages, _packagesFetchedUtc, _lastFailure, _packagesFailedUtc) = (catalogue, now, null, default);
             }
 
             ChangeState(s =>
             {
                 s.PackagesJson = text.Length <= 200_000 ? text : null;
                 s.PackagesFetchedUtc = now;
+                s.LastHubReachUtc = now;
+                s.FirstHubUnreachableUtc = null;
             });
             return catalogue;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException)
         {
-            return CachedOr(new HubLicenceCatalogue(false, [], false, false, $"The hub can't be reached: {ex.Message}"));
+            return CachedWithoutDonateOr(new HubLicenceCatalogue(false, [], false, false, $"The hub can't be reached: {ex.Message}"), now);
         }
     }
 
@@ -155,11 +197,47 @@ public static partial class DeveloperHub
     private static TimeSpan AtLeast(TimeSpan wait, int? retryAfterSeconds) =>
         retryAfterSeconds is > 0 and <= 86_400 && TimeSpan.FromSeconds(retryAfterSeconds.Value) > wait ? TimeSpan.FromSeconds(retryAfterSeconds.Value) : wait;
 
-    private static HubLicenceCatalogue CachedOr(HubLicenceCatalogue failure)
+    private static HubLicenceCatalogue CachedWithoutDonateOr(HubLicenceCatalogue failure, DateTime failedAtUtc)
     {
+        ChangeState(s =>
+        {
+            if (s.PackagesJson is { Length: > 0 } json && TryStripDonateProperty(json, out var stripped))
+            {
+                s.PackagesJson = stripped;
+            }
+        });
+
         lock (PackageLock)
         {
-            return _packages ?? failure;
+            _packagesFailedUtc = failedAtUtc;
+            if (_packages is null)
+            {
+                _lastFailure = failure;
+                return failure;
+            }
+
+            _lastFailure = null;
+            _packages = _packages with { Donate = null };
+            return _packages;
+        }
+    }
+
+    private static bool TryStripDonateProperty(string json, out string stripped)
+    {
+        stripped = string.Empty;
+        try
+        {
+            if (JsonNode.Parse(json) is not JsonObject obj || !obj.Remove("donate"))
+            {
+                return false;
+            }
+
+            stripped = obj.ToJsonString();
+            return true;
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+        {
+            return false;
         }
     }
 
@@ -175,7 +253,8 @@ public static partial class DeveloperHub
             var packages = (answer["packages"] as JsonArray ?? []).OfType<JsonObject>().Select(ReadPackage).OfType<HubLicencePackage>()
                 .OrderBy(p => p.Order).ThenBy(p => p.Id, StringComparer.Ordinal).ToList();
             var providers = answer["providers"] as JsonObject;
-            return new HubLicenceCatalogue(true, packages, Flag(providers?["stripe"]), Flag(providers?["payos"]), string.Empty, Flag(providers?["bank"]));
+            var donate = ReadDonateSettings(answer["donate"]);
+            return new HubLicenceCatalogue(true, packages, Flag(providers?["stripe"]), Flag(providers?["payos"]), string.Empty, Flag(providers?["bank"]), donate);
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
@@ -246,6 +325,349 @@ public static partial class DeveloperHub
         return new HubCheckout(page.ToString(), null, "The payment page opens in a new tab. The plan arrives here by itself once paid.", "Trang thanh toán mở trong tab mới. Gói sẽ tự về đây khi thanh toán xong.");
     }
 
+    /// <summary>
+    /// Validates a donation checkout redirect URL: requires absolute <c>https://</c> on the default port (443),
+    /// empty <see cref="Uri.UserInfo"/> (and no <c>@</c> in authority), DNS hostname, and an explicit provider host allowlist.
+    /// </summary>
+    /// <param name="rawUrl">Candidate URL string.</param>
+    /// <param name="provider">Donation provider (<c>payos</c> or <c>stripe</c>).</param>
+    /// <param name="validatedUrl">Normalized absolute HTTPS URI when valid; empty otherwise.</param>
+    /// <returns><see langword="true"/> when the URL is safe to open or render for <paramref name="provider"/>.</returns>
+    public static bool TryValidateDonationCheckoutUrl(string? rawUrl, string provider, out string validatedUrl)
+    {
+        validatedUrl = string.Empty;
+        if (string.IsNullOrWhiteSpace(rawUrl))
+        {
+            return false;
+        }
+
+        var trimmed = rawUrl.Trim();
+        if (trimmed.Length > MaxDonationCheckoutUrlLength
+            || !trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var afterScheme = trimmed.AsSpan("https://".Length);
+        var authorityEnd = afterScheme.IndexOfAny('/', '?', '#');
+        var authority = authorityEnd < 0 ? afterScheme : afterScheme[..authorityEnd];
+        if (authority.IsEmpty || authority.Contains('@'))
+        {
+            return false;
+        }
+
+        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var page)
+            || page.Scheme != Uri.UriSchemeHttps
+            || !page.IsDefaultPort
+            || !string.IsNullOrEmpty(page.UserInfo)
+            || page.HostNameType != UriHostNameType.Dns)
+        {
+            return false;
+        }
+
+        var host = page.IdnHost;
+        var allowed = provider switch
+        {
+            "payos" => string.Equals(host, "pay.payos.vn", StringComparison.OrdinalIgnoreCase),
+            "stripe" => string.Equals(host, "checkout.stripe.com", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(host, "buy.stripe.com", StringComparison.OrdinalIgnoreCase),
+            _ => false,
+        };
+        if (!allowed)
+        {
+            return false;
+        }
+
+        validatedUrl = page.AbsoluteUri;
+        return true;
+    }
+
+    /// <summary>
+    /// Validates a bounded EMVCo QR payload returned by PayOS so arbitrary URLs, control characters,
+    /// or oversized strings are never encoded as a bank-scan QR code.
+    /// </summary>
+    /// <param name="rawQrCode">Candidate QR payload string.</param>
+    /// <param name="qrPayload">Trimmed EMVCo payload when valid; empty otherwise.</param>
+    /// <returns><see langword="true"/> when <paramref name="rawQrCode"/> is a bounded printable-ASCII EMVCo payload.</returns>
+    public static bool TryNormalizeDonationQrPayload(string? rawQrCode, out string qrPayload)
+    {
+        qrPayload = string.Empty;
+        if (string.IsNullOrWhiteSpace(rawQrCode))
+        {
+            return false;
+        }
+
+        var trimmed = rawQrCode.Trim();
+        if (trimmed.Length is < 16 or > MaxDonationQrPayloadLength
+            || !trimmed.StartsWith("000201", StringComparison.Ordinal)
+            || !trimmed.All(c => c is >= ' ' and <= '~'))
+        {
+            return false;
+        }
+
+        qrPayload = trimmed;
+        return true;
+    }
+
+    /// <summary>
+    /// Starts a host donation checkout against <c>POST api/donate-checkout</c>; never creates or alters any licence state.
+    /// </summary>
+    /// <param name="amountVnd">Whole VND amount (&gt;= 10,000, or &gt;= the hub card minimum for Stripe, and &lt;= 500,000,000).</param>
+    /// <param name="provider">payos, bank, or stripe.</param>
+    /// <param name="hostName">Unused; kept for signature compatibility. Donations never create a licence request.</param>
+    /// <param name="hostContact">Unused; kept for signature compatibility. Donations never create a licence request.</param>
+    /// <param name="client">The HTTP client (tests).</param>
+    /// <param name="idempotencyKey">Optional caller-supplied idempotency key for safe retry deduplication.</param>
+    /// <returns>The payment page/QR or bank transfer details, or an EN/VI refusal.</returns>
+    public static async Task<HubCheckout> StartDonationCheckoutAsync(
+        long amountVnd,
+        string provider,
+        string hostName,
+        string hostContact,
+        HttpClient? client = null,
+        string? idempotencyKey = null)
+    {
+        _ = hostName;
+        _ = hostContact;
+
+        if (amountVnd < MinimumDonateVnd)
+        {
+            return AmountTooSmallCheckout(MinimumDonateVnd);
+        }
+
+        if (amountVnd > MaximumDonateVnd)
+        {
+            return AmountTooLargeCheckout(MaximumDonateVnd);
+        }
+
+        if (provider is not ("payos" or "bank" or "stripe"))
+        {
+            return new HubCheckout(null, null, "Unsupported donation method.", "Phương thức ủng hộ không hợp lệ.", "provider");
+        }
+
+        var minCardVnd = CurrentMinimumCardDonateVnd();
+        if (provider == "stripe" && amountVnd < minCardVnd)
+        {
+            return AmountTooSmallCheckout(minCardVnd);
+        }
+
+        var message = new JsonObject
+        {
+            ["amount"] = amountVnd,
+            ["currency"] = "vnd",
+            ["provider"] = provider,
+            ["idempotencyKey"] = NormalizeDonationIdempotencyKey(idempotencyKey) ?? Guid.NewGuid().ToString("N"),
+        };
+
+        // Optional attribution to an already-existing Hub licence request; token authenticates the request ID on the Hub
+        // and is only sent over HTTPS (or loopback HTTP in local contract tests), never creating or mutating Request state.
+        if (IsSecureOrLoopbackHubUrl(Url) && ReadState().Request is { Id.Length: > 0, Token.Length: > 0 } existing)
+        {
+            message["request"] = existing.Id;
+            message["token"] = existing.Token;
+        }
+
+        var (ok, answer, en, vi) = await PostAsync("api/donate-checkout", message, client).ConfigureAwait(false);
+        if (!ok)
+        {
+            return ReadDonationRefusal(answer, provider, minCardVnd) ?? new HubCheckout(null, null, en, vi);
+        }
+
+        var order = answer?["order"] is JsonValue o && o.TryGetValue<string>(out var id) && id.Trim().Length <= 80
+            ? id.Trim()
+            : string.Empty;
+        if (provider == "bank")
+        {
+            if (ReadBankTransfer(answer, order) is { } bank
+                && bank.Amount == amountVnd
+                && bank.Amount >= MinimumDonateVnd
+                && bank.Amount <= MaximumDonateVnd)
+            {
+                return new HubCheckout(null, bank, "Transfer the amount with this reference.", "Chuyển khoản đúng số tiền kèm nội dung tham chiếu này.");
+            }
+
+            return new HubCheckout(null, null, "The hub returned invalid bank transfer details.", "Hub trả thông tin chuyển khoản không hợp lệ.");
+        }
+
+        var qrCode = provider == "payos"
+            && answer?["qrCode"] is JsonValue qrVal
+            && qrVal.TryGetValue<string>(out var qrText)
+            && TryNormalizeDonationQrPayload(qrText, out var normalizedQr)
+                ? normalizedQr
+                : null;
+        var validUrl = answer?["url"] is JsonValue urlValue
+            && urlValue.TryGetValue<string>(out var url)
+            && TryValidateDonationCheckoutUrl(url, provider, out var normalizedUrl)
+                ? normalizedUrl
+                : null;
+
+        if (validUrl is null && (provider != "payos" || qrCode is null))
+        {
+            return new HubCheckout(null, null, "The hub gave no valid payment page.", "Hub không trả trang thanh toán hợp lệ.");
+        }
+
+        return new HubCheckout(validUrl, null, "Donation checkout started.", "Đã tạo giao dịch ủng hộ.", QrCode: qrCode);
+    }
+
+    internal static long CurrentMinimumCardDonateVnd()
+    {
+        lock (PackageLock)
+        {
+            if (_packages?.Donate is { } inMemoryDonate)
+            {
+                return inMemoryDonate.EffectiveMinCardVnd;
+            }
+        }
+
+        if (ReadState().PackagesJson is { Length: > 0 } saved && ParseCatalogue(saved)?.Donate is { } savedDonate)
+        {
+            return savedDonate.EffectiveMinCardVnd;
+        }
+
+        return DefaultMinimumCardDonateVnd;
+    }
+
+    private static bool IsSecureOrLoopbackHubUrl(string hubUrl) =>
+        Uri.TryCreate(hubUrl, UriKind.Absolute, out var uri)
+        && (uri.Scheme == Uri.UriSchemeHttps || (uri.IsLoopback && uri.Scheme == Uri.UriSchemeHttp));
+
+    private static string? NormalizeDonationIdempotencyKey(string? rawKey)
+    {
+        if (string.IsNullOrWhiteSpace(rawKey))
+        {
+            return null;
+        }
+
+        var trimmed = rawKey.Trim();
+        return trimmed.Length is >= 8 and <= 64 && trimmed.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')
+            ? trimmed
+            : null;
+    }
+
+    private static long? ReadValidDonateAmount(JsonNode? node) =>
+        node is JsonValue v && v.TryGetValue<long>(out var amount) && amount >= MinimumDonateVnd && amount <= MaximumDonateVnd
+            ? amount
+            : null;
+
+    private static HubCheckout AmountTooSmallCheckout(long minVnd, string code = "amount")
+    {
+        var en = minVnd.ToString("N0", CultureInfo.InvariantCulture);
+        var vi = en.Replace(',', '.');
+        return new HubCheckout(null, null, $"Enter an amount of at least {en} VND.", $"Hãy nhập số tiền từ {vi} VND trở lên.", code);
+    }
+
+    private static HubCheckout AmountTooLargeCheckout(long maxVnd, string code = "amount")
+    {
+        var en = maxVnd.ToString("N0", CultureInfo.InvariantCulture);
+        var vi = en.Replace(',', '.');
+        return new HubCheckout(null, null, $"Enter an amount of at most {en} VND.", $"Hãy nhập số tiền tối đa {vi} VND.", code);
+    }
+
+    private static HubCheckout AmountOutOfRangeCheckout(long minVnd, long maxVnd, string code = "amount")
+    {
+        var enMin = minVnd.ToString("N0", CultureInfo.InvariantCulture);
+        var enMax = maxVnd.ToString("N0", CultureInfo.InvariantCulture);
+        var viMin = enMin.Replace(',', '.');
+        var viMax = enMax.Replace(',', '.');
+        return new HubCheckout(
+            null,
+            null,
+            $"Enter a whole VND amount between {enMin} and {enMax} VND.",
+            $"Hãy nhập số tiền nguyên từ {viMin} đến {viMax} VND.",
+            code);
+    }
+
+    private static HubCheckout? ReadDonationRefusal(JsonNode? answer, string provider, long minCardVnd)
+    {
+        var code = answer?["error"] is JsonValue e && e.TryGetValue<string>(out var c) ? c : string.Empty;
+        return code switch
+        {
+            "donation-disabled" or "method-disabled" => new HubCheckout(null, null, "This donation method is currently turned off on the HNMO hub.", "Phương thức ủng hộ này hiện đang tắt trên hub HNMO.", code),
+            "offline" => new HubCheckout(null, null, "This donation payment provider is not configured on the HNMO hub yet.", "Kênh thanh toán ủng hộ này chưa được cấu hình trên hub HNMO.", code),
+            "card-minimum" => AmountTooSmallCheckout(ReadValidDonateAmount(answer?["minCardVnd"]) ?? minCardVnd, code),
+            "amount" => ReadAmountRefusalCheckout(answer, provider, minCardVnd, code),
+            "busy" => new HubCheckout(null, null, "The hub is busy; try again in a moment.", "Hub đang bận; hãy thử lại sau giây lát.", code),
+            _ => null,
+        };
+    }
+
+    private static HubCheckout ReadAmountRefusalCheckout(JsonNode? answer, string provider, long minCardVnd, string code)
+    {
+        if (ReadValidDonateAmount(answer?["minCardVnd"] ?? answer?["minVnd"]) is { } explicitMin)
+        {
+            return AmountTooSmallCheckout(explicitMin, code);
+        }
+
+        if (answer?["maxVnd"] is JsonValue maxVal && maxVal.TryGetValue<long>(out var explicitMax) && explicitMax >= MinimumDonateVnd)
+        {
+            return AmountTooLargeCheckout(explicitMax, code);
+        }
+
+        var effectiveMin = provider == "stripe" ? minCardVnd : MinimumDonateVnd;
+        return AmountOutOfRangeCheckout(effectiveMin, MaximumDonateVnd, code);
+    }
+
+    private static HubDonateSettings? ReadDonateSettings(JsonNode? node)
+    {
+        if (node is not JsonObject obj || obj["enabled"] is not JsonValue enVal || !enVal.TryGetValue<bool>(out var enabled))
+        {
+            return null;
+        }
+
+        if (obj["methods"] is not JsonObject methodsObj)
+        {
+            return null;
+        }
+
+        var methods = new HubDonateMethods(Flag(methodsObj["qr"]), Flag(methodsObj["transfer"]), Flag(methodsObj["other"]));
+        var amounts = new List<long>();
+        if (obj["amounts"] is JsonArray amountArray)
+        {
+            foreach (var item in amountArray)
+            {
+                if (amounts.Count >= MaxDonatePresetCount)
+                {
+                    break;
+                }
+
+                if (item is JsonValue av && av.TryGetValue<long>(out var amount) && amount >= MinimumDonateVnd && amount <= MaximumDonateVnd && !amounts.Contains(amount))
+                {
+                    amounts.Add(amount);
+                }
+            }
+        }
+
+        static bool HasNoDisallowedControlChars(string value) =>
+            !value.Any(c => char.IsControl(c) && c is not ('\r' or '\n' or '\t'));
+
+        static HubLocalizedText? ReadLocalized(JsonNode? field, int maxLength)
+        {
+            if (field is not JsonObject textObj)
+            {
+                return null;
+            }
+
+            var en = textObj["en"] is JsonValue e && e.TryGetValue<string>(out var es) ? es.Trim() : string.Empty;
+            var vi = textObj["vi"] is JsonValue v && v.TryGetValue<string>(out var vs) ? vs.Trim() : string.Empty;
+            return en.Length > 0 && en.Length <= maxLength && HasNoDisallowedControlChars(en)
+                && vi.Length > 0 && vi.Length <= maxLength && HasNoDisallowedControlChars(vi)
+                    ? new HubLocalizedText(en, vi)
+                    : null;
+        }
+
+        var stripTitle = ReadLocalized(obj["stripTitle"], MaxDonateTitleLength);
+        var stripMessage = ReadLocalized(obj["stripMessage"], MaxDonateMessageLength);
+        var buttonLabel = ReadLocalized(obj["buttonLabel"], MaxDonateButtonLength);
+        var thankYou = ReadLocalized(obj["thankYou"], MaxDonateMessageLength);
+        if (stripTitle is null || stripMessage is null || buttonLabel is null || thankYou is null)
+        {
+            return null;
+        }
+
+        var minCardVnd = ReadValidDonateAmount(obj["minCardVnd"]) ?? DefaultMinimumCardDonateVnd;
+        return new HubDonateSettings(enabled, methods, amounts, stripTitle, stripMessage, buttonLabel, thankYou, minCardVnd);
+    }
+
     /// <summary>The hub's own refusal of a checkout (an error code), in English and Vietnamese; null for any other answer.</summary>
     private static HubCheckout? ReadRefusal(JsonNode? answer)
     {
@@ -293,10 +715,18 @@ public static partial class DeveloperHub
 
         var bin = Text(bank["bin"]);
         var account = Text(bank["account"]);
+        var bankName = Text(bank["name"]);
+        var accountName = Text(bank["accountName"]);
         var note = Text(answer["note"]);
-        return bin.Length is >= 6 and <= 8 && bin.All(char.IsAsciiDigit) && account.Length is > 0 and <= 19 && account.All(char.IsAsciiLetterOrDigit) && note.Length is > 0 and <= 50
-            ? new HubBankTransfer(bin, Text(bank["name"]), account, Text(bank["accountName"]), amount, note, order)
-            : null;
+        return bin.Length is >= 6 and <= 8
+            && bin.All(char.IsAsciiDigit)
+            && account.Length is > 0 and <= 19
+            && account.All(char.IsAsciiLetterOrDigit)
+            && bankName.Length <= 120
+            && accountName.Length <= 120
+            && note.Length is > 0 and <= 50
+                ? new HubBankTransfer(bin, bankName, account, accountName, amount, note, order)
+                : null;
     }
 
     /// <summary>Starts the free trial (once per computer); the hub issues it at once.</summary>
@@ -510,7 +940,7 @@ public static partial class DeveloperHub
     {
         lock (PackageLock)
         {
-            (_packages, _packagesFetchedUtc, _packagesForcedUtc) = (null, default, default);
+            (_packages, _packagesFetchedUtc, _packagesForcedUtc, _lastFailure, _packagesFailedUtc) = (null, default, default, null, default);
         }
     }
 
@@ -670,6 +1100,8 @@ public static partial class DeveloperHub
             _packages = null;
             _packagesFetchedUtc = default;
             _packagesForcedUtc = default;
+            _lastFailure = null;
+            _packagesFailedUtc = default;
         }
     }
 }
