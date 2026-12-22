@@ -161,12 +161,13 @@ internal class MixRollsTests
         Assert.That(random.Draws, Is.EqualTo(new[] { "int 0..100", "int 0..3", "int 0..100", "int 0..3" }.Take(script.Length)));
     }
 
+    /// <summary>Both chances are drawn, but there is nothing to select.</summary>
     [Test]
     public void DinorantWithoutPossibleOptions()
     {
-        var random = new ScriptedRandomSource(0);
+        var random = new ScriptedRandomSource(0, 0);
         Assert.That(DinorantRolls.RollOptions(Array.Empty<string>(), random), Is.Empty);
-        Assert.That(random.Draws, Is.EqualTo(new[] { "int 0..100" }));
+        Assert.That(random.Draws, Is.EqualTo(new[] { "int 0..100", "int 0..100" }));
     }
 
     /// <summary>Each item has its own draw for a refine stone.</summary>

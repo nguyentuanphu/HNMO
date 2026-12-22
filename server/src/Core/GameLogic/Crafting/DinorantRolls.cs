@@ -14,13 +14,19 @@ public static class DinorantRolls
     /// <returns>The options.</returns>
     public static IReadOnlyList<T> RollOptions<T>(IReadOnlyList<T> options, IRandomizer randomizer)
     {
-        if (!randomizer.NextRandomBool(30) || options.Count == 0)
+        if (!randomizer.NextRandomBool(30))
         {
             return [];
         }
 
-        var first = randomizer.NextInt(0, options.Count);
-        if (!randomizer.NextRandomBool(20))
+        var first = options.Count == 0 ? 0 : randomizer.NextInt(0, options.Count);
+        var hasSecond = randomizer.NextRandomBool(20);
+        if (options.Count == 0)
+        {
+            return [];
+        }
+
+        if (!hasSecond)
         {
             return [options[first]];
         }

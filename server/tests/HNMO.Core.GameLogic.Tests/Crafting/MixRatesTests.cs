@@ -26,7 +26,7 @@ internal class MixRatesTests
     public void FixedAdditions(int percentage, int luck, int talisman, int maximum, int expected)
         => Assert.That(MixRates.GetPercentage(percentage, luck, talisman, maximum), Is.EqualTo(expected));
 
-    /// <summary>The prices of the items add to the chance of second and third wings (CRAFT-WINGS2-001). The divisors come from the recipe, the ones here are only examples.</summary>
+    /// <summary>The prices of the items add to the chance of second and third wings (CRAFT-WINGS2-001). The divisor of 3,000,000 is only an example.</summary>
     [Test]
     public void AdditionsByPrice()
     {
