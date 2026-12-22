@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic;
 
+using HNMO.Pathfinding;
+
 /// <summary>
 /// The walkable, safe and sight-blocking tiles of a map of 256 x 256 tiles.
 /// </summary>
@@ -19,8 +21,8 @@ public class GameMapTerrain
     private const byte SafezoneGridValue = 0x80;
 
     private readonly bool[,] _blocksSight = new bool[SideLength, SideLength];
-    private (byte X, byte Y)[] _openTiles = [];
-    private (byte X, byte Y)? _firstSafeTile;
+    private Point[] _openTiles = [];
+    private Point? _firstSafeTile;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="GameMapTerrain"/> class.
@@ -57,7 +59,7 @@ public class GameMapTerrain
             flags[i % flags.Length] = tiles[i];
         }
 
-        var openTiles = new List<(byte X, byte Y)>();
+        var openTiles = new List<Point>();
         this._firstSafeTile = null;
         for (var x = 0; x < SideLength; x++)
         {
@@ -72,11 +74,11 @@ public class GameMapTerrain
                 this._blocksSight[x, y] = (tile & WallFlag) != 0;
                 if (isSafe)
                 {
-                    this._firstSafeTile ??= ((byte)x, (byte)y);
+                    this._firstSafeTile ??= new((byte)x, (byte)y);
                 }
                 else if (isWalkable)
                 {
-                    openTiles.Add(((byte)x, (byte)y));
+                    openTiles.Add(new((byte)x, (byte)y));
                 }
             }
         }
@@ -87,7 +89,7 @@ public class GameMapTerrain
     /// <summary>Selects a random walkable tile outside of the safezone.</summary>
     /// <param name="randomizer">The random source; by default the one of the current thread.</param>
     /// <returns>The tile, or <c>null</c> (without a draw) when there is none.</returns>
-    public (byte X, byte Y)? RandomWalkableCoordinate(IRandomizer? randomizer = null)
+    public Point? RandomWalkableCoordinate(IRandomizer? randomizer = null)
     {
         return this._openTiles.Length == 0 ? null : this._openTiles.SelectRandom(randomizer);
     }
@@ -96,7 +98,7 @@ public class GameMapTerrain
     /// Gets the first walkable tile, ordered by X and then Y. Tiles in the safezone are preferred.
     /// </summary>
     /// <returns>The tile, or <c>null</c> when no tile is walkable.</returns>
-    public (byte X, byte Y)? AnyWalkableCoordinate()
+    public Point? AnyWalkableCoordinate()
     {
         return this._firstSafeTile ?? (this._openTiles.Length == 0 ? null : this._openTiles[0]);
     }
@@ -105,7 +107,7 @@ public class GameMapTerrain
     /// <param name="from">The first tile.</param>
     /// <param name="to">The second tile.</param>
     /// <returns><c>true</c> if one tile can be seen from the other. The order of the tiles does not matter.</returns>
-    public bool HasLineOfSight((byte X, byte Y) from, (byte X, byte Y) to)
+    public bool HasLineOfSight(Point from, Point to)
     {
         if (Math.Abs(to.X - from.X) <= 1 && Math.Abs(to.Y - from.Y) <= 1)
         {
@@ -113,7 +115,8 @@ public class GameMapTerrain
         }
 
         // Always walk the line in the same direction, because rounding could select other tiles on the way back.
-        var ((x, y), target) = to.X < from.X ? (((int X, int Y))to, from) : (from, to);
+        var (start, target) = to.X < from.X ? (to, from) : (from, to);
+        int x = start.X, y = start.Y;
         var width = target.X - x;
         var height = Math.Abs(target.Y - y);
         var stepY = Math.Sign(target.Y - y);

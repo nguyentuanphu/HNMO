@@ -16,4 +16,8 @@
     <OutputPath>..\..\..\bin\Release\</OutputPath>
   </PropertyGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\Pathfinding\HNMO.Core.Pathfinding.csproj" />
+  </ItemGroup>
+
 </Project>

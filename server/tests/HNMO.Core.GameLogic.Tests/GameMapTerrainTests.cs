@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic.Tests;
 
+using HNMO.Pathfinding;
+
 /// <summary>
 /// Tests reading terrain files and the selection of walkable tiles.
 /// </summary>
@@ -82,7 +84,7 @@ internal class GameMapTerrainTests
         var expected = new byte[TileCount];
         expected[0] = 1;
         AssertTiles(terrain, expected);
-        Assert.That(terrain.HasLineOfSight((10, 10), (50, 90)), Is.True);
+        Assert.That(terrain.HasLineOfSight(new(10, 10), new(50, 90)), Is.True);
 
         terrain.LoadTerrainData(null);
         AssertTiles(terrain, new byte[TileCount]);
@@ -92,7 +94,7 @@ internal class GameMapTerrainTests
     public void RandomCoordinateIsDrawnFromWalkableTilesOutsideTheSafezoneInColumnOrder()
     {
         var terrain = TerrainBuilder.Filled(4).Set(5, 9, 0).Set(7, 1, 0).Set(5, 2, 0).Set(6, 6, 1).Build();
-        var expected = new (byte X, byte Y)?[] { (5, 2), (5, 9), (7, 1) };
+        var expected = new Point?[] { new(5, 2), new(5, 9), new(7, 1) };
         for (var roll = 0; roll < expected.Length; roll++)
         {
             var random = new ScriptedRandomSource(roll);
@@ -120,10 +122,10 @@ internal class GameMapTerrainTests
         Assert.That(terrain.Build().AnyWalkableCoordinate(), Is.Null);
 
         terrain.Set(3, 200, 0).Set(4, 1, 0);
-        Assert.That(terrain.Build().AnyWalkableCoordinate(), Is.EqualTo(((byte)3, (byte)200)));
+        Assert.That(terrain.Build().AnyWalkableCoordinate(), Is.EqualTo(new Point(3, 200)));
 
         terrain.Set(90, 7, 1).Set(90, 5, 1).Set(91, 0, 1);
-        Assert.That(terrain.Build().AnyWalkableCoordinate(), Is.EqualTo(((byte)90, (byte)5)));
+        Assert.That(terrain.Build().AnyWalkableCoordinate(), Is.EqualTo(new Point(90, 5)));
     }
 
     private static void AssertTiles(GameMapTerrain terrain, byte[] flags)
