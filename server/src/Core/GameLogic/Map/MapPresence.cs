@@ -20,7 +20,8 @@ internal sealed class MapPresence
     /// <summary>Gets the lock for coming to a map and leaving it.</summary>
     public Lock Gate { get; } = new();
 
-    /// <summary>Gets or sets the map where the object is. Use it only under the <see cref="Gate"/>.</summary>
+    /// <summary>Gets or sets the map where the object is. It's only changed under the <see cref="Gate"/>.
+    /// Whoever reads it without the gate has to expect that it changes at once.</summary>
     public GameMap? Map { get; set; }
 
     /// <summary>Gets the queue for everything which is shown to the object, if it's an observer.</summary>

@@ -15,11 +15,13 @@ using Microsoft.Extensions.Logging;
 /// Somebody who isn't a player and can be attacked. It dies and, if its area says so, comes back after a while.
 /// </summary>
 /// <remarks>
-/// The object isn't usable anymore after <see cref="Dispose()"/>. Whoever disposes it while it lives has to take it off the map.
+/// The object isn't usable anymore after <see cref="Dispose()"/>. Whoever disposes it while it lives has to take it off the map;
+/// if it's dead at that moment, it leaves the map by itself. Don't dispose it while holding a lock.
 /// <para>
 /// Unconfirmed: it keeps its number when it comes back; plug-ins of the map only hear of its first appearance; it comes back without magic effects; what doesn't come
 /// back stays on the map for a second after its death; only the damage of players counts, and the last hit only with the health
-/// which was left; a maximum of health below 1 counts as 1; a fixed place is taken even if nobody can walk there, and so is
+/// which was left; the damage of a player who isn't in memory anymore doesn't count at all, so the shares of the others grow; it
+/// leaves the map after its death if its return delay isn't possible; a maximum of health below 1 counts as 1; a fixed place is taken even if nobody can walk there, and so is
 /// the first corner of an area without a walkable tile.
 /// </para>
 /// </remarks>
@@ -35,9 +37,6 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
     // The order of the first hits matters when the experience is shared.
     // A player who left the game isn't kept in memory.
     private readonly List<(WeakReference<ICombatant> Attacker, long Damage)> _damages = [];
-
-    // Filled under the lock, so that everything is shown in the order in which it happened.
-    private readonly WorkQueue _views = new();
     private readonly MapPresence _presence;
     private readonly MonsterCombatAttributes _combatAttributes;
     private DeathInformation? _lastDeath;
@@ -129,12 +128,15 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
 
     /// <summary>Brings it to the map for the first time.</summary>
     /// <remarks>
-    /// Unconfirmed: if a plug-in changes the maximum of health when it comes to the map, it begins with the new maximum.
+    /// Unconfirmed: if a plug-in changes the maximum of health when it comes to the map, it begins with the new maximum. Inside of
+    /// a view this doesn't work for a plug-in which has to wait, because nobody waits for the plug-ins there.
     /// </remarks>
     /// <returns>The task.</returns>
     /// <exception cref="InvalidOperationException">It's already on the map.</exception>
+    /// <exception cref="ObjectDisposedException">It's disposed.</exception>
     public async ValueTask SpawnAsync()
     {
+        ObjectDisposedException.ThrowIf(this._disposed.IsCancellationRequested, this);
         if (this.IsOnMap)
         {
             throw new InvalidOperationException("The monster is already on the map.");
@@ -143,13 +145,20 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
         this.Position = this.SelectPlace();
         this.Revive();
         var health = this.CurrentHealth;
-        await this.CurrentMap.AddAsync(this).ConfigureAwait(false);
-        var maximum = this.MaximumHealth;
-        lock (this._lock)
+        try
         {
-            if (this._health == health)
+            await this.CurrentMap.AddAsync(this).ConfigureAwait(false);
+        }
+        finally
+        {
+            // Even if a plug-in fails, it's on the map.
+            var maximum = this.MaximumHealth;
+            lock (this._lock)
             {
-                this._health = maximum;
+                if (this._health == health && !this._disposed.IsCancellationRequested)
+                {
+                    this._health = maximum;
+                }
             }
         }
     }
@@ -177,31 +186,48 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
         var killer = (attacker.Kind == CombatantKind.Pet ? attacker.Owner : attacker) as IAttacker;
         var responsible = attacker.Kind is CombatantKind.Pet or CombatantKind.SummonedMonster ? attacker.Owner ?? attacker : attacker;
         DeathInformation? death = null;
-        TaskCompletionSource shown;
-        lock (this._lock)
+        AreaChange? change;
+
+        // Under the gate it can neither leave the map nor come back in between.
+        lock (this._presence.Gate)
         {
-            if (this._health <= 0 || !this.IsOnMap)
+            lock (this._lock)
             {
-                return;
+                if (this._health <= 0 || !this.IsOnMap)
+                {
+                    return;
+                }
+
+                var damage = (int)Math.Min(this._health, hit.Hit.HealthDamage);
+                this._health -= damage;
+                this.CountDamage(responsible, damage);
+                if (this._health == 0)
+                {
+                    death = new(responsible, hit.Hit, this.GetDamages(), this.Position);
+                    this._lastDeath = death;
+                }
             }
 
-            var damage = (int)Math.Min(this._health, hit.Hit.HealthDamage);
-            this._health -= damage;
-            this.CountDamage(responsible, damage);
-            shown = this._views.Add(() => this.ForEachWorldObserverAsync<IShowHitPlugIn>(x => x.ShowHitAsync(this, hit.Hit), false));
-            if (this._health == 0)
-            {
-                death = new(responsible, hit.Hit, this.GetDamages(), this.Position);
-                this._lastDeath = death;
-                shown = this._views.Add(() => this.ForEachWorldObserverAsync<IObjectGotKilledPlugIn>(x => x.ObjectGotKilledAsync(this, killer), false));
-            }
+            change = this.CurrentMap.Notify(this, ShowAsync);
         }
 
-        this._views.Start();
-        await WorkQueue.WaitAsync(shown).ConfigureAwait(false);
+        if (change is not null)
+        {
+            await change.ShowAsync().ConfigureAwait(false);
+        }
+
         if (death is not null)
         {
             await this.DieAsync(death).ConfigureAwait(false);
+        }
+
+        async ValueTask ShowAsync(IWorldObserver observer)
+        {
+            await observer.ShowAsync<IShowHitPlugIn>(x => x.ShowHitAsync(this, hit.Hit)).ConfigureAwait(false);
+            if (death is not null)
+            {
+                await observer.ShowAsync<IObjectGotKilledPlugIn>(x => x.ObjectGotKilledAsync(this, killer)).ConfigureAwait(false);
+            }
         }
     }
 
@@ -217,7 +243,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
     /// <returns>The task.</returns>
     protected virtual ValueTask OnKilledAsync(DeathInformation death) => default;
 
-    /// <summary>Is called a second after each death, when it's time for the drops. An error is logged.</summary>
+    /// <summary>Is called when it's time for the drops: at least a second after each death, and after <see cref="OnKilledAsync"/> has ended. An error is logged.</summary>
     /// <param name="death">What is known about the death.</param>
     /// <returns>The task.</returns>
     protected virtual ValueTask OnDropAsync(DeathInformation death) => default;
@@ -293,15 +319,33 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
     {
         // Both times count from the death, no matter how long the plug-ins take.
         var dropTime = this._clock.Delay(DropDelay, this._disposed.Token);
-        var returnTime = this.SpawnArea.SpawnTrigger == SpawnTrigger.Automatic
-            ? this._clock.Delay(this.Definition.RespawnDelay, this._disposed.Token)
-            : null;
+        _ = this.TryStartReturnTime(out var returnTime);
         await this.RunLoggedAsync(this.MagicEffectList.ClearEffectsAfterDeathAsync).ConfigureAwait(false);
         await this.RunLoggedAsync(() => this.OnKilledAsync(death)).ConfigureAwait(false);
         _ = this.RunLoggedAsync(() => this.EndAsync(death, dropTime, returnTime is null));
         if (returnTime is not null)
         {
             _ = this.RunLoggedAsync(() => this.ReturnAsync(returnTime));
+        }
+    }
+
+    private bool TryStartReturnTime(out Task? time)
+    {
+        time = null;
+        if (this.SpawnArea.SpawnTrigger != SpawnTrigger.Automatic)
+        {
+            return false;
+        }
+
+        try
+        {
+            time = this._clock.Delay(this.Definition.RespawnDelay, this._disposed.Token);
+            return true;
+        }
+        catch (ArgumentOutOfRangeException exception)
+        {
+            this.CurrentMap.Logger.LogError(exception, "Monster {Number} can't come back after {Delay}.", this.Definition.Number, this.Definition.RespawnDelay);
+            return false;
         }
     }
 
@@ -324,14 +368,22 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
 
     private async ValueTask ReturnAsync(Task returnTime)
     {
-        await returnTime.ConfigureAwait(false);
+        await returnTime.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         await this.MagicEffectList.ClearAllEffectsAsync().ConfigureAwait(false);
-        var place = this.SelectPlace();
-        await this.CurrentMap.ReturnAsync(this, () =>
+        if (!this._disposed.IsCancellationRequested)
         {
-            this.Position = place;
-            this.Revive();
-        }).ConfigureAwait(false);
+            var place = this.SelectPlace();
+            await this.CurrentMap.ReturnAsync(this, () =>
+            {
+                this.Position = place;
+                this.Revive();
+            }).ConfigureAwait(false);
+        }
+
+        if (this._disposed.IsCancellationRequested)
+        {
+            await this.CurrentMap.RemoveAsync(this).ConfigureAwait(false);
+        }
     }
 #pragma warning restore VSTHRD003
 

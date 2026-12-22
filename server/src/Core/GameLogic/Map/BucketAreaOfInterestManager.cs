@@ -121,6 +121,27 @@ public sealed class BucketAreaOfInterestManager : IAreaOfInterestManager
         }
     }
 
+    /// <inheritdoc />
+    public AreaChange? Notify(ILocateable obj, Func<IWorldObserver, ValueTask> show)
+    {
+        var change = new Change();
+        lock (this._lock)
+        {
+            if (!this._entries.TryGetValue(obj, out var entry))
+            {
+                return null;
+            }
+
+            var numbered = new NumberedObject(obj);
+            foreach (var watcher in this.GetWatchers(entry.Bucket).Where(x => x != entry))
+            {
+                change.Show(watcher, x => numbered.IsCurrent && !watcher.NotShown.Contains(numbered.Id) ? show(x) : default);
+            }
+
+            return change.Finish(entry.Bucket);
+        }
+    }
+
     /// <summary>Puts an object into the bucket of its position.</summary>
     /// <returns>The other observers who see the object before and after.</returns>
     private List<Entry> ChangeBucket(Entry entry, Change change)
