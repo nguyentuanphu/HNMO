@@ -214,7 +214,7 @@ public partial class LicenceConcurrencyL6Tests
     {
         var key = LicenceBeatKeyStore.GetOrCreatePublicKeySpkiBase64(RealMachine);
         Assert.That(key, Is.Not.Null);
-        var file = Directory.GetFiles(LicenceBeatKeyStore.StoreDirectoryOverrideForTests!).Single();
+        var file = Directory.GetFiles(LicenceBeatKeyStore.StoreDirectoryOverrideForTests!).Single(file => !file.EndsWith(".lock", StringComparison.Ordinal));
         if (!OperatingSystem.IsWindows())
         {
             File.SetUnixFileMode(file, (UnixFileMode)0b110_100_100);
@@ -244,6 +244,25 @@ public partial class LicenceConcurrencyL6Tests
         // Recorded in this version's format as well.
         File.Delete(previousFile);
         Assert.That(GrandfatherSealStore.EvaluateOrRecordFirstStart(saveDir, _ => []), Is.EqualTo(new[] { HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine }));
+    }
+
+    /// <summary>
+    /// The check couldn't be finished after an update, the host went back to 1.0.8, which finished it, and updated again:
+    /// the finished record counts, not the note of the unfinished check.
+    /// </summary>
+    [Test]
+    public void SeasonsFinishedBy108AfterAStepBack_AreKept()
+    {
+        GrandfatherSealStore.ForceUnixFormatForTests = true;
+        var saveDir = Directory.CreateDirectory(Path.Combine(this._tempDir.FullName, "save-108-back")).FullName;
+        GrandfatherSealStore.EvaluateOrRecordFirstStartWithStatus(saveDir, null, _ => new Pre108ProbeResult([HnmoSeasonInstance.SeasonSix], [HnmoSeasonInstance.SeasonNine]));
+        Assert.That(GrandfatherSealStore.IsChecked(saveDir), Is.False);
+
+        this.WriteSealOf108(saveDir, [HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine]);
+        for (var start = 1; start <= 2; start++)
+        {
+            Assert.That(GrandfatherSealStore.EvaluateOrRecordFirstStart(saveDir, _ => []), Is.EqualTo(new[] { HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine }), $"start {start}");
+        }
     }
 
     /// <summary>A folder 1.0.8 checked without a grant gets none after the update either.</summary>
@@ -296,6 +315,7 @@ public partial class LicenceConcurrencyL6Tests
         File.WriteAllText(blocker, "x");
         var plan = new PlayerLicense(true, 50, "Host", null, "ok", Folders: 2);
         DeveloperHub.LicenceFile = "plan";
+        EntitlementAuthority.AnswerForTests = null; // the plan is made up
         LicensedPlayerLimit.ConfigureBuildIntegrity(() => IntegrityStatus.Ok, (_, _) => plan);
         FolderSeat.Configure(new FolderSeats(blocker, machine, "aaaa", this._tempDir.FullName), null);
         var (lower, higher) = (FolderSeat.SlotNameOf(machine, 0), FolderSeat.SlotNameOf(machine, 1));

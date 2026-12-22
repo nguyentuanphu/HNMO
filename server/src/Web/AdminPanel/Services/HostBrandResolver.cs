@@ -345,6 +345,10 @@ public static class HostBrandResolver
         var settingsPath = ResolveSettingsPath(hostSettingsService);
         var settings = SafeLoadSettings(hostSettingsService, settingsPath);
         settings.Brand ??= new HostBrandSettings();
+        if (hasHostSettings)
+        {
+            HostSettingsStore.ThrowIfNotSavable(settingsPath, settings); // before a logo is taken away or replaced
+        }
 
         var target = updatedBrand.Clone();
         target.Name = HostBrandSettings.SanitizeName(target.Name);
@@ -517,7 +521,7 @@ public static class HostBrandResolver
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
-            return new HostSettings();
+            return new HostSettings { IsOldCopy = true };
         }
     }
 

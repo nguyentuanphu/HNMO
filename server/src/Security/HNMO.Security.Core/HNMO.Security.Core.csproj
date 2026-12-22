@@ -22,4 +22,39 @@
     <DocumentationFile>..\..\..\bin\Release\HNMO.Security.Core.xml</DocumentationFile>
   </PropertyGroup>
 
+  <PropertyGroup>
+    <_UseTestSecurityKey Condition="'$(_HnmoPackagedBuildFlag)' == 'true' and '$(_HnmoOfficialReleaseFlag)' != 'true' and '$(HnmoTestIntegrityPublicKeyPath)' != ''">true</_UseTestSecurityKey>
+    <DefineConstants Condition="'$(_UseTestSecurityKey)' == 'true'">$(DefineConstants);HNMO_TEST_KEY</DefineConstants>
+    <DefineConstants Condition="'$(_HnmoOfficialReleaseFlag)' == 'true'">$(DefineConstants);HNMO_OFFICIAL_RELEASE</DefineConstants>
+    <!-- The systems whose native library is in the package (win-x64+linux-x64+...), set by package-hnmo.sh only when it is
+         really there. Empty: none is expected, and its absence changes nothing. -->
+    <HnmoNativeRequiredRids Condition="'$(HnmoNativeRequiredRids)' == ''"></HnmoNativeRequiredRids>
+  </PropertyGroup>
+
+  <Target Name="ValidateTestSecurityKey" BeforeTargets="BeforeBuild">
+    <Error Condition="'$(_HnmoOfficialReleaseFlag)' == 'true' and '$(HnmoTestIntegrityPublicKeyPath)' != ''"
+           Text="HnmoTestIntegrityPublicKeyPath cannot be used when HnmoOfficialRelease=true." />
+  </Target>
+
+  <ItemGroup>
+    <!-- The public keys the rules use, the same files as in HNMO.Integrity. -->
+    <EmbeddedResource Include="..\..\..\..\client\web\tools\hnmo\integrity-pub.pem" LogicalName="HNMO.Security.Core.integrity-pub.pem" Condition="'$(_UseTestSecurityKey)' != 'true'" />
+    <EmbeddedResource Include="$(HnmoTestIntegrityPublicKeyPath)" LogicalName="HNMO.Security.Core.integrity-pub.pem" Condition="'$(_UseTestSecurityKey)' == 'true'" />
+    <EmbeddedResource Include="..\..\..\..\client\web\tools\hnmo\licence-pub.pem" LogicalName="HNMO.Security.Core.licence-pub.pem" />
+    <EmbeddedResource Include="..\..\..\..\client\web\tools\hnmo\legacy-build-pub.pem" LogicalName="HNMO.Security.Core.legacy-build-pub.pem" />
+  </ItemGroup>
+
+  <!-- Compiled in, so that no settings file of the host decides it. -->
+  <Target Name="HnmoNativeRequirement" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <_HnmoNativeRequirementFile>$(IntermediateOutputPath)NativeRequirement.g.cs</_HnmoNativeRequirementFile>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(_HnmoNativeRequirementFile)" Overwrite="true" WriteOnlyWhenDifferent="true"
+        Lines="// Generated from HnmoNativeRequiredRids.;namespace HNMO.Security.Core%3B;internal static class NativeRequirementList;{;    internal const string Rids = &quot;$(HnmoNativeRequiredRids)&quot;%3B;}" />
+    <ItemGroup>
+      <Compile Include="$(_HnmoNativeRequirementFile)" />
+      <FileWrites Include="$(_HnmoNativeRequirementFile)" />
+    </ItemGroup>
+  </Target>
+
 </Project>

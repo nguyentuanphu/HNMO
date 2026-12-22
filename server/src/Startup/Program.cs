@@ -104,6 +104,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             .WriteTo.Providers(this._loggerProviders)
             .WriteTo.Sink(new ErrorCountingSink())
             .CreateLogger();
+        HNMO.GameLogic.PlugIns.HnmoStateStore.WarningLog = message => this._logger.Warning("{Message}", message);
     }
 
     /// <summary>
@@ -262,6 +263,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     /// <param name="exitCts">Optional cancellation source for process exit.</param>
     public async Task InitializeAsync(string[] args, CancellationTokenSource? exitCts = null)
     {
+        ThrowIfHostSettingsUnreadable();
         args = StartupDevPreset.NormalizeArgs(args);
         this._exitCts = exitCts;
         JsonConverterRegistry.RegisterConverter(new LocalizedStringJsonConverter());
@@ -605,10 +607,9 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     }
 
     /// <summary>
-    /// Verifies the signed HNMO build integrity manifest and enforces startup safety: invalid signatures,
-    /// corrupt manifests, and bad build stamps fail closed, while <see cref="IntegrityStatus.FileMismatch"/> keeps
-    /// running capped at <see cref="PlayerLicense.DefaultMaximumPlayers"/> via <see cref="LicensedPlayerLimit"/> with
-    /// admin warning.
+    /// Checks the signed list of this build's files. A build which was changed starts all the same, as the free server with
+    /// <see cref="PlayerLicense.DefaultMaximumPlayers"/> players and a warning for the host (<see cref="LicensedPlayerLimit"/>); only
+    /// changed credit files refuse the start.
     /// </summary>
     private void VerifyBuildIntegrity()
     {
@@ -619,20 +620,31 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         var requireNative = StartupIntegrityGate.ParseRequireNative(
             this._configuration["Integrity:RequireNative"],
             Environment.GetEnvironmentVariable("HNMO_REQUIRE_NATIVE"));
+        if (requireNative && IntegrityVerifier.IsPackagedBuild)
+        {
+            // A released server always starts. Without the library it came with, it is the free server (EntitlementAuthority).
+            this._logger.Information("HNMO integrity: Integrity:RequireNative counts in developer builds only.");
+            requireNative = false;
+        }
+
         var buildStampValid = HnmoBuildStamp.IsValid();
 
         var publicKeyPem = IntegrityVerifier.LoadEmbeddedPublicKeyPem();
         if (publicKeyPem is null)
         {
             DeveloperHub.Integrity = buildStampValid ? "unsigned" : "modified";
-            if (!buildStampValid || requireSigned || (requireNative && !IntegrityVerifier.IsNativeSecurityLoaded))
+            if (!buildStampValid)
             {
                 LicensedPlayerLimit.ConfigureBuildIntegrity(() => IntegrityStatus.ManifestInvalid);
                 LicensedPlayerLimit.ReevaluateAndEnforce(DateTime.UtcNow);
+            }
+
+            if (requireSigned || (requireNative && !IntegrityVerifier.IsNativeSecurityLoaded))
+            {
                 throw new StartupCancelledException(
                     requireNative && !IntegrityVerifier.IsNativeSecurityLoaded
                         ? "HNMO integrity: native security library required (Integrity:RequireNative=true), but HNMO.Security.Native is not loaded; refusing startup."
-                        : "HNMO integrity: embedded public key or valid build stamp is missing; refusing startup.");
+                        : "HNMO integrity: the embedded public key is missing (Integrity:RequireSigned=true); refusing startup.");
             }
 
             this._logger.Warning("HNMO integrity: embedded public key resource not found (unsigned build).");
@@ -645,6 +657,23 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         var cachedResult = IntegrityVerifier.VerifyFolder(serverDir, contentRoot, publicKeyPem);
         var cachedAtUtc = DateTime.UtcNow;
         var runtimeCreditShutdownScheduled = 0;
+        var isUnreadableNoted = false;
+        NoteUnreadable(cachedResult);
+
+        void NoteUnreadable(IntegrityResult result)
+        {
+            var isHeld = result.UnreadableFiles is { Count: > 0 };
+            if (isHeld && !isUnreadableNoted)
+            {
+                var files = string.Join(", ", result.UnreadableFiles!.Take(5));
+                this._logger.Warning(
+                    "HNMO integrity: another program (a virus scanner or a backup?) holds {Files}, so HNMO couldn't check them. HNMO goes on and checks again every minute. / Một chương trình khác (phần mềm diệt virus hoặc sao lưu?) đang giữ {Files} nên HNMO chưa kiểm tra được. HNMO vẫn chạy và kiểm tra lại mỗi phút.",
+                    files,
+                    files);
+            }
+
+            isUnreadableNoted = isHeld;
+        }
 
         IntegrityStatus CheckIntegrity()
         {
@@ -654,8 +683,15 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                 var refresh = StartupIntegrityGate.VerifyRuntimeRefresh(
                     () => IntegrityVerifier.VerifyFolder(serverDir, contentRoot, publicKeyPem),
                     isPackagedBuild);
-                cachedResult = refresh.Result;
                 cachedAtUtc = now;
+                NoteUnreadable(refresh.Result);
+                if (refresh.Result.IsIncomplete && cachedResult.Status != IntegrityStatus.Ok)
+                {
+                    // What couldn't be read now doesn't undo what an earlier look found.
+                    return cachedResult.Status;
+                }
+
+                cachedResult = refresh.Result;
                 DeveloperHub.Integrity = refresh.TelemetryStatus;
                 DeveloperHub.CreditTamperDetected = refresh.CreditTamperConfirmed;
                 DeveloperHub.CreditTamperFiles = refresh.CreditTamperFiles ?? string.Empty;
@@ -706,13 +742,21 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         {
             this._logger.Information("{Message} (security core: {Backend})", cachedResult.Message, IntegrityVerifier.IsNativeSecurityLoaded ? "native" : "managed");
         }
-        else if (initialStatus == IntegrityStatus.FileMismatch)
+        else if (initialStatus is IntegrityStatus.FileMismatch or IntegrityStatus.SignatureInvalid or IntegrityStatus.ManifestInvalid)
         {
             this._logger.Warning("{Message} Keeping the server online with players capped at {DefaultLimit}.", cachedResult.Message, PlayerLicense.DefaultMaximumPlayers);
         }
         else
         {
             this._logger.Warning("{Message}", cachedResult.Message);
+        }
+
+        if (EntitlementAuthority.IsLibraryMissing)
+        {
+            this._logger.Warning(
+                "HNMO integrity: the security library of this release is missing or can't be loaded. Up to {DefaultLimit} players can play at once until it is back; please reinstall HNMO or check the virus scanner. / Thư viện bảo mật của bản phát hành này bị thiếu hoặc không nạp được. Tối đa {DefaultLimit} người chơi cùng lúc cho đến khi có lại; vui lòng cài lại HNMO hoặc kiểm tra phần mềm diệt virus.",
+                PlayerLicense.DefaultMaximumPlayers,
+                PlayerLicense.DefaultMaximumPlayers);
         }
     }
 
@@ -753,6 +797,22 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             {
                 await exitCts.CancelAsync().ConfigureAwait(false);
             }
+        }
+    }
+
+    /// <summary>
+    /// Stops the start when the host's settings file is there but can't be read: ports, seasons and limits would all be
+    /// wrong with default settings. A file which is only busy gets some time first.
+    /// </summary>
+    private static void ThrowIfHostSettingsUnreadable()
+    {
+        try
+        {
+            HostSettingsStore.ThrowIfUnreadable(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory), HostSettingsStore.StartBusyWait);
+        }
+        catch (HostSettingsUnreadableException ex)
+        {
+            throw new StartupCancelledException(ex.Message, HostSettingsStore.UnreadableSettingsExitCode);
         }
     }
 
@@ -1545,6 +1605,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             await this.MoveSeasonNinePortsAsync().ConfigureAwait(false);
             await this.UseSharedAccountsAsync(loggerFactory, cancellationToken: CancellationToken.None).ConfigureAwait(false);
             await this.RecoverSharedCoinsAsync(contextProvider).ConfigureAwait(false);
+            await this.GiveMissedWelcomeCoinsAsync().ConfigureAwait(false);
         }
 
         await this.ReadSystemConfigurationAsync(contextProvider).ConfigureAwait(false);
@@ -1612,6 +1673,43 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         await sharedStore.EnsureSharedSchemaMigratedAsync(cancellationToken).ConfigureAwait(false);
         SharedAccountStore.Current = sharedStore;
         this._logger.Information("{Season}: accounts and coins are shared with Season 6.3 (database {Database}).", SeasonLabel, builder.Database);
+    }
+
+    /// <summary>
+    /// Once after the update to 1.0.8: the player accounts made since 11 December 2026 which got no welcome coins get
+    /// them now (i393). A failure never stops the server; the next start tries again.
+    /// </summary>
+    private async Task GiveMissedWelcomeCoinsAsync()
+    {
+        if (PersistenceContextProvider.ResolveConnectionString() is not { Length: > 0 } connectionString)
+        {
+            return;
+        }
+
+        if (HNMO.Web.AdminPanel.Services.WelcomeCoins.ReadOffer() is not { } offer)
+        {
+            this._logger.Warning("The host settings could not be read, so missed welcome coins wait for the next start.");
+            return;
+        }
+
+        try
+        {
+            var given = await PostgresMissedWelcomeCoins.GiveOnceAsync(
+                ConnectionConfigurator.SharedDatabaseConnectionString(connectionString, ConnectionConfigurator.HostSetsPoolSize<EntityDataContext>()),
+                offer.Amount,
+                offer.CoinType,
+                HNMO.Web.AdminPanel.Services.WelcomeCoins.GrantedBy,
+                HNMO.Web.AdminPanel.Services.WelcomeCoins.Reason,
+                HNMO.Persistence.Initialization.Updates.TestAccountsCleanup.SeededLoginNames.Concat(TestAccountRegistry.List())).ConfigureAwait(false);
+            if (given > 0)
+            {
+                this._logger.Information("{Count} accounts made since 11 December 2026 got the welcome coins they had missed ({Offer} each).", given, offer);
+            }
+        }
+        catch (Exception ex)
+        {
+            this._logger.Warning(ex, "Missed welcome coins could not be given; the next start tries again.");
+        }
     }
 
     private async Task RecoverSharedCoinsAsync(IPersistenceContextProvider contextProvider)

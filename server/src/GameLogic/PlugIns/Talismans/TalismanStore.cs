@@ -125,7 +125,7 @@ public sealed class TalismanStore
         data.Characters = new Dictionary<string, TalismanCharacterRecord>(data.Characters, StringComparer.Ordinal);
         if (this._charSync.LoadOrMigrate(this._rowBackend, FeatureCharacters, data.Characters, JsonOptions))
         {
-            this._stateStore.WriteSection(SectionKey, new TalismanStoreData(), JsonOptions);
+            this._stateStore.WriteSectionAfterMove(SectionKey, new TalismanStoreData(), JsonOptions);
         }
 
         return data;

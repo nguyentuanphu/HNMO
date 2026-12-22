@@ -13,23 +13,30 @@ const copy = {
   googleNew: ['Choose an account name and password to finish creating your account with Google.', 'Chọn tên tài khoản và mật khẩu để hoàn tất tạo tài khoản bằng Google.'],
   googleKnown: ['This Google account is already linked. Sign in below, or set a new game password with Google.', 'Tài khoản Google này đã liên kết. Đăng nhập bên dưới, hoặc đặt mật khẩu game mới bằng Google.'],
   newPassword: ['New game password', 'Mật khẩu game mới'], setPassword: ['Set password and open profile', 'Đặt mật khẩu và mở hồ sơ'],
+  coinsFailed: ['Your account is ready, but its welcome coins could not be given. Press "Create account" again to get them, or sign in and play.', 'Tài khoản đã sẵn sàng, nhưng chưa nhận được coin chào mừng. Bấm "Tạo tài khoản" lần nữa để nhận, hoặc đăng nhập và chơi.'],
   startingCoins: ['New accounts receive {0} for the cash shop.', 'Tài khoản mới nhận {0} để dùng trong cửa hàng coin.'],
 } as const;
 class RegistrationError extends Error { constructor(readonly key: 'error' | 'unavailable' | 'busy' | 'taken') { super(key); } }
 let googleCredential = '';
 let renderGoogle: (() => void) | null = null;
+/** The welcome coins which the host gives a new account, e.g. "1000 WCoinC"; empty when there are none or it isn't known yet. */
+let startingCoins = '';
 function vi(): boolean { return document.documentElement.lang === 'vi'; }
 function t(key: keyof typeof copy): string { return copy[key][vi() ? 1 : 0]; }
 function el<T extends HTMLElement>(id: string): T { return document.getElementById(id) as T; }
 /** Shows a message by its key, so it follows a later language change like the labels do. */
 function say(id: string, key: keyof typeof copy): void { const node = el(id); node.dataset.authText = key; node.textContent = t(key); }
+function showStartingCoins(): void {
+  const node = el('welcomeCoins'); node.hidden = !startingCoins;
+  node.textContent = startingCoins ? t('startingCoins').replace('{0}', startingCoins) : '';
+}
 function view(register: boolean): void {
   el('accountRegistration').hidden = !register;
   el('accountLoginPanel').hidden = register;
   if (register) el<HTMLInputElement>('loginName').focus(); else el<HTMLInputElement>('accountUser').focus();
 }
 function translate(): void {
-  renderGoogle?.();
+  renderGoogle?.(); showStartingCoins();
   for (const node of document.querySelectorAll<HTMLElement>('[data-auth-title]')) { const key = node.dataset.authTitle as keyof typeof copy; if (key in copy) node.title = t(key); }
   for (const node of document.querySelectorAll<HTMLElement>('[data-auth-text]')) {
     const key = node.dataset.authText as keyof typeof copy;
@@ -63,7 +70,11 @@ el('registerForm').addEventListener('submit', event => {
   if (button.disabled) return;
   button.disabled = true;
   void post(googleCredential ? '/portal/google' : '/portal/register', { loginName, password, ...(googleCredential ? { credential: googleCredential } : {}) })
-    .then(() => finish(loginName, password)).catch(error => say('registerMessage', error instanceof RegistrationError ? error.key : 'unavailable')).finally(() => { button.disabled = false; });
+    .then(answer => {
+      // The account exists now: with its password, the next try gives only the coins.
+      if (answer.coinsFailed === true) { googleCredential = ''; say('registerMessage', 'coinsFailed'); return; }
+      return finish(loginName, password);
+    }).catch(error => say('registerMessage', error instanceof RegistrationError ? error.key : 'unavailable')).finally(() => { button.disabled = false; });
 });
 
 interface GoogleIdentity { accounts: { id: { initialize(options: { client_id: string; callback: (response: { credential: string }) => void }): void; renderButton(parent: HTMLElement, options: Record<string, string | number>): void } } }
@@ -98,5 +109,5 @@ reset.onsubmit = event => { event.preventDefault(); save.disabled = true; const 
 }).catch(() => { say('google-message', 'error'); }).finally(() => { password.value = ''; save.disabled = false; }); };
 void setupGoogle();
 void fetch('/portal/status').then(response => response.json()).then((status: { startingCoins?: string }) => {
-  if (status.startingCoins) el('welcomeCoins').textContent = t('startingCoins').replace('{0}', status.startingCoins);
+  startingCoins = status.startingCoins ?? ''; showStartingCoins();
 }).catch(() => {});

@@ -51,7 +51,7 @@ public static class SharedStateFile
                 Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(lockFile))!);
                 return new FileStream(lockFile, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
             }
-            catch (IOException) when (waited.Elapsed < limit)
+            catch (IOException ex) when (waited.Elapsed < limit && !IsReadOnlyMedium(ex))
             {
                 Thread.Sleep(20);
             }
@@ -61,6 +61,10 @@ public static class SharedStateFile
             }
         }
     }
+
+    // Nobody holds the file: this place takes no file at all, so waiting changes nothing.
+    private static bool IsReadOnlyMedium(IOException error)
+        => OperatingSystem.IsWindows() ? (error.HResult & 0xFFFF) == 19 : error.HResult == 30;
 
     /// <summary>
     /// Keeps a copy of a damaged state file (<c>&lt;file&gt;.damaged</c>, the latest one) before it is written anew, so what is

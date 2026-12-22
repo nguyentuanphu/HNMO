@@ -360,7 +360,7 @@ public sealed class ServerControlTests
             Assert.That(cut.Find("#realm-start-classic").HasAttribute("disabled"), Is.False);
             Assert.That(
                 cut.Find("[data-realm='classic']").TextContent,
-                Does.Not.Contain("missing-data").And.Contain(culture.StartsWith("vi", StringComparison.OrdinalIgnoreCase) ? "Thiếu gói dữ liệu Season 9 (Data_S9)" : "Season 9 data pack (Data_S9)"));
+                Does.Not.Contain("missing-data").And.Contain(culture.StartsWith("vi", StringComparison.OrdinalIgnoreCase) ? "Thiếu gói dữ liệu Season 9 (Data/packs/s9)" : "Season 9 data pack (Data/packs/s9)"));
         });
     }
 

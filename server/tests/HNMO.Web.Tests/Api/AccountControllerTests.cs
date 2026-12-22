@@ -53,8 +53,8 @@ public class AccountControllerTests
     {
         var result = await this._controller.RegisterAsync(CreateRegistration("newbie", "secret1", "newbie@example.com"), CancellationToken.None).ConfigureAwait(false);
 
-        Assert.That(result, Is.InstanceOf<StatusCodeResult>());
-        Assert.That(((StatusCodeResult)result).StatusCode, Is.EqualTo(StatusCodes.Status201Created));
+        Assert.That(result, Is.InstanceOf<Microsoft.AspNetCore.Mvc.Infrastructure.IStatusCodeActionResult>());
+        Assert.That(((Microsoft.AspNetCore.Mvc.Infrastructure.IStatusCodeActionResult)result).StatusCode, Is.EqualTo(StatusCodes.Status201Created));
 
         var account = await this.GetAccountAsync("newbie").ConfigureAwait(false);
         Assert.That(account, Is.Not.Null);
@@ -72,7 +72,7 @@ public class AccountControllerTests
     {
         var result = await this._controller.RegisterAsync(CreateRegistration("newbie", "secret1", null), CancellationToken.None).ConfigureAwait(false);
 
-        Assert.That(((StatusCodeResult)result).StatusCode, Is.EqualTo(StatusCodes.Status201Created));
+        Assert.That(((Microsoft.AspNetCore.Mvc.Infrastructure.IStatusCodeActionResult)result).StatusCode, Is.EqualTo(StatusCodes.Status201Created));
         Assert.That((await this.GetAccountAsync("newbie").ConfigureAwait(false))!.EMail, Is.Empty);
     }
 

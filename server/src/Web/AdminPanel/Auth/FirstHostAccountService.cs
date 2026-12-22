@@ -497,7 +497,7 @@ public sealed class FirstHostAccountService
                     Name = WebsiteKeyName,
                     KeyHash = ApiKeyGenerator.Hash(key),
                     KeyPrefix = ApiKeyGenerator.GetVisiblePrefix(key),
-                    Roles = $"{AdminRoles.Operator},{AdminRoles.CashShop}",
+                    Roles = AdminRoles.Operator,
                 },
                 cancellationToken).ConfigureAwait(false);
             this._logger.LogInformation("The API key of the player website was created with the host account.");

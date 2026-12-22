@@ -163,7 +163,7 @@ internal static class HostAccountCli
             {
                 "created" => " The website connection was made too: players can register and sign in at once. / Đã tự tạo kết nối cho trang web: người chơi đăng ký và đăng nhập được ngay.",
                 "kept" => " The website connection file (save/api-key.txt) already had a key and was kept. / Tệp kết nối trang web (save/api-key.txt) đã có khóa và được giữ nguyên.",
-                _ => " The website still needs a key: finish first-run setup or open the admin panel (http://127.0.0.1:8095/server-control) and use API keys to create an Operator + CashShop key. / Trang web còn cần một khóa: hoàn tất thiết lập lần đầu hoặc mở trang quản trị (http://127.0.0.1:8095/server-control) và dùng mục API keys để tạo khóa Operator + CashShop.",
+                _ => " The website still needs a key: finish first-run setup or open the admin panel (http://127.0.0.1:8095/server-control) and use API keys to create an Operator key. / Trang web còn cần một khóa: hoàn tất thiết lập lần đầu hoặc mở trang quản trị (http://127.0.0.1:8095/server-control) và dùng mục API keys để tạo khóa Operator.",
             },
         "DisclaimerRequired" => "You must accept the host responsibility disclaimer before creating the host account.",
         "NotAllowed" => parsed.Reset ? "No such Administrator (give --name <login>)." : "An admin account exists already.",

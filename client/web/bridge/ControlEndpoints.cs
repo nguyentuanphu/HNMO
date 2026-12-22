@@ -575,22 +575,7 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { message = "Launcher is disabled.", messageKey = "launcherDisabled" });
             }
 
-            var live = !string.IsNullOrWhiteSpace(options.SettingsFilePath) && File.Exists(options.SettingsFilePath)
-                ? HostSettingsStore.TryLoad(options.SettingsFilePath)
-                : null;
-            if (live is not null
-                && HostSettingsValidator.ValidateRealmCombination(live).FirstOrDefault() is { } realmError)
-            {
-                return Results.BadRequest(new
-                {
-                    ok = false,
-                    message = $"{realmError.MessageEn} / {realmError.MessageVi}",
-                    messageEn = realmError.MessageEn,
-                    messageVi = realmError.MessageVi,
-                    messageKey = realmError.Key,
-                });
-            }
-
+            // Delegate directly to SyncSecondaryProgramsDetailedAsync so validation, locking, and response schema stay unified.
             // Do not bind secondary realm sync to ctx.RequestAborted so closing the tab never leaves enabled realms half-stopped.
             var sync = await launcher.SyncSecondaryProgramsDetailedAsync(hostStopping).ConfigureAwait(false);
             if (!sync.Accepted)
@@ -1970,7 +1955,7 @@ internal static class ControlEndpoints
         _ = launcher;
         var settingsPath = options.SettingsFilePath;
         var live = !string.IsNullOrWhiteSpace(settingsPath) && File.Exists(settingsPath)
-            ? HostSettingsStore.LoadOrMigrate(settingsPath, null, null)
+            ? HostSettingsStore.TryLoad(settingsPath)
             : null;
 
         var s6Enabled = live?.SeasonSixEnabled ?? options.SeasonSixEnabled;

@@ -509,6 +509,11 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
 
             // After a deliberate drop, a leftover copy of an earlier snapshot restore must not come back as the new database.
             await this.ApplyAllPendingUpdatesAsync(recoverInterruptedSwap: !dropExistingDatabase).ConfigureAwait(false);
+            if (dropExistingDatabase)
+            {
+                await using var newDatabase = new EntityDataContext();
+                await PostgresMissedWelcomeCoins.SkipOnNewDatabaseAsync(newDatabase.Database.GetConnectionString()!).ConfigureAwait(false);
+            }
 
             // We create a new repository provider so that the previously loaded data is not effective anymore.
             this.ResetCache();

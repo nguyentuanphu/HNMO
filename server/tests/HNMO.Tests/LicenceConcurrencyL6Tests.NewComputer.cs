@@ -73,6 +73,24 @@ public partial class LicenceConcurrencyL6Tests
         Assert.That(LicensedPlayerLimit.ApplyLicence(licence, now + Grace + TimeSpan.FromHours(1)), Is.EqualTo(10), "the days are over");
     }
 
+    /// <summary>A day the computer slept doesn't use up the wait for a clock that jumps ahead later.</summary>
+    [Test]
+    public void NewComputer_ClockJumpsAheadAfterTheComputerSlept_KeepsThePlan()
+    {
+        var licence = this.UsePlanOfFormerComputer("lic-new-slept");
+        var now = DateTime.UtcNow;
+        DeveloperHub.BeginHubContact(now);
+        Assert.That(LicensedPlayerLimit.ApplyLicence(licence, now), Is.EqualTo(50));
+        DeveloperHub.ResetMemoryState();
+        DeveloperHub.BeginHubContact(now);
+        Assert.That(LicensedPlayerLimit.ApplyLicence(licence, now.AddDays(1.2)), Is.EqualTo(50), "woke up");
+
+        DeveloperHub.RunOnForTests(TimeSpan.FromHours(25));
+        Assert.That(LicensedPlayerLimit.ApplyLicence(licence, now.AddDays(400)), Is.EqualTo(50), "the clock jumped");
+        DeveloperHub.RunOnForTests(TimeSpan.FromHours(25));
+        Assert.That(LicensedPlayerLimit.ApplyLicence(licence, now.AddDays(401)), Is.EqualTo(10), "a clock that stays there counts after a day");
+    }
+
     /// <summary>
     /// A first use noted with a clock that is behind, but not behind the hub's last confirmation: when the clock is put right during
     /// that run, the note moves with it, so the host has all 14 days, also after a restart and in the folder's other realms.

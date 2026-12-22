@@ -167,7 +167,13 @@ internal static class UnixStatePathGuard
                 stream.Flush(flushToDisk: true);
             }
 
-            File.Move(tmpPath, filePath, overwrite);
+            // On macOS and Linux a move that must not overwrite looks first and renames then: of several programs which start
+            // together each could win. So they take turns.
+            using (overwrite ? null : SharedStateFile.Lock(filePath))
+            {
+                File.Move(tmpPath, filePath, overwrite);
+            }
+
             moved = true;
             return true;
         }

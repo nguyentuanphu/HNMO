@@ -9,6 +9,8 @@
     <IsAotCompatible>true</IsAotCompatible>
     <PublishAot>true</PublishAot>
     <NativeLib>Shared</NativeLib>
+    <!-- libHNMO.Security.Native.so / .dylib: the name the package script and the programs look for. -->
+    <_UseNativeLibPrefix>true</_UseNativeLibPrefix>
     <SelfContained>true</SelfContained>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <InvariantGlobalization>true</InvariantGlobalization>

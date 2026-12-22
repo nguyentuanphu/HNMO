@@ -363,9 +363,10 @@ public sealed class SharedAccountAuthorityPostgresTests
         await player.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
         await player.SaveProgressAsync().ConfigureAwait(false);
 
-        Assert.That(player.Account!.WCoinC, Is.EqualTo(400), "Top-up must credit exact amount once.");
+        const int welcomeCoins = 1000;
+        Assert.That(player.Account!.WCoinC, Is.EqualTo(welcomeCoins + 400), "The welcome coins and the top-up must be credited exactly once each.");
         var finalShared = await ((PostgresSharedAccountStore)SharedAccountStore.Current!).FindAsync("richhero").ConfigureAwait(false);
-        Assert.That(finalShared!.Coins.WCoinC, Is.EqualTo(400));
+        Assert.That(finalShared!.Coins.WCoinC, Is.EqualTo(welcomeCoins + 400));
     }
 
     /// <summary>

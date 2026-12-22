@@ -23,10 +23,16 @@ public static partial class DeveloperHub
     /// <summary>How long this program has to run on until a clock that jumped ahead counts: by then it was put right, not wrong.</summary>
     private static readonly TimeSpan ClockJumpWait = TimeSpan.FromDays(1);
 
+    /// <summary>
+    /// A clock that is this much further ahead than when the wait began jumped (again): the wait begins anew. More than a computer
+    /// that sleeps every night or over a weekend is behind, so its clock counts after a day of running.
+    /// </summary>
+    private static readonly TimeSpan ClockJump = TimeSpan.FromDays(3);
+
     private static readonly Lock ClockLock = new();
     private static (DateTime Utc, long Tick)? _hubContactBegan;
     private static (DateTime Utc, long Tick)? _steadyClock;
-    private static long? _clockAheadSinceTick;
+    private static (long Tick, TimeSpan By)? _clockAheadSince;
     private static long _tickOffsetForTests;
     private static NewComputerUse? _newComputerUse;
 
@@ -40,7 +46,7 @@ public static partial class DeveloperHub
         lock (ClockLock)
         {
             _hubContactBegan = _steadyClock = (nowUtc, RunTick);
-            _clockAheadSinceTick = null;
+            _clockAheadSince = null;
         }
     }
 
@@ -63,16 +69,21 @@ public static partial class DeveloperHub
             var steady = clock.Utc.AddMilliseconds(tick - clock.Tick);
             if (nowUtc - steady <= ClockTolerance)
             {
-                _clockAheadSinceTick = null;
+                _clockAheadSince = null;
                 return nowUtc;
             }
 
-            if (tick - (_clockAheadSinceTick ??= tick) < ClockJumpWait.TotalMilliseconds)
+            if (_clockAheadSince is not { } since || nowUtc - steady - since.By > ClockJump)
+            {
+                _clockAheadSince = since = (tick, nowUtc - steady);
+            }
+
+            if (tick - since.Tick < ClockJumpWait.TotalMilliseconds)
             {
                 return steady;
             }
 
-            (_steadyClock, _clockAheadSinceTick) = ((nowUtc, tick), null);
+            (_steadyClock, _clockAheadSince) = ((nowUtc, tick), null);
             return nowUtc;
         }
     }
@@ -255,7 +266,7 @@ public static partial class DeveloperHub
     {
         lock (ClockLock)
         {
-            (_hubContactBegan, _steadyClock, _clockAheadSinceTick, _tickOffsetForTests) = (null, null, null, 0);
+            (_hubContactBegan, _steadyClock, _clockAheadSince, _tickOffsetForTests) = (null, null, null, 0);
         }
     }
 

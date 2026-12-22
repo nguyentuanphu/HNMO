@@ -91,11 +91,15 @@ public partial class LicenceConcurrencyL6Tests
         new PemWriter(sw).WriteObject(pair.Public);
         this._hubPubPem = Encoding.UTF8.GetBytes(sw.ToString());
         DeveloperHub.SetTestLicenceHeartbeatPublicKeyPem(this._hubPubPem);
+
+        // Every case goes through the security library's rules too: the two ways must never differ for a paying host.
+        EntitlementAuthority.AnswerForTests = query => EntitlementRules.Evaluate(query, [this._hubPubPem], [this._hubPubPem]);
     }
 
     [TearDown]
     public void TearDown()
     {
+        EntitlementAuthority.Reset();
         FolderSeat.Reset();
         FolderSeat.FallbackDirectoryOverrideForTests = null;
         LicensedPlayerLimit.Reset();

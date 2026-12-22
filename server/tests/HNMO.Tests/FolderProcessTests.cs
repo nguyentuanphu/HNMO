@@ -7,6 +7,7 @@ namespace HNMO.Tests;
 using System.Diagnostics;
 using System.IO;
 using System.Threading;
+using System.Threading.Tasks;
 using HNMO.GameLogic;
 using HNMO.Interfaces;
 using NUnit.Framework;
@@ -136,6 +137,70 @@ public class FolderProcessTests
             Assert.That(probes.Start("aaaa", 4), Is.All.EqualTo("1"), $"round {round}: the realms of the first folder");
             Assert.That(probes.Start("bbbb", 1), Is.All.EqualTo(allowed == 2 ? "1" : "0"), $"round {round}: a second folder");
             Assert.That(probes.Start("cccc", 1), Is.All.EqualTo("0"), $"round {round}: a third folder");
+        }
+    }
+
+    /// <summary>
+    /// The realms of a folder starting for the first time after an update, all at the same moment: the seasons the folder had are
+    /// recorded once and stay, also when some of the programs can't read one of the databases.
+    /// </summary>
+    /// <param name="unreadable">The season half of the programs can't read; empty: all read everything.</param>
+    [TestCase("")]
+    [TestCase(HnmoSeasonInstance.SeasonSix)]
+    [TestCase(HnmoSeasonInstance.SeasonNine)]
+    [TestCase(HnmoSeasonInstance.Arena)]
+    [TestCase(HnmoSeasonInstance.Classic)]
+    public void RealmsOfOneFolderCheckingItsSeasonsTogether_KeepAllOfThem(string unreadable)
+    {
+        string[] all = [HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine, HnmoSeasonInstance.Arena, HnmoSeasonInstance.Classic];
+        const int folders = 6;
+        var commands = new List<string[]>();
+        for (var folder = 0; folder < folders; folder++)
+        {
+            Directory.CreateDirectory(Path.Combine(this._dir.FullName, $"save{folder}"));
+            commands.AddRange(Enumerable.Range(0, 4).Select(program => new[]
+            {
+                "grandfather",
+                Path.Combine(this._dir.FullName, $"store{folder}"),
+                Path.Combine(this._dir.FullName, $"save{folder}"),
+                string.Join(',', program % 2 == 0 ? all : all.Where(season => season != unreadable)),
+                program % 2 == 0 ? string.Empty : unreadable,
+                StartSignal,
+            }));
+        }
+
+        RunProbes(commands);
+        try
+        {
+            for (var folder = 0; folder < folders; folder++)
+            {
+                GrandfatherSealStore.StoreDirectoryOverrideForTests = Path.Combine(this._dir.FullName, $"store{folder}");
+                var later = GrandfatherSealStore.EvaluateOrRecordFirstStartWithStatus(Path.Combine(this._dir.FullName, $"save{folder}"), null, _ => new Pre108ProbeResult([], []));
+                Assert.That(later.GrantedSeasons, Is.EquivalentTo(all), $"folder {folder}: a later start");
+            }
+        }
+        finally
+        {
+            GrandfatherSealStore.StoreDirectoryOverrideForTests = null;
+        }
+    }
+
+    /// <summary>Of several writers of a file that must not exist yet exactly one wins, and the file is that writer's.</summary>
+    [Test]
+    public void AFileWhichMustNotExistYetIsWrittenOnce()
+    {
+        for (var round = 0; round < 200; round++)
+        {
+            var file = Path.Combine(this._dir.FullName, $"once{round}");
+            using var together = new Barrier(4);
+            var written = new bool[4];
+            Parallel.For(0, 4, new ParallelOptions { MaxDegreeOfParallelism = 4 }, writer =>
+            {
+                together.SignalAndWait(TimeSpan.FromSeconds(5));
+                written[writer] = UnixStatePathGuard.TryWriteFile(file, [(byte)writer], overwrite: false);
+            });
+            Assert.That(written.Count(won => won), Is.EqualTo(1), $"round {round}");
+            Assert.That(written[File.ReadAllBytes(file)[0]], Is.True, $"round {round}: the file is another writer's");
         }
     }
 

@@ -302,6 +302,33 @@ public sealed class FinishSetupWizardTests : IDisposable
         }
     }
 
+    /// <summary>Each step shows its number once, beside its name.</summary>
+    /// <param name="culture">The language of the panel.</param>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void StepsShowTheirNumberOnce(string culture)
+    {
+        var previous = System.Globalization.CultureInfo.CurrentUICulture;
+        System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo(culture);
+        try
+        {
+            using var context = this.CreateWizardContext(this.CreateHarness());
+            var cut = context.Render<FinishSetup>();
+            for (var step = 1; step <= 5; step++)
+            {
+                var tab = cut.Find($"#wizard-step-tab-{step}");
+                Assert.That(tab.TextContent.Count(char.IsDigit), Is.EqualTo(1), tab.TextContent);
+                Assert.That(tab.GetAttribute("title"), Does.StartWith($"{step}. "));
+            }
+
+            Assert.That(HNMO.Web.AdminPanel.Properties.Resources.SharedSettingsButtonHint, Does.StartWith(culture == "vi" ? "Tất cả season:" : "All seasons:"), "there are four seasons, not two");
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentUICulture = previous;
+        }
+    }
+
     /// <summary>
     /// Verifies paid plans never bypass Hub linking for multi-season admission and that the wizard's
     /// Arena dependency rule matches <see cref="SeasonAdmissionService"/> (any one other season on:
@@ -318,7 +345,7 @@ public sealed class FinishSetupWizardTests : IDisposable
         {
             var cut = context.Render<FinishSetup>();
 
-            Assert.That(cut.Find("#wizard-seasons-limit-warning"), Is.Not.Null);
+            Assert.That(cut.Find("#wizard-seasons-limit-warning").TextContent, Does.Contain("Link your free Hub account").And.Not.Contain("paid"), "a new host has no plan yet, so the limit is explained without one");
             Assert.That(cut.Find("#wizard-seasons-count").TextContent, Does.Contain("1 / 1"));
 
             cut.Find("#wizard-season-classic").Change(true);
@@ -1242,7 +1269,7 @@ public sealed class FinishSetupWizardTests : IDisposable
         {
             wizCtx.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=5");
             var wiz = wizCtx.Render<FinishSetup>();
-            Assert.That(wiz.Find("#wizard-step-tab-4").TextContent, Does.Contain("4. Google"));
+            Assert.That(wiz.Find("#wizard-step-tab-4 .wizard-step-label").TextContent, Is.EqualTo("Google"));
             Assert.That(wiz.Find("#wizard-step-tab-4").TextContent, Does.Not.Contain("Player Google").And.Not.Contain("người chơi"));
             Assert.That(wiz.Find("#wizard-summary-checklist").TextContent, Does.Contain("2 / 5"));
 

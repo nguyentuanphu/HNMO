@@ -659,6 +659,11 @@ public static partial class DeveloperHub
             return false;
         }
 
+        if (WithdrawalListAgainst(id) is not null)
+        {
+            return true;
+        }
+
         var state = ReadState();
         var isWithdrawnInState = state.WithdrawnLicences.Contains(id);
         if (HNMO.Interfaces.LicenceHighWaterStore.ReadCached(id, CurrentMachine).Record is not { } record)
@@ -1020,7 +1025,8 @@ public static partial class DeveloperHub
                 s.WeeklyNextUtc = nextUtc;
             }
 
-            if (withdrawn && LicenceIdOf(LicenceFile) is { } id && !s.WithdrawnLicences.Contains(id))
+            // Only a server which never got a signed list still follows the unsigned word.
+            if (!(ok && ApplyWithdrawalList(s, answer)) && withdrawn && LicenceIdOf(LicenceFile) is { } id && !s.WithdrawnLicences.Contains(id))
             {
                 s.WithdrawnLicences.Add(id);
             }
@@ -1039,7 +1045,7 @@ public static partial class DeveloperHub
             acceptAuto(accepted);
         }
 
-        return (ok, withdrawn, ok ? string.Empty : en);
+        return (ok, IsWithdrawn(LicenceFile), ok ? string.Empty : en);
     }
 
     /// <summary>Sends a batch of forwarded bug reports to <c>POST /api/bugs</c>.</summary>

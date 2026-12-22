@@ -315,7 +315,7 @@ public static class SecurityLicenseParser
             ? bytes[3..]
             : bytes;
 
-    private static bool TryParseEnvelope(ReadOnlySpan<byte> bytes, out byte[] payloadBytes, out byte[] signatureBytes)
+    internal static bool TryParseEnvelope(ReadOnlySpan<byte> bytes, out byte[] payloadBytes, out byte[] signatureBytes)
     {
         payloadBytes = Array.Empty<byte>();
         signatureBytes = Array.Empty<byte>();

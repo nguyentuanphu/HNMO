@@ -150,7 +150,7 @@ test('i349: start-hnmo.sh waits for fresh #host= token (ignoring stale token) an
     const dummyBin = path.join(tmpDir, 'web', 'HNMO');
     fs.writeFileSync(
       dummyBin,
-      '#!/usr/bin/env bash\nsleep 0.6\nprintf "fresh-new-token-99\\n" > ../save/host-setup.token\necho "Ready without token"\nsleep 1.0\n',
+      '#!/usr/bin/env bash\necho "HNMO: settings read"\nsleep 0.6\nprintf "fresh-new-token-99\\n" > ../save/host-setup.token\necho "Ready without token"\nsleep 1.0\n',
     );
     fs.chmodSync(dummyBin, 0o755);
 

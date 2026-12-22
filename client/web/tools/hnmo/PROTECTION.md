@@ -60,16 +60,16 @@ Outcomes:
 |-----------|--------|------------------|
 | Valid signature, all files match | `Ok` | starts, logs a confirmation |
 | No manifest / no signature | `Unsigned` | starts, logs a warning (dev build) |
-| Signature present but invalid | `SignatureInvalid` | **refuses to start** |
+| Signature present but invalid | `SignatureInvalid` | starts as the free server (10 players) with a warning |
 | Signature valid, a file changed | `FileMismatch` | keeps running, caps players at 10, logs warning, and warns admin in Dashboard (`OnMismatch` = `warn` by default) |
 
 A **shipped** build keeps running, warns, and caps players to 10 (rather than stopping an active or antivirus-scanned host) when a signed file changed or is missing: `package-hnmo.sh` sets
-`Integrity:OnMismatch` = `warn` in the packaged `server/appsettings.json`, matching `1.0.7` host-availability behavior. Invalid signatures, malformed manifests, or invalid build stamps still fail closed.
+`Integrity:OnMismatch` = `warn` in the packaged `server/appsettings.json`, matching `1.0.7` host-availability behavior. Since 1.0.9 invalid signatures, malformed manifests and invalid build stamps do the same: the server starts as the free server. Only changed credit files refuse the start, and `Integrity:RequireSigned=true` for a host who wants signed builds only.
 
 > **Updated (1.0.8, Track G9):** `VerifyBuildIntegrity` (`server/src/Startup/Program.cs`) delegates through
 > `StartupIntegrityGate` (`HNMO.Integrity` → `HNMO.Security.Core` / `HNMO.Security.Native`), keeping the server
-> running with a 10-player cap and admin dashboard warning on `FileMismatch`, while always refusing invalid
-> signatures, malformed manifests, or invalid build stamps.
+> running with a 10-player cap and admin dashboard warning on `FileMismatch`; since 1.0.9 also with an invalid
+> signature, a malformed manifest or an invalid build stamp.
 > `LicensedPlayerLimit` independently clamps modified builds to the 10-player limit at runtime.
 
 ## 3a. Obfuscation of the shipped code
@@ -143,6 +143,6 @@ prints a clear warning.
 - **Obfuscation of HNMO's own server assemblies** in the package: an open-source .NET obfuscator run by
   `package-hnmo.sh` on the `HNMO.*` assemblies only; third-party libraries are untouched. Reflection-used types
   (plug-ins, EF entities, Blazor components, JSON-serialized types) keep their names.
-- **Cap and warn on modified files:** `Integrity:OnMismatch` defaults to `warn` in packaged builds so signed-file mismatches or antivirus quarantines keep the host running (capped at 10 players with an admin warning), while invalid signatures or tampered manifests refuse to start. Unsigned dev builds still run.
+- **Cap and warn on modified files:** `Integrity:OnMismatch` defaults to `warn` in packaged builds so signed-file mismatches or antivirus quarantines keep the host running (capped at 10 players with an admin warning), and so do invalid signatures or tampered manifests. Unsigned dev builds still run.
 - **Obfuscation of the web game bundle** (`main.min.js`) beyond minifying, without source maps in the package.
 - Not chosen: requiring a license to host at all (the 10-player default stays).
