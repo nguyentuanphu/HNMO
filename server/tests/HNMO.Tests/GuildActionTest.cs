@@ -280,6 +280,7 @@ public class GuildActionTest : GuildTestBase
         this._guildMasterPlayer.GuildStatus = new GuildMemberStatus(masterGuildId, GuildPosition.GuildMaster);
         this._player.GuildStatus = new GuildMemberStatus(memberGuildId, GuildPosition.GuildMaster);
         var firstRequester = await PlayerTestHelper.CreatePlayerAsync(this._guildMasterPlayer.GameContext).ConfigureAwait(false);
+        firstRequester.GuildStatus = new GuildMemberStatus(4711, GuildPosition.GuildMaster);
         var firstRequest = ((Player?)firstRequester, ViewGuildRelationshipType.Alliance, ViewGuildRelationshipRequestType.Join);
         this._guildMasterPlayer.PendingAllianceRequest = firstRequest;
 
@@ -290,6 +291,31 @@ public class GuildActionTest : GuildTestBase
             .Verify(view => view.ShowRequestAsync(It.IsAny<Player>(), It.IsAny<ViewGuildRelationshipType>(), It.IsAny<ViewGuildRelationshipRequestType>()), Times.Never);
         Mock.Get(this._player.ViewPlugIns.GetPlugIn<IGuildRelationshipChangeResultPlugIn>()!)
             .Verify(view => view.ShowResultAsync(ViewGuildRelationshipType.Hostility, ViewGuildRelationshipRequestType.Join, GuildRelationshipChangeResultType.RequestCancelled, this._guildMasterPlayer.Id), Times.Once);
+    }
+
+    /// <summary>
+    /// A request whose requester left the game or its guild doesn't block the guild master for the next one.
+    /// </summary>
+    /// <param name="disconnected">If set to <c>true</c>, the first requester left the game; Otherwise, it left its guild.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async ValueTask RelationshipRequestReplacesAVoidOneAsync(bool disconnected)
+    {
+        var memberGuildId = await this.CreateSecondGuildForPlayerAsync().ConfigureAwait(false);
+        var masterGuildId = await this.GuildServer.GetGuildIdByNameAsync(GuildName).ConfigureAwait(false);
+        this._guildMasterPlayer.GuildStatus = new GuildMemberStatus(masterGuildId, GuildPosition.GuildMaster);
+        this._player.GuildStatus = new GuildMemberStatus(memberGuildId, GuildPosition.GuildMaster);
+        var firstRequester = await PlayerTestHelper.CreatePlayerAsync(this._guildMasterPlayer.GameContext).ConfigureAwait(false);
+        this._guildMasterPlayer.PendingAllianceRequest = (firstRequester, ViewGuildRelationshipType.Alliance, ViewGuildRelationshipRequestType.Join);
+        if (disconnected)
+        {
+            firstRequester.GuildStatus = new GuildMemberStatus(4711, GuildPosition.GuildMaster);
+            Assert.That(await firstRequester.PlayerState.TryAdvanceToAsync(PlayerState.Disconnected).ConfigureAwait(false), Is.True);
+        }
+
+        await new GuildRelationshipChangeAction().RequestAsync(this._player, this._guildMasterPlayer.Id, ViewGuildRelationshipType.Hostility, ViewGuildRelationshipRequestType.Join).ConfigureAwait(false);
+
+        Assert.That(this._guildMasterPlayer.PendingAllianceRequest, Is.EqualTo(((Player?)this._player, ViewGuildRelationshipType.Hostility, ViewGuildRelationshipRequestType.Join)));
     }
 
     /// <summary>

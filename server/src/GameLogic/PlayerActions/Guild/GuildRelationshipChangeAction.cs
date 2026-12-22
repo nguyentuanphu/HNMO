@@ -102,9 +102,10 @@ public class GuildRelationshipChangeAction
             }
         }
 
-        if (targetPlayer.PendingAllianceRequest != default)
+        if (targetPlayer.PendingAllianceRequest.Player is { IsConnected: true, GuildStatus: not null })
         {
             // The guild master is still asked about another request, whose answer would count for this one then.
+            // A request of a player who left the game or its guild is void, so it is replaced.
             await player.InvokeViewPlugInAsync<IGuildRelationshipChangeResultPlugIn>(p => p.ShowResultAsync(relationshipType, requestType, GuildRelationshipChangeResultType.RequestCancelled, targetPlayerId)).ConfigureAwait(false);
             return;
         }
