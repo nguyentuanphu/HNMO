@@ -30,12 +30,12 @@ public sealed class SingleLanguageSwitchGuardTests
     };
 
     private static readonly Regex SetLanguageRegex = new(
-        @"\b(?:Set|Switch|Change|Select)Lang(?:uage)?\s*\(",
+        @"\b(?:Set|Switch|Change|Select|Toggle)(?:Lang(?:uage)?|Culture|Locale)\s*\(",
         RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private static readonly Regex CachedLanguageFieldRegex = new(
-        @"\b(?:(?:private|internal|protected)\s+)?(?:readonly\s+)?(?:bool\s+(?:_isVi|_isVietnamese|_vi)|string\s+(?:_lang|_language|_locale))\b\s*(?:=|;)",
-        RegexOptions.Compiled);
+        @"\b(?:(?:private|internal|protected)\s+)?(?:readonly\s+)?(?:bool\??\s+_(?:is|use|show)?(?:vi|vietnamese|en|english)(?:mode|lang(?:uage)?)?|string\??\s+_(?:current|selected|active|ui)?(?:lang(?:uage)?|locale|culture)(?:code|name)?)\b\s*(?:=|;)",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private static readonly Regex CachedCultureFieldRegex = new(
         @"\b(?:(?:private|internal|protected)\s+)?(?:readonly\s+)?CultureInfo\s+(?:_culture|_uiCulture)\b\s*(?:=|;)",
@@ -123,6 +123,16 @@ public sealed class SingleLanguageSwitchGuardTests
             "class X { private readonly string _language = \"en\"; }",
             "class X { private string _locale = \"vi\"; }",
             "class X { private CultureInfo _culture = CultureInfo.InvariantCulture; }",
+            "class X { private bool _isEnglish; }",
+            "class X { private bool _isEn = true; }",
+            "class X { private bool _useVi; }",
+            "class X { private bool? _useVietnamese; }",
+            "class X { private bool _viMode; }",
+            "class X { private string _currentLang = \"en\"; }",
+            "class X { private string? _selectedLanguage; }",
+            "class X { private string _langCode = \"vi\"; }",
+            "class X { private void SetCulture(string l) {} }",
+            "class X { private void ToggleLanguage() {} }",
             "class X { private void SwitchLanguage(string l) {} }",
             "class X { private void ChangeLanguage(bool vi) {} }",
             "class X { private void SelectLanguage(string l) {} }",
@@ -158,6 +168,9 @@ public sealed class SingleLanguageSwitchGuardTests
             public partial class SamplePage
             {
                 private static bool IsVi => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
+                private bool _enabled;
+                private bool _visible = true;
+                private string _languageFilterText = string.Empty;
                 private string L(string en, string vi) => IsVi ? vi : en;
             }
             """;
@@ -171,12 +184,12 @@ public sealed class SingleLanguageSwitchGuardTests
         var findings = new List<string>();
         if (SetLanguageRegex.IsMatch(content))
         {
-            findings.Add($"{relativePath}: defines or calls a language setter (Set/Switch/Change/SelectLang/Language(");
+            findings.Add($"{relativePath}: defines or calls a language setter (Set/Switch/Change/Select/Toggle + Lang/Language/Culture/Locale)");
         }
 
         if (CachedLanguageFieldRegex.IsMatch(content))
         {
-            findings.Add($"{relativePath}: caches a language field (_isVi / _isVietnamese / _vi / _lang / _language / _locale)");
+            findings.Add($"{relativePath}: caches a language field (like _isVi, _isEnglish, _useVi, _viMode, _lang, _currentLang, _selectedLanguage or _locale)");
         }
 
         if (!AllowedCultureCallbackCaptureFiles.Contains(relativePath) && CachedCultureFieldRegex.IsMatch(content))

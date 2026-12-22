@@ -114,7 +114,7 @@ public class NavMenuTests
     }
 
     /// <summary>
-    /// Former Advanced catalog pages live in their System group, and all 38 raw data editors are hidden by default
+    /// Former Advanced catalog pages live in their System group, and all 37 raw data editors are hidden by default
     /// until the admin flips "Show advanced tools" ON, at which point they appear under "Advanced: raw data" with
     /// eight area sub-headings.
     /// </summary>
@@ -143,7 +143,7 @@ public class NavMenuTests
         Assert.That(menu.FindAll(".hn-nav-raw a[href^='edit-config']"), Is.Empty);
         Assert.That(menu.FindAll("#nav-group-advanced-raw"), Is.Empty);
 
-        // Toggle ON for this admin -> "Advanced: raw data" renders with all 8 sub-headings and all 38 editors.
+        // Toggle ON for this admin -> "Advanced: raw data" renders with all 8 sub-headings and all 37 editors.
         menu.Find("#nav-show-advanced-tools").Change(true);
         menu.WaitForState(() => menu.FindAll("#nav-group-advanced-raw").Count == 1, TimeSpan.FromSeconds(5));
         OpenAllGroups(menu);
