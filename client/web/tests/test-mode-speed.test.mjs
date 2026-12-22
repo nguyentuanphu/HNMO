@@ -56,6 +56,7 @@ test('TestModeSpeedController allows host test accounts in Test mode and scales 
     assert.equal(parsed.speedMultiplier, 1);
     assert.equal(parsed.fastClickToMove, false);
     assert.equal(parsed.loginName, 'qatest1');
+    assert.equal(new Headers(init?.headers).get('X-HNMO-Session'), '1', 'the web program refuses a change without it');
     return new Response(JSON.stringify({
       available: true,
       eligible: true,

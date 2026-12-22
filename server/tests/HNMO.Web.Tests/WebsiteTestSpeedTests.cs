@@ -4,7 +4,9 @@
 
 namespace HNMO.Web.Tests;
 
+using System.IO;
 using System.Net;
+using System.Net.Http;
 using System.Security.Claims;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
@@ -14,9 +16,18 @@ using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel;
 using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Auth;
+using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Services;
+using HNMO.Web.Shared.Components.Modal;
+using HNMO.Web.Shared.Components.Toast;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using NUnit.Framework;
@@ -69,6 +80,44 @@ public sealed class WebsiteTestSpeedTests
         Assert.That(StatusOf(await website.GetStatusAsync("test0").ConfigureAwait(false)), Is.EqualTo(StatusCodes.Status403Forbidden));
         Assert.That(StatusOf(await website.UpdateAsync(request).ConfigureAwait(false)), Is.EqualTo(StatusCodes.Status403Forbidden));
         Assert.That(TestModeSpeedController.Default.GetSnapshot().SpeedMultiplier, Is.EqualTo(1));
+    }
+
+    /// <summary>
+    /// The web client reaches the address in Test mode, whose data is in memory and which has no website keys. A server
+    /// with real data refuses the same request.
+    /// </summary>
+    /// <param name="isDemo">Whether the server runs in Test mode.</param>
+    /// <param name="expected">The expected answer.</param>
+    [TestCase(true, HttpStatusCode.OK)]
+    [TestCase(false, HttpStatusCode.Unauthorized)]
+    public async Task OnlyTestModeAnswersWithoutAKeyAsync(bool isDemo, HttpStatusCode expected)
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["AdminPanel:Auth:DataProtectionKeyPath"] = Path.Combine(Path.GetTempPath(), "hnmo-test-speed-test-keys"),
+        });
+        builder.Services.AddSingleton(new AdminAuditSettings { IsDemo = isDemo });
+        builder.Services.AddSingleton(Mock.Of<IModalService>());
+        builder.Services.AddSingleton(Mock.Of<IToastService>());
+        builder.Services.AddAdminPanelAuth(builder.Configuration);
+        builder.Services.AddControllers().AddApplicationPart(typeof(WebsiteTestSpeedController).Assembly);
+        await using var app = builder.Build();
+        app.UseRouting();
+        app.UseAdminPanelAuth();
+        app.MapControllers().RequireAuthorization();
+        await app.StartAsync().ConfigureAwait(false);
+        if (isDemo)
+        {
+            TurnTestModeOn();
+        }
+
+        using var http = new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false }) { BaseAddress = new Uri(app.Urls.Single()) };
+        http.DefaultRequestHeaders.Add("X-Api-Key", string.Empty); // what the web server sends while it has no key
+        using var response = await http.GetAsync("api/website/test-speed?login=test0").ConfigureAwait(false);
+        Assert.That(response.StatusCode, Is.EqualTo(expected));
     }
 
     /// <summary>The login name in the request is a claim: the account must be playing here, on the host computer.</summary>

@@ -27,12 +27,14 @@ public sealed record TestSpeedUpdateRequest(int SpeedMultiplier, bool FastClickT
 /// The web bridge only asks here for the host's own browser. That and the login name are claims: this server lets nobody
 /// read or change the speed whose account isn't a test account that is playing here, now, on the host computer, by the
 /// address the game connection itself came with.
+/// Test mode keeps its data in memory and so has no website keys: like the admin panel, it is open there
+/// (<see cref="AdminPolicies.Operator"/>). Every other server asks for the key of the website as always.
 /// </remarks>
 [ApiController]
 [Route("api/website/test-speed")]
 [RequestSizeLimit(1024)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-[Authorize(AuthenticationSchemes = ApiKeyAuthenticationDefaults.ApiSchemes, Policy = AdminPolicies.AuthenticatedOperator)]
+[Authorize(AuthenticationSchemes = ApiKeyAuthenticationDefaults.ApiSchemes, Policy = AdminPolicies.Operator)]
 public sealed class WebsiteTestSpeedController(
     ILogger<WebsiteTestSpeedController> logger,
     IServerProvider? serverProvider = null) : ControllerBase

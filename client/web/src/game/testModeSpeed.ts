@@ -178,7 +178,7 @@ export class TestModeSpeedController {
       const query = this.activeSeason ? `?season=${encodeURIComponent(this.activeSeason)}` : '';
       const res = await fetchFn(`/portal/test-speed${query}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'X-HNMO-Session': '1' },
         body: JSON.stringify({
           speedMultiplier: normalized,
           fastClickToMove: Boolean(next.fastClickToMove),
