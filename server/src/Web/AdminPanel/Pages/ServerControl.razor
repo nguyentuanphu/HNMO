@@ -238,6 +238,18 @@ else
                     </button>
                 </div>
             }
+            @if (this._restoreLegacyFile is not null)
+            {
+                <div class="alert alert-warning d-flex flex-wrap gap-2 align-items-center" id="server-control-restore-legacy">
+                    <span>@L("This is an older backup, not checksum-verified. Restore it anyway?", "Đây là bản sao lưu cũ, chưa được xác minh mã kiểm tra. Vẫn khôi phục?")</span>
+                    <button type="button" class="btn btn-sm btn-danger" id="server-control-restore-legacy-yes" @onclick="this.RestoreLegacyAsync">
+                        @L("Restore older backup", "Khôi phục bản cũ")
+                    </button>
+                    <button type="button" class="btn btn-sm btn-secondary" id="server-control-restore-legacy-cancel" @onclick="() => this._restoreLegacyFile = null">
+                        @L("Cancel", "Huỷ")
+                    </button>
+                </div>
+            }
             @if (this._restoreAnywayFile is not null)
             {
                 <div class="alert alert-warning d-flex flex-wrap gap-2 align-items-center" id="server-control-restore-anyway">

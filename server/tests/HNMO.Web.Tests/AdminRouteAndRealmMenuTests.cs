@@ -776,8 +776,11 @@ public sealed class AdminRouteAndRealmMenuTests
         services.AddScoped<BotAccountService>();
         services.AddScoped<IDataService<BotAccount>>(sp => sp.GetRequiredService<BotAccountService>());
         services.AddSingleton(new LoggingConfigurationService(Path.Combine(Path.GetTempPath(), "hnmo-routesweep-logging.json")));
-        services.AddSingleton(new DiscordConfigurationService(Path.Combine(Path.GetTempPath(), "hnmo-routesweep-discord.json"), configRoot));
         services.AddDataProtection();
+        services.AddSingleton(sp => new DiscordConfigurationService(
+            Path.Combine(Path.GetTempPath(), "hnmo-routesweep-discord.json"),
+            configRoot,
+            new WebhookSecretProtector(sp.GetRequiredService<IDataProtectionProvider>())));
         services.AddSingleton(sp => new WebsiteMailSettingsStore(
             new HNMO.GameLogic.PlugIns.HnmoStateStore(Path.Combine(Path.GetTempPath(), $"hnmo-routesweep-mail-{Guid.NewGuid():N}.json")),
             sp.GetRequiredService<IDataProtectionProvider>()));

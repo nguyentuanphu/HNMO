@@ -22,6 +22,8 @@ public sealed class LogAndBackupRetentionTests
     private string _tempDir = null!;
     private string _saveDir = null!;
     private string _logDir = null!;
+    private string? _previousKeyFileOverride;
+    private bool _previousIgnoreEnv;
 
     /// <summary>Creates an isolated temporary save folder.</summary>
     [SetUp]
@@ -31,12 +33,18 @@ public sealed class LogAndBackupRetentionTests
         this._saveDir = Path.Combine(this._tempDir, "save");
         this._logDir = Path.Combine(this._saveDir, "logs");
         Directory.CreateDirectory(this._logDir);
+        this._previousKeyFileOverride = BackupCrypto.KeyFilePathOverrideForTests;
+        this._previousIgnoreEnv = BackupCrypto.IgnoreEnvForTests;
+        BackupCrypto.KeyFilePathOverrideForTests = Path.Combine(this._tempDir, "backup-key");
+        BackupCrypto.IgnoreEnvForTests = true;
     }
 
     /// <summary>Cleans up temporary test folders.</summary>
     [TearDown]
     public void TearDown()
     {
+        BackupCrypto.KeyFilePathOverrideForTests = this._previousKeyFileOverride;
+        BackupCrypto.IgnoreEnvForTests = this._previousIgnoreEnv;
         if (Directory.Exists(this._tempDir))
         {
             Directory.Delete(this._tempDir, recursive: true);

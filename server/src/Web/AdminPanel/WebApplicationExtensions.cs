@@ -116,7 +116,24 @@ public static class WebApplicationExtensions
         services.TryAddSingleton<HostOverviewService>();
         services.TryAddSingleton(_ => WebsiteThemePictures.Resolve());
         services.AddSingleton(new LoggingConfigurationService(Path.Combine(Directory.GetCurrentDirectory(), "appsettings.json")));
-        services.AddSingleton(provider => new DiscordConfigurationService(Path.Combine(Directory.GetCurrentDirectory(), "appsettings.json"), provider.GetRequiredService<IConfiguration>()));
+        services.TryAddSingleton<IWebhookSecretProtector>(provider =>
+        {
+            var protector = new WebhookSecretProtector(
+                provider.GetRequiredService<IDataProtectionProvider>(),
+                provider.GetService<Microsoft.Extensions.Logging.ILogger<WebhookSecretProtector>>());
+            WebhookSecretProtection.Configure(protector);
+            return protector;
+        });
+        services.AddSingleton(provider => new DiscordConfigurationService(
+            Path.Combine(Directory.GetCurrentDirectory(), "appsettings.json"),
+            provider.GetRequiredService<IConfiguration>(),
+            provider.GetRequiredService<IWebhookSecretProtector>()));
+        services.TryAddSingleton(provider => new DiscordSecretStartupMigrator(
+            provider.GetService<DiscordConfigurationService>(),
+            provider.GetService<IWebhookSecretProtector>(),
+            provider.GetService<IPersistenceContextProvider>(),
+            provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<DiscordSecretStartupMigrator>>()));
+        services.AddHostedService(provider => provider.GetRequiredService<DiscordSecretStartupMigrator>());
         services.AddScoped<DataUpdateService>();
         services.AddScoped<ConfigurationCaptionService>();
         services.AddScoped<AccountService>();
@@ -162,6 +179,12 @@ public static class WebApplicationExtensions
     /// <returns>The configured web application.</returns>
     public static WebApplication ConfigureAdminPanel(this WebApplication app)
     {
+        // Eagerly register the webhook secret protector so background/non-DI callers never see an uninitialized Current protector.
+        if (app.Services.GetService<IWebhookSecretProtector>() is { } webhookProtector)
+        {
+            WebhookSecretProtection.Configure(webhookProtector);
+        }
+
         if (app.Environment.IsDevelopment())
         {
             app.UseDeveloperExceptionPage();

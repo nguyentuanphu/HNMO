@@ -1799,12 +1799,26 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         var assumeExternallyProvisioned = !reinit
             && this._configuration.GetValue<bool>("Database:AssumeExternallyProvisioned");
         var databaseName = TryGetDatabaseName(resolvedConnectionString);
-        await PostgresBootstrap.RecoverInterruptedSwapIfMissingAsync(
-            resolvedConnectionString,
-            loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
         var createTestAccounts = ShouldCreateTestAccounts([], Environment.GetEnvironmentVariable(TestAccountsEnvVar));
         var decision = await PrepareDatabaseInitializationAsync(
-            contextProvider.DatabaseExistsAsync,
+            async cancellationToken =>
+            {
+                // An interrupted snapshot restore is recovered before anything decides that the database is missing or empty.
+                // A database server which isn't reachable yet is retried like every other check.
+                try
+                {
+                    await PostgresBootstrap.RecoverInterruptedSwapIfMissingAsync(
+                        resolvedConnectionString,
+                        loggerFactory.CreateLogger(typeof(PostgresBootstrap)),
+                        cancellationToken).ConfigureAwait(false);
+                }
+                catch (Npgsql.NpgsqlException ex)
+                {
+                    throw new DatabaseCheckFailedException("Could not check for an interrupted snapshot restore.", ex, ex.SqlState);
+                }
+
+                return await contextProvider.DatabaseExistsAsync(cancellationToken).ConfigureAwait(false);
+            },
             contextProvider.ConfigurationExistsAsync,
             contextProvider.ShouldDropDatabaseForInitializationAsync,
             contextProvider.ReCreateDatabaseAsync,

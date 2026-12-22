@@ -6,9 +6,11 @@ namespace HNMO.Tests;
 
 using System.IO;
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.EntityFramework;
 using HNMO.Persistence.EntityFramework.AdminAuth;
@@ -45,6 +47,7 @@ public sealed class DatabaseSnapshotRoundTripPostgresTests
         "hnmo.item_trace_event",
     ];
 
+    private string? _previousKeyOverride;
     private string _baseConnectionString = string.Empty;
     private string _maintenanceConnectionString = string.Empty;
 
@@ -58,12 +61,26 @@ public sealed class DatabaseSnapshotRoundTripPostgresTests
             Assert.Ignore("Set HNMO_TEST_POSTGRES to a PostgreSQL connection string to run the snapshot round-trip tests.");
         }
 
+        // Snapshots are encrypted; the key of this computer must not be used or created by a test.
+        this._previousKeyOverride = BackupCrypto.EnvKeyOverrideForTests;
+        BackupCrypto.EnvKeyOverrideForTests = Convert.ToBase64String(RandomNumberGenerator.GetBytes(BackupCrypto.KeySizeBytes));
+
         this._baseConnectionString = baseConn;
         var builder = new NpgsqlConnectionStringBuilder(baseConn);
         this._maintenanceConnectionString = new NpgsqlConnectionStringBuilder(baseConn)
         {
             Database = string.IsNullOrEmpty(builder.Database) ? "postgres" : builder.Database,
         }.ConnectionString;
+    }
+
+    /// <summary>Restores the backup key.</summary>
+    [OneTimeTearDown]
+    public void OneTimeTearDown()
+    {
+        if (this._baseConnectionString.Length > 0)
+        {
+            BackupCrypto.EnvKeyOverrideForTests = this._previousKeyOverride;
+        }
     }
 
     /// <summary>
@@ -291,7 +308,7 @@ public sealed class DatabaseSnapshotRoundTripPostgresTests
 
             var snapshotService = new DatabaseSnapshotService(dbConn);
             using var badSnapshot = new MemoryStream();
-            await snapshotService.CreateSnapshotAsync(badSnapshot).ConfigureAwait(false);
+            await snapshotService.CreateSnapshotAsync(badSnapshot, encryptionKey: null, allowUnencrypted: true).ConfigureAwait(false);
 
             // Inject an unknown table into manifest.json + its .bin entry so pre-checks pass
             // and failure occurs after staging DB creation/migration.
@@ -310,6 +327,9 @@ public sealed class DatabaseSnapshotRoundTripPostgresTests
                 var root = doc.RootElement;
                 var tables = root.GetProperty("Tables").EnumerateArray().Select(e => e.GetString()!).ToList();
                 tables.Add("data.NonExistentRuntimeTable");
+                var dummyData = "PGCOPY\n\xff\r\n\0"u8.ToArray();
+                var checksums = root.GetProperty("TableSha256").EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()!);
+                checksums["data.NonExistentRuntimeTable.bin"] = Convert.ToHexStringLower(SHA256.HashData(dummyData));
 
                 var updatedManifest = new
                 {
@@ -318,6 +338,7 @@ public sealed class DatabaseSnapshotRoundTripPostgresTests
                     Migrations = root.GetProperty("Migrations").EnumerateArray().Select(e => e.GetString()!).ToArray(),
                     AdminPanelMigrations = root.GetProperty("AdminPanelMigrations").EnumerateArray().Select(e => e.GetString()!).ToArray(),
                     Tables = tables.ToArray(),
+                    TableSha256 = checksums,
                 };
 
                 manifestEntry.Delete();
@@ -329,7 +350,7 @@ public sealed class DatabaseSnapshotRoundTripPostgresTests
 
                 var dummyBin = archive.CreateEntry("data.NonExistentRuntimeTable.bin");
                 await using var binStream = dummyBin.Open();
-                await binStream.WriteAsync("PGCOPY\n\xff\r\n\0"u8.ToArray()).ConfigureAwait(false);
+                await binStream.WriteAsync(dummyData).ConfigureAwait(false);
             }
 
             badSnapshot.Position = 0;
@@ -341,7 +362,7 @@ public sealed class DatabaseSnapshotRoundTripPostgresTests
             var liveCountsAfter = await GetRowCountsAsync(dbConn).ConfigureAwait(false);
             Assert.That(liveCountsAfter, Is.EqualTo(liveCountsBefore));
 
-            var prefix = dbName.Length > 20 ? dbName[..20] : dbName;
+            var prefix = PostgresBootstrap.GetSnapshotPrefix(dbName);
             var leakedStaging = await this.DatabaseWithPrefixExistsAsync($"{prefix}_rst_").ConfigureAwait(false);
             Assert.That(leakedStaging, Is.False, "Failed restore must clean up its temporary staging database.");
         }

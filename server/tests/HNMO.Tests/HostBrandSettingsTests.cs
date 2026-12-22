@@ -20,6 +20,8 @@ using NUnit.Framework;
 public class HostBrandSettingsTests
 {
     private string _tempDir = null!;
+    private string? _previousKeyFileOverride;
+    private bool _previousIgnoreEnv;
 
     /// <summary>Creates an isolated temp workspace per test.</summary>
     [SetUp]
@@ -27,12 +29,18 @@ public class HostBrandSettingsTests
     {
         this._tempDir = Path.Combine(Path.GetTempPath(), "hnmo-brand-test-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(this._tempDir);
+        this._previousKeyFileOverride = BackupCrypto.KeyFilePathOverrideForTests;
+        this._previousIgnoreEnv = BackupCrypto.IgnoreEnvForTests;
+        BackupCrypto.KeyFilePathOverrideForTests = Path.Combine(this._tempDir, "backup-key");
+        BackupCrypto.IgnoreEnvForTests = true;
     }
 
     /// <summary>Deletes the isolated temp workspace.</summary>
     [TearDown]
     public void TearDown()
     {
+        BackupCrypto.KeyFilePathOverrideForTests = this._previousKeyFileOverride;
+        BackupCrypto.IgnoreEnvForTests = this._previousIgnoreEnv;
         if (Directory.Exists(this._tempDir))
         {
             Directory.Delete(this._tempDir, recursive: true);

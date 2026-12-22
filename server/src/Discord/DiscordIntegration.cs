@@ -242,6 +242,7 @@ public sealed class DiscordIntegration : IManageableServer, IGameEventListener, 
         try
         {
             var settings = this._section.Get<DiscordSettings>() ?? new DiscordSettings();
+            this.UnprotectSecrets(settings);
 
             // The configuration notifies about every change of its files, also when the section stayed the same.
             var serialized = JsonSerializer.Serialize(settings);
@@ -278,6 +279,37 @@ public sealed class DiscordIntegration : IManageableServer, IGameEventListener, 
         finally
         {
             this._lock.Release();
+        }
+    }
+
+    private void UnprotectSecrets(DiscordSettings settings)
+    {
+        var protector = this._hostServices.GetService<IWebhookSecretProtector>() ?? WebhookSecretProtection.Current;
+        foreach (var category in settings.Webhooks.Keys.ToList())
+        {
+            var raw = settings.Webhooks[category];
+            if (WebhookSecretProtection.TryUnprotect(raw, WebhookSecretProtection.DiscordWebhookContext, out var plain, protector))
+            {
+                settings.Webhooks[category] = plain;
+            }
+            else
+            {
+                this._logger.LogWarning("Discord webhook for category {Category} could not be decrypted and was skipped.", category);
+                settings.Webhooks.Remove(category);
+            }
+        }
+
+        if (!string.IsNullOrEmpty(settings.Bot.Token))
+        {
+            if (WebhookSecretProtection.TryUnprotect(settings.Bot.Token, WebhookSecretProtection.DiscordBotTokenContext, out var token, protector))
+            {
+                settings.Bot.Token = token;
+            }
+            else
+            {
+                this._logger.LogWarning("Discord bot token could not be decrypted and was skipped.");
+                settings.Bot.Token = null;
+            }
         }
     }
 

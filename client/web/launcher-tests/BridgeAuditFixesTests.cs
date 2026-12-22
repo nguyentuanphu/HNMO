@@ -620,7 +620,7 @@ public sealed class BridgeAuditFixesTests
             Assert.That(ControlOperations.IsLeftOutOfBackup("client-update/signing-key.pem"), Is.True, "Private signing key must be excluded from backups");
             Assert.That(ControlOperations.IsLeftOutOfBackup("client-update/blobs/deadbeef"), Is.True, "Client update blobs must be excluded from backups");
 
-            var backup = ControlOperations.CreateBackupZip(saveDir, utcNow: new DateTimeOffset(2026, 12, 17, 6, 0, 0, TimeSpan.Zero));
+            var backup = ControlOperations.CreateBackupZip(saveDir, databaseDumpSqlPath: null, utcNow: new DateTimeOffset(2026, 12, 17, 6, 0, 0, TimeSpan.Zero), encrypt: false);
             using (var zip = ZipFile.OpenRead(Path.Combine(saveDir, "backups", backup.FileName)))
             {
                 var entryNames = zip.Entries.Select(e => e.FullName).ToList();
@@ -1152,7 +1152,7 @@ public sealed class BridgeAuditFixesTests
         try
         {
             Environment.SetEnvironmentVariable("HNMO_CLIENT_UPDATE_SIGNING_KEY_FILE", customKeyPath);
-            var backup = ControlOperations.CreateBackupZip(save, utcNow: new DateTimeOffset(2026, 12, 17, 2, 0, 0, TimeSpan.Zero));
+            var backup = ControlOperations.CreateBackupZip(save, databaseDumpSqlPath: null, utcNow: new DateTimeOffset(2026, 12, 17, 2, 0, 0, TimeSpan.Zero), encrypt: false);
             using var zip = ZipFile.OpenRead(Path.Combine(save, "backups", backup.FileName));
             var entries = zip.Entries.Select(e => e.FullName).ToList();
             Assert.That(entries, Does.Contain("save/hnmo-state.json"));
@@ -1933,9 +1933,24 @@ public sealed class BridgeAuditFixesTests
             Directory.CreateDirectory(Path.Combine(env.SaveDir, "backups"));
             using (var zip = ZipFile.Open(Path.Combine(env.SaveDir, "backups", "slow-restore.zip"), ZipArchiveMode.Create))
             {
-                var sqlEntry = zip.CreateEntry("database.sql");
-                await using var w = new StreamWriter(sqlEntry.Open(), Encoding.UTF8);
-                await w.WriteAsync("-- HNMO_DB_BEGIN hnmo\n-- SLOW_SQL\n-- HNMO_DB_END hnmo\n");
+                var sqlBytes = Encoding.UTF8.GetBytes("-- HNMO_DB_BEGIN hnmo\n-- SLOW_SQL\n-- HNMO_DB_END hnmo\n");
+                using (var s = zip.CreateEntry("database.sql").Open())
+                {
+                    await s.WriteAsync(sqlBytes);
+                }
+
+                using (var m = zip.CreateEntry(ControlOperations.BackupContentsEntryName).Open())
+                {
+                    JsonSerializer.Serialize(
+                        m,
+                        new BackupContents(
+                            BackupContents.CurrentFormatVersion,
+                            ["hnmo"],
+                            new Dictionary<string, string>
+                            {
+                                ["database.sql"] = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(sqlBytes)),
+                            }));
+                }
             }
 
             restoreTask = env.Launcher.ExecuteBackupRestoreAsync(env.SaveDir, "slow-restore.zip", InstallIdChoice.KeepThisFolder, allowDatabaseRestore: true, allowMissingRealms: true);
@@ -2061,6 +2076,115 @@ public sealed class BridgeAuditFixesTests
             Assert.That(psqlLog, Does.Contain("-- skipped unsupported SET transaction_timeout"));
             Assert.That(psqlLog, Does.Not.Contain("token123"));
             Assert.That(psqlLog, Does.Contain("COPY public.chat (msg) FROM stdin;\nSET transaction_timeout = 0;\n\\."));
+        }
+        finally
+        {
+            env.Dispose();
+        }
+    }
+
+    [Test]
+    public async Task Real107FormatArchive_LauncherRequiresConfirmationThenRestoresAndRejectsForgedDowngradeAsync()
+    {
+        var env = await CreateStubPostgresEnvAsync(failDb: null);
+        try
+        {
+            var backupsDir = Path.Combine(env.SaveDir, "backups");
+            Directory.CreateDirectory(backupsDir);
+            var stateFile = Path.Combine(env.SaveDir, "hnmo-state.json");
+            await File.WriteAllTextAsync(stateFile, "{\"live\":\"1.0.8\"}");
+
+            // Exact 1.0.7 archive layout (commit 6b6cecde2): plain zip with save/, database.sql, and
+            // {"Format":1,"Databases":["hnmo"]} (no EntrySha256 property).
+            const string legacy107Name = "hnmo-backup-20261218-120000.zip";
+            var legacy107Path = Path.Combine(backupsDir, legacy107Name);
+            using (var zip = ZipFile.Open(legacy107Path, ZipArchiveMode.Create))
+            {
+                using (var s = new StreamWriter(zip.CreateEntry("save/hnmo-state.json").Open(), new UTF8Encoding(false)))
+                {
+                    await s.WriteAsync("{\"from\":\"1.0.7\"}");
+                }
+
+                using (var s = new StreamWriter(zip.CreateEntry("database.sql").Open(), new UTF8Encoding(false)))
+                {
+                    await s.WriteAsync("-- HNMO_DB_BEGIN hnmo\n-- LEGACY_107_SQL\nSELECT 1;\n-- HNMO_DB_END hnmo\n");
+                }
+
+                using (var s = new StreamWriter(zip.CreateEntry("backup-contents.json").Open(), new UTF8Encoding(false)))
+                {
+                    await s.WriteAsync("""{"Format":1,"Databases":["hnmo"]}""");
+                }
+            }
+
+            // Unconfirmed restore through GameLauncher pauses with 409 before stopping PostgreSQL or mutating save/.
+            var unconfirmed = await env.Launcher.ExecuteBackupRestoreAsync(
+                env.SaveDir,
+                legacy107Name,
+                InstallIdChoice.NotGiven,
+                allowDatabaseRestore: true,
+                CancellationToken.None,
+                allowMissingRealms: true,
+                allowLegacyUnverified: false);
+            Assert.That(unconfirmed.Ok, Is.False);
+            Assert.That(unconfirmed.StatusCode, Is.EqualTo(StatusCodes.Status409Conflict));
+            Assert.That(unconfirmed.ErrorKey, Is.EqualTo("legacyBackupUnverified"));
+            Assert.That(unconfirmed.Error, Does.Contain("older backup, not checksum-verified").And.Contain("bản sao lưu cũ"));
+            Assert.That(await File.ReadAllTextAsync(stateFile), Is.EqualTo("{\"live\":\"1.0.8\"}"));
+            Assert.That(TryReadSharedText(env.PgCtlLogPath), Does.Not.Contain("stop"));
+
+            // Confirmed restore through GameLauncher succeeds and restores both save/ and database.sql.
+            var confirmed = await env.Launcher.ExecuteBackupRestoreAsync(
+                env.SaveDir,
+                legacy107Name,
+                InstallIdChoice.NotGiven,
+                allowDatabaseRestore: true,
+                CancellationToken.None,
+                allowMissingRealms: true,
+                allowLegacyUnverified: true);
+            Assert.That(confirmed.Ok, Is.True, confirmed.Error);
+            Assert.That(confirmed.DbRestored, Is.True);
+            Assert.That(await File.ReadAllTextAsync(stateFile), Is.EqualTo("{\"from\":\"1.0.7\"}"));
+            Assert.That(TryReadSharedText(env.PsqlLogPath), Does.Contain("LEGACY_107_SQL"));
+
+            // Forged format-1 archive with partial EntrySha256 is rejected before stop even when allowLegacyUnverified is true.
+            await File.WriteAllTextAsync(stateFile, "{\"live\":\"after-107\"}");
+            const string forgedName = "hnmo-backup-forged-107.zip";
+            var forgedStateBytes = "{\"forged\":true}"u8.ToArray();
+            using (var zip = ZipFile.Open(Path.Combine(backupsDir, forgedName), ZipArchiveMode.Create))
+            {
+                using (var s = zip.CreateEntry("save/hnmo-state.json").Open())
+                {
+                    await s.WriteAsync(forgedStateBytes);
+                }
+
+                using (var s = new StreamWriter(zip.CreateEntry("database.sql").Open(), new UTF8Encoding(false)))
+                {
+                    await s.WriteAsync("-- HNMO_DB_BEGIN hnmo\nDROP TABLE evil;\n-- HNMO_DB_END hnmo\n");
+                }
+
+                using (var s = new StreamWriter(zip.CreateEntry("backup-contents.json").Open(), new UTF8Encoding(false)))
+                {
+                    var hash = Convert.ToHexStringLower(SHA256.HashData(forgedStateBytes));
+                    await s.WriteAsync("{\"Format\":1,\"Databases\":[\"hnmo\"],\"EntrySha256\":{\"save/hnmo-state.json\":\"" + hash + "\"}}");
+                }
+            }
+
+            var stopCountBefore = TryReadSharedText(env.PgCtlLogPath)
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                .Count(l => l.Contains("stop", StringComparison.OrdinalIgnoreCase));
+            Assert.ThrowsAsync<InvalidDataException>(() => env.Launcher.ExecuteBackupRestoreAsync(
+                env.SaveDir,
+                forgedName,
+                InstallIdChoice.NotGiven,
+                allowDatabaseRestore: true,
+                CancellationToken.None,
+                allowMissingRealms: true,
+                allowLegacyUnverified: true));
+            Assert.That(await File.ReadAllTextAsync(stateFile), Is.EqualTo("{\"live\":\"after-107\"}"));
+            var stopCountAfter = TryReadSharedText(env.PgCtlLogPath)
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                .Count(l => l.Contains("stop", StringComparison.OrdinalIgnoreCase));
+            Assert.That(stopCountAfter, Is.EqualTo(stopCountBefore));
         }
         finally
         {

@@ -14,6 +14,8 @@ using HNMO.Interfaces;
 public class ControlServiceTests
 {
     private string _tempDir = string.Empty;
+    private string? _previousKeyFileOverride;
+    private bool _previousIgnoreEnv;
 
     /// <summary>
     /// Creates a temporary save directory for each test.
@@ -23,6 +25,10 @@ public class ControlServiceTests
     {
         this._tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-control-{Guid.NewGuid():N}");
         Directory.CreateDirectory(this._tempDir);
+        this._previousKeyFileOverride = BackupCrypto.KeyFilePathOverrideForTests;
+        this._previousIgnoreEnv = BackupCrypto.IgnoreEnvForTests;
+        BackupCrypto.KeyFilePathOverrideForTests = Path.Combine(this._tempDir, "backup-key");
+        BackupCrypto.IgnoreEnvForTests = true;
     }
 
     /// <summary>
@@ -31,6 +37,8 @@ public class ControlServiceTests
     [TearDown]
     public void TearDown()
     {
+        BackupCrypto.KeyFilePathOverrideForTests = this._previousKeyFileOverride;
+        BackupCrypto.IgnoreEnvForTests = this._previousIgnoreEnv;
         if (Directory.Exists(this._tempDir))
         {
             Directory.Delete(this._tempDir, recursive: true);
