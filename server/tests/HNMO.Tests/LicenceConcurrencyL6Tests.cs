@@ -466,11 +466,12 @@ public partial class LicenceConcurrencyL6Tests
         DeveloperHub.LicenceFile = Encoding.UTF8.GetString(licence);
         var bootId = "77777777-7777-4777-8777-777777777777";
         DeveloperHub.BootIdOverrideForTests = bootId;
-        var graceStart = new DateTime(2026, 12, 19, 10, 0, 0, DateTimeKind.Utc);
+        var graceStart = DateTime.UtcNow.AddDays(-3);
         var lastReach = graceStart.AddHours(-1);
         DeveloperHub.ChangeState(s =>
         {
             s.FirstHubUnreachableUtc = graceStart;
+            s.LastHubFailedUtc = graceStart.AddDays(2);
             s.LastHubReachUtc = lastReach;
             s.HeartbeatStatus = "active";
         });
@@ -697,7 +698,10 @@ public partial class LicenceConcurrencyL6Tests
             Assert.That(res.LegacyRetired, Is.True);
             Assert.That(File.Exists(installedPath), Is.True);
             Assert.That(File.ReadAllText(installedPath), Is.EqualTo(migrated));
-            Assert.That(DeveloperHub.IsLegacyRetired("lic-l4"), Is.True);
+            Assert.That(DeveloperHub.ReadState().RetiredLegacyLicenceIds, Does.Contain("lic-l4"));
+
+            // It moved to this very computer: a restored licence file from before the move still is this computer's own.
+            Assert.That(DeveloperHub.IsLegacyRetired("lic-l4"), Is.False);
         });
 
         Assert.That(PlayerLicense.Check(oldLegacy, this._hubPubPem, RealMachine, Today, LegacyMachine, season: "s6", legacyRetired: true).IsValid, Is.False);
@@ -731,6 +735,11 @@ public partial class LicenceConcurrencyL6Tests
         if (File.Exists(DeveloperHub.StateFile!))
         {
             File.Delete(DeveloperHub.StateFile!);
+        }
+
+        foreach (var day in new[] { 0, 6, 12 })
+        {
+            LicenceHighWaterStore.MarkUnconfirmed("lic-hw", RealMachine, t0.AddDays(day));
         }
 
         Assert.That(LicensedPlayerLimit.ApplyLicence(licence, t0.AddDays(DeveloperHub.HubOfflineGraceDays).AddHours(-1).UtcDateTime), Is.EqualTo(50));

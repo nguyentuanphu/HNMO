@@ -29,34 +29,36 @@ public partial class LicenceConcurrencyL6Tests
 {
     private const string ContinuityBootId = "99999999-9999-4999-8999-999999999999";
 
-    /// <summary>A stored time that doesn't verify: 10 players until the hub confirms again, then the plan's limit without a restart.</summary>
+    /// <summary>A record that doesn't verify (a backup from elsewhere, a lost key) is in doubt: the plan stays on, the next verified answer writes it again.</summary>
     [Test]
-    public async Task StoredTime_NotVerified_IsReplacedByTheNextVerifiedAnswerAsync()
+    public async Task StoredTime_NotVerified_KeepsThePlanAndIsReplacedByTheNextVerifiedAnswerAsync()
     {
         this.UsePlan("lic-heal");
         LicenceHighWaterStore.ForceUnixFormatForTests = true;
         LicenceHighWaterStore.UnixSecretOverrideForTests = () => Encoding.UTF8.GetBytes("continuity-secret-one-32-bytes!!");
         var first = DateTimeOffset.UtcNow;
         Assert.That((await this.BeatAsync("lic-heal", first).ConfigureAwait(false)).Verified, Is.True);
-        Assert.That(LicensedPlayerLimit.Maximum, Is.EqualTo(50));
+        Assert.That(DeveloperHub.IsPlanRecordUnusable(DeveloperHub.LicenceFile), Is.False);
 
         LicenceHighWaterStore.UnixSecretOverrideForTests = () => Encoding.UTF8.GetBytes("continuity-secret-two-32-bytes!!");
         LicenceHighWaterStore.ClearReadCache();
-        Assert.That(LicensedPlayerLimit.ReevaluateAndEnforce(DateTime.UtcNow), Is.EqualTo(10));
+        Assert.That(LicenceHighWaterStore.Read("lic-heal", RealMachine).IsTampered, Is.True);
+        Assert.That(LicensedPlayerLimit.ReevaluateAndEnforce(DateTime.UtcNow), Is.EqualTo(50));
+        Assert.That(DeveloperHub.IsPlanRecordUnusable(DeveloperHub.LicenceFile), Is.True);
 
-        // Not signed by the hub, or older than what the hub confirmed before: nothing changes.
+        // Not signed by the hub, or older than what the hub confirmed before: the record isn't written.
         using (var client = new HttpClient(new RecordingHandler(HttpStatusCode.OK, "{}")))
         {
             Assert.That((await DeveloperHub.SendLicenceHeartbeatAsync(client, hasRealMachineIdOverride: true).ConfigureAwait(false)).Verified, Is.False);
         }
 
         Assert.That((await this.BeatAsync("lic-heal", first.AddHours(-1)).ConfigureAwait(false)).Verified, Is.False);
-        Assert.That(LicensedPlayerLimit.ReevaluateAndEnforce(DateTime.UtcNow), Is.EqualTo(10));
+        Assert.That(LicenceHighWaterStore.Read("lic-heal", RealMachine).IsValid, Is.False);
 
         Assert.That((await this.BeatAsync("lic-heal", first.AddMinutes(1)).ConfigureAwait(false)).Verified, Is.True);
-        Assert.That(LicensedPlayerLimit.Maximum, Is.EqualTo(50));
+        Assert.That(LicenceHighWaterStore.Read("lic-heal", RealMachine).IsValid, Is.True);
         Assert.That(LicensedPlayerLimit.ReevaluateAndEnforce(DateTime.UtcNow), Is.EqualTo(50));
-        Assert.That(LicensedPlayerLimit.Licensee, Is.EqualTo("Host"));
+        Assert.That(DeveloperHub.IsPlanRecordUnusable(DeveloperHub.LicenceFile), Is.False);
     }
 
     /// <summary>A stored time that can't be read (power cut, disk error, lost key) counts as none and is written again.</summary>
@@ -99,7 +101,7 @@ public partial class LicenceConcurrencyL6Tests
         Assert.That(LicenceHighWaterStore.Read("lic-key", RealMachine).IsValid, Is.True);
     }
 
-    /// <summary>The grace is measured on this computer's own clock: a wrong one neither ends it early nor makes it longer.</summary>
+    /// <summary>The days offline are measured on this computer's own clock: a wrong one neither ends them early nor makes them longer.</summary>
     /// <param name="clockOffsetHours">How far the clock is from the hub's.</param>
     [TestCase(-1)]
     [TestCase(-72)]
@@ -110,15 +112,16 @@ public partial class LicenceConcurrencyL6Tests
         var hub = new DateTimeOffset(2026, 12, 20, 12, 0, 0, TimeSpan.Zero);
         var local = hub.AddHours(clockOffsetHours);
         Assert.That(LicenceHighWaterStore.TryAdvance("lic-clock", RealMachine, hub, localUtc: local), Is.True);
+        foreach (var day in new[] { 0, 5, 10 })
+        {
+            LicenceHighWaterStore.MarkUnconfirmed("lic-clock", RealMachine, local.AddDays(day));
+        }
 
         Assert.Multiple(() =>
         {
             Assert.That(LicensedPlayerLimit.ApplyLicence(licence, local.AddMinutes(1).UtcDateTime), Is.EqualTo(50));
             Assert.That(LicensedPlayerLimit.ApplyLicence(licence, local.AddDays(DeveloperHub.HubOfflineGraceDays).AddMinutes(-1).UtcDateTime), Is.EqualTo(50));
             Assert.That(LicensedPlayerLimit.ApplyLicence(licence, local.AddDays(DeveloperHub.HubOfflineGraceDays).UtcDateTime), Is.EqualTo(10));
-
-            // The clock was put right (or back) after the last contact.
-            Assert.That(LicensedPlayerLimit.ApplyLicence(licence, hub.AddHours(1).UtcDateTime), Is.EqualTo(50));
         });
     }
 
@@ -382,16 +385,19 @@ public partial class LicenceConcurrencyL6Tests
     private byte[] UsePlan(string id)
         => this.UseLicence(this.SignLicenceJson($$"""{"id":"{{id}}","licensee":"Host","maxPlayers":50,"expires":"2099-12-31","machine":"{{RealMachine}}"}"""));
 
-    private byte[] UseLicence(byte[] licence)
+    private byte[] UseLicence(byte[] licence, DateTime? nowUtc = null)
     {
         DeveloperHub.BootIdOverrideForTests = ContinuityBootId;
         DeveloperHub.LicenceFile = Encoding.UTF8.GetString(licence);
-        LicensedPlayerLimit.ConfigureBuildIntegrity(
-            () => IntegrityStatus.Ok,
-            (b, d) => PlayerLicense.Check(b, this._hubPubPem, RealMachine, d, LegacyMachine, season: null, legacyRetired: DeveloperHub.IsLegacyRetired(DeveloperHub.LicenceIdOf(Encoding.UTF8.GetString(b!)))));
-        Assert.That(LicensedPlayerLimit.ApplyLicence(licence), Is.EqualTo(50));
+        this.UseEvaluator();
+        Assert.That(LicensedPlayerLimit.ApplyLicence(licence, nowUtc), Is.EqualTo(50));
         return licence;
     }
+
+    private void UseEvaluator()
+        => LicensedPlayerLimit.ConfigureBuildIntegrity(
+            () => IntegrityStatus.Ok,
+            (b, d) => PlayerLicense.Check(b, this._hubPubPem, RealMachine, d, LegacyMachine, season: null, legacyRetired: DeveloperHub.IsLegacyRetired(DeveloperHub.LicenceIdOf(Encoding.UTF8.GetString(b!)))));
 
     private async Task<DeveloperHub.LicenceHeartbeatResult> BeatAsync(string id, DateTimeOffset hubUtc, string status = "active", bool withdrawn = false, long revision = 1)
     {

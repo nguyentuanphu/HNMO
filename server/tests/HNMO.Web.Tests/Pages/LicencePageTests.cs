@@ -964,6 +964,57 @@ public sealed class LicencePageTests
         }
     }
 
+    /// <summary>While the plan is in doubt it stays on and the host is told, in both languages; a short outage isn't mentioned.</summary>
+    [Test]
+    public void HostIsToldWhileThePlanIsInDoubt()
+    {
+        var previous = (DeveloperHub.LicenceFile, LicenceHighWaterStore.StoreDirectoryOverrideForTests);
+        try
+        {
+            var now = DateTime.UtcNow;
+            LicensedPlayerLimit.ConfigureBuildIntegrity(
+                () => IntegrityStatus.Ok,
+                (bytes, _) => bytes is { Length: > 0 }
+                    ? new PlayerLicense(true, 50, "Test Host", DateOnly.MaxValue, "ok")
+                    : new PlayerLicense(false, 10, "Nobody", null, "none"));
+            DeveloperHub.ChangeState(s => s.FirstHubUnreachableUtc = now.AddMinutes(-30));
+            Assert.That(LicensedPlayerLimit.ApplyLicence([1, 2, 3]), Is.EqualTo(50));
+            Assert.That(ServerPlanText.HeartbeatAlert(DeveloperHub.ReadState()), Is.Null);
+
+            DeveloperHub.ChangeState(s => s.FirstHubUnreachableUtc = now.AddDays(-3));
+            Assert.That(LicensedPlayerLimit.ReevaluateAndEnforce(now), Is.EqualTo(50));
+            var until = now.AddDays(-3 + DeveloperHub.HubOfflineGraceDays).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            var alert = ServerPlanText.HeartbeatAlert(DeveloperHub.ReadState());
+            Assert.That(alert?.En, Does.Contain("The plan stays on").And.Contain(until).And.Contain("date and time").And.Not.Contain("hub").IgnoreCase);
+            Assert.That(alert?.Vi, Does.Contain("Gói vẫn đang bật").And.Contain(until).And.Contain("ngày giờ"));
+
+            // A saved confirmation that can't be read.
+            DeveloperHub.ChangeState(s => s.FirstHubUnreachableUtc = null);
+            LicenceHighWaterStore.StoreDirectoryOverrideForTests = Path.Combine(this._dir.FullName, "hw");
+            var payload = Convert.ToBase64String(Encoding.UTF8.GetBytes("""{"id":"plan-doubt"}"""));
+            DeveloperHub.LicenceFile = $$"""{"payload":"{{payload}}","signature":""}""";
+            Assert.That(LicenceHighWaterStore.TryAdvance("plan-doubt", DeveloperHub.MachineId, DateTimeOffset.UtcNow), Is.True);
+            Assert.That(ServerPlanText.HeartbeatAlert(DeveloperHub.ReadState()), Is.Null);
+            File.WriteAllText(Directory.GetFiles(LicenceHighWaterStore.StoreDirectoryOverrideForTests).Single(f => !f.EndsWith(".key", StringComparison.Ordinal)), "{");
+            LicenceHighWaterStore.ClearReadCache();
+            alert = ServerPlanText.HeartbeatAlert(DeveloperHub.ReadState());
+            Assert.That(alert?.En, Does.Contain("The plan stays on"));
+            Assert.That(alert?.Vi, Does.Contain("Gói vẫn đang bật"));
+
+            // A server without a plan is told nothing.
+            DeveloperHub.LicenceFile = null;
+            LicensedPlayerLimit.ApplyLicence(null);
+            DeveloperHub.ChangeState(s => s.FirstHubUnreachableUtc = now.AddDays(-3));
+            Assert.That(LicensedPlayerLimit.HasVerifiedEntitlement, Is.False);
+            Assert.That(ServerPlanText.HeartbeatAlert(DeveloperHub.ReadState()), Is.Null);
+        }
+        finally
+        {
+            (DeveloperHub.LicenceFile, LicenceHighWaterStore.StoreDirectoryOverrideForTests) = previous;
+            LicensedPlayerLimit.ResetVerification();
+        }
+    }
+
     /// <summary>i326: remote requests and null <see cref="Microsoft.AspNetCore.Http.HttpContext"/> see only the plan file name; host computer sees the full path only in <c>&lt;details&gt;</c>.</summary>
     /// <param name="requestKind">Request origin (<c>forwarded</c>, <c>null</c>, or <c>host</c>).</param>
     [TestCase("forwarded")]
