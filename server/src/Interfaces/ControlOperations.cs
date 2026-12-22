@@ -137,7 +137,7 @@ public static class ControlOperations
     /// <summary>
     /// Whether a file of the <c>save/</c> folder stays out of a backup (and is never written back by a restore): the
     /// backups themselves, the logs, the database files (the backup holds a dump instead), pre-restore crash snapshots
-    /// (<c>restore-snapshots/</c>), the updater's downloads and helper (<c>updates/</c>), the per-host client-update cache
+    /// (<c>restore-snapshots/</c>), the single-file bundle extraction cache (<c>bundle-extract/</c>), the updater's downloads and helper (<c>updates/</c>), the per-host client-update cache
     /// and unencrypted signing key (<c>client-update/</c>), the launcher's host secret, process ids, lock files (a restore
     /// over a held one stopped half-way) and unfinished files. The admin panel's key ring (<see cref="DataProtectionKeyFolder.RelativePath"/>) is
     /// backed up on purpose: without it a restore onto another folder couldn't read the values it protects. So a backup
@@ -165,6 +165,8 @@ public static class ControlOperations
             || rel.StartsWith("updates/", StringComparison.OrdinalIgnoreCase)
             || rel.StartsWith("client-update/", StringComparison.OrdinalIgnoreCase)
             || rel.StartsWith("restore-snapshots/", StringComparison.OrdinalIgnoreCase)
+            || rel.StartsWith("bundle-extract/", StringComparison.OrdinalIgnoreCase)
+            || rel.Equals("bundle-extract", StringComparison.OrdinalIgnoreCase)
             || rel.Equals(HostSetupTokenFileName, StringComparison.OrdinalIgnoreCase)
             || rel.EndsWith(".pid", StringComparison.OrdinalIgnoreCase)
             || rel.EndsWith(".lock", StringComparison.OrdinalIgnoreCase)
@@ -593,6 +595,11 @@ public static class ControlOperations
         foreach (var snapFile in Directory.EnumerateFiles(snapSaveDir, "*", SearchOption.AllDirectories))
         {
             var rel = Path.GetRelativePath(snapSaveDir, snapFile).Replace('\\', '/');
+            if (IsLeftOutOfBackup(rel, fullSaveDir))
+            {
+                continue;
+            }
+
             var dest = Path.Combine(fullSaveDir, rel);
             var destDir = Path.GetDirectoryName(dest);
             if (!string.IsNullOrEmpty(destDir))

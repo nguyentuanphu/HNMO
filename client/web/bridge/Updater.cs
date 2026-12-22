@@ -1227,7 +1227,7 @@ internal sealed class HnmoUpdater
                 this._message = "Installing: HNMO restarts in a moment";
             }
 
-            StartRunner(PrepareRunnerHost(runner, plan.Root, Environment.ProcessPath), runner, ["--apply-update", planFile], Environment.ProcessId)?.Dispose();
+            StartRunner(PrepareRunnerHost(runner, plan.Root, Environment.ProcessPath), runner, ["--apply-update", planFile], Environment.ProcessId, Path.Combine(plan.Root, "save"))?.Dispose();
             this._logger.LogInformation("HNMO update {To}: installing; HNMO stops and starts again.", plan.ToVersion);
             await stopHnmo().ConfigureAwait(false);
         }
@@ -1429,13 +1429,14 @@ internal sealed class HnmoUpdater
         return Path.Combine(copy, Path.GetFileName(host));
     }
 
-    internal static Process? StartRunner(string host, string runner, IReadOnlyList<string> arguments, int processId)
+    internal static Process? StartRunner(string host, string runner, IReadOnlyList<string> arguments, int processId, string? saveDirectory = null)
     {
         var isDotnetHost = Path.GetFileNameWithoutExtension(host).Equals("dotnet", StringComparison.OrdinalIgnoreCase);
         var start = isDotnetHost
             ? new ProcessStartInfo(host) { ArgumentList = { Path.Combine(runner, "HNMO.dll") } }
             : new ProcessStartInfo(Path.Combine(runner, Path.GetFileName(host)));
         RemoveRuntimeOverrides(start.Environment); // the installer's own runtime copy, not one named for HNMO
+        GameLauncher.ApplyBundleExtractDirectory(start.Environment, saveDirectory, onlyIfUnset: true);
         foreach (var argument in arguments)
         {
             start.ArgumentList.Add(argument);
@@ -1838,7 +1839,7 @@ internal static class UpdateApplier
 
             HnmoUpdater.CopyFolder(AppContext.BaseDirectory, runner);
             var host = HnmoUpdater.PrepareRunnerHost(runner, root, Environment.ProcessPath);
-            using var started = HnmoUpdater.StartRunner(host, runner, ["--roll-back", updateFolder], Environment.ProcessId);
+            using var started = HnmoUpdater.StartRunner(host, runner, ["--roll-back", updateFolder], Environment.ProcessId, Path.Combine(root, "save"));
 
             // Until it holds its lock, another start would not see it: this start holds the start lock that long. A slow
             // start (a cold disk, a virus scan) is waited for while the installer lives (N2); only one that ended failed.
