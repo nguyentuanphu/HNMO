@@ -95,7 +95,7 @@ export class CashShopScript {
     for (const line of lines(productText)) {
       const t = line.split('@');
       const product: ShopProduct = {
-        seq: int(t[0]), name: t[1] ?? '', propertyName: t[2] ?? '', value: t[3] ?? '', unitName: t[4] ?? '', price: int(t[5]),
+        seq: int(t[0]), name: t[1] ?? '', propertyName: t[2] ?? '', value: t[3] ?? '', unitName: t[4] === '&nbsp;' ? '' : t[4] ?? '', price: int(t[5]),
         priceSeq: int(t[6]), propertyType: int(t[7]), mustFlag: int(t[8]), order: int(t[9]), deleteFlag: int(t[10]),
         storageGroup: int(t[11]), shareFlag: int(t[12]), itemCode: int(t[13]), propertySeq: int(t[14]), productType: int(t[15]), unitType: int(t[16]),
       };

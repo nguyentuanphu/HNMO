@@ -18,8 +18,8 @@ constexpr SaidText Vietnamese[] = {
 static_assert(std::is_sorted(std::begin(Vietnamese), std::end(Vietnamese),
                              [](const SaidText& a, const SaidText& b) { return a.script < b.script; }));
 
-// The script's "’" in its own code page, as the western one reads it.
-constexpr std::wstring_view ScriptApostrophe = L"\u00A1\u00AF";
+// What a product without a unit has in the script's column of units.
+constexpr std::wstring_view NoUnit = L"&nbsp;";
 
 std::wstring_view Trim(std::wstring_view text)
 {
@@ -45,17 +45,17 @@ std::wstring GameShop::ScriptText(const wchar_t* text, std::string_view locale)
     if (text == nullptr)
         return {};
 
-    std::wstring written(text);
-    for (std::size_t at = 0; (at = written.find(ScriptApostrophe, at)) != std::wstring::npos; ++at)
-        written.replace(at, ScriptApostrophe.size(), L"'");
+    const std::wstring_view written(text);
+    if (written == NoUnit)
+        return {};
     if (locale != "vi")
-        return written;
+        return std::wstring(written);
 
     std::wstring said;
     for (std::size_t begin = 0; begin <= written.size();)
     {
         const std::size_t end = std::min(written.find(L'#', begin), written.size());
-        said += SayLine(std::wstring_view(written).substr(begin, end - begin));
+        said += SayLine(written.substr(begin, end - begin));
         if (end < written.size())
             said += L'#';
         begin = end + 1;

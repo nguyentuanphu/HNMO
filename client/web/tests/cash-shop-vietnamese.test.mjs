@@ -41,6 +41,7 @@ for (const folder of fs.readdirSync(scripts).filter((name) => fs.existsSync(path
       for (const line of pack.description.split('#')) texts.add(line.trim());
     }
     assert.ok(texts.size > 100, 'the script was read');
+    assert.deepEqual([...script.products.values()].flat().filter((product) => product.unitName.includes('&')), [], 'a unit is a word or nothing');
     assert.deepEqual([...texts].filter((text) => /[a-z]{2}/i.test(text) && translate(text) === null), []);
     assert.deepEqual([...texts].filter((text) => /[¡¯]/.test(text)), [], 'apostrophes are readable');
     // After a purchase the player sees the products' own names, in the storage and in its questions.

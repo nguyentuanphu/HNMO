@@ -14,6 +14,8 @@ namespace
 {
 constexpr std::string_view Utf8Mark = "\xEF\xBB\xBF";
 constexpr std::string_view Utf16Mark = "\xFF\xFE";
+// The apostrophe in the code page the shipped scripts were written with. Everything else in them is ASCII.
+constexpr std::string_view ScriptApostrophe = "\xA1\xAF";
 
 // Removes the byte order mark and returns the encoding it names.
 FILE_ENCODE TakeEncoding(std::string_view& bytes)
@@ -109,6 +111,12 @@ std::optional<std::vector<std::wstring>> GameShop::ScriptFile::ReadRows(const st
     {
         const std::size_t end = FindRowEnd(bytes, unitSize);
         std::string row(bytes.substr(0, end));
+        if (encode == FE_ANSI)
+        {
+            // Before decoding: the computer's own code page has other characters for these two bytes.
+            for (std::size_t at = 0; (at = row.find(ScriptApostrophe, at)) != std::string::npos; ++at)
+                row.replace(at, ScriptApostrophe.size(), "'");
+        }
         // The decoder stops at a zero code unit; a UTF-16 one needs a byte more than the string's own terminator.
         row.append(unitSize, '\0');
         std::wstring text = DecodeRow(row.data(), encode);

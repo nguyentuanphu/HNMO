@@ -210,6 +210,14 @@ TEST_CASE("the shop reads a script in each encoding its byte order mark names [u
         REQUIRE(LoadShippedScript(manager).IsSuccess());
         CHECK(LoadedCategories(manager) == expected);
     }
+    SUBCASE("no byte order mark: the apostrophe of the script's own code page")
+    {
+        // Whatever the computer's code page is; decoded with it, the two bytes are other characters.
+        WriteBytes(folder / "IBSCategory.txt", "10@Warrior\xA1\xAFs@0@1@0@1@1\r\n");
+        CShopListManager manager;
+        REQUIRE(LoadShippedScript(manager).IsSuccess());
+        CHECK(LoadedCategories(manager) == std::vector<std::pair<int, std::wstring>>{{10, L"Warrior's"}});
+    }
     SUBCASE("UTF-8: the mark is no part of the first row's number")
     {
         WriteBytes(folder / "IBSCategory.txt", "\xEF\xBB\xBF" "10@First@0@1@0@1@1\r\n20@Second@0@1@0@2@1\r\n");

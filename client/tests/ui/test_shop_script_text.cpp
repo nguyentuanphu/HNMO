@@ -16,7 +16,8 @@ using GameShop::ScriptText;
 
 namespace
 {
-// A script file's fields; its bytes are ASCII but for the apostrophe of another code page.
+// A script file's fields; its bytes are ASCII but for the apostrophe, A1 AF, which the client's reader makes a plain
+// one.
 std::vector<std::vector<std::wstring>> ReadFields(const std::filesystem::path& file)
 {
     std::ifstream in(file, std::ios::binary);
@@ -29,7 +30,9 @@ std::vector<std::vector<std::wstring>> ReadFields(const std::filesystem::path& f
             rows.push_back({L""});
         else if (byte == '@')
             rows.back().emplace_back();
-        else if (byte != '\r')
+        else if (byte == 0xA1)
+            rows.back().back().push_back(L'\'');
+        else if (byte != '\r' && byte != 0xAF)
             rows.back().back().push_back(static_cast<wchar_t>(byte));
     }
     return rows;
@@ -61,9 +64,10 @@ TEST_CASE("each line of a description is said by itself [ui][ingameshop]")
           L"Nhẫn gấu trúc#Not in the script##Cho phép vào Quảng Trường Quỷ");
 }
 
-TEST_CASE("the script's apostrophe is readable in every language [ui][ingameshop]")
+TEST_CASE("the script's empty unit is no text [ui][ingameshop]")
 {
-    CHECK(ScriptText(L"Wizard\u00A1\u00AFs Ring", "en") == L"Wizard's Ring");
+    CHECK(ScriptText(L"&nbsp;", "en").empty());
+    CHECK(ScriptText(L"&nbsp;", "vi").empty());
 }
 
 TEST_CASE(
