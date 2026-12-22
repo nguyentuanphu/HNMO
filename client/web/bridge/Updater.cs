@@ -1608,7 +1608,7 @@ internal static class UpdateApplier
         if (!await RestoreSaveBeforeGameAsync(plan, updateFolder, marker, saveDir, Log).ConfigureAwait(false))
         {
             // The marker stays (files back, save not): the game server stays held and the next start tries again.
-            WriteResult(saveDir, "failed", $"HNMO {plan.ToVersion} didn't start and HNMO {plan.FromVersion} is back, but the save game from before the update couldn't be restored by itself: restore it on the control page. See save/logs/update.log.");
+            WriteResult(saveDir, "failed", $"HNMO {plan.ToVersion} didn't start and HNMO {plan.FromVersion} is back, but the save game from before the update couldn't be restored by itself: restore it {RescueText.RestoreEn()}. See save/logs/update.log.");
             return 2;
         }
 
@@ -2465,7 +2465,7 @@ internal static class UpdateApplier
         else if (marker is { FilesBack: true })
         {
             var zip = plan?.BackupZip ?? "the backup from before the update";
-            message = $"HNMO {marker.FromVersion} is already running in this folder; its game server waits until {zip} (the save game from before the update to {marker.ToVersion}) is restored on the control page.";
+            message = $"HNMO {marker.FromVersion} is already running in this folder; its game server waits until {zip} (the save game from before the update to {marker.ToVersion}) is restored {RescueText.RestoreEn()}.";
         }
         else
         {
@@ -2529,7 +2529,7 @@ internal static class UpdateApplier
 
         if (!await RestoreAsync(plan.WebPort, zip, saveDir).ConfigureAwait(false))
         {
-            log($"The save game from before ({zip}) couldn't be restored by itself: the game server waits; restore it on the control page.");
+            log($"The save game from before ({zip}) couldn't be restored by itself: the game server waits; restore it {RescueText.RestoreEn()}.");
             return false;
         }
 

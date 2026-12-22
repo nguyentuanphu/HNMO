@@ -112,12 +112,16 @@ test('i349: StartingPage is removed and no launcher or start-hnmo.sh auto-opens 
   assert.doesNotMatch(program, /GameLauncher\.OpenBrowser/);
 
   const sh = fs.readFileSync(path.join(HNMO_DIR, 'start-hnmo.sh'), 'utf8');
-  assert.doesNotMatch(sh, /\bxdg-open\b/);
   assert.doesNotMatch(sh, /\bcommand -v open\b/);
+  assert.match(sh, /show_gui_ready_dialog/);
   assert.match(sh, /#host=\$token/);
   assert.match(sh, /\?offline=1\$\{frag\}/);
   assert.match(sh, /\/create-host-account/);
   assert.match(sh, /no browser opens automatically/i);
+
+  const desktop = fs.readFileSync(path.join(HNMO_DIR, 'Start HNMO.desktop'), 'utf8');
+  assert.doesNotMatch(desktop, /open HNMO in your browser/i);
+  assert.doesNotMatch(desktop, /mở HNMO trong trình duyệt/i);
 
   const bat = fs.readFileSync(path.join(HNMO_DIR, 'Start HNMO.bat'), 'utf8');
   assert.doesNotMatch(bat, /opens in your browser/i);
@@ -151,13 +155,13 @@ test('i349: start-hnmo.sh waits for fresh #host= token (ignoring stale token) an
     fs.chmodSync(dummyBin, 0o755);
 
     // 1) Background start: ignores stale-old-token-00, waits for fresh-new-token-99, prints both #host= URLs to stdout.
-    const startRes = await execFileAsync(bash, [path.join(tmpDir, 'start-hnmo.sh')], { cwd: tmpDir });
+    const startRes = await execFileAsync(bash, [path.join(tmpDir, 'start-hnmo.sh')], { cwd: tmpDir, env: { ...process.env, HNMO_GUI: '0' } });
     assert.match(startRes.stdout, /http:\/\/127\.0\.0\.1:18095\/create-host-account#host=fresh-new-token-99/);
     assert.match(startRes.stdout, /http:\/\/127\.0\.0\.1:18095\/create-host-account\?offline=1#host=fresh-new-token-99/);
     assert.doesNotMatch(startRes.stdout, /stale-old-token-00/);
 
     // 2) Already running: prints both fresh #host= URLs to stdout.
-    const alreadyRes = await execFileAsync(bash, [path.join(tmpDir, 'start-hnmo.sh')], { cwd: tmpDir });
+    const alreadyRes = await execFileAsync(bash, [path.join(tmpDir, 'start-hnmo.sh')], { cwd: tmpDir, env: { ...process.env, HNMO_GUI: '0' } });
     assert.match(alreadyRes.stdout, /http:\/\/127\.0\.0\.1:18095\/create-host-account#host=fresh-new-token-99/);
     assert.match(alreadyRes.stdout, /http:\/\/127\.0\.0\.1:18095\/create-host-account\?offline=1#host=fresh-new-token-99/);
     assert.doesNotMatch(alreadyRes.stdout, /stale-old-token-00/);
@@ -172,14 +176,15 @@ test('i349: start-hnmo.sh waits for fresh #host= token (ignoring stale token) an
   }
 });
 
-test('U4: CreateHostAccount and recovery pages keep Powered by HNMO credit + control disclaimer', () => {
+test('U4: CreateHostAccount page keeps Powered by HNMO credit + control disclaimer', () => {
   assert.equal(fs.existsSync(path.resolve(__dirname, '../public/control.html')), false);
   const createHostRazor = fs.readFileSync(path.resolve(__dirname, '../../../server/src/Web/AdminPanel/Pages/CreateHostAccount.razor'), 'utf8');
   assert.match(createHostRazor, /HNMO Developments/);
   assert.match(createHostRazor, /LoginLayout/);
 
-  const recoveryHtml = fs.readFileSync(path.resolve(__dirname, '../public/control-recovery.html'), 'utf8');
-  assert.match(recoveryHtml, /Powered by HNMO, developed by HenryN/);
+  for (const gone of ['../public/control-recovery.html', '../src/controlRecoveryPage.ts', '../src/hostClaim.ts']) {
+    assert.equal(fs.existsSync(path.resolve(__dirname, gone)), false, gone);
+  }
 
   const retiredCredit = new RegExp('made ' + 'by HenryN');
   const themeEntry = fs.readFileSync(path.resolve(__dirname, '../src/websiteThemeEntry.ts'), 'utf8');

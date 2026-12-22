@@ -43,6 +43,12 @@ public sealed class SeasonAdmissionIntegrationTests
     private static readonly string Secret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
     private const string TestPassword = "launcher-test-pw";
 
+    [SetUp]
+    public void SetUp() => GrandfatherSealStore.RegisterPre108DatabaseProbe(null);
+
+    [TearDown]
+    public void TearDown() => GrandfatherSealStore.RegisterPre108DatabaseProbe(null);
+
     /// <summary>
     /// Truthful <c>/api/control</c> replies: unknown season key returns 400 (never mapped to s6),
     /// and unlinked multi-season start returns 409 Conflict instead of discarding false with ok=true.
@@ -392,11 +398,13 @@ public sealed class SeasonAdmissionIntegrationTests
     }
 
     /// <summary>
-    /// Major 6: Arena requires S6 and S9 RUNNING (409 when S9 stopped, cascades cleanly when S9 stops/crashes),
-    /// and failed stop endpoint calls never return 200 OK.
+    /// Major 6: Arena requires at least one other season RUNNING (keeps running when S9 stops while S6 stays up,
+    /// cleanly cascade-stops Arena instead of orphaning it if HTTP s6/stop is allowed while S9 is enabled-but-stopped,
+    /// refuses HTTP stop of the last paired season with 400 when S9 is also disabled in config,
+    /// returns 409 when no other season is running, and cascades cleanly when the last paired season stops/crashes).
     /// </summary>
     [Test]
-    public async Task ArenaRequiresS6AndS9RunningCascadesOnStopAndFailedStopReturnsNon200Async()
+    public async Task ArenaRequiresOneOtherSeasonRunningCascadesOnStopAndFailedStopReturnsNon200Async()
     {
         await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
             s6Enabled: true,
@@ -406,30 +414,51 @@ public sealed class SeasonAdmissionIntegrationTests
         Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
         Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("arena"), CancellationToken.None).ConfigureAwait(false), Is.True);
 
-        // Stop S6 while Arena is enabled -> endpoint refuses with 400 (NEVER 200!).
+        // Stop S9 while S6 + Arena remain -> Arena must NOT cascade-stop because S6 is still running.
+        Assert.That(await env.Launcher.StopRealmAsync(HnmoSeasonInstance.SeasonNine).ConfigureAwait(false), Is.True);
+        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("s9"), CancellationToken.None).ConfigureAwait(false), Is.False);
+        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("arena"), CancellationToken.None).ConfigureAwait(false), Is.True, "Arena must stay running while S6 remains up");
+
+        // With S6+S9+Arena still enabled in config and S9 stopped at runtime, CheckStopRealm allows HTTP s6/stop;
+        // it returns 200 OK and MUST cleanly cascade-stop Arena rather than leaving it orphaned.
+        using var allowedStopS6WithS9Configured = await env.Http.PostAsJsonAsync("/api/control/realms/s6/stop", new { }).ConfigureAwait(false);
+        Assert.That(allowedStopS6WithS9Configured.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("s6"), CancellationToken.None).ConfigureAwait(false), Is.False);
+        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("arena"), CancellationToken.None).ConfigureAwait(false), Is.False, "Arena must cascade stop cleanly and never be orphaned when HTTP s6/stop proceeds");
+
+        // Restart S6 and Arena, then disable S9 in host settings so only S6 + Arena are configured; HTTP stop of S6 must refuse with 400 (NEVER 200!).
+        Assert.That((await env.Launcher.StartRealmOutcomeAsync(HnmoSeasonInstance.SeasonSix).ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        Assert.That((await env.Launcher.StartRealmOutcomeAsync(HnmoSeasonInstance.Arena).ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("arena"), CancellationToken.None).ConfigureAwait(false), Is.True);
+
+        var settingsPath = Path.Combine(env.SaveDir, HostSettingsStore.FileName);
+        var settings = HostSettingsStore.TryLoad(settingsPath)!;
+        settings.SeasonNineEnabled = false;
+        HostSettingsStore.Save(settingsPath, settings);
+
         using var refusedStopS6 = await env.Http.PostAsJsonAsync("/api/control/realms/s6/stop", new { }).ConfigureAwait(false);
         Assert.That(refusedStopS6.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
 
-        // Stop S9 internally -> Arena must cascade-stop cleanly; subsequent /api/control/realms/arena/start returns 409.
-        Assert.That(await env.Launcher.StopRealmAsync(HnmoSeasonInstance.SeasonNine).ConfigureAwait(false), Is.True);
-        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("s9"), CancellationToken.None).ConfigureAwait(false), Is.False);
-        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("arena"), CancellationToken.None).ConfigureAwait(false), Is.False, "Arena must cascade stop when S9 stops");
+        // Stop S6 internally (last remaining paired season) -> Arena must cascade-stop cleanly; subsequent arena/start returns 409.
+        Assert.That(await env.Launcher.StopRealmAsync(HnmoSeasonInstance.SeasonSix).ConfigureAwait(false), Is.True);
+        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("s6"), CancellationToken.None).ConfigureAwait(false), Is.False);
+        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("arena"), CancellationToken.None).ConfigureAwait(false), Is.False, "Arena must cascade stop when the last paired season (S6) stops");
 
         using var deniedArenaStart = await env.Http.PostAsJsonAsync("/api/control/realms/arena/start", new { }).ConfigureAwait(false);
         Assert.That(deniedArenaStart.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
         var deniedBody = await deniedArenaStart.Content.ReadAsStringAsync().ConfigureAwait(false);
         Assert.That(deniedBody, Does.Contain("arenaRequiresRunningRealms"));
 
-        // Start S9 and Arena again -> unexpected S9 crash also cascades stop to Arena.
-        Assert.That((await env.Launcher.StartRealmOutcomeAsync(HnmoSeasonInstance.SeasonNine).ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        // Start S6 and Arena again -> unexpected crash of the last remaining paired season (S6) also cascades stop to Arena.
+        Assert.That((await env.Launcher.StartRealmOutcomeAsync(HnmoSeasonInstance.SeasonSix).ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
         Assert.That((await env.Launcher.StartRealmOutcomeAsync(HnmoSeasonInstance.Arena).ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
         Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("arena"), CancellationToken.None).ConfigureAwait(false), Is.True);
 
-        var s9Pid = await env.ReadCurrentPidAsync("s9").ConfigureAwait(false);
-        using (var s9Proc = Process.GetProcessById(s9Pid))
+        var s6Pid = await env.ReadCurrentPidAsync("s6").ConfigureAwait(false);
+        using (var s6Proc = Process.GetProcessById(s6Pid))
         {
-            s9Proc.Kill(entireProcessTree: true);
-            await s9Proc.WaitForExitAsync().ConfigureAwait(false);
+            s6Proc.Kill(entireProcessTree: true);
+            await s6Proc.WaitForExitAsync().ConfigureAwait(false);
         }
 
         var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
@@ -438,7 +467,7 @@ public sealed class SeasonAdmissionIntegrationTests
             await Task.Delay(100).ConfigureAwait(false);
         }
 
-        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("arena"), CancellationToken.None).ConfigureAwait(false), Is.False, "Arena must cascade stop when S9 crashes");
+        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("arena"), CancellationToken.None).ConfigureAwait(false), Is.False, "Arena must cascade stop when the last paired season (S6) crashes");
     }
 
     /// <summary>
@@ -768,6 +797,72 @@ public sealed class SeasonAdmissionIntegrationTests
         var dir = Path.Combine(Path.GetTempPath(), prefix + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         return dir;
+    }
+
+    /// <summary>
+    /// Verifies that StartGameOutcomeAsync and RestartGameOutcomeAsync apply GrandfatherProbeFailedDownReason
+    /// even when no seal is written (!IsChecked), and preserve s6's DownReason when s6 is in UnknownProbeSeasons.
+    /// </summary>
+    [Test]
+    public async Task StartAndRestartGameCore_WithUnknownProbeSeasons_AppliesProbeFailedDownReasonWithoutSealAsync()
+    {
+        var root = CreateTempFolder("hnmo-probe-unknown-start-");
+        var save = Path.Combine(root, "save");
+        var sealDir = Path.Combine(root, "seals");
+        Directory.CreateDirectory(save);
+        var prevSealDir = GrandfatherSealStore.StoreDirectoryOverrideForTests;
+        var prevMachine = GrandfatherSealStore.MachineEntropyOverrideForTests;
+        var prevTriState = GrandfatherSealStore.Pre108TriStateProbeOverrideForTests;
+        GrandfatherSealStore.StoreDirectoryOverrideForTests = sealDir;
+        GrandfatherSealStore.MachineEntropyOverrideForTests = "TEST-MACHINE-START-UNKNOWN";
+
+        try
+        {
+            var settingsPath = Path.Combine(save, HostSettingsStore.FileName);
+            HostSettingsStore.Save(settingsPath, new HostSettings
+            {
+                SeasonSixEnabled = true,
+                SeasonNineEnabled = true,
+                DatabasePassword = TestPassword,
+            });
+
+            // s6 failed probe (NotKnown), s9 is known -> no seal written, s9 is permitted, s6 gets GrandfatherProbeFailedDownReason.
+            GrandfatherSealStore.Pre108TriStateProbeOverrideForTests = _ => new Pre108ProbeResult(
+                [HnmoSeasonInstance.SeasonNine],
+                [HnmoSeasonInstance.SeasonSix]);
+            var eval = GrandfatherSealStore.EvaluateOrRecordFirstStartWithStatus(save);
+            Assert.That(eval.SealWritten, Is.False);
+            Assert.That(GrandfatherSealStore.IsChecked(save), Is.False);
+
+            var options = new LauncherOptions
+            {
+                Enabled = true,
+                HostSetupToken = Secret,
+                SavePath = save,
+                SettingsFilePath = settingsPath,
+                SeasonSixEnabled = true,
+                SeasonNineEnabled = true,
+                DatabasePassword = TestPassword,
+            };
+            var launcher = new GameLauncher(options, root, new StubLifetime(), NullLogger<GameLauncher>.Instance);
+
+            // StartGameCoreAsync (fails at missing server binary / launch after ApplyUnpermittedBootDownReasons):
+            _ = await launcher.StartGameOutcomeAsync().ConfigureAwait(false);
+            Assert.That(launcher.DownReason, Is.EqualTo(SeasonAdmissionRules.GrandfatherProbeFailedDownReason));
+
+            // RestartGameCoreAsync (returns serverProgramMissing right after ApplyUnpermittedBootDownReasons):
+            var restartOutcome = await launcher.RestartGameOutcomeAsync().ConfigureAwait(false);
+            Assert.That(restartOutcome.State, Is.EqualTo(RealmOperationState.Failed));
+            Assert.That(launcher.DownReason, Is.EqualTo(SeasonAdmissionRules.GrandfatherProbeFailedDownReason));
+        }
+        finally
+        {
+            GrandfatherSealStore.StoreDirectoryOverrideForTests = prevSealDir;
+            GrandfatherSealStore.MachineEntropyOverrideForTests = prevMachine;
+            GrandfatherSealStore.Pre108TriStateProbeOverrideForTests = prevTriState;
+            GrandfatherSealStore.RegisterPre108DatabaseProbe(null);
+            DeleteFolder(root);
+        }
     }
 
     private static void DeleteFolder(string dir)

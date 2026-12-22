@@ -90,6 +90,9 @@ FORBIDDEN_ALWAYS: tuple[str, ...] = (
     "control.html",
     "controlpage.js",
     "controlpage.min.js",
+    "control-recovery.html",
+    "controlrecoverypage.js",
+    "controlrecoverypage.min.js",
 )
 
 

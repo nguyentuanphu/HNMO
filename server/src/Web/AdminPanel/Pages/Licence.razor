@@ -13,7 +13,7 @@
 {
     <PaymentsBetaNotice HostPlan="true" />
 }
-<PageHelp Text="@(this.IsFree ? L($"The plan this server runs on and the limits in force. The Community plan lets up to {LicensedPlayerLimit.DefaultMaximum} players in at once, with every HNMO update. Hosts signed in with Google run all seasons; offline hosts run 1 season at a time unless grandfathered from an earlier multi-season setup. Arena requires Classic or both Season 6.3 and Season 9.", $"Gói máy chủ đang dùng và các giới hạn đang áp dụng. Gói Cộng đồng cho tối đa {LicensedPlayerLimit.DefaultMaximum} người chơi cùng lúc, nhận mọi bản cập nhật HNMO. Máy chủ đăng nhập Google chạy được tất cả season; máy chủ offline chạy mỗi lần 1 season trừ khi được giữ nguyên từ cấu hình nhiều season trước đó. Arena yêu cầu bật Classic hoặc cả Season 6.3 và Season 9.") : L("The plan this server runs on and its limits. Renew or change the plan here and pay by card or bank transfer; the plan arrives here by itself and is used at once, without a restart. Every plan gets every HNMO update.", "Gói máy chủ đang dùng và các giới hạn. Gia hạn hoặc đổi gói ở đây, trả bằng thẻ hoặc chuyển khoản; gói tự về đây và được dùng ngay, không cần khởi động lại. Mọi gói đều nhận mọi bản cập nhật HNMO."))" />
+<PageHelp Text="@(this.IsFree ? L($"The plan this server runs on and the limits in force. The Community plan lets up to {LicensedPlayerLimit.DefaultMaximum} players in at once, with every HNMO update. Hosts signed in with Google run all seasons; offline hosts run 1 season at a time unless grandfathered from an earlier multi-season setup. Arena needs one other season on: Season 6.3, Season 9 or Classic.", $"Gói máy chủ đang dùng và các giới hạn đang áp dụng. Gói Cộng đồng cho tối đa {LicensedPlayerLimit.DefaultMaximum} người chơi cùng lúc, nhận mọi bản cập nhật HNMO. Máy chủ đăng nhập Google chạy được tất cả season; máy chủ offline chạy mỗi lần 1 season trừ khi được giữ nguyên từ cấu hình nhiều season trước đó. Đấu trường (Arena) cần bật thêm một season khác: Season 6.3, Season 9 hoặc Classic.") : L("The plan this server runs on and its limits. Renew or change the plan here and pay by card or bank transfer; the plan arrives here by itself and is used at once, without a restart. Every plan gets every HNMO update.", "Gói máy chủ đang dùng và các giới hạn. Gia hạn hoặc đổi gói ở đây, trả bằng thẻ hoặc chuyển khoản; gói tự về đây và được dùng ngay, không cần khởi động lại. Mọi gói đều nhận mọi bản cập nhật HNMO."))" />
 
 @if (this._message is { Length: > 0 })
 {
@@ -53,6 +53,10 @@
                     @this.RenderAdmissionSeasons()
                 }
                 <li>@L("All features included", "Bao gồm mọi tính năng")</li>
+                @if (this.DeveloperMachineExempt)
+                {
+                    <li id="server-plan-developer-machine">@L("Developer machine: no folder limit", "Máy phát triển: không giới hạn thư mục")</li>
+                }
                 <li>@(status.Expires is { } end ? L($"Plan ends on {end.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}", $"Gói kết thúc ngày {end.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}") : L("No end date", "Không có ngày kết thúc"))</li>
                 <li>@L("Every HNMO update", "Mọi bản cập nhật HNMO")</li>
             </ul>
@@ -64,7 +68,11 @@
                 <li>@L($"Up to {LicensedPlayerLimit.DefaultMaximum} players at once", $"Tối đa {LicensedPlayerLimit.DefaultMaximum} người chơi cùng lúc")</li>
                 @this.RenderAdmissionSeasons()
                 <li>@L("All features included", "Bao gồm mọi tính năng")</li>
-                @if (this.FolderLimitOn)
+                @if (this.DeveloperMachineExempt)
+                {
+                    <li id="server-plan-developer-machine">@L("Developer machine: no folder limit", "Máy phát triển: không giới hạn thư mục")</li>
+                }
+                else if (this.FolderLimitOn)
                 {
                     <li>@L("One HNMO folder at a time on this computer", "Một thư mục HNMO cùng lúc trên máy này")</li>
                 }

@@ -14,8 +14,8 @@ using Npgsql;
 /// <see cref="GrandfatherSealStore"/> using EF schema state instead of a fixed release date.
 /// Counts a playable realm (<c>s6</c>, <c>s9</c>, <c>classic</c>) only when the latest applied
 /// migration in <c>public."__EFMigrationsHistory"</c> is strictly before 1.0.8 AND at least one
-/// row exists in <c>data."Character"</c>, and includes <c>arena</c> only when at least two playable
-/// seasons already qualify and <c>arena</c> also has pre-1.0.8 evidence.
+/// row exists in <c>data."Character"</c>, and includes <c>arena</c> only when at least one playable
+/// season already qualifies and <c>arena</c> also has pre-1.0.8 evidence.
 /// Never creates, modifies, or deletes any database, table, or row.
 /// </summary>
 public static class Pre108RealmDatabaseProbe
@@ -67,17 +67,27 @@ public static class Pre108RealmDatabaseProbe
             return;
         }
 
-        GrandfatherSealStore.RegisterPre108DatabaseProbe(_ => Detect(ownerConnectionString));
+        GrandfatherSealStore.RegisterPre108TriStateDatabaseProbe(_ => DetectTriState(ownerConnectionString));
     }
 
     /// <summary>
     /// Checks each playable realm database (<c>s6</c>, <c>s9</c>, <c>classic</c>) using read-only connections
-    /// with short timeouts, and probes <c>arena</c> only when at least two playable realms qualify.
+    /// with short timeouts, and probes <c>arena</c> only when at least one playable realm qualifies.
     /// Returns empty for any missing or unreachable database.
     /// </summary>
     /// <param name="ownerConnectionString">The configured owner PostgreSQL connection string.</param>
     /// <returns>Canonical season keys with verified pre-1.0.8 schema state and character rows.</returns>
     public static IReadOnlyList<string> Detect(string ownerConnectionString)
+        => DetectTriState(ownerConnectionString).FoundSeasons;
+
+    /// <summary>
+    /// Checks each playable realm database (<c>s6</c>, <c>s9</c>, <c>classic</c>) using read-only connections
+    /// with short timeouts, and probes <c>arena</c> only when at least two playable realms qualify.
+    /// Distinguishes verified absence of pre-1.0.8 data from database/connection errors (<see cref="Pre108DatabaseProbeState.NotKnown"/>).
+    /// </summary>
+    /// <param name="ownerConnectionString">The configured owner PostgreSQL connection string.</param>
+    /// <returns>Tri-state probe result with found and unknown canonical season keys.</returns>
+    public static Pre108ProbeResult DetectTriState(string ownerConnectionString)
     {
         NpgsqlConnectionStringBuilder baseBuilder;
         try
@@ -86,50 +96,87 @@ public static class Pre108RealmDatabaseProbe
         }
         catch (ArgumentException)
         {
-            return [];
+            return new Pre108ProbeResult([], [.. PlayableSeasons]);
         }
 
         var sharedDb = HnmoSeasonInstance.SharedDatabaseName(baseBuilder.Database ?? string.Empty);
-        return DetectWithProbe(sharedDb, realmDb => HasPre108Evidence(baseBuilder, realmDb));
+        if (string.IsNullOrWhiteSpace(sharedDb))
+        {
+            return new Pre108ProbeResult([], [.. PlayableSeasons]);
+        }
+
+        return DetectWithProbeTriState(sharedDb, realmDb => ProbeDatabase(baseBuilder, realmDb));
     }
 
     /// <summary>
     /// Evaluates pre-1.0.8 realm databases using a caller-supplied probe delegate. Probes <c>arena</c>
-    /// only after at least two playable realms (<c>s6</c>, <c>s9</c>, <c>classic</c>) have evidence.
+    /// only after at least one playable realm (<c>s6</c>, <c>s9</c>, <c>classic</c>) has evidence.
     /// </summary>
     /// <param name="sharedDatabaseName">Shared (Season 6.3) database name.</param>
     /// <param name="hasPre108Evidence">Delegate returning <see langword="true"/> when a database has pre-1.0.8 evidence.</param>
     /// <returns>Canonical season keys with verified pre-1.0.8 evidence.</returns>
     internal static IReadOnlyList<string> DetectWithProbe(string sharedDatabaseName, Func<string, bool> hasPre108Evidence)
     {
-        var found = new List<string>();
-        if (string.IsNullOrWhiteSpace(sharedDatabaseName) || hasPre108Evidence is null)
+        if (hasPre108Evidence is null)
         {
-            return found;
+            return [];
+        }
+
+        return DetectWithProbeTriState(
+            sharedDatabaseName,
+            db => hasPre108Evidence(db) ? Pre108DatabaseProbeState.OldDataFound : Pre108DatabaseProbeState.NoneFound).FoundSeasons;
+    }
+
+    /// <summary>
+    /// Evaluates pre-1.0.8 realm databases using a caller-supplied tri-state probe delegate. Probes <c>arena</c>
+    /// only after at least two playable realms (<c>s6</c>, <c>s9</c>, <c>classic</c>) have evidence.
+    /// </summary>
+    /// <param name="sharedDatabaseName">Shared (Season 6.3) database name.</param>
+    /// <param name="probeDatabase">Delegate returning the tri-state outcome for a database name.</param>
+    /// <returns>Tri-state probe result with found and unknown canonical season keys.</returns>
+    internal static Pre108ProbeResult DetectWithProbeTriState(
+        string sharedDatabaseName,
+        Func<string, Pre108DatabaseProbeState> probeDatabase)
+    {
+        var found = new List<string>();
+        var unknown = new List<string>();
+        if (string.IsNullOrWhiteSpace(sharedDatabaseName) || probeDatabase is null)
+        {
+            return new Pre108ProbeResult(found, unknown);
         }
 
         foreach (var season in PlayableSeasons)
         {
             var realmDb = HnmoSeasonInstance.DatabaseNameFor(season, sharedDatabaseName);
-            if (hasPre108Evidence(realmDb))
+            switch (probeDatabase(realmDb))
             {
-                found.Add(season);
+                case Pre108DatabaseProbeState.OldDataFound:
+                    found.Add(season);
+                    break;
+                case Pre108DatabaseProbeState.NotKnown:
+                    unknown.Add(season);
+                    break;
             }
         }
 
-        if (found.Count >= 2)
+        if (found.Count >= 1)
         {
             var arenaDb = HnmoSeasonInstance.DatabaseNameFor(HnmoSeasonInstance.Arena, sharedDatabaseName);
-            if (hasPre108Evidence(arenaDb))
+            switch (probeDatabase(arenaDb))
             {
-                found.Add(HnmoSeasonInstance.Arena);
+                case Pre108DatabaseProbeState.OldDataFound:
+                    found.Add(HnmoSeasonInstance.Arena);
+                    break;
+                case Pre108DatabaseProbeState.NotKnown:
+                    unknown.Add(HnmoSeasonInstance.Arena);
+                    break;
             }
         }
 
-        return found;
+        return new Pre108ProbeResult(found, unknown);
     }
 
-    private static bool HasPre108Evidence(NpgsqlConnectionStringBuilder template, string databaseName)
+    private static Pre108DatabaseProbeState ProbeDatabase(NpgsqlConnectionStringBuilder template, string databaseName)
     {
         try
         {
@@ -147,17 +194,24 @@ public static class Pre108RealmDatabaseProbe
             using var reader = command.ExecuteReader();
             if (!reader.Read())
             {
-                return false;
+                return Pre108DatabaseProbeState.NoneFound;
             }
 
             var latestMigration = reader.IsDBNull(0) ? null : reader.GetString(0);
             var hasCharacters = !reader.IsDBNull(1) && reader.GetBoolean(1);
-            return hasCharacters && IsPre108MigrationId(latestMigration);
+            return hasCharacters && IsPre108MigrationId(latestMigration)
+                ? Pre108DatabaseProbeState.OldDataFound
+                : Pre108DatabaseProbeState.NoneFound;
+        }
+        catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.InvalidCatalogName or PostgresErrorCodes.UndefinedTable or PostgresErrorCodes.InvalidSchemaName)
+        {
+            // Missing database, schema, or table means this realm has no pre-1.0.8 data.
+            return Pre108DatabaseProbeState.NoneFound;
         }
         catch (Exception ex) when (ex is NpgsqlException or TimeoutException or InvalidOperationException)
         {
-            // Missing database, missing table, or unreachable server grants nothing.
-            return false;
+            // Connection, timeout, permission, or server error means the database could not be checked.
+            return Pre108DatabaseProbeState.NotKnown;
         }
     }
 }

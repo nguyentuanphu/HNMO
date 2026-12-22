@@ -219,8 +219,42 @@ jobs:
           path: postgres-${{ matrix.rid }}.tar.gz
           retention-days: 1
 
+  win-crt:
+    # PR fast lane: on a pull request only with the ready-to-merge label (see on: above).
+    if: ${{ github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'ready-to-merge') && (github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge')) }}
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - name: Locate VC++ redistributable directory
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" -arch=amd64 -host_arch=amd64
+          echo VCToolsRedistDir=%VCToolsRedistDir%>>"%GITHUB_ENV%"
+      - name: Collect VC++ x64 runtime DLLs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not $env:VCToolsRedistDir) { throw 'VCToolsRedistDir is not set by VsDevCmd.bat.' }
+          $x64Dir = Join-Path $env:VCToolsRedistDir 'x64'
+          $crtDirs = Get-ChildItem -Path $x64Dir -Directory -Filter 'Microsoft.VC*.CRT'
+          if (-not $crtDirs) { throw "No Microsoft.VC*.CRT directory found under $x64Dir" }
+          New-Item -ItemType Directory -Force -Path 'win-crt' | Out-Null
+          foreach ($dll in @('vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll')) {
+            $found = $crtDirs | ForEach-Object {
+              Get-ChildItem -Path $_.FullName -File | Where-Object { $_.Name -ieq $dll }
+            } | Select-Object -First 1
+            if (-not $found) { throw "Missing $dll in $x64Dir" }
+            Copy-Item -LiteralPath $found.FullName -Destination (Join-Path 'win-crt' $dll) -Force
+          }
+          Get-ChildItem 'win-crt' | Select-Object Name, Length | Format-Table -AutoSize
+      - uses: actions/upload-artifact@v4
+        with:
+          name: win-crt-x64
+          path: win-crt/*.dll
+          retention-days: 1
+
   package:
-    needs: postgres
+    needs: [postgres, win-crt]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -247,6 +281,10 @@ jobs:
           pattern: postgres-linux-*
           path: pg-artifacts
           merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: win-crt-x64
+          path: win-crt
       - name: Build the HNMO folder (Windows and Linux)
         run: |
           for rid in linux-x64 linux-arm64; do
@@ -254,6 +292,7 @@ jobs:
             tar -xzf "pg-artifacts/postgres-$rid.tar.gz" -C "pg/$rid"
           done
           POSTGRES_DIR="$GITHUB_WORKSPACE/pg/pgsql" POSTGRES_UNIX_DIR="$GITHUB_WORKSPACE/pg" \
+            POSTGRES_WIN_CRT_DIR="$GITHUB_WORKSPACE/win-crt" \
             client/web/tools/package-hnmo.sh "$GITHUB_WORKSPACE/server" portable "$GITHUB_WORKSPACE/HNMO"
       - name: Pack it
         run: |
@@ -276,7 +315,7 @@ jobs:
   # the artifact leaves it out (Data, Data_S9: the sign and release jobs put the portable copy back before they read it).
   # Built from the same commit on every run; only the release job, on a push to main, uploads them.
   package-per-os:
-    needs: [postgres, package]
+    needs: [postgres, package, win-crt]
     strategy:
       fail-fast: false
       matrix:
@@ -307,6 +346,11 @@ jobs:
           path: pg-artifacts
           merge-multiple: true
       - uses: actions/download-artifact@v4
+        if: matrix.target == 'win-x64'
+        with:
+          name: win-crt-x64
+          path: win-crt
+      - uses: actions/download-artifact@v4
         with:
           name: HNMO-unsigned
       - name: Build the ${{ matrix.target }} package (the game data of the portable package)
@@ -316,6 +360,7 @@ jobs:
           unzip -q HNMO.zip -d portable && rm -f HNMO.zip HNMO-linux.deb
           if [ "$TARGET" = win-x64 ]; then
             export POSTGRES_DIR="$GITHUB_WORKSPACE/pg/pgsql"
+            export POSTGRES_WIN_CRT_DIR="$GITHUB_WORKSPACE/win-crt"
           else
             for rid in linux-x64 linux-arm64; do
               mkdir -p "pg/$rid"
@@ -734,6 +779,12 @@ jobs:
       - name: Start HNMO.bat and verify Windows readiness
         shell: pwsh
         run: |
+          foreach ($dll in @('vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll')) {
+            $dllPath = Join-Path "C:\hnmo test (1)\HNMO\postgres\bin" $dll
+            if (-not (Test-Path -LiteralPath $dllPath -PathType Leaf)) {
+              throw "Missing required VC++ runtime DLL in HNMO package: $dllPath"
+            }
+          }
           ./client/web/tools/hnmo/smoke-windows-folder.ps1 -Folder "C:\hnmo test (1)\HNMO" -Log "C:\hnmo test (1)\start.log"
           Write-Output "[smoke] per-os-windows-x64-ok"
 

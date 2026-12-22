@@ -211,9 +211,8 @@ internal sealed record ControlServiceRequest(string Action);
 // this folder; a backup from another folder is then refused with 409 installIdChoiceRequired).
 internal sealed record ControlRestoreRequest(string FileName, string? InstallId = null, bool AllowMissingRealms = false, bool AllowLegacyUnverified = false);
 
-internal sealed record ControlSnapshotActionRequest(string SnapshotId);
+internal sealed record ControlSnapshotActionRequest(string SnapshotId, bool Confirm = false);
 
-internal sealed record ControlRouteDecision(string? RedirectUrl, string? HtmlFile);
 
 internal static class ControlEndpoints
 {
@@ -297,23 +296,6 @@ internal static class ControlEndpoints
 
         return null;
     }
-    internal static async Task<ControlRouteDecision> ResolveControlPageAsync(
-        bool launcherEnabled,
-        bool hostAccountReady,
-        string adminUrl,
-        Func<string, Task<bool>> probeAdminAsync)
-    {
-        _ = launcherEnabled;
-        if (await probeAdminAsync(adminUrl).ConfigureAwait(false)
-            && Uri.TryCreate(adminUrl, UriKind.Absolute, out var adminUri))
-        {
-            var path = hostAccountReady ? "/server-control" : "/create-host-account";
-            var target = new UriBuilder(adminUri) { Path = path, Query = string.Empty, Fragment = string.Empty }.Uri.AbsoluteUri;
-            return new ControlRouteDecision(target, null);
-        }
-
-        return new ControlRouteDecision(null, "control-recovery.html");
-    }
 
     public static void Map(
         WebApplication app,
@@ -341,52 +323,8 @@ internal static class ControlEndpoints
 
         static IResult Forbidden() => Results.StatusCode(StatusCodes.Status403Forbidden);
 
-        async Task<IResult> SendControlAsync(HttpContext ctx, string fileName = "control-recovery.html")
-        {
-            var path = Path.Combine(webRoot, fileName);
-            if (!File.Exists(path))
-            {
-                return Results.NotFound();
-            }
-
-            ctx.Response.Headers.CacheControl = "no-store";
-            ctx.Response.ContentType = "text/html; charset=utf-8";
-            await ctx.Response.SendFileAsync(path, ctx.RequestAborted).ConfigureAwait(false);
-            return Results.Empty;
-        }
-
-        async Task HandleControlPageAsync(HttpContext ctx)
-        {
-            if (!IsLoopback(ctx))
-            {
-                await Forbidden().ExecuteAsync(ctx).ConfigureAwait(false);
-                return;
-            }
-
-            var decision = await ResolveControlPageAsync(
-                options.Enabled,
-                File.Exists(hostAccountReadyMarker),
-                launcher?.PrimaryAdminUrl ?? options.PrimaryAdminUrl,
-                url => ProbeHttpAsync(http, url, ctx.RequestAborted)).ConfigureAwait(false);
-            if (decision.RedirectUrl is not null)
-            {
-                ctx.Response.Headers.CacheControl = "no-store";
-                // Never forward #host= or any query/fragment secret in a 302 redirect.
-                await Results.Redirect(decision.RedirectUrl).ExecuteAsync(ctx).ConfigureAwait(false);
-                return;
-            }
-
-            ctx.Response.Headers.ContentSecurityPolicy = "frame-ancestors 'none'";
-            var pageResult = await SendControlAsync(ctx, decision.HtmlFile!).ConfigureAwait(false);
-            await pageResult.ExecuteAsync(ctx).ConfigureAwait(false);
-        }
-
-        app.MapGet("/control", HandleControlPageAsync);
-        app.MapGet("/control/{**rest}", HandleControlPageAsync);
-
-        // The host's way in (i072). HNMO's own window, tray and start scripts open /control#host=<secret> (the part after
-        // # never reaches a server or a log); the page sends the secret here and gets it back as a cookie. A page load never
-        // hands the secret out, so a reverse proxy on this computer, through which every visitor looks local, gives nothing away.
+        // The host's way in (i072): a program of this computer sends the secret here and gets it back as a cookie. A page load
+        // never hands the secret out, so a reverse proxy on this computer, through which every visitor looks local, gives nothing away.
         app.MapPost("/api/control/claim", (HttpContext ctx) =>
         {
             if (!IsLoopback(ctx)
@@ -891,8 +829,13 @@ internal static class ControlEndpoints
 
             var snap = launcher?.GetStartupSnapshot();
             var seasonSwitches = ResolveSeasonSwitchBanners(launcher, saveDir);
+            var interruptedRestore = launcher is { IsRestoreInProgress: false }
+                ? launcher.PruneAndListPendingSnapshots().FirstOrDefault(static s => s.CanRollback)
+                : null;
             return Results.Ok(new
             {
+                interruptedRestoreId = interruptedRestore?.Id,
+                interruptedRestoreTime = interruptedRestore?.CreatedSydney,
                 gameName,
                 logoUrl = hostBrand.EffectiveWebsiteLogoUrl,
                 accentColor = hostBrand.AccentColor,
@@ -1825,6 +1768,19 @@ internal static class ControlEndpoints
                 return Results.Conflict(new { ok = false, message = "Cannot discard snapshot while restore is in progress. / Không thể xoá bản chụp trong khi đang khôi phục." });
             }
 
+            // It can be the only complete copy of the game data (i369), so it is never deleted by one click.
+            if (!req.Confirm
+                && ControlOperations.ResolveRestoreSnapshotDirectory(saveDir, req.SnapshotId) is { } rescueDir
+                && ControlOperations.IsRollbackEligibleManifest(ControlOperations.TryReadRestoreSnapshotManifest(rescueDir)))
+            {
+                return Results.Conflict(new
+                {
+                    ok = false,
+                    messageKey = "discardNeedsConfirm",
+                    message = "This is the copy of your game data from before the restore. Confirm that you want to delete it for good. / Đây là bản dữ liệu game trước khi khôi phục. Hãy xác nhận nếu muốn xóa hẳn.",
+                });
+            }
+
             return ControlOperations.DiscardRestoreSnapshot(saveDir, req.SnapshotId)
                 ? Results.Ok(new { ok = true, message = "Snapshot discarded. / Đã xoá bản chụp khôi phục." })
                 : Results.NotFound(new { ok = false, message = "Snapshot not found. / Không tìm thấy bản chụp khôi phục." });
@@ -2438,7 +2394,7 @@ internal static class ControlEndpoints
     {
         var live = preloaded ?? LoadLiveSettings(options, saveDir);
         var s6On = live?.SeasonSixEnabled ?? launcher?.IsSeasonSixEnabled() ?? options.SeasonSixEnabled;
-        var s9On = live?.SeasonNineEnabled ?? launcher?.IsSeasonNineEnabled() ?? options.SeasonNineEnabled;
+        var s9On = (live?.SeasonNineEnabled ?? launcher?.IsSeasonNineEnabled() ?? options.SeasonNineEnabled) && options.SeasonNineDataAvailable;
         var classicOn = live?.ClassicEnabled ?? launcher?.IsClassicEnabled() ?? options.ClassicEnabled;
         var arenaOn = (live?.ArenaEnabled ?? launcher?.IsArenaEnabled() ?? options.ArenaEnabled)
             && HnmoSeasonInstance.HasArenaDependencies(s6On, s9On, classicOn);

@@ -126,7 +126,7 @@ The browser game and website run on the bridge (default port 8080). Put a TLS re
   - WebSocket upgrade must pass for `/relay`: the browser's game connection (`Program.cs`, `app.Map("/relay")`).
   - Send `X-Forwarded-For`, `X-Forwarded-Proto` and `X-Forwarded-Host`.
 - **Bridge env `HNMO_KNOWN_PROXIES=127.0.0.1`** (or `HNMO:KnownProxies`). The bridge then takes the browser's address from `X-Forwarded-For`, so login history and limits see real players (`Program.cs`, `ForwardedHeadersOptions`).
-- **The control page stays host-only.** A request that carries any forwarding header is never treated as the host (`HostOnly.cs`). So the proxy must always add those headers, which also keeps `/control` closed to visitors.
+- **The host functions stay host-only.** A request that carries any forwarding header is never treated as the host (`HostOnly.cs`). So the proxy must always add those headers, which keeps `/api/control` closed to visitors.
 - **The desktop client reads its metadata over HTTPS only (tracker i173).**
   - It fetches `https://<ServerIP>:<WebPort>/data/seasons.json`, then `/website/data` or `/website/data/s9` (`RealmDiscovery.cpp`, `FetchMetadataJson`; `MetadataEndpoint.cpp`). `WebPort` defaults to 443.
   - The certificate must be valid for the name in `ServerIP` (or the launcher's host): the client checks the chain and the name (`CURLOPT_SSL_VERIFYPEER`, `CURLOPT_SSL_VERIFYHOST`), needs TLS 1.2 or newer, refuses redirects (a 3xx is a failure), and refuses a response over 1 MiB.
@@ -176,7 +176,7 @@ ServerRole=connect
 - No `WebScheme` and no `WebPort`: the realm list is read from `https://play.example.com:443`.
 - Use the **name**, not the IP. The client looks the name up again on every connect (`DeferredTcpPipe.ConnectAsync`). After a server move, a fresh login and the in-game reconnect's rediscovery (commit 024dec2e1) reach the new address once DNS has changed.
 - The launcher's `hnmo-server.json` (`{"schemaVersion":1,"displayName":"HNMO","host":"play.example.com","port":44406}`) now passes the host name on to `Main.exe` (commit 5b0635c9f).
-- The desktop client has no Arena in this release: it shows only the Season 6.3 and Season 9 tabs.
+- The desktop client supports Season 6.3, Season 9, and Arena (Classic 0.97d uses an external Classic client); enabled realms appear as tabs in the launcher.
 - **First-install limitation:** Official `HNMO-client.zip` releases are signed with Ed25519 (`HNMO-client.manifest.json` + `HNMO-client.manifest.json.sig`, `artifactType: "hnmo-desktop-client"`), but the Windows binaries do not carry an Authenticode certificate yet; Windows SmartScreen may prompt on first launch, so verify the SHA-256 / Ed25519 manifest before running. Home hosts without HTTPS on port 443 also cannot serve desktop realm lists directly (use the web game or place a reverse proxy with a valid certificate in front of the bridge).
 
 ### Metadata settings (tracker i173)

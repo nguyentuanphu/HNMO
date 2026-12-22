@@ -1241,7 +1241,6 @@ export async function setQuestMonsterKillRequirementForTest(
 export interface BotSoakSettings {
   accounts: number;
   charsPerAccount?: number;
-  hideBotsFromPublicListings: boolean;
   includeBotsInLoadIndicators: boolean;
 }
 
@@ -1255,7 +1254,6 @@ export async function configureBotsForTest(
   let origEnabled = false;
   let origAccounts = '10';
   let savedCharsPerAccount = '5';
-  let origHidePublic = true;
   let origIncludeLoad = true;
 
   await withAdminPage(browser, async (admin) => {
@@ -1264,7 +1262,6 @@ export async function configureBotsForTest(
     origEnabled = await admin.locator('#bots-enabled').isChecked();
     origAccounts = await admin.locator('#bots-accounts').inputValue();
     savedCharsPerAccount = await admin.locator('#bots-chars-per-account').inputValue();
-    origHidePublic = await admin.locator('#bots-hide-public').isChecked();
     origIncludeLoad = await admin.locator('#bots-include-load').isChecked();
   });
 
@@ -1275,7 +1272,6 @@ export async function configureBotsForTest(
       await admin.locator('#bots-enabled').setChecked(origEnabled);
       await admin.locator('#bots-accounts').fill(origAccounts);
       await admin.locator('#bots-chars-per-account').fill(savedCharsPerAccount);
-      await admin.locator('#bots-hide-public').setChecked(origHidePublic);
       await admin.locator('#bots-include-load').setChecked(origIncludeLoad);
       await saveAdmin(admin, '#bots-save', /saved/i);
     });
@@ -1290,7 +1286,6 @@ export async function configureBotsForTest(
       if (settings.charsPerAccount !== undefined) {
         await admin.locator('#bots-chars-per-account').fill(String(settings.charsPerAccount));
       }
-      await admin.locator('#bots-hide-public').setChecked(settings.hideBotsFromPublicListings);
       await admin.locator('#bots-include-load').setChecked(settings.includeBotsInLoadIndicators);
       await saveAdmin(admin, '#bots-save', /saved/i);
     });

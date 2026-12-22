@@ -355,7 +355,7 @@ public sealed class HostOverviewServiceTests
         var settingsPath = Path.Combine(dir, HostSettingsStore.FileName);
         try
         {
-            const string legacyJson = """{"SeasonSixEnabled":true,"ArenaEnabled":true,"AdminPort":59200,"ConnectServerPort":59210}""";
+            const string legacyJson = """{"SeasonSixEnabled":false,"SeasonNineEnabled":false,"ClassicEnabled":false,"ArenaEnabled":true,"AdminPort":59200,"ConnectServerPort":59210}""";
             await File.WriteAllTextAsync(settingsPath, legacyJson).ConfigureAwait(false);
             var settings = HostSettingsStore.LoadOrMigrate(settingsPath, Path.Combine(dir, "missing.json"), Path.Combine(dir, "missing.xml"));
 
