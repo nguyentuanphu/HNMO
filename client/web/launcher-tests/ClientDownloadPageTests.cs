@@ -325,6 +325,10 @@ public class ClientDownloadPageTests
         Assert.That(readyHtml, Does.Contain($"href=\"{macUrl}\""));
         Assert.That(readyHtml, Does.Contain("HNMO-client-macos.zip"));
         Assert.That(readyHtml, Does.Not.Contain("data-macos-coming-soon=\"true\""));
+        // The Mac app is not registered with Apple: the page says how to open it the first time, in both languages.
+        Assert.That(readyHtml, Does.Contain("id=\"macosGuide\""));
+        Assert.That(readyHtml, Does.Contain("click Open Anyway next to HNMO"));
+        Assert.That(readyHtml, Does.Contain("bấm Vẫn mở bên cạnh HNMO"));
 
         var macClientComingSoon = ready with
         {
@@ -336,6 +340,7 @@ public class ClientDownloadPageTests
         var comingSoonHtml = ClientDownloadPage.RenderHtml("HNMO", "play.example.com", 44406, winUrl, macClientComingSoon);
         Assert.That(comingSoonHtml, Does.Contain("data-macos-coming-soon=\"true\""));
         Assert.That(comingSoonHtml, Does.Not.Contain("id=\"clientMacosDownloadLink\""));
+        Assert.That(comingSoonHtml, Does.Not.Contain("id=\"macosGuide\""));
 
         var clientPaused = ready with { Client = false, ClientUrl = null, ClientMacos = false, ClientMacosUrl = null };
         var pausedHtml = ClientDownloadPage.RenderHtml("HNMO", "play.example.com", 44406, winUrl, clientPaused);

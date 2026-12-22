@@ -767,6 +767,21 @@ internal static class ClientDownloadPage
         var macosButtonHtml = clientMacosEnabled
             ? $"\n      <a id=\"clientMacosDownloadLink\" class=\"btn secondary\" href=\"{WebUtility.HtmlEncode(SanitizeClientUrl(downloadStatus!.ClientMacosUrl))}\" rel=\"noopener\" data-i18n=\"btnDownloadMacosClient\">Download HNMO-client-macos.zip</a>"
             : string.Empty;
+        var macosGuideHtml = clientMacosEnabled
+            ? """
+
+    <div class="box" id="macosGuide">
+      <h2 data-i18n="macGuideTitle">On a Mac</h2>
+      <ol>
+        <li data-i18n="macStep1">Download and extract HNMO-client-macos.zip, then drag HNMO.app to the Applications folder.</li>
+        <li data-i18n="macStep2">Download hnmo-server.json and place it next to HNMO.app.</li>
+        <li data-i18n="macStep3">Open HNMO.app. The first time, macOS says it cannot check the app, because HNMO is not registered with Apple. Close that message.</li>
+        <li data-i18n="macStep4">Open System Settings, then Privacy &amp; Security, scroll down to Security and click Open Anyway next to HNMO. You do this once.</li>
+      </ol>
+      <p class="season-note" data-i18n="macNeeds">Needs a Mac with Apple silicon (M1 or later) and macOS 15 or later.</p>
+    </div>
+"""
+            : string.Empty;
         var actionsHtml = clientEnabled
             ? $"""
     <div class="actions">
@@ -878,7 +893,7 @@ internal static class ClientDownloadPage
         <li data-i18n="step3">Open HNMO Launcher.exe and press Play.</li>
       </ol>
       <p id="seasonNote" class="season-note"{{seasonNoteHidden}}>{{seasonNoteInitial}}</p>
-    </div>
+    </div>{{macosGuideHtml}}
     <a id="backHomeLink" class="back" href="{{safeBackHref}}" data-i18n="backHome">← Back to home</a>
   </main>
   <footer>
@@ -1029,6 +1044,12 @@ internal static class ClientDownloadPage
       step1: 'Download and extract HNMO-client.zip to a writable folder (e.g. Documents\\HNMO-client).',
       step2: 'Download hnmo-server.json and place it next to HNMO Launcher.exe.',
       step3: 'Open HNMO Launcher.exe and press Play.',
+      macGuideTitle: 'On a Mac',
+      macStep1: 'Download and extract HNMO-client-macos.zip, then drag HNMO.app to the Applications folder.',
+      macStep2: 'Download hnmo-server.json and place it next to HNMO.app.',
+      macStep3: 'Open HNMO.app. The first time, macOS says it cannot check the app, because HNMO is not registered with Apple. Close that message.',
+      macStep4: 'Open System Settings, then Privacy & Security, scroll down to Security and click Open Anyway next to HNMO. You do this once.',
+      macNeeds: 'Needs a Mac with Apple silicon (M1 or later) and macOS 15 or later.',
       backHome: '← Back to home',
       devCredit: 'Powered by HNMO, developed by HenryN',
       seasonNote: 'ConnectServer profile targets {season} ({host}:{port}). Pick the matching world in the launcher.'
@@ -1044,6 +1065,12 @@ internal static class ClientDownloadPage
       step1: 'Tải và giải nén HNMO-client.zip vào thư mục có quyền ghi (ví dụ Documents\\HNMO-client).',
       step2: 'Tải tệp hnmo-server.json và đặt cạnh tệp HNMO Launcher.exe.',
       step3: 'Mở HNMO Launcher.exe và bấm Play.',
+      macGuideTitle: 'Trên máy Mac',
+      macStep1: 'Tải và giải nén HNMO-client-macos.zip, rồi kéo HNMO.app vào thư mục Ứng dụng (Applications).',
+      macStep2: 'Tải tệp hnmo-server.json và đặt cạnh HNMO.app.',
+      macStep3: 'Mở HNMO.app. Lần đầu, macOS sẽ báo không kiểm tra được ứng dụng vì HNMO chưa đăng ký với Apple. Hãy đóng thông báo đó.',
+      macStep4: 'Mở Cài đặt hệ thống, vào Quyền riêng tư & Bảo mật, kéo xuống phần Bảo mật rồi bấm Vẫn mở bên cạnh HNMO. Bạn chỉ cần làm một lần.',
+      macNeeds: 'Cần máy Mac chip Apple (M1 trở lên) và macOS 15 trở lên.',
       backHome: '← Quay lại trang chủ',
       devCredit: 'Vận hành bởi HNMO, phát triển bởi HenryN',
       seasonNote: 'Hồ sơ ConnectServer chọn sẵn {season} ({host}:{port}). Hãy chọn đúng cụm máy chủ tương ứng trong launcher.'
