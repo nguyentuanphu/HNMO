@@ -172,7 +172,7 @@ public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaO
     /// <param name="obj">The object.</param>
     /// <param name="show">Shows it to one of them.</param>
     /// <returns>The change to show; <c>null</c> if the object isn't on the map.</returns>
-    internal AreaChange? Notify(ILocateable obj, Func<IWorldObserver, ValueTask> show) => this._areaOfInterest.Notify(obj, show);
+    internal AreaChange? QueueNotice(ILocateable obj, Func<IWorldObserver, ValueTask> show) => this._areaOfInterest.Notify(obj, show);
 
     private static async ValueTask<bool> ShowAsync(AreaChange? change)
     {
