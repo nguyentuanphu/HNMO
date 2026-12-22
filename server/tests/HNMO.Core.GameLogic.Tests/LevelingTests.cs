@@ -104,7 +104,7 @@ internal class LevelingTests
         Assert.That(master.DiscardedExperience, Is.EqualTo(1));
     }
 
-    /// <summary>What was never gained can't be lost.</summary>
+    /// <summary>A loss below the threshold discards nothing.</summary>
     [Test]
     public void ALossDiscardsNothing()
     {
