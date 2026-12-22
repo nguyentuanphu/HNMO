@@ -380,6 +380,15 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                             <a class="quick-link" href="@link.Href"><span class="oi @link.Icon" aria-hidden="true"></span> @link.Caption</a>
                         }
                     </div>
+                    @if (this._showAdvancedTools)
+                    {
+                        <div class="quick-links mt-2" id="dashboard-raw-config-links">
+                            @foreach (var link in RawGameConfigurationLinks)
+                            {
+                                <a class="quick-link" href="@link.Href"><span class="oi @link.Icon" aria-hidden="true"></span> @link.Caption</a>
+                            }
+                        </div>
+                    }
                 </div>
             </section>
             <CastleSiegeCard />

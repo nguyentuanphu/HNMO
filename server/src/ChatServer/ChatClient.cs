@@ -5,6 +5,9 @@
 namespace HNMO.ChatServer;
 
 using System.Buffers;
+using System.Globalization;
+using System.Net;
+using System.Threading;
 using HNMO.Network;
 using HNMO.Network.Packets;
 using HNMO.Network.Packets.ChatServer;
@@ -39,6 +42,7 @@ internal class ChatClient : IChatClient
     private readonly byte[] _packetBuffer = new byte[0xFF];
     private IConnection? _connection;
     private ChatRoom? _room;
+    private int _authAttempted;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ChatClient" /> class.
@@ -256,6 +260,13 @@ internal class ChatClient : IChatClient
 
     private async ValueTask AuthenticateAsync(Memory<byte> packet)
     {
+        if (Interlocked.CompareExchange(ref this._authAttempted, 1, 0) != 0 || this._room is not null)
+        {
+            this._logger.LogWarning("Rejected repeated authentication attempt from chat client.");
+            await this.LogOffAsync().ConfigureAwait(false);
+            return;
+        }
+
         if (packet.Length < TokenOffset)
         {
             this._logger.LogWarning("Received truncated authentication packet of length {Length}; disconnecting.", packet.Length);
@@ -274,15 +285,17 @@ internal class ChatClient : IChatClient
 
         TokenDecryptor.Decrypt(packet.Span);
         var tokenAsString = packet.Span.ExtractString(TokenOffset, 10, Encoding.UTF8);
-        if (!uint.TryParse(tokenAsString, out uint _))
+        if (!uint.TryParse(tokenAsString, NumberStyles.None, CultureInfo.InvariantCulture, out var parsedToken)
+            || !string.Equals(tokenAsString, parsedToken.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal))
         {
-            this._logger.LogError("Token '{TokenAsString}' is not a parseable integer.", tokenAsString);
+            this._logger.LogError("Authentication token for room {RoomId} is not a canonical unsigned integer.", roomId);
             await this.LogOffAsync().ConfigureAwait(false);
             return;
         }
 
         this.AuthenticationToken = tokenAsString;
-        if (await requestedRoom.TryJoinAsync(this).ConfigureAwait(false))
+        var clientAddress = (this._connection?.EndPoint as IPEndPoint)?.Address;
+        if (await requestedRoom.TryJoinAsync(this, expectedClientAddress: clientAddress).ConfigureAwait(false))
         {
             this._room = requestedRoom;
         }

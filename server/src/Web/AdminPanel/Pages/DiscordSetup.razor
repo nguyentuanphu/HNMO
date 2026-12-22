@@ -407,6 +407,7 @@
                                         <button title="@HelpResources.PageHelpHintDelete" type="button" class="btn btn-outline-danger" @onclick="() => this.RemoveWebhook(category)">@Resources.Remove</button>
                                     }
                                 </div>
+                                @this.FieldError("discordWebhook-" + category)
                             }
                         </td>
                     }

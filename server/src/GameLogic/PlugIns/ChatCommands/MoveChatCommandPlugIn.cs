@@ -50,6 +50,11 @@ public class MoveChatCommandPlugIn : ChatCommandPlugInBase<MoveChatCommandArgs>
 
         if (isGameMasterWarpingCharacter)
         {
+            if (!await this.AuthorizeGmCommandBranchAsync(sender).ConfigureAwait(false))
+            {
+                return;
+            }
+
             var targetPlayer = await this.GetPlayerByCharacterNameAsync(sender, arguments.Target!).ConfigureAwait(false);
             var exitGate = await this.GetExitGateAsync(sender, arguments.MapIdOrName!, arguments.Coordinates).ConfigureAwait(false);
             if (targetPlayer is null || exitGate is null)

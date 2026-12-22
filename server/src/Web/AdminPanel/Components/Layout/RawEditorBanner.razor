@@ -1,0 +1,49 @@
+@using HNMO.Web.AdminPanel.Properties
+@using HNMO.Web.AdminPanel.Services
+@using HNMO.GameLogic
+@inject IServiceProvider Services
+
+@{
+    var season = AdminPanelSeason.Of(this.Services);
+    var featureGate = this.Services.GetService(typeof(IHubFeatureGate)) as IHubFeatureGate;
+    var recommendation = RawEditorRecommendations.ForType(this.ModelType, season, featureGate, this.EntityId);
+}
+
+@if (this.ShowWarning)
+{
+    <div class="alert alert-danger mb-3" role="alert" data-raw-editor-warning="true">
+        <div>
+            <strong>@Resources.RawEditorWarningBanner</strong>
+        </div>
+        @if (recommendation is not null)
+        {
+            <div class="mt-1">
+                <a class="alert-link" href="@recommendation.Href" data-raw-editor-use-instead="true">
+                    @string.Format(Resources.RawEditorUseInstead, recommendation.LocalizedTitle)
+                </a>
+            </div>
+        }
+    </div>
+}
+else if (recommendation is not null)
+{
+    <div class="alert alert-info mb-3" role="status">
+        <a class="alert-link" href="@recommendation.Href" data-raw-editor-use-instead="true">
+            @string.Format(Resources.RawEditorUseInstead, recommendation.LocalizedTitle)
+        </a>
+    </div>
+}
+
+@code {
+    /// <summary>Gets or sets the edited model type.</summary>
+    [Parameter]
+    public Type? ModelType { get; set; }
+
+    /// <summary>Gets or sets the optional entity identifier for deep-linking to the replacement page.</summary>
+    [Parameter]
+    public Guid EntityId { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether to display the red direct-database warning alert.</summary>
+    [Parameter]
+    public bool ShowWarning { get; set; } = true;
+}

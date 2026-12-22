@@ -163,8 +163,8 @@ HNMO desktop client $Version (Windows 10/11, 64-bit)
 1. Extract this folder anywhere you can write to (for example Documents\HNMO-client), not into Program Files.
 2. Open "HNMO.exe".
    - Downloaded from a server's website: that server is already chosen. Select Play.
-   - Downloaded from hnmo.au: enter the server's address and port (the server's website shows them; the port is
-     usually 44406), then select Play.
+   - Downloaded from hnmo.au: open the server menu (...) -> Add server and enter the server's website URL
+     (for example https://play.example.com or http://192.168.1.10:8080), then select Play.
 3. Log in with the account you made on the server's website.
 
 Settings (window size, sound, language) are in the launcher's Options and in config.ini.

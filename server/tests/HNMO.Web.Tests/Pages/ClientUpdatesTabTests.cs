@@ -348,7 +348,63 @@ public sealed class ClientUpdatesTabTests
         Assert.That(errorText, Does.Not.Contain("HTTP 401").And.Not.Contain("HTTP 403").And.Not.Contain("HTTP 500"));
     }
 
-    private static BunitContext CreateContext(bool isHostComputer, IControlBridgeClient? client)
+    /// <summary>Maps Bridge <c>messageKey</c> values to localized EN/VI text without mixing English error text into Vietnamese.</summary>
+    /// <param name="culture">Culture code.</param>
+    /// <param name="messageKey">Bridge message key.</param>
+    /// <param name="expectedText">Expected localized message.</param>
+    [TestCase("en", "launcherDisabled", "Launcher control is disabled on this server.")]
+    [TestCase("vi", "launcherDisabled", "Trình điều khiển khởi chạy đang bị tắt trên máy chủ này.")]
+    [TestCase("en", "invalidRequest", "Invalid client update request.")]
+    [TestCase("vi", "invalidRequest", "Yêu cầu cập nhật client không hợp lệ.")]
+    [TestCase("en", "versionRequired", "Version is required.")]
+    [TestCase("vi", "versionRequired", "Cần nhập phiên bản.")]
+    [TestCase("en", "timeout", "The launcher request timed out. Check the launcher status and try again.")]
+    [TestCase("vi", "timeout", "Yêu cầu tới trình khởi chạy đã quá thời gian chờ. Hãy kiểm tra trạng thái trình khởi chạy và thử lại.")]
+    [TestCase("en", "responseTooLarge", "Launcher response exceeded the maximum allowed size.")]
+    [TestCase("vi", "responseTooLarge", "Phản hồi từ trình khởi chạy vượt quá dung lượng cho phép.")]
+    [TestCase("en", "invalidResponse", "Launcher answered with an unreadable response.")]
+    [TestCase("vi", "invalidResponse", "Trình khởi chạy trả về dữ liệu không hợp lệ.")]
+    public async Task MapsBridgeMessageKeysToLocalizedTextAsync(string culture, string messageKey, string expectedText)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+        const string rawEnglish = "Raw English bridge diagnostic";
+        using var http = new HttpClient(new StubHandler(_ => JsonResponse(
+            HttpStatusCode.BadRequest,
+            new { error = rawEnglish, messageKey })));
+        using var context = CreateContext(isHostComputer: false, new ControlBridgeClient(http, () => "http://127.0.0.1:18480", () => "cu-secret"));
+
+        var cut = context.Render<ClientUpdatesTab>();
+        await cut.InvokeAsync(() => cut.Find("#client-update-refresh").Click());
+
+        var errorText = cut.Find("#client-update-error").TextContent;
+        Assert.That(errorText, Is.EqualTo(expectedText));
+        Assert.That(errorText, Does.Not.Contain(rawEnglish));
+    }
+
+    /// <summary>Falls back to generic localized text when Bridge <c>messageKey</c> is unknown and no raw error is provided.</summary>
+    /// <param name="culture">Culture code.</param>
+    /// <param name="expectedText">Expected fallback text.</param>
+    [TestCase("en", "Could not reach the client update settings. Check that HNMO is running and try again.")]
+    [TestCase("vi", "Không thể tải cài đặt cập nhật client. Hãy kiểm tra HNMO đang chạy và thử lại.")]
+    public async Task UnknownMessageKeyFallsBackToLocalizedTextAsync(string culture, string expectedText)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+        using var http = new HttpClient(new StubHandler(_ => JsonResponse(
+            HttpStatusCode.BadRequest,
+            new { messageKey = "unmappedFutureKey" })));
+        using var context = CreateContext(isHostComputer: false, new ControlBridgeClient(http, () => "http://127.0.0.1:18480", () => "cu-secret"));
+
+        var cut = context.Render<ClientUpdatesTab>();
+        await cut.InvokeAsync(() => cut.Find("#client-update-refresh").Click());
+
+        Assert.That(cut.Find("#client-update-error").TextContent, Is.EqualTo(expectedText));
+    }
+
+    /// <summary>Creates an Administrator bUnit context for the client updates tab.</summary>
+    /// <param name="isHostComputer">Whether the request comes from the host computer.</param>
+    /// <param name="client">Bridge client, or <see langword="null"/> for none.</param>
+    /// <returns>The bUnit context.</returns>
+    internal static BunitContext CreateContext(bool isHostComputer, IControlBridgeClient? client)
     {
         var context = new BunitContext();
         context.JSInterop.Mode = JSRuntimeMode.Loose;

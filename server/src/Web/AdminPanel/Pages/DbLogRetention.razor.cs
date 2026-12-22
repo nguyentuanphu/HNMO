@@ -310,9 +310,13 @@ public partial class DbLogRetention : ComponentBase
             if (!result.Reachable)
             {
                 this._bridgeOnline = false;
-                this._lastMessage = L(
-                    "Launcher control service is unreachable; PostgreSQL VACUUM requires the launcher to be online.",
-                    "Không thể kết nối dịch vụ điều khiển của trình khởi chạy; PostgreSQL VACUUM cần trình khởi chạy đang chạy.");
+                this._lastMessage = string.Equals(result.MessageKey, "timeout", StringComparison.Ordinal)
+                    ? L(
+                        "PostgreSQL VACUUM via the launcher timed out. Check the launcher status before retrying.",
+                        "Yêu cầu PostgreSQL VACUUM qua trình khởi chạy đã quá thời gian chờ. Hãy kiểm tra trạng thái trình khởi chạy trước khi thử lại.")
+                    : L(
+                        "Launcher control service is unreachable; PostgreSQL VACUUM requires the launcher to be online.",
+                        "Không thể kết nối dịch vụ điều khiển của trình khởi chạy; PostgreSQL VACUUM cần trình khởi chạy đang chạy.");
                 return;
             }
 
@@ -354,16 +358,24 @@ public partial class DbLogRetention : ComponentBase
         }
     }
 
+    private static string? MapBridgeMessageKey(string? messageKey, string action) => messageKey switch
+    {
+        "responseTooLarge" => L("Launcher response exceeded the maximum allowed size.", "Phản hồi từ trình khởi chạy vượt quá dung lượng cho phép."),
+        "invalidResponse" => L("Launcher answered with an unreadable response.", "Trình khởi chạy trả về dữ liệu không hợp lệ."),
+        "timeout" => L("The launcher request timed out. Check the launcher status and try again.", "Yêu cầu tới trình khởi chạy đã quá thời gian chờ. Hãy kiểm tra trạng thái trình khởi chạy và thử lại."),
+        "launcherDisabled" => L("Launcher control is disabled on this server.", "Trình điều khiển khởi chạy đang bị tắt trên máy chủ này."),
+        "maintenanceUnavailable" => action == "vacuum"
+            ? L("VACUUM refused: Maintenance service is unavailable.", "Yêu cầu VACUUM bị từ chối: Dịch vụ bảo trì hiện không khả dụng.")
+            : L("Maintenance service is unavailable.", "Dịch vụ bảo trì hiện không khả dụng."),
+        "serviceFailed" => L("Launcher service failed to process the request. Check the launcher logs and try again.", "Dịch vụ trình khởi chạy xử lý yêu cầu thất bại. Hãy kiểm tra nhật ký trình khởi chạy và thử lại."),
+        _ => null,
+    };
+
     private string FormatBridgeFailure(int statusCode, string? error, string? messageKey, string action)
     {
-        if (string.Equals(messageKey, "responseTooLarge", StringComparison.Ordinal))
+        if (MapBridgeMessageKey(messageKey, action) is { } mapped)
         {
-            return L("Launcher response exceeded the maximum allowed size.", "Phản hồi từ trình khởi chạy vượt quá dung lượng cho phép.");
-        }
-
-        if (string.Equals(messageKey, "invalidResponse", StringComparison.Ordinal))
-        {
-            return L("Launcher answered with an unreadable response.", "Trình khởi chạy trả về dữ liệu không hợp lệ.");
+            return mapped;
         }
 
         if (statusCode is 401 or 403)

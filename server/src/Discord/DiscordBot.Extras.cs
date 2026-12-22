@@ -77,7 +77,7 @@ public sealed partial class DiscordBot
         }
         catch (Exception ex)
         {
-            this._logger.LogError(ex, "Error when answering the Discord command {command}.", command.Data.Name);
+            this._logger.LogError("Error when answering the Discord command {command}: {error}", command.Data.Name, this.Redact(ex));
             await this.AnswerFailureAsync(command, true).ConfigureAwait(false);
         }
     }
@@ -106,7 +106,7 @@ public sealed partial class DiscordBot
         }
         catch (Exception ex)
         {
-            this._logger.LogError(ex, "Error when answering the Discord command {command}.", command.Data.Name);
+            this._logger.LogError("Error when answering the Discord command {command}: {error}", command.Data.Name, this.Redact(ex));
             await this.AnswerFailureAsync(command, true).ConfigureAwait(false);
         }
     }
@@ -141,7 +141,7 @@ public sealed partial class DiscordBot
             catch (Exception ex)
             {
                 // E.g. the user doesn't accept direct messages.
-                this._logger.LogWarning(ex, "A direct message for the game event {gameEvent} couldn't be sent.", gameEvent.GetType().Name);
+                this._logger.LogWarning("A direct message for the game event {gameEvent} couldn't be sent: {error}", gameEvent.GetType().Name, this.Redact(ex));
             }
         });
     }
