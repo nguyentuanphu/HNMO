@@ -4,6 +4,8 @@
 
 namespace HNMO.Tests;
 
+using System.Reflection;
+using System.Runtime.ExceptionServices;
 using Microsoft.Extensions.Logging;
 using Moq;
 using HNMO.DataModel;
@@ -836,6 +838,188 @@ public class StorageOverflowRecoveryTests
     }
 
     /// <summary>
+    /// Verifies that when a corrupt JSON recovery row cannot be quarantined, the next save does not overwrite the damaged row.
+    /// </summary>
+    [Test]
+    public void CorruptJsonRecoveryRow_WhenQuarantineWriteFails_NextSaveDoesNotOverwriteDamagedData()
+    {
+        var inner = new InMemoryHnmoPlayerStateRowBackend();
+        var scopeId = StorageOverflowRecoveryStore.BuildScopeKey("acc_corrupt_fail", "CorruptChar", "Inventory");
+        inner.UpsertBatch(
+            [new HnmoFeatureRow(StorageOverflowRecoveryStore.FeatureKey, scopeId, "{not-valid-json", DateTime.UtcNow)],
+            []);
+        var backend = new QuarantineWriteFailingRowBackend(inner);
+
+        var newSnapshot = new StorageOverflowItemSnapshot(
+            Guid.NewGuid(),
+            Group: 14,
+            Number: 13,
+            Level: 0,
+            Durability: 1,
+            HasSkill: false,
+            SocketCount: 0,
+            Serial: Guid.NewGuid(),
+            PetExperience: 0,
+            PentagramElement: 0,
+            PentagramErrtels: null,
+            StorePrice: null,
+            StorePriceCoinTypeValue: null,
+            StorePriceItemGroup: null,
+            StorePriceItemNumber: null,
+            Options: [],
+            ItemSetGroups: [],
+            SourceStorage: "Inventory",
+            OriginalSlot: 12,
+            MovedAtUtc: DateTime.UtcNow);
+
+        Assert.Throws<InvalidOperationException>(() =>
+            StorageOverflowRecoveryStore.SaveOverflowItems(backend, "acc_corrupt_fail", "CorruptChar", "Inventory", [newSnapshot]));
+
+        var storedRows = inner.LoadAll(StorageOverflowRecoveryStore.FeatureKey);
+        Assert.Multiple(() =>
+        {
+            Assert.That(storedRows.Count, Is.EqualTo(1));
+            Assert.That(storedRows[0].ScopeId, Is.EqualTo(scopeId));
+            Assert.That(storedRows[0].PayloadJson, Is.EqualTo("{not-valid-json"));
+            Assert.That(inner.LoadAll(StorageOverflowRecoveryStore.CorruptFeatureKey), Is.Empty);
+            Assert.That(StorageOverflowRecoveryStore.QuarantinedPayloads.Values, Does.Not.Contain("{not-valid-json"));
+        });
+    }
+
+    /// <summary>
+    /// Verifies that if the second database read fails while building the transactional recovery removal for inventory,
+    /// already-restored inventory items are rolled back instead of remaining duplicated in memory.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task RestoreInventoryFromRecovery_SecondDatabaseReadFails_RollsBackRestoredItemsAsync()
+    {
+        StorageOverflowHandler.CurrentRealm = () => "s9";
+        var itemDef = CreateItemDef(group: 0, number: 32, width: 2, height: 2, name: "Rollback Sword");
+        var provider = new TransactionalInMemoryPersistenceContextProvider(new InMemoryPersistenceContextProvider());
+        var (context, logger) = CreateContextWithProviderAndLogger(provider, itemDef);
+        var player = await CreatePersistedTestPlayerAsync(context, "acc_inv_second_read").ConfigureAwait(false);
+        var character = CreatePersistedCharacter(context, player, "InvRollbackChar");
+
+        var snapshotId = Guid.NewGuid();
+        var itemSerial = Guid.NewGuid();
+        var innerBackend = new InMemoryHnmoPlayerStateRowBackend();
+        StorageOverflowRecoveryStore.SaveOverflowItems(
+            innerBackend,
+            "acc_inv_second_read",
+            "InvRollbackChar",
+            "Inventory",
+            [
+                new StorageOverflowItemSnapshot(
+                    snapshotId,
+                    itemDef.Group,
+                    itemDef.Number,
+                    Level: 5,
+                    Durability: 20,
+                    HasSkill: false,
+                    SocketCount: 0,
+                    Serial: itemSerial,
+                    PetExperience: 0,
+                    PentagramElement: 0,
+                    PentagramErrtels: null,
+                    StorePrice: null,
+                    StorePriceCoinTypeValue: null,
+                    StorePriceItemGroup: null,
+                    StorePriceItemNumber: null,
+                    Options: [],
+                    ItemSetGroups: [],
+                    SourceStorage: "Inventory",
+                    OriginalSlot: 12,
+                    MovedAtUtc: DateTime.UtcNow),
+            ]);
+
+        var failingBackend = new SecondReadFailingRowBackend(innerBackend, StorageOverflowRecoveryStore.FeatureKey);
+        HnmoPlayerStateRowStoreRegistry.ConfigurePostgresFactory(_ => failingBackend);
+        try
+        {
+            await player.SetSelectedCharacterAsync(character).ConfigureAwait(false);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(character.Inventory!.Items, Is.Empty, "Restored inventory item must be rolled back when the second database read fails.");
+                Assert.That(player.Inventory!.Items, Is.Empty, "Player inventory storage must not retain rolled-back items.");
+                Assert.That(logger.WarningMessages, Is.Not.Empty);
+            });
+        }
+        finally
+        {
+            HnmoPlayerStateRowStoreRegistry.ResetForTests();
+        }
+    }
+
+    /// <summary>
+    /// Verifies that if the second database read fails while building the transactional recovery removal for vault,
+    /// already-restored vault items are rolled back instead of remaining duplicated in memory.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task RestoreVaultFromRecovery_SecondDatabaseReadFails_RollsBackRestoredItemsAsync()
+    {
+        StorageOverflowHandler.CurrentRealm = () => "s9";
+        var itemDef = CreateItemDef(group: 0, number: 33, width: 2, height: 2, name: "Vault Rollback Sword");
+        var provider = new TransactionalInMemoryPersistenceContextProvider(new InMemoryPersistenceContextProvider());
+        var (context, logger) = CreateContextWithProviderAndLogger(provider, itemDef);
+        var player = await CreatePersistedTestPlayerAsync(context, "acc_vault_second_read").ConfigureAwait(false);
+        var character = CreatePersistedCharacter(context, player, "VaultRollbackChar");
+        player.Account!.Vault = player.PersistenceContext.CreateNew<ItemStorage>();
+        await player.SetSelectedCharacterAsync(character).ConfigureAwait(false);
+
+        var innerBackend = new InMemoryHnmoPlayerStateRowBackend();
+        StorageOverflowRecoveryStore.SaveOverflowItems(
+            innerBackend,
+            "acc_vault_second_read",
+            string.Empty,
+            "Vault",
+            [
+                new StorageOverflowItemSnapshot(
+                    Guid.NewGuid(),
+                    itemDef.Group,
+                    itemDef.Number,
+                    Level: 7,
+                    Durability: 25,
+                    HasSkill: false,
+                    SocketCount: 0,
+                    Serial: Guid.NewGuid(),
+                    PetExperience: 0,
+                    PentagramElement: 0,
+                    PentagramErrtels: null,
+                    StorePrice: null,
+                    StorePriceCoinTypeValue: null,
+                    StorePriceItemGroup: null,
+                    StorePriceItemNumber: null,
+                    Options: [],
+                    ItemSetGroups: [],
+                    SourceStorage: "Vault",
+                    OriginalSlot: 0,
+                    MovedAtUtc: DateTime.UtcNow),
+            ]);
+
+        var vaultStorage = new Storage(InventoryConstants.WarehouseSize, player.Account.Vault, throwOnOverflow: false);
+        var failingBackend = new SecondReadFailingRowBackend(innerBackend, StorageOverflowRecoveryStore.FeatureKey);
+        HnmoPlayerStateRowStoreRegistry.ConfigurePostgresFactory(_ => failingBackend);
+        try
+        {
+            await StorageOverflowHandler.HandleVaultOverflowAsync(player, vaultStorage).ConfigureAwait(false);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(player.Account.Vault.Items, Is.Empty, "Restored vault item must be rolled back when the second database read fails.");
+                Assert.That(vaultStorage.Items, Is.Empty, "Vault storage must not retain rolled-back items.");
+                Assert.That(logger.WarningMessages, Is.Not.Empty);
+            });
+        }
+        finally
+        {
+            HnmoPlayerStateRowStoreRegistry.ResetForTests();
+        }
+    }
+
+    /// <summary>
     /// Verifies that a corrupt JSON recovery row is quarantined instead of being silently overwritten.
     /// </summary>
     [Test]
@@ -928,6 +1112,11 @@ public class StorageOverflowRecoveryTests
 
     private static (GameContext Context, RecordingLogger Logger) CreateContextWithTestLogger(
         params object[] configEntries)
+        => CreateContextWithProviderAndLogger(new InMemoryPersistenceContextProvider(), configEntries);
+
+    private static (GameContext Context, RecordingLogger Logger) CreateContextWithProviderAndLogger(
+        IPersistenceContextProvider persistenceProvider,
+        params object[] configEntries)
     {
         var gameConfig = PlayerTestHelper.CreateGameConfiguration();
         Mock.Get(gameConfig).Setup(c => c.ItemOptions).Returns(new List<ItemOptionDefinition>());
@@ -956,7 +1145,7 @@ public class StorageOverflowRecoveryTests
         var mapInitializer = new MapInitializer(gameConfig, new Microsoft.Extensions.Logging.Abstractions.NullLogger<MapInitializer>(), NullDropGenerator.Instance, null);
         var context = new GameContext(
             gameConfig,
-            new InMemoryPersistenceContextProvider(),
+            persistenceProvider,
             mapInitializer,
             loggerFactory,
             new PlugIns.PlugInManager(null, loggerFactory, null, null),
@@ -1015,6 +1204,115 @@ public class StorageOverflowRecoveryTests
             LastBackup: null,
             Problems: [],
             StorageOverflows: notices);
+    }
+
+    private sealed class QuarantineWriteFailingRowBackend(IHnmoPlayerStateRowBackend inner) : IHnmoPlayerStateRowBackend
+    {
+        public void EnsureSchema() => inner.EnsureSchema();
+
+        public IReadOnlyList<HnmoFeatureRow> LoadAll(string feature) => inner.LoadAll(feature);
+
+        public void UpsertBatch(IReadOnlyList<HnmoFeatureRow> upserts, IReadOnlyList<(string Feature, string ScopeId)> deletes)
+        {
+            if (upserts.Any(u => string.Equals(u.Feature, StorageOverflowRecoveryStore.CorruptFeatureKey, StringComparison.Ordinal)))
+            {
+                throw new InvalidOperationException("Simulated quarantine write failure.");
+            }
+
+            inner.UpsertBatch(upserts, deletes);
+        }
+
+        public int ArchiveExpired(DateTime cutoffUtc, string? feature = null) => inner.ArchiveExpired(cutoffUtc, feature);
+
+        public int CountRows(string? feature = null) => inner.CountRows(feature);
+
+        public int CountArchivedRows(string? feature = null) => inner.CountArchivedRows(feature);
+    }
+
+    private sealed class SecondReadFailingRowBackend(IHnmoPlayerStateRowBackend inner, string targetFeature) : IHnmoPlayerStateRowBackend
+    {
+        private int _loadCount;
+
+        public void EnsureSchema() => inner.EnsureSchema();
+
+        public IReadOnlyList<HnmoFeatureRow> LoadAll(string feature)
+        {
+            if (string.Equals(feature, targetFeature, StringComparison.Ordinal) && System.Threading.Interlocked.Increment(ref this._loadCount) == 2)
+            {
+                throw new InvalidOperationException("Simulated second database read failure.");
+            }
+
+            return inner.LoadAll(feature);
+        }
+
+        public void UpsertBatch(IReadOnlyList<HnmoFeatureRow> upserts, IReadOnlyList<(string Feature, string ScopeId)> deletes)
+            => inner.UpsertBatch(upserts, deletes);
+
+        public int ArchiveExpired(DateTime cutoffUtc, string? feature = null) => inner.ArchiveExpired(cutoffUtc, feature);
+
+        public int CountRows(string? feature = null) => inner.CountRows(feature);
+
+        public int CountArchivedRows(string? feature = null) => inner.CountArchivedRows(feature);
+    }
+
+    private sealed class TransactionalInMemoryPersistenceContextProvider(IPersistenceContextProvider inner) : IPersistenceContextProvider
+    {
+        public IRepositoryProvider RepositoryProvider => inner.RepositoryProvider;
+
+        public IContext CreateNewContext() => inner.CreateNewContext();
+
+        public IContext CreateNewContext(GameConfiguration gameConfiguration) => inner.CreateNewContext(gameConfiguration);
+
+        public IPlayerContext CreateNewPlayerContext(GameConfiguration gameConfiguration)
+            => TransactionalPlayerContextProxy.Wrap(inner.CreateNewPlayerContext(gameConfiguration));
+
+        public IContext CreateNewTradeContext() => inner.CreateNewTradeContext();
+
+        public IContext CreateNewTypedContext(Type editType, bool useCache, GameConfiguration? gameConfiguration = null)
+            => inner.CreateNewTypedContext(editType, useCache, gameConfiguration);
+
+        public IFriendServerContext CreateNewFriendServerContext() => inner.CreateNewFriendServerContext();
+
+        public IGuildServerContext CreateNewGuildContext() => inner.CreateNewGuildContext();
+
+        public IConfigurationContext CreateNewConfigurationContext() => inner.CreateNewConfigurationContext();
+    }
+
+    /// <summary>
+    /// Delegating <see cref="IPlayerContext"/> proxy that enables transactional feature-state writes in tests.
+    /// </summary>
+    public class TransactionalPlayerContextProxy : DispatchProxy
+    {
+        private IPlayerContext _inner = null!;
+
+        /// <summary>Wraps an <see cref="IPlayerContext"/> so <see cref="IPlayerContext.SupportsTransactionalFeatureStateWrites"/> returns <c>true</c>.</summary>
+        /// <param name="inner">The underlying player context.</param>
+        /// <returns>The wrapped proxy.</returns>
+        public static IPlayerContext Wrap(IPlayerContext inner)
+        {
+            var proxy = Create<IPlayerContext, TransactionalPlayerContextProxy>();
+            ((TransactionalPlayerContextProxy)(object)proxy)._inner = inner;
+            return proxy;
+        }
+
+        /// <inheritdoc />
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            if (targetMethod?.Name == $"get_{nameof(IPlayerContext.SupportsTransactionalFeatureStateWrites)}")
+            {
+                return true;
+            }
+
+            try
+            {
+                return targetMethod!.Invoke(this._inner, args);
+            }
+            catch (TargetInvocationException ex) when (ex.InnerException is not null)
+            {
+                ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
+                throw;
+            }
+        }
     }
 
     private sealed class ThrowingRowBackend : IHnmoPlayerStateRowBackend

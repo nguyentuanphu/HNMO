@@ -512,17 +512,18 @@ public static class StorageOverflowRecoveryStore
     private static void QuarantineCorruptPayload(IHnmoPlayerStateRowBackend backend, string scopeId, string payloadJson, JsonException ex)
     {
         var quarantineScope = $"{scopeId}|{DateTime.UtcNow:yyyyMMddHHmmssfff}";
-        InMemoryQuarantine[quarantineScope] = payloadJson;
         System.Diagnostics.Trace.TraceError($"Corrupt storage overflow recovery payload for scope '{scopeId}' quarantined under '{quarantineScope}': {ex.Message}");
         try
         {
             backend.UpsertBatch(
                 [new HnmoFeatureRow(CorruptFeatureKey, quarantineScope, payloadJson, DateTime.UtcNow)],
                 []);
+            InMemoryQuarantine[quarantineScope] = payloadJson;
         }
         catch (Exception backendEx) when (backendEx is not OperationCanceledException)
         {
             System.Diagnostics.Trace.TraceWarning($"Could not persist quarantined overflow payload for '{scopeId}': {backendEx.Message}");
+            throw;
         }
     }
 

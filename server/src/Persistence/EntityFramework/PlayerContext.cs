@@ -614,7 +614,7 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
             {
                 await UpsertFeatureStateInTransactionAsync(
                     context,
-                    new FeatureStateWrite(row.Feature, row.ScopeId, row.PayloadJson, row.UpdatedAtUtc),
+                    new FeatureStateWrite(row.Feature, row.ScopeId, row.PayloadJson, row.UpdatedAtUtc, ExpiresAtUtc: row.ExpiresAtUtc),
                     token).ConfigureAwait(false);
             }
 

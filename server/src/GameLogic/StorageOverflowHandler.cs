@@ -497,13 +497,26 @@ internal static class StorageOverflowHandler
         var useTransactionalFeatureWrites = !explicitBackend
             && player.PersistenceContext is { SupportsTransactionalFeatureStateWrites: true };
 
-        bool committed;
+        var committed = false;
         if (useTransactionalFeatureWrites)
         {
-            var (upsert, delete) = StorageOverflowRecoveryStore.BuildRemoveMutation(backend, accountLogin, characterName, sourceStorage, idsToRemove);
-            var upserts = upsert is not null ? new[] { upsert } : Array.Empty<HnmoFeatureRow>();
-            var deletes = delete.HasValue ? new[] { delete.Value } : Array.Empty<(string, string)>();
-            committed = await TrySaveOwnContextWithFeatureStatesAsync(player, upserts, deletes, $"restoring {sourceStorage} overflow items").ConfigureAwait(false);
+            try
+            {
+                var (upsert, delete) = StorageOverflowRecoveryStore.BuildRemoveMutation(backend, accountLogin, characterName, sourceStorage, idsToRemove);
+                var upserts = upsert is not null ? new[] { upsert } : Array.Empty<HnmoFeatureRow>();
+                var deletes = delete.HasValue ? new[] { delete.Value } : Array.Empty<(string, string)>();
+                committed = await TrySaveOwnContextWithFeatureStatesAsync(player, upserts, deletes, $"restoring {sourceStorage} overflow items").ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                player.Logger.LogWarning(
+                    ex,
+                    "Failed to build or commit transactional {SourceStorage} recovery removal for account {Account}, character {Character}.",
+                    sourceStorage,
+                    accountLogin,
+                    characterName);
+                committed = false;
+            }
         }
         else
         {
@@ -613,13 +626,24 @@ internal static class StorageOverflowHandler
         var useTransactionalFeatureWrites = !explicitBackend
             && player.PersistenceContext is { SupportsTransactionalFeatureStateWrites: true };
 
-        bool committed;
+        var committed = false;
         if (useTransactionalFeatureWrites)
         {
-            var (upsert, delete) = StorageOverflowRecoveryStore.BuildRemoveMutation(backend, accountLogin, string.Empty, "Vault", idsToRemove);
-            var upserts = upsert is not null ? new[] { upsert } : Array.Empty<HnmoFeatureRow>();
-            var deletes = delete.HasValue ? new[] { delete.Value } : Array.Empty<(string, string)>();
-            committed = await TrySaveOwnContextWithFeatureStatesAsync(player, upserts, deletes, "restoring vault overflow items").ConfigureAwait(false);
+            try
+            {
+                var (upsert, delete) = StorageOverflowRecoveryStore.BuildRemoveMutation(backend, accountLogin, string.Empty, "Vault", idsToRemove);
+                var upserts = upsert is not null ? new[] { upsert } : Array.Empty<HnmoFeatureRow>();
+                var deletes = delete.HasValue ? new[] { delete.Value } : Array.Empty<(string, string)>();
+                committed = await TrySaveOwnContextWithFeatureStatesAsync(player, upserts, deletes, "restoring vault overflow items").ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                player.Logger.LogWarning(
+                    ex,
+                    "Failed to build or commit transactional vault recovery removal for account {Account}.",
+                    accountLogin);
+                committed = false;
+            }
         }
         else
         {
