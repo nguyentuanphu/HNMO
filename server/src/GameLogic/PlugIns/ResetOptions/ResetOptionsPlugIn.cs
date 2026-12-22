@@ -14,6 +14,7 @@ using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlayerActions;
 using HNMO.GameLogic.PlugIns.CatchupCap;
 using HNMO.GameLogic.PlugIns.GiftCodes;
+using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.PlugIns.TopRaces;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Character;
@@ -35,7 +36,10 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
     private static readonly ConcurrentDictionary<byte, IGameContext> Contexts = new();
 
     private readonly LogoutAction _logoutAction = new();
-    private DateTime _nextTickUtc = DateTime.UtcNow + TimeSpan.FromSeconds(15);
+
+    /// <summary>The time of the next run, for each game server: they share this instance.</summary>
+    private readonly PerServerSchedule _schedule = new(TimeSpan.FromSeconds(15));
+
     private int _running;
     private (ResetOptionsConfiguration Configuration, ResetEngine Engine)? _engine;
 
@@ -247,8 +251,7 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
             return;
         }
 
-        var now = DateTime.UtcNow;
-        if (now < this._nextTickUtc || Interlocked.Exchange(ref this._running, 1) == 1)
+        if (!this._schedule.IsDue(gameContext) || Interlocked.Exchange(ref this._running, 1) == 1)
         {
             return;
         }
@@ -256,7 +259,7 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
         try
         {
             var engine = this.GetEngine();
-            this._nextTickUtc = now + TimeSpan.FromSeconds(Math.Clamp(engine.Configuration.Delegated.CheckSeconds, 5, 3600));
+            this._schedule.ScheduleNextRun(gameContext, TimeSpan.FromSeconds(Math.Clamp(engine.Configuration.Delegated.CheckSeconds, 5, 3600)));
             if (!engine.Configuration.Delegated.Enabled)
             {
                 return;
@@ -287,7 +290,7 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
     }
 
     /// <inheritdoc />
-    public void ForceStart() => this._nextTickUtc = DateTime.UtcNow;
+    public void ForceStart() => this._schedule.ForceStart();
 
     /// <summary>
     /// Does a delegated reset of an offline leveling character when it's due: the level is reached, the limits allow it

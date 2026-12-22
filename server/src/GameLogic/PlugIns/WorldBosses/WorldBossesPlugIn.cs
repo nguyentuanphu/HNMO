@@ -14,6 +14,7 @@ using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlugIns.Missions;
+using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.Interfaces;
@@ -47,8 +48,13 @@ public class WorldBossesPlugIn : IPeriodicTaskPlugIn, IAttackableGotHitPlugIn, I
     private static readonly SemaphoreSlim SpawnLock = new(1, 1);
 
     private readonly ConcurrentDictionary<Player, DateTime> _fighting = new();
-    private DateTime _nextTickUtc = DateTime.UtcNow;
-    private DateTime _nextDeliveryUtc = DateTime.UtcNow + DeliveryInterval;
+
+    /// <summary>The time of the next run, for each game server: they share this instance.</summary>
+    private readonly PerServerSchedule _schedule = new();
+
+    /// <summary>The time of the next delivery, for each game server.</summary>
+    private readonly PerServerSchedule _deliverySchedule = new(DeliveryInterval);
+
     private int _running;
     private (WorldBossesConfiguration Configuration, WorldBossEngine Engine)? _engine;
 
@@ -165,14 +171,14 @@ public class WorldBossesPlugIn : IPeriodicTaskPlugIn, IAttackableGotHitPlugIn, I
     public async ValueTask ExecuteTaskAsync(GameContext gameContext)
     {
         var now = DateTime.UtcNow;
-        if (now < this._nextTickUtc || Interlocked.Exchange(ref this._running, 1) == 1)
+        if (!this._schedule.IsDue(gameContext) || Interlocked.Exchange(ref this._running, 1) == 1)
         {
             return;
         }
 
         try
         {
-            this._nextTickUtc = now + TickInterval;
+            this._schedule.ScheduleNextRun(gameContext, TickInterval);
             var serverId = ServerIdOf(gameContext);
             Contexts[serverId] = gameContext;
             var engine = this.GetEngine();
@@ -208,9 +214,8 @@ public class WorldBossesPlugIn : IPeriodicTaskPlugIn, IAttackableGotHitPlugIn, I
             }
 
             await this.PushFightersAsync(now).ConfigureAwait(false);
-            if (now >= this._nextDeliveryUtc)
+            if (this._deliverySchedule.TryStartRun(gameContext, DeliveryInterval))
             {
-                this._nextDeliveryUtc = now + DeliveryInterval;
                 foreach (var player in await gameContext.GetPlayersAsync().ConfigureAwait(false))
                 {
                     if (IsCounted(player) && TryGetKeys(player, out var characterId, out _) && engine.Owed(characterId).Count > 0)
@@ -233,7 +238,7 @@ public class WorldBossesPlugIn : IPeriodicTaskPlugIn, IAttackableGotHitPlugIn, I
     }
 
     /// <inheritdoc />
-    public void ForceStart() => this._nextTickUtc = DateTime.UtcNow;
+    public void ForceStart() => this._schedule.ForceStart();
 
     /// <inheritdoc />
     public void AttackableGotHit(IAttackable attackable, IAttacker attacker, HitInfo hitInfo)

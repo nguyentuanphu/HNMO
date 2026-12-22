@@ -58,6 +58,10 @@ public sealed class S6EventsPlugIn :
     private readonly ConcurrentDictionary<Monster, byte> _lorenMobs = new();
     private LmsPhase _lmsPhase = LmsPhase.Idle;
     private DateTime _phaseDeadlineUtc = DateTime.MinValue;
+
+    /// <summary>The running game servers. They share this instance, but its events take place on one of them only.</summary>
+    private readonly ConcurrentDictionary<byte, IGameContext> _contexts = new();
+
     private DateTime _lastTickUtc = DateTime.MinValue;
     private string _activeRoundId = string.Empty;
     private bool _lorenActive;
@@ -156,6 +160,14 @@ public sealed class S6EventsPlugIn :
     public async ValueTask ExecuteTaskAsync(GameContext gameContext)
     {
         if (this.Configuration is not { Enabled: true } cfg || (!cfg.LmsEnabled && !cfg.LorenDeepEnabled))
+        {
+            return;
+        }
+
+        // The waves and the messages of an event belong to one server: without this, each came from whichever
+        // server's timer was first, so the monsters of one event were spread over the maps of all servers.
+        if (!KnownGameContextRegistry.TryRegister(this._contexts, gameContext, out var serverId)
+            || KnownGameContextRegistry.MinActiveServerId(this._contexts) != serverId)
         {
             return;
         }

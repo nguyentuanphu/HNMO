@@ -62,6 +62,10 @@ public sealed class SeasonNineEventsPlugIn :
     private readonly ConcurrentDictionary<string, ActiveEventMatch> _activeMatches = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<Monster, string> _mobToEventKey = new();
     private readonly ConcurrentQueue<(GameMap Map, byte X, byte Y)> _pendingUrukSpawns = new();
+
+    /// <summary>The running game servers. They share this instance, but its events take place on one of them only.</summary>
+    private readonly ConcurrentDictionary<byte, IGameContext> _contexts = new();
+
     private DateTime _lastTickUtc = DateTime.MinValue;
     private SeasonNineEventsStore? _store;
     private int _tickRunning;
@@ -126,6 +130,14 @@ public sealed class SeasonNineEventsPlugIn :
     public async ValueTask ExecuteTaskAsync(GameContext gameContext)
     {
         if (this.Configuration is not { Enabled: true } cfg || (cfg.SeasonNineOnly && !this.IsSeasonNineRealm()))
+        {
+            return;
+        }
+
+        // The waves and the messages of an event belong to one server: without this, each came from whichever
+        // server's timer was first, so the monsters of one event were spread over the maps of all servers.
+        if (!KnownGameContextRegistry.TryRegister(this._contexts, gameContext, out var serverId)
+            || KnownGameContextRegistry.MinActiveServerId(this._contexts) != serverId)
         {
             return;
         }

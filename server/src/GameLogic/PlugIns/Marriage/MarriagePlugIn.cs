@@ -43,7 +43,9 @@ public sealed class MarriagePlugIn :
     };
 
     private (MarriageConfiguration Config, MarriageEngine Engine)? _engine;
-    private DateTime _lastTickUtc = DateTime.MinValue;
+
+    /// <summary>The time of the next run, for each game server: they share this instance.</summary>
+    private readonly PerServerSchedule _schedule = new();
 
     /// <inheritdoc />
     public MarriageConfiguration? Configuration { get; set; }
@@ -75,13 +77,11 @@ public sealed class MarriagePlugIn :
     /// <inheritdoc />
     public async ValueTask ExecuteTaskAsync(GameContext gameContext)
     {
-        var utcNow = DateTime.UtcNow;
-        if (utcNow - this._lastTickUtc < TimeSpan.FromSeconds(15))
+        if (!this._schedule.TryStartRun(gameContext, TimeSpan.FromSeconds(15)))
         {
             return;
         }
 
-        this._lastTickUtc = utcNow;
         var engine = this.GetEngine();
         await gameContext.ForEachPlayerAsync(async player => await this.RefreshCoupleBonusAsync(player, engine).ConfigureAwait(false)).ConfigureAwait(false);
     }

@@ -12,6 +12,7 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlugIns.Missions;
+using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.Interfaces;
@@ -39,9 +40,11 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
     /// <summary>The players with a running guide and the kind of their current step, so the hooks stay cheap.</summary>
     private readonly ConcurrentDictionary<Player, OnboardingStepKind?> _current = new();
 
-    private DateTime _nextCheckUtc = DateTime.UtcNow;
+    /// <summary>The time of the next check, for each game server: they share this instance.</summary>
+    private readonly PerServerSchedule _checkSchedule = new();
 
-    private DateTime _nextDeliverUtc = DateTime.UtcNow + DeliverInterval;
+    /// <summary>The time of the next delivery, for each game server.</summary>
+    private readonly PerServerSchedule _deliverSchedule = new(DeliverInterval);
 
     private (OnboardingConfiguration Configuration, OnboardingEngine Engine)? _engine;
 
@@ -246,18 +249,12 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
     /// <inheritdoc />
     public async ValueTask ExecuteTaskAsync(GameContext gameContext)
     {
-        var now = DateTime.UtcNow;
-        if (now < this._nextCheckUtc)
+        if (!this._checkSchedule.TryStartRun(gameContext, CheckInterval))
         {
             return;
         }
 
-        this._nextCheckUtc = now + CheckInterval;
-        var deliver = now >= this._nextDeliverUtc;
-        if (deliver)
-        {
-            this._nextDeliverUtc = now + DeliverInterval;
-        }
+        var deliver = this._deliverSchedule.TryStartRun(gameContext, DeliverInterval);
 
         try
         {
@@ -297,7 +294,7 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
     }
 
     /// <inheritdoc />
-    public void ForceStart() => this._nextCheckUtc = DateTime.UtcNow;
+    public void ForceStart() => this._checkSchedule.ForceStart();
 
     /// <inheritdoc />
     public ValueTask AttackableGotKilledAsync(IAttackable killed, IAttacker? killer)

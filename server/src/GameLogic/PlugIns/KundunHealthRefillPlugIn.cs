@@ -4,8 +4,10 @@
 
 namespace HNMO.GameLogic.PlugIns;
 
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.Properties;
 using HNMO.PlugIns;
 
@@ -20,9 +22,11 @@ public class KundunHealthRefillPlugIn : IPeriodicTaskPlugIn, ISupportCustomConfi
 {
     private static readonly TimeSpan Second = TimeSpan.FromSeconds(1);
 
-    private DateTime _nextSecondUtc = DateTime.MinValue;
+    /// <summary>The time of the next refill of the second, for each game server: they share this instance.</summary>
+    private readonly PerServerSchedule _secondSchedule = new();
 
-    private DateTime _nextIntervalUtc = DateTime.MinValue;
+    /// <summary>The time of the next refill of the interval, for each game server. The first one waits for a whole interval.</summary>
+    private readonly ConditionalWeakTable<IGameContext, PerServerSchedule> _intervalSchedules = new();
 
     /// <inheritdoc />
     public KundunHealthRefillConfiguration? Configuration { get; set; }
@@ -33,23 +37,16 @@ public class KundunHealthRefillPlugIn : IPeriodicTaskPlugIn, ISupportCustomConfi
     /// <inheritdoc />
     public async ValueTask ExecuteTaskAsync(GameContext gameContext)
     {
-        var now = DateTime.UtcNow;
         var configuration = this.Configuration ??= new KundunHealthRefillConfiguration();
-        if (this._nextIntervalUtc == DateTime.MinValue)
-        {
-            this._nextIntervalUtc = now + configuration.Interval;
-        }
-
+        var intervalSchedule = this._intervalSchedules.GetValue(gameContext, _ => new PerServerSchedule(configuration.Interval));
         var amount = 0;
-        if (now >= this._nextSecondUtc)
+        if (this._secondSchedule.TryStartRun(gameContext, Second))
         {
-            this._nextSecondUtc = now + Second;
             amount += configuration.HealthPerSecond;
         }
 
-        if (configuration.Interval > TimeSpan.Zero && now >= this._nextIntervalUtc)
+        if (configuration.Interval > TimeSpan.Zero && intervalSchedule.TryStartRun(gameContext, configuration.Interval))
         {
-            this._nextIntervalUtc = now + configuration.Interval;
             amount += configuration.HealthPerInterval;
         }
 
@@ -67,7 +64,7 @@ public class KundunHealthRefillPlugIn : IPeriodicTaskPlugIn, ISupportCustomConfi
     /// <inheritdoc />
     public void ForceStart()
     {
-        this._nextSecondUtc = DateTime.UtcNow;
+        this._secondSchedule.ForceStart();
     }
 
     /// <summary>

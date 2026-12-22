@@ -15,6 +15,7 @@ using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlugIns.Missions;
+using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.PlugIns.WorldBosses;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Inventory;
@@ -62,7 +63,8 @@ public class GuildsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, IMi
 
     private readonly ConcurrentDictionary<string, int> _onlineMinutes = new(StringComparer.Ordinal);
 
-    private DateTime _nextTickUtc = DateTime.UtcNow + TimeSpan.FromSeconds(20);
+    /// <summary>The time of the next run, for each game server: they share this instance.</summary>
+    private readonly PerServerSchedule _schedule = new(TimeSpan.FromSeconds(20));
 
     private int _running;
 
@@ -243,14 +245,14 @@ public class GuildsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, IMi
         var now = DateTime.UtcNow;
         var serverId = ServerIdOf(gameContext);
         Contexts[serverId] = gameContext;
-        if (now < this._nextTickUtc || Interlocked.Exchange(ref this._running, 1) == 1)
+        if (!this._schedule.IsDue(gameContext) || Interlocked.Exchange(ref this._running, 1) == 1)
         {
             return;
         }
 
         try
         {
-            this._nextTickUtc = now + TickInterval;
+            this._schedule.ScheduleNextRun(gameContext, TickInterval);
             var engine = this.GetEngine();
             foreach (var player in await gameContext.GetPlayersAsync().ConfigureAwait(false))
             {
@@ -283,7 +285,7 @@ public class GuildsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, IMi
     }
 
     /// <inheritdoc />
-    public void ForceStart() => this._nextTickUtc = DateTime.UtcNow;
+    public void ForceStart() => this._schedule.ForceStart();
 
     /// <summary>
     /// Credits the guild experience the Arena's guild war owes (owner's choice, 2026-11-21): only Season 6.3 holds the

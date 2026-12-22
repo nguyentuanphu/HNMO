@@ -11,6 +11,7 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Offline;
+using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.GameLogic.Views.NPC;
@@ -34,7 +35,10 @@ public class MissionsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, I
     private static MissionStore? _store;
 
     private readonly ConcurrentDictionary<Player, DateTime> _lastTick = new();
-    private DateTime _nextTickUtc = DateTime.UtcNow + TickInterval;
+
+    /// <summary>The time of the next run, for each game server: they share this instance.</summary>
+    private readonly PerServerSchedule _schedule = new(TickInterval);
+
     private (MissionsConfiguration Configuration, MissionEngine Engine)? _engine;
 
     /// <inheritdoc />
@@ -238,16 +242,15 @@ public class MissionsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, I
     /// <inheritdoc />
     public async ValueTask ExecuteTaskAsync(GameContext gameContext)
     {
-        var now = DateTime.UtcNow;
-        if (now < this._nextTickUtc)
+        if (!this._schedule.TryStartRun(gameContext, TickInterval))
         {
             return;
         }
 
-        this._nextTickUtc = now + TickInterval;
+        var now = DateTime.UtcNow;
         var engine = this.GetEngine();
         var players = await gameContext.GetPlayersAsync().ConfigureAwait(false);
-        foreach (var gone in this._lastTick.Keys.Except(players).ToList())
+        foreach (var gone in this._lastTick.Keys.Where(p => p.GameContext == gameContext).Except(players).ToList())
         {
             this._lastTick.TryRemove(gone, out _);
         }
@@ -286,7 +289,7 @@ public class MissionsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, I
     }
 
     /// <inheritdoc />
-    public void ForceStart() => this._nextTickUtc = DateTime.UtcNow;
+    public void ForceStart() => this._schedule.ForceStart();
 
     /// <inheritdoc />
     public async ValueTask AttackableGotKilledAsync(IAttackable killed, IAttacker? killer)

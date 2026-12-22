@@ -12,6 +12,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.Offline;
+using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.Views;
 using HNMO.Interfaces;
 using HNMO.PlugIns;
@@ -31,7 +32,9 @@ public class GiftCodesPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn, I
     private static readonly TimeSpan TickInterval = TimeSpan.FromSeconds(20);
     private static readonly ConcurrentDictionary<byte, IGameContext> Contexts = new();
 
-    private DateTime _nextTickUtc = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+    /// <summary>The time of the next run, for each game server: they share this instance.</summary>
+    private readonly PerServerSchedule _schedule = new(TimeSpan.FromSeconds(10));
+
     private int _running;
     private (GiftCodesConfiguration Configuration, GiftCodeEngine Engine)? _engine;
 
@@ -299,15 +302,14 @@ public class GiftCodesPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn, I
             return;
         }
 
-        var now = DateTime.UtcNow;
-        if (now < this._nextTickUtc || Interlocked.Exchange(ref this._running, 1) == 1)
+        if (!this._schedule.IsDue(gameContext) || Interlocked.Exchange(ref this._running, 1) == 1)
         {
             return;
         }
 
         try
         {
-            this._nextTickUtc = now + TickInterval;
+            this._schedule.ScheduleNextRun(gameContext, TickInterval);
             var engine = this.GetEngine();
             if (KnownGameContextRegistry.MinActiveServerId(Contexts) == serverId)
             {
@@ -345,7 +347,7 @@ public class GiftCodesPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn, I
     }
 
     /// <inheritdoc />
-    public void ForceStart() => this._nextTickUtc = DateTime.UtcNow;
+    public void ForceStart() => this._schedule.ForceStart();
 
     /// <inheritdoc />
     public ValueTask PlayerStateChangedAsync(Player player, State previousState, State currentState)

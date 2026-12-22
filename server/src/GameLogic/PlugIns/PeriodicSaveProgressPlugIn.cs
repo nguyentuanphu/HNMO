@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlugIns;
 
 using System.Runtime.InteropServices;
+using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -15,7 +16,8 @@ using HNMO.PlugIns;
 [Guid("CEBBD5BD-B0DF-4768-816D-AF8DF78888B2")]
 public class PeriodicSaveProgressPlugIn : IPeriodicTaskPlugIn, ISupportCustomConfiguration<PeriodicSaveProgressPlugInConfiguration>, ISupportDefaultCustomConfiguration
 {
-    private DateTime _nextRunUtc = DateTime.UtcNow;
+    /// <summary>The time of the next run, for each game server: they share this instance.</summary>
+    private readonly PerServerSchedule _schedule = new();
 
     /// <inheritdoc />
     public PeriodicSaveProgressPlugInConfiguration? Configuration { get; set; }
@@ -23,13 +25,11 @@ public class PeriodicSaveProgressPlugIn : IPeriodicTaskPlugIn, ISupportCustomCon
     /// <inheritdoc />
     public async ValueTask ExecuteTaskAsync(GameContext gameContext)
     {
-        if (DateTime.UtcNow < this._nextRunUtc)
+        var configuration = this.Configuration ??= CreateDefaultConfiguration();
+        if (!this._schedule.TryStartRun(gameContext, configuration.Interval))
         {
             return;
         }
-
-        var configuration = this.Configuration ??= CreateDefaultConfiguration();
-        this._nextRunUtc = DateTime.UtcNow + configuration.Interval;
 
         var logger = gameContext.LoggerFactory.CreateLogger(this.GetType().Name);
         using var scope = logger.BeginScope(gameContext);
@@ -74,7 +74,7 @@ public class PeriodicSaveProgressPlugIn : IPeriodicTaskPlugIn, ISupportCustomCon
     /// <inheritdoc />
     public void ForceStart()
     {
-        this._nextRunUtc = DateTime.UtcNow;
+        this._schedule.ForceStart();
     }
 
     /// <inheritdoc />

@@ -15,6 +15,7 @@ using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlugIns.Community;
 using HNMO.GameLogic.PlugIns.Guilds;
 using HNMO.GameLogic.PlugIns.Missions;
+using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.PlugIns.WorldBosses;
 using HNMO.GameLogic.Views;
 using HNMO.Interfaces;
@@ -41,7 +42,9 @@ public class TopRacesPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, I
     private static readonly ConcurrentDictionary<byte, IGameContext> Contexts = new();
     private static readonly ConcurrentDictionary<uint, (Guid Id, string Name, DateTime AtUtc)> GuildKeys = new();
 
-    private DateTime _nextTickUtc = DateTime.UtcNow + TimeSpan.FromSeconds(15);
+    /// <summary>The time of the next run, for each game server: they share this instance.</summary>
+    private readonly PerServerSchedule _schedule = new(TimeSpan.FromSeconds(15));
+
     private int _running;
     private (TopRacesConfiguration Configuration, TopRaceEngine Engine)? _engine;
 
@@ -186,14 +189,14 @@ public class TopRacesPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, I
         var now = DateTime.UtcNow;
         var serverId = ServerIdOf(gameContext);
         Contexts[serverId] = gameContext;
-        if (now < this._nextTickUtc || Interlocked.Exchange(ref this._running, 1) == 1)
+        if (!this._schedule.IsDue(gameContext) || Interlocked.Exchange(ref this._running, 1) == 1)
         {
             return;
         }
 
         try
         {
-            this._nextTickUtc = now + TickInterval;
+            this._schedule.ScheduleNextRun(gameContext, TickInterval);
             var engine = this.GetEngine();
             engine.Roll(now);
             foreach (var player in await gameContext.GetPlayersAsync().ConfigureAwait(false))
@@ -228,7 +231,7 @@ public class TopRacesPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, I
     }
 
     /// <inheritdoc />
-    public void ForceStart() => this._nextTickUtc = DateTime.UtcNow;
+    public void ForceStart() => this._schedule.ForceStart();
 
     /// <inheritdoc />
     public ValueTask AttackableGotKilledAsync(IAttackable killed, IAttacker? killer)

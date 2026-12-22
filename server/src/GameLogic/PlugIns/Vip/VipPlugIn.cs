@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.PlugIns.Vip;
 using System.Runtime.InteropServices;
 using System.Threading;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.PlugIns.UltimateAutoPlay;
 using HNMO.PlugIns;
 
@@ -17,7 +18,9 @@ using HNMO.PlugIns;
 public sealed class VipPlugIn : IPlayerStateChangedPlugIn, IPeriodicTaskPlugIn, ISupportCustomConfiguration<VipConfiguration>, ISupportDefaultCustomConfiguration, IDisabledByDefault
 {
     private readonly VipNotices _notices = new();
-    private long _nextTickUtc;
+
+    /// <summary>The time of the next run, for each game server: they share this instance.</summary>
+    private readonly PerServerSchedule _schedule = new();
 
     /// <inheritdoc />
     public VipConfiguration? Configuration { get; set; }
@@ -47,13 +50,11 @@ public sealed class VipPlugIn : IPlayerStateChangedPlugIn, IPeriodicTaskPlugIn, 
     /// <inheritdoc />
     public async ValueTask ExecuteTaskAsync(GameContext gameContext)
     {
-        var now = DateTime.UtcNow;
-        if (this.Configuration is null || now.Ticks < Interlocked.Read(ref this._nextTickUtc))
+        if (this.Configuration is null || !this._schedule.TryStartRun(gameContext, TimeSpan.FromMinutes(1)))
         {
             return;
         }
 
-        Interlocked.Exchange(ref this._nextTickUtc, now.AddMinutes(1).Ticks);
         foreach (var player in await gameContext.GetPlayersAsync().ConfigureAwait(false))
         {
             if (player.Attributes?[Stats.IsVip] > 0)
@@ -64,7 +65,7 @@ public sealed class VipPlugIn : IPlayerStateChangedPlugIn, IPeriodicTaskPlugIn, 
     }
 
     /// <inheritdoc />
-    public void ForceStart() => Interlocked.Exchange(ref this._nextTickUtc, 0);
+    public void ForceStart() => this._schedule.ForceStart();
 
     private ValueTask CheckAsync(Player player)
         => player.RunPersistenceExclusiveAsync(async () =>

@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.PlugIns.Arena;
 using System.Collections.Concurrent;
 using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
+using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.Properties;
 using HNMO.Persistence;
 using HNMO.PlugIns;
@@ -29,7 +30,9 @@ public sealed class ArenaScheduleNoticesPlugIn : IPeriodicTaskPlugIn
     private static DateTime _cacheReadUtc = DateTime.MinValue;
 
     private readonly ConcurrentDictionary<string, byte> _sent = new();
-    private DateTime _nextUtc;
+
+    /// <summary>The time of the next run, for each game server: they share this instance.</summary>
+    private readonly PerServerSchedule _schedule = new();
 
     /// <summary>The Arena's scheduled battles (read from the shared database at most every 30 seconds per program).</summary>
     /// <returns>The battles; none when the Arena doesn't run or there's no shared database.</returns>
@@ -79,13 +82,13 @@ public sealed class ArenaScheduleNoticesPlugIn : IPeriodicTaskPlugIn
     /// <inheritdoc />
     public async ValueTask ExecuteTaskAsync(GameContext gameContext)
     {
-        var now = DateTime.UtcNow;
-        if (ArenaRules.Active || now < this._nextUtc)
+        if (ArenaRules.Active || !this._schedule.TryStartRun(gameContext, TimeSpan.FromSeconds(20)))
         {
             return;
         }
 
-        this._nextUtc = now.AddSeconds(20);
+        var now = DateTime.UtcNow;
+        var serverId = (gameContext as IGameServerContext)?.Id ?? 0;
         foreach (var entry in Schedules())
         {
             if (entry.NextStartUtc is not { } start)
@@ -95,7 +98,7 @@ public sealed class ArenaScheduleNoticesPlugIn : IPeriodicTaskPlugIn
 
             var starting = now >= start && now < start + TimeSpan.FromMinutes(2);
             var soon = now >= start - NoticeBefore && now < start;
-            if ((!starting && !soon) || !this._sent.TryAdd($"{entry.Kind}|{start:o}|{starting}", 0))
+            if ((!starting && !soon) || !this._sent.TryAdd($"{serverId}|{entry.Kind}|{start:o}|{starting}", 0))
             {
                 continue;
             }
@@ -109,5 +112,5 @@ public sealed class ArenaScheduleNoticesPlugIn : IPeriodicTaskPlugIn
     }
 
     /// <inheritdoc />
-    public void ForceStart() => this._nextUtc = DateTime.MinValue;
+    public void ForceStart() => this._schedule.ForceStart();
 }
