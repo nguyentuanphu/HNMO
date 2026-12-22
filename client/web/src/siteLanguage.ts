@@ -2,11 +2,11 @@
 import { gameName, loadGameName, showCommunityLinks } from './gameName.js';
 import { currentLanguage, onLanguageChange, savedLanguage, setLanguage, translate } from './i18n.js';
 
-const PICKERS = '[data-site-language], [data-gift-lang], [data-reset-lang], [data-safety-lang]';
+const PICKERS = '[data-site-language], [data-play-lang], [data-gift-lang], [data-reset-lang], [data-safety-lang]';
 let synchronizing = false;
 
 function buttonLanguage(button: HTMLElement): string | undefined {
-  return button.dataset.siteLanguage ?? button.dataset.giftLang ?? button.dataset.resetLang ?? button.dataset.safetyLang;
+  return button.dataset.siteLanguage ?? button.dataset.playLang ?? button.dataset.giftLang ?? button.dataset.resetLang ?? button.dataset.safetyLang;
 }
 
 function updateLabels(): void {

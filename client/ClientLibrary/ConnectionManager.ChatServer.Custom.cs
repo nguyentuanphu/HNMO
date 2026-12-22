@@ -5,6 +5,7 @@
 namespace HNMO.Client.Library;
 
 using System;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using HNMO.Network;
@@ -45,10 +46,13 @@ public partial class ConnectionManager
             connection.CreateAndSend(pipeWriter =>
             {
                 var length = AuthenticateRef.Length;
-                var packet = new AuthenticateRef(pipeWriter.GetSpan(length)[..length]);
+                var span = pipeWriter.GetSpan(length)[..length];
+                span.Clear();
+                var packet = new AuthenticateRef(span);
                 packet.RoomId = @roomId;
 
-                var tokenString = token.ToString();
+                packet.Token.Clear();
+                var tokenString = token.ToString(CultureInfo.InvariantCulture);
                 Encoding.UTF8.GetBytes(tokenString, packet.Token);
                 TokenEncryptor.Encrypt(packet);
 

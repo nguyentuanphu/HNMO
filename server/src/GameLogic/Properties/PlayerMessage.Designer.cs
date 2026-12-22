@@ -624,6 +624,15 @@ namespace HNMO.GameLogic.Properties {
                 return ResourceManager.GetString("DiscordLinkCode", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Please wait {0} seconds before requesting another Discord link code..
+        /// </summary>
+        public static string DiscordLinkCodeCooldown {
+            get {
+                return ResourceManager.GetString("DiscordLinkCodeCooldown", resourceCulture);
+            }
+        }
         
         /// <summary>
         ///   Looks up a localized string similar to Your account is linked to the Discord user {0}, who appears as {1}. Use /discord unlink to remove the link..

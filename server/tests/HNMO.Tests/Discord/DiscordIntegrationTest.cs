@@ -50,17 +50,17 @@ public class DiscordIntegrationTest
     [Test]
     public async Task NotifierIsCreatedAgainWhenTheSettingsChangeAsync()
     {
-        var (integration, configuration) = await StartAsync(new Dictionary<string, string?> { [WebhookKey] = "https://discord.example/api/webhooks/1/token" }).ConfigureAwait(false);
+        var (integration, configuration) = await StartAsync(new Dictionary<string, string?> { [WebhookKey] = "https://discord.com/api/webhooks/1/fake-test-token" }).ConfigureAwait(false);
         await using (integration.ConfigureAwait(false))
         {
             var notifier = integration.Listeners.Single();
             Assert.That(notifier, Is.InstanceOf<DiscordNotifier>());
-            Assert.That(integration.Settings.Webhooks[DiscordChannelCategory.Events], Is.EqualTo("https://discord.example/api/webhooks/1/token"));
+            Assert.That(integration.Settings.Webhooks[DiscordChannelCategory.Events], Is.EqualTo("https://discord.com/api/webhooks/1/fake-test-token"));
 
             await integration.ApplySettingsAsync().ConfigureAwait(false);
             Assert.That(integration.Listeners.Single(), Is.SameAs(notifier), "unchanged settings keep the notifier");
 
-            configuration[WebhookKey] = "https://discord.example/api/webhooks/2/token";
+            configuration[WebhookKey] = "https://discord.com/api/webhooks/2/fake-test-token";
             await integration.ApplySettingsAsync().ConfigureAwait(false);
             Assert.That(integration.Listeners.Single(), Is.Not.SameAs(notifier));
 
@@ -79,7 +79,7 @@ public class DiscordIntegrationTest
         var (integration, configuration) = await StartAsync(new Dictionary<string, string?>()).ConfigureAwait(false);
         await using (integration.ConfigureAwait(false))
         {
-            configuration[WebhookKey] = "https://discord.example/api/webhooks/1/token";
+            configuration[WebhookKey] = "https://discord.com/api/webhooks/1/fake-test-token";
             configuration.Reload();
 
             var timeout = DateTime.UtcNow.AddSeconds(10);
@@ -136,7 +136,7 @@ public class DiscordIntegrationTest
     [TestCase(HttpStatusCode.InternalServerError, DiscordTestOutcome.Failed)]
     public async Task TestMessageIsPostedByWebhookAsync(HttpStatusCode statusCode, DiscordTestOutcome expected)
     {
-        var (integration, _) = await StartAsync(new Dictionary<string, string?> { ["Discord:Webhooks:WorldNews"] = "https://discord.example/api/webhooks/1/token" }).ConfigureAwait(false);
+        var (integration, _) = await StartAsync(new Dictionary<string, string?> { ["Discord:Webhooks:WorldNews"] = "https://discord.com/api/webhooks/1/fake-test-token" }).ConfigureAwait(false);
         await using (integration.ConfigureAwait(false))
         {
             var handler = new RecordingHandler(statusCode);
@@ -145,7 +145,7 @@ public class DiscordIntegrationTest
             var result = await integration.SendTestMessageAsync(DiscordChannelCategory.WorldNews).ConfigureAwait(false);
 
             Assert.That(result.Outcome, Is.EqualTo(expected));
-            Assert.That(handler.RequestUri, Is.EqualTo(new Uri("https://discord.example/api/webhooks/1/token")));
+            Assert.That(handler.RequestUri, Is.EqualTo(new Uri("https://discord.com/api/webhooks/1/fake-test-token")));
             Assert.That(handler.Content, Does.Contain("WorldNews"));
         }
     }

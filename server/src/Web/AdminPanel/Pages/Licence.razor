@@ -9,8 +9,11 @@
 <AdminPageTitle>@ServerPlanText.Name(IsVi)</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@ServerPlanText.Name(IsVi)" />
 <h1>@ServerPlanText.Name(IsVi)</h1>
-<PaymentsBetaNotice HostPlan="true" />
-<PageHelp Text="@(this.IsFree ? L($"The plan this server runs on and the limits in force. The Free plan lets up to {LicensedPlayerLimit.DefaultMaximum} players in at once, with every HNMO update. Hosts signed in with Google run all seasons; offline hosts run 1 season at a time unless grandfathered from an earlier multi-season setup. Arena requires Classic or both Season 6.3 and Season 9. If you ever need more players, a paid plan raises the limit; it arrives here by itself and is used at once, without a restart.", $"Gói máy chủ đang dùng và các giới hạn đang áp dụng. Gói Miễn phí cho tối đa {LicensedPlayerLimit.DefaultMaximum} người chơi cùng lúc, nhận mọi bản cập nhật HNMO. Máy chủ đăng nhập Google chạy được tất cả season; máy chủ offline chạy mỗi lần 1 season trừ khi được giữ nguyên từ cấu hình nhiều season trước đó. Arena yêu cầu bật Classic hoặc cả Season 6.3 và Season 9. Khi cần thêm người chơi, gói trả phí nâng giới hạn; gói tự về đây và được dùng ngay, không cần khởi động lại.") : L("The plan this server runs on and its limits. Renew or change the plan here and pay by card or bank transfer; the plan arrives here by itself and is used at once, without a restart. Every plan gets every HNMO update.", "Gói máy chủ đang dùng và các giới hạn. Gia hạn hoặc đổi gói ở đây, trả bằng thẻ hoặc chuyển khoản; gói tự về đây và được dùng ngay, không cần khởi động lại. Mọi gói đều nhận mọi bản cập nhật HNMO."))" />
+@if (!this.IsFree || this.Waiting)
+{
+    <PaymentsBetaNotice HostPlan="true" />
+}
+<PageHelp Text="@(this.IsFree ? L($"The plan this server runs on and the limits in force. The Community plan lets up to {LicensedPlayerLimit.DefaultMaximum} players in at once, with every HNMO update. Hosts signed in with Google run all seasons; offline hosts run 1 season at a time unless grandfathered from an earlier multi-season setup. Arena requires Classic or both Season 6.3 and Season 9.", $"Gói máy chủ đang dùng và các giới hạn đang áp dụng. Gói Cộng đồng cho tối đa {LicensedPlayerLimit.DefaultMaximum} người chơi cùng lúc, nhận mọi bản cập nhật HNMO. Máy chủ đăng nhập Google chạy được tất cả season; máy chủ offline chạy mỗi lần 1 season trừ khi được giữ nguyên từ cấu hình nhiều season trước đó. Arena yêu cầu bật Classic hoặc cả Season 6.3 và Season 9.") : L("The plan this server runs on and its limits. Renew or change the plan here and pay by card or bank transfer; the plan arrives here by itself and is used at once, without a restart. Every plan gets every HNMO update.", "Gói máy chủ đang dùng và các giới hạn. Gia hạn hoặc đổi gói ở đây, trả bằng thẻ hoặc chuyển khoản; gói tự về đây và được dùng ngay, không cần khởi động lại. Mọi gói đều nhận mọi bản cập nhật HNMO."))" />
 
 @if (this._message is { Length: > 0 })
 {
@@ -47,7 +50,7 @@
         }
         else
         {
-            <h2 class="h5" id="server-plan-name">@L("Current plan: Free", "Gói hiện tại: Miễn phí")</h2>
+            <h2 class="h5" id="server-plan-name">@L("Current plan: Community", "Gói hiện tại: Cộng đồng")</h2>
             <ul class="mb-2" id="server-plan-limits">
                 <li>@L($"Up to {LicensedPlayerLimit.DefaultMaximum} players at once", $"Tối đa {LicensedPlayerLimit.DefaultMaximum} người chơi cùng lúc")</li>
                 @this.RenderAdmissionSeasons()
@@ -69,13 +72,6 @@
         {
             <p class="small text-muted mb-0">@L("Last contact with the HNMO hub", "Lần cuối liên lạc hub HNMO"): @BugReportsPlugInTime(reached) (Sydney)</p>
         }
-
-        @if (!this.ShowPlans)
-        {
-            <div class="text-end mt-2">
-                <button type="button" class="btn btn-sm btn-outline-primary" id="server-plan-upgrade" title="@L("See the paid plans and what they raise", "Xem các gói trả phí và giới hạn được nâng")" @onclick="() => this._showPlans = true">@L("Upgrade", "Nâng cấp")</button>
-            </div>
-        }
     </div>
 </section>
 
@@ -94,7 +90,7 @@
                 else
                 {
                     <div class="alert alert-secondary mb-2" role="status">
-                        @L($"Current plan: Free: up to {license.MaximumPlayers} players at once.", $"Gói hiện tại: Miễn phí: tối đa {license.MaximumPlayers} người chơi cùng lúc.")
+                        @L($"Current plan: Community: up to {license.MaximumPlayers} players at once.", $"Gói hiện tại: Cộng đồng: tối đa {license.MaximumPlayers} người chơi cùng lúc.")
                         @if (license.Exists)
                         {
                             var (problemEn, problemVi) = ServerPlanText.Problem(license, freeLimitsNow: false);
@@ -244,7 +240,7 @@ else
         {
             var days = trial.DurationDays ?? 14;
             <div class="alert alert-success d-flex align-items-center gap-2" id="licence-trial">
-                <span>@L($"Try a paid plan free for {days} days: up to {trial.MaxPlayers} players at once, once per computer. Afterwards the server goes back to the Free plan by itself.", $"Trải nghiệm gói trả phí miễn phí {days} ngày: tối đa {trial.MaxPlayers} người chơi cùng lúc, mỗi máy một lần. Sau đó server tự quay về gói Miễn phí.")</span>
+                <span>@L($"Try a paid plan free for {days} days: up to {trial.MaxPlayers} players at once, once per computer. Afterwards the server goes back to the Community plan by itself.", $"Trải nghiệm gói trả phí miễn phí {days} ngày: tối đa {trial.MaxPlayers} người chơi cùng lúc, mỗi máy một lần. Sau đó server tự quay về gói Cộng đồng.")</span>
                 <button type="button" class="btn btn-success btn-sm ms-auto" id="licence-trial-start" disabled="@this._busy" title="@L($"Start the {days} free days now (once per computer)", $"Bắt đầu {days} ngày miễn phí ngay (mỗi máy một lần)")" @onclick="this.StartTrialAsync">@L($"Try it free for {days} days", $"Trải nghiệm miễn phí {days} ngày")</button>
             </div>
         }

@@ -89,6 +89,13 @@ public static class AuthEndpoints
                     googleAuth.StartAsync(httpContext, httpContext.RequestAborted))
             .AllowAnonymous();
 
+        endpoints.MapPost(
+                AdminAuthenticationDefaults.GoogleFirstHostStartEndpointPath,
+                (HttpContext httpContext, AdminGoogleAuthService googleAuth) =>
+                    googleAuth.StartFirstHostAsync(httpContext, httpContext.RequestAborted))
+            .AllowAnonymous()
+            .DisableAntiforgery();
+
         endpoints.MapGet(
                 AdminAuthenticationDefaults.GoogleCallbackEndpointPath,
                 (HttpContext httpContext, AdminGoogleAuthService googleAuth) =>

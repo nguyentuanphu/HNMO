@@ -403,7 +403,7 @@
     <value>Flag, if the character is located in a safezone of a game map</value>
   </data>
   <data name="Description_Flagifthecharacterislocatedinasafezoneofagamemap" xml:space="preserve">
-    <value>Characters at the safezone recover additional health and shield.</value>
+    <value>Characters at the safezone recover shield and additional ability.</value>
   </data>
   <data name="Name_Flagifthecharacterislocatedonanunderwatergamemap" xml:space="preserve">
     <value>Flag, if the character is located on an underwater game map</value>
@@ -523,7 +523,7 @@
     <value>Is Mace Equipped</value>
   </data>
   <data name="Name_IsMUHelperactive" xml:space="preserve">
-    <value>Is auto play active</value>
+    <value>Is MU Helper active</value>
   </data>
   <data name="Name_IsOneHandedStaffEquipped" xml:space="preserve">
     <value>Is One Handed Staff Equipped</value>
@@ -1250,5 +1250,134 @@
   </data>
   <data name="Description_ShieldRecoveryActiveEverywhere" xml:space="preserve">
     <value>By default, shield recovery is limited to the safezone only. With this attribute (value &gt;= 1), recovery works everywhere on a map.</value>
+  </data>
+  <data name="Name_DeathPenaltyProtection" xml:space="preserve">
+    <value>Death Penalty Protection</value>
+  </data>
+  <data name="Description_DeathPenaltyProtection" xml:space="preserve">
+    <value>If it's greater than 0, the player doesn't lose experience or money when it's killed by a monster. It's set by the Talisman of Guardian.</value>
+  </data>
+  <data name="Name_ItemDurabilityProtection" xml:space="preserve">
+    <value>Item Durability Protection</value>
+  </data>
+  <data name="Description_ItemDurabilityProtection" xml:space="preserve">
+    <value>If it's greater than 0, the equipped items of the player, except pets, don't lose durability. It's set by the Talisman of Item Protection.</value>
+  </data>
+  <data name="Name_MaximumWizardryAndCurseBaseDamageBonusMST" xml:space="preserve">
+    <value>Maximum Wizardry And Curse Base Damage Bonus (MST)</value>
+  </data>
+  <data name="Name_CrystalSwordIceChance" xml:space="preserve">
+    <value>Crystal Sword Ice Chance</value>
+  </data>
+  <data name="Name_BaseDamageBonusPvM" xml:space="preserve">
+    <value>Base Damage Bonus (PvM)</value>
+  </data>
+  <data name="Name_MaximumBaseDamageBonusPvM" xml:space="preserve">
+    <value>Maximum Base Damage Bonus (PvM)</value>
+  </data>
+  <data name="Name_SkillDamageBonusPvM" xml:space="preserve">
+    <value>Skill Damage Bonus (PvM)</value>
+  </data>
+  <data name="Name_ExcellentDamageBonusPvM" xml:space="preserve">
+    <value>Excellent Damage Bonus (PvM)</value>
+  </data>
+  <data name="Name_CriticalDamageChancePvM" xml:space="preserve">
+    <value>Critical Damage Chance (PvM)</value>
+  </data>
+  <data name="Name_ArmorSetDefenseBonusMST" xml:space="preserve">
+    <value>Armor Set Defense Bonus (MST)</value>
+  </data>
+  <data name="Name_ThirdWingDefenseBonusMST" xml:space="preserve">
+    <value>Third Wing Defense Bonus (MST)</value>
+  </data>
+  <data name="Name_ThirdWingAttackBonusMST" xml:space="preserve">
+    <value>Third Wing Attack Bonus (MST)</value>
+  </data>
+  <data name="Name_ThirdWingAbsorbBonusMST" xml:space="preserve">
+    <value>Third Wing Absorb Bonus (MST)</value>
+  </data>
+  <data name="Name_Chancetofullyrecovershieldwhengettinghit" xml:space="preserve">
+    <value>Chance to fully recover shield when getting hit</value>
+  </data>
+  <data name="Description_Chancetofullyrecovershieldwhengettinghit" xml:space="preserve">
+    <value>Master Skill Tree</value>
+  </data>
+  <data name="Name_CastInvincibilityChanceMST" xml:space="preserve">
+    <value>Cast Invincibility Chance (MST)</value>
+  </data>
+  <data name="Description_CastInvincibilityChanceMST" xml:space="preserve">
+    <value>Master Skill Tree</value>
+  </data>
+  <data name="Name_HitShockChance" xml:space="preserve">
+    <value>Hit Shock Chance</value>
+  </data>
+  <data name="Description_HitShockChance" xml:space="preserve">
+    <value>The chance between 0 and 1 that a qualifying hit causes hit shock.</value>
+  </data>
+  <data name="Name_HitShockDamageThreshold" xml:space="preserve">
+    <value>Hit Shock Damage Threshold</value>
+  </data>
+  <data name="Description_HitShockDamageThreshold" xml:space="preserve">
+    <value>The minimum damage required for a hit to cause hit shock.</value>
+  </data>
+  <data name="Name_ShieldRatio" xml:space="preserve">
+    <value>Shield Ratio</value>
+  </data>
+  <data name="Description_ShieldRatio" xml:space="preserve">
+    <value>The ratio that defines how much of the hit damage goes to shield.</value>
+  </data>
+  <data name="Name_OvershieldBurstDamageRatio" xml:space="preserve">
+    <value>Over-shield Burst Damage Ratio</value>
+  </data>
+  <data name="Description_OvershieldBurstDamageRatio" xml:space="preserve">
+    <value>The over-shield health damage ratio that triggers a shield burst effect to be displayed.</value>
+  </data>
+  <data name="Name_IsUniriaEquipped" xml:space="preserve">
+    <value>Is Uniria Equipped</value>
+  </data>
+  <data name="Name_Craftingbonuspercentage" xml:space="preserve">
+    <value>Crafting bonus percentage</value>
+  </data>
+  <data name="Description_Craftingbonuspercentage" xml:space="preserve">
+    <value>Defines the percentage points which are added to the success rate of item craftings, e.g. of the chaos machine. A negative value decreases it.</value>
+  </data>
+  <data name="Name_SkillFinalDamageMultiplierPvMskillattribute" xml:space="preserve">
+    <value>Skill Final Damage Multiplier (PvM) (skill attribute)</value>
+  </data>
+  <data name="Name_MasterSkillExtraEffectValueMST" xml:space="preserve">
+    <value>Master Skill Extra Effect Value (MST)</value>
+  </data>
+  <data name="Name_IronDefenseBonusMST" xml:space="preserve">
+    <value>Iron Defense Bonus (MST)</value>
+  </data>
+  <data name="Name_BlessBonusMST" xml:space="preserve">
+    <value>Bless Bonus (MST)</value>
+  </data>
+  <data name="Name_BloodHowlingBleedingChance" xml:space="preserve">
+    <value>Blood Howling Bleeding Chance</value>
+  </data>
+  <data name="Name_BloodHowlingBonusMST" xml:space="preserve">
+    <value>Blood Howling Bonus (MST)</value>
+  </data>
+  <data name="Name_ComboDamageIncreaseMST" xml:space="preserve">
+    <value>Combo Damage Increase (MST)</value>
+  </data>
+  <data name="Name_SummonedMonsterAttackIncreaseMST" xml:space="preserve">
+    <value>Summoned Monster Attack Increase (MST)</value>
+  </data>
+  <data name="Name_RavenDoubleDamageChanceMST" xml:space="preserve">
+    <value>Raven Double Damage Chance (MST)</value>
+  </data>
+  <data name="Name_RavenDefenseIgnoreChanceMST" xml:space="preserve">
+    <value>Raven Defense Ignore Chance (MST)</value>
+  </data>
+  <data name="Name_BerserkerMasteryDamageBonusMST" xml:space="preserve">
+    <value>Berserker Mastery Damage Bonus (MST)</value>
+  </data>
+  <data name="Name_DragonSlasherShieldDamageChanceskillattribute" xml:space="preserve">
+    <value>Dragon Slasher Shield Damage Chance (skill attribute)</value>
+  </data>
+  <data name="Name_DragonSlasherShieldDamageRateskillattribute" xml:space="preserve">
+    <value>Dragon Slasher Shield Damage Rate (skill attribute)</value>
   </data>
 </root>

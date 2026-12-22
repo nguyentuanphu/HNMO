@@ -11,6 +11,7 @@ using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.CastleSiege.NPC;
 using HNMO.GameLogic.PlugIns;
+using HNMO.Interfaces;
 using HNMO.Pathfinding;
 using HNMO.PlugIns;
 
@@ -37,6 +38,11 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn, I
 
     private int _forceRequestVersion;
     private int _forcedState = (int)CastleSiegeState.Start;
+
+    /// <summary>Gets or sets a test override of the "this program is the Arena" check (<c>null</c> = read <see cref="HnmoSeasonInstance.IsArena"/>).</summary>
+    internal static bool? ArenaOverride { get; set; }
+
+    private static bool IsArenaProgram => ArenaOverride ?? HnmoSeasonInstance.IsArena;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="CastleSiegePlugIn"/> class.
@@ -221,6 +227,11 @@ public class CastleSiegePlugIn : IPeriodicTaskPlugIn, IObjectAddedToMapPlugIn, I
     /// <param name="gameContext">The game context.</param>
     internal async ValueTask ExecuteTaskAsync(IGameContext gameContext)
     {
+        if (IsArenaProgram || ClassicRules.Active)
+        {
+            return;
+        }
+
         var configuration = gameContext.Configuration.CastleSiegeConfiguration;
         if (configuration is not { Enabled: true })
         {

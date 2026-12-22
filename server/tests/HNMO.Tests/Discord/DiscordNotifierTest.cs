@@ -111,8 +111,8 @@ public class DiscordNotifierTest
     private static DiscordNotifier CreateNotifier(RecordingHttpMessageHandler handler, DiscordSettings settings, IDiscordMessenger? botMessenger = null)
     {
         // There is no webhook for the notices, so they aren't posted.
-        settings.Webhooks[DiscordChannelCategory.Events] = "https://discord.example/api/webhooks/1/events";
-        settings.Webhooks[DiscordChannelCategory.WorldNews] = "https://discord.example/api/webhooks/2/news";
+        settings.Webhooks[DiscordChannelCategory.Events] = "https://discord.com/api/webhooks/1/fake-events-token";
+        settings.Webhooks[DiscordChannelCategory.WorldNews] = "https://discord.com/api/webhooks/2/fake-news-token";
         return new DiscordNotifier(
             settings,
             new HttpClient(handler),

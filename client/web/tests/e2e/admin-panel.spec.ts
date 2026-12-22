@@ -135,32 +135,56 @@ test('plugins list and the settings dialog of a plugin', async ({ page }) => {
   await expectHealthy(page, errors);
 });
 
-test('every link of the sidebar groups opens a working page', async ({ page }) => {
+// The raw data editors of the "Advanced: raw data" menu group (ConfigNavMenu.cs; NavMenuTests checks the menu itself).
+const rawEditors = [
+  'edit-config/HNMO.DataModel.Configuration.SystemConfiguration/',
+  'edit-config/HNMO.DataModel.Configuration.GameConfiguration/',
+  ...[
+    'Skill', 'MasterSkillRoot', 'MagicEffectDefinition', 'CharacterClass', 'CashShopConfiguration',
+    'MiniGameDefinition', 'CastleSiegeConfiguration', 'DuelConfiguration', 'JewelMix', 'DropItemGroup',
+    'GameMapDefinition', 'MonsterDefinition', 'WarpInfo', 'GameClientDefinition', 'GameServerConfiguration',
+  ].map((type) => `edit-config-grid/HNMO.DataModel.Configuration.${type}/`),
+  ...[
+    'LetterBody', 'GensMember', 'CashShopStorageItem', 'CastleSiegeData', 'CrywolfData',
+  ].map((type) => `edit-config-grid/HNMO.DataModel.Entities.${type}/`),
+  ...[
+    'ItemDefinition', 'ItemOptionDefinition', 'ItemOptionType', 'ItemSetGroup', 'ItemOptionCombinationBonus',
+    'ItemLevelBonusTable', 'ItemStatProfile', 'ItemPriceDefinition', 'ItemSlotType',
+  ].map((type) => `edit-config-grid/HNMO.DataModel.Configuration.Items.${type}/`),
+  ...[
+    'ItemCrafting',
+  ].map((type) => `edit-config-grid/HNMO.DataModel.Configuration.ItemCrafting.${type}/`),
+  ...[
+    'QuestDefinition',
+  ].map((type) => `edit-config-grid/HNMO.DataModel.Configuration.Quests.${type}/`),
+  ...[
+    'AttributeDefinition', 'AttributeRelationship', 'ConstValueAttribute',
+  ].map((type) => `edit-config-grid/HNMO.AttributeSystem.${type}/`),
+];
+
+test('the raw data editors are not in the menu and each of them opens a working page', async ({ page }) => {
   test.setTimeout(15 * 60_000);
   const errors = watchErrors(page);
   await open(page, '/');
-  // Open every menu group first (the raw data editors are listed in the group of what they edit), one click per render.
+  // Open every menu group, one click per render: without a signed-in Administrator who turned on "Show advanced
+  // tools" (i330) no group lists a raw data editor.
   const groups = page.locator('.sidebar .hn-nav-group__toggle[aria-expanded="false"]');
   for (let closed = await groups.count(); closed > 0; closed = await groups.count()) {
     await groups.first().click();
     await expect(groups).toHaveCount(closed - 1);
   }
-  // Collect the raw data editor links of all groups. A click above opens its group only when the circuit's
-  // render comes back, hence the count check after each click.
-  const links = await page.locator('.sidebar li.hn-nav-raw a.nav-link').evaluateAll(
-    (items) => items.map((item) => [item.textContent?.trim() ?? '', item.getAttribute('href') ?? '']));
-  expect(links.length).toBeGreaterThan(30);
+  await expect(page.locator('.sidebar a.nav-link').first()).toBeVisible();
+  await expect(page.locator('.sidebar :is(.hn-nav-raw, a[href*="edit-config"])')).toHaveCount(0);
   const failures: string[] = [];
-  for (const [caption, href] of links) {
-    if (!href || href.startsWith('http') || href.startsWith('/grafana')) continue;
-    const response = await page.goto(href, { waitUntil: 'networkidle' });
-    if (!response?.ok()) failures.push(`${caption} (${href}): HTTP ${response?.status() ?? 'no response'}`);
+  for (const href of rawEditors) {
+    const response = await page.goto(`/${href}`, { waitUntil: 'networkidle' });
+    if (!response?.ok()) failures.push(`${href}: HTTP ${response?.status() ?? 'no response'}`);
     const broken = await page.locator('#blazor-error-ui').isVisible();
     // Some pages (map and terrain editors, setup, logs) have no heading but a canvas, form or card.
     const content = page.locator('article.content').locator(':is(h1, h2, h3, h4, canvas, form, table, .card, .alert, select)').first();
     const rendered = await content.isVisible({ timeout: 30_000 }).catch(() => false)
       || await content.waitFor({ state: 'visible', timeout: 30_000 }).then(() => true, () => false);
-    if (broken || !rendered) failures.push(`${caption} (${href}): ${broken ? 'error bar' : 'nothing rendered'}`);
+    if (broken || !rendered) failures.push(`${href}: ${broken ? 'error bar' : 'nothing rendered'}`);
     // The generic grids: the first entry opens in the editor.
     if (href.startsWith('edit-config-grid/')) {
       const edit = page.locator('article.content table tbody tr:visible a.btn-primary').first();
@@ -168,7 +192,7 @@ test('every link of the sidebar groups opens a working page', async ({ page }) =
         await edit.click();
         await expect(page.locator('article.content h1')).toHaveText(/Edit/, { timeout: 30_000 }).catch(() => {});
         const formOk = await page.locator('article.content form').first().isVisible({ timeout: 30_000 }).catch(() => false);
-        if (!formOk || await page.locator('#blazor-error-ui').isVisible()) failures.push(`${caption}: edit page`);
+        if (!formOk || await page.locator('#blazor-error-ui').isVisible()) failures.push(`${href}: edit page`);
       }
     }
   }

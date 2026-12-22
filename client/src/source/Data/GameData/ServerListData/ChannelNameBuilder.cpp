@@ -224,6 +224,33 @@ std::string_view TrimAscii(std::string_view text)
         text.remove_suffix(1);
     return text;
 }
+
+bool IsDefaultServerDescription(std::string_view text)
+{
+    // Matches /^Server\s+\d+$/i (uncustomized server descriptions such as "Server 0"), aligned with web client.
+    if (text.size() < 8)
+    {
+        return false;
+    }
+    constexpr std::string_view prefix = "server";
+    for (std::size_t i = 0; i < prefix.size(); ++i)
+    {
+        unsigned char c = static_cast<unsigned char>(text[i]);
+        if (c >= 'A' && c <= 'Z')
+            c = static_cast<unsigned char>(c - 'A' + 'a');
+        if (c != static_cast<unsigned char>(prefix[i]))
+            return false;
+    }
+    std::size_t i = prefix.size();
+    const std::size_t wsStart = i;
+    while (i < text.size() && (text[i] == ' ' || text[i] == '\t' || text[i] == '\r' || text[i] == '\n'))
+        ++i;
+    if (i == wsStart || i == text.size())
+        return false;
+    while (i < text.size() && text[i] >= '0' && text[i] <= '9')
+        ++i;
+    return i == text.size();
+}
 } // namespace
 
 std::string FormatSharedChannelLabel(const SharedChannelMetadata& meta)
@@ -233,8 +260,9 @@ std::string FormatSharedChannelLabel(const SharedChannelMetadata& meta)
     const std::string_view group = trimmedGroup.empty() ? DefaultServerGroupName : trimmedGroup;
     const int channel = meta.channel > 0 ? meta.channel : 1;
 
-    std::string baseName = trimmedDesc.empty() ? std::string(group) + "-" + std::to_string(channel)
-                                               : std::string(trimmedDesc);
+    std::string baseName = (trimmedDesc.empty() || IsDefaultServerDescription(trimmedDesc))
+                               ? std::string(group) + "-" + std::to_string(channel)
+                               : std::string(trimmedDesc);
 
     std::string tags;
     if (meta.vip)
