@@ -789,7 +789,7 @@ public class I301Al4FullSplitMatrixTests
                 }
             }
 
-            const string login = "al4pgcancel";
+            const string login = "al4cancel";
             await using (var conn = new NpgsqlConnection(canonicalConn))
             {
                 await conn.OpenAsync().ConfigureAwait(false);
