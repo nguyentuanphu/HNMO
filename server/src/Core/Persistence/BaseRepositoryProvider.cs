@@ -1,0 +1,82 @@
+// <copyright file="BaseRepositoryProvider.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Persistence;
+
+using System.Threading;
+
+/// <summary>The base of a provider whose repositories are registered with the first request.</summary>
+public abstract class BaseRepositoryProvider : IRepositoryProvider
+{
+    private readonly Dictionary<Type, IRepository> _repositories = [];
+    private readonly Lock _lock = new();
+    private volatile bool _isInitialized;
+
+    /// <inheritdoc />
+    public virtual IRepository? GetRepository(Type objectType)
+    {
+        this.EnsureInitialized();
+        return GetTypesOfSameName(objectType).Select(this._repositories.GetValueOrDefault).FirstOrDefault(x => x is not null);
+    }
+
+    /// <inheritdoc />
+    public virtual IRepository<T>? GetRepository<T>()
+        where T : class
+        => this.GetRepository(typeof(T)) is { } repository ? new RepositoryAdapter<T>(repository) : null;
+
+    /// <inheritdoc />
+    public virtual TRepository? GetRepository<T, TRepository>()
+        where T : class
+        where TRepository : class
+        => this.GetRepository(typeof(T)) switch
+        {
+            null => null,
+            TRepository repository => repository,
+            _ => throw new RepositoryNotFoundException(typeof(T), typeof(TRepository)),
+        };
+
+    /// <summary>Registers all repositories. It is called once.</summary>
+    protected abstract void Initialize();
+
+    /// <summary>Registers a repository for a stored type and for the type of the model with the same name.</summary>
+    /// <param name="type">The type of its objects.</param>
+    /// <param name="repository">The repository.</param>
+    protected void RegisterRepository(Type type, IRepository repository)
+    {
+        foreach (var registeredType in GetTypesOfSameName(type))
+        {
+            this._repositories[registeredType] = repository;
+        }
+    }
+
+    /// <summary>Gets a type and the types below it, as long as they have the same name.</summary>
+    private static IEnumerable<Type> GetTypesOfSameName(Type type)
+    {
+        for (var current = type; ; current = current.BaseType)
+        {
+            yield return current;
+            if (current.BaseType is null || current.BaseType.Name != current.Name)
+            {
+                yield break;
+            }
+        }
+    }
+
+    private void EnsureInitialized()
+    {
+        if (this._isInitialized)
+        {
+            return;
+        }
+
+        lock (this._lock)
+        {
+            if (!this._isInitialized)
+            {
+                this.Initialize();
+                this._isInitialized = true;
+            }
+        }
+    }
+}
