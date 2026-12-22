@@ -19,7 +19,7 @@ using NUnit.Framework;
 [TestFixture]
 public sealed class ObfuscatedBridgeJsonTests
 {
-    private const string Secret = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    private static readonly string Secret = Convert.ToHexString(Enumerable.Repeat((byte)0xAB, 32).ToArray()).ToLowerInvariant();
 
     [Test]
     public void BridgeJsonContext_CoversAllEndpointDtos_AndRoundTrips()
@@ -182,7 +182,7 @@ public sealed class ObfuscatedBridgeJsonTests
 
             try
             {
-                using var http = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}"), Timeout = TimeSpan.FromSeconds(5) };
+                using var http = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}"), Timeout = TimeSpan.FromSeconds(20) };
                 var healthy = false;
                 for (var i = 0; i < 40; i++)
                 {
@@ -240,6 +240,27 @@ public sealed class ObfuscatedBridgeJsonTests
                 using (var maintResp = await http.PostAsync("/api/control/host-window/restart-countdown/cancel", content: null))
                 {
                     Assert.That(maintResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                }
+
+                // Verify /api/control/host-window/maintenance and /weekend-boost record distinct recent-event messages.
+                foreach (var (endpoint, enabled, expectedMsg) in new[]
+                {
+                    ("/api/control/host-window/maintenance", true, "Maintenance mode enabled."),
+                    ("/api/control/host-window/maintenance", false, "Maintenance mode disabled."),
+                    ("/api/control/host-window/weekend-boost", true, "Weekend boost (2x EXP) enabled."),
+                    ("/api/control/host-window/weekend-boost", false, "Weekend boost (2x EXP) disabled."),
+                })
+                {
+                    using var reqContent = new StringContent(enabled ? "{\"enabled\":true}" : "{\"enabled\":false}", Encoding.UTF8, "application/json");
+                    using var toggleResp = await http.PostAsync(endpoint, reqContent);
+                    Assert.That(toggleResp.StatusCode, Is.EqualTo(HttpStatusCode.OK), endpoint);
+
+                    using var summaryAfter = await http.GetAsync("/api/control/host-window/summary");
+                    var summaryBody = await summaryAfter.Content.ReadAsStringAsync();
+                    Assert.That(summaryAfter.StatusCode, Is.EqualTo(HttpStatusCode.OK), summaryBody);
+                    using var sDoc = JsonDocument.Parse(summaryBody);
+                    var firstMsg = sDoc.RootElement.GetProperty("recentEvents")[0].GetProperty("message").GetString();
+                    Assert.That(firstMsg, Is.EqualTo(expectedMsg), $"{endpoint} ({enabled})");
                 }
 
                 Assert.That(stdout.ToString(), Does.Not.Contain("NotSupportedException"));

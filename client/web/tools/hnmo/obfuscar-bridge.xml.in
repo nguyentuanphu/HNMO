@@ -61,7 +61,6 @@ __SEARCH_PATHS__
     <SkipType name="ClientDownload*" skipMethods="true" skipProperties="true" skipFields="true" />
     <SkipType name="ClientUpdateService*" skipMethods="true" skipProperties="true" skipFields="true" />
     <SkipType name="RealmSource" skipMethods="true" skipProperties="true" skipFields="true" />
-    <SkipType name="Relay*" skipMethods="true" skipProperties="true" skipFields="true" />
     <SkipType name="StartupStage" skipMethods="true" skipProperties="true" skipFields="true" />
     <SkipType name="BridgeJsonContext" skipMethods="true" skipProperties="true" skipFields="true" />
     <SkipType name="BridgeJsonContext/*" skipMethods="true" skipProperties="true" skipFields="true" />
