@@ -1956,7 +1956,7 @@ public sealed class BridgeAuditFixesTests
                 }
 
                 Assert.ThrowsAsync<InvalidOperationException>(
-                    () => env.Launcher.ExecuteBackupRestoreAsync(env.SaveDir, backupName, InstallIdChoice.KeepThisFolder, allowDatabaseRestore: true, allowMissingRealms: true));
+                    () => env.Launcher.ExecuteBackupRestoreAsync(env.SaveDir, backupName, InstallIdChoice.KeepThisFolder, allowDatabaseRestore: true, allowMissingRealms: true, allowLegacyUnverified: true));
 
                 Assert.That(await File.ReadAllTextAsync(Path.Combine(env.SaveDir, "hnmo-state.json")), Is.EqualTo("{\"state\":\"live-intact\"}"));
                 Assert.That(Directory.GetFiles(snapshotsRoot, "*.sql.gz", SearchOption.AllDirectories), Is.Empty, "Failed pg_dump must never leave final .sql.gz files behind");
