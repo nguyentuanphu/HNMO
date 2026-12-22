@@ -256,7 +256,7 @@ public sealed class S6EventsPlugIn :
         if (cfg.MuRummyEnabled
             && killed is Monster killedMonster
             && killedMonster.CurrentMap is { } map
-            && killer is Player monsterKiller
+            && killer.GetResponsiblePlayer() is { } monsterKiller
             && cfg.MuRummyCardPieceDropRatePer10k > 0
             && Rand.NextInt(0, 10_000) < cfg.MuRummyCardPieceDropRatePer10k
             && monsterKiller.GameContext.Configuration.Items.FirstOrDefault(i => i.Group == 14 && i.Number == 215) is { } cardPieceDef)
@@ -277,7 +277,7 @@ public sealed class S6EventsPlugIn :
             return;
         }
 
-        if (killer is Player killerPlayer && this._lmsContestants.ContainsKey(killerPlayer))
+        if (killer.GetResponsiblePlayer() is { } killerPlayer && this._lmsContestants.ContainsKey(killerPlayer))
         {
             this._lmsContestants.AddOrUpdate(killerPlayer, 1, (_, count) => count + 1);
         }
