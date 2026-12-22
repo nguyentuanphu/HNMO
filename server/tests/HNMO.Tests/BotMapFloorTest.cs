@@ -13,10 +13,12 @@ using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Bots;
+using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Pathfinding;
 using HNMO.PlugIns;
+using Moq;
 using MonsterAttribute = HNMO.Persistence.BasicModel.MonsterAttribute;
 using MonsterDefinition = HNMO.Persistence.BasicModel.MonsterDefinition;
 using MonsterSpawnArea = HNMO.Persistence.BasicModel.MonsterSpawnArea;
@@ -178,6 +180,120 @@ public class BotMapFloorTest
     }
 
     /// <summary>
+    /// A bot which keeps dying to the monsters of one zone stays away from it for a while and settles for the
+    /// next best one. It used to respawn, warp back and die again in a loop.
+    /// </summary>
+    [Test]
+    public async ValueTask ZoneIsAvoidedAfterRepeatedDeathsAsync()
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var bot = await CreateHunterAsync(gameContext).ConfigureAwait(false);
+        var (floorMap, lowerWarp, upperWarp) = AddTwoFloorMap(gameContext, 10);
+        var map = new GameMap(floorMap, TimeSpan.FromMinutes(1), 8);
+        var killer = await AddMonsterAsync(gameContext, map, new Point(204, 204)).ConfigureAwait(false);
+        var timeProvider = new ManualTimeProvider(Start);
+        var navigator = new BotNavigator(bot, timeProvider);
+
+        await DieAsync(bot, map, new Point(203, 203), killer).ConfigureAwait(false);
+        await DieAsync(bot, map, new Point(202, 204), killer).ConfigureAwait(false);
+        bot.SetCurrentMapSilently(CreateOpenMap(11));
+        Assert.That(navigator.GetHuntingWarps(floorMap, 0).Select(w => w.Warp), Does.Contain(upperWarp), "two deaths are not enough");
+
+        timeProvider.Advance(TimeSpan.FromMinutes(1));
+        await DieAsync(bot, map, new Point(204, 202), killer).ConfigureAwait(false);
+        bot.SetCurrentMapSilently(CreateOpenMap(11));
+        Assert.That(navigator.GetHuntingWarps(floorMap, 0).ToList(), Is.EquivalentTo(new[] { (lowerWarp, (int)LowerFloorMonsterLevel) }));
+
+        timeProvider.Advance(TimeSpan.FromMinutes(31));
+        Assert.That(navigator.GetHuntingWarps(floorMap, 0).Select(w => w.Warp), Does.Contain(upperWarp), "the avoidance ends");
+    }
+
+    /// <summary>
+    /// Deaths which are far apart don't make a zone dangerous, and neither do those by a player.
+    /// </summary>
+    [Test]
+    public async ValueTask ZoneIsNotAvoidedAfterOtherDeathsAsync()
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var bot = await CreateHunterAsync(gameContext).ConfigureAwait(false);
+        var (floorMap, _, upperWarp) = AddTwoFloorMap(gameContext, 10);
+        var map = new GameMap(floorMap, TimeSpan.FromMinutes(1), 8);
+        var monster = await AddMonsterAsync(gameContext, map, new Point(204, 204)).ConfigureAwait(false);
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        await map.AddAsync(player).ConfigureAwait(false);
+        var timeProvider = new ManualTimeProvider(Start);
+        var navigator = new BotNavigator(bot, timeProvider);
+
+        for (var i = 0; i < 3; i++)
+        {
+            await DieAsync(bot, map, new Point(203, 203), player).ConfigureAwait(false);
+            await DieAsync(bot, map, new Point(203, 203), monster).ConfigureAwait(false);
+            timeProvider.Advance(TimeSpan.FromMinutes(6));
+            bot.SetCurrentMapSilently(CreateOpenMap(11));
+            Assert.That(navigator.GetHuntingWarps(floorMap, 0).Select(w => w.Warp), Does.Contain(upperWarp));
+        }
+    }
+
+    /// <summary>
+    /// A bot doesn't walk back into a zone it keeps away from, neither to a monster it sees nor to a hunting ground.
+    /// </summary>
+    [Test]
+    public async ValueTask AvoidedZoneIsNotWalkedBackIntoAsync()
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var bot = await CreateHunterAsync(gameContext).ConfigureAwait(false);
+        var map = new GameMap(AddCorridorMap(gameContext, 12).Map, TimeSpan.FromMinutes(1), 8);
+        var monster = await AddMonsterAsync(gameContext, map, new Point(115, 11)).ConfigureAwait(false);
+        var navigator = new BotNavigator(bot, new ManualTimeProvider(Start));
+        bot.SetCurrentMapSilently(map);
+        bot.Position = new Point(108, 11);
+        Assert.That(navigator.TryFindNearestMonsterGround(map, out _), Is.True);
+
+        await DieRepeatedlyAsync(bot, map, new Point(150, 11), monster).ConfigureAwait(false);
+        bot.Position = new Point(108, 11);
+
+        Assert.That(navigator.TryFindNearestMonsterGround(map, out _), Is.False);
+        await navigator.PickGroundAndTravelAsync(map, CancellationToken.None).ConfigureAwait(false);
+        Assert.That(bot.HuntingSpot?.Position.X, Is.LessThan(30));
+    }
+
+    /// <summary>
+    /// A bot which keeps away from its whole map leaves it, at worst for its home map, which costs nothing. On its
+    /// home map it hunts on instead: without the zen for a warp, it would stand in town until the avoidance ends.
+    /// </summary>
+    /// <param name="isHomeMap">Whether the bot is on its home map.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async ValueTask BotWithoutZenIsNotStrandedByTheAvoidanceAsync(bool isHomeMap)
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var bot = await CreateHunterAsync(gameContext).ConfigureAwait(false);
+        var (corridor, _, secondWarp) = AddCorridorMap(gameContext, 12);
+        gameContext.Configuration.WarpList.Remove(secondWarp);
+        corridor.ExitGates.First().IsSpawnGate = true;
+        var home = isHomeMap ? corridor : AddCorridorMap(gameContext, 13).Map;
+        home.ExitGates.First().IsSpawnGate = true;
+        foreach (var warp in gameContext.Configuration.WarpList)
+        {
+            warp.Costs = 2000;
+        }
+
+        bot.SelectedCharacter!.CharacterClass = new HNMO.Persistence.BasicModel.CharacterClass { HomeMap = home };
+        var map = new GameMap(corridor, TimeSpan.FromMinutes(1), 8);
+        var monster = await AddMonsterAsync(gameContext, map, new Point(115, 11)).ConfigureAwait(false);
+        var navigator = new BotNavigator(bot, new ManualTimeProvider(Start));
+
+        await DieRepeatedlyAsync(bot, map, new Point(150, 11), monster).ConfigureAwait(false);
+        bot.Position = new Point(11, 11);
+        await navigator.PickGroundAndTravelAsync(map, CancellationToken.None).ConfigureAwait(false);
+
+        Assert.That(bot.HuntingSpot, isHomeMap ? Is.Not.Null : Is.Null);
+        bot.LastAttackUtc = DateTime.UtcNow.AddMinutes(-4);
+        Assert.That(await navigator.TryEscapeOrWarpAsync().ConfigureAwait(false), Is.EqualTo(!isHomeMap));
+        Assert.That(bot.SelectedCharacter.CurrentMap, isHomeMap ? Is.Not.Null : Is.SameAs(home));
+    }
+
+    /// <summary>
     /// Creates a bot which can safely fight the monsters of these tests.
     /// </summary>
     /// <param name="gameContext">The game context.</param>
@@ -254,6 +370,40 @@ public class BotMapFloorTest
         return new GameMap(definition, TimeSpan.FromMinutes(1), 8);
     }
 
+    private static async ValueTask<Monster> AddMonsterAsync(IGameContext gameContext, GameMap map, Point position)
+    {
+        var area = CreateSpawn(map.Definition, UpperFloorMonsterNumber, UpperFloorMonsterLevel, position);
+        var monster = new Monster(area, area.MonsterDefinition!, map, NullDropGenerator.Instance, new Mock<INpcIntelligence>().Object, gameContext.PlugInManager, gameContext.PathFinderPool);
+        monster.Initialize();
+        monster.Attributes[Stats.CurrentHealth] = 1;
+        await map.AddAsync(monster).ConfigureAwait(false);
+        return monster;
+    }
+
+    private static async ValueTask DieRepeatedlyAsync(OfflinePlayer bot, GameMap map, Point position, IAttacker killer)
+    {
+        for (var i = 0; i < 3; i++)
+        {
+            await DieAsync(bot, map, position, killer).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Lets the bot die at the position, and stands it up again right there.
+    /// </summary>
+    private static async ValueTask DieAsync(OfflinePlayer bot, GameMap map, Point position, IAttacker killer)
+    {
+        bot.SetCurrentMapSilently(map);
+        bot.SelectedCharacter!.CurrentMap = map.Definition;
+        bot.Position = position;
+        bot.RespawnDelay = TimeSpan.FromHours(1);
+        await bot.ApplyPoisonDamageAsync(killer, 100000).ConfigureAwait(false);
+        Assert.That(bot.IsAlive, Is.False);
+        await bot.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+        bot.IsAlive = true;
+        bot.Attributes![Stats.CurrentHealth] = 1000;
+    }
+
     private static async ValueTask<(OfflinePlayer Bot, Player Leader, GameMap BotMap)> CreateFollowerAsync(IGameContext gameContext, GameMapDefinition leaderMap)
     {
         var bot = await PlayerTestHelper.CreateOfflineLevelingPlayerAsync(gameContext).ConfigureAwait(false);
@@ -319,6 +469,7 @@ public class BotMapFloorTest
             ObjectKind = NpcObjectKind.Monster,
         };
         monster.Attributes.Add(new MonsterAttribute { AttributeDefinition = Stats.Level, Value = level });
+        monster.Attributes.Add(new MonsterAttribute { AttributeDefinition = Stats.MaximumHealth, Value = 1 });
         return new MonsterSpawnArea
         {
             MonsterDefinition = monster,
