@@ -41,6 +41,30 @@ public sealed class C5LoginLimitsAndTestToolsTests
         LoginLimits.SettingsPathForTests = null;
     }
 
+    /// <summary>The page says that copied installations can count as one computer, and what helps.</summary>
+    /// <param name="culture">The language.</param>
+    /// <param name="expected">The expected text.</param>
+    [TestCase("en", "An exception for their address avoids that.")]
+    [TestCase("vi", "Thêm ngoại lệ cho địa chỉ của các máy đó")]
+    public void LoginLimitsPageExplainsCopiedComputers(string culture, string expected)
+    {
+        var previous = CultureInfo.CurrentUICulture;
+        LoginLimits.SettingsPathForTests = () => Path.Combine(Path.GetTempPath(), $"hnmo-c5-limits-{Guid.NewGuid():N}.json");
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+        try
+        {
+            using var context = new BunitContext();
+            context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+            context.AddAuthorization().SetAuthorized("admin").SetRoles("Administrator");
+
+            Assert.That(context.Render<LoginLimits>().Markup, Does.Contain(expected));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+        }
+    }
+
     [Test]
     public void LoginLimitsPageSavesSettingsAndExceptions()
     {

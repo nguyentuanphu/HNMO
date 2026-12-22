@@ -150,9 +150,11 @@ public class AntiCheatPageTests
     /// <param name="expectedSignal">Expected name of the signal.</param>
     /// <param name="expectedWindows">Expected windows of the computer.</param>
     /// <param name="expectedReason">Expected reason.</param>
+    /// <param name="expectedBadge">Expected text above the checks.</param>
+    /// <param name="expectedWindowsNote">Expected note below the windows check.</param>
     /// <returns>The task.</returns>
-    [TestCase("en", "Bot-Like Play Flags (Flag Only — Host Decides)", "Flagged Players Review (1)", "Dismiss", "Open in Bans", "Robotic attack rhythm", "Windows: 3 (allowed: 2)", "The reason.")]
-    [TestCase("vi", "Cảnh Báo Chơi Như Bot (Chỉ Đánh Dấu — Chủ Phòng Quyết Định)", "Danh Sách Đánh Dấu Chơi Như Bot (1)", "Bỏ qua", "Mở trang khóa", "Nhịp đánh như máy", "Cửa sổ: 3 (cho phép: 2)", "Lý do.")]
+    [TestCase("en", "Bot-Like Play Flags (Flag Only — Host Decides)", "Flagged Players Review (1)", "Dismiss", "Open in Bans", "Robotic attack rhythm", "Windows: 3 (allowed: 2)", "The reason.", "These checks only mark", "your choice on the page")]
+    [TestCase("vi", "Cảnh Báo Chơi Như Bot (Chỉ Đánh Dấu — Chủ Phòng Quyết Định)", "Danh Sách Đánh Dấu Chơi Như Bot (1)", "Bỏ qua", "Mở trang khóa", "Nhịp đánh như máy", "Cửa sổ: 3 (cho phép: 2)", "Lý do.", "Các kiểm tra này chỉ đánh dấu", "do bạn chọn ở trang")]
     public async Task BotLikePlaySettingsAndFlaggedPlayersReview_RendersEnVi_AndSupportsDismissAndOpenInBansAsync(
         string culture,
         string expectedSettingsHeader,
@@ -161,7 +163,9 @@ public class AntiCheatPageTests
         string expectedBanLinkText,
         string expectedSignal,
         string expectedWindows,
-        string expectedReason)
+        string expectedReason,
+        string expectedBadge,
+        string expectedWindowsNote)
     {
         var previous = CultureInfo.CurrentUICulture;
         var file = Path.Combine(Path.GetTempPath(), $"hnmo-ac-flags-{Guid.NewGuid():N}.json");
@@ -169,6 +173,7 @@ public class AntiCheatPageTests
         try
         {
             var store = AntiCheatAuditStore.Open(file);
+            var lastFlag = DateTime.UtcNow.AddDays(-1);
             store.RecordPlayFlag(
                 new AntiCheatPlayFlagEntry
                 {
@@ -182,8 +187,8 @@ public class AntiCheatPageTests
                     Details = "The reason.",
                     DetailsVi = "Lý do.",
                     HitCount = 4,
-                    FirstFlaggedAtUtc = new DateTime(2026, 12, 22, 1, 0, 0, DateTimeKind.Utc),
-                    LastFlaggedAtUtc = new DateTime(2026, 12, 22, 2, 0, 0, DateTimeKind.Utc),
+                    FirstFlaggedAtUtc = lastFlag.AddHours(-1),
+                    LastFlaggedAtUtc = lastFlag,
                 },
                 50);
 
@@ -223,6 +228,11 @@ public class AntiCheatPageTests
             Assert.That(cut.FindAll("#acUnattendedLoop"), Has.Count.EqualTo(1));
             Assert.That(cut.FindAll("#acMultiWindow"), Has.Count.EqualTo(1));
 
+            // The windows check only marks, but the host can choose blocking on the other page.
+            Assert.That(settingsCard, Does.Contain(expectedBadge));
+            Assert.That(cut.Find("#acMultiWindowNote").TextContent, Does.Contain(expectedWindowsNote));
+            Assert.That(cut.Find("#acMultiWindowNote a").GetAttribute("href"), Is.EqualTo("login-limits"));
+
             var reviewCard = cut.Find("#anti-cheat-play-flags").TextContent;
             Assert.That(reviewCard, Does.Contain(expectedReviewHeader));
             Assert.That(reviewCard, Does.Contain("bot_acc1"));
@@ -236,7 +246,7 @@ public class AntiCheatPageTests
 
             // The host's time zone and its times, not UTC under a wrong name.
             var zone = HNMO.GameLogic.PlugIns.HnmoStateStore.ResolveTimeZone(null);
-            var last = HNMO.GameLogic.PlugIns.HnmoStateStore.ToTimeZone(new DateTime(2026, 12, 22, 2, 0, 0, DateTimeKind.Utc), zone);
+            var last = HNMO.GameLogic.PlugIns.HnmoStateStore.ToTimeZone(lastFlag, zone);
             Assert.That(reviewCard, Does.Contain($"({zone.Id})"));
             Assert.That(reviewCard, Does.Contain(last.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)));
             Assert.That(cut.FindAll("#anti-cheat-play-flags button, #anti-cheat-play-flags a").Select(e => e.GetAttribute("title")), Is.All.Not.Null.And.All.Not.Empty);

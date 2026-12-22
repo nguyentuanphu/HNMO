@@ -132,7 +132,7 @@ else
     <div class="card mb-3" id="anti-cheat-bot-flag-settings">
         <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
             <span>@L("Bot-Like Play Flags (Flag Only — Host Decides)", "Cảnh Báo Chơi Như Bot (Chỉ Đánh Dấu — Chủ Phòng Quyết Định)")</span>
-            <span class="badge bg-info text-dark">@L("Never bans, mutes, kicks or disconnects", "Không bao giờ khóa, cấm chat, đá hay ngắt kết nối")</span>
+            <span class="badge bg-info text-dark">@L("These checks only mark: no ban, mute, kick or disconnect", "Các kiểm tra này chỉ đánh dấu: không khóa, cấm chat, đá hay ngắt kết nối")</span>
         </div>
         <div class="card-body">
             <div class="row g-3">
@@ -198,6 +198,9 @@ else
                     <div class="form-check form-switch">
                         <input id="acMultiWindow" class="form-check-input" type="checkbox" @bind="this._configuration.DetectMultiWindowCorrelation" />
                         <label class="form-check-label" for="acMultiWindow" title="@L("Flags a computer with more game windows than Login limits allow per computer. Players who only share an address are never counted together.", "Đánh dấu máy mở nhiều cửa sổ game hơn mức Giới hạn đăng nhập cho phép trên mỗi máy. Người chơi chỉ chung địa chỉ mạng không bao giờ bị tính chung.")">@L("Too many windows on one computer", "Quá nhiều cửa sổ trên một máy")</label>
+                    </div>
+                    <div class="form-text" id="acMultiWindowNote">
+                        @L("This only marks the player. Whether more windows are blocked is your choice on the page", "Mục này chỉ đánh dấu người chơi. Có chặn các cửa sổ vượt mức hay không là do bạn chọn ở trang") <a href="login-limits">@L("Login limits", "Giới hạn đăng nhập")</a>.
                     </div>
                 </div>
             </div>
