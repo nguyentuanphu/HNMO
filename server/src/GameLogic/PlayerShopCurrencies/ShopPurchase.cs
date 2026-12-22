@@ -19,6 +19,21 @@ using HNMO.Persistence;
 public sealed record ShopPurchase(Player Buyer, Player Seller, ShopPrice Price, IContext TradeContext)
 {
     /// <summary>
+    /// Gets the deterministic identifier of this purchase operation, used for idempotent ledger references.
+    /// </summary>
+    public Guid OperationId { get; init; } = Guid.NewGuid();
+
+    /// <summary>
+    /// Gets the item being purchased from the seller's personal store, when known (used to lock and reconcile pending coin sales).
+    /// </summary>
+    public Item? Item { get; init; }
+
+    /// <summary>
+    /// Gets the seller's personal store slot holding <see cref="Item"/>, when known.
+    /// </summary>
+    public byte? ItemSlot { get; init; }
+
+    /// <summary>
     /// Gets the items which the buyer paid with, together with their previous slots in the inventory of the buyer.
     /// They are already moved into the inventory of the seller and attached to the <see cref="TradeContext"/>.
     /// </summary>

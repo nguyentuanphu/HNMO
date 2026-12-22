@@ -176,7 +176,7 @@ ServerRole=connect
 - No `WebScheme` and no `WebPort`: the realm list is read from `https://play.example.com:443`.
 - Use the **name**, not the IP. The client looks the name up again on every connect (`DeferredTcpPipe.ConnectAsync`). After a server move, a fresh login and the in-game reconnect's rediscovery (commit 024dec2e1) reach the new address once DNS has changed.
 - The launcher's `hnmo-server.json` (`{"schemaVersion":1,"displayName":"HNMO","host":"play.example.com","port":44406}`) now passes the host name on to `Main.exe` (commit 5b0635c9f).
-- The desktop client has no Arena in this release: it shows only the Season 6.3 and Season 9 tabs.
+- The desktop client supports Season 6.3, Season 9, and Arena (Classic 0.97d uses an external Classic client); enabled realms appear as tabs in the launcher.
 - **First-install limitation:** Official `HNMO-client.zip` releases are signed with Ed25519 (`HNMO-client.manifest.json` + `HNMO-client.manifest.json.sig`, `artifactType: "hnmo-desktop-client"`), but the Windows binaries do not carry an Authenticode certificate yet; Windows SmartScreen may prompt on first launch, so verify the SHA-256 / Ed25519 manifest before running. Home hosts without HTTPS on port 443 also cannot serve desktop realm lists directly (use the web game or place a reverse proxy with a valid certificate in front of the bridge).
 
 ### Metadata settings (tracker i173)
@@ -187,7 +187,7 @@ The realm list (`/data/seasons.json`, `/website/data*`) comes from the host in `
 |---|---|---|
 | `WebScheme` | `https` or `http`. `http` is accepted only for a server on this computer: `localhost`, `127.0.0.0/8`, `::1`. For any other host it is refused and nothing is requested. | `https` |
 | `WebPort` | 1-65535 | 443 for https, 8080 (the bridge) for http |
-| `LocalWebHttp` | `1`: when `WebScheme` is not set, plain http for a server on this computer; every other server stays https. The template `config.ini` has it, so a fresh install still plays with the bridge on the same computer. | off |
+| `LocalWebHttp` | `1` (default) or `0`: when `WebScheme` is not set, `1` uses plain http for a server on this computer while every other server stays https; set `0` to require https even for localhost. | on (`1`) |
 | `WebCaFile` | path to a PEM file of trusted certificate authorities, for a local or QA server with its own CA. It replaces the system trust store for these requests; chain and name checks stay on. A private CA has no revocation service, so with `WebCaFile` the revocation check is best effort (`CURLSSLOPT_REVOKE_BEST_EFFORT`, Windows Schannel): a certificate known to be revoked is still refused. | the system trust store, with the TLS library's normal revocation check |
 
 A value that is not valid (a typo in `WebScheme`, `WebPort=abc`, a port out of range, a `WebCaFile` that is not there, a host that is not a valid name or IP) is refused with a message in the server choice and the log, in English and Vietnamese. It is never replaced by a guess.
@@ -195,7 +195,7 @@ A value that is not valid (a typo in `WebScheme`, `WebPort=abc`, a port out of r
 **Migration from an older `config.ini`:**
 
 - A public server (VPS, router): delete `WebPort=80` or `WebPort=8080`, or set `WebPort=443`. Keep `ServerIP` the DNS name the certificate is for. Older clients wrote `WebPort=8080` into every `config.ini`; with HTTPS that port answers plain HTTP, so the request fails (the client sent only a TLS greeting, nothing in plain text).
-- A server on the same computer (`ServerIP=localhost` or `127.0.0.1`, the bridge on 8080): add `LocalWebHttp=1` (or `WebScheme=http`). Without it the client asks `https://localhost:8080`, which the bridge doesn't serve.
+- A server on the same computer (`ServerIP=localhost` or `127.0.0.1`, the bridge on 8080): `LocalWebHttp` defaults to `1` when omitted (or set `WebScheme=http`), so localhost uses plain http to the bridge on 8080 unless you explicitly set `LocalWebHttp=0` or `WebScheme=https`.
 - A public server reached by IP (`ServerIP=203.0.113.5`): the certificate must be valid for that IP, which public CAs rarely issue. Use a DNS name.
 
 **Development and QA without a public certificate.** Two explicit choices; neither falls back from HTTPS to HTTP:

@@ -46,8 +46,8 @@ public sealed class EscrowConsistencyTests
     }
 
     /// <summary>
-    /// The seller's save after creating a contract fails: the contract is withdrawn and the Zen comes back, so the
-    /// database (which still has the Zen) and the escrow store never both hold it.
+    /// The seller's save after creating a contract hits a pre-commit <see cref="PersistenceConflictException"/>:
+    /// the contract is withdrawn and the Zen comes back, so the database and the escrow store never both hold it.
     /// </summary>
     /// <returns>A task.</returns>
     [Test]
@@ -56,7 +56,9 @@ public sealed class EscrowConsistencyTests
         var (plugIn, player) = await this.CreateAsync("escrow-seller").ConfigureAwait(false);
         player.Money = 5_000;
         var saveFails = true;
-        CashShopActionsTest.SaveFailingContext.Install(player, () => saveFails);
+        CoinConcurrencyD5BatchATests.SaveOutcomeProxy.Install(
+            player,
+            onSave: () => saveFails ? ValueTask.FromException<bool>(new PersistenceConflictException(new InvalidOperationException("conflict"))) : null);
 
         var request = JsonSerializer.Serialize(new { escrowedZen = 1_000, priceCurrency = "WCoinC", priceAmount = 10, deadlineHours = 24 });
         await plugIn.HandlePacketAsync(player, 1, request).ConfigureAwait(false);
@@ -66,6 +68,43 @@ public sealed class EscrowConsistencyTests
         Assert.That(player.Money, Is.EqualTo(5_000), "the Zen is back in the bag");
         var contracts = plugIn.GetEngine().Store.Read(d => d.Contracts.Count(c => c.SellerLogin == "escrow-seller"));
         Assert.That(contracts, Is.Zero, "no contract holds the Zen");
+    }
+
+    /// <summary>
+    /// H2: an unknown-outcome save exception after creating an escrow contract propagates without withdrawing the
+    /// contract, restoring coins, or queueing a refund grant.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task AContractWhoseSellerSaveThrowsUnknownExceptionDoesNotRollbackAsync()
+    {
+        var (plugIn, player) = await this.CreateAsync("escrow-unknown").ConfigureAwait(false);
+        player.Money = 5_000;
+        player.Account!.WCoinC = 500;
+        plugIn.Configuration!.DirectVndEnabled = true;
+        plugIn.Configuration.DirectVndComplianceAcknowledged = true;
+        plugIn.Configuration.DirectVndMaxSellerBondCoins = 200;
+        plugIn.Configuration.DirectVndServiceFeeCoins = 0;
+
+        CoinConcurrencyD5BatchATests.SaveOutcomeProxy.Install(
+            player,
+            onSave: () => ValueTask.FromException<bool>(new InvalidOperationException("connection dropped")));
+
+        Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await plugIn.HandlePacketAsync(player, 5, JsonSerializer.Serialize(new
+            {
+                escrowedZen = 1_000,
+                priceAmount = 100_000,
+                bankBin = "970436",
+                bankName = "Vietcombank",
+                bankAccountNumber = "0123456789",
+                bankAccountName = "SELLER",
+                sellerBondCoins = 50,
+                deadlineHours = 24,
+            })).ConfigureAwait(false));
+
+        Assert.That(player.Account.WCoinC, Is.EqualTo(450), "unknown commit outcome must not restore bond coins");
+        Assert.That(await player.PersistenceContext.GetPendingCashShopCoinGrantsAsync(player.Account.GetId()).ConfigureAwait(false), Is.Empty);
     }
 
     /// <summary>A contract whose seller was saved stays, and the Zen stays in it.</summary>
@@ -1267,7 +1306,9 @@ public sealed class EscrowConsistencyTests
         plugIn.Configuration.DirectVndServiceFeeCoins = 0;
 
         var saveFails = true;
-        CashShopActionsTest.SaveFailingContext.Install(seller, () => saveFails);
+        CoinConcurrencyD5BatchATests.SaveOutcomeProxy.Install(
+            seller,
+            onSave: () => saveFails ? ValueTask.FromException<bool>(new PersistenceConflictException(new InvalidOperationException("conflict"))) : null);
         await plugIn.HandlePacketAsync(seller, 5, JsonSerializer.Serialize(new
         {
             escrowedZen = 1_000,

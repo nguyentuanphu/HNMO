@@ -12,6 +12,7 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.GameLogic.Views.Vault;
+using HNMO.Persistence;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -171,9 +172,14 @@ public sealed class ItemStackPlugIn : IFeaturePlugIn, ISupportCustomConfiguratio
     /// <param name="player">The player.</param>
     /// <param name="kindKey">The kind key.</param>
     /// <returns>Whether it worked, and the message in the player's language.</returns>
-    public async ValueTask<(bool Success, string Message)> UnlockAsync(Player player, string kindKey)
+    public ValueTask<(bool Success, string Message)> UnlockAsync(Player player, string kindKey)
     {
         ArgumentNullException.ThrowIfNull(player);
+        return player.RunPersistenceExclusiveAsync(() => this.UnlockLockedAsync(player, kindKey));
+    }
+
+    private async ValueTask<(bool Success, string Message)> UnlockLockedAsync(Player player, string kindKey)
+    {
         var vi = player.Culture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
         var cfg = this._configuration ?? new ItemStackConfiguration();
         var kind = cfg.Kinds.FirstOrDefault(k => string.Equals(k.Key, kindKey, StringComparison.OrdinalIgnoreCase));
@@ -202,18 +208,43 @@ public sealed class ItemStackPlugIn : IFeaturePlugIn, ISupportCustomConfiguratio
         try
         {
             await player.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
-            var balance = account.GetCashShopCoins(cfg.UnlockCoinType);
-            if (balance < kind.UnlockPrice)
+            if (!account.TrySubtractCashShopCoins(cfg.UnlockCoinType, kind.UnlockPrice))
             {
                 return (false, vi ? $"Cần {kind.UnlockPrice:N0} {cfg.UnlockCoinType} để mở khoá {name}." : $"Unlocking {name} needs {kind.UnlockPrice:N0} {cfg.UnlockCoinType}.");
             }
 
-            account.SetCashShopCoins(cfg.UnlockCoinType, balance - kind.UnlockPrice);
             var receipt = CashShopBalanceReceipt.Record(player.PersistenceContext, account, cfg.UnlockCoinType, -kind.UnlockPrice, CashShopBalanceReason.StackUnlock);
-            if (!await player.SaveProgressAsync().ConfigureAwait(false))
+            bool saved;
+            try
             {
-                // Nothing is bought when the payment couldn't be saved: the coins go back.
-                account.SetCashShopCoins(cfg.UnlockCoinType, account.GetCashShopCoins(cfg.UnlockCoinType) + kind.UnlockPrice);
+                saved = await player.SaveProgressAsync().ConfigureAwait(false);
+            }
+            catch (PersistenceConflictException ex)
+            {
+                player.Logger.LogWarning(ex, "ItemStack: persistence conflict saving unlock payment for {Login} ({Kind}).", login, kind.Key);
+                saved = false;
+            }
+
+            if (!saved)
+            {
+                if (player.SavesDisabled)
+                {
+                    return (false, vi ? "Chưa xác nhận được giao dịch. Vui lòng đăng nhập lại để kiểm tra." : "The purchase outcome couldn't be confirmed. Please relog to check.");
+                }
+
+                // Nothing is bought when the payment couldn't be saved: only the exact debited price goes back (or is queued if full).
+                if (!CashShopCoinExtensions.TryRestoreOrQueueCashShopCoins(
+                        player.PersistenceContext,
+                        account,
+                        cfg.UnlockCoinType,
+                        kind.UnlockPrice,
+                        CashShopBalanceReason.StackUnlock,
+                        "Item stacks",
+                        "itemstack-refund",
+                        logger: player.Logger))
+                {
+                    player.Logger.LogError("Item stacks: couldn't restore {Amount} {CoinType} directly to {Login}; queued as a pending grant.", kind.UnlockPrice, cfg.UnlockCoinType, login);
+                }
                 await CashShopBalanceReceipt.RemoveAsync(player.PersistenceContext, receipt).ConfigureAwait(false);
                 return (false, vi ? "Không lưu được giao dịch, chưa trừ xu. Vui lòng thử lại." : "The purchase couldn't be saved; no coins were taken. Please try again.");
             }
