@@ -274,9 +274,11 @@ public class HostSettingsKeptTests
     [TestCase("{ \"WebPort\": 81")]
     [TestCase("")]
     [TestCase("null")]
+    [TestCase("{ \"DatabasePassword\": 12345 }")]
+    [TestCase("{ \"AdminPort\": \"81x\" }")]
     public void RestoringABackupRepairsADamagedFile(string damaged)
     {
-        HostSettingsStore.Save(this._path, new HostSettings { WebPort = 8123, DatabasePassword = "mine" });
+        HostSettingsStore.Save(this._path, new HostSettings { WebPort = 8123, DatabasePassword = "mine", SeasonNineEnabled = true, ArenaEnabled = true, ClassicEnabled = true });
         var backup = ControlOperations.CreateBackupZip(this._folder);
         HostSettingsStore.Save(this._path, new HostSettings { WebPort = 8124, DatabasePassword = "newer" });
         File.WriteAllText(this._path, damaged);
@@ -285,11 +287,12 @@ public class HostSettingsKeptTests
 
         var restored = HostSettingsStore.LoadOrMigrate(this._path);
         Assert.That((restored.WebPort, restored.DatabasePassword, restored.IsOldCopy), Is.EqualTo((8123, "newer", false)));
+        Assert.That((restored.SeasonSixEnabled, restored.SeasonNineEnabled, restored.ArenaEnabled, restored.ClassicEnabled), Is.EqualTo((true, true, true, true)));
     }
 
     /// <summary>When HNMO never read the file, a restore is refused: the password in it would be lost without a word.</summary>
     [Test]
-    public void RestoringOverAFileNeverReadIsRefused()
+    public void RestoringOverAFileNeverReadIsRefused([Values("{", "{ \"DatabasePassword\": 12345 }")] string content)
     {
         HostSettingsStore.Save(this._path, new HostSettings { WebPort = 8123 });
         var backup = ControlOperations.CreateBackupZip(this._folder);
@@ -302,11 +305,11 @@ public class HostSettingsKeptTests
         }
 
         var damaged = Path.Combine(other, HostSettingsStore.FileName);
-        File.WriteAllText(damaged, "{");
+        File.WriteAllText(damaged, content);
 
         Assert.Catch<InvalidDataException>(() => ControlOperations.RestoreBackupZip(other, backup.FileName, InstallIdChoice.KeepThisFolder));
 
-        Assert.That(File.ReadAllText(damaged), Is.EqualTo("{"));
+        Assert.That(File.ReadAllText(damaged), Is.EqualTo(content));
     }
 
     /// <summary>The way out which the message names works: a file with only the database password starts HNMO.</summary>

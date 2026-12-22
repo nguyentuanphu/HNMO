@@ -196,8 +196,9 @@ public static class HostSettingsStore
     /// Returns whether the settings file is there but can't be read, for the notices.
     /// </summary>
     /// <param name="settingsPath">The settings file path.</param>
+    /// <param name="busyWait">How long to wait for a file which another program holds.</param>
     /// <returns><c>true</c> if the file is there and can't be read.</returns>
-    public static bool IsUnreadable(string settingsPath) => Read(settingsPath, BusyWait, out _, out _) == ReadResult.Unreadable;
+    public static bool IsUnreadable(string settingsPath, TimeSpan? busyWait = null) => Read(settingsPath, busyWait ?? BusyWait, out _, out _) == ReadResult.Unreadable;
 
     /// <summary>
     /// Throws when the settings file is there but can't be read. A program calls it before it starts, because ports,
