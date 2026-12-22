@@ -59,6 +59,8 @@ export interface Item {
   length: number;
   width: number;
   height: number;
+  /** When a time-limited item ends (Unix seconds, PeriodItemInfo); left out for a permanent item. */
+  expiresAt?: number;
 }
 
 /** An item and the slot it's stored at. */
@@ -331,6 +333,10 @@ export class Inventory {
     } else if (c1 && code === 0xf3 && bytes[data] === 0x14) {
       this.items.set(bytes[data + 1], decodeItem(bytes, data + 2));
       this.changed('inventory');
+    } else if (c1 && code === 0xd2 && bytes[data] === 0x12 && bytes.length >= 12) {
+      // PeriodItemInfo: when a time-limited item ends; it follows the packet which brought the item
+      const item = this.items.get(bytes[6] | (bytes[7] << 8));
+      if (item) { item.expiresAt = u32le(bytes, 8); this.changed('inventory'); }
     } else if (c1 && code === 0x81) {
       // VaultMoneyUpdate
       this.vaultMoney = u32le(bytes, data + 1);

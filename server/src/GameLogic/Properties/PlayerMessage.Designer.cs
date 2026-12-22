@@ -3347,5 +3347,41 @@ namespace HNMO.GameLogic.Properties {
                 return ResourceManager.GetString("AtlansNoRiding", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Your {0} has expired..
+        /// </summary>
+        public static string TimeLimitedItemEnded {
+            get {
+                return ResourceManager.GetString("TimeLimitedItemEnded", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to This item is time-limited and stays with your character until it expires..
+        /// </summary>
+        public static string TimeLimitedItemStaysInBag {
+            get {
+                return ResourceManager.GetString("TimeLimitedItemStaysInBag", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to A boost from the cash shop is still active; it can't be replaced..
+        /// </summary>
+        public static string PurchasedBoostIsActive {
+            get {
+                return ResourceManager.GetString("PurchasedBoostIsActive", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Your {0} is active until its time runs out, also while you are offline..
+        /// </summary>
+        public static string TimedBoostStarted {
+            get {
+                return ResourceManager.GetString("TimedBoostStarted", resourceCulture);
+            }
+        }
     }
 }

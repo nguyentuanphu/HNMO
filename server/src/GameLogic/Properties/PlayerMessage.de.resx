@@ -1042,4 +1042,16 @@ Inventarerweiterungen: {18}</value>
   <data name="AtlansNoRiding" xml:space="preserve">
     <value>Uniria und Dinorant können Atlans nicht betreten.</value>
   </data>
+  <data name="TimeLimitedItemEnded" xml:space="preserve">
+    <value>{0} ist abgelaufen.</value>
+  </data>
+  <data name="TimeLimitedItemStaysInBag" xml:space="preserve">
+    <value>Dieser Gegenstand ist zeitlich begrenzt und bleibt bis zum Ablauf bei deinem Charakter.</value>
+  </data>
+  <data name="PurchasedBoostIsActive" xml:space="preserve">
+    <value>Ein Boost aus dem Cash Shop ist noch aktiv und kann nicht ersetzt werden.</value>
+  </data>
+  <data name="TimedBoostStarted" xml:space="preserve">
+    <value>{0} ist aktiv, bis die Zeit abläuft, auch wenn du offline bist.</value>
+  </data>
 </root>

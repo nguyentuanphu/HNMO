@@ -659,7 +659,9 @@ public class CashShopActionsTest
         var bundle = CreatePackage(BundlePackage, CashShopCoinType.GoblinPoints, 80, isBundle: true, (2, 21, 0, TimeSpan.Zero), (3, 22, 30, TimeSpan.Zero));
         bundle.IsGiftable = true;
         configuration.Packages.Add(bundle);
-        configuration.Packages.Add(CreatePackage(TimeLimitedPackage, CashShopCoinType.WCoinP, 0, isBundle: false, (4, 31, 10, TimeSpan.FromDays(1))));
+        var timeLimitedPieces = CreatePackage(TimeLimitedPackage, CashShopCoinType.WCoinP, 0, isBundle: false, (4, 31, 10, TimeSpan.FromDays(1)));
+        timeLimitedPieces.Products.First().ItemDefinition!.Durability = 10; // a stack of pieces can't be time-limited
+        configuration.Packages.Add(timeLimitedPieces);
         var notForSale = CreatePackage(NotForSalePackage, CashShopCoinType.WCoinC, 0, isBundle: false, (5, 41, 10, TimeSpan.Zero));
         notForSale.IsForSale = false;
         configuration.Packages.Add(notForSale);

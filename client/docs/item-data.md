@@ -648,7 +648,8 @@ placeholder is one of:
   them; 0 for other items) and `excellentFlags` (its excellent options, 0 to 63; the Horn of Fenrir's
   1, 2 and 4 are its Destroy, Protect and Illusion kinds); and for the layout's lines
   `className` (on a line with `forEachClass`, the class at the level the item needs)
-  and `expireDate` (when a timed item ends, in local time: "2026-11-30  18:00");
+  and `expireDate` (when a timed item ends, in local time: "2026-11-30  18:00")
+  and `timeLeft` (the time until then, a text such as "6 Day 23 Hour 5 Minute");
 - a **level bonus table** of [`Stats/ItemStats.json`](#item-stats-by-level),
   as `table:` and its name: the table's value at the item's + level
   (`{table:damageIncreaseWeapons}` is 3 at +1 and 66 at +15, the damage a

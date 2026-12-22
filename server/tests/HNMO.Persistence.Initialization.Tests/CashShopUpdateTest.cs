@@ -6,6 +6,7 @@ namespace HNMO.Persistence.Initialization.Tests;
 
 using System.Globalization;
 using Microsoft.Extensions.Logging.Abstractions;
+using HNMO.GameLogic.CashShop;
 using HNMO.Interfaces;
 using HNMO.Persistence.Initialization.Captions;
 using HNMO.DataModel.Configuration;
@@ -18,6 +19,11 @@ using HNMO.Persistence.InMemory;
 [TestFixture]
 internal class CashShopUpdateTest
 {
+    /// <summary>
+    /// The packages which a new server sells: 66 permanent ones and the time-limited ones whose items exist.
+    /// </summary>
+    private const int PackagesForSale = 166;
+
     /// <summary>
     /// The packages of the items which delivery plugins apply: the Summoner and Rage Fighter
     /// Character Cards, the Magic Backpack and the Vault Expansion Certificate, for WCoin (C) and (P).
@@ -123,8 +129,9 @@ internal class CashShopUpdateTest
         Assert.That(configuration.Packages, Has.All.Matches<CashShopPackage>(p => p.Products.Select(product => product.PriceSequence).Distinct().Count() == p.Products.Count));
         Assert.That(
             configuration.Packages.Where(p => p.IsForSale).SelectMany(p => p.Products),
-            Has.All.Matches<CashShopProduct>(product => product.ItemDefinition is not null && product.Duration == TimeSpan.Zero));
-        Assert.That(configuration.Packages.Count(p => p.IsForSale), Is.EqualTo(66));
+            Has.All.Matches<CashShopProduct>(product => product.ItemDefinition is not null && product.CanBeDelivered()));
+        Assert.That(configuration.Packages.Count(p => p.IsForSale && p.Products.All(product => product.Duration == TimeSpan.Zero)), Is.EqualTo(66));
+        Assert.That(configuration.Packages.Count(p => p.IsForSale), Is.EqualTo(PackagesForSale));
         Assert.That(configuration.Packages.Where(p => DeliveryPackages.Contains(p.PackageSequence)), Has.All.Matches<CashShopPackage>(p => p.IsForSale));
 
         var seal = configuration.Packages.Single(p => p.PackageSequence == 122);
@@ -180,10 +187,57 @@ internal class CashShopUpdateTest
         await update.ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
 
         Assert.That(gameConfiguration.Items.Count(IsDeliveryItem), Is.EqualTo(4));
-        Assert.That(configuration.Packages.Count(p => p.IsForSale), Is.EqualTo(66));
+        Assert.That(configuration.Packages.Count(p => p.IsForSale), Is.EqualTo(PackagesForSale));
         Assert.That(
             configuration.Packages.Where(p => DeliveryPackages.Contains(p.PackageSequence)).SelectMany(p => p.Products),
             Has.All.Matches<CashShopProduct>(product => product.ItemDefinition is { } item && IsDeliveryItem(item)));
+    }
+
+    /// <summary>
+    /// An existing server keeps selling exactly what it sold: everything time-limited goes off, applying it twice
+    /// changes nothing.
+    /// </summary>
+    [Test]
+    public async Task ExistingServerKeepsTimeLimitedPackagesOffAsync()
+    {
+        var (context, gameConfiguration) = await CreateSeason6ConfigurationAsync().ConfigureAwait(false);
+        using var _ = context;
+        var configuration = gameConfiguration.CashShopConfiguration!;
+        var sold = configuration.Packages.Where(p => p.IsForSale && p.Products.All(product => product.CanBeDeliveredPermanently())).Select(p => p.PackageSequence).ToList();
+
+        var update = new KeepTimeLimitedPackagesOffUpdatePlugIn();
+        await update.ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+        await update.ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+
+        Assert.That(sold, Has.Count.EqualTo(66));
+        Assert.That(configuration.Packages.Where(p => p.IsForSale).Select(p => p.PackageSequence), Is.EquivalentTo(sold));
+        Assert.That(configuration.Packages, Has.Count.EqualTo(205));
+    }
+
+    /// <summary>
+    /// A package which a host edited to have permanent and time-limited options keeps selling the permanent ones; the
+    /// time-limited ones move into an own package which is off, so a bought one is still found by its price option.
+    /// </summary>
+    [Test]
+    public async Task MixedPackageOfAHostIsSplitAsync()
+    {
+        var (context, gameConfiguration) = await CreateSeason6ConfigurationAsync().ConfigureAwait(false);
+        using var _ = context;
+        var configuration = gameConfiguration.CashShopConfiguration!;
+        var package = configuration.Packages.Single(p => p.PackageSequence == 122);
+        package.IsForSale = true;
+        var permanent = package.Products.First();
+        permanent.Duration = TimeSpan.Zero;
+        var timed = package.Products.Where(p => p != permanent).ToList();
+
+        await new KeepTimeLimitedPackagesOffUpdatePlugIn().ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+
+        Assert.That(package.IsForSale, Is.True);
+        Assert.That(package.Products, Is.EqualTo(new[] { permanent }));
+        var added = configuration.Packages.Single(p => p.Products.Contains(timed[0]));
+        Assert.That(added.IsForSale, Is.False);
+        Assert.That(added.Products, Is.EquivalentTo(timed));
+        Assert.That(configuration.Packages.Select(p => p.PackageSequence), Is.Unique);
     }
 
     private static bool IsDeliveryItem(DataModel.Configuration.Items.ItemDefinition item)

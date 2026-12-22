@@ -120,7 +120,7 @@ public static class ItemExtensions
     /// <returns>
     ///   <c>true</c> if the specified item is stackable; otherwise, <c>false</c>.
     /// </returns>
-    public static bool IsStackable(this Item item) => !item.IsWearable() && item.MaximumStackSize() > 1;
+    public static bool IsStackable(this Item item) => !item.IsWearable() && item.ExpiresAtUtc is null && item.MaximumStackSize() > 1;
 
     /// <summary>
     /// Gets or sets HNMO's stack rules: the most pieces one slot may hold of an item, or <c>null</c> to keep the item

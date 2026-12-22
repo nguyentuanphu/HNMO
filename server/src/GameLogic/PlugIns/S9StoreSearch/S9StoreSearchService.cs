@@ -174,7 +174,7 @@ public static class S9StoreSearchService
                 }
 
                 // The cheap name check first; the bound check (K3, may ask the database) only for a matching item.
-                if (item.Definition is not { } definition || !Matches(definition, text) || item.GetStorePrice() is not { } price || GiftItemRegistry.IsBound(item.Serial))
+                if (item.Definition is not { } definition || !Matches(definition, text) || item.GetStorePrice() is not { } price || item.IsBoundToOwner())
                 {
                     continue;
                 }

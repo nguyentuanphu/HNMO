@@ -49,6 +49,13 @@ public class ApplyMagicEffectConsumeHandlerPlugIn : BaseConsumeHandlerPlugIn
 
         if (player.MagicEffectList.TryGetActiveEffectOfSubType(effectDefinition.SubType) is { } existingEffect)
         {
+            if (existingEffect.IsPurchased)
+            {
+                // The item is kept: it would end the time which the player bought in the cash shop.
+                await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.PurchasedBoostIsActive)).ConfigureAwait(false);
+                return false;
+            }
+
             await existingEffect.DisposeAsync().ConfigureAwait(false);
         }
 

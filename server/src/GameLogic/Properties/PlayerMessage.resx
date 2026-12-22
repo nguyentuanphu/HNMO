@@ -1224,4 +1224,16 @@ Inventory Extensions: {18}</value>
   <data name="HostUpdateRestartNow" xml:space="preserve">
     <value>The server restarts for an update now. Your progress is saved; log in again in a few minutes.</value>
   </data>
+  <data name="TimeLimitedItemEnded" xml:space="preserve">
+    <value>Your {0} has expired.</value>
+  </data>
+  <data name="TimeLimitedItemStaysInBag" xml:space="preserve">
+    <value>This item is time-limited and stays with your character until it expires.</value>
+  </data>
+  <data name="PurchasedBoostIsActive" xml:space="preserve">
+    <value>A boost from the cash shop is still active; it can't be replaced.</value>
+  </data>
+  <data name="TimedBoostStarted" xml:space="preserve">
+    <value>Your {0} is active until its time runs out, also while you are offline.</value>
+  </data>
 </root>

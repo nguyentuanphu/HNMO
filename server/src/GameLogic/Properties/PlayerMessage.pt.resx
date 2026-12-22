@@ -1224,4 +1224,16 @@ Extensões de inventário: {18}</value>
   <data name="HostUpdateRestartNow" xml:space="preserve">
     <value>O servidor está reiniciando para uma atualização agora. Seu progresso está salvo; entre novamente em alguns minutos.</value>
   </data>
+  <data name="TimeLimitedItemEnded" xml:space="preserve">
+    <value>Seu item {0} expirou.</value>
+  </data>
+  <data name="TimeLimitedItemStaysInBag" xml:space="preserve">
+    <value>Este item tem tempo limitado e fica com seu personagem até expirar.</value>
+  </data>
+  <data name="PurchasedBoostIsActive" xml:space="preserve">
+    <value>Um bônus da loja ainda está ativo e não pode ser substituído.</value>
+  </data>
+  <data name="TimedBoostStarted" xml:space="preserve">
+    <value>{0} está ativo até o tempo acabar, mesmo offline.</value>
+  </data>
 </root>

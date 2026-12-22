@@ -218,7 +218,7 @@ public sealed class MarketPlugIn :
             return;
         }
 
-        if (HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial))
+        if (item.IsBoundToOwner())
         {
             await this.NotifyAsync(
                 player,

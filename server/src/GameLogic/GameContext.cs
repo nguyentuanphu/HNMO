@@ -934,6 +934,15 @@ public class GameContext : AsyncDisposable, IGameContext
 
         try
         {
+            await ItemExpiration.RemoveExpiredItemsAsync(this, DateTime.UtcNow).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            Trace.TraceError($"Removing expired items failed: {ex}");
+        }
+
+        try
+        {
             if (this.PlugInManager.GetPlugInPoint<IPeriodicTaskPlugIn>() is { } plugInPoint)
             {
                 await plugInPoint.ExecuteTaskAsync(this).ConfigureAwait(false);

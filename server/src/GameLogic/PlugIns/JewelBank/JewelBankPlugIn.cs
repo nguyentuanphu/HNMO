@@ -526,7 +526,7 @@ public sealed class JewelBankPlugIn :
 
             if (engine.FindByItem(item.Definition.Group, item.Definition.Number) is { } cfg)
             {
-                list.Add((item.ItemSlot, cfg.Key, cfg.NameEn, cfg.NameVi, HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial)));
+                list.Add((item.ItemSlot, cfg.Key, cfg.NameEn, cfg.NameVi, item.IsBoundToOwner()));
             }
         }
 
