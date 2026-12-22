@@ -624,10 +624,6 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
     }
 
     /// <summary>
-    /// Shows a message of the world chat. A message which was written in Discord is sent as external chat message
-    /// to the clients which support it.
-    /// </summary>
-    /// <summary>
     /// Waits a short moment for a notice before a disconnect. A notice which fails or hangs must never prevent blocking or
     /// disconnecting the session.
     /// </summary>
@@ -664,6 +660,10 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
     private static ValueTask SendBackToServerSelectionAsync(Player player)
         => TryBestEffortNotifyAsync(player.InvokeViewPlugInAsync<ILogoutPlugIn>(p => p.LogoutAsync(LogoutType.BackToServerSelection)));
 
+    /// <summary>
+    /// Shows a message of the world chat. A message which was written in Discord is sent as external chat message
+    /// to the clients which support it.
+    /// </summary>
     private static async ValueTask ShowWorldChatMessageAsync(Player player, string sender, string message)
     {
         if (BridgedChatSender.IsBridged(sender)

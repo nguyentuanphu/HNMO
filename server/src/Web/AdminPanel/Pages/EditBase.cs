@@ -302,6 +302,7 @@ public abstract class EditBase : ComponentBase, IAsyncDisposable
             throw new InvalidOperationException(Resources.RawEditorTypeNotAllowed);
         }
 
+        await this.RemoveEmptyItemsAsync(context).ConfigureAwait(true);
         return await this.SaveContextAsync(context).ConfigureAwait(true);
     }
 
@@ -345,6 +346,7 @@ public abstract class EditBase : ComponentBase, IAsyncDisposable
                     }
                 }
 
+                await this.RemoveEmptyItemsAsync(context).ConfigureAwait(true);
                 var success = await this.SaveContextAsync(context).ConfigureAwait(true);
                 var text = success ? Resources.SavedChanges : Resources.NoChangesToSave;
                 this.ToastService.ShowSuccess(text);
@@ -412,6 +414,18 @@ public abstract class EditBase : ComponentBase, IAsyncDisposable
     protected virtual async ValueTask LoadOwnerAsync(CancellationToken cancellationToken)
     {
         await this.EditDataSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(true);
+    }
+
+    /// <summary>
+    /// An item which was created in an item storage, but got no definition, can't be used by the game and isn't saved.
+    /// </summary>
+    /// <param name="context">The persistence context of the page.</param>
+    private async ValueTask RemoveEmptyItemsAsync(IContext context)
+    {
+        if (await EmptyItemCleanup.RemoveAsync(this._model, context).ConfigureAwait(true) is var removed and > 0)
+        {
+            this.ToastService.ShowWarning(string.Format(Resources.ItemsWithoutDefinitionNotSaved, removed));
+        }
     }
 
     private async Task CancelPreviousLoadAsync()

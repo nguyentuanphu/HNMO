@@ -4,6 +4,7 @@
 
 namespace HNMO.Tests;
 
+using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Views.Login;
 using HNMO.GameServer;
@@ -34,6 +35,7 @@ public class DisconnectByHostTests
         player.Account!.LoginName = "host-kick";
         player.SelectedCharacter!.Name = "Kicked";
         await server.Context.AddPlayerAsync(player).ConfigureAwait(false);
+        ((GameContext)server.Context).PlayersByCharacterName["Kicked"] = player;
         var connectedAtLogout = false;
         Mock.Get(player.ViewPlugIns.GetPlugIn<ILogoutPlugIn>()!)
             .Setup(p => p.LogoutAsync(LogoutType.BackToServerSelection))
@@ -59,6 +61,7 @@ public class DisconnectByHostTests
         var player = await PlayerTestHelper.CreatePlayerAsync(server.Context).ConfigureAwait(false);
         player.SelectedCharacter!.Name = "Kicked";
         await server.Context.AddPlayerAsync(player).ConfigureAwait(false);
+        ((GameContext)server.Context).PlayersByCharacterName["Kicked"] = player;
         Mock.Get(player.ViewPlugIns.GetPlugIn<ILogoutPlugIn>()!)
             .Setup(p => p.LogoutAsync(It.IsAny<LogoutType>()))
             .Throws(new InvalidOperationException("closed"));
@@ -70,18 +73,16 @@ public class DisconnectByHostTests
     private static GameServer CreateServer()
     {
         var gameConfiguration = PlayerTestHelper.CreateGameConfiguration();
-        var serverConfiguration = new BasicModel.GameServerConfiguration();
-        foreach (var map in gameConfiguration.Maps)
-        {
-            serverConfiguration.Maps.Add(map);
-        }
+        var serverConfiguration = new Mock<GameServerConfiguration>();
+        serverConfiguration.SetupAllProperties();
+        serverConfiguration.Setup(c => c.Maps).Returns(gameConfiguration.Maps);
 
         return new GameServer(
             new BasicModel.GameServerDefinition
             {
                 ServerID = 1,
                 GameConfiguration = gameConfiguration,
-                ServerConfiguration = serverConfiguration,
+                ServerConfiguration = serverConfiguration.Object,
             },
             new Mock<IGuildServer>().Object,
             new Mock<IEventPublisher>().Object,
