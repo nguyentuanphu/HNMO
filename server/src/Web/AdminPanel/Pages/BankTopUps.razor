@@ -100,11 +100,35 @@ else
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label small" for="bank-casso">@L("Casso secure token (optional, confirms by itself)", "Casso secure token (không bắt buộc, tự xác nhận)")</label>
-                                <input type="password" class="form-control form-control-sm" id="bank-casso" autocomplete="off" @bind="this._config.CassoSecureToken" />
+                                <div class="input-group input-group-sm">
+                                    <input type="password" class="form-control" id="bank-casso" autocomplete="off"
+                                           placeholder="@(this._hasCassoToken && !this._removeCassoToken ? L("Saved (leave blank to keep)", "Đã lưu (để trống để giữ nguyên)") : string.Empty)"
+                                           @bind="this._newCassoToken" />
+                                    @if (this._hasCassoToken && !this._removeCassoToken)
+                                    {
+                                        <button type="button" class="btn btn-outline-danger" id="bank-casso-remove" @onclick="this.StageRemoveCassoToken">@L("Remove", "Xoá")</button>
+                                    }
+                                </div>
+                                @if (this._removeCassoToken)
+                                {
+                                    <div class="form-text text-warning">@L("Will be removed when you click Save.", "Sẽ bị xoá khi bạn bấm Lưu.")</div>
+                                }
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label small" for="bank-sepay">@L("SePay API key (optional, confirms by itself)", "SePay API key (không bắt buộc, tự xác nhận)")</label>
-                                <input type="password" class="form-control form-control-sm" id="bank-sepay" autocomplete="off" @bind="this._config.SepayApiKey" />
+                                <div class="input-group input-group-sm">
+                                    <input type="password" class="form-control" id="bank-sepay" autocomplete="off"
+                                           placeholder="@(this._hasSepayKey && !this._removeSepayKey ? L("Saved (leave blank to keep)", "Đã lưu (để trống để giữ nguyên)") : string.Empty)"
+                                           @bind="this._newSepayKey" />
+                                    @if (this._hasSepayKey && !this._removeSepayKey)
+                                    {
+                                        <button type="button" class="btn btn-outline-danger" id="bank-sepay-remove" @onclick="this.StageRemoveSepayKey">@L("Remove", "Xoá")</button>
+                                    }
+                                </div>
+                                @if (this._removeSepayKey)
+                                {
+                                    <div class="form-text text-warning">@L("Will be removed when you click Save.", "Sẽ bị xoá khi bạn bấm Lưu.")</div>
+                                }
                             </div>
                         </div>
                         @foreach (var error in this._errors)
@@ -187,5 +211,68 @@ else
     @if (!this.Shown().Any())
     {
         <p class="text-muted" id="bank-empty">@L("Nothing here.", "Không có gì.")</p>
+    }
+
+    @if (this._parked.Count > 0)
+    {
+        <div class="card mt-4" id="bank-parked">
+            <div class="card-header">
+                <strong>@L("Transfers needing review", "Khoản chuyển cần kiểm tra")</strong>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>@L("When (Sydney)", "Thời gian (Sydney)")</th>
+                                <th>@L("Provider", "Nguồn")</th>
+                                <th class="text-end">@L("Amount", "Số tiền")</th>
+                                <th>@L("Memo / Ref", "Nội dung / Mã")</th>
+                                <th>@L("Reason", "Lý do")</th>
+                                <th>@L("Account", "Tài khoản")</th>
+                                <th>@L("Status", "Trạng thái")</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var p in this._parked.Take(200))
+                            {
+                                <tr class="bank-parked-row" data-parked-id="@p.Id">
+                                    <td class="small">@Sydney(p.CreatedUtc)</td>
+                                    <td class="small">@p.Provider</td>
+                                    <td class="text-end">@p.AmountVnd.ToString("N0") @p.Currency</td>
+                                    <td class="small">
+                                        <div><code>@p.Message</code></div>
+                                        @if (!string.IsNullOrWhiteSpace(p.TransactionReference))
+                                        {
+                                            <div class="text-muted"><code>@p.TransactionReference</code></div>
+                                        }
+                                    </td>
+                                    <td class="small">@ParkedReasonLabel(p.Reason)</td>
+                                    <td style="min-width:130px">
+                                        @if (p.Status == BankTopUpParkedStatus.NeedsReview)
+                                        {
+                                            <input class="form-control form-control-sm bank-parked-login" maxlength="10" placeholder="@L("Login", "Tên TK")" value="@this.GetParkedLogin(p.Id)" @onchange="e => this.SetParkedLogin(p.Id, e.Value?.ToString())" />
+                                        }
+                                        else
+                                        {
+                                            <span>@(p.ResolvedLogin ?? p.SuggestedLogin ?? "-")</span>
+                                        }
+                                    </td>
+                                    <td class="small">@ParkedStatusLabel(p.Status)@(p.ResolvedBy.Length > 0 ? $" · {p.ResolvedBy} {Sydney(p.ResolvedUtc)}" : string.Empty)</td>
+                                    <td class="text-nowrap">
+                                        @if (p.Status == BankTopUpParkedStatus.NeedsReview)
+                                        {
+                                            <button type="button" class="btn btn-sm btn-success bank-parked-resolve" disabled="@this._busy" title="@L("Credit this transfer to the entered account", "Cộng coin khoản này vào tài khoản đã nhập")" @onclick="() => this.ResolveParkedAsync(p.Id)">@L("Credit", "Cộng coin")</button>
+                                            <button type="button" class="btn btn-sm btn-outline-secondary bank-parked-dismiss" disabled="@this._busy" title="@L("Dismiss without crediting coins", "Bỏ qua, không cộng coin")" @onclick="() => this.DismissParkedAsync(p.Id)">@L("Dismiss", "Bỏ qua")</button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
     }
 }

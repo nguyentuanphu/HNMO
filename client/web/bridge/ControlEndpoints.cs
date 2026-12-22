@@ -17,6 +17,8 @@ internal sealed record ControlBackupRequest(bool? Manual = null);
 
 internal sealed record HostRecentEvent(string Time, string Message);
 
+internal sealed record HostWindowStartupInfo(string Stage, int Percent, string Phase, string Text, bool FirstRun, int ElapsedSeconds, string? Error);
+
 internal static class HostRecentEvents
 {
     private const int MaxEntries = 24;
@@ -207,7 +209,7 @@ internal sealed record ControlServiceRequest(string Action);
 
 // InstallId: the host's choice for a backup from another HNMO folder, "takeBackup" or "keepThisFolder" (none: a backup of
 // this folder; a backup from another folder is then refused with 409 installIdChoiceRequired).
-internal sealed record ControlRestoreRequest(string FileName, string? InstallId = null, bool AllowMissingRealms = false);
+internal sealed record ControlRestoreRequest(string FileName, string? InstallId = null, bool AllowMissingRealms = false, bool AllowLegacyUnverified = false);
 
 internal sealed record ControlSnapshotActionRequest(string SnapshotId);
 
@@ -520,10 +522,39 @@ internal static class ControlEndpoints
                 ("game", primaryConnect),
                 ("database", options.DatabasePort),
             };
-            if (primaryConnect != 44405)
+            var hostSettings = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
+                ? HostSettingsStore.TryLoad(options.SettingsFilePath)
+                : null;
+            var s6Enabled = hostSettings?.SeasonSixEnabled ?? options.SeasonSixEnabled;
+            var s9Enabled = hostSettings?.SeasonNineEnabled ?? options.SeasonNineEnabled;
+            var classicEnabled = hostSettings?.ClassicEnabled ?? options.ClassicEnabled;
+            var arenaEnabled = (hostSettings?.ArenaEnabled ?? options.ArenaEnabled)
+                && HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Enabled, classicEnabled);
+            var connectBase = hostSettings?.ConnectServerPort is >= 1 and <= 65535
+                ? hostSettings.ConnectServerPort
+                : (options.ConnectServerPort is >= 1 and <= 65535 ? options.ConnectServerPort : 44406);
+
+            void AddConfiguredRealmPort(string seasonKey, bool enabled)
             {
-                ports.Insert(3, ("classic", 44405));
+                if (!enabled)
+                {
+                    return;
+                }
+
+                var readyPort = readiness?.Get(seasonKey).ConnectServerPort;
+                var port = readyPort is >= 1 and <= 65535
+                    ? readyPort.Value
+                    : HnmoSeasonInstance.ConnectPortFor(seasonKey, connectBase);
+                if (!ports.Any(p => p.Port == port))
+                {
+                    ports.Add((seasonKey, port));
+                }
             }
+
+            AddConfiguredRealmPort(HnmoSeasonInstance.SeasonSix, s6Enabled);
+            AddConfiguredRealmPort(HnmoSeasonInstance.SeasonNine, s9Enabled);
+            AddConfiguredRealmPort(HnmoSeasonInstance.Arena, arenaEnabled);
+            AddConfiguredRealmPort(HnmoSeasonInstance.Classic, classicEnabled);
 
             // The effective endpoints of every Realm (their snapshots): the players' port and the bridge port of each.
             foreach (var realm in readiness?.All() ?? [])
@@ -858,6 +889,7 @@ internal static class ControlEndpoints
                         ? legacyName
                         : hostBrand.EffectiveName);
 
+            var snap = launcher?.GetStartupSnapshot();
             var seasonSwitches = ResolveSeasonSwitchBanners(launcher, saveDir);
             return Results.Ok(new
             {
@@ -888,6 +920,16 @@ internal static class ControlEndpoints
                 lastShutdown = launcher?.LastShutdown ?? GameLauncher.TryReadLastShutdown(saveDir),
                 realmSwitches,
                 hostAccountReady,
+                startup = snap is null
+                    ? null
+                    : new HostWindowStartupInfo(
+                        snap.Stage.ToString().ToLowerInvariant(),
+                        snap.Stage is StartupStage.Ready or StartupStage.Idle ? 100 : Math.Clamp(snap.Percent, 0, 99),
+                        snap.Stage is StartupStage.Ready or StartupStage.Idle ? "ready" : GameLauncher.PhaseKey(snap.Phase),
+                        snap.Text,
+                        snap.FirstRun,
+                        (int)Math.Max(0, snap.Elapsed.TotalSeconds),
+                        snap.Error),
             });
         });
 
@@ -1169,6 +1211,18 @@ internal static class ControlEndpoints
                 });
             }
 
+            var formattedWebEndpoint = FormatHostPort(addr, options.WebPort);
+            if (await IsNonPublicHostAsync(addr, ctx.RequestAborted).ConfigureAwait(false))
+            {
+                return Results.Ok(new
+                {
+                    reachable = false,
+                    lanOnly = true,
+                    en = $"{addr} is a home network only address (private LAN, CGNAT, or Tailscale). Outside players cannot join directly over the internet with this address. Friends on the same Wi-Fi/LAN or Tailscale can join at {formattedWebEndpoint} (game port {primaryConnectPort}). For direct internet play, set your public IP or domain in Host Settings.",
+                    vi = $"{addr} là địa chỉ chỉ dùng trong mạng nhà (LAN nội bộ, CGNAT hoặc Tailscale). Người chơi bên ngoài không thể vào thẳng qua internet bằng địa chỉ này. Bạn bè cùng Wi-Fi/LAN hoặc qua Tailscale có thể vào tại {formattedWebEndpoint} (cổng game {primaryConnectPort}). Để chơi thẳng qua internet, hãy đặt IP hoặc tên miền công khai trong Cài đặt máy chủ.",
+                });
+            }
+
             var webOk = await ProbeTcpAsync(addr, options.WebPort, ctx.RequestAborted).ConfigureAwait(false);
             var csOk = await ProbeTcpAsync(addr, primaryConnectPort, ctx.RequestAborted).ConfigureAwait(false);
             var reachable = webOk && csOk;
@@ -1176,10 +1230,10 @@ internal static class ControlEndpoints
             {
                 reachable,
                 en = reachable
-                    ? $"Outside players can join directly at {addr}:{options.WebPort} (game port {primaryConnectPort} is open; no Tailscale needed)."
+                    ? $"Outside players can join directly at {formattedWebEndpoint} (game port {primaryConnectPort} is open; no Tailscale needed)."
                     : $"Outside players cannot reach {addr} yet (web {options.WebPort}: {(webOk ? "open" : "closed")}, game {primaryConnectPort}: {(csOk ? "open" : "closed")}). Forward those TCP ports on your router/VPS firewall and allow them in Windows Firewall.",
                 vi = reachable
-                    ? $"Người chơi bên ngoài có thể vào thẳng qua {addr}:{options.WebPort} (cổng game {primaryConnectPort} đang mở; không cần Tailscale)."
+                    ? $"Người chơi bên ngoài có thể vào thẳng qua {formattedWebEndpoint} (cổng game {primaryConnectPort} đang mở; không cần Tailscale)."
                     : $"Người chơi bên ngoài chưa kết nối được tới {addr} (web {options.WebPort}: {(webOk ? "mở" : "đóng")}, game {primaryConnectPort}: {(csOk ? "mở" : "đóng")}). Hãy mở các cổng TCP này trên router/tường lửa VPS và cho phép qua Windows Firewall.",
             });
         });
@@ -1619,7 +1673,8 @@ internal static class ControlEndpoints
                         choice,
                         allowDatabaseRestore: options.Enabled,
                         CancellationToken.None,
-                        allowMissingRealms: req.AllowMissingRealms).ConfigureAwait(false);
+                        allowMissingRealms: req.AllowMissingRealms,
+                        allowLegacyUnverified: req.AllowLegacyUnverified).ConfigureAwait(false);
                     if (!outcome.Ok)
                     {
                         return Results.Json(
@@ -1636,7 +1691,10 @@ internal static class ControlEndpoints
                         saveDir,
                         req.FileName,
                         choice,
-                        onOpenDatabaseSql: null).ConfigureAwait(false);
+                        onOpenDatabaseSql: null,
+                        externalSnapshotRunDirectory: null,
+                        encryptionKey: null,
+                        allowLegacyUnverified: req.AllowLegacyUnverified).ConfigureAwait(false);
                 }
 
                 logger.LogInformation("Restored {File} (install id choice: {Choice}, dbRestored: {DbRestored}).", req.FileName, choice, dbRestored);
@@ -1649,8 +1707,43 @@ internal static class ControlEndpoints
                     UpdateApplier.SaveRestored(Path.GetFullPath(Path.Combine(contentRoot, "..")), req.FileName, fromOtherFolder);
                 }
 
+                var restarted = false;
+                string message;
+                if (launcher is not null && launcher.HasServerBinary())
+                {
+                    var startOutcome = await launcher.StartGameCoreAsync(CancellationToken.None).ConfigureAwait(false);
+                    var stoppedRealms = startOutcome.Ok ? launcher.GetStoppedPermittedRealms() : [];
+                    restarted = startOutcome.Ok && stoppedRealms.Count == 0;
+                    if (restarted)
+                    {
+                        message = dbRestored
+                            ? "Backup and database restored. Realms restarted."
+                            : "Save files restored. Realms restarted.";
+                    }
+                    else if (startOutcome.Ok)
+                    {
+                        var missingNames = string.Join(", ", stoppedRealms);
+                        message = dbRestored
+                            ? $"Backup and database restored, but some realms did not stay up ({missingNames}). Check status and restart the stopped realm(s)."
+                            : $"Save files restored, but some realms did not stay up ({missingNames}). Check status and restart the stopped realm(s).";
+                    }
+                    else
+                    {
+                        var reason = string.IsNullOrWhiteSpace(startOutcome.MessageEn) ? startOutcome.Error : startOutcome.MessageEn;
+                        message = dbRestored
+                            ? $"Backup and database restored, but realms could not be restarted automatically ({reason}). Restart HNMO to play."
+                            : $"Save files restored, but realms could not be restarted automatically ({reason}). Restart HNMO to play.";
+                    }
+                }
+                else
+                {
+                    message = dbRestored
+                        ? "Backup and database restored. Restart HNMO to play."
+                        : "Save files restored. Restart HNMO to use the restored save.";
+                }
+
                 HostRecentEvents.Record(dbRestored ? $"Restored backup and database from {req.FileName}." : $"Restored configuration files from {req.FileName}.", options.SettingsFilePath);
-                return Results.Ok(new { ok = true, dbRestored, message = dbRestored ? "Backup and database restored. Start HNMO to play." : "Save files restored. Start HNMO to use the restored save." });
+                return Results.Ok(new { ok = true, dbRestored, restarted, message });
             }
             catch (Exception ex)
             {
@@ -2000,6 +2093,12 @@ internal static class ControlEndpoints
             return Results.Conflict(new { message = ex.Message, messageKey = "installIdChoiceRequired", fromOtherFolder = true });
         }
 
+        if (ex is LegacyBackupUnverifiedException)
+        {
+            logger.LogWarning("Restore awaiting confirmation for older unverified backup: {Message}", ex.Message);
+            return Results.Conflict(new { ok = false, message = ex.Message, messageKey = "legacyBackupUnverified", legacyUnverified = true });
+        }
+
         if (ex is HNMO.Web.RestoreMissingRealmsException missing)
         {
             logger.LogWarning("Restore refused: the backup has no copy of {Databases}.", string.Join(", ", missing.Databases));
@@ -2055,12 +2154,139 @@ internal static class ControlEndpoints
         }
     }
 
+    internal static Func<string, int, CancellationToken, Task<bool>>? ProbeTcpForTests { get; set; }
+
+    internal static Func<string, CancellationToken, Task<IPAddress[]>>? ResolveDnsForTests { get; set; }
+
+    internal static string FormatHostPort(string host, int port)
+    {
+        var trimmed = host.Trim();
+        if (trimmed.StartsWith('[') && trimmed.EndsWith(']') && trimmed.Length > 2)
+        {
+            return $"{trimmed}:{port}";
+        }
+
+        return IPAddress.TryParse(trimmed, out var ip) && ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6
+            ? $"[{trimmed}]:{port}"
+            : $"{trimmed}:{port}";
+    }
+
+    internal static async Task<bool> IsNonPublicHostAsync(string? address, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(address))
+        {
+            return false;
+        }
+
+        var trimmed = address.Trim();
+        if (trimmed.StartsWith('[') && trimmed.EndsWith(']') && trimmed.Length > 2)
+        {
+            trimmed = trimmed[1..^1];
+        }
+
+        if (trimmed.Equals("localhost", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (IPAddress.TryParse(trimmed, out var parsed))
+        {
+            return IsNonPublicIp(parsed);
+        }
+
+        try
+        {
+            var resolver = ResolveDnsForTests ?? ((h, ct) => Dns.GetHostAddressesAsync(h, ct));
+            var ips = await resolver(trimmed, cancellationToken).ConfigureAwait(false);
+            if (ips.Length > 0 && ips.Any(IsNonPublicIp))
+            {
+                return true;
+            }
+        }
+        catch
+        {
+            if (trimmed.EndsWith(".local", StringComparison.OrdinalIgnoreCase)
+                || trimmed.EndsWith(".ts.net", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    internal static bool IsNonPublicAddress(string? address)
+    {
+        if (string.IsNullOrWhiteSpace(address))
+        {
+            return false;
+        }
+
+        var trimmed = address.Trim();
+        if (trimmed.StartsWith('[') && trimmed.EndsWith(']') && trimmed.Length > 2)
+        {
+            trimmed = trimmed[1..^1];
+        }
+
+        if (trimmed.Equals("localhost", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return IPAddress.TryParse(trimmed, out var ip) && IsNonPublicIp(ip);
+    }
+
+    internal static bool IsNonPublicIp(IPAddress ip)
+    {
+        if (ip.IsIPv4MappedToIPv6)
+        {
+            ip = ip.MapToIPv4();
+        }
+
+        if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+        {
+            var b = ip.GetAddressBytes();
+            return b[0] == 10                                      // 10.0.0.0/8
+                || (b[0] == 172 && b[1] >= 16 && b[1] <= 31)       // 172.16.0.0/12
+                || (b[0] == 192 && b[1] == 168)                    // 192.168.0.0/16
+                || (b[0] == 100 && b[1] >= 64 && b[1] <= 127)      // 100.64.0.0/10 (CGNAT)
+                || b[0] == 127                                     // 127.0.0.0/8 (loopback)
+                || (b[0] == 169 && b[1] == 254)                    // 169.254.0.0/16 (link-local)
+                || b[0] == 0;                                      // 0.0.0.0/8
+        }
+
+        if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6)
+        {
+            if (IPAddress.IsLoopback(ip) || ip.Equals(IPAddress.IPv6None))
+            {
+                return true;
+            }
+
+            var b = ip.GetAddressBytes();
+            return (b[0] & 0xfe) == 0xfc                           // fc00::/7 (unique local)
+                || (b[0] == 0xfe && (b[1] & 0xc0) == 0x80);        // fe80::/10 (link-local)
+        }
+
+        return false;
+    }
+
     private static async Task<bool> ProbeTcpAsync(string host, int port, CancellationToken cancellationToken)
     {
+        var probeHost = host.Trim();
+        if (probeHost.StartsWith('[') && probeHost.EndsWith(']') && probeHost.Length > 2)
+        {
+            probeHost = probeHost[1..^1];
+        }
+
+        if (ProbeTcpForTests is { } hook)
+        {
+            return await hook(probeHost, port, cancellationToken).ConfigureAwait(false);
+        }
+
         try
         {
             using var client = new TcpClient();
-            await client.ConnectAsync(host, port, cancellationToken).AsTask().WaitAsync(TimeSpan.FromMilliseconds(500), cancellationToken).ConfigureAwait(false);
+            await client.ConnectAsync(probeHost, port, cancellationToken).AsTask().WaitAsync(TimeSpan.FromMilliseconds(500), cancellationToken).ConfigureAwait(false);
             return true;
         }
         catch
@@ -2212,7 +2438,7 @@ internal static class ControlEndpoints
     {
         var live = preloaded ?? LoadLiveSettings(options, saveDir);
         var s6On = live?.SeasonSixEnabled ?? launcher?.IsSeasonSixEnabled() ?? options.SeasonSixEnabled;
-        var s9On = live?.SeasonNineEnabled ?? launcher?.IsSeasonNineEnabled() ?? options.SeasonNineEnabled;
+        var s9On = (live?.SeasonNineEnabled ?? launcher?.IsSeasonNineEnabled() ?? options.SeasonNineEnabled) && options.SeasonNineDataAvailable;
         var classicOn = live?.ClassicEnabled ?? launcher?.IsClassicEnabled() ?? options.ClassicEnabled;
         var arenaOn = (live?.ArenaEnabled ?? launcher?.IsArenaEnabled() ?? options.ArenaEnabled)
             && HnmoSeasonInstance.HasArenaDependencies(s6On, s9On, classicOn);

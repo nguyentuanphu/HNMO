@@ -14,6 +14,8 @@ using HNMO.Interfaces;
 public class ControlServiceTests
 {
     private string _tempDir = string.Empty;
+    private string? _previousKeyFileOverride;
+    private bool _previousIgnoreEnv;
 
     /// <summary>
     /// Creates a temporary save directory for each test.
@@ -23,6 +25,10 @@ public class ControlServiceTests
     {
         this._tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-control-{Guid.NewGuid():N}");
         Directory.CreateDirectory(this._tempDir);
+        this._previousKeyFileOverride = BackupCrypto.KeyFilePathOverrideForTests;
+        this._previousIgnoreEnv = BackupCrypto.IgnoreEnvForTests;
+        BackupCrypto.KeyFilePathOverrideForTests = Path.Combine(this._tempDir, "backup-key");
+        BackupCrypto.IgnoreEnvForTests = true;
     }
 
     /// <summary>
@@ -31,6 +37,8 @@ public class ControlServiceTests
     [TearDown]
     public void TearDown()
     {
+        BackupCrypto.KeyFilePathOverrideForTests = this._previousKeyFileOverride;
+        BackupCrypto.IgnoreEnvForTests = this._previousIgnoreEnv;
         if (Directory.Exists(this._tempDir))
         {
             Directory.Delete(this._tempDir, recursive: true);
@@ -96,7 +104,7 @@ public class ControlServiceTests
         File.WriteAllText(settingsPath, """{"WebPort":8080}""");
 
         // 1. Backup creation skips save/bundle-extract/**
-        var backup = ControlOperations.CreateBackupZip(saveDir);
+        var backup = ControlOperations.CreateBackupZip(saveDir, databaseDumpSqlPath: null, utcNow: null, encrypt: false);
         var backupZipPath = Path.Combine(saveDir, "backups", backup.FileName);
         using (var zip = System.IO.Compression.ZipFile.OpenRead(backupZipPath))
         {
@@ -108,6 +116,8 @@ public class ControlServiceTests
         // 2. Restore ignores save/bundle-extract/** entries without touching live files
         using (var zip = System.IO.Compression.ZipFile.Open(backupZipPath, System.IO.Compression.ZipArchiveMode.Update))
         {
+            // An older backup without checksums; one with checksums is refused already because of the added entries.
+            zip.GetEntry(ControlOperations.BackupContentsEntryName)!.Delete();
             var overwriteEntry = zip.CreateEntry("save/bundle-extract/HNMO.Startup/extracted.dll");
             using (var writer = new StreamWriter(overwriteEntry.Open()))
             {
@@ -128,7 +138,7 @@ public class ControlServiceTests
         }
 
         File.WriteAllText(settingsPath, """{"WebPort":9999}""");
-        ControlOperations.RestoreBackupZip(saveDir, backup.FileName);
+        ControlOperations.RestoreBackupZip(saveDir, backup.FileName, InstallIdChoice.NotGiven, encryptionKey: null, allowLegacyUnverified: true);
         Assert.That(File.ReadAllText(settingsPath), Does.Contain("8080"));
         Assert.That(File.ReadAllText(liveExtractedPath), Is.EqualTo("live-extracted-v1"));
         Assert.That(File.Exists(Path.Combine(saveDir, "bundle-extract", "injected.dll")), Is.False);

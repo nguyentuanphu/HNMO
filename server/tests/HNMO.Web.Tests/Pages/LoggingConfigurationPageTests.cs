@@ -136,4 +136,104 @@ public class LoggingConfigurationPageTests
         cut.WaitForAssertion(() => this._toastService.Verify(t => t.ShowError(It.Is<string>(m => m.StartsWith("The JSON is invalid")), null)));
         Assert.That(File.ReadAllText(this._filePath), Is.EqualTo(content));
     }
+
+    /// <summary>i326: remote admins see only the logging config file name, while host computer sees full path only in <c>&lt;details&gt;</c>.</summary>
+    /// <param name="isHost">Whether the request originates from the host computer.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ConfigurationFilePathIsHiddenFromRemoteAdminsAndBehindDetailsOnHost(bool isHost)
+    {
+        var parentDir = Path.Combine(Path.GetTempPath(), $"hnmo-logging-secret-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(parentDir);
+        var configPath = Path.Combine(parentDir, "appsettings.log.json");
+        File.WriteAllText(configPath, """{ "Serilog": { "MinimumLevel": { "Default": "Information" } } }""");
+        try
+        {
+            var http = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+            http.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
+            http.Request.Host = new Microsoft.AspNetCore.Http.HostString("localhost", 8095);
+            if (!isHost)
+            {
+                http.Request.Headers["X-Forwarded-For"] = "203.0.113.10";
+            }
+
+            using var ctx = new BunitContext();
+            ctx.Services.AddSingleton(AdminOperationTestServices.CreateExecutor());
+            ctx.Services.AddSingleton(new LoggingConfigurationService(configPath));
+            ctx.Services.AddSingleton(Mock.Of<IToastService>());
+            ctx.Services.AddSingleton(Mock.Of<ILogger<LoggingConfiguration>>());
+            ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(new Microsoft.AspNetCore.Http.HttpContextAccessor { HttpContext = http });
+            ctx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+
+            var cut = ctx.Render<LoggingConfiguration>();
+            cut.WaitForState(() => cut.FindAll("#logging-config-description").Count > 0);
+
+            Assert.That(cut.Find("#logging-config-description").TextContent, Does.Contain("appsettings.log.json").And.Not.Contain(parentDir));
+            if (isHost)
+            {
+                var details = cut.Find("#logging-config-path-details");
+                Assert.That(details.QuerySelector("summary")!.TextContent, Is.EqualTo("Show details"));
+                Assert.That(details.QuerySelector("code")!.TextContent, Is.EqualTo(configPath));
+            }
+            else
+            {
+                Assert.Multiple(() =>
+                {
+                    Assert.That(cut.Markup, Does.Not.Contain(parentDir));
+                    Assert.That(cut.Markup, Does.Not.Contain(configPath));
+                    Assert.That(cut.FindAll("#logging-config-path-details"), Is.Empty);
+                });
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(parentDir))
+            {
+                Directory.Delete(parentDir, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>i326: remote admins do not see parent directory segments in <c>IOException</c> load errors.</summary>
+    [Test]
+    public void RemoteLoadIoErrorScrubsFullPathFromAlert()
+    {
+        var parentDir = Path.Combine(Path.GetTempPath(), $"hnmo-logging-io-{Guid.NewGuid():N}");
+        var lockedPath = Path.Combine(parentDir, "appsettings.log.json");
+        Directory.CreateDirectory(parentDir);
+        File.WriteAllText(lockedPath, """{ "Serilog": { "MinimumLevel": { "Default": "Information" } } }""");
+        try
+        {
+            using var fileLock = new FileStream(lockedPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            var http = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+            http.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
+            http.Request.Host = new Microsoft.AspNetCore.Http.HostString("localhost", 8095);
+            http.Request.Headers["X-Forwarded-For"] = "203.0.113.10";
+
+            using var ctx = new BunitContext();
+            ctx.Services.AddSingleton(AdminOperationTestServices.CreateExecutor());
+            ctx.Services.AddSingleton(new LoggingConfigurationService(lockedPath));
+            ctx.Services.AddSingleton(Mock.Of<IToastService>());
+            ctx.Services.AddSingleton(Mock.Of<ILogger<LoggingConfiguration>>());
+            ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(new Microsoft.AspNetCore.Http.HttpContextAccessor { HttpContext = http });
+            ctx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+
+            var cut = ctx.Render<LoggingConfiguration>();
+            cut.WaitForState(() => cut.FindAll("#logging-load-error").Count > 0);
+            Assert.Multiple(() =>
+            {
+                Assert.That(cut.Find("#logging-load-error").TextContent, Does.Contain("appsettings.log.json"));
+                Assert.That(cut.Markup, Does.Not.Contain(parentDir));
+                Assert.That(cut.Markup, Does.Not.Contain(lockedPath));
+                Assert.That(cut.FindAll("#logging-load-error-details"), Is.Empty);
+            });
+        }
+        finally
+        {
+            if (Directory.Exists(parentDir))
+            {
+                Directory.Delete(parentDir, recursive: true);
+            }
+        }
+    }
 }

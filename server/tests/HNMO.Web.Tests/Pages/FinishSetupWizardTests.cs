@@ -459,27 +459,72 @@ public sealed class FinishSetupWizardTests : IDisposable
             Assert.That(unlinkedPaidHost.WizardService.LoadChecklist().Seasons, Is.False);
         }
 
-        // Hub-linked host cannot enable Arena with only Season 6.3 (no Classic and no Season 9).
+        // Hub-linked host cannot enable Arena alone (no other season on), and CAN enable Arena with any 1 other season (i324).
         var linkedHost = this.CreateHarness(hubLinked: true);
         using (var context = this.CreateWizardContext(linkedHost))
         {
             context.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=2");
             var cut = context.Render<FinishSetup>();
 
-            Assert.That(cut.Find("#wizard-arena-requires-both").TextContent, Does.Contain("Classic 0.97d").And.Contain("Season 6.3").And.Contain("Season 9"));
+            // S6.3 alone satisfies Arena's dependency rule.
+            Assert.That(cut.FindAll("#wizard-arena-requires-both"), Is.Empty);
+
+            // Arena alone fails with updated single-season wording.
+            cut.Find("#wizard-season-s6").Change(false);
             cut.Find("#wizard-season-arena").Change(true);
+            Assert.That(cut.Find("#wizard-arena-requires-both").TextContent, Does.Contain("one other season").And.Contain("Season 6.3").And.Contain("Season 9").And.Contain("Classic 0.97d"));
             cut.Find("#wizard-save-step-2").Click();
             cut.WaitForElement("#wizard-errors");
-            Assert.That(cut.Find("#wizard-errors").TextContent, Does.Contain("Classic 0.97d").And.Contain("Season 6.3").And.Contain("Season 9"));
+            Assert.That(cut.Find("#wizard-errors").TextContent, Does.Contain("one other season").And.Contain("Season 6.3").And.Contain("Season 9").And.Contain("Classic"));
             Assert.That(linkedHost.WizardService.LoadChecklist().Seasons, Is.False);
 
-            // Per owner decision i306: Arena + Classic 0.97d is allowed even without S6.3 + S9.
+            // S6.3 + Arena saves cleanly.
+            cut.Find("#wizard-season-s6").Change(true);
+            Assert.That(cut.FindAll("#wizard-arena-requires-both"), Is.Empty);
+            cut.Find("#wizard-save-step-2").Click();
+            cut.WaitForElement("#wizard-status");
+            Assert.That(linkedHost.WizardService.LoadChecklist().Seasons, Is.True);
+
+            // Classic + Arena saves cleanly.
             cut.Find("#wizard-season-s6").Change(false);
             cut.Find("#wizard-season-classic").Change(true);
             Assert.That(cut.FindAll("#wizard-arena-requires-both"), Is.Empty);
             cut.Find("#wizard-save-step-2").Click();
             cut.WaitForElement("#wizard-status");
             Assert.That(linkedHost.WizardService.LoadChecklist().Seasons, Is.True);
+        }
+
+        // S9 + Arena fails when Data_S9 is missing.
+        var prevS9Data = Environment.GetEnvironmentVariable("HNMO_S9_DATA_AVAILABLE");
+        try
+        {
+            Environment.SetEnvironmentVariable("HNMO_S9_DATA_AVAILABLE", "0");
+            var s9MissingHost = this.CreateHarness(hubLinked: true);
+            using var s9MissingCtx = this.CreateWizardContext(s9MissingHost);
+            s9MissingCtx.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=2");
+            var s9Cut = s9MissingCtx.Render<FinishSetup>();
+            s9Cut.Find("#wizard-season-s6").Change(false);
+            s9Cut.Find("#wizard-season-arena").Change(true);
+            Assert.That(s9Cut.Find("#wizard-arena-requires-both"), Is.Not.Null);
+            var draftErrors = s9MissingHost.WizardService.SaveStep3SeasonsAsync(
+                new SetupWizardSeasonsDraft
+                {
+                    SeasonSixEnabled = false,
+                    SeasonNineEnabled = true,
+                    ArenaEnabled = true,
+                    ClassicEnabled = false,
+                    SeasonNineDataAvailable = false,
+                    HubLinked = true,
+                },
+                new SetupWizardHubLinkStatus(true, "h***@example.invalid", "acct-1", ["google"], DateTimeOffset.UtcNow, "linked", true),
+                isHostComputer: true,
+                isVi: false).GetAwaiter().GetResult();
+            Assert.That(draftErrors, Is.Not.Empty);
+            Assert.That(string.Join(" ", draftErrors), Does.Contain("Data_S9"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HNMO_S9_DATA_AVAILABLE", prevS9Data);
         }
     }
 

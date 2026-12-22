@@ -61,6 +61,7 @@ class PackageClientMacOsTests(unittest.TestCase):
         (main_macos / "fonts" / "MuMapName-NOTICE").write_text("MapName notice\n", encoding="utf-8")
         (main_macos / "HNMOIcon.png").write_bytes(b"PNG-DUMMY")
         (main_macos / "shaders" / "sprite.frag.msl").write_text("// metal\n", encoding="utf-8")
+        # CMake POST_BUILD runs SeedConfigIfMissing.cmake beside Main; package-client-macos.sh drops only this single file.
         (main_macos / "config.ini").write_text("[Window]\nWidth=1280\nHeight=720\nWindowed=1\n", encoding="utf-8")
         (main_macos / "config.ini.template").write_text("template\n", encoding="utf-8")
         (main_res / "MuMain.icns").write_bytes(b"icns")
@@ -143,7 +144,7 @@ class PackageClientMacOsTests(unittest.TestCase):
         self.assertTrue((game_app / "Contents" / "MacOS" / "Main").is_file())
         self.assertTrue((game_app / "Contents" / "MacOS" / "HNMO.Client.Library.dylib").is_file())
 
-        # Verify packed Data/hnmo.pak + manifest + licenses + shaders + config + version markers + README (no loose fonts/icons).
+        # Verify packed Data/hnmo.pak + manifest + licenses + shaders + version markers + README (no loose config.ini, fonts, or icons).
         res = app_dir / "Contents" / "Resources"
         self.assertTrue((res / "Data" / "hnmo.pak").is_file())
         self.assertTrue((res / "Data" / "hnmo.pak.manifest.json").is_file())
@@ -151,7 +152,7 @@ class PackageClientMacOsTests(unittest.TestCase):
         self.assertTrue((res / "licenses" / "DejaVuSans-LICENSE").is_file())
         self.assertTrue((res / "licenses" / "MuMapName-NOTICE").is_file())
         self.assertTrue((res / "shaders" / "sprite.frag.msl").is_file())
-        self.assertTrue((res / "config.ini").is_file())
+        self.assertFalse((res / "config.ini").exists())
         self.assertEqual((res / "version.txt").read_text(encoding="utf-8").strip(), "1.0.8")
         self.assertEqual((res / "release-version.txt").read_text(encoding="utf-8").strip(), "1.0.8")
         readme = (res / "README.txt").read_text(encoding="utf-8")
@@ -172,10 +173,11 @@ class PackageClientMacOsTests(unittest.TestCase):
         self.assertIn((0, "fonts/dejavusans.ttf"), pak_keys)
         self.assertFalse(any("license" in k or "notice" in k for _, k in pak_keys))
 
-        # Verify zero hnmo-server.json, loose fonts, or loose icons anywhere inside zip.
+        # Verify zero hnmo-server.json, config.ini, loose fonts, or loose icons anywhere inside zip.
         with zipfile.ZipFile(zip_path) as zf:
             names = [info.filename for info in zf.infolist()]
             self.assertFalse(any("hnmo-server.json" in n.lower() for n in names))
+            self.assertFalse(any(n.lower().endswith("/config.ini") or n.lower() == "config.ini" for n in names))
             self.assertFalse(any("/fonts/" in n.lower() or n.lower().endswith((".ttf", ".otf")) for n in names))
             self.assertFalse(any(Path(n).name.lower() in ("hnmoicon.png", "hnmo.ico") for n in names))
             self.assertIn("HNMO.app/Contents/MacOS/HNMO", names)
@@ -209,6 +211,54 @@ class PackageClientMacOsTests(unittest.TestCase):
         proc = self._run_packager(self.root / "out-bad")
         self.assertNotEqual(proc.returncode, 0)
         self.assertIn("hnmo-server.json", proc.stderr)
+
+    def test_refuses_bundled_config_ini(self) -> None:
+        (self.build_dir / "Main.app" / "Contents" / "Resources" / "config.ini").write_text("[Window]\nWidth=1024\n", encoding="utf-8")
+        proc = self._run_packager(self.root / "out-bad-config")
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("config.ini", proc.stderr)
+
+    def test_refuses_config_ini_in_data_before_packing(self) -> None:
+        (self.build_dir / "Main.app" / "Contents" / "MacOS" / "Data" / "config.ini").write_text("[LOGIN]\nID=x\n", encoding="utf-8")
+        out_dir = self.root / "out-bad-data-config"
+        proc = self._run_packager(out_dir)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("must not exist in Data/", proc.stderr)
+        self.assertFalse((out_dir / "HNMO.app" / "Contents" / "Resources" / "Data" / "hnmo.pak").exists())
+
+    def test_refuses_config_ini_in_data_s9_before_packing(self) -> None:
+        (self.build_dir / "Main.app" / "Contents" / "MacOS" / "Data_S9" / "config.ini").write_text("[LOGIN]\nPW=y\n", encoding="utf-8")
+        out_dir = self.root / "out-bad-s9-config"
+        proc = self._run_packager(out_dir)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("must not exist in Data/", proc.stderr)
+        self.assertFalse((out_dir / "HNMO.app" / "Contents" / "Resources" / "Data" / "hnmo.pak").exists())
+
+    def test_refuses_config_ini_in_contents_macos_subtree(self) -> None:
+        sub = self.build_dir / "Main.app" / "Contents" / "MacOS" / "nested"
+        sub.mkdir(parents=True)
+        (sub / "config.ini").write_text("[Window]\nWidth=1280\n", encoding="utf-8")
+        out_dir = self.root / "out-bad-macos-sub-config"
+        proc = self._run_packager(out_dir)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("Contents/MacOS/", proc.stderr)
+        self.assertFalse((out_dir / "HNMO.app").exists())
+
+    def test_refuses_client_ini_in_contents_macos(self) -> None:
+        (self.build_dir / "Main.app" / "Contents" / "MacOS" / "client.ini").write_text("[Window]\nWidth=1280\n", encoding="utf-8")
+        out_dir = self.root / "out-bad-macos-client-ini"
+        proc = self._run_packager(out_dir)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("client.ini", proc.stderr)
+        self.assertFalse((out_dir / "HNMO.app").exists())
+
+    def test_refuses_client_ini_in_data_before_packing(self) -> None:
+        (self.build_dir / "Main.app" / "Contents" / "MacOS" / "Data" / "client.ini").write_text("[LOGIN]\nID=x\n", encoding="utf-8")
+        out_dir = self.root / "out-bad-data-client-ini"
+        proc = self._run_packager(out_dir)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("must not exist in Data/", proc.stderr)
+        self.assertFalse((out_dir / "HNMO.app" / "Contents" / "Resources" / "Data" / "hnmo.pak").exists())
 
     def test_refuses_missing_font_licenses(self) -> None:
         fonts_dir = self.build_dir / "Main.app" / "Contents" / "MacOS" / "fonts"

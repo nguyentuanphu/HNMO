@@ -77,7 +77,7 @@ public class DeleteCharacterAction
             return CharacterDeleteResult.WrongSecurityCode;
         }
 
-        if (!checkAsPassword && player.Account.SecurityCode != securityCode)
+        if (!checkAsPassword && !SecurityCodeComparer.FixedTimeEquals(securityCode, player.Account.SecurityCode))
         {
             return CharacterDeleteResult.WrongSecurityCode;
         }
@@ -85,6 +85,12 @@ public class DeleteCharacterAction
         if (player.GameContext is IGameServerContext gameServerContext && await gameServerContext.GuildServer.GetGuildPositionAsync(character.Id).ConfigureAwait(false) != GuildPosition.Undefined)
         {
             await player.ShowLocalizedBlueMessageAsync(PlayerMessage.CantDeleteGuildMember).ConfigureAwait(false);
+            return CharacterDeleteResult.Unsuccessful;
+        }
+
+        if (PlayerShopCurrencies.PlayerStorePendingSaleStore.HasPendingForCharacter(character.Id, player.Logger))
+        {
+            player.Logger.LogWarning("Refused deleting character {Character} ({CharacterId}): pending personal-store coin sale or corrupt reservation row exists.", character.Name, character.Id);
             return CharacterDeleteResult.Unsuccessful;
         }
 

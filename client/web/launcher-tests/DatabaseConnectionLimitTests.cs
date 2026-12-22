@@ -462,6 +462,9 @@ public class DatabaseConnectionLimitTests
         Assert.Multiple(() =>
         {
             Assert.That(GameLauncher.ActiveProgramCount(new LauncherOptions { SeasonSixEnabled = false, SeasonNineEnabled = false, ArenaEnabled = false, ClassicEnabled = true }), Is.EqualTo(1));
+            Assert.That(GameLauncher.ActiveProgramCount(new LauncherOptions { SeasonSixEnabled = true, SeasonNineEnabled = false, ArenaEnabled = true, ClassicEnabled = false }), Is.EqualTo(2));
+            Assert.That(GameLauncher.ActiveProgramCount(new LauncherOptions { SeasonSixEnabled = false, SeasonNineEnabled = true, ArenaEnabled = true, ClassicEnabled = false }), Is.EqualTo(2));
+            Assert.That(GameLauncher.ActiveProgramCount(new LauncherOptions { SeasonSixEnabled = false, SeasonNineEnabled = false, ArenaEnabled = true, ClassicEnabled = true }), Is.EqualTo(2));
             Assert.That(GameLauncher.ActiveProgramCount(new LauncherOptions { SeasonSixEnabled = true, SeasonNineEnabled = true, ArenaEnabled = false, ClassicEnabled = false }), Is.EqualTo(2));
             Assert.That(GameLauncher.ActiveProgramCount(new LauncherOptions { SeasonSixEnabled = true, SeasonNineEnabled = true, ArenaEnabled = true, ClassicEnabled = false }), Is.EqualTo(3));
             Assert.That(GameLauncher.ActiveProgramCount(new LauncherOptions { SeasonSixEnabled = true, SeasonNineEnabled = true, ArenaEnabled = true, ClassicEnabled = true }), Is.EqualTo(4));

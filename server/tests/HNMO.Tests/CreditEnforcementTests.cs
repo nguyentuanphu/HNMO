@@ -267,7 +267,7 @@ public class CreditEnforcementTests
         [
             "home.html", "index.html", "account.html", "topup.html", "information.html",
             "guide.html", "calculator.html", "tracker.html", "jewel-history.html", "pvp-history.html",
-            "starting.html", "control-recovery.html",
+            "control-recovery.html",
         ];
 
         var publicDir = Path.Combine(repoRoot, "client", "web", "public");

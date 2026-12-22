@@ -165,6 +165,30 @@ export function routeOf(observation: RealmObservation | undefined, seasonSix: { 
   return { host: seasonSix.host, port: observation.port };
 }
 
+/** The connect baseline used for secondary realm discovery: port 0 when Season 6.3 is disabled so Arena/S9/Classic stay valid. */
+export function effectiveSeasonSixConnect(
+  s6View: { state: RealmState; port?: number },
+  configured: RealmRoute,
+): RealmRoute {
+  if (s6View.state === 'disabled') return { host: configured.host, port: 0 };
+  if (s6View.state === 'active' && s6View.port) return { host: configured.host, port: s6View.port };
+  return configured;
+}
+
+/** The explicit secondary realm to consult when returning home from the Arena (Classic is always its own realm; S9 when S6.3 is off). */
+export function homeReturnRealm(column: string, s6Disabled: boolean): RealmKey | undefined {
+  if (column === 'classic') return 'classic';
+  if (s6Disabled && column === 's9') return 's9';
+  return undefined;
+}
+
+/** The fallback realm key to query via fresh discovery when a travel destination is not found in Season 6.3's base server list. */
+export function travelFallbackRealm(column: string, explicitRealm?: RealmKey): RealmKey | null {
+  if (explicitRealm) return explicitRealm;
+  if (column === 's9' || column === 'classic') return column;
+  return null;
+}
+
 export class RealmDiscovery {
   private readonly fetchFn: (url: string, init: RequestInit) => Promise<Response>;
   private readonly clock: DiscoveryClock;
