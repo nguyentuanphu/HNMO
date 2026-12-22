@@ -2130,6 +2130,11 @@ internal static class UpdateApplier
             {
                 tcpPorts.Add(settings.ConnectServerPort + HnmoSeasonInstance.ArenaPortOffset);
             }
+
+            if (settings.ClassicEnabled)
+            {
+                tcpPorts.Add(settings.ConnectServerPort + HnmoSeasonInstance.ClassicPortOffset);
+            }
         }
 
         var effectiveAdmin = settings.AdminPort > 0 ? settings.AdminPort : baseAdminPort;
@@ -2137,12 +2142,17 @@ internal static class UpdateApplier
         {
             if (settings.SeasonNineEnabled)
             {
-                adminPorts.Add(effectiveAdmin + 1);
+                adminPorts.Add(effectiveAdmin + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonNine));
             }
 
             if (settings.ArenaEnabled)
             {
-                adminPorts.Add(effectiveAdmin + 2);
+                adminPorts.Add(effectiveAdmin + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Arena));
+            }
+
+            if (settings.ClassicEnabled)
+            {
+                adminPorts.Add(effectiveAdmin + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic));
             }
         }
 
@@ -2934,7 +2944,44 @@ internal static class UpdateApplier
     /// <param name="root">The HNMO folder.</param>
     /// <param name="wait">How long to wait for it.</param>
     /// <returns>The lock, or <c>null</c> when another start kept it.</returns>
-    internal static FileStream? HoldStartLock(string root, TimeSpan wait) => HoldLock(Path.Combine(root, "save", "updates", StartLockFileName), wait);
+    internal static FileStream? HoldStartLock(string root, TimeSpan wait) =>
+        HoldStartLock(root, wait, out _);
+
+    internal static FileStream? HoldStartLock(string root, TimeSpan wait, out Exception? failure) =>
+        HoldLock(Path.Combine(root, "save", "updates", StartLockFileName), wait, out failure);
+
+    internal static bool IsLockContention(Exception ex)
+    {
+        if (ex is UnauthorizedAccessException or DirectoryNotFoundException or PathTooLongException or DriveNotFoundException)
+        {
+            return false;
+        }
+
+        if (ex is IOException io)
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                const int errorSharingViolation = unchecked((int)0x80070020);
+                const int errorLockViolation = unchecked((int)0x80070021);
+                return io.HResult is errorSharingViolation or errorLockViolation;
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+
+    internal static string FormatStartLockFailureMessage(string root, Exception? failure)
+    {
+        if (failure is not null && !IsLockContention(failure))
+        {
+            var lockPath = Path.Combine(root, "save", "updates", StartLockFileName);
+            return $"Cannot write the HNMO start lock file '{lockPath}': {failure.Message} (check folder permissions or free disk space). / Không thể ghi tệp khóa khởi động HNMO '{lockPath}': {failure.Message} (hãy kiểm tra quyền thư mục hoặc dung lượng đĩa).";
+        }
+
+        return "Another start of HNMO is checking an update right now; this start ends. / Một lần mở HNMO khác đang kiểm tra bản cập nhật; lần mở này dừng.";
+    }
 
     /// <summary>The installer's lock: letting go of it also ends the progress marks.</summary>
     private sealed class RunnerLockStream(string path) : FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None)
@@ -2946,8 +2993,12 @@ internal static class UpdateApplier
         }
     }
 
-    private static FileStream? HoldLock(string path, TimeSpan wait, bool runner = false)
+    private static FileStream? HoldLock(string path, TimeSpan wait, bool runner = false) =>
+        HoldLock(path, wait, out _, runner);
+
+    private static FileStream? HoldLock(string path, TimeSpan wait, out Exception? failure, bool runner = false)
     {
+        failure = null;
         var until = DateTime.UtcNow + wait;
         while (true)
         {
@@ -2958,6 +3009,7 @@ internal static class UpdateApplier
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                failure = ex;
                 if (DateTime.UtcNow >= until)
                 {
                     return null;

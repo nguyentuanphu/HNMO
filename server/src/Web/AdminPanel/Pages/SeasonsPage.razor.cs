@@ -143,8 +143,8 @@ public partial class SeasonsPage : IDisposable
                         "Đấu trường (Arena) chưa thể khởi động cho đến khi có một season khác đang chạy: Season 6.3, Season 9 hoặc Classic.")
                     : string.Equals(downReason, "missing-data", StringComparison.OrdinalIgnoreCase)
                         ? L(
-                            "The Season 9 data pack (Data_S9) is missing from this build.",
-                            "Thiếu gói dữ liệu Season 9 (Data_S9) trong bản cài đặt này.")
+                            "The Season 9 data pack (Data/packs/s9) is missing from this build.",
+                            "Thiếu gói dữ liệu Season 9 (Data/packs/s9) trong bản cài đặt này.")
                         : downReason;
 
     private void OnSeasonSixToggled(bool value)
