@@ -194,7 +194,7 @@ internal class ClassicOriginalContentGuardTests
 
     /// <summary>
     /// The content of 0.97p can be played, on a new Classic database and on an existing one which got the update: Marlon wanders
-    /// between four towns, monsters of Classic drop his quest items and the scrolls, and the classes of Classic can use them.
+    /// between four towns, monsters of Classic drop his quest items, the crossbow and the scrolls, and the classes of Classic can use them.
     /// </summary>
     /// <param name="existing">If set to <c>true</c>, the database is an existing one.</param>
     [TestCase(false)]
@@ -220,6 +220,7 @@ internal class ClassicOriginalContentGuardTests
         var wandering = configuration.PlugInConfigurations.Single(plugIn => plugIn.TypeId == typeof(WanderingMerchantsPlugIn).GUID);
         var bladeKnight = configuration.CharacterClasses.Single(characterClass => characterClass.Number == 6);
         var soulMaster = configuration.CharacterClasses.Single(characterClass => characterClass.Number == 2);
+        var crossbow = configuration.Items.Single(item => item is { Group: 4, Number: 19 });
 
         Assert.Multiple(() =>
         {
@@ -241,6 +242,14 @@ internal class ClassicOriginalContentGuardTests
                 Is.EquivalentTo(new[] { 1, 2, 3 }));
             Assert.That(bladeKnight.ComboDefinition.Steps.Where(step => step.Order == 3).All(step => step.IsFinalStep), Is.True);
 
+            Assert.That(crossbow is { IsActive: true, DropsFromMonsters: true, DropLevel: 100 }, Is.True);
+            Assert.That(crossbow.QualifiedCharacters.Where(characterClass => characterClass.IsActive).Select(characterClass => characterClass.Number), Is.EqualTo(new byte[] { 10 }));
+            Assert.That(ClassicRules.IsSkillAllowed(crossbow.Skill!.Number), Is.True);
+            Assert.That(
+                monsters.Where(monster => crossbow.DropLevel <= monster[Stats.Level] && crossbow.DropLevel > monster[Stats.Level] - 12).Select(monster => monster.Number),
+                Is.EquivalentTo(new short[] { 75, 77 }),
+                "Great Drakan and Dark Phoenix in Icarus");
+
             foreach (var (scrollNumber, skillNumber) in new (short, short)[] { (16, 38), (17, 39), (18, 40) })
             {
                 var scroll = configuration.Items.Single(item => item.Group == 15 && item.Number == scrollNumber);
@@ -254,6 +263,24 @@ internal class ClassicOriginalContentGuardTests
                 Assert.That(scroll.Requirements.All(requirement => requirement.Attribute == Stats.TotalEnergyRequirementValue && requirement.MinimumValue < 219 * 5), Is.True);
             }
         });
+    }
+
+    /// <summary>
+    /// Every shipped item, monster and map of 0.97p is on in Classic. If a new one is shipped, it has to be decided.
+    /// </summary>
+    [Test]
+    public async Task NoContentOf097pIsOffAsync()
+    {
+        using var context = (await CreateClassicAsync().ConfigureAwait(false)).CreateNewContext();
+        var configuration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+
+        Assert.That(
+            configuration.Items.Where(item => item.IntroducedIn == GameVersion.Version097p).Select(item => (item.Group, item.Number, item.IsActive)),
+            Is.EquivalentTo(new[] { ((byte)4, (short)19, true), ((byte)15, (short)16, true), ((byte)15, (short)17, true), ((byte)15, (short)18, true) }));
+        Assert.That(
+            configuration.Monsters.Where(monster => monster.IntroducedIn == GameVersion.Version097p).Select(monster => (monster.Number, monster.IsActive)),
+            Is.EqualTo(new[] { ((short)229, true) }));
+        Assert.That(configuration.Maps.Where(map => map.IntroducedIn == GameVersion.Version097p), Is.Empty);
     }
 
     /// <summary>
@@ -361,7 +388,7 @@ internal class ClassicOriginalContentGuardTests
     private static void SetActiveOf097p(GameConfiguration configuration, bool isActive)
     {
         configuration.Monsters.Single(npc => npc.Number == 229).IsActive = isActive;
-        configuration.Items.Where(item => item is { Group: 15, Number: >= 16 and <= 18 }).ToList().ForEach(item => item.IsActive = isActive);
+        configuration.Items.Where(item => item is { Group: 4, Number: 19 } or { Group: 15, Number: >= 16 and <= 18 }).ToList().ForEach(item => item.IsActive = isActive);
     }
 
     private static HashSet<string> ActiveStates(GameConfiguration configuration) =>

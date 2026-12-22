@@ -11,6 +11,7 @@ using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerActions.ItemConsumeActions;
+using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.PlayerActions.Quests;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.WanderingMerchants;
@@ -23,7 +24,7 @@ using Moq;
 
 /// <summary>
 /// Plays the content of 0.97p with the data of a new Classic database: the quests of Marlon with their dropped items, the skill
-/// combo of the Blade Knight and the scrolls of Decay, Ice Storm and Nova.
+/// combo of the Blade Knight, the Great Reign Crossbow and the scrolls of Decay, Ice Storm and Nova.
 /// </summary>
 [TestFixture]
 [NonParallelizable]
@@ -32,6 +33,8 @@ public sealed class ClassicMarlonQuestTests
     private const byte SoulMaster = 2;
 
     private const byte BladeKnight = 6;
+
+    private const byte FairyElf = 8;
 
     private const byte MuseElf = 10;
 
@@ -149,6 +152,45 @@ public sealed class ClassicMarlonQuestTests
             await player.Inventory!.AddItemAsync(12, scroll).ConfigureAwait(false);
             await new LearnablesConsumeHandlerPlugIn().ConsumeItemAsync(player, scroll, null, FruitUsage.Undefined).ConfigureAwait(false);
             return player.SkillList!.ContainsSkill((ushort)skillNumber);
+        }
+    }
+
+    /// <summary>
+    /// A Muse Elf can wear the Great Reign Crossbow with the stat points which she has on Classic, and shoots with Triple Shot.
+    /// Without the required agility, or as a Fairy Elf, she can't wear it.
+    /// </summary>
+    /// <param name="itemLevel">The level of the crossbow.</param>
+    /// <param name="characterLevel">The first character level with enough points, when all are spent for the requirements.</param>
+    [TestCase((byte)0, 208)]
+    [TestCase((byte)15, 301)]
+    public async Task MuseElfWearsTheCrossbowAsync(byte itemLevel, int characterLevel)
+    {
+        Assert.That(await WearAsync(MuseElf, 0).ConfigureAwait(false), Is.True);
+        Assert.That(await WearAsync(MuseElf, 1).ConfigureAwait(false), Is.False);
+        Assert.That(await WearAsync(FairyElf, 0).ConfigureAwait(false), Is.False);
+
+        async Task<bool> WearAsync(byte characterClass, int missingAgility)
+        {
+            var player = await this.EnterAsync(characterClass, characterLevel).ConfigureAwait(false);
+            var crossbow = player.PersistenceContext.CreateNew<Item>();
+            crossbow.Definition = this._configuration.Items.Single(item => item is { Group: 4, Number: 19 });
+            crossbow.Level = itemLevel;
+            crossbow.HasSkill = true;
+            crossbow.Durability = 80;
+            var requirements = crossbow.GetRequirements(this._configuration).ToDictionary(requirement => requirement.Attr, requirement => requirement.Value);
+            TestContext.Out.WriteLine($"+{itemLevel}: {string.Join(", ", requirements.Select(requirement => $"{requirement.Key.Designation} {requirement.Value}"))}");
+            var points = requirements[Stats.TotalStrength] - (int)player.Attributes![Stats.BaseStrength] + requirements[Stats.TotalAgility] - (int)player.Attributes[Stats.BaseAgility];
+            Assert.That(characterLevel, Is.LessThanOrEqualTo(ClassicRules.MaximumLevel));
+            Assert.That(points, Is.InRange(((characterLevel - 2) * 5) + 1, (characterLevel - 1) * 5), "5 points per level");
+            player.Attributes[Stats.BaseStrength] = requirements[Stats.TotalStrength];
+            player.Attributes[Stats.BaseAgility] = requirements[Stats.TotalAgility] - missingAgility;
+
+            await player.Inventory!.AddItemAsync(12, crossbow).ConfigureAwait(false);
+            await new MoveItemAction().MoveItemAsync(player, 12, Storages.Inventory, 0, Storages.Inventory).ConfigureAwait(false);
+
+            var isWorn = ReferenceEquals(player.Inventory.GetItem(0), crossbow);
+            Assert.That(player.SkillList!.ContainsSkill(24), Is.EqualTo(isWorn));
+            return isWorn;
         }
     }
 

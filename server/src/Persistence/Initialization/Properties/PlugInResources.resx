@@ -518,6 +518,6 @@
   <data name="EpisodeQuestsUpdatePlugIn_Description" xml:space="preserve"><value>Adds the missing Episode 1 starter tutorial/supply steps and Episode 2 Chaos Castle preparation steps for NPC 257 and synchronizes all 120 Episode 19 random quest Experience and Zen rewards to the Season 6 server suite.</value></data>
   <data name="EnableBannedWordsNameRulesUpdatePlugIn_Name" xml:space="preserve"><value>Add 1.0.8 reserved name rules to Banned Words Filter</value></data>
   <data name="EnableBannedWordsNameRulesUpdatePlugIn_Description" xml:space="preserve"><value>Adds name-only reserved staff/admin terms with WholeOrPrefix and Substring match modes once across existing databases without re-enabling a disabled filter.</value></data>
-  <data name="EnableClassic097pContentUpdatePlugIn_Name" xml:space="preserve"><value>Classic: Marlon and the scrolls of Decay, Ice Storm and Nova</value></data>
-  <data name="EnableClassic097pContentUpdatePlugIn_Description" xml:space="preserve"><value>Switches on the NPC Marlon with his quests, and the scrolls of Decay, Ice Storm and Nova on existing Classic databases. Everything else stays as it is.</value></data>
+  <data name="EnableClassic097pContentUpdatePlugIn_Name" xml:space="preserve"><value>Classic: Marlon, the Great Reign Crossbow and the scrolls of Decay, Ice Storm and Nova</value></data>
+  <data name="EnableClassic097pContentUpdatePlugIn_Description" xml:space="preserve"><value>Switches on the NPC Marlon with his quests, the Great Reign Crossbow and the scrolls of Decay, Ice Storm and Nova on existing Classic databases. Everything else stays as it is.</value></data>
 </root>

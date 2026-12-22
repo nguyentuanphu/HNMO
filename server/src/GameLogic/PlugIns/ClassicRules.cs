@@ -106,11 +106,12 @@ public static class ClassicRules
     public static IReadOnlySet<short> LaterMonstersOfClassic { get; } = new HashSet<short> { 229 };
 
     /// <summary>
-    /// The items which came after 0.97d, but belong to Classic anyway: the scrolls of Decay, Ice Storm and Nova of 0.97p.
+    /// The items which came after 0.97d, but belong to Classic anyway: the Great Reign Crossbow and the scrolls of Decay, Ice Storm
+    /// and Nova of 0.97p.
     /// </summary>
     public static IReadOnlySet<(byte Group, short Number)> LaterItemsOfClassic { get; } = new HashSet<(byte Group, short Number)>
     {
-        (15, 16), (15, 17), (15, 18),
+        (4, 19), (15, 16), (15, 17), (15, 18),
     };
 
     /// <summary>Gets or sets a test override for <see cref="Active"/> (<c>null</c> = read <see cref="HnmoSeasonInstance.IsClassic"/>).</summary>

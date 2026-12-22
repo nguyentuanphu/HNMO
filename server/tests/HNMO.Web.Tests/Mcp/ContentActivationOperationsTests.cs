@@ -86,18 +86,22 @@ public sealed class ContentActivationOperationsTests
     }
 
     /// <summary>
-    /// Restricting to 0.97d keeps Marlon and the scroll of Nova on in the Classic realm, but not in the other realms.
+    /// Restricting to 0.97d keeps Marlon, the scroll of Nova and the Great Reign Crossbow on in the Classic realm, but not in the other realms.
     /// </summary>
     /// <param name="classic">If set to <c>true</c>, the realm is Classic.</param>
-    [TestCase(true)]
-    [TestCase(false)]
+    /// <param name="group">The group of the item.</param>
+    /// <param name="number">The number of the item.</param>
+    [TestCase(true, (byte)15, (short)18)]
+    [TestCase(true, (byte)4, (short)19)]
+    [TestCase(false, (byte)15, (short)18)]
+    [TestCase(false, (byte)4, (short)19)]
     [NonParallelizable]
-    public async Task RestrictTo097dKeepsMarlonOnlyOnClassicAsync(bool classic)
+    public async Task RestrictTo097dKeeps097pOnlyOnClassicAsync(bool classic, byte group, short number)
     {
         this._monster.Number = 229;
         this._monster.IntroducedIn = GameVersion.Version097p;
-        this._unknownItem.Group = 15;
-        this._unknownItem.Number = 18;
+        this._unknownItem.Group = group;
+        this._unknownItem.Number = number;
         this._unknownItem.IntroducedIn = GameVersion.Version097p;
         ClassicRules.ActiveOverride = classic;
         try

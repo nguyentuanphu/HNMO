@@ -64,7 +64,7 @@ internal class Version097dDataInitializationTests
     /// <summary>
     /// Unknown-version (<see cref="GameVersion.Unknown"/>) and post-0.97d items and monsters
     /// must start inactive by default in <see cref="Version097d.DataInitialization"/> (C3), except the content of 0.97p
-    /// which belongs to Classic: Marlon and the scrolls of Decay, Ice Storm and Nova.
+    /// which belongs to Classic: Marlon, the Great Reign Crossbow and the scrolls of Decay, Ice Storm and Nova.
     /// </summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
@@ -85,11 +85,11 @@ internal class Version097dDataInitializationTests
             .Where(m => m.IsActive && (m.IntroducedIn == GameVersion.Unknown || m.IntroducedIn > GameVersion.Version097d))
             .Select(m => $"{m.Number} {m.Designation} ({m.IntroducedIn})")
             .ToList();
-        var scrollsOf097p = new[] { "15:16 Scroll of Decay (Version097p)", "15:17 Scroll of Ice Storm (Version097p)", "15:18 Scroll of Nova (Version097p)" };
+        var itemsOf097p = new[] { "4:19 Great Reign Crossbow (Version097p)", "15:16 Scroll of Decay (Version097p)", "15:17 Scroll of Ice Storm (Version097p)", "15:18 Scroll of Nova (Version097p)" };
 
         Assert.Multiple(() =>
         {
-            Assert.That(activeUnknownItems, Is.EquivalentTo(scrollsOf097p), "Unknown or other post-0.97d items must start inactive: " + string.Join(", ", activeUnknownItems.Take(20)));
+            Assert.That(activeUnknownItems, Is.EquivalentTo(itemsOf097p), "Unknown or other post-0.97d items must start inactive: " + string.Join(", ", activeUnknownItems.Take(20)));
             Assert.That(activeUnknownMonsters, Is.EquivalentTo(new[] { "229 Marlon (Version097p)" }), "Unknown or other post-0.97d monsters must start inactive: " + string.Join(", ", activeUnknownMonsters.Take(20)));
             Assert.That(config.Items.Any(i => i.IsActive && i.IntroducedIn > GameVersion.Unknown && i.IntroducedIn <= GameVersion.Version097d), Is.True, "Core 0.97d items must stay active.");
             Assert.That(config.Monsters.Any(m => m.IsActive && m.IntroducedIn > GameVersion.Unknown && m.IntroducedIn <= GameVersion.Version097d), Is.True, "Core 0.97d monsters must stay active.");

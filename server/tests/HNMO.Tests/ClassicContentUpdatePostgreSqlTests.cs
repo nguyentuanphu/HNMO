@@ -19,7 +19,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 
 /// <summary>
-/// The update which switches on Marlon and the scrolls of 0.97p on an existing Classic database, and the difference between
+/// The update which switches on Marlon, the crossbow and the scrolls of 0.97p on an existing Classic database, and the difference between
 /// shipped and host-made quests, against a real PostgreSQL database.
 /// Set <c>HNMO_TEST_POSTGRES</c> to the connection string of a disposable PostgreSQL server, with a user which may create
 /// databases, to run it. It creates a database with a unique name and drops it afterwards.
@@ -104,10 +104,10 @@ internal class ClassicContentUpdatePostgreSqlTests
         using (var context = this._contextProvider.CreateNewContext())
         {
             var configuration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
-            Assert.That(ActiveOf097p(configuration), Is.EqualTo(new[] { true, true, true, true }), "A new database has the content.");
+            Assert.That(ActiveOf097p(configuration), Is.EqualTo(new[] { true, true, true, true, true }), "A new database has the content.");
             var marlon = configuration.Monsters.Single(monster => monster.Number == 229);
             marlon.IsActive = false;
-            foreach (var item in configuration.Items.Where(item => item is { Group: 15, Number: >= 16 and <= 18 }))
+            foreach (var item in configuration.Items.Where(item => item is { Group: 4, Number: 19 } or { Group: 15, Number: >= 16 and <= 18 }))
             {
                 item.IsActive = false;
                 item.Value = 4321;
@@ -132,8 +132,8 @@ internal class ClassicContentUpdatePostgreSqlTests
 
         using var reloadContext = new PersistenceContextProvider(new NullLoggerFactory(), null).CreateNewContext();
         var reloaded = (await reloadContext.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
-        Assert.That(ActiveOf097p(reloaded), Is.EqualTo(new[] { true, true, true, true }));
-        Assert.That(reloaded.Items.Where(item => item is { Group: 15, Number: >= 16 and <= 18 }).Select(item => item.Value), Has.All.EqualTo(4321));
+        Assert.That(ActiveOf097p(reloaded), Is.EqualTo(new[] { true, true, true, true, true }));
+        Assert.That(reloaded.Items.Where(item => item is { Group: 4, Number: 19 } or { Group: 15, Number: >= 16 and <= 18 }).Select(item => item.Value), Has.All.EqualTo(4321));
 
         ClassicRules.ActiveOverride = true;
         try
@@ -154,7 +154,7 @@ internal class ClassicContentUpdatePostgreSqlTests
     private static List<bool> ActiveOf097p(GameConfiguration configuration) =>
     [
         configuration.Monsters.Single(monster => monster.Number == 229).IsActive,
-        .. configuration.Items.Where(item => item is { Group: 15, Number: >= 16 and <= 18 }).Select(item => item.IsActive),
+        .. configuration.Items.Where(item => item is { Group: 4, Number: 19 } or { Group: 15, Number: >= 16 and <= 18 }).Select(item => item.IsActive),
     ];
 
     private sealed class OneDatabaseSettingProvider : IDatabaseConnectionSettingProvider
