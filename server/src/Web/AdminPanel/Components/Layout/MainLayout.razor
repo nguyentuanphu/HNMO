@@ -23,6 +23,9 @@
 
     private bool _isTwoFactorSetupPending;
     private bool _isAdministrator;
+    private bool _showAdvancedTools;
+    private string? _currentUserKey;
+    private AdminUserUiPreferencesService? _uiPrefs;
     private IHubFeatureGate? _featureGate;
     private bool _disposed;
 
@@ -60,6 +63,11 @@
         {
             this._featureGate.FeatureAvailabilityChanged -= this.OnFeatureAvailabilityChanged;
         }
+
+        if (this._uiPrefs is not null)
+        {
+            this._uiPrefs.Changed -= this.OnUiPreferencesChanged;
+        }
     }
 
     /// <inheritdoc />
@@ -67,6 +75,29 @@
     {
         base.OnInitialized();
         this.FeatureGate.FeatureAvailabilityChanged += this.OnFeatureAvailabilityChanged;
+        this._uiPrefs = this.ServiceProvider.GetService<AdminUserUiPreferencesService>();
+        if (this._uiPrefs is not null)
+        {
+            this._uiPrefs.Changed += this.OnUiPreferencesChanged;
+        }
+    }
+
+    private void OnUiPreferencesChanged(string userKey)
+    {
+        if (this._disposed || !string.Equals(userKey, this._currentUserKey, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        this._showAdvancedTools = this._isAdministrator && (this._uiPrefs?.GetShowAdvancedTools(userKey) ?? false);
+        try
+        {
+            _ = this.InvokeAsync(this.StateHasChanged);
+        }
+        catch (ObjectDisposedException)
+        {
+            // The circuit was closed before the callback ran.
+        }
     }
 
     private void OnFeatureAvailabilityChanged(object? sender, EventArgs e)
@@ -83,6 +114,7 @@
         await base.OnParametersSetAsync();
         this._isTwoFactorSetupPending = await this.IsTwoFactorSetupPendingAsync();
         this._isAdministrator = await this.IsAdministratorAsync();
+        this._showAdvancedTools = this._isAdministrator && (this._uiPrefs?.GetShowAdvancedTools(this._currentUserKey) ?? false);
         try
         {
             this._featureGate ??= this.ServiceProvider.GetService<IHubFeatureGate>() ?? HubFeatureGate.Default;
@@ -107,6 +139,7 @@
         }
 
         var state = await this.AuthenticationStateTask;
+        this._currentUserKey = AdminUserUiPreferencesService.ResolveUserKey(state.User);
         return state.User.Identity?.IsAuthenticated is true
             && (await authService.AuthorizeAsync(state.User, null, AdminPolicies.Administrator)).Succeeded;
     }
@@ -253,7 +286,9 @@
             }
             else
             {
-                @Body
+                <CascadingValue TValue="bool" Name="ShowRawEditorLinks" Value="@(this._isAdministrator && this._showAdvancedTools)" IsFixed="false">
+                    @Body
+                </CascadingValue>
             }
 
             @if (this.CurrentNavEntry is { RelatedRoutes.Length: > 0 } currentEntry)
