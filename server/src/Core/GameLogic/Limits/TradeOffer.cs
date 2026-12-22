@@ -9,18 +9,18 @@ namespace HNMO.GameLogic.Limits;
 /// <param name="TradingMoney">The money which the player offers.</param>
 public readonly record struct TradeOffer(int Money, int TradingMoney)
 {
-    /// <summary>Finishes a trade. If one player would get too much money, both keep their own.</summary>
+    /// <summary>Finishes a trade. If one player would get too much money, nothing changes, and the trade has to be cancelled.</summary>
     /// <param name="first">The money of the first player.</param>
     /// <param name="second">The money of the second player.</param>
     /// <param name="maximum">The most money which a player can have.</param>
     /// <returns>Whether the money could change hands, and the money of both players after that.</returns>
-    public static (bool Succeeded, int FirstMoney, int SecondMoney) Finish(TradeOffer first, TradeOffer second, int maximum)
+    public static (bool Succeeded, TradeOffer First, TradeOffer Second) Finish(TradeOffer first, TradeOffer second, int maximum)
     {
         var toFirst = (long)first.Money + second.TradingMoney;
         var toSecond = (long)second.Money + first.TradingMoney;
         return toFirst <= maximum && toSecond <= maximum
-            ? (true, (int)toFirst, (int)toSecond)
-            : (false, first.Money + first.TradingMoney, second.Money + second.TradingMoney);
+            ? (true, new((int)toFirst, 0), new((int)toSecond, 0))
+            : (false, first, second);
     }
 
     /// <summary>Changes the offered money.</summary>

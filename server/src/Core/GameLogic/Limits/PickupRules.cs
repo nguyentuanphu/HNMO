@@ -21,7 +21,7 @@ public static class PickupRules
         return (int)Math.Sqrt((x * x) + (y * y)) <= Reach;
     }
 
-    /// <summary>Determines whether a player can take a pile of Zen. It is never divided.</summary>
+    /// <summary>Determines whether a player can take a pile of Zen without exceeding the limit.</summary>
     /// <param name="money">The money of the player.</param>
     /// <param name="amount">The money on the ground.</param>
     /// <param name="maximum">The most money which a player can have.</param>

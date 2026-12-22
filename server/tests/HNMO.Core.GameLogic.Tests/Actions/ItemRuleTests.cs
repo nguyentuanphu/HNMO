@@ -22,6 +22,7 @@ internal class ItemRuleTests
     [TestCase(15, 240, 255, StackKind.Full, 0, 255)]
     [TestCase(16, 240, 255, StackKind.Partial, 1, 255)]
     [TestCase(3, 4, 255, StackKind.Full, 0, 7)]
+    [TestCase(300, 5, 255, StackKind.Partial, 50, 255)]
     [TestCase(20, 255, 255, StackKind.None, 20, 255)]
     [TestCase(1, 0, 1, StackKind.None, 1, 0)]
     public void Stacks(int source, int target, int maximum, StackKind kind, int sourceAfter, int targetAfter)
@@ -67,7 +68,7 @@ internal class ItemRuleTests
     public void PickupReach(byte x, byte y, bool expected)
         => Assert.That(PickupRules.IsInReach(new Point(100, 100), new Point(x, y)), Is.EqualTo(expected));
 
-    /// <summary>A pile of Zen is only picked up as a whole.</summary>
+    /// <summary>The money with the pile of Zen can reach the limit, but not exceed it.</summary>
     /// <param name="money">The money of the player.</param>
     /// <param name="amount">The money on the ground.</param>
     /// <param name="expected">The expected answer.</param>

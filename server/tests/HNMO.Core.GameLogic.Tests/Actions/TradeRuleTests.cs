@@ -21,23 +21,42 @@ internal class TradeRuleTests
     [Test]
     public void FinishedTrade()
     {
-        Assert.That(TradeOffer.Finish(new(100, 20), new(500, 3), MaximumMoney), Is.EqualTo((true, 103, 520)));
-        Assert.That(TradeOffer.Finish(new(1_500_000_000, 0), new(0, 500_000_000), MaximumMoney), Is.EqualTo((true, MaximumMoney, 0)));
+        Assert.That(TradeOffer.Finish(new(100, 20), new(500, 3), MaximumMoney), Is.EqualTo((true, new TradeOffer(103, 0), new TradeOffer(520, 0))));
+        Assert.That(TradeOffer.Finish(new(1_500_000_000, 0), new(0, 500_000_000), MaximumMoney), Is.EqualTo((true, new TradeOffer(MaximumMoney, 0), new TradeOffer(0, 0))));
     }
 
-    /// <summary>If one player would get too much, both keep their money (TRADE-FINISH-OVERFLOW-001).</summary>
+    /// <summary>If one player would get too much, nothing changes, and both can take back their offers (TRADE-FINISH-OVERFLOW-001).</summary>
     [Test]
     public void TradeWithTooMuchMoney()
     {
         var sender = new TradeOffer(10_000_000, 500_000_000);
         var receiver = new TradeOffer(1_700_000_000, 0);
-        Assert.That(TradeOffer.Finish(sender, receiver, MaximumMoney), Is.EqualTo((false, 510_000_000, 1_700_000_000)));
-        Assert.That(TradeOffer.Finish(receiver, sender, MaximumMoney), Is.EqualTo((false, 1_700_000_000, 510_000_000)));
-        Assert.That(TradeOffer.Finish(new(1_500_000_001, 0), new(0, 500_000_000), MaximumMoney), Is.EqualTo((false, 1_500_000_001, 500_000_000)));
+        Assert.That(TradeOffer.Finish(sender, receiver, MaximumMoney), Is.EqualTo((false, sender, receiver)));
+        Assert.That(TradeOffer.Finish(receiver, sender, MaximumMoney), Is.EqualTo((false, receiver, sender)));
+        Assert.That(sender.Change(0, MaximumMoney), Is.EqualTo(new TradeOffer(510_000_000, 0)));
+
+        Assert.That(TradeOffer.Finish(new(1_500_000_001, 0), new(0, 500_000_000), MaximumMoney).Succeeded, Is.False);
         Assert.That(TradeOffer.Finish(new(MaximumMoney, 0), new(0, MaximumMoney), MaximumMoney).Succeeded, Is.False);
     }
 
-    /// <summary>A store needs level 6, a price for each item and no item with a harmony option (STORE-OPEN-001). It can be empty.</summary>
+    /// <summary>A refused trade never leads to wrong amounts, however much money is involved.</summary>
+    [Test]
+    public void RefusedTradeWithHugeAmounts()
+    {
+        var rich = new TradeOffer(MaximumMoney, 1_000_000_000);
+        var other = new TradeOffer(1_500_000_000, 0);
+        Assert.That(TradeOffer.Finish(rich, other, MaximumMoney), Is.EqualTo((false, rich, other)));
+    }
+
+    /// <summary>The limit also counts for a player who gets nothing.</summary>
+    [Test]
+    public void TradeAboveTheLimit()
+        => Assert.That(TradeOffer.Finish(new(MaximumMoney + 1, 5), new(0, 0), MaximumMoney).Succeeded, Is.False);
+
+    /// <summary>
+    /// A store needs level 6, a price for each item and no item with a harmony option (STORE-OPEN-001). It can be empty.
+    /// The vector also asks for a name, but the text says that an empty name isn't refused, and the code follows the text.
+    /// </summary>
     [Test]
     public void OpeningAStore()
     {
@@ -49,19 +68,21 @@ internal class TradeRuleTests
         Assert.That(StoreOpening.Check(10, [priced, priced with { HasHarmonyOption = true }]), Is.EqualTo(StoreOpeningResult.Refused));
         Assert.That(StoreOpening.Check(10, [priced, priced with { HasAllowedCurrency = false }]), Is.EqualTo(StoreOpeningResult.CurrencyNotAllowed));
         Assert.That(StoreOpening.Check(10, [priced with { HasAllowedCurrency = false }, priced with { HasHarmonyOption = true }]), Is.EqualTo(StoreOpeningResult.Refused));
+        Assert.That(StoreOpening.Check(10, [new(true, true, false)]), Is.EqualTo(StoreOpeningResult.Refused));
     }
 
-    /// <summary>The first player with 10 points ends the duel (DUEL-SCORE-WIN-001).</summary>
+    /// <summary>The first player with the maximum score ends the duel (DUEL-SCORE-WIN-001).</summary>
     [Test]
     public void ScoreOfADuel()
     {
         var score = new DuelScore(9, 7);
-        Assert.That(score.IsOver, Is.False);
+        Assert.That(score.IsOver(10), Is.False);
         Assert.That(score.Add(true), Is.EqualTo(new DuelScore(10, 7)));
-        Assert.That(score.Add(true).IsOver, Is.True);
+        Assert.That(score.Add(true).IsOver(10), Is.True);
         Assert.That(score.Add(false), Is.EqualTo(new DuelScore(9, 8)));
-        Assert.That(score.Add(false).IsOver, Is.False);
-        Assert.That(new DuelScore(0, 9).Add(false).IsOver, Is.True);
+        Assert.That(score.Add(false).IsOver(10), Is.False);
+        Assert.That(new DuelScore(0, 9).Add(false).IsOver(10), Is.True);
+        Assert.That(new DuelScore(3, 0).IsOver(3), Is.True);
     }
 
     /// <summary>Both pay for a duel, or nobody does (DUEL-FEE-REFUND-001).</summary>
