@@ -39,7 +39,8 @@ internal static class ScopeViews
             }
         }
 
-        if (current.OfType<NonPlayerCharacter>().ToList() is { Count: > 0 } npcs)
+        // Whoever comes to a dead monster doesn't see it. It's shown when it comes back.
+        if (current.OfType<NonPlayerCharacter>().Where(x => x is not IAttackable { IsAlive: false }).ToList() is { Count: > 0 } npcs)
         {
             await observer.ShowAsync<INewNpcsInScopePlugIn>(x => x.NewNpcsInScopeAsync(npcs, isNew)).ConfigureAwait(false);
         }

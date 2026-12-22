@@ -15,7 +15,8 @@ using IViewPlugIn = HNMO.Core.PlugIns.IViewPlugIn;
 /// Somebody on a map who writes down everything they are shown.
 /// </summary>
 internal sealed class TestObserver : ObservableObject, IBucketMapObserver, ILocateable, ISupportIdUpdate, ICustomPlugInContainer<IViewPlugIn>,
-    INewNpcsInScopePlugIn, IObjectsOutOfScopePlugIn, IShowDroppedItemsPlugIn, IShowMoneyDropPlugIn, IDroppedItemsDisappearedPlugIn, IObjectMovedPlugIn
+    INewNpcsInScopePlugIn, IObjectsOutOfScopePlugIn, IShowDroppedItemsPlugIn, IShowMoneyDropPlugIn, IDroppedItemsDisappearedPlugIn, IObjectMovedPlugIn,
+    IShowHitPlugIn, IObjectGotKilledPlugIn
 {
     private readonly Lock _lock = new();
     private readonly List<string> _log = [];
@@ -56,6 +57,28 @@ internal sealed class TestObserver : ObservableObject, IBucketMapObserver, ILoca
     /// <inheritdoc />
     public T? GetPlugIn<T>()
         where T : class, IViewPlugIn => this as T;
+
+    /// <inheritdoc />
+    public ValueTask ShowHitAsync(IAttackable target, HitInfo hitInfo)
+    {
+        lock (this._lock)
+        {
+            this._log.Add($"hit {target.Id} {hitInfo.HealthDamage}");
+        }
+
+        return default;
+    }
+
+    /// <inheritdoc />
+    public ValueTask ObjectGotKilledAsync(IAttackable killedObject, IAttacker? killerObject)
+    {
+        lock (this._lock)
+        {
+            this._log.Add($"killed {killedObject.Id}");
+        }
+
+        return default;
+    }
 
     /// <inheritdoc />
     public ValueTask NewNpcsInScopeAsync(IEnumerable<NonPlayerCharacter> newObjects, bool isSpawned = true)

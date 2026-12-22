@@ -96,6 +96,28 @@ public class GameMapTerrain
         return this._openTiles.Length == 0 ? null : this._openTiles.SelectRandom(randomizer);
     }
 
+    /// <summary>Selects a random walkable tile of an area.</summary>
+    /// <remarks>Unconfirmed: one draw selects among all walkable tiles, also those of the safezone.</remarks>
+    /// <param name="area">The area.</param>
+    /// <param name="randomizer">The random source; by default the static one.</param>
+    /// <returns>The tile, or <c>null</c> (without a draw) when none of its tiles is walkable.</returns>
+    public Point? RandomWalkableCoordinate(TileArea area, IRandomizer? randomizer = null)
+    {
+        var tiles = new List<Point>();
+        for (int x = area.X1; x <= area.X2; x++)
+        {
+            for (int y = area.Y1; y <= area.Y2; y++)
+            {
+                if (this.WalkMap[x, y])
+                {
+                    tiles.Add(new((byte)x, (byte)y));
+                }
+            }
+        }
+
+        return tiles.Count == 0 ? null : tiles.SelectRandom(randomizer);
+    }
+
     /// <summary>
     /// Gets the first walkable tile, ordered by X and then Y. Tiles in the safezone are preferred.
     /// </summary>
