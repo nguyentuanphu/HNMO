@@ -27,6 +27,20 @@ internal class ItemPriceCalculatorTests
         Assert.That(calculator.CalculateSellingPrice(full), Is.EqualTo(3_969_400));
     }
 
+    /// <summary>All prices of a simple, half worn item (NPC-PRICE-SELL-REPAIR-001 of the actions).</summary>
+    [Test]
+    public void AllPricesOfAWornItem()
+    {
+        var calculator = new ItemPriceCalculator();
+        var worn = new PricedItem { DropLevel = 20, Durability = 25, BaseDurability = 50, IsWearable = true };
+
+        Assert.That(calculator.CalculateFinalBuyingPrice(worn), Is.EqualTo(3100));
+        Assert.That(calculator.CalculateSellingPrice(worn with { Durability = 50 }), Is.EqualTo(1000));
+        Assert.That(calculator.CalculateSellingPrice(worn), Is.EqualTo(720));
+        Assert.That(calculator.CalculateRepairPrice(worn, true), Is.EqualTo(260));
+        Assert.That(calculator.CalculateRepairPrice(worn, false), Is.EqualTo(660));
+    }
+
     /// <summary>GL-DROP-014.</summary>
     [Test]
     public void AutomaticPriceOfWings()
