@@ -51,6 +51,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\HNMO.FolderProbe\HNMO.FolderProbe.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\src\Web\AdminPanel.Mcp\HNMO.Web.AdminPanel.Mcp.csproj" />
     <ProjectReference Include="..\..\src\Web\Shared\HNMO.Web.Shared.csproj" />
     <ProjectReference Include="..\..\src\Web\AdminPanel\HNMO.Web.AdminPanel.csproj" />

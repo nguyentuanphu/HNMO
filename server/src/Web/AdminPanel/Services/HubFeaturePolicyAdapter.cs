@@ -157,19 +157,16 @@ internal static class HubFeaturePolicyAdapter
     {
         var normalized = HubFeatureGate.NormalizeFeatureList(rawKeys).ToList();
         var path = ResolvePath(hostPauseStatePath);
-        var sharedStore = HnmoStateStore.OpenShared(path);
-        HostFeaturePauseSettings result = new() { PauseFeatures = normalized };
-        if (sharedStore is not null)
-        {
-            lock (sharedStore.SyncRoot)
+        var result = HnmoStateStore.OpenShared(path)?.UpdateSection<HostFeaturePauseSettings>(
+            HostPauseSection,
+            stored =>
             {
-                var existing = sharedStore.ReadSection<HostFeaturePauseSettings>(HostPauseSection, JsonSerializerOptions.Default)
-                    ?? new HostFeaturePauseSettings();
+                var existing = stored ?? new HostFeaturePauseSettings();
                 existing.PauseFeatures = normalized;
-                sharedStore.WriteSection(HostPauseSection, existing, JsonSerializerOptions.Default);
-                result = existing;
-            }
-        }
+                return existing;
+            },
+            JsonSerializerOptions.Default)
+            ?? new HostFeaturePauseSettings { PauseFeatures = normalized };
 
         HubFeatureGate.Default.NotifyChanged();
         return result;
@@ -185,14 +182,11 @@ internal static class HubFeaturePolicyAdapter
         var normalized = HubFeatureGate.NormalizeFeatureList(rawKeys).ToList();
         var normalizedRealm = HnmoStateStore.NormalizeRealmKey(realm);
         var path = ResolvePath(hostPauseStatePath);
-        var sharedStore = HnmoStateStore.OpenShared(path);
-        HostFeaturePauseSettings result = new();
-        if (sharedStore is not null)
-        {
-            lock (sharedStore.SyncRoot)
+        var result = HnmoStateStore.OpenShared(path)?.UpdateSection<HostFeaturePauseSettings>(
+            HostPauseSection,
+            stored =>
             {
-                var existing = sharedStore.ReadSection<HostFeaturePauseSettings>(HostPauseSection, JsonSerializerOptions.Default)
-                    ?? new HostFeaturePauseSettings();
+                var existing = stored ?? new HostFeaturePauseSettings();
                 existing.PauseFeaturesByRealm ??= new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
                 if (normalized.Count == 0)
                 {
@@ -203,10 +197,10 @@ internal static class HubFeaturePolicyAdapter
                     existing.PauseFeaturesByRealm[normalizedRealm] = normalized;
                 }
 
-                sharedStore.WriteSection(HostPauseSection, existing, JsonSerializerOptions.Default);
-                result = existing;
-            }
-        }
+                return existing;
+            },
+            JsonSerializerOptions.Default)
+            ?? new HostFeaturePauseSettings();
 
         HubFeatureGate.Default.NotifyChanged();
         return result;
