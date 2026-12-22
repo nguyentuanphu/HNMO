@@ -278,7 +278,9 @@ internal static class HostWindowSupport
 
             void Rollback()
             {
-                HostSettingsStore.Save(settingsPath, previous);
+                // Only the switch goes back: the host may have saved other settings in the admin panel meanwhile.
+                var latest = HostSettingsStore.TryLoad(settingsPath) ?? previous;
+                HostSettingsStore.Save(settingsPath, WithSwitch(latest, normalized, !enabled));
                 ClearCache();
             }
 
