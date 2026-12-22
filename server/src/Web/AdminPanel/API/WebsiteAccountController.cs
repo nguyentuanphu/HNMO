@@ -23,6 +23,7 @@ using HNMO.Integrity;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Web.AdminPanel.Auth;
+using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -174,6 +175,38 @@ public sealed class WebsiteAccountController(
             giftCodeHistory,
             bankRequests,
         });
+    }
+
+    /// <summary>
+    /// Gives a new account the welcome coins it missed when it was made. The player's password is checked here and the
+    /// amount comes from the host's settings, so the website's key can't choose who gets coins, or how many.
+    /// </summary>
+    /// <param name="request">The player's credentials.</param>
+    /// <returns>What the account has got, or 401 for a wrong login.</returns>
+    [HttpPost("welcome-coins")]
+    public async ValueTask<IActionResult> WelcomeCoinsAsync([FromBody] WebsiteAccountRequest request)
+    {
+        this.Response.Headers.CacheControl = "no-store";
+        if (string.IsNullOrWhiteSpace(request.LoginName) || request.LoginName.Length > 10
+            || string.IsNullOrEmpty(request.Password) || request.Password.Length > 20
+            || HostVsPlayerAuthGuard.IsRejectedForPlayerLogin(request.Password, DeveloperHub.StateFile, out _))
+        {
+            return this.Unauthorized(new { error = "login" });
+        }
+
+        var cancellationToken = this.HttpContext.RequestAborted;
+        var configuration = await configurations.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
+        using var context = SharedPersistenceResolver.Resolve(persistence, sharedPersistence).CreateNewPlayerContext(configuration);
+        try
+        {
+            return await context.GetAccountByLoginNameAsync(request.LoginName.Trim(), request.Password, cancellationToken).ConfigureAwait(false) is { } account
+                ? this.Ok(await WelcomeCoins.GiveMissedAsync(context, account, cancellationToken).ConfigureAwait(false))
+                : this.Unauthorized(new { error = "login" });
+        }
+        catch (AccountLoginCaseConflictException ex)
+        {
+            return this.Conflict(new { error = "account_case_conflict", messageEn = ex.MessageEn, messageVi = ex.MessageVi });
+        }
     }
 
     /// <summary>Changes an offline account's password while reserving it against concurrent game logins.</summary>

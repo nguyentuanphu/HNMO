@@ -40,6 +40,12 @@ public static class HostSettingsStore
     public static readonly TimeSpan StartBusyWait = TimeSpan.FromSeconds(15);
 
     /// <summary>
+    /// The launcher sets this environment variable to 1 for the game servers when the website's old welcome coins setting
+    /// couldn't be taken over: nobody gets welcome coins then until the settings file holds the host's amount.
+    /// </summary>
+    public const string WelcomeCoinsWaitVariableName = "HNMO_WELCOME_COINS_WAIT";
+
+    /// <summary>
     /// The default settings file name inside the <c>save</c> directory.
     /// </summary>
     public const string FileName = "hnmo-settings.json";
@@ -402,6 +408,45 @@ public static class HostSettingsStore
     /// <exception cref="HostSettingsUnreadableException">Saving would lose settings of the host.</exception>
     public static void Save(string settingsPath, HostSettings settings) => Write(settingsPath, settings, replace: true);
 
+    /// <summary>
+    /// Returns whether the settings file holds the amount of the welcome coins, which it doesn't before 1.0.8 saved it.
+    /// </summary>
+    /// <param name="settingsPath">The settings file path.</param>
+    /// <returns><c>true</c> if the file can be read and holds the amount.</returns>
+    public static bool HoldsWelcomeCoins(string settingsPath)
+    {
+        if (Read(settingsPath, BusyWait, out var raw, out _) != ReadResult.Read)
+        {
+            return false;
+        }
+
+        using var doc = JsonDocument.Parse(raw);
+        return doc.RootElement.EnumerateObject().Any(value => value.Name.Equals(nameof(HostSettings.WelcomeCoins), StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// Writes the amount and coin type of the welcome coins into the settings file and leaves everything else in it as it is.
+    /// </summary>
+    /// <param name="settingsPath">The settings file path.</param>
+    /// <param name="amount">The amount.</param>
+    /// <param name="coinType">The coin type.</param>
+    /// <exception cref="HostSettingsUnreadableException">The file can't be read.</exception>
+    internal static void SetWelcomeCoins(string settingsPath, int amount, string coinType)
+    {
+        lock (JsonOptions)
+        {
+            if (Read(settingsPath, SaveBusyWait, out var raw, out var cause) != ReadResult.Read)
+            {
+                throw new HostSettingsUnreadableException(cause);
+            }
+
+            var settings = System.Text.Json.Nodes.JsonNode.Parse(raw)!.AsObject();
+            settings[nameof(HostSettings.WelcomeCoins)] = amount;
+            settings[nameof(HostSettings.WelcomeCoinType)] = coinType;
+            WriteText(Path.GetFullPath(settingsPath), settings.ToJsonString(JsonOptions), replace: true);
+        }
+    }
+
     private static void Write(string settingsPath, HostSettings settings, bool replace)
     {
         var fullPath = Path.GetFullPath(settingsPath);
@@ -416,40 +461,44 @@ public static class HostSettingsStore
             ThrowIfNotSavable(fullPath, settings);
             var dir = Path.GetDirectoryName(fullPath);
             PrepareGrandfatherFieldsForSave(dir, settings);
-            var tempPath = $"{fullPath}.{Guid.NewGuid():N}.tmp";
-            try
-            {
-                var json = JsonSerializer.Serialize(settings, JsonOptions);
-                File.WriteAllText(tempPath, json);
-                for (var attempt = 0; attempt < 12; attempt++)
-                {
-                    try
-                    {
-                        File.Move(tempPath, fullPath, overwrite: replace);
-                        LastRead[fullPath] = json;
-                        break;
-                    }
-                    catch (Exception ex) when (attempt < 11 && (replace || !File.Exists(fullPath)) && ex is IOException or UnauthorizedAccessException)
-                    {
-                        System.Threading.Thread.Sleep((attempt + 1) * 10);
-                    }
-                }
-            }
-            finally
+            WriteText(fullPath, JsonSerializer.Serialize(settings, JsonOptions), replace);
+        }
+    }
+
+    private static void WriteText(string fullPath, string json, bool replace)
+    {
+        var tempPath = $"{fullPath}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllText(tempPath, json);
+            for (var attempt = 0; attempt < 12; attempt++)
             {
                 try
                 {
-                    if (File.Exists(tempPath))
-                    {
-                        File.Delete(tempPath);
-                    }
+                    File.Move(tempPath, fullPath, overwrite: replace);
+                    LastRead[fullPath] = json;
+                    break;
                 }
-                catch (IOException)
+                catch (Exception ex) when (attempt < 11 && (replace || !File.Exists(fullPath)) && ex is IOException or UnauthorizedAccessException)
                 {
+                    System.Threading.Thread.Sleep((attempt + 1) * 10);
                 }
-                catch (UnauthorizedAccessException)
+            }
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(tempPath))
                 {
+                    File.Delete(tempPath);
                 }
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
             }
         }
     }

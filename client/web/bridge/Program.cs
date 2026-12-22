@@ -241,6 +241,7 @@ if (launcherOptions.Enabled || File.Exists(settingsPath))
 {
     var legacyAppSettings = Path.Combine(bridgeRoot, "appsettings.json");
     var legacyConnectionXml = Path.GetFullPath(Path.Combine(bridgeRoot, launcherOptions.ServerPath, "ConnectionSettings.xml"));
+    var isNewSettingsFile = !File.Exists(settingsPath);
     try
     {
         hostSettings = HostSettingsStore.LoadOrMigrate(settingsPath, legacyAppSettings, legacyConnectionXml, HostSettingsStore.StartBusyWait);
@@ -265,6 +266,10 @@ if (launcherOptions.Enabled || File.Exists(settingsPath))
     }
 
     Console.WriteLine("HNMO: settings read / đã đọc cài đặt"); // start-hnmo.sh waits for it
+    if (OldWelcomeCoins.TakeOver(settingsPath, hostSettings, isNewSettingsFile, builder.Configuration.GetSection("Portal")) is { } welcomeCoins)
+    {
+        Console.WriteLine(welcomeCoins);
+    }
 
     launcherOptions.SettingsFilePath = settingsPath;
     if (!HasArg("--Launcher:Enabled"))

@@ -336,6 +336,16 @@ public sealed class HostSettings
     public bool GiftBoundByDefault { get; set; } = true;
 
     /// <summary>
+    /// Gets or sets the coins a new player account gets once when it is made; 0 gives nothing.
+    /// </summary>
+    public int WelcomeCoins { get; set; } = 1000;
+
+    /// <summary>
+    /// Gets or sets the coin type of <see cref="WelcomeCoins"/>: <c>WCoinC</c>, <c>WCoinP</c> or <c>GoblinPoints</c>.
+    /// </summary>
+    public string WelcomeCoinType { get; set; } = "WCoinC";
+
+    /// <summary>
     /// Gets or sets after how many days from the gift a bound gift item becomes tradable (K3). It keeps its gift trace.
     /// 0 keeps bound items bound until the host unbinds them.
     /// </summary>

@@ -77,6 +77,7 @@ public class PacketAndDbDefectsTests
             "hnmo.item_origin",
             "hnmo.item_trace_event",
             "hnmo.item_trace_meta",
+            "hnmo.one_time_job",
             "admin.\"Role\"",
             "admin.\"RoleGrant\"",
             "admin.\"UserRole\"",

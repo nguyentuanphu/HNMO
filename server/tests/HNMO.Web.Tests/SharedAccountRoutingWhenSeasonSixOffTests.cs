@@ -105,8 +105,8 @@ public sealed class SharedAccountRoutingWhenSeasonSixOffTests
         var registerResult = await s9Controller.RegisterAsync(
             new AccountRegistration { LoginName = "alice", Password = "s9-owner-password", EMail = "alice@example.test" },
             CancellationToken.None).ConfigureAwait(false);
-        Assert.That(registerResult, Is.InstanceOf<StatusCodeResult>());
-        Assert.That(((StatusCodeResult)registerResult).StatusCode, Is.EqualTo(StatusCodes.Status201Created));
+        Assert.That(registerResult, Is.InstanceOf<Microsoft.AspNetCore.Mvc.Infrastructure.IStatusCodeActionResult>());
+        Assert.That(((Microsoft.AspNetCore.Mvc.Infrastructure.IStatusCodeActionResult)registerResult).StatusCode, Is.EqualTo(StatusCodes.Status201Created));
 
         // Canonical shared `hnmo` must already have `alice`.
         var sharedSnapshot = await this._sharedStore.FindAsync("alice").ConfigureAwait(false);
