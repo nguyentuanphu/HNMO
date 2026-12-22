@@ -24,6 +24,8 @@ public class DataProtectionKeyRestoreTests
     private const string Secret = "smtp-password-for-the-test";
 
     private string _root = string.Empty;
+    private string? _previousKeyFileOverride;
+    private bool _previousIgnoreEnv;
 
     /// <summary>Makes a temporary folder.</summary>
     [SetUp]
@@ -31,12 +33,18 @@ public class DataProtectionKeyRestoreTests
     {
         this._root = Path.Combine(Path.GetTempPath(), $"hnmo-dprestore-{Guid.NewGuid():N}");
         Directory.CreateDirectory(this._root);
+        this._previousKeyFileOverride = BackupCrypto.KeyFilePathOverrideForTests;
+        this._previousIgnoreEnv = BackupCrypto.IgnoreEnvForTests;
+        BackupCrypto.KeyFilePathOverrideForTests = Path.Combine(this._root, "backup-key");
+        BackupCrypto.IgnoreEnvForTests = true;
     }
 
     /// <summary>Removes the temporary folder.</summary>
     [TearDown]
     public void TearDown()
     {
+        BackupCrypto.KeyFilePathOverrideForTests = this._previousKeyFileOverride;
+        BackupCrypto.IgnoreEnvForTests = this._previousIgnoreEnv;
         if (Directory.Exists(this._root))
         {
             Directory.Delete(this._root, recursive: true);
