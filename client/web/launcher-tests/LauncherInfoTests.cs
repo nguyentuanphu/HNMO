@@ -333,6 +333,71 @@ public sealed class LauncherInfoTests
         }
     }
 
+    [Test]
+    public async Task FallbackLauncherInfo_UsesConfiguredVersionAndConfiguredRealmsWithoutHardcodedDefaultsAsync()
+    {
+        var packageRoot = Path.Combine(Path.GetTempPath(), "hnmo-launcher-fallback-" + Guid.NewGuid().ToString("N"));
+        var webRoot = Path.Combine(packageRoot, "client", "web", "public");
+        var saveDir = Path.Combine(packageRoot, "save");
+        Directory.CreateDirectory(webRoot);
+        Directory.CreateDirectory(saveDir);
+        try
+        {
+            File.WriteAllText(Path.Combine(packageRoot, "VERSION"), "1.0.7");
+            var settingsPath = Path.Combine(saveDir, HNMO.Interfaces.HostSettingsStore.FileName);
+            HNMO.Interfaces.HostSettingsStore.Save(settingsPath, new HNMO.Interfaces.HostSettings
+            {
+                SeasonSixEnabled = false,
+                SeasonNineEnabled = true,
+                ArenaEnabled = false,
+                ClassicEnabled = true,
+                ConnectServerPort = 44410,
+            });
+
+            var builder = WebApplication.CreateBuilder();
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            builder.Services.AddRateLimiter(o => o.AddFixedWindowLimiter("per-visitor", l => { l.PermitLimit = 1000; l.Window = TimeSpan.FromMinutes(1); }));
+            await using var app = builder.Build();
+            app.UseRouting();
+            app.UseRateLimiter();
+
+            using var api = new HttpClient(new SwitchableUpstreamHandler(null) { UpstreamDown = true });
+            var portal = new Portal(
+                new PortalOptions
+                {
+                    ApiKeyFile = Path.Combine(saveDir, "api-key.txt"),
+                    ConnectServerPort = 44410,
+                    SettingsFilePath = settingsPath,
+                },
+                webRoot,
+                api,
+                NullLogger<Portal>.Instance);
+            Portal.Map(app, portal);
+
+            await app.StartAsync();
+            try
+            {
+                var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+                using var browser = new HttpClient { BaseAddress = new Uri(address) };
+                using var doc = JsonDocument.Parse(await browser.GetStringAsync("/api/website/launcher-info"));
+
+                Assert.That(doc.RootElement.GetProperty("version").GetString(), Is.EqualTo("1.0.7"));
+                var seasons = doc.RootElement.GetProperty("seasons").EnumerateArray()
+                    .Select(s => (Id: s.GetProperty("id").GetString()!, Port: s.GetProperty("port").GetInt32()))
+                    .ToList();
+                Assert.That(seasons, Is.EqualTo(new[] { ("s9", 44510), ("classic", 44710) }));
+            }
+            finally
+            {
+                await app.StopAsync();
+            }
+        }
+        finally
+        {
+            Directory.Delete(packageRoot, true);
+        }
+    }
+
     private static Portal CreatePortal(string webRoot, HttpClient api, RealmReadiness readiness) =>
         new(new PortalOptions { ApiBaseUrl = "http://api.test/", ApiKeyFile = "key" }, webRoot, api, NullLogger<Portal>.Instance, readiness);
 

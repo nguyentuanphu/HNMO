@@ -52,6 +52,7 @@
 
 
   <ItemGroup>
+    <Content Remove="hnmo-state.json*;hnmo-worlds.json" />
     <None Update="appsettings.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
