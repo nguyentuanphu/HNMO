@@ -10,7 +10,10 @@ namespace HNMO.GameLogic;
 /// <param name="Times">The factor of the value.</param>
 /// <param name="Add">The number to add.</param>
 /// <param name="DropLevelDivisor">The divisor of the drop level; 0 if the drop level adds nothing.</param>
-/// <remarks>This is a small stand-in for the original file, which replaces it.</remarks>
+/// <remarks>
+/// This is a small stand-in for the original file, which replaces it.
+/// Unconfirmed: that a negative divisor counts, and that the divisor also counts for a drop level below 0.
+/// </remarks>
 public sealed record ItemStatTermPart(int Times, int Add, int DropLevelDivisor) : IBonusTerm
 {
     /// <inheritdoc />

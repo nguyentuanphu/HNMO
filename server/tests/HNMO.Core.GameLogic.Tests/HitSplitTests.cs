@@ -26,6 +26,7 @@ internal class HitSplitTests
     /// <summary>GL-COMBAT-022: the roll of the bypass has no meaning for a monster, but it is drawn.</summary>
     [TestCase(CombatantKind.Monster)]
     [TestCase(CombatantKind.Trap)]
+    [TestCase(CombatantKind.SummonedMonster)]
     public void MonstersRollTheBypassForNothing(CombatantKind kind)
     {
         var random = new ScriptedRandomSource(0.73);

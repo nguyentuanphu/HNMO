@@ -56,7 +56,7 @@ public sealed class LateDamage
 
         var standard = Reflection.GetStandard(hit, defender.Attributes);
         var full = Reflection.RollFull(hit, attacker, defender.Attributes, this._random);
-        return (attacker.Owner ?? attacker) is ICombatTarget target
+        return (attacker.Kind == CombatantKind.Pet && attacker.Owner is { } owner ? owner : attacker) is ICombatTarget target
             ? Task.WhenAll(this.ReflectLaterAsync(standard, target, defender), this.ReflectLaterAsync(full, target, defender))
             : Task.CompletedTask;
     }

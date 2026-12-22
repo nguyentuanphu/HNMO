@@ -83,6 +83,24 @@ internal class DropCatalogTests
         Assert.That(result.Sets.Select(x => (x.IsAncient, x.BonusOption?.Kind, x.BonusOption?.Levels.Count)), Is.EqualTo(new[] { (false, (ItemOptionKind?)null, (int?)null), (true, ItemOptionKind.AncientBonus, 2) }));
     }
 
+    /// <summary>Each type of options has its kind. All others are the same for drops.</summary>
+    [Test]
+    public void KindsOfOptions()
+    {
+        (ItemOptionType Type, ItemOptionKind Kind)[] kinds =
+        [
+            (ItemOptionTypes.Option, ItemOptionKind.Option), (ItemOptionTypes.Luck, ItemOptionKind.Luck), (ItemOptionTypes.Excellent, ItemOptionKind.Excellent),
+            (ItemOptionTypes.Wing, ItemOptionKind.Wing), (ItemOptionTypes.AncientBonus, ItemOptionKind.AncientBonus), (ItemOptionTypes.GuardianOption, ItemOptionKind.Guardian),
+            (ItemOptionTypes.HarmonyOption, ItemOptionKind.Harmony), (ItemOptionTypes.SocketOption, ItemOptionKind.Socket), (ItemOptionTypes.AncientOption, ItemOptionKind.Other),
+        ];
+        var definition = Definition(3);
+        definition.PossibleItemOptions.Add(Options([.. kinds.Select(x => Option(x.Type))]));
+        definition.PossibleItemOptions.Single().PossibleOptions.Add(new Model.IncreasableItemOption { Id = Guid.NewGuid() });
+        this._configuration.Items.Add(definition);
+        var options = new DropCatalog(this._configuration).Configuration.Items.Single().OptionPools.Single().Options;
+        Assert.That(options.Select(x => x.Kind), Is.EqualTo(kinds.Select(x => x.Kind).Append(ItemOptionKind.Other)));
+    }
+
     /// <summary>A monster and its groups refer to each other.</summary>
     [Test]
     public void MonstersAreHandedOn()
@@ -240,20 +258,83 @@ internal class DropCatalogTests
         Assert.That(() => new DropCatalog(this._configuration).CreateItem(drop), Throws.ArgumentException);
     }
 
+    /// <summary>The item in a set can be another object for the same stored item.</summary>
+    [Test]
+    public void SetFindsTheItemByItsId()
+    {
+        var definition = Definition(3);
+        definition.DropsFromMonsters = true;
+        Set([definition], Option(ItemOptionTypes.AncientOption)).Items.Single().ItemDefinition = new Model.ItemDefinition { Id = definition.Id };
+        this._configuration.Items.Add(definition);
+        var catalog = new DropCatalog(this._configuration);
+        var box = new Model.ItemDropItemGroup { Id = Guid.NewGuid(), Chance = 1, ItemType = SpecialItemType.Ancient };
+        var drop = new DefaultDropGenerator(catalog.Configuration, new ScriptedRandomSource(0, 0, 0, 0)).GenerateItemDrop([catalog.GetGroup(box)]).Items.Single();
+        Assert.That(catalog.CreateItem(drop).ItemSetGroups, Has.Count.EqualTo(1));
+    }
+
+    /// <summary>If a group can't be read, nothing half-finished stays. The next call tries again.</summary>
+    [Test]
+    public void FailureLeavesNothingBehind()
+    {
+        var monster = new Model.MonsterDefinition { Id = Guid.NewGuid() };
+        var other = new Model.MonsterDefinition { Id = Guid.NewGuid() };
+        var ofOther = new Model.DropItemGroup { Id = Guid.NewGuid(), Monster = other };
+        other.DropItemGroups.Add(ofOther);
+        var broken = new UnreadableGroup { Monster = monster };
+        other.DropItemGroups.Add(new Model.DropItemGroup { Id = Guid.NewGuid(), Monster = monster });
+        monster.DropItemGroups.Add(ofOther);
+        monster.DropItemGroups.Add(broken);
+        var catalog = new DropCatalog(this._configuration);
+        Assert.That(() => catalog.GetMonster(monster), Throws.InvalidOperationException);
+
+        broken.IsReadable = true;
+        Assert.That(catalog.GetMonster(other).DropItemGroups, Has.Count.EqualTo(2));
+        var result = catalog.GetMonster(monster);
+        Assert.That(result.DropItemGroups, Has.Count.EqualTo(2));
+        Assert.That(catalog.GetMonster(other).DropItemGroups[1].Monster, Is.SameAs(result));
+        Assert.That(result.DropItemGroups[0], Is.SameAs(catalog.GetMonster(other).DropItemGroups[0]));
+    }
+
+    /// <summary>The level of a monster is cut to a whole number.</summary>
+    [Test]
+    public void LevelOfAMonsterIsCut()
+    {
+        var monster = new Model.MonsterDefinition { Id = Guid.NewGuid() };
+        monster.Attributes.Add(new Model.MonsterAttribute { Id = Guid.NewGuid(), AttributeDefinition = Stored(Stats.Level), Value = 52.9f });
+        Assert.That(new DropCatalog(this._configuration).GetMonster(monster).Level, Is.EqualTo(52));
+    }
+
     /// <summary>Kills on several maps ask at the same time. Everybody gets the same objects.</summary>
     [Test]
     public void SeveralThreadsGetTheSameObjects()
     {
-        for (var round = 0; round < 50; round++)
+        var definition = Definition(3);
+        this._configuration.Items.Add(definition);
+        var monsters = Enumerable.Range(0, 200).Select(_ => new Model.MonsterDefinition { Id = Guid.NewGuid() }).ToArray();
+        var groups = monsters.Select(x => new Model.DropItemGroup { Id = Guid.NewGuid(), Monster = x, Chance = 1 }).ToArray();
+        for (var i = 0; i < monsters.Length; i++)
+        {
+            groups[i].PossibleItems.Add(definition);
+            monsters[i].DropItemGroups.Add(groups[i]);
+            monsters[i].DropItemGroups.Add(groups[(i + 1) % groups.Length]);
+        }
+
+        for (var round = 0; round < 10; round++)
         {
             var catalog = new DropCatalog(this._configuration);
-            var monster = new Model.MonsterDefinition { Id = Guid.NewGuid() };
-            var group = new Model.DropItemGroup { Id = Guid.NewGuid(), Monster = monster };
-            monster.DropItemGroups.Add(group);
-            var results = new DropMonster[8];
-            Parallel.For(0, results.Length, i => results[i] = i % 2 == 0 ? catalog.GetMonster(monster) : catalog.GetGroup(group).Monster!);
-            Assert.That(results, Is.All.SameAs(results[0]));
-            Assert.That(results[0].DropItemGroups, Has.Count.EqualTo(1));
+            var results = new DropMonster[monsters.Length * 8];
+            Parallel.For(0, results.Length, new ParallelOptions { MaxDegreeOfParallelism = 8 }, i =>
+            {
+                var index = i % monsters.Length;
+                results[i] = i % 2 == 0 ? catalog.GetMonster(monsters[index]) : catalog.GetGroup(groups[index]).Monster!;
+                var drop = new DefaultDropGenerator(catalog.Configuration, new ScriptedRandomSource(0, 0, 0)).GenerateItemDrop([results[i].DropItemGroups[0]]).Items.Single();
+                Assert.That(catalog.CreateItem(drop).Definition, Is.SameAs(definition));
+            });
+            for (var i = 0; i < results.Length; i++)
+            {
+                Assert.That(results[i], Is.SameAs(results[i % monsters.Length]));
+                Assert.That(results[i].DropItemGroups, Has.Count.EqualTo(2));
+            }
         }
     }
 
@@ -269,5 +350,14 @@ internal class DropCatalogTests
         copy.AssignValues(item);
         Assert.That((copy.Definition, copy.Level, copy.ItemOptions.Single().ItemOption, copy.ItemOptions.Single().Level), Is.EqualTo((item.Definition, (byte)5, (IncreasableItemOption)option, 2)));
         Assert.That(copy.ItemOptions.Single(), Is.Not.SameAs(item.ItemOptions.Single()));
+    }
+
+    private sealed class UnreadableGroup : Model.DropItemGroup
+    {
+        public UnreadableGroup() => this.Id = Guid.NewGuid();
+
+        public bool IsReadable { get; set; }
+
+        public override ICollection<ItemDefinition> PossibleItems => this.IsReadable ? base.PossibleItems : throw new InvalidOperationException();
     }
 }
