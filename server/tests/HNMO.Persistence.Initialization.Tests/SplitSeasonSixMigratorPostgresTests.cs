@@ -124,6 +124,7 @@ internal class SplitSeasonSixMigratorPostgresTests
                 var softDeleteCount = await ScalarIntAsync(targetVerify, """SELECT COUNT(*) FROM hnmo.player_feature_state WHERE feature = 'accounts.softDelete';""").ConfigureAwait(false);
                 var activityCount = await ScalarIntAsync(targetVerify, """SELECT COUNT(*) FROM hnmo.player_feature_state WHERE feature = 'activityLog.entry';""").ConfigureAwait(false);
                 var coinGrantCount = await ScalarIntAsync(targetVerify, """SELECT COUNT(*) FROM data."CashShopCoinGrant";""").ConfigureAwait(false);
+                var openCoinGrantCount = await ScalarIntAsync(targetVerify, """SELECT COUNT(*) FROM data."CashShopCoinGrant" WHERE "AppliedAt" IS NULL;""").ConfigureAwait(false);
                 var chatLogCount = await ScalarIntAsync(targetVerify, """SELECT COUNT(*) FROM hnmo.chat_log;""").ConfigureAwait(false);
 
                 Assert.Multiple(() =>
@@ -131,7 +132,8 @@ internal class SplitSeasonSixMigratorPostgresTests
                     Assert.That(sharedSettingsCount, Is.Zero);
                     Assert.That(softDeleteCount, Is.Zero);
                     Assert.That(activityCount, Is.EqualTo(1));
-                    Assert.That(coinGrantCount, Is.EqualTo(1));
+                    Assert.That(coinGrantCount, Is.EqualTo(2), "Both daily VIP coins, so that neither can be claimed again; never the host's own grant.");
+                    Assert.That(openCoinGrantCount, Is.Zero, "The shared database pays the open one.");
                     Assert.That(chatLogCount, Is.EqualTo(1));
                 });
 
@@ -211,7 +213,7 @@ internal class SplitSeasonSixMigratorPostgresTests
         }
     }
 
-    private static (string SourceConn, string TargetConn) BuildIsolatedDatabasePair()
+    internal static (string SourceConn, string TargetConn) BuildIsolatedDatabasePair()
     {
         if (!ConnectionConfigurator.IsInitialized)
         {
@@ -225,7 +227,7 @@ internal class SplitSeasonSixMigratorPostgresTests
         return (sourceConn, targetConn);
     }
 
-    private static async Task SeedSampleLegacyRowsAsync(string sourceConn)
+    internal static async Task SeedSampleLegacyRowsAsync(string sourceConn)
     {
         await using var conn = new NpgsqlConnection(sourceConn);
         await conn.OpenAsync().ConfigureAwait(false);
@@ -274,7 +276,7 @@ internal class SplitSeasonSixMigratorPostgresTests
         await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
     }
 
-    private static async Task SetLedgerStatusAsync(string sourceConn, string status)
+    internal static async Task SetLedgerStatusAsync(string sourceConn, string status)
     {
         await using var conn = new NpgsqlConnection(sourceConn);
         await conn.OpenAsync().ConfigureAwait(false);
@@ -285,14 +287,14 @@ internal class SplitSeasonSixMigratorPostgresTests
         await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
     }
 
-    private static async Task<int> ScalarIntAsync(NpgsqlConnection conn, string sql)
+    internal static async Task<int> ScalarIntAsync(NpgsqlConnection conn, string sql)
     {
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = sql;
         return Convert.ToInt32(await cmd.ExecuteScalarAsync().ConfigureAwait(false));
     }
 
-    private static async Task<bool> DatabaseExistsAsync(string connStr)
+    internal static async Task<bool> DatabaseExistsAsync(string connStr)
     {
         var builder = new NpgsqlConnectionStringBuilder(connStr);
         var targetName = builder.Database!;
@@ -305,7 +307,7 @@ internal class SplitSeasonSixMigratorPostgresTests
         return await cmd.ExecuteScalarAsync().ConfigureAwait(false) is true;
     }
 
-    private static async Task DropDatabaseIfExistsAsync(string connStr)
+    internal static async Task DropDatabaseIfExistsAsync(string connStr)
     {
         NpgsqlConnection.ClearAllPools();
         var builder = new NpgsqlConnectionStringBuilder(connStr);

@@ -413,6 +413,7 @@ public static class TrayState
         "creatingDatabase" => L("Creating the save game database...", "Đang tạo cơ sở dữ liệu game...", language),
         "startingDatabase" => L("Starting the save game database...", "Đang khởi động cơ sở dữ liệu game...", language),
         "startingServer" => L("Starting the game server...", "Đang khởi động máy chủ game...", language),
+        "movingData" => L("Moving the Season 6.3 data into its own database. The games open when it's done...", "Đang chuyển dữ liệu Season 6.3 sang cơ sở dữ liệu riêng. Xong thì các game sẽ mở...", language),
         "waitingPorts" => L("Checking that the web game can connect...", "Đang kiểm tra kết nối game web...", language),
         "ready" => L("HNMO is ready", "HNMO đã sẵn sàng", language),
         "failed" => L("HNMO could not start", "HNMO không khởi động được", language),

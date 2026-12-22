@@ -1,0 +1,380 @@
+// <copyright file="GameLauncher.WorldDataMove.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+using System.Diagnostics;
+using System.Text.Json;
+using HNMO.Interfaces;
+
+/// <content>
+/// The change to the mode in which each season has its own program and database, at a start of HNMO. While the world data of
+/// Season 6.3 is moved, the web page and the admin panel are up and all games are closed. When it doesn't work, the same
+/// start goes on in the old mode, with the data untouched.
+/// </content>
+internal sealed partial class GameLauncher
+{
+    // Season 6.3 has one big table at most; a server program which writes nothing for so long hangs.
+    private static readonly TimeSpan WorldDataMoveSilenceLimit = TimeSpan.FromMinutes(30);
+
+    // The installer waits up to 10 minutes for the new version, and confirms it a few seconds after its pages answer.
+    private static readonly TimeSpan InstallerConfirmLimit = TimeSpan.FromMinutes(15);
+
+    // Whether this start tries the move; the state file says "pending" then.
+    private bool _triesWorldDataMove;
+
+    // The mode was changed during the start: the start begins again.
+    private bool _startsInOtherMode;
+
+    /// <summary>Gets or sets the run of the server program (tests).</summary>
+    internal Func<IProgress<WorldDataMoveReport>, CancellationToken, Task<WorldDataMoveReportResult>>? MoveWorldDataForTests { get; set; }
+
+    /// <summary>Gets or sets whether the update is confirmed (tests).</summary>
+    internal Func<bool>? IsUpdateConfirmedForTests { get; set; }
+
+    private static string? RunningVersion(string root) => HnmoUpdater.ReadVersion(root);
+
+    private string HnmoRoot => Path.GetFullPath(Path.Combine(this.SaveFullPath, ".."));
+
+    internal async Task<DetailedLifecycleOutcome> LaunchDetailedUnlockedAsync(CancellationToken cancellationToken, bool openControlOnFailure = false)
+    {
+        this.PrepareWorldDataMove();
+        try
+        {
+            var outcome = await this.LaunchInCurrentModeUnlockedAsync(cancellationToken, openControlOnFailure).ConfigureAwait(false);
+            for (var changes = 0; this._startsInOtherMode && changes < 2; changes++)
+            {
+                this._startsInOtherMode = false;
+                outcome = await this.LaunchInCurrentModeUnlockedAsync(cancellationToken, openControlOnFailure).ConfigureAwait(false);
+            }
+
+            return outcome;
+        }
+        finally
+        {
+            this.ForgetUnusedWorldDataMoveTry();
+        }
+    }
+
+    /// <summary>Lets HNMO try the move again after it gave up.</summary>
+    /// <returns><c>true</c>, when there was something to try again.</returns>
+    internal bool AllowWorldDataMoveAgain()
+    {
+        if (WorldDataMoveState.Read(this.SaveFullPath) is not { State: WorldDataMoveState.Failed } state)
+        {
+            return false;
+        }
+
+        (state with { Tries = 0 }).Write(this.SaveFullPath);
+        return true;
+    }
+
+    private void PrepareWorldDataMove()
+    {
+        this._triesWorldDataMove = false;
+        this._startsInOtherMode = false;
+        if (!options.MovesWorldData || !this.HasServerBinary() || LoadLiveHostSettings(options) is not { } settings)
+        {
+            return;
+        }
+
+        var version = RunningVersion(this.HnmoRoot);
+        var state = WorldDataMoveState.Read(this.SaveFullPath);
+        try
+        {
+            if (settings.StandaloneSharedHostMode && state?.State != WorldDataMoveState.Pending)
+            {
+                return;
+            }
+
+            if (!WorldDataMoveState.ShallTry(state, version))
+            {
+                if (state!.State == WorldDataMoveState.Pending)
+                {
+                    // HNMO ended during each try. The start in the old mode notices when the data was moved after all.
+                    (state with { State = WorldDataMoveState.Failed, AtUtc = DateTime.UtcNow }).Write(this.SaveFullPath);
+                    this.SetSeparateMode(false);
+                }
+
+                return;
+            }
+
+            new WorldDataMoveState(WorldDataMoveState.Pending, WorldDataMoveState.TriesOf(state, version) + 1, version, AtUtc: DateTime.UtcNow).Write(this.SaveFullPath);
+            this.SetSeparateMode(true);
+            this._triesWorldDataMove = true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            logger.LogWarning(ex, "The mode with a separate Season 6.3 isn't tried at this start, because its files couldn't be written.");
+        }
+    }
+
+    // A start which ended before the move began (stopped by the host, a port in use) isn't a try.
+    private void ForgetUnusedWorldDataMoveTry()
+    {
+        if (!this._triesWorldDataMove)
+        {
+            return;
+        }
+
+        this._triesWorldDataMove = false;
+        try
+        {
+            if (WorldDataMoveState.Read(this.SaveFullPath) is { State: WorldDataMoveState.Pending } state)
+            {
+                (state with { Tries = Math.Max(0, state.Tries - 1) }).Write(this.SaveFullPath);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "The unused try to move the Season 6.3 data couldn't be taken back.");
+        }
+    }
+
+    private void SetSeparateMode(bool separate)
+    {
+        var settings = LoadLiveHostSettings(options) ?? throw new IOException("The settings file can't be read.");
+        settings.StandaloneSharedHostMode = separate;
+        HostSettingsStore.Save(options.SettingsFilePath!, settings);
+        options.StandaloneSharedHostMode = separate;
+    }
+
+    private string SharedDatabaseName() =>
+        LoadLiveHostSettings(options)?.SharedHostDatabaseName is { } name && !string.IsNullOrWhiteSpace(name) ? name.Trim() : MainDatabaseName;
+
+    /// <summary>
+    /// After the shared host started: moves the data, before any game opens. Without success the shared host is stopped, the
+    /// settings say the old mode again and <see cref="_startsInOtherMode"/> is set.
+    /// </summary>
+    /// <returns><c>true</c>, when the games can open in the new mode.</returns>
+    private async Task<bool> MoveWorldDataAtStartUnlockedAsync(bool seasonSixStarts, LaunchProgressReporter progress, CancellationToken cancellationToken)
+    {
+        var shared = this.SharedDatabaseName();
+        WorldDataMoveReportResult result;
+        if (await this.IsWorldDataMovedAsync(shared, cancellationToken).ConfigureAwait(false) == true)
+        {
+            result = new WorldDataMoveReportResult(true, "already-done");
+        }
+        else if (await this.DoesDatabaseHaveLegacyWorldAsync(shared, cancellationToken).ConfigureAwait(false))
+        {
+            if (!seasonSixStarts)
+            {
+                // Its data is moved when Season 6.3 is switched on (StartSecondaryDetailedUnlockedAsync).
+                logger.LogInformation("Season 6.3 is off; its data is moved into its own database when it's switched on.");
+                result = new WorldDataMoveReportResult(true, "later");
+            }
+            else if (!await this.WaitForConfirmedUpdateAsync(progress, cancellationToken).ConfigureAwait(false))
+            {
+                result = new WorldDataMoveReportResult(false, WorldDataMoveTexts.NotConfirmed);
+            }
+            else
+            {
+                Console.WriteLine("The Season 6.3 data gets its own database now. All games stay closed until it's done; the old data is kept.");
+                result = await this.RunWorldDataMoveAsync(progress, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        else
+        {
+            result = await this.RunWorldDataMoveAsync(progress, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (result.Ok)
+        {
+            this.RememberWorldDataMove(WorldDataMoveState.Done, result);
+            return true;
+        }
+
+        await this.ReturnToOldModeUnlockedAsync(result, cancellationToken).ConfigureAwait(false);
+        return false;
+    }
+
+    /// <summary>Goes on in the old mode at the same start, and says why.</summary>
+    private async Task ReturnToOldModeUnlockedAsync(WorldDataMoveReportResult result, CancellationToken cancellationToken)
+    {
+        await this.StopPrimaryUnlockedAsync(forRestart: true, cancellationToken).ConfigureAwait(false);
+        if (this._server is { HasExited: false })
+        {
+            throw new InvalidOperationException("The shared host didn't stop, so the games can't open in the old mode. Restart HNMO.");
+        }
+
+        this.SetSeparateMode(false);
+        var state = this.RememberWorldDataMove(WorldDataMoveState.Failed, result);
+        var (en, vi) = WorldDataMoveTexts.Notice(state);
+        logger.LogWarning("{Message} ({Reason}: {Detail})", en, result.Reason, result.Detail);
+        Console.WriteLine(en);
+        Console.WriteLine(vi);
+        HostRecentEvents.Record($"{en} / {vi}", options.SettingsFilePath);
+        this._triesWorldDataMove = false;
+        this._startsInOtherMode = true;
+    }
+
+    private WorldDataMoveState RememberWorldDataMove(string state, WorldDataMoveReportResult result)
+    {
+        var version = RunningVersion(this.HnmoRoot);
+        var tries = state == WorldDataMoveState.Done ? 0 : Math.Max(1, WorldDataMoveState.TriesOf(WorldDataMoveState.Read(this.SaveFullPath), version));
+        var remembered = new WorldDataMoveState(state, tries, version, result.Reason, result.Detail, result.NeededMegabytes, result.FreeMegabytes, DateTime.UtcNow);
+        remembered.Write(this.SaveFullPath);
+        return remembered;
+    }
+
+    // Until the installer has seen this version answer, it may still go back to the old one: the data isn't touched before.
+    private async Task<bool> WaitForConfirmedUpdateAsync(LaunchProgressReporter progress, CancellationToken cancellationToken)
+    {
+        var isConfirmed = this.IsUpdateConfirmedForTests ?? (() => UpdateApplier.FindStartedByInstaller(this.HnmoRoot) is null);
+        var until = DateTime.UtcNow + InstallerConfirmLimit;
+        while (!isConfirmed())
+        {
+            if (DateTime.UtcNow > until)
+            {
+                return false;
+            }
+
+            progress.SetMove(0, "Waiting until the update is confirmed");
+            await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken).ConfigureAwait(false);
+        }
+
+        return true;
+    }
+
+    private async Task<WorldDataMoveReportResult> RunWorldDataMoveAsync(LaunchProgressReporter? progress, CancellationToken cancellationToken)
+    {
+        progress?.SetMove(0, WorldDataMoveTexts.Step(null, 0, 0));
+        var lastReport = DateTime.UtcNow.Ticks;
+        var reports = new WorldDataMoveProgress(report =>
+        {
+            Interlocked.Exchange(ref lastReport, DateTime.UtcNow.Ticks);
+            progress?.SetMove(report.Fraction, WorldDataMoveTexts.Step(report.Step, report.Done, report.Total));
+        });
+        if (this.MoveWorldDataForTests is { } forTests)
+        {
+            return await forTests(reports, cancellationToken).ConfigureAwait(false);
+        }
+
+        var start = this.CreateWorldDataMoveStart();
+        WorldDataMoveReportResult? result = null;
+        using var log = new RollingLogWriter(this.LogDirectory, "world-data-move.log", 10L * 1024 * 1024, 30, 50L * 1024 * 1024);
+        try
+        {
+            using var process = Process.Start(start) ?? throw new InvalidOperationException("The server program didn't start.");
+            void Read(string? line)
+            {
+                if (line is null)
+                {
+                    return;
+                }
+
+                if (WorldDataMoveReport.Parse(line) is { } report)
+                {
+                    result = report.Result ?? result;
+                    reports.Report(report);
+                    if (report.Result is null)
+                    {
+                        return;
+                    }
+                }
+
+                log.WriteLine(line);
+            }
+
+            process.OutputDataReceived += (_, e) => Read(e.Data);
+            process.ErrorDataReceived += (_, e) => Read(e.Data);
+            process.BeginOutputReadLine();
+            process.BeginErrorReadLine();
+            try
+            {
+                var exited = process.WaitForExitAsync(cancellationToken);
+                while (await Task.WhenAny(exited, Task.Delay(TimeSpan.FromSeconds(10), cancellationToken)).ConfigureAwait(false) != exited)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (DateTime.UtcNow - new DateTime(Interlocked.Read(ref lastReport), DateTimeKind.Utc) > WorldDataMoveSilenceLimit)
+                    {
+                        return new WorldDataMoveReportResult(false, "failed", $"No answer for {WorldDataMoveSilenceLimit.TotalMinutes} minutes.");
+                    }
+                }
+
+                await exited.ConfigureAwait(false);
+            }
+            finally
+            {
+                if (!process.HasExited)
+                {
+                    // Its transactions end with it. The next try starts from the beginning.
+                    process.Kill(entireProcessTree: true);
+                    await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+            }
+
+            return result is { } last && last.Ok == (process.ExitCode == 0)
+                ? last
+                : new WorldDataMoveReportResult(false, "failed", $"The server program ended with {process.ExitCode} without a result.");
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+        {
+            return new WorldDataMoveReportResult(false, "failed", ex.Message);
+        }
+    }
+
+    private ProcessStartInfo CreateWorldDataMoveStart()
+    {
+        var serverDirectory = this.Full(options.ServerPath);
+        var (program, arguments, bundledRuntimeDirectory) = ResolveServerInvocation(serverDirectory, options.ServerProgram, gameAddress: null);
+        var start = new ProcessStartInfo(program, [.. arguments, "--move-world-data"])
+        {
+            WorkingDirectory = serverDirectory,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+        };
+        if (bundledRuntimeDirectory is not null)
+        {
+            start.Environment["DOTNET_ROOT"] = bundledRuntimeDirectory;
+        }
+
+        ApplyBundleExtractDirectory(start.Environment, this.SaveFullPath);
+        foreach (var pair in BuildRealmProcessEnvironment(HnmoSeasonInstance.SeasonSix, this.SharedHostAdminUrl(), options.HostSetupToken, sharedHostDatabaseName: LoadLiveHostSettings(options)?.SharedHostDatabaseName))
+        {
+            start.Environment[pair.Key] = pair.Value;
+        }
+
+        start.Environment["DB_ADMIN_PW"] = options.DatabasePassword;
+        if (!string.IsNullOrWhiteSpace(options.SettingsFilePath))
+        {
+            start.Environment[HostSettingsStore.EnvironmentVariableName] = options.SettingsFilePath;
+        }
+
+        return start;
+    }
+
+    /// <summary>Reads the record of the move.</summary>
+    /// <returns><c>null</c>, when the database couldn't be asked.</returns>
+    private async Task<bool?> IsWorldDataMovedAsync(string sharedDatabase, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var psql = this.PostgresTool("psql");
+            Task<string> AskAsync(string database, string sql) =>
+                RunPsqlAsync(psql, options.DatabasePort, options.DatabasePassword, database, ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", sql], cancellationToken);
+            if ((await AskAsync("postgres", $"SELECT 1 FROM pg_database WHERE datname = '{sharedDatabase}';").ConfigureAwait(false)).Trim() != "1")
+            {
+                return false;
+            }
+
+            if ((await AskAsync(sharedDatabase, "SELECT to_regclass('hnmo.hnmo_split_migration') IS NOT NULL;").ConfigureAwait(false)).Trim() != "t")
+            {
+                return false;
+            }
+
+            return (await AskAsync(sharedDatabase, "SELECT EXISTS (SELECT 1 FROM hnmo.hnmo_split_migration WHERE status = 'completed');").ConfigureAwait(false)).Trim() == "t";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
+        {
+            logger.LogWarning("Couldn't read whether the Season 6.3 data has its own database: {Reason}", ex.Message);
+            return null;
+        }
+    }
+
+    private sealed class WorldDataMoveProgress(Action<WorldDataMoveReport> report) : IProgress<WorldDataMoveReport>
+    {
+        public void Report(WorldDataMoveReport value) => report(value);
+    }
+}

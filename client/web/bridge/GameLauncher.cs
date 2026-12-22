@@ -66,6 +66,12 @@ internal sealed class LauncherOptions
     /// <summary>Gets or sets a value indicating whether pinned standalone Shared Host mode is enabled (no floating primary promotion).</summary>
     public bool StandaloneSharedHostMode { get; set; }
 
+    /// <summary>
+    /// Gets or sets a value indicating whether a start of HNMO changes to <see cref="StandaloneSharedHostMode"/> by itself and
+    /// moves the Season 6.3 data for it.
+    /// </summary>
+    public bool MovesWorldData { get; set; }
+
     /// <summary>Gets or sets a value indicating whether the Season 6.3 game server program runs (when false, S6 runs background AdminPanel &amp; services only).</summary>
     public bool SeasonSixEnabled { get; set; } = true;
 
@@ -141,7 +147,7 @@ internal sealed record RealmOperationOutcome(
     string? MessageEn = null,
     string? MessageVi = null);
 
-internal sealed class GameLauncher(LauncherOptions options, string contentRoot, IHostApplicationLifetime lifetime, ILogger<GameLauncher> logger) : IHostedService
+internal sealed partial class GameLauncher(LauncherOptions options, string contentRoot, IHostApplicationLifetime lifetime, ILogger<GameLauncher> logger) : IHostedService
 {
     // Season 6.3's database in the launcher's save game database (Season 9 and the Arena add _s9 / _arena).
     private const string MainDatabaseName = "hnmo";
@@ -541,6 +547,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         LaunchPhase.CreatingDatabase => "creatingDatabase",
         LaunchPhase.StartingDatabase => "startingDatabase",
         LaunchPhase.StartingServer => "startingServer",
+        LaunchPhase.MovingData => "movingData",
         LaunchPhase.WaitingPorts => "waitingPorts",
         _ => "ready",
     };
@@ -5605,7 +5612,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         return (outcome.Ok, outcome.Error);
     }
 
-    internal async Task<DetailedLifecycleOutcome> LaunchDetailedUnlockedAsync(CancellationToken cancellationToken, bool openControlOnFailure = false)
+    private async Task<DetailedLifecycleOutcome> LaunchInCurrentModeUnlockedAsync(CancellationToken cancellationToken, bool openControlOnFailure = false)
     {
         LaunchProgressReporter? progress = null;
         try
@@ -5631,6 +5638,11 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             ActiveProgress = progress;
             progress.Begin(firstStart);
             this._progress = progress;
+            if (this._triesWorldDataMove)
+            {
+                progress.ExpectMove();
+            }
+
             var standalone = this.IsStandaloneSharedHostMode();
             var s6Enabled = this.IsSeasonSixEnabled();
             var s9Enabled = this.IsSeasonNineEnabled();
@@ -5715,6 +5727,16 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             {
                 await this.StopNowUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);
                 return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "cancelled", "Cancelled because a stop was requested.", "Đã hủy vì có yêu cầu dừng.");
+            }
+
+            if (!standalone && options.MovesWorldData && await this.IsWorldDataMovedAsync(this.SharedDatabaseName(), cancellationToken).ConfigureAwait(false) == true)
+            {
+                // The settings file is older than the data (a restored file, HNMO ended at the last step of the move).
+                logger.LogWarning("The Season 6.3 data has its own database already; HNMO starts in the mode for it.");
+                this.SetSeparateMode(true);
+                this.RememberWorldDataMove(WorldDataMoveState.Done, new WorldDataMoveReportResult(true, "already-done"));
+                this._startsInOtherMode = true;
+                return DetailedLifecycleOutcome.Success();
             }
 
             if (this.OverrideAdmissionServiceForTest is null
@@ -5820,10 +5842,21 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                         return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "cancelled", primaryOutcome.Error ?? "Cancelled because a stop was requested.", primaryOutcome.MessageVi ?? "Đã hủy vì có yêu cầu dừng.");
                     }
 
+                    if (this._triesWorldDataMove)
+                    {
+                        await this.ReturnToOldModeUnlockedAsync(new WorldDataMoveReportResult(false, WorldDataMoveTexts.SharedHostFailed, primaryOutcome.Error), cancellationToken).ConfigureAwait(false);
+                        return primaryOutcome;
+                    }
+
                     this.LastError = primaryOutcome.Error ?? (standalone ? "Shared Host failed to start." : "Season 6.3 failed to start.");
                     this._lastPrimaryError = this.LastError;
                     this._stage = (int)StartupStage.Failed;
                     return primaryOutcome;
+                }
+
+                if (this._triesWorldDataMove && !await this.MoveWorldDataAtStartUnlockedAsync(s6Enabled, progress, cancellationToken).ConfigureAwait(false))
+                {
+                    return DetailedLifecycleOutcome.Success();
                 }
 
                 if (standalone && !s6Enabled)
@@ -7096,6 +7129,22 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                         && string.Equals(secondary.Season, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase)
                         && await this.DoesDatabaseHaveLegacyWorldAsync(sharedDbName, linked.Token).ConfigureAwait(false))
                     {
+                        if (options.MovesWorldData && await this.IsWorldDataMovedAsync(sharedDbName, linked.Token).ConfigureAwait(false) == false)
+                        {
+                            // Season 6.3 was off when HNMO changed to this mode: its data is moved before it opens.
+                            var moved = await this.RunWorldDataMoveAsync(progress: null, linked.Token).ConfigureAwait(false);
+                            if (!moved.Ok)
+                            {
+                                var (en, vi) = WorldDataMoveTexts.Explain(new WorldDataMoveState(WorldDataMoveState.Failed, 1, null, moved.Reason, moved.Detail, moved.NeededMegabytes, moved.FreeMegabytes));
+                                en = $"Season 6.3 isn't started, because its data couldn't be moved into its own database. {en}";
+                                vi = $"Season 6.3 chưa bật được vì chưa chuyển được dữ liệu sang cơ sở dữ liệu riêng. {vi}";
+                                secondary.DownReason = "failed";
+                                secondary.LastError = en;
+                                logger.LogError("{Message} ({Reason}: {Detail})", en, moved.Reason, moved.Detail);
+                                return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "worldDataMove", en, vi);
+                            }
+                        }
+
                         // Upgrading host: leave hnmo_s6 to SplitSeasonSixMigrator and never pass --init-world.
                         logger.LogInformation("Detected legacy Season 6.3 world in {SourceDb}; deferring {TargetDb} creation and migration to SplitSeasonSixMigrator.", sharedDbName, databaseName);
                     }

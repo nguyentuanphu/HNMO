@@ -64,6 +64,11 @@ public enum SplitMigrationOutcome
 /// <param name="AllowRetryFailed">Whether a previously <c>failed</c> ledger marker may be retried when target tables hold no migrated data.</param>
 /// <param name="SaveDirectory">Optional package <c>save</c> directory used to copy <c>hnmo-state.json</c> to <c>s6/hnmo-state.json</c>.</param>
 /// <param name="Logger">Optional logger for progress and diagnostic output.</param>
+/// <param name="StartOver">
+/// Whether an earlier try which didn't complete is never continued: the source may have been played on since, so
+/// everything is copied anew. A target which already holds rows is renamed and kept, never emptied or dropped.
+/// </param>
+/// <param name="Progress">Optional receiver of the progress, called for every step and after every copied table.</param>
 public sealed record SplitSeasonSixMigrationOptions(
     string SourceConnectionString,
     string TargetConnectionString,
@@ -72,7 +77,34 @@ public sealed record SplitSeasonSixMigrationOptions(
     bool CopyChatLog = true,
     bool AllowRetryFailed = false,
     string? SaveDirectory = null,
-    ILogger? Logger = null);
+    ILogger? Logger = null,
+    bool StartOver = false,
+    IProgress<SplitMigrationProgress>? Progress = null);
+
+/// <summary>The steps of <see cref="SplitSeasonSixMigrator.MigrateIfNeededAsync"/>, in their order.</summary>
+public enum SplitMigrationStep
+{
+    /// <summary>The checks before anything is written.</summary>
+    Checking,
+
+    /// <summary>The new database gets its tables.</summary>
+    Preparing,
+
+    /// <summary>The rows are copied.</summary>
+    Copying,
+
+    /// <summary>The copy is compared with the source.</summary>
+    Comparing,
+
+    /// <summary>The new database gets its last updates and is marked as the right one.</summary>
+    Finishing,
+}
+
+/// <summary>How far a running migration is.</summary>
+/// <param name="Step">The current step.</param>
+/// <param name="TablesDone">The number of tables which are copied.</param>
+/// <param name="TablesTotal">The number of tables to copy; 0 while it isn't known.</param>
+public sealed record SplitMigrationProgress(SplitMigrationStep Step, int TablesDone, int TablesTotal);
 
 /// <summary>
 /// Result returned by <see cref="SplitSeasonSixMigrator.MigrateIfNeededAsync"/>.
@@ -173,6 +205,12 @@ public static class SplitSeasonSixMigrator
         CREATE INDEX IF NOT EXISTS ix_hnmo_split_migration_check_mig
             ON hnmo.hnmo_split_migration_check (migration_id, id);
         """;
+
+    /// <summary>
+    /// Marks the copied daily VIP coins as paid. The shared database keeps the original rows and pays the open ones at the
+    /// next login, so an open copy would be paid a second time.
+    /// </summary>
+    internal const string SettleCopiedDailyCoinsSql = """UPDATE data."CashShopCoinGrant" SET "AppliedAt" = "CreatedAt" WHERE "AppliedAt" IS NULL AND "Reference" LIKE 'vipdaily:%';""";
 
     private static readonly HashSet<string> SharedOnlyFeatureSet = new(SharedOnlyFeatures, StringComparer.Ordinal);
 
@@ -282,7 +320,9 @@ public static class SplitSeasonSixMigrator
         if (string.Equals(schema, "data", StringComparison.Ordinal)
             && string.Equals(table, "CashShopCoinGrant", StringComparison.Ordinal))
         {
-            return """WHERE "AppliedAt" IS NULL AND ("Reference" LIKE 'vipdaily:%' OR "Reference" LIKE 'vip-daily:s6:%')""";
+            // Season 6.3's own daily VIP coins, the paid ones too: without them a player could claim twice on the day of
+            // the move. The open ones stay open in the shared database, which pays them; see SettleCopiedDailyCoinsSql.
+            return """WHERE "Reference" LIKE 'vipdaily:%'""";
         }
 
         if (string.Equals(schema, "hnmo", StringComparison.Ordinal)
@@ -705,20 +745,30 @@ public static class SplitSeasonSixMigrator
                 Detail: $"Skipped: {skip}.");
         }
 
-        if (string.Equals(markerStatus, StatusInProgress, StringComparison.Ordinal))
+        if (options.StartOver)
+        {
+            // This run holds the lock, so an earlier one which is still "in progress" was interrupted.
+            if (markerStatus is not null)
+            {
+                options.Logger?.LogWarning("The earlier move of the Season 6.3 data didn't complete (status '{Status}'); it starts over.", markerStatus);
+                markerStatus = StatusFailed;
+            }
+        }
+        else if (string.Equals(markerStatus, StatusInProgress, StringComparison.Ordinal))
         {
             throw new InvalidOperationException(
                 $"Split Season 6.3 migration '{MigrationId}' is already '{StatusInProgress}' in '{sourceDb}'. " +
                 "Investigate before retrying or call RollbackAsync.");
         }
 
-        if (string.Equals(markerStatus, StatusFailed, StringComparison.Ordinal) && !options.AllowRetryFailed)
+        if (string.Equals(markerStatus, StatusFailed, StringComparison.Ordinal) && !options.AllowRetryFailed && !options.StartOver)
         {
             throw new InvalidOperationException(
                 $"Split Season 6.3 migration '{MigrationId}' previously '{StatusFailed}' in '{sourceDb}'. " +
                 "Investigate the failure in hnmo.hnmo_split_migration_check and pass AllowRetryFailed = true to retry, or call RollbackAsync.");
         }
 
+        options.Progress?.Report(new SplitMigrationProgress(SplitMigrationStep.Checking, 0, 0));
         await EnsureNoPreparedTransactionsAsync(ledgerConn, sourceDb, cancellationToken).ConfigureAwait(false);
         await EnsureLedgerTablesAsync(ledgerConn, cancellationToken).ConfigureAwait(false);
 
@@ -745,6 +795,13 @@ public static class SplitSeasonSixMigrator
             }
         }
 
+        if (options.StartOver && !string.IsNullOrWhiteSpace(options.SaveDirectory))
+        {
+            // Files of an earlier try or of an earlier time in the new mode.
+            await SplitStateFiles.FinishReturnAsync(sourceConnStr, options.SaveDirectory, cancellationToken).ConfigureAwait(false);
+            SplitStateFiles.SetRealmFilesAside(options.SaveDirectory, DateTime.UtcNow);
+        }
+
         // Validate save/hnmo-state.json and session_replication_role privilege BEFORE creating hnmo_s6 or copying rows.
         if (!string.IsNullOrWhiteSpace(options.SaveDirectory))
         {
@@ -752,6 +809,11 @@ public static class SplitSeasonSixMigrator
         }
 
         await EnsureReplicationRolePrivilegeAsync(ledgerConn, targetDb, cancellationToken).ConfigureAwait(false);
+
+        if (options.StartOver)
+        {
+            await SetFilledTargetAsideAsync(targetConnStr, targetDb, markerStatus is null, options.Logger, cancellationToken).ConfigureAwait(false);
+        }
 
         var targetExists = await InspectTargetBeforeMigrationAsync(
             targetConnStr,
@@ -764,6 +826,7 @@ public static class SplitSeasonSixMigrator
         var copyCommitted = false;
         try
         {
+            options.Progress?.Report(new SplitMigrationProgress(SplitMigrationStep.Preparing, 0, 0));
             if (!targetExists)
             {
                 await PostgresBootstrap.CreateDatabaseAsync(targetConnStr, cancellationToken).ConfigureAwait(false);
@@ -823,6 +886,7 @@ public static class SplitSeasonSixMigrator
                 var copiedPlan = new List<(string Schema, string Table, IReadOnlyList<string> Columns, string? FilterSql)>(tablesToCopy.Count);
                 foreach (var (schema, table) in tablesToCopy)
                 {
+                    options.Progress?.Report(new SplitMigrationProgress(SplitMigrationStep.Copying, copiedPlan.Count, tablesToCopy.Count));
                     if (!await TableExistsAsync(targetConn, targetTx, schema, table, cancellationToken).ConfigureAwait(false))
                     {
                         throw new InvalidOperationException(
@@ -843,7 +907,12 @@ public static class SplitSeasonSixMigrator
                     await CopyTableBinaryAsync(sourceSnapshotConn, targetConn, schema, table, sourceColumnNames, filterSql, cancellationToken).ConfigureAwait(false);
                 }
 
+                options.Progress?.Report(new SplitMigrationProgress(SplitMigrationStep.Comparing, copiedPlan.Count, tablesToCopy.Count));
                 await SyncSequencesAsync(targetConn, targetTx, copiedPlan, cancellationToken).ConfigureAwait(false);
+                if (copiedPlan.Any(static t => t.Schema == "data" && t.Table == "CashShopCoinGrant"))
+                {
+                    await ExecuteNonQueryAsync(targetConn, targetTx, SettleCopiedDailyCoinsSql, cancellationToken).ConfigureAwait(false);
+                }
 
                 var copiedAccount = false;
                 foreach (var (schema, table, _, filterSql) in copiedPlan)
@@ -907,6 +976,7 @@ public static class SplitSeasonSixMigrator
                 await MarkCopyCommittedAsync(ledgerConn, tablesToCopy.Count, totalRowsCopied, cancellationToken).ConfigureAwait(false);
             }
 
+            options.Progress?.Report(new SplitMigrationProgress(SplitMigrationStep.Finishing, tablesToCopy.Count, tablesToCopy.Count));
             return await FinalizeTargetAsync(
                 ledgerConn,
                 targetConnStr,
@@ -920,7 +990,8 @@ public static class SplitSeasonSixMigrator
         }
         catch (Exception ex)
         {
-            await TryMarkFailedAsync(ledgerConn, ex.Message, preserveCopyCommitted: copyCommitted).ConfigureAwait(false);
+            // Whoever starts over doesn't continue this copy: the games open on the source again after the failure.
+            await TryMarkFailedAsync(ledgerConn, ex.Message, preserveCopyCommitted: copyCommitted && !options.StartOver).ConfigureAwait(false);
             throw;
         }
     }
@@ -948,6 +1019,7 @@ public static class SplitSeasonSixMigrator
         if (!string.IsNullOrWhiteSpace(options.SaveDirectory))
         {
             stateFileCopied = SplitStateFile(options.SaveDirectory);
+            SplitStateFiles.RememberMovedFiles(options.SaveDirectory);
             SplitWorldsFile(options.SaveDirectory);
         }
 
@@ -971,6 +1043,39 @@ public static class SplitSeasonSixMigrator
             Detail: resumed
                 ? $"Resumed finalization for '{targetDb}' ({tablesCopied} table(s), {rowsCopied} row(s) copied earlier from '{sourceDb}')."
                 : $"Migrated {tablesCopied} table(s) and {rowsCopied} row(s) from '{sourceDb}' to '{targetDb}'.");
+    }
+
+    /// <summary>Renames a target database which already holds rows, or which this migration didn't make, so that it is kept.</summary>
+    private static async Task SetFilledTargetAsideAsync(string targetConnStr, string targetDb, bool isUnknown, ILogger? logger, CancellationToken cancellationToken)
+    {
+        if (await TryOpenAsync(targetConnStr, cancellationToken).ConfigureAwait(false) is not { } targetConn)
+        {
+            return;
+        }
+
+        await using (targetConn.ConfigureAwait(false))
+        {
+            await EnsureNoPreparedTransactionsAsync(targetConn, targetDb, cancellationToken).ConfigureAwait(false);
+            var tables = await ListBaseTablesAsync(targetConn, null, cancellationToken).ConfigureAwait(false);
+            var hasRows = isUnknown && tables.Count > 0;
+            foreach (var (schema, table) in hasRows ? [] : tables)
+            {
+                if ((schema, table) is not ("public", "__EFMigrationsHistory")
+                    && await HasAnyRowAsync(targetConn, null, schema, table, cancellationToken).ConfigureAwait(false))
+                {
+                    hasRows = true;
+                    break;
+                }
+            }
+
+            if (!hasRows)
+            {
+                return;
+            }
+        }
+
+        var keptName = await OldWorldDatabase.SetAsideAsync(targetConnStr, cancellationToken).ConfigureAwait(false);
+        logger?.LogWarning("The database '{TargetDb}' already held data. It is kept as '{KeptName}'.", targetDb, keptName);
     }
 
     private static async Task<bool> InspectTargetBeforeMigrationAsync(
@@ -1046,7 +1151,7 @@ public static class SplitSeasonSixMigrator
         await targetStream.FlushAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    private static async Task SyncSequencesAsync(
+    internal static async Task SyncSequencesAsync(
         NpgsqlConnection targetConn,
         NpgsqlTransaction targetTx,
         IReadOnlyList<(string Schema, string Table, IReadOnlyList<string> Columns, string? FilterSql)> copiedPlan,
@@ -1088,7 +1193,32 @@ public static class SplitSeasonSixMigrator
         }
     }
 
-    private static async Task<bool> HasLegacyWorldAsync(NpgsqlConnection conn, CancellationToken cancellationToken)
+    /// <summary>Records that Season 6.3 lives in its own database from now on, although it had no world to move.</summary>
+    /// <param name="sourceConnectionString">Connection string for the shared database.</param>
+    /// <param name="targetConnectionString">Connection string for Season 6.3's own database.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The task.</returns>
+    internal static async Task MarkNothingToMoveAsync(string sourceConnectionString, string targetConnectionString, CancellationToken cancellationToken)
+    {
+        await using var conn = await TryOpenAsync(ToUnpooledConnectionString(sourceConnectionString), cancellationToken).ConfigureAwait(false)
+            ?? throw new InvalidOperationException("The shared database doesn't exist yet.");
+        await EnsureLedgerTablesAsync(conn, cancellationToken).ConfigureAwait(false);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO hnmo.hnmo_split_migration (migration_id, status, source_database, target_database, started_at_utc, completed_at_utc, updated_at_utc)
+            VALUES (@id, @status, @source, @target, now(), now(), now())
+            ON CONFLICT (migration_id) DO UPDATE
+            SET status = EXCLUDED.status, tables_copied = 0, rows_copied = 0, error_message = NULL,
+                started_at_utc = now(), completed_at_utc = now(), rolled_back_at_utc = NULL, updated_at_utc = now();
+            """;
+        cmd.Parameters.AddWithValue("id", MigrationId);
+        cmd.Parameters.AddWithValue("status", StatusCompleted);
+        cmd.Parameters.AddWithValue("source", GetDatabaseName(sourceConnectionString, nameof(sourceConnectionString)));
+        cmd.Parameters.AddWithValue("target", GetDatabaseName(targetConnectionString, nameof(targetConnectionString)));
+        await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    internal static async Task<bool> HasLegacyWorldAsync(NpgsqlConnection conn, CancellationToken cancellationToken)
     {
         if (!await TableExistsAsync(conn, null, "public", "__EFMigrationsHistory", cancellationToken).ConfigureAwait(false))
         {
@@ -1103,7 +1233,7 @@ public static class SplitSeasonSixMigrator
         return await HasAnyRowAsync(conn, null, "config", "GameConfiguration", cancellationToken).ConfigureAwait(false);
     }
 
-    private static async Task<string?> ReadMarkerStatusAsync(NpgsqlConnection conn, CancellationToken cancellationToken)
+    internal static async Task<string?> ReadMarkerStatusAsync(NpgsqlConnection conn, CancellationToken cancellationToken)
     {
         if (!await TableExistsAsync(conn, null, "hnmo", "hnmo_split_migration", cancellationToken).ConfigureAwait(false))
         {
@@ -1116,7 +1246,7 @@ public static class SplitSeasonSixMigrator
         return await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) as string;
     }
 
-    private static async Task EnsureNoPreparedTransactionsAsync(NpgsqlConnection conn, string databaseName, CancellationToken cancellationToken)
+    internal static async Task EnsureNoPreparedTransactionsAsync(NpgsqlConnection conn, string databaseName, CancellationToken cancellationToken)
     {
         var gids = new List<string>();
         await using (var cmd = conn.CreateCommand())
@@ -1136,7 +1266,7 @@ public static class SplitSeasonSixMigrator
         }
     }
 
-    private static async Task EnsureReplicationRolePrivilegeAsync(
+    internal static async Task EnsureReplicationRolePrivilegeAsync(
         NpgsqlConnection conn,
         string targetDb,
         CancellationToken cancellationToken)
@@ -1377,7 +1507,7 @@ public static class SplitSeasonSixMigrator
         }
     }
 
-    private static async Task<string?> ReadLastAppliedMigrationAsync(
+    internal static async Task<string?> ReadLastAppliedMigrationAsync(
         NpgsqlConnection conn,
         NpgsqlTransaction? tx,
         CancellationToken cancellationToken)
@@ -1388,7 +1518,7 @@ public static class SplitSeasonSixMigrator
         return await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) as string;
     }
 
-    private static async Task<List<(string Schema, string Table)>> ListBaseTablesAsync(
+    internal static async Task<List<(string Schema, string Table)>> ListBaseTablesAsync(
         NpgsqlConnection conn,
         NpgsqlTransaction? tx,
         CancellationToken cancellationToken)
@@ -1412,7 +1542,7 @@ public static class SplitSeasonSixMigrator
         return tables;
     }
 
-    private static async Task<List<(string Name, string UdtName, string DataType)>> GetCopyableColumnsAsync(
+    internal static async Task<List<(string Name, string UdtName, string DataType)>> GetCopyableColumnsAsync(
         NpgsqlConnection conn,
         NpgsqlTransaction? tx,
         string schema,
@@ -1441,7 +1571,7 @@ public static class SplitSeasonSixMigrator
         return columns;
     }
 
-    private static async Task<long> CountRowsAsync(
+    internal static async Task<long> CountRowsAsync(
         NpgsqlConnection conn,
         NpgsqlTransaction? tx,
         string schema,
@@ -1478,7 +1608,7 @@ public static class SplitSeasonSixMigrator
         return (reader.GetDecimal(0), reader.GetDecimal(1), reader.GetDecimal(2));
     }
 
-    private static async Task<bool> TableExistsAsync(
+    internal static async Task<bool> TableExistsAsync(
         NpgsqlConnection conn,
         NpgsqlTransaction? tx,
         string schema,
@@ -1506,7 +1636,7 @@ public static class SplitSeasonSixMigrator
         return await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true;
     }
 
-    private static async Task AcquireAdvisoryLockAsync(NpgsqlConnection conn, long key, CancellationToken cancellationToken)
+    internal static async Task AcquireAdvisoryLockAsync(NpgsqlConnection conn, long key, CancellationToken cancellationToken)
     {
         await using var cmd = conn.CreateCommand();
         cmd.CommandTimeout = 0;
@@ -1515,7 +1645,7 @@ public static class SplitSeasonSixMigrator
         await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    private static async Task ReleaseAdvisoryLockAsync(NpgsqlConnection conn, long key)
+    internal static async Task ReleaseAdvisoryLockAsync(NpgsqlConnection conn, long key)
     {
         try
         {
@@ -1530,7 +1660,7 @@ public static class SplitSeasonSixMigrator
         }
     }
 
-    private static async Task<NpgsqlConnection?> TryOpenAsync(string connectionString, CancellationToken cancellationToken)
+    internal static async Task<NpgsqlConnection?> TryOpenAsync(string connectionString, CancellationToken cancellationToken)
     {
         var conn = new NpgsqlConnection(connectionString);
         try
@@ -1550,7 +1680,7 @@ public static class SplitSeasonSixMigrator
         }
     }
 
-    private static async Task ExecuteNonQueryAsync(
+    internal static async Task ExecuteNonQueryAsync(
         NpgsqlConnection conn,
         NpgsqlTransaction? tx,
         string sql,
@@ -1563,10 +1693,10 @@ public static class SplitSeasonSixMigrator
         await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    private static string ToUnpooledConnectionString(string connectionString)
+    internal static string ToUnpooledConnectionString(string connectionString)
         => new NpgsqlConnectionStringBuilder(connectionString) { Pooling = false }.ConnectionString;
 
-    private static string GetDatabaseName(string connectionString, string paramName)
+    internal static string GetDatabaseName(string connectionString, string paramName)
     {
         var db = new NpgsqlConnectionStringBuilder(connectionString).Database;
         if (string.IsNullOrWhiteSpace(db))
@@ -1577,7 +1707,7 @@ public static class SplitSeasonSixMigrator
         return db.Trim();
     }
 
-    private static string QuoteIdentifier(string identifier)
+    internal static string QuoteIdentifier(string identifier)
         => $"\"{identifier.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
 
     private sealed record MigrationCheckRecord(

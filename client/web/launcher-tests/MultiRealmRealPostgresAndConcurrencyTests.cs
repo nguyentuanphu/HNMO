@@ -34,7 +34,7 @@ namespace HNMO.Launcher.Tests;
 public sealed class MultiRealmRealPostgresAndConcurrencyTests
 {
     private const string PostgresBinVariable = "HNMO_TEST_POSTGRES_BIN";
-    private const string TestPassword = "launcher-test";
+    internal const string TestPassword = "launcher-test";
 
     [Test]
     public async Task RealPostgres_EnsureRunning_AllFourRealmDbs_ConnectionLimits_GracefulStop_And_RestartRecoveryAsync()
@@ -1007,7 +1007,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
         return false;
     }
 
-    private static string PostgresBin()
+    internal static string PostgresBin()
     {
         var bin = Environment.GetEnvironmentVariable(PostgresBinVariable);
         if (string.IsNullOrWhiteSpace(bin)
@@ -1024,7 +1024,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
 
     private static string ToolName(string baseName) => OperatingSystem.IsWindows() ? baseName + ".exe" : baseName;
 
-    private static string NewTempFolder(string prefix)
+    internal static string NewTempFolder(string prefix)
     {
         var folder = Path.Combine(Path.GetTempPath(), $"{prefix}-{Guid.NewGuid():N}");
         Directory.CreateDirectory(folder);
@@ -1047,7 +1047,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
         throw new InvalidOperationException("Could not allocate an ephemeral test port.");
     }
 
-    private static (int ConnectPort, int AdminPort, int DbPort, int WebPort) ReservePortGroup()
+    internal static (int ConnectPort, int AdminPort, int DbPort, int WebPort) ReservePortGroup()
     {
         for (var attempt = 0; attempt < 200; attempt++)
         {
@@ -1157,7 +1157,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
         return proc.ExitCode;
     }
 
-    private static Task ExecSqlAsync(string bin, int port, string database, string sql) =>
+    internal static Task ExecSqlAsync(string bin, int port, string database, string sql) =>
         QueryScalarAsync(bin, port, database, sql);
 
     private static async Task<string> QueryScalarAsync(string bin, int port, string database, string sql)
@@ -1213,7 +1213,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
         }
     }
 
-    private static void StopPostgresBestEffort(string bin, string dbDir, params int?[] pids)
+    internal static void StopPostgresBestEffort(string bin, string dbDir, params int?[] pids)
     {
         try
         {
@@ -1257,7 +1257,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
         }
     }
 
-    private static void KillPidFilesBestEffort(string saveDir)
+    internal static void KillPidFilesBestEffort(string saveDir)
     {
         foreach (var pidFile in new[] { "server.pid", "server-s9.pid", "server-arena.pid" })
         {
@@ -1283,7 +1283,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
         }
     }
 
-    private static void DeleteTempFolder(string folder)
+    internal static void DeleteTempFolder(string folder)
     {
         try
         {

@@ -1,0 +1,442 @@
+// <copyright file="WorldDataMoveRealPostgresTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Launcher.Tests;
+
+using System.Diagnostics;
+using HNMO.Interfaces;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging.Abstractions;
+using NUnit.Framework;
+using Lifecycle = MultiRealmRealPostgresAndConcurrencyTests;
+
+/// <summary>
+/// The first start of a version which moves the Season 6.3 data into its own database: with the real launcher, a real
+/// PostgreSQL and a small program in place of the game server. The move itself is tested with the server's real program
+/// (SplitSeasonSixReturnPostgresTests).
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public sealed class WorldDataMoveRealPostgresTests
+{
+    private const string ServerSource = """
+        using System;
+        using System.Diagnostics;
+        using System.IO;
+        using System.Net;
+        using System.Net.Sockets;
+        using System.Text;
+        using System.Threading;
+        class Program {
+            static void Event(string line) {
+                for (int i = 0; i < 200; i++) {
+                    try { File.AppendAllText("events.log", line + "\n"); return; } catch (IOException) { Thread.Sleep(5); }
+                }
+            }
+            static int Main(string[] args) {
+                string season = Environment.GetEnvironmentVariable("HNMO_SEASON");
+                if (string.IsNullOrEmpty(season)) season = "s6";
+                string mode = Environment.GetEnvironmentVariable("HNMO_HOST_MODE");
+                if (mode == "shared") season = "shared";
+                string[] cfg = File.ReadAllLines("stub-config.txt");
+                if (Array.IndexOf(args, "--move-world-data") >= 0) {
+                    string behavior = File.Exists("move.txt") ? File.ReadAllText("move.txt").Trim() : "ok";
+                    Event("MOVE " + season + " " + Environment.GetEnvironmentVariable("HNMO_SPLIT_S6_DB"));
+                    Console.WriteLine("HNMO-MOVE {\"step\":\"copying\",\"done\":1,\"total\":2}");
+                    if (behavior == "crash") return 134;
+                    if (behavior != "ok") {
+                        Console.WriteLine("HNMO-MOVE {\"step\":\"done\",\"done\":0,\"total\":0,\"result\":{\"ok\":false,\"reason\":\"" + behavior + "\"}}");
+                        return 1;
+                    }
+                    var psi = new ProcessStartInfo(cfg[1], "-h 127.0.0.1 -p " + cfg[2] + " -U postgres -d hnmo -v ON_ERROR_STOP=1 -q -f moved.sql");
+                    psi.UseShellExecute = false;
+                    psi.EnvironmentVariables["PGPASSWORD"] = Environment.GetEnvironmentVariable("DB_ADMIN_PW");
+                    using (var psql = Process.Start(psi)) { psql.WaitForExit(); if (psql.ExitCode != 0) return 2; }
+                    Console.WriteLine("HNMO-MOVE {\"step\":\"done\",\"done\":0,\"total\":0,\"result\":{\"ok\":true,\"reason\":\"moved\"}}");
+                    return 0;
+                }
+
+                if (season == "shared" && File.Exists("shared-fails.txt")) { Event("SHARED-FAILS"); return 3; }
+                int connect = int.Parse(cfg[0]);
+                string urls = Environment.GetEnvironmentVariable("ASPNETCORE_URLS");
+                int admin = new Uri(urls.Split(';')[0]).Port;
+                string token = Environment.GetEnvironmentVariable("HNMO_SHUTDOWN_TOKEN") ?? "";
+                if (mode != "realm") {
+                    int[] offsets = season == "shared" ? new[] { 0, 100, 200, 300 } : new[] { season == "s9" ? 100 : season == "arena" ? 200 : season == "classic" ? 300 : 0 };
+                    foreach (int offset in offsets) new TcpListener(IPAddress.Loopback, connect + offset).Start();
+                }
+                var listener = new TcpListener(IPAddress.Loopback, admin);
+                listener.Start();
+                Event("START " + season);
+                while (true) {
+                    using (var client = listener.AcceptTcpClient()) {
+                        try {
+                            var stream = client.GetStream();
+                            stream.ReadTimeout = 2000;
+                            var buffer = new byte[8192];
+                            int read = stream.Read(buffer, 0, buffer.Length);
+                            if (read <= 0) continue;
+                            string request = Encoding.UTF8.GetString(buffer, 0, read);
+                            bool stop = request.StartsWith("POST /api/internal/shutdown") && token.Length > 0 && request.IndexOf(token) >= 0;
+                            string body = "{\"ok\":true,\"saved\":0,\"players\":0}";
+                            var answer = Encoding.UTF8.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " + body.Length + "\r\nConnection: close\r\n\r\n" + body);
+                            stream.Write(answer, 0, answer.Length);
+                            stream.Flush();
+                            if (stop) { Event("STOP " + season); Thread.Sleep(100); return 0; }
+                        } catch (IOException) { }
+                    }
+                }
+            }
+        }
+        """;
+
+    private const string LegacyWorldSql = """
+        CREATE TABLE IF NOT EXISTS public."__EFMigrationsHistory" ("MigrationId" text);
+        CREATE SCHEMA IF NOT EXISTS config;
+        CREATE TABLE IF NOT EXISTS config."GameConfiguration" ("Id" int);
+        INSERT INTO config."GameConfiguration" VALUES (1);
+        """;
+
+    private const string MovedSql = """
+        CREATE SCHEMA IF NOT EXISTS hnmo;
+        CREATE TABLE IF NOT EXISTS hnmo.hnmo_split_migration (status text);
+        INSERT INTO hnmo.hnmo_split_migration VALUES ('completed');
+        """;
+
+    /// <summary>The data is moved after the shared host is up and before any game opens; the next start does nothing again.</summary>
+    [Test]
+    public async Task TheDataIsMovedBeforeTheGamesOpenAsync()
+    {
+        await using var host = await Host.CreateAsync(seasonSix: true).ConfigureAwait(false);
+        await host.StartAsync().ConfigureAwait(false);
+
+        var events = host.Events();
+        var state = WorldDataMoveState.Read(host.SaveDir);
+        Assert.Multiple(() =>
+        {
+            Assert.That(events[0], Is.EqualTo("START shared"));
+            Assert.That(events[1], Is.EqualTo("MOVE s6 1"));
+            Assert.That(events.Skip(2), Is.EquivalentTo(new[] { "START s6", "START s9" }));
+            Assert.That(state?.State, Is.EqualTo(WorldDataMoveState.Done));
+            Assert.That(host.Settings().StandaloneSharedHostMode, Is.True);
+        });
+
+        await host.StopAsync().ConfigureAwait(false);
+        host.ClearEvents();
+        await host.StartAsync().ConfigureAwait(false);
+        Assert.That(host.Events(), Is.EquivalentTo(new[] { "START shared", "START s6", "START s9" }));
+    }
+
+    /// <summary>When it doesn't work, the same start opens all games in the old mode, and says why.</summary>
+    /// <param name="behavior">What the server program does.</param>
+    /// <param name="reason">The reason which the host gets.</param>
+    [TestCase("open-coin-transfers", "open-coin-transfers")]
+    [TestCase("crash", "failed")]
+    public async Task WithoutSuccessTheGamesOpenInTheOldModeAsync(string behavior, string reason)
+    {
+        await using var host = await Host.CreateAsync(seasonSix: true).ConfigureAwait(false);
+        host.WriteServerFile("move.txt", behavior);
+        for (var start = 1; start <= WorldDataMoveState.MaxTries + 1; start++)
+        {
+            host.ClearEvents();
+            await host.StartAsync().ConfigureAwait(false);
+            var events = host.Events();
+            var state = WorldDataMoveState.Read(host.SaveDir);
+            Assert.Multiple(() =>
+            {
+                Assert.That(events.TakeLast(2), Is.EquivalentTo(new[] { "START s6", "START s9" }), $"start {start}");
+                Assert.That(events.Count(e => e.StartsWith("MOVE", StringComparison.Ordinal)), Is.EqualTo(start <= WorldDataMoveState.MaxTries ? 1 : 0), $"start {start}");
+                Assert.That(state?.State, Is.EqualTo(WorldDataMoveState.Failed));
+                Assert.That(state?.Reason, Is.EqualTo(reason));
+                Assert.That(state?.Tries, Is.EqualTo(Math.Min(start, WorldDataMoveState.MaxTries)));
+                Assert.That(host.Settings().StandaloneSharedHostMode, Is.False);
+            });
+            await host.StopAsync().ConfigureAwait(false);
+        }
+
+        // The host solved it and pressed "Try again".
+        File.Delete(Path.Combine(host.ServerDir, "move.txt"));
+        Assert.That(host.Launcher.AllowWorldDataMoveAgain(), Is.True);
+        host.ClearEvents();
+        await host.StartAsync().ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(host.Events().Take(2), Is.EqualTo(new[] { "START shared", "MOVE s6 1" }));
+            Assert.That(WorldDataMoveState.Read(host.SaveDir)?.State, Is.EqualTo(WorldDataMoveState.Done));
+            Assert.That(host.Launcher.AllowWorldDataMoveAgain(), Is.False);
+        });
+    }
+
+    /// <summary>A shared host which doesn't start costs the host nothing.</summary>
+    [Test]
+    public async Task WithoutTheSharedHostTheGamesOpenInTheOldModeAsync()
+    {
+        await using var host = await Host.CreateAsync(seasonSix: true).ConfigureAwait(false);
+        host.WriteServerFile("shared-fails.txt", string.Empty);
+        await host.StartAsync().ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(host.Events(), Does.Not.Contain("START shared").And.Contain("START s6").And.Contain("START s9"));
+            Assert.That(WorldDataMoveState.Read(host.SaveDir)?.Reason, Is.EqualTo(WorldDataMoveTexts.SharedHostFailed));
+            Assert.That(host.Settings().StandaloneSharedHostMode, Is.False);
+        });
+    }
+
+    /// <summary>With Season 6.3 off, the mode changes at once, and its data is moved when it is switched on.</summary>
+    [Test]
+    public async Task ASeasonWhichIsOffIsMovedWhenItIsSwitchedOnAsync()
+    {
+        await using var host = await Host.CreateAsync(seasonSix: false).ConfigureAwait(false);
+        await host.StartAsync().ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(host.Events(), Is.EqualTo(new[] { "START shared", "START s9" }));
+            Assert.That(host.Settings().StandaloneSharedHostMode, Is.True);
+        });
+
+        host.ClearEvents();
+        var settings = host.Settings();
+        settings.SeasonSixEnabled = true;
+        HostSettingsStore.Save(host.SettingsPath, settings);
+        host.WriteServerFile("move.txt", "disk-full");
+        var (refused, error) = await host.Launcher.StartRealmDetailedAsync(HnmoSeasonInstance.SeasonSix, CancellationToken.None).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(refused, Is.False);
+            Assert.That(error, Does.Contain("The disk is full."));
+            Assert.That(host.Events(), Does.Not.Contain("START s6"));
+        });
+
+        File.Delete(Path.Combine(host.ServerDir, "move.txt"));
+        host.ClearEvents();
+        var (started, startError) = await host.Launcher.StartRealmDetailedAsync(HnmoSeasonInstance.SeasonSix, CancellationToken.None).ConfigureAwait(false);
+        Assert.That(started, Is.True, startError);
+        Assert.That(host.Events(), Is.EqualTo(new[] { "MOVE s6 1", "START s6" }));
+    }
+
+    /// <summary>
+    /// HNMO ended after the data was moved, or an old settings file came back: the record in the database decides, never the
+    /// file, so that nobody plays on with the old data.
+    /// </summary>
+    [Test]
+    public async Task TheRecordInTheDatabaseDecidesAsync()
+    {
+        await using var host = await Host.CreateAsync(seasonSix: true).ConfigureAwait(false);
+        await host.StartAsync().ConfigureAwait(false);
+        await host.StopAsync().ConfigureAwait(false);
+
+        var settings = host.Settings();
+        settings.StandaloneSharedHostMode = false;
+        HostSettingsStore.Save(host.SettingsPath, settings);
+        host.Options.StandaloneSharedHostMode = false;
+        new WorldDataMoveState(WorldDataMoveState.Failed, WorldDataMoveState.MaxTries, null).Write(host.SaveDir);
+        host.ClearEvents();
+        await host.StartAsync().ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(host.Events(), Is.EquivalentTo(new[] { "START shared", "START s6", "START s9" }));
+            Assert.That(host.Settings().StandaloneSharedHostMode, Is.True);
+            Assert.That(WorldDataMoveState.Read(host.SaveDir)?.State, Is.EqualTo(WorldDataMoveState.Done));
+        });
+    }
+
+    /// <summary>The data isn't touched before the installer has confirmed the update.</summary>
+    [Test]
+    public async Task TheMoveWaitsForTheConfirmedUpdateAsync()
+    {
+        await using var host = await Host.CreateAsync(seasonSix: true).ConfigureAwait(false);
+        var confirmed = false;
+        host.Launcher.IsUpdateConfirmedForTests = () => Volatile.Read(ref confirmed);
+        var start = host.StartAsync();
+        for (var i = 0; i < 600 && !host.Events().Contains("START shared"); i++)
+        {
+            await Task.Delay(100).ConfigureAwait(false);
+        }
+
+        await Task.Delay(2500).ConfigureAwait(false);
+        Assert.That(host.Events(), Is.EqualTo(new[] { "START shared" }));
+        Volatile.Write(ref confirmed, true);
+        await start.ConfigureAwait(false);
+        Assert.That(host.Events()[1], Does.StartWith("MOVE s6"));
+    }
+
+    /// <summary>A start which the host stops before the move isn't a try.</summary>
+    [Test]
+    public async Task AStoppedStartIsNoTryAsync()
+    {
+        await using var host = await Host.CreateAsync(seasonSix: true).ConfigureAwait(false);
+        host.Launcher.IsUpdateConfirmedForTests = () => false;
+        using var cancel = new CancellationTokenSource();
+        var start = host.Launcher.StartGameDetailedAsync(cancel.Token);
+        for (var i = 0; i < 600 && !host.Events().Contains("START shared"); i++)
+        {
+            await Task.Delay(100).ConfigureAwait(false);
+        }
+
+        await cancel.CancelAsync().ConfigureAwait(false);
+        try
+        {
+            await start.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+
+        var state = WorldDataMoveState.Read(host.SaveDir);
+        Assert.Multiple(() =>
+        {
+            Assert.That(host.Events(), Has.None.StartsWith("MOVE"));
+            Assert.That(state?.State, Is.EqualTo(WorldDataMoveState.Pending));
+            Assert.That(state?.Tries, Is.Zero);
+        });
+    }
+
+    private sealed class StubLifetime : IHostApplicationLifetime
+    {
+        public CancellationToken ApplicationStarted => CancellationToken.None;
+
+        public CancellationToken ApplicationStopping => CancellationToken.None;
+
+        public CancellationToken ApplicationStopped => CancellationToken.None;
+
+        public void StopApplication()
+        {
+        }
+    }
+
+    private sealed class Host : IAsyncDisposable
+    {
+        private readonly TimeSpan _webReadyTimeout = GameLauncher.WebReadyTimeout;
+        private readonly string _bin;
+        private readonly string _folder;
+
+        private Host(string bin, string folder, LauncherOptions options)
+        {
+            this._bin = bin;
+            this._folder = folder;
+            this.Options = options;
+            GameLauncher.WebReadyTimeout = TimeSpan.FromSeconds(3);
+            var web = Directory.CreateDirectory(Path.Combine(folder, "web")).FullName;
+            this.Launcher = new GameLauncher(options, web, new StubLifetime(), NullLogger<GameLauncher>.Instance)
+            {
+                OverrideHubLinkReaderForTest = static () => new HostHubLinkStatus(true, "hub@example.test", "test-hub", ["google"], DateTimeOffset.UtcNow, "ok"),
+            };
+        }
+
+        public GameLauncher Launcher { get; }
+
+        public LauncherOptions Options { get; }
+
+        public string SaveDir => Path.Combine(this._folder, "save");
+
+        public string ServerDir => Path.Combine(this._folder, "server");
+
+        public string SettingsPath => Path.Combine(this.SaveDir, HostSettingsStore.FileName);
+
+        public static async Task<Host> CreateAsync(bool seasonSix)
+        {
+            var bin = Lifecycle.PostgresBin();
+            var folder = Lifecycle.NewTempFolder("hnmo-move");
+            var (connect, admin, database, web) = Lifecycle.ReservePortGroup();
+            var save = Directory.CreateDirectory(Path.Combine(folder, "save")).FullName;
+            var server = Directory.CreateDirectory(Path.Combine(folder, "server")).FullName;
+            Lifecycle.CompileStubExe(server, "HNMO.Startup.exe", ServerSource);
+            var psql = Path.Combine(bin, OperatingSystem.IsWindows() ? "psql.exe" : "psql");
+            await File.WriteAllLinesAsync(Path.Combine(server, "stub-config.txt"), [connect.ToString(), psql, database.ToString()]).ConfigureAwait(false);
+            await File.WriteAllTextAsync(Path.Combine(server, "moved.sql"), MovedSql).ConfigureAwait(false);
+            var settings = Path.Combine(save, HostSettingsStore.FileName);
+            HostSettingsStore.Save(settings, new HostSettings
+            {
+                LauncherEnabled = true,
+                ConnectServerPort = connect,
+                AdminPort = admin,
+                DatabasePort = database,
+                SeasonSixEnabled = seasonSix,
+                SeasonNineEnabled = true,
+            });
+            var options = new LauncherOptions
+            {
+                Enabled = true,
+                PostgresPath = bin,
+                ServerPath = server,
+                SavePath = save,
+                SettingsFilePath = settings,
+                DatabasePort = database,
+                DatabasePassword = Lifecycle.TestPassword,
+                HostSetupToken = "move-test-token",
+                WebPort = web,
+                AdminUrl = $"http://127.0.0.1:{admin}",
+                ConnectServerPort = connect,
+                SeasonSixEnabled = seasonSix,
+                SeasonNineEnabled = true,
+                SeasonNineDataAvailable = true,
+            };
+            var host = new Host(bin, folder, options);
+
+            // A save of the old mode: one start without the move, and then the world of Season 6.3.
+            await host.StartAsync().ConfigureAwait(false);
+            await Lifecycle.ExecSqlAsync(bin, database, "postgres", "SELECT 1;").ConfigureAwait(false);
+            if (!seasonSix)
+            {
+                var list = await GameLauncher.DiscoverHnmoDatabasesAsync(psql, database, Lifecycle.TestPassword, CancellationToken.None).ConfigureAwait(false);
+                if (!list.Contains("hnmo"))
+                {
+                    await Lifecycle.ExecSqlAsync(bin, database, "postgres", "CREATE DATABASE hnmo;").ConfigureAwait(false);
+                }
+            }
+
+            await Lifecycle.ExecSqlAsync(bin, database, "hnmo", LegacyWorldSql).ConfigureAwait(false);
+            await host.StopAsync().ConfigureAwait(false);
+            host.ClearEvents();
+            options.MovesWorldData = true;
+            return host;
+        }
+
+        public string[] Events()
+        {
+            var path = Path.Combine(this.ServerDir, "events.log");
+            return File.Exists(path) ? File.ReadAllLines(path) : [];
+        }
+
+        public void ClearEvents() => File.Delete(Path.Combine(this.ServerDir, "events.log"));
+
+        public void WriteServerFile(string name, string text) => File.WriteAllText(Path.Combine(this.ServerDir, name), text);
+
+        public HostSettings Settings()
+        {
+            var settings = HostSettingsStore.TryLoad(this.SettingsPath);
+            Assert.That(settings, Is.Not.Null);
+            return settings!;
+        }
+
+        public async Task StartAsync()
+        {
+            var (ok, error) = await this.Launcher.StartGameDetailedAsync(CancellationToken.None).ConfigureAwait(false);
+            Assert.That(ok, Is.True, error);
+        }
+
+        public async Task StopAsync()
+        {
+            var (ok, error) = await this.Launcher.StopGameDetailedAsync(CancellationToken.None).ConfigureAwait(false);
+            Assert.That(ok, Is.True, error);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            GameLauncher.WebReadyTimeout = this._webReadyTimeout;
+            try
+            {
+                await this.Launcher.StopAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or IOException or TimeoutException)
+            {
+                Debug.WriteLine(ex);
+            }
+
+            Lifecycle.KillPidFilesBestEffort(this.SaveDir);
+            Lifecycle.StopPostgresBestEffort(this._bin, Path.Combine(this.SaveDir, "database"));
+            Lifecycle.DeleteTempFolder(this._folder);
+        }
+    }
+}

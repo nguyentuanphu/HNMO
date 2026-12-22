@@ -1,0 +1,216 @@
+// <copyright file="WorldDataMoveState.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+using System.Globalization;
+using System.Text.Json;
+
+/// <summary>
+/// What the launcher remembers of moving the world data of Season 6.3 into its own database (<c>save/world-data-move.json</c>).
+/// Which database is the right one says only the record in the shared database; this file counts the tries and tells the host.
+/// </summary>
+/// <param name="State">One of <see cref="Pending"/>, <see cref="Failed"/> and <see cref="Done"/>.</param>
+/// <param name="Tries">The tries of <paramref name="Version"/> which didn't end well, the running one included.</param>
+/// <param name="Version">The HNMO version which tried it.</param>
+/// <param name="Reason">Why it didn't work; see <see cref="WorldDataMoveTexts"/>.</param>
+/// <param name="Detail">The technical detail of <paramref name="Reason"/>.</param>
+/// <param name="NeededMegabytes">The needed disk space, for <c>disk-full</c>.</param>
+/// <param name="FreeMegabytes">The free disk space, for <c>disk-full</c>.</param>
+/// <param name="AtUtc">The time of the last change.</param>
+internal sealed record WorldDataMoveState(
+    string State,
+    int Tries,
+    string? Version,
+    string? Reason = null,
+    string? Detail = null,
+    long? NeededMegabytes = null,
+    long? FreeMegabytes = null,
+    DateTime AtUtc = default)
+{
+    /// <summary>The name of the file in the save folder.</summary>
+    internal const string FileName = "world-data-move.json";
+
+    /// <summary>The data is being moved, or HNMO ended while it was.</summary>
+    internal const string Pending = "pending";
+
+    /// <summary>The last try didn't work, and nothing was changed.</summary>
+    internal const string Failed = "failed";
+
+    /// <summary>The data was moved, or there was none.</summary>
+    internal const string Done = "done";
+
+    /// <summary>So many tries are made without being asked, each at a start of HNMO.</summary>
+    internal const int MaxTries = 3;
+
+    /// <summary>Gets a value indicating whether HNMO waits for the host's "Try again".</summary>
+    internal bool GaveUp => this.State == Failed && this.Tries >= MaxTries;
+
+    /// <summary>Reads the file.</summary>
+    /// <param name="saveDirectory">The save folder.</param>
+    /// <returns>The state, or <c>null</c> without a readable file.</returns>
+    internal static WorldDataMoveState? Read(string saveDirectory)
+    {
+        try
+        {
+            var path = Path.Combine(saveDirectory, FileName);
+            return File.Exists(path)
+                ? JsonSerializer.Deserialize(File.ReadAllText(path), BridgeJsonContext.Default.WorldDataMoveState)
+                : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Writes the file in one step.</summary>
+    /// <param name="saveDirectory">The save folder.</param>
+    internal void Write(string saveDirectory)
+    {
+        var path = Path.Combine(saveDirectory, FileName);
+        var temporary = path + ".tmp";
+        File.WriteAllText(temporary, JsonSerializer.Serialize(this, BridgeJsonContext.Default.WorldDataMoveState));
+        File.Move(temporary, path, overwrite: true);
+    }
+
+    /// <summary>
+    /// Decides whether this start tries the move. A new HNMO version counts its tries from the beginning, because it may have
+    /// fixed what was in the way.
+    /// </summary>
+    /// <param name="state">What was remembered.</param>
+    /// <param name="version">The running HNMO version.</param>
+    /// <returns><c>true</c> to try it.</returns>
+    internal static bool ShallTry(WorldDataMoveState? state, string? version)
+        => TriesOf(state, version) < MaxTries;
+
+    /// <summary>Gets the tries which <paramref name="version"/> already made.</summary>
+    /// <param name="state">What was remembered.</param>
+    /// <param name="version">The running HNMO version.</param>
+    /// <returns>The number.</returns>
+    internal static int TriesOf(WorldDataMoveState? state, string? version)
+        => state is not null && state.State != Done && state.Version == version ? state.Tries : 0;
+}
+
+/// <summary>The texts for the host, in both languages.</summary>
+internal static class WorldDataMoveTexts
+{
+    /// <summary>The shared host didn't start.</summary>
+    internal const string SharedHostFailed = "shared-host-failed";
+
+    /// <summary>The installer of the update didn't confirm it.</summary>
+    internal const string NotConfirmed = "not-confirmed";
+
+    /// <summary>Explains why the data wasn't moved.</summary>
+    /// <param name="state">The state.</param>
+    /// <returns>The text in English and in Vietnamese.</returns>
+    internal static (string En, string Vi) Explain(WorldDataMoveState state)
+        => state.Reason switch
+        {
+            "disk-full" when state.NeededMegabytes is null => (
+                "The disk is full.",
+                "Ổ đĩa đã đầy."),
+            "disk-full" => (
+                string.Create(CultureInfo.InvariantCulture, $"The disk needs {state.NeededMegabytes} MB free, but only {state.FreeMegabytes} MB are."),
+                string.Create(CultureInfo.InvariantCulture, $"Ổ đĩa cần còn trống {state.NeededMegabytes} MB, nhưng chỉ còn {state.FreeMegabytes} MB.")),
+            "no-rights" => (
+                "HNMO's database user may not create a database.",
+                "Tài khoản cơ sở dữ liệu của HNMO không có quyền tạo cơ sở dữ liệu."),
+            "open-coin-transfers" => (
+                "A coin transfer isn't finished yet.",
+                "Còn một giao dịch coin chưa hoàn tất."),
+            "in-use" => (
+                "Another program uses the database.",
+                "Một chương trình khác đang dùng cơ sở dữ liệu."),
+            SharedHostFailed => (
+                "The shared admin panel didn't start.",
+                "Trang quản trị chung không khởi động được."),
+            NotConfirmed => (
+                "The update wasn't confirmed yet.",
+                "Bản cập nhật chưa được xác nhận."),
+            _ => (
+                "Something unexpected happened; the log has the details.",
+                "Có lỗi bất ngờ; chi tiết nằm trong nhật ký."),
+        };
+
+    /// <summary>Says what happened and what comes next.</summary>
+    /// <param name="state">The state.</param>
+    /// <returns>The text in English and in Vietnamese.</returns>
+    internal static (string En, string Vi) Notice(WorldDataMoveState state)
+    {
+        var (en, vi) = Explain(state);
+        return state.GaveUp
+            ? ($"The Season 6.3 data couldn't be moved into its own database. {en} Nothing was changed and all games run as before. When it's solved, press \"Try again\" on the Seasons page.",
+                $"Chưa chuyển được dữ liệu Season 6.3 sang cơ sở dữ liệu riêng. {vi} Không có gì bị thay đổi, các game vẫn chạy như trước. Xử lý xong, hãy bấm \"Thử lại\" ở trang Seasons.")
+            : ($"The Season 6.3 data couldn't be moved into its own database. {en} Nothing was changed and all games run as before. HNMO tries it again when you restart it.",
+                $"Chưa chuyển được dữ liệu Season 6.3 sang cơ sở dữ liệu riêng. {vi} Không có gì bị thay đổi, các game vẫn chạy như trước. HNMO sẽ thử lại khi anh/chị khởi động lại.");
+    }
+
+    /// <summary>Names a step for the progress bar.</summary>
+    /// <param name="step">The step, as the server program names it.</param>
+    /// <param name="done">The finished tables.</param>
+    /// <param name="total">All tables.</param>
+    /// <returns>The text.</returns>
+    internal static string Step(string? step, int done, int total)
+        => step switch
+        {
+            "copying" => string.Create(CultureInfo.InvariantCulture, $"Moving the Season 6.3 data: copying ({done} of {total} tables)"),
+            "comparing" => string.Create(CultureInfo.InvariantCulture, $"Moving the Season 6.3 data: comparing ({done} of {total} tables)"),
+            "finishing" => "Moving the Season 6.3 data: finishing",
+            _ => "Moving the Season 6.3 data: preparing",
+        };
+}
+
+/// <summary>A line which the server program writes while it moves the data.</summary>
+/// <param name="Step">The step.</param>
+/// <param name="Done">The finished tables of the step.</param>
+/// <param name="Total">All tables of the step.</param>
+/// <param name="Result">The result, only on the last line.</param>
+internal sealed record WorldDataMoveReport(string? Step, int Done, int Total, WorldDataMoveReportResult? Result)
+{
+    /// <summary>The start of such a line.</summary>
+    internal const string LinePrefix = "HNMO-MOVE ";
+
+    /// <summary>Gets how much of the move is done; copying takes the most time.</summary>
+    internal double Fraction
+    {
+        get
+        {
+            var part = this.Total > 0 ? Math.Clamp((double)this.Done / this.Total, 0, 1) : 0;
+            return this.Step switch
+            {
+                "copying" => 0.05 + (0.65 * part),
+                "comparing" => 0.7 + (0.25 * part),
+                "finishing" => 0.95,
+                _ => 0,
+            };
+        }
+    }
+
+    /// <summary>Reads a line of the server program.</summary>
+    /// <param name="line">The line.</param>
+    /// <returns>The report, or <c>null</c> for any other line.</returns>
+    internal static WorldDataMoveReport? Parse(string line)
+    {
+        if (!line.StartsWith(LinePrefix, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize(line.AsSpan(LinePrefix.Length), BridgeJsonContext.Default.WorldDataMoveReport);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+}
+
+/// <summary>The result of the server program.</summary>
+/// <param name="Ok">Whether the data is where it should be.</param>
+/// <param name="Reason">What happened.</param>
+/// <param name="Detail">The technical detail.</param>
+/// <param name="NeededMegabytes">The needed disk space.</param>
+/// <param name="FreeMegabytes">The free disk space.</param>
+internal sealed record WorldDataMoveReportResult(bool Ok, string? Reason, string? Detail = null, long? NeededMegabytes = null, long? FreeMegabytes = null);

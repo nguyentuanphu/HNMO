@@ -1,0 +1,493 @@
+// <copyright file="SplitSeasonSixReturnPostgresTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Persistence.Initialization.Tests;
+
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+using HNMO.Persistence.EntityFramework;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+/// <summary>
+/// Tests the move of Season 6.3 into its own database and the way back with a real PostgreSQL server,
+/// gated by <c>HNMO_TEST_POSTGRES=1</c> (matching <see cref="SplitSeasonSixMigratorPostgresTests"/>).
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+internal class SplitSeasonSixReturnPostgresTests
+{
+    private const string Legacy = "00000000-0000-0000-0000-000000000010";
+    private const string Deleted = "00000000-0000-0000-0000-000000000011";
+    private const string NewShared = "0198aaaa-0000-7000-8000-000000000012";
+    private const string NewRealm = "0198bbbb-0000-7000-8000-000000000013";
+    private const string WebsiteOnly = "0198aaaa-0000-7000-8000-000000000014";
+    private const string Bot = "0198bbbb-0000-7000-8000-000000000015";
+
+    private string _shared = null!;
+
+    private string _realm = null!;
+
+    private string _save = null!;
+
+    /// <summary>Creates a shared database with a played world.</summary>
+    /// <returns>The task.</returns>
+    [SetUp]
+    public async Task SetUpAsync()
+    {
+        if (Environment.GetEnvironmentVariable("HNMO_TEST_POSTGRES") != "1")
+        {
+            Assert.Ignore("Needs a PostgreSQL database; set HNMO_TEST_POSTGRES=1.");
+        }
+
+        (this._shared, this._realm) = SplitSeasonSixMigratorPostgresTests.BuildIsolatedDatabasePair();
+        this._save = Path.Combine(Path.GetTempPath(), "hnmo-return-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(this._save);
+        await PostgresBootstrap.CreateDatabaseAsync(this._shared, CancellationToken.None).ConfigureAwait(false);
+        await using (var ef = new EntityDataContext { ConnectionStringOverride = this._shared })
+        {
+            await ef.Database.MigrateAsync().ConfigureAwait(false);
+        }
+
+        await PostgresBootstrap.EnsureSharedSchemaAsync(this._shared).ConfigureAwait(false);
+        await SplitSeasonSixMigratorPostgresTests.SeedSampleLegacyRowsAsync(this._shared).ConfigureAwait(false);
+        await RunAsync(
+            this._shared,
+            $"""
+             DELETE FROM data."CashShopCoinGrant";
+             CREATE TABLE data."HnmoArenaAccount" ("Login" text PRIMARY KEY, "Points" int NOT NULL);
+             INSERT INTO data."HnmoArenaAccount" VALUES ('legacy1', 77);
+             INSERT INTO config."CharacterClass" SELECT (json_populate_record(NULL::config."CharacterClass", {RowJson("config", "CharacterClass", "'Id', '00000000-0000-0000-0000-0000000000c1', 'GameConfigurationId', '00000000-0000-0000-0000-000000000001'")})).*;
+             """).ConfigureAwait(false);
+        await AddAccountAsync(this._shared, Deleted, "deleted").ConfigureAwait(false);
+        await RunAsync(this._shared, $"""UPDATE data."Account" SET "VaultId" = '{NewId(Legacy, "a0")}' WHERE "Id" = '{Legacy}';""", $"""INSERT INTO data."ItemStorage" ("Id", "Money") VALUES ('{NewId(Legacy, "a0")}', 500);""").ConfigureAwait(false);
+        await AddCharacterAsync(this._shared, Legacy, "Hero", 1000).ConfigureAwait(false);
+        await AddCharacterAsync(this._shared, Deleted, "Ghost", 2000).ConfigureAwait(false);
+        await RunAsync(
+            this._shared,
+            $"""
+             INSERT INTO guild."Guild" ("Id", "Name", "Score") VALUES ('00000000-0000-0000-0000-0000000000d1', 'Guild', 1);
+             INSERT INTO guild."GuildMember" ("Id", "GuildId", "Status") VALUES ('{NewId(Legacy, "c0")}', '00000000-0000-0000-0000-0000000000d1', 128), ('{NewId(Deleted, "c0")}', '00000000-0000-0000-0000-0000000000d1', 0);
+             INSERT INTO friend."Friend" ("Id", "CharacterId", "FriendId", "Accepted", "RequestOpen") VALUES (gen_random_uuid(), '{NewId(Legacy, "c0")}', '{NewId(Deleted, "c0")}', true, false);
+             INSERT INTO data."LetterHeader" ("Id", "ReceiverId", "CharacterId", "LetterDate", "ReadFlag") VALUES ('00000000-0000-0000-0000-0000000000e1', '{NewId(Deleted, "c0")}', '{NewId(Deleted, "c0")}', now(), false);
+             INSERT INTO data."LetterBody" SELECT (json_populate_record(NULL::data."LetterBody", {RowJson("data", "LetterBody", "'Id', gen_random_uuid(), 'HeaderId', '00000000-0000-0000-0000-0000000000e1', 'SenderAppearanceId', NULL")})).*;
+             """).ConfigureAwait(false);
+        await File.WriteAllTextAsync(Path.Combine(this._save, "hnmo-state.json"), """{ "version": 1, "sections": { "events": { "count": 1 }, "hostPause": { "on": false }, "s9Events": { "x": 1 } } }""").ConfigureAwait(false);
+        await File.WriteAllTextAsync(Path.Combine(this._save, "hnmo-worlds.json"), """{ "Worlds": [ "one" ] }""").ConfigureAwait(false);
+    }
+
+    /// <summary>Removes the databases and files.</summary>
+    /// <returns>The task.</returns>
+    [TearDown]
+    public async Task TearDownAsync()
+    {
+        if (this._shared is null)
+        {
+            return;
+        }
+
+        foreach (var old in await this.ListOldAsync().ConfigureAwait(false))
+        {
+            await SplitSeasonSixMigratorPostgresTests.DropDatabaseIfExistsAsync(With(this._shared, old.Name)).ConfigureAwait(false);
+        }
+
+        await SplitSeasonSixMigratorPostgresTests.DropDatabaseIfExistsAsync(this._realm).ConfigureAwait(false);
+        await SplitSeasonSixMigratorPostgresTests.DropDatabaseIfExistsAsync(this._shared).ConfigureAwait(false);
+        Directory.Delete(this._save, true);
+    }
+
+    /// <summary>
+    /// What was played, bought and changed in the new mode is there after the way back, for accounts of both times; what
+    /// was deleted stays deleted; and the data of the other realms isn't touched.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task EverythingOfTheNewModeComesBackAsync()
+    {
+        await this.MoveAsync().ConfigureAwait(false);
+        await this.PlayInTheNewModeAsync().ConfigureAwait(false);
+
+        var result = await SplitSeasonSixReturn.ReturnAsync(this._shared, this._realm, this._save).ConfigureAwait(false);
+
+        Assert.That(result.Returned, Is.True);
+        var old = await this.ListOldAsync().ConfigureAwait(false);
+        await using var conn = new NpgsqlConnection(this._shared);
+        await conn.OpenAsync().ConfigureAwait(false);
+        async Task<string> TextAsync(string sql)
+        {
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = sql;
+            return Convert.ToString(await cmd.ExecuteScalarAsync().ConfigureAwait(false), System.Globalization.CultureInfo.InvariantCulture)!;
+        }
+
+        var account = await TextAsync($"""SELECT concat_ws('|', "PasswordHash", "WCoinC", "WCoinP", "GoblinPoints", "VaultPassword", "TimeZone") FROM data."Account" WHERE "Id" = '{Legacy}'""").ConfigureAwait(false);
+        var characters = await TextAsync("""SELECT string_agg(a."LoginName" || ':' || c."Name" || ':' || c."Experience", ',' ORDER BY c."Name") FROM data."Character" c JOIN data."Account" a ON a."Id" = c."AccountId" """).ConfigureAwait(false);
+        var accounts = await TextAsync("""SELECT string_agg("LoginName", ',' ORDER BY "LoginName") FROM data."Account" """).ConfigureAwait(false);
+        var newId = await TextAsync("""SELECT "Id" FROM data."Account" WHERE "LoginName" = 'newbie'""").ConfigureAwait(false);
+        var items = await TextAsync("""SELECT string_agg(COALESCE(c."Name", a."LoginName") || ':' || i."ItemSlot", ',' ORDER BY i."ItemSlot", c."Name") FROM data."Item" i LEFT JOIN data."Character" c ON c."InventoryId" = i."ItemStorageId" LEFT JOIN data."Account" a ON a."VaultId" = i."ItemStorageId" """).ConfigureAwait(false);
+        var vaults = await TextAsync("""SELECT string_agg(a."LoginName" || ':' || s."Money", ',' ORDER BY a."LoginName") FROM data."Account" a JOIN data."ItemStorage" s ON s."Id" = a."VaultId" """).ConfigureAwait(false);
+        var jewels = await TextAsync("""SELECT a."LoginName" || ':' || j."Count" FROM data."JewelBankBalance" j JOIN data."Account" a ON a."Id" = j."AccountId" """).ConfigureAwait(false);
+        var grants = await TextAsync("""SELECT string_agg("Reference" || ':' || ("AppliedAt" IS NOT NULL), ',' ORDER BY "Reference") FROM data."CashShopCoinGrant" """).ConfigureAwait(false);
+        var reason = await TextAsync("""SELECT "Reason" FROM data."CashShopCoinGrant" WHERE "Reference" LIKE 'vipdaily:%2026-12-23' """).ConfigureAwait(false);
+        var features = await TextAsync("SELECT string_agg(feature || ':' || scope_id || ':' || (payload_json ->> 'v'), ',' ORDER BY feature, scope_id) FROM hnmo.player_feature_state WHERE payload_json ? 'v'").ConfigureAwait(false);
+        var operations = await TextAsync("""SELECT string_agg("Kind" || ':' || "PendingCount", ',' ORDER BY "Kind") FROM data."AssetOperation" """).ConfigureAwait(false);
+        var guild = await TextAsync("""SELECT count(*) || ':' || (SELECT "Score" FROM guild."Guild") || ':' || (SELECT count(*) FROM friend."Friend") || ':' || (SELECT count(*) FROM data."LetterBody") FROM guild."GuildMember" """).ConfigureAwait(false);
+        var arena = await TextAsync("""SELECT "Login" || ':' || "Points" FROM data."HnmoArenaAccount" """).ConfigureAwait(false);
+        var ledger = await TextAsync("SELECT status FROM hnmo.hnmo_split_migration").ConfigureAwait(false);
+        var chat = await TextAsync("SELECT string_agg(text, ',' ORDER BY id) FROM hnmo.chat_log").ConfigureAwait(false);
+        var newN = NewShared.Replace("-", string.Empty, StringComparison.Ordinal);
+        var state = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(this._save, "hnmo-state.json")).ConfigureAwait(false))!["sections"]!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(account, Is.EqualTo("newhash|500|31|50|1234|7"), "password and coins of the shared database, vault password of the realm");
+            Assert.That(characters, Is.EqualTo("bot1:BotHero:5,legacy1:Hero:9000,newbie:NewHero:10"));
+            Assert.That(accounts, Is.EqualTo("bot1,legacy1,newbie,website"));
+            Assert.That(newId, Is.EqualTo(NewShared));
+            Assert.That(items, Is.EqualTo("BotHero:12,Hero:12,NewHero:12,Hero:13,website:20"));
+            Assert.That(vaults, Is.EqualTo("legacy1:900,website:5"));
+            Assert.That(jewels, Is.EqualTo("newbie:3"));
+            Assert.That(grants, Is.EqualTo($"manual:2:false,vip-daily:s6:{newN}:2026-12-22:false,vipdaily:{newN}:2026-12-22:true,vipdaily:{newN}:2026-12-23:false"), "each coin is paid once");
+            Assert.That(reason, Does.Contain(NewShared).And.Not.Contain(NewRealm));
+            Assert.That(features, Is.EqualTo($"accounts.softDelete:x:shared,moderation.ban:x:shared,multiVault.account:{newN}:realm"));
+            Assert.That(operations, Is.EqualTo("realm:0,shared:0"));
+            Assert.That(guild, Is.EqualTo("1:99:0:0"), "the guild, without the deleted character, its friends and letters");
+            Assert.That(arena, Is.EqualTo("legacy1:77"));
+            Assert.That(ledger, Is.EqualTo(SplitSeasonSixMigrator.StatusRolledBack));
+            Assert.That(chat, Is.EqualTo("hello,later"));
+            Assert.That(state["events"]!["count"]!.GetValue<int>(), Is.EqualTo(2), "changed by Season 6.3");
+            Assert.That(state["hostPause"]!["on"]!.GetValue<bool>(), Is.True, "changed by the shared programs");
+            Assert.That(state["s9Events"], Is.Not.Null);
+            Assert.That(File.ReadAllText(Path.Combine(this._save, "hnmo-worlds.json")), Does.Contain("two"));
+            Assert.That(File.Exists(Path.Combine(this._save, "s6", "hnmo-state.json")), Is.False);
+            Assert.That(old.Select(o => o.Database), Is.EquivalentTo(new[] { Name(this._shared), Name(this._realm) }), "both databases are kept");
+            Assert.That(old.All(o => o.SizeBytes > 0), Is.True);
+        });
+
+        // And it can move again, with the current data.
+        await conn.CloseAsync().ConfigureAwait(false);
+        await this.MoveAsync().ConfigureAwait(false);
+        Assert.That(await CountAsync(this._realm, """SELECT "Experience" FROM data."Character" WHERE "Name" = 'NewHero'""").ConfigureAwait(false), Is.EqualTo(10));
+        Assert.That(await File.ReadAllTextAsync(Path.Combine(this._save, "s6", "hnmo-state.json")).ConfigureAwait(false), Does.Contain("\"count\": 2"));
+    }
+
+    /// <summary>The way back changes nothing when it can't be completed.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AFailedReturnChangesNothingAsync()
+    {
+        await this.MoveAsync().ConfigureAwait(false);
+        await this.PlayInTheNewModeAsync().ConfigureAwait(false);
+
+        // A second account with the same name: its rows can't be given to one shared account.
+        await RunAsync(this._realm, """DROP INDEX IF EXISTS data."IX_Account_LoginName"; DROP INDEX IF EXISTS data.ix_account_login_name_lower;""").ConfigureAwait(false);
+        await AddAccountAsync(this._realm, "0198bbbb-0000-7000-8000-000000000099", "Newbie").ConfigureAwait(false);
+
+        Assert.That(async () => await SplitSeasonSixReturn.ReturnAsync(this._shared, this._realm, this._save).ConfigureAwait(false), Throws.InstanceOf<Exception>());
+
+        Assert.Multiple(async () =>
+        {
+            Assert.That(await CountAsync(this._shared, """SELECT "Experience" FROM data."Character" WHERE "Name" = 'Hero'""").ConfigureAwait(false), Is.EqualTo(1000));
+            Assert.That(await CountAsync(this._shared, "SELECT count(*) FROM hnmo.hnmo_split_migration WHERE status = 'completed'").ConfigureAwait(false), Is.EqualTo(1));
+            Assert.That(await CountAsync(this._realm, """SELECT "Experience" FROM data."Character" WHERE "Name" = 'Hero'""").ConfigureAwait(false), Is.EqualTo(9000));
+            Assert.That(await File.ReadAllTextAsync(Path.Combine(this._save, "hnmo-state.json")).ConfigureAwait(false), Does.Not.Contain("\"count\": 2"));
+            Assert.That(File.Exists(Path.Combine(this._save, "s6", "hnmo-state.json")), Is.True);
+        });
+    }
+
+    /// <summary>Nobody can play while the world comes back.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TheReturnIsRefusedWhileAProgramIsConnectedAsync()
+    {
+        await this.MoveAsync().ConfigureAwait(false);
+        await using var program = new NpgsqlConnection(this._shared);
+        await program.OpenAsync().ConfigureAwait(false);
+
+        Assert.That(
+            async () => await SplitSeasonSixReturn.ReturnAsync(this._shared, this._realm, this._save).ConfigureAwait(false),
+            Throws.InstanceOf<PostgresException>().With.Property("SqlState").EqualTo("55006"));
+        Assert.That(await CountAsync(this._shared, "SELECT count(*) FROM hnmo.hnmo_split_migration WHERE status = 'completed'").ConfigureAwait(false), Is.EqualTo(1));
+    }
+
+    /// <summary>There is nothing to bring back when Season 6.3 never moved.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TheReturnDoesNothingWithoutAMoveAsync()
+    {
+        var result = await SplitSeasonSixReturn.ReturnAsync(this._shared, this._realm, this._save).ConfigureAwait(false);
+        Assert.That(result.Returned, Is.False);
+        Assert.That(await this.ListOldAsync().ConfigureAwait(false), Is.Empty);
+    }
+
+    /// <summary>A database which a newer version changed isn't touched.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TheReturnIsRefusedForANewerDatabaseAsync()
+    {
+        await this.MoveAsync().ConfigureAwait(false);
+        await RunAsync(this._realm, """INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion") VALUES ('29990101000000_Later', '99.0');""").ConfigureAwait(false);
+
+        Assert.That(async () => await SplitSeasonSixReturn.ReturnAsync(this._shared, this._realm, this._save).ConfigureAwait(false), Throws.InvalidOperationException.With.Message.Contains("29990101000000_Later"));
+        Assert.That(await this.ListOldAsync().ConfigureAwait(false), Is.Empty);
+    }
+
+    /// <summary>
+    /// A move which was interrupted starts over with the current data, whatever it left behind, and keeps the half copy.
+    /// </summary>
+    /// <param name="status">The status which the interrupted move left.</param>
+    /// <returns>The task.</returns>
+    [TestCase(SplitSeasonSixMigrator.StatusInProgress)]
+    [TestCase(SplitSeasonSixMigrator.StatusCopyCommitted)]
+    [TestCase(SplitSeasonSixMigrator.StatusFailed)]
+    public async Task AnInterruptedMoveStartsOverWithTheCurrentDataAsync(string status)
+    {
+        await this.MoveAsync().ConfigureAwait(false);
+        await SplitSeasonSixMigratorPostgresTests.SetLedgerStatusAsync(this._shared, status).ConfigureAwait(false);
+
+        // The games opened on the shared database again.
+        await RunAsync(this._shared, """UPDATE data."Character" SET "Experience" = 1500 WHERE "Name" = 'Hero';""").ConfigureAwait(false);
+
+        await this.MoveAsync().ConfigureAwait(false);
+
+        var old = await this.ListOldAsync().ConfigureAwait(false);
+        Assert.That(await CountAsync(this._realm, """SELECT "Experience" FROM data."Character" WHERE "Name" = 'Hero'""").ConfigureAwait(false), Is.EqualTo(1500));
+        Assert.That(old.Select(o => o.Database), Is.EqualTo(new[] { Name(this._realm) }));
+        Assert.That(await CountAsync(With(this._shared, old[0].Name), """SELECT "Experience" FROM data."Character" WHERE "Name" = 'Hero'""").ConfigureAwait(false), Is.EqualTo(1000));
+    }
+
+    /// <summary>Daily VIP coins which weren't paid before the move are paid once, by the shared database.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task OpenDailyCoinsAreOnlyPaidByTheSharedDatabaseAsync()
+    {
+        await RunAsync(this._shared, $"""INSERT INTO data."CashShopCoinGrant" ("Id", "AccountId", "Amount", "CoinType", "CreatedAt", "Reference") VALUES (gen_random_uuid(), '{Legacy}', 10, 0, now(), 'vipdaily:{Legacy.Replace("-", string.Empty, StringComparison.Ordinal)}:2026-12-22');""").ConfigureAwait(false);
+
+        await this.MoveAsync().ConfigureAwait(false);
+
+        const string open = """SELECT count(*) FROM data."CashShopCoinGrant" WHERE "AppliedAt" IS NULL""";
+        Assert.That(await CountAsync(this._shared, open).ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(await CountAsync(this._realm, open).ConfigureAwait(false), Is.Zero);
+        Assert.That(await CountAsync(this._realm, """SELECT count(*) FROM data."CashShopCoinGrant" """).ConfigureAwait(false), Is.EqualTo(1), "so that it can't be claimed twice");
+    }
+
+    /// <summary>
+    /// A host without Season 6.3 changes the mode without a copy. When Season 6.3 is played for the first time after that,
+    /// its world comes back too.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AWorldWhichBeganInTheNewModeComesBackAsync()
+    {
+        await RunAsync(this._shared, """UPDATE data."Account" SET "VaultId" = NULL; """).ConfigureAwait(false);
+        await RunAsync(this._shared, """TRUNCATE config."GameConfiguration", data."Character", data."ItemStorage", guild."Guild", friend."Friend" CASCADE;""").ConfigureAwait(false);
+        await RunAsync(this._shared, """DELETE FROM data."Account"; """).ConfigureAwait(false);
+        await AddAccountAsync(this._shared, Legacy, "legacy1").ConfigureAwait(false);
+
+        Assert.That((await WorldDataMove.MoveAsync(this._shared, this._realm, this._save).ConfigureAwait(false)).Reason, Is.EqualTo(WorldDataMoveReason.NothingToMove));
+        Assert.That(await SplitSeasonSixMigratorPostgresTests.DatabaseExistsAsync(this._realm).ConfigureAwait(false), Is.False);
+        Assert.That(await WorldDataMoveGuard.IsMovedAsync(this._shared).ConfigureAwait(false), Is.True, "an older version must not make a second world");
+
+        // Back at once: nothing to bring.
+        Assert.That((await WorldDataMove.MoveBackAsync(this._shared, this._realm, this._save).ConfigureAwait(false)).Ok, Is.True);
+        Assert.That(await WorldDataMoveGuard.IsMovedAsync(this._shared).ConfigureAwait(false), Is.False);
+
+        Assert.That((await WorldDataMove.MoveAsync(this._shared, this._realm, this._save).ConfigureAwait(false)).Ok, Is.True);
+        await PostgresBootstrap.CreateDatabaseAsync(this._realm, CancellationToken.None).ConfigureAwait(false);
+        await using (var ef = new EntityDataContext { ConnectionStringOverride = this._realm })
+        {
+            await ef.Database.MigrateAsync().ConfigureAwait(false);
+        }
+
+        await PostgresBootstrap.EnsureSharedSchemaAsync(this._realm).ConfigureAwait(false);
+        await SplitSeasonSixMigratorPostgresTests.SeedSampleLegacyRowsAsync(this._realm).ConfigureAwait(false);
+
+        var result = await WorldDataMove.MoveBackAsync(this._shared, this._realm, this._save).ConfigureAwait(false);
+        Assert.That(result, Is.EqualTo(new WorldDataMoveResult(true, WorldDataMoveReason.Moved)));
+        Assert.That(await CountAsync(this._shared, """SELECT count(*) FROM config."GameConfiguration" """).ConfigureAwait(false), Is.EqualTo(1));
+    }
+
+    /// <summary>Coins which are on their way between two seasons stop the move before anything is written.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task OpenCoinTransfersStopTheMoveAsync()
+    {
+        await RunAsync(this._shared, "CREATE TABLE prepared_test (id int);").ConfigureAwait(false);
+        try
+        {
+            await RunAsync(this._shared, "BEGIN; INSERT INTO prepared_test VALUES (1); PREPARE TRANSACTION 'hnmo-return-test';").ConfigureAwait(false);
+        }
+        catch (PostgresException ex) when (ex.SqlState == "55000")
+        {
+            Assert.Ignore("max_prepared_transactions is 0 here.");
+        }
+
+        try
+        {
+            var result = await WorldDataMove.MoveAsync(this._shared, this._realm, this._save).ConfigureAwait(false);
+            Assert.That(result, Is.EqualTo(new WorldDataMoveResult(false, WorldDataMoveReason.OpenCoinTransfers, "1")));
+            Assert.That(await SplitSeasonSixMigratorPostgresTests.DatabaseExistsAsync(this._realm).ConfigureAwait(false), Is.False);
+            Assert.That(await WorldDataMoveGuard.IsMovedAsync(this._shared).ConfigureAwait(false), Is.False);
+        }
+        finally
+        {
+            await RunAsync(this._shared, "ROLLBACK PREPARED 'hnmo-return-test';").ConfigureAwait(false);
+        }
+
+        Assert.That((await WorldDataMove.MoveAsync(this._shared, this._realm, this._save).ConfigureAwait(false)).Reason, Is.EqualTo(WorldDataMoveReason.Moved));
+        Assert.That((await WorldDataMove.MoveAsync(this._shared, this._realm, this._save).ConfigureAwait(false)).Reason, Is.EqualTo(WorldDataMoveReason.AlreadyDone));
+    }
+
+    /// <summary>A database user without the needed rights is named before anything is written.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task MissingRightsStopTheMoveAsync()
+    {
+        var role = "hnmo_move_" + Guid.NewGuid().ToString("N")[..8];
+        await RunAsync(this._shared, $"CREATE ROLE {role} LOGIN PASSWORD 'x';").ConfigureAwait(false);
+        try
+        {
+            await RunAsync(this._shared, $"GRANT USAGE ON SCHEMA hnmo TO {role};").ConfigureAwait(false);
+            var user = new NpgsqlConnectionStringBuilder(this._shared) { Username = role, Password = "x" }.ConnectionString;
+
+            Assert.That((await WorldDataMove.MoveAsync(user, With(user, Name(this._realm)), this._save).ConfigureAwait(false)).Reason, Is.EqualTo(WorldDataMoveReason.NoRights));
+            await RunAsync(this._shared, $"ALTER ROLE {role} CREATEDB;").ConfigureAwait(false);
+            Assert.That((await WorldDataMove.MoveAsync(user, With(user, Name(this._realm)), this._save).ConfigureAwait(false)).Reason, Is.EqualTo(WorldDataMoveReason.NoRights));
+            Assert.That(await SplitSeasonSixMigratorPostgresTests.DatabaseExistsAsync(this._realm).ConfigureAwait(false), Is.False);
+        }
+        finally
+        {
+            await RunAsync(this._shared, $"DROP OWNED BY {role}; DROP ROLE {role};").ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Only databases which were set aside can be deleted as old worlds.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task OnlyOldWorldsCanBeDeletedAsync()
+    {
+        await this.MoveAsync().ConfigureAwait(false);
+        await SplitSeasonSixReturn.ReturnAsync(this._shared, this._realm, this._save).ConfigureAwait(false);
+        var names = new[] { Name(this._shared), Name(this._realm) };
+        var old = await this.ListOldAsync().ConfigureAwait(false);
+
+        Assert.That(await OldWorldDatabase.DeleteAsync(this._shared, Name(this._shared), names).ConfigureAwait(false), Is.False);
+        Assert.That(await OldWorldDatabase.DeleteAsync(this._shared, "postgres", names).ConfigureAwait(false), Is.False);
+        Assert.That(await OldWorldDatabase.DeleteAsync(this._shared, old[0].Name, names).ConfigureAwait(false), Is.True);
+        Assert.That((await this.ListOldAsync().ConfigureAwait(false)).Select(o => o.Name), Is.EqualTo(new[] { old[1].Name }));
+        Assert.That(await SplitSeasonSixMigratorPostgresTests.DatabaseExistsAsync(this._shared).ConfigureAwait(false), Is.True);
+    }
+
+    private static string Name(string connectionString) => new NpgsqlConnectionStringBuilder(connectionString).Database!;
+
+    private static string With(string connectionString, string database) => new NpgsqlConnectionStringBuilder(connectionString) { Database = database, Pooling = false }.ConnectionString;
+
+    /// <summary>An id which belongs to an account, e.g. of its vault.</summary>
+    private static string NewId(string accountId, string kind) => accountId[..^4] + kind + accountId[^2..];
+
+    /// <summary>SQL of a JSON row with zero values for all columns which need one.</summary>
+    private static string RowJson(string schema, string table, string values) => $"""
+        (SELECT json_object_agg(key, value) FROM (
+            SELECT column_name::text AS key, to_json(CASE WHEN udt_name IN ('varchar', 'text') THEN '' WHEN udt_name = 'bool' THEN 'false' WHEN udt_name = 'uuid' THEN '00000000-0000-0000-0000-000000000000' WHEN udt_name = 'bytea' THEN '\x' WHEN udt_name IN ('timestamptz', 'interval') THEN CASE udt_name WHEN 'interval' THEN '0' ELSE '2026-01-01' END ELSE '0' END) AS value
+            FROM information_schema.columns
+            WHERE table_schema = '{schema}' AND table_name = '{table}' AND is_nullable = 'NO' AND NOT json_build_object({values})::jsonb ? column_name
+            UNION ALL SELECT key, value FROM json_each(json_build_object({values}))) c)
+        """;
+
+    private static Task AddAccountAsync(string connectionString, string id, string login)
+        => RunAsync(connectionString, $"""INSERT INTO data."Account" SELECT (json_populate_record(NULL::data."Account", {RowJson("data", "Account", $"'Id', '{id}', 'LoginName', '{login}', 'PasswordHash', 'hash'")})).*;""");
+
+    private static Task AddCharacterAsync(string connectionString, string accountId, string name, int experience)
+        => RunAsync(
+            connectionString,
+            $"""
+             INSERT INTO data."ItemStorage" ("Id", "Money") VALUES ('{NewId(accountId, "b0")}', 1);
+             INSERT INTO data."Item" SELECT (json_populate_record(NULL::data."Item", {RowJson("data", "Item", $"'Id', gen_random_uuid(), 'ItemStorageId', '{NewId(accountId, "b0")}', 'ItemSlot', 12")})).*;
+             INSERT INTO data."Character" SELECT (json_populate_record(NULL::data."Character", {RowJson("data", "Character", $"'Id', '{NewId(accountId, "c0")}', 'AccountId', '{accountId}', 'InventoryId', '{NewId(accountId, "b0")}', 'CharacterClassId', '00000000-0000-0000-0000-0000000000c1', 'Name', '{name}', 'Experience', {experience}")})).*;
+             """);
+
+    private static async Task RunAsync(string connectionString, params string[] reversedSql)
+    {
+        await using var conn = new NpgsqlConnection(connectionString);
+        await conn.OpenAsync().ConfigureAwait(false);
+        foreach (var sql in reversedSql.Reverse())
+        {
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = sql;
+            await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+        }
+    }
+
+    private static async Task<int> CountAsync(string connectionString, string sql)
+    {
+        await using var conn = new NpgsqlConnection(connectionString);
+        await conn.OpenAsync().ConfigureAwait(false);
+        return await SplitSeasonSixMigratorPostgresTests.ScalarIntAsync(conn, sql).ConfigureAwait(false);
+    }
+
+    private async Task MoveAsync()
+    {
+        var result = await SplitSeasonSixMigrator.MigrateIfNeededAsync(new SplitSeasonSixMigrationOptions(this._shared, this._realm, true, true, SaveDirectory: this._save, StartOver: true)).ConfigureAwait(false);
+        Assert.That(result.Outcome, Is.EqualTo(SplitMigrationOutcome.Migrated));
+    }
+
+    private Task<System.Collections.Generic.IReadOnlyList<OldWorldDatabaseInfo>> ListOldAsync()
+        => OldWorldDatabase.ListAsync(this._shared, [Name(this._shared), Name(this._realm)]);
+
+    private async Task PlayInTheNewModeAsync()
+    {
+        // The shared programs: passwords, coins, registrations, deletions, bans.
+        await AddAccountAsync(this._shared, NewShared, "newbie").ConfigureAwait(false);
+        await AddAccountAsync(this._shared, WebsiteOnly, "website").ConfigureAwait(false);
+        var newN = NewShared.Replace("-", string.Empty, StringComparison.Ordinal);
+        await RunAsync(
+            this._shared,
+            $$"""
+             UPDATE data."Account" SET "PasswordHash" = 'newhash', "WCoinC" = 500, "WCoinP" = 31 WHERE "Id" = '{{Legacy}}';
+             DELETE FROM data."LetterBody";
+             DELETE FROM data."Account" WHERE "Id" = '{{Deleted}}';
+             INSERT INTO data."ItemStorage" ("Id", "Money") VALUES ('{{NewId(WebsiteOnly, "a0")}}', 5);
+             INSERT INTO data."Item" SELECT (json_populate_record(NULL::data."Item", {{RowJson("data", "Item", $"'Id', gen_random_uuid(), 'ItemStorageId', '{NewId(WebsiteOnly, "a0")}', 'ItemSlot', 20")}})).*;
+             UPDATE data."Account" SET "VaultId" = '{{NewId(WebsiteOnly, "a0")}}' WHERE "Id" = '{{WebsiteOnly}}';
+             INSERT INTO data."CashShopCoinGrant" ("Id", "AccountId", "Amount", "CoinType", "CreatedAt", "Reference") VALUES
+                 (gen_random_uuid(), '{{NewShared}}', 10, 0, now(), 'vip-daily:s6:{{newN}}:2026-12-22'),
+                 (gen_random_uuid(), '{{Legacy}}', 10, 0, now(), 'manual:2');
+             INSERT INTO data."AssetOperation" ("Id", "AccountId", "Kind", "PayloadHash", "PendingCount", "Source", "CreatedAt") VALUES (gen_random_uuid(), '{{Legacy}}', 'shared', '', 0, 'website', now());
+             INSERT INTO hnmo.player_feature_state (feature, scope_id, payload_json, updated_at_utc) VALUES ('moderation.ban', 'x', '{"v":"shared"}', now()), ('accounts.softDelete', 'x', '{"v":"shared"}', now());
+             """).ConfigureAwait(false);
+
+        // Season 6.3: the new account got another id when it entered, and there are bots.
+        await AddAccountAsync(this._realm, NewRealm, "newbie").ConfigureAwait(false);
+        await AddCharacterAsync(this._realm, NewRealm, "NewHero", 10).ConfigureAwait(false);
+        await AddAccountAsync(this._realm, Bot, "bot1").ConfigureAwait(false);
+        await AddCharacterAsync(this._realm, Bot, "BotHero", 5).ConfigureAwait(false);
+        var realmN = NewRealm.Replace("-", string.Empty, StringComparison.Ordinal);
+        await RunAsync(
+            this._realm,
+            $$"""
+             UPDATE data."Account" SET "IsBot" = true WHERE "Id" = '{{Bot}}';
+             UPDATE data."Account" SET "VaultPassword" = '1234', "TimeZone" = 7, "WCoinC" = 1 WHERE "Id" = '{{Legacy}}';
+             UPDATE data."ItemStorage" SET "Money" = 900 WHERE "Id" = '{{NewId(Legacy, "a0")}}';
+             UPDATE data."Character" SET "Experience" = 9000 WHERE "Name" = 'Hero';
+             INSERT INTO data."Item" SELECT (json_populate_record(NULL::data."Item", {{RowJson("data", "Item", $"'Id', gen_random_uuid(), 'ItemStorageId', '{NewId(Legacy, "b0")}', 'ItemSlot', 13")}})).*;
+             UPDATE guild."Guild" SET "Score" = 99;
+             INSERT INTO data."JewelBankBalance" ("Id", "AccountId", "JewelKey", "Count") VALUES (gen_random_uuid(), '{{NewRealm}}', 'bless', 3);
+             INSERT INTO data."AssetOperation" ("Id", "AccountId", "Kind", "PayloadHash", "PendingCount", "Source", "CreatedAt") VALUES (gen_random_uuid(), '{{NewRealm}}', 'realm', '', 0, 'game', now());
+             INSERT INTO data."CashShopCoinGrant" ("Id", "AccountId", "Amount", "CoinType", "CreatedAt", "Reference", "Reason") VALUES
+                 (gen_random_uuid(), '{{NewRealm}}', 10, 0, now(), 'vipdaily:{{realmN}}:2026-12-22', '{"AccountId":"{{NewRealm}}"}'),
+                 (gen_random_uuid(), '{{NewRealm}}', 10, 0, now(), 'vipdaily:{{realmN}}:2026-12-23', '{"AccountId":"{{NewRealm}}"}');
+             INSERT INTO hnmo.player_feature_state (feature, scope_id, payload_json, updated_at_utc) VALUES ('multiVault.account', '{{realmN}}', '{"v":"realm"}', now()), ('moderation.ban', 'x', '{"v":"old"}', now());
+             INSERT INTO hnmo.chat_log (time_utc, server_id, map_name, sender, account_id, kind, text) VALUES (now(), 0, 'Lorencia', 'NewHero', '{{NewRealm}}', 0, 'later');
+             """).ConfigureAwait(false);
+
+        var state = Path.Combine(this._save, "hnmo-state.json");
+        await File.WriteAllTextAsync(state, (await File.ReadAllTextAsync(state).ConfigureAwait(false)).Replace("\"on\": false", "\"on\": true", StringComparison.Ordinal)).ConfigureAwait(false);
+        var realmState = Path.Combine(this._save, "s6", "hnmo-state.json");
+        await File.WriteAllTextAsync(realmState, (await File.ReadAllTextAsync(realmState).ConfigureAwait(false)).Replace("\"count\": 1", "\"count\": 2", StringComparison.Ordinal)).ConfigureAwait(false);
+        await File.WriteAllTextAsync(Path.Combine(this._save, "s6", "hnmo-worlds.json"), """{ "Worlds": [ "one", "two" ] }""").ConfigureAwait(false);
+    }
+}

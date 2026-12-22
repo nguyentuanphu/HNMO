@@ -303,6 +303,13 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             return;
         }
 
+        if (WorldDataMoveCommand.Find(args) is { } isWayBack)
+        {
+            Environment.ExitCode = await WorldDataMoveCommand.RunAsync(isWayBack, Console.Out, exitToken).ConfigureAwait(false);
+            await exitCts.CancelAsync().ConfigureAwait(false);
+            return;
+        }
+
         await using var program = new Program();
         try
         {
