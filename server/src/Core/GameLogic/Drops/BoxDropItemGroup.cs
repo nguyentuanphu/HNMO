@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic;
 
+using HNMO.DataModel.Configuration;
+
 /// <summary>
 /// A drop group of a box or an event: it draws the item level from a range and can give a fixed amount of money.
 /// </summary>
@@ -18,6 +20,6 @@ public sealed class BoxDropItemGroup : DropGroupRule
     /// <summary>Gets the amount of money of a money group.</summary>
     public uint MoneyAmount { get; init; }
 
-    /// <summary>Gets the name of the drop effect, if any.</summary>
-    public string? DropEffect { get; init; }
+    /// <summary>Gets the drop effect.</summary>
+    public ItemDropEffect DropEffect { get; init; }
 }

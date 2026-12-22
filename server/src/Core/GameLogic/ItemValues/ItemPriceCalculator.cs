@@ -108,7 +108,7 @@ public sealed class ItemPriceCalculator
     public long CalculateSellingPrice(IPricedItem item)
     {
         var price = DivideDown(this.CalculateBuyingPrice(item), 3);
-        if (item.PriceDefinition?.SellingPriceRounding == SellingPriceRounding.Tens)
+        if (item.PriceDefinition?.SellingPriceRounding == ItemPriceRounding.Tens)
         {
             return DivideDown(price, 10) * 10;
         }
@@ -160,14 +160,14 @@ public sealed class ItemPriceCalculator
 
     private static long ScaleByQuantity(long price, IPricedItem item)
     {
-        var quantity = item.PriceDefinition?.Quantity ?? ItemPriceQuantity.None;
-        if (quantity == ItemPriceQuantity.ByFillRatio && item.BaseDurability > 0)
+        var quantity = item.PriceDefinition?.Quantity ?? ItemPriceQuantityScaling.None;
+        if (quantity == ItemPriceQuantityScaling.ByFillRatio && item.BaseDurability > 0)
         {
             return ToPrice(DivideDown((Int128)price * GetPieces(item), item.BaseDurability));
         }
 
         var isStack = item.IsStackable && item.Durability > 1 && item.BaseDurability <= 1;
-        return quantity == ItemPriceQuantity.PerPiece || isStack ? ToPrice((Int128)price * GetPieces(item)) : price;
+        return quantity == ItemPriceQuantityScaling.PerPiece || isStack ? ToPrice((Int128)price * GetPieces(item)) : price;
     }
 
     private static int GetPieces(IPricedItem item) => (int)Math.Min(255, Math.Ceiling(item.Durability));

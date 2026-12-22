@@ -52,7 +52,7 @@ internal class DropGroupTests
         var random = new ScriptedRandomSource(lot, 0);
         var groups = new[]
         {
-            new BoxDropItemGroup { Chance = 0.6, ItemType = SpecialItemType.Money, MoneyAmount = 500_000, DropEffect = "Swirl" },
+            new BoxDropItemGroup { Chance = 0.6, ItemType = SpecialItemType.Money, MoneyAmount = 500_000, DropEffect = ItemDropEffect.Swirl },
             GroupOf(1, 0.6, SpecialItemType.RandomItem),
         };
 
@@ -60,7 +60,7 @@ internal class DropGroupTests
 
         Assert.That(result.Items, Has.Count.EqualTo(isMoney ? 0 : 1));
         Assert.That(result.Money, Is.EqualTo(isMoney ? 500_000 : 0));
-        Assert.That(result.DropEffect, Is.EqualTo(isMoney ? "Swirl" : null));
+        Assert.That(result.DropEffect, Is.EqualTo(isMoney ? ItemDropEffect.Swirl : null));
     }
 
     [Test]
@@ -80,7 +80,7 @@ internal class DropGroupTests
 
         var result = Generator(random).GenerateItemDrop([GroupOf(1, 1, SpecialItemType.Money)]);
 
-        Assert.That((result.Items.Count, result.Money, result.DropEffect), Is.EqualTo((0, 0u, (string?)null)));
+        Assert.That((result.Items.Count, result.Money, result.DropEffect), Is.EqualTo((0, 0u, (ItemDropEffect?)null)));
         Assert.That(random.Draws, Has.Count.EqualTo(1));
     }
 
@@ -97,11 +97,11 @@ internal class DropGroupTests
     [Test]
     public void ABoxGivesItsEffectWithAnItem()
     {
-        var group = new BoxDropItemGroup { Chance = 1, PossibleItems = [Item(1)], DropEffect = "Effect" };
+        var group = new BoxDropItemGroup { Chance = 1, PossibleItems = [Item(1)], DropEffect = ItemDropEffect.Fireworks };
 
         var result = Generator(new ScriptedRandomSource(0.5, 0, 0)).GenerateItemDrop([group]);
 
-        Assert.That((result.Items.Count, result.DropEffect), Is.EqualTo((1, "Effect")));
+        Assert.That((result.Items.Count, result.DropEffect), Is.EqualTo((1, ItemDropEffect.Fireworks)));
     }
 
     [Test]

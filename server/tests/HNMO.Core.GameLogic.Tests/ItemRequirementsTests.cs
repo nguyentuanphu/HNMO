@@ -178,7 +178,7 @@ internal class ItemRequirementsTests
             Requirements = level is { } value ? [new(Strength, 100), new(Level, value, minimumItemLevel)] : [new(Strength, 100)],
         };
 
-        Assert.That(GetValue(item, Strength, 100, Default with { UsesLevelRequirement = isUsed }), Is.EqualTo(expected));
+        Assert.That(GetValue(item, Strength, 100, Default with { Strength = Default.Strength! with { UsesLevelRequirement = isUsed } }), Is.EqualTo(expected));
     }
 
     [Test]

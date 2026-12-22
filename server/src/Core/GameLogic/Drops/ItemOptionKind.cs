@@ -32,4 +32,7 @@ public enum ItemOptionKind
 
     /// <summary>A socket option.</summary>
     Socket,
+
+    /// <summary>Any other option.</summary>
+    Other,
 }

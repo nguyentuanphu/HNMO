@@ -120,21 +120,21 @@ internal class ItemPriceCalculatorTests
         Assert.That(() => new ItemPriceCalculator().CalculateBasePrice(new PricedItem { PriceDefinition = both }), Throws.InvalidOperationException);
     }
 
-    [TestCase(ItemPriceQuantity.None, 12.2, 40, false, 1000)]
-    [TestCase(ItemPriceQuantity.PerPiece, 12.2, 40, false, 13_000)]
-    [TestCase(ItemPriceQuantity.PerPiece, 300, 40, false, 255_000)]
-    [TestCase(ItemPriceQuantity.PerPiece, 0, 40, false, 0)]
-    [TestCase(ItemPriceQuantity.ByFillRatio, 12.2, 40, false, 325)]
-    [TestCase(ItemPriceQuantity.ByFillRatio, 12.2, 7, false, 1857)]
-    [TestCase(ItemPriceQuantity.ByFillRatio, 12, 0, false, 1000)]
-    [TestCase(ItemPriceQuantity.None, 12, 1, true, 12_000)]
-    [TestCase(ItemPriceQuantity.None, 12, 0, true, 12_000)]
-    [TestCase(ItemPriceQuantity.None, 12, 2, true, 1000)]
-    [TestCase(ItemPriceQuantity.None, 12, 1, false, 1000)]
-    [TestCase(ItemPriceQuantity.None, 1, 1, true, 1000)]
-    [TestCase(ItemPriceQuantity.None, 0, 1, true, 1000)]
-    [TestCase(ItemPriceQuantity.PerPiece, 12, 1, true, 12_000)]
-    public void TheDurabilityScalesThePrice(ItemPriceQuantity quantity, double durability, int baseDurability, bool isStackable, long expected)
+    [TestCase(ItemPriceQuantityScaling.None, 12.2, 40, false, 1000)]
+    [TestCase(ItemPriceQuantityScaling.PerPiece, 12.2, 40, false, 13_000)]
+    [TestCase(ItemPriceQuantityScaling.PerPiece, 300, 40, false, 255_000)]
+    [TestCase(ItemPriceQuantityScaling.PerPiece, 0, 40, false, 0)]
+    [TestCase(ItemPriceQuantityScaling.ByFillRatio, 12.2, 40, false, 325)]
+    [TestCase(ItemPriceQuantityScaling.ByFillRatio, 12.2, 7, false, 1857)]
+    [TestCase(ItemPriceQuantityScaling.ByFillRatio, 12, 0, false, 1000)]
+    [TestCase(ItemPriceQuantityScaling.None, 12, 1, true, 12_000)]
+    [TestCase(ItemPriceQuantityScaling.None, 12, 0, true, 12_000)]
+    [TestCase(ItemPriceQuantityScaling.None, 12, 2, true, 1000)]
+    [TestCase(ItemPriceQuantityScaling.None, 12, 1, false, 1000)]
+    [TestCase(ItemPriceQuantityScaling.None, 1, 1, true, 1000)]
+    [TestCase(ItemPriceQuantityScaling.None, 0, 1, true, 1000)]
+    [TestCase(ItemPriceQuantityScaling.PerPiece, 12, 1, true, 12_000)]
+    public void TheDurabilityScalesThePrice(ItemPriceQuantityScaling quantity, double durability, int baseDurability, bool isStackable, long expected)
     {
         var item = Priced(1000, ItemPriceModifiers.All, quantity) with { Durability = durability, BaseDurability = baseDurability, IsStackable = isStackable };
 
@@ -145,7 +145,7 @@ internal class ItemPriceCalculatorTests
     [Test]
     public void AStackWithoutBaseDurabilityHasNoFillRatio()
     {
-        var item = Priced(1000, ItemPriceModifiers.All, ItemPriceQuantity.ByFillRatio) with { Durability = 12, IsStackable = true };
+        var item = Priced(1000, ItemPriceModifiers.All, ItemPriceQuantityScaling.ByFillRatio) with { Durability = 12, IsStackable = true };
 
         Assert.That(new ItemPriceCalculator().CalculateBuyingPrice(item), Is.EqualTo(12_000));
     }
@@ -153,7 +153,7 @@ internal class ItemPriceCalculatorTests
     [Test]
     public void QuantitiesReachTheLimit()
     {
-        var item = Priced(Limit, ItemPriceModifiers.All, ItemPriceQuantity.PerPiece) with { Durability = 255, BaseDurability = 100 };
+        var item = Priced(Limit, ItemPriceModifiers.All, ItemPriceQuantityScaling.PerPiece) with { Durability = 255, BaseDurability = 100 };
 
         Assert.That(new ItemPriceCalculator().CalculateBuyingPrice(item), Is.EqualTo(Limit));
     }
@@ -222,15 +222,15 @@ internal class ItemPriceCalculatorTests
     /// <param name="isWearable">Whether the item can be worn.</param>
     /// <param name="rounding">The kind of rounding.</param>
     /// <param name="expected">The selling price.</param>
-    [TestCase(25, false, true, SellingPriceRounding.Standard, 55_000)]
-    [TestCase(0, false, true, SellingPriceRounding.Standard, 40_000)]
-    [TestCase(99.5, false, true, SellingPriceRounding.Standard, 99_700)]
-    [TestCase(100, false, true, SellingPriceRounding.Standard, 100_000)]
-    [TestCase(200, false, true, SellingPriceRounding.Standard, 100_000)]
-    [TestCase(25, true, true, SellingPriceRounding.Standard, 100_000)]
-    [TestCase(0, false, false, SellingPriceRounding.Standard, 100_000)]
-    [TestCase(25, false, true, SellingPriceRounding.Tens, 100_000)]
-    public void DamagedItemsSellForLess(double durability, bool isPet, bool isWearable, SellingPriceRounding rounding, long expected)
+    [TestCase(25, false, true, ItemPriceRounding.Default, 55_000)]
+    [TestCase(0, false, true, ItemPriceRounding.Default, 40_000)]
+    [TestCase(99.5, false, true, ItemPriceRounding.Default, 99_700)]
+    [TestCase(100, false, true, ItemPriceRounding.Default, 100_000)]
+    [TestCase(200, false, true, ItemPriceRounding.Default, 100_000)]
+    [TestCase(25, true, true, ItemPriceRounding.Default, 100_000)]
+    [TestCase(0, false, false, ItemPriceRounding.Default, 100_000)]
+    [TestCase(25, false, true, ItemPriceRounding.Tens, 100_000)]
+    public void DamagedItemsSellForLess(double durability, bool isPet, bool isWearable, ItemPriceRounding rounding, long expected)
     {
         var item = new PricedItem
         {
@@ -261,9 +261,9 @@ internal class ItemPriceCalculatorTests
         Assert.That(new ItemPriceCalculator().CalculateSellingPrice(item), Is.EqualTo(expected));
     }
 
-    [TestCase(SellingPriceRounding.Standard, 3700)]
-    [TestCase(SellingPriceRounding.Tens, 3790)]
-    public void SellingPricesAreRounded(SellingPriceRounding rounding, long expected)
+    [TestCase(ItemPriceRounding.Default, 3700)]
+    [TestCase(ItemPriceRounding.Tens, 3790)]
+    public void SellingPricesAreRounded(ItemPriceRounding rounding, long expected)
     {
         var item = new PricedItem
         {
@@ -376,7 +376,7 @@ internal class ItemPriceCalculatorTests
         }
     }
 
-    private static PricedItem Priced(long price, ItemPriceModifiers modifiers = ItemPriceModifiers.All, ItemPriceQuantity quantity = ItemPriceQuantity.None, int level = 0)
+    private static PricedItem Priced(long price, ItemPriceModifiers modifiers = ItemPriceModifiers.All, ItemPriceQuantityScaling quantity = ItemPriceQuantityScaling.None, int level = 0)
     {
         var prices = new Dictionary<int, long> { [level] = price };
         return new PricedItem { PriceDefinition = new ItemPriceRule { PricePerLevel = prices, Modifiers = modifiers, Quantity = quantity } };

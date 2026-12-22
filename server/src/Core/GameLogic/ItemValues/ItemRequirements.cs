@@ -52,7 +52,7 @@ public static class ItemRequirements
 
     private static int Calculate(IRequiringItem item, int stored, RequirementFormula formula, ItemRequirementProfile profile)
     {
-        var requiredLevel = profile.UsesLevelRequirement
+        var requiredLevel = formula.UsesLevelRequirement
             ? item.Requirements.FirstOrDefault(other => other is { Kind: ItemRequirementKind.Level, Value: > 0, MinimumItemLevel: 0 })
             : null;
         var level = requiredLevel?.Value ?? GetDropLevel(item, formula, profile);

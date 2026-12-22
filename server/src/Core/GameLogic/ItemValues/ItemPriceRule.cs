@@ -21,11 +21,11 @@ public sealed class ItemPriceRule
     public string? BasePriceFormula { get; init; }
 
     /// <summary>Gets how the durability changes the price.</summary>
-    public ItemPriceQuantity Quantity { get; init; }
+    public ItemPriceQuantityScaling Quantity { get; init; }
 
     /// <summary>Gets what raises the price.</summary>
     public ItemPriceModifiers Modifiers { get; init; } = ItemPriceModifiers.All;
 
     /// <summary>Gets how the selling price is rounded.</summary>
-    public SellingPriceRounding SellingPriceRounding { get; init; }
+    public ItemPriceRounding SellingPriceRounding { get; init; }
 }

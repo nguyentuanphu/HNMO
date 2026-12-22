@@ -32,12 +32,6 @@ public sealed record ItemRequirementProfile
     /// <summary>Gets how many drop levels an excellent item counts more. An ancient item only gets <see cref="AncientDropLevelBonus"/>.</summary>
     public int ExcellentDropLevelBonus { get; init; } = 25;
 
-    /// <summary>
-    /// Gets a value indicating whether the stored level requirement replaces the drop level in the formulas. Items
-    /// without such a requirement for every item level keep the drop level.
-    /// </summary>
-    public bool UsesLevelRequirement { get; init; }
-
     /// <summary>Gets the formula of the strength; <c>null</c> keeps the stored value.</summary>
     public RequirementFormula? Strength { get; init; } = CommonFormula;
 

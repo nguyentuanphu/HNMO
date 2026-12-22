@@ -10,4 +10,11 @@ namespace HNMO.GameLogic;
 /// <param name="Add">The fixed part.</param>
 /// <param name="LevelWeight">How many drop levels each item level counts.</param>
 /// <param name="Percent">The percentage of stored value times drop level.</param>
-public sealed record RequirementFormula(int Add, int LevelWeight, int Percent);
+public sealed record RequirementFormula(int Add, int LevelWeight, int Percent)
+{
+    /// <summary>
+    /// Gets a value indicating whether the stored level requirement replaces the drop level. Items without such a
+    /// requirement for every item level keep the drop level.
+    /// </summary>
+    public bool UsesLevelRequirement { get; init; }
+}
