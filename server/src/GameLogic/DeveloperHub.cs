@@ -521,7 +521,7 @@ public static partial class DeveloperHub
             : (DateTimeOffset?)null;
         var mergedGlobal = MergeFeatureLists(state.LastVerifiedGlobalDisable, cachedKills.GlobalDisable);
         var mergedDisabled = MergeFeatureLists(state.LastVerifiedDisabledFeatures, cachedKills.DisabledFeatures);
-        var mergedSeasonSwitches = MergeSeasonSwitches(state.LastVerifiedSeasonSwitches, cachedSeasonSwitches);
+        var mergedSeasonSwitches = MergeSeasonSwitches(cachedSeasonSwitches, state.LastVerifiedSeasonSwitches);
         var effective = HNMO.Integrity.SignedFeaturePolicyEvaluator.EvaluateEffective(
             state.FeaturePolicy,
             machineId,
@@ -1124,28 +1124,34 @@ public static partial class DeveloperHub
     }
 
     private static IReadOnlyList<HNMO.Security.Core.SeasonSwitchEntry> MergeSeasonSwitches(
-        IReadOnlyList<HNMO.Security.Core.SeasonSwitchEntry>? primary,
-        IReadOnlyList<HNMO.Security.Core.SeasonSwitchEntry>? secondary)
+        IReadOnlyList<HNMO.Security.Core.SeasonSwitchEntry>? preferred,
+        IReadOnlyList<HNMO.Security.Core.SeasonSwitchEntry>? fallback)
     {
-        if ((primary is null || primary.Count == 0) && (secondary is null || secondary.Count == 0))
+        if ((preferred is null || preferred.Count == 0) && (fallback is null || fallback.Count == 0))
         {
             return [];
         }
 
         var bySeason = new Dictionary<string, HNMO.Security.Core.SeasonSwitchEntry>(StringComparer.OrdinalIgnoreCase);
-        if (secondary is not null)
+        if (fallback is not null)
         {
-            foreach (var entry in secondary)
+            foreach (var entry in fallback)
             {
-                bySeason[entry.Season] = entry;
+                if (entry is not null && !string.IsNullOrWhiteSpace(entry.Season))
+                {
+                    bySeason[entry.Season] = entry;
+                }
             }
         }
 
-        if (primary is not null)
+        if (preferred is not null)
         {
-            foreach (var entry in primary)
+            foreach (var entry in preferred)
             {
-                bySeason[entry.Season] = entry;
+                if (entry is not null && !string.IsNullOrWhiteSpace(entry.Season))
+                {
+                    bySeason[entry.Season] = entry;
+                }
             }
         }
 

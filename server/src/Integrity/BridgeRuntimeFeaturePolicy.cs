@@ -217,7 +217,7 @@ public static class BridgeRuntimeFeaturePolicy
         var lastGlobal = ReadStringArray(root["LastVerifiedGlobalDisable"] ?? root["lastVerifiedGlobalDisable"]);
         var lastDisabled = ReadStringArray(root["LastVerifiedDisabledFeatures"] ?? root["lastVerifiedDisabledFeatures"]);
         var persistedSwitches = ReadSeasonSwitches(root["LastVerifiedSeasonSwitches"] ?? root["lastVerifiedSeasonSwitches"]);
-        var mergedSwitches = MergeSeasonSwitches(persistedSwitches, cachedSwitches);
+        var mergedSwitches = MergeSeasonSwitches(cachedSwitches, persistedSwitches);
 
         var evaluated = SignedFeaturePolicyEvaluator.EvaluateEffective(
             policyNode,
@@ -422,18 +422,18 @@ public static class BridgeRuntimeFeaturePolicy
     }
 
     private static IReadOnlyList<SeasonSwitchEntry> MergeSeasonSwitches(
-        IReadOnlyList<SeasonSwitchEntry>? primary,
-        IReadOnlyList<SeasonSwitchEntry>? secondary)
+        IReadOnlyList<SeasonSwitchEntry>? preferred,
+        IReadOnlyList<SeasonSwitchEntry>? fallback)
     {
-        if ((primary is null || primary.Count == 0) && (secondary is null || secondary.Count == 0))
+        if ((preferred is null || preferred.Count == 0) && (fallback is null || fallback.Count == 0))
         {
             return [];
         }
 
         var bySeason = new Dictionary<string, SeasonSwitchEntry>(StringComparer.OrdinalIgnoreCase);
-        if (secondary is not null)
+        if (fallback is not null)
         {
-            foreach (var entry in secondary)
+            foreach (var entry in fallback)
             {
                 if (entry is not null && !string.IsNullOrWhiteSpace(entry.Season))
                 {
@@ -442,9 +442,9 @@ public static class BridgeRuntimeFeaturePolicy
             }
         }
 
-        if (primary is not null)
+        if (preferred is not null)
         {
-            foreach (var entry in primary)
+            foreach (var entry in preferred)
             {
                 if (entry is not null && !string.IsNullOrWhiteSpace(entry.Season))
                 {

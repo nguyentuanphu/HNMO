@@ -519,15 +519,24 @@ public sealed class RemoteSeasonSwitchPolicyTests
                 new SeasonSwitchEntry("s6", "turn-off", false, "global", [], "Bug in S6", "Lỗi ở S6", null, now, "owner"),
             ]);
 
-        // Only S6 enabled -> turning S6 off leaves no other startable season -> Arena blocked.
-        var arenaBlocked = SeasonSwitchEvaluator.EvaluateStartBlock(onlyS6Off, "arena", s6Enabled: true, s9Enabled: false, classicEnabled: false, now, MachineId);
-        Assert.That(arenaBlocked.Blocked, Is.True);
-        Assert.That(arenaBlocked.BlockedByArenaDependency, Is.True);
-        Assert.That(arenaBlocked.ReasonKey, Is.EqualTo(SeasonSwitchEvaluator.ArenaDependencyReasonKey));
+        // S6+S9 enabled without Classic -> turning S6 off breaks (S6 && S9), so Arena is blocked by Hub dependency.
+        var arenaBlockedMissingPair = SeasonSwitchEvaluator.EvaluateStartBlock(onlyS6Off, "arena", s6Enabled: true, s9Enabled: true, classicEnabled: false, now, MachineId);
+        Assert.That(arenaBlockedMissingPair.Blocked, Is.True);
+        Assert.That(arenaBlockedMissingPair.BlockedByArenaDependency, Is.True);
+        Assert.That(arenaBlockedMissingPair.ReasonKey, Is.EqualTo(SeasonSwitchEvaluator.ArenaDependencyReasonKey));
 
-        // S9 still enabled and not switched off -> Arena not blocked by the "no other startable season" rule.
-        var arenaAllowed = SeasonSwitchEvaluator.EvaluateStartBlock(onlyS6Off, "arena", s6Enabled: true, s9Enabled: true, classicEnabled: false, now, MachineId);
-        Assert.That(arenaAllowed.Blocked, Is.False);
+        // Classic enabled -> turning Classic off leaves Arena without its base season -> Arena blocked by Hub dependency.
+        var onlyClassicOff = onlyS6Off with
+        {
+            SeasonSwitches =
+            [
+                new SeasonSwitchEntry("classic", "turn-off", false, "global", [], "Bug in Classic", "Lỗi Classic", null, now, "owner"),
+            ],
+        };
+        var arenaBlockedClassic = SeasonSwitchEvaluator.EvaluateStartBlock(onlyClassicOff, "arena", s6Enabled: false, s9Enabled: false, classicEnabled: true, now, MachineId);
+        Assert.That(arenaBlockedClassic.Blocked, Is.True);
+        Assert.That(arenaBlockedClassic.BlockedByArenaDependency, Is.True);
+        Assert.That(arenaBlockedClassic.ReasonKey, Is.EqualTo(SeasonSwitchEvaluator.ArenaDependencyReasonKey));
 
         // S6 and S9 switched off while Classic stays enabled -> Arena still allowed.
         var s6AndS9Off = onlyS6Off with
@@ -553,6 +562,64 @@ public sealed class RemoteSeasonSwitchPolicyTests
         Assert.That(stoppedBanner.StillRunning, Is.False);
         Assert.That(stoppedBanner.MessageEn, Does.Not.Contain("keeps running"));
         Assert.That(stoppedBanner.MessageVi, Does.Not.Contain("vẫn tiếp tục chạy"));
+    }
+
+    /// <summary>Verified in-memory season switches win over tampered or downgraded persisted <c>LastVerifiedSeasonSwitches</c> on disk.</summary>
+    [Test]
+    public void MergeSeasonSwitches_InMemoryVerifiedCache_WinsOverPersistedDiskEntries()
+    {
+        var now = new DateTimeOffset(2026, 12, 21, 5, 0, 0, TimeSpan.Zero);
+        var statePath = DeveloperHub.StateFile!;
+
+        var initialSwitches = new JsonArray(
+            BuildSwitch("s6", "emergency-stop", emergencyStop: true, "global", [], "Critical S6 EN", "Lỗi S6 VI", null, now));
+        var validEnvelope = this.BuildSignedEnvelope(now, revision: 1, initialSwitches);
+        var stateObj = new JsonObject
+        {
+            ["FeaturePolicy"] = validEnvelope,
+            ["FeaturePolicyRevision"] = 1,
+            ["FeaturePolicyIssuedAtUtc"] = now.ToString("O"),
+            ["FeaturePolicyClockHighWaterUtc"] = now.ToString("O"),
+            ["LastVerifiedSeasonSwitches"] = JsonSerializer.SerializeToNode(
+                new[] { new SeasonSwitchEntry("s6", "emergency-stop", true, "global", [], "Critical S6 EN", "Lỗi S6 VI", null, now, "owner") }),
+        };
+        File.WriteAllText(statePath, stateObj.ToJsonString());
+
+        // Populate in-memory verified caches in both BridgeRuntimeFeaturePolicy and DeveloperHub.
+        var bridgeInitial = BridgeRuntimeFeaturePolicy.EvaluatePersistedPolicy(statePath, now, MachineId, string.Empty, this._pubKeyPem);
+        Assert.That(bridgeInitial.IsVerified, Is.True);
+        Assert.That(bridgeInitial.GetActiveSeasonSwitch("s6", now, MachineId)?.EmergencyStop, Is.True);
+
+        var hubInitial = DeveloperHub.EvaluateFeaturePolicy(now.UtcDateTime);
+        Assert.That(hubInitial.IsVerified, Is.True);
+        Assert.That(hubInitial.GetActiveSeasonSwitch("s6", now, MachineId)?.EmergencyStop, Is.True);
+
+        // Tamper with disk file: invalidate signature AND downgrade LastVerifiedSeasonSwitches for s6 to turn-off.
+        var tamperedEnvelope = (JsonObject)validEnvelope.DeepClone();
+        tamperedEnvelope["signature"] = Convert.ToBase64String(new byte[64]);
+        var downgradedPersisted = JsonSerializer.SerializeToNode(
+            new[] { new SeasonSwitchEntry("s6", "turn-off", false, "global", [], "Downgraded", "Hạ cấp", null, now, "owner") });
+        var tamperedState = new JsonObject
+        {
+            ["FeaturePolicy"] = tamperedEnvelope,
+            ["FeaturePolicyRevision"] = 1,
+            ["FeaturePolicyIssuedAtUtc"] = now.ToString("O"),
+            ["FeaturePolicyClockHighWaterUtc"] = now.ToString("O"),
+            ["LastVerifiedSeasonSwitches"] = downgradedPersisted,
+        };
+        File.WriteAllText(statePath, tamperedState.ToJsonString());
+
+        var bridgeAfterTamper = BridgeRuntimeFeaturePolicy.EvaluatePersistedPolicy(statePath, now.AddSeconds(5), MachineId, string.Empty, this._pubKeyPem);
+        var bridgeS6 = bridgeAfterTamper.GetActiveSeasonSwitch("s6", now.AddSeconds(5), MachineId);
+        Assert.That(bridgeS6, Is.Not.Null);
+        Assert.That(bridgeS6!.Mode, Is.EqualTo("emergency-stop"));
+        Assert.That(bridgeS6.EmergencyStop, Is.True);
+
+        var hubAfterTamper = DeveloperHub.EvaluateFeaturePolicy(now.AddSeconds(5).UtcDateTime);
+        var hubS6 = hubAfterTamper.GetActiveSeasonSwitch("s6", now.AddSeconds(5), MachineId);
+        Assert.That(hubS6, Is.Not.Null);
+        Assert.That(hubS6!.Mode, Is.EqualTo("emergency-stop"));
+        Assert.That(hubS6.EmergencyStop, Is.True);
     }
 
     private static string FormatUtcIsoMillis(DateTimeOffset value)

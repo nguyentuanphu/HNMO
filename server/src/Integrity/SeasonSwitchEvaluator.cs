@@ -102,19 +102,19 @@ public static class SeasonSwitchEvaluator
             return new SeasonSwitchBlockDecision(true, SwitchedOffReasonKey, en, vi, direct, BlockedByArenaDependency: false);
         }
 
-        if (string.Equals(normalized, HnmoSeasonInstance.Arena, StringComparison.Ordinal))
+        if (string.Equals(normalized, HnmoSeasonInstance.Arena, StringComparison.Ordinal)
+            && HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Enabled, classicEnabled))
         {
-            var anyOtherStartable =
-                (s6Enabled && policy.GetActiveSeasonSwitch(HnmoSeasonInstance.SeasonSix, nowUtc, machineId, legacyMachineId) is null)
-                || (s9Enabled && policy.GetActiveSeasonSwitch(HnmoSeasonInstance.SeasonNine, nowUtc, machineId, legacyMachineId) is null)
-                || (classicEnabled && policy.GetActiveSeasonSwitch(HnmoSeasonInstance.Classic, nowUtc, machineId, legacyMachineId) is null);
-            if (!anyOtherStartable)
+            var s6Startable = s6Enabled && policy.GetActiveSeasonSwitch(HnmoSeasonInstance.SeasonSix, nowUtc, machineId, legacyMachineId) is null;
+            var s9Startable = s9Enabled && policy.GetActiveSeasonSwitch(HnmoSeasonInstance.SeasonNine, nowUtc, machineId, legacyMachineId) is null;
+            var classicStartable = classicEnabled && policy.GetActiveSeasonSwitch(HnmoSeasonInstance.Classic, nowUtc, machineId, legacyMachineId) is null;
+            if (!HnmoSeasonInstance.HasArenaDependencies(s6Startable, s9Startable, classicStartable))
             {
                 return new SeasonSwitchBlockDecision(
                     true,
                     ArenaDependencyReasonKey,
-                    "Arena cannot start because HNMO turned off every other available season.",
-                    "Đấu trường (Arena) không thể khởi động vì HNMO đã tắt tất cả các season khác.",
+                    "Arena cannot start because HNMO turned off required base seasons (Classic, or both Season 6.3 and Season 9).",
+                    "Đấu trường (Arena) không thể khởi động vì HNMO đã tắt các season nền tảng bắt buộc (Classic, hoặc cả Season 6.3 và Season 9).",
                     SwitchEntry: null,
                     BlockedByArenaDependency: true);
             }

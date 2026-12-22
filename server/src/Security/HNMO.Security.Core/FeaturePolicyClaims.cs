@@ -15,7 +15,7 @@ namespace HNMO.Security.Core;
 /// <param name="IssuedAt">UTC timestamp when issued.</param>
 /// <param name="ExpiresAt">UTC timestamp when the signed policy expires.</param>
 /// <param name="FolderLimitEnforced">Optional signed override for folder-limit enforcement (<c>null</c> means default ON).</param>
-/// <param name="SeasonSwitches">Optional verified remote season switches (canonical order <c>s6</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>); empty when omitted or <c>null</c> from older Hub.</param>
+/// <param name="SeasonSwitches">Optional verified remote season switches (canonical order <c>s6</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>); empty when omitted from older Hub (explicit <c>null</c> in JSON is rejected as malformed; in-memory <see langword="null"/> default is treated as empty).</param>
 public sealed record FeaturePolicyClaims(
     int Version,
     string Machine,

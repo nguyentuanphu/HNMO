@@ -286,7 +286,8 @@ public sealed class RemoteSeasonSwitchLifecycleTests
 
         GameLauncher.GracefulStopTimeout = TimeSpan.FromSeconds(1);
         var now = DateTimeOffset.UtcNow;
-        this.WireSignedPolicy(env, () => now);
+        var clock = now;
+        this.WireSignedPolicy(env, () => clock);
         var startOutcome = await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false);
         Assert.That(startOutcome.State, Is.EqualTo(RealmOperationState.Done), $"{startOutcome.MessageKey}: {startOutcome.MessageEn}");
         var s6Pid = await env.ReadCurrentPidAsync("s6").ConfigureAwait(false);
@@ -308,17 +309,64 @@ public sealed class RemoteSeasonSwitchLifecycleTests
         Assert.That(killCalled, Is.False, "Emergency stop must never force-kill even on graceful timeout.");
         Assert.That(await env.QueryLiveAdminPidAsync("s6").ConfigureAwait(false), Is.EqualTo(s6Pid), "Hanging realm must remain intact instead of force-killed.");
 
-        // Second poll with same updatedAt must not spam notices.
+        // Second immediate poll with same updatedAt is throttled and must not spam notices.
         _ = await env.Launcher.ApplyActiveSeasonSwitchesAsync().ConfigureAwait(false);
         var events = await env.ReadEventsAsync("s6").ConfigureAwait(false);
         Assert.That(events.Count(e => e.StartsWith($"NOTICE:{s6Pid}:", StringComparison.Ordinal)), Is.EqualTo(2));
 
-        // Clean up the hanging fake realm process.
+        // Once the hang clears and retry backoff elapses, the SAME updatedAt retries and completes gracefully without notice spam.
         File.Delete(Path.Combine(env.ServerDir, "s6.hang-on-shutdown"));
+        clock = now.Add(GameLauncher.EmergencyStopRetryBackoff).AddSeconds(1);
+        var retriedStop = await env.Launcher.ApplyActiveSeasonSwitchesAsync().ConfigureAwait(false);
+        Assert.That(retriedStop, Is.EqualTo(new[] { "s6" }));
+        Assert.That(killCalled, Is.False);
+        Assert.That(await env.QueryLiveAdminPidAsync("s6").ConfigureAwait(false), Is.Null);
+        var eventsAfterRetry = await env.ReadEventsAsync("s6").ConfigureAwait(false);
+        Assert.That(eventsAfterRetry.Count(e => e.StartsWith($"NOTICE:{s6Pid}:", StringComparison.Ordinal)), Is.EqualTo(2), "Retry must throttle repeated notices.");
+        Assert.That(eventsAfterRetry, Does.Contain($"SAVED:{s6Pid}").And.Contain($"EXITED:{s6Pid}:0"));
+
+        // Subsequent poll after successful stop is deduplicated.
+        Assert.That(await env.Launcher.ApplyActiveSeasonSwitchesAsync().ConfigureAwait(false), Is.Empty);
+
         env.Launcher.KillProcessForTests = null;
-        using var proc = Process.GetProcessById(s6Pid);
-        proc.Kill(entireProcessTree: true);
-        await proc.WaitForExitAsync().ConfigureAwait(false);
+        Assert.That((await env.Launcher.StopGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+    }
+
+    [TestCase("s6", true, true, true, false, new[] { "s6", "arena" })]
+    [TestCase("s9", true, true, true, false, new[] { "s9", "arena" })]
+    [TestCase("classic", false, false, true, true, new[] { "classic", "arena" })]
+    [TestCase("arena", true, true, true, true, new[] { "arena" })]
+    public async Task EmergencyStop_LastBaseSeason_CascadesGracefulStopToRunningArenaAsync(
+        string targetSeason,
+        bool s6Enabled,
+        bool s9Enabled,
+        bool arenaEnabled,
+        bool classicEnabled,
+        string[] expectedStopped)
+    {
+        await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+            s6Enabled: s6Enabled,
+            s9Enabled: s9Enabled,
+            arenaEnabled: arenaEnabled,
+            classicEnabled: classicEnabled).ConfigureAwait(false);
+
+        var now = DateTimeOffset.UtcNow;
+        this.WireSignedPolicy(env, () => now);
+        var startOutcome = await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false);
+        Assert.That(startOutcome.State, Is.EqualTo(RealmOperationState.Done), $"{startOutcome.MessageKey}: {startOutcome.MessageEn}");
+
+        var arenaPid = await env.ReadCurrentPidAsync("arena").ConfigureAwait(false);
+        this.WritePersistedPolicy(
+            env.SaveDir,
+            this.BuildSignedEnvelope(now, revision: 1, [BuildSwitch(targetSeason, "emergency-stop", true, "global", [], $"Stop {targetSeason}", $"Dừng {targetSeason}", null, now)]));
+
+        var stopped = await env.Launcher.ApplyActiveSeasonSwitchesAsync().ConfigureAwait(false);
+        Assert.That(stopped, Is.EquivalentTo(expectedStopped));
+        Assert.That(await env.QueryLiveAdminPidAsync("arena").ConfigureAwait(false), Is.Null, "Arena must stop gracefully when its last base season is emergency-stopped.");
+        var arenaEvents = await env.ReadEventsAsync("arena").ConfigureAwait(false);
+        Assert.That(arenaEvents, Does.Contain($"SAVED:{arenaPid}").And.Contain($"EXITED:{arenaPid}:0"));
+
+        Assert.That((await env.Launcher.StopGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
     }
 
     [Test]
