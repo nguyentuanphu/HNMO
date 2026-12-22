@@ -396,35 +396,9 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                 context.Response.StatusCode = Microsoft.AspNetCore.Http.StatusCodes.Status503ServiceUnavailable;
                 context.Response.Headers.RetryAfter = "5";
                 context.Response.Headers.CacheControl = "no-store";
+                context.Response.Headers[RealmStartingPage.HeaderName] = "1";
                 context.Response.ContentType = "text/html; charset=utf-8";
-                var html = $$"""
-                    <!doctype html>
-                    <html lang="en">
-                    <head>
-                      <meta charset="utf-8" />
-                      <meta name="viewport" content="width=device-width, initial-scale=1" />
-                      <meta http-equiv="refresh" content="5" />
-                      <title>HNMO — {{realmName}} is starting…</title>
-                      <style>
-                        body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; margin: 0; display: grid; place-items: center; min-height: 100vh; padding: 24px; }
-                        .card { max-width: 520px; width: 100%; background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 24px; box-shadow: 0 12px 32px rgba(0,0,0,.35); }
-                        h1 { margin: 0 0 8px; font-size: 1.35rem; color: #f8fafc; }
-                        p { margin: 8px 0; line-height: 1.5; color: #cbd5e1; }
-                        .elapsed { font-variant-numeric: tabular-nums; color: #38bdf8; font-weight: 600; }
-                        .note { margin-top: 14px; padding-top: 12px; border-top: 1px solid #334155; font-size: .92rem; color: #94a3b8; }
-                      </style>
-                    </head>
-                    <body>
-                      <main class="card">
-                        <h1>{{realmName}} is starting… / {{realmNameVi}} đang khởi động…</h1>
-                        <p>Elapsed / Đã chạy: <span class="elapsed">{{elapsed}}s</span></p>
-                        <p>The first start of {{realmName}} sets up its save database and takes a few minutes. This page refreshes automatically every 5 seconds.</p>
-                        <p>Lần khởi động đầu tiên của {{realmNameVi}} thiết lập cơ sở dữ liệu và mất vài phút. Trang này tự động tải lại mỗi 5 giây.</p>
-                        <p class="note">Sign in with the same host account as Season 6.3 once ready. / Đăng nhập bằng chính tài khoản chủ máy của Season 6.3 khi sẵn sàng.</p>
-                      </main>
-                    </body>
-                    </html>
-                    """;
+                var html = RealmStartingPage.Render(realmName, realmNameVi, elapsed);
                 await Microsoft.AspNetCore.Http.HttpResponseWritingExtensions.WriteAsync(context.Response, html, context.RequestAborted).ConfigureAwait(false);
             });
             await app.StartAsync().ConfigureAwait(false);

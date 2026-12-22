@@ -10,10 +10,16 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <SatelliteResourceLanguages>en;vi</SatelliteResourceLanguages>
+    <ApplicationIcon>HNMO.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="HNMO.ClientLauncher.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="HNMO.ico" LogicalName="HNMO.Tray.HNMO.ico" />
+    <EmbeddedResource Include="..\..\src\bin\HNMOIcon.png" LogicalName="HNMO.Tray.HNMOIcon.png" />
   </ItemGroup>
 
   <Import Project="$(MSBuildThisFileDirectory)../../../server/src/PublishSatellitePruning.targets"
