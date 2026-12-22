@@ -223,14 +223,6 @@
                     @L($"No player can log in to this HNMO folder: the server plan lets {folderSeat.Allowed} HNMO folder(s) run at once on this computer, and these already run: {holders}. Stop one of them, or add folders to the plan (Server plan page); this folder then takes players again by itself within a minute. This computer's id: {folderSeat.MachineId}.", $"Không người chơi nào đăng nhập được vào thư mục HNMO này: gói máy chủ chỉ cho {folderSeat.Allowed} thư mục HNMO chạy cùng lúc trên máy này, và các thư mục sau đang chạy: {holders}. Hãy tắt một thư mục, hoặc thêm thư mục vào gói (trang Gói máy chủ); sau đó thư mục này tự nhận người chơi lại trong vòng một phút. Mã máy này: {folderSeat.MachineId}.")
                 </div>
             }
-
-            @if (!HNMO.GameLogic.LicensedPlayerLimit.HasVerifiedEntitlement)
-            {
-                <div class="alert alert-info" role="alert" id="licence-grace-banner">
-                    @L("Community plan: 10 players at once.", "Gói Cộng đồng: tối đa 10 người chơi cùng lúc.")
-                    <a class="btn btn-sm btn-light ms-2" href="server-plan">@L("Server plan", "Gói máy chủ")</a>
-                </div>
-            }
             @if (this._isTwoFactorSetupPending)
             {
                 <div class="alert alert-warning" role="alert">

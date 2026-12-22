@@ -142,9 +142,9 @@ UPDATES
   What happened is in save/logs/update.log; the backup is in save/backups.
 
 PLAYERS AT ONCE
-  The Free plan lets up to 10 players be in the game at once, Season 6.3, Season 9 and the
-  Arena together (an account playing in two of them counts once). A paid plan raises that:
-  admin panel, "Server plan". A plan file from the owner (license.hnmo) works too: put it
+  The Community plan lets up to 10 players be in the game at once, Season 6.3, Season 9
+  and the Arena together (an account playing in two of them counts once); see "Server
+  plan" in the admin panel. A plan file from the owner (license.hnmo) works too: put it
   next to "Start HNMO" and restart. The server's log says what it allows ("HNMO license: ...")
   and this computer's id, which the owner needs for a plan tied to this computer.
 
