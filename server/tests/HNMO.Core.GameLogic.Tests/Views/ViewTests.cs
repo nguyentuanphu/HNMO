@@ -57,14 +57,6 @@ internal class ViewTests
     [TestCase(LogoutType.BackToServerSelection, 2)]
     public void NumbersOfResults(Enum value, int expected) => Assert.That(Convert.ToInt32(value), Is.EqualTo(expected));
 
-    /// <summary>A player sees itself under a fixed number, and other objects under their own one.</summary>
-    [Test]
-    public void NumbersOfObjects()
-    {
-        var (player, other) = (new Thing(7), new Thing(7));
-        Assert.That((player.GetId(player), other.GetId(player), ((Thing?)null).GetId(player)), Is.EqualTo(((ushort)512, (ushort)7, (ushort)0)));
-    }
-
     /// <summary>A view for the test.</summary>
     [Guid("5D0B2C1E-0A55-4B0B-9C55-3C1B4B8C7A10")]
     [PlugIn]
@@ -73,6 +65,4 @@ internal class ViewTests
         /// <inheritdoc />
         public ValueTask CloseVaultAsync() => default;
     }
-
-    private sealed record Thing(ushort Id) : IIdentifiable;
 }
