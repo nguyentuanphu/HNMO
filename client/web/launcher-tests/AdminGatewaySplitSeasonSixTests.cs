@@ -124,7 +124,29 @@ public class AdminGatewaySplitSeasonSixTests
         });
     }
 
-    private static RequestDelegate BuildPipeline(RecordingForwarder forwarder, Func<string?>? seasonSixUrl, Func<string> mainUrl)
+    /// <summary>While the data is moved, a season's admin page says why it isn't there yet.</summary>
+    /// <param name="allClosed">Whether all games are closed for it, or only Season 6.3.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ASeasonsPageSaysThatTheDataIsMovedAsync(bool allClosed)
+    {
+        var (en, vi) = WorldDataMoveTexts.Moving(allClosed);
+        var pipeline = BuildPipeline(
+            new RecordingForwarder(ForwarderError.Request),
+            seasonSixUrl: () => "http://127.0.0.1:8099",
+            mainUrl: () => "http://127.0.0.1:8095",
+            () => new WorldDataMoveView("moving", 42, allClosed, false, en, vi));
+        var context = CreateContext("/adminpanel/s6/");
+        await pipeline(context).ConfigureAwait(false);
+        var body = ReadBody(context);
+        Assert.Multiple(() =>
+        {
+            Assert.That(context.Response.StatusCode, Is.EqualTo(StatusCodes.Status503ServiceUnavailable));
+            Assert.That(body, Does.Contain($"{en} (42%)").And.Contain($"{vi} (42%)"));
+        });
+    }
+
+    private static RequestDelegate BuildPipeline(RecordingForwarder forwarder, Func<string?>? seasonSixUrl, Func<string> mainUrl, Func<WorldDataMoveView?>? worldDataMove = null)
     {
         var app = WebApplication.CreateBuilder().Build();
         var gateway = new AdminGateway(
@@ -136,7 +158,8 @@ public class AdminGatewaySplitSeasonSixTests
             arenaUrl: null,
             classicUrl: null,
             mainUrl: mainUrl,
-            seasonSixUrl: seasonSixUrl);
+            seasonSixUrl: seasonSixUrl,
+            worldDataMove: worldDataMove);
         AdminGateway.Use(app, gateway);
         return ((IApplicationBuilder)app).Build();
     }

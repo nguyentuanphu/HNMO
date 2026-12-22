@@ -5,6 +5,7 @@ void loadWebsiteSettings();
 import { mountBonusText, mountTierName, mountTooltip } from "./mountChainText.js";
 import { loadGameName, showCommunityLinks } from "./gameName.js";
 import { appendSeasonToUrl, parseLaunchSeason } from "./launchSeason.js";
+import { movingDataText, parseMovingData } from "./net/realmDiscovery.js";
 import { renderVietQrSvgDataUrl } from "./vietqr.js";
 
 type Language = "en" | "vi";
@@ -1223,7 +1224,7 @@ function render(): void {
   for (const lang of ["en", "vi"])
     element(lang).setAttribute("aria-pressed", String(language === lang));
   element("connection").textContent = t(snapshot ? "online" : "offline");
-  element("notice").textContent = snapshot ? "" : t("unavailable");
+  element("notice").textContent = movingData !== null ? movingDataText(movingData, language === "vi") : snapshot ? "" : t("unavailable");
   const worldsContainer = clear("worlds-group");
   const select = element("server") as HTMLSelectElement;
   select.replaceChildren();
@@ -1358,6 +1359,17 @@ async function refreshItemHistoryLink(): Promise<void> {
   }
 }
 
+/** The percent of the host's data move while every game is closed for it, or null (see net/realmDiscovery.ts). */
+let movingData: number | null = null;
+async function readMovingData(): Promise<number | null> {
+  try {
+    const response = await fetch("/data/seasons.json", { cache: "no-store", signal: AbortSignal.timeout(4000) });
+    return response.ok ? parseMovingData(await response.json()) : null;
+  } catch {
+    return null;
+  }
+}
+
 async function refresh(): Promise<void> {
   const itemHistoryStatus = refreshItemHistoryLink();
   (element("refresh") as HTMLButtonElement).disabled = true;
@@ -1416,6 +1428,7 @@ async function refresh(): Promise<void> {
   } catch {
     snapshot = null;
   } // Clear old numbers rather than present them as live.
+  movingData = await readMovingData();
   render();
   if (selected !== previousSelected && details) renderDetails();
   await itemHistoryStatus;

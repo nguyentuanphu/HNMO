@@ -601,7 +601,8 @@ AdminGateway.Use(app, new AdminGateway(
     () => portalOptions.ResolveSecondaryApiBaseUrl!(HnmoSeasonInstance.Arena),
     () => portalOptions.ResolveSecondaryApiBaseUrl!(HnmoSeasonInstance.Classic),
     ResolvePrimaryAdminUrl,
-    () => AdminGateway.ResolveSeasonSixAdminUrl(LoadLiveSettings(), launcherOptions.AdminUrl, launcherOptions.SeasonSixEnabled, launcherOptions.StandaloneSharedHostMode)));
+    () => AdminGateway.ResolveSeasonSixAdminUrl(LoadLiveSettings(), launcherOptions.AdminUrl, launcherOptions.SeasonSixEnabled, launcherOptions.StandaloneSharedHostMode),
+    () => app.Services.GetService<GameLauncher>()?.DescribeWorldDataMove()));
 
 app.MapGet("/health", () => "ok");
 

@@ -7132,7 +7132,9 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                         if (options.MovesWorldData && await this.IsWorldDataMovedAsync(sharedDbName, linked.Token).ConfigureAwait(false) == false)
                         {
                             // Season 6.3 was off when HNMO changed to this mode: its data is moved before it opens.
-                            var moved = await this.RunWorldDataMoveAsync(progress: null, linked.Token).ConfigureAwait(false);
+                            var moved = this.IsUpdateConfirmed()
+                                ? await this.RunWorldDataMoveAsync(progress: null, linked.Token).ConfigureAwait(false)
+                                : new WorldDataMoveReportResult(false, WorldDataMoveTexts.NotConfirmed);
                             if (!moved.Ok)
                             {
                                 var (en, vi) = WorldDataMoveTexts.Explain(new WorldDataMoveState(WorldDataMoveState.Failed, 1, null, moved.Reason, moved.Detail, moved.NeededMegabytes, moved.FreeMegabytes));

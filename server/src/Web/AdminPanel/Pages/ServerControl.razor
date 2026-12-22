@@ -370,7 +370,13 @@ else
                                 <tr>
                                     <td><code>@backup.FileName</code></td>
                                     <td>@($"{backup.SizeBytes / (1024d * 1024d):0.0} MB")</td>
-                                    <td class="server-control-backup-realms">@RealmsText(backup.Databases)</td>
+                                    <td class="server-control-backup-realms">
+                                        @RealmsText(backup.Databases, backup.SeparateSeasonSix)
+                                        @if (ModeText(backup.Databases, backup.SeparateSeasonSix) is { } mode)
+                                        {
+                                            <span class="d-block text-muted small">@mode</span>
+                                        }
+                                    </td>
                                     <td class="text-end">
                                         <button type="button" class="btn btn-sm btn-outline-danger"
                                                 disabled="@this._busy"

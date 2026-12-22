@@ -97,6 +97,7 @@ public static class ControlOperations
         }
 
         IReadOnlyList<string> databases = [];
+        var separateSeasonSix = ReadSeparateSeasonSix(() => File.OpenRead(Path.Combine(fullSaveDir, HostSettingsStore.FileName)));
         using (var zip = ZipFile.Open(tempZip, ZipArchiveMode.Create))
         {
             if (Directory.Exists(fullSaveDir))
@@ -123,7 +124,7 @@ public static class ControlOperations
             var contents = zip.CreateEntry(BackupContentsEntryName, CompressionLevel.Optimal);
             using (var stream = contents.Open())
             {
-                JsonSerializer.Serialize(stream, new BackupContents(1, databases, Manual: isManual));
+                JsonSerializer.Serialize(stream, new BackupContents(1, databases, Manual: isManual, SeparateSeasonSix: separateSeasonSix));
             }
         }
 
@@ -131,7 +132,7 @@ public static class ControlOperations
         var info = new FileInfo(zipPath);
         var hasDatabaseDump = !string.IsNullOrWhiteSpace(databaseDumpSqlPath) && File.Exists(databaseDumpSqlPath);
         BackupDumpCache[Path.GetFullPath(zipPath)] = (info.Length, info.LastWriteTimeUtc.Ticks, hasDatabaseDump);
-        return new BackupInfo(fileName, info.Length, FormatSydneyTime(utcNow ?? DateTimeOffset.UtcNow), hasDatabaseDump, databases);
+        return new BackupInfo(fileName, info.Length, FormatSydneyTime(utcNow ?? DateTimeOffset.UtcNow), hasDatabaseDump, databases, separateSeasonSix);
     }
 
     /// <summary>
@@ -264,7 +265,8 @@ public static class ControlOperations
                 f.Length,
                 FormatSydneyTime(new DateTimeOffset(f.LastWriteTimeUtc, TimeSpan.Zero)),
                 BackupHasDatabaseDump(f.FullName),
-                ReadBackupDatabases(f.FullName)))
+                ReadBackupDatabases(f.FullName),
+                ReadBackupSeparateSeasonSix(f.FullName)))
             .ToArray();
     }
 
@@ -324,6 +326,53 @@ public static class ControlOperations
 
             using var stream = entry.Open();
             return JsonSerializer.Deserialize<BackupContents>(stream)?.Databases;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The mode a backup was made in (see <see cref="BackupInfo"/>), from its <see cref="BackupContentsEntryName"/>, or from
+    /// the settings file inside for a backup of an older HNMO.
+    /// </summary>
+    /// <param name="zipPath">The backup archive.</param>
+    /// <returns>Whether Season 6.3 had its own database, or null when the backup doesn't say it.</returns>
+    public static bool? ReadBackupSeparateSeasonSix(string zipPath)
+    {
+        try
+        {
+            using var zip = ZipFile.OpenRead(zipPath);
+            if (zip.GetEntry(BackupContentsEntryName) is { Length: <= 64 * 1024 } contents)
+            {
+                using var stream = contents.Open();
+                if (JsonSerializer.Deserialize<BackupContents>(stream)?.SeparateSeasonSix is { } recorded)
+                {
+                    return recorded;
+                }
+            }
+
+            return zip.GetEntry($"save/{HostSettingsStore.FileName}") is { Length: <= 1024 * 1024 } settings
+                ? ReadSeparateSeasonSix(settings.Open)
+                : null;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    // Reads only this one setting: loading the settings file properly could migrate and rewrite it.
+    private static bool? ReadSeparateSeasonSix(Func<Stream> openSettings)
+    {
+        try
+        {
+            using var stream = openSettings();
+            using var document = JsonDocument.Parse(stream);
+            return document.RootElement.ValueKind == JsonValueKind.Object
+                ? document.RootElement.TryGetProperty(nameof(HostSettings.StandaloneSharedHostMode), out var value) && value.ValueKind == JsonValueKind.True
+                : null;
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
         {

@@ -560,7 +560,7 @@ public partial class ServerControl : ComponentBase, IDisposable
     /// <summary>The realms a backup holds, in the host's words (i273).</summary>
     /// <param name="databases">The databases the launcher listed, or null for a backup made before they were recorded.</param>
     /// <returns>The realm names, or what is known of them.</returns>
-    internal static string RealmsText(IReadOnlyList<string>? databases)
+    internal static string RealmsText(IReadOnlyList<string>? databases, bool? separateSeasonSix = null)
     {
         if (databases is null)
         {
@@ -573,7 +573,7 @@ public partial class ServerControl : ComponentBase, IDisposable
         }
 
         // With a Shared Host, hnmo holds only the accounts, and Season 6.3 has its own database.
-        var accountsOnly = databases.Contains("hnmo_s6") || HnmoSeasonInstance.IsStandaloneSharedHostEnabled();
+        var accountsOnly = databases.Contains("hnmo_s6") || (separateSeasonSix ?? HnmoSeasonInstance.IsStandaloneSharedHostEnabled());
         return string.Join(", ", databases.Select(db => db switch
         {
             "hnmo" => accountsOnly ? L("Shared accounts", "Tài khoản dùng chung") : "Season 6.3",
@@ -584,6 +584,17 @@ public partial class ServerControl : ComponentBase, IDisposable
             _ => db,
         }));
     }
+
+    // The mode a backup with a database was made in: a restore brings it back.
+    internal static string? ModeText(IReadOnlyList<string>? databases, bool? separateSeasonSix)
+        => databases is null or { Count: 0 }
+            ? null
+            : separateSeasonSix switch
+            {
+                true => L("Made with a separate Season 6.3", "Tạo khi Season 6.3 đã tách riêng"),
+                false => L("Made before Season 6.3 was separate", "Tạo khi Season 6.3 chưa tách riêng"),
+                null => null,
+            };
 
     private async Task RollbackSnapshotAsync(string snapshotId) =>
         await this.PostActionAsync(
@@ -745,7 +756,7 @@ public partial class ServerControl : ComponentBase, IDisposable
 
     private sealed record SecondaryDto(string Season, string Name, bool Enabled, bool Running, string? DownReason);
 
-    private sealed record BackupDto(string FileName, long SizeBytes, IReadOnlyList<string>? Databases = null);
+    private sealed record BackupDto(string FileName, long SizeBytes, IReadOnlyList<string>? Databases = null, bool? SeparateSeasonSix = null);
 
     private sealed record DiskDto(long FreeMb);
 

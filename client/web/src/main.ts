@@ -154,7 +154,7 @@ import type { Character } from './game/characters.js';
 import type { EquipmentAppearance, EquipmentSlotName } from './game/items.js';
 import type { CharacterListEntry } from './net/session.js';
 import { Connection } from './net/connection.js';
-import { realmDiscovery, refreshInitialDiscovery, routeOf, type RealmDiscovery, type RealmKey } from './net/realmDiscovery.js';
+import { movingDataText, realmDiscovery, refreshInitialDiscovery, routeOf, type RealmDiscovery, type RealmKey } from './net/realmDiscovery.js';
 import { read } from './net/packets.js';
 import { clearResumePlan, loadResumePlan, Reconnector, saveResumePlan, type ResumePlan } from './net/reconnect.js';
 import { ReconnectDialog, type ReconnectStep } from './ui/reconnectDialog.js';
@@ -1890,6 +1890,11 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
   const discovery = realmDiscovery();
   await refreshInitialDiscovery(discovery);
   await languageReady;
+  // The host's first start after an update may move the game data: every game opens when that's done.
+  if (discovery.movingData() !== null) {
+    await discovery.whenDataMoved((percent) => { setStatus(movingDataText(percent, currentLanguage() === 'vi'), percent / 100); });
+    setStatus('Asking the connect server for game servers…');
+  }
   const s6View = discovery.seasonSixView();
   const s6Disabled = s6View.state === 'disabled';
   const effectiveConnect = s6Disabled

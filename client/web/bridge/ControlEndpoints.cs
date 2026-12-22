@@ -460,6 +460,7 @@ internal static class ControlEndpoints
                 seasonSwitches,
                 realms = readiness?.All() ?? [],
                 realmStatuses = launcher?.RealmStatusSnapshots() ?? [],
+                worldDataMove = launcher?.DescribeWorldDataMove(),
                 tailscaleUrl,
                 tailscaleQrSvg,
                 database = dbUp,
@@ -1398,6 +1399,34 @@ internal static class ControlEndpoints
             return ToOperationHttpResult(op);
         });
 
+        // The Seasons page's "Try again" after HNMO gave up moving the Season 6.3 data: the move is part of a start.
+        app.MapPost("/api/control/world-data-move/try-again", async (HttpContext ctx) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            if (launcher is null)
+            {
+                return Results.BadRequest(new { message = "Launcher is disabled.", messageKey = "launcherDisabled" });
+            }
+
+            if (!launcher.AllowWorldDataMoveAgain())
+            {
+                return Results.Conflict(new
+                {
+                    message = "There is nothing to try again. / Không có gì để thử lại.",
+                    messageEn = "There is nothing to try again.",
+                    messageVi = "Không có gì để thử lại.",
+                    messageKey = "nothingToTryAgain",
+                });
+            }
+
+            var op = await launcher.BeginControlOperationRichAsync("restart", null, ct => launcher.RestartGameCoreAsync(ct), waitToken: hostStopping, operationToken: hostStopping, startOnThreadPool: true).ConfigureAwait(false);
+            return ToOperationHttpResult(op);
+        });
+
         app.MapGet("/api/control/logs", (HttpContext ctx) =>
         {
             if (!HasHostToken(ctx))
@@ -2008,7 +2037,8 @@ internal static class ControlEndpoints
         RealmReadiness? readiness,
         bool seasonNineDataAvailable = true)
     {
-        _ = launcher;
+        // Players see only that the games open later, no host details.
+        var closedForMove = launcher?.DescribeWorldDataMove() is { State: "moving", AllGamesClosed: true } move ? move.Percent : (int?)null;
         var settingsPath = options.SettingsFilePath;
         var live = !string.IsNullOrWhiteSpace(settingsPath) && File.Exists(settingsPath)
             ? HostSettingsStore.LoadOrMigrate(settingsPath, null, null)
@@ -2059,6 +2089,7 @@ internal static class ControlEndpoints
             s9 = s9Effective,
             arena = arenaEnabled,
             classic = classicEnabled,
+            movingData = closedForMove,
             connect = new
             {
                 s6 = s6Enabled ? connectBase : (int?)null,

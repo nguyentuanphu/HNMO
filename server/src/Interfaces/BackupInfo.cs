@@ -23,15 +23,21 @@ using System.Text.Json;
 /// Season 6.3 has its own <c>hnmo_s6</c>; <c>hnmo_s9</c>, <c>hnmo_arena</c>,
 /// <c>hnmo_classic</c>): empty when the backup has no database dump, null for a backup made before HNMO recorded it.
 /// </param>
+/// <param name="SeparateSeasonSix">
+/// The mode the backup was made in: <c>true</c> when Season 6.3 had its own database, <c>false</c> when it shared one with
+/// the accounts, null when the backup doesn't say it. A restore brings this mode back.
+/// </param>
 public sealed record BackupInfo(
     string FileName,
     long SizeBytes,
     string CreatedSydney,
     bool HasDatabaseDump = false,
-    IReadOnlyList<string>? Databases = null);
+    IReadOnlyList<string>? Databases = null,
+    bool? SeparateSeasonSix = null);
 
 /// <summary>The <c>backup-contents.json</c> entry of a backup (i273): which realm databases its dump holds.</summary>
 /// <param name="Format">The entry's format, 1.</param>
 /// <param name="Databases">The databases, empty without a dump.</param>
 /// <param name="Manual">Whether the backup was created manually; manual backups are never pruned by automatic retention.</param>
-public sealed record BackupContents(int Format, IReadOnlyList<string> Databases, bool Manual = false);
+/// <param name="SeparateSeasonSix">The mode, as in <see cref="BackupInfo"/>; null in a backup of an older HNMO.</param>
+public sealed record BackupContents(int Format, IReadOnlyList<string> Databases, bool Manual = false, bool? SeparateSeasonSix = null);

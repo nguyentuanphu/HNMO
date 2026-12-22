@@ -249,7 +249,13 @@ internal static class DatabaseRestoreCoordinator
                 // i273: a backup without a realm database that this HNMO has would put the shared accounts and coins
                 // (hnmo) back in time while that realm keeps today's characters. Refused before anything changes, unless
                 // the host has seen the list and chose to restore anyway.
-                var leftAsTheyAre = existingDbs.Where(db => !targets.Contains(db, StringComparer.Ordinal)).ToList();
+                // A backup from before Season 6.3 had its own database holds it in the shared one: it isn't missing. The
+                // next start moves it into its own database again and sets the present one aside (GameLauncher.WorldDataMove).
+                var holdsSeasonSix = targets.Contains(MainDatabaseName, StringComparer.Ordinal)
+                    && ControlOperations.ReadBackupSeparateSeasonSix(Path.Combine(fullSaveDir, "backups", Path.GetFileName(fileName))) == false;
+                var leftAsTheyAre = existingDbs
+                    .Where(db => !targets.Contains(db, StringComparer.Ordinal) && !(holdsSeasonSix && db == "hnmo_s6"))
+                    .ToList();
                 if (leftAsTheyAre.Count > 0 && !allowMissingRealms)
                 {
                     throw new RestoreMissingRealmsException(leftAsTheyAre);

@@ -22,6 +22,11 @@ internal sealed partial class GameLauncher
     // Whether this start tries the move; the state file says "pending" then.
     private bool _triesWorldDataMove;
 
+    // The percent of a move which runs now, or -1.
+    private int _worldDataMovePercent = -1;
+
+    private volatile bool _worldDataMoveClosesAllGames;
+
     // The mode was changed during the start: the start begins again.
     private bool _startsInOtherMode;
 
@@ -51,8 +56,29 @@ internal sealed partial class GameLauncher
         }
         finally
         {
+            Volatile.Write(ref this._worldDataMovePercent, -1);
             this.ForgetUnusedWorldDataMoveTry();
         }
+    }
+
+    /// <summary>Tells the pages about a move which runs or didn't work.</summary>
+    /// <returns><c>null</c>, when there's nothing to tell.</returns>
+    internal WorldDataMoveView? DescribeWorldDataMove()
+    {
+        if (Volatile.Read(ref this._worldDataMovePercent) is >= 0 and var percent)
+        {
+            var allClosed = this._worldDataMoveClosesAllGames;
+            var (en, vi) = WorldDataMoveTexts.Moving(allClosed);
+            return new WorldDataMoveView("moving", percent, allClosed, CanTryAgain: false, en, vi);
+        }
+
+        if (options.MovesWorldData && WorldDataMoveState.Read(this.SaveFullPath) is { State: WorldDataMoveState.Failed } failed)
+        {
+            var (en, vi) = WorldDataMoveTexts.Notice(failed);
+            return new WorldDataMoveView("failed", 0, AllGamesClosed: false, failed.GaveUp, en, vi);
+        }
+
+        return null;
     }
 
     /// <summary>Lets HNMO try the move again after it gave up.</summary>
@@ -216,12 +242,13 @@ internal sealed partial class GameLauncher
         return remembered;
     }
 
+    private bool IsUpdateConfirmed() => this.IsUpdateConfirmedForTests?.Invoke() ?? UpdateApplier.FindStartedByInstaller(this.HnmoRoot) is null;
+
     // Until the installer has seen this version answer, it may still go back to the old one: the data isn't touched before.
     private async Task<bool> WaitForConfirmedUpdateAsync(LaunchProgressReporter progress, CancellationToken cancellationToken)
     {
-        var isConfirmed = this.IsUpdateConfirmedForTests ?? (() => UpdateApplier.FindStartedByInstaller(this.HnmoRoot) is null);
         var until = DateTime.UtcNow + InstallerConfirmLimit;
-        while (!isConfirmed())
+        while (!this.IsUpdateConfirmed())
         {
             if (DateTime.UtcNow > until)
             {
@@ -237,11 +264,32 @@ internal sealed partial class GameLauncher
 
     private async Task<WorldDataMoveReportResult> RunWorldDataMoveAsync(LaunchProgressReporter? progress, CancellationToken cancellationToken)
     {
+        this.ShowWorldDataMove(0, allGamesClosed: progress is not null);
+        try
+        {
+            return await this.RunWorldDataMoveProgramAsync(progress, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            // At a start the games are still closed: LaunchDetailedUnlockedAsync ends it.
+            Volatile.Write(ref this._worldDataMovePercent, progress is null ? -1 : 99);
+        }
+    }
+
+    private void ShowWorldDataMove(double fraction, bool allGamesClosed)
+    {
+        this._worldDataMoveClosesAllGames = allGamesClosed;
+        Volatile.Write(ref this._worldDataMovePercent, (int)(Math.Clamp(fraction, 0, 1) * 100));
+    }
+
+    private async Task<WorldDataMoveReportResult> RunWorldDataMoveProgramAsync(LaunchProgressReporter? progress, CancellationToken cancellationToken)
+    {
         progress?.SetMove(0, WorldDataMoveTexts.Step(null, 0, 0));
         var lastReport = DateTime.UtcNow.Ticks;
         var reports = new WorldDataMoveProgress(report =>
         {
             Interlocked.Exchange(ref lastReport, DateTime.UtcNow.Ticks);
+            this.ShowWorldDataMove(report.Fraction, allGamesClosed: progress is not null);
             progress?.SetMove(report.Fraction, WorldDataMoveTexts.Step(report.Step, report.Done, report.Total));
         });
         if (this.MoveWorldDataForTests is { } forTests)

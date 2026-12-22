@@ -64,6 +64,34 @@
     <div id="seasons-arena-rule-notice" class="alert alert-warning" role="alert">@Resources.ArenaAutoDisabledNotice</div>
 }
 
+@if (this._worldDataMove is { } move)
+{
+    <div id="seasons-data-move" class="alert @(move.IsRunning ? "alert-info" : "alert-warning")" role="status">
+        <p class="mb-0">@L(move.TextEn, move.TextVi)</p>
+        @if (move.IsRunning)
+        {
+            <div class="progress mt-2" role="progressbar" aria-valuenow="@move.Percent" aria-valuemin="0" aria-valuemax="100" aria-label="@L("Moving the data", "Đang chuyển dữ liệu")">
+                <div class="progress-bar" style="width: @(move.Percent)%">@(move.Percent)%</div>
+            </div>
+        }
+        else if (move.CanTryAgain && this.IsHostComputer)
+        {
+            <div class="d-flex flex-wrap gap-2 mt-2">
+                @if (!this._confirmMoveAgain)
+                {
+                    <button type="button" class="btn btn-sm btn-primary" id="seasons-data-move-again" title="@L("Move the Season 6.3 data into its own database now", "Chuyển dữ liệu Season 6.3 sang cơ sở dữ liệu riêng ngay bây giờ")" @onclick="() => this._confirmMoveAgain = true">@L("Try again", "Thử lại")</button>
+                }
+                else
+                {
+                    <span>@L("HNMO restarts and all players are disconnected until the data is moved.", "HNMO sẽ khởi động lại và mọi người chơi bị ngắt kết nối cho đến khi chuyển xong.")</span>
+                    <button type="button" class="btn btn-sm btn-danger" id="seasons-data-move-confirm" title="@L("Restart HNMO and move the data", "Khởi động lại HNMO và chuyển dữ liệu")" @onclick="this.MoveWorldDataAgainAsync">@L("Restart and move", "Khởi động lại và chuyển")</button>
+                    <button type="button" class="btn btn-sm btn-secondary" id="seasons-data-move-cancel" title="@L("Go on as before", "Tiếp tục như trước")" @onclick="() => this._confirmMoveAgain = false">@L("Cancel", "Huỷ")</button>
+                }
+            </div>
+        }
+    </div>
+}
+
 @if (this._realmStatuses.Values.Any(r => r.State is "starting" or "restarting"))
 {
     <div id="seasons-starting-banner" class="alert alert-info" role="status">

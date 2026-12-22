@@ -102,6 +102,7 @@ public sealed class WorldDataMoveRealPostgresTests
         CREATE SCHEMA IF NOT EXISTS hnmo;
         CREATE TABLE IF NOT EXISTS hnmo.hnmo_split_migration (status text);
         INSERT INTO hnmo.hnmo_split_migration VALUES ('completed');
+        SELECT 'CREATE DATABASE hnmo_s6' WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'hnmo_s6')\gexec
         """;
 
     /// <summary>The data is moved after the shared host is up and before any game opens; the next start does nothing again.</summary>
@@ -120,6 +121,7 @@ public sealed class WorldDataMoveRealPostgresTests
             Assert.That(events.Skip(2), Is.EquivalentTo(new[] { "START s6", "START s9" }));
             Assert.That(state?.State, Is.EqualTo(WorldDataMoveState.Done));
             Assert.That(host.Settings().StandaloneSharedHostMode, Is.True);
+            Assert.That(host.Launcher.DescribeWorldDataMove(), Is.Null);
         });
 
         await host.StopAsync().ConfigureAwait(false);
@@ -151,6 +153,9 @@ public sealed class WorldDataMoveRealPostgresTests
                 Assert.That(state?.Reason, Is.EqualTo(reason));
                 Assert.That(state?.Tries, Is.EqualTo(Math.Min(start, WorldDataMoveState.MaxTries)));
                 Assert.That(host.Settings().StandaloneSharedHostMode, Is.False);
+                Assert.That(host.Launcher.DescribeWorldDataMove()?.State, Is.EqualTo("failed"));
+                Assert.That(host.Launcher.DescribeWorldDataMove()?.CanTryAgain, Is.EqualTo(start >= WorldDataMoveState.MaxTries));
+                Assert.That(host.PlayersMovingData(), Is.Null, "the games are open");
             });
             await host.StopAsync().ConfigureAwait(false);
         }
@@ -165,6 +170,41 @@ public sealed class WorldDataMoveRealPostgresTests
             Assert.That(host.Events().Take(2), Is.EqualTo(new[] { "START shared", "MOVE s6 1" }));
             Assert.That(WorldDataMoveState.Read(host.SaveDir)?.State, Is.EqualTo(WorldDataMoveState.Done));
             Assert.That(host.Launcher.AllowWorldDataMoveAgain(), Is.False);
+        });
+    }
+
+    /// <summary>While the data is moved, and until the games are open, the pages of the players and the host say so.</summary>
+    [Test]
+    public async Task ThePagesSayThatTheDataIsMovedAsync()
+    {
+        await using var host = await Host.CreateAsync(seasonSix: true).ConfigureAwait(false);
+        var moving = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var goOn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        host.Launcher.MoveWorldDataForTests = async (reports, _) =>
+        {
+            reports.Report(new WorldDataMoveReport("copying", 1, 2, null));
+            moving.SetResult();
+            await goOn.Task.ConfigureAwait(false);
+            return new WorldDataMoveReportResult(false, "in-use");
+        };
+        var start = host.StartAsync();
+        await moving.Task.WaitAsync(TimeSpan.FromMinutes(1)).ConfigureAwait(false);
+        var view = host.Launcher.DescribeWorldDataMove();
+        Assert.Multiple(() =>
+        {
+            Assert.That(view?.State, Is.EqualTo("moving"));
+            Assert.That(view?.AllGamesClosed, Is.True);
+            Assert.That(view?.Percent, Is.InRange(30, 45));
+            Assert.That(view?.TextEn, Does.Contain("All games stay closed"));
+            Assert.That(view?.TextVi, Does.Contain("Tất cả game tạm đóng"));
+            Assert.That(host.PlayersMovingData(), Is.EqualTo(view?.Percent));
+        });
+        goOn.SetResult();
+        await start.ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(host.PlayersMovingData(), Is.Null);
+            Assert.That(host.Launcher.DescribeWorldDataMove()?.TextEn, Does.Contain("Another program uses the database"));
         });
     }
 
@@ -238,6 +278,70 @@ public sealed class WorldDataMoveRealPostgresTests
             Assert.That(host.Events(), Is.EquivalentTo(new[] { "START shared", "START s6", "START s9" }));
             Assert.That(host.Settings().StandaloneSharedHostMode, Is.True);
             Assert.That(WorldDataMoveState.Read(host.SaveDir)?.State, Is.EqualTo(WorldDataMoveState.Done));
+        });
+    }
+
+    /// <summary>
+    /// A backup brings back the mode it was made in, in both directions: the data of an old one is moved again at the next
+    /// start, and one of the new mode never opens the old world.
+    /// </summary>
+    [Test]
+    public async Task ABackupBringsItsModeBackAsync()
+    {
+        await using var host = await Host.CreateAsync(seasonSix: true).ConfigureAwait(false);
+        await host.Launcher.EnsureDatabaseRunningAsync(CancellationToken.None).ConfigureAwait(false);
+        var before = await host.BackUpAsync(new DateTimeOffset(2026, 12, 19, 3, 0, 0, TimeSpan.Zero)).ConfigureAwait(false);
+        await host.StartAsync().ConfigureAwait(false);
+        var after = await host.BackUpAsync(new DateTimeOffset(2026, 12, 19, 4, 0, 0, TimeSpan.Zero)).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(before.SeparateSeasonSix, Is.False);
+            Assert.That(before.Databases, Does.Not.Contain("hnmo_s6"));
+            Assert.That(after.SeparateSeasonSix, Is.True);
+            Assert.That(after.Databases, Does.Contain("hnmo_s6"));
+            Assert.That(ControlOperations.ListBackups(host.SaveDir).Select(b => b.SeparateSeasonSix), Is.EquivalentTo(new bool?[] { true, false }));
+        });
+
+        // The old backup holds Season 6.3, so nothing is missing in it.
+        host.ClearEvents();
+        await host.RestoreAsync(before).ConfigureAwait(false);
+        await host.StartAsync().ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(host.Events().Where(e => !e.StartsWith("STOP", StringComparison.Ordinal)).Take(2), Is.EqualTo(new[] { "START shared", "MOVE s6 1" }));
+            Assert.That(host.Settings().StandaloneSharedHostMode, Is.True);
+        });
+
+        // Back in the old mode, as after a move which didn't work; then the backup of the new mode.
+        await host.StopAsync().ConfigureAwait(false);
+        await host.RestoreAsync(before).ConfigureAwait(false);
+        Assert.That(host.Settings().StandaloneSharedHostMode, Is.False);
+        await host.RestoreAsync(after).ConfigureAwait(false);
+        host.ClearEvents();
+        await host.StartAsync().ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(host.Events(), Is.EquivalentTo(new[] { "START shared", "START s6", "START s9" }));
+            Assert.That(host.Settings().StandaloneSharedHostMode, Is.True);
+        });
+    }
+
+    /// <summary>Season 6.3 which is switched on while the update isn't confirmed waits too.</summary>
+    [Test]
+    public async Task SwitchingTheSeasonOnWaitsForTheConfirmedUpdateAsync()
+    {
+        await using var host = await Host.CreateAsync(seasonSix: false).ConfigureAwait(false);
+        host.Launcher.IsUpdateConfirmedForTests = () => false;
+        await host.StartAsync().ConfigureAwait(false);
+        var settings = host.Settings();
+        settings.SeasonSixEnabled = true;
+        HostSettingsStore.Save(host.SettingsPath, settings);
+        var (started, error) = await host.Launcher.StartRealmDetailedAsync(HnmoSeasonInstance.SeasonSix, CancellationToken.None).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(started, Is.False);
+            Assert.That(error, Does.Contain("The update wasn't confirmed yet."));
+            Assert.That(host.Events(), Has.None.StartsWith("MOVE"));
         });
     }
 
@@ -420,6 +524,27 @@ public sealed class WorldDataMoveRealPostgresTests
         {
             var (ok, error) = await this.Launcher.StopGameDetailedAsync(CancellationToken.None).ConfigureAwait(false);
             Assert.That(ok, Is.True, error);
+        }
+
+        public int? PlayersMovingData()
+        {
+            var answer = System.Text.Json.JsonSerializer.SerializeToElement(ControlEndpoints.BuildSeasonsPayload(this.Options, this.Launcher, null)).GetProperty("movingData");
+            return answer.ValueKind == System.Text.Json.JsonValueKind.Null ? null : answer.GetInt32();
+        }
+
+        public async Task<BackupInfo> BackUpAsync(DateTimeOffset time)
+        {
+            var dump = Path.Combine(this.SaveDir, "backup-db.sql.tmp");
+            await ControlEndpoints.RunPgDumpAsync(Path.Combine(this._bin, OperatingSystem.IsWindows() ? "pg_dump.exe" : "pg_dump"), this.Options.DatabasePort, Lifecycle.TestPassword, dump, CancellationToken.None).ConfigureAwait(false);
+            var backup = ControlOperations.CreateBackupZip(this.SaveDir, dump, utcNow: time);
+            File.Delete(dump);
+            return backup;
+        }
+
+        public async Task RestoreAsync(BackupInfo backup)
+        {
+            var outcome = await this.Launcher.ExecuteBackupRestoreAsync(this.SaveDir, backup.FileName, InstallIdChoice.KeepThisFolder, allowDatabaseRestore: true).ConfigureAwait(false);
+            Assert.That(outcome.Ok, Is.True, outcome.Error);
         }
 
         public async ValueTask DisposeAsync()

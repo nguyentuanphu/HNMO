@@ -91,6 +91,15 @@ internal sealed record WorldDataMoveState(
         => state is not null && state.State != Done && state.Version == version ? state.Tries : 0;
 }
 
+/// <summary>What the pages show of the move.</summary>
+/// <param name="State">"moving", or "failed" when the last try didn't work.</param>
+/// <param name="Percent">How much is done.</param>
+/// <param name="AllGamesClosed">Whether all games wait for it, not only Season 6.3.</param>
+/// <param name="CanTryAgain">Whether HNMO waits for the host's "Try again".</param>
+/// <param name="TextEn">The text for the host in English.</param>
+/// <param name="TextVi">The text for the host in Vietnamese.</param>
+internal sealed record WorldDataMoveView(string State, int Percent, bool AllGamesClosed, bool CanTryAgain, string TextEn, string TextVi);
+
 /// <summary>The texts for the host, in both languages.</summary>
 internal static class WorldDataMoveTexts
 {
@@ -144,6 +153,16 @@ internal static class WorldDataMoveTexts
             : ($"The Season 6.3 data couldn't be moved into its own database. {en} Nothing was changed and all games run as before. HNMO tries it again when you restart it.",
                 $"Chưa chuyển được dữ liệu Season 6.3 sang cơ sở dữ liệu riêng. {vi} Không có gì bị thay đổi, các game vẫn chạy như trước. HNMO sẽ thử lại khi anh/chị khởi động lại.");
     }
+
+    /// <summary>Says that the data is being moved.</summary>
+    /// <param name="allGamesClosed">Whether all games wait for it, not only Season 6.3.</param>
+    /// <returns>The text in English and in Vietnamese.</returns>
+    internal static (string En, string Vi) Moving(bool allGamesClosed)
+        => allGamesClosed
+            ? ("The Season 6.3 data is being moved into its own database. All games stay closed until it's done. The old data is kept.",
+                "Đang chuyển dữ liệu Season 6.3 sang cơ sở dữ liệu riêng. Tất cả game tạm đóng cho đến khi xong. Dữ liệu cũ vẫn được giữ lại.")
+            : ("The Season 6.3 data is being moved into its own database. Season 6.3 opens when it's done. The old data is kept.",
+                "Đang chuyển dữ liệu Season 6.3 sang cơ sở dữ liệu riêng. Xong thì Season 6.3 sẽ mở. Dữ liệu cũ vẫn được giữ lại.");
 
     /// <summary>Names a step for the progress bar.</summary>
     /// <param name="step">The step, as the server program names it.</param>
