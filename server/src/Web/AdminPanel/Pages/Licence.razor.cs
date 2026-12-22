@@ -25,8 +25,8 @@ using QRCoder;
 /// <summary>
 /// The licence shop (owner, 2026-11-28): the licence in use, the hub's packages, a 14-day trial, and paying by card,
 /// PayOS or a bank transfer (VietQR drawn here); the licence arrives and is used without a restart.
-/// Shown as "Server plan" (owner, 2026-12-06): a host without a licence is on the Free plan and sees its limits and a
-/// small Upgrade button, never "licence", "trial", "renewal" or "expired". The old address /licence opens /server-plan.
+/// Shown as "Server plan" (owner, 2026-12-06): a host without a licence is on the Community plan and sees its limits,
+/// never "licence", "trial", "renewal", "expired", prices, or upgrade wording. The old address /licence opens /server-plan.
 /// </summary>
 public partial class Licence : ComponentBase, IDisposable
 {
@@ -47,7 +47,6 @@ public partial class Licence : ComponentBase, IDisposable
     private bool _busy;
     private string _upgradeTo = string.Empty;
     private string _toMachine = string.Empty;
-    private bool _showPlans;
     private string _licenseText = string.Empty;
     private string _requestName = string.Empty;
     private string _requestContact = string.Empty;
@@ -87,11 +86,11 @@ public partial class Licence : ComponentBase, IDisposable
 
     private bool Waiting => this._hub.Purchase is not null;
 
-    /// <summary>Gets a value indicating whether the server is on the Free plan (no usable plan file).</summary>
+    /// <summary>Gets a value indicating whether the server is on the Community plan (no usable plan file).</summary>
     private bool IsFree => this._status is not { IsValid: true };
 
-    /// <summary>Gets a value indicating whether the paid plans are shown: on a paid plan, while a payment waits, or after "Upgrade".</summary>
-    private bool ShowPlans => !this.IsFree || this.Waiting || this._showPlans;
+    /// <summary>Gets a value indicating whether the paid plans are shown: on a paid plan or while a payment waits.</summary>
+    private bool ShowPlans => !this.IsFree || this.Waiting;
 
     /// <summary>Gets a value indicating whether this computer holds a verified developer-machine exemption from the folder limit.</summary>
     private bool DeveloperMachineExempt => DeveloperHub.IsDeveloperMachineExempt();

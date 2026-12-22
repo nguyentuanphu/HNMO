@@ -9,6 +9,7 @@ using System.Text;
 using System.Text.Json.Serialization;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.CashShop;
+using HNMO.GameLogic.CastleSiege;
 using HNMO.GameLogic.Crywolf;
 using HNMO.GameLogic.Gens;
 using HNMO.GameLogic.MiniGames.Doppelganger;
@@ -42,6 +43,7 @@ public class DataInitialization : DataInitializationBase
     private static readonly IReadOnlySet<Type> DisabledByDefaultClassicPlugIns = new HashSet<Type>
     {
         typeof(CashShopFeaturePlugIn),
+        typeof(CastleSiegePlugIn),
         typeof(CrywolfPlugIn),
         typeof(DoppelgangerFeaturePlugIn),
         typeof(ImperialGuardianFeaturePlugIn),
@@ -200,6 +202,13 @@ public class DataInitialization : DataInitializationBase
                 MiniGameType.DevilSquare => miniGame.GameLevel is >= 1 and <= 4,
                 _ => false,
             };
+
+            if ((miniGame.Type == MiniGameType.BloodCastle && miniGame.GameLevel == 6)
+                || (miniGame.Type == MiniGameType.DevilSquare && miniGame.GameLevel == 4))
+            {
+                miniGame.MaximumCharacterLevel = ClassicRules.MaximumLevel;
+                miniGame.MaximumSpecialCharacterLevel = ClassicRules.MaximumLevel;
+            }
         }
 
         foreach (var monster in configuration.Monsters)
