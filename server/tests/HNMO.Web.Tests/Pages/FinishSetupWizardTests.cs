@@ -1241,7 +1241,9 @@ public sealed class FinishSetupWizardTests : IDisposable
         using (var dashCtx = this.CreateDashboardContext(host))
         {
             var dash = dashCtx.Render<Index>();
-            Assert.That(dash.Find("#finish-setup-checklist").TextContent, Does.Contain("0 / 5"));
+            Assert.That(dash.Find("#finish-setup-done").TextContent, Is.EqualTo("Done"));
+            Assert.That(dash.Find("#finish-setup-later").TextContent, Does.Contain("optional"));
+            Assert.That(dash.Find("#chk-safety").HasAttribute("checked"), Is.False);
             Assert.That(dash.Find("#finish-setup-launch").TextContent, Does.Contain("Review setup"));
         }
     }

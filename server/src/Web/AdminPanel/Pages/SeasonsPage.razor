@@ -64,7 +64,7 @@
     <div id="seasons-arena-rule-notice" class="alert alert-warning" role="alert">@Resources.ArenaAutoDisabledNotice</div>
 }
 
-@if (this._realmStatuses.Values.Any(r => r.State is "starting" or "restarting"))
+@if (this._realmStatuses.Values.Any(r => r.IsComingUp))
 {
     <div id="seasons-starting-banner" class="alert alert-info" role="status">
         @this.StartingRealmBannerText()
@@ -99,11 +99,12 @@
                                type="checkbox"
                                class="form-check-input"
                                title="@this.SeasonSwitchTitle(HnmoSeasonInstance.SeasonSix)"
-                               disabled="@(!this.IsHostComputer || this.IsSeasonSwitchDisabledByHubLimit(HnmoSeasonInstance.SeasonSix))"
+                               disabled="@(this._switching || !this.IsHostComputer || this.IsSeasonSwitchDisabledByHubLimit(HnmoSeasonInstance.SeasonSix))"
                                @bind:get="settings.SeasonSixEnabled"
                                @bind:set="this.OnSeasonSixToggled" />
                         <label class="form-check-label" for="season-six-enabled">@Resources.SeasonsEnableLabel</label>
                     </div>
+                    @this.SwitchProgress(HnmoSeasonInstance.SeasonSix)
                     @if (this._realmStatuses.TryGetValue(HnmoSeasonInstance.SeasonSix, out var s6Live) && !string.IsNullOrWhiteSpace(s6Live.LastError))
                     {
                         <div class="alert alert-danger py-1 px-2 small mb-2" id="season-s6-error">@s6Live.LastError</div>
@@ -111,7 +112,14 @@
                     <div class="mt-auto d-flex flex-wrap gap-2">
                         @if (s6Panel?.Url is { } s6Url)
                         {
-                            <a class="btn btn-sm btn-outline-primary" id="season-s6-open" href="@(s6Panel.IsCurrent ? "#season-card-s6" : s6Url)">@Resources.SeasonsOpenPanel</a>
+                            @if (s6Panel.IsCurrent || this.CanOpenPanel(HnmoSeasonInstance.SeasonSix))
+                            {
+                                <a class="btn btn-sm btn-outline-primary" id="season-s6-open" href="@(s6Panel.IsCurrent ? "#season-card-s6" : s6Url)">@Resources.SeasonsOpenPanel</a>
+                            }
+                            else
+                            {
+                                <button type="button" class="btn btn-sm btn-outline-primary" id="season-s6-open" disabled title="@L("Opens when this season is running.", "Mở được khi season này đã chạy.")">@Resources.SeasonsOpenPanel</button>
+                            }
                         }
                         @if (this.IsHostComputer && settings.SeasonSixEnabled)
                         {
@@ -163,15 +171,23 @@
                                type="checkbox"
                                class="form-check-input"
                                title="@this.SeasonSwitchTitle(HnmoSeasonInstance.SeasonNine)"
-                               disabled="@(!this.IsHostComputer || !this.SeasonNineDataAvailable || this.IsSeasonSwitchDisabledByHubLimit(HnmoSeasonInstance.SeasonNine))"
+                               disabled="@(this._switching || !this.IsHostComputer || !this.SeasonNineDataAvailable || this.IsSeasonSwitchDisabledByHubLimit(HnmoSeasonInstance.SeasonNine))"
                                @bind:get="settings.SeasonNineEnabled"
                                @bind:set="this.OnSeasonNineToggled" />
                         <label class="form-check-label" for="season-nine-enabled">@Resources.SeasonsEnableLabel</label>
                     </div>
+                    @this.SwitchProgress(HnmoSeasonInstance.SeasonNine)
                     <div class="mt-auto d-flex flex-wrap gap-2">
                         @if (s9Panel?.Url is { } s9Url)
                         {
-                            <a class="btn btn-sm btn-outline-primary" id="season-s9-open" href="@(s9Panel.IsCurrent ? "#season-card-s9" : s9Url)">@Resources.SeasonsOpenPanel</a>
+                            @if (s9Panel.IsCurrent || this.CanOpenPanel(HnmoSeasonInstance.SeasonNine))
+                            {
+                                <a class="btn btn-sm btn-outline-primary" id="season-s9-open" href="@(s9Panel.IsCurrent ? "#season-card-s9" : s9Url)">@Resources.SeasonsOpenPanel</a>
+                            }
+                            else
+                            {
+                                <button type="button" class="btn btn-sm btn-outline-primary" id="season-s9-open" disabled title="@L("Opens when this season is running.", "Mở được khi season này đã chạy.")">@Resources.SeasonsOpenPanel</button>
+                            }
                         }
                         @if (this.IsHostComputer && settings.SeasonNineEnabled)
                         {
@@ -208,15 +224,23 @@
                                type="checkbox"
                                class="form-check-input"
                                title="@this.SeasonSwitchTitle(HnmoSeasonInstance.Arena)"
-                               disabled="@(!this.IsHostComputer || this.IsSeasonSwitchDisabledByHubLimit(HnmoSeasonInstance.Arena))"
+                               disabled="@(this._switching || !this.IsHostComputer || this.IsSeasonSwitchDisabledByHubLimit(HnmoSeasonInstance.Arena))"
                                @bind:get="settings.ArenaEnabled"
                                @bind:set="this.OnArenaToggled" />
                         <label class="form-check-label" for="arena-enabled">@Resources.SeasonsEnableLabel</label>
                     </div>
+                    @this.SwitchProgress(HnmoSeasonInstance.Arena)
                     <div class="mt-auto d-flex flex-wrap gap-2">
                         @if (arenaPanel?.Url is { } arenaUrl)
                         {
-                            <a class="btn btn-sm btn-outline-primary" id="season-arena-open" href="@(arenaPanel.IsCurrent ? "#season-card-arena" : arenaUrl)">@Resources.SeasonsOpenPanel</a>
+                            @if (arenaPanel.IsCurrent || this.CanOpenPanel(HnmoSeasonInstance.Arena))
+                            {
+                                <a class="btn btn-sm btn-outline-primary" id="season-arena-open" href="@(arenaPanel.IsCurrent ? "#season-card-arena" : arenaUrl)">@Resources.SeasonsOpenPanel</a>
+                            }
+                            else
+                            {
+                                <button type="button" class="btn btn-sm btn-outline-primary" id="season-arena-open" disabled title="@L("Opens when this season is running.", "Mở được khi season này đã chạy.")">@Resources.SeasonsOpenPanel</button>
+                            }
                         }
                         @if (this.IsHostComputer && settings.ArenaEnabled)
                         {
@@ -260,15 +284,23 @@
                                type="checkbox"
                                class="form-check-input"
                                title="@this.SeasonSwitchTitle(HnmoSeasonInstance.Classic)"
-                               disabled="@(!this.IsHostComputer || this.IsSeasonSwitchDisabledByHubLimit(HnmoSeasonInstance.Classic))"
+                               disabled="@(this._switching || !this.IsHostComputer || this.IsSeasonSwitchDisabledByHubLimit(HnmoSeasonInstance.Classic))"
                                @bind:get="settings.ClassicEnabled"
                                @bind:set="this.OnClassicToggled" />
                         <label class="form-check-label" for="classic-enabled">@Resources.SeasonsEnableLabel</label>
                     </div>
+                    @this.SwitchProgress(HnmoSeasonInstance.Classic)
                     <div class="mt-auto d-flex flex-wrap gap-2">
                         @if (classicPanel?.Url is { } classicUrl)
                         {
-                            <a class="btn btn-sm btn-outline-primary" id="season-classic-open" href="@(classicPanel.IsCurrent ? "#season-card-classic" : classicUrl)">@Resources.SeasonsOpenPanel</a>
+                            @if (classicPanel.IsCurrent || this.CanOpenPanel(HnmoSeasonInstance.Classic))
+                            {
+                                <a class="btn btn-sm btn-outline-primary" id="season-classic-open" href="@(classicPanel.IsCurrent ? "#season-card-classic" : classicUrl)">@Resources.SeasonsOpenPanel</a>
+                            }
+                            else
+                            {
+                                <button type="button" class="btn btn-sm btn-outline-primary" id="season-classic-open" disabled title="@L("Opens when this season is running.", "Mở được khi season này đã chạy.")">@Resources.SeasonsOpenPanel</button>
+                            }
                         }
                         @if (this.IsHostComputer && settings.ClassicEnabled)
                         {
@@ -286,7 +318,7 @@
     @if (this.IsHostComputer)
     {
         <div class="d-flex flex-wrap gap-2 align-items-center mb-4">
-            <button type="button" id="save-seasons-btn" class="btn btn-primary" @onclick="this.SaveAsync">@Resources.SeasonsSaveButton</button>
+            <button type="button" id="save-seasons-btn" class="btn btn-primary" disabled="@this._switching" @onclick="this.SaveAsync">@Resources.SeasonsSaveButton</button>
             @if (this.RestartService.IsSupported)
             {
                 @if (!this._confirmRestart)
@@ -305,4 +337,19 @@
 else
 {
     <div class="alert alert-secondary" id="seasons-empty" role="status">@L("Host season settings are not loaded yet. Save or initialize host settings on the host computer.", "Chưa tải được cài đặt các mùa của máy chủ. Hãy khởi tạo hoặc lưu cài đặt trên máy chủ.")</div>
+}
+
+@code {
+    /// <summary>The progress of a season that is being switched, right below its switch.</summary>
+    private RenderFragment SwitchProgress(string season) => @<text>
+        @if (this.ProgressText(season) is { } progress)
+        {
+            <div class="mb-2" id="@($"season-{season}-progress")" role="status" data-season-switch>
+                <div class="progress mb-1" style="height: 0.6rem;">
+                    <div class="progress-bar progress-bar-striped progress-bar-animated w-100"></div>
+                </div>
+                <div class="small">@progress</div>
+            </div>
+        }
+    </text>;
 }
