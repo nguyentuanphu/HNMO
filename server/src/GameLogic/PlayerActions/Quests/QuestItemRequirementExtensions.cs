@@ -42,6 +42,7 @@ public static class QuestItemRequirementExtensions
 
     /// <summary>
     /// Returns all items in <paramref name="inventory"/> that match <paramref name="requirement"/>.
+    /// Equipped items don't count, because they aren't handed in.
     /// </summary>
     /// <param name="inventory">The player's inventory storage.</param>
     /// <param name="requirement">The quest item requirement.</param>
@@ -49,6 +50,38 @@ public static class QuestItemRequirementExtensions
     public static IEnumerable<Item> GetMatchingItems(this IStorage? inventory, QuestItemRequirement requirement)
     {
         ArgumentNullException.ThrowIfNull(requirement);
-        return inventory?.Items.Where(requirement.MatchesItem) ?? [];
+        return inventory?.Items.Where(item => item.ItemSlot > InventoryConstants.LastEquippableItemSlotIndex && requirement.MatchesItem(item)) ?? [];
+    }
+
+    /// <summary>
+    /// Gets the items of the inventory which are handed in for the required items of the quest. Each item is handed in
+    /// for one requirement only. The requirements of a certain level pick first, so that a requirement of any level
+    /// doesn't take the item which they need.
+    /// </summary>
+    /// <param name="inventory">The player's inventory storage.</param>
+    /// <param name="quest">The quest.</param>
+    /// <param name="missing">The first requirement which isn't fulfilled, if the result is <c>null</c>.</param>
+    /// <returns>The handed in items, or <c>null</c> if the inventory doesn't have all the required items.</returns>
+    public static List<Item>? GetHandedInItems(this IStorage? inventory, QuestDefinition quest, out QuestItemRequirement? missing)
+    {
+        ArgumentNullException.ThrowIfNull(quest);
+        missing = null;
+        var handedInItems = new List<Item>();
+        foreach (var requirement in quest.RequiredItems.OrderBy(requirement => requirement.GetRequiredItemLevel() is null))
+        {
+            var items = inventory.GetMatchingItems(requirement)
+                .Where(item => !handedInItems.Exists(handedIn => ReferenceEquals(handedIn, item)))
+                .Take(requirement.MinimumNumber)
+                .ToList();
+            if (items.Count < requirement.MinimumNumber)
+            {
+                missing = requirement;
+                return null;
+            }
+
+            handedInItems.AddRange(items);
+        }
+
+        return handedInItems;
     }
 }
