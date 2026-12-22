@@ -32,7 +32,8 @@ public class ClientDownloadPageTests
         Assert.That(html, Does.Contain("play.example.com:47406"));
         Assert.That(html, Does.Contain("https://download.hnmo.au/releases/1.0.6/HNMO-client.zip"));
         Assert.That(html, Does.Contain("/download/hnmo-server.json"));
-        Assert.That(html, Does.Contain("hnmo://join"));
+        Assert.That(html, Does.Contain("Open HNMO.exe and add this server"));
+        Assert.That(html, Does.Contain("Mở HNMO.exe và thêm máy chủ này"));
         Assert.That(html, Does.Contain("id=\"hnmo-dev-credit\""));
         Assert.That(html, Does.Contain("Powered by HNMO, developed by HenryN"));
         Assert.That(html, Does.Contain("Vận hành bởi HNMO, phát triển bởi HenryN"));

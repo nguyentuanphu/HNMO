@@ -874,7 +874,7 @@ internal static class ClientDownloadPage
       <h2 data-i18n="guideTitle">How to play</h2>
       <ol>
         <li data-i18n="step1">Download and extract HNMO-client.zip to a writable folder (e.g. Documents\HNMO-client).</li>
-        <li data-i18n="step2">Open HNMO Launcher.exe and add this server using the hnmo://join link or server list (hnmo-server.json remains available for legacy imports).</li>
+        <li data-i18n="step2">Open HNMO.exe and add this server: use the join link on its website, or type its address in the server list. (hnmo-server.json next to the launcher still works.)</li>
         <li data-i18n="step3">Pick your realm in the launcher and press Play.</li>
       </ol>
       <p id="seasonNote" class="season-note"{{seasonNoteHidden}}>{{seasonNoteInitial}}</p>
@@ -1027,7 +1027,7 @@ internal static class ClientDownloadPage
       btnDownloadProfile: 'Download hnmo-server.json',
       guideTitle: 'How to play',
       step1: 'Download and extract HNMO-client.zip to a writable folder (e.g. Documents\\HNMO-client).',
-      step2: 'Open HNMO Launcher.exe and add this server using the hnmo://join link or server list (hnmo-server.json remains available for legacy imports).',
+      step2: 'Open HNMO.exe and add this server: use the join link on its website, or type its address in the server list. (hnmo-server.json next to the launcher still works.)',
       step3: 'Pick your realm in the launcher and press Play.',
       backHome: '← Back to home',
       devCredit: 'Powered by HNMO, developed by HenryN',
@@ -1042,7 +1042,7 @@ internal static class ClientDownloadPage
       btnDownloadProfile: 'Tải hnmo-server.json',
       guideTitle: 'Hướng dẫn cài đặt',
       step1: 'Tải và giải nén HNMO-client.zip vào thư mục có quyền ghi (ví dụ Documents\\HNMO-client).',
-      step2: 'Mở HNMO Launcher.exe và thêm máy chủ qua liên kết hnmo://join hoặc danh sách máy chủ (tệp hnmo-server.json vẫn hỗ trợ nhập kiểu cũ).',
+      step2: 'Mở HNMO.exe và thêm máy chủ này: dùng liên kết tham gia trên trang web của máy chủ, hoặc nhập địa chỉ vào danh sách máy chủ. (Vẫn có thể đặt tệp hnmo-server.json cạnh launcher.)',
       step3: 'Chọn cụm máy chủ trong launcher và bấm Play.',
       backHome: '← Quay lại trang chủ',
       devCredit: 'Vận hành bởi HNMO, phát triển bởi HenryN',
