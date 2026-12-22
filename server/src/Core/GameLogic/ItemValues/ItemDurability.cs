@@ -34,4 +34,27 @@ public static class ItemDurability
         var bonus = item.IsAncient ? AncientBonus : item.IsExcellent ? ExcellentBonus : 0;
         return Math.Min(Maximum, item.BaseDurability + LevelBonus[item.Level] + bonus);
     }
+
+    /// <summary>Gets how much of its effect an item in an equipment slot has.</summary>
+    /// <param name="item">The item.</param>
+    /// <returns>The factor from 0 to 1. Only a durability of 0 lowers the one of pets and transformation rings.</returns>
+    public static float GetCurrentFactor(IEquippedItem item)
+    {
+        if (item.Durability == 0)
+        {
+            return 0;
+        }
+
+        if (item.Slot == EquipmentSlots.PetSlot || item.IsTrainablePet || item.IsTransformationRing)
+        {
+            return 1;
+        }
+
+        // The thresholds have single precision, so exactly 30 % can lie below its threshold.
+        float maximum = GetMaximumOfOnePiece(item);
+        return item.Durability < (float)(maximum * 0.2f) ? 1f - 0.5f
+            : item.Durability < (float)(maximum * 0.3f) ? 1f - 0.3f
+            : item.Durability < (float)(maximum * 0.5f) ? 1f - 0.2f
+            : 1f;
+    }
 }
