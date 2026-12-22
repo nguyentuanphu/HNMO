@@ -13,8 +13,15 @@ internal sealed class StartupCancelledException : Exception
     /// Initializes a new instance of the <see cref="StartupCancelledException"/> class.
     /// </summary>
     /// <param name="message">The message which says what was cancelled.</param>
-    public StartupCancelledException(string message)
+    /// <param name="exitCode">The exit code of the process.</param>
+    public StartupCancelledException(string message, int exitCode = 1)
         : base(message)
     {
+        this.ExitCode = exitCode;
     }
+
+    /// <summary>
+    /// Gets the exit code of the process.
+    /// </summary>
+    public int ExitCode { get; }
 }

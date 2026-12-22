@@ -237,7 +237,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         catch (Exception ex) when (FindStartupCancellation(ex) is { } cancellation)
         {
             Console.WriteLine(cancellation.Message);
-            Environment.ExitCode = 1;
+            Environment.ExitCode = cancellation.ExitCode;
 
             // The exit handler above cancels the source unless it's cancelled already, but it's disposed when we return.
             await exitCts.CancelAsync().ConfigureAwait(false);
@@ -1806,6 +1806,45 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         throw new StartupCancelledException(FormatDatabaseCheckFailureMessage(season, databaseName, maxAttempts));
     }
 
+    /// <summary>
+    /// Stops the start when a newer version already moved the world data out of the shared database, or when that can't
+    /// be read after the usual retries.
+    /// </summary>
+    /// <param name="isMovedAsync">Reads whether the data was moved.</param>
+    /// <param name="season">The season of this program.</param>
+    /// <param name="databaseName">The name of the database, for the message.</param>
+    /// <param name="delayAsync">Waits between two attempts (tests).</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    internal static async Task ThrowIfWorldDataMovedAsync(
+        Func<CancellationToken, Task<bool>> isMovedAsync,
+        string season,
+        string? databaseName,
+        Func<TimeSpan, CancellationToken, Task>? delayAsync = null,
+        CancellationToken cancellationToken = default)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                if (await isMovedAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    throw new StartupCancelledException(NewerDataText.Both, HostSettingsStore.NewerDataExitCode);
+                }
+
+                return;
+            }
+            catch (DatabaseCheckFailedException ex)
+            {
+                if (attempt >= DatabaseCheckMaxAttempts)
+                {
+                    throw new StartupCancelledException(FormatDatabaseCheckFailureMessage(season, databaseName, DatabaseCheckMaxAttempts, ex.SqlState));
+                }
+
+                await (delayAsync ?? Task.Delay)(DatabaseCheckRetryDelays[attempt - 1], cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
     internal static async Task<DatabaseInitializationDecision> PrepareDatabaseInitializationAsync(
         Func<CancellationToken, Task<bool>> databaseExistsAsync,
         Func<CancellationToken, Task<bool>> configurationExistsAsync,
@@ -1889,6 +1928,16 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         await PostgresBootstrap.RecoverInterruptedSwapIfMissingAsync(
             resolvedConnectionString,
             loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
+
+        // After the recovery, because it can bring the database back, and before anything is written to it.
+        if (!string.IsNullOrWhiteSpace(resolvedConnectionString))
+        {
+            await ThrowIfWorldDataMovedAsync(
+                token => WorldDataMoveGuard.IsMovedAsync(resolvedConnectionString, token),
+                HnmoSeasonInstance.Current,
+                databaseName).ConfigureAwait(false);
+        }
+
         var createTestAccounts = ShouldCreateTestAccounts([], Environment.GetEnvironmentVariable(TestAccountsEnvVar));
         var decision = await PrepareDatabaseInitializationAsync(
             contextProvider.DatabaseExistsAsync,
