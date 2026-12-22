@@ -332,6 +332,7 @@ public sealed class MarketPlugIn :
             // Default to fail-closed before calling SaveProgressAsync so any unknown-outcome exception keeps
             // the listing, held item, and listing fee intact instead of risking a duplicate item.
             keepOnUncertain = true;
+            Exception? unknownOutcome = null;
             try
             {
                 saved = await player.SaveProgressAsync().ConfigureAwait(false);
@@ -342,12 +343,16 @@ public sealed class MarketPlugIn :
                 saved = false;
                 keepOnUncertain = false;
             }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                unknownOutcome = ex;
+            }
 
             if (!saved)
             {
-                if (player.SavesDisabled)
+                if (unknownOutcome is not null || player.SavesDisabled)
                 {
-                    player.Logger.LogError("Market: save outcome lost for listing {ListingId} of {Login} (SavesDisabled); keeping listing and held item without rollback.", listing.Id, login);
+                    player.Logger.LogError(unknownOutcome, "Market: save outcome lost for listing {ListingId} of {Login}; keeping listing and held item without rollback.", listing.Id, login);
                     await this.NotifyAsync(player, "ListingPending", "Could not confirm saving your listing; please relog to check its status.", "Chưa xác nhận được lưu tin đăng; vui lòng đăng nhập lại để kiểm tra trạng thái.").ConfigureAwait(false);
                     return;
                 }
