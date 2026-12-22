@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="SampleDefinition_TypeCaption" xml:space="preserve">
+    <value>Tên của mẫu</value>
+  </data>
+  <data name="SampleDefinition_TypeCaptionPlural" xml:space="preserve">
+    <value>Tên của các mẫu</value>
+  </data>
+  <data name="SampleDefinition_TypeDescription" xml:space="preserve">
+    <value>Mô tả của mẫu</value>
+  </data>
+  <data name="SampleDefinition_Size_Caption" xml:space="preserve">
+    <value>Tên của kích thước</value>
+  </data>
+  <data name="SampleDefinition_Size_Description" xml:space="preserve">
+    <value>Mô tả của kích thước</value>
+  </data>
+  <data name="InheritedSample_Size_Caption" xml:space="preserve">
+    <value>Tên của kích thước được kế thừa</value>
+  </data>
+  <data name="SampleKind_FirstKind_Caption" xml:space="preserve">
+    <value>Tên của loại một</value>
+  </data>
+</root>

@@ -1580,3 +1580,27 @@ static GameConfigurationHelper
     public static IEnumerable<object> GetObjectsOf(this GameConfiguration gameConfiguration, Type type)
     public static T? GetObjectOfConfig<T>(this GameConfiguration gameConfiguration, T? other) where T : class
     public static object? GetObjectOfConfig(this GameConfiguration gameConfiguration, object? other)
+
+static CultureHelper
+    public static IDisposable SetTemporaryCulture(CultureInfo cultureInfo)
+    public static string GetDayName(DayOfWeek day)  << Properties.Resources
+    public static IEnumerable<CultureInfo> GetAvailableCultures<TResources>()
+
+static Error
+    public static Exception NotInitializedProperty(object parent, [CallerMemberName] string propertyName = "")
+    public static void ThrowNotInitializedProperty(this object parent, string propertyName) [DoesNotReturn]
+    public static void ThrowNotInitializedProperty(this object parent, [DoesNotReturnIf(true)] bool propertyIsNull, string propertyName)
+
+static ModelResourceProvider
+    public static string GetTypeCaption<TModel>(CultureInfo? cultureInfo = null)
+    public static string GetTypeCaption(this Type modelType, CultureInfo? cultureInfo = null)
+    public static string GetPluralizedTypeCaption<TModel>(CultureInfo? cultureInfo = null)
+    public static string GetPluralizedTypeCaption(this Type modelType, CultureInfo? cultureInfo = null)
+    public static string GetTypeDescription<TModel>(CultureInfo? cultureInfo = null)
+    public static string GetTypeDescription(this Type modelType, CultureInfo? cultureInfo = null)
+    public static string GetPropertyCaption<TModel>(string propertyName, CultureInfo? cultureInfo = null)
+    public static string GetPropertyCaption(this Type modelType, string propertyName, CultureInfo? cultureInfo = null)
+    public static string GetPropertyDescription<TModel>(string propertyName, CultureInfo? cultureInfo = null)
+    public static string GetPropertyDescription(this Type modelType, string propertyName, CultureInfo? cultureInfo = null)
+    public static string GetEnumCaption<TEnum>(this TEnum enumValue, CultureInfo? cultureInfo = null)
+    public static string GetEnumCaption(Type enumType, Enum enumValue, CultureInfo? cultureInfo = null)
