@@ -136,7 +136,16 @@ public sealed class HostSettingsService : IHostSettingsService
     {
         var webAppSettings = Path.GetFullPath(Path.Combine(this._baseDirectory, "..", "web", "appsettings.json"));
         var connectionXml = Path.Combine(this._baseDirectory, "ConnectionSettings.xml");
-        return HostSettingsStore.LoadOrMigrate(this.SettingsFilePath, webAppSettings, connectionXml);
+        try
+        {
+            return HostSettingsStore.LoadOrMigrate(this.SettingsFilePath, webAppSettings, connectionXml);
+        }
+        catch (HostSettingsUnreadableException) when (HostSettingsStore.TryLoad(this.SettingsFilePath) is not null)
+        {
+            // The pages go on with the settings this server last read; the layout says that the file can't be read, and
+            // saving is refused until it can.
+            return HostSettingsStore.TryLoad(this.SettingsFilePath)!;
+        }
     }
 
     /// <inheritdoc />
@@ -162,6 +171,8 @@ public sealed class HostSettingsService : IHostSettingsService
     /// <inheritdoc />
     public async Task SaveAsync(HostSettings settings, string? newDatabasePassword, CancellationToken cancellationToken = default)
     {
+        // Before the database password changes: with the new one not saved, nobody could start HNMO any more.
+        HostSettingsStore.ThrowIfNotSavable(this.SettingsFilePath, settings);
         if (!string.IsNullOrWhiteSpace(newDatabasePassword))
         {
             if (this._passwordUpdater is null)

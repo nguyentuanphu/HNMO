@@ -329,6 +329,32 @@ public sealed class RealmLifecycleControlTests
         Assert.That(starts, Is.EqualTo(1));
     }
 
+    /// <summary>
+    /// When the game server refuses to start, because it can't read the host's settings file, the host reads why, in both
+    /// languages, and the launcher doesn't start it again.
+    /// </summary>
+    /// <param name="season">The season to start.</param>
+    [TestCase("s6")]
+    [TestCase("s9")]
+    public async Task UnreadableSettingsRefusal_TellsTheHostWhy_AndIsNotRestartedAsync(string season)
+    {
+        await using var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: false).ConfigureAwait(false);
+        env.SetDirective(season, "fail-early-exit", string.Empty);
+        env.SetDirective(season, "early-exit-code", HostSettingsStore.UnreadableSettingsExitCode.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+        var outcome = await env.Launcher.StartRealmOutcomeAsync(season).ConfigureAwait(false);
+
+        Assert.That(outcome.HttpStatusCode, Is.EqualTo(409));
+        Assert.That(outcome.MessageKey, Is.EqualTo("settingsUnreadable"));
+        Assert.That(outcome.MessageEn, Is.EqualTo(HostSettingsUnreadableException.En));
+        Assert.That(outcome.MessageVi, Is.EqualTo(HostSettingsUnreadableException.Vi));
+
+        await Task.Delay(TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+        var starts = (await File.ReadAllLinesAsync(Path.Combine(env.ServerDir, $"{season}.events.log")).ConfigureAwait(false))
+            .Count(line => line.StartsWith("EARLY_EXIT:", StringComparison.Ordinal));
+        Assert.That(starts, Is.EqualTo(1));
+    }
+
     [Test]
     public async Task SlowBootReturns202Accepted_AndOperationPollingTransitionsToDoneAsync()
     {

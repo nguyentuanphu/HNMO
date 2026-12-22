@@ -181,7 +181,7 @@ internal sealed class PublicServerListService : BackgroundService
         }
 
         // Missing or damaged settings say nothing about the seasons.
-        if (HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory)) is not { } settings)
+        if (HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory)) is not { IsOldCopy: false } settings)
         {
             return this.NotKnown();
         }
@@ -248,7 +248,7 @@ internal sealed class PublicServerListService : BackgroundService
         });
         if (!isLast
             || !DeveloperHub.TryReadDirectoryOptIn(this._statePath, out var choice)
-            || HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory)) is not { } settings
+            || HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory)) is not { IsOldCopy: false } settings
             || !this.MayReport(DeveloperHub.ReadState(), MaximumReportsPerHourWithStops))
         {
             return;

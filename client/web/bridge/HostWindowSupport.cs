@@ -237,7 +237,16 @@ internal static class HostWindowSupport
         try
         {
             var current = HostSettingsStore.TryLoad(settingsPath);
-            if (current is null)
+
+            // More loads of the same file are the proposal and the way back, so every other setting is saved exactly as it was.
+            var proposed = HostSettingsStore.TryLoad(settingsPath);
+            var previous = HostSettingsStore.TryLoad(settingsPath);
+            if (HostSettingsStore.IsUnreadable(settingsPath) || current?.IsOldCopy is true || proposed?.IsOldCopy is true || previous?.IsOldCopy is true)
+            {
+                return new HostWindowRealmSwitchDecision(false, StatusCodes.Status409Conflict, "settingsUnreadable", HostSettingsUnreadableException.En, HostSettingsUnreadableException.Vi);
+            }
+
+            if (current is null || proposed is null || previous is null)
             {
                 return new HostWindowRealmSwitchDecision(
                     false,
@@ -252,9 +261,7 @@ internal static class HostWindowSupport
                 return new HostWindowRealmSwitchDecision(true, StatusCodes.Status200OK, null, null, null);
             }
 
-            // A second, independent load of the same file is the proposal, so every other setting is saved exactly as it was.
-            var proposed = WithSwitch(HostSettingsStore.TryLoad(settingsPath) ?? AdmissionCopy(current), normalized, enabled);
-            var previous = HostSettingsStore.TryLoad(settingsPath) ?? current;
+            WithSwitch(proposed, normalized, enabled);
             var bound = new HashSet<int> { current.WebPort, current.AdminPort, current.ConnectServerPort, current.DatabasePort };
             var decision = Evaluate(current, proposed, admission, running(), seasonNineDataAvailable, SafeIsLinked(admission), bound, checkPorts: true);
             if (!decision.Allowed)

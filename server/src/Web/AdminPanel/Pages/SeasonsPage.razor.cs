@@ -288,7 +288,16 @@ public partial class SeasonsPage : IDisposable
         }
 
         var previousDiskSettings = this.SettingsService.Load();
-        await this.SettingsService.SaveAsync(this._settings, newDatabasePassword: null).ConfigureAwait(false);
+        try
+        {
+            await this.SettingsService.SaveAsync(this._settings, newDatabasePassword: null).ConfigureAwait(false);
+        }
+        catch (HostSettingsUnreadableException ex)
+        {
+            this._errors.Add(ex.Message);
+            return;
+        }
+
         var seasonsChanged = this._settings.SeasonSixEnabled != this._initialSeasonSix
             || this._settings.SeasonNineEnabled != this._initialSeasonNine
             || this._settings.ArenaEnabled != this._initialArena
