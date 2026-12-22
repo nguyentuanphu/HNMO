@@ -4,11 +4,17 @@
 
 namespace HNMO.DataModel.Configuration.Items;
 
+using HNMO.AttributeSystem;
+
 /// <summary>
 /// The terms of an item stat.
 /// </summary>
+[Cloneable]
 public partial class ItemStatTerms
 {
+    /// <summary>Gets or sets the attribute.</summary>
+    public virtual AttributeDefinition? Attribute { get; set; }
+
     /// <summary>Gets or sets the state of the <see cref="Table"/>.</summary>
     public ItemStatTermState TableState { get; set; }
 
@@ -44,4 +50,7 @@ public partial class ItemStatTerms
 
     /// <summary>Gets or sets the number per level after halving.</summary>
     public int? PerLevelAfterHalving { get; set; }
+
+    /// <inheritdoc />
+    public override string ToString() => this.Attribute?.ToString() ?? string.Empty;
 }

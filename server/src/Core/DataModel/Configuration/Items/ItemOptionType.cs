@@ -7,6 +7,7 @@ namespace HNMO.DataModel.Configuration.Items;
 /// <summary>
 /// A type of item options. Types are equal when their <see cref="Id"/> is.
 /// </summary>
+[Cloneable]
 public partial class ItemOptionType
 {
     /// <summary>Gets or sets the id.</summary>

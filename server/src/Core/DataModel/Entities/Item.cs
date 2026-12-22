@@ -10,6 +10,7 @@ using HNMO.DataModel.Configuration.Items;
 /// <summary>
 /// An item.
 /// </summary>
+[Cloneable]
 public partial class Item
 {
     /// <summary>Gets or sets the slot of the storage which holds the item.</summary>

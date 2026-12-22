@@ -4,11 +4,17 @@
 
 namespace HNMO.DataModel.Configuration.Items;
 
+using HNMO.AttributeSystem;
+
 /// <summary>
 /// A formula for a requirement of an item.
 /// </summary>
+[Cloneable]
 public partial class ItemRequirementFormula
 {
+    /// <summary>Gets or sets the attribute.</summary>
+    public virtual AttributeDefinition? Attribute { get; set; }
+
     /// <summary>Gets or sets a value indicating whether the base is kept.</summary>
     public bool KeepBase { get; set; }
 

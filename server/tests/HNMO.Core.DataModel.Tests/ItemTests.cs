@@ -193,7 +193,7 @@ internal class ItemTests
         Assert.That(target.ItemOptions.Single(), Is.TypeOf<OwnLink>().And.Property(nameof(ItemOptionLink.Level)).EqualTo(2));
     }
 
-    /// <summary>DM-033, except for the clone and the 5 slots of a pentagram. This project does not split the text.</summary>
+    /// <summary>DM-033 for assigned values. The clone has its own test.</summary>
     /// <param name="errtels">The text of a pentagram or errtel.</param>
     [TestCase("0:1,1:3,2:5")]
     [TestCase("221=1=0:1,1:2|231=1=0:3|||")]

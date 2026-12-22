@@ -4,6 +4,9 @@
 
 namespace HNMO.DataModel.Tests;
 
+using HNMO.AttributeSystem;
+using HNMO.DataModel.Composition;
+using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 
 /// <summary>
@@ -17,6 +20,31 @@ internal class CharacterTests
     {
         Assert.That(new Character { Name = "Hero" }.ToString(), Is.EqualTo("Hero"));
         Assert.That(new Character().ToString(), Is.Empty);
+    }
+
+    /// <summary>DM-038. Definitions are compared by their id.</summary>
+    [Test]
+    public void ClassFindsItsStats()
+    {
+        var strength = new AttributeDefinition(Guid.NewGuid(), "Strength", null);
+        var energy = new AttributeDefinition(Guid.NewGuid(), "Strength", null);
+        StatAttributeDefinition[] stats = [new(), new(strength, 28, true), new(strength, 20, false)];
+        var characterClass = new TestCharacterClass(stats);
+
+        Assert.That(characterClass.GetStatAttribute(strength), Is.SameAs(stats[1]));
+        Assert.That(characterClass.GetStatAttribute(new(strength.Id, "Other label", null)), Is.SameAs(stats[1]));
+        Assert.That(characterClass.GetStatAttribute(energy), Is.Null);
+    }
+
+    /// <summary>DM-059 for the values of a skill which are not stored.</summary>
+    [Test]
+    public void SkillHasTransientValues()
+    {
+        var transient = typeof(SkillEntry).GetProperties().Where(x => x.IsDefined(typeof(TransientAttribute), false)).Select(x => x.Name);
+        Assert.That(transient, Is.EquivalentTo(new[]
+        {
+            "PowerUps", "PowerUpsPvp", "PowerUpDuration", "PowerUpDurationPvp", "PowerUpChance", "PowerUpChancePvp", "Attributes",
+        }));
     }
 
     /// <summary>DM-044.</summary>

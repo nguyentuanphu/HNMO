@@ -5,6 +5,7 @@
 namespace HNMO.DataModel.Entities;
 
 using System.ComponentModel;
+using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 
 /// <summary>
@@ -34,4 +35,32 @@ public class SkillEntry : INotifyPropertyChanged
             }
         }
     }
+
+    /// <summary>Gets or sets the power-ups.</summary>
+    [Transient]
+    public (AttributeDefinition Target, IElement BuffPowerUp)[]? PowerUps { get; set; }
+
+    /// <summary>Gets or sets the power-ups for PvP.</summary>
+    [Transient]
+    public (AttributeDefinition Target, IElement BuffPowerUp)[]? PowerUpsPvp { get; set; }
+
+    /// <summary>Gets or sets the duration of the power-ups.</summary>
+    [Transient]
+    public IElement? PowerUpDuration { get; set; }
+
+    /// <summary>Gets or sets the duration of the power-ups for PvP.</summary>
+    [Transient]
+    public IElement? PowerUpDurationPvp { get; set; }
+
+    /// <summary>Gets or sets the chance of the power-ups.</summary>
+    [Transient]
+    public IElement? PowerUpChance { get; set; }
+
+    /// <summary>Gets or sets the chance of the power-ups for PvP.</summary>
+    [Transient]
+    public IElement? PowerUpChancePvp { get; set; }
+
+    /// <summary>Gets or sets the attribute system.</summary>
+    [Transient]
+    public IAttributeSystem? Attributes { get; set; }
 }

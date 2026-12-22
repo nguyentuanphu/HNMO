@@ -1,0 +1,546 @@
+// <copyright file="CloningTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.DataModel.Tests;
+
+using System.Collections;
+using System.Reflection;
+using HNMO.Annotations;
+using HNMO.AttributeSystem;
+using HNMO.DataModel.Attributes;
+using HNMO.DataModel.Composition;
+using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.Items;
+using HNMO.DataModel.Entities;
+
+[TestFixture]
+internal class CloningTests
+{
+    private static readonly IReadOnlyDictionary<string, string[]> Sources = ContractTests.ReadCatalog("enumerables.contract");
+
+    private static IEnumerable<Type> CloneableTypes => typeof(Item).Assembly.GetExportedTypes().Where(x => x.IsDefined(typeof(CloneableAttribute), false));
+
+    [Test]
+    public void AllTypesOfItemsAndClassesCanBeCloned()
+    {
+        Assert.That(CloneableTypes.Count(), Is.EqualTo(26));
+    }
+
+    /// <summary>
+    /// Values are copied, references are looked up in the configuration, collections are compared.
+    /// </summary>
+    /// <param name="type">The type.</param>
+    [TestCaseSource(nameof(CloneableTypes))]
+    public void AssigningFollowsTheRuleOfEachProperty(Type type)
+    {
+        var properties = type.GetProperties().Where(x => x.SetMethod is not null).ToList();
+        var found = new HashSet<PropertyInfo>();
+        for (var seed = 0; seed < 12; seed++)
+        {
+            var graph = new RandomModel(seed);
+            var source = graph.Create(type);
+            var target = RandomModel.CreateEmpty(type);
+
+            ((IAssignable)target).AssignValuesOf(source, graph.Configuration);
+
+            CheckProperties(source, target, graph, properties, found);
+            foreach (var property in properties.Where(x => ElementOf(x) is null && !IsReference(x)))
+            {
+                Assert.That(property.GetValue(source), Is.Not.EqualTo(property.GetValue(RandomModel.CreateEmpty(type))), $"{property.Name} must have a value for this test.");
+            }
+        }
+
+        Assert.That(properties.Except(found), Is.Empty);
+    }
+
+    /// <summary>The classes with collections need the collections of an inherited class, which has to override the method.</summary>
+    /// <param name="type">The type.</param>
+    [TestCaseSource(nameof(CloneableTypes))]
+    public void TypesWithoutCollectionsCloneThemselves(Type type)
+    {
+        if (type.GetProperties().Any(x => ElementOf(x) is not null))
+        {
+            return;
+        }
+
+        var graph = new RandomModel(5);
+        var source = graph.Create(type);
+        var expected = RandomModel.CreateEmpty(type);
+        ((IAssignable)expected).AssignValuesOf(source, graph.Configuration);
+
+        var clone = type.GetMethod("Clone", [typeof(GameConfiguration)])!.Invoke(source, [graph.Configuration])!;
+
+        Assert.That(clone, Is.Not.SameAs(source).And.TypeOf(type));
+        foreach (var property in type.GetProperties())
+        {
+            Assert.That(property.GetValue(clone), Is.EqualTo(property.GetValue(expected)), property.Name);
+        }
+    }
+
+    /// <summary>Clones refer to the objects of the new configuration, not to those of the old one.</summary>
+    [Test]
+    public void ReferencesAreLookedUpInTheConfiguration()
+    {
+        var attribute = new AttributeDefinition(Guid.NewGuid(), "Strength", null);
+        var sameAttribute = new AttributeDefinition(attribute.Id, "Other label", null);
+        var optionType = new ItemOptionType { Id = ItemOptionTypes.Luck.Id };
+        var configuration = new TestConfiguration();
+        configuration.Attributes.Add(new());
+        configuration.Attributes.Add(sameAttribute);
+        configuration.ItemOptionTypes.Add(optionType);
+
+        Assert.That(new AttributeRequirement { Attribute = attribute }.Clone(configuration).Attribute, Is.SameAs(sameAttribute));
+        Assert.That(new CombinationBonusRequirement { OptionType = ItemOptionTypes.Luck }.Clone(configuration).OptionType, Is.SameAs(optionType));
+        Assert.That(new CombinationBonusRequirement { OptionType = ItemOptionTypes.Excellent }.Clone(configuration).OptionType, Is.Null);
+    }
+
+    [Test]
+    public void InheritedOptionIsClonedAsAWhole()
+    {
+        var configuration = new TestConfiguration();
+        ItemOption option = new TestOption((2, null)) { Number = 7, SubOptionType = 3, Weight = 9, LevelType = LevelType.ItemLevel };
+        var clone = (IncreasableItemOption)((ICloneable<ItemOption>)option).Clone(configuration);
+
+        Assert.That((clone.Number, clone.SubOptionType, clone.Weight, clone.LevelType), Is.EqualTo((7, 3, (byte)9, LevelType.ItemLevel)));
+        Assert.That(clone.LevelDependentOptions.Single().Level, Is.EqualTo(2));
+    }
+
+    /// <summary>DM-033 for the clone.</summary>
+    [Test]
+    public void ClonedItemKeepsItsPentagram()
+    {
+        var item = new TestItem { PentagramElement = 1, PentagramErrtels = "221=1=0:1,1:2|231=1=0:3|||" };
+        var clone = item.Clone(new TestConfiguration());
+
+        Assert.That(clone.PentagramElement, Is.EqualTo(1));
+        Assert.That(clone.PentagramErrtels, Is.EqualTo(item.PentagramErrtels));
+        Assert.That(clone.PentagramErrtels!.Split('|'), Has.Length.EqualTo(5));
+
+        item.PentagramErrtels = "0:1,1:3,2:5";
+        Assert.That(item.Clone(new TestConfiguration()).PentagramErrtels, Is.EqualTo("0:1,1:3,2:5"));
+    }
+
+    /// <summary>A clone takes over the values which <see cref="Item.AssignValues"/> leaves out.</summary>
+    [Test]
+    public void ClonedItemHasSlotAndPrice()
+    {
+        var clone = new TestItem { ItemSlot = 15, StorePrice = 50000, StorePriceCoinType = CashShopCoinType.WCoinP }.Clone(new TestConfiguration());
+        Assert.That((clone.ItemSlot, clone.StorePrice, clone.StorePriceCoinType), Is.EqualTo(((byte)15, 50000, CashShopCoinType.WCoinP)));
+    }
+
+    /// <summary>DM-051.</summary>
+    [Test]
+    public void ValuesAreReplaced()
+    {
+        var target = new List<int> { 0, 1, 2 };
+        target.AssignCollection([1, 3]);
+        Assert.That(target, Is.EqualTo(new[] { 1, 3 }));
+    }
+
+    /// <summary>Compares both kinds of collections with a simple model.</summary>
+    [Test]
+    public void CollectionsBecomeEqualSets()
+    {
+        var input = new Random(51);
+        var objects = Enumerable.Range(0, 8).Select(_ => new object()).ToArray();
+        for (var i = 0; i < 1000; i++)
+        {
+            var before = Enumerable.Range(0, input.Next(8)).Select(_ => input.Next(8)).ToList();
+            var source = Enumerable.Range(0, input.Next(8)).Select(_ => input.Next(8)).ToList();
+            var expected = before.Where(source.Contains).ToList();
+            foreach (var value in source.Where(x => !expected.Contains(x)))
+            {
+                expected.Add(value);
+            }
+
+            var values = before.ToList();
+            values.AssignCollection(source);
+            Assert.That(values, Is.EqualTo(expected));
+
+            var references = before.Select(x => objects[x]).ToList();
+            references.AssignCollection(source.Select(x => objects[x]).ToList(), new TestConfiguration());
+            Assert.That(references, Is.EqualTo(expected.Select(x => objects[x])));
+        }
+    }
+
+    /// <summary>DM-052.</summary>
+    [Test]
+    public void ElementsAreLookedUpThenClonedThenShared()
+    {
+        var known = new ItemOptionType { Id = Guid.NewGuid() };
+        var configuration = new TestConfiguration();
+        configuration.ItemOptionTypes.Add(known);
+        var types = new List<ItemOptionType>();
+        ItemOptionType[] sources = [new() { Id = known.Id }, new() { Id = Guid.NewGuid(), IsVisible = true }];
+
+        types.AssignCollection(sources, configuration);
+
+        Assert.That(types, Has.Count.EqualTo(2));
+        Assert.That(types[0], Is.SameAs(known));
+        Assert.That(types[1], Is.Not.SameAs(sources[1]).And.EqualTo(sources[1]).And.Property(nameof(ItemOptionType.IsVisible)).True);
+
+        var plain = new List<object>();
+        object[] others = [new(), new OldCloneable(new object()), new OldCloneable(null)];
+        plain.AssignCollection(others, configuration);
+        Assert.That(plain[0], Is.SameAs(others[0]));
+        Assert.That(plain[1], Is.SameAs(((OldCloneable)others[1]).Copy));
+        Assert.That(plain[2], Is.SameAs(others[2]));
+
+        var shared = new List<AttributeRelationship>();
+        var relationship = new AttributeRelationship();
+        shared.AssignCollection([relationship], configuration);
+        Assert.That(shared.Single(), Is.SameAs(relationship));
+    }
+
+    [Test]
+    public void EqualElementsAreNotAddedAgain()
+    {
+        var kept = new ItemOptionType { Id = ItemOptionTypes.Luck.Id };
+        var types = new List<ItemOptionType> { kept };
+
+        types.AssignCollection([ItemOptionTypes.Luck], new TestConfiguration());
+
+        Assert.That(types, Has.Count.EqualTo(1));
+        Assert.That(types[0], Is.SameAs(kept));
+    }
+
+    /// <summary>The clone of an element refers to the configuration which was given for the collection.</summary>
+    [Test]
+    public void ElementsAreClonedForTheConfiguration()
+    {
+        var luck = new ItemOptionType { Id = ItemOptionTypes.Luck.Id };
+        var configuration = new TestConfiguration();
+        configuration.ItemOptionTypes.Add(luck);
+        var requirement = new CombinationBonusRequirement { OptionType = ItemOptionTypes.Luck, SubOptionType = 4, MinimumCount = 3 };
+        var requirements = new List<CombinationBonusRequirement>();
+
+        requirements.AssignCollection([requirement], configuration);
+
+        var clone = requirements.Single();
+        Assert.That(clone, Is.Not.SameAs(requirement));
+        Assert.That(clone.OptionType, Is.SameAs(luck));
+        Assert.That((clone.SubOptionType, clone.MinimumCount), Is.EqualTo((4, 3)));
+    }
+
+    [Test]
+    public void CloneForTheConfigurationComesFirst()
+    {
+        var configuration = new TestConfiguration();
+        var element = new CloneableInBothWays();
+        var elements = new List<CloneableInBothWays>();
+
+        elements.AssignCollection([element], configuration);
+
+        Assert.That(elements.Single(), Is.SameAs(element.CopyForConfiguration));
+        Assert.That(element.UsedConfiguration, Is.SameAs(configuration));
+    }
+
+    /// <summary>A path which is in the catalog, and can be followed with the types which exist, must be searched.</summary>
+    [Test]
+    public void ConfigurationIsSearchedAsTheCatalogSays()
+    {
+        var compared = 0;
+        for (var seed = 0; seed < 20; seed++)
+        {
+            var configuration = new RandomModel(seed).Configuration;
+            var expected = Sources.Keys.Select(x => (Name: x, Objects: Follow(configuration, x))).Where(x => x.Objects is not null).ToList();
+
+            Assert.That(GameConfigurationHelper.Enumerables.Keys.Select(x => x.Name), Is.EquivalentTo(expected.Select(x => x.Name)));
+            foreach (var (type, objects) in GameConfigurationHelper.Enumerables)
+            {
+                var actual = objects(configuration).Cast<object>().ToList();
+                var wanted = expected.Single(x => x.Name == type.Name).Objects!;
+                Assert.That(actual.SequenceEqual(wanted, ReferenceEqualityComparer.Instance), Is.True, type.Name);
+                Assert.That(actual, Has.All.InstanceOf(type));
+                compared += actual.Count;
+            }
+        }
+
+        Assert.That(compared, Is.GreaterThan(1000));
+    }
+
+    [Test]
+    public void UnknownObjectsAreNotFound()
+    {
+        var configuration = new TestConfiguration();
+        Assert.That(configuration.GetObjectsOf<Item>(), Is.Empty);
+        Assert.That(configuration.GetObjectOfConfig(new Item()), Is.Null);
+        Assert.That(configuration.GetObjectOfConfig((ItemDefinition?)null), Is.Null);
+        Assert.That(configuration.GetObjectOfConfig(new ItemDefinition()), Is.Null);
+        Assert.That(configuration.GetObjectOfConfig<GameConfiguration>(configuration), Is.SameAs(configuration));
+
+        ItemDefinition[] definitions = [new(), new(), new()];
+        Array.ForEach(definitions, configuration.Items.Add);
+        Assert.That(configuration.GetObjectsOf<ItemDefinition>(), Is.EqualTo(definitions));
+        Assert.That(configuration.GetObjectOfConfig(definitions[1]), Is.SameAs(definitions[1]));
+    }
+
+    /// <summary>DM-054, with other types, because those of the vector which are not registered do not exist yet.</summary>
+    [Test]
+    public void ObjectsAreFoundByTheirBaseTypeOrTheirOwnType()
+    {
+        var configuration = new TestConfiguration();
+        var inherited = new TestItemDefinition();
+        var definition = new ItemDefinition();
+        var optionType = new ItemOptionType { Id = ItemOptionTypes.Luck.Id };
+        configuration.Items.Add(inherited);
+        configuration.Items.Add(definition);
+        configuration.ItemOptionTypes.Add(optionType);
+
+        Assert.That(configuration.GetObjectOfConfig((object)inherited), Is.SameAs(inherited));
+        Assert.That(configuration.GetObjectOfConfig((object)definition), Is.SameAs(definition));
+        Assert.That(configuration.GetObjectOfConfig((object)new TestOptionType("Luck") { Id = optionType.Id }), Is.SameAs(optionType));
+        Assert.That(configuration.GetObjectOfConfig((object)new ItemDefinition()), Is.Null);
+        Assert.That(configuration.GetObjectOfConfig((object)new Item()), Is.Null);
+        Assert.That(configuration.GetObjectOfConfig((object?)null), Is.Null);
+        Assert.That(() => configuration.GetObjectOfConfig(new object()), Throws.TypeOf<NullReferenceException>());
+    }
+
+    [Test]
+    public void FirstOfEqualObjectsIsFound()
+    {
+        var configuration = new TestConfiguration();
+        ItemOptionType[] types = [new() { Id = Guid.NewGuid() }, new() { Id = ItemOptionTypes.Luck.Id }, new() { Id = ItemOptionTypes.Luck.Id }];
+        Array.ForEach(types, configuration.ItemOptionTypes.Add);
+
+        Assert.That(configuration.GetObjectOfConfig(ItemOptionTypes.Luck), Is.SameAs(types[1]));
+        Assert.That(configuration.GetObjectOfConfig((object)ItemOptionTypes.Luck), Is.SameAs(types[1]));
+    }
+
+    [Test]
+    public void OnlyTheExactTypeIsLookedUp()
+    {
+        var configuration = new TestConfiguration();
+        var options = new TestOptionDefinition(new TestOption());
+        configuration.ItemOptions.Add(options);
+
+        Assert.That(configuration.GetObjectsOf<IncreasableItemOption>(), Is.EqualTo(options.PossibleOptions));
+        Assert.That(configuration.GetObjectsOf(typeof(IncreasableItemOption)), Is.EqualTo(options.PossibleOptions));
+        Assert.That(configuration.GetObjectsOf<ItemOption>(), Is.Empty);
+        Assert.That(configuration.GetObjectsOf(typeof(ItemOption)), Is.Empty);
+        Assert.That(configuration.GetObjectsOf<TestOption>(), Is.Empty);
+    }
+
+    private static Type? ElementOf(PropertyInfo property)
+    {
+        return property.PropertyType.IsGenericType && property.PropertyType.GetGenericTypeDefinition() == typeof(ICollection<>)
+            ? property.PropertyType.GenericTypeArguments[0]
+            : null;
+    }
+
+    private static bool IsReference(PropertyInfo property) => property.GetMethod!.IsVirtual && !property.PropertyType.IsValueType;
+
+    /// <summary>Adds the properties to <paramref name="found"/> for which there was something to take over.</summary>
+    private static void CheckProperties(object source, object target, RandomModel graph, IEnumerable<PropertyInfo> properties, HashSet<PropertyInfo> found)
+    {
+        foreach (var property in properties)
+        {
+            var expected = property.GetValue(source);
+            var actual = property.GetValue(target);
+            if (ElementOf(property) is { } element)
+            {
+                CheckElements([.. ((IEnumerable)expected!).Cast<object>()], [.. ((IEnumerable)actual!).Cast<object>()], graph, element);
+                found.Add(property);
+            }
+            else if (IsReference(property) && !graph.IsInConfiguration(expected))
+            {
+                Assert.That(actual, Is.Null, property.Name);
+            }
+            else
+            {
+                Assert.That(actual, IsReference(property) ? Is.SameAs(expected) : Is.EqualTo(expected), property.Name);
+                found.Add(property);
+            }
+        }
+    }
+
+    private static void CheckElements(List<object> expected, List<object> actual, RandomModel graph, Type element)
+    {
+        expected = expected.Distinct().ToList();
+        Assert.That(expected, Is.Not.Empty);
+        Assert.That(actual, Has.Count.EqualTo(expected.Count));
+        foreach (var (before, after) in expected.Zip(actual))
+        {
+            if (graph.IsInConfiguration(before) || !element.IsDefined(typeof(CloneableAttribute), false))
+            {
+                Assert.That(after, Is.EqualTo(before));
+                continue;
+            }
+
+            Assert.That(after, Is.Not.SameAs(before).And.InstanceOf(element));
+            CheckProperties(before, after, graph, element.GetProperties().Where(x => x.SetMethod is not null), []);
+        }
+    }
+
+    /// <summary>Follows the paths of a type.</summary>
+    /// <returns>The objects, or <c>null</c> if no path can be followed yet.</returns>
+    private static List<object>? Follow(GameConfiguration configuration, string typeName)
+    {
+        var results = Sources[typeName].Select(x => FollowPath(configuration, x)).OfType<List<object>>().ToList();
+        return results.Count > 0 ? results.SelectMany(x => x).ToList() : null;
+    }
+
+    private static List<object>? FollowPath(GameConfiguration configuration, string path)
+    {
+        var steps = path.Split('.', StringSplitOptions.RemoveEmptyEntries);
+        var type = typeof(GameConfiguration);
+        List<object>? objects = [configuration];
+        if (path.StartsWith('@'))
+        {
+            var name = steps[0][1..];
+            type = GameConfigurationHelper.Enumerables.Keys.SingleOrDefault(x => x.Name == name);
+            objects = Follow(configuration, name);
+            steps = steps[1..];
+        }
+
+        foreach (var step in steps)
+        {
+            if (type?.GetProperty(step) is not { } property || objects is null)
+            {
+                return null;
+            }
+
+            type = ElementOf(property) ?? property.PropertyType;
+            objects = objects.Select(x => property.GetValue(x)).SelectMany(x => x is IEnumerable many ? many.Cast<object?>() : [x]).OfType<object>().ToList();
+        }
+
+        return objects;
+    }
+
+    private class OldCloneable(object? copy) : ICloneable
+    {
+        public object? Copy => copy;
+
+        /// <inheritdoc />
+        public object Clone() => copy!;
+    }
+
+    private class CloneableInBothWays : ICloneable, ICloneable<CloneableInBothWays>
+    {
+        public CloneableInBothWays? CopyForConfiguration { get; private set; }
+
+        public GameConfiguration? UsedConfiguration { get; private set; }
+
+        /// <inheritdoc />
+        public object Clone() => new CloneableInBothWays();
+
+        /// <inheritdoc />
+        public CloneableInBothWays Clone(GameConfiguration gameConfiguration)
+        {
+            this.UsedConfiguration = gameConfiguration;
+            return this.CopyForConfiguration = new();
+        }
+    }
+
+    /// <summary>
+    /// Creates objects with random values, and a configuration to which some of them belong.
+    /// </summary>
+    private class RandomModel
+    {
+        private readonly Random _input;
+
+        private readonly HashSet<object> _known = new(ReferenceEqualityComparer.Instance);
+
+        private readonly Dictionary<Type, List<object>> _knownByType = [];
+
+        public RandomModel(int seed)
+        {
+            this._input = new(seed);
+            this.Configuration = (GameConfiguration)this.Create(typeof(GameConfiguration));
+            foreach (var objects in GameConfigurationHelper.Enumerables.Keys.Select(x => Follow(this.Configuration, x.Name)!))
+            {
+                this._known.UnionWith(objects);
+            }
+        }
+
+        public GameConfiguration Configuration { get; }
+
+        public static object CreateEmpty(Type type)
+        {
+            var result = type == typeof(ConstValueAttribute) ? new ConstValueAttribute(1, new())
+                : type == typeof(Item) ? new TestItem()
+                : type == typeof(IncreasableItemOption) ? new TestOption()
+                : Activator.CreateInstance(type)!;
+            foreach (var property in type.GetProperties())
+            {
+                if (ElementOf(property) is { } element)
+                {
+                    property.SetValue(result, Activator.CreateInstance(typeof(List<>).MakeGenericType(element)));
+                }
+            }
+
+            return result;
+        }
+
+        public bool IsInConfiguration(object? value) => value is not null && this._known.Contains(value);
+
+        public object Create(Type type)
+        {
+            var result = CreateEmpty(type);
+            foreach (var property in type.GetProperties().Where(x => x.SetMethod is not null && x.GetIndexParameters().Length == 0))
+            {
+                if (ElementOf(property) is { } element)
+                {
+                    var collection = property.GetValue(result);
+                    var add = property.PropertyType.GetMethod("Add")!;
+                    for (var i = 0; i < 2; i++)
+                    {
+                        if (element == typeof(int))
+                        {
+                            add.Invoke(collection, [(i * 100) + this._input.Next(100)]);
+                        }
+                        else if (this.Choose(property, element) is { } value)
+                        {
+                            add.Invoke(collection, [value]);
+                        }
+                    }
+                }
+                else if (type != typeof(ConstValueAttribute))
+                {
+                    property.SetValue(result, this.CreateValue(property, property.GetValue(result)));
+                }
+            }
+
+            return result;
+        }
+
+        private object? CreateValue(PropertyInfo property, object? before)
+        {
+            var type = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
+            return true switch
+            {
+                _ when type == typeof(bool) => !(bool)before!,
+                _ when type == typeof(string) => $"text {this._input.Next()}",
+                _ when type == typeof(Guid) => Guid.NewGuid(),
+                _ when type.IsEnum => Enum.GetValues(type).Cast<object>().Where(x => !x.Equals(before)).OrderBy(_ => this._input.Next()).First(),
+                _ when type.IsValueType => Convert.ChangeType(this._input.Next(2, 100), type),
+                _ => this.Choose(property, type),
+            };
+        }
+
+        private object? Choose(PropertyInfo property, Type type)
+        {
+            if (this._known.Count == 0)
+            {
+                // Only objects which belong to others are created, so that no circles appear.
+                return property.IsDefined(typeof(MemberOfAggregateAttribute), false) ? this.Create(type) : null;
+            }
+
+            // Classes with collections cannot clone themselves, so they have to come from the configuration.
+            var known = this.KnownObjects(type);
+            var isKnown = known.Count > 0 && (this._input.Next(2) == 0 || type.GetProperties().Any(x => ElementOf(x) is not null));
+            return isKnown ? known[this._input.Next(known.Count)] : this.Create(type);
+        }
+
+        private List<object> KnownObjects(Type type)
+        {
+            if (!this._knownByType.TryGetValue(type, out var result))
+            {
+                this._knownByType[type] = result = this._known.Where(type.IsInstanceOfType).ToList();
+            }
+
+            return result;
+        }
+    }
+}

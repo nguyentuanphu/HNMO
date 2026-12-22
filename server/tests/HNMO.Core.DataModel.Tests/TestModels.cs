@@ -6,6 +6,7 @@
 
 namespace HNMO.DataModel.Tests;
 
+using HNMO.AttributeSystem;
 using HNMO.DataModel.Attributes;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
@@ -20,6 +21,14 @@ internal class TestItem : Item
     {
         this.ItemOptions = [];
         this.ItemSetGroups = [];
+    }
+
+    /// <inheritdoc />
+    public override Item Clone(GameConfiguration gameConfiguration)
+    {
+        var clone = new TestItem();
+        clone.AssignValuesOf(this, gameConfiguration);
+        return clone;
     }
 }
 
@@ -50,6 +59,14 @@ internal class TestOption : IncreasableItemOption
             .Select(x => new ItemOptionOfLevel { Level = x.Level, PowerUpDefinition = TestPowerUp.Create(x.Text) })
             .ToList();
     }
+
+    /// <inheritdoc />
+    public override IncreasableItemOption Clone(GameConfiguration gameConfiguration)
+    {
+        var clone = new TestOption();
+        clone.AssignValuesOf(this, gameConfiguration);
+        return clone;
+    }
 }
 
 /// <summary>An effect with a fixed text.</summary>
@@ -66,4 +83,49 @@ internal class TestOptionType(string text) : ItemOptionType
 {
     /// <inheritdoc />
     public override string ToString() => text;
+}
+
+internal class TestPowerUpValue : PowerUpDefinitionValue
+{
+    public TestPowerUpValue(SimpleElement? constant)
+    {
+        this.ConstantValue = constant!;
+        this.RelatedValues = [];
+    }
+}
+
+internal class TestCharacterClass : CharacterClass
+{
+    public TestCharacterClass(params StatAttributeDefinition[] stats)
+    {
+        this.StatAttributes = stats.ToList();
+    }
+}
+
+internal class TestConfiguration : GameConfiguration
+{
+    public TestConfiguration()
+    {
+        this.Attributes = [];
+        this.CharacterClasses = [];
+        this.GlobalAttributeCombinations = [];
+        this.GlobalBaseAttributeValues = [];
+        this.ItemLevelBonusTables = [];
+        this.ItemOptionCombinationBonuses = [];
+        this.ItemOptions = [];
+        this.ItemOptionTypes = [];
+        this.Items = [];
+        this.ItemSetGroups = [];
+        this.ItemSlotTypes = [];
+        this.ItemStatProfiles = [];
+        this.Skills = [];
+    }
+}
+
+internal class TestOptionDefinition : ItemOptionDefinition
+{
+    public TestOptionDefinition(params IncreasableItemOption[] options)
+    {
+        this.PossibleOptions = options.ToList();
+    }
 }

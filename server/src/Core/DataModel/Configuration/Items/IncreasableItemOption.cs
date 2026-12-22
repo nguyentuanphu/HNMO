@@ -7,6 +7,7 @@ namespace HNMO.DataModel.Configuration.Items;
 /// <summary>
 /// An item option whose effect can depend on a level.
 /// </summary>
+[Cloneable]
 public partial class IncreasableItemOption : ItemOption
 {
     /// <summary>Gets or sets the level which selects one of the <see cref="LevelDependentOptions"/>.</summary>

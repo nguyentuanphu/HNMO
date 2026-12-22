@@ -4,6 +4,7 @@
 
 namespace HNMO.DataModel.Entities;
 
+using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 
 /// <summary>
@@ -81,6 +82,10 @@ public class Character
 
     /// <summary>Gets or sets a value indicating whether the store is open.</summary>
     public bool IsStoreOpened { get; set; }
+
+    /// <summary>Gets the attributes.</summary>
+    [MemberOfAggregate]
+    public virtual ICollection<StatAttribute> Attributes { get; protected set; } = null!;
 
     /// <summary>Gets the learned skills.</summary>
     [MemberOfAggregate]

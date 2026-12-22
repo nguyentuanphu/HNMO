@@ -1,0 +1,124 @@
+# Where a configuration keeps the objects of a type, in the order in which they are searched.
+# A path starts at the configuration, or at all objects of another type after "@".
+
+GameConfiguration
+    .
+ItemDefinition
+    Items
+ItemOptionDefinition
+    ItemOptions
+IncreasableItemOption
+    ItemOptions.PossibleOptions
+ItemSetGroup
+    ItemSetGroups
+ItemOfItemSet
+    ItemSetGroups.Items
+ItemLevelBonusTable
+    ItemLevelBonusTables
+LevelBonus
+    ItemLevelBonusTables.BonusPerLevel
+ItemStatProfile
+    ItemStatProfiles
+ItemStatTerms
+    ItemStatProfiles.StatTerms
+ItemRequirementFormula
+    ItemStatProfiles.RequirementFormulas
+ItemPriceDefinition
+    ItemPriceDefinitions
+ItemLevelPrice
+    ItemPriceDefinitions.PricePerLevel
+ItemOptionCombinationBonus
+    ItemOptionCombinationBonuses
+CombinationBonusRequirement
+    ItemOptionCombinationBonuses.Requirements
+PowerUpDefinition
+    ItemOptionCombinationBonuses.Bonus
+    ItemOptions.PossibleOptions.PowerUpDefinition
+    ItemOptions.PossibleOptions.LevelDependentOptions.PowerUpDefinition
+    MagicEffects.PowerUpDefinitions
+    MagicEffects.PowerUpDefinitionsPvp
+ItemBasePowerUpDefinition
+    Items.BasePowerUpAttributes
+ItemDropItemGroup
+    Items.DropItems
+ItemOptionType
+    ItemOptionTypes
+ItemSlotType
+    ItemSlotTypes
+AttributeDefinition
+    Attributes
+StatAttributeDefinition
+    CharacterClasses.StatAttributes
+AttributeRelationship
+    CharacterClasses.AttributeCombinations
+    @PowerUpDefinitionValue.RelatedValues
+    GlobalAttributeCombinations
+ConstValueAttribute
+    CharacterClasses.BaseAttributeValues
+    GlobalBaseAttributeValues
+SkillComboDefinition
+    CharacterClasses.ComboDefinition
+SkillComboStep
+    CharacterClasses.ComboDefinition.Steps
+DropItemGroup
+    DropItemGroups
+CharacterClass
+    CharacterClasses
+JewelMix
+    JewelMixes
+MagicEffectDefinition
+    MagicEffects
+PowerUpDefinitionValue
+    MagicEffects.Duration
+    MagicEffects.DurationPvp
+    MagicEffects.Chance
+    MagicEffects.ChancePvp
+    @PowerUpDefinition.Boost
+SimpleElement
+    @PowerUpDefinitionValue.ConstantValue
+MasterSkillRoot
+    MasterSkillRoots
+GameMapDefinition
+    Maps
+ExitGate
+    Maps.ExitGates
+EnterGate
+    Maps.EnterGates
+BattleZoneDefinition
+    Maps.BattleZone
+GameMapTerrainVariant
+    Maps.TerrainVariants
+MonsterSpawnArea
+    Maps.MonsterSpawns
+    MiniGameDefinitions.ChangeEvents.SpawnArea
+AttributeRequirement
+    Maps.MapRequirements
+    Items.Requirements
+    Skills.Requirements
+    Skills.ConsumeRequirements
+MonsterDefinition
+    Monsters
+ItemStorage
+    Monsters.MerchantStore
+ItemCrafting
+    Monsters.ItemCraftings
+MonsterAttribute
+    Monsters.Attributes
+QuestDefinition
+    Monsters.Quests
+Skill
+    Skills
+WarpInfo
+    WarpList
+PlugInConfiguration
+    PlugInConfigurations
+MiniGameDefinition
+    MiniGameDefinitions
+MiniGameReward
+    MiniGameDefinitions.Rewards
+MiniGameSpawnWave
+    MiniGameDefinitions.SpawnWaves
+MiniGameChangeEvent
+    MiniGameDefinitions.ChangeEvents
+MiniGameTerrainChange
+    MiniGameDefinitions.ChangeEvents.TerrainChanges

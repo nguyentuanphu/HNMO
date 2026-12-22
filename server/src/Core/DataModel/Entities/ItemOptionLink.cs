@@ -9,6 +9,7 @@ using HNMO.DataModel.Configuration.Items;
 /// <summary>
 /// An option of an item.
 /// </summary>
+[Cloneable]
 public partial class ItemOptionLink
 {
     /// <summary>Gets or sets the option.</summary>

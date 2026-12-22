@@ -7,6 +7,7 @@ namespace HNMO.DataModel.Configuration.Items;
 /// <summary>
 /// A profile with the terms of item stats and the formulas of item requirements.
 /// </summary>
+[Cloneable]
 public partial class ItemStatProfile
 {
     /// <summary>Gets the name of the default profile.</summary>

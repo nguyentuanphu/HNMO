@@ -9,6 +9,7 @@ using HNMO.DataModel.Attributes;
 /// <summary>
 /// An option of an item.
 /// </summary>
+[Cloneable]
 public partial class ItemOption
 {
     /// <summary>Gets or sets the number of the option.</summary>

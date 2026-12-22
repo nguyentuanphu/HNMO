@@ -7,6 +7,7 @@ namespace HNMO.DataModel.Configuration.Items;
 /// <summary>
 /// An item as a part of a set.
 /// </summary>
+[Cloneable]
 public partial class ItemOfItemSet
 {
     /// <summary>Gets or sets the discriminator of the ancient set, or 0 if the set is not ancient.</summary>

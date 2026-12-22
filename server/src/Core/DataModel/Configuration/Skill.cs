@@ -4,11 +4,13 @@
 
 namespace HNMO.DataModel.Configuration;
 
+using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration.Items;
 
 /// <summary>
 /// A skill.
 /// </summary>
+[Cloneable]
 public partial class Skill
 {
     /// <summary>Gets or sets the number.</summary>
@@ -25,6 +27,10 @@ public partial class Skill
     /// <summary>Gets the requirements which are consumed.</summary>
     [MemberOfAggregate]
     public virtual ICollection<AttributeRequirement> ConsumeRequirements { get; protected set; } = null!;
+
+    /// <summary>Gets the relationships of attributes.</summary>
+    [MemberOfAggregate]
+    public virtual ICollection<AttributeRelationship> AttributeRelationships { get; protected set; } = null!;
 
     /// <summary>Gets or sets the range.</summary>
     public short Range { get; set; }
@@ -49,6 +55,9 @@ public partial class Skill
 
     /// <summary>Gets or sets a value indicating whether the skill moves the target.</summary>
     public bool MovesTarget { get; set; }
+
+    /// <summary>Gets or sets the target of the elemental modifier.</summary>
+    public virtual AttributeDefinition? ElementalModifierTarget { get; set; }
 
     /// <summary>Gets or sets a value indicating whether the elemental modifier is skipped.</summary>
     public bool SkipElementalModifier { get; set; }

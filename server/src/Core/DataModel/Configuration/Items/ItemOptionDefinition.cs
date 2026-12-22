@@ -7,6 +7,7 @@ namespace HNMO.DataModel.Configuration.Items;
 /// <summary>
 /// A definition of item options.
 /// </summary>
+[Cloneable]
 public partial class ItemOptionDefinition
 {
     /// <summary>Gets or sets a value indicating whether options are added randomly.</summary>

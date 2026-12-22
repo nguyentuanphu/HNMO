@@ -6,6 +6,8 @@ namespace HNMO.DataModel.Tests;
 
 using System.Globalization;
 using System.Reflection;
+using HNMO.Annotations;
+using HNMO.DataModel.Configuration;
 
 /// <summary>
 /// Writes the public surface of a type in the form of the catalog files.
@@ -32,16 +34,24 @@ internal static class ContractText
 
     public static string Header(Type type)
     {
-        var name = type.FullName!["HNMO.DataModel.".Length..];
-        var parents = type.GetInterfaces().Except(type.BaseType?.GetInterfaces() ?? []).ToList();
-        if (type.BaseType != typeof(object))
+        var name = type.FullName!["HNMO.DataModel.".Length..].Split('`')[0];
+        var parents = type.GetInterfaces().Except(type.BaseType?.GetInterfaces() ?? []).Where(x => type.IsInterface || !IsForCloning(x)).ToList();
+        if (type.BaseType is { } baseType && baseType != typeof(object))
         {
-            parents.Insert(0, type.BaseType!);
+            parents.Insert(0, baseType);
         }
 
-        return (type is { IsAbstract: true, IsSealed: true } ? "static " : string.Empty)
+        return (type.IsInterface ? "interface " : type is { IsAbstract: true, IsSealed: true } ? "static " : string.Empty)
             + name
-            + (parents.Count > 0 ? " : " + string.Join(", ", parents.Select(x => x.Name)) : string.Empty);
+            + (type.IsGenericType ? $"<{string.Join(", ", type.GetGenericArguments().Select(Variance))}>" : string.Empty)
+            + (parents.Count > 0 ? " : " + string.Join(", ", parents.Select(Name)) : string.Empty)
+            + Constraints(type.GetGenericArguments());
+    }
+
+    /// <summary>The catalog has the attribute of cloneable types, but not the members which are generated because of it.</summary>
+    public static bool IsForCloning(Type parent)
+    {
+        return parent == typeof(IAssignable) || (parent.IsGenericType && (parent.GetGenericTypeDefinition() == typeof(IAssignable<>) || parent.GetGenericTypeDefinition() == typeof(ICloneable<>)));
     }
 
     public static IEnumerable<string> Members(Type type)
@@ -57,7 +67,33 @@ internal static class ContractText
 
     private static bool IsPartOfContract(MethodInfo method)
     {
-        return IsVisible(method) && (!method.IsSpecialName || method.Name.StartsWith("op_", StringComparison.Ordinal));
+        return IsVisible(method) && (!method.IsSpecialName || method.Name.StartsWith("op_", StringComparison.Ordinal)) && !IsGenerated(method);
+    }
+
+    private static bool IsGenerated(MethodInfo method)
+    {
+        return method.DeclaringType!.IsDefined(typeof(CloneableAttribute), false) && method.GetParameters().LastOrDefault()?.ParameterType == typeof(GameConfiguration);
+    }
+
+    private static string Variance(Type parameter)
+    {
+        return ((parameter.GenericParameterAttributes & GenericParameterAttributes.VarianceMask) switch
+        {
+            GenericParameterAttributes.Covariant => "out ",
+            GenericParameterAttributes.Contravariant => "in ",
+            _ => string.Empty,
+        }) + parameter.Name;
+    }
+
+    private static string Constraints(IEnumerable<Type> parameters)
+    {
+        return string.Concat(parameters.Select(x => (x.GenericParameterAttributes & GenericParameterAttributes.SpecialConstraintMask) switch
+        {
+            GenericParameterAttributes.None => string.Empty,
+            GenericParameterAttributes.ReferenceTypeConstraint => $" where {x.Name} : class",
+            GenericParameterAttributes.NotNullableValueTypeConstraint | GenericParameterAttributes.DefaultConstructorConstraint => $" where {x.Name} : struct",
+            var other => $" where {x.Name} : {other}",
+        }));
     }
 
     /// <summary>Protected members count as well, because generated classes inherit from the types.</summary>
@@ -100,7 +136,8 @@ internal static class ContractText
 
     private static string Describe(Type type, PropertyInfo property)
     {
-        var text = new StringBuilder($"{property.Name} {Name(Nullability.Create(property))}");
+        var elementNames = property.GetCustomAttribute<System.Runtime.CompilerServices.TupleElementNamesAttribute>()?.TransformNames ?? [];
+        var text = new StringBuilder($"{property.Name} {Name(Nullability.Create(property), elementNames)}");
         var accessor = property.GetAccessors(true)[0];
         string?[] modifiers =
         [
@@ -133,7 +170,7 @@ internal static class ContractText
         return value switch
         {
             null => null,
-            DateTime { Kind: DateTimeKind.Utc } time when (DateTime.UtcNow - time).Duration() < TimeSpan.FromMinutes(1) => "DateTime.UtcNow",
+            DateTime { Kind: DateTimeKind.Utc } time when (DateTime.UtcNow - time).Duration() < TimeSpan.FromMinutes(1) => "<now, UTC>",
             _ when property.PropertyType.IsValueType && value.Equals(Activator.CreateInstance(property.PropertyType)) => null,
             _ => Literal(value),
         };
@@ -141,7 +178,7 @@ internal static class ContractText
 
     private static string Describe(MethodInfo method)
     {
-        var modifiers = Access(method) + " "
+        var modifiers = method.DeclaringType!.IsInterface ? string.Empty : Access(method) + " "
             + (method.IsStatic ? "static " : method.GetBaseDefinition() != method ? "override " : method.IsVirtual ? "virtual " : string.Empty);
         var name = method.Name switch
         {
@@ -149,7 +186,8 @@ internal static class ContractText
             "op_Inequality" => "operator !=",
             _ => method.Name,
         };
-        return $"{modifiers}{Name(Nullability.Create(method.ReturnParameter))} {name}({Parameters(method)})";
+        var typeParameters = method.IsGenericMethod ? $"<{string.Join(", ", method.GetGenericArguments().Select(x => x.Name))}>" : string.Empty;
+        return $"{modifiers}{Name(Nullability.Create(method.ReturnParameter))} {name}{typeParameters}({Parameters(method)}){Constraints(method.GetGenericArguments())}";
     }
 
     private static string Parameters(MethodBase method)
@@ -161,7 +199,7 @@ internal static class ContractText
             + (x.HasDefaultValue ? " = " + Literal(x.DefaultValue) : string.Empty)));
     }
 
-    private static string Name(NullabilityInfo info)
+    private static string Name(NullabilityInfo info, IList<string?>? elementNames = null)
     {
         var type = info.Type;
         if (Nullable.GetUnderlyingType(type) is { } underlying)
@@ -170,14 +208,24 @@ internal static class ContractText
         }
 
         var name = info.ElementType is { } element
-            ? Name(element) + "[]"
+            ? Name(element, elementNames) + "[]"
+            : type.IsAssignableTo(typeof(System.Runtime.CompilerServices.ITuple))
+                ? $"({string.Join(", ", info.GenericTypeArguments.Select((x, i) => $"{Name(x)} {elementNames?[i]}"))})"
             : type.IsGenericType
-                ? $"{type.Name[..type.Name.IndexOf('`')]}<{string.Join(", ", info.GenericTypeArguments.Select(Name))}>"
+                ? $"{type.Name[..type.Name.IndexOf('`')]}<{string.Join(", ", info.GenericTypeArguments.Select(x => Name(x)))}>"
                 : Name(type);
-        return !type.IsValueType && info.ReadState == NullabilityState.Nullable ? name + "?" : name;
+
+        // A type parameter without constraint always counts as nullable.
+        var isOpen = type.IsGenericParameter && type.GenericParameterAttributes == GenericParameterAttributes.None;
+        return !type.IsValueType && !isOpen && info.ReadState == NullabilityState.Nullable ? name + "?" : name;
     }
 
-    private static string Name(Type type) => Keywords.GetValueOrDefault(type, type.Name);
+    private static string Name(Type type)
+    {
+        return type.IsGenericType
+            ? $"{type.Name[..type.Name.IndexOf('`')]}<{string.Join(", ", type.GenericTypeArguments.Select(Name))}>"
+            : Keywords.GetValueOrDefault(type, type.Name);
+    }
 
     private static string Literal(object? value) => value switch
     {

@@ -5,6 +5,7 @@
 #pragma warning disable SA1200
 
 global using System.ComponentModel.DataAnnotations;
+global using HNMO.Annotations;
 global using HNMO.DataModel.Composition;
 
 #pragma warning restore SA1200

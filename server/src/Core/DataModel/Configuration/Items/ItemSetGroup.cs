@@ -7,6 +7,7 @@ namespace HNMO.DataModel.Configuration.Items;
 /// <summary>
 /// A set of items.
 /// </summary>
+[Cloneable]
 public partial class ItemSetGroup
 {
     /// <summary>Gets or sets a value indicating whether the set always applies.</summary>

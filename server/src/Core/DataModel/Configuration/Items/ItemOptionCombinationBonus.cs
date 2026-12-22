@@ -9,6 +9,7 @@ using HNMO.DataModel.Attributes;
 /// <summary>
 /// A bonus for a combination of item options.
 /// </summary>
+[Cloneable]
 public partial class ItemOptionCombinationBonus
 {
     /// <summary>Gets or sets the number of the bonus.</summary>

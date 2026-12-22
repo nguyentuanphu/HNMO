@@ -7,6 +7,7 @@ namespace HNMO.DataModel.Tests;
 using System.IO;
 using System.Reflection;
 using System.Text.RegularExpressions;
+using HNMO.Annotations;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 
@@ -17,6 +18,8 @@ using HNMO.DataModel.Entities;
 internal class ContractTests
 {
     private const string MissingMark = "  << ";
+
+    private const string LaterSlice = "later slice";
 
     private static readonly IReadOnlyDictionary<string, string[]> Types = ReadCatalog("types.contract");
 
@@ -30,6 +33,7 @@ internal class ContractTests
         .SelectMany(x => x)
         .Where(x => x.Contains(MissingMark))
         .Select(x => x[(x.IndexOf(MissingMark, StringComparison.Ordinal) + MissingMark.Length)..])
+        .Where(x => x != LaterSlice)
         .Distinct();
 
     [Test]
@@ -56,10 +60,10 @@ internal class ContractTests
     {
         Assert.That(AwaitedTypes, Is.EquivalentTo(new[]
         {
-            "AggregateType", "AreaSkillSettings", "AttributeDefinition", "AttributeRelationship", "CharacterQuestState", "CloneableAttribute",
-            "ConstantElement", "ConstValueAttribute", "DropItemGroup", "GameMapDefinition", "IAttributeSystem", "IElement", "ItemDropItemGroup",
-            "ItemPriceDefinition", "LetterHeader", "LocalizedString", "MagicEffectDefinition", "MasterSkillDefinition", "Properties.Resources",
-            "SimpleElement", "SkillComboDefinition", "StatAttribute",
+            "AggregateRootAttribute", "AreaSkillSettings", "CashShopConfiguration", "CastleSiegeConfiguration", "CharacterQuestState", "DropItemGroup",
+            "DuelConfiguration", "GameMapDefinition", "ItemDropItemGroup", "ItemPriceDefinition", "JewelMix", "LetterHeader", "LocalizedString",
+            "MagicEffectDefinition", "MasterSkillDefinition", "MasterSkillRoot", "MiniGameDefinition", "ModelResourceProvider", "MonsterDefinition",
+            "PlugInConfiguration", "Properties.Resources", "SkillComboDefinition", "WarpInfo",
         }));
     }
 
@@ -79,6 +83,27 @@ internal class ContractTests
         Assert.That(types.Where(x => x.FullName!.EndsWith("." + awaited, StringComparison.Ordinal)), Is.Empty);
     }
 
+    /// <summary>These marks name no type which could appear, so they may only stay while their type also waits for others.</summary>
+    [Test]
+    public void OnlyTheGameConfigurationWaitsForALaterSlice()
+    {
+        var waiting = Types.Where(x => x.Value.Any(y => y.EndsWith(MissingMark + LaterSlice, StringComparison.Ordinal))).ToList();
+        Assert.That(waiting.Select(x => x.Key), Is.EqualTo(new[] { "Configuration.GameConfiguration" }));
+
+        var marked = waiting[0].Value.Where(x => x.Contains(MissingMark)).ToLookup(x => x.EndsWith(MissingMark + LaterSlice, StringComparison.Ordinal));
+        Assert.That(marked[false], Is.Not.Empty);
+        Assert.That(marked[true].Count(), Is.EqualTo(31));
+        Assert.That(marked[true], Does.Contain("[Cloneable]" + MissingMark + LaterSlice));
+    }
+
+    [Test]
+    public void AttributesCannotBeInherited()
+    {
+        var attributes = typeof(Item).Assembly.GetExportedTypes().Where(x => x.IsAssignableTo(typeof(Attribute))).ToList();
+        Assert.That(attributes.Select(x => x.Name), Does.Contain("TransientAttribute"));
+        Assert.That(attributes.Where(x => !x.IsSealed), Is.Empty);
+    }
+
     [TestCaseSource(nameof(EnumHeaders))]
     public void EnumMembersMatchTheCatalog(string header)
     {
@@ -92,8 +117,21 @@ internal class ContractTests
     {
         var types = typeof(Item).Assembly.GetExportedTypes().Where(x => x.IsClass && !typeof(Attribute).IsAssignableFrom(x) && !(x.IsAbstract && x.IsSealed)).ToList();
 
-        Assert.That(types, Has.Count.EqualTo(29));
+        Assert.That(types, Has.Count.EqualTo(30));
         Assert.That(types.Where(x => x.IsSealed || x.IsAbstract || x.GetConstructor(Type.EmptyTypes) is null), Is.Empty);
+    }
+
+    [Test]
+    public void OnlyMarkedTypesCanBeCloned()
+    {
+        foreach (var type in typeof(Item).Assembly.GetExportedTypes().Where(x => x is { IsClass: true, IsEnum: false }))
+        {
+            Type[] expected = type.IsDefined(typeof(CloneableAttribute), false)
+                ? [typeof(IAssignable), typeof(IAssignable<>).MakeGenericType(type), typeof(ICloneable<>).MakeGenericType(type)]
+                : [];
+            var inherited = type.BaseType!.GetInterfaces();
+            Assert.That(type.GetInterfaces().Except(inherited).Where(ContractText.IsForCloning).Where(x => x != typeof(IAssignable<object>)), Is.EquivalentTo(expected.Except(inherited)), type.Name);
+        }
     }
 
     /// <summary>
@@ -111,8 +149,7 @@ internal class ContractTests
 
     private static Type FindType(string header)
     {
-        var name = Regex.Match(header, @"^(?:static )?([\w.]+)").Groups[1].Value;
-        return typeof(Item).Assembly.GetType("HNMO.DataModel." + name, throwOnError: true)!;
+        return typeof(Item).Assembly.GetExportedTypes().Single(x => (x.IsEnum ? EnumHeader(x) : ContractText.Header(x)) == header);
     }
 
     private static string EnumHeader(Type type)
@@ -128,7 +165,7 @@ internal class ContractTests
         return Regex.Replace(line, @" \[[^\]]+\]", string.Empty) + string.Concat(attributes);
     }
 
-    private static Dictionary<string, string[]> ReadCatalog(string name)
+    internal static Dictionary<string, string[]> ReadCatalog(string name)
     {
         using var reader = new StreamReader(typeof(ContractTests).Assembly.GetManifestResourceStream(name)!);
         var result = new Dictionary<string, List<string>>();

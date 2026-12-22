@@ -7,6 +7,7 @@ namespace HNMO.DataModel.Entities;
 /// <summary>
 /// A storage of items and money, such as an inventory or a vault.
 /// </summary>
+[Cloneable]
 public partial class ItemStorage
 {
     /// <summary>Gets the items.</summary>

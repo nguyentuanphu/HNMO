@@ -4,9 +4,12 @@
 
 namespace HNMO.DataModel.Configuration;
 
+using HNMO.AttributeSystem;
+
 /// <summary>
 /// The class of a character.
 /// </summary>
+[Cloneable]
 public partial class CharacterClass
 {
     /// <summary>Gets or sets the number.</summary>
@@ -42,4 +45,20 @@ public partial class CharacterClass
     /// <summary>Gets the stats.</summary>
     [MemberOfAggregate]
     public virtual ICollection<StatAttributeDefinition> StatAttributes { get; protected set; } = null!;
+
+    /// <summary>Gets the combinations of attributes.</summary>
+    [MemberOfAggregate]
+    public virtual ICollection<AttributeRelationship> AttributeCombinations { get; protected set; } = null!;
+
+    /// <summary>Gets the base values of attributes.</summary>
+    [MemberOfAggregate]
+    public virtual ICollection<ConstValueAttribute> BaseAttributeValues { get; protected set; } = null!;
+
+    /// <summary>Finds the stat of an attribute.</summary>
+    /// <param name="attributeDefinition">The attribute.</param>
+    /// <returns>The first stat with the attribute, or <c>null</c> if there is none.</returns>
+    public StatAttributeDefinition? GetStatAttribute(AttributeDefinition attributeDefinition)
+    {
+        return this.StatAttributes.FirstOrDefault(x => x.Attribute == attributeDefinition);
+    }
 }

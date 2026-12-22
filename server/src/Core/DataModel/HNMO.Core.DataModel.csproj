@@ -16,4 +16,10 @@
     <OutputPath>..\..\..\bin\Release\</OutputPath>
   </PropertyGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\Annotations\HNMO.Core.Annotations.csproj" />
+    <ProjectReference Include="..\AttributeSystem\HNMO.Core.AttributeSystem.csproj" />
+    <ProjectReference Include="..\SourceGenerators\HNMO.Core.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
 </Project>

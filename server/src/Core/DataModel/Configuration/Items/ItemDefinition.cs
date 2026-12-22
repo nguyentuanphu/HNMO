@@ -7,6 +7,7 @@ namespace HNMO.DataModel.Configuration.Items;
 /// <summary>
 /// The definition of an item.
 /// </summary>
+[Cloneable]
 public partial class ItemDefinition
 {
     /// <summary>Gets or sets the number.</summary>

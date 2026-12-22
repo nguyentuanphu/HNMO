@@ -7,6 +7,7 @@ namespace HNMO.DataModel.Configuration.Items;
 /// <summary>
 /// A requirement of a combination bonus.
 /// </summary>
+[Cloneable]
 public partial class CombinationBonusRequirement
 {
     /// <summary>Gets or sets the option type.</summary>

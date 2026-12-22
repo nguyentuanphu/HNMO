@@ -9,6 +9,7 @@ using HNMO.DataModel.Attributes;
 /// <summary>
 /// The effect of an item option at one level.
 /// </summary>
+[Cloneable]
 public partial class ItemOptionOfLevel
 {
     /// <summary>Gets or sets the level.</summary>

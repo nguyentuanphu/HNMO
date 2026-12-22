@@ -7,6 +7,7 @@ namespace HNMO.DataModel.Configuration.Items;
 /// <summary>
 /// A table of additional values by item level.
 /// </summary>
+[Cloneable]
 public partial class ItemLevelBonusTable
 {
     /// <summary>Gets the additional values.</summary>
