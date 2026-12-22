@@ -369,18 +369,16 @@ public sealed class DatabaseSnapshotSwapRecoveryPostgresTests
 
     /// <summary>
     /// Realms of a long database name only differ at its end. A crash in one of them must not give it the data of another one.
-    /// DEPENDS ON the hashed copy names of <see cref="PostgresBootstrap.GetSnapshotPrefix"/> (a separate change): with the
-    /// prefix which is only cut at 20 characters, the copies can't be told apart, and the test is inconclusive.
+    /// The hash of the full name in <see cref="PostgresBootstrap.GetSnapshotPrefix"/> tells their copies apart.
     /// </summary>
     /// <returns>The async test task.</returns>
     [Test]
     public async Task LongSimilarDatabaseNames_DoNotShareTheirCopiesAsync()
     {
         var baseName = $"hnmo_{Guid.NewGuid():N}"[..13] + "_my_long_server_name";
-        Assume.That(
+        Assert.That(
             AllRealms.Select(realm => PostgresBootstrap.GetSnapshotPrefix(HnmoSeasonInstance.DatabaseNameFor(realm, baseName))),
-            Is.Unique,
-            "Needs the hashed snapshot copy names (GetSnapshotPrefix).");
+            Is.Unique);
 
         var databases = await this.CreateRealmDatabasesAsync(AllRealms, baseName).ConfigureAwait(false);
         foreach (var (realm, database) in databases)
