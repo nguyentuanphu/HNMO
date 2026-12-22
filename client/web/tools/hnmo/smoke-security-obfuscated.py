@@ -1126,12 +1126,23 @@ def run_smoke(args: argparse.Namespace) -> None:
             log("Phase 2b: Running live signed policy, Data_S9 conflict cache, & signed update tamper/download smoke on obfuscated HNMO.exe...")
             s9_packs_dir = pkg_dir / "Data" / "packs" / "s9"
             s9_packs_dir.mkdir(parents=True, exist_ok=True)
-            conflict_dst = s9_packs_dir / "conflict-smoke.hpk"
-            conflict_dst.write_bytes(b"shipped-pack-v2")
             legacy_s9_dir = pkg_dir / "Data_S9"
             (legacy_s9_dir / "packs").mkdir(parents=True, exist_ok=True)
-            conflict_src = legacy_s9_dir / "packs" / "conflict-smoke.hpk"
-            conflict_src.write_bytes(b"legacy-pack-v1")
+            smoke_pack_src_root = tmp_root / "s9-conflict-smoke-src"
+            v2_src = smoke_pack_src_root / "v2"
+            v1_src = smoke_pack_src_root / "v1"
+            (v2_src / "World92").mkdir(parents=True, exist_ok=True)
+            (v1_src / "World92").mkdir(parents=True, exist_ok=True)
+            (v2_src / "World92" / "conflict.bmd").write_bytes(b"shipped-pack-v2-payload-data")
+            (v1_src / "World92" / "conflict.bmd").write_bytes(b"legacy-pack-v1-different-payload")
+            run_cmd(web_command(web_dir) + ["--pack", str(v2_src), str(s9_packs_dir)], cwd=web_dir, capture=True)
+            run_cmd(web_command(web_dir) + ["--pack", str(v1_src), str(legacy_s9_dir / "packs")], cwd=web_dir, capture=True)
+            shutil.rmtree(smoke_pack_src_root, ignore_errors=True)
+            conflict_dst = s9_packs_dir / "world92.hpk"
+            conflict_src = legacy_s9_dir / "packs" / "world92.hpk"
+            conflict_dst_bytes = conflict_dst.read_bytes()
+            conflict_src_bytes = conflict_src.read_bytes()
+            assert conflict_dst_bytes != conflict_src_bytes
             (legacy_s9_dir / "custom-smoke.txt").write_bytes(b"custom-loose-smoke")
 
             policy = build_signed_feature_policy(openssl_bin, lic_priv, machine_id, revision=1, global_disable=["scale-bots"])
@@ -1164,11 +1175,11 @@ def run_smoke(args: argparse.Namespace) -> None:
             assert conflict_cache_file.is_file(), "Expected obfuscated Data_S9 PartialConflict to persist data-layout-conflicts.json"
             conflict_cache = json.loads(conflict_cache_file.read_text(encoding="utf-8"))
             assert any(
-                (entry.get("relPath") or entry.get("RelPath")) == "packs/conflict-smoke.hpk"
+                (entry.get("relPath") or entry.get("RelPath")) == "packs/world92.hpk"
                 for entry in (conflict_cache.get("conflicts") or conflict_cache.get("Conflicts") or [])
             ), f"Unexpected conflict cache payload: {conflict_cache}"
-            assert conflict_src.is_file() and conflict_src.read_bytes() == b"legacy-pack-v1"
-            assert conflict_dst.is_file() and conflict_dst.read_bytes() == b"shipped-pack-v2"
+            assert conflict_src.is_file() and conflict_src.read_bytes() == conflict_src_bytes
+            assert conflict_dst.is_file() and conflict_dst.read_bytes() == conflict_dst_bytes
             assert (pkg_dir / "Data" / "s9" / "custom-smoke.txt").is_file()
             shutil.rmtree(legacy_s9_dir, ignore_errors=True)
             shutil.rmtree(pkg_dir / "Data" / "s9", ignore_errors=True)

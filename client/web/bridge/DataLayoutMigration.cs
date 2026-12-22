@@ -308,6 +308,8 @@ internal static class DataLayoutMigration
         var errorCount = 0;
         var migratedAny = false;
         var verifiedSources = new List<string>(sourceCount);
+        bool? packsSameVolume = null;
+        bool? looseSameVolume = null;
 
         foreach (var sourcePath in sourceFiles)
         {
@@ -419,69 +421,74 @@ internal static class DataLayoutMigration
                     continue;
                 }
 
-                try
+                var isSameVolume = isPack
+                    ? (packsSameVolume ??= ProbeSameVolume(fullRoot, legacyDir, s9PacksDir, logger))
+                    : (looseSameVolume ??= ProbeSameVolume(fullRoot, legacyDir, s9LooseDir, logger));
+
+                if (isSameVolume)
                 {
-                    ClearReadOnlyIfNonLink(sourcePath, isDirectory: false);
-                    File.Move(sourcePath, destPath, overwrite: false);
-                    migratedAny = true;
-                    verifiedCount++;
-                    verifiedTotalBytes += sourceLength;
-                    continue;
-                }
-                catch (IOException) when (File.Exists(destPath))
-                {
-                    var destInfo = new FileInfo(destPath);
-                    var destLength = destInfo.Length;
-                    var destMtimeTicks = destInfo.LastWriteTimeUtc.Ticks;
-                    var (srcLen, srcHash) = hashFile(sourcePath);
-                    var (dstLen, dstHash) = hashFile(destPath);
-                    if (srcLen == sourceLength && dstLen == srcLen && CryptographicOperations.FixedTimeEquals(srcHash, dstHash))
+                    try
                     {
+                        ClearReadOnlyIfNonLink(sourcePath, isDirectory: false);
+                        File.Move(sourcePath, destPath, overwrite: false);
+                        migratedAny = true;
                         verifiedCount++;
                         verifiedTotalBytes += sourceLength;
-                        verifiedSources.Add(sourcePath);
-                        if (dstLen == destLength)
-                        {
-                            var entry = new CachedFilePair(relPath, srcLen, sourceMtimeTicks, dstLen, destMtimeTicks);
-                            nextVerified[relPath] = entry;
-                            if (!cachedVerified.TryGetValue(relPath, out var prevVerified) || prevVerified != entry)
-                            {
-                                cacheDirty = true;
-                            }
-                        }
-                    }
-                    else
-                    {
-                        conflictCount++;
-                        if (srcLen == sourceLength && dstLen == destLength)
-                        {
-                            var entry = new CachedFilePair(relPath, srcLen, sourceMtimeTicks, dstLen, destMtimeTicks);
-                            nextConflicts[relPath] = entry;
-                            if (!cachedConflicts.TryGetValue(relPath, out var prevConflict) || prevConflict != entry)
-                            {
-                                cacheDirty = true;
-                            }
-                        }
-
-                        logger?.LogWarning(
-                            "Data_S9 migration conflict for '{RelPath}': destination appeared concurrently with different content. Preserving both files and leaving Data_S9 intact.",
-                            relPath);
-                    }
-
-                    continue;
-                }
-                catch (IOException moveEx) when (IsCrossVolumeException(moveEx))
-                {
-                    if (!HasSufficientFreeSpace(destPath, sourceLength, CrossVolumeFreeSpaceMarginBytes, out var availableBytes))
-                    {
-                        errorCount++;
-                        logger?.LogWarning(
-                            "Data_S9 migration skipped cross-volume copy for '{RelPath}': destination drive has {AvailableBytes} bytes free, need at least {RequiredBytes} bytes.",
-                            relPath,
-                            availableBytes,
-                            sourceLength + CrossVolumeFreeSpaceMarginBytes);
                         continue;
                     }
+                    catch (IOException) when (File.Exists(destPath))
+                    {
+                        var destInfo = new FileInfo(destPath);
+                        var destLength = destInfo.Length;
+                        var destMtimeTicks = destInfo.LastWriteTimeUtc.Ticks;
+                        var (srcLen, srcHash) = hashFile(sourcePath);
+                        var (dstLen, dstHash) = hashFile(destPath);
+                        if (srcLen == sourceLength && dstLen == srcLen && CryptographicOperations.FixedTimeEquals(srcHash, dstHash))
+                        {
+                            verifiedCount++;
+                            verifiedTotalBytes += sourceLength;
+                            verifiedSources.Add(sourcePath);
+                            if (dstLen == destLength)
+                            {
+                                var entry = new CachedFilePair(relPath, srcLen, sourceMtimeTicks, dstLen, destMtimeTicks);
+                                nextVerified[relPath] = entry;
+                                if (!cachedVerified.TryGetValue(relPath, out var prevVerified) || prevVerified != entry)
+                                {
+                                    cacheDirty = true;
+                                }
+                            }
+                        }
+                        else
+                        {
+                            conflictCount++;
+                            if (srcLen == sourceLength && dstLen == destLength)
+                            {
+                                var entry = new CachedFilePair(relPath, srcLen, sourceMtimeTicks, dstLen, destMtimeTicks);
+                                nextConflicts[relPath] = entry;
+                                if (!cachedConflicts.TryGetValue(relPath, out var prevConflict) || prevConflict != entry)
+                                {
+                                    cacheDirty = true;
+                                }
+                            }
+
+                            logger?.LogWarning(
+                                "Data_S9 migration conflict for '{RelPath}': destination appeared concurrently with different content. Preserving both files and leaving Data_S9 intact.",
+                                relPath);
+                        }
+
+                        continue;
+                    }
+                }
+
+                if (!HasSufficientFreeSpace(destParent, sourceLength, CrossVolumeFreeSpaceMarginBytes, out var availableBytes))
+                {
+                    errorCount++;
+                    logger?.LogWarning(
+                        "Data_S9 migration skipped cross-volume copy for '{RelPath}': destination drive has {AvailableBytes} bytes free, need at least {RequiredBytes} bytes.",
+                        relPath,
+                        availableBytes,
+                        sourceLength + CrossVolumeFreeSpaceMarginBytes);
+                    continue;
                 }
 
                 var tempPath = $"{destPath}{TempMarker}{Guid.NewGuid():N}";
@@ -965,22 +972,72 @@ internal static class DataLayoutMigration
         }
     }
 
+    private static bool ProbeSameVolume(string fullRoot, string legacyDir, string targetDir, ILogger? logger)
+    {
+        var probeSrc = Path.Combine(legacyDir, $".probe{TempMarker}{Guid.NewGuid():N}");
+        var probeDst = Path.Combine(targetDir, $".probe{TempMarker}{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(targetDir);
+            if (UpdatePaths.GoesThroughLink(fullRoot, targetDir))
+            {
+                return false;
+            }
+
+            Directory.CreateDirectory(probeSrc);
+            Directory.Move(probeSrc, probeDst);
+            return true;
+        }
+        catch (IOException ex) when (IsCrossVolumeException(ex))
+        {
+            logger?.LogDebug(ex, "Data_S9 migration detected cross-volume move between '{LegacyDir}' and '{TargetDir}'; using verified copy.", legacyDir, targetDir);
+            return false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger?.LogDebug(ex, "Data_S9 volume probe fell back to verified copy for '{TargetDir}'.", targetDir);
+            return false;
+        }
+        finally
+        {
+            try
+            {
+                if (Directory.Exists(probeSrc))
+                {
+                    Directory.Delete(probeSrc, recursive: false);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // best effort cleanup
+            }
+
+            try
+            {
+                if (Directory.Exists(probeDst))
+                {
+                    Directory.Delete(probeDst, recursive: false);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // best effort cleanup
+            }
+        }
+    }
+
     private static bool IsCrossVolumeException(IOException ex) =>
         ex.HResult == unchecked((int)0x80070011) || ex.HResult == 18;
 
-    private static bool HasSufficientFreeSpace(string destPath, long requiredBytes, long safetyMarginBytes, out long availableBytes)
+    private static bool HasSufficientFreeSpace(string destDirectory, long requiredBytes, long safetyMarginBytes, out long availableBytes)
     {
         try
         {
-            var root = Path.GetPathRoot(destPath);
-            if (!string.IsNullOrWhiteSpace(root))
+            var drive = new DriveInfo(destDirectory);
+            if (drive.IsReady)
             {
-                var drive = new DriveInfo(root);
-                if (drive.IsReady)
-                {
-                    availableBytes = drive.AvailableFreeSpace;
-                    return availableBytes >= requiredBytes + safetyMarginBytes;
-                }
+                availableBytes = drive.AvailableFreeSpace;
+                return availableBytes >= requiredBytes + safetyMarginBytes;
             }
         }
         catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
