@@ -28,6 +28,9 @@ public static class GrandfatherSealStore
     private static readonly object Sync = new();
     private static Func<string, IReadOnlyList<string>>? _registeredDatabaseProbe;
 
+    /// <summary>Gets or sets a value indicating whether seal reads/writes are disabled (set in <c>-demo</c> mode).</summary>
+    public static bool DisableForDemo { get; set; }
+
     /// <summary>Gets or sets an isolated store directory override for unit tests.</summary>
     internal static string? StoreDirectoryOverrideForTests { get; set; }
 
@@ -61,21 +64,19 @@ public static class GrandfatherSealStore
         string saveDirectory,
         Func<string, IReadOnlyList<string>>? pre108RealmsProbe = null)
     {
-        if (string.IsNullOrWhiteSpace(saveDirectory))
+        if (DisableForDemo || string.IsNullOrWhiteSpace(saveDirectory))
         {
             return [];
         }
 
         var normalizedSaveDir = Path.GetFullPath(saveDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var storeDir = ResolveStoreDirectory();
-        var filePath = ResolveRecordPath(storeDir, normalizedSaveDir);
         var entropy = BuildEntropy(normalizedSaveDir);
 
         lock (Sync)
         {
-            if (File.Exists(filePath))
+            if (TryFindExistingRecordPath(normalizedSaveDir) is { } existingPath)
             {
-                return TryReadVerifiedRecord(filePath, entropy, out var existing) && existing is { Checked: true }
+                return TryReadVerifiedRecord(existingPath, entropy, out var existing) && existing is { Checked: true }
                     ? NormalizeSeasons(existing.Seasons)
                     : [];
             }
@@ -86,6 +87,15 @@ public static class GrandfatherSealStore
                 // Do not permanently record checked=true before the PostgreSQL DB probe is registered.
                 // State files alone never grant grandfathering.
                 return [];
+            }
+
+            var storeDir = ResolveStoreDirectory(createIfMissing: true);
+            var filePath = ResolveRecordPath(storeDir, normalizedSaveDir);
+            if (File.Exists(filePath))
+            {
+                return TryReadVerifiedRecord(filePath, entropy, out var existing) && existing is { Checked: true }
+                    ? NormalizeSeasons(existing.Seasons)
+                    : [];
             }
 
             var detected = NormalizeSeasons(probe(normalizedSaveDir));
@@ -118,14 +128,13 @@ public static class GrandfatherSealStore
     /// <returns><see langword="true"/> when a verified record with <c>checked = true</c> exists.</returns>
     public static bool IsChecked(string saveDirectory)
     {
-        if (string.IsNullOrWhiteSpace(saveDirectory))
+        if (DisableForDemo || string.IsNullOrWhiteSpace(saveDirectory))
         {
             return false;
         }
 
         var normalizedSaveDir = Path.GetFullPath(saveDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        var filePath = ResolveRecordPath(ResolveStoreDirectory(), normalizedSaveDir);
-        return File.Exists(filePath)
+        return TryFindExistingRecordPath(normalizedSaveDir) is { } filePath
             && TryReadVerifiedRecord(filePath, BuildEntropy(normalizedSaveDir), out var record)
             && record is { Checked: true };
     }
@@ -142,7 +151,43 @@ public static class GrandfatherSealStore
         return [];
     }
 
-    private static string ResolveStoreDirectory()
+    private static string? TryFindExistingRecordPath(string normalizedSaveDir)
+    {
+        if (!string.IsNullOrWhiteSpace(StoreDirectoryOverrideForTests))
+        {
+            var overridePath = ResolveRecordPath(StoreDirectoryOverrideForTests, normalizedSaveDir);
+            return File.Exists(overridePath) ? overridePath : null;
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            var winPath = ResolveRecordPath(
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "HNMO", "grandfather-seal"),
+                normalizedSaveDir);
+            return File.Exists(winPath) ? winPath : null;
+        }
+
+        const string systemDir = "/var/lib/hnmo/grandfather-seal";
+        var systemPath = ResolveRecordPath(systemDir, normalizedSaveDir);
+        if (File.Exists(systemPath))
+        {
+            return systemPath;
+        }
+
+        var fallbackPath = ResolveRecordPath(ResolveUnixFallbackDirectory(), normalizedSaveDir);
+        return File.Exists(fallbackPath) ? fallbackPath : null;
+    }
+
+    private static string ResolveUnixFallbackDirectory()
+    {
+        var xdg = Environment.GetEnvironmentVariable("XDG_STATE_HOME");
+        var baseDir = !string.IsNullOrWhiteSpace(xdg)
+            ? xdg
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "state");
+        return Path.Combine(baseDir, "hnmo", "grandfather-seal");
+    }
+
+    private static string ResolveStoreDirectory(bool createIfMissing)
     {
         if (!string.IsNullOrWhiteSpace(StoreDirectoryOverrideForTests))
         {
@@ -155,6 +200,11 @@ public static class GrandfatherSealStore
         }
 
         const string systemDir = "/var/lib/hnmo/grandfather-seal";
+        if (!createIfMissing)
+        {
+            return Directory.Exists(systemDir) ? systemDir : ResolveUnixFallbackDirectory();
+        }
+
         try
         {
             Directory.CreateDirectory(systemDir);
@@ -162,11 +212,7 @@ public static class GrandfatherSealStore
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            var xdg = Environment.GetEnvironmentVariable("XDG_STATE_HOME");
-            var baseDir = !string.IsNullOrWhiteSpace(xdg)
-                ? xdg
-                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "state");
-            return Path.Combine(baseDir, "hnmo", "grandfather-seal");
+            return ResolveUnixFallbackDirectory();
         }
     }
 

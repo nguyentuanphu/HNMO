@@ -550,6 +550,37 @@ public interface IPlayerContext : IContext
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Determines whether the tracked entity for <paramref name="accountId"/> has uncommitted coin balance modifications
+    /// (<see cref="Account.WCoinC"/>, <see cref="Account.WCoinP"/>, or <see cref="Account.GoblinPoints"/>).
+    /// </summary>
+    /// <param name="accountId">The persistent account identifier.</param>
+    /// <returns><c>true</c> if any tracked coin balance property is modified; otherwise <c>false</c>.</returns>
+    bool HasModifiedAccountCoins(Guid accountId) => false;
+
+    /// <summary>
+    /// Atomically applies relative coin deltas to an account row within <c>0..int.MaxValue</c>.
+    /// </summary>
+    /// <remarks>
+    /// Implementations that do not support relative atomic updates return <see langword="null"/>.
+    /// Callers must treat <see langword="null"/> as unapplied (missing account, blocked saves, dirty tracked coin edits, or out-of-bounds delta).
+    /// </remarks>
+    /// <param name="accountId">The persistent account identifier.</param>
+    /// <param name="deltaC">The signed WCoin (C) delta.</param>
+    /// <param name="deltaP">The signed WCoin (P) delta.</param>
+    /// <param name="deltaG">The signed Goblin Points delta.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>
+    /// The resulting balances when the account exists and every updated balance stays within <c>0..int.MaxValue</c>;
+    /// otherwise <c>null</c> without modifying the row.
+    /// </returns>
+    ValueTask<CoinBalances?> TryAdjustAccountCoinsAsync(
+        Guid accountId,
+        int deltaC,
+        int deltaP,
+        int deltaG,
+        CancellationToken cancellationToken = default) => ValueTask.FromResult<CoinBalances?>(null);
+
+    /// <summary>
     /// Gets the summary of a character.
     /// </summary>
     /// <param name="characterName">The name of the character.</param>

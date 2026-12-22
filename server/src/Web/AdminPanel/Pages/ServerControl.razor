@@ -21,7 +21,16 @@ else
 {
 @if (!string.IsNullOrEmpty(this._error))
 {
-    <div class="alert alert-warning" role="alert" id="server-control-error">@this._error</div>
+    <div class="alert alert-warning" role="alert" id="server-control-error">
+        <div>@this._error</div>
+        @if (this.IsHostComputer && !string.IsNullOrEmpty(this._errorDetail))
+        {
+            <details id="server-control-error-details" class="mt-1 small">
+                <summary>@L("Show details", "Hiện chi tiết")</summary>
+                <code>@this._errorDetail</code>
+            </details>
+        }
+    </div>
 }
 
 @if (!string.IsNullOrEmpty(this._message))
@@ -185,15 +194,48 @@ else
                                     }
                                     @if (!string.IsNullOrWhiteSpace(realm.LastError))
                                     {
-                                        <div class="small text-danger mt-1">@SanitizeDisplayText(realm.LastError)</div>
+                                        var sanitizedLastError = SanitizeDisplayText(realm.LastError);
+                                        var scrubbedLastError = ScrubLauncherText(sanitizedLastError);
+                                        <div class="small text-danger mt-1" id="realm-error-@realm.Season">
+                                            <div>@scrubbedLastError</div>
+                                            @if (this.IsHostComputer && !string.Equals(scrubbedLastError, sanitizedLastError, StringComparison.Ordinal))
+                                            {
+                                                <details id="realm-error-details-@realm.Season" class="mt-1">
+                                                    <summary>@L("Show details", "Hiện chi tiết")</summary>
+                                                    <code>@sanitizedLastError</code>
+                                                </details>
+                                            }
+                                        </div>
                                     }
                                     @if (!string.IsNullOrWhiteSpace(realm.DownReason) && realm.LastError != realm.DownReason)
-                                {
-                                    <div class="small text-danger mt-1">@FormatDownReason(realm.DownReason)</div>
-                                }
+                                    {
+                                        var downReason = FormatDownReason(realm.DownReason);
+                                        var scrubbedDownReason = ScrubLauncherText(downReason);
+                                        <div class="small text-danger mt-1">
+                                            <div>@scrubbedDownReason</div>
+                                            @if (this.IsHostComputer && !string.Equals(scrubbedDownReason, downReason, StringComparison.Ordinal))
+                                            {
+                                                <details id="realm-down-details-@realm.Season" class="mt-1">
+                                                    <summary>@L("Show details", "Hiện chi tiết")</summary>
+                                                    <code>@downReason</code>
+                                                </details>
+                                            }
+                                        </div>
+                                    }
                                 @if (!string.IsNullOrWhiteSpace(realm.WebReason) && realm.State == "starting")
                                 {
-                                    <div class="small text-muted mt-1">@SanitizeDisplayText(realm.WebReason)</div>
+                                    var sanitizedWebReason = SanitizeDisplayText(realm.WebReason);
+                                    var scrubbedWebReason = ScrubLauncherText(sanitizedWebReason);
+                                    <div class="small text-muted mt-1" id="realm-web-reason-@realm.Season">
+                                        <div>@scrubbedWebReason</div>
+                                        @if (this.IsHostComputer && !string.Equals(scrubbedWebReason, sanitizedWebReason, StringComparison.Ordinal))
+                                        {
+                                            <details id="realm-web-details-@realm.Season" class="mt-1">
+                                                <summary>@L("Show details", "Hiện chi tiết")</summary>
+                                                <code>@sanitizedWebReason</code>
+                                            </details>
+                                        }
+                                    </div>
                                 }
                             </div>
                             <div class="d-flex flex-wrap gap-1 mt-3">
@@ -416,7 +458,21 @@ else
                                 <tr>
                                     <td>@port.Service</td>
                                     <td>@port.Port</td>
-                                    <td>@(port.Listening ? L("Listening", "Đang mở") : L("Closed", "Đang đóng")) @(string.IsNullOrWhiteSpace(port.Owner) ? string.Empty : $"({port.Owner})")</td>
+                                    <td>
+                                        @(port.Listening ? L("Listening", "Đang mở") : L("Closed", "Đang đóng"))
+                                        @if (!string.IsNullOrWhiteSpace(port.Owner))
+                                        {
+                                            var scrubbedOwner = ScrubLauncherText(port.Owner);
+                                            <span> (@scrubbedOwner)</span>
+                                            @if (this.IsHostComputer && !string.Equals(scrubbedOwner, port.Owner, StringComparison.Ordinal))
+                                            {
+                                                <details class="small mt-1">
+                                                    <summary>@L("Show details", "Hiện chi tiết")</summary>
+                                                    <code>@port.Owner</code>
+                                                </details>
+                                            }
+                                        }
+                                    </td>
                                 </tr>
                             }
                         </tbody>

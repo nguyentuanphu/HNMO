@@ -232,8 +232,9 @@ public sealed class HostSettingsService : IHostSettingsService
         // Writing a file is only allowed inside the HNMO folder (the panel can be reached from the website).
         var folder = Path.GetFullPath(Path.Combine(this._baseDirectory, ".."));
         var resolved = Path.GetFullPath(this.ResolveLicensePath(configuredPath));
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         if ((!string.IsNullOrWhiteSpace(configuredPath) && !HostSettingsValidator.IsInsideInstallFolder(configuredPath))
-            || !resolved.StartsWith(folder.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            || !resolved.StartsWith(folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar, comparison))
         {
             throw new InvalidOperationException("The plan file must be saved inside the HNMO folder.");
         }
@@ -257,19 +258,19 @@ public sealed class HostSettingsService : IHostSettingsService
         {
             if (Path.IsPathRooted(configuredPath))
             {
-                return configuredPath;
+                return Path.GetFullPath(configuredPath);
             }
 
-            var inFolder = Path.Combine(folder, configuredPath);
+            var inFolder = Path.GetFullPath(Path.Combine(folder, configuredPath));
             if (File.Exists(inFolder))
             {
                 return inFolder;
             }
 
-            return Path.Combine(this._baseDirectory, configuredPath);
+            return Path.GetFullPath(Path.Combine(this._baseDirectory, configuredPath));
         }
 
-        var defaultInFolder = Path.Combine(folder, "license.hnmo");
-        return File.Exists(defaultInFolder) ? defaultInFolder : Path.Combine(this._baseDirectory, "license.hnmo");
+        var defaultInFolder = Path.GetFullPath(Path.Combine(folder, "license.hnmo"));
+        return File.Exists(defaultInFolder) ? defaultInFolder : Path.GetFullPath(Path.Combine(this._baseDirectory, "license.hnmo"));
     }
 }

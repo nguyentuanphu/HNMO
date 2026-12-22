@@ -350,6 +350,8 @@ internal sealed class TrayAppContext : ApplicationContext
         return true;
     }
 
+    internal Action<string>? OpenUrlForTest { get; set; }
+
     public TrayStatus CurrentStatus => this._status;
 
     /// <summary>Gets a value indicating whether the host stopped HNMO from the window or tray (the window stays, with Start).</summary>
@@ -374,9 +376,28 @@ internal sealed class TrayAppContext : ApplicationContext
 
     public void OpenAdminPanel() => OpenUrl(TrayState.AdminUrl(TrayState.ReadPorts(this._rootDir).AdminPort));
 
-    /// <summary>Opens the first-run host account page (with the host setup key) on 127.0.0.1.</summary>
-    public void OpenCreateHostAccountPage() =>
-        TryOpenSafeWebUrl(TrayState.CreateHostAccountUrl(TrayState.ReadPorts(this._rootDir).WebPort, TrayState.ReadHostToken(this._rootDir)));
+    /// <summary>Opens the first-run host account page in AdminPanel (Google-first, or <c>?offline=1</c> for offline host sign-up).</summary>
+    public void OpenCreateHostAccountPage(bool offline = false)
+    {
+        var url = TrayState.CreateHostAccountAdminUrl(
+            TrayState.ReadPorts(this._rootDir).AdminPort,
+            offline,
+            this.Settings?.Language,
+            TrayState.ReadHostToken(this._rootDir));
+        if (this.OpenUrlForTest is { } hook)
+        {
+            if (Uri.TryCreate(url, UriKind.Absolute, out var parsed)
+                && string.IsNullOrEmpty(parsed.UserInfo)
+                && (parsed.Scheme == Uri.UriSchemeHttps || (parsed.Scheme == Uri.UriSchemeHttp && parsed.IsLoopback)))
+            {
+                hook(parsed.ToString());
+            }
+
+            return;
+        }
+
+        TryOpenSafeWebUrl(url);
+    }
 
     public void OpenAdminLoginPage()
     {
@@ -830,24 +851,21 @@ internal sealed class TrayAppContext : ApplicationContext
         {
             if (await this.IsHealthyAsync().ConfigureAwait(true))
             {
-                this.SetStatus(TrayStatus.Ready);
-                this.ShowHostUpdateBalloon();
-                if (!this._readyNotified)
-                {
-                    this._readyNotified = true;
-                    if (this.Settings.OpenGameOnStart)
-                    {
-                        this.OpenGame();
-                    }
-
-                    this._notifyIcon.ShowBalloonTip(
-                        5000,
-                        "HNMO",
-                        TrayState.L("HNMO is ready.", "HNMO đã sẵn sàng.", this.Settings.Language),
-                        ToolTipIcon.Info);
-                }
-
                 await this.RefreshHostWindowSummaryAsync(webPort).ConfigureAwait(true);
+                if (!this._controlForm.IsStartupInProgress)
+                {
+                    this.SetStatus(TrayStatus.Ready);
+                    this.ShowHostUpdateBalloon();
+                    if (!this._readyNotified)
+                    {
+                        this._readyNotified = true;
+                        this._notifyIcon.ShowBalloonTip(
+                            5000,
+                            "HNMO",
+                            TrayState.L("HNMO is ready.", "HNMO đã sẵn sàng.", this.Settings.Language),
+                            ToolTipIcon.Info);
+                    }
+                }
             }
         }
         catch

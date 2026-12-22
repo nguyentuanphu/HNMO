@@ -1,12 +1,18 @@
 ﻿@* The "Log files" tab of the Logs page (server-logs): every file of the logs folder, to read live with a filter or to
    download. It was the page /logfiles, which now opens this tab. *@
 @using System.IO
+@using System.Globalization
+@using HNMO.GameLogic
+@using HNMO.Web.AdminPanel.Services
+@using Microsoft.AspNetCore.Http
+@using Microsoft.Extensions.DependencyInjection
 @using Microsoft.Extensions.Logging
 @using HNMO.Web.AdminPanel.Properties
 @using HelpResources = HNMO.Web.AdminPanel.Properties.Resources
 @implements IAsyncDisposable
 @inject IJSRuntime JSRuntime
 @inject ILogger<LogFiles> Logger
+@inject IServiceProvider ServiceProvider
 
 <div class="row">
     <!-- Left Column: File List -->
@@ -129,6 +135,13 @@
                             <span class="oi oi-arrow-bottom" aria-hidden="true"></span> @Resources.ScrollToBottom
                         </button>
                     </div>
+                    @if (this.IsHostComputer && !string.IsNullOrEmpty(this._readErrorDetail))
+                    {
+                        <details id="log-read-error-details" class="mt-2 small text-muted">
+                            <summary>@L("Show details", "Hiện chi tiết")</summary>
+                            <code>@this._readErrorDetail</code>
+                        </details>
+                    }
                 </div>
             </div>
         </div>
@@ -154,6 +167,14 @@
     private bool _shouldScrollToBottom;
     private bool _disposed;
     private IJSObjectReference? _jsModule;
+    private string? _readErrorDetail;
+
+    private bool IsHostComputer =>
+        this.ServiceProvider.GetService<IHttpContextAccessor>()?.HttpContext is { } http
+        && HostComputerRequest.IsFromHostComputer(http);
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
@@ -217,8 +238,9 @@
         };
     }
 
-    private static List<string> ReadLastLines(string path, int maxLines)
+    private static List<string> ReadLastLines(string path, int maxLines, out string? rawErrorDetail)
     {
+        rawErrorDetail = null;
         var lines = new List<string>();
         try
         {
@@ -246,7 +268,13 @@
         }
         catch (Exception ex)
         {
-            lines.Add(string.Format(Resources.LogReadError, ex.Message));
+            var scrubbed = FolderSeatStatus.ScrubPaths(ex.Message, path, Path.GetDirectoryName(path));
+            if (!string.Equals(scrubbed, ex.Message, StringComparison.Ordinal))
+            {
+                rawErrorDetail = ex.Message;
+            }
+
+            lines.Add(string.Format(Resources.LogReadError, scrubbed));
         }
 
         return lines;
@@ -307,6 +335,7 @@
         this._searchText = string.Empty;
         this._logLines.Clear();
         this._filteredLines.Clear();
+        this._readErrorDetail = null;
         this._liveUpdate = false;
         this.SetupTimer();
     }
@@ -379,7 +408,8 @@
         this._selectedFile = fileInfo;
         this._lastFileLength = fileInfo.Length;
         this._lastFileWriteTime = fileInfo.LastWriteTimeUtc;
-        this._logLines = ReadLastLines(fileInfo.FullName, MaxLogLinesToRead);
+        this._logLines = ReadLastLines(fileInfo.FullName, MaxLogLinesToRead, out var rawErrorDetail);
+        this._readErrorDetail = this.IsHostComputer ? rawErrorDetail : null;
         this.UpdateFilteredLines();
     }
 

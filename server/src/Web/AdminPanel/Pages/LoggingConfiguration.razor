@@ -17,11 +17,27 @@
     return;
 }
 
-<p class="text-muted">@string.Format(Resources.LoggingConfigurationDescription, this.LoggingConfigurationService.FilePath)</p>
+<p class="text-muted" id="logging-config-description">@string.Format(Resources.LoggingConfigurationDescription, this.DisplayConfigurationFileName)</p>
+@if (this.IsHostComputer && this.HasFullConfigurationPath)
+{
+    <details id="logging-config-path-details" class="mb-3 small text-muted">
+        <summary>@L("Show details", "Hiện chi tiết")</summary>
+        <code>@this.LoggingConfigurationService.FilePath</code>
+    </details>
+}
 
 @if (this._loadError is { } loadError)
 {
-    <div class="alert alert-danger" role="alert">@string.Format(Resources.LoggingConfigurationLoadError, loadError)</div>
+    <div class="alert alert-danger" role="alert" id="logging-load-error">
+        @string.Format(Resources.LoggingConfigurationLoadError, loadError)
+        @if (this.IsHostComputer && this.HasFullConfigurationPath)
+        {
+            <details id="logging-load-error-details" class="mt-1 small">
+                <summary>@L("Show details", "Hiện chi tiết")</summary>
+                <code>@this.LoggingConfigurationService.FilePath</code>
+            </details>
+        }
+    </div>
     <button title="@HelpResources.PageHelpHintRefresh" type="button" class="btn btn-secondary" @onclick="this.LoadAsync">
         <span class="oi oi-reload" aria-hidden="true"></span> @Resources.Reload
     </button>
@@ -110,3 +126,10 @@ else
         <span class="oi oi-reload" aria-hidden="true"></span> @Resources.Reload
     </button>
 </div>
+@if (this.IsHostComputer && !string.IsNullOrEmpty(this._saveErrorDetail))
+{
+    <details id="logging-save-error-details" class="mt-2 small text-danger">
+        <summary>@L("Show details", "Hiện chi tiết")</summary>
+        <code>@this._saveErrorDetail</code>
+    </details>
+}
