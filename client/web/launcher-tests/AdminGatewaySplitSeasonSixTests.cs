@@ -142,7 +142,7 @@ public class AdminGatewaySplitSeasonSixTests
         Assert.Multiple(() =>
         {
             Assert.That(context.Response.StatusCode, Is.EqualTo(StatusCodes.Status503ServiceUnavailable));
-            Assert.That(body, Does.Contain($"{en} (42%)").And.Contain($"{vi} (42%)"));
+            Assert.That(WebUtility.HtmlDecode(body), Does.Contain($"{en} (42%)").And.Contain($"{vi} (42%)"));
         });
     }
 
