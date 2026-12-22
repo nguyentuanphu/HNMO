@@ -41,6 +41,28 @@ internal class ItemPowerUpFactoryTests
         this.Verify(Item(definition, level), (Stats.DefenseBase, expected, AggregateType.AddRaw));
     }
 
+    /// <summary>The built-in bonuses of excellent and ancient armor (defense 30, drop level 72).</summary>
+    [Test]
+    public void BuiltInBonusesOfArmor()
+    {
+        var definition = Definition(3);
+        (definition.DropLevel, definition.Durability) = (72, 200);
+        definition.BasePowerUpAttributes.Add(BaseValue(Stats.DefenseBase, 30));
+        var item = Item(definition, 0, (Option(ItemOptionTypes.Excellent), 0));
+        this.Verify(item, (Stats.DefenseBase, 30, AggregateType.AddRaw), (Stats.DefenseBase, 23, AggregateType.AddRaw));
+        item.ItemSetGroups.Add(Set([definition], Option(ItemOptionTypes.AncientOption)).Items.Single());
+        this.Verify(item, (Stats.DefenseBase, 30, AggregateType.AddRaw), (Stats.DefenseBase, 23, AggregateType.AddRaw), (Stats.DefenseBase, 6, AggregateType.AddRaw));
+    }
+
+    /// <summary>An item without a kind gives nothing, neither by itself nor for a set.</summary>
+    [Test]
+    public void ItemWithoutAKind()
+    {
+        var item = new Model.Item { Id = Guid.NewGuid(), Durability = 40 };
+        Assert.That(this._factory.GetPowerUps(item, Attributes()), Is.Empty);
+        Assert.That(this.GetSetValues(item), Is.Empty);
+    }
+
     /// <summary>How a base value is added is stored too.</summary>
     [Test]
     public void AggregateTypeOfBaseValues()

@@ -39,13 +39,53 @@ internal class ItemStatProfileTests
     public void BonusIsCalculated(int times, int add, int divisor, int value, int dropLevel, int expected)
         => Assert.That(new ItemStatTermPart(times, add, divisor).Compute(value, dropLevel), Is.EqualTo(expected));
 
-    /// <summary>Without any profile, the built-in numbers count.</summary>
+    /// <summary>Without a default profile, the built-in numbers count.</summary>
     [Test]
     public void BuiltInSettings()
     {
         var settings = this.Get(null);
         Assert.That(settings.Requirements, Is.EqualTo(ItemRequirementProfile.Default));
+        var weapon = new ItemStatTermPart(25, 5, 0);
+        var rise = new BaseBonusTerms(weapon, new ItemStatTermPart(0, 2, 60));
+        Assert.That(settings.Bonuses, Is.EqualTo(new BonusProfile
+        {
+            ArmorDefense = new(new ItemStatTermPart(12, 4, 5), new ItemStatTermPart(3, 2, 30)),
+            ShieldDefenseRate = new(weapon, null),
+            ShieldDefense = new(null, new ItemStatTermPart(20, 2, 0), true),
+            WeaponDamage = new(weapon, new ItemStatTermPart(0, 5, 40)),
+            StaffRise = rise,
+            ScepterRise = rise,
+            BookRise = rise,
+        }));
+    }
+
+    /// <summary>The built-in numbers also fill the parts which the profile of an item doesn't write.</summary>
+    [Test]
+    public void BuiltInTermsAreOverlaid()
+    {
+        var terms = Terms(Stats.DefenseBase, excellentAdd: 10, ancientAdd: 20);
+        terms.AncientState = ItemStatTermState.NotWritten;
+        var profile = new Model.ItemStatProfile { Name = "armor" };
+        profile.StatTerms.Add(terms);
+        Assert.That(this.Get(profile).Bonuses.ArmorDefense, Is.EqualTo(new BaseBonusTerms(new ItemStatTermPart(0, 10, 0), new ItemStatTermPart(3, 2, 30))));
+    }
+
+    /// <summary>A stored default profile stands in place of all built-in terms and formulas, also if it's empty.</summary>
+    [Test]
+    public void EmptyDefaultProfile()
+    {
+        this.AddDefault();
+        var settings = this.Get(null);
         Assert.That(settings.Bonuses, Is.EqualTo(new BonusProfile()));
+        Assert.That((settings.Requirements.Strength, settings.Requirements.StrengthPerOptionLevel), Is.EqualTo(((RequirementFormula?)null, ItemRequirementProfile.Default.StrengthPerOptionLevel)));
+    }
+
+    /// <summary>The default profile is found by its whole name.</summary>
+    [Test]
+    public void OtherProfileIsNotTheDefault()
+    {
+        this._configuration.ItemStatProfiles.Add(new Model.ItemStatProfile { Id = Guid.NewGuid(), Name = ItemStatProfile.DefaultName + "2", LevelPerItemLevel = 99 });
+        Assert.That(this.Get(null).Requirements, Is.EqualTo(ItemRequirementProfile.Default));
     }
 
     /// <summary>The bonuses of drop levels come from the configuration, and one switch from the kind of item.</summary>

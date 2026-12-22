@@ -18,7 +18,8 @@ using HNMO.GameLogic.Bridge;
 public sealed class ItemPowerUpFactory(GameConfiguration configuration, IItemStatSettings settings) : IItemPowerUpFactory
 {
     /// <inheritdoc />
-    public IReadOnlyList<ItemPowerUp> GetPowerUps(Item item, IAttributeSystem attributes) => ItemPowerUps.GetPowerUps(new ItemFacts(item, settings), attributes);
+    public IReadOnlyList<ItemPowerUp> GetPowerUps(Item item, IAttributeSystem attributes)
+        => item.Definition is null ? [] : ItemPowerUps.GetPowerUps(new ItemFacts(item, settings), attributes);
 
     /// <inheritdoc />
     public IReadOnlyList<ItemPowerUp> GetSetPowerUps(IEnumerable<Item> wornItems, IAttributeSystem attributes)
@@ -38,6 +39,7 @@ public sealed class ItemPowerUpFactory(GameConfiguration configuration, IItemSta
             [.. x.ItemSetGroups.Select(y => y.ItemSetGroup).OfType<ItemSetGroup>().Select(Convert)]));
 
         // An option without an effect still counts as one of the options which a part of a set gives.
+        // Unconfirmed: that an option of a set which only has effects per level gives nothing.
         var bonuses = SetBonuses<IncreasableItemOption>.Find([.. pieces]);
         return new([.. bonuses.Options.Select(x => x.PowerUpDefinition.ToEffect()).OfType<PowerUpEffect>()], bonuses.HasCompleteArmorSet);
 

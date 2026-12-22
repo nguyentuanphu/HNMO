@@ -15,7 +15,10 @@ using HNMO.GameLogic.Attributes;
 /// Knows the stored items, monsters and drop groups in the form which the drop rules use, and makes items out of drops.
 /// It can be used by several threads.
 /// </summary>
-/// <remarks>Each object is converted once. After a change of the configuration, a new catalog is needed.</remarks>
+/// <remarks>
+/// Each object is converted once and kept as long as the catalog. After a change of the configuration, a new catalog is
+/// needed. Stored objects are told apart by their identifiers, so each one needs its own, also one which is made at runtime.
+/// </remarks>
 public sealed class DropCatalog
 {
     private readonly Lock _lock = new();
@@ -26,6 +29,9 @@ public sealed class DropCatalog
     private readonly Dictionary<DropItemDefinition, ItemDefinition> _storedItems = [];
     private readonly Dictionary<DropOption, IncreasableItemOption> _storedOptions = [];
     private readonly Dictionary<ItemSetMembership, ItemOfItemSet> _storedSets = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>What to do if the running conversion of a monster or group fails; <c>null</c> if none is running.</summary>
+    private List<Action>? _undo;
 
     /// <summary>Initializes a new instance of the <see cref="DropCatalog"/> class.</summary>
     /// <param name="configuration">The stored configuration.</param>
@@ -48,7 +54,7 @@ public sealed class DropCatalog
     /// <remarks>Unconfirmed: that a monster without a level counts as level 0.</remarks>
     public DropMonster GetMonster(MonsterDefinition monster)
     {
-        lock (this._lock)
+        return this.ConvertAllOrNothing(() =>
         {
             if (!this._monsters.TryGetValue(monster, out var result))
             {
@@ -61,13 +67,14 @@ public sealed class DropCatalog
                     DropItemGroups = groups,
                 };
                 this._monsters.Add(monster, result);
+                this._undo!.Add(() => this._monsters.Remove(monster));
 
                 // A group can refer to its monster, so the monster has to be known first.
                 groups.AddRange(monster.DropItemGroups.Select(this.GetGroup));
             }
 
             return result;
-        }
+        });
     }
 
     /// <summary>Gets a drop group, which can also be the one of a character, a map, a quest or a box.</summary>
@@ -75,7 +82,7 @@ public sealed class DropCatalog
     /// <returns>The group; always the same object.</returns>
     public DropGroupRule GetGroup(DropItemGroup group)
     {
-        lock (this._lock)
+        return this.ConvertAllOrNothing(() =>
         {
             // Converting the monster can already have converted this group.
             var monster = group.Monster is { } definition ? this.GetMonster(definition) : null;
@@ -83,16 +90,18 @@ public sealed class DropCatalog
             {
                 result = this.Convert(group, monster);
                 this._groups.Add(group, result);
+                this._undo!.Add(() => this._groups.Remove(group));
             }
 
             return result;
-        }
+        });
     }
 
     /// <summary>Makes an item out of a drop.</summary>
     /// <param name="drop">The drop, which was generated with the objects of this catalog.</param>
     /// <returns>The item.</returns>
     /// <exception cref="ArgumentException">The drop comes from another catalog.</exception>
+    /// <remarks>Unconfirmed: that an ancient drop becomes an item without a set if the drawn set doesn't list the item.</remarks>
     public TemporaryItem CreateItem(GeneratedItem drop)
     {
         lock (this._lock)
@@ -116,6 +125,35 @@ public sealed class DropCatalog
             }
 
             return item;
+        }
+    }
+
+    /// <summary>
+    /// Runs a conversion. Monsters and groups refer to each other, so a failure takes back everything since the outermost call.
+    /// </summary>
+    private T ConvertAllOrNothing<T>(Func<T> convert)
+    {
+        lock (this._lock)
+        {
+            if (this._undo is not null)
+            {
+                return convert();
+            }
+
+            this._undo = [];
+            try
+            {
+                return convert();
+            }
+            catch
+            {
+                this._undo.ForEach(x => x());
+                throw;
+            }
+            finally
+            {
+                this._undo = null;
+            }
         }
     }
 
@@ -195,7 +233,7 @@ public sealed class DropCatalog
     private ItemSetMembership GetSet(ItemSetGroup set, ItemDefinition definition)
     {
         // A set which doesn't list the item still counts, because the number of sets is the range of a draw.
-        var place = set.Items.FirstOrDefault(x => x.ItemDefinition == definition);
+        var place = set.Items.FirstOrDefault(x => definition.Equals(x.ItemDefinition));
         var result = new ItemSetMembership(set.IsAncient(), place?.BonusOption is { } bonus ? this.GetOption(bonus) : null);
         if (place is not null)
         {
