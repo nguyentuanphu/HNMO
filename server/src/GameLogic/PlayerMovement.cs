@@ -20,8 +20,10 @@ internal sealed class PlayerMovement : IDisposable
 {
     /// <summary>
     /// Maximum tile distance accepted for a normal in-combat instant move request without test-mode fast click-to-move.
+    /// Ranges are measured per axis, so a skill of range 6 reaches 8.5 tiles diagonally, and a client may step one tile
+    /// past its target (Blood Castle, Occupy).
     /// </summary>
-    private const double MaxStandardInstantMoveDistance = 8.0;
+    internal const double MaxStandardInstantMoveDistance = 10.0;
 
     /// <summary>
     /// The movement speed of a walking (not running) character, in the unit which is used by the

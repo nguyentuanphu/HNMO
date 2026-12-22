@@ -219,6 +219,54 @@ public sealed class TestModeSpeedPolicyTests
         Assert.That(TestModeSpeedController.Default.GetAuditEntries(), Is.Empty);
     }
 
+    /// <summary>The farthest move which a client makes with a skill is accepted, one tile more than the limit isn't.</summary>
+    /// <param name="offsetX">The tiles along x.</param>
+    /// <param name="offsetY">The tiles along y.</param>
+    /// <param name="isAccepted">Whether the player moves.</param>
+    /// <returns>The test task.</returns>
+    [TestCase(6, 6, true)]
+    [TestCase(-10, 0, true)]
+    [TestCase(0, 11, false)]
+    [TestCase(-8, 8, false)]
+    public async Task ASkillMayMoveItsPlayerNextToTheTargetAsync(int offsetX, int offsetY, bool isAccepted)
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        var player = await CreatePlayerAsync(context, "alice").ConfigureAwait(false);
+        var start = new Point(125, 125);
+        var target = new Point((byte)(125 + offsetX), (byte)(125 + offsetY));
+        player.Position = start;
+        player.CurrentMap!.Terrain.WalkMap[target.X, target.Y] = true;
+
+        Assert.That(await player.MoveByClientRequestAsync(target).ConfigureAwait(false), Is.EqualTo(isAccepted));
+        Assert.That(player.Position, Is.EqualTo(isAccepted ? target : start));
+    }
+
+    /// <summary>
+    /// The clients move a knight, gladiator, lord or fighter next to the target of a direct hit. No such skill of the game
+    /// reaches farther than the accepted move, also not diagonally and one tile past the target.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task NoSkillOfTheGameMovesFartherThanAcceptedAsync()
+    {
+        var provider = new HNMO.Persistence.InMemory.InMemoryPersistenceContextProvider();
+        await new HNMO.Persistence.Initialization.VersionSeasonSix.DataInitialization(provider, Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance)
+            .CreateInitialDataAsync(1, false).ConfigureAwait(false);
+        using var context = provider.CreateNewConfigurationContext();
+        var configuration = (await context.GetAsync<HNMO.DataModel.Configuration.GameConfiguration>().ConfigureAwait(false)).Single();
+        string[] movedClasses = ["Knight", "Gladiator", "Lord", "Duel", "Fighter", "Fist"];
+        var hits = configuration.Skills
+            .Where(s => s.SkillType == HNMO.DataModel.Configuration.SkillType.DirectHit
+                        && s.QualifiedCharacters.Any(c => movedClasses.Any(name => c.Name.ToString()!.Contains(name, StringComparison.Ordinal))))
+            .ToList();
+
+        Assert.That(hits, Has.Count.GreaterThan(10));
+        foreach (var skill in hits)
+        {
+            Assert.That((skill.Range + 1) * Math.Sqrt(2), Is.LessThanOrEqualTo(PlayerMovement.MaxStandardInstantMoveDistance), $"{skill.Name} (range {skill.Range})");
+        }
+    }
+
     /// <summary>A map runs faster only while the host's test players are alone on it; bots don't count.</summary>
     /// <returns>The test task.</returns>
     [Test]

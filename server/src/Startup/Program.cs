@@ -944,7 +944,6 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                 builder.Services.AddSingleton<IDatabaseSnapshotService, DatabaseSnapshotService>();
             }
 
-            var isDemo = args.Contains("-demo");
             builder.Services.AddSingleton(new HNMO.Web.AdminPanel.Operations.AdminAuditSettings { IsDemo = isDemo });
             TestModeSpeedController.Default.ConfigureTestMode(isDemo);
             TestModeSpeedController.Default.AuditSink = entry =>
