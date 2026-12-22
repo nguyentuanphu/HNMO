@@ -20,11 +20,14 @@ using Microsoft.AspNetCore.Components.Rendering;
 /// </summary>
 public partial class HostOverviewPanel : ComponentBase, IDisposable
 {
+    private const string FirstDrawName = "host-overview";
+
     private readonly CancellationTokenSource _closing = new();
     private bool _disposed;
     private HostOverview? _overview;
     private HostLatestVersion? _latest;
     private bool _checking;
+    private IDisposable? _firstDraw;
 
     private HostOverviewService? _service;
 
@@ -45,6 +48,7 @@ public partial class HostOverviewPanel : ComponentBase, IDisposable
         }
 
         this._disposed = true;
+        this._firstDraw?.Dispose();
         this._closing.Cancel();
         this._closing.Dispose();
         GC.SuppressFinalize(this);
@@ -73,6 +77,14 @@ public partial class HostOverviewPanel : ComponentBase, IDisposable
         }
 
         this._service = service;
+        this._firstDraw = FirstDraw.Keep(this.Services, FirstDrawName, () => this._overview is { } o && this._latest is { } n ? new OverviewDraw(o, n) : null);
+        if (FirstDraw.Take<OverviewDraw>(this.Services, FirstDrawName) is { } restored)
+        {
+            this._overview = restored.Overview;
+            this._latest = restored.Latest;
+            return;
+        }
+
         var adminPath = string.Empty;
         try
         {
@@ -175,4 +187,7 @@ public partial class HostOverviewPanel : ComponentBase, IDisposable
             this._checking = false;
         }
     }
+
+    /// <summary>What the first draw of the panel loaded, for the live page (<see cref="FirstDraw"/>).</summary>
+    private sealed record OverviewDraw(HostOverview Overview, HostLatestVersion Latest);
 }
