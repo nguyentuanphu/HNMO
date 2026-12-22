@@ -14,6 +14,7 @@ using HNMO.Discord;
 using HNMO.Discord.ChatBridge;
 using HNMO.Discord.Provisioning;
 using HNMO.GameLogic;
+using HNMO.GameLogic.PlugIns.BugReports;
 using HNMO.GameLogic.PlugIns.GameEvents;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -236,7 +237,7 @@ public partial class DiscordSetup : IDisposable
         {
             return layoutFile is { Length: > 0 } ? DiscordServerLayout.Load(layoutFile) : DiscordServerLayout.LoadDefault();
         }
-        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException or InvalidOperationException)
+        catch (Exception ex) when (ex is IOException or JsonException or FormatException or UnauthorizedAccessException or InvalidOperationException)
         {
             return DiscordServerLayout.LoadDefault();
         }
@@ -346,11 +347,12 @@ public partial class DiscordSetup : IDisposable
             await this.LoadPublisherStateAsync().ConfigureAwait(true);
             this._savedInputs = this.SerializeInputs();
         }
-        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException or InvalidOperationException)
+        catch (Exception ex) when (ex is IOException or JsonException or FormatException or UnauthorizedAccessException or InvalidOperationException)
         {
-            this.Logger.LogError(ex, "Couldn't load the Discord settings from {filePath}.", this.ConfigurationService.FilePath);
+            var redacted = this.Redact(ex.Message);
+            this.Logger.LogError("Couldn't load the Discord settings from {filePath}: {error}", this.ConfigurationService.FilePath, this.Redact(ex));
             this._settings = null;
-            this._loadError = this.ScrubErrorMessage(ex.Message);
+            this._loadError = this.ScrubErrorMessage(redacted);
         }
     }
 
@@ -385,7 +387,7 @@ public partial class DiscordSetup : IDisposable
         }
         catch (Exception ex)
         {
-            this.Logger.LogWarning(ex, "Couldn't determine if the game event publisher is active.");
+            this.Logger.LogWarning("Couldn't determine if the game event publisher is active: {error}", this.Redact(ex));
             this._isPublisherActive = null;
         }
     }
@@ -425,6 +427,7 @@ public partial class DiscordSetup : IDisposable
     {
         this._settings?.Webhooks.Remove(category);
         this._newWebhooks.Remove(category);
+        this._validationErrors.Remove("discordWebhook-" + category);
     }
 
     private async Task SaveAsync()
@@ -454,13 +457,14 @@ public partial class DiscordSetup : IDisposable
 
             await this.LoadAsync().ConfigureAwait(true);
         }
-        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException or InvalidOperationException)
+        catch (Exception ex) when (ex is IOException or JsonException or FormatException or UnauthorizedAccessException or InvalidOperationException)
         {
-            var detail = this.ScrubErrorMessage(ex.Message);
+            var redacted = this.Redact(ex.Message);
+            var detail = this.ScrubErrorMessage(redacted);
             var errorText = string.Format(Resources.DiscordSaveError, detail);
             this._applyStatus = errorText;
-            this._applyErrorDetail = this.IsHostComputer && !string.Equals(ex.Message, detail, StringComparison.Ordinal) ? ex.Message : null;
-            this.Logger.LogError(ex, "Couldn't save the Discord settings to {filePath}.", this.ConfigurationService.FilePath);
+            this._applyErrorDetail = this.IsHostComputer && !string.Equals(redacted, detail, StringComparison.Ordinal) ? redacted : null;
+            this.Logger.LogError("Couldn't save the Discord settings to {filePath}: {error}", this.ConfigurationService.FilePath, this.Redact(ex));
             this.ToastService.ShowError(errorText);
         }
         finally
@@ -515,14 +519,24 @@ public partial class DiscordSetup : IDisposable
             return false;
         }
 
+        if (!this.TryReadWebhookInputs(settings, out var updatedWebhooks, out var removedWebhookCategories))
+        {
+            return false;
+        }
+
         if (this._useBot && !string.IsNullOrWhiteSpace(this._newToken))
         {
             settings.Bot.Token = this._newToken.Trim();
         }
 
-        foreach (var (category, url) in this._newWebhooks.Where(entry => !string.IsNullOrWhiteSpace(entry.Value)))
+        foreach (var category in removedWebhookCategories)
         {
-            settings.Webhooks[category] = url.Trim();
+            settings.Webhooks.Remove(category);
+        }
+
+        foreach (var (category, url) in updatedWebhooks)
+        {
+            settings.Webhooks[category] = url;
         }
 
         settings.UseBot = this._useBot;
@@ -533,6 +547,108 @@ public partial class DiscordSetup : IDisposable
         settings.Bot.ChatBridge.AllowedDiscordServerIds = allowedServerIds;
         settings.Bot.StatusUpdateInterval = TimeSpan.FromSeconds(Math.Max(this._statusUpdateSeconds, MinimumStatusUpdateSeconds));
         return true;
+    }
+
+    private bool TryReadWebhookInputs(DiscordSettings settings, out Dictionary<DiscordChannelCategory, string> updated, out List<DiscordChannelCategory> removed)
+    {
+        updated = new Dictionary<DiscordChannelCategory, string>();
+        removed = new List<DiscordChannelCategory>();
+        var isValid = true;
+        var staged = new Dictionary<DiscordChannelCategory, string>();
+
+        foreach (var (category, url) in this._newWebhooks.Where(entry => !string.IsNullOrWhiteSpace(entry.Value)))
+        {
+            if (this.IsDefinedElsewhere($"Webhooks:{category}"))
+            {
+                continue;
+            }
+
+            var trimmed = url.Trim();
+            if (!this.ValidateWebhookUrl(category, trimmed))
+            {
+                isValid = false;
+                continue;
+            }
+
+            staged[category] = trimmed;
+        }
+
+        foreach (var (category, url) in settings.Webhooks)
+        {
+            if (this.IsDefinedElsewhere($"Webhooks:{category}") || staged.ContainsKey(category))
+            {
+                continue;
+            }
+
+            if (string.IsNullOrWhiteSpace(url))
+            {
+                removed.Add(category);
+                continue;
+            }
+
+            var trimmed = url.Trim();
+            if (!this.ValidateWebhookUrl(category, trimmed))
+            {
+                isValid = false;
+                continue;
+            }
+
+            staged[category] = trimmed;
+        }
+
+        if (!isValid)
+        {
+            return false;
+        }
+
+        updated = staged;
+        return true;
+    }
+
+    private bool ValidateWebhookUrl(DiscordChannelCategory category, string url)
+    {
+        if (BugReportForwarder.TryValidateDiscordWebhook(url, out _))
+        {
+            return true;
+        }
+
+        var message = UiText("DiscordInvalidWebhookUrl", UiText($"DiscordCategoryName_{category}"));
+        this._validationErrors["discordWebhook-" + category] = message;
+        this.ToastService.ShowError(message);
+        return false;
+    }
+
+    private string Redact(string? text)
+        => DiscordSecretRedactor.Redact(text, this.EffectiveToken, this.GetConfiguredWebhookSecrets());
+
+    private string Redact(Exception exception)
+        => DiscordSecretRedactor.FormatException(exception, this.EffectiveToken, this.GetConfiguredWebhookSecrets());
+
+    private IEnumerable<string?> GetConfiguredWebhookSecrets()
+        => DiscordSecretRedactor.ExpandWebhookSecrets(this.EnumerateConfiguredWebhookUrls());
+
+    private IEnumerable<string?> EnumerateConfiguredWebhookUrls()
+    {
+        if (this._settings?.Webhooks.Values is { } settingsWebhooks)
+        {
+            foreach (var value in settingsWebhooks)
+            {
+                yield return value;
+            }
+        }
+
+        if (this._integration?.Settings.Webhooks.Values is { } activeWebhooks)
+        {
+            foreach (var value in activeWebhooks)
+            {
+                yield return value;
+            }
+        }
+
+        foreach (var value in this._newWebhooks.Values)
+        {
+            yield return value;
+        }
     }
 
     private bool TryReadChannelInputs(out Dictionary<DiscordChannelCategory, ulong> channels)
@@ -655,7 +771,7 @@ public partial class DiscordSetup : IDisposable
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Couldn't load the bound chats.");
+            this.Logger.LogError("Couldn't load the bound chats: {error}", this.Redact(ex));
             this._chatBindings = null;
         }
     }
@@ -676,8 +792,8 @@ public partial class DiscordSetup : IDisposable
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Couldn't remove the binding of the Discord channel {channelId}.", channelId);
-            this.ToastService.ShowError(ex.Message);
+            this.Logger.LogError("Couldn't remove the binding of the Discord channel {channelId}: {error}", channelId, this.Redact(ex));
+            this.ToastService.ShowError(this.Redact(ex.Message));
         }
 
         await this.LoadChatBindingsAsync().ConfigureAwait(true);
@@ -697,8 +813,8 @@ public partial class DiscordSetup : IDisposable
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error when testing the Discord category {category}.", category);
-            this._testResults[category] = new DiscordTestResult(DiscordTestOutcome.Failed, ex.Message);
+            this.Logger.LogError("Error when testing the Discord category {category}: {error}", category, this.Redact(ex));
+            this._testResults[category] = new DiscordTestResult(DiscordTestOutcome.Failed, this.Redact(ex.Message));
         }
         finally
         {
@@ -720,8 +836,8 @@ public partial class DiscordSetup : IDisposable
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error when checking the Discord server.");
-            this.ToastService.ShowError(ex.Message);
+            this.Logger.LogError("Error when checking the Discord server: {error}", this.Redact(ex));
+            this.ToastService.ShowError(this.Redact(ex.Message));
         }
         finally
         {
@@ -749,8 +865,8 @@ public partial class DiscordSetup : IDisposable
         }
         catch (Exception ex)
         {
-            this.Logger.LogError(ex, "Error when setting up the Discord server {serverId}.", discordServerId);
-            this.ToastService.ShowError(ex.Message);
+            this.Logger.LogError("Error when setting up the Discord server {serverId}: {error}", discordServerId, this.Redact(ex));
+            this.ToastService.ShowError(this.Redact(ex.Message));
         }
         finally
         {

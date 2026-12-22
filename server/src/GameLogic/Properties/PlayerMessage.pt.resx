@@ -1111,6 +1111,9 @@ Extensões de inventário: {18}</value>
   <data name="DiscordLinkCode" xml:space="preserve">
     <value>Seu código para vincular o Discord é {0}. No Discord, escolha o comando /link do bot na lista e informe o código em até {1} minutos.</value>
   </data>
+  <data name="DiscordLinkCodeCooldown" xml:space="preserve">
+    <value>Aguarde {0} segundos antes de solicitar outro código para vincular o Discord.</value>
+  </data>
   <data name="DiscordLinked" xml:space="preserve">
     <value>Sua conta está vinculada ao usuário do Discord {0}, que aparece como {1}. Use /discord unlink para remover o vínculo.</value>
   </data>

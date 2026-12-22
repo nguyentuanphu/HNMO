@@ -58,6 +58,19 @@ public partial class Index : IDisposable
 
     private IReadOnlyCollection<TimeZoneInfo> _timeZones = [];
 
+    private AdminUserUiPreferencesService? _uiPrefs;
+
+    private string? _currentUserKey;
+
+    private bool _isAdministrator;
+
+    private bool _showAdvancedTools;
+
+    private bool _isDisposed;
+
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
+
     [Inject]
     private IServerProvider ServerProvider { get; set; } = null!;
 
@@ -76,6 +89,12 @@ public partial class Index : IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
+        this._isDisposed = true;
+        if (this._uiPrefs is not null)
+        {
+            this._uiPrefs.Changed -= this.OnUiPreferencesChanged;
+        }
+
         this.ServerProvider.PropertyChanged -= this.OnServerProviderPropertyChanged;
         this.UnsubscribeFromServers();
     }
@@ -98,6 +117,13 @@ public partial class Index : IDisposable
         await base.OnInitializedAsync().ConfigureAwait(true);
         this.ServerProvider.PropertyChanged += this.OnServerProviderPropertyChanged;
         this.SubscribeToServers();
+        this._uiPrefs = this.ServiceProvider.GetService<AdminUserUiPreferencesService>();
+        if (this._uiPrefs is not null)
+        {
+            this._uiPrefs.Changed += this.OnUiPreferencesChanged;
+        }
+
+        await this.RefreshAdvancedToolsPreferenceAsync().ConfigureAwait(true);
 
         // The game servers are only available in the all-in-one deployment.
         this._isGlobalMessageAvailable = this.ServiceProvider.GetService<IDictionary<int, IGameServer>>() is not null;
@@ -287,9 +313,23 @@ public partial class Index : IDisposable
     }
 
     /// <summary>
-    /// Gets the shortcuts to the most used parts of the game configuration.
+    /// Gets the shortcuts to purpose-built configuration pages shown on the dashboard by default.
     /// </summary>
     private static IEnumerable<(string Caption, string Href, string Icon)> GameConfigurationLinks
+    {
+        get
+        {
+            yield return (Resources.MerchantStores, "merchants/", "oi-cart");
+            yield return (Resources.CashShopCatalog, "cash-shop-catalog", "oi-credit-card");
+            yield return (Resources.ItemDrops, "edit-item-drops", "oi-data-transfer-download");
+            yield return (Resources.Plugins, "plugins", "oi-puzzle-piece");
+        }
+    }
+
+    /// <summary>
+    /// Gets the raw configuration editor shortcuts, shown only when an Administrator enables "Show advanced tools".
+    /// </summary>
+    private static IEnumerable<(string Caption, string Href, string Icon)> RawGameConfigurationLinks
     {
         get
         {
@@ -300,10 +340,45 @@ public partial class Index : IDisposable
             yield return (Resources.Skills, Grid<DataModel.Configuration.Skill>(), "oi-bolt");
             yield return (Resources.CharacterClasses, Grid<DataModel.Configuration.CharacterClass>(), "oi-people");
             yield return (Resources.GameMaps, Grid<DataModel.Configuration.GameMapDefinition>(), "oi-map");
-            yield return (Resources.MerchantStores, "merchants/", "oi-cart");
-            yield return (Resources.CashShopCatalog, "cash-shop-catalog", "oi-credit-card");
-            yield return (Resources.ItemDrops, "edit-item-drops", "oi-data-transfer-download");
-            yield return (Resources.Plugins, "plugins", "oi-puzzle-piece");
+        }
+    }
+
+    private async Task RefreshAdvancedToolsPreferenceAsync()
+    {
+        var authTask = this.AuthenticationStateTask
+            ?? this.ServiceProvider.GetService<AuthenticationStateProvider>()?.GetAuthenticationStateAsync();
+        if (authTask is null)
+        {
+            this._currentUserKey = null;
+            this._isAdministrator = false;
+            this._showAdvancedTools = false;
+            return;
+        }
+
+        var state = await authTask.ConfigureAwait(true);
+        var authorization = this.ServiceProvider.GetService<IAuthorizationService>();
+        this._isAdministrator = state.User.Identity?.IsAuthenticated is true
+            && authorization is not null
+            && (await authorization.AuthorizeAsync(state.User, null, AdminPolicies.Administrator).ConfigureAwait(true)).Succeeded;
+        this._currentUserKey = AdminUserUiPreferencesService.ResolveUserKey(state.User);
+        this._showAdvancedTools = this._isAdministrator && (this._uiPrefs?.GetShowAdvancedTools(this._currentUserKey) ?? false);
+    }
+
+    private void OnUiPreferencesChanged(string userKey)
+    {
+        if (this._isDisposed || !string.Equals(userKey, this._currentUserKey, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        this._showAdvancedTools = this._isAdministrator && (this._uiPrefs?.GetShowAdvancedTools(userKey) ?? false);
+        try
+        {
+            _ = this.InvokeAsync(this.StateHasChanged);
+        }
+        catch (ObjectDisposedException)
+        {
+            // The circuit was closed before the callback ran.
         }
     }
 

@@ -28,6 +28,12 @@ public class ItemStackAction
             return;
         }
 
+        if (stackSize is not (10 or 20 or 30))
+        {
+            player.Logger.LogWarning("Invalid jewel stack size [{stackSize}], Player Name: [{characterName}], Account Name: [{accountName}]", stackSize, player.SelectedCharacter?.Name, player.Account?.LoginName);
+            return;
+        }
+
         var mix = this.GetJewelMix(stackId, player);
         if (mix is null)
         {

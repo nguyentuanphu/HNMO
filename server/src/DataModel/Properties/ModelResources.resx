@@ -611,7 +611,7 @@
     <value>Character Class</value>
   </data>
   <data name="CharacterClass_TypeCaptionPlural" xml:space="preserve">
-    <value>Character Class</value>
+    <value>Character Classes</value>
   </data>
   <data name="CharacterClass_TypeDescription" xml:space="preserve">
     <value></value>
@@ -1289,7 +1289,7 @@
     <value>Duel Configuration</value>
   </data>
   <data name="DuelConfiguration_TypeCaptionPlural" xml:space="preserve">
-    <value>Duel Configurations</value>
+    <value>Duel Configuration</value>
   </data>
   <data name="DuelConfiguration_TypeDescription" xml:space="preserve">
     <value></value>
@@ -2489,7 +2489,7 @@
     <value>Item Crafting</value>
   </data>
   <data name="ItemCrafting_TypeCaptionPlural" xml:space="preserve">
-    <value>Item Craftings</value>
+    <value>Item Crafting</value>
   </data>
   <data name="ItemCrafting_TypeDescription" xml:space="preserve">
     <value></value>
@@ -3044,7 +3044,7 @@
     <value>Item Option Combination Bonus</value>
   </data>
   <data name="ItemOptionCombinationBonus_TypeCaptionPlural" xml:space="preserve">
-    <value>Item Option Combination Bonus</value>
+    <value>Item Option Combination Bonuses</value>
   </data>
   <data name="ItemOptionCombinationBonus_TypeDescription" xml:space="preserve">
     <value></value>
@@ -3395,7 +3395,7 @@
     <value>Jewel Mix</value>
   </data>
   <data name="JewelMix_TypeCaptionPlural" xml:space="preserve">
-    <value>Jewel Mixs</value>
+    <value>Jewel Mixes</value>
   </data>
   <data name="JewelMix_TypeDescription" xml:space="preserve">
     <value></value>
@@ -3446,7 +3446,7 @@
     <value>Letter Body</value>
   </data>
   <data name="LetterBody_TypeCaptionPlural" xml:space="preserve">
-    <value>Letter Bodys</value>
+    <value>Letter Bodies</value>
   </data>
   <data name="LetterBody_TypeDescription" xml:space="preserve">
     <value></value>
@@ -4517,7 +4517,7 @@
     <value></value>
   </data>
   <data name="MonsterDefinition_ItemCraftings_Caption" xml:space="preserve">
-    <value>Item Craftings</value>
+    <value>Item Crafting</value>
   </data>
   <data name="MonsterDefinition_ItemCraftings_Description" xml:space="preserve">
     <value></value>
@@ -6534,5 +6534,29 @@
   </data>
   <data name="CashShopConfiguration_TypeCaptionPlural" xml:space="preserve">
     <value>Cash Shop</value>
+  </data>
+  <data name="GensMember_TypeCaption" xml:space="preserve">
+    <value>Gens Member</value>
+  </data>
+  <data name="GensMember_TypeCaptionPlural" xml:space="preserve">
+    <value>Gens Members</value>
+  </data>
+  <data name="CashShopStorageItem_TypeCaption" xml:space="preserve">
+    <value>Cash Shop Storage Item</value>
+  </data>
+  <data name="CashShopStorageItem_TypeCaptionPlural" xml:space="preserve">
+    <value>Cash Shop Storage Items</value>
+  </data>
+  <data name="CastleSiegeData_TypeCaption" xml:space="preserve">
+    <value>Castle Siege Data</value>
+  </data>
+  <data name="CastleSiegeData_TypeCaptionPlural" xml:space="preserve">
+    <value>Castle Siege Data</value>
+  </data>
+  <data name="CrywolfData_TypeCaption" xml:space="preserve">
+    <value>Crywolf Data</value>
+  </data>
+  <data name="CrywolfData_TypeCaptionPlural" xml:space="preserve">
+    <value>Crywolf Data</value>
   </data>
 </root>

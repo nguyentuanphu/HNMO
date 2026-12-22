@@ -6,6 +6,7 @@ namespace HNMO.Discord;
 
 using System.Collections.Concurrent;
 using System.Net.Http;
+using HNMO.GameLogic.PlugIns.BugReports;
 using HNMO.Interfaces;
 using Microsoft.Extensions.Logging;
 
@@ -63,7 +64,7 @@ public sealed class DiscordNotifier : IGameEventListener, IAsyncDisposable
                 continue;
             }
 
-            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+            if (!BugReportForwarder.TryValidateDiscordWebhook(url, out var uri) || uri is null)
             {
                 this._logger.LogError("The Discord webhook URL of the category {category} is invalid.", category);
                 continue;

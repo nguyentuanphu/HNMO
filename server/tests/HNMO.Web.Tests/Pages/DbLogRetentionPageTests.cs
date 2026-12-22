@@ -554,6 +554,62 @@ public sealed class DbLogRetentionPageTests
         Assert.That(msg, Does.Not.Contain("HTTP 401").And.Not.Contain("HTTP 403").And.Not.Contain("HTTP 500"));
     }
 
+    /// <summary>Maps Bridge <c>messageKey</c> values to localized EN/VI text without mixing English error text into Vietnamese.</summary>
+    /// <param name="culture">Culture code.</param>
+    /// <param name="messageKey">Bridge message key.</param>
+    /// <param name="expectedText">Expected localized message.</param>
+    [TestCase("en", "maintenanceUnavailable", "VACUUM refused: Maintenance service is unavailable.")]
+    [TestCase("vi", "maintenanceUnavailable", "Yêu cầu VACUUM bị từ chối: Dịch vụ bảo trì hiện không khả dụng.")]
+    [TestCase("en", "launcherDisabled", "Launcher control is disabled on this server.")]
+    [TestCase("vi", "launcherDisabled", "Trình điều khiển khởi chạy đang bị tắt trên máy chủ này.")]
+    [TestCase("en", "serviceFailed", "Launcher service failed to process the request. Check the launcher logs and try again.")]
+    [TestCase("vi", "serviceFailed", "Dịch vụ trình khởi chạy xử lý yêu cầu thất bại. Hãy kiểm tra nhật ký trình khởi chạy và thử lại.")]
+    [TestCase("en", "timeout", "The launcher request timed out. Check the launcher status and try again.")]
+    [TestCase("vi", "timeout", "Yêu cầu tới trình khởi chạy đã quá thời gian chờ. Hãy kiểm tra trạng thái trình khởi chạy và thử lại.")]
+    [TestCase("en", "responseTooLarge", "Launcher response exceeded the maximum allowed size.")]
+    [TestCase("vi", "responseTooLarge", "Phản hồi từ trình khởi chạy vượt quá dung lượng cho phép.")]
+    [TestCase("en", "invalidResponse", "Launcher answered with an unreadable response.")]
+    [TestCase("vi", "invalidResponse", "Trình khởi chạy trả về dữ liệu không hợp lệ.")]
+    public async Task MapsBridgeMessageKeysToLocalizedTextAsync(string culture, string messageKey, string expectedText)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+        const string rawEnglish = "Raw English bridge diagnostic";
+        using var http = new HttpClient(new StubHandler(req =>
+            req.RequestUri!.AbsolutePath == "/api/control/maintenance-settings"
+                ? JsonResponse(HttpStatusCode.OK, new MaintenanceSettings())
+                : JsonResponse(HttpStatusCode.BadRequest, new { message = rawEnglish, messageKey })));
+        this._context.Services.AddSingleton<IControlBridgeClient>(
+            new ControlBridgeClient(http, () => "http://127.0.0.1:18480", () => "tok"));
+
+        var cut = this._context.Render<DbLogRetention>(p => p.Add(x => x.SaveDirectory, this._saveDir));
+        await cut.InvokeAsync(() => cut.Find("#dbr-vacuum").Click());
+
+        var msg = cut.Find("#dbr-msg").TextContent;
+        Assert.That(msg, Is.EqualTo(expectedText));
+        Assert.That(msg, Does.Not.Contain(rawEnglish));
+    }
+
+    /// <summary>Falls back to generic localized text when Bridge <c>messageKey</c> is unknown and no raw error is provided.</summary>
+    /// <param name="culture">Culture code.</param>
+    /// <param name="expectedText">Expected fallback text.</param>
+    [TestCase("en", "Could not run PostgreSQL VACUUM ANALYZE. Check that the database and launcher are running and try again.")]
+    [TestCase("vi", "Không thể chạy PostgreSQL VACUUM ANALYZE. Hãy kiểm tra cơ sở dữ liệu và trình khởi chạy đang chạy rồi thử lại.")]
+    public async Task UnknownMessageKeyFallsBackToLocalizedTextAsync(string culture, string expectedText)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+        using var http = new HttpClient(new StubHandler(req =>
+            req.RequestUri!.AbsolutePath == "/api/control/maintenance-settings"
+                ? JsonResponse(HttpStatusCode.OK, new MaintenanceSettings())
+                : JsonResponse(HttpStatusCode.BadRequest, new { messageKey = "unmappedFutureKey" })));
+        this._context.Services.AddSingleton<IControlBridgeClient>(
+            new ControlBridgeClient(http, () => "http://127.0.0.1:18480", () => "tok"));
+
+        var cut = this._context.Render<DbLogRetention>(p => p.Add(x => x.SaveDirectory, this._saveDir));
+        await cut.InvokeAsync(() => cut.Find("#dbr-vacuum").Click());
+
+        Assert.That(cut.Find("#dbr-msg").TextContent, Is.EqualTo(expectedText));
+    }
+
     /// <summary>Verifies English and Vietnamese labels render properly.</summary>
     /// <param name="culture">Culture code.</param>
     /// <param name="expectedHeading">Expected heading text.</param>
