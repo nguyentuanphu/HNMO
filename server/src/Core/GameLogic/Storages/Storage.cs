@@ -1,0 +1,284 @@
+// <copyright file="Storage.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic;
+
+using System.Threading;
+using HNMO.DataModel.Configuration.Items;
+using HNMO.DataModel.Entities;
+
+/// <summary>
+/// A storage which keeps its places and the stored list of items the same. It can be used by several callers at once.
+/// </summary>
+/// <remarks>
+/// The stored list is its lock, because several storages can be parts of the same one.
+/// <see cref="OnChanged"/> is called without the lock.
+/// </remarks>
+public class Storage : IStorage
+{
+    private static readonly Lock TransferGate = new();
+
+    private readonly GridStorage<StoredItem> _grid;
+
+    /// <summary>Initializes a new instance of the <see cref="Storage"/> class.</summary>
+    /// <param name="layout">The slots.</param>
+    /// <param name="itemStorage">The stored list of items. Items in other slots are left alone.</param>
+    /// <param name="extensions">Further storages of the same stored list, which are used when an item doesn't fit here.</param>
+    public Storage(StorageLayout layout, ItemStorage itemStorage, params Storage[] extensions)
+    {
+        this.ItemStorage = itemStorage;
+        this.Extensions = extensions;
+        this._grid = new(layout, [.. extensions.Select(x => x._grid)]);
+        lock (itemStorage)
+        {
+            this.UnplacedItems = [.. itemStorage.Items.Where(x => layout.Contains(x.ItemSlot) && !this.TryPlace(x.ItemSlot, x))];
+        }
+    }
+
+    /// <inheritdoc />
+    public ItemStorage ItemStorage { get; }
+
+    /// <inheritdoc />
+    public IReadOnlyList<IStorage> Extensions { get; }
+
+    /// <summary>Gets the stored items which didn't fit in their slot when this storage was made. They stay stored.</summary>
+    public IReadOnlyList<Item> UnplacedItems { get; }
+
+    /// <inheritdoc />
+    public IReadOnlyList<Item> Items
+    {
+        get
+        {
+            lock (this.ItemStorage)
+            {
+                return [.. this.OwnSlots.Select(this.GetItem).OfType<Item>()];
+            }
+        }
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyList<byte> FreeSlots
+    {
+        get
+        {
+            lock (this.ItemStorage)
+            {
+                return [.. this._grid.FreeSlots.Select(x => (byte)x)];
+            }
+        }
+    }
+
+    private IEnumerable<byte> OwnSlots => Enumerable.Range(this._grid.Layout.FirstSlot, this._grid.Layout.SlotCount).Select(x => (byte)x);
+
+    /// <inheritdoc />
+    public bool ContainsSlot(byte slot) => this._grid.ContainsSlot(slot);
+
+    /// <inheritdoc />
+    public Item? GetItem(byte slot)
+    {
+        lock (this.ItemStorage)
+        {
+            return this._grid.GetItem(slot)?.Item;
+        }
+    }
+
+    /// <inheritdoc />
+    public byte? CheckInvSpace(Item item)
+    {
+        lock (this.ItemStorage)
+        {
+            return item.Definition is null ? null : (byte?)this._grid.FindFreeSlot(new(item));
+        }
+    }
+
+    /// <inheritdoc />
+    public IEnumerable<Item> FindItemsByDefinition(ItemDefinition definition)
+    {
+        lock (this.ItemStorage)
+        {
+            return [.. this._grid.FindItems(x => x.Item.Definition == definition).Select(x => x.Item)];
+        }
+    }
+
+    /// <inheritdoc />
+    public ValueTask<bool> AddItemAsync(byte slot, Item item)
+    {
+        lock (this.ItemStorage)
+        {
+            if (!this.TryAdd(slot, item))
+            {
+                return new(false);
+            }
+        }
+
+        this.OnChanged(slot, item, true);
+        return new(true);
+    }
+
+    /// <inheritdoc />
+    public ValueTask<bool> AddItemAsync(Item item)
+    {
+        lock (this.ItemStorage)
+        {
+            // A place in the grid is never a worn one, so there is nothing to tell.
+            return new(this.CheckInvSpace(item) is { } slot && this.TryAdd(slot, item));
+        }
+    }
+
+    /// <inheritdoc />
+    public ValueTask<bool> RemoveItemAsync(Item item)
+    {
+        byte slot;
+        lock (this.ItemStorage)
+        {
+            slot = item.ItemSlot;
+            if (!this.TryRemove(item))
+            {
+                return new(false);
+            }
+        }
+
+        this.OnChanged(slot, item, false);
+        return new(true);
+    }
+
+    /// <inheritdoc />
+    public ValueTask<bool> TryTakeAllAsync(IStorage anotherStorage)
+    {
+        var source = anotherStorage as Storage ?? throw new ArgumentException("Unknown kind of storage.", nameof(anotherStorage));
+        List<(Item Item, byte Slot)> taken;
+        if (source == this)
+        {
+            return new(true);
+        }
+
+        // Nobody else holds the locks of two lists, so that two callers never wait for each other.
+        lock (TransferGate)
+        {
+            lock (source.ItemStorage)
+            {
+                lock (this.ItemStorage)
+                {
+                    taken = [.. source.Items.Select(x => (x, x.ItemSlot))];
+                    if (!this.TryTake(source, taken))
+                    {
+                        return new(false);
+                    }
+                }
+            }
+        }
+
+        foreach (var (item, slot) in taken)
+        {
+            source.OnChanged(slot, item, false);
+        }
+
+        return new(true);
+    }
+
+    /// <inheritdoc />
+    public void Clear()
+    {
+        List<(Item Item, byte Slot)> removed;
+        lock (this.ItemStorage)
+        {
+            removed = [.. this._grid.FindItems(_ => true).Select(x => (x.Item, x.Item.ItemSlot))];
+            this._grid.Clear();
+            removed.ForEach(x => this.ItemStorage.Items.Remove(x.Item));
+        }
+
+        removed.ForEach(x => this.OnChanged(x.Slot, x.Item, false));
+    }
+
+    /// <inheritdoc />
+    public bool TryAddMoney(int value)
+    {
+        lock (this.ItemStorage)
+        {
+            var money = this.ItemStorage.Money;
+            var isPossible = MoneyRules.TryAdd(ref money, value);
+            this.ItemStorage.Money = money;
+            return isPossible;
+        }
+    }
+
+    /// <inheritdoc />
+    public bool TryRemoveMoney(int value)
+    {
+        lock (this.ItemStorage)
+        {
+            var money = this.ItemStorage.Money;
+            var isPossible = MoneyRules.TryRemove(ref money, value);
+            this.ItemStorage.Money = money;
+            return isPossible;
+        }
+    }
+
+    /// <summary>Determines whether an item may be put in a slot where it fits.</summary>
+    /// <param name="slot">The slot.</param>
+    /// <param name="item">The item.</param>
+    /// <returns><c>true</c> if it may.</returns>
+    private protected virtual bool IsAllowed(byte slot, StoredItem item) => true;
+
+    /// <summary>Called after an item was put in a slot or taken out.</summary>
+    /// <param name="slot">The slot.</param>
+    /// <param name="item">The item.</param>
+    /// <param name="isAdded">If set to <c>true</c>, it was put in.</param>
+    private protected virtual void OnChanged(byte slot, Item item, bool isAdded)
+    {
+    }
+
+    private bool TryTake(Storage source, List<(Item Item, byte Slot)> items)
+    {
+        // Nothing leaves its place before everything fits. An item whose kind got bigger meanwhile couldn't go back.
+        var places = new List<byte>();
+        foreach (var (item, _) in items)
+        {
+            if (this.CheckInvSpace(item) is not { } slot)
+            {
+                places.ForEach(x => this._grid.Remove(x));
+                return false;
+            }
+
+            this.TryPlace(slot, item);
+            places.Add(slot);
+        }
+
+        foreach (var ((item, _), slot) in items.Zip(places))
+        {
+            source.TryRemove(item);
+            item.ItemSlot = slot;
+            this.ItemStorage.Items.Add(item);
+        }
+
+        return true;
+    }
+
+    private bool TryPlace(byte slot, Item item) => item.Definition is not null && this._grid.TryPlace(slot, new(item));
+
+    private bool TryAdd(byte slot, Item item)
+    {
+        // An item which is already here would be stored twice.
+        if (!this.IsAllowed(slot, new(item)) || this.ItemStorage.Items.Contains(item) || !this.TryPlace(slot, item))
+        {
+            return false;
+        }
+
+        item.ItemSlot = slot;
+        this.ItemStorage.Items.Add(item);
+        return true;
+    }
+
+    private bool TryRemove(Item item)
+    {
+        if (this._grid.GetItem(item.ItemSlot)?.Item != item)
+        {
+            return false;
+        }
+
+        this._grid.Remove(item.ItemSlot);
+        this.ItemStorage.Items.Remove(item);
+        return true;
+    }
+}
