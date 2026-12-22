@@ -13,6 +13,8 @@ internal sealed record HostWindowToggleDto(bool Enabled);
 
 internal sealed record HostWindowCountdownDto(int Minutes);
 
+internal sealed record ControlBackupRequest(bool? Manual = null);
+
 internal sealed record HostRecentEvent(string Time, string Message);
 
 internal static class HostRecentEvents
@@ -1485,6 +1487,7 @@ internal static class ControlEndpoints
                 return Forbidden();
             }
 
+            var isManual = await ReadManualBackupFlagAsync(ctx).ConfigureAwait(false);
             Directory.CreateDirectory(saveDir);
             var dumpPath = Path.Combine(saveDir, "backup-db.sql.tmp");
             try
@@ -1504,9 +1507,10 @@ internal static class ControlEndpoints
 
                 var cfg = MaintenanceSettings.Load(saveDir);
                 var databaseDump = dumped && File.Exists(dumpPath); // the updater starts no update without it (SF1)
-                var backup = ControlOperations.CreateBackupZip(saveDir, databaseDump ? dumpPath : null);
+                var backup = ControlOperations.CreateBackupZip(saveDir, databaseDump ? dumpPath : null, isManual: isManual);
                 var summary = ControlOperations.ApplyBackupRetention(saveDir, cfg.BackupKeepDaily, cfg.BackupKeepWeekly, cfg.BackupKeepMonthly);
-                HostRecentEvents.Record(databaseDump ? $"Manual backup completed ({backup.FileName}, DB dump included)." : $"Manual backup completed ({backup.FileName}, config only).", options.SettingsFilePath);
+                var backupKind = isManual ? "Manual backup" : "Backup";
+                HostRecentEvents.Record(databaseDump ? $"{backupKind} completed ({backup.FileName}, DB dump included)." : $"{backupKind} completed ({backup.FileName}, config only).", options.SettingsFilePath);
                 return Results.Ok(new { backup, summary, databaseDump });
             }
             catch (Exception ex)
@@ -2552,6 +2556,31 @@ internal static class ControlEndpoints
         {
             throw new InvalidOperationException("Administrator permission prompt was cancelled.", ex);
         }
+    }
+
+    private static async Task<bool> ReadManualBackupFlagAsync(HttpContext ctx)
+    {
+        if (bool.TryParse(ctx.Request.Query["manual"].FirstOrDefault(), out var queryManual))
+        {
+            return queryManual;
+        }
+
+        if (ctx.Request.HasJsonContentType() && ctx.Request.ContentLength is null or > 0)
+        {
+            try
+            {
+                var body = await ctx.Request.ReadFromJsonAsync<ControlBackupRequest>(ctx.RequestAborted).ConfigureAwait(false);
+                if (body?.Manual is { } bodyManual)
+                {
+                    return bodyManual;
+                }
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+            {
+            }
+        }
+
+        return false;
     }
 
     private static void RunSystemTool(string fileName, string arguments)
