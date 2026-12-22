@@ -1,0 +1,458 @@
+# The contract of the types of this project: names, types, nullability, accessors, defaults, attributes and methods.
+# Databases and generated code depend on every line. A type starts in the first column, its members are indented.
+#
+# "<<" marks a member which is still missing, and names the type it waits for. As soon as that type exists, a test fails.
+# When a marked member is added, the test fails until its mark is removed here.
+
+Attributes.PowerUpDefinition
+    [Cloneable]  << CloneableAttribute
+    public PowerUpDefinition()
+    TargetAttribute AttributeDefinition? virtual  << AttributeDefinition
+    Boost PowerUpDefinitionValue? virtual [MemberOfAggregate]
+    public override string ToString()  << AttributeDefinition
+
+Attributes.PowerUpDefinitionValue
+    [Cloneable]  << CloneableAttribute
+    public PowerUpDefinitionValue()
+    ConstantValue SimpleElement protected-set [MemberOfAggregate] [Browsable(false)]  << SimpleElement
+    RelatedValues ICollection<AttributeRelationship> virtual protected-set [MemberOfAggregate]  << AttributeRelationship
+    MaximumValue float?
+    public SimpleElement GetSimpleValueElement(float durabilityFactor = 1)  << SimpleElement
+    public override string ToString()  << AttributeRelationship
+
+Composition.MemberOfAggregateAttribute : Attribute
+    [AttributeUsage(Property)]
+    public MemberOfAggregateAttribute()
+
+Configuration.CharacterClass
+    [Cloneable]  << CloneableAttribute
+    public CharacterClass()
+    Number byte
+    Name LocalizedString  << LocalizedString
+    IsActive bool = true
+    IntroducedIn GameVersion
+    CanGetCreated bool
+    LevelRequirementByCreation short
+    CreationAllowedFlag byte
+    NextGenerationClass CharacterClass? virtual
+    IsMasterClass bool
+    LevelWarpRequirementReductionPercent int
+    FruitCalculation FruitCalculationStrategy
+    StatAttributes ICollection<StatAttributeDefinition> virtual protected-set [MemberOfAggregate]
+    AttributeCombinations ICollection<AttributeRelationship> virtual protected-set [MemberOfAggregate]  << AttributeRelationship
+    BaseAttributeValues ICollection<ConstValueAttribute> virtual protected-set [MemberOfAggregate]  << ConstValueAttribute
+    HomeMap GameMapDefinition? virtual  << GameMapDefinition
+    ComboDefinition SkillComboDefinition? virtual [MemberOfAggregate]  << SkillComboDefinition
+    public StatAttributeDefinition? GetStatAttribute(AttributeDefinition attributeDefinition)  << AttributeDefinition
+    public override string ToString()  << LocalizedString
+
+Configuration.Items.AttributeRequirement
+    [Cloneable]  << CloneableAttribute
+    public AttributeRequirement()
+    Attribute AttributeDefinition? virtual [Required]  << AttributeDefinition
+    MinimumValue int
+    MinimumItemLevel byte?
+    public override string ToString()  << AttributeDefinition
+
+Configuration.Items.CombinationBonusRequirement
+    [Cloneable]  << CloneableAttribute
+    public CombinationBonusRequirement()
+    OptionType ItemOptionType? virtual
+    SubOptionType int
+    MinimumCount int = 1
+    public override string ToString()  << Properties.Resources
+
+Configuration.Items.IncreasableItemOption : ItemOption
+    [Cloneable]  << CloneableAttribute
+    public IncreasableItemOption()
+    LevelType LevelType
+    Weight byte
+    LevelDependentOptions ICollection<ItemOptionOfLevel> virtual protected-set [MemberOfAggregate]
+    public override string ToString()
+
+Configuration.Items.ItemBasePowerUpDefinition
+    [Cloneable]  << CloneableAttribute
+    public ItemBasePowerUpDefinition()
+    TargetAttribute AttributeDefinition? virtual  << AttributeDefinition
+    BonusPerLevelTable ItemLevelBonusTable? virtual
+    BaseValue float
+    AggregateType AggregateType  << AggregateType
+    public ConstantElement GetBaseValueElement(float durabilityFactor = 1)  << ConstantElement
+    public override string ToString()  << AttributeDefinition
+
+Configuration.Items.ItemDefinition
+    [Cloneable]  << CloneableAttribute
+    public ItemDefinition()
+    Number short [Display(AutoGenerateField = true)]
+    ItemSlot ItemSlotType? virtual
+    StatProfile ItemStatProfile? virtual
+    ExcellentBonus byte
+    ExcellentRaisesLevel bool = true
+    Width byte
+    Height byte
+    DropsFromMonsters bool
+    IsAmmunition bool
+    IsBoundToCharacter bool
+    IsQuestItem bool
+    StorageLimitPerCharacter int
+    IsTradable bool = true
+    IsDroppable bool = true
+    IsStorable bool = true
+    IsSellableToNpc bool = true
+    IsPersonalStoreSellable bool = true
+    IsRepairable bool = true
+    Name LocalizedString  << LocalizedString
+    IsActive bool = true
+    IntroducedIn GameVersion
+    DropLevel byte
+    MaximumDropLevel byte?
+    MaximumItemLevel byte
+    Durability byte
+    Group byte [Display(AutoGenerateField = true)]
+    Value int
+    PriceDefinition ItemPriceDefinition? virtual  << ItemPriceDefinition
+    PetExperienceFormula string?
+    ConsumeEffect MagicEffectDefinition? virtual  << MagicEffectDefinition
+    MaximumSockets int
+    Skill Skill? virtual
+    QualifiedCharacters ICollection<CharacterClass> virtual protected-set
+    PossibleItemSetGroups ICollection<ItemSetGroup> virtual protected-set
+    PossibleItemOptions ICollection<ItemOptionDefinition> virtual protected-set
+    Requirements ICollection<AttributeRequirement> virtual protected-set [MemberOfAggregate]
+    BasePowerUpAttributes ICollection<ItemBasePowerUpDefinition> virtual protected-set [MemberOfAggregate]
+    DropItems ICollection<ItemDropItemGroup> virtual protected-set [MemberOfAggregate]  << ItemDropItemGroup
+    public override string ToString()  << LocalizedString
+    public string GetNameForLevel(byte itemLevel)  << LocalizedString
+
+Configuration.Items.ItemLevelBonusTable
+    [Cloneable]  << CloneableAttribute
+    public ItemLevelBonusTable()
+    Name LocalizedString  << LocalizedString
+    Description LocalizedString  << LocalizedString
+    BonusPerLevel ICollection<LevelBonus> virtual protected-set [MemberOfAggregate]
+
+Configuration.Items.ItemOfItemSet
+    [Cloneable]  << CloneableAttribute
+    public ItemOfItemSet()
+    AncientSetDiscriminator int
+    ItemSetGroup ItemSetGroup? virtual
+    ItemDefinition ItemDefinition? virtual
+    BonusOption IncreasableItemOption? virtual
+    Name string readonly [JsonIgnore]  << LocalizedString
+    public override string ToString()
+
+Configuration.Items.ItemOption
+    [Cloneable]  << CloneableAttribute
+    public ItemOption()
+    Number int
+    SubOptionType int
+    OptionType ItemOptionType? virtual
+    PowerUpDefinition PowerUpDefinition? virtual [MemberOfAggregate] [Required]
+    public override string ToString()
+
+Configuration.Items.ItemOptionCombinationBonus
+    [Cloneable]  << CloneableAttribute
+    public ItemOptionCombinationBonus()
+    Description LocalizedString  << LocalizedString
+    Number int
+    AppliesMultipleTimes bool
+    Requirements ICollection<CombinationBonusRequirement> virtual protected-set [MemberOfAggregate]
+    Bonus PowerUpDefinition? virtual [MemberOfAggregate]
+
+Configuration.Items.ItemOptionDefinition
+    [Cloneable]  << CloneableAttribute
+    public ItemOptionDefinition()
+    Name LocalizedString  << LocalizedString
+    AddsRandomly bool
+    AddChance float
+    MaximumOptionsPerItem int
+    PossibleOptions ICollection<IncreasableItemOption> virtual protected-set [MemberOfAggregate]
+    public override string ToString()  << LocalizedString
+
+Configuration.Items.ItemOptionOfLevel
+    [Cloneable]  << CloneableAttribute
+    public ItemOptionOfLevel()
+    Level int
+    RequiredItemLevel int
+    PowerUpDefinition PowerUpDefinition? virtual [MemberOfAggregate]
+    public override string ToString()  << Properties.Resources
+
+Configuration.Items.ItemOptionType
+    [Cloneable]  << CloneableAttribute
+    public ItemOptionType()
+    Id Guid
+    Name LocalizedString  << LocalizedString
+    Description LocalizedString  << LocalizedString
+    IsVisible bool
+    public static bool operator ==(ItemOptionType? left, ItemOptionType? right)
+    public static bool operator !=(ItemOptionType? left, ItemOptionType? right)
+    public override bool Equals(object? obj)
+    public override int GetHashCode()
+    public override string ToString()  << LocalizedString
+
+static Configuration.Items.ItemOptionTypes
+    Excellent ItemOptionType static readonly
+    Wing ItemOptionType static readonly
+    Luck ItemOptionType static readonly
+    Option ItemOptionType static readonly
+    HarmonyOption ItemOptionType static readonly
+    AncientOption ItemOptionType static readonly
+    AncientBonus ItemOptionType static readonly
+    GuardianOption ItemOptionType static readonly
+    SocketOption ItemOptionType static readonly
+    SocketBonusOption ItemOptionType static readonly
+    BlueFenrir ItemOptionType static readonly
+    BlackFenrir ItemOptionType static readonly
+    GoldFenrir ItemOptionType static readonly
+    DarkHorse ItemOptionType static readonly
+
+Configuration.Items.ItemRequirementFormula
+    [Cloneable]  << CloneableAttribute
+    public ItemRequirementFormula()
+    Attribute AttributeDefinition? virtual  << AttributeDefinition
+    KeepBase bool
+    Add int
+    LevelWeight int
+    Percent int
+    LevelRequirementBasis bool
+    public override string ToString()  << Properties.Resources
+
+Configuration.Items.ItemSetGroup
+    [Cloneable]  << CloneableAttribute
+    public ItemSetGroup()
+    Name LocalizedString  << LocalizedString
+    AlwaysApplies bool
+    CountDistinct bool
+    MinimumItemCount int
+    SetLevel int
+    Options ItemOptionDefinition? virtual
+    Items ICollection<ItemOfItemSet> virtual protected-set [MemberOfAggregate]
+
+Configuration.Items.ItemSlotType
+    [Cloneable]  << CloneableAttribute
+    public ItemSlotType()
+    Description LocalizedString  << LocalizedString
+    ItemSlots ICollection<int> virtual protected-set
+
+Configuration.Items.ItemStatProfile
+    [Cloneable]  << CloneableAttribute
+    public ItemStatProfile()
+    DefaultName string static readonly
+    Name string = ""
+    LevelPerItemLevel int?
+    ExcellentLevelAdd int?
+    StrengthPerOptionLevel int?
+    StatTerms ICollection<ItemStatTerms> virtual protected-set [MemberOfAggregate]
+    RequirementFormulas ICollection<ItemRequirementFormula> virtual protected-set [MemberOfAggregate]
+    public override string ToString()
+
+Configuration.Items.ItemStatTerms
+    [Cloneable]  << CloneableAttribute
+    public ItemStatTerms()
+    Attribute AttributeDefinition? virtual  << AttributeDefinition
+    TableState ItemStatTermState
+    Table ItemLevelBonusTable? virtual
+    ExcellentState ItemStatTermState
+    ExcellentTimes int
+    ExcellentAdd int
+    ExcellentDropLevelDivisor int
+    AncientState ItemStatTermState
+    AncientTimes int
+    AncientAdd int
+    AncientDropLevelDivisor int
+    AncientAfterLevelBonus bool
+    PerLevelAfterHalving int?
+    public override string ToString()  << AttributeDefinition
+
+Configuration.Items.LevelBonus
+    [Cloneable]  << CloneableAttribute
+    public LevelBonus()
+    public LevelBonus(int level, float constantValue)
+    Level int
+    AdditionalValue float
+    public IElement GetAdditionalValueElement(AggregateType aggregateType, float durabilityFactor = 1)  << IElement
+    public override string ToString()  << Properties.Resources
+
+Configuration.Skill
+    [Cloneable]  << CloneableAttribute
+    public Skill()
+    Number short [Display(AutoGenerateField = true)]
+    Name LocalizedString  << LocalizedString
+    AttackDamage int
+    Requirements ICollection<AttributeRequirement> virtual protected-set [MemberOfAggregate]
+    ConsumeRequirements ICollection<AttributeRequirement> virtual protected-set [MemberOfAggregate]
+    AttributeRelationships ICollection<AttributeRelationship> virtual protected-set [MemberOfAggregate]  << AttributeRelationship
+    Range short
+    DamageType DamageType
+    SkillType SkillType
+    Target SkillTarget
+    ImplicitTargetRange short
+    TargetRestriction SkillTargetRestriction
+    MovesToTarget bool
+    MovesTarget bool
+    ElementalModifierTarget AttributeDefinition? virtual  << AttributeDefinition
+    SkipElementalModifier bool
+    MagicEffectDef MagicEffectDefinition? virtual  << MagicEffectDefinition
+    QualifiedCharacters ICollection<CharacterClass> virtual protected-set
+    MasterDefinition MasterSkillDefinition? virtual [MemberOfAggregate]  << MasterSkillDefinition
+    AreaSkillSettings AreaSkillSettings? virtual [MemberOfAggregate]  << AreaSkillSettings
+    NumberOfHitsPerAttack short
+    public override string? ToString()  << LocalizedString
+
+Configuration.StatAttributeDefinition
+    [Cloneable]  << CloneableAttribute
+    public StatAttributeDefinition()
+    public StatAttributeDefinition(AttributeDefinition attribute, float baseValue, bool increasableByPlayer)  << AttributeDefinition
+    Attribute AttributeDefinition? virtual  << AttributeDefinition
+    BaseValue float
+    IncreasableByPlayer bool
+    public override string ToString()  << AttributeDefinition
+
+Entities.Character
+    public Character()
+    Id Guid
+    Name string = "" [Required]
+    CharacterClass CharacterClass? virtual [Required]
+    CharacterSlot byte
+    CreateDate DateTime = DateTime.UtcNow
+    Experience long
+    MasterExperience long
+    LevelUpPoints int
+    MasterLevelUpPoints int
+    CurrentMap GameMapDefinition? virtual [Required]  << GameMapDefinition
+    PositionX byte
+    PositionY byte
+    PlayerKillCount int
+    StateRemainingSeconds int
+    State HeroState
+    CharacterStatus CharacterStatus
+    Pose CharacterPose
+    UsedFruitPoints int
+    UsedNegFruitPoints int
+    InventoryExtensions int
+    KeyConfiguration byte[]?
+    MuHelperConfiguration byte[]?
+    StoreName string?
+    IsStoreOpened bool
+    Attributes ICollection<StatAttribute> virtual protected-set [MemberOfAggregate]  << StatAttribute
+    Letters IList<LetterHeader> virtual protected-set [MemberOfAggregate]  << LetterHeader
+    LearnedSkills ICollection<SkillEntry> virtual protected-set [MemberOfAggregate]
+    Inventory ItemStorage? virtual [MemberOfAggregate]
+    DropItemGroups ICollection<DropItemGroup> virtual protected-set  << DropItemGroup
+    QuestStates ICollection<CharacterQuestState> virtual protected-set [MemberOfAggregate]  << CharacterQuestState
+    TimedEffects ICollection<CharacterTimedEffect> virtual protected-set [MemberOfAggregate]
+    public override string ToString()
+
+Entities.CharacterTimedEffect
+    public CharacterTimedEffect()
+    EffectNumber short
+    ExpiresAtUtc DateTime
+    Value float
+    public override string ToString()
+
+Entities.Item
+    [Cloneable]  << CloneableAttribute
+    public Item()
+    ItemSlot byte
+    Definition ItemDefinition? virtual [Required]
+    Durability double
+    Level byte
+    HasSkill bool
+    ItemOptions ICollection<ItemOptionLink> virtual protected-set [MemberOfAggregate]
+    ItemSetGroups ICollection<ItemOfItemSet> virtual protected-set
+    SocketCount int
+    StorePrice int?
+    StorePriceItemDefinition ItemDefinition? virtual
+    StorePriceCoinType CashShopCoinType?
+    PetExperience int
+    Serial Guid?
+    PentagramElement byte
+    PentagramErrtels string?
+    public Guid EnsureSerial()
+    public void AssignValues(Item otherItem)
+    public override string ToString()  << LocalizedString
+    public string ToString(CultureInfo culture)  << Properties.Resources
+    protected virtual ItemOptionLink CloneItemOptionLink(ItemOptionLink link)
+
+Entities.ItemOptionLink
+    [Cloneable]  << CloneableAttribute
+    public ItemOptionLink()
+    ItemOption IncreasableItemOption? virtual [Required]
+    Level int
+    Index int
+    public virtual ItemOptionLink Clone()
+    public void AssignValues(ItemOptionLink otherLink)
+    public override string ToString()
+
+Entities.ItemStorage
+    [Cloneable]  << CloneableAttribute
+    public ItemStorage()
+    Items ICollection<Item> virtual protected-set [MemberOfAggregate]
+    Money int virtual
+    public override string ToString()  << Properties.Resources
+
+Entities.SkillEntry : INotifyPropertyChanged
+    event PropertyChangedEventHandler? PropertyChanged
+    public SkillEntry()
+    Skill Skill? virtual [Required]
+    Level int
+    PowerUps (AttributeDefinition Target, IElement BuffPowerUp)[]? [Transient]  << AttributeDefinition
+    PowerUpsPvp (AttributeDefinition Target, IElement BuffPowerUp)[]? [Transient]  << AttributeDefinition
+    PowerUpDuration IElement? [Transient]  << IElement
+    PowerUpDurationPvp IElement? [Transient]  << IElement
+    PowerUpChance IElement? [Transient]  << IElement
+    PowerUpChancePvp IElement? [Transient]  << IElement
+    Attributes IAttributeSystem? [Transient]  << IAttributeSystem
+    public override string ToString()  << LocalizedString
+
+static InventoryConstants
+    field FirstEquippableItemSlotIndex byte
+    field LastEquippableItemSlotIndex byte
+    field EquippableSlotsCount byte
+    field LeftHandSlot byte
+    field RightHandSlot byte
+    field HelmSlot byte
+    field ArmorSlot byte
+    field PantsSlot byte
+    field GlovesSlot byte
+    field BootsSlot byte
+    field WingsSlot byte
+    field PetSlot byte
+    field PendantSlot byte
+    field Ring1Slot byte
+    field Ring2Slot byte
+    field RowSize int
+    field InventoryRows byte
+    field MaximumNumberOfExtensions byte
+    field RowsOfOneExtension byte
+    field AllInventoryExtensionRows byte
+    field FirstExtensionItemSlotIndex byte
+    field FirstStoreItemSlotIndex byte
+    field StoreRows byte
+    field StoreSize byte
+    field TemporaryStorageRows byte
+    field TemporaryStorageSize byte
+    field WarehouseRows byte
+    field WarehouseSize byte
+    field PentagramSlot byte
+    public static byte GetInventorySize(int numberOfExtensions)
+
+static ItemExtensions
+    StackLimit Func<Item, int?>? static
+    public static bool IsWing(this Item item)
+    public static bool IsWing(this ItemDefinition itemDefinition)
+    public static bool IsTrainablePet(this Item item)
+    public static bool IsTrainablePet(this ItemDefinition itemDefinition)
+    public static bool IsDarkRaven(this Item item)
+    public static int GetDarkRavenLeadershipRequirement(this Item item, int petLevel)
+    public static bool CanHaveSkill(this Item item)
+    public static bool IsWearable(this Item item)
+    public static bool CanBeRepaired(this Item item)
+    public static bool IsStackable(this Item item)
+    public static int MaximumStackSize(this Item item)
+    public static bool CanCompletelyStackOn(this Item item, Item otherItem)
+    public static bool CanPartiallyStackOn(this Item item, Item otherItem)
+    public static bool IsSameItemAs(this Item item, Item otherItem)
+    public static bool CanLevelBeUpgraded(this Item item)
+    public static byte Durability(this Item item)
+    public static bool DecreaseDurability(this Item item, double decrement)

@@ -1,0 +1,32 @@
+# The contract of the enums of this project. The numbers are stored in the databases.
+
+Configuration.CashShopCoinType : int
+    WCoinC=0 WCoinP=1 GoblinPoints=2
+Configuration.FruitCalculationStrategy : int
+    Default=0 MagicGladiator=1 DarkLord=2
+Configuration.GameVersion : int
+    Unknown=0 Version029=2900 Version034=3400 Version043=4300 Version045=4500 Version048=4800 Version060=6000 Version064=6400 Version066=6600
+    Version068=6800 Version075=7500 Version084=8400 Version089c=8903 Version094b=9402 Version095d=9504 Version095k=9511 Version096y=9625
+    Version097d=9704 Version097p=9716 Version097r=9718 Version098r=9818 Version099=9900 Version099GPlus=9933 Version100s=10019 Season1=100000
+    Season2=200000 Season3Episode1=301000 Season3Episode2=302000 Season4Episode1=401000 Season4Episode2=402000 Season5Episode1=501000
+    Season5Episode2=502000 Season5Episode3=503000 Season5Episode4=504000 Season6Episode1=601000 Season6Episode2=602000 Season6Episode3=603000
+Configuration.Items.LevelType : int
+    OptionLevel=0 ItemLevel=1
+Configuration.Items.ItemStatTermState : int
+    NotWritten=0 None=1 Values=2
+Configuration.DamageType : int
+    None=-1 Physical=0 Wizardry=1 Curse=2 Fenrir=4
+Configuration.SkillType : int
+    DirectHit=0 CastleSiegeSpecial=1 CastleSiegeSkill=2 AreaSkillAutomaticHits=3 AreaSkillExplicitHits=4 AreaSkillExplicitTarget=5 Buff=10
+    Regeneration=11 PassiveBoost=20 SummonMonster=30 Other=40
+Configuration.SkillTarget : int
+    Undefined=0 Explicit=1 ImplicitParty=2 ImplicitPlayersInRange=3 ImplicitNpcsInRange=4 ImplicitAllInRange=5 ExplicitWithImplicitInRange=6
+    ImplicitPlayer=7
+Configuration.SkillTargetRestriction : int
+    Undefined=0 Self=1 Party=2 Player=3
+Entities.HeroState : int
+    New=0 Hero=1 LightHero=2 Normal=3 PlayerKillWarning=4 PlayerKiller1stStage=5 PlayerKiller2ndStage=6
+Entities.CharacterStatus : int
+    Normal=0 Banned=1 GameMaster=32
+Entities.CharacterPose : byte
+    Standing=0 Sitting=2 Leaning=3 Hanging=4
