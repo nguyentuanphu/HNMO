@@ -181,7 +181,7 @@ internal sealed class DamagePipeline
         var level = this._attack.Attacker switch
         {
             { Kind: CombatantKind.Player } => this._attacker[CombatAttribute.TotalLevel],
-            { Owner: { } owner } => owner.Attributes[CombatAttribute.Level],
+            { Kind: CombatantKind.Pet, Owner: { } owner } => owner.Attributes[CombatAttribute.Level],
             _ => this._attacker[CombatAttribute.Level],
         };
         return Math.Max(1, (int)level / 10);

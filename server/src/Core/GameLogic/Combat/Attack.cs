@@ -35,7 +35,12 @@ public sealed record Attack(RealmKind Realm, ICombatant Attacker, ICombatant Def
     public IReadOnlyList<IDamageAdjustment> Adjustments { get; init; } = [];
 
     /// <summary>Gets the attacking player, also when a pet attacks for the player.</summary>
-    public ICombatant? AttackingPlayer => this.Attacker.Kind == CombatantKind.Player ? this.Attacker : this.Attacker.Owner;
+    public ICombatant? AttackingPlayer => this.Attacker.Kind switch
+    {
+        CombatantKind.Player => this.Attacker,
+        CombatantKind.Pet => this.Attacker.Owner,
+        _ => null,
+    };
 
     /// <summary>Gets a value indicating whether a player or the pet of a player attacks a player.</summary>
     public bool IsPvp => this.AttackingPlayer is not null && this.Defender.Kind == CombatantKind.Player;

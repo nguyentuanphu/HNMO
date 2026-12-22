@@ -18,7 +18,7 @@ public enum CombatantKind
     /// <summary>A monster which a player summoned.</summary>
     SummonedMonster,
 
-    /// <summary>Any other monster.</summary>
+    /// <summary>Any other monster. Unconfirmed: also guards and everything else which none of the other kinds describes.</summary>
     Monster,
 
     /// <summary>A trap.</summary>

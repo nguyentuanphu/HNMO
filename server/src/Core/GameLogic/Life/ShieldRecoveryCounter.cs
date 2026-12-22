@@ -4,11 +4,13 @@
 
 namespace HNMO.GameLogic;
 
+using System.Diagnostics;
+
 /// <summary>
 /// Counts the seconds in which nothing disturbed the shield recovery of a player. Create it when the character enters
 /// the world. The place of the player has no influence on the counting. It is safe for use by several threads.
 /// </summary>
-/// <remarks>The time must come from a clock which can't be set back.</remarks>
+/// <remarks>It uses the timestamps of the clock, so setting the time of the computer has no influence.</remarks>
 public sealed class ShieldRecoveryCounter
 {
     /// <summary>The highest ramp factor, which is reached after 25 seconds.</summary>
@@ -17,7 +19,7 @@ public sealed class ShieldRecoveryCounter
     private readonly IClock _clock;
     private readonly bool _isRunning;
     private readonly System.Threading.Lock _lock = new();
-    private DateTime _last;
+    private long _last;
     private float _hiatus;
 
     /// <summary>Initializes a new instance of the <see cref="ShieldRecoveryCounter"/> class.</summary>
@@ -27,7 +29,7 @@ public sealed class ShieldRecoveryCounter
     {
         this._clock = clock;
         this._isRunning = maximumShield > 0;
-        this._last = clock.UtcNow;
+        this._last = clock.GetTimestamp();
     }
 
     /// <summary>Gets the counted seconds.</summary>
@@ -57,8 +59,8 @@ public sealed class ShieldRecoveryCounter
 
         lock (this._lock)
         {
-            var now = this._clock.UtcNow;
-            this._hiatus += (float)(now - this._last).TotalSeconds;
+            var now = this._clock.GetTimestamp();
+            this._hiatus += (float)Stopwatch.GetElapsedTime(this._last, now).TotalSeconds;
             this._last = now;
         }
     }

@@ -189,6 +189,27 @@ internal class DamagePipelineTests
         Assert.That(Calculate(attacker, TestCombatant.Player()).Damage, Is.EqualTo(expected));
     }
 
+    /// <summary>A summoned monster fights as itself, also when it knows its owner. Only a pet stands for a player.</summary>
+    /// <param name="kind">The kind of the attacker.</param>
+    /// <param name="isPvp">Whether it counts as an attack of the player.</param>
+    /// <param name="expected">The lowest damage.</param>
+    [TestCase(CombatantKind.Pet, true, 40)]
+    [TestCase(CombatantKind.SummonedMonster, false, 2)]
+    public void OnlyPetsStandForTheirOwner(CombatantKind kind, bool isPvp, int expected)
+    {
+        var owner = TestCombatant.Player(new() { { CombatAttribute.Level, 400 } });
+        var attacker = new TestCombatant(kind, new() { { CombatAttribute.Level, 20 } }) { Owner = owner };
+        var attack = new Attack(RealmKind.SeasonSix, attacker, TestCombatant.Player());
+
+        Assert.That((attack.IsPvp, attack.AttackingPlayer), Is.EqualTo((isPvp, isPvp ? owner : null)));
+        Assert.That(Calculate(attacker, TestCombatant.Player()).Damage, Is.EqualTo(expected));
+    }
+
+    /// <summary>A skill without a damage type is a physical one everywhere.</summary>
+    [Test]
+    public void SkillsWithoutATypeArePhysical()
+        => Assert.That(new AttackSkill(DamageType.None, 5), Is.EqualTo(new AttackSkill(DamageType.Physical, 5)));
+
     /// <summary>GL-COMBAT-018, both halves of it.</summary>
     [Test]
     public void BlessAndSoulBarrier()
