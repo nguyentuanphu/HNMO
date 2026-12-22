@@ -58,8 +58,36 @@ internal class PositionCorrectionsTests
         clock.Advance(400);
         Assert.That(corrections.TryForgive(Origin, new(102, 100), StepDelay), Is.False);
         Assert.That(corrections.Forgiven, Is.EqualTo(Math.Sqrt(2)));
+        clock.Advance(400);
+        Assert.That(corrections.TryForgive(Origin, Next, StepDelay), Is.True);
+        Assert.That(corrections.Forgiven, Is.EqualTo(Math.Sqrt(2)).Within(1e-12), "The large one didn't restart the time");
+    }
+
+    [Test]
+    public void EqualPositionsAreNoCorrection()
+    {
+        var clock = new ManualClock();
+        var corrections = new PositionCorrections(clock);
+        corrections.TryForgive(Origin, Next, StepDelay);
+        clock.Advance(400);
         Assert.That(corrections.TryForgive(Origin, Origin, StepDelay), Is.True);
-        Assert.That(corrections.Forgiven, Is.EqualTo(Math.Sqrt(2) - 0.5).Within(1e-12), "The large one didn't restart the time");
+        Assert.That(corrections.Forgiven, Is.EqualTo(1));
+
+        clock.Advance(400);
+        corrections.TryForgive(Origin, Next, StepDelay * 4);
+        Assert.That(corrections.Forgiven, Is.EqualTo(1.75), "The time since the first correction counts, with the current step delay");
+    }
+
+    [Test]
+    public void ClockCanBeSetBack()
+    {
+        var clock = new ManualClock();
+        var corrections = new PositionCorrections(clock);
+        corrections.TryForgive(Origin, Next, StepDelay);
+        clock.Shift = TimeSpan.FromMinutes(-1);
+        corrections.TryForgive(Origin, Next, StepDelay);
+
+        Assert.That(corrections.Forgiven, Is.EqualTo(2));
     }
 
     [Test]

@@ -110,6 +110,7 @@ internal class RandomSourceTests
         Assert.That(() => source.NextInt(0u, 2_147_483_648u), Throws.InstanceOf<ArgumentOutOfRangeException>());
         Assert.That(() => source.NextUInt(0u, 2_147_483_648u), Throws.InstanceOf<ArgumentOutOfRangeException>());
         Assert.That(source.NextInt(uint.MaxValue, 0u), Is.EqualTo(-1));
+        Assert.That(source.NextUInt(3_000_000_000u, 3_000_000_001u), Is.EqualTo(3_000_000_000u));
     }
 
     [Test]

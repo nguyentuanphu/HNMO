@@ -4,8 +4,10 @@
 
 namespace HNMO.GameLogic;
 
+using System.Diagnostics;
+
 /// <summary>
-/// Recognizes the combo of a Blade Knight: a skill of step 1, and then two different skills of step 2.
+/// Recognizes the combo of a knight: a skill of step 1, and then two different skills of step 2.
 /// It isn't thread-safe.
 /// </summary>
 public sealed class ComboStateMachine
@@ -14,7 +16,7 @@ public sealed class ComboStateMachine
     public static readonly TimeSpan MaximumPause = TimeSpan.FromSeconds(3);
 
     private readonly IClock _clock;
-    private DateTime _lastSkillAt;
+    private long _lastSkillAt;
     private int _secondSkillNumber;
 
     /// <summary>
@@ -35,8 +37,8 @@ public sealed class ComboStateMachine
     /// <returns><c>true</c> if the skill completed a combo. The next one starts from the beginning.</returns>
     public bool RegisterSkill(int skillNumber, int comboStepOrder)
     {
-        var now = this._clock.UtcNow;
-        var stage = now - this._lastSkillAt > MaximumPause ? ComboStage.Initial : this.Stage;
+        var now = this._clock.GetTimestamp();
+        var stage = Stopwatch.GetElapsedTime(this._lastSkillAt, now) > MaximumPause ? ComboStage.Initial : this.Stage;
         this._lastSkillAt = now;
         this.Stage = (stage, comboStepOrder) switch
         {

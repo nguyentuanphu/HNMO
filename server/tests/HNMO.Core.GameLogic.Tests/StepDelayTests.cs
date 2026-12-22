@@ -26,6 +26,21 @@ internal class StepDelayTests
         Assert.That(StepDelays.ForPlayer(speed, true, null), Is.EqualTo(StepDelays.ForPlayer(speed, true, Straight)));
     }
 
+    [Test]
+    public void FactorCountsInTheSafezoneToo()
+    {
+        Assert.That(StepDelays.ForPlayer(new(25, 30, 0.5f, false), true, Straight).TotalMilliseconds, Is.EqualTo(2000.0 / 3).Within(OneTick));
+    }
+
+    [Test]
+    public void StepWithoutLengthTakesTheTimeOfAStraightOne()
+    {
+        var nowhere = new WalkingStep(new(10, 10), new(10, 10), Direction.Undefined);
+
+        Assert.That(StepDelays.ForPlayer(new(25, 0, 1, false), false, nowhere).TotalMilliseconds, Is.EqualTo(160));
+        Assert.That(StepDelays.ForMonster(TimeSpan.FromMilliseconds(400), 1, nowhere).TotalMilliseconds, Is.EqualTo(400));
+    }
+
     /// <summary>GL-LIFE-007.</summary>
     [Test]
     public void MountIsFasterAndIceSlower()
@@ -83,7 +98,7 @@ internal class StepDelayTests
     [TestCase(100, 200)]
     [TestCase(300, 0)]
     [TestCase(900, 0)]
-    public void NewWalkWaitsForTheRestOfTheLastStep(int sinceLastStep, int expected)
+    public void FirstStepKeepsItsDistanceToTheLastOne(int sinceLastStep, int expected)
     {
         var remaining = StepDelays.GetRemaining(TimeSpan.FromMilliseconds(sinceLastStep), TimeSpan.FromMilliseconds(300));
 

@@ -65,6 +65,19 @@ internal class RandomSelectionTests
         Assert.That(random.Draws, Is.Empty);
     }
 
+    /// <summary>GL-COMBAT-033, with its own numbers.</summary>
+    [Test]
+    public void WeightsWhichDoNotFitOrAreAllZero()
+    {
+        var random = new ScriptedRandomSource(0, 1);
+
+        Assert.That(Array.Empty<string>().SelectWeightedRandom([], random), Is.Null);
+        Assert.That(new[] { "a", "b", "c" }.SelectWeightedRandom([10, 20], random), Is.Null);
+        Assert.That(random.Draws, Is.Empty);
+        Assert.That(new[] { "a", "b" }.SelectWeightedRandom([0, 0], random), Is.EqualTo("b"));
+        Assert.That(random.Draws, Is.EqualTo(new[] { "int 0..0", "int 0..2" }));
+    }
+
     [Test]
     public void EachElementIsSelectedAsOftenAsItsWeight()
     {

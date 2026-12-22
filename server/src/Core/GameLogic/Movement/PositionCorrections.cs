@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic;
 
+using System.Diagnostics;
 using HNMO.Pathfinding;
 
 /// <summary>
@@ -17,7 +18,7 @@ public sealed class PositionCorrections
     private const double RecoveredTilesPerStep = 0.5;
 
     private readonly IClock _clock;
-    private DateTime _lastCorrectionAt;
+    private long _lastCorrectionAt;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="PositionCorrections"/> class.
@@ -26,7 +27,7 @@ public sealed class PositionCorrections
     public PositionCorrections(IClock? clock = null)
     {
         this._clock = clock ?? SystemClock.Instance;
-        this._lastCorrectionAt = this._clock.UtcNow;
+        this._lastCorrectionAt = this._clock.GetTimestamp();
     }
 
     /// <summary>Gets the forgiven distance which has not recovered yet, in tiles.</summary>
@@ -39,14 +40,19 @@ public sealed class PositionCorrections
     /// <returns><c>false</c> if the speed check has to count the correction as a step.</returns>
     public bool TryForgive(Point from, Point to, TimeSpan stepDelay)
     {
+        if (from == to)
+        {
+            return true;
+        }
+
         var distance = from.EuclideanDistanceTo(to);
         if (distance > LargestCorrection)
         {
             return false;
         }
 
-        var now = this._clock.UtcNow;
-        var recovered = StepDelays.CountSteps(now - this._lastCorrectionAt, stepDelay) * RecoveredTilesPerStep;
+        var now = this._clock.GetTimestamp();
+        var recovered = StepDelays.CountSteps(Stopwatch.GetElapsedTime(this._lastCorrectionAt, now), stepDelay) * RecoveredTilesPerStep;
         this._lastCorrectionAt = now;
         this.Forgiven = Math.Max(0.0, this.Forgiven - recovered);
         if (this.Forgiven + distance > Capacity)
@@ -62,6 +68,6 @@ public sealed class PositionCorrections
     public void Reset()
     {
         this.Forgiven = 0.0;
-        this._lastCorrectionAt = this._clock.UtcNow;
+        this._lastCorrectionAt = this._clock.GetTimestamp();
     }
 }

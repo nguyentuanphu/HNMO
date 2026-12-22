@@ -40,14 +40,14 @@ public static class StepDelays
     }
 
     /// <summary>
-    /// Gets the time until the first step of a new walk, so that starting over and over doesn't make a player faster.
+    /// Gets the time until the first step of a new walk. It keeps its own delay as the distance to the last step.
     /// </summary>
     /// <param name="sinceLastStep">The time since the last step.</param>
-    /// <param name="lastStepDelay">The time which the last step takes.</param>
-    /// <returns>The rest of the last step's time.</returns>
-    public static TimeSpan GetRemaining(TimeSpan sinceLastStep, TimeSpan lastStepDelay)
+    /// <param name="firstStepDelay">The time which the first step of the new walk takes.</param>
+    /// <returns>The time to wait.</returns>
+    public static TimeSpan GetRemaining(TimeSpan sinceLastStep, TimeSpan firstStepDelay)
     {
-        return sinceLastStep < lastStepDelay ? lastStepDelay - sinceLastStep : TimeSpan.Zero;
+        return sinceLastStep < firstStepDelay ? firstStepDelay - sinceLastStep : TimeSpan.Zero;
     }
 
     /// <summary>Gets how many tiles the client may be ahead during a walk.</summary>

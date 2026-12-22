@@ -78,6 +78,19 @@ internal class ComboStateMachineTests
         Assert.That(combo.Stage, Is.EqualTo(ComboStage.Skill1Used));
     }
 
+    [Test]
+    public void PauseCountsWhenTheClockIsSetBack()
+    {
+        var clock = new ManualClock();
+        var combo = new ComboStateMachine(clock);
+        combo.RegisterSkill(19, 1);
+        combo.RegisterSkill(41, 2);
+        clock.Shift = TimeSpan.FromMinutes(-1);
+        clock.Advance(3001);
+
+        Assert.That(combo.RegisterSkill(42, 2), Is.False);
+    }
+
     /// <summary>Looks at the skills before each skill, instead of keeping a state.</summary>
     [Test]
     public void RandomSkillsAreACombosExactlyWhenTheLastThreeFit()

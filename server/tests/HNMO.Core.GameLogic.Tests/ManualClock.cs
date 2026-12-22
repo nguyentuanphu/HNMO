@@ -4,18 +4,47 @@
 
 namespace HNMO.GameLogic.Tests;
 
+using System.Diagnostics;
 using System.Threading;
 
 /// <summary>
-/// A clock which only moves when a test says so.
+/// A clock which only moves when a test says so. Delays end within <see cref="Advance"/>.
 /// </summary>
 internal sealed class ManualClock : IClock
 {
-    public DateTime UtcNow { get; private set; } = new(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+    private static readonly DateTime Beginning = new(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+    private readonly List<(DateTime End, TaskCompletionSource Source)> _delays = [];
 
-    public void Advance(double milliseconds) => this.UtcNow = this.UtcNow.AddMilliseconds(milliseconds);
+    private DateTime _now = Beginning;
 
-    public long GetTimestamp() => throw new NotSupportedException();
+    /// <summary>Gets or sets a difference of the wall clock, as if somebody had set it. Delays and timestamps ignore it.</summary>
+    public TimeSpan Shift { get; set; }
 
-    public Task Delay(TimeSpan delay, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    public DateTime UtcNow => this._now + this.Shift;
+
+    /// <summary>Gets the lengths of all delays so far, in milliseconds.</summary>
+    public List<double> Delays { get; } = [];
+
+    public int RunningDelays => this._delays.Count(delay => !delay.Source.Task.IsCompleted);
+
+    public void Advance(double milliseconds)
+    {
+        this._now = this._now.AddMilliseconds(milliseconds);
+        foreach (var delay in this._delays.Where(delay => delay.End <= this._now).OrderBy(delay => delay.End).ToList())
+        {
+            this._delays.Remove(delay);
+            delay.Source.TrySetResult();
+        }
+    }
+
+    public long GetTimestamp() => (this._now - Beginning).Ticks * (Stopwatch.Frequency / TimeSpan.TicksPerSecond);
+
+    public Task Delay(TimeSpan delay, CancellationToken cancellationToken = default)
+    {
+        this.Delays.Add(delay.TotalMilliseconds);
+        var source = new TaskCompletionSource();
+        cancellationToken.Register(() => source.TrySetCanceled(cancellationToken));
+        this._delays.Add((this._now + delay, source));
+        return source.Task;
+    }
 }
