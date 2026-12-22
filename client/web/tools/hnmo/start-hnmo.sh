@@ -29,6 +29,7 @@ for arg in "$@"; do
     --gui) gui_mode=1 ;;
   esac
 done
+unset HNMO_GUI
 if [ -z "$foreground" ] && [ -f save/hnmo-settings.json ] && grep -qiE '"ConsoleWindow"[[:space:]]*:[[:space:]]*true' save/hnmo-settings.json 2>/dev/null; then
   foreground=1
 fi
@@ -120,6 +121,52 @@ show_gui_ready_dialog() {
   fi
 }
 
+is_admin_ready() {
+  local port="$1"
+  local curl_bin="${HNMO_CURL:-curl}"
+  local wget_bin="${HNMO_WGET:-wget}"
+  local nc_bin="${HNMO_NC:-nc}"
+  if command -v "$curl_bin" >/dev/null 2>&1; then
+    "$curl_bin" -sf "http://127.0.0.1:$port/" >/dev/null 2>&1
+    return $?
+  elif command -v "$wget_bin" >/dev/null 2>&1; then
+    "$wget_bin" -qO- "http://127.0.0.1:$port/" >/dev/null 2>&1
+    return $?
+  elif command -v "$nc_bin" >/dev/null 2>&1; then
+    "$nc_bin" -z 127.0.0.1 "$port" >/dev/null 2>&1
+    return $?
+  elif command -v python3 >/dev/null 2>&1; then
+    python3 -c "import socket,sys; s=socket.socket(); s.settimeout(1); sys.exit(0 if s.connect_ex(('127.0.0.1', int(sys.argv[1])))==0 else 1)" "$port" 2>/dev/null
+    return $?
+  else
+    (exec 3<>"/dev/tcp/127.0.0.1/$port") >/dev/null 2>&1
+    return $?
+  fi
+}
+
+show_gui_error_dialog() {
+  local title msg osascript_bin zenity_bin kdialog_bin notify_bin
+  title="HNMO"
+  msg="HNMO did not become ready in time or stopped during start. Check save/logs/console.log for details. / HNMO chưa sẵn sàng kịp hoặc đã dừng khi khởi động. Xem save/logs/console.log để biết chi tiết."
+  osascript_bin="${HNMO_OSASCRIPT:-}"
+  if [ -n "$osascript_bin" ] || { [ "$(uname -s)" = "Darwin" ] && command -v osascript >/dev/null 2>&1; }; then
+    osascript_bin="${osascript_bin:-osascript}"
+    "$osascript_bin" -e "display alert \"$title\" message \"$msg\" giving up after 60" >/dev/null 2>&1 || true
+    return 0
+  fi
+
+  zenity_bin="${HNMO_ZENITY:-zenity}"
+  kdialog_bin="${HNMO_KDIALOG:-kdialog}"
+  notify_bin="${HNMO_NOTIFY_SEND:-notify-send}"
+  if command -v "$zenity_bin" >/dev/null 2>&1; then
+    "$zenity_bin" --error --title="$title" --text="$msg" >/dev/null 2>&1 || true
+  elif command -v "$kdialog_bin" >/dev/null 2>&1; then
+    "$kdialog_bin" --title "$title" --error "$msg" >/dev/null 2>&1 || true
+  elif command -v "$notify_bin" >/dev/null 2>&1; then
+    "$notify_bin" "$title" "$msg" >/dev/null 2>&1 || true
+  fi
+}
+
 if [ -z "$foreground" ]; then
   mkdir -p save/logs
   if [ -f save/hnmo.pid ]; then
@@ -192,22 +239,28 @@ if [ -z "$foreground" ]; then
     fi
   fi
   if [ "$gui_mode" = "1" ]; then
-    if [ -z "${HNMO_SKIP_READY_WAIT:-}" ] && command -v curl >/dev/null 2>&1; then
+    gui_ready=""
+    if [ -n "${HNMO_SKIP_READY_WAIT:-}" ]; then
+      if kill -0 "$child" 2>/dev/null; then gui_ready=1; fi
+    else
       admin_port="$(sed -n 's/.*"AdminPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1)"
       admin_port="${admin_port:-8095}"
       gui_wait="${HNMO_GUI_WAIT_SECONDS:-300}"
       case "$gui_wait" in ''|*[!0-9]*) gui_wait=300 ;; esac
       gui_ticks=$(( gui_wait * 2 ))
       while [ "$gui_ticks" -gt 0 ] && kill -0 "$child" 2>/dev/null; do
-        if curl -sf "http://127.0.0.1:$admin_port/" >/dev/null 2>&1; then
+        if is_admin_ready "$admin_port"; then
+          gui_ready=1
           break
         fi
         sleep 0.5
         gui_ticks=$((gui_ticks - 1))
       done
     fi
-    if kill -0 "$child" 2>/dev/null; then
+    if [ -n "$gui_ready" ] && kill -0 "$child" 2>/dev/null; then
       show_gui_ready_dialog
+    else
+      show_gui_error_dialog
     fi
   fi
   echo "HNMO is starting in the background (no browser opens automatically). Check save/logs/console.log for progress and the sign-up / admin address."
