@@ -112,23 +112,91 @@ public class HostSettingsKeptTests
     [TestCase(false)]
     public async Task UpdateLeavesTheUnreadableFileAloneAsync(bool damagedBefore)
     {
+        var (exitCode, starts) = await this.UpdateAsync(damagedBefore ? "{" : "{}", file => File.WriteAllText(file, "{")).ConfigureAwait(false);
+        var save = Path.Combine(this._folder, "save");
+        var settings = Path.Combine(save, HostSettingsStore.FileName);
+        var version = Path.Combine(this._folder, "version.json");
+
+        Assert.That(exitCode, Is.Not.Zero);
+        Assert.That(starts, Is.EqualTo(1), "HNMO starts once and says there what to do");
+        Assert.That(await File.ReadAllTextAsync(settings).ConfigureAwait(false), Is.EqualTo("{"));
+        Assert.That(await File.ReadAllTextAsync(version).ConfigureAwait(false), Does.Contain(damagedBefore ? "1.0.8" : "1.0.9"));
+        Assert.That(UpdateApplier.CheckPending(this._folder).Folder, Is.Null, "nothing goes back at the next start");
+        var last = await File.ReadAllTextAsync(Path.Combine(save, "updates", "last.json")).ConfigureAwait(false);
+        Assert.That(last, Does.Contain("failed").And.Contain(HostSettingsStore.FileName));
+    }
+
+    /// <summary>An update doesn't stop a running HNMO while the file is damaged: no version would start with it.</summary>
+    [Test]
+    public async Task UpdateDoesNotStopHnmoWithADamagedFileAsync()
+    {
+        var save = Directory.CreateDirectory(Path.Combine(this._folder, "save")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(this._folder, "manifest.json"), "{}").ConfigureAwait(false);
+        await File.WriteAllTextAsync(Path.Combine(save, HostSettingsStore.FileName), "{ \"AdminPort\": \"81x\" }").ConfigureAwait(false);
+        var updater = new HnmoUpdater(this._folder, save, 8080, 8095, null!, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, () => "aaaa1111bbbb2222", () => "cccc3333dddd4444");
+        var stopped = false;
+
+        var (ok, message) = updater.Start(() =>
+        {
+            stopped = true;
+            return Task.CompletedTask;
+        });
+
+        Assert.That((ok, message, stopped), Is.EqualTo((false, HostSettingsUnreadableException.Both, false)));
+    }
+
+    /// <summary>
+    /// The new version doesn't start for a reason of its own while another program holds the settings file for a moment: HNMO
+    /// goes back to the old version.
+    /// </summary>
+    [Test]
+    public async Task UpdateGoesBackWhenTheFileIsOnlyHeldForAMomentAsync()
+    {
+        if (!OperatingSystem.IsWindows() && Environment.UserName == "root")
+        {
+            Assert.Ignore("root can read every file");
+        }
+
+        var (exitCode, starts) = await this.UpdateAsync("{}", settings => HoldForAMoment(settings)).ConfigureAwait(false);
+
+        Assert.That(exitCode, Is.Not.Zero);
+        Assert.That(starts, Is.EqualTo(2), "the new version, then the old one");
+        Assert.That(await File.ReadAllTextAsync(Path.Combine(this._folder, "version.json")).ConfigureAwait(false), Does.Contain("1.0.8"));
+    }
+
+    private static void HoldForAMoment(string file)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var held = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None);
+            _ = Task.Delay(3000).ContinueWith(_ => held.Dispose(), TaskScheduler.Default);
+            return;
+        }
+
+        File.SetUnixFileMode(file, UnixFileMode.None);
+        _ = Task.Delay(3000).ContinueWith(_ => File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite), TaskScheduler.Default);
+    }
+
+    /// <summary>Installs 1.0.9 over 1.0.8 in a small folder; the new version never answers.</summary>
+    private async Task<(int ExitCode, int Starts)> UpdateAsync(string content, Action<string> whenStarted)
+    {
         var save = Directory.CreateDirectory(Path.Combine(this._folder, "save")).FullName;
         var update = Directory.CreateDirectory(Path.Combine(save, "updates", "1.0.9")).FullName;
         var stage = Directory.CreateDirectory(Path.Combine(update, "stage")).FullName;
         var settings = Path.Combine(save, HostSettingsStore.FileName);
         var version = Path.Combine(this._folder, "version.json");
         await File.WriteAllTextAsync(version, "{\"version\":\"1.0.8\"}").ConfigureAwait(false);
-        await File.WriteAllTextAsync(settings, damagedBefore ? "{" : "{}").ConfigureAwait(false);
-        var content = System.Text.Encoding.UTF8.GetBytes("{\"version\":\"1.0.9\"}");
-        var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(content));
-        await File.WriteAllBytesAsync(Path.Combine(stage, hash), content).ConfigureAwait(false);
+        await File.WriteAllTextAsync(settings, content).ConfigureAwait(false);
+        var newVersion = System.Text.Encoding.UTF8.GetBytes("{\"version\":\"1.0.9\"}");
+        var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(newVersion));
+        await File.WriteAllBytesAsync(Path.Combine(stage, hash), newVersion).ConfigureAwait(false);
         var plan = new UpdatePlan(
             Root: this._folder,
             FromVersion: "1.0.8",
             ToVersion: "1.0.9",
             StagingFolder: stage,
             BackupFolder: Path.Combine(update, "backup"),
-            Copies: [new UpdateFile("version.json", content.LongLength, hash)],
+            Copies: [new UpdateFile("version.json", newVersion.LongLength, hash)],
             Removes: [],
             BackupZip: null,
             WebPort: FreePort(),
@@ -141,26 +209,22 @@ public class HostSettingsKeptTests
         UpdateApplier.StartHnmoForTests = _ =>
         {
             starts++;
-            File.WriteAllText(settings, "{");
+            if (starts == 1)
+            {
+                whenStarted(settings);
+            }
         };
         try
         {
             using var ended = Process.Start(new ProcessStartInfo("dotnet", "--version") { RedirectStandardOutput = true })!;
             await ended.WaitForExitAsync().ConfigureAwait(false);
 
-            Assert.That(await UpdateApplier.RunAsync(planFile, ended.Id).ConfigureAwait(false), Is.Not.Zero);
+            return (await UpdateApplier.RunAsync(planFile, ended.Id).ConfigureAwait(false), starts);
         }
         finally
         {
             (UpdateApplier.StartTimeout, UpdateApplier.StartHnmoForTests) = (timeout, start);
         }
-
-        Assert.That(starts, Is.EqualTo(1), "HNMO starts once and says there what to do");
-        Assert.That(await File.ReadAllTextAsync(settings).ConfigureAwait(false), Is.EqualTo("{"));
-        Assert.That(await File.ReadAllTextAsync(version).ConfigureAwait(false), Does.Contain(damagedBefore ? "1.0.8" : "1.0.9"));
-        Assert.That(UpdateApplier.CheckPending(this._folder).Folder, Is.Null, "nothing goes back at the next start");
-        var last = await File.ReadAllTextAsync(Path.Combine(save, "updates", "last.json")).ConfigureAwait(false);
-        Assert.That(last, Does.Contain("failed").And.Contain(HostSettingsStore.FileName));
     }
 
     private static int FreePort()
