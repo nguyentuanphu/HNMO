@@ -174,11 +174,11 @@ public class PlugInManagerTest
     }
 
     /// <summary>
-    /// Tests if a plugin of an external assembly in the plugins directory of the application is loaded,
-    /// independent of the current directory and the directory separator of the operating system.
+    /// Tests that loading external plugin assemblies from disk is disabled by default.
     /// </summary>
     [Test]
-    public void CustomPlugInByExternalAssemblyIsLoaded()
+    [NonParallelizable]
+    public void CustomPlugInByExternalAssemblyIsDisabledByDefault()
     {
         var typeId = new Guid("5D1D3F42-7C5A-4E0B-9A8F-4B7E3C2A1D90");
         var assemblyName = $"ExternalTestPlugIn{Guid.NewGuid():N}";
@@ -186,7 +186,33 @@ public class PlugInManagerTest
         Directory.CreateDirectory(directory);
         var path = Path.Combine(directory, assemblyName + ".dll");
         CompileExternalPlugIn(assemblyName, typeId, path);
+        var configuration = new PlugInConfiguration
+        {
+            TypeId = typeId,
+            IsActive = true,
+            ExternalAssemblyName = assemblyName + ".dll",
+        };
+        var manager = new PlugInManager(new List<PlugInConfiguration> { configuration }, new NullLoggerFactory(), this.CreateServiceProvider(), null);
+
+        Assert.That(manager.KnownPlugInTypes.Select(t => t.GUID), Does.Not.Contain(typeId));
+    }
+
+    /// <summary>
+    /// Tests that a plugin of an external assembly in the plugins directory of the application is loaded
+    /// only when the explicit opt-in switch is enabled.
+    /// </summary>
+    [Test]
+    [NonParallelizable]
+    public void CustomPlugInByExternalAssemblyIsLoadedWhenOptInSwitchEnabled()
+    {
+        var typeId = new Guid("9E67B8E4-3C77-4E12-8A1F-6C9F1A5B2C11");
+        var assemblyName = $"ExternalTestPlugIn{Guid.NewGuid():N}";
+        var directory = Path.Combine(AppContext.BaseDirectory, "plugins");
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, assemblyName + ".dll");
+        CompileExternalPlugIn(assemblyName, typeId, path);
         var previousDirectory = Directory.GetCurrentDirectory();
+        AppContext.SetSwitch(PlugInManager.EnableExternalPlugInAssembliesSwitch, true);
         try
         {
             // The server may be started from another directory than its own.
@@ -203,8 +229,27 @@ public class PlugInManagerTest
         }
         finally
         {
+            AppContext.SetSwitch(PlugInManager.EnableExternalPlugInAssembliesSwitch, false);
             Directory.SetCurrentDirectory(previousDirectory);
         }
+    }
+
+    /// <summary>
+    /// Tests that <see cref="PlugInConfiguration.CustomPlugInSource"/> is never compiled or registered at runtime.
+    /// </summary>
+    [Test]
+    public void CustomPlugInSourceIsNotCompiled()
+    {
+        var typeId = new Guid("2A84D5F3-9F4D-4918-9F80-3D3C4E22A7A1");
+        var configuration = new PlugInConfiguration
+        {
+            TypeId = typeId,
+            IsActive = true,
+            CustomPlugInSource = $$"""[HNMO.PlugIns.PlugIn, System.Runtime.InteropServices.Guid("{{typeId}}")] public class DynamicPlugIn {}""",
+        };
+        var manager = new PlugInManager(new List<PlugInConfiguration> { configuration }, new NullLoggerFactory(), this.CreateServiceProvider(), null);
+
+        Assert.That(manager.KnownPlugInTypes.Select(t => t.GUID), Does.Not.Contain(typeId));
     }
 
     /// <summary>

@@ -30,7 +30,6 @@ public partial class OffTrade : ComponentBase
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
-    private bool _isVi;
     private string _allowedMapsText = string.Empty;
 
     [Inject]
@@ -48,12 +47,11 @@ public partial class OffTrade : ComponentBase
     [Inject]
     private ILogger<OffTrade> Logger { get; set; } = null!;
 
+    private static bool IsVi =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
     /// <inheritdoc />
-    protected override Task OnInitializedAsync()
-    {
-        this._isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
-        return this.LoadAsync();
-    }
+    protected override Task OnInitializedAsync() => this.LoadAsync();
 
     private static TimeZoneInfo ResolveSydneyTimeZone() => HNMO.Interfaces.HostSettings.CurrentTimeZone();
 
@@ -61,9 +59,7 @@ public partial class OffTrade : ComponentBase
         TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), SydneyZone)
             .ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
 
-    private string L(string en, string vi) => this._isVi ? vi : en;
-
-    private void SetLanguage(bool vi) => this._isVi = vi;
+    private string L(string en, string vi) => IsVi ? vi : en;
 
     private async Task LoadAsync()
     {

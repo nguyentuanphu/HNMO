@@ -146,6 +146,7 @@ TEST_CASE("ParseSeasonsJson marks S9 disabled when s9 flag is false even with va
     const auto res = ParseSeasonsJson(R"({
         "s6": true,
         "s9": false,
+        "arena": true,
         "connect": { "s6": 44406, "s9": 44506, "arena": 44606 }
     })");
     CHECK(res.ok);
@@ -445,27 +446,31 @@ TEST_CASE("FindRealmOfConnectPort names the active realm of a connect port, none
     CHECK_FALSE(FindRealmOfConnectPort(failed, 44506).has_value());
 }
 
-TEST_CASE("Arena is not offered, dialled or fetched by the desktop client, disabled or not [data][season]")
+TEST_CASE("Arena is supported on desktop only when active and fetches /website/data/arena [data][season]")
 {
     CHECK(IsRealmSupportedOnDesktop(RealmKey::SeasonSix));
     CHECK(IsRealmSupportedOnDesktop(RealmKey::SeasonNine));
-    CHECK_FALSE(IsRealmSupportedOnDesktop(RealmKey::Arena));
+    CHECK(IsRealmSupportedOnDesktop(RealmKey::Arena));
 
-    // Disabled Arena (the release): only the S6.3 and S9 tabs.
+    // Disabled Arena: only the S6.3 and S9 tabs, and port 44606 resolves to nothing.
     const auto disabledArena = ParseSeasonsJson(kValidSeasons);
     REQUIRE(disabledArena.ok);
     CHECK(RealmTabsToShow(disabledArena) == std::vector<RealmKey>{RealmKey::SeasonSix, RealmKey::SeasonNine});
+    CHECK_FALSE(FindRealmOfConnectPort(disabledArena, 44606).has_value());
 
-    // A server which runs an Arena: still no tab, and its connect port doesn't switch the client to it.
-    const auto activeArena = ParseSeasonsJson(R"({
+    // Active Arena: Arena tab is shown and its connect port resolves to RealmKey::Arena.
+    const char* activeArenaSeasons = R"({
         "s6": true,
         "s9": true,
+        "arena": true,
         "connect": { "s6": 44406, "s9": 44506, "arena": 44606 }
-    })");
+    })";
+    const auto activeArena = ParseSeasonsJson(activeArenaSeasons);
     REQUIRE(activeArena.ok);
     REQUIRE(CanDialRealm(activeArena, RealmKey::Arena));
-    CHECK(RealmTabsToShow(activeArena) == std::vector<RealmKey>{RealmKey::SeasonSix, RealmKey::SeasonNine});
-    CHECK_FALSE(FindRealmOfConnectPort(activeArena, 44606).has_value());
+    CHECK(RealmTabsToShow(activeArena) ==
+          std::vector<RealmKey>{RealmKey::SeasonSix, RealmKey::SeasonNine, RealmKey::Arena});
+    CHECK(FindRealmOfConnectPort(activeArena, 44606) == RealmKey::Arena);
     CHECK(FindRealmOfConnectPort(activeArena, 44506) == RealmKey::SeasonNine);
 
     // Without a valid discovery there are no tabs at all.
@@ -473,35 +478,66 @@ TEST_CASE("Arena is not offered, dialled or fetched by the desktop client, disab
     failed.ok = false;
     CHECK(RealmTabsToShow(failed).empty());
 
-    // An Arena refresh asks nothing, answers Unsupported every time, and leaves the S9 realm dialable.
+    // Omitting "arena" defaults Arena to Disabled even when a port is present.
+    const auto omittedArena = ParseSeasonsJson(R"({
+        "s6": true,
+        "s9": true,
+        "connect": { "s6": 44406, "s9": 44506, "arena": 44606 }
+    })");
+    REQUIRE(omittedArena.ok);
+    CHECK(omittedArena.arena.state == RealmState::Disabled);
+    CHECK_FALSE(CanDialRealm(omittedArena, RealmKey::Arena));
+
+    // Refreshing Arena fetches /website/data/arena, verifies worlds.season == "arena", and makes Arena dialable.
+    const char* validWebsiteArena = R"({
+        "updatedAt": "2026-12-20T00:00:00Z",
+        "worlds": [{
+            "worldId": "arena-1",
+            "season": "arena",
+            "seasonBadge": "Arena",
+            "nameEn": "Champions Arena",
+            "nameVi": "Đấu trường Quán quân",
+            "isRunning": true,
+            "isOpen": true,
+            "servers": [{ "id": 0, "isRunning": true }]
+        }],
+        "servers": [{ "id": 0, "isRunning": true }]
+    })";
+    bool sawArenaDataPath = false;
+    auto arenaFetcher = [&](const std::string& url, long) -> HttpFetchResult {
+        if (url.find("/data/seasons.json") != std::string::npos)
+            return {true, 200, RealmFailureKind::None, activeArenaSeasons};
+        if (url.find("/website/data/arena") != std::string::npos)
+        {
+            sawArenaDataPath = true;
+            return {true, 200, RealmFailureKind::None, validWebsiteArena};
+        }
+        return {false, 404, RealmFailureKind::Http, ""};
+    };
+
     auto& cache = RealmSessionCache::Instance();
     cache.ClearAll();
-    int requests = 0;
-    auto countingFetcher = [&requests](const std::string& url, long) -> HttpFetchResult {
-        ++requests;
+    cache.SwitchRealm(RealmKey::Arena, 44606);
+    CHECK(RefreshRealmMetadataWithFetcher(LoopbackDevEndpoint(), RealmKey::Arena, arenaFetcher));
+    CHECK(sawArenaDataPath);
+    CHECK(cache.ActiveRealm() == RealmKey::Arena);
+    CHECK(cache.CanDialConnectEndpoint(RealmKey::Arena));
+    CHECK(cache.CanDialGameServer(0));
+    CHECK(cache.BeginServerConnectRequest(0));
+    CHECK(cache.ConsumeValidPendingServerChoice());
+
+    // Arena must reject S6 worlds returned under /website/data/arena.
+    auto wrongSeasonFetcher = [&](const std::string& url, long) -> HttpFetchResult {
         if (url.find("/data/seasons.json") != std::string::npos)
-            return {true, 200, RealmFailureKind::None, kValidSeasons};
-        if (url.find("/website/data/s9") != std::string::npos)
-            return {true, 200, RealmFailureKind::None, kValidWebsiteS9};
+            return {true, 200, RealmFailureKind::None, activeArenaSeasons};
         return {true, 200, RealmFailureKind::None, kValidWebsiteS6};
     };
-    cache.SwitchRealm(RealmKey::SeasonNine, 44506);
-    REQUIRE(RefreshRealmMetadataWithFetcher(LoopbackDevEndpoint(), RealmKey::SeasonNine, countingFetcher));
-    const int requestsBefore = requests;
-    const uint64_t generation = cache.Generation();
-    for (int i = 0; i < 3; ++i)
-    {
-        RealmFailureKind kind = RealmFailureKind::None;
-        std::string path;
-        CHECK_FALSE(RefreshRealmMetadataWithFetcher(LoopbackDevEndpoint(), RealmKey::Arena, countingFetcher, 0, &kind, &path));
-        CHECK(kind == RealmFailureKind::Unsupported);
-        CHECK(path == "targetRealm");
-    }
-    CHECK(requests == requestsBefore);
-    CHECK(cache.Generation() == generation);
-    CHECK(cache.ActiveRealm() == RealmKey::SeasonNine);
-    CHECK(cache.CanDialConnectEndpoint(RealmKey::SeasonNine));
-    CHECK_FALSE(cache.CanDialConnectEndpoint(RealmKey::Arena));
+    RealmFailureKind errKind = RealmFailureKind::None;
+    std::string errPath;
+    CHECK_FALSE(RefreshRealmMetadataWithFetcher(LoopbackDevEndpoint(), RealmKey::Arena, wrongSeasonFetcher, 0, &errKind, &errPath));
+    CHECK(errKind == RealmFailureKind::WrongTarget);
+    CHECK(errPath == "worlds.season");
+    cache.ClearAll();
 }
 
 TEST_CASE("FetchHostNameFromLauncherInfoWithFetcher resolves host title from launcher-info endpoint [data][season][u4]")
@@ -761,6 +797,17 @@ TEST_CASE("Classic-only discovery hides disabled S6 and S9 tabs and prefers Clas
     CHECK(classicOnly.classic.state == RealmState::Active);
     CHECK(RealmTabsToShow(classicOnly) == std::vector<RealmKey>{RealmKey::Classic});
     CHECK(PreferredDesktopRealm(classicOnly) == RealmKey::Classic);
+
+    const auto arenaOnly = ParseSeasonsJson(R"({
+        "s6": false,
+        "s9": false,
+        "arena": true,
+        "classic": false,
+        "connect": { "s6": null, "s9": null, "arena": 44606, "classic": null }
+    })");
+    REQUIRE(arenaOnly.ok);
+    CHECK(RealmTabsToShow(arenaOnly) == std::vector<RealmKey>{RealmKey::Arena});
+    CHECK(PreferredDesktopRealm(arenaOnly) == RealmKey::Arena);
 }
 
 TEST_CASE("CanToggleVipHotkey blocks Alt+U VIP hotkey in Classic realm and allows it on S6/S9 [data][season]")
@@ -789,6 +836,7 @@ TEST_CASE("Host-set world names and realm metadata cover all 4 realms in EN and 
     const auto withClassic = ParseSeasonsJson(R"({
         "s6": true,
         "s9": true,
+        "arena": true,
         "classic": true,
         "connect": { "s6": 44406, "s9": 44506, "arena": 44606, "classic": 44706 }
     })");
@@ -798,7 +846,7 @@ TEST_CASE("Host-set world names and realm metadata cover all 4 realms in EN and 
     CHECK(withClassic.classic.port == 44706);
     CHECK(FindRealmOfConnectPort(withClassic, 44706) == RealmKey::Classic);
     CHECK(RealmTabsToShow(withClassic) ==
-          std::vector<RealmKey>{RealmKey::SeasonSix, RealmKey::SeasonNine, RealmKey::Classic});
+          std::vector<RealmKey>{RealmKey::SeasonSix, RealmKey::SeasonNine, RealmKey::Arena, RealmKey::Classic});
 
     auto& cache = RealmSessionCache::Instance();
     cache.ClearAll();
@@ -860,6 +908,7 @@ TEST_CASE("ParseSeasonsJson parses optional chat ports and stays compatible when
     const auto withDefaults = ParseSeasonsJson(R"({
         "s6": true,
         "s9": true,
+        "arena": true,
         "classic": true,
         "connect": { "s6": 44406, "s9": 44506, "arena": 44606, "classic": 44706 },
         "chat": { "s6": 45980, "s9": 46080, "arena": 46180, "classic": 46280 }
@@ -939,6 +988,7 @@ TEST_CASE("DefaultChatPortForRealm and ActiveChatPort resolve custom or per-real
     const auto custom = ParseSeasonsJson(R"({
         "s6": true,
         "s9": true,
+        "arena": true,
         "classic": true,
         "connect": { "s6": 44406, "s9": 44506, "arena": 44606, "classic": 44706 },
         "chat": { "s6": 47555, "s9": 0, "classic": 47777 }

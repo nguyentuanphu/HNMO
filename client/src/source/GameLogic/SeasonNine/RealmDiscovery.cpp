@@ -332,7 +332,7 @@ SeasonsDiscoveryResult ParseSeasonsJson(std::string_view jsonText, uint16_t effe
             MarkAllUnknown(result, RealmFailureKind::BadSchema);
             return result;
         }
-        bool arenaEnabled = true;
+        bool arenaEnabled = false;
         if (const auto arenaIt = parsed.find("arena"); arenaIt != parsed.end())
         {
             if (!arenaIt->is_boolean())
@@ -709,7 +709,8 @@ bool CanDialRealm(const SeasonsDiscoveryResult& discovery, RealmKey realm)
 
 bool IsRealmSupportedOnDesktop(RealmKey realm)
 {
-    return realm == RealmKey::SeasonSix || realm == RealmKey::SeasonNine || realm == RealmKey::Classic;
+    return realm == RealmKey::SeasonSix || realm == RealmKey::SeasonNine || realm == RealmKey::Classic ||
+           realm == RealmKey::Arena;
 }
 
 std::vector<RealmKey> RealmTabsToShow(const SeasonsDiscoveryResult& discovery)
@@ -719,7 +720,7 @@ std::vector<RealmKey> RealmTabsToShow(const SeasonsDiscoveryResult& discovery)
     {
         return tabs;
     }
-    for (const RealmKey realm : {RealmKey::SeasonSix, RealmKey::SeasonNine, RealmKey::Classic, RealmKey::Arena})
+    for (const RealmKey realm : {RealmKey::SeasonSix, RealmKey::SeasonNine, RealmKey::Arena, RealmKey::Classic})
     {
         if (!IsRealmSupportedOnDesktop(realm))
         {
@@ -735,6 +736,11 @@ std::vector<RealmKey> RealmTabsToShow(const SeasonsDiscoveryResult& discovery)
         }
         // Only advertise Classic when the host actually enabled it.
         if (realm == RealmKey::Classic && discovery.classic.state != RealmState::Active)
+        {
+            continue;
+        }
+        // Only advertise Arena when the host actually enabled it.
+        if (realm == RealmKey::Arena && discovery.arena.state != RealmState::Active)
         {
             continue;
         }
@@ -756,6 +762,10 @@ std::optional<RealmKey> PreferredDesktopRealm(const SeasonsDiscoveryResult& disc
     if (CanDialRealm(discovery, RealmKey::Classic))
     {
         return RealmKey::Classic;
+    }
+    if (CanDialRealm(discovery, RealmKey::Arena))
+    {
+        return RealmKey::Arena;
     }
     return std::nullopt;
 }
@@ -931,8 +941,7 @@ bool RefreshRealmMetadataWithFetcher(const MetadataEndpoint& endpoint, RealmKey 
 
     if (!IsRealmSupportedOnDesktop(targetRealm))
     {
-        // Answered here, without a request: the desktop client has no Arena, so asking the web server would only fail
-        // (or offer a realm it can't enter). The cache and the active realm stay as they are.
+        // Defensive guard for unsupported realm values: no network request, cache stays intact.
         setErr(RealmFailureKind::Unsupported, "targetRealm");
         return false;
     }
@@ -1343,9 +1352,7 @@ bool RealmSessionCache::CanDialGameServer(int serverId) const
     {
         return false;
     }
-    const std::string expected = (m_activeRealm == RealmKey::SeasonNine)
-        ? "s9"
-        : (m_activeRealm == RealmKey::Classic ? "classic" : "s6");
+    const std::string_view expected = SeasonKeyForRealm(m_activeRealm);
     return *season == expected;
 }
 
@@ -1374,9 +1381,7 @@ bool RealmSessionCache::BeginServerConnectRequest(int serverId)
         return false;
     }
     const auto season = FindWorldSeasonForServerId(snapIt->second, serverId);
-    const std::string expected = (m_activeRealm == RealmKey::SeasonNine)
-        ? "s9"
-        : (m_activeRealm == RealmKey::Classic ? "classic" : "s6");
+    const std::string_view expected = SeasonKeyForRealm(m_activeRealm);
     if (!season.has_value() || *season != expected)
     {
         m_pendingServerId = -1;
@@ -1423,9 +1428,7 @@ bool RealmSessionCache::ConsumeValidPendingServerChoice(int* serverIdOut)
         return false;
     }
     const auto season = FindWorldSeasonForServerId(snapIt->second, serverId);
-    const std::string expected = (m_activeRealm == RealmKey::SeasonNine)
-        ? "s9"
-        : (m_activeRealm == RealmKey::Classic ? "classic" : "s6");
+    const std::string_view expected = SeasonKeyForRealm(m_activeRealm);
     const bool valid = season.has_value() && *season == expected;
     if (valid && serverIdOut != nullptr)
     {

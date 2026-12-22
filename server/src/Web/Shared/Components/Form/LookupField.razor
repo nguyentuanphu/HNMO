@@ -20,7 +20,7 @@
             {
                 @string.Empty;
             }
-            else if (typeof(TObject).IsConfigurationType() && item is IIdentifiable identifiable)
+            else if (this.ShowRawEditorLinks && typeof(TObject).IsConfigurationType() && item is IIdentifiable identifiable)
             {
                 <NavLink href="@("edit-config/" + typeof(TObject).FullName + "/" + identifiable.Id)">@CaptionFactory(item)</NavLink>
             }

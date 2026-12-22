@@ -10,6 +10,7 @@ using System.Threading;
 using HNMO.DataModel;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlayerActions.Trade;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Character;
 using HNMO.GameLogic.Views.Inventory;
@@ -445,6 +446,9 @@ public class HnmoPacketRateLimiterTest
 
         Assert.That(await requester.PlayerState.TryAdvanceToAsync(PlayerState.TradeRequested).ConfigureAwait(false), Is.True);
         Assert.That(await accepter.PlayerState.TryAdvanceToAsync(PlayerState.TradeRequested).ConfigureAwait(false), Is.True);
+        var session = new TradeSession(requester, accepter);
+        requester.TradeSession = session;
+        accepter.TradeSession = session;
         requester.TradingPartner = accepter;
         accepter.TradingPartner = requester;
         Mock.Get(requester.ViewPlugIns.GetPlugIn<IShowTradeRequestAnswerPlugIn>()!).Invocations.Clear();

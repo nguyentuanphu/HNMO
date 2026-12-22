@@ -22,7 +22,7 @@ internal class PingHandlerPlugIn : IPacketHandlerPlugIn
     private readonly PingAction _pingAction = new();
 
     /// <inheritdoc/>
-    public bool IsEncryptionExpected => false;
+    public bool IsEncryptionExpected => true;
 
     /// <inheritdoc/>
     public byte Key => Ping.Code;

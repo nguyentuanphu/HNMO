@@ -36,4 +36,9 @@ internal static class SchemaNames
     /// It is deliberately not granted to any of the game server database roles.
     /// </remarks>
     internal const string AdminPanel = "admin";
+
+    /// <summary>
+    /// The schema name for shared HNMO feature state, chat logs, and item trace tables.
+    /// </summary>
+    internal const string Hnmo = "hnmo";
 }

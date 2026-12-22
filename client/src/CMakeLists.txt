@@ -628,6 +628,29 @@ if (CMAKE_SYSTEM_NAME STREQUAL "Windows")
   target_sources(Main PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/source/App/Platform/Windows/resource.rc"
   )
+elseif (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  set(HNMO_ICON_PNG_PATH "${CMAKE_CURRENT_SOURCE_DIR}/bin/HNMOIcon.png")
+  set(HNMO_ICON_HEADER_DIR "${CMAKE_BINARY_DIR}/Generated")
+  set(HNMO_ICON_HEADER "${HNMO_ICON_HEADER_DIR}/HnmoIconPngData.h")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${HNMO_ICON_PNG_PATH}")
+  file(READ "${HNMO_ICON_PNG_PATH}" _hnmo_icon_hex HEX)
+  string(LENGTH "${_hnmo_icon_hex}" _hnmo_icon_hex_len)
+  math(EXPR _hnmo_icon_size "${_hnmo_icon_hex_len} / 2")
+  string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1, " _hnmo_icon_bytes "${_hnmo_icon_hex}")
+  string(REGEX REPLACE "(0x[0-9a-f][0-9a-f], 0x[0-9a-f][0-9a-f], 0x[0-9a-f][0-9a-f], 0x[0-9a-f][0-9a-f], 0x[0-9a-f][0-9a-f], 0x[0-9a-f][0-9a-f], 0x[0-9a-f][0-9a-f], 0x[0-9a-f][0-9a-f], )" "\\1\n  " _hnmo_icon_bytes "${_hnmo_icon_bytes}")
+  file(MAKE_DIRECTORY "${HNMO_ICON_HEADER_DIR}")
+  file(WRITE "${HNMO_ICON_HEADER}"
+    "#pragma once\n"
+    "#include <cstddef>\n"
+    "#include <cstdint>\n"
+    "namespace Core::Platform {\n"
+    "inline constexpr std::uint8_t kGameWindowIconPng[] = {\n"
+    "  ${_hnmo_icon_bytes}\n"
+    "};\n"
+    "inline constexpr std::size_t kGameWindowIconPngSize = ${_hnmo_icon_size};\n"
+    "} // namespace Core::Platform\n")
+  target_include_directories(MuClient PRIVATE "${HNMO_ICON_HEADER_DIR}")
+  target_include_directories(Main PRIVATE "${HNMO_ICON_HEADER_DIR}")
 endif()
 
 # Copy assets directory next to executable. Platform-agnostic: any build

@@ -109,9 +109,18 @@ public class DiscordIntegrationActionTest
     private sealed class ManualTimeProvider : TimeProvider
     {
         private DateTimeOffset _now = new(2026, 10, 10, 12, 0, 0, TimeSpan.Zero);
+        private long _timestamp = 1_000_000_000;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
 
         public override DateTimeOffset GetUtcNow() => this._now;
 
-        public void Advance(TimeSpan duration) => this._now += duration;
+        public override long GetTimestamp() => this._timestamp;
+
+        public void Advance(TimeSpan duration)
+        {
+            this._now += duration;
+            this._timestamp += duration.Ticks;
+        }
     }
 }

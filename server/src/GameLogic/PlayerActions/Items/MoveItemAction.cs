@@ -305,8 +305,9 @@ public class MoveItemAction
                     (byte)(FirstStoreItemSlotIndex + StoreSize));
                 break;
             case Storages.Vault when player.Vault is not null:
-                var warehouseSize = player.Account!.IsVaultExtended ? WarehouseSize * 2 : WarehouseSize;
-                var warehouseRows = (byte)(WarehouseRows * 2);
+                var isVaultExtended = player.Account!.IsVaultExtended;
+                var warehouseSize = isVaultExtended ? WarehouseSize * 2 : WarehouseSize;
+                var warehouseRows = isVaultExtended ? (byte)(WarehouseRows * 2) : WarehouseRows;
                 result = new StorageInfo(player.Vault, warehouseRows, 0, (byte)warehouseSize);
                 break;
             case Storages.Trade:
