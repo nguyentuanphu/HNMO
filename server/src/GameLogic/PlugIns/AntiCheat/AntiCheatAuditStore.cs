@@ -32,21 +32,24 @@ public sealed class AntiCheatAuditStore
 
     private readonly HnmoStateStore _store;
     private readonly PendingViolations _pending;
+    private readonly TimeProvider _timeProvider;
 
-    private AntiCheatAuditStore(HnmoStateStore store)
+    private AntiCheatAuditStore(HnmoStateStore store, TimeProvider timeProvider)
     {
         this._store = store;
+        this._timeProvider = timeProvider;
         this._pending = PendingByStore.GetOrCreateValue(store);
     }
 
     /// <summary>Opens the audit store backed by <paramref name="filePath"/> (or a temporary file in tests).</summary>
     /// <param name="filePath">State file path.</param>
+    /// <param name="timeProvider">The clock which tells how old a play flag is; by default the system's.</param>
     /// <returns>The store instance.</returns>
-    public static AntiCheatAuditStore Open(string? filePath)
+    public static AntiCheatAuditStore Open(string? filePath, TimeProvider? timeProvider = null)
     {
         var store = (string.IsNullOrWhiteSpace(filePath) ? null : HnmoStateStore.Open(filePath))
             ?? new HnmoStateStore(Path.Combine(Path.GetTempPath(), $"hnmo-anticheat-{Guid.NewGuid():N}.json"));
-        return new AntiCheatAuditStore(store);
+        return new AntiCheatAuditStore(store, timeProvider ?? TimeProvider.System);
     }
 
     /// <summary>Returns recent audit entries newest-first.</summary>
@@ -116,13 +119,26 @@ public sealed class AntiCheatAuditStore
         }
     }
 
-    /// <summary>Returns active flagged-player review records newest-first.</summary>
+    /// <summary>Returns active flagged-player review records newest-first; the ones which are too old are dropped.</summary>
     /// <returns>List of play-flag entries.</returns>
     public List<AntiCheatPlayFlagEntry> ListPlayFlags()
     {
         lock (this._store.SyncRoot)
         {
-            return this.ReadPlayFlags().OrderByDescending(x => x.LastFlaggedAtUtc).ToList();
+            var list = this.ReadPlayFlags();
+            if (RemoveOldPlayFlags(list, this._timeProvider.GetUtcNow().UtcDateTime))
+            {
+                try
+                {
+                    this._store.WriteSection(PlayFlagsSectionKey, list, JsonOptions);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // The next time; the host doesn't see them either way.
+                }
+            }
+
+            return list.OrderByDescending(x => x.LastFlaggedAtUtc).ToList();
         }
     }
 
@@ -155,7 +171,7 @@ public sealed class AntiCheatAuditStore
                 entry.Character = string.IsNullOrWhiteSpace(entry.Character) ? existing.Character : entry.Character;
             }
 
-            list.RemoveAll(x => nowUtc - x.LastFlaggedAtUtc > PlayFlagRetention);
+            RemoveOldPlayFlags(list, nowUtc);
             list.Insert(0, entry);
             var cap = Math.Clamp(maxEntries, 10, 5000);
             if (list.Count > cap)
@@ -189,6 +205,9 @@ public sealed class AntiCheatAuditStore
             return removed;
         }
     }
+
+    private static bool RemoveOldPlayFlags(List<AntiCheatPlayFlagEntry> list, DateTime nowUtc)
+        => list.RemoveAll(x => nowUtc - x.LastFlaggedAtUtc > PlayFlagRetention) > 0;
 
     private static bool IsSamePlayerAndSignal(AntiCheatPlayFlagEntry left, AntiCheatPlayFlagEntry right)
         => string.Equals(left.Account, right.Account, StringComparison.OrdinalIgnoreCase)

@@ -53,7 +53,7 @@ public class BotLikePlayFlagsTests
 
     private AntiCheatConfiguration Configuration => this._plugIn.Configuration!;
 
-    private AntiCheatAuditStore Store => AntiCheatAuditStore.Open(this._statePath);
+    private AntiCheatAuditStore Store => AntiCheatAuditStore.Open(this._statePath, this._clock);
 
     /// <summary>Sets up a game with the check's default settings and its own state file.</summary>
     [SetUp]
@@ -521,6 +521,22 @@ public class BotLikePlayFlagsTests
         // What another start of the program reads.
         var saved = new HnmoStateStore(this._statePath).ReadSection<List<AntiCheatPlayFlagEntry>>("antiCheatPlayFlags", new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
         Assert.That(saved.Select(f => f.Account), Is.EquivalentTo(flags.Skip(1).Select(f => f.Account)));
+    }
+
+    /// <summary>A flag older than 90 days is gone from the list and the file, also when nobody was flagged since.</summary>
+    [Test]
+    public void OldFlagsAreGoneWithoutANewOne()
+    {
+        this.Store.RecordPlayFlag(CreateFlag("early", Start.UtcDateTime), 100);
+        this.Store.RecordPlayFlag(CreateFlag("late", Start.UtcDateTime.AddDays(1)), 100);
+
+        this._clock.Advance(TimeSpan.FromDays(90));
+        Assert.That(this.Store.ListPlayFlags(), Has.Count.EqualTo(2), "90 days are kept");
+
+        this._clock.Advance(TimeSpan.FromHours(1));
+        Assert.That(this.Store.ListPlayFlags().Select(f => f.Account), Is.EqualTo(new[] { "late" }));
+        var saved = new HnmoStateStore(this._statePath).ReadSection<List<AntiCheatPlayFlagEntry>>("antiCheatPlayFlags", new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+        Assert.That(saved.Select(f => f.Account), Is.EqualTo(new[] { "late" }));
     }
 
     /// <summary>Flags raised at the same moment by several players are all kept.</summary>
