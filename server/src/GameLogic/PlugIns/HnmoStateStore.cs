@@ -715,6 +715,32 @@ public sealed class HnmoStateStore
             {
                 Thread.Sleep(10 * attempt);
             }
+            catch (UnauthorizedAccessException ex)
+            {
+                // What Windows says while another program has the file open; a save which fails is an IOException for the callers.
+                throw new IOException($"The state file '{target}' can't be replaced now: another program holds it open, or it is write-protected.", ex);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gives the new file a later time than the state before it. The time tells which of two states is newer, but two saves
+    /// can fall into one tick of the clock, and the clock can be set back.
+    /// </summary>
+    private static void MakeNewerThan(DateTime? previousUtc, string path)
+    {
+        if (previousUtc is not { } previous || File.GetLastWriteTimeUtc(path) > previous)
+        {
+            return;
+        }
+
+        try
+        {
+            File.SetLastWriteTimeUtc(path, previous.AddMilliseconds(1));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentOutOfRangeException)
+        {
+            // The save itself matters more than its time.
         }
     }
 
@@ -1193,6 +1219,7 @@ public sealed class HnmoStateStore
                 stream.Flush(flushToDisk: true);
             }
 
+            MakeNewerThan(this._knownUtc, tempPath);
             if (this._isFileDamaged)
             {
                 // The backup is still good: a damaged file must not take its place.

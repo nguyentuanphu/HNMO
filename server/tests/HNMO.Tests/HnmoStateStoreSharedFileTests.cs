@@ -262,6 +262,50 @@ public class HnmoStateStoreSharedFileTests
         Assert.That(seasonNine.ReadSection<int>("bank", Options), Is.EqualTo(5));
     }
 
+    /// <summary>
+    /// The file's time says which save is newer. Two saves can fall into one tick of the clock (seen on Windows), and the
+    /// clock can be set back: the last save must look newer then, too.
+    /// </summary>
+    /// <param name="secondsAhead">How far the time of the save before is ahead of the clock.</param>
+    [TestCase(0.05)]
+    [TestCase(3600)]
+    public void LastSaveIsTheNewestAlsoWhenTheClockIsNot(double secondsAhead)
+    {
+        var seasonSix = new HnmoStateStore(this._file);
+        seasonSix.WriteSection("bank", 4, Options);
+        var before = DateTime.UtcNow.AddSeconds(secondsAhead);
+        File.SetLastWriteTimeUtc(this._file, before);
+        seasonSix.WriteSection("bank", 5, Options);
+        Assert.That(File.GetLastWriteTimeUtc(this._file), Is.GreaterThan(before.AddTicks(-(before.Ticks % TimeSpan.TicksPerMillisecond))));
+        this.Damage(deleted: true);
+
+        var seasonNine = new HnmoStateStore(this._file);
+        Assert.That(seasonNine.ReadSection<int>("bank", Options), Is.EqualTo(4), "The backup has the save before the last one.");
+        Assert.That(seasonSix.ReadSection<int>("bank", Options), Is.EqualTo(5));
+        seasonSix.WriteSection("news", 1, Options);
+        Assert.That(seasonNine.ReadSection<int>("bank", Options), Is.EqualTo(5));
+    }
+
+    /// <summary>
+    /// On Windows a file which another program holds open can't be replaced: after a short wait the save fails with a clear
+    /// message, nothing is changed, and the next one works.
+    /// </summary>
+    [Test]
+    [Platform(Include = "Win")]
+    public void FileHeldOpenRefusesTheSaveWithAClearMessage()
+    {
+        var store = new HnmoStateStore(this._file);
+        store.WriteSection("bank", 1, Options);
+        using (new FileStream(this._file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        {
+            Assert.That(() => store.WriteSection("bank", 2, Options), Throws.InstanceOf<IOException>().With.Message.Contains(Path.GetFileName(this._file)));
+            Assert.That(store.ReadSection<int>("bank", Options), Is.EqualTo(1));
+        }
+
+        store.WriteSection("bank", 3, Options);
+        this.AssertFile(("bank", "3"));
+    }
+
     /// <summary>A program which starts without the file and its backup knows nothing: the running one keeps all.</summary>
     /// <param name="deleted">Whether the file is deleted instead of damaged.</param>
     [TestCase(false)]
