@@ -16,6 +16,10 @@ public partial class GameConfiguration
     [MemberOfAggregate]
     public virtual ICollection<JewelMix> JewelMixes { get; protected set; } = null!;
 
+    /// <summary>Gets the warps.</summary>
+    [MemberOfAggregate]
+    public virtual ICollection<WarpInfo> WarpList { get; protected set; } = null!;
+
     /// <summary>Gets the drop groups.</summary>
     [MemberOfAggregate]
     public virtual ICollection<DropItemGroup> DropItemGroups { get; protected set; } = null!;
@@ -63,6 +67,14 @@ public partial class GameConfiguration
     /// <summary>Gets the bonuses for combinations of item options.</summary>
     [MemberOfAggregate]
     public virtual ICollection<ItemOptionCombinationBonus> ItemOptionCombinationBonuses { get; protected set; } = null!;
+
+    /// <summary>Gets the maps.</summary>
+    [MemberOfAggregate]
+    public virtual ICollection<GameMapDefinition> Maps { get; protected set; } = null!;
+
+    /// <summary>Gets the monsters and NPCs.</summary>
+    [MemberOfAggregate]
+    public virtual ICollection<MonsterDefinition> Monsters { get; protected set; } = null!;
 
     /// <summary>Gets the attributes.</summary>
     [MemberOfAggregate]

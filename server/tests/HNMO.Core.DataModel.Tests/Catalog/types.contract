@@ -3,6 +3,7 @@
 #
 # "<<" marks a member which is still missing, and names the type it waits for. As soon as that type exists, a test fails.
 # When a marked member is added, the test fails until its mark is removed here.
+# A marked ": Interface" goes into the first line of its type when it is added.
 # "<< later slice" waits for no type. It has to go together with the last other mark of its type.
 
 Attributes.PowerUpDefinition
@@ -50,6 +51,19 @@ Configuration.AreaSkillSettings
     EffectRange int
     public override string ToString()  << ModelResourceProvider
 
+Configuration.BattleZoneDefinition
+    [Cloneable]
+    public BattleZoneDefinition()
+    Type BattleType
+    LeftTeamSpawnPointX byte?
+    LeftTeamSpawnPointY byte
+    RightTeamSpawnPointX byte?
+    RightTeamSpawnPointY byte
+    Ground Rectangle? virtual [MemberOfAggregate]
+    LeftGoal Rectangle? virtual [MemberOfAggregate]
+    RightGoal Rectangle? virtual [MemberOfAggregate]
+    public override string ToString()  << Properties.Resources
+
 Configuration.Buff
     [Cloneable]
     public Buff()
@@ -74,7 +88,7 @@ Configuration.CharacterClass
     StatAttributes ICollection<StatAttributeDefinition> virtual protected-set [MemberOfAggregate]
     AttributeCombinations ICollection<AttributeRelationship> virtual protected-set [MemberOfAggregate]
     BaseAttributeValues ICollection<ConstValueAttribute> virtual protected-set [MemberOfAggregate]
-    HomeMap GameMapDefinition? virtual  << GameMapDefinition
+    HomeMap GameMapDefinition? virtual
     ComboDefinition SkillComboDefinition? virtual [MemberOfAggregate]
     public StatAttributeDefinition? GetStatAttribute(AttributeDefinition attributeDefinition)
     public override string ToString()
@@ -86,12 +100,28 @@ Configuration.DropItemGroup
     Chance double
     MinimumMonsterLevel byte?
     MaximumMonsterLevel byte?
-    Monster MonsterDefinition? virtual  << MonsterDefinition
+    Monster MonsterDefinition? virtual
     ItemLevel byte?
     ItemType SpecialItemType
     ExcellentOptionsAddChance float?
     ExcellentOptionsMaximumOptionsPerItem int?
     PossibleItems ICollection<ItemDefinition> virtual protected-set
+    public override string ToString()
+
+Configuration.EnterGate : Gate
+    [Cloneable]
+    public EnterGate()
+    TargetGate ExitGate? virtual [Required]
+    LevelRequirement short
+    Number short
+    public override string ToString()  << Properties.Resources
+
+Configuration.ExitGate : Gate
+    [Cloneable]
+    public ExitGate()
+    Direction Direction
+    Map GameMapDefinition? virtual [Required]
+    IsSpawnGate bool
     public override string ToString()
 
 Configuration.GameConfiguration
@@ -130,7 +160,7 @@ Configuration.GameConfiguration
     HitsPerOneItemDurability double  << later slice
     DuelConfiguration DuelConfiguration? virtual [MemberOfAggregate]  << DuelConfiguration
     JewelMixes ICollection<JewelMix> virtual protected-set [MemberOfAggregate]
-    WarpList ICollection<WarpInfo> virtual protected-set [MemberOfAggregate]  << WarpInfo
+    WarpList ICollection<WarpInfo> virtual protected-set [MemberOfAggregate]
     DropItemGroups ICollection<DropItemGroup> virtual protected-set [MemberOfAggregate]
     Skills ICollection<Skill> virtual protected-set [MemberOfAggregate]
     CharacterClasses ICollection<CharacterClass> virtual protected-set [MemberOfAggregate]
@@ -143,8 +173,8 @@ Configuration.GameConfiguration
     ItemOptionTypes ICollection<ItemOptionType> virtual protected-set [MemberOfAggregate]
     ItemSetGroups ICollection<ItemSetGroup> virtual protected-set [MemberOfAggregate]
     ItemOptionCombinationBonuses ICollection<ItemOptionCombinationBonus> virtual protected-set [MemberOfAggregate]
-    Maps ICollection<GameMapDefinition> virtual protected-set [MemberOfAggregate]  << GameMapDefinition
-    Monsters ICollection<MonsterDefinition> virtual protected-set [MemberOfAggregate]  << MonsterDefinition
+    Maps ICollection<GameMapDefinition> virtual protected-set [MemberOfAggregate]
+    Monsters ICollection<MonsterDefinition> virtual protected-set [MemberOfAggregate]
     Attributes ICollection<AttributeDefinition> virtual protected-set [MemberOfAggregate]
     MagicEffects ICollection<MagicEffectDefinition> virtual protected-set [MemberOfAggregate]
     MasterSkillRoots ICollection<MasterSkillRoot> virtual protected-set [MemberOfAggregate]
@@ -155,6 +185,50 @@ Configuration.GameConfiguration
     CastleSiegeConfiguration CastleSiegeConfiguration? virtual [MemberOfAggregate]  << CastleSiegeConfiguration
     CashShopConfiguration CashShopConfiguration? virtual [MemberOfAggregate]  << CashShopConfiguration
     public override string ToString()  << ModelResourceProvider
+
+Configuration.GameMapDefinition
+    [Cloneable]
+    public GameMapDefinition()
+    Number short [Display(AutoGenerateField = true)]
+    Name LocalizedString
+    IsActive bool = true
+    IntroducedIn GameVersion
+    TerrainData byte[]?
+    TerrainVariants ICollection<GameMapTerrainVariant> virtual protected-set [MemberOfAggregate]
+    MonsterSpawns ICollection<MonsterSpawnArea> virtual protected-set [MemberOfAggregate]
+    EnterGates ICollection<EnterGate> virtual protected-set [MemberOfAggregate]
+    ExpMultiplier double
+    Discriminator int
+    SafezoneMap GameMapDefinition? virtual [Required]
+    BattleZone BattleZoneDefinition? virtual [MemberOfAggregate]
+    ExitGates ICollection<ExitGate> virtual protected-set [MemberOfAggregate]
+    DropItemGroups ICollection<DropItemGroup> virtual protected-set
+    MapRequirements ICollection<AttributeRequirement> virtual protected-set [MemberOfAggregate]
+    CharacterPowerUpDefinitions ICollection<PowerUpDefinition> virtual protected-set [MemberOfAggregate]
+    public override string ToString()
+
+Configuration.GameMapTerrainVariant
+    [Cloneable]
+    public GameMapTerrainVariant()
+    Number short
+    Description string = ""
+    TerrainData byte[]?
+    public override string ToString()
+
+Configuration.Gate : IMapArea
+    [Cloneable]
+    public Gate()
+    X1 byte
+    Y1 byte
+    X2 byte
+    Y2 byte
+    public override string ToString()
+
+interface Configuration.IMapArea
+    X1 byte
+    Y1 byte
+    X2 byte
+    Y2 byte
 
 Configuration.ItemCrafting.ItemCrafting
     [Cloneable]
@@ -528,6 +602,131 @@ Configuration.MasterSkillRoot
     Name LocalizedString
     public override string? ToString()
 
+Configuration.MonsterAttribute
+    [Cloneable]
+    public MonsterAttribute()
+    AttributeDefinition AttributeDefinition? virtual
+    Value float
+    public override string ToString()
+
+Configuration.MonsterDefinition
+    [Cloneable]
+    public MonsterDefinition()
+    Number short [Display(AutoGenerateField = true)]
+    Designation LocalizedString
+    IsActive bool = true
+    IntroducedIn GameVersion
+    MoveRange byte
+    AttackRange byte
+    ViewRange short
+    MoveDelay TimeSpan
+    AttackDelay TimeSpan
+    RespawnDelay TimeSpan
+    Attribute byte
+    NumberOfMaximumItemDrops int
+    NpcWindow NpcWindow
+    ObjectKind NpcObjectKind
+    IntelligenceTypeName string?
+    AttackSkill Skill? virtual
+    MerchantStore ItemStorage? virtual [MemberOfAggregate]
+    ItemCraftings ICollection<ItemCrafting> virtual protected-set [MemberOfAggregate]
+    DropItemGroups ICollection<DropItemGroup> virtual protected-set
+    Attributes ICollection<MonsterAttribute> virtual protected-set [MemberOfAggregate]
+    Quests ICollection<QuestDefinition> virtual protected-set [MemberOfAggregate]
+    Buffs ICollection<Buff> virtual protected-set [MemberOfAggregate]
+    this[AttributeDefinition key] float readonly
+    public override string ToString()
+
+Configuration.MonsterSpawnArea : IMapArea
+    [Cloneable]
+    public MonsterSpawnArea()
+    MonsterDefinition MonsterDefinition? virtual
+    GameMap GameMapDefinition? virtual
+    X1 byte [LessThanOrEqualTo("X2")]
+    Y1 byte [LessThanOrEqualTo("Y2")]
+    X2 byte
+    Y2 byte
+    Direction Direction
+    Quantity short
+    SpawnTrigger SpawnTrigger
+    WaveNumber byte
+    MaximumHealthOverride int?
+    public bool IsPoint()
+    public override string ToString()  << Properties.Resources
+
+Configuration.Quests.QuestDefinition
+    : IValidatableObject  << Properties.Resources
+    [Cloneable]
+    public QuestDefinition()
+    QuestGiver MonsterDefinition? virtual
+    Name LocalizedString
+    Group short
+    Number short
+    StartingNumber short
+    RefuseNumber short
+    Repeatable bool
+    RequiresClientAction bool
+    RequiredStartMoney int
+    MinimumCharacterLevel int
+    MaximumCharacterLevel int
+    QualifiedCharacter CharacterClass? virtual
+    RequiredMonsterKills ICollection<QuestMonsterKillRequirement> virtual protected-set [MemberOfAggregate]
+    RequiredItems ICollection<QuestItemRequirement> virtual protected-set [MemberOfAggregate]
+    Rewards ICollection<QuestReward> virtual protected-set [MemberOfAggregate]
+    public override string? ToString()
+
+static Configuration.Quests.QuestDefinitionValidation
+    const MaximumWireConditions int = 5
+    const MaximumWireRewards int = 5
+    public static bool IsWireReward(this QuestRewardType rewardType)
+    public static int GetConditionCount(QuestDefinition quest)
+    public static int GetWireRewardCount(QuestDefinition quest)
+    public static IReadOnlyList<QuestLimitViolation> GetLimitViolations(GameConfiguration configuration)
+    public static IEnumerable<string> GetLimitErrors(QuestDefinition quest)  << Properties.Resources
+    public static void Validate(GameConfiguration configuration)  << Properties.Resources
+    public static void Validate(QuestDefinition quest)  << Properties.Resources
+
+sealed record Configuration.Quests.QuestDefinitionValidation+QuestLimitViolation
+    public QuestLimitViolation(QuestDefinition Quest, string QuestLabel, int ConditionCount, int WireRewardCount)
+    Quest QuestDefinition init
+    QuestLabel string init
+    ConditionCount int init
+    WireRewardCount int init
+
+Configuration.Quests.QuestItemRequirement
+    [Cloneable]
+    public QuestItemRequirement()
+    Item ItemDefinition? virtual [Required]
+    DropItemGroup DropItemGroup? virtual
+    MinimumNumber int
+    public override string ToString()
+
+Configuration.Quests.QuestMonsterKillRequirement
+    [Cloneable]
+    public QuestMonsterKillRequirement()
+    Monster MonsterDefinition? virtual [Required]
+    MinimumNumber int
+    public override string ToString()
+
+Configuration.Quests.QuestReward
+    [Cloneable]
+    public QuestReward()
+    RewardType QuestRewardType
+    Value int
+    ItemReward Item? virtual [MemberOfAggregate]
+    AttributeReward AttributeDefinition? virtual
+    SkillReward Skill? virtual
+    public override string ToString()  << Properties.Resources
+
+Configuration.Rectangle
+    [Cloneable]
+    public Rectangle()
+    X1 byte
+    Y1 byte
+    X2 byte
+    Y2 byte
+    public override string ToString()  << Properties.Resources
+
 Configuration.Skill
     [Cloneable]
     public Skill()
@@ -579,6 +778,16 @@ Configuration.StatAttributeDefinition
     IncreasableByPlayer bool
     public override string ToString()
 
+Configuration.WarpInfo
+    [Cloneable]
+    public WarpInfo()
+    Index int
+    Name LocalizedString
+    Costs int
+    LevelRequirement int
+    Gate ExitGate? virtual [Required]
+    public override string? ToString()
+
 Entities.Character
     public Character()
     Id Guid
@@ -590,7 +799,7 @@ Entities.Character
     MasterExperience long
     LevelUpPoints int
     MasterLevelUpPoints int
-    CurrentMap GameMapDefinition? virtual [Required]  << GameMapDefinition
+    CurrentMap GameMapDefinition? virtual [Required]
     PositionX byte
     PositionY byte
     PlayerKillCount int
@@ -610,8 +819,17 @@ Entities.Character
     LearnedSkills ICollection<SkillEntry> virtual protected-set [MemberOfAggregate]
     Inventory ItemStorage? virtual [MemberOfAggregate]
     DropItemGroups ICollection<DropItemGroup> virtual protected-set
-    QuestStates ICollection<CharacterQuestState> virtual protected-set [MemberOfAggregate]  << CharacterQuestState
+    QuestStates ICollection<CharacterQuestState> virtual protected-set [MemberOfAggregate]
     TimedEffects ICollection<CharacterTimedEffect> virtual protected-set [MemberOfAggregate]
+    public override string ToString()
+
+Entities.CharacterQuestState
+    public CharacterQuestState()
+    Group short
+    ClientActionPerformed bool
+    LastFinishedQuest QuestDefinition? virtual
+    ActiveQuest QuestDefinition? virtual
+    RequirementStates ICollection<QuestMonsterKillRequirementState> virtual protected-set [MemberOfAggregate]
     public override string ToString()
 
 Entities.CharacterTimedEffect
@@ -662,6 +880,12 @@ Entities.ItemStorage
     Money int virtual
     public override string ToString()  << Properties.Resources
 
+Entities.QuestMonsterKillRequirementState
+    public QuestMonsterKillRequirementState()
+    Requirement QuestMonsterKillRequirement? virtual
+    KillCount int
+    public override string ToString()
+
 Entities.SkillEntry : INotifyPropertyChanged
     event PropertyChangedEventHandler? PropertyChanged
     public SkillEntry()
@@ -675,6 +899,12 @@ Entities.SkillEntry : INotifyPropertyChanged
     PowerUpChancePvp IElement? [Transient]
     Attributes IAttributeSystem? [Transient]
     public override string ToString()
+
+Validation.LessThanOrEqualToAttribute : ValidationAttribute
+    [AttributeUsage(Property, AllowMultiple = false)]
+    public LessThanOrEqualToAttribute(string otherProperty)
+    OtherProperty string readonly
+    protected override ValidationResult? IsValid(object? value, ValidationContext validationContext)
 
 static InventoryConstants
     field FirstEquippableItemSlotIndex byte

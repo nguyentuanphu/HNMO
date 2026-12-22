@@ -24,6 +24,9 @@ public partial class DropItemGroup
     /// <summary>Gets or sets the maximum level of the monster, if there is one.</summary>
     public byte? MaximumMonsterLevel { get; set; }
 
+    /// <summary>Gets or sets the monster.</summary>
+    public virtual MonsterDefinition? Monster { get; set; }
+
     /// <summary>Gets or sets the level of the item, if there is one.</summary>
     public byte? ItemLevel { get; set; }
 

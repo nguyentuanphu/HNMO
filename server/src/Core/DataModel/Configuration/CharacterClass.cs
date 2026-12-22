@@ -57,6 +57,9 @@ public partial class CharacterClass
     [MemberOfAggregate]
     public virtual ICollection<ConstValueAttribute> BaseAttributeValues { get; protected set; } = null!;
 
+    /// <summary>Gets or sets the home map.</summary>
+    public virtual GameMapDefinition? HomeMap { get; set; }
+
     /// <summary>Gets or sets the combo of skills.</summary>
     [MemberOfAggregate]
     public virtual SkillComboDefinition? ComboDefinition { get; set; }

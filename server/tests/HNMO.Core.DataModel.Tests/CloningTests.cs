@@ -13,6 +13,7 @@ using HNMO.DataModel.Composition;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.ItemCrafting;
 using HNMO.DataModel.Configuration.Items;
+using HNMO.DataModel.Configuration.Quests;
 using HNMO.DataModel.Entities;
 using HNMO.Interfaces;
 
@@ -26,7 +27,7 @@ internal class CloningTests
     [Test]
     public void AllConfigurationTypesCanBeCloned()
     {
-        Assert.That(CloneableTypes.Count(), Is.EqualTo(43));
+        Assert.That(CloneableTypes.Count(), Is.EqualTo(58));
     }
 
     /// <summary>
@@ -38,7 +39,7 @@ internal class CloningTests
     {
         var properties = type.GetProperties().Where(x => x.SetMethod is not null).ToList();
         var found = new HashSet<PropertyInfo>();
-        for (var seed = 0; seed < 12; seed++)
+        for (var seed = 0u; seed < 12; seed++)
         {
             var graph = new RandomModel(seed);
             var source = graph.Create(type);
@@ -90,7 +91,8 @@ internal class CloningTests
         var lost = CloneableTypes.SelectMany(x => x.GetProperties()).Where(x => x.DeclaringType == x.ReflectedType && IsNeverFound(x));
         Assert.That(lost.Select(x => $"{x.DeclaringType!.Name}.{x.Name}"), Is.EquivalentTo(new[]
         {
-            "ItemCrafting.SimpleCraftingSettings", "Skill.AreaSkillSettings", "Skill.MasterDefinition",
+            "BattleZoneDefinition.Ground", "BattleZoneDefinition.LeftGoal", "BattleZoneDefinition.RightGoal",
+            "ItemCrafting.SimpleCraftingSettings", "QuestReward.ItemReward", "Skill.AreaSkillSettings", "Skill.MasterDefinition",
         }));
     }
 
@@ -120,6 +122,28 @@ internal class CloningTests
 
         Assert.That((clone.Number, clone.SubOptionType, clone.Weight, clone.LevelType), Is.EqualTo((7, 3, (byte)9, LevelType.ItemLevel)));
         Assert.That(clone.LevelDependentOptions.Single().Level, Is.EqualTo(2));
+    }
+
+    /// <summary>A gate refers to the map and the gate of the new configuration.</summary>
+    [Test]
+    public void InheritedGatesAreClonedAsAWhole()
+    {
+        var map = (GameMapDefinition)RandomModel.CreateEmpty(typeof(GameMapDefinition));
+        var target = new ExitGate { X1 = 1, Y1 = 2, X2 = 3, Y2 = 4, Direction = Direction.East, Map = map, IsSpawnGate = true };
+        map.ExitGates.Add(target);
+        var configuration = new TestConfiguration();
+        configuration.Maps.Add(map);
+        Gate enter = new EnterGate { X1 = 5, Y1 = 6, X2 = 7, Y2 = 8, Number = 9, LevelRequirement = 10, TargetGate = target };
+
+        var clone = (EnterGate)((ICloneable<Gate>)enter).Clone(configuration);
+        Assert.That(clone, Is.Not.SameAs(enter));
+        Assert.That((clone.X1, clone.Y1, clone.X2, clone.Y2), Is.EqualTo(((byte)5, (byte)6, (byte)7, (byte)8)));
+        Assert.That((clone.Number, clone.LevelRequirement, clone.TargetGate), Is.EqualTo(((short)9, (short)10, target)));
+
+        var exit = target.Clone(configuration);
+        Assert.That(exit, Is.Not.SameAs(target));
+        Assert.That((exit.Direction, exit.IsSpawnGate, exit.Map, exit.ToString()), Is.EqualTo((Direction.East, true, map, target.ToString())));
+        Assert.That(exit.Clone(new TestConfiguration()).Map, Is.Null);
     }
 
     [Test]
@@ -319,7 +343,7 @@ internal class CloningTests
     public void ConfigurationIsSearchedAsTheCatalogSays()
     {
         var compared = 0;
-        for (var seed = 0; seed < 20; seed++)
+        for (var seed = 0u; seed < 20; seed++)
         {
             var configuration = new RandomModel(seed).Configuration;
             var expected = Sources.Keys.Select(x => (Name: x, Objects: Follow(configuration, x))).Where(x => x.Objects is not null).ToList();
@@ -370,11 +394,15 @@ internal class CloningTests
         effect.Chance = new TestPowerUpValue(null);
         effect.PowerUpDefinitions.Add(new());
         configuration.MagicEffects.Add(effect);
+        configuration.Maps.Add((GameMapDefinition)RandomModel.CreateEmpty(typeof(GameMapDefinition)));
+        configuration.Monsters.Add(new());
 
         Assert.That(configuration.GetObjectsOf<SkillComboDefinition>(), Is.EqualTo(new[] { combo }));
         Assert.That(configuration.GetObjectsOf<SkillComboStep>(), Is.EqualTo(combo.Steps));
         Assert.That(configuration.GetObjectsOf<PowerUpDefinitionValue>(), Is.EqualTo(new[] { effect.Chance }));
         Assert.That(configuration.GetObjectsOf<SimpleElement>(), Is.Empty);
+        Assert.That(configuration.GetObjectsOf<BattleZoneDefinition>(), Is.Empty);
+        Assert.That(configuration.GetObjectsOf<ItemStorage>(), Is.Empty);
     }
 
     /// <summary>The drop groups of the items are apart from those of the configuration.</summary>
@@ -414,7 +442,7 @@ internal class CloningTests
         Assert.That(configuration.GetObjectOfConfig((object)new OwnOptionType { Id = optionType.Id }), Is.SameAs(optionType));
         Assert.That(configuration.GetObjectOfConfig((object)new ItemDefinition()), Is.Null);
         Assert.That(configuration.GetObjectOfConfig((object)new Item()), Is.Null);
-        object[] unregistered = [new Buff(), new SimpleCraftingSettings(), new ItemCraftingRequiredItem(), new ItemCraftingResultItem(), new MasterSkillDefinition()];
+        object[] unregistered = [new Buff(), new SimpleCraftingSettings(), new ItemCraftingRequiredItem(), new ItemCraftingResultItem(), new MasterSkillDefinition(), new Rectangle(), new QuestReward()];
         Assert.That(unregistered.Select(configuration.GetObjectOfConfig), Has.All.Null);
         Assert.That(configuration.GetObjectOfConfig((object?)null), Is.Null);
         Assert.That(() => configuration.GetObjectOfConfig(new object()), Throws.TypeOf<NullReferenceException>());
@@ -574,9 +602,13 @@ internal class CloningTests
 
         private readonly Dictionary<Type, List<object>> _knownByType = [];
 
-        public RandomModel(int seed)
+        private int _depth;
+
+        public RandomModel(uint seed)
         {
-            this._input = new(seed);
+            // Neighbouring seeds give similar numbers, so they are spread first.
+            var spread = (seed + 1) * 0x9E3779B97F4A7C15;
+            this._input = new((int)(((spread ^ (spread >> 30)) * 0xBF58476D1CE4E5B9) >> 33));
             this.Configuration = (GameConfiguration)this.Create(typeof(GameConfiguration));
             foreach (var objects in GameConfigurationHelper.Enumerables.Keys.Select(x => Follow(this.Configuration, x.Name)!))
             {
@@ -644,6 +676,7 @@ internal class CloningTests
                 _ when type == typeof(bool) => !(bool)before!,
                 _ when type == typeof(LocalizedString) => new LocalizedString($"text {this._input.Next()}||vi=văn bản {this._input.Next()}"),
                 _ when type == typeof(string) => $"text {this._input.Next()}",
+                _ when type == typeof(byte[]) => new[] { (byte)this._input.Next(256) },
                 _ when type == typeof(Guid) => Guid.NewGuid(),
                 _ when type == typeof(TimeSpan) => TimeSpan.FromMilliseconds(this._input.Next(1, 100_000)),
                 _ when type.IsEnum => Enum.GetValues(type).Cast<object>().Where(x => !x.Equals(before)).OrderBy(_ => this._input.Next()).First(),
@@ -663,14 +696,24 @@ internal class CloningTests
             // Classes with collections cannot clone themselves, so they have to come from the configuration.
             var known = this.KnownObjects(type);
             var isKnown = known.Count > 0 && (this._input.Next(2) == 0 || type.GetProperties().Any(x => ElementOf(x) is not null));
-            return isKnown ? known[this._input.Next(known.Count)] : this.Create(type);
+            if (isKnown)
+            {
+                return known[this._input.Next(known.Count)];
+            }
+
+            // Types which are not found in the configuration may refer to each other in circles.
+            this._depth++;
+            var result = this._depth > 5 ? CreateEmpty(type) : this.Create(type);
+            this._depth--;
+            return result;
         }
 
         private List<object> KnownObjects(Type type)
         {
             if (!this._knownByType.TryGetValue(type, out var result))
             {
-                this._knownByType[type] = result = this._known.Where(type.IsInstanceOfType).ToList();
+                // Objects of derived types are not found when the configuration is asked for this type.
+                this._knownByType[type] = result = GameConfigurationHelper.Enumerables.ContainsKey(type) ? Follow(this.Configuration, type.Name)! : [];
             }
 
             return result;

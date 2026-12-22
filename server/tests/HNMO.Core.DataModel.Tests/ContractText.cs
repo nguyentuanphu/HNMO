@@ -41,7 +41,13 @@ internal static class ContractText
             parents.Insert(0, baseType);
         }
 
-        return (type.IsInterface ? "interface " : type is { IsAbstract: true, IsSealed: true } ? "static " : string.Empty)
+        var isRecord = IsRecord(type);
+        if (isRecord)
+        {
+            parents.RemoveAll(x => x.IsGenericType && x.GetGenericTypeDefinition() == typeof(IEquatable<>));
+        }
+
+        return (isRecord ? "sealed record " : type.IsInterface ? "interface " : type is { IsAbstract: true, IsSealed: true } ? "static " : string.Empty)
             + name
             + (type.IsGenericType ? $"<{string.Join(", ", type.GetGenericArguments().Select(Variance))}>" : string.Empty)
             + (parents.Count > 0 ? " : " + string.Join(", ", parents.Select(Name)) : string.Empty)
@@ -58,16 +64,25 @@ internal static class ContractText
     {
         var isStatic = type is { IsAbstract: true, IsSealed: true };
         return type.GetCustomAttributesData().Where(IsWritten).Select(x => $"[{Describe(x)}]")
-            .Concat(type.GetFields(Declared).Where(x => x.IsPublic || x.IsFamily || x.IsFamilyOrAssembly).Select(x => $"{(x.IsPublic ? string.Empty : "protected ")}field {x.Name} {Name(Nullability.Create(x))}"))
+            .Concat(type.GetFields(Declared).Where(x => x.IsPublic || x.IsFamily || x.IsFamilyOrAssembly).Select(Describe))
             .Concat(type.GetEvents(Declared).Select(x => $"event {Name(Nullability.Create(x))} {x.Name}"))
             .Concat(isStatic ? [] : type.GetConstructors(Declared & ~BindingFlags.Static).Where(IsVisible).Select(x => $"{Access(x)} {type.Name}({Parameters(x)})"))
             .Concat(type.GetProperties(Declared).Where(x => x.GetAccessors(true).Any(IsVisible)).Select(x => Describe(type, x)))
             .Concat(type.GetMethods(Declared).Where(IsPartOfContract).Select(Describe));
     }
 
+    public static bool IsRecord(Type type) => type.GetMethod("<Clone>$") is not null;
+
+    private static string Describe(FieldInfo field)
+    {
+        var text = $"{field.Name} {Name(Nullability.Create(field))}";
+        return (field.IsPublic ? string.Empty : "protected ") + (field.IsLiteral ? $"const {text} = {Literal(field.GetRawConstantValue())}" : $"field {text}");
+    }
+
     private static bool IsPartOfContract(MethodInfo method)
     {
-        return IsVisible(method) && (!method.IsSpecialName || method.Name.StartsWith("op_", StringComparison.Ordinal)) && !IsGenerated(method);
+        return IsVisible(method) && (!method.IsSpecialName || method.Name.StartsWith("op_", StringComparison.Ordinal))
+            && !IsGenerated(method) && !method.IsDefined(typeof(System.Runtime.CompilerServices.CompilerGeneratedAttribute), false);
     }
 
     private static bool IsGenerated(MethodInfo method)
@@ -137,12 +152,12 @@ internal static class ContractText
     private static string Describe(Type type, PropertyInfo property)
     {
         var elementNames = property.GetCustomAttribute<System.Runtime.CompilerServices.TupleElementNamesAttribute>()?.TransformNames ?? [];
-        var text = new StringBuilder($"{property.Name} {Name(Nullability.Create(property), elementNames)}");
+        var text = new StringBuilder($"{NameOf(property)} {Name(Nullability.Create(property), elementNames)}");
         var accessor = property.GetAccessors(true)[0];
         string?[] modifiers =
         [
             accessor.IsStatic ? "static" : null,
-            accessor.IsVirtual ? "virtual" : null,
+            accessor is { IsVirtual: true, IsFinal: false } && !type.IsInterface ? "virtual" : null,
             AccessorOf(property.GetMethod, "get") switch { null => "writeonly", "get" => null, var getter => getter },
             SetterOf(property),
         ];
@@ -151,7 +166,7 @@ internal static class ContractText
             text.Append($" {modifier}");
         }
 
-        if (!accessor.IsStatic && property is { CanRead: true, CanWrite: true } && Default(type, property) is { } defaultValue)
+        if (!accessor.IsStatic && property is { CanRead: true, CanWrite: true } && type.GetConstructor(Type.EmptyTypes) is not null && Default(type, property) is { } defaultValue)
         {
             text.Append(" = ").Append(defaultValue);
         }
@@ -162,6 +177,12 @@ internal static class ContractText
         }
 
         return text.ToString();
+    }
+
+    private static string NameOf(PropertyInfo property)
+    {
+        var parameters = property.GetIndexParameters();
+        return parameters.Length == 0 ? property.Name : $"this[{string.Join(", ", parameters.Select(x => $"{Name(Nullability.Create(x))} {x.Name}"))}]";
     }
 
     private static string? Default(Type type, PropertyInfo property)

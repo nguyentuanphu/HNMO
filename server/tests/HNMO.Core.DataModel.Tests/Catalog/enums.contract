@@ -8,6 +8,23 @@ Configuration.SpecialItemType : int
     None=0 Ancient=1 Excellent=2 RandomItem=3 SocketItem=4 Money=5 Jewel=6
 Configuration.ItemDropEffect : int
     Undefined=0 Fireworks=1 ChristmasFireworks=2 FanfareSound=3 Swirl=4
+Configuration.BattleType : int
+    Normal=0 Soccer=1
+Configuration.Direction : int
+    Undefined=0 West=1 SouthWest=2 South=3 SouthEast=4 East=5 NorthEast=6 North=7 NorthWest=8
+Configuration.NpcObjectKind : int
+    Monster=0 PassiveNpc=1 Guard=2 Trap=3 Gate=4 Statue=5 SoccerBall=6 Destructible=7
+Configuration.NpcWindow : int
+    Undefined=0 Merchant=1 Merchant1=2 Storage=3 VaultStorage=4 ChaosMachine=5 DevilSquare=6 BloodCastle=7 PetTrainer=8 Lahap=9 CastleSeniorNPC=10
+    ElphisRefinery=11 RefineStoneMaking=12 RemoveJohOption=13 IllusionTemple=14 ChaosCardCombination=15 CherryBlossomBranchesAssembly=16
+    SeedMaster=17 SeedResearcher=18 StatReInitializer=19 DelgadoLuckyCoinRegistration=20 DoorkeeperTitusDuelWatch=21 LugardDoppelgangerEntry=22
+    JerintGaionEvententry=23 JuliaWarpMarketServer=24 GuildMaster=25 CombineLuckyItem=26 NpcDialog=27 LegacyQuest=28 CastleSiegeGateNpc=29
+    CastleSiegeLeverNpc=30 CastleSiegeGuardsman=31
+Configuration.SpawnTrigger : int
+    Automatic=0 AutomaticDuringEvent=1 OnceAtEventStart=2 AutomaticDuringWave=3 OnceAtWaveStart=4 ManuallyForEvent=5 Wandering=6
+Configuration.Quests.QuestRewardType : int
+    Undefined=0 Experience=1 Money=2 Item=3 GensAttribution=4 LevelUpPoints=5 CharacterEvolutionFirstToSecond=6 CharacterEvolutionSecondToThird=7
+    Attribute=8 Skill=9
 Configuration.GameVersion : int
     Unknown=0 Version029=2900 Version034=3400 Version043=4300 Version045=4500 Version048=4800 Version060=6000 Version064=6400 Version066=6600
     Version068=6800 Version075=7500 Version084=8400 Version089c=8903 Version094b=9402 Version095d=9504 Version095k=9511 Version096y=9625

@@ -9,6 +9,8 @@ using HNMO.AttributeSystem;
 using HNMO.DataModel.Attributes;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
+using HNMO.DataModel.Configuration.Quests;
+using HNMO.DataModel.Entities;
 
 /// <summary>
 /// Extensions to find objects in a configuration.
@@ -65,10 +67,23 @@ public static class GameConfigurationHelper
             .OfType<PowerUpDefinitionValue>(),
         [typeof(SimpleElement)] = x => x.GetObjectsOf<PowerUpDefinitionValue>().Select(v => v.ConstantValue).OfType<SimpleElement>(),
         [typeof(MasterSkillRoot)] = x => x.MasterSkillRoots,
-        [typeof(AttributeRequirement)] = x => x.Items.SelectMany(i => i.Requirements)
+        [typeof(GameMapDefinition)] = x => x.Maps,
+        [typeof(ExitGate)] = x => x.Maps.SelectMany(m => m.ExitGates),
+        [typeof(EnterGate)] = x => x.Maps.SelectMany(m => m.EnterGates),
+        [typeof(BattleZoneDefinition)] = x => x.Maps.Select(m => m.BattleZone).OfType<BattleZoneDefinition>(),
+        [typeof(GameMapTerrainVariant)] = x => x.Maps.SelectMany(m => m.TerrainVariants),
+        [typeof(MonsterSpawnArea)] = x => x.Maps.SelectMany(m => m.MonsterSpawns),
+        [typeof(AttributeRequirement)] = x => x.Maps.SelectMany(m => m.MapRequirements)
+            .Concat(x.Items.SelectMany(i => i.Requirements))
             .Concat(x.Skills.SelectMany(s => s.Requirements))
             .Concat(x.Skills.SelectMany(s => s.ConsumeRequirements)),
+        [typeof(MonsterDefinition)] = x => x.Monsters,
+        [typeof(ItemStorage)] = x => x.Monsters.Select(m => m.MerchantStore).OfType<ItemStorage>(),
+        [typeof(Configuration.ItemCrafting.ItemCrafting)] = x => x.Monsters.SelectMany(m => m.ItemCraftings),
+        [typeof(MonsterAttribute)] = x => x.Monsters.SelectMany(m => m.Attributes),
+        [typeof(QuestDefinition)] = x => x.Monsters.SelectMany(m => m.Quests),
         [typeof(Skill)] = x => x.Skills,
+        [typeof(WarpInfo)] = x => x.WarpList,
     };
 
     /// <summary>Gets all objects of a type.</summary>

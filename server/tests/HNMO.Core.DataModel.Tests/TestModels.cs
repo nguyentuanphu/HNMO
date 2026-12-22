@@ -11,6 +11,7 @@ using HNMO.DataModel.Attributes;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.ItemCrafting;
 using HNMO.DataModel.Configuration.Items;
+using HNMO.DataModel.Configuration.Quests;
 using HNMO.DataModel.Entities;
 
 /// <summary>
@@ -116,8 +117,31 @@ internal class TestConfiguration : GameConfiguration
         this.ItemStatProfiles = [];
         this.JewelMixes = [];
         this.MagicEffects = [];
+        this.Maps = [];
         this.MasterSkillRoots = [];
+        this.Monsters = [];
         this.Skills = [];
+        this.WarpList = [];
+    }
+}
+
+internal class TestMonster : MonsterDefinition
+{
+    public TestMonster(params MonsterAttribute[] attributes)
+    {
+        this.Attributes = attributes.ToList();
+        this.Quests = [];
+    }
+}
+
+/// <summary>A quest with the given numbers of parts.</summary>
+internal class TestQuest : QuestDefinition
+{
+    public TestQuest(int items = 0, int kills = 0, params QuestRewardType[] rewards)
+    {
+        this.RequiredItems = Enumerable.Range(0, items).Select(_ => new QuestItemRequirement()).ToList();
+        this.RequiredMonsterKills = Enumerable.Range(0, kills).Select(_ => new QuestMonsterKillRequirement()).ToList();
+        this.Rewards = rewards.Select(x => new QuestReward { RewardType = x }).ToList();
     }
 }
 

@@ -60,8 +60,8 @@ internal class ContractTests
     {
         Assert.That(AwaitedTypes, Is.EquivalentTo(new[]
         {
-            "AggregateRootAttribute", "CashShopConfiguration", "CastleSiegeConfiguration", "CharacterQuestState", "DuelConfiguration", "GameMapDefinition",
-            "LetterHeader", "MiniGameDefinition", "ModelResourceProvider", "MonsterDefinition", "PlugInConfiguration", "Properties.Resources", "WarpInfo",
+            "AggregateRootAttribute", "CashShopConfiguration", "CastleSiegeConfiguration", "DuelConfiguration", "LetterHeader", "MiniGameDefinition",
+            "ModelResourceProvider", "PlugInConfiguration", "Properties.Resources",
         }));
     }
 
@@ -113,9 +113,9 @@ internal class ContractTests
     [Test]
     public void ModelClassesCanBeInheritedAndCreated()
     {
-        var types = typeof(Item).Assembly.GetExportedTypes().Where(x => x.IsClass && !typeof(Attribute).IsAssignableFrom(x) && !(x.IsAbstract && x.IsSealed)).ToList();
+        var types = typeof(Item).Assembly.GetExportedTypes().Where(x => x.IsClass && !typeof(Attribute).IsAssignableFrom(x) && !(x.IsAbstract && x.IsSealed) && !ContractText.IsRecord(x)).ToList();
 
-        Assert.That(types, Has.Count.EqualTo(47));
+        Assert.That(types, Has.Count.EqualTo(64));
         Assert.That(types.Where(x => x.IsSealed || x.IsAbstract || x.GetConstructor(Type.EmptyTypes) is null), Is.Empty);
     }
 

@@ -41,6 +41,10 @@ public class Character
     /// <summary>Gets or sets the master level-up points.</summary>
     public int MasterLevelUpPoints { get; set; }
 
+    /// <summary>Gets or sets the current map.</summary>
+    [Required]
+    public virtual GameMapDefinition? CurrentMap { get; set; }
+
     /// <summary>Gets or sets the x-coordinate on the map.</summary>
     public byte PositionX { get; set; }
 
@@ -97,6 +101,10 @@ public class Character
 
     /// <summary>Gets the drop groups.</summary>
     public virtual ICollection<DropItemGroup> DropItemGroups { get; protected set; } = null!;
+
+    /// <summary>Gets the states of the quests.</summary>
+    [MemberOfAggregate]
+    public virtual ICollection<CharacterQuestState> QuestStates { get; protected set; } = null!;
 
     /// <summary>Gets the effects which end at a certain time.</summary>
     [MemberOfAggregate]

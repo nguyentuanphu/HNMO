@@ -1,0 +1,168 @@
+// <copyright file="MonsterAndQuestTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.DataModel.Tests;
+
+using System.Globalization;
+using HNMO.AttributeSystem;
+using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.Quests;
+using HNMO.DataModel.Entities;
+
+/// <summary>
+/// Tests monsters, their quests and the limits of quests.
+/// </summary>
+[TestFixture]
+internal class MonsterAndQuestTests
+{
+    private static readonly QuestRewardType[] WireTypes = [QuestRewardType.Experience, QuestRewardType.Money, QuestRewardType.Item, QuestRewardType.GensAttribution];
+
+    /// <summary>DM-042. Definitions are compared by their id, and the first one counts.</summary>
+    [Test]
+    public void MonsterFindsItsAttributes()
+    {
+        var level = new AttributeDefinition(Guid.NewGuid(), "Level", null);
+        var defense = new AttributeDefinition(Guid.NewGuid(), "Defense", null);
+        var monster = new TestMonster(new(), new() { AttributeDefinition = level, Value = 80 }, new() { AttributeDefinition = level, Value = 90 });
+
+        Assert.That(monster[level], Is.EqualTo(80f));
+        Assert.That(monster[new(level.Id, "Other label", null)], Is.EqualTo(80f));
+        Assert.That(() => monster[defense], Throws.TypeOf<InvalidOperationException>());
+    }
+
+    [Test]
+    [SetCulture("vi-VN")]
+    public void MonstersAndQuestsShowTheirNames()
+    {
+        var monster = new MonsterDefinition { Designation = "Monster A||vi=Quái A", Number = 2345 };
+        var quest = new QuestDefinition { Name = "Quest A||vi=Nhiệm vụ A", Number = 1 };
+        var kills = new QuestMonsterKillRequirement { Monster = monster, MinimumNumber = 20 };
+
+        Assert.That(monster.ToString(), Is.EqualTo("Quái A (2345)"));
+        Assert.That(new MonsterDefinition().ToString(), Is.EqualTo(" (0)"));
+        Assert.That(quest.ToString(), Is.EqualTo("Nhiệm vụ A"));
+        Assert.That(new QuestDefinition().ToString(), Is.Null);
+        Assert.That(kills.ToString(), Is.EqualTo("20x Quái A (2345)"));
+        Assert.That(new QuestMonsterKillRequirement().ToString(), Is.EqualTo("0x "));
+        Assert.That(new QuestItemRequirement { Item = new() { Name = "Item A||vi=Vật phẩm A", Number = 1 }, MinimumNumber = 2 }.ToString(), Is.EqualTo("2 x Vật phẩm A"));
+        Assert.That(new QuestItemRequirement().ToString(), Is.EqualTo("0 x "));
+        Assert.That(new QuestMonsterKillRequirementState { Requirement = kills, KillCount = 7 }.ToString(), Is.EqualTo("7/20 Quái A (2345)"));
+        Assert.That(new QuestMonsterKillRequirementState().ToString(), Is.EqualTo("0/ "));
+        Assert.That(new CharacterQuestState { Group = 4, LastFinishedQuest = quest }.ToString(), Is.EqualTo("#4, Last finished: 'Nhiệm vụ A', Active: ''"));
+        Assert.That(new CharacterQuestState { ActiveQuest = quest }.ToString(), Is.EqualTo("#0, Last finished: '', Active: 'Nhiệm vụ A'"));
+    }
+
+    [Test]
+    public void MonsterAttributeShowsBoth()
+    {
+        var level = new AttributeDefinition(Guid.NewGuid(), "Level", null);
+        Assert.That(new MonsterAttribute { AttributeDefinition = level, Value = 80 }.ToString(), Is.EqualTo($"{level}: 80"));
+        Assert.That(new MonsterAttribute().ToString(), Is.EqualTo(": 0"));
+    }
+
+    /// <summary>DM-047.</summary>
+    [Test]
+    public void FourRewardsAreSent()
+    {
+        Assert.That(Enum.GetValues<QuestRewardType>().Where(x => x.IsWireReward()), Is.EquivalentTo(WireTypes));
+        Assert.That(((QuestRewardType)99).IsWireReward(), Is.False);
+    }
+
+    /// <summary>DM-048.</summary>
+    [Test]
+    public void FiveOfEachAreAllowed()
+    {
+        QuestRewardType[] rewards = [.. WireTypes, QuestRewardType.Item, QuestRewardType.Skill, QuestRewardType.Attribute, QuestRewardType.LevelUpPoints];
+        var quest = new TestQuest(3, 2, rewards);
+
+        Assert.That(QuestDefinitionValidation.GetConditionCount(quest), Is.EqualTo(5));
+        Assert.That(QuestDefinitionValidation.GetWireRewardCount(quest), Is.EqualTo(5));
+        Assert.That(QuestDefinitionValidation.GetLimitViolations(Configure([quest])), Is.Empty);
+    }
+
+    /// <summary>DM-049 for labels and counts. The errors need resources which are missing.</summary>
+    [Test]
+    [SetCulture("vi-VN")]
+    [SetUICulture("vi-VN")]
+    public void SixOfEachAreTooMany()
+    {
+        var rewards = Enumerable.Repeat(QuestRewardType.Item, 6).ToArray();
+        var named = new TestQuest(3, 3, rewards) { Name = "Marlon||vi=Khác", Group = 1, Number = 2 };
+        var blank = new TestQuest(6, 0, rewards) { Name = " ||vi=Khác", Group = 3, Number = 4 };
+        var unnamed = new TestQuest(0, 6, rewards) { Group = 5, Number = 6 };
+
+        Assert.That(QuestDefinitionValidation.GetLimitViolations(Configure([named, blank], [unnamed])), Is.EqualTo(new QuestDefinitionValidation.QuestLimitViolation[]
+        {
+            new(named, "'Marlon' (1, 2)", 6, 6), new(blank, "(3, 4)", 6, 6), new(unnamed, "(5, 6)", 6, 6),
+        }));
+    }
+
+    /// <summary>The numbers in a label do not follow the culture.</summary>
+    [Test]
+    public void LabelIsInvariant()
+    {
+        var before = CultureInfo.CurrentCulture;
+        var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+        culture.NumberFormat.NegativeSign = "~";
+        try
+        {
+            CultureInfo.CurrentCulture = culture;
+            var labels = QuestDefinitionValidation.GetLimitViolations(Configure([new TestQuest(6) { Group = -1, Number = -2 }, new TestQuest(6) { Name = "A", Group = -3 }])).Select(x => x.QuestLabel);
+            Assert.That(labels, Is.EqualTo(new[] { "(-1, -2)", "'A' (-3, 0)" }));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
+    }
+
+    /// <summary>DM-050.</summary>
+    [Test]
+    public void SharedQuestIsReportedOnce()
+    {
+        var quest = new TestQuest(6);
+        Assert.That(QuestDefinitionValidation.GetLimitViolations(Configure([quest], [quest])), Has.Count.EqualTo(1));
+        Assert.That(QuestDefinitionValidation.GetLimitViolations(new()), Is.Empty);
+        Assert.That(() => QuestDefinitionValidation.GetLimitViolations(null!), Throws.ArgumentNullException);
+    }
+
+    [Test]
+    public void MissingPartsCountAsNone()
+    {
+        Assert.That(QuestDefinitionValidation.GetConditionCount(new()), Is.Zero);
+        Assert.That(QuestDefinitionValidation.GetWireRewardCount(new()), Is.Zero);
+    }
+
+    /// <summary>One limit is enough for a violation. The counts are compared with those which were put in.</summary>
+    [Test]
+    public void EitherLimitCounts()
+    {
+        var input = new Random(50);
+        var types = Enum.GetValues<QuestRewardType>();
+        for (var i = 0; i < 1000; i++)
+        {
+            var rewards = Enumerable.Range(0, input.Next(14)).Select(_ => types[input.Next(types.Length)]).ToArray();
+            var (items, kills, wire) = (input.Next(5), input.Next(5), rewards.Count(WireTypes.Contains));
+            var quest = new TestQuest(items, kills, rewards) { Name = "Quest" };
+
+            var violations = QuestDefinitionValidation.GetLimitViolations(Configure([quest]));
+
+            Assert.That(violations.Select(x => (x.Quest, x.ConditionCount, x.WireRewardCount)), Is.EqualTo(items + kills > 5 || wire > 5 ? new[] { (quest, items + kills, wire) } : []));
+        }
+    }
+
+    /// <summary>Creates a configuration with one monster for each list of quests.</summary>
+    private static TestConfiguration Configure(params QuestDefinition[][] questsOfMonsters)
+    {
+        var configuration = new TestConfiguration();
+        foreach (var quests in questsOfMonsters)
+        {
+            var monster = new TestMonster();
+            Array.ForEach(quests, monster.Quests.Add);
+            configuration.Monsters.Add(monster);
+        }
+
+        return configuration;
+    }
+}
