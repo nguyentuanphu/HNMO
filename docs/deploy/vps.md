@@ -126,7 +126,7 @@ The browser game and website run on the bridge (default port 8080). Put a TLS re
   - WebSocket upgrade must pass for `/relay`: the browser's game connection (`Program.cs`, `app.Map("/relay")`).
   - Send `X-Forwarded-For`, `X-Forwarded-Proto` and `X-Forwarded-Host`.
 - **Bridge env `HNMO_KNOWN_PROXIES=127.0.0.1`** (or `HNMO:KnownProxies`). The bridge then takes the browser's address from `X-Forwarded-For`, so login history and limits see real players (`Program.cs`, `ForwardedHeadersOptions`).
-- **The control page stays host-only.** A request that carries any forwarding header is never treated as the host (`HostOnly.cs`). So the proxy must always add those headers, which also keeps `/control` closed to visitors.
+- **The host functions stay host-only.** A request that carries any forwarding header is never treated as the host (`HostOnly.cs`). So the proxy must always add those headers, which keeps `/api/control` closed to visitors.
 - **The desktop client reads its metadata over HTTPS only (tracker i173).**
   - It fetches `https://<ServerIP>:<WebPort>/data/seasons.json`, then `/website/data` or `/website/data/s9` (`RealmDiscovery.cpp`, `FetchMetadataJson`; `MetadataEndpoint.cpp`). `WebPort` defaults to 443.
   - The certificate must be valid for the name in `ServerIP` (or the launcher's host): the client checks the chain and the name (`CURLOPT_SSL_VERIFYPEER`, `CURLOPT_SSL_VERIFYHOST`), needs TLS 1.2 or newer, refuses redirects (a 3xx is a failure), and refuses a response over 1 MiB.
