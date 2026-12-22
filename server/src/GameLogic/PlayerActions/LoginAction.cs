@@ -75,7 +75,7 @@ public class LoginAction
             return;
         }
 
-        if (await this.RefuseIfModerationBlockedAsync(player, username, address, null).ConfigureAwait(false)
+        if (await this.RefuseIfModerationBlockedAsync(player, username, address, (player as IHasClientMachineId)?.ClientMachineId).ConfigureAwait(false)
             || await RefuseIfMaintenanceModeAsync(player, username).ConfigureAwait(false))
         {
             return;
@@ -165,7 +165,7 @@ public class LoginAction
             return;
         }
 
-        if (await this.RefuseIfModerationBlockedAsync(player, username, address, null).ConfigureAwait(false)
+        if (await this.RefuseIfModerationBlockedAsync(player, username, address, (player as IHasClientMachineId)?.ClientMachineId).ConfigureAwait(false)
             || await RefuseIfMaintenanceModeAsync(player, username).ConfigureAwait(false))
         {
             return;

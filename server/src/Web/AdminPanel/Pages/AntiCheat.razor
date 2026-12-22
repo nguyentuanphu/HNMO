@@ -15,7 +15,8 @@
     <ul class="mb-0 mt-1">
         <li>@L("Enable this plug-in to enforce a per-IP concurrent login cap, agility-scaled attack interval checks, optional max-agility hit cap, and safe-zone attack auditing.", "Bật plug-in để giới hạn số tài khoản cùng một IP, kiểm tra nhịp độ đánh theo Nhanh Nhẹn và ghi nhật ký đánh trong vùng an toàn.")</li>
         <li>@L("Keep Loopback Exempt enabled when all web players connect locally unless Relay:SendClientAddress forwards real player IPs.", "Giữ Miễn Trừ Loopback khi mọi người chơi web đi qua cầu nối nội bộ mà chưa bật chuyển tiếp IP thật.")</li>
-        <li>@L("All violations are saved under save/hnmo-state.json (antiCheatAudit) with Sydney timestamps.", "Mọi vi phạm được lưu trong save/hnmo-state.json (mục antiCheatAudit) theo múi giờ Sydney.")</li>
+        <li>@L("All violations are saved under save/hnmo-state.json (antiCheatAudit), with times in your time zone.", "Mọi vi phạm được lưu trong save/hnmo-state.json (mục antiCheatAudit), giờ theo múi giờ của bạn.")</li>
+        <li>@L("Bot-like play is only flagged: read the reason in the review list, then dismiss it or open the ban page. Players on the game's own Auto play, offline levelling and server bots are never flagged for their attack rhythm.", "Chơi giống bot chỉ bị đánh dấu: đọc lý do trong danh sách xem xét, rồi bỏ qua hoặc mở trang khóa tài khoản. Người bật Tự động chơi của game, luyện cấp ngoại tuyến và bot của máy chủ không bao giờ bị đánh dấu vì nhịp đánh.")</li>
     </ul>
 </PageHelp>
 </div>
@@ -131,72 +132,72 @@ else
     <div class="card mb-3" id="anti-cheat-bot-flag-settings">
         <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
             <span>@L("Bot-Like Play Flags (Flag Only — Host Decides)", "Cảnh Báo Chơi Như Bot (Chỉ Đánh Dấu — Chủ Phòng Quyết Định)")</span>
-            <span class="badge bg-info text-dark">@L("Never bans, mutes, or disconnects", "Không bao giờ khóa, cấm chat hay ngắt kết nối")</span>
+            <span class="badge bg-info text-dark">@L("Never bans, mutes, kicks or disconnects", "Không bao giờ khóa, cấm chat, đá hay ngắt kết nối")</span>
         </div>
         <div class="card-body">
             <div class="row g-3">
                 <div class="col-md-3">
                     <div class="form-check form-switch">
                         <input id="acBotLikePlay" class="form-check-input" type="checkbox" @bind="this._configuration.DetectBotLikePlay" />
-                        <label class="form-check-label" for="acBotLikePlay" title="@L("Flag robotic zero-variance attack/skill cadence.", "Đánh dấu nhịp đánh/kỹ năng đều tăm tắp như bot.")">@L("Robotic Attack Cadence", "Nhịp Đánh Như Bot")</label>
+                        <label class="form-check-label" for="acBotLikePlay" title="@L("Flags attacks and skills at a machine's rhythm: hardly any difference between one hit and the next.", "Đánh dấu đòn đánh và kỹ năng đều như máy: gần như không lệch giữa các đòn.")">@L("Robotic Attack Cadence", "Nhịp Đánh Như Bot")</label>
                     </div>
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label" for="acBotSampleWindow">@L("Cadence Sample Window", "Cửa Sổ Mẫu Nhịp Đánh")</label>
+                    <label class="form-label" for="acBotSampleWindow">@L("Attacks looked at", "Số đòn được xét")</label>
                     <input id="acBotSampleWindow" type="number" class="form-control form-control-sm" min="4" max="100" @bind="this._configuration.BotLikeSampleWindow" />
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label" for="acBotMaxJitter">@L("Max Cadence Jitter (ms)", "Độ Lệch Nhịp Tối Đa (ms)")</label>
+                    <label class="form-label" for="acBotMaxJitter">@L("Largest difference (ms)", "Độ lệch lớn nhất (ms)")</label>
                     <input id="acBotMaxJitter" type="number" step="0.5" class="form-control form-control-sm" min="0" max="100" @bind="this._configuration.BotLikeMaxJitterMs" />
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label" for="acBotCooldown">@L("Flag Cooldown (min)", "Thời Gian Chờ Đánh Dấu (phút)")</label>
+                    <label class="form-label" for="acBotCooldown">@L("Minutes between two flags", "Số phút giữa hai lần đánh dấu")</label>
                     <input id="acBotCooldown" type="number" class="form-control form-control-sm" min="1" max="1440" @bind="this._configuration.BotLikeCooldownMinutes" />
                 </div>
 
                 <div class="col-md-3">
                     <div class="form-check form-switch">
                         <input id="acPacketFlood" class="form-check-input" type="checkbox" @bind="this._configuration.DetectPacketFlood" />
-                        <label class="form-check-label" for="acPacketFlood" title="@L("Flag sustained abnormal client packet/action bursts distinct from normal UI/combat.", "Đánh dấu gói tin/hành động dồn dập bất thường kéo dài, tách biệt với UI/chiến đấu bình thường.")">@L("Packet/Action Flood", "Bão Gói Tin / Hành Động")</label>
+                        <label class="form-check-label" for="acPacketFlood" title="@L("Flags a client which keeps sending far more than play needs. Fast combat and clicking through windows stay below the limit.", "Đánh dấu máy gửi liên tục nhiều hơn hẳn mức cần để chơi. Đánh nhanh và bấm cửa sổ liên tục vẫn dưới ngưỡng.")">@L("Packet flood", "Gói tin dồn dập")</label>
                     </div>
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label" for="acFloodWindow">@L("Flood Window (sec)", "Cửa Sổ Gói Tin (giây)")</label>
+                    <label class="form-label" for="acFloodWindow">@L("Counting time (sec)", "Thời gian đếm (giây)")</label>
                     <input id="acFloodWindow" type="number" class="form-control form-control-sm" min="1" max="60" @bind="this._configuration.PacketFloodWindowSeconds" />
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label" for="acFloodMaxPackets">@L("Max Packets / Window", "Gói Tin Tối Đa / Cửa Sổ")</label>
+                    <label class="form-label" for="acFloodMaxPackets">@L("Most packets in that time", "Số gói tối đa trong thời gian đó")</label>
                     <input id="acFloodMaxPackets" type="number" class="form-control form-control-sm" min="10" max="2000" @bind="this._configuration.PacketFloodMaxPacketsPerWindow" />
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label" for="acFloodSustained">@L("Sustained Windows", "Số Cửa Sổ Liên Tiếp")</label>
+                    <label class="form-label" for="acFloodSustained">@L("Times in a row", "Số lần liên tiếp")</label>
                     <input id="acFloodSustained" type="number" class="form-control form-control-sm" min="1" max="20" @bind="this._configuration.PacketFloodSustainedWindows" />
                 </div>
 
                 <div class="col-md-3">
                     <div class="form-check form-switch">
                         <input id="acUnattendedLoop" class="form-check-input" type="checkbox" @bind="this._configuration.DetectUnattendedLoop" />
-                        <label class="form-check-label" for="acUnattendedLoop" title="@L("Flag continuous zero-variance loops; MU Helper, AutoPlay, and bots are never flagged.", "Đánh dấu vòng lặp không đổi kéo dài; MU Helper, AutoPlay và bot không bao giờ bị đánh dấu.")">@L("Unattended 24x7 Loop", "Vòng Lặp Treo Máy 24x7")</label>
+                        <label class="form-check-label" for="acUnattendedLoop" title="@L("Flags the same attack rhythm for hours without a break. Auto play, offline levelling and server bots are never flagged.", "Đánh dấu cùng một nhịp đánh suốt nhiều giờ không nghỉ. Tự động chơi, luyện cấp ngoại tuyến và bot của máy chủ không bao giờ bị đánh dấu.")">@L("Unattended loop", "Treo máy lặp lại")</label>
                     </div>
-                    <div class="form-text">@L("Exempts MU Helper, AutoPlay, and bots.", "Miễn trừ MU Helper, AutoPlay và bot.")</div>
+                    <div class="form-text">@L("Auto play, offline levelling and bots are exempt.", "Miễn trừ Tự động chơi, luyện cấp ngoại tuyến và bot.")</div>
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label" for="acLoopMinMinutes">@L("Loop Min Duration (min)", "Thời Lượng Tối Thiểu (phút)")</label>
+                    <label class="form-label" for="acLoopMinMinutes">@L("Shortest time (min)", "Thời gian tối thiểu (phút)")</label>
                     <input id="acLoopMinMinutes" type="number" class="form-control form-control-sm" min="5" max="1440" @bind="this._configuration.UnattendedLoopMinMinutes" />
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label" for="acLoopSampleWindow">@L("Loop Sample Window", "Cửa Sổ Mẫu Vòng Lặp")</label>
+                    <label class="form-label" for="acLoopSampleWindow">@L("Attacks per group", "Số đòn mỗi nhóm")</label>
                     <input id="acLoopSampleWindow" type="number" class="form-control form-control-sm" min="10" max="500" @bind="this._configuration.UnattendedLoopSampleWindow" />
                 </div>
                 <div class="col-md-3">
-                    <label class="form-label" for="acLoopMaxJitter">@L("Loop Max Jitter (ms)", "Độ Lệch Vòng Lặp (ms)")</label>
+                    <label class="form-label" for="acLoopMaxJitter">@L("Largest difference (ms)", "Độ lệch lớn nhất (ms)")</label>
                     <input id="acLoopMaxJitter" type="number" step="0.5" class="form-control form-control-sm" min="0" max="200" @bind="this._configuration.UnattendedLoopMaxJitterMs" />
                 </div>
 
                 <div class="col-12">
                     <div class="form-check form-switch">
                         <input id="acMultiWindow" class="form-check-input" type="checkbox" @bind="this._configuration.DetectMultiWindowCorrelation" />
-                        <label class="form-check-label" for="acMultiWindow" title="@L("Correlate multiple concurrent windows by ClientMachineId and MaxWindowsPerPc context (flag only).", "Đối chiếu nhiều cửa sổ cùng ClientMachineId theo giới hạn MaxWindowsPerPc (chỉ đánh dấu).")">@L("Per-PC Multi-Window Correlation (ClientMachineId + MaxWindowsPerPc)", "Đối Chiếu Đa Cửa Sổ Theo Máy (ClientMachineId + MaxWindowsPerPc)")</label>
+                        <label class="form-check-label" for="acMultiWindow" title="@L("Flags a computer with more game windows than Login limits allow per computer. Players who only share an address are never counted together.", "Đánh dấu máy mở nhiều cửa sổ game hơn mức Giới hạn đăng nhập cho phép trên mỗi máy. Người chơi chỉ chung địa chỉ mạng không bao giờ bị tính chung.")">@L("Too many windows on one computer", "Quá nhiều cửa sổ trên một máy")</label>
                     </div>
                 </div>
             </div>
@@ -206,17 +207,17 @@ else
     <div class="card mb-3" id="anti-cheat-play-flags">
         <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
             <span>@L($"Flagged Players Review ({this._playFlags.Count})", $"Danh Sách Đánh Dấu Chơi Như Bot ({this._playFlags.Count})")</span>
-            <span class="small text-muted">@L("Review and decide: Dismiss or Open in /bans.", "Xem xét và quyết định: Bỏ qua hoặc Mở trong /bans.")</span>
+            <span class="small text-muted">@L("You decide: dismiss a flag or open the ban page.", "Bạn quyết định: bỏ qua hoặc mở trang khóa tài khoản.")</span>
         </div>
         <div class="table-responsive">
             <table class="table table-sm table-hover mb-0 align-middle">
                 <thead>
                     <tr>
                         <th>@L("Account / Character", "Tài Khoản / Nhân Vật")</th>
-                        <th>@L("PC / IP Context", "Ngữ Cảnh Máy / IP")</th>
+                        <th>@L("Computer / address", "Máy / địa chỉ")</th>
                         <th>@L("Signal", "Tín Hiệu")</th>
                         <th>@L("Hits", "Số Lần")</th>
-                        <th>@L("Timestamps (Sydney)", "Thời Gian (Sydney)")</th>
+                        <th>@L($"Time ({this._hostZone.Id})", $"Thời Gian ({this._hostZone.Id})")</th>
                         <th>@L("Actions", "Thao Tác")</th>
                     </tr>
                 </thead>
@@ -238,31 +239,30 @@ else
                                     <div><code>@flag.IpAddress</code></div>
                                     @if (!string.IsNullOrWhiteSpace(flag.ClientMachineId))
                                     {
-                                        <div class="text-muted">PC: <code>@flag.ClientMachineId</code></div>
-                                    }
-                                    @if (!string.IsNullOrWhiteSpace(flag.PcContext))
-                                    {
-                                        <div class="text-muted">@flag.PcContext</div>
+                                        <div class="text-muted">@L("Computer:", "Máy:") <code>@flag.ClientMachineId</code></div>
+                                        <div class="text-muted">@this.DescribeWindows(flag)</div>
                                     }
                                 </td>
                                 <td class="small">
-                                    <span class="badge bg-warning text-dark">@flag.Signal</span>
-                                    <div class="text-muted mt-1">@flag.Details</div>
+                                    <span class="badge bg-warning text-dark">@AntiCheatSignal.NameOf(flag.Signal, IsVi)</span>
+                                    <div class="text-muted mt-1">@L(flag.Details, string.IsNullOrWhiteSpace(flag.DetailsVi) ? flag.Details : flag.DetailsVi)</div>
                                 </td>
                                 <td class="small"><span class="badge bg-secondary">@flag.HitCount</span></td>
                                 <td class="small text-nowrap">
-                                    <div>@L("First:", "Đầu:") @flag.FirstFlaggedAtSydney</div>
-                                    <div>@L("Last:", "Cuối:") @flag.LastFlaggedAtSydney</div>
+                                    <div>@L("First:", "Đầu:") @FormatTime(flag.FirstFlaggedAtUtc)</div>
+                                    <div>@L("Last:", "Cuối:") @FormatTime(flag.LastFlaggedAtUtc)</div>
                                 </td>
                                 <td class="text-nowrap">
                                     <button type="button"
                                             class="btn btn-outline-secondary btn-sm me-1 play-flag-dismiss"
+                                            title="@L("Take this player off the list. Nothing happens to the player.", "Bỏ người chơi này khỏi danh sách. Người chơi không bị gì.")"
                                             @onclick="() => this.DismissPlayFlag(flag.Id)">
                                         @L("Dismiss", "Bỏ qua")
                                     </button>
                                     <a class="btn btn-outline-danger btn-sm play-flag-open-bans"
+                                       title="@L("Open the ban page with this player filled in. Nothing is banned until you confirm there.", "Mở trang khóa tài khoản với người chơi này điền sẵn. Chưa khóa gì cho đến khi bạn xác nhận ở đó.")"
                                        href="@BuildBanLink(flag)">
-                                        @L("Open in /bans", "Mở trong /bans")
+                                        @L("Open in Bans", "Mở trang khóa")
                                     </a>
                                 </td>
                             </tr>
@@ -287,7 +287,7 @@ else
             <table class="table table-sm table-hover mb-0 align-middle">
                 <thead>
                     <tr>
-                        <th>@L("Time (Sydney)", "Thời Gian (Sydney)")</th>
+                        <th>@L($"Time ({this._hostZone.Id})", $"Thời Gian ({this._hostZone.Id})")</th>
                         <th>@L("Type", "Loại")</th>
                         <th>@L("Account / Char", "Tài Khoản / Nhân Vật")</th>
                         <th>@L("IP", "IP")</th>

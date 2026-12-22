@@ -35,12 +35,13 @@ public sealed class ArenaRulesTest
         Assert.That(ArenaRules.AllowsHnmoMessage(ArenaRules.ArenaTravelSubCode), Is.True);
     }
 
-    /// <summary>In the Arena only the ticket login, the travel request and the bug report get through; every other HNMO message is dropped.</summary>
+    /// <summary>In the Arena only the ticket login, the device id, the travel request and the bug report get through; every other HNMO message is dropped.</summary>
     [Test]
-    public void ArenaLetsThroughOnlyTicketLoginTravelAndBugReport()
+    public void ArenaLetsThroughOnlyLoginTravelAndBugReport()
     {
         Assert.That(ArenaRules.TicketLoginSubCode, Is.EqualTo(HNMO.Network.Packets.ClientToServer.HnmoTicketLogin.SubCode));
-        var allowed = new[] { ArenaRules.TicketLoginSubCode, ArenaRules.ArenaTravelSubCode, ArenaRules.BugReportSubCode };
+        Assert.That(ArenaRules.ClientDeviceSubCode, Is.EqualTo(HNMO.Network.Packets.ClientToServer.HnmoClientDevice.SubCode));
+        var allowed = new[] { ArenaRules.TicketLoginSubCode, ArenaRules.ClientDeviceSubCode, ArenaRules.ArenaTravelSubCode, ArenaRules.BugReportSubCode };
         for (var code = 2; code <= 0xFF; code++)
         {
             Assert.That(ArenaRules.AllowsHnmoMessage((byte)code, true), Is.EqualTo(allowed.Contains((byte)code)), $"F5 {code:X2} in the Arena");

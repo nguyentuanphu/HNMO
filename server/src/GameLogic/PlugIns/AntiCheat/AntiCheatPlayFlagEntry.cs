@@ -7,47 +7,50 @@ namespace HNMO.GameLogic.PlugIns.AntiCheat;
 using System;
 
 /// <summary>
-/// Flagged-player review record for bot-like play signals stored in <see cref="HnmoStateStore"/> (<c>antiCheatPlayFlags</c>).
-/// Flag-only: never triggers automatic ban, mute, or disconnect.
+/// A player flagged for the host's review because of a bot-like play signal, saved in <see cref="HnmoStateStore"/>
+/// (<c>antiCheatPlayFlags</c>). A flag never does anything to the player.
 /// </summary>
 public sealed class AntiCheatPlayFlagEntry
 {
-    /// <summary>Gets or sets unique identifier for this flagged-player signal record.</summary>
+    /// <summary>Gets or sets the record's id.</summary>
     public string Id { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets account login name.</summary>
+    /// <summary>Gets or sets the account.</summary>
     public string Account { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets character name.</summary>
+    /// <summary>Gets or sets the character; empty when the flag was raised at the login.</summary>
     public string Character { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets normalized client IP address.</summary>
+    /// <summary>Gets or sets the player's address. Only context: players are never flagged for sharing one.</summary>
     public string IpAddress { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets client machine identifier (<c>ClientMachineId</c>).</summary>
+    /// <summary>Gets or sets the computer's id, when the client sent one.</summary>
     public string ClientMachineId { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets per-PC window context (e.g., <c>2/3 windows</c>).</summary>
-    public string PcContext { get; set; } = string.Empty;
+    /// <summary>Gets or sets the game windows of that computer when the flag was raised; 0 when unknown.</summary>
+    public int PcWindows { get; set; }
 
-    /// <summary>Gets or sets play-flag signal (<c>RoboticCadence</c>, <c>PacketFlood</c>, <c>UnattendedLoop</c>, <c>MultiWindowCorrelation</c>).</summary>
+    /// <summary>Gets or sets the windows the host allowed per computer then; 0 is no limit.</summary>
+    public int PcMaxWindows { get; set; }
+
+    /// <summary>Gets or sets how many other windows of that computer were flagged for bot-like play too.</summary>
+    public int PcFlaggedPeers { get; set; }
+
+    /// <summary>Gets or sets the signal (<see cref="AntiCheatSignal"/>).</summary>
     public string Signal { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets diagnostic details for the latest flag.</summary>
+    /// <summary>Gets or sets the reason in English.</summary>
     public string Details { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets total number of times this signal was raised for this player.</summary>
+    /// <summary>Gets or sets the reason in Vietnamese.</summary>
+    public string DetailsVi { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets how often the player was flagged for this signal.</summary>
     public int HitCount { get; set; }
 
-    /// <summary>Gets or sets UTC timestamp of the first flag.</summary>
+    /// <summary>Gets or sets when the player was flagged first (UTC).</summary>
     public DateTime FirstFlaggedAtUtc { get; set; }
 
-    /// <summary>Gets or sets Sydney local timestamp of the first flag.</summary>
-    public string FirstFlaggedAtSydney { get; set; } = string.Empty;
-
-    /// <summary>Gets or sets UTC timestamp of the most recent flag.</summary>
+    /// <summary>Gets or sets when the player was flagged last (UTC).</summary>
     public DateTime LastFlaggedAtUtc { get; set; }
-
-    /// <summary>Gets or sets Sydney local timestamp of the most recent flag.</summary>
-    public string LastFlaggedAtSydney { get; set; } = string.Empty;
 }

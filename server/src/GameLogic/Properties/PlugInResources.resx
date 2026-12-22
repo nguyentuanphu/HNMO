@@ -2093,6 +2093,12 @@
   <data name="HnmoTicketLoginHandlerPlugIn_Description" xml:space="preserve">
     <value>Handles one-time web login tickets issued on the website.</value>
   </data>
+  <data name="HnmoClientDeviceHandlerPlugIn_Name" xml:space="preserve">
+    <value>Client device handler</value>
+  </data>
+  <data name="HnmoClientDeviceHandlerPlugIn_Description" xml:space="preserve">
+    <value>Remembers which browser a player connects from, for the window limit per computer.</value>
+  </data>
   <data name="IllusionTempleStartPlugIn_Name" xml:space="preserve">
     <value>Illusion Temple</value>
   </data>

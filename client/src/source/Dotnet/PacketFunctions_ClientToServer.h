@@ -2717,4 +2717,14 @@ public:
     /// Causes reaction on server side: The server validates the action against the character's persisted Mu Rummy state and inventory and answers with HnmoMuRummyState (F5 6D).
     /// </remarks>
     void SendHnmoMuRummyCommand(const char16_t* json);
+
+    /// <summary>
+    /// Sends a HnmoClientDevice to this connection.
+    /// </summary>
+    /// <param name="deviceId">The random id which the browser keeps, as a UUID.</param>
+    /// <remarks>
+    /// Is sent by the client when: The web game has connected to the game server, just before it logs in.
+    /// Causes reaction on server side: The server remembers which browser the connection belongs to, for the window limit per computer. It sends no answer.
+    /// </remarks>
+    void SendHnmoClientDevice(const char16_t* deviceId);
 };

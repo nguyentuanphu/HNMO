@@ -4993,8 +4993,26 @@ public class PacketStructureTests
         const string testString = "TestData";
         var calculatedSize = HnmoMuRummyCommandRef.GetRequiredSize(testString);
         var expectedMinSize = Encoding.UTF8.GetByteCount(testString) + 1 + 4;
-
-        Assert.That(calculatedSize, Is.GreaterThanOrEqualTo(expectedMinSize),
+        
+        Assert.That(calculatedSize, Is.GreaterThanOrEqualTo(expectedMinSize), 
             "GetRequiredSize calculation incorrect for string field");
+    }
+
+    /// <summary>
+    /// Tests the packet size calculation for HnmoClientDevice.
+    /// </summary>
+    [Test]
+    public void HnmoClientDevice_PacketSizeValidation()
+    {
+        // Fixed-length packet validation
+        const int expectedLength = 40;
+        var actualLength = HnmoClientDeviceRef.Length;
+        
+        Assert.That(actualLength, Is.EqualTo(expectedLength), 
+            "Packet length mismatch: declared length does not match calculated size");
+        
+        // Validate field 'DeviceId' boundary
+        Assert.That(4 + 36, Is.LessThanOrEqualTo(expectedLength), 
+            "Field 'DeviceId' exceeds packet boundary");
     }
 }

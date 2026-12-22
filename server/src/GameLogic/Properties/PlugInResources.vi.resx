@@ -2307,6 +2307,12 @@
   <data name="HnmoTicketLoginHandlerPlugIn_Description" xml:space="preserve">
     <value>Xử lý vé đăng nhập dùng một lần được cấp từ website.</value>
   </data>
+  <data name="HnmoClientDeviceHandlerPlugIn_Name" xml:space="preserve">
+    <value>Xử lý mã thiết bị</value>
+  </data>
+  <data name="HnmoClientDeviceHandlerPlugIn_Description" xml:space="preserve">
+    <value>Ghi nhớ người chơi kết nối từ trình duyệt nào, để áp dụng giới hạn cửa sổ trên mỗi máy.</value>
+  </data>
   <data name="IllusionTempleStartPlugIn_Name" xml:space="preserve">
     <value>Đền Ảo Ảnh</value>
   </data>

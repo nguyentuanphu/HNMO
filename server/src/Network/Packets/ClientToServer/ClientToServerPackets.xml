@@ -5850,6 +5850,26 @@
         </Field>
       </Fields>
     </Packet>
+    <Packet>
+      <HeaderType>C1HeaderWithSubCode</HeaderType>
+      <Code>F5</Code>
+      <SubCode>6E</SubCode>
+      <Name>HnmoClientDevice</Name>
+      <Caption>HNMO client device</Caption>
+      <Length>40</Length>
+      <Direction>ClientToServer</Direction>
+      <SentWhen>The web game has connected to the game server, just before it logs in.</SentWhen>
+      <CausedReaction>The server remembers which browser the connection belongs to, for the window limit per computer. It sends no answer.</CausedReaction>
+      <Fields>
+        <Field>
+          <Index>4</Index>
+          <Type>String</Type>
+          <Length>36</Length>
+          <Name>DeviceId</Name>
+          <Description>The random id which the browser keeps, as a UUID.</Description>
+        </Field>
+      </Fields>
+    </Packet>
   </Packets>
   <Enums>
     <Enum>

@@ -5713,6 +5713,24 @@ namespace HNMO.GameLogic.Properties {
                 return ResourceManager.GetString("HnmoTicketLoginHandlerPlugIn_Description", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to HnmoClientDeviceHandlerPlugIn_Name.
+        /// </summary>
+        public static string HnmoClientDeviceHandlerPlugIn_Name {
+            get {
+                return ResourceManager.GetString("HnmoClientDeviceHandlerPlugIn_Name", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to HnmoClientDeviceHandlerPlugIn_Description.
+        /// </summary>
+        public static string HnmoClientDeviceHandlerPlugIn_Description {
+            get {
+                return ResourceManager.GetString("HnmoClientDeviceHandlerPlugIn_Description", resourceCulture);
+            }
+        }
             /// <summary>
         ///   Looks up a localized string similar to IllusionTempleStartPlugIn_Name.
         /// </summary>

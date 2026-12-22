@@ -24,6 +24,7 @@ public partial class AntiCheat : ComponentBase
     private List<AntiCheatViolationEntry> _entries = [];
     private List<AntiCheatPlayFlagEntry> _playFlags = [];
     private string _filter = string.Empty;
+    private TimeZoneInfo _hostZone = TimeZoneInfo.Utc;
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
@@ -63,6 +64,7 @@ public partial class AntiCheat : ComponentBase
     {
         var path = this._configuration?.FileName ?? ("../save/" + HNMO.GameLogic.PlugIns.HnmoStateStore.StateFileName);
         var store = AntiCheatAuditStore.Open(path);
+        this._hostZone = HNMO.GameLogic.PlugIns.HnmoStateStore.ResolveTimeZone(null);
         this._entries = store.ListRecent();
         this._playFlags = store.ListPlayFlags();
     }
@@ -79,13 +81,25 @@ public partial class AntiCheat : ComponentBase
     private void DismissPlayFlag(string id)
     {
         var path = this._configuration?.FileName ?? ("../save/" + HNMO.GameLogic.PlugIns.HnmoStateStore.StateFileName);
-        if (AntiCheatAuditStore.Open(path).DismissPlayFlag(id))
-        {
-            this._playFlags.RemoveAll(f => string.Equals(f.Id, id, StringComparison.Ordinal));
-            this._statusIsError = false;
-            this._statusMessage = this.L("Play flag dismissed.", "Đã bỏ qua cảnh báo.");
-        }
+        AntiCheatAuditStore.Open(path).DismissPlayFlag(id);
+
+        // Also when another admin was faster: it's gone from the list either way.
+        this._playFlags.RemoveAll(f => string.Equals(f.Id, id, StringComparison.Ordinal));
+        this._statusIsError = false;
+        this._statusMessage = this.L("Flag dismissed.", "Đã bỏ qua đánh dấu.");
     }
+
+    private string DescribeWindows(AntiCheatPlayFlagEntry flag)
+    {
+        var max = flag.PcMaxWindows > 0 ? flag.PcMaxWindows.ToString(CultureInfo.InvariantCulture) : this.L("no limit", "không giới hạn");
+        var windows = this.L($"Windows: {flag.PcWindows} (allowed: {max})", $"Cửa sổ: {flag.PcWindows} (cho phép: {max})");
+        return flag.PcFlaggedPeers > 0
+            ? windows + this.L($", {flag.PcFlaggedPeers} other flagged", $", {flag.PcFlaggedPeers} cửa sổ khác bị đánh dấu")
+            : windows;
+    }
+
+    private string FormatTime(DateTime utc)
+        => HNMO.GameLogic.PlugIns.HnmoStateStore.ToTimeZone(utc, this._hostZone).ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
 
     private static string BuildBanLink(AntiCheatPlayFlagEntry flag)
     {

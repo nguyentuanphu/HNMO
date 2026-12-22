@@ -206,7 +206,7 @@ public class RemotePlayer : Player, IClientVersionProvider, IHasIpAddress, IHasC
 
                 // HNMO's stack rules answer for this player while its request is handled (unlocked stack kinds).
                 GameLogic.PlugIns.ItemStacks.ItemStackRules.CurrentPlayer = this;
-                if (this.PlayerState.CurrentState == PlayerState.Playing)
+                if (this.PlayerState.CurrentState.IsLoggedIn())
                 {
                     await GameLogic.PlugIns.AntiCheat.AntiCheatPlugIn.NotifyClientPacketAsync(this).ConfigureAwait(false);
                 }

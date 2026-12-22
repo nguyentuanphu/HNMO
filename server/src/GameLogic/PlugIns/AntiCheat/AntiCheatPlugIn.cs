@@ -5,9 +5,9 @@
 namespace HNMO.GameLogic.PlugIns.AntiCheat;
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
-using System.Diagnostics;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -16,6 +16,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Attributes;
 using HNMO.Interfaces;
 using HNMO.PlugIns;
+using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// Server-side anti-cheat enforcement &amp; violation audit plug-in (per-IP multi-client limits, attack cadence checks, safe-zone audit).
@@ -32,6 +33,9 @@ public sealed class AntiCheatPlugIn :
     IAttackSpeedCheckPlugIn
 {
     private readonly ConditionalWeakTable<Player, PlayerAttackTracker> _trackers = new();
+
+    /// <summary>The game servers of this realm whose players were seen, for counting the windows of one computer.</summary>
+    private readonly ConcurrentDictionary<byte, IGameContext> _contexts = new();
     private readonly TimeProvider _timeProvider;
     private AntiCheatAuditStore? _auditStore;
 
@@ -104,43 +108,22 @@ public sealed class AntiCheatPlugIn :
         }
 
         var ip = AntiCheatEngine.NormalizeIp((player as IHasIpAddress)?.IpAddress);
-        var limitsPath = LoginLimitsStore.ResolveDefaultPath(AppContext.BaseDirectory);
-        var loginLimits = System.IO.File.Exists(limitsPath)
-            ? LoginLimitsStore.Load(limitsPath)
-            : new LoginLimitsSettings
-            {
-                MaxWindowsPerIp = cfg.MaxConnectionsPerIp,
-                MaxWindowsPerPc = 0,
-                ExemptHostPc = cfg.ExemptLoopbackFromIpLimit,
-                OverLimitMode = cfg.IpLimitLogOnly ? "log" : "block",
-            };
-
-        var machineId = (player as IHasClientMachineId)?.ClientMachineId?.Trim();
+        var loginLimits = LoadLoginLimitsOrDefault(cfg);
+        var machineId = MachineIdOf(player);
         var concurrentOthers = 0;
-        var concurrentSamePc = 0;
         await player.GameContext.ForEachPlayerAsync(other =>
         {
-            if (!ReferenceEquals(other, player)
-                && (other.Account is not null || other.LoginServerRegistration is not null)
-                && other.PlayerState.CurrentState != PlayerState.Initial
-                && other.PlayerState.CurrentState != PlayerState.LoginScreen
-                && other.PlayerState.CurrentState != PlayerState.Disconnected
-                && other.PlayerState.CurrentState != PlayerState.Finished)
+            if (IsOtherLoggedInPlayer(player, other)
+                && string.Equals(AntiCheatEngine.NormalizeIp((other as IHasIpAddress)?.IpAddress), ip, StringComparison.Ordinal))
             {
-                if (string.Equals(AntiCheatEngine.NormalizeIp((other as IHasIpAddress)?.IpAddress), ip, StringComparison.Ordinal))
-                {
-                    concurrentOthers++;
-                }
-
-                if (!string.IsNullOrWhiteSpace(machineId)
-                    && string.Equals((other as IHasClientMachineId)?.ClientMachineId?.Trim(), machineId, StringComparison.OrdinalIgnoreCase))
-                {
-                    concurrentSamePc++;
-                }
+                concurrentOthers++;
             }
 
             return Task.CompletedTask;
         }).ConfigureAwait(false);
+
+        var pcUsage = await this.GetPcUsageAsync(player, loginLimits).ConfigureAwait(false);
+        var concurrentSamePc = Math.Max(0, pcUsage.Windows - 1);
 
         var decision = LoginLimitsStore.Evaluate(loginLimits, ip, machineId, concurrentOthers, concurrentSamePc);
         if (decision.Exceeded)
@@ -171,149 +154,134 @@ public sealed class AntiCheatPlugIn :
             }
         }
 
-        await this.EvaluateMultiWindowCorrelationAsync(player, loginLimits).ConfigureAwait(false);
+        await this.EvaluateMultiWindowCorrelationAsync(player, pcUsage).ConfigureAwait(false);
     }
 
     /// <summary>
-    /// Notifies the active <see cref="AntiCheatPlugIn"/> of an incoming client packet during active play
-    /// to detect sustained packet/action floods (flag-only, never disconnects).
+    /// Counts an incoming client packet of a logged-in player for the flood check (flag-only, never disconnects).
+    /// This runs for every packet before it's handled: it allocates nothing, reads no file and never throws.
     /// </summary>
     /// <param name="player">The player sending the packet.</param>
-    /// <returns>A task.</returns>
-    public static ValueTask NotifyClientPacketAsync(Player? player)
+    /// <returns>A task, already completed unless the player is flagged right now.</returns>
+    public static ValueTask NotifyClientPacketAsync(Player player)
     {
-        if (player?.GameContext is not { } context)
+        try
+        {
+            if (player.GameContext.PlugInManager.GetActivePlugInsOf<IAttackSpeedCheckPlugIn>() is not IList<IAttackSpeedCheckPlugIn> plugIns)
+            {
+                return ValueTask.CompletedTask;
+            }
+
+            for (var i = 0; i < plugIns.Count; i++)
+            {
+                if (plugIns[i] is AntiCheatPlugIn antiCheat)
+                {
+                    return antiCheat.RecordClientPacketAsync(player);
+                }
+            }
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            // The host switched a plug-in off at this moment.
+        }
+
+        return ValueTask.CompletedTask;
+    }
+
+    /// <summary>
+    /// Counts a client packet of a player and flags the player when the flood lasts (flag-only, never disconnects).
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <returns>A task, already completed unless the player is flagged right now.</returns>
+    public ValueTask RecordClientPacketAsync(Player player)
+    {
+        if (this.Configuration is not { Enabled: true, DetectPacketFlood: true } cfg)
         {
             return ValueTask.CompletedTask;
         }
 
-        var instance = context.PlugInManager.GetActivePlugInsOf<IAttackSpeedCheckPlugIn>()
-            .OfType<AntiCheatPlugIn>()
-            .FirstOrDefault();
-        return instance is null ? ValueTask.CompletedTask : instance.RecordClientPacketAsync(player);
+        var tracker = this._trackers.GetOrCreateValue(player);
+        AntiCheatFlagResult result;
+        lock (tracker.Lock)
+        {
+            result = AntiCheatEngine.EvaluatePacketFlood(cfg, this.GetMilliseconds(), tracker.PacketFlood);
+            if (!result.IsFlagged || !tracker.TryFlag(AntiCheatSignal.PacketFlood, this.GetMilliseconds(), cfg))
+            {
+                return ValueTask.CompletedTask;
+            }
+        }
+
+        return this.RecordPlayFlagAsync(player, cfg, AntiCheatSignal.PacketFlood, result);
     }
 
     /// <summary>
-    /// Records a client packet/action for Check 2 (sustained packet/action flood detection).
-    /// Flag-only: never bans, mutes, or disconnects.
+    /// Flags a player whose computer has more game windows online than the host allows (flag-only, never disconnects).
+    /// </summary>
+    /// <param name="player">The player who just logged in.</param>
+    /// <param name="usage">The game windows of the player's computer.</param>
+    /// <returns>A task.</returns>
+    internal async ValueTask EvaluateMultiWindowCorrelationAsync(Player player, PcUsage usage)
+    {
+        if (this.Configuration is not { } cfg)
+        {
+            return;
+        }
+
+        var result = AntiCheatEngine.EvaluateMultiWindowCorrelation(cfg, usage);
+        if (!result.IsFlagged)
+        {
+            return;
+        }
+
+        var tracker = this._trackers.GetOrCreateValue(player);
+        lock (tracker.Lock)
+        {
+            if (!tracker.TryFlag(AntiCheatSignal.MultiWindow, this.GetMilliseconds(), cfg))
+            {
+                return;
+            }
+        }
+
+        await this.RecordPlayFlagAsync(player, cfg, AntiCheatSignal.MultiWindow, result, usage).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Counts the game windows which are online from the player's computer, on every game server of this realm.
     /// </summary>
     /// <param name="player">The player.</param>
-    /// <returns>A task.</returns>
-    public async ValueTask RecordClientPacketAsync(Player player)
+    /// <param name="limits">The host's login limits.</param>
+    /// <returns>The windows; none when the client didn't say which computer it runs on.</returns>
+    internal async ValueTask<PcUsage> GetPcUsageAsync(Player player, LoginLimitsSettings limits)
     {
-        if (player is null
-            || this.Configuration is not { Enabled: true, DetectPacketFlood: true } cfg
-            || AntiCheatEngine.IsExemptFromUnattendedLoop(player))
+        if (MachineIdOf(player) is not { } machineId)
         {
-            return;
+            return default;
         }
 
-        var nowUtc = this._timeProvider.GetUtcNow().UtcDateTime;
-        var tracker = this._trackers.GetOrCreateValue(player);
-        (bool IsFlagged, string Reason) floodEval;
-        var shouldLog = false;
-
-        lock (tracker.Lock)
-        {
-            floodEval = AntiCheatEngine.EvaluatePacketFlood(
-                cfg,
-                nowUtc,
-                ref tracker.PacketWindowStartUtc,
-                ref tracker.PacketCountInWindow,
-                ref tracker.ConsecutiveOverLimitWindows);
-
-            if (floodEval.IsFlagged
-                && (tracker.LastPacketFloodFlagUtc is null
-                    || (nowUtc - tracker.LastPacketFloodFlagUtc.Value).TotalMinutes >= Math.Max(1, cfg.BotLikeCooldownMinutes)))
-            {
-                tracker.LastPacketFloodFlagUtc = nowUtc;
-                shouldLog = true;
-            }
-        }
-
-        if (shouldLog)
-        {
-            await this.RecordPlayFlagAsync(player, "PacketFlood", floodEval.Reason, nowUtc).ConfigureAwait(false);
-            await this.EvaluateMultiWindowCorrelationAsync(player).ConfigureAwait(false);
-        }
-    }
-
-    /// <summary>
-    /// Evaluates Check 4 (per-computer multi-window correlation using <c>ClientMachineId</c> and <c>MaxWindowsPerPc</c>).
-    /// Flag-only: never bans, mutes, or disconnects.
-    /// </summary>
-    /// <param name="player">The player to evaluate.</param>
-    /// <param name="loginLimitsOverride">Optional preloaded login limits settings.</param>
-    /// <returns>A task.</returns>
-    public async ValueTask EvaluateMultiWindowCorrelationAsync(Player player, LoginLimitsSettings? loginLimitsOverride = null)
-    {
-        if (player is null
-            || this.Configuration is not { Enabled: true, DetectMultiWindowCorrelation: true } cfg)
-        {
-            return;
-        }
-
-        var machineId = (player as IHasClientMachineId)?.ClientMachineId?.Trim();
-        if (string.IsNullOrWhiteSpace(machineId))
-        {
-            return;
-        }
-
-        var loginLimits = loginLimitsOverride ?? LoadLoginLimitsOrDefault(cfg);
-        var nowUtc = this._timeProvider.GetUtcNow().UtcDateTime;
-        var cooldownMinutes = Math.Max(1, cfg.BotLikeCooldownMinutes);
-        var samePcCount = 1;
+        KnownGameContextRegistry.TryRegister(this._contexts, player.GameContext, out _);
+        var others = 0;
         var flaggedPeers = 0;
-
-        await player.GameContext.ForEachPlayerAsync(other =>
+        var nowMs = this.GetMilliseconds();
+        foreach (var context in this._contexts.Values.Where(KnownGameContextRegistry.IsContextActive).Append(player.GameContext).Distinct())
         {
-            if (!ReferenceEquals(other, player)
-                && (other.Account is not null || other.LoginServerRegistration is not null)
-                && other.PlayerState.CurrentState != PlayerState.Initial
-                && other.PlayerState.CurrentState != PlayerState.LoginScreen
-                && other.PlayerState.CurrentState != PlayerState.Disconnected
-                && other.PlayerState.CurrentState != PlayerState.Finished
-                && string.Equals((other as IHasClientMachineId)?.ClientMachineId?.Trim(), machineId, StringComparison.OrdinalIgnoreCase))
+            await context.ForEachPlayerAsync(other =>
             {
-                samePcCount++;
-                if (this._trackers.TryGetValue(other, out var peerTracker))
+                if (IsOtherLoggedInPlayer(player, other) && string.Equals(MachineIdOf(other), machineId, StringComparison.OrdinalIgnoreCase))
                 {
-                    lock (peerTracker.Lock)
+                    others++;
+                    if (this._trackers.TryGetValue(other, out var peer) && peer.HasRecentBotLikeFlag(nowMs, this.Configuration?.BotLikeCooldownMinutes ?? 1))
                     {
-                        if (peerTracker.HasRecentBotLikeFlag(nowUtc, cooldownMinutes))
-                        {
-                            flaggedPeers++;
-                        }
+                        flaggedPeers++;
                     }
                 }
-            }
 
-            return Task.CompletedTask;
-        }).ConfigureAwait(false);
-
-        var eval = AntiCheatEngine.EvaluateMultiWindowCorrelation(cfg, machineId, samePcCount, loginLimits.MaxWindowsPerPc, flaggedPeers);
-        if (!eval.IsFlagged)
-        {
-            return;
+                return Task.CompletedTask;
+            }).ConfigureAwait(false);
         }
 
-        var tracker = this._trackers.GetOrCreateValue(player);
-        var shouldLog = false;
-        lock (tracker.Lock)
-        {
-            if (tracker.LastMultiWindowFlagUtc is null
-                || (nowUtc - tracker.LastMultiWindowFlagUtc.Value).TotalMinutes >= cooldownMinutes)
-            {
-                tracker.LastMultiWindowFlagUtc = nowUtc;
-                shouldLog = true;
-            }
-        }
-
-        if (shouldLog)
-        {
-            var pcContext = BuildPcContext(machineId, samePcCount, loginLimits.MaxWindowsPerPc);
-            await this.RecordPlayFlagAsync(player, "MultiWindowCorrelation", eval.Reason, nowUtc, pcContext).ConfigureAwait(false);
-        }
+        // The login limits decide who has no limit (the host's own computer, address exceptions, the feature switched off).
+        var isOverLimit = LoginLimitsStore.Evaluate(limits, (player as IHasIpAddress)?.IpAddress, machineId, 0, others).Exceeded;
+        return new PcUsage(others + 1, limits.MaxWindowsPerPc, flaggedPeers, isOverLimit);
     }
 
     /// <inheritdoc />
@@ -332,80 +300,43 @@ public sealed class AntiCheatPlugIn :
 
         double? elapsedMs = null;
         (bool IsViolation, string ViolationType, string Reason, bool OverThreshold) eval;
-        (bool IsFlagged, string Reason) botEval = default;
-        (bool IsFlagged, string Reason) loopEval = default;
-        var shouldLogBotFlag = false;
-        var shouldLogLoopFlag = false;
+        var cadence = AntiCheatFlagResult.None;
+        var loop = AntiCheatFlagResult.None;
         var strikeCount = 0;
-        var isExemptFromUnattendedLoop = AntiCheatEngine.IsExemptFromUnattendedLoop(player);
+        var isPlayedByTheGame = AntiCheatEngine.IsPlayedByTheGame(player);
         lock (tracker.Lock)
         {
-            if (tracker.LastAttackTimestamp != 0)
+            if (tracker.LastAttackTimestamp is { } lastAttack)
             {
-                elapsedMs = this._timeProvider.GetElapsedTime(tracker.LastAttackTimestamp, nowTimestamp).TotalMilliseconds;
-                tracker.RecentIntervalsMs.Add(elapsedMs.Value);
-                var maxKeep = Math.Max(4, cfg.BotLikeSampleWindow);
-                while (tracker.RecentIntervalsMs.Count > maxKeep)
-                {
-                    tracker.RecentIntervalsMs.RemoveAt(0);
-                }
-
-                if (!isExemptFromUnattendedLoop)
-                {
-                    tracker.UnattendedLoopIntervalsMs.Add(elapsedMs.Value);
-                    var maxLoopKeep = Math.Clamp(cfg.UnattendedLoopSampleWindow, 10, 500);
-                    while (tracker.UnattendedLoopIntervalsMs.Count > maxLoopKeep)
-                    {
-                        tracker.UnattendedLoopIntervalsMs.RemoveAt(0);
-                    }
-                }
+                elapsedMs = this._timeProvider.GetElapsedTime(lastAttack, nowTimestamp).TotalMilliseconds;
             }
 
             tracker.LastAttackTimestamp = nowTimestamp;
             eval = AntiCheatEngine.EvaluateAttack(cfg, elapsedMs, attackSpeed, agility, tracker.StrikesUtc, nowUtc);
             strikeCount = tracker.StrikesUtc.Count;
 
-            if (!eval.IsViolation)
+            var nowMs = this.GetMilliseconds();
+            cadence = tracker.EvaluateCadence(cfg, isPlayedByTheGame, elapsedMs);
+            if (cadence.IsFlagged && !tracker.TryFlag(AntiCheatSignal.RoboticCadence, nowMs, cfg))
             {
-                var cooldownMinutes = Math.Max(1, cfg.BotLikeCooldownMinutes);
-                botEval = AntiCheatEngine.EvaluateBotLikeCadence(cfg, tracker.RecentIntervalsMs);
-                if (botEval.IsFlagged
-                    && (tracker.LastBotLikeFlagUtc is null
-                        || (nowUtc - tracker.LastBotLikeFlagUtc.Value).TotalMinutes >= cooldownMinutes))
-                {
-                    tracker.LastBotLikeFlagUtc = nowUtc;
-                    shouldLogBotFlag = true;
-                }
+                cadence = AntiCheatFlagResult.None;
+            }
 
-                loopEval = AntiCheatEngine.EvaluateUnattendedLoop(
-                    cfg,
-                    isExemptFromUnattendedLoop,
-                    nowUtc,
-                    ref tracker.UnattendedLoopStartUtc,
-                    tracker.UnattendedLoopIntervalsMs);
-                if (loopEval.IsFlagged
-                    && (tracker.LastUnattendedLoopFlagUtc is null
-                        || (nowUtc - tracker.LastUnattendedLoopFlagUtc.Value).TotalMinutes >= cooldownMinutes))
-                {
-                    tracker.LastUnattendedLoopFlagUtc = nowUtc;
-                    shouldLogLoopFlag = true;
-                }
+            loop = AntiCheatEngine.EvaluateUnattendedLoop(cfg, isPlayedByTheGame, nowMs, elapsedMs, tracker.UnattendedLoop);
+            if (loop.IsFlagged && !tracker.TryFlag(AntiCheatSignal.UnattendedLoop, nowMs, cfg))
+            {
+                loop = AntiCheatFlagResult.None;
             }
         }
 
-        if (shouldLogBotFlag)
+        if (cadence.IsFlagged)
         {
-            await this.RecordPlayFlagAsync(player, "RoboticCadence", botEval.Reason ?? string.Empty, nowUtc, auditViolationType: "BotLikePlay").ConfigureAwait(false);
+            await this.RecordPlayFlagAsync(player, cfg, AntiCheatSignal.RoboticCadence, cadence).ConfigureAwait(false);
         }
 
-        if (shouldLogLoopFlag)
+        if (loop.IsFlagged)
         {
-            await this.RecordPlayFlagAsync(player, "UnattendedLoop", loopEval.Reason ?? string.Empty, nowUtc).ConfigureAwait(false);
-        }
-
-        if (shouldLogBotFlag || shouldLogLoopFlag)
-        {
-            await this.EvaluateMultiWindowCorrelationAsync(player).ConfigureAwait(false);
+            await this.RecordPlayFlagAsync(player, cfg, AntiCheatSignal.UnattendedLoop, loop).ConfigureAwait(false);
         }
 
         if (!eval.IsViolation)
@@ -483,108 +414,136 @@ public sealed class AntiCheatPlugIn :
             };
     }
 
-    private static string BuildPcContext(string? machineId, int samePcCount, int maxWindowsPerPc)
-    {
-        if (string.IsNullOrWhiteSpace(machineId))
-        {
-            return string.Empty;
-        }
+    private static string? MachineIdOf(Player player)
+        => (player as IHasClientMachineId)?.ClientMachineId?.Trim() is { Length: > 0 } id ? id : null;
 
-        var limitText = maxWindowsPerPc > 0 ? maxWindowsPerPc.ToString() : "∞";
-        return $"{samePcCount}/{limitText} windows";
+    private static bool IsOtherLoggedInPlayer(Player player, Player other)
+        => !ReferenceEquals(other, player)
+           && (other.Account is not null || other.LoginServerRegistration is not null)
+           && other.PlayerState.CurrentState.IsLoggedIn();
+
+    /// <summary>Gets the milliseconds of a clock which doesn't jump when the computer's time is set.</summary>
+    private long GetMilliseconds()
+        => (long)(this._timeProvider.GetTimestamp() / (double)this._timeProvider.TimestampFrequency * 1000.0);
+
+    /// <summary>
+    /// Writes a flag down for the host: the review list, the anti-cheat log, the Activity Log and a message to the game
+    /// masters online. Nothing happens to the player, also not when the list can't be saved.
+    /// </summary>
+    private async ValueTask RecordPlayFlagAsync(Player player, AntiCheatConfiguration cfg, string signal, AntiCheatFlagResult result, PcUsage? knownUsage = null)
+    {
+        try
+        {
+            var usage = knownUsage ?? await this.GetPcUsageAsync(player, LoadLoginLimitsOrDefault(cfg)).ConfigureAwait(false);
+            var nowUtc = this._timeProvider.GetUtcNow().UtcDateTime;
+            var character = player.SelectedCharacter?.Name ?? string.Empty;
+            var account = player.Account?.LoginName ?? player.LoginServerRegistration ?? string.Empty;
+            var ip = AntiCheatEngine.NormalizeIp((player as IHasIpAddress)?.IpAddress);
+
+            // The anti-cheat log knows the attack rhythm as "BotLikePlay" since 1.0.8.
+            var violationType = signal == AntiCheatSignal.RoboticCadence ? "BotLikePlay" : signal;
+            var store = this.GetStore(cfg);
+            store.Append(
+                new AntiCheatViolationEntry
+                {
+                    OccurredAtUtc = nowUtc,
+                    Account = account,
+                    Character = character,
+                    IpAddress = ip,
+                    ViolationType = violationType,
+                    Details = result.Reason,
+                    ActionTaken = AntiCheatEngine.LoggedOnlyAction,
+                },
+                cfg.MaxAuditEntries);
+            store.RecordPlayFlag(
+                new AntiCheatPlayFlagEntry
+                {
+                    Account = account,
+                    Character = character,
+                    IpAddress = ip,
+                    ClientMachineId = MachineIdOf(player) ?? string.Empty,
+                    PcWindows = usage.Windows,
+                    PcMaxWindows = usage.MaxWindows,
+                    PcFlaggedPeers = usage.FlaggedPeers,
+                    Signal = signal,
+                    Details = result.Reason,
+                    DetailsVi = result.ReasonVi,
+                    LastFlaggedAtUtc = nowUtc,
+                },
+                cfg.MaxAuditEntries);
+
+            ActivityLog.ActivityLogPlugIn.Get(player.GameContext)?.RecordAntiCheat(player, violationType, $"{result.Reason} Flagged for review only, not disconnected.");
+            await NotifyGameMastersAsync(
+                player.GameContext,
+                $"[Anti-cheat] {character} ({account}): {AntiCheatSignal.NameOf(signal, false)}. Flagged for review only, not disconnected.",
+                $"[Chống gian lận] {character} ({account}): {AntiCheatSignal.NameOf(signal, true)}. Chỉ đánh dấu để xem lại, không ngắt kết nối.").ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            // The packet or attack which raised the flag must still be handled.
+            player.Logger.LogError(ex, "Couldn't write down the anti-cheat flag {Signal}.", signal);
+        }
     }
 
-    private async ValueTask RecordPlayFlagAsync(
-        Player player,
-        string signal,
-        string details,
-        DateTime nowUtc,
-        string? pcContext = null,
-        string? auditViolationType = null)
-    {
-        if (this.Configuration is not { } cfg)
-        {
-            return;
-        }
-
-        var character = player.SelectedCharacter?.Name ?? string.Empty;
-        var account = player.Account?.LoginName ?? player.LoginServerRegistration ?? string.Empty;
-        var ip = AntiCheatEngine.NormalizeIp((player as IHasIpAddress)?.IpAddress);
-        var machineId = (player as IHasClientMachineId)?.ClientMachineId?.Trim() ?? string.Empty;
-        var resolvedPcContext = pcContext ?? (string.IsNullOrWhiteSpace(machineId) ? string.Empty : machineId);
-        var violationType = auditViolationType ?? signal;
-
-        var store = this.GetStore(cfg);
-        store.Append(
-            new AntiCheatViolationEntry
-            {
-                OccurredAtUtc = nowUtc,
-                Account = account,
-                Character = character,
-                IpAddress = ip,
-                ViolationType = violationType,
-                Details = details,
-                ActionTaken = AntiCheatEngine.LoggedOnlyAction,
-            },
-            cfg.MaxAuditEntries);
-
-        store.RecordPlayFlag(
-            new AntiCheatPlayFlagEntry
-            {
-                Account = account,
-                Character = character,
-                IpAddress = ip,
-                ClientMachineId = machineId,
-                PcContext = resolvedPcContext,
-                Signal = signal,
-                Details = details,
-                HitCount = 1,
-                FirstFlaggedAtUtc = nowUtc,
-                LastFlaggedAtUtc = nowUtc,
-            },
-            cfg.MaxAuditEntries);
-
-        ActivityLog.ActivityLogPlugIn.Get(player.GameContext)?.RecordAntiCheat(player, violationType, $"{details} Flag-only, not disconnected.");
-        await NotifyGameMastersAsync(
-            player.GameContext,
-            $"[Anti-cheat] {character} ({account}): flagged ({signal}) - logged only, not disconnected.",
-            $"[Chống gian lận] {character} ({account}): có dấu hiệu ({signal}) - chỉ ghi lại, không ngắt kết nối.").ConfigureAwait(false);
-    }
-
+    /// <summary>What the checks remember of one player; it goes away with the player object.</summary>
     private sealed class PlayerAttackTracker
     {
-        public DateTime PacketWindowStartUtc;
+        private readonly List<double> _recentIntervalsMs = [];
 
-        public int PacketCountInWindow;
-
-        public int ConsecutiveOverLimitWindows;
-
-        public DateTime? UnattendedLoopStartUtc;
+        private readonly Dictionary<string, long> _lastFlagMs = [];
 
         public object Lock { get; } = new();
 
-        public long LastAttackTimestamp { get; set; }
+        public long? LastAttackTimestamp { get; set; }
 
         public List<DateTime> StrikesUtc { get; } = [];
 
-        public List<double> RecentIntervalsMs { get; } = [];
+        public PacketFloodState PacketFlood { get; } = new();
 
-        public DateTime? LastBotLikeFlagUtc { get; set; }
+        public UnattendedLoopState UnattendedLoop { get; } = new();
 
-        public DateTime? LastPacketFloodFlagUtc { get; set; }
+        /// <summary>Adds the time since the last attack and looks at the attack rhythm.</summary>
+        public AntiCheatFlagResult EvaluateCadence(AntiCheatConfiguration cfg, bool isPlayedByTheGame, double? elapsedMs)
+        {
+            if (!cfg.DetectBotLikePlay || isPlayedByTheGame)
+            {
+                this._recentIntervalsMs.Clear();
+                return AntiCheatFlagResult.None;
+            }
 
-        public List<double> UnattendedLoopIntervalsMs { get; } = [];
+            if (elapsedMs is { } elapsed)
+            {
+                this._recentIntervalsMs.Add(elapsed);
+                var maxKeep = Math.Clamp(cfg.BotLikeSampleWindow, 4, 100);
+                if (this._recentIntervalsMs.Count > maxKeep)
+                {
+                    this._recentIntervalsMs.RemoveRange(0, this._recentIntervalsMs.Count - maxKeep);
+                }
+            }
 
-        public DateTime? LastUnattendedLoopFlagUtc { get; set; }
+            return AntiCheatEngine.EvaluateBotLikeCadence(cfg, this._recentIntervalsMs);
+        }
 
-        public DateTime? LastMultiWindowFlagUtc { get; set; }
+        /// <summary>Whether a signal may be written down now, or was a short time ago (the cooldown).</summary>
+        public bool TryFlag(string signal, long nowMs, AntiCheatConfiguration cfg)
+        {
+            if (this._lastFlagMs.TryGetValue(signal, out var last) && nowMs - last < CooldownMs(cfg.BotLikeCooldownMinutes))
+            {
+                return false;
+            }
 
-        public bool HasRecentBotLikeFlag(DateTime nowUtc, int cooldownMinutes)
-            => IsRecent(this.LastBotLikeFlagUtc, nowUtc, cooldownMinutes)
-               || IsRecent(this.LastPacketFloodFlagUtc, nowUtc, cooldownMinutes)
-               || IsRecent(this.LastUnattendedLoopFlagUtc, nowUtc, cooldownMinutes);
+            this._lastFlagMs[signal] = nowMs;
+            return true;
+        }
 
-        private static bool IsRecent(DateTime? timestamp, DateTime nowUtc, int cooldownMinutes)
-            => timestamp.HasValue && (nowUtc - timestamp.Value).TotalMinutes < cooldownMinutes;
+        public bool HasRecentBotLikeFlag(long nowMs, int cooldownMinutes)
+        {
+            lock (this.Lock)
+            {
+                return this._lastFlagMs.Any(f => f.Key != AntiCheatSignal.MultiWindow && nowMs - f.Value < CooldownMs(cooldownMinutes));
+            }
+        }
+
+        private static long CooldownMs(int minutes) => Math.Clamp(minutes, 1, 1440) * 60_000L;
     }
 }

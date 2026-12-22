@@ -523,3 +523,5 @@ typedef void(CORECLR_DELEGATE_CALLTYPE* SendHnmoMatchingCommand)(int32_t, const 
 typedef void(CORECLR_DELEGATE_CALLTYPE* SendHnmoStoreSearchRequest)(int32_t, const char16_t* );
 
 typedef void(CORECLR_DELEGATE_CALLTYPE* SendHnmoMuRummyCommand)(int32_t, const char16_t* );
+
+typedef void(CORECLR_DELEGATE_CALLTYPE* SendHnmoClientDevice)(int32_t, const char16_t* );

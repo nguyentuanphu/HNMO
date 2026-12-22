@@ -1,6 +1,7 @@
 // The login flow of the client (Scenes/LoginScene, CharacterScene): server list from
 // the connect server, then login and character list on the chosen game server.
 
+import { deviceId } from '../deviceId.js';
 import { currentLanguage } from '../i18n.js';
 import { Connection } from './connection.js';
 import type { ServerAddress } from './connection.js';
@@ -222,6 +223,7 @@ export async function login(relayUrl: string, gameServer: ServerAddress, usernam
   const entered = connection.waitFor(...packetOf('ServerToClient', 'GameServerEntered'));
   await connection.open();
   const welcome = read<GameServerEntered>('ServerToClient', 'GameServerEntered', await entered);
+  sendDeviceId(connection);
   const response = await connection.request<LoginResponse>('ClientToServer', 'LoginLongPassword', {
     Username: xor3Field(username, USERNAME_BYTES),
     Password: xor3Field(password, PASSWORD_BYTES),
@@ -244,6 +246,7 @@ export async function loginWithTicket(relayUrl: string, gameServer: ServerAddres
   const entered = connection.waitFor(...packetOf('ServerToClient', 'GameServerEntered'));
   await connection.open();
   const welcome = read<GameServerEntered>('ServerToClient', 'GameServerEntered', await entered);
+  sendDeviceId(connection);
   const response = await connection.request<LoginResponse>('ClientToServer', 'HnmoTicketLogin', {
     Username: username,
     Ticket: ticket,
@@ -255,6 +258,12 @@ export async function loginWithTicket(relayUrl: string, gameServer: ServerAddres
   }
   connection.playerId = welcome.PlayerId;
   return connection;
+}
+
+// Tells the server which browser this is before the login, for the window limit per computer. Unknown stays unsaid.
+function sendDeviceId(connection: Connection): void {
+  const id = deviceId();
+  if (id) connection.send('ClientToServer', 'HnmoClientDevice', { DeviceId: id });
 }
 
 function ticketRefusedMessage(): string {

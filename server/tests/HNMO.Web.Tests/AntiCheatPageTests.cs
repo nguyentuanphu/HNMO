@@ -129,6 +129,15 @@ public class AntiCheatPageTests
         }
     }
 
+    /// <summary>Only administrators open the page: it has addresses and computer ids.</summary>
+    [Test]
+    public void OnlyAdministratorsOpenThePage()
+    {
+        var authorize = typeof(AntiCheat).GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AuthorizeAttribute), inherit: true)
+            .Cast<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>();
+        Assert.That(authorize.Select(a => a.Policy), Does.Contain(HNMO.Web.AdminPanel.Auth.AdminPolicies.Administrator));
+    }
+
     /// <summary>
     /// Verifies that <see cref="AntiCheat"/> exposes bot-like play flag settings in EN/VI
     /// and renders the flagged-players review table with Dismiss and Open in /bans actions.
@@ -137,16 +146,22 @@ public class AntiCheatPageTests
     /// <param name="expectedSettingsHeader">Expected settings header text.</param>
     /// <param name="expectedReviewHeader">Expected review header prefix.</param>
     /// <param name="expectedDismissText">Expected Dismiss button text.</param>
-    /// <param name="expectedBanLinkText">Expected Open in /bans link text.</param>
+    /// <param name="expectedBanLinkText">Expected ban page link text.</param>
+    /// <param name="expectedSignal">Expected name of the signal.</param>
+    /// <param name="expectedWindows">Expected windows of the computer.</param>
+    /// <param name="expectedReason">Expected reason.</param>
     /// <returns>The task.</returns>
-    [TestCase("en", "Bot-Like Play Flags (Flag Only — Host Decides)", "Flagged Players Review (1)", "Dismiss", "Open in /bans")]
-    [TestCase("vi", "Cảnh Báo Chơi Như Bot (Chỉ Đánh Dấu — Chủ Phòng Quyết Định)", "Danh Sách Đánh Dấu Chơi Như Bot (1)", "Bỏ qua", "Mở trong /bans")]
+    [TestCase("en", "Bot-Like Play Flags (Flag Only — Host Decides)", "Flagged Players Review (1)", "Dismiss", "Open in Bans", "Robotic attack rhythm", "Windows: 3 (allowed: 2)", "The reason.")]
+    [TestCase("vi", "Cảnh Báo Chơi Như Bot (Chỉ Đánh Dấu — Chủ Phòng Quyết Định)", "Danh Sách Đánh Dấu Chơi Như Bot (1)", "Bỏ qua", "Mở trang khóa", "Nhịp đánh như máy", "Cửa sổ: 3 (cho phép: 2)", "Lý do.")]
     public async Task BotLikePlaySettingsAndFlaggedPlayersReview_RendersEnVi_AndSupportsDismissAndOpenInBansAsync(
         string culture,
         string expectedSettingsHeader,
         string expectedReviewHeader,
         string expectedDismissText,
-        string expectedBanLinkText)
+        string expectedBanLinkText,
+        string expectedSignal,
+        string expectedWindows,
+        string expectedReason)
     {
         var previous = CultureInfo.CurrentUICulture;
         var file = Path.Combine(Path.GetTempPath(), $"hnmo-ac-flags-{Guid.NewGuid():N}.json");
@@ -161,9 +176,11 @@ public class AntiCheatPageTests
                     Character = "DarkLord99",
                     IpAddress = "203.0.113.55",
                     ClientMachineId = "pc-review-1",
-                    PcContext = "3/2 windows",
-                    Signal = "RoboticCadence",
-                    Details = "12 consecutive attacks with 0.0ms spread.",
+                    PcWindows = 3,
+                    PcMaxWindows = 2,
+                    Signal = AntiCheatSignal.RoboticCadence,
+                    Details = "The reason.",
+                    DetailsVi = "Lý do.",
                     HitCount = 4,
                     FirstFlaggedAtUtc = new DateTime(2026, 12, 22, 1, 0, 0, DateTimeKind.Utc),
                     LastFlaggedAtUtc = new DateTime(2026, 12, 22, 2, 0, 0, DateTimeKind.Utc),
@@ -212,8 +229,17 @@ public class AntiCheatPageTests
             Assert.That(reviewCard, Does.Contain("DarkLord99"));
             Assert.That(reviewCard, Does.Contain("203.0.113.55"));
             Assert.That(reviewCard, Does.Contain("pc-review-1"));
-            Assert.That(reviewCard, Does.Contain("3/2 windows"));
-            Assert.That(reviewCard, Does.Contain("RoboticCadence"));
+            Assert.That(reviewCard, Does.Contain(expectedWindows));
+            Assert.That(reviewCard, Does.Contain(expectedSignal));
+            Assert.That(reviewCard, Does.Contain(expectedReason));
+            Assert.That(cut.Markup, Does.Not.Contain("MU Helper").And.Not.Contain("ClientMachineId").And.Not.Contain("MaxWindowsPerPc"));
+
+            // The host's time zone and its times, not UTC under a wrong name.
+            var zone = HNMO.GameLogic.PlugIns.HnmoStateStore.ResolveTimeZone(null);
+            var last = HNMO.GameLogic.PlugIns.HnmoStateStore.ToTimeZone(new DateTime(2026, 12, 22, 2, 0, 0, DateTimeKind.Utc), zone);
+            Assert.That(reviewCard, Does.Contain($"({zone.Id})"));
+            Assert.That(reviewCard, Does.Contain(last.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)));
+            Assert.That(cut.FindAll("#anti-cheat-play-flags button, #anti-cheat-play-flags a").Select(e => e.GetAttribute("title")), Is.All.Not.Null.And.All.Not.Empty);
             Assert.That(reviewCard, Does.Contain("4"));
 
             var openBansLink = cut.Find("a.play-flag-open-bans");

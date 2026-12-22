@@ -7305,4 +7305,32 @@ public static class ConnectionExtensions
         }
 
         await connection.SendAsync(WritePacket).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoClientDevice" /> to this connection.
+    /// </summary>
+    /// <param name="connection">The connection.</param>
+    /// <param name="deviceId">The random id which the browser keeps, as a UUID.</param>
+    /// <remarks>
+    /// Is sent by the client when: The web game has connected to the game server, just before it logs in.
+    /// Causes reaction on server side: The server remembers which browser the connection belongs to, for the window limit per computer. It sends no answer.
+    /// </remarks>
+    public static async ValueTask SendHnmoClientDeviceAsync(this IConnection? connection, string @deviceId)
+    {
+        if (connection is null)
+        {
+            return;
+        }
+
+        int WritePacket()
+        {
+            var length = HnmoClientDeviceRef.Length;
+            var packet = new HnmoClientDeviceRef(connection.Output.GetSpan(length)[..length]);
+            packet.DeviceId = @deviceId;
+
+            return packet.Header.Length;
+        }
+
+        await connection.SendAsync(WritePacket).ConfigureAwait(false);
     }}
