@@ -19,8 +19,6 @@ namespace HNMO.ClientLauncher
         private System.Windows.Forms.Button closeButton = null!;
         private System.Windows.Forms.GroupBox groupBox5 = null!;
         private System.Windows.Forms.ComboBox clientResolutionComboBox = null!;
-        private System.Windows.Forms.GroupBox groupBox1 = null!;
-        private System.Windows.Forms.ComboBox colorDepthComboBox = null!;
         private System.Windows.Forms.GroupBox groupBoxGraphics = null!;
         private System.Windows.Forms.ComboBox graphicsPresetComboBox = null!;
 
@@ -62,8 +60,6 @@ namespace HNMO.ClientLauncher
             this.closeButton = new System.Windows.Forms.Button();
             this.groupBox5 = new System.Windows.Forms.GroupBox();
             this.clientResolutionComboBox = new System.Windows.Forms.ComboBox();
-            this.groupBox1 = new System.Windows.Forms.GroupBox();
-            this.colorDepthComboBox = new System.Windows.Forms.ComboBox();
             this.groupBoxGraphics = new System.Windows.Forms.GroupBox();
             this.graphicsPresetComboBox = new System.Windows.Forms.ComboBox();
 
@@ -72,7 +68,6 @@ namespace HNMO.ClientLauncher
             ((System.ComponentModel.ISupportInitialize)this.musicVolumeTrackBar).BeginInit();
             this.groupBox4.SuspendLayout();
             this.groupBox5.SuspendLayout();
-            this.groupBox1.SuspendLayout();
             this.groupBoxGraphics.SuspendLayout();
             this.SuspendLayout();
 
@@ -92,27 +87,11 @@ namespace HNMO.ClientLauncher
             this.clientResolutionComboBox.Location = new System.Drawing.Point(10, 22);
             this.clientResolutionComboBox.Size = new System.Drawing.Size(320, 24);
 
-            // Color Depth
-            this.groupBox1.BackColor = bgCard;
-            this.groupBox1.ForeColor = gold;
-            this.groupBox1.Location = new System.Drawing.Point(16, 78);
-            this.groupBox1.Size = new System.Drawing.Size(164, 56);
-            this.groupBox1.TabStop = false;
-            this.groupBox1.Text = "Color Depth";
-            this.groupBox1.Controls.Add(this.colorDepthComboBox);
-
-            this.colorDepthComboBox.BackColor = bgInput;
-            this.colorDepthComboBox.ForeColor = textLight;
-            this.colorDepthComboBox.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this.colorDepthComboBox.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
-            this.colorDepthComboBox.Location = new System.Drawing.Point(10, 22);
-            this.colorDepthComboBox.Size = new System.Drawing.Size(144, 24);
-
             // Graphics Preset
             this.groupBoxGraphics.BackColor = bgCard;
             this.groupBoxGraphics.ForeColor = gold;
-            this.groupBoxGraphics.Location = new System.Drawing.Point(192, 78);
-            this.groupBoxGraphics.Size = new System.Drawing.Size(164, 56);
+            this.groupBoxGraphics.Location = new System.Drawing.Point(16, 78);
+            this.groupBoxGraphics.Size = new System.Drawing.Size(340, 56);
             this.groupBoxGraphics.TabStop = false;
             this.groupBoxGraphics.Text = "Graphics:";
             this.groupBoxGraphics.Controls.Add(this.graphicsPresetComboBox);
@@ -122,7 +101,7 @@ namespace HNMO.ClientLauncher
             this.graphicsPresetComboBox.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.graphicsPresetComboBox.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
             this.graphicsPresetComboBox.Location = new System.Drawing.Point(10, 22);
-            this.graphicsPresetComboBox.Size = new System.Drawing.Size(144, 24);
+            this.graphicsPresetComboBox.Size = new System.Drawing.Size(320, 24);
 
             // Sound
             this.groupBox3.BackColor = bgCard;
@@ -237,7 +216,6 @@ namespace HNMO.ClientLauncher
             this.Controls.AddRange(new System.Windows.Forms.Control[]
             {
                 this.groupBox5,
-                this.groupBox1,
                 this.groupBoxGraphics,
                 this.groupBox3,
                 this.groupBox4,
@@ -252,7 +230,6 @@ namespace HNMO.ClientLauncher
             ((System.ComponentModel.ISupportInitialize)this.musicVolumeTrackBar).EndInit();
             this.groupBox4.ResumeLayout(false);
             this.groupBox5.ResumeLayout(false);
-            this.groupBox1.ResumeLayout(false);
             this.groupBoxGraphics.ResumeLayout(false);
             this.ResumeLayout(false);
             this.PerformLayout();

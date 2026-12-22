@@ -80,34 +80,31 @@ public class ClientSettingsAndServersTests
         });
     }
 
-    /// <summary>Verifies that color depth loads from and persists to <c>config.ini</c> via <see cref="ConfigIniSettingsStore"/>.</summary>
+    /// <summary>Verifies that <see cref="ClientSettingsDialog"/> removes the Color depth control per D8 and round-trips INI settings.</summary>
     [Test]
-    public void ClientSettingsDialog_PersistsColorDepthViaConfigIniSettingsStore()
+    public void ClientSettingsDialog_RemovesColorDepthControl_AndRoundTripsIniSettings()
     {
         var iniPath = Path.Combine(this._tempDir, "config.ini");
         File.WriteAllText(
             iniPath,
-            "[Graphics]\nColorDepth=16\n[Window]\nWidth=1024\nHeight=768\nWindowed=1\n");
+            "[Window]\nWidth=1024\nHeight=768\nWindowed=1\n[Audio]\nSoundVolume=6\nMusicVolume=4\n");
 
-        using (var dialog = new ClientSettingsDialog("en", iniPath))
+        using var dialog = new ClientSettingsDialog("en", iniPath);
+        var allTexts = CollectControlTexts(dialog);
+        Assert.That(allTexts, Does.Not.Contain("Color Depth"));
+
+        dialog.SoundVolumeValueForTests = 7;
+        dialog.MusicVolumeValueForTests = 2;
+        dialog.SaveForTests(saveRegistry: false);
+
+        var reloaded = ConfigIniSettingsStore.Load(iniPath);
+        Assert.Multiple(() =>
         {
-            Assert.That(dialog.SelectedColorDepthIndexForTests, Is.EqualTo(0));
-            dialog.SelectedColorDepthIndexForTests = 1;
-            dialog.SaveForTests(saveRegistry: false);
-        }
-
-        var reloaded32 = ConfigIniSettingsStore.Load(iniPath);
-        Assert.That(reloaded32.ColorDepth, Is.EqualTo(32));
-
-        using (var dialog2 = new ClientSettingsDialog("en", iniPath))
-        {
-            Assert.That(dialog2.SelectedColorDepthIndexForTests, Is.EqualTo(1));
-            dialog2.SelectedColorDepthIndexForTests = 0;
-            dialog2.SaveForTests(saveRegistry: false);
-        }
-
-        var reloaded16 = ConfigIniSettingsStore.Load(iniPath);
-        Assert.That(reloaded16.ColorDepth, Is.EqualTo(16));
+            Assert.That(reloaded.Width, Is.EqualTo(1024));
+            Assert.That(reloaded.Height, Is.EqualTo(768));
+            Assert.That(reloaded.SoundVolume, Is.EqualTo(7));
+            Assert.That(reloaded.MusicVolume, Is.EqualTo(2));
+        });
     }
 
     /// <summary>Verifies that <see cref="ClientSettingsDialog"/> localizes all visible controls in EN and VI.</summary>
@@ -131,8 +128,6 @@ public class ClientSettingsAndServersTests
             }
 
             Assert.That(viTexts["Title"], Is.EqualTo(LauncherLocalization.Get("SettingsTitle", "vi")));
-            Assert.That(viTexts["ColorDepth16"], Is.EqualTo(LauncherLocalization.Get("ColorDepth16", "vi")));
-            Assert.That(viTexts["ColorDepth32"], Is.EqualTo(LauncherLocalization.Get("ColorDepth32", "vi")));
             Assert.That(viTexts["Save"], Is.EqualTo(LauncherLocalization.Get("Ok", "vi")));
             Assert.That(viTexts["Cancel"], Is.EqualTo(LauncherLocalization.Get("Cancel", "vi")));
         });

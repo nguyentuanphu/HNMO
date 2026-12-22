@@ -42,8 +42,6 @@ public static class LauncherLocalization
         ["SettingsTitle"] = ("Client Settings", "Cài đặt trò chơi"),
         ["Resolution"] = ("Screen Resolution", "Độ phân giải"),
         ["ColorDepth"] = ("Color Depth", "Độ sâu màu"),
-        ["ColorDepth16"] = ("Min Color (16 bit)", "Màu tối thiểu (16 bit)"),
-        ["ColorDepth32"] = ("Max Color (32 bit)", "Màu tối đa (32 bit)"),
         ["Sound"] = ("Sound", "Âm thanh"),
         ["SoundEffects"] = ("Sound Effects", "Hiệu ứng âm thanh"),
         ["BackgroundMusic"] = ("Background Music", "Nhạc nền"),

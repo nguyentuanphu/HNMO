@@ -39,11 +39,6 @@ internal partial class ClientSettingsDialog : Form
         this.clientResolutionComboBox.DisplayMember = nameof(ClientResolution.Caption);
         this.clientResolutionComboBox.ValueMember = nameof(ClientResolution.Index);
         this.clientResolutionComboBox.DataSource = LauncherSettings.DefaultResolutions;
-        this.colorDepthComboBox.Items.AddRange(new object[]
-        {
-            LauncherLocalization.Get("ColorDepth16", this._language),
-            LauncherLocalization.Get("ColorDepth32", this._language),
-        });
         this.graphicsPresetComboBox.Items.AddRange(new object[]
         {
             LauncherLocalization.Get("Low", this._language),
@@ -82,14 +77,6 @@ internal partial class ClientSettingsDialog : Form
 
     /// <summary>Gets a value indicating whether the native window icon handle is still live (for tests).</summary>
     internal bool HasLiveIconHandleForTests => this._iconHandle != IntPtr.Zero;
-
-    /// <summary>Gets or sets the selected color depth index (0 = 16-bit, 1 = 32-bit) for tests.</summary>
-    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    internal int SelectedColorDepthIndexForTests
-    {
-        get => this.colorDepthComboBox.SelectedIndex;
-        set => this.colorDepthComboBox.SelectedIndex = Math.Clamp(value, 0, Math.Max(0, this.colorDepthComboBox.Items.Count - 1));
-    }
 
     /// <summary>Gets or sets the sound volume slider value (0..10) for tests.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -141,9 +128,6 @@ internal partial class ClientSettingsDialog : Form
     {
         ["Title"] = this.Text,
         ["Resolution"] = this.groupBox5.Text,
-        ["ColorDepth"] = this.groupBox1.Text,
-        ["ColorDepth16"] = this.colorDepthComboBox.Items.Count > 0 ? this.colorDepthComboBox.Items[0]?.ToString() ?? string.Empty : string.Empty,
-        ["ColorDepth32"] = this.colorDepthComboBox.Items.Count > 1 ? this.colorDepthComboBox.Items[1]?.ToString() ?? string.Empty : string.Empty,
         ["Graphics"] = this.groupBoxGraphics.Text,
         ["Sound"] = this.groupBox3.Text,
         ["SoundEffects"] = this.soundActiveCheckBox.Text,
@@ -222,7 +206,6 @@ internal partial class ClientSettingsDialog : Form
     {
         this.Text = LauncherLocalization.Get("SettingsTitle", this._language);
         this.groupBox5.Text = LauncherLocalization.Get("Resolution", this._language);
-        this.groupBox1.Text = LauncherLocalization.Get("ColorDepth", this._language);
         this.groupBoxGraphics.Text = LauncherLocalization.Get("Graphics", this._language).TrimEnd(':');
         this.groupBox3.Text = LauncherLocalization.Get("Sound", this._language);
         this.soundActiveCheckBox.Text = LauncherLocalization.Get("SoundEffects", this._language);
@@ -253,7 +236,6 @@ internal partial class ClientSettingsDialog : Form
 
     private void ReadConfig(ClientSettings clientSettings)
     {
-        this.colorDepthComboBox.SelectedIndex = clientSettings.ClientColorDepth == ClientColorDepth.Bit16 ? 0 : 1;
         this.musicActiveCheckBox.Checked = clientSettings.IsMusicEnabled;
         this.soundActiveCheckBox.Checked = clientSettings.IsSoundEnabled;
         var initialVol = Math.Clamp(clientSettings.VolumeLevel, 0, 10);
@@ -269,7 +251,6 @@ internal partial class ClientSettingsDialog : Form
 
     private void SetConfig(ClientSettings clientSettings)
     {
-        clientSettings.ClientColorDepth = (ClientColorDepth)Math.Max(0, this.colorDepthComboBox.SelectedIndex);
         clientSettings.IsMusicEnabled = this.musicActiveCheckBox.Checked;
         clientSettings.IsSoundEnabled = this.soundActiveCheckBox.Checked;
         clientSettings.VolumeLevel = this.soundVolumeTrackBar.Value;
@@ -288,7 +269,6 @@ internal partial class ClientSettingsDialog : Form
         try
         {
             var ini = ConfigIniSettingsStore.Load(this._iniPath);
-            this.colorDepthComboBox.SelectedIndex = ini.ColorDepth == 16 ? 0 : 1;
             this.windowModeCheckBox.Checked = ini.Windowed;
             this.soundActiveCheckBox.Checked = ini.SoundVolume > 0;
             this.soundVolumeTrackBar.Value = Math.Clamp(ini.SoundVolume, 0, 10);
@@ -326,7 +306,6 @@ internal partial class ClientSettingsDialog : Form
                 ? ConfigIniSettingsStore.Load(this._iniPath)
                 : new ConfigIniSettings();
 
-            ini.ColorDepth = this.colorDepthComboBox.SelectedIndex == 0 ? 16 : 32;
             ini.Windowed = this.windowModeCheckBox.Checked;
             ini.SoundVolume = this.soundActiveCheckBox.Checked ? this.soundVolumeTrackBar.Value : 0;
             ini.MusicVolume = this.musicActiveCheckBox.Checked ? this.musicVolumeTrackBar.Value : 0;
