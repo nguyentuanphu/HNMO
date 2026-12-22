@@ -17,6 +17,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\AttributeSystem\HNMO.Core.AttributeSystem.csproj" />
     <ProjectReference Include="..\Pathfinding\HNMO.Core.Pathfinding.csproj" />
   </ItemGroup>
 
