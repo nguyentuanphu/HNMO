@@ -48,7 +48,8 @@
 #igs_categories { position: absolute; left: 13px; top: 31px; width: 73px; pointer-events: none; }
 .igs-category { position: relative; display: block; width: 73px; height: 27px; margin-bottom: 6px; decorator: image(igs-category-up); pointer-events: auto; }
 .igs-category.selected { decorator: image(igs-category-down); }
-.igs-category.selected .igs-category-label { margin-left: -999px; margin-top: 1px; }
+/* The button's art stands a unit left of its 73. */
+.igs-category-label { margin-left: -1001px; }
 .igs-category-deco { position: absolute; left: 34px; top: 26px; width: 4px; height: 8px; decorator: image(igs-deco-middle); }
 .igs-category.last .igs-category-deco { display: none; }
 .igs-categories-end { position: relative; display: block; left: -13px; margin-top: -43px; width: 47px; height: 100px; decorator: image(igs-deco-down); }
@@ -63,9 +64,10 @@
 .igs-package-card { display: none; }
 .igs-package-logo { display: none; position: absolute; left: 128px; top: 52px; width: 57px; height: 57px; decorator: image(igs-logo); }
 .igs-package.empty .igs-package-logo { display: block; }
-.igs-package-name, .igs-package-price { position: absolute; left: 105px; width: 104px; height: 1px; }
-.igs-package-name { top: 40px; color: #ffffff; }
-.igs-package-price { top: 113px; color: #ffeea1; }
+/* Each text sits in the middle of the band the box's art leaves for it. */
+.igs-package-name, .igs-package-price { position: absolute; left: 105px; width: 104px; }
+.igs-package-name { top: 34px; height: 17px; color: #ffffff; }
+.igs-package-price { top: 108px; height: 14px; color: #ffeea1; }
 .igs-buy { left: 162px; top: 126px; }
 
 .igs-page-btn { position: absolute; top: 397px; width: 20px; height: 23px; pointer-events: auto; }
@@ -90,8 +92,8 @@
 
 /* The player: the name in bold centred over 122 from (498, 23), then three balance rows from
    (498, 50) 15 apart, each value right-aligned to 622. */
-#igs_character { position: absolute; left: 498px; top: 23px; width: 122px; height: 1px; color: #ffffff; font-weight: bold; }
-#igs_wallet { position: absolute; left: 0; top: 50px; width: 640px; }
+#igs_character { position: absolute; left: 498px; top: 12px; width: 122px; height: 28px; color: #ffffff; font-weight: bold; }
+#igs_wallet { position: absolute; left: 0; top: 45px; width: 640px; }
 .igs-wallet-row { position: relative; display: block; height: 15px; color: #ffeea1; }
 .igs-wallet-label { left: 498px; }
 .igs-wallet-value { right: 18px; transform-origin: right top; }
@@ -122,7 +124,7 @@
 .igs-storage-tab.selected { decorator: image(igs-tab-left); }
 .igs-storage-tab.selected.gift { decorator: image(igs-tab-right); }
 
-.igs-storage-header { position: absolute; top: 233px; height: 1px; color: #ffffff; font-weight: bold; }
+.igs-storage-header { position: absolute; top: 230px; height: 14px; color: #ffffff; font-weight: bold; }
 #igs_storage_header_name { left: 492px; width: 96px; }
 #igs_storage_header_period { left: 592px; width: 34px; }
 

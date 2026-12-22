@@ -18,14 +18,15 @@ import type { ShopCategory, ShopPackage } from '../game/cashShopScript.js';
 import { drawItem } from './itemIcons.js';
 import { openDocument } from './rml.js';
 import type { RmlDocument, RmlModel } from './rml.js';
-import { fitCentredLines, fitElementLine, fittedPanelScale, measureText, nativeTextPx, uiScale } from './nativeText.js';
+import { onLanguageChange, translate } from '../i18n.js';
+import { fitCentredLines, fitElementLine, fittedPanelScale, measureText, nativeTextPx, themeFontsReady, uiScale } from './nativeText.js';
 import { confirmOpen, dismissConfirm, showConfirm, type DialogLine } from './gameDialogs.js';
 import { ItemTooltipView } from './itemTooltipView.js';
 
 // The desktop's texts (I18N::Game); the shop's own name is the game's name (gameName.ts).
 export const IGS_TEXT = {
   myWCoin: 'My W Coin : ', myWCoinP: 'My W Coin(P) : ', goblinPoints: 'Goblin Points : ', storage: 'Storage', giftInventory: 'Gift Inventory',
-  buy: 'Buy', gift: 'Gift', cancel: 'Cancel', use: 'Use', itemName: 'Item Name', duration: 'Duration', sendWCoin: 'Send W Coin',
+  buy: 'Buy', gift: 'Gift', cancel: 'Cancel', use: 'Use', itemName: 'Item Name', duration: 'Duration', durationShort: 'Term', storageShort: 'Stored', giftsShort: 'Gifts', sendWCoin: 'Send W Coin',
   recharge: 'Recharge W Coin', update: 'Update Information', close: 'Close', shop: 'Shop', error: 'Error', error2: 'error2',
   restricted: 'Restricted Function',
   get notSupported() { return `This function is not supported in the ${gameName()} Item Shop.`; },
@@ -46,7 +47,7 @@ export const IGS_TEXT = {
   fixedPlan: 'An active Personal Fixed Plan exists in the selected period.', inventoryFull: 'Not enough space in the Inventory.\nPlease try again.',
   cannotUse: 'Cannot use the selected item.', conflicting: "This item cannot be used along with an item that's already in use.",
   anError: 'There has been an error.', dbAccess: 'A database access error has occurred.', wCoins: 'W Coin %s Coins', sWCoin: '%s W Coin',
-  quantityDuration: 'Quantity: %d / Duration: %s', sendGift: 'Send Gift Items', recipient: "Recipient's Character Name:",
+  quantityDuration: 'Quantity: %d / Duration: %s', sendGift: 'Send Gift Items', recipient: 'Recipient:',
   message: '<Message to the Recipient>', giftConfirm: 'Gifted items cannot be returned. Deliver the gift(s)?', giftDelivered: 'Gift Delivered',
   giftDone: 'Your gift has been delivered.', giftFailed: 'Gift Delivery Failed', notEnoughCash: 'You do not have enough cash.',
   recipientFull: "The recipient's storage is full.", noRecipient: 'Cannot find the recipient.', notGiftable: 'This item cannot be sent as a gift.',
@@ -99,19 +100,29 @@ function fitDialogLines(doc: RmlDocument, model: RmlModel): void {
   model.__update = () => {
     update();
     fitCentredLines(doc.root);
+    fitDialogBoxes(doc.root);
     // The left-aligned lines (the item's name, price and duration, the description) in their line boxes.
     for (const span of doc.root.querySelectorAll<HTMLElement>('.sharp-text:not(.sharp-centre):not(.sharp-right)')) {
       const box = span.parentElement;
-      if (box && box.id !== 'panel' && span.getClientRects().length) fitElementLine(span, box.getBoundingClientRect().right - span.getBoundingClientRect().left);
+      const px = Number(box?.style.getPropertyValue('--igs-line-px')) || undefined;
+      if (box && box.id !== 'panel' && span.getClientRects().length) fitElementLine(span, box.getBoundingClientRect().right - span.getBoundingClientRect().left, px);
+      if (px && parseFloat(getComputedStyle(span).fontSize) > px) span.style.fontSize = `${px}px`;
     }
   };
   doc.update = model.__update; // a resize's redraw fits them too
   model.__update();
 }
 
+/** The buttons' labels and the price keep clear of their art's edges; `scale`: screen pixels per unit. */
+function fitDialogBoxes(root: ParentNode): void {
+  const scale = fittedPanelScale(640, 480);
+  for (const label of root.querySelectorAll<HTMLElement>('.igs-btn-label')) fitElementLine(label, 44 * scale, LABEL_MINIMUM_PX);
+  const price = root.querySelector<HTMLElement>('#igs_price');
+  if (price) fitElementLine(price, 68 * scale, LABEL_MINIMUM_PX);
+}
+
 /** DivideStringByPixel: the text broken into lines no wider than `width` screen pixels at the native text size. */
-function wrapToWidth(text: string, width: number): string[] {
-  const px = nativeTextPx();
+function wrapToWidth(text: string, width: number, px = nativeTextPx()): string[] {
   const lines: string[] = [];
   let line = '';
   for (const word of text.split(' ')) {
@@ -120,6 +131,33 @@ function wrapToWidth(text: string, width: number): string[] {
   }
   if (line) lines.push(line);
   return lines;
+}
+
+/** The player's language for a text that goes on as a part of another one (a unit, an item's name). */
+const local = (text: string): string => translate(text) ?? text;
+
+/** The shop's own words get smaller than the native minimum before they are cut: on a phone the boxes are narrow. */
+const LABEL_MINIMUM_PX = 7;
+const NAME_MINIMUM_PX = 8;
+/** The centred texts and the room their box's art leaves free on each side, in the panel's units. */
+const CENTRED_TEXTS: [selector: string, side: number, minimumPx: number][] = [
+  ['.igs-zone-label', 8, LABEL_MINIMUM_PX], ['.igs-category-label', 7.5, LABEL_MINIMUM_PX], ['.igs-storage-tab-label', 3.5, LABEL_MINIMUM_PX],
+  ['.igs-storage-header .sharp-text', 0, LABEL_MINIMUM_PX], ['.igs-btn-label', 3.5, LABEL_MINIMUM_PX], ['#igs_character .sharp-text', 4, NAME_MINIMUM_PX],
+  ['.igs-package-name .sharp-text', 3.5, NAME_MINIMUM_PX], ['.igs-package-price .sharp-text', 3.5, LABEL_MINIMUM_PX],
+];
+
+/** The description's place above the options, in units, and the farthest its lines stand apart. */
+const DESCRIPTION = { width: 186, height: 60, line: 11.5 };
+/** A line of the theme's font is this much higher than its size. */
+const LINE_HEIGHT = 1.17;
+
+/** The several-price dialog's description: the largest letters whose lines all fit above the options. */
+function fitDescription(description: string): { lines: string[]; px: number } {
+  const scale = fittedPanelScale(640, 480);
+  const at = (px: number): string[] => description.split('#').flatMap((part) => wrapToWidth(local(part.trim()), DESCRIPTION.width * scale, px));
+  let px = nativeTextPx(), lines = at(px);
+  while (px > NAME_MINIMUM_PX && lines.length * px * LINE_HEIGHT > DESCRIPTION.height * scale) { px = Math.max(px - 0.5, NAME_MINIMUM_PX); lines = at(px); }
+  return { lines, px };
 }
 
 // '#' breaks a description's lines; long lines wrap (DivideStringByPixel at the box's width, about this many letters).
@@ -160,7 +198,8 @@ export interface StorageItem {
 }
 
 /** A price option of a package (GameShop::BuyOption). */
-interface BuyOption { priceSeq: number; cashType: number; itemCode: number; name: string; price: string; period: string }
+/** `detail`: the option's quantity and time, or nothing when it has neither (as the desktop's BuyOptionDetail). */
+interface BuyOption { priceSeq: number; cashType: number; itemCode: number; name: string; price: string; period: string; detail: string }
 
 /**
  * On the page's body until the server names the shop's script: the buttons of the cash shop are hidden (a season whose
@@ -216,6 +255,8 @@ export class CashShop {
   private opening = false;
   private openTimer: number | null = null;
   private showing = false;
+  /** Screen pixels per unit of the window. */
+  private scale = 1;
   /** Counts the dialogs asked for: one that loaded too late (another was asked for, the shop closed) isn't shown. */
   private dialogTurn = 0;
   private hostTurn = 0;
@@ -252,6 +293,7 @@ export class CashShop {
       if (event.key.toLowerCase() === 'x') { event.preventDefault(); void this.toggle(); }
     });
     window.addEventListener('resize', () => this.place());
+    onLanguageChange(() => this.sync()); // other widths, and so other short words
     // The host turned the cash shop off: an open shop closes.
     onRealmFeaturesChange(() => { if (!this.available) this.close(); });
   }
@@ -370,6 +412,7 @@ export class CashShop {
     this.zoneIndex = 0; this.categoryIndex = 0; this.page = 1;
     this.doc = await openDocument('in_game_shop', this.model, { parent: document.body });
     this.doc.host.style.zIndex = '45';
+    this.doc.$('#igs_character')?.setAttribute('data-no-i18n', ''); // a player's name
     const fixStyle = document.createElement('style');
     fixStyle.textContent = '#igs_wallet, .igs-wallet-row { pointer-events: none !important; } .igs-icon-btn { pointer-events: auto !important; }';
     this.doc.host.shadowRoot?.append(fixStyle);
@@ -388,6 +431,7 @@ export class CashShop {
     this.doc.update = this.model.__update;
     this.place();
     this.sync();
+    void themeFontsReady().then(() => this.sync());
   }
 
   private showButtonHint(over: EventTarget | null): void {
@@ -408,13 +452,30 @@ export class CashShop {
   private fitNames(): void {
     const root = this.doc?.root;
     if (!root) return;
-    fitCentredLines(root);
+    const scale = this.scale;
+    for (const [selector, side, minimumPx] of CENTRED_TEXTS) {
+      for (const text of root.querySelectorAll<HTMLElement>(selector)) {
+        if (text.getClientRects().length) fitElementLine(text, text.parentElement!.getBoundingClientRect().width - 2 * side * scale, minimumPx);
+      }
+    }
+    // A balance first, its label in the room it leaves.
+    for (const row of root.querySelectorAll('.igs-wallet-row')) {
+      const label = row.querySelector<HTMLElement>('.igs-wallet-label'), value = row.querySelector<HTMLElement>('.igs-wallet-value');
+      if (!label || !value) continue;
+      fitElementLine(value, 62 * scale, NAME_MINIMUM_PX);
+      fitElementLine(label, value.getBoundingClientRect().left - label.getBoundingClientRect().left - 4 * scale, LABEL_MINIMUM_PX);
+    }
     for (const cell of root.querySelectorAll<HTMLElement>('.igs-row .igs-cell-name')) fitElementLine(cell, cell.clientWidth);
+  }
+
+  /** `text`, or `short` where even the smallest text is too wide for a box of `units`. */
+  private wordFor(text: string, short: string, units: number, bold: boolean): string {
+    return measureText(local(text), LABEL_MINIMUM_PX, bold) > units * this.scale ? short : text;
   }
 
   private place(): void {
     if (!this.doc) return;
-    const scale = fittedPanelScale(640, 429);
+    const scale = this.scale = fittedPanelScale(640, 429);
     this.doc.setScale(scale);
     this.model.text_px = nativeTextPx();
     const panel = this.doc.$('#panel');
@@ -524,7 +585,7 @@ export class CashShop {
       const count = info('count');
       if (count && count.value > 0) { item.num = `${count.value} ${count.text}`; item.count = count.value; }
       const period = info('period');
-      if (period && period.value > 0) item.period = `${period.value} ${period.text}`;
+      if (period && period.value > 0) item.period = `${period.value} ${local(period.text)}`;
       item.itemCode = info('itemCode')?.value ?? -1;
     } else return;
     this.storageReceived++;
@@ -584,7 +645,8 @@ export class CashShop {
     const period = this.script!.infoByProduct(pack.productSeqs[0] ?? 0, 'period');
     return {
       priceSeq: 0, cashType: pack.cashType, itemCode: pack.itemCode, name: pack.name, price: `${convertGold(pack.price)} ${pack.priceUnit}`,
-      period: period && period.value > 0 ? `${period.value} ${period.text}` : '-',
+      period: period && period.value > 0 ? `${period.value} ${local(period.text)}` : '-',
+      detail: '',
     };
   }
 
@@ -593,12 +655,15 @@ export class CashShop {
     const script = this.script!;
     const productSeq = pack.productSeqs[0] ?? 0;
     return pack.priceSeqs.map((priceSeq) => {
-      const period = script.infoByPrice(productSeq, priceSeq, 'period');
+      const info = script.infoByPrice(productSeq, priceSeq, 'period');
+      const period = info && info.value > 0 ? `${info.value} ${local(info.text)}` : '-';
+      const quantity = script.infoByPrice(productSeq, priceSeq, 'count')?.value ?? 0;
+      const detail = quantity > 0 ? format(IGS_TEXT.quantityDuration, quantity, period) : period === '-' ? '' : format(IGS_TEXT.durationS, period);
       return {
         priceSeq, cashType: pack.cashType, itemCode: script.infoByPrice(productSeq, priceSeq, 'itemCode')?.value ?? -1,
         name: script.infoByPrice(productSeq, priceSeq, 'name')?.text ?? '',
         price: `${script.infoByPrice(productSeq, priceSeq, 'price')?.text ?? ''} ${pack.priceUnit}`,
-        period: period && period.value > 0 ? `${period.value} ${period.text}` : '-',
+        period, detail,
       };
     });
   }
@@ -609,19 +674,19 @@ export class CashShop {
     const giftEnabled = pack.giftFlag === GIFT_ENABLED;
     let selected = options ? options.length - 1 : -1;
     const chosen = (): BuyOption | undefined => (options ? options[selected] : only);
-    const lines = descriptionLines(pack.description);
+    const lines = options ? fitDescription(pack.description).lines : descriptionLines(pack.description);
     const model: RmlModel = {
       text_px: this.model.text_px, title: give ? IGS_TEXT.sendGift : IGS_TEXT.shop, name: pack.name,
       price: chosen()?.price ?? '',
       description_lines: options ? lines : lines.map((text) => ({ text })),
-      options: (options ?? []).map((option, i) => ({ name: option.name, selected: i === selected })),
+      options: (options ?? []).map((option, i) => ({ name: option.name, detail: option.detail, selected: i === selected })),
       buttons: [{ label: IGS_TEXT.buy, enabled: !give }, { label: IGS_TEXT.gift, enabled: giftEnabled }, { label: IGS_TEXT.cancel, enabled: true }],
       debug_lines: [],
       igs_select_option: (i: number) => {
         if (!options || i < 0 || i >= options.length) return;
         selected = i;
         model.price = options[i].price;
-        model.options = options.map((option, j) => ({ name: option.name, selected: j === selected }));
+        model.options = options.map((option, j) => ({ name: option.name, detail: option.detail, selected: j === selected }));
         this.drawDialogItem(options[i].itemCode);
         this.dialog?.update();
       },
@@ -638,8 +703,28 @@ export class CashShop {
     const dialog = await this.openDialog(options ? 'igs_buy_select' : 'igs_buy_package', model);
     if (!dialog) return;
     this.placeDialog();
+    if (options) this.placeDescription(dialog, model, pack.description);
     fitDialogLines(dialog, model);
     this.drawDialogItem(chosen()?.itemCode ?? pack.itemCode);
+  }
+
+  /** The description's lines as far apart as its place above the options allows; more lines than fit there scroll. */
+  private placeDescription(dialog: RmlDocument, model: RmlModel, description: string): void {
+    const update = dialog.update;
+    model.__update = () => {
+      const { lines, px } = fitDescription(description);
+      const count = lines.length;
+      model.description_lines = lines;
+      update();
+      const step = Math.max(Math.min(DESCRIPTION.line, DESCRIPTION.height / Math.max(count, 1)), px * LINE_HEIGHT / fittedPanelScale(640, 480));
+      const area = dialog.$('#igs_description');
+      if (area) Object.assign(area.style, { height: `${DESCRIPTION.height}px`, overflow: step * count > DESCRIPTION.height + 0.5 ? 'hidden auto' : 'hidden', pointerEvents: 'auto' });
+      for (const line of dialog.root.querySelectorAll<HTMLElement>('.igs-description-line')) {
+        line.style.height = `${step}px`;
+        line.style.setProperty('--igs-line-px', String(px));
+      }
+    };
+    dialog.update = model.__update;
   }
 
   /** Opens one of the shop's dialogs over it; null when it was closed or another one asked for while it loaded. */
@@ -707,8 +792,8 @@ export class CashShop {
     const scale = uiScale();
     const model: RmlModel = {
       text_px: this.model.text_px, title: IGS_TEXT.sendGift, recipient_label: IGS_TEXT.recipient, message_label: IGS_TEXT.message,
-      item_lines: [format(IGS_TEXT.item, name), format(IGS_TEXT.price, price), format(IGS_TEXT.durationS, period)],
-      notice_lines: wrapToWidth(IGS_TEXT.giftConfirm, 170 * scale), // DivideStringByPixel at IGS_TEXT_NOTICE_WIDTH
+      item_lines: [format(IGS_TEXT.item, local(name)), format(IGS_TEXT.price, price), format(IGS_TEXT.durationS, period)],
+      notice_lines: wrapToWidth(local(IGS_TEXT.giftConfirm), 170 * scale), // DivideStringByPixel at IGS_TEXT_NOTICE_WIDTH
       recipient: '', message: '', debug_lines: [],
       buttons: [{ label: 'OK', enabled: true }, { label: IGS_TEXT.cancel, enabled: true }],
       igs_dialog_button: (i: number) => {
@@ -848,7 +933,8 @@ export class CashShop {
     });
     m.page = String(this.page);
     m.total_pages = String(this.totalPages);
-    m.storage_tabs = radio([IGS_TEXT.storage, IGS_TEXT.giftInventory], this.storageBox);
+    m.storage_tabs = radio([this.wordFor(IGS_TEXT.storage, IGS_TEXT.storageShort, 42, false), this.wordFor(IGS_TEXT.giftInventory, IGS_TEXT.giftsShort, 42, false)], this.storageBox);
+    m.duration_label = this.wordFor(IGS_TEXT.duration, IGS_TEXT.durationShort, 34, true);
     m.storage_rows = this.storageItems.map((item, i) => ({ name: item.count > 1 ? `${item.name}(${item.count})` : item.name, period: item.period, selected: i === this.selectedRow }));
     m.storage_page = String(this.storagePage);
     m.storage_total_pages = String(this.storageTotalPages);

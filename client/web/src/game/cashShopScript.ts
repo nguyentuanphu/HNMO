@@ -180,7 +180,6 @@ export function scriptFolder(zone: number, year: number, id: number): string {
 
 const scripts = new Map<string, Promise<CashShopScript>>();
 
-/** Loads a script version from the game data (the desktop downloads it into the same folder). */
 /** A script file is large (300 KB) and the connection may be slow; the website's answers are small. */
 const SCRIPT_ANSWER_MS = 20_000;
 const WEBSITE_ANSWER_MS = 5_000;

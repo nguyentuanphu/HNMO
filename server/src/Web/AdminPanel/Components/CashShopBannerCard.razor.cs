@@ -103,6 +103,11 @@ public partial class CashShopBannerCard : ComponentBase
             this.Logger.LogInformation(ex, "The cash shop banner could not be uploaded.");
             this._error = L("The file could not be read. Choose it again.", "Không đọc được tệp. Hãy chọn lại.");
         }
+        catch (OutOfMemoryException ex)
+        {
+            this.Logger.LogWarning(ex, "There was not enough memory to convert the cash shop banner.");
+            this._error = L("The server doesn't have enough free memory for this picture. Choose a smaller one.", "Máy chủ không đủ bộ nhớ trống cho hình này. Hãy chọn hình nhỏ hơn.");
+        }
         finally
         {
             this._isBusy = false;
@@ -111,7 +116,7 @@ public partial class CashShopBannerCard : ComponentBase
 
     private async Task SaveAsync()
     {
-        if (this._isBusy || this.PreviewImage is not { } image)
+        if (this._isBusy || this.PreviewImage is null)
         {
             return;
         }
@@ -126,7 +131,28 @@ public partial class CashShopBannerCard : ComponentBase
             return;
         }
 
-        if (await this.TryChangeFileAsync(path => CashShopBannerStore.Save(path, new CashShopBanner(image, link))).ConfigureAwait(true))
+        // Only the link changes: the picture comes from the file, not from this page, which may have been open for a long time.
+        var image = this._newImage;
+        if (!await this.TryChangeFileAsync(path =>
+        {
+            image ??= CashShopBannerStore.Load(path)?.Image;
+            if (image is not null)
+            {
+                CashShopBannerStore.Save(path, new CashShopBanner(image, link));
+            }
+        }).ConfigureAwait(true))
+        {
+            return;
+        }
+
+        if (image is null)
+        {
+            this._storedImage = null;
+            this._error = L(
+                "The banner was removed in another window. Choose a picture again.",
+                "Banner đã bị xóa ở một cửa sổ khác. Hãy chọn lại hình.");
+        }
+        else
         {
             this._storedImage = image;
             this._newImage = null;

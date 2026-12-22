@@ -3,6 +3,8 @@
 // RmlNativeTextFit) and the font the legacy theme names (tokens.ini font-body / font-title "DejaVu Sans",
 // shipped with the game in fonts/ and served from /fonts).
 
+import { onLanguageChange, translate } from '../i18n.js';
+
 export const REFERENCE_WIDTH = 640;
 export const REFERENCE_HEIGHT = 480;
 /** UI::Scaling::MaximumPanelScale. */
@@ -125,13 +127,17 @@ export function measureText(text: string, px: number, bold = false): number {
 }
 
 /** NativeTextPxInBox: the native size of a text drawn into a box of `boxPx` screen pixels. */
-export function nativeTextPxInBox(text: string, boxPx: number, bold = false, role: FontRole = 'normal'): number {
+export function nativeTextPxInBox(text: string, boxPx: number, bold = false, role: FontRole = 'normal', minimumPx = minimumTextPx(role)): number {
   const px = nativeTextPx(role);
   if (!text || boxPx <= 0) return px;
-  return fitTextPx(px, measureText(text, px, bold), boxPx, minimumTextPx(role));
+  return fitTextPx(px, measureText(text, px, bold), boxPx, minimumPx);
 }
 
 let fontsLoaded = false;
+let fontsReady: Promise<unknown> = Promise.resolve();
+
+/** Settled once the theme's font is there: a text measured before that is measured in another, narrower font. */
+export const themeFontsReady = (): Promise<unknown> => fontsReady;
 
 /** Declares the theme's font once on the page (a shadow root's own @font-face is not used by the browser). */
 export function loadThemeFonts(): void {
@@ -143,6 +149,9 @@ export function loadThemeFonts(): void {
 @font-face { font-family: "DejaVu Sans"; src: url("/fonts/DejaVuSans-Bold.ttf") format("truetype"); font-weight: bold; font-style: normal; font-display: swap; }
 `;
   document.head.append(style);
+  if (!document.fonts?.load) return;
+  fontsReady = Promise.all(['', 'bold '].map((weight) => document.fonts.load(`${weight}12px ${FONT_FAMILY}`))).catch(() => undefined);
+  void fontsReady.then(fitAgain);
 }
 
 /**
@@ -256,8 +265,8 @@ export function runMarquees(root: ParentNode, now = performance.now() / 1000): b
  * towards the native minimum (FitTextPixelSizeToWidth), and when even that is too wide, cut with ".."
  * (RmlMarquee's resting state).
  */
-export function fitLine(text: string, boxPx: number, bold = false, role: FontRole = 'normal'): { text: string; px: number } {
-  const px = nativeTextPxInBox(text, boxPx, bold, role);
+export function fitLine(text: string, boxPx: number, bold = false, role: FontRole = 'normal', minimumPx = minimumTextPx(role)): { text: string; px: number } {
+  const px = nativeTextPxInBox(text, boxPx, bold, role, minimumPx);
   if (!text || boxPx <= 0 || measureText(text, px, bold) <= boxPx) return { text, px };
   let fit = 0;
   for (let end = 1; end <= text.length; end++) {
@@ -267,23 +276,48 @@ export function fitLine(text: string, boxPx: number, bold = false, role: FontRol
   return { text: text.slice(0, fit).trimEnd() + ELLIPSIS, px };
 }
 
-interface FittedState { full: string; shown: string }
+interface FittedState { full: string; shown: string; boxPx: number; minimumPx?: number }
 const fittedStates = new WeakMap<HTMLElement, FittedState>();
+/** The fitted elements, to fit them again when the theme's font arrives or another language is chosen. */
+const fitted = new Set<HTMLElement>();
+let fitsLanguage = false;
+
+function fitAgain(): void {
+  for (const element of fitted) {
+    const state = fittedStates.get(element);
+    if (element.isConnected && state) fitElementLine(element, state.boxPx, state.minimumPx);
+    else fitted.delete(element);
+  }
+}
+
+function remember(element: HTMLElement): void {
+  if (fitted.size > 500) for (const known of fitted) if (!known.isConnected) fitted.delete(known);
+  fitted.add(element);
+  if (fitsLanguage) return;
+  fitsLanguage = true;
+  onLanguageChange(fitAgain);
+}
 
 /**
  * Fits the one-line text of `element` (its only child, a text node the data model writes) into
  * `boxPx` screen pixels with fitLine: the size goes on the element, the cut text in its text node.
  * Call after each update of the document: a text the model wrote anew is taken as the full text.
+ * It is translated before it is measured and cut: a cut English text has no translation, and a longer
+ * translation would run out of the box. `minimumPx`: the smallest size, when not the native minimum.
  */
-export function fitElementLine(element: HTMLElement, boxPx: number): void {
+export function fitElementLine(element: HTMLElement, boxPx: number, minimumPx?: number): void {
   const node = element.firstChild;
   if (!(node instanceof Text) || element.childNodes.length !== 1 || boxPx <= 0) return;
   let state = fittedStates.get(element);
-  if (!state || node.data !== state.shown) { state = { full: node.data, shown: node.data }; fittedStates.set(element, state); }
+  if (!state || node.data !== state.shown) { state = { full: node.data, shown: node.data, boxPx }; fittedStates.set(element, state); }
+  state.boxPx = boxPx;
+  state.minimumPx = minimumPx;
+  remember(element);
+  const full = element.closest('[data-no-i18n], [data-game-name]') ? state.full : translate(state.full) ?? state.full;
   // The page's text size setting scales the bound sizes (--hnmo-text-scale): fit at the scaled size.
   const textScale = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hnmo-text-scale')) || 1;
   const bold = Number(getComputedStyle(element).fontWeight) >= 600;
-  const line = fitLine(state.full, boxPx / textScale, bold);
+  const line = fitLine(full, boxPx / textScale, bold, 'normal', minimumPx);
   if (node.data !== line.text) node.data = line.text;
   state.shown = line.text;
   element.style.fontSize = `calc(${line.px}px * var(--hnmo-text-scale, 1))`;
@@ -309,6 +343,7 @@ export function fitOverflowingLines(root: ParentNode): void {
   for (const element of root.querySelectorAll<HTMLElement>('.sharp-text')) {
     if (element.childNodes.length !== 1 || !(element.firstChild instanceof Text)) continue;
     if (FITTED_ELSEWHERE.some((name) => element.classList.contains(name))) continue;
+    if (fittedStates.get(element)?.minimumPx !== undefined) continue; // its window fits it, down to a size of its own
     const box = element.clientWidth;
     if (box <= 0) continue;
     if (element.scrollWidth > box + 1 || fittedStates.has(element)) fitElementLine(element, box); // counter-scaled: its pixels are the screen's

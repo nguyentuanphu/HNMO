@@ -305,10 +305,10 @@
     <value>giây</value>
   </data>
   <data name="Duration: %s" xml:space="preserve">
-    <value>Thời hạn: %s</value>
+    <value>Thời gian: %s</value>
   </data>
   <data name="Quantity: %d / Duration: %s" xml:space="preserve">
-    <value>Số lượng: %d / Thời hạn: %s</value>
+    <value>Số lượng: %d / Thời gian: %s</value>
   </data>
   <data name="Item: %s" xml:space="preserve">
     <value>Vật phẩm: %s</value>

@@ -400,6 +400,9 @@ test('gift mode: a package with several prices asks which, and can only be given
   const select = dialogs.at(-1);
   assert.equal(select.name, 'igs_buy_select');
   assert.deepEqual(select.model.buttons.map((b) => b.enabled), [false, true, true]);
+  const texts = select.model.options.map((option) => `${option.name}|${option.detail}`);
+  assert.ok(texts.every((text) => /\|(Quantity: \d+ \/ Duration: (\d+ \w+|-)|Duration: \d+ \w+)$/.test(text)), texts.join('\n'));
+  assert.equal(new Set(texts).size, texts.length, 'the player can tell the options apart');
   let bought = 0;
   shop.confirmBuy = async () => { bought++; };
   select.model.igs_dialog_button(0);

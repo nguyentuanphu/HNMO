@@ -131,6 +131,32 @@ public class CashShopBannerCardTests
         Assert.That(CashShopBannerStore.Load(this.SettingsPath)?.LinkPath, Is.EqualTo("/old"));
     }
 
+    /// <summary>A page that was opened earlier changes only the link: it doesn't bring back a picture replaced or removed since.</summary>
+    [Test]
+    public void OldPageDoesNotBringBackAnOldPicture()
+    {
+        var (first, _) = CashShopBannerConverter.Convert(Convert.FromBase64String(CashShopBannerPictures.ColourPng));
+        var (second, _) = CashShopBannerConverter.Convert(Convert.FromBase64String(CashShopBannerPictures.ProgressiveJpeg));
+        Assert.That(second, Is.Not.EqualTo(first));
+        CashShopBannerStore.Save(this.SettingsPath, new CashShopBanner(first!, string.Empty));
+        var old = this._context.Render<CashShopBannerCard>();
+
+        CashShopBannerStore.Save(this.SettingsPath, new CashShopBanner(second!, string.Empty));
+        old.Find("#cashshop-banner-link").Input("/topup.html");
+        old.Find("#cashshop-banner-save").Click();
+        old.WaitForState(() => old.FindAll("#cashshop-banner-info").Any(i => i.TextContent.Contains("saved")));
+        var stored = CashShopBannerStore.Load(this.SettingsPath)!;
+        Assert.That(stored.Image, Is.EqualTo(second));
+        Assert.That(stored.LinkPath, Is.EqualTo("/topup.html"));
+        Assert.That(old.Find("#cashshop-banner-preview").GetAttribute("src"), Does.EndWith(Convert.ToBase64String(second!)));
+
+        CashShopBannerStore.Delete(this.SettingsPath);
+        old.Find("#cashshop-banner-save").Click();
+        old.WaitForState(() => old.FindAll("#cashshop-banner-error").Any(e => e.TextContent.Contains("removed in another window")));
+        Assert.That(CashShopBannerStore.Load(this.SettingsPath), Is.Null);
+        Assert.That(old.FindAll("#cashshop-banner-preview"), Is.Empty);
+    }
+
     /// <summary>When the save folder can't be written to, the page says so instead of failing.</summary>
     /// <param name="language">The language.</param>
     /// <param name="expected">A part of the text.</param>
