@@ -227,7 +227,7 @@ public partial class SeasonsPage : IDisposable
             return;
         }
 
-        this._panels = SeasonPanels.ForRequest(HnmoSeasonInstance.Current, this._settings, this.Navigation.BaseUri, this.Navigation.Uri);
+        this._panels = SeasonPanels.ForRequest(AdminPanelSeason.PanelOf(this.ServiceProvider), this._settings, this.Navigation.BaseUri, this.Navigation.Uri);
     }
 
     private async Task SaveAsync()

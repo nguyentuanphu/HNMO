@@ -20,6 +20,9 @@ public sealed record SeasonPanel(string Season, string? Url, bool IsCurrent);
 /// </summary>
 public static class SeasonPanels
 {
+    /// <summary>The key of the Shared Host's panel, which belongs to no season.</summary>
+    public const string SharedHost = "shared";
+
     private static readonly ConditionalWeakTable<IReadOnlyList<SeasonPanel>, string> PrimarySeasonByPanels = new();
 
     /// <summary>All realm panels in display order, Season 6.3 first.</summary>

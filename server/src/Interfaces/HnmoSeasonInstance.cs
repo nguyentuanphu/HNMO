@@ -508,11 +508,12 @@ public static class HnmoSeasonInstance
     /// </summary>
     /// <param name="season">The season key.</param>
     /// <param name="path">The file path (of Season 6.3).</param>
+    /// <param name="splitSeasonSix">Whether Season 6.3 runs next to a Shared Host and keeps this file in <c>s6</c>.</param>
     /// <returns>The file path of this season.</returns>
-    public static string SaveFileFor(string season, string path)
+    public static string SaveFileFor(string season, string path, bool splitSeasonSix = false)
     {
         var canonical = Parse(season);
-        if (canonical == SeasonSix || string.IsNullOrWhiteSpace(path))
+        if ((canonical == SeasonSix && !splitSeasonSix) || string.IsNullOrWhiteSpace(path))
         {
             return path;
         }
@@ -572,9 +573,16 @@ public static class HnmoSeasonInstance
     /// </summary>
     /// <param name="currentSeason">The running season key (e.g. <see cref="SeasonSix"/> or <see cref="SeasonNine"/>).</param>
     /// <param name="settings">Optional loaded host settings.</param>
+    /// <param name="rawHostMode">Optional raw host mode; defaults to <see cref="HnmoHostModeParser.EnvironmentVariableName"/>.</param>
     /// <returns><see langword="true"/> when <paramref name="currentSeason"/> matches the primary active season.</returns>
-    public static bool IsPrimaryHubInstance(string currentSeason, HostSettings? settings = null)
+    /// <remarks>The Shared Host carries the Season 6.3 key but has no players to report, so it owns these tasks only while no season is on.</remarks>
+    public static bool IsPrimaryHubInstance(string currentSeason, HostSettings? settings = null, string? rawHostMode = null)
     {
+        if (IsStandaloneSharedHostEnabled(settings: null, rawHostMode))
+        {
+            return settings is null || EnabledPlayableSeasons(settings).Count == 0;
+        }
+
         var primary = settings?.GetPrimarySeason() ?? SeasonSix;
         return string.Equals(currentSeason, primary, StringComparison.OrdinalIgnoreCase);
     }

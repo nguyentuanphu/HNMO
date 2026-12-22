@@ -133,7 +133,7 @@ public sealed class BackupRestoreMultiDbRealPostgresTests
 
     /// <summary>
     /// i273: a backup taken the way the host's Backup button takes it holds all four realm databases (Season 6.3 with the
-    /// shared accounts, Season 9, Arena, Classic), lists them, and a restore puts every one of them back together.
+    /// shared accounts, or its own hnmo_s6 next to a Shared Host, Season 9, Arena, Classic), lists them, and a restore puts every one of them back together.
     /// </summary>
     [Test]
     public async Task BackupOfAllFourRealms_ListsThemAndRestoresEveryOneAsync()
@@ -145,7 +145,7 @@ public sealed class BackupRestoreMultiDbRealPostgresTests
             var launcher = NewLauncher(folder, bin, out var port);
             var saveDir = Path.Combine(folder, "save");
             await launcher.EnsureDatabaseRunningAsync(CancellationToken.None).ConfigureAwait(false);
-            string[] realms = ["hnmo", "hnmo_s9", "hnmo_arena", "hnmo_classic"];
+            string[] realms = ["hnmo", "hnmo_s6", "hnmo_s9", "hnmo_arena", "hnmo_classic"];
             foreach (var db in realms.Skip(1))
             {
                 await ExecSqlAsync(bin, port, "postgres", $"CREATE DATABASE \"{db}\";").ConfigureAwait(false);

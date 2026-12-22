@@ -42,6 +42,29 @@ public static class AdminNavAccess
         "test-tools",
     };
 
+    /// <summary>Pages which aren't marked as shared but work on the Shared Host, which has no world.</summary>
+    private static readonly HashSet<string> SharedHostExtraRoutes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        string.Empty,
+        "admin-guide",
+        "db-log-retention",
+        "setup",
+    };
+
+    /// <summary>
+    /// Whether a page works on the Shared Host's panel: host, accounts and shared settings do; the pages of a world
+    /// (items, maps, events, rates, ...) are in the panel of each season.
+    /// </summary>
+    /// <param name="entry">The menu page.</param>
+    /// <returns><c>true</c> when the page works without a world.</returns>
+    public static bool WorksOnSharedHost(AdminNavEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        return entry.Scope == AdminNavScope.Shared
+            || SharedHostExtraRoutes.Contains(entry.Route)
+            || SeasonPanels.IsSharedHostSettingsRoute(entry.Route);
+    }
+
     /// <summary>
     /// Whether a route is available in the current test-tool environment (non-test-tool routes are always available;
     /// test-tool routes require <see cref="AdminPanelEnvironment.AreTestToolsAvailable"/>).
@@ -150,7 +173,8 @@ public static class AdminNavAccess
         ArgumentNullException.ThrowIfNull(entry);
         return CanOpen(entry.Route, allowedPolicies, featureGate)
             && ExistsHere(entry.Route, networkAnalyzerAvailable)
-            && entry.IsShownIn(season);
+            && entry.IsShownIn(season)
+            && (!HNMO.Interfaces.HnmoSeasonInstance.IsStandaloneSharedHostEnabled() || WorksOnSharedHost(entry));
     }
 
     /// <summary>

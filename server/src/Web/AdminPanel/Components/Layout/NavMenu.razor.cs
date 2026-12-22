@@ -358,7 +358,8 @@ public partial class NavMenu : IDisposable
             await this.RenderIfAliveAsync(() =>
             {
                 this.GameConfigurationId = gameConfigurationId;
-                this._onlyShowSetup = gameConfigurationId is null;
+                // The Shared Host never has a world of its own: its menu isn't waiting for a setup.
+                this._onlyShowSetup = gameConfigurationId is null && !HNMO.Interfaces.HnmoSeasonInstance.IsStandaloneSharedHostEnabled();
                 this._isLoadingConfig = false;
             }).ConfigureAwait(false);
         }

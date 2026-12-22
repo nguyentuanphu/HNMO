@@ -430,6 +430,62 @@ public class SharedHostModeAndStartGateTests
         });
     }
 
+    /// <summary>A season switched on while the Shared Host runs gets its listener when its realm registers; one which is off gets none.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task SeasonSwitchedOnLaterGetsItsConnectServerListenerAsync()
+    {
+        var basePort = FindFreeConnectPortBase();
+        var settings = new HostSettings { ConnectServerPort = basePort, SeasonSixEnabled = false, SeasonNineEnabled = false, ClassicEnabled = false };
+        var persistence = new InMemoryPersistenceContextProvider();
+        var setup = new SetupService(persistence, new PlugInManager(null, new NullLoggerFactory(), null, null));
+        await using var container = new ConnectServerContainer([], persistence, NullLogger<ConnectServerContainer>.Instance, new ConnectServerFactory(new NullLoggerFactory()), setup);
+        try
+        {
+            Assert.That(await container.EnsureSharedHostListenerAsync("s9", "s106.e3", settings).ConfigureAwait(false), Is.False, "Season 9 is off");
+            Assert.That(container.Count(), Is.Zero);
+
+            settings.SeasonNineEnabled = true;
+            Assert.That(await container.EnsureSharedHostListenerAsync("s9", "s106.e3", settings).ConfigureAwait(false), Is.True);
+            Assert.That(await container.EnsureSharedHostListenerAsync("s9", "s106.e3", settings).ConfigureAwait(false), Is.True, "again: the same listener");
+            Assert.That(await container.EnsureSharedHostListenerAsync("s9", "s99.e99", settings).ConfigureAwait(false), Is.False, "an unknown client");
+
+            var server = container.Single();
+            Assert.Multiple(() =>
+            {
+                Assert.That(server.ServerState, Is.EqualTo(ServerState.Started));
+                Assert.That(container.ResolveRegistries("s9", "s106.e3"), Has.Count.EqualTo(1));
+                Assert.That(container.ResolveRegistries("s6", "s106.e3"), Is.Empty);
+            });
+
+            using var client = new System.Net.Sockets.TcpClient();
+            await client.ConnectAsync(IPAddress.Loopback, basePort + HnmoSeasonInstance.SeasonNinePortOffset).ConfigureAwait(false);
+            Assert.That(client.Connected, Is.True);
+        }
+        finally
+        {
+            await container.StopAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Exactly one process owns the folder-wide hub tasks, also next to a Shared Host.</summary>
+    [Test]
+    public void HubTasksHaveOneOwnerNextToASharedHost()
+    {
+        var s6AndS9 = new HostSettings { StandaloneSharedHostMode = true, SeasonSixEnabled = true, SeasonNineEnabled = true };
+        var s9Only = new HostSettings { StandaloneSharedHostMode = true, SeasonSixEnabled = false, SeasonNineEnabled = true };
+        var none = new HostSettings { StandaloneSharedHostMode = true, SeasonSixEnabled = false };
+        Assert.Multiple(() =>
+        {
+            Assert.That(HnmoSeasonInstance.IsPrimaryHubInstance("s6", s6AndS9, "shared"), Is.False);
+            Assert.That(HnmoSeasonInstance.IsPrimaryHubInstance("s6", s6AndS9, "realm"), Is.True);
+            Assert.That(HnmoSeasonInstance.IsPrimaryHubInstance("s9", s6AndS9, "realm"), Is.False);
+            Assert.That(HnmoSeasonInstance.IsPrimaryHubInstance("s6", s9Only, "shared"), Is.False);
+            Assert.That(HnmoSeasonInstance.IsPrimaryHubInstance("s9", s9Only, "realm"), Is.True);
+            Assert.That(HnmoSeasonInstance.IsPrimaryHubInstance("s6", none, "shared"), Is.True);
+        });
+    }
+
     /// <summary>Verifies <see cref="ConnectServerContainer.BuildSharedHostDefinitions"/> deduplicates effective remapped ports and reuses lowest free IDs 0..255.</summary>
     [Test]
     public void BuildSharedHostDefinitionsUsesEffectivePortsAndLowestUnusedServerIds()
@@ -569,6 +625,25 @@ public class SharedHostModeAndStartGateTests
         }
 
         return condition();
+    }
+
+    private static int FindFreeConnectPortBase()
+    {
+        for (var candidate = 21406; candidate < 29000; candidate += 317)
+        {
+            try
+            {
+                using var web = new System.Net.Sockets.TcpListener(IPAddress.Any, candidate + HnmoSeasonInstance.SeasonNinePortOffset);
+                web.Start();
+                return candidate;
+            }
+            catch (System.Net.Sockets.SocketException)
+            {
+                // taken: the next one.
+            }
+        }
+
+        throw new InvalidOperationException("No free port for the test.");
     }
 
     private static ConnectServer CreateConnectServer(byte season = 6, byte episode = 3)

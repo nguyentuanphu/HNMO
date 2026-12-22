@@ -641,7 +641,7 @@ public class HostUpdateI301Al2Tests
             {
                 Assert.That(zeroTopo.IsZeroSeasonSharedHost, Is.True);
                 Assert.That(zeroTopo.EnabledPlayableSeasons, Is.Empty);
-                Assert.That(zeroTopo.SharedHostSeasonsUrl(), Is.EqualTo("http://localhost:8095/seasons"));
+                Assert.That(zeroTopo.SharedHostSeasonsUrl(), Is.EqualTo("http://127.0.0.1:8095/seasons"));
             });
 
             // 4) Legacy AllInOne Classic-only floating promotion (+3 -> 8098).

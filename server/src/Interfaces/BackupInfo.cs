@@ -19,7 +19,8 @@ using System.Text.Json;
 /// <param name="CreatedSydney">Creation timestamp formatted in Sydney time.</param>
 /// <param name="HasDatabaseDump">Whether the archive contains a database dump (<c>database.sql</c>).</param>
 /// <param name="Databases">
-/// The realm databases inside (<c>hnmo</c> is Season 6.3 and the shared accounts, <c>hnmo_s9</c>, <c>hnmo_arena</c>,
+/// The realm databases inside (<c>hnmo</c> is Season 6.3 and the shared accounts, or only the shared accounts when
+/// Season 6.3 has its own <c>hnmo_s6</c>; <c>hnmo_s9</c>, <c>hnmo_arena</c>,
 /// <c>hnmo_classic</c>): empty when the backup has no database dump, null for a backup made before HNMO recorded it.
 /// </param>
 public sealed record BackupInfo(

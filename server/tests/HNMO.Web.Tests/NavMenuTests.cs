@@ -86,6 +86,32 @@ public class NavMenuTests
         Assert.That(menu.Find("button.navbar-toggler").GetAttribute("aria-expanded"), Is.EqualTo("true"));
     }
 
+    /// <summary>The Shared Host has no world, yet its menu lists the shared pages.</summary>
+    [Test]
+    [NonParallelizable]
+    public void SharedHostWithoutAWorldShowsItsPages()
+    {
+        var previousMode = Environment.GetEnvironmentVariable(HNMO.Interfaces.HnmoHostModeParser.EnvironmentVariableName);
+        try
+        {
+            Environment.SetEnvironmentVariable(HNMO.Interfaces.HnmoHostModeParser.EnvironmentVariableName, "shared");
+            using var context = CreateContext(loaded: false, AllPolicies);
+            var menu = context.Render<NavMenu>();
+            menu.WaitForState(() => menu.FindAll("#nav-group-shared").Count == 1 && menu.FindAll(".oi-clock").Count == 0, TimeSpan.FromSeconds(30));
+            OpenAllGroups(menu);
+            Assert.That(menu.FindAll("li[data-nav-group='shared']"), Has.Count.EqualTo(1));
+            Assert.That(menu.FindAll("a[href='accounts']"), Is.Not.Empty);
+            foreach (var worldPage in new[] { "item-definitions", "plugins", "world-editor", "bots" })
+            {
+                Assert.That(menu.FindAll($"a[href='{worldPage}']"), Is.Empty, worldPage);
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(HNMO.Interfaces.HnmoHostModeParser.EnvironmentVariableName, previousMode);
+        }
+    }
+
     /// <summary>
     /// The groups come in the decided order, every catalog group is used, and the Skills &amp; classes group
     /// links the skill editors once the configuration is loaded.

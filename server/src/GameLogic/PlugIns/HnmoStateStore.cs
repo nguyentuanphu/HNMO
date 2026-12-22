@@ -102,8 +102,9 @@ public sealed class HnmoStateStore
     /// <param name="filePath">The configured file path, or <c>null</c>/whitespace for in-memory only.</param>
     /// <param name="saveFolder">The save folder relative paths of the server folder are mapped into.</param>
     /// <param name="season">The season key (<see cref="HNMO.Interfaces.HnmoSeasonInstance"/>).</param>
+    /// <param name="splitSeasonSix">Whether Season 6.3 runs next to a Shared Host; defaults to this program's setting.</param>
     /// <returns>The resolved state file path, or <c>null</c> for in-memory only.</returns>
-    public static string? ResolveStateFilePath(string? filePath, HnmoSaveFolder saveFolder, string season)
+    public static string? ResolveStateFilePath(string? filePath, HnmoSaveFolder saveFolder, string season, bool? splitSeasonSix = null)
     {
         ArgumentNullException.ThrowIfNull(saveFolder);
         if (string.IsNullOrWhiteSpace(filePath))
@@ -116,9 +117,13 @@ public sealed class HnmoStateStore
         if (string.Equals(fileName, StateFileName, StringComparison.OrdinalIgnoreCase)
             || LegacyFileToSection.ContainsKey(fileName))
         {
-            // A Season 9 program keeps its state in save/s9/: two programs never write one file.
+            // A Season 9 program keeps its state in save/s9/: two programs never write one file. So does Season 6.3 in
+            // save/s6/ next to a Shared Host, which keeps save/hnmo-state.json.
             var directory = Path.GetDirectoryName(fullPath);
-            return HNMO.Interfaces.HnmoSeasonInstance.SaveFileFor(season, string.IsNullOrEmpty(directory) ? StateFileName : Path.Combine(directory, StateFileName));
+            return HNMO.Interfaces.HnmoSeasonInstance.SaveFileFor(
+                season,
+                string.IsNullOrEmpty(directory) ? StateFileName : Path.Combine(directory, StateFileName),
+                splitSeasonSix ?? HNMO.Interfaces.HnmoSeasonInstance.IsSplitSeasonSixEnabled());
         }
 
         return HNMO.Interfaces.HnmoSeasonInstance.SaveFileFor(season, fullPath);

@@ -2348,6 +2348,16 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         public ConnectServerRegisterResponse Register(ConnectServerRegisterRequest request)
         {
             var targets = container.ResolveRegistries(request.Realm, request.ClientKey);
+            if (targets.Count == 0
+                && HostMode == HnmoHostMode.Shared
+                && container.EnsureSharedHostListenerAsync(
+                    request.Realm,
+                    request.ClientKey,
+                    HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory))).GetAwaiter().GetResult())
+            {
+                targets = container.ResolveRegistries(request.Realm, request.ClientKey);
+            }
+
             if (targets.Count == 0)
             {
                 throw new InvalidOperationException(

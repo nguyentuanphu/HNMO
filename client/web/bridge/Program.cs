@@ -439,7 +439,7 @@ if (relayOffset.Error is { } relayOffsetError)
 }
 
 var relayBase = new Uri($"ws://127.0.0.1:{launcherOptions.WebPort}/");
-var realmCatalog = new RealmEndpointCatalog(RealmSources, new HttpClient { Timeout = TimeSpan.FromSeconds(5) }, () => launcherOptions.HostSetupToken);
+var realmCatalog = new RealmEndpointCatalog(RealmSources, new HttpClient { Timeout = TimeSpan.FromSeconds(5) }, () => launcherOptions.HostSetupToken, SharedHostSource);
 builder.Services.AddSingleton(services => new RealmReadiness(
     new WebSocketRelayChannelFactory(() => relayBase),
     realmCatalog,
@@ -447,23 +447,9 @@ builder.Services.AddSingleton(services => new RealmReadiness(
     relayOffset));
 builder.Services.AddHostedService<RealmReadinessService>();
 
-IReadOnlyList<RealmSource> RealmSources()
-{
-    var live = LoadLiveSettings();
-    var connectPort = live?.ConnectServerPort ?? launcherOptions.ConnectServerPort;
-    var adminPort = live?.AdminPort;
-    var s6Enabled = live?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
-    var s9Enabled = live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
-    var classicEnabled = live?.ClassicEnabled ?? launcherOptions.ClassicEnabled;
-    var arenaEnabled = (live?.ArenaEnabled ?? launcherOptions.ArenaEnabled) && HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Enabled, classicEnabled);
-    return
-    [
-        new RealmSource(HnmoSeasonInstance.SeasonSix, AdminAt(0, adminPort), s6Enabled, connectPort),
-        new RealmSource(HnmoSeasonInstance.SeasonNine, AdminAt(1, adminPort), s9Enabled, connectPort + HnmoSeasonInstance.SeasonNinePortOffset),
-        new RealmSource(HnmoSeasonInstance.Arena, AdminAt(2, adminPort), arenaEnabled, connectPort + HnmoSeasonInstance.ArenaPortOffset),
-        new RealmSource(HnmoSeasonInstance.Classic, AdminAt(HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic), adminPort), classicEnabled, connectPort + HnmoSeasonInstance.ClassicPortOffset),
-    ];
-}
+IReadOnlyList<RealmSource> RealmSources() => BuildRealmSources(LoadLiveSettings(), launcherOptions, AdminAt);
+
+RealmSource? SharedHostSource() => BuildSharedHostSource(LoadLiveSettings(), launcherOptions, AdminAt);
 
 bool IsRefusedRelayPort(int port) =>
     RelayPorts.IsRefused(port, launcherOptions.DatabasePort, Uri.TryCreate(launcherOptions.AdminUrl, UriKind.Absolute, out var admin) ? admin.Port : 8095, launcherOptions.WebPort);
@@ -1094,7 +1080,7 @@ app.MapGet("/data/{**path}", async (HttpContext context, string path) =>
     await gameFiles.ServeAsync(context, path).ConfigureAwait(false);
 });
 portalOptions.PlayableApiBaseUrlResolver = ResolvePrimaryAdminUrl;
-string? LiveSeasonSixUrl() => LiveSeasonAdminUrl(0, s => s!.SeasonSixEnabled, launcherOptions.SeasonSixEnabled, launcherOptions.AdminUrl);
+string? LiveSeasonSixUrl() => portalOptions.ResolveSecondaryApiBaseUrl!(HnmoSeasonInstance.SeasonSix);
 Website.Map(
     app,
     portalOptions,
@@ -1450,6 +1436,43 @@ static async ValueTask CloseQuietlyAsync(WebSocket socket, WebSocketCloseStatus 
 
 internal partial class Program
 {
+    /// <summary>The Realms the endpoint catalog and the web readiness ask, each at its own admin panel.</summary>
+    /// <param name="live">The saved host settings, if there are any.</param>
+    /// <param name="launcherOptions">The launcher options, used without saved settings.</param>
+    /// <param name="adminAt">Builds an admin panel address from its port offset and the saved admin port.</param>
+    /// <returns>All Realms, with the disabled ones marked.</returns>
+    internal static IReadOnlyList<RealmSource> BuildRealmSources(HostSettings? live, LauncherOptions launcherOptions, Func<int, int?, string> adminAt)
+    {
+        var standalone = live?.StandaloneSharedHostMode ?? launcherOptions.StandaloneSharedHostMode;
+        var connectPort = live?.ConnectServerPort ?? launcherOptions.ConnectServerPort;
+        var s6 = live?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
+        var s9 = live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
+        var classic = live?.ClassicEnabled ?? launcherOptions.ClassicEnabled;
+        var arena = (live?.ArenaEnabled ?? launcherOptions.ArenaEnabled) && HnmoSeasonInstance.HasArenaDependencies(s6, s9, classic);
+        RealmSource Source(string season, bool enabled) => new(
+            season,
+            adminAt(HnmoSeasonInstance.AdminPortOffsetFor(season, standalone), live?.AdminPort),
+            enabled,
+            connectPort + HnmoSeasonInstance.PortOffsetFor(season));
+        return
+        [
+            Source(HnmoSeasonInstance.SeasonSix, s6),
+            Source(HnmoSeasonInstance.SeasonNine, s9),
+            Source(HnmoSeasonInstance.Arena, arena),
+            Source(HnmoSeasonInstance.Classic, classic),
+        ];
+    }
+
+    /// <summary>The Shared Host, which holds every Realm's connect server in the standalone layout.</summary>
+    /// <param name="live">The saved host settings, if there are any.</param>
+    /// <param name="launcherOptions">The launcher options, used without saved settings.</param>
+    /// <param name="adminAt">Builds an admin panel address from its port offset and the saved admin port.</param>
+    /// <returns>The Shared Host, or <c>null</c> when each Realm runs its own connect server.</returns>
+    internal static RealmSource? BuildSharedHostSource(HostSettings? live, LauncherOptions launcherOptions, Func<int, int?, string> adminAt) =>
+        live?.StandaloneSharedHostMode ?? launcherOptions.StandaloneSharedHostMode
+            ? new RealmSource(RealmEndpointCatalog.SharedHostKey, adminAt(0, live?.AdminPort), true, live?.ConnectServerPort ?? launcherOptions.ConnectServerPort)
+            : null;
+
     internal static Func<string, string?> BuildSecondaryApiBaseUrlResolver(
         Func<HostSettings?> loadLiveSettings,
         LauncherOptions launcherOptions,

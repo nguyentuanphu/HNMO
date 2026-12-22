@@ -6207,7 +6207,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
     // The Shared Host holds every realm's connect server, so while it is down no enabled realm can be offered to web
     // players; in the legacy layout the primary process is Season 6.3 itself.
-    private void ResetPrimaryWebReadiness(string reason)
+    internal void ResetPrimaryWebReadiness(string reason)
     {
         if (this.WebReadiness is not { } readiness)
         {
@@ -7074,7 +7074,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         options.ClassicEnabled = prevClassic;
         this._wasSeasonSixEnabled = prevWasS6;
 
-        if ((!prevS6 && !prevS9 && !prevClassic)
+        // The Shared Host runs without any season too; the legacy layout always needs one.
+        if ((!prevS6 && !prevS9 && !prevClassic && !this.IsStandaloneSharedHostMode())
             || (prevArena && !HnmoSeasonInstance.HasArenaDependencies(prevS6, prevS9, prevClassic)))
         {
             return;

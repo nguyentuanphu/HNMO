@@ -104,6 +104,28 @@ public class SetupPageTests
         Assert.That(this._initialization.CreatedTestAccounts, Is.True);
     }
 
+    /// <summary>The Shared Host's database holds every season's accounts: the page never offers to create it anew.</summary>
+    [Test]
+    public void SharedHostDoesNotOfferToRecreateItsDatabase()
+    {
+        this._contextProvider.Setup(p => p.IsDatabaseUpToDateAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        var previousMode = Environment.GetEnvironmentVariable(HnmoHostModeParser.EnvironmentVariableName);
+        try
+        {
+            Environment.SetEnvironmentVariable(HnmoHostModeParser.EnvironmentVariableName, "shared");
+            var cut = this._context.Render<Setup>();
+            Assert.Multiple(() =>
+            {
+                Assert.That(cut.FindAll("#setup-shared-host"), Has.Count.EqualTo(1));
+                Assert.That(cut.FindAll("button.btn-primary, button.btn-warning, #headingTwo"), Is.Empty);
+            });
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(HnmoHostModeParser.EnvironmentVariableName, previousMode);
+        }
+    }
+
     /// <summary>
     /// A failed update of the database schema is reported, instead of throwing in the event handler.
     /// </summary>

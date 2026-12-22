@@ -2149,12 +2149,12 @@ internal static class ControlEndpoints
         return HostSettingsStore.TryLoad(path);
     }
 
-    private static string RealmAdminUrl(LauncherOptions options, HostSettings? live, string season)
+    internal static string RealmAdminUrl(LauncherOptions options, HostSettings? live, string season)
     {
         var basePort = live?.AdminPort is > 0 and <= 65535
             ? live.AdminPort
             : (Uri.TryCreate(options.AdminUrl, UriKind.Absolute, out var u) ? u.Port : 8095);
-        var offset = HnmoSeasonInstance.AdminPortOffsetFor(season);
+        var offset = HnmoSeasonInstance.AdminPortOffsetFor(season, live?.StandaloneSharedHostMode ?? options.StandaloneSharedHostMode);
         return new UriBuilder(options.AdminUrl) { Port = basePort + offset }.Uri.ToString().TrimEnd('/');
     }
 

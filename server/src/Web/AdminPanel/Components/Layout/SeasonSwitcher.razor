@@ -49,6 +49,7 @@
         HnmoSeasonInstance.SeasonNine => Resources.SeasonNineButton,
         HnmoSeasonInstance.Arena => Resources.ArenaButton,
         HnmoSeasonInstance.Classic => Resources.ClassicButton,
+        SeasonPanels.SharedHost => L("Shared Host", "Máy chủ dùng chung"),
         _ => Resources.SeasonSixButton,
     };
 
@@ -69,6 +70,6 @@
         // Same addresses as the Dashboard's season buttons: website paths behind a domain, ports on the host computer.
         // The links carry target="_top" so that a season under the same website path loads its own panel instead of
         // being taken over by this panel's router.
-        this._panels = SeasonPanels.ForRequest(AdminPanelSeason.Of(this.Services), settings, this.Navigation.BaseUri, this.Navigation.Uri);
+        this._panels = SeasonPanels.ForRequest(AdminPanelSeason.PanelOf(this.Services), settings, this.Navigation.BaseUri, this.Navigation.Uri);
     }
 }

@@ -1,4 +1,8 @@
+using System.Net;
+using System.Net.Http.Json;
 using HNMO.Interfaces;
+using HNMO.Launcher.Tests;
+using HNMO.Network;
 using NUnit.Framework;
 
 /// <summary>
@@ -340,6 +344,140 @@ public class StandaloneSharedHostLauncherTests
         {
             Directory.Delete(tempDir, recursive: true);
         }
+    }
+
+    /// <summary>Only the Shared Host has the connect servers in the standalone layout: web play finds each one through its snapshot.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task RelayFindsEveryRealmsConnectServerOnTheSharedHostAsync()
+    {
+        var options = new LauncherOptions { AdminUrl = "http://127.0.0.1:8095", ConnectServerPort = 44406 };
+        var live = new HostSettings { AdminPort = 8095, ConnectServerPort = 44406, StandaloneSharedHostMode = true, SeasonSixEnabled = false, SeasonNineEnabled = true };
+        static string AdminAt(int offset, int? port) => $"http://127.0.0.1:{(port ?? 8095) + offset}";
+        var asked = new List<int>();
+        using var http = new HttpClient(new SnapshotHandler(port =>
+        {
+            asked.Add(port);
+            return port switch
+            {
+                8095 => [RelayRoutingTests.Endpoint("ConnectServer", 44406, 44406, 54406), RelayRoutingTests.Endpoint("ConnectServer", 44506, 44506, 54506)],
+                8096 => [RelayRoutingTests.Endpoint("GameServer", 46001, 46001, 56001)],
+                _ => null,
+            };
+        }));
+        var catalog = new RealmEndpointCatalog(
+            () => Program.BuildRealmSources(live, options, AdminAt),
+            http,
+            () => null,
+            () => Program.BuildSharedHostSource(live, options, AdminAt));
+        var offset = new ProxyHeader.OffsetSetting(10_000, null);
+
+        await catalog.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+
+        Assert.That(asked, Is.EquivalentTo(new[] { 8095, 8096 }), "the Shared Host and Season 9, no Season 6.3");
+        var connect = RelayRouting.Decide(IPAddress.Loopback, 44506, true, true, offset, catalog, _ => false);
+        var game = RelayRouting.Decide(IPAddress.Loopback, 46001, true, true, offset, catalog, _ => false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(connect.Target, Is.EqualTo(new IPEndPoint(IPAddress.Loopback, 54506)), connect.Refusal);
+            Assert.That(connect.Realm, Is.EqualTo(HnmoSeasonInstance.SeasonNine));
+            Assert.That(game.Target, Is.EqualTo(new IPEndPoint(IPAddress.Loopback, 56001)), game.Refusal);
+            Assert.That(catalog.FindOnSharedHost(44506)?.BridgePort, Is.EqualTo(54506));
+            Assert.That(catalog.Sources.Select(s => s.Realm), Does.Not.Contain(RealmEndpointCatalog.SharedHostKey), "the Shared Host isn't offered as a season");
+        });
+
+        live.StandaloneSharedHostMode = false;
+        await catalog.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        Assert.That(catalog.Get(RealmEndpointCatalog.SharedHostKey), Is.Null, "the legacy layout has no Shared Host");
+    }
+
+    /// <summary>Season 6.3's own admin panel is on port +4 next to a Shared Host, for every launcher function that asks it.</summary>
+    [Test]
+    public void SeasonSixIsAskedOnItsOwnAdminPortAndTheRelayNeverReachesIt()
+    {
+        var options = new LauncherOptions { AdminUrl = "http://127.0.0.1:8095", ConnectServerPort = 44406 };
+        var standalone = new HostSettings { AdminPort = 8095, StandaloneSharedHostMode = true };
+        var legacy = new HostSettings { AdminPort = 8095 };
+        static string AdminAt(int offset, int? port) => $"http://127.0.0.1:{(port ?? 8095) + offset}";
+        string SourceOf(HostSettings live) => Program.BuildRealmSources(live, options, AdminAt).Single(s => s.Realm == HnmoSeasonInstance.SeasonSix).AdminUrl;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(SourceOf(standalone), Is.EqualTo("http://127.0.0.1:8099"));
+            Assert.That(SourceOf(legacy), Is.EqualTo("http://127.0.0.1:8095"));
+            Assert.That(ControlEndpoints.RealmAdminUrl(options, standalone, HnmoSeasonInstance.SeasonSix), Is.EqualTo("http://127.0.0.1:8099"));
+            Assert.That(ControlEndpoints.RealmAdminUrl(options, legacy, HnmoSeasonInstance.SeasonSix), Is.EqualTo("http://127.0.0.1:8095"));
+            Assert.That(ControlEndpoints.RealmAdminUrl(options, standalone, HnmoSeasonInstance.Classic), Is.EqualTo("http://127.0.0.1:8098"));
+            Assert.That(Program.BuildSharedHostSource(legacy, options, AdminAt), Is.Null);
+            Assert.That(RelayPorts.IsRefused(8099, databasePort: 55432, adminPort: 8095, webPort: 8080), Is.True);
+        });
+    }
+
+    /// <summary>A backup of a split host holds Season 6.3's own database too.</summary>
+    [Test]
+    public void SplitSeasonSixDatabaseIsPartOfBackupsAndRestores()
+    {
+        const string Dump = """
+            -- HNMO_DB_BEGIN hnmo
+            SELECT 1;
+            -- HNMO_DB_END hnmo
+            -- HNMO_DB_BEGIN hnmo_s6
+            SELECT 6;
+            -- HNMO_DB_END hnmo_s6
+            """;
+        Assert.That(GameLauncher.IsSafeDatabaseIdentifier("hnmo_s6"), Is.True);
+        Assert.That(GameLauncher.SplitDatabaseDumpSections(Dump)?.Select(s => s.Database), Is.EqualTo(new[] { "hnmo", "hnmo_s6" }));
+        foreach (var season in HnmoSeasonInstance.AllSeasons)
+        {
+            Assert.That(GameLauncher.IsSafeDatabaseIdentifier(GameLauncher.SeasonDatabaseName(season.Key, standaloneSharedHost: true)), Is.True, season.Key);
+        }
+    }
+
+    /// <summary>While the Shared Host is down no enabled season is offered to web players, and a season that is off stays off.</summary>
+    [Test]
+    public void SharedHostStopTakesEveryEnabledSeasonOffTheWeb()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-m301-ready-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var options = new LauncherOptions { AdminUrl = "http://127.0.0.1:8095", StandaloneSharedHostMode = true, SeasonSixEnabled = false, SeasonNineEnabled = true, ClassicEnabled = true };
+            var launcher = new GameLauncher(options, tempDir, new StubLifetime(), Microsoft.Extensions.Logging.Abstractions.NullLogger<GameLauncher>.Instance);
+            var catalog = new RealmEndpointCatalog(() => Program.BuildRealmSources(null, options, (o, _) => $"http://127.0.0.1:{8095 + o}"), null, () => null);
+            var readiness = new RealmReadiness(new NoChannels(), catalog, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, new ProxyHeader.OffsetSetting(10_000, null));
+            foreach (var season in new[] { HnmoSeasonInstance.SeasonNine, HnmoSeasonInstance.Classic })
+            {
+                readiness.Store(readiness.Get(season) with { State = ReadinessStates.Ready, WebReady = true });
+            }
+
+            launcher.WebReadiness = readiness;
+            launcher.ResetPrimaryWebReadiness("stopping");
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(readiness.IsWebReady(HnmoSeasonInstance.SeasonNine), Is.False);
+                Assert.That(readiness.IsWebReady(HnmoSeasonInstance.Classic), Is.False);
+                Assert.That(readiness.Get(HnmoSeasonInstance.SeasonSix).State, Is.EqualTo(ReadinessStates.Off));
+            });
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    private sealed class NoChannels : IRelayChannelFactory
+    {
+        public Task<IRelayChannel> OpenAsync(string host, int port, bool encrypted, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("No relay connection is expected in this test.");
+    }
+
+    private sealed class SnapshotHandler(Func<int, IReadOnlyList<RealmEndpointInfo>?> endpointsOf) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(endpointsOf(request.RequestUri!.Port) is { } endpoints
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { realm = "s6", processId = 1, bridgePortOffset = 10_000, endpoints }) }
+                : new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
     }
 
     private sealed class StubLifetime : Microsoft.Extensions.Hosting.IHostApplicationLifetime

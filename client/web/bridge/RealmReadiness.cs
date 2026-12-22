@@ -261,9 +261,11 @@ internal sealed class RealmReadiness
         var checks = new List<EndpointCheck>();
         var snapshot = this._catalog.Get(source.Realm);
         var endpoints = snapshot?.Endpoints ?? [];
-        int? BridgeOf(int advertised) => endpoints.FirstOrDefault(e => e.AdvertisedPort == advertised)?.BridgePort
+        RealmEndpointInfo? EndpointOn(int advertised) => endpoints.FirstOrDefault(e => e.AdvertisedPort == advertised)
+                                                         ?? this._catalog.FindOnSharedHost(advertised);
+        int? BridgeOf(int advertised) => EndpointOn(advertised)?.BridgePort
                                         ?? HNMO.Network.ProxyHeader.BridgePortFor(advertised, this._relayOffset);
-        string? BindErrorOf(int advertised) => endpoints.FirstOrDefault(e => e.AdvertisedPort == advertised) is { BridgeState: not "Bound" and not "Off" } e
+        string? BindErrorOf(int advertised) => EndpointOn(advertised) is { BridgeState: not "Bound" and not "Off" } e
             ? $"bridge {e.BridgeState}: {e.BridgeError}"
             : null;
 

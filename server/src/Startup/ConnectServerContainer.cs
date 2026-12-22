@@ -36,6 +36,7 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
     private readonly Dictionary<IConnectServer, ConnectServerRoute> _routes = new();
     private readonly Dictionary<GameClientDefinition, MulticastConnectionServerStateObserver> _observers = new();
     private readonly Lock _syncRoot = new();
+    private readonly SemaphoreSlim _missingListenerGate = new(1, 1);
     private CancellationTokenSource? _reaperCts;
     private Task? _reaperTask;
     private int _disposed;
@@ -438,6 +439,56 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
     }
 
     /// <summary>
+    /// Opens the listener of a season which was switched on after the Shared Host started, when its realm registers its
+    /// first game server. Seasons the host settings have off, and unknown clients, get none.
+    /// </summary>
+    /// <param name="realm">The registering realm.</param>
+    /// <param name="clientKey">The game client of the registering server.</param>
+    /// <param name="hostSettings">The current host settings.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns><see langword="true"/> when a listener for the realm and client exists now.</returns>
+    internal async Task<bool> EnsureSharedHostListenerAsync(string? realm, string? clientKey, HostSettings? hostSettings, CancellationToken cancellationToken = default)
+    {
+        var normalizedRealm = ConnectServerClientKeys.Normalize(realm);
+        var normalizedClientKey = ConnectServerClientKeys.Normalize(clientKey);
+        if (normalizedRealm.Length == 0 || normalizedClientKey.Length == 0 || hostSettings is null || !HnmoSeasonInstance.IsEnabled(hostSettings, normalizedRealm))
+        {
+            return false;
+        }
+
+        await this._missingListenerGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            List<ConnectServerDefinition> existing;
+            lock (this._syncRoot)
+            {
+                if (this._routes.Values.Any(r => r.Realm == normalizedRealm && r.ClientKey == normalizedClientKey))
+                {
+                    return true;
+                }
+
+                existing = this._routes.Values.Select(r => r.Definition).OfType<ConnectServerDefinition>().ToList();
+            }
+
+            var missing = BuildSharedHostDefinitions(hostSettings, existing)
+                .FirstOrDefault(d => d.Realm == normalizedRealm && ConnectServerClientKeys.For(d.Definition.Client) == normalizedClientKey);
+            if (missing.Definition is not { } definition)
+            {
+                return false;
+            }
+
+            var connectServer = this.InitializeConnectServer(definition, missing.Realm, isSynthesizedPort: true);
+            await connectServer.StartAsync(cancellationToken).ConfigureAwait(false);
+            this._logger.LogInformation("Opened the connect server listener of {Realm} ({ClientKey}) on port {Port}: the season was switched on.", normalizedRealm, normalizedClientKey, definition.ClientListenerPort);
+            return true;
+        }
+        finally
+        {
+            this._missingListenerGate.Release();
+        }
+    }
+
+    /// <summary>
     /// Registers an already-created ConnectServer instance with explicit route metadata (for unit tests).
     /// </summary>
     /// <param name="connectServer">The ConnectServer instance.</param>
@@ -544,7 +595,7 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
         {
             this._servers.Add(connectServer);
             this._connectServers.Add(connectServer);
-            this._routes[connectServer] = new ConnectServerRoute(normalizedRealm, clientKey, connectServer);
+            this._routes[connectServer] = new ConnectServerRoute(normalizedRealm, clientKey, connectServer, connectServerDefinition);
             var client = connectServerDefinition.Client!;
             if (!this._observers.TryGetValue(client, out var observer))
             {
@@ -560,7 +611,7 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
         return connectServer;
     }
 
-    private sealed record ConnectServerRoute(string Realm, string ClientKey, IConnectServer Server);
+    private sealed record ConnectServerRoute(string Realm, string ClientKey, IConnectServer Server, ConnectServerDefinition? Definition = null);
 
     private void StartReaperLoop()
     {

@@ -47,6 +47,9 @@ internal sealed class RealmEndpointCatalog : IRelayEndpointLookup
     /// <summary>How old a snapshot may be for the relay's allowlist; an older one (the program stopped) isn't used.</summary>
     public static readonly TimeSpan MaximumAge = TimeSpan.FromMinutes(2);
 
+    /// <summary>The key of the Shared Host's snapshot (the standalone layout), which is not a Realm.</summary>
+    public const string SharedHostKey = "shared";
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { NumberHandling = JsonNumberHandling.AllowReadingFromString };
 
     private readonly ConcurrentDictionary<string, RealmEndpointSnapshot> _snapshots = new(StringComparer.Ordinal);
@@ -54,9 +57,11 @@ internal sealed class RealmEndpointCatalog : IRelayEndpointLookup
     private readonly Func<IReadOnlyList<RealmSource>> _sources;
     private readonly HttpClient? _http;
     private readonly Func<string?> _token;
+    private readonly Func<RealmSource?>? _sharedHost;
 
-    public RealmEndpointCatalog(Func<IReadOnlyList<RealmSource>> sources, HttpClient? http, Func<string?> token)
+    public RealmEndpointCatalog(Func<IReadOnlyList<RealmSource>> sources, HttpClient? http, Func<string?> token, Func<RealmSource?>? sharedHost = null)
     {
+        this._sharedHost = sharedHost;
         this._sources = sources;
         this._http = http;
         this._token = token;
@@ -96,13 +101,17 @@ internal sealed class RealmEndpointCatalog : IRelayEndpointLookup
             {
                 if (endpoint.AdvertisedPort == advertisedPort)
                 {
-                    return new RelayEndpoint(snapshot.Realm, endpoint.Role, endpoint.AdvertisedPort, endpoint.PrimaryPort, endpoint.BridgePort);
+                    return new RelayEndpoint(this.RealmOf(snapshot, advertisedPort), endpoint.Role, endpoint.AdvertisedPort, endpoint.PrimaryPort, endpoint.BridgePort);
                 }
             }
         }
 
         return null;
     }
+
+    /// <summary>The endpoint the Shared Host holds on a port (a Realm's connect server in the standalone layout).</summary>
+    public RealmEndpointInfo? FindOnSharedHost(int advertisedPort) =>
+        this.Get(SharedHostKey)?.Endpoints.FirstOrDefault(e => e.AdvertisedPort == advertisedPort);
 
     /// <summary>Reads the snapshots of the enabled Realms again (a disabled one is forgotten).</summary>
     public async Task RefreshAsync(CancellationToken cancellationToken)
@@ -112,7 +121,17 @@ internal sealed class RealmEndpointCatalog : IRelayEndpointLookup
             return;
         }
 
-        foreach (var source in this._sources())
+        var sources = this._sources().ToList();
+        if (this._sharedHost?.Invoke() is { } sharedHost)
+        {
+            sources.Add(sharedHost);
+        }
+        else
+        {
+            this.Remove(SharedHostKey);
+        }
+
+        foreach (var source in sources)
         {
             if (!source.Enabled)
             {
@@ -163,6 +182,12 @@ internal sealed class RealmEndpointCatalog : IRelayEndpointLookup
             }
         }
     }
+
+    // A connect server on the Shared Host belongs to the Realm whose connect port it listens on.
+    private string RealmOf(RealmEndpointSnapshot snapshot, int advertisedPort) =>
+        snapshot.Realm == SharedHostKey
+            ? this._sources().FirstOrDefault(s => s.ConnectServerPort == advertisedPort)?.Realm ?? snapshot.Realm
+            : snapshot.Realm;
 
     private IEnumerable<RealmEndpointSnapshot> Current()
     {

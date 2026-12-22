@@ -505,9 +505,12 @@ public partial class ServerControl : ComponentBase, IDisposable
             return L("Save files only", "Chỉ file lưu");
         }
 
+        // With a Shared Host, hnmo holds only the accounts, and Season 6.3 has its own database.
+        var accountsOnly = databases.Contains("hnmo_s6") || HnmoSeasonInstance.IsStandaloneSharedHostEnabled();
         return string.Join(", ", databases.Select(db => db switch
         {
-            "hnmo" => "Season 6.3",
+            "hnmo" => accountsOnly ? L("Shared accounts", "Tài khoản dùng chung") : "Season 6.3",
+            "hnmo_s6" => "Season 6.3",
             "hnmo_s9" => "Season 9",
             "hnmo_arena" => "Arena",
             "hnmo_classic" or "classic" => "Classic 0.97d",
