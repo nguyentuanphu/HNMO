@@ -305,7 +305,24 @@ internal class LateDamageTests
         Assert.That(target.Hits.Select(hit => hit.Hit.Hit.HealthDamage), Is.EqualTo(new uint[] { 20, 20, 20 }));
     }
 
-    /// <summary>Where a safezone prevents the damage, there is nothing to drain.</summary>
+    /// <summary>Each tick hurts the target first and heals the drainer after that.</summary>
+    [Test]
+    public void TheDamageComesBeforeTheHealing()
+    {
+        var target = CreatePlayerWithHealth(1000);
+        var drainer = CreatePlayerWithHealth(100);
+        var healsAtHit = new List<int>();
+        target.OnHit = _ => healsAtHit.Add(drainer.Heals.Count);
+
+        _ = this.Create().BleedAsync(target, drainer, 20, TimeSpan.FromSeconds(10), drainer);
+        this._clock.Advance(1000);
+        this._clock.Advance(1000);
+
+        Assert.That(healsAtHit, Is.EqualTo(new[] { 0, 1 }));
+        Assert.That(drainer.Heals, Has.Count.EqualTo(2));
+    }
+
+    /// <summary>Unconfirmed: where a safezone prevents the damage, there is nothing to drain.</summary>
     [Test]
     public void NothingIsDrainedInASafezone()
     {
@@ -334,7 +351,7 @@ internal class LateDamageTests
         Assert.That(this._clock.Delays, Is.EqualTo(new[] { 1000.0, 900.0, 900.0, 900.0 }));
     }
 
-    /// <summary>A tick waits for the one before, and follows at once if it is late.</summary>
+    /// <summary>Unconfirmed: a tick waits for the one before, and follows at once if it is late.</summary>
     [Test]
     public void TicksDoNotOverlap()
     {

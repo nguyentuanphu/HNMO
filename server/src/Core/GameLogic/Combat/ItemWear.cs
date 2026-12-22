@@ -27,7 +27,7 @@ public static class ItemWear
     /// <summary>Selects the weapon which wears off. Only two weapons cost a draw.</summary>
     /// <param name="hasTwoWeapons">Whether both hands hold a weapon.</param>
     /// <param name="random">The random source.</param>
-    /// <returns>The slot. With one weapon it is the left hand, so a caller with a weapon only in the right hand has to take that one.</returns>
+    /// <returns>The slot. Without two weapons it is always the left hand, also when only the right hand holds one.</returns>
     public static byte SelectWeaponSlot(bool hasTwoWeapons, IRandomizer random)
     {
         return hasTwoWeapons && random.NextInt(0, 2) == 1 ? EquipmentSlots.RightHandSlot : EquipmentSlots.LeftHandSlot;

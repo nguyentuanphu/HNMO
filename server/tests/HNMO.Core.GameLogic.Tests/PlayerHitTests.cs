@@ -53,7 +53,7 @@ internal class PlayerHitTests
         Assert.That(PlayerHit.Apply(RealmKind.SeasonSix, new(8, 2, default), new(10, 1, 0, 0.9f)).ShowsShieldBurst, Is.False);
     }
 
-    /// <summary>Damage which the scroll absorbs doesn't count for the burst.</summary>
+    /// <summary>Unconfirmed: damage which the scroll absorbs doesn't count for the burst.</summary>
     [Test]
     public void AbsorbedDamageShowsNoBurst()
     {

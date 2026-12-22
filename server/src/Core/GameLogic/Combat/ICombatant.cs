@@ -12,7 +12,7 @@ public interface ICombatant
     /// <summary>Gets the kind.</summary>
     CombatantKind Kind { get; }
 
-    /// <summary>Gets the attributes. They stay readable after a logout, because poison and bleeding go on.</summary>
+    /// <summary>Gets the attributes. They have to stay readable as long as damage of this fighter can arrive.</summary>
     ICombatAttributes Attributes { get; }
 
     /// <summary>Gets the player for whom a pet attacks; <c>null</c> for everybody else.</summary>

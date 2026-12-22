@@ -6,7 +6,7 @@ namespace HNMO.GameLogic;
 
 /// <summary>
 /// Changes the damage by the percentage which the host set for the class of the attacker.
-/// Monsters have no class, so their damage stays as it is.
+/// Assumption: monsters have no class, so their damage stays as it is. A pet counts as its player.
 /// It stands alone, so that the rate settings of the server can take its place.
 /// </summary>
 /// <param name="PercentPvp">The percentage against players, from 10 to 500.</param>
