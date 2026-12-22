@@ -45,6 +45,8 @@ public partial class NavMenu : IDisposable
 
     private string? _advancedToolsSaveError;
 
+    private bool _showAdvancedTools;
+
     private HostBrandState? _brandState;
 
     private IHubFeatureGate? _featureGate;
@@ -114,15 +116,17 @@ public partial class NavMenu : IDisposable
         && this._uiPrefs is not null;
 
     /// <summary>Gets a value indicating whether the current admin enabled advanced raw-data tools.</summary>
-    private bool ShowAdvancedTools =>
-        this.CanToggleAdvancedTools
-        && this._uiPrefs!.GetShowAdvancedTools(this._currentUserKey);
+    private bool ShowAdvancedTools => this._showAdvancedTools;
 
     /// <summary>Gets a value indicating whether the generic data editors are linked (Administrator, configuration loaded, and user switch ON).</summary>
     private bool ShowsRawEditors => !this.IsLimitedMenu
         && this.GameConfigurationId is not null
         && this._allowedPolicies.Contains(AdminPolicies.Administrator)
         && this.ShowAdvancedTools;
+
+    private void RefreshShowAdvancedTools() =>
+        this._showAdvancedTools = this.CanToggleAdvancedTools
+            && this._uiPrefs!.GetShowAdvancedTools(this._currentUserKey);
 
     private void OnUiPreferencesChanged(string userKey)
     {
@@ -131,6 +135,7 @@ public partial class NavMenu : IDisposable
             return;
         }
 
+        this.RefreshShowAdvancedTools();
         try
         {
             _ = this.InvokeAsync(this.StateHasChanged);
@@ -154,6 +159,7 @@ public partial class NavMenu : IDisposable
         if (this._uiPrefs!.SetShowAdvancedTools(this._currentUserKey, enabled))
         {
             this._advancedToolsSaveError = null;
+            this.RefreshShowAdvancedTools();
         }
         else
         {
@@ -316,6 +322,7 @@ public partial class NavMenu : IDisposable
         }
 
         await this.LoadAllowedPoliciesAsync().ConfigureAwait(true);
+        this.RefreshShowAdvancedTools();
         await this.RefreshHostBrandAsync().ConfigureAwait(true);
 
         await base.OnInitializedAsync().ConfigureAwait(false);

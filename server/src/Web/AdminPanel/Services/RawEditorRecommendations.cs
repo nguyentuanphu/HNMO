@@ -107,9 +107,9 @@ internal static class RawEditorRecommendations
 
         var href = match.Route switch
         {
-            "map-editor" when entityId != Guid.Empty => $"/map-editor/{entityId}",
-            "guilds" when entityId != Guid.Empty => $"/guild/{entityId}",
-            _ => $"/{match.Route}",
+            "map-editor" when entityId != Guid.Empty => $"map-editor/{entityId}",
+            "guilds" when entityId != Guid.Empty => $"guild/{entityId}",
+            _ => match.Route,
         };
 
         var title = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)

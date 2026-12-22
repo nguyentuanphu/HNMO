@@ -437,7 +437,7 @@ public sealed class RawEditorsUiSafetyTests
             else
             {
                 var link = castleBanner.Find("a[data-raw-editor-use-instead]");
-                Assert.That(link.GetAttribute("href"), Is.EqualTo("/castle-siege"));
+                Assert.That(link.GetAttribute("href"), Is.EqualTo("castle-siege"));
                 Assert.That(link.TextContent, Does.Contain(culture == "vi" ? "Hãy dùng Quản lý Công Thành Chiến thay thế" : "Use Castle Siege Management instead"));
             }
 
@@ -474,7 +474,7 @@ public sealed class RawEditorsUiSafetyTests
             var grid = gridCtx.Render<EditConfigGrid>(p => p.Add(g => g.TypeString, typeof(CastleSiegeConfiguration).FullName!));
             grid.WaitForState(() => grid.FindAll("[data-raw-editor-warning]").Count == 1, TimeSpan.FromSeconds(5));
             Assert.That(grid.Find("[data-raw-editor-warning]").TextContent, Does.Contain(expectedWarning));
-            Assert.That(grid.Find("a[data-raw-editor-use-instead]").GetAttribute("href"), Is.EqualTo("/castle-siege"));
+            Assert.That(grid.Find("a[data-raw-editor-use-instead]").GetAttribute("href"), Is.EqualTo("castle-siege"));
         }
 
         // EditConfig renders red warning banner and "Use Castle Siege Management instead" when allowed.
@@ -509,7 +509,7 @@ public sealed class RawEditorsUiSafetyTests
                 .Add(e => e.Id, csCfg.Id));
             edit.WaitForState(() => edit.FindAll("[data-raw-editor-warning]").Count == 1, TimeSpan.FromSeconds(5));
             Assert.That(edit.Find("[data-raw-editor-warning]").TextContent, Does.Contain(expectedWarning));
-            Assert.That(edit.Find("a[data-raw-editor-use-instead]").GetAttribute("href"), Is.EqualTo("/castle-siege"));
+            Assert.That(edit.Find("a[data-raw-editor-use-instead]").GetAttribute("href"), Is.EqualTo("castle-siege"));
         }
 
         // EditAccount shows red warning banner for writable Administrator, and hides it for read-only Operator.
@@ -551,7 +551,7 @@ public sealed class RawEditorsUiSafetyTests
                 .Add(e => e.TypeString, typeof(Character).FullName!)
                 .Add(e => e.Id, ch.Id));
             page.WaitForState(() => page.FindAll("a[data-raw-editor-use-instead]").Count == 1, TimeSpan.FromSeconds(5));
-            Assert.That(page.Find("a[data-raw-editor-use-instead]").GetAttribute("href"), Is.EqualTo("/character-tools"));
+            Assert.That(page.Find("a[data-raw-editor-use-instead]").GetAttribute("href"), Is.EqualTo("character-tools"));
             Assert.That(page.FindAll("[data-raw-editor-warning]"), isAdmin ? Has.Count.EqualTo(1) : Is.Empty);
             if (isAdmin)
             {
@@ -563,7 +563,7 @@ public sealed class RawEditorsUiSafetyTests
         AdminPanelEnvironment.IsHostingEmbedded = false;
         Assert.That(RawEditorRecommendations.ForType(typeof(SystemConfiguration), HnmoSeasonInstance.SeasonSix), Is.Null);
         AdminPanelEnvironment.IsHostingEmbedded = true;
-        Assert.That(RawEditorRecommendations.ForType(typeof(SystemConfiguration), HnmoSeasonInstance.SeasonSix)?.Href, Is.EqualTo("/host-settings"));
+        Assert.That(RawEditorRecommendations.ForType(typeof(SystemConfiguration), HnmoSeasonInstance.SeasonSix)?.Href, Is.EqualTo("host-settings"));
     }
 
     /// <summary>Every one of the 36 unique allow-listed raw editor types plus Character (including the 7 previously missing types and fixed typos) resolves in both EN and VI.</summary>
