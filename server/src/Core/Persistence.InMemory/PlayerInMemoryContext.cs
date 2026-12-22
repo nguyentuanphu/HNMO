@@ -16,6 +16,7 @@ public class PlayerInMemoryContext(InMemoryRepositoryProvider provider, Action<F
 {
     private const int MaximumHistoryCount = 101;
 
+    // The identifiers of the attributes are the ones of the statistics in the spec of the game logic.
     private static readonly Guid LevelId = new("560931AD-0901-4342-B7F4-FD2E2FCC0563");
     private static readonly Guid MasterLevelId = new("70CD8C10-391A-4C51-9AA4-A854600E3A9F");
     private static readonly Guid ResetsId = new("89A891A7-F9F9-4AB5-AF36-12056E53A5F7");
@@ -44,7 +45,10 @@ public class PlayerInMemoryContext(InMemoryRepositoryProvider provider, Action<F
         => (await this.GetAccountByLoginNameAsync(loginName, password, cancellationToken).ConfigureAwait(false))?.State;
 
     /// <inheritdoc />
-    /// <remarks>If several names differ only in upper and lower case, the exact one is needed. An unknown name is answered at once (question OQ-2 of the spec).</remarks>
+    /// <remarks>
+    /// If several names differ only in upper and lower case, the exact one is needed. An unknown name is answered at once (question OQ-2 of the spec).
+    /// Unconfirmed: an account without a password hash is an error.
+    /// </remarks>
     public async ValueTask<Account?> GetAccountByLoginNameAsync(string loginName, string password, CancellationToken cancellationToken = default)
     {
         var accounts = await this.FindAccountsAsync(loginName, cancellationToken).ConfigureAwait(false);
@@ -146,19 +150,16 @@ public class PlayerInMemoryContext(InMemoryRepositoryProvider provider, Action<F
     /// <inheritdoc />
     /// <remarks>
     /// The changes are saved before the jewels are written. The key of what waits isn't checked, and the sum of the jewels can get
-    /// below zero because of its size (question OQ-6 of the spec). Several changes of one jewel are each compared with the number before.
-    /// Unconfirmed: the result if the context is blocked while it waits, and the error for a state which nobody can write.
+    /// below zero because of its size (question OQ-6 of the spec).
+    /// Unconfirmed: the result if the context is blocked while it waits; the error for a state which nobody can write, which comes before
+    /// anything is saved; that several changes of one jewel are each compared with the number before; and that an operation with the
+    /// empty identifier is an error only when the receipt is written, after the jewels.
     /// </remarks>
     public async ValueTask<AssetCommitStatus> SaveChangesWithAssetOperationAsync(AssetOperationRequest request, CancellationToken cancellationToken = default)
     {
         if (this.SavesBlocked)
         {
             return AssetCommitStatus.Refused;
-        }
-
-        if (request.FeatureState is not null && featureStateWriter is null)
-        {
-            throw new InvalidOperationException("Nothing can write the state of the feature.");
         }
 
         await this.Provider.AccountLock.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -173,6 +174,7 @@ public class PlayerInMemoryContext(InMemoryRepositoryProvider provider, Action<F
     }
 
     /// <inheritdoc />
+    /// <remarks>Unconfirmed: a context which may not save changes the link in memory anyway, and gives the usual result.</remarks>
     public async ValueTask<(Guid AccountId, string? CharacterName, string? PreviousUserId)?> TryLinkAccountAsync(string provider, string codeHash, DateTime nowUtc, string externalUserId, string? externalUserName, CancellationToken cancellationToken = default)
     {
         await this.Provider.AccountLock.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -246,6 +248,11 @@ public class PlayerInMemoryContext(InMemoryRepositoryProvider provider, Action<F
             {
                 return AssetCommitStatus.Refused;
             }
+        }
+
+        if (request.FeatureState is not null && featureStateWriter is null)
+        {
+            throw new InvalidOperationException("Nothing can write the state of the feature.");
         }
 
         if (!await this.SaveChangesAsync(cancellationToken).ConfigureAwait(false))

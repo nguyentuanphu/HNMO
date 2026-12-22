@@ -8,5 +8,5 @@ namespace HNMO.Persistence;
 /// <param name="StateKey">The key of the state.</param>
 /// <param name="RowKey">The key of the row.</param>
 /// <param name="Json">The content.</param>
-/// <remarks>HNMO has its own file for this. It stands in for it, so that the project can be built and tested alone.</remarks>
+/// <remarks>HNMO has its own type for this, in the file of another one. It stands in for it, so that the project can be built and tested alone.</remarks>
 public sealed record FeatureStateWrite(string StateKey, string RowKey, string Json);

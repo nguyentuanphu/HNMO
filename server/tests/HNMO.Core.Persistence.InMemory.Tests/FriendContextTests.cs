@@ -95,6 +95,21 @@ internal class FriendContextTests
         Assert.That((await this._context.GetAsync<Interfaces.Friend>().ConfigureAwait(false)).Single(), Is.SameAs(other));
     }
 
+    /// <summary>For an open request only the character who asks is needed (section 5.5). A list of friends needs both.</summary>
+    /// <remarks>Unconfirmed: the lists of friends.</remarks>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task MissingCharactersAsync()
+    {
+        await this._context.CreateNewFriendAsync("CharOne", "Nobody").ConfigureAwait(false);
+        await this._context.CreateNewFriendAsync("Nobody", "CharTwo").ConfigureAwait(false);
+        Assert.That(await this._context.GetOpenFriendRequesterNamesAsync(Guid.Empty).ConfigureAwait(false), Is.EqualTo(new[] { "CharOne" }));
+        Assert.That(await this._context.GetOpenFriendRequesterNamesAsync(this._two).ConfigureAwait(false), Is.Empty);
+        Assert.That(await this._context.GetFriendsAsync(this._one).ConfigureAwait(false), Is.Empty);
+        Assert.That(await this._context.GetFriendsAsync(Guid.Empty).ConfigureAwait(false), Is.Empty);
+        Assert.That(await this._context.GetFriendNamesAsync(this._one).ConfigureAwait(false), Is.Empty);
+    }
+
     private Guid CreateCharacter(string name)
     {
         var character = this._context.CreateNew<Character>();

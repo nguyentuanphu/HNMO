@@ -92,18 +92,18 @@ internal class GuildContextTests
     [Test]
     public async Task SearchIsOrderedByTheNameAsync()
     {
-        foreach (var name in new[] { "Wolfpack", "Alpha", "BlueWOLF", "Beta" })
+        foreach (var name in new[] { "Wolfpack", "Alpha", "awolf", "BlueWOLF", "Beta" })
         {
             this.CreateGuild(name, name + "M");
         }
 
-        Assert.That(await NamesAsync(this._context.SearchGuildsAsync("wolf", 0, 10)).ConfigureAwait(false), Is.EqualTo(new[] { "BlueWOLF", "Wolfpack" }));
-        Assert.That(await NamesAsync(this._context.SearchGuildsAsync("wolf", 1, 10)).ConfigureAwait(false), Is.EqualTo(new[] { "Wolfpack" }));
-        Assert.That(await NamesAsync(this._context.GetGuildsOrderedByNameAsync(0, 3)).ConfigureAwait(false), Is.EqualTo(new[] { "Alpha", "Beta", "BlueWOLF" }));
-        Assert.That(await NamesAsync(this._context.GetGuildsOrderedByNameAsync(3, 3)).ConfigureAwait(false), Is.EqualTo(new[] { "Wolfpack" }));
-        Assert.That(await this._context.CountGuildsAsync("WOLF").ConfigureAwait(false), Is.EqualTo(2));
+        Assert.That(await NamesAsync(this._context.SearchGuildsAsync("wolf", 0, 10)).ConfigureAwait(false), Is.EqualTo(new[] { "awolf", "BlueWOLF", "Wolfpack" }));
+        Assert.That(await NamesAsync(this._context.SearchGuildsAsync("wolf", 1, 1)).ConfigureAwait(false), Is.EqualTo(new[] { "BlueWOLF" }));
+        Assert.That(await NamesAsync(this._context.GetGuildsOrderedByNameAsync(0, 3)).ConfigureAwait(false), Is.EqualTo(new[] { "Alpha", "awolf", "Beta" }));
+        Assert.That(await NamesAsync(this._context.GetGuildsOrderedByNameAsync(3, 3)).ConfigureAwait(false), Is.EqualTo(new[] { "BlueWOLF", "Wolfpack" }));
+        Assert.That(await this._context.CountGuildsAsync("WOLF").ConfigureAwait(false), Is.EqualTo(3));
         Assert.That(await this._context.CountGuildsAsync("x").ConfigureAwait(false), Is.Zero);
-        Assert.That(await this._context.CountGuildsAsync(string.Empty).ConfigureAwait(false), Is.EqualTo(4));
+        Assert.That(await this._context.CountGuildsAsync(string.Empty).ConfigureAwait(false), Is.EqualTo(5));
     }
 
     /// <summary>The search compares by the rules of the language, the count by the characters (section 5.5).</summary>
