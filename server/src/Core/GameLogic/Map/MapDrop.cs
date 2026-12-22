@@ -69,6 +69,7 @@ public abstract class MapDrop : ObservableObject, ILocateable, ISupportIdUpdate
     /// Reserves it for the caller, who then removes it from the map or puts it back with <see cref="PutBackAsync"/>.
     /// </summary>
     /// <returns><c>false</c> if somebody else was faster or if it isn't on the ground.</returns>
+    /// <remarks>The caller only gets it if <see cref="GameMap.RemoveAsync"/> returns <c>true</c> afterwards.</remarks>
     public bool TryTake() => this.TryChange(State.OnGround, State.Taken);
 
     /// <summary>Gives it free again. Only whoever got <c>true</c> from <see cref="TryTake"/> may call it. If its time is over, it disappears now.</summary>
@@ -109,6 +110,11 @@ public abstract class MapDrop : ObservableObject, ILocateable, ISupportIdUpdate
         catch (OperationCanceledException)
         {
             // Somebody has taken it.
+            return;
+        }
+        catch (Exception exception)
+        {
+            this.CurrentMap.Logger.LogError(exception, "The time of a drop can't be measured, so it doesn't disappear.");
             return;
         }
 

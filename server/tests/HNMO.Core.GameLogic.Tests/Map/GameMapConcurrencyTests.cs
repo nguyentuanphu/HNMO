@@ -132,6 +132,63 @@ internal class GameMapConcurrencyTests
         Assert.That(slow.TakeLog().Where(x => x.StartsWith("moved", StringComparison.Ordinal)), Is.Empty);
     }
 
+    /// <summary>Whoever leaves still gets their own pending views, for example the hit just before a warp.</summary>
+    [Test]
+    public async Task OwnViewsOfSomebodyWhoLeftAsync()
+    {
+        var leaving = await this.AddObserverAsync().ConfigureAwait(false);
+        var goOn = new TaskCompletionSource();
+        leaving.BeforeView = async () => await goOn.Task.ConfigureAwait(false);
+        await this._map.AddAsync(this.CreateNpc()).ConfigureAwait(false);
+        await this._map.MoveAsync(leaving, new Point(2, 2), MoveType.Walk).ConfigureAwait(false);
+        await leaving.ForEachWorldObserverAsync<IObjectMovedPlugIn>(x => x.ObjectMovedAsync(leaving, MoveType.Teleport), true).ConfigureAwait(false);
+        await this._map.RemoveAsync(leaving).ConfigureAwait(false);
+        goOn.SetResult();
+        await FlushAsync(leaving).ConfigureAwait(false);
+        Assert.That(leaving.TakeLog().Skip(1), Is.EqualTo(new[] { "moved 0 Walk 2/2", "moved 0 Teleport 2/2" }));
+    }
+
+    /// <summary>A view of one observer which shows something to another one keeps the order of the other one.</summary>
+    [Test]
+    public async Task ViewForSomebodyElseInsideOfAViewAsync()
+    {
+        var (first, second) = (await this.AddObserverAsync().ConfigureAwait(false), await this.AddObserverAsync().ConfigureAwait(false));
+        var goOn = new TaskCompletionSource();
+        second.BeforeView = async () =>
+        {
+            second.BeforeView = null;
+            await goOn.Task.ConfigureAwait(false);
+        };
+        var earlier = second.InvokeViewPlugInAsync<IObjectMovedPlugIn>(x => x.ObjectMovedAsync(second, MoveType.Walk)).AsTask();
+        await first.InvokeViewPlugInAsync<IObjectMovedPlugIn>(async _ =>
+            await second.InvokeViewPlugInAsync<IShowMoneyDropPlugIn>(x => x.ShowMoneyAsync(7, true, 1, default)).ConfigureAwait(false)).AsTask().WaitAsync(Limit).ConfigureAwait(false);
+        goOn.SetResult();
+        await earlier.WaitAsync(Limit).ConfigureAwait(false);
+        await FlushAsync(second).ConfigureAwait(false);
+        Assert.That(second.TakeLog(), Is.EqualTo(new[] { $"moved {second.Id} Walk 1/1", "money 1 at 0/0 7 new" }));
+    }
+
+    /// <summary>If an object can't be placed, it can be added again later.</summary>
+    [Test]
+    public async Task FailedAdditionAsync()
+    {
+        var area = new AreaWhichFailsOnce();
+        var map = new GameMap(new Model.GameMapDefinition { Id = Guid.NewGuid() }, area);
+        var npc = new NonPlayerCharacter(new Model.MonsterSpawnArea(), new Model.MonsterDefinition(), map);
+        Assert.That(async () => await map.AddAsync(npc).ConfigureAwait(false), Throws.InstanceOf<NotSupportedException>());
+        Assert.That((npc.Id, map.GetObject(MapObjectNumbers.FirstObjectNumber)), Is.EqualTo(((ushort)0, (ILocateable?)null)));
+        await map.AddAsync(npc).ConfigureAwait(false);
+        Assert.That(map.GetObject(npc.Id), Is.SameAs(npc));
+    }
+
+    /// <summary>A drop whose time can't be measured doesn't stay without a word.</summary>
+    [Test]
+    public async Task InvalidDurationIsLoggedAsync()
+    {
+        await this._map.AddAsync(new DroppedItem(new TemporaryItem(), default, this._map, TimeSpan.FromDays(100))).ConfigureAwait(false);
+        Assert.That(this._logger.Errors, Has.One.InstanceOf<ArgumentOutOfRangeException>());
+    }
+
     /// <summary>Whoever goes back and forth between two maps from two threads always has the number of the map where they are.</summary>
     [Test]
     public async Task MapChangeFromTwoThreadsAsync()
@@ -261,6 +318,28 @@ internal class GameMapConcurrencyTests
     private NonPlayerCharacter CreateNpc() => new(new Model.MonsterSpawnArea(), new Model.MonsterDefinition(), this._map) { Position = new Point(1, 1) };
 
     private DroppedItem CreateItem() => new(new TemporaryItem(), new Point(1, 1), this._map, TimeSpan.FromSeconds(60), clock: this._clock);
+
+    /// <summary>An area which fails at the first addition.</summary>
+    private sealed class AreaWhichFailsOnce : IAreaOfInterestManager
+    {
+        private readonly BucketAreaOfInterestManager _area = new();
+        private bool _hasFailed;
+
+        public AreaChange Add(ILocateable obj)
+        {
+            if (!this._hasFailed)
+            {
+                this._hasFailed = true;
+                throw new NotSupportedException();
+            }
+
+            return this._area.Add(obj);
+        }
+
+        public AreaChange? Remove(ILocateable obj) => this._area.Remove(obj);
+
+        public AreaChange? Move(ILocateable obj, Point? target, MoveType moveType, MoveNotice notice) => this._area.Move(obj, target, moveType, notice);
+    }
 
     /// <summary>An object which can't be observed.</summary>
     private sealed class FailingObject(GameMap map) : NonPlayerCharacter(new Model.MonsterSpawnArea(), new Model.MonsterDefinition(), map), IObservable

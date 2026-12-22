@@ -12,7 +12,8 @@ using System.Threading;
 /// </summary>
 /// <remarks>
 /// A client which doesn't answer only stops its own queue. The queue has no limit, so the network has to disconnect such
-/// a client. The work begins on the thread of the caller and leaves it when it has to wait for something for the first time.
+/// a client. A piece of work has to wait for everything which it does in the queue of the same observer, and it must not
+/// wait for something which another queue has left in the background. The work begins on the thread of the caller and leaves it when it has to wait for something for the first time.
 /// </remarks>
 internal sealed class WorkQueue
 {

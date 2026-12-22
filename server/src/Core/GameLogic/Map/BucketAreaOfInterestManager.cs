@@ -114,7 +114,7 @@ public sealed class BucketAreaOfInterestManager : IAreaOfInterestManager
             if (notice != MoveNotice.Nobody)
             {
                 var moved = new NumberedObject(obj);
-                staying.ForEach(watcher => change.Show(watcher, x => moved.IsCurrent ? x.ShowAsync<IObjectMovedPlugIn>(view => view.ObjectMovedAsync(obj, moveType)) : default));
+                staying.ForEach(watcher => change.Show(watcher, x => watcher == entry || moved.IsCurrent ? x.ShowAsync<IObjectMovedPlugIn>(view => view.ObjectMovedAsync(obj, moveType)) : default));
             }
 
             return change.Finish(entry.Bucket);

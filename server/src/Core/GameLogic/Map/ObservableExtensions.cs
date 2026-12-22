@@ -40,8 +40,8 @@ public static class ObservableExtensions
 
     /// <summary>
     /// Shows something to everybody who sees an object. It doesn't wait for their clients, so that one of them can't hold
-    /// up the others. If the object is an observer and leaves the map, those who weren't told until then aren't told anymore,
-    /// because the object doesn't have its number anymore.
+    /// up the others. If the object is an observer and leaves the map, others who weren't told until then aren't told anymore,
+    /// because the object doesn't have its number anymore. Its own client doesn't need the number and is still told.
     /// </summary>
     /// <typeparam name="TView">The view.</typeparam>
     /// <param name="observable">The object.</param>
@@ -51,6 +51,8 @@ public static class ObservableExtensions
     public static async ValueTask ForEachWorldObserverAsync<TView>(this IObservable observable, Func<TView, ValueTask> action, bool includeThis)
         where TView : class, IViewPlugIn
     {
+        // It's read before the observers. If the object leaves in between, it's either still the right number or 0 at once.
+        var numbered = observable is ILocateable obj ? new NumberedObject(obj) : null;
         List<IWorldObserver> observers;
         using (await observable.ObserverLock.ReaderLockAsync().ConfigureAwait(false))
         {
@@ -62,11 +64,10 @@ public static class ObservableExtensions
             observers.Add(self);
         }
 
-        var numbered = observable is ILocateable obj ? new NumberedObject(obj) : null;
         foreach (var observer in observers)
         {
             var queue = MapPresence.Of(observer).Views;
-            queue.Add(() => numbered is null or { IsCurrent: true } ? observer.ShowAsync(action) : default);
+            queue.Add(() => observer == observable || numbered is null or { IsCurrent: true } ? observer.ShowAsync(action) : default);
             queue.Start();
         }
     }

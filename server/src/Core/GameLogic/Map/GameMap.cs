@@ -29,6 +29,7 @@ public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaO
     public event AsyncEventHandler<BucketItemEventArgs<ILocateable>>? ObjectAdded;
 
     /// <summary>Occurs after an object was removed. Its number may already be in use again.</summary>
+    /// <remarks>Events of different objects can come at the same time, so tell them apart by the object, not by the number.</remarks>
     public event AsyncEventHandler<BucketItemEventArgs<ILocateable>>? ObjectRemoved;
 
     /// <summary>Gets the stored map.</summary>
@@ -71,14 +72,8 @@ public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaO
                 throw new InvalidOperationException("The drop was made for another map, or it was already on the ground.");
             }
 
-            if (obj is ISupportIdUpdate numbered)
-            {
-                numbered.Id = obj is MapDrop ? this._numbers.TakeForDrop() : this._numbers.TakeForObject();
-                this._objects[numbered.Id] = obj;
-            }
-
+            change = this.Place(obj);
             presence.Map = this;
-            change = this._areaOfInterest.Add(obj);
             (obj as MapDrop)?.OnAdded();
             told = this.TellPlugIns(() => this.ObjectAdded, obj, change);
         }
@@ -156,6 +151,30 @@ public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaO
         {
             events.Start();
             await WorkQueue.WaitAsync(told).ConfigureAwait(false);
+        }
+    }
+
+    private AreaChange Place(ILocateable obj)
+    {
+        if (obj is not ISupportIdUpdate numbered)
+        {
+            return this._areaOfInterest.Add(obj);
+        }
+
+        var oldNumber = obj.Id;
+        var number = obj is MapDrop ? this._numbers.TakeForDrop() : this._numbers.TakeForObject();
+        numbered.Id = number;
+        this._objects[number] = obj;
+        try
+        {
+            return this._areaOfInterest.Add(obj);
+        }
+        catch
+        {
+            this._objects.TryRemove(new(number, obj));
+            this._numbers.Release(number);
+            numbered.Id = oldNumber;
+            throw;
         }
     }
 
