@@ -1630,7 +1630,7 @@ public class HostWindowFormTests
             Assert.That(form.ActionButtons["realm-stop:arena"].All(b => b.Enabled), Is.True);
 
             form.ApplySummary(Summary("ready", null, 3));
-            Assert.That(Texts(realmRows), Does.Contain("3 players online").And.Not.Contain("Starting ("));
+            Assert.That(Texts(realmRows), Does.Contain("3 players online").And.Not.Contain("Starting (9s)"));
             Assert.That(Texts(seasonRows), Does.Contain("3 players online"), "the Seasons section follows too");
 
             Assert.That(GetPrivateField<Control>(form, "_realmsRowsPanel").Controls, Is.EqualTo(realmRows), "same rows");

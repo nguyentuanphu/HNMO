@@ -74,7 +74,7 @@ public class SignedUpdateTests
 
     [TestCase("1.0.2", Description = "same version, another build id and commit (V01, V02)")]
     [TestCase("1.0.1", Description = "an older signed release: downgrade or replay (V04, U15)")]
-    public async Task ASignedReleaseThatIsNotNewerIsRefusedAsync(string offered)
+    public async Task ASignedReleaseThatIsNotNewerIsNeverInstalledAndNoErrorAsync(string offered)
     {
         var key = TestKey.Create();
         this.Install("1.0.2", BaseFiles(), key);
@@ -82,7 +82,9 @@ public class SignedUpdateTests
         var updater = this.Updater(new Hub(release), key);
         var status = await updater.StatusAsync(true, CancellationToken.None);
         Assert.That(status.Available, Is.False);
-        Assert.That(status.OfferProblem, Does.Contain("not newer"));
+        Assert.That(status.OfferProblem, Is.Null, "the host sees \"latest version\", not an error");
+        Assert.That(status.Latest, Is.Null);
+        Assert.That(updater.LastCheck.Kind, Is.EqualTo("none"));
         Assert.That(updater.Start(() => Task.CompletedTask).Ok, Is.False);
     }
 
