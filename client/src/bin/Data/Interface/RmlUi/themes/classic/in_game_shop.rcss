@@ -111,13 +111,18 @@
 .igs-icon-btn { position: absolute; top: 94px; width: 25px; height: 25px; pointer-events: auto; }
 #igs_gift { left: 519px; decorator: image(igs-gift-up); }
 #igs_gift:hover { decorator: image(igs-gift-over); }
-#igs_gift:active { decorator: image(igs-gift-down); }
+#igs_gift:active, #igs_gift.active, #igs_gift.active:hover { decorator: image(igs-gift-down); }
+/* No coins button (the host takes no payments): the gift button stands next to the refresh button. */
+#igs_gift.no-charge { left: 546px; }
 #igs_charge { left: 546px; decorator: image(igs-charge-up); }
 #igs_charge:hover { decorator: image(igs-charge-over); }
 #igs_charge:active { decorator: image(igs-charge-down); }
 #igs_refresh { left: 573px; decorator: image(igs-refresh-up); }
 #igs_refresh:hover { decorator: image(igs-refresh-over); }
 #igs_refresh:active { decorator: image(igs-refresh-down); }
+/* Locked for a moment after a refresh: greyed like the other windows' locked buttons (the desktop draws image-color,
+   the web game filter). */
+#igs_refresh.locked, #igs_refresh.locked:hover, #igs_refresh.locked:active { decorator: image(igs-refresh-up); image-color: #646464; filter: brightness(0.4); }
 
 #igs_banner { position: absolute; left: 482px; top: 133px; width: 153px; height: 63px; pointer-events: none; }
 #igs_banner.linked { pointer-events: auto; }

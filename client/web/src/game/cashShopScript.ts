@@ -3,6 +3,8 @@
 // ShopListManager/*): the sales zones, the categories of a zone, the packages of a category paged by 9,
 // and the product details (name, quantity, duration, price, item) of a package's price options.
 
+import { appendSeasonToUrl, type LaunchSeasonKey } from '../launchSeason.js';
+
 /** CShopCategory: a sales zone (root) or a category of one. */
 export interface ShopCategory {
   seq: number; name: string; eventFlag: number; openFlag: number; parentSeq: number; displayOrder: number; root: boolean;
@@ -203,44 +205,53 @@ export async function loadCashShopBanner(folder: string): Promise<string | null>
   return file ? `/data/InGameShopBanner/${folder}/${file}` : null;
 }
 
-/** Validates that a Cash Shop banner link stays on the host's own website (relative path or same origin). */
+/**
+ * The link of the host's banner as a path on the host's own website ("/topup.html"); '' for none and for anything that
+ * would lead elsewhere.
+ */
 export function sanitizeHostBannerLink(rawUrl: string | null | undefined, currentOrigin = typeof location === 'undefined' ? '' : location.origin): string {
   const trimmed = (rawUrl ?? '').trim();
-  if (!trimmed || trimmed === '#') return '';
-  if (/[\x00-\x1f\\]/.test(trimmed)) return '';
-  if (trimmed.startsWith('/')) {
-    return trimmed.startsWith('//') ? '' : trimmed;
-  }
+  if (!trimmed || !currentOrigin || trimmed.startsWith('#') || /[\x00-\x1f\\]/.test(trimmed)) return '';
+  // A path or a whole address, never a relative name ("home.html" or "example.com": which one was meant?).
+  if (!trimmed.startsWith('/') && !/^https?:\/\//i.test(trimmed)) return '';
   try {
-    const parsed = new URL(trimmed);
-    if ((parsed.protocol === 'http:' || parsed.protocol === 'https:') && currentOrigin && parsed.origin === currentOrigin) {
-      return `${parsed.pathname}${parsed.search}${parsed.hash}`;
-    }
+    const parsed = new URL(trimmed, currentOrigin);
+    if (parsed.origin !== currentOrigin || parsed.username || parsed.password) return '';
+    // "/.//example.com" is a path here, but its normalised form "//example.com" would be another site.
+    if (parsed.pathname.startsWith('//')) return '';
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
   } catch {
-    // Ignore malformed URLs.
+    return '';
   }
-  return '';
 }
 
-export interface HostCashShopBanner {
-  hasCustomBanner: boolean;
-  version: string;
-  linkPath: string;
-  imageUrl: string;
-}
+/** The host's own banner: its picture's address and its link ('' for none). */
+export interface HostCashShopBanner { imageUrl: string; linkPath: string }
 
-/** Loads the host-uploaded Cash Shop banner metadata, or null if none is set or unreachable. */
-export async function loadHostCashShopBanner(apiUrl = '/api/website/cash-shop-banner'): Promise<HostCashShopBanner | null> {
+/** The banner the host uploaded in the admin panel; null when there is none (the shop then shows the built-in one). */
+export async function loadHostCashShopBanner(): Promise<HostCashShopBanner | null> {
   try {
-    const response = await fetch(apiUrl, { cache: 'no-cache' });
+    const response = await fetch('/api/website/cash-shop-banner', { cache: 'no-cache' });
     if (!response.ok) return null;
-    const data = (await response.json()) as { hasCustomBanner?: boolean; version?: string; linkPath?: string };
-    if (!data?.hasCustomBanner) return null;
+    const data = (await response.json()) as { hasCustomBanner?: unknown; version?: unknown; linkPath?: unknown } | null;
+    if (data?.hasCustomBanner !== true) return null;
     const version = typeof data.version === 'string' ? data.version : '';
-    const linkPath = sanitizeHostBannerLink(data.linkPath);
-    const imageUrl = `/api/website/cash-shop-banner/image${version ? `?v=${encodeURIComponent(version)}` : ''}`;
-    return { hasCustomBanner: true, version, linkPath, imageUrl };
+    return {
+      imageUrl: `/api/website/cash-shop-banner/image${version ? `?v=${encodeURIComponent(version)}` : ''}`,
+      linkPath: typeof data.linkPath === 'string' ? sanitizeHostBannerLink(data.linkPath) : '',
+    };
   } catch {
     return null;
+  }
+}
+
+/** Whether the host takes payments on this realm: its top-up page has something to show. */
+export async function loadTopUpEnabled(season: LaunchSeasonKey | undefined): Promise<boolean> {
+  try {
+    const response = await fetch(appendSeasonToUrl('/topup/info', season), { cache: 'no-cache' });
+    if (!response.ok) return false;
+    return ((await response.json()) as { enabled?: unknown } | null)?.enabled === true;
+  } catch {
+    return false;
   }
 }

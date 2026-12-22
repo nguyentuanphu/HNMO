@@ -63,7 +63,7 @@
 				<span class="sharp-text sharp-right igs-wallet-value" data-style-font-size="text_px + 'px'">{{w.value}}</span>
 			</div>
 		</div>
-		<div id="igs_gift" class="igs-icon-btn" data-event-click="igs_gift" data-attr-data-hint="gift_hint"></div>
+		<div id="igs_gift" class="igs-icon-btn" data-class-active="gift_mode" data-class-no-charge="!charge_shown" data-event-click="igs_gift" data-attr-data-hint="gift_hint"></div>
 		<div id="igs_charge" class="igs-icon-btn" data-if="charge_shown" data-event-click="igs_charge" data-attr-data-hint="charge_hint"></div>
 		<div id="igs_refresh" class="igs-icon-btn" data-class-locked="refresh_locked" data-event-click="igs_refresh" data-attr-data-hint="refresh_hint"></div>
 
