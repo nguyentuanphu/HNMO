@@ -10,7 +10,7 @@ using HNMO.GameLogic.Limits;
 [TestFixture]
 internal class LimitTests
 {
-    /// <summary>There are only bundles of 10, 20 and 30 jewels.</summary>
+    /// <summary>There are only bundles of 10, 20 and 30 jewels (LAHAP-STACK-001, LAHAP-INVALID-STACK-001).</summary>
     /// <param name="size">The number of jewels.</param>
     /// <param name="level">The expected level, or -1.</param>
     /// <param name="price">The expected price.</param>
@@ -24,10 +24,11 @@ internal class LimitTests
     public void Bundles(int size, int level, int price)
         => Assert.That(JewelBundle.Create(size), Is.EqualTo(level < 0 ? null : ((byte, int)?)((byte)level, price)));
 
+    /// <summary>The price is the same for all sizes (LAHAP-UNSTACK-001).</summary>
     [Test]
     public void PriceToOpenABundle() => Assert.That(JewelBundle.OpeningPrice, Is.EqualTo(1_000_000));
 
-    /// <summary>The level of a bundle tells its size.</summary>
+    /// <summary>The level of a bundle tells its size (LAHAP-UNSTACK-001).</summary>
     /// <param name="level">The level.</param>
     /// <param name="expected">The expected size, or 0.</param>
     [TestCase(-1, 0)]
@@ -62,7 +63,10 @@ internal class LimitTests
         Assert.That(offer.Change(1_352_516_352, 2_000_000_000), Is.Null);
     }
 
-    /// <summary>Outlaws pay 50 times as much, in a battle zone twice as much.</summary>
+    /// <summary>
+    /// Outlaws pay 50 times as much, in a battle zone twice as much. WARP-PK-COST-001 expects 1,000,000 Zen for 10,000
+    /// in a battle zone, which is 100 times as much. The formula in the text gives twice as much, and the code follows it.
+    /// </summary>
     /// <param name="costs">The normal price.</param>
     /// <param name="isOutlaw">If set to <c>true</c>, the player is an outlaw.</param>
     /// <param name="isBattleZone">If set to <c>true</c>, it is a battle zone.</param>
@@ -74,11 +78,12 @@ internal class LimitTests
     [TestCase(50_000_000, true, false, 2_500_000_000)]
     public void Warps(int costs, bool isOutlaw, bool isBattleZone, long expected) => Assert.That(WarpCosts.GetPrice(costs, isOutlaw, isBattleZone), Is.EqualTo(expected));
 
-    /// <summary>Points can't exceed the free points or the maximum of the stat.</summary>
+    /// <summary>Points can't exceed the free points or the maximum of the stat (CHAR-STAT-UP-001).</summary>
     /// <param name="requested">The requested points.</param>
     /// <param name="available">The free points.</param>
     /// <param name="stat">The stat.</param>
     /// <param name="expected">The expected points.</param>
+    [TestCase(500, 120, 1000, 120)]
     [TestCase(5, 10, 100, 5)]
     [TestCase(50, 10, 100, 10)]
     [TestCase(50, 100, 65_500, 35)]
@@ -88,11 +93,12 @@ internal class LimitTests
     public void StatPoints(int requested, int available, int stat, int expected)
         => Assert.That(PointLimits.GetStatPoints(requested, available, stat, 65_535), Is.EqualTo(expected));
 
-    /// <summary>Learning a master skill takes all points of its first level, later it is one.</summary>
+    /// <summary>Learning a master skill takes all points of its first level, later it is one (CHAR-MASTER-SKILL-001).</summary>
     /// <param name="level">The level.</param>
     /// <param name="minimum">The first level.</param>
     /// <param name="expected">The expected points.</param>
     [TestCase(0, 1, 1)]
+    [TestCase(0, 2, 2)]
     [TestCase(0, 20, 20)]
     [TestCase(1, 20, 1)]
     [TestCase(19, 1, 1)]
@@ -105,6 +111,7 @@ internal class LimitTests
     [TestCase(1, new int[0], true)]
     [TestCase(2, new int[0], false)]
     [TestCase(2, new[] { 9, 9 }, false)]
+    [TestCase(2, new[] { 10 }, true)]
     [TestCase(2, new[] { 3, 10 }, true)]
     [TestCase(5, new[] { 20 }, true)]
     public void Ranks(int rank, int[] levels, bool expected) => Assert.That(PointLimits.IsRankReached(rank, levels), Is.EqualTo(expected));
