@@ -4,7 +4,7 @@
 
 namespace HNMO.GameLogic.Limits;
 
-/// <summary>Everything that decides whether a player can select or start a quest.</summary>
+/// <summary>The general conditions for selecting or starting a quest. The caller also has to check the rules of the realm.</summary>
 public sealed record QuestRequest
 {
     /// <summary>Gets a value indicating whether the quest exists.</summary>

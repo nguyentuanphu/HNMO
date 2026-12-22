@@ -40,7 +40,12 @@ internal class SkillPushTests
     /// <param name="expectedX">The expected x-coordinate.</param>
     /// <param name="expectedY">The expected y-coordinate.</param>
     [TestCase(1, 97, 97)]
+    [TestCase(2, 100, 97)]
+    [TestCase(3, 103, 97)]
     [TestCase(4, 103, 100)]
+    [TestCase(5, 103, 103)]
+    [TestCase(6, 100, 103)]
+    [TestCase(7, 97, 103)]
     [TestCase(8, 97, 100)]
     public void PushedFromTheSameTile(int direction, byte expectedX, byte expectedY)
     {
@@ -58,7 +63,7 @@ internal class SkillPushTests
         Assert.That(SkillPush.GetPosition(new(100, 98), new(100, 100), 3, terrain, new ScriptedRandomSource()), Is.EqualTo(new Point(100, 100)));
     }
 
-    /// <summary>The push ends at the border of the map.</summary>
+    /// <summary>Unconfirmed: the push ends at the border of the map.</summary>
     [Test]
     public void TheBorderStopsThePush()
     {
@@ -79,12 +84,20 @@ internal class SkillPushTests
         Assert.That(draw.Draws, Is.EqualTo(new[] { "double" }));
         Assert.That(Push(0.25f, new ScriptedRandomSource(0.26)), Is.EqualTo(new Point(101, 100)));
 
+        var certain = new ScriptedRandomSource(0.99);
+        Assert.That(Push(1.5f, certain), Is.EqualTo(new Point(103, 100)));
+        Assert.That(certain.Draws, Is.EqualTo(new[] { "double" }));
+
+        var negative = new ScriptedRandomSource(0);
+        Assert.That(Push(-0.5f, negative), Is.EqualTo(new Point(101, 100)));
+        Assert.That(negative.Draws, Is.EqualTo(new[] { "double" }));
+
         var none = new ScriptedRandomSource();
         Assert.That(Push(0, none), Is.EqualTo(new Point(101, 100)));
         Assert.That(none.Draws, Is.Empty);
     }
 
-    /// <summary>The chance is drawn before the direction.</summary>
+    /// <summary>The chance is drawn before the direction. Unconfirmed: these skills also draw a direction on the same tile, like Earthshake.</summary>
     [Test]
     public void TheChanceComesBeforeTheDirection()
     {
@@ -93,7 +106,7 @@ internal class SkillPushTests
         Assert.That(random.Draws, Is.EqualTo(new[] { "double", "int 1..9" }));
     }
 
-    /// <summary>Dragon Roar and Phoenix Shot hit up to seven others within three tiles. Unconfirmed: in the given order.</summary>
+    /// <summary>Dragon Roar and Phoenix Shot hit up to seven others within three tiles. Unconfirmed: the circle around the target and the given order.</summary>
     [Test]
     public void TargetsAroundTheFirstOne()
     {

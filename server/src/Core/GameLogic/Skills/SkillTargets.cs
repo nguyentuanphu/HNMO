@@ -19,7 +19,7 @@ public static class SkillTargets
     /// <param name="position">Its position.</param>
     /// <param name="others">Other valid targets with their positions. The first target may be among them.</param>
     /// <returns>Up to eight targets.</returns>
-    /// <remarks>Assumption: the others are taken in the given order, not by their distance.</remarks>
+    /// <remarks>Assumptions: the radius is a circle around the first target, and the others are taken in the given order, not by their distance.</remarks>
     public static IReadOnlyList<T> AddNearby<T>(T target, Point position, IEnumerable<(T Target, Point Position)> others)
         where T : class
     {

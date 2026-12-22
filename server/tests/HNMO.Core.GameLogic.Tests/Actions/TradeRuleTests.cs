@@ -23,6 +23,7 @@ internal class TradeRuleTests
     {
         Assert.That(TradeOffer.Finish(new(100, 20), new(500, 3), MaximumMoney), Is.EqualTo((true, new TradeOffer(103, 0), new TradeOffer(520, 0))));
         Assert.That(TradeOffer.Finish(new(1_500_000_000, 0), new(0, 500_000_000), MaximumMoney), Is.EqualTo((true, new TradeOffer(MaximumMoney, 0), new TradeOffer(0, 0))));
+        Assert.That(TradeOffer.Finish(new(0, 500_000_000), new(1_500_000_000, 0), MaximumMoney), Is.EqualTo((true, new TradeOffer(0, 0), new TradeOffer(MaximumMoney, 0))));
     }
 
     /// <summary>If one player would get too much, nothing changes, and both can take back their offers (TRADE-FINISH-OVERFLOW-001).</summary>
@@ -33,7 +34,8 @@ internal class TradeRuleTests
         var receiver = new TradeOffer(1_700_000_000, 0);
         Assert.That(TradeOffer.Finish(sender, receiver, MaximumMoney), Is.EqualTo((false, sender, receiver)));
         Assert.That(TradeOffer.Finish(receiver, sender, MaximumMoney), Is.EqualTo((false, receiver, sender)));
-        Assert.That(sender.Change(0, MaximumMoney), Is.EqualTo(new TradeOffer(510_000_000, 0)));
+        Assert.That(sender.TakeBack(), Is.EqualTo(new TradeOffer(510_000_000, 0)));
+        Assert.That(receiver.TakeBack(), Is.EqualTo(receiver));
 
         Assert.That(TradeOffer.Finish(new(1_500_000_001, 0), new(0, 500_000_000), MaximumMoney).Succeeded, Is.False);
         Assert.That(TradeOffer.Finish(new(MaximumMoney, 0), new(0, MaximumMoney), MaximumMoney).Succeeded, Is.False);
@@ -48,6 +50,15 @@ internal class TradeRuleTests
         Assert.That(TradeOffer.Finish(rich, other, MaximumMoney), Is.EqualTo((false, rich, other)));
         Assert.That(TradeOffer.Finish(other, rich, MaximumMoney), Is.EqualTo((false, other, rich)));
         Assert.That(TradeOffer.Finish(rich, rich, MaximumMoney), Is.EqualTo((false, rich, rich)));
+    }
+
+    /// <summary>Unconfirmed: what doesn't fit into the money of a player stays in the offer, so that nothing is lost.</summary>
+    [Test]
+    public void TakingBackMoreThanFits()
+    {
+        Assert.That(new TradeOffer(MaximumMoney, 1_000_000_000).TakeBack(), Is.EqualTo(new TradeOffer(int.MaxValue, 852_516_353)));
+        Assert.That(new TradeOffer(MaximumMoney, 147_483_647).TakeBack(), Is.EqualTo(new TradeOffer(int.MaxValue, 0)));
+        Assert.That(new TradeOffer(int.MaxValue, 5).TakeBack(), Is.EqualTo(new TradeOffer(int.MaxValue, 5)));
     }
 
     /// <summary>The limit also counts for a player who gets nothing.</summary>

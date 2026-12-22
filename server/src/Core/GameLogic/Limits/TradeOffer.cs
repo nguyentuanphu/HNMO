@@ -9,7 +9,7 @@ namespace HNMO.GameLogic.Limits;
 /// <param name="TradingMoney">The money which the player offers.</param>
 public readonly record struct TradeOffer(int Money, int TradingMoney)
 {
-    /// <summary>Finishes a trade. If one player would get too much money, nothing changes, and the trade has to be cancelled.</summary>
+    /// <summary>Finishes a trade. If one player would get too much money, nothing changes, and both have to take back their offers.</summary>
     /// <param name="first">The money of the first player.</param>
     /// <param name="second">The money of the second player.</param>
     /// <param name="maximum">The most money which a player can have.</param>
@@ -21,6 +21,15 @@ public readonly record struct TradeOffer(int Money, int TradingMoney)
         return toFirst <= maximum && toSecond <= maximum
             ? (true, new((int)toFirst, 0), new((int)toSecond, 0))
             : (false, first, second);
+    }
+
+    /// <summary>Takes back the offer when a trade is cancelled.</summary>
+    /// <returns>The money of the player after that.</returns>
+    /// <remarks>Assumption: what doesn't fit into an <see cref="int"/> stays in the offer, so that no money is lost.</remarks>
+    public TradeOffer TakeBack()
+    {
+        var amount = Math.Min(this.TradingMoney, int.MaxValue - this.Money);
+        return new(this.Money + amount, this.TradingMoney - amount);
     }
 
     /// <summary>Changes the offered money.</summary>

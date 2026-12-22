@@ -13,7 +13,7 @@ public enum QuestRequestResult
     /// <summary>The player can't have this quest.</summary>
     Refused,
 
-    /// <summary>Another quest of the group is active. The player sees its progress.</summary>
+    /// <summary>A quest of the group is active. The player sees its progress.</summary>
     ShowActiveQuest,
 
     /// <summary>The player can't pay for the start.</summary>

@@ -21,7 +21,7 @@ public static class SkillPush
     /// <param name="terrain">The terrain.</param>
     /// <param name="random">The random source.</param>
     /// <returns>The new position.</returns>
-    /// <remarks>Assumption: the push ends before the first tile which can't be walked on.</remarks>
+    /// <remarks>Assumptions: the target moves in the direction from the attacker to it, and the push ends at the border of the map or before the first tile which can't be walked on.</remarks>
     public static Point GetPosition(Point attacker, Point target, int distance, GameMapTerrain terrain, IRandomizer random)
     {
         var direction = attacker == target ? (Direction)random.NextInt(1, 9) : attacker.GetDirectionTo(target);
@@ -47,6 +47,7 @@ public static class SkillPush
     /// <param name="terrain">The terrain.</param>
     /// <param name="random">The random source.</param>
     /// <returns>The new position, or the old one if it isn't pushed.</returns>
+    /// <remarks>Assumption: on the same tile the direction is drawn, as for Earthshake.</remarks>
     public static Point GetPositionByChance(Point attacker, Point target, float chance, GameMapTerrain terrain, IRandomizer random)
         => random.NextRandomBool((double)chance) ? GetPosition(attacker, target, MasteryDistance, terrain, random) : target;
 
