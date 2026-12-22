@@ -9,6 +9,7 @@ using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlugIns;
 using HNMO.Interfaces;
 
 /// <summary>Projects bounded class and skill facts from the saved game definitions.</summary>
@@ -46,7 +47,7 @@ public static class WebsiteClassGuideProjection
                 && (relationship.OperandAttribute is { } operand ? Label(operand) is not null : float.IsFinite(relationship.InputOperand))
                 && Enum.IsDefined(relationship.InputOperator) && Enum.IsDefined(relationship.AggregateType))
             .Take(MaximumFormulas + 1).ToArray();
-        var skills = configuration.Skills.Where(skill => skill.QualifiedCharacters.Contains(characterClass))
+        var skills = configuration.Skills.Where(skill => ClassicRules.IsSkillAllowed(skill.Number) && skill.QualifiedCharacters.Contains(characterClass))
             .OrderBy(skill => skill.Number).Take(MaximumSkills + 1).ToArray();
         return new
         {

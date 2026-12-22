@@ -421,6 +421,7 @@ internal static class BotProgression
         }
 
         if (skill.MasterDefinition is not null
+            || !PlugIns.ClassicRules.IsSkillAllowed(skill.Number)
             || CastleSiegeOnlySkillNumbers.Contains(skill.Number)
             || ItemOrWeaponBoundSkillNumbers.Contains(skill.Number)
             || MountRequiredSkillNumbers.Contains(skill.Number))

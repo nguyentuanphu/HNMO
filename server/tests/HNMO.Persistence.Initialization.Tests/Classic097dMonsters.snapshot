@@ -1,0 +1,318 @@
+MONSTER 0 Monster range=3/1/5 delay=400/1600/3000 attribute=2 drops=1 skill= | Attack Rate (PvM)=28; Base Defense=6; Defense Rate (PvM)=6; Level=6; Maximum Health=100; Maximum Physical Base Damage=20; Minimum Physical Base Damage=16
+MONSTER 1 Monster range=3/1/5 delay=400/1600/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=39; Base Defense=9; Defense Rate (PvM)=9; Level=9; Maximum Health=140; Maximum Physical Base Damage=27; Minimum Physical Base Damage=22
+MONSTER 2 Monster range=3/1/4 delay=400/2000/3000 attribute=2 drops=1 skill= | Attack Rate (PvM)=18; Base Defense=3; Defense Rate (PvM)=3; Level=4; Maximum Health=60; Maximum Physical Base Damage=13; Minimum Physical Base Damage=10
+MONSTER 3 Monster range=2/1/5 delay=400/1800/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=8; Base Defense=1; Defense Rate (PvM)=1; Level=2; Maximum Health=30; Maximum Physical Base Damage=7; Minimum Physical Base Damage=4
+MONSTER 4 Monster range=3/1/4 delay=400/1400/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=50; Base Defense=12; Defense Rate (PvM)=12; Level=12; Maximum Health=190; Maximum Physical Base Damage=36; Minimum Physical Base Damage=31
+MONSTER 5 Monster range=3/1/4 delay=400/1200/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=190; Base Defense=55; Defense Rate (PvM)=45; Fire Resistance=0.011764706; Level=38; Maximum Health=1400; Maximum Physical Base Damage=130; Minimum Physical Base Damage=125
+MONSTER 6 Monster range=3/4/7 delay=400/2000/10000 attribute=2 drops=1 skill=2 | Attack Rate (PvM)=62; Base Defense=14; Defense Rate (PvM)=14; Fire Resistance=0.003921569; Level=14; Maximum Health=255; Maximum Physical Base Damage=46; Minimum Physical Base Damage=41
+MONSTER 7 Monster range=2/2/3 delay=400/2200/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=80; Base Defense=18; Defense Rate (PvM)=18; Level=17; Maximum Health=400; Maximum Physical Base Damage=62; Minimum Physical Base Damage=57
+MONSTER 8 Monster range=3/1/5 delay=400/1400/10000 attribute=2 drops=1 skill=1 | Attack Rate (PvM)=230; Base Defense=75; Defense Rate (PvM)=61; Level=46; Maximum Health=2500; Maximum Physical Base Damage=150; Minimum Physical Base Damage=145; Poison Damage Multiplier=0.03; Poison Resistance=0.023529412
+MONSTER 9 Monster range=3/4/7 delay=400/2200/10000 attribute=2 drops=1 skill=3 | Attack Rate (PvM)=220; Base Defense=70; Defense Rate (PvM)=55; Level=44; Maximum Health=2000; Maximum Physical Base Damage=145; Minimum Physical Base Damage=140; Water Resistance=0.011764706
+MONSTER 10 Monster range=3/1/5 delay=400/1400/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=240; Base Defense=80; Defense Rate (PvM)=70; Fire Resistance=0.011764706; Ice Resistance=0.011764706; Level=48; Maximum Health=3000; Maximum Physical Base Damage=155; Minimum Physical Base Damage=150; Poison Resistance=0.011764706; Water Resistance=0.011764706
+MONSTER 11 Monster range=3/1/5 delay=400/1400/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=160; Base Defense=40; Defense Rate (PvM)=39; Fire Resistance=0.007843138; Ice Resistance=0.007843138; Level=32; Maximum Health=1000; Maximum Physical Base Damage=115; Minimum Physical Base Damage=110; Poison Resistance=0.007843138; Water Resistance=0.007843138
+MONSTER 12 Monster range=3/1/4 delay=400/1800/10000 attribute=2 drops=1 skill=1 | Attack Rate (PvM)=125; Base Defense=31; Defense Rate (PvM)=31; Level=25; Maximum Health=750; Maximum Physical Base Damage=95; Minimum Physical Base Damage=90; Poison Damage Multiplier=0.03
+MONSTER 13 Monster range=3/4/7 delay=400/1600/10000 attribute=2 drops=1 skill=11 | Attack Rate (PvM)=200; Base Defense=60; Defense Rate (PvM)=47; Level=40; Maximum Health=1600; Maximum Physical Base Damage=135; Minimum Physical Base Damage=130; Poison Resistance=0.011764706
+MONSTER 14 Monster range=2/1/4 delay=400/1400/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=93; Base Defense=22; Defense Rate (PvM)=22; Level=19; Maximum Health=525; Maximum Physical Base Damage=74; Minimum Physical Base Damage=68
+MONSTER 15 Monster range=2/5/7 delay=400/2000/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=170; Base Defense=45; Defense Rate (PvM)=41; Level=34; Maximum Health=1100; Maximum Physical Base Damage=120; Minimum Physical Base Damage=115
+MONSTER 16 Monster range=2/1/4 delay=400/1600/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=210; Base Defense=65; Defense Rate (PvM)=49; Level=42; Maximum Health=1800; Maximum Physical Base Damage=140; Minimum Physical Base Damage=135
+MONSTER 17 Monster range=3/1/4 delay=400/1600/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=140; Base Defense=35; Defense Rate (PvM)=35; Level=28; Maximum Health=850; Maximum Physical Base Damage=105; Minimum Physical Base Damage=100; Poison Resistance=0.007843138
+MONSTER 18 Monster range=3/1/7 delay=400/1600/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=275; Base Defense=100; Defense Rate (PvM)=82; Fire Resistance=0.023529412; Ice Resistance=0.023529412; Level=55; Maximum Health=6000; Maximum Physical Base Damage=175; Minimum Physical Base Damage=165; Poison Resistance=0.023529412; Water Resistance=0.023529412
+MONSTER 19 Monster range=2/4/6 delay=400/2000/3000 attribute=2 drops=1 skill=17 | Attack Rate (PvM)=150; Base Defense=37; Defense Rate (PvM)=37; Ice Resistance=0.011764706; Level=30; Maximum Health=900; Maximum Physical Base Damage=110; Minimum Physical Base Damage=105
+MONSTER 20 Monster range=3/1/6 delay=400/1400/3000 attribute=2 drops=1 skill= | Attack Rate (PvM)=180; Base Defense=50; Defense Rate (PvM)=43; Fire Resistance=0.003921569; Ice Resistance=0.015686275; Level=36; Maximum Health=1200; Maximum Physical Base Damage=125; Minimum Physical Base Damage=120; Poison Resistance=0.003921569; Water Resistance=0.003921569
+MONSTER 21 Monster range=2/1/7 delay=400/2000/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=130; Base Defense=33; Defense Rate (PvM)=33; Level=26; Maximum Health=800; Maximum Physical Base Damage=100; Minimum Physical Base Damage=95
+MONSTER 22 Monster range=2/1/5 delay=400/2000/10000 attribute=2 drops=1 skill=7 | Attack Rate (PvM)=110; Base Defense=27; Defense Rate (PvM)=27; Ice Resistance=0.011764706; Level=22; Maximum Health=650; Maximum Physical Base Damage=85; Minimum Physical Base Damage=80
+MONSTER 23 Monster range=3/1/5 delay=400/1600/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=120; Base Defense=29; Defense Rate (PvM)=29; Ice Resistance=0.011764706; Level=24; Maximum Health=700; Maximum Physical Base Damage=90; Minimum Physical Base Damage=85
+MONSTER 24 Monster range=3/1/4 delay=400/1600/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=100; Base Defense=25; Defense Rate (PvM)=25; Ice Resistance=0.007843138; Level=20; Maximum Health=600; Maximum Physical Base Damage=80; Minimum Physical Base Damage=75
+MONSTER 25 Monster range=3/4/7 delay=400/1400/50000 attribute=2 drops=1 skill=11 | Attack Rate (PvM)=260; Base Defense=90; Defense Rate (PvM)=76; Fire Resistance=0.015686275; Ice Resistance=0.019607844; Level=52; Maximum Health=4000; Maximum Physical Base Damage=165; Minimum Physical Base Damage=155; Poison Resistance=0.015686275; Water Resistance=0.015686275
+MONSTER 26 Monster range=2/1/4 delay=400/1800/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=13; Base Defense=2; Defense Rate (PvM)=2; Fire Resistance=0; Ice Resistance=0; Level=3; Maximum Health=45; Maximum Physical Base Damage=10; Minimum Physical Base Damage=7; Poison Resistance=0; Water Resistance=0; Wind Resistance=0
+MONSTER 27 Monster range=3/1/4 delay=400/1800/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=23; Base Defense=4; Defense Rate (PvM)=4; Level=5; Maximum Health=80; Maximum Physical Base Damage=17; Minimum Physical Base Damage=13
+MONSTER 28 Monster range=3/1/5 delay=400/1600/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=44; Base Defense=10; Defense Rate (PvM)=10; Level=10; Maximum Health=165; Maximum Physical Base Damage=31; Minimum Physical Base Damage=26
+MONSTER 29 Monster range=3/4/4 delay=400/1600/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=56; Base Defense=13; Defense Rate (PvM)=13; Level=13; Maximum Health=220; Maximum Physical Base Damage=41; Minimum Physical Base Damage=36
+MONSTER 30 Monster range=3/1/4 delay=400/1600/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=68; Base Defense=15; Defense Rate (PvM)=15; Level=15; Maximum Health=295; Maximum Physical Base Damage=51; Minimum Physical Base Damage=46
+MONSTER 31 Monster range=2/1/4 delay=400/1400/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=74; Base Defense=16; Defense Rate (PvM)=16; Level=16; Maximum Health=340; Maximum Physical Base Damage=57; Minimum Physical Base Damage=51
+MONSTER 32 Monster range=2/2/3 delay=400/2200/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=86; Base Defense=20; Defense Rate (PvM)=20; Level=18; Maximum Health=465; Maximum Physical Base Damage=68; Minimum Physical Base Damage=62
+MONSTER 33 Monster range=3/1/5 delay=400/1600/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=33; Base Defense=8; Defense Rate (PvM)=8; Level=8; Maximum Health=120; Maximum Physical Base Damage=23; Minimum Physical Base Damage=19
+MONSTER 34 Monster range=3/4/7 delay=400/2000/10000 attribute=2 drops=1 skill=2 | Attack Rate (PvM)=270; Base Defense=95; Defense Rate (PvM)=80; Fire Resistance=0.02745098; Ice Resistance=0.019607844; Level=54; Maximum Health=4000; Maximum Physical Base Damage=170; Minimum Physical Base Damage=160; Poison Resistance=0.019607844; Water Resistance=0.02745098
+MONSTER 35 Monster range=3/1/7 delay=400/2000/10000 attribute=2 drops=1 skill=150 | Attack Rate (PvM)=320; Base Defense=130; Defense Rate (PvM)=94; Fire Resistance=0.03137255; Ice Resistance=0.023529412; Level=64; Maximum Health=6000; Maximum Physical Base Damage=210; Minimum Physical Base Damage=200; Poison Resistance=0.023529412; Water Resistance=0.023529412
+MONSTER 36 Monster range=3/1/5 delay=400/1400/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=235; Base Defense=78; Defense Rate (PvM)=67; Fire Resistance=0.019607844; Ice Resistance=0.011764706; Level=47; Maximum Health=2800; Maximum Physical Base Damage=153; Minimum Physical Base Damage=148; Poison Resistance=0.011764706; Water Resistance=0.011764706
+MONSTER 37 Monster range=3/4/7 delay=400/2000/10000 attribute=2 drops=1 skill=3 | Attack Rate (PvM)=300; Base Defense=115; Defense Rate (PvM)=88; Fire Resistance=0.02745098; Ice Resistance=0.019607844; Level=60; Maximum Health=5000; Maximum Physical Base Damage=195; Minimum Physical Base Damage=180; Poison Resistance=0.019607844; Water Resistance=0.019607844
+MONSTER 38 Monster range=3/2/7 delay=400/1600/150000 attribute=2 drops=1 skill=150 | Attack Rate (PvM)=330; Base Defense=160; Defense Rate (PvM)=99; Fire Resistance=0.05882353; Ice Resistance=0.039215688; Level=66; Maximum Health=9000; Maximum Physical Base Damage=240; Minimum Physical Base Damage=220; Poison Resistance=0.039215688; Water Resistance=0.039215688
+MONSTER 39 Monster range=3/1/5 delay=400/1400/10000 attribute=2 drops=1 skill=1 | Attack Rate (PvM)=250; Base Defense=85; Defense Rate (PvM)=73; Fire Resistance=0.023529412; Ice Resistance=0.015686275; Level=50; Maximum Health=3500; Maximum Physical Base Damage=160; Minimum Physical Base Damage=155; Poison Damage Multiplier=0.03; Poison Resistance=0.023529412; Water Resistance=0.015686275
+MONSTER 40 Monster range=3/1/7 delay=400/1800/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=310; Base Defense=120; Defense Rate (PvM)=91; Fire Resistance=0.02745098; Ice Resistance=0.023529412; Level=62; Maximum Health=5500; Maximum Physical Base Damage=200; Minimum Physical Base Damage=190; Poison Resistance=0.023529412; Water Resistance=0.023529412
+MONSTER 41 Monster range=3/1/7 delay=400/1600/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=285; Base Defense=110; Defense Rate (PvM)=85; Fire Resistance=0.02745098; Ice Resistance=0.019607844; Level=57; Maximum Health=4500; Maximum Physical Base Damage=180; Minimum Physical Base Damage=170; Poison Resistance=0.019607844; Water Resistance=0.019607844
+MONSTER 43 Monster range=3/1/7 delay=400/1400/600000 attribute=2 drops=1 skill= | Attack Rate (PvM)=75; Base Defense=45; Defense Rate (PvM)=30; Fire Resistance=0.007843138; Ice Resistance=0.007843138; Level=15; Maximum Health=2500; Maximum Physical Base Damage=125; Minimum Physical Base Damage=120; Poison Resistance=0.007843138; Water Resistance=0.007843138
+MONSTER 44 Monster range=3/2/7 delay=400/1800/100000 attribute=2 drops=1 skill= | Attack Rate (PvM)=400; Base Defense=120; Defense Rate (PvM)=88; Fire Resistance=0.03529412; Ice Resistance=0.02745098; Level=47; Maximum Health=15000; Maximum Physical Base Damage=210; Minimum Physical Base Damage=190; Poison Resistance=0.03529412; Water Resistance=0.03529412
+MONSTER 45 Monster range=2/1/4 delay=400/1600/8000 attribute=2 drops=1 skill= | Attack Rate (PvM)=215; Base Defense=65; Defense Rate (PvM)=52; Fire Resistance=0.003921569; Ice Resistance=0.003921569; Level=43; Maximum Health=2400; Maximum Physical Base Damage=140; Minimum Physical Base Damage=130; Poison Resistance=0.003921569; Water Resistance=0.003921569
+MONSTER 46 Monster range=3/4/7 delay=400/1600/8000 attribute=2 drops=1 skill=17 | Attack Rate (PvM)=225; Base Defense=70; Defense Rate (PvM)=58; Fire Resistance=0.007843138; Ice Resistance=0.007843138; Level=45; Maximum Health=2800; Maximum Physical Base Damage=145; Minimum Physical Base Damage=135; Poison Resistance=0.007843138; Water Resistance=0.011764706
+MONSTER 47 Monster range=3/5/7 delay=400/1800/8000 attribute=2 drops=1 skill= | Attack Rate (PvM)=230; Base Defense=75; Defense Rate (PvM)=64; Fire Resistance=0.007843138; Ice Resistance=0.007843138; Level=46; Maximum Health=3200; Maximum Physical Base Damage=150; Minimum Physical Base Damage=140; Poison Resistance=0.023529412; Water Resistance=0.007843138
+MONSTER 48 Monster range=3/3/7 delay=400/1600/15000 attribute=2 drops=1 skill=3 | Attack Rate (PvM)=350; Base Defense=180; Defense Rate (PvM)=115; Fire Resistance=0.02745098; Ice Resistance=0.02745098; Level=70; Maximum Health=9000; Maximum Physical Base Damage=270; Minimum Physical Base Damage=240; Poison Resistance=0.02745098; Water Resistance=0.02745098
+MONSTER 49 Monster range=3/4/7 delay=400/1400/150000 attribute=2 drops=1 skill=150 | Attack Rate (PvM)=430; Base Defense=200; Defense Rate (PvM)=125; Fire Resistance=0.047058824; Ice Resistance=0.047058824; Level=74; Maximum Health=19000; Maximum Physical Base Damage=310; Minimum Physical Base Damage=250; Poison Resistance=0.047058824; Water Resistance=0.047058824
+MONSTER 50 Monster range=3/4/7 delay=400/1400/150000 attribute=2 drops=1 skill= | Attack Rate (PvM)=430; Base Defense=200; Defense Rate (PvM)=125; Fire Resistance=0.047058824; Ice Resistance=0.047058824; Level=74; Maximum Health=19000; Maximum Physical Base Damage=310; Minimum Physical Base Damage=250; Poison Resistance=0.047058824; Water Resistance=0.047058824
+MONSTER 51 Monster range=3/2/7 delay=400/1600/15000 attribute=2 drops=1 skill= | Attack Rate (PvM)=330; Base Defense=150; Defense Rate (PvM)=98; Fire Resistance=0.023529412; Ice Resistance=0.023529412; Level=66; Maximum Health=7000; Maximum Physical Base Damage=230; Minimum Physical Base Damage=210; Poison Resistance=0.023529412; Water Resistance=0.023529412
+MONSTER 52 Monster range=3/4/7 delay=400/1600/15000 attribute=2 drops=1 skill=7 | Attack Rate (PvM)=340; Base Defense=170; Defense Rate (PvM)=110; Fire Resistance=0.02745098; Ice Resistance=0.02745098; Level=68; Maximum Health=8000; Maximum Physical Base Damage=260; Minimum Physical Base Damage=230; Poison Resistance=0.02745098; Water Resistance=0.02745098
+MONSTER 53 Monster range=3/3/7 delay=400/2000/600000 attribute=2 drops=1 skill=150 | Attack Rate (PvM)=265; Base Defense=105; Defense Rate (PvM)=77; Fire Resistance=0.019607844; Ice Resistance=0.019607844; Level=53; Maximum Health=6500; Maximum Physical Base Damage=180; Minimum Physical Base Damage=170; Poison Resistance=0.019607844; Water Resistance=0.019607844
+MONSTER 54 Monster range=3/5/7 delay=400/1800/600000 attribute=2 drops=1 skill= | Attack Rate (PvM)=230; Base Defense=75; Defense Rate (PvM)=64; Fire Resistance=0.011764706; Ice Resistance=0.011764706; Level=46; Maximum Health=5000; Maximum Physical Base Damage=150; Minimum Physical Base Damage=140; Poison Resistance=0.011764706; Water Resistance=0.011764706
+MONSTER 57 Monster range=3/4/7 delay=400/1400/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=446; Base Defense=215; Defense Rate (PvM)=150; Fire Resistance=0.03529412; Ice Resistance=0.03529412; Level=80; Maximum Health=17000; Maximum Physical Base Damage=330; Minimum Physical Base Damage=280; Poison Resistance=0.03529412; Water Resistance=0.03529412
+MONSTER 58 Monster range=3/2/7 delay=400/1400/20000 attribute=2 drops=1 skill=150 | Attack Rate (PvM)=500; Base Defense=250; Defense Rate (PvM)=175; Fire Resistance=0.03529412; Ice Resistance=0.03529412; Level=83; Maximum Health=22000; Maximum Physical Base Damage=385; Minimum Physical Base Damage=335; Poison Resistance=0.03529412; Water Resistance=0.03529412
+MONSTER 59 Monster range=3/5/7 delay=400/1400/150000 attribute=2 drops=1 skill=150 | Attack Rate (PvM)=550; Base Defense=400; Defense Rate (PvM)=185; Fire Resistance=0.05882353; Ice Resistance=0.050980393; Level=90; Maximum Health=34000; Maximum Physical Base Damage=590; Minimum Physical Base Damage=510; Poison Resistance=0.050980393; Water Resistance=0.050980393
+MONSTER 60 Monster range=3/2/7 delay=400/1400/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=410; Base Defense=200; Defense Rate (PvM)=130; Fire Resistance=0.03137255; Ice Resistance=0.03137255; Level=76; Maximum Health=13500; Maximum Physical Base Damage=300; Minimum Physical Base Damage=260; Poison Resistance=0.03137255; Water Resistance=0.03137255
+MONSTER 61 Monster range=3/4/7 delay=400/1400/20000 attribute=2 drops=1 skill=17 | Attack Rate (PvM)=530; Base Defense=275; Defense Rate (PvM)=190; Fire Resistance=0.039215688; Ice Resistance=0.039215688; Level=84; Maximum Health=25000; Maximum Physical Base Damage=425; Minimum Physical Base Damage=375; Poison Resistance=0.039215688; Water Resistance=0.039215688
+MONSTER 62 Monster range=3/1/7 delay=400/1400/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=365; Base Defense=190; Defense Rate (PvM)=120; Fire Resistance=0.03137255; Ice Resistance=0.03137255; Level=72; Maximum Health=10000; Maximum Physical Base Damage=280; Minimum Physical Base Damage=250; Poison Resistance=0.03137255; Water Resistance=0.03137255
+MONSTER 63 Monster range=3/5/7 delay=400/1400/150000 attribute=2 drops=1 skill=150 | Attack Rate (PvM)=575; Base Defense=420; Defense Rate (PvM)=220; Fire Resistance=0.06666667; Ice Resistance=0.050980393; Level=93; Maximum Health=40000; Maximum Physical Base Damage=650; Minimum Physical Base Damage=590; Poison Resistance=0.050980393; Water Resistance=0.050980393
+MONSTER 64 Monster range=3/4/7 delay=400/1600/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=350; Base Defense=170; Defense Rate (PvM)=115; Fire Resistance=0.02745098; Ice Resistance=0.02745098; Level=70; Maximum Health=10000; Maximum Physical Base Damage=250; Minimum Physical Base Damage=220; Poison Resistance=0.02745098; Water Resistance=0.02745098
+MONSTER 65 Monster range=3/1/7 delay=400/2000/100000 attribute=2 drops=1 skill=150 | Attack Rate (PvM)=400; Base Defense=190; Defense Rate (PvM)=125; Fire Resistance=0.03137255; Ice Resistance=0.03137255; Level=74; Maximum Health=14000; Maximum Physical Base Damage=290; Minimum Physical Base Damage=260; Poison Resistance=0.03137255; Water Resistance=0.03137255
+MONSTER 66 Monster range=3/4/7 delay=400/1400/70000 attribute=2 drops=1 skill=150 | Attack Rate (PvM)=525; Base Defense=350; Defense Rate (PvM)=200; Fire Resistance=0.06666667; Ice Resistance=0.06666667; Level=86; Maximum Health=38000; Maximum Physical Base Damage=570; Minimum Physical Base Damage=500; Poison Resistance=0.06666667; Water Resistance=0.06666667
+MONSTER 67 Monster range=3/2/7 delay=400/1600/200000 attribute=2 drops=1 skill=150 | Attack Rate (PvM)=385; Base Defense=220; Defense Rate (PvM)=150; Fire Resistance=0.03529412; Ice Resistance=0.03529412; Level=77; Maximum Health=26000; Maximum Physical Base Damage=360; Minimum Physical Base Damage=300; Poison Resistance=0.03529412; Water Resistance=0.03529412
+MONSTER 69 Monster range=3/5/5 delay=400/1400/10000 attribute=2 drops=1 skill=17 | Attack Rate (PvM)=385; Base Defense=195; Defense Rate (PvM)=125; Fire Resistance=0.03529412; Ice Resistance=0.03529412; Level=75; Maximum Health=11500; Maximum Physical Base Damage=290; Minimum Physical Base Damage=255; Poison Resistance=0.03529412; Water Resistance=0.043137256
+MONSTER 70 Monster range=3/3/5 delay=400/1400/10000 attribute=2 drops=1 skill=17 | Attack Rate (PvM)=475; Base Defense=230; Defense Rate (PvM)=160; Fire Resistance=0.03529412; Ice Resistance=0.043137256; Level=82; Maximum Health=19000; Maximum Physical Base Damage=350; Minimum Physical Base Damage=305; Poison Resistance=0.03529412; Water Resistance=0.047058824
+MONSTER 71 Monster range=3/1/5 delay=400/1400/3000 attribute=2 drops=1 skill= | Attack Rate (PvM)=430; Base Defense=210; Defense Rate (PvM)=140; Fire Resistance=0.03529412; Ice Resistance=0.03529412; Level=78; Maximum Health=15000; Maximum Physical Base Damage=320; Minimum Physical Base Damage=270; Poison Resistance=0.03529412; Water Resistance=0.047058824
+MONSTER 72 Monster range=3/2/5 delay=400/1400/3000 attribute=2 drops=1 skill=150 | Attack Rate (PvM)=690; Base Defense=425; Defense Rate (PvM)=270; Fire Resistance=0.05490196; Ice Resistance=0.05490196; Level=96; Maximum Health=41000; Maximum Physical Base Damage=610; Minimum Physical Base Damage=560; Poison Resistance=0.05490196; Water Resistance=0.0627451
+MONSTER 73 Monster range=3/5/5 delay=400/1400/20000 attribute=2 drops=1 skill=150 | Attack Rate (PvM)=570; Base Defense=305; Defense Rate (PvM)=210; Fire Resistance=0.047058824; Ice Resistance=0.047058824; Level=86; Maximum Health=29000; Maximum Physical Base Damage=480; Minimum Physical Base Damage=425; Poison Resistance=0.047058824; Water Resistance=0.050980393
+MONSTER 74 Monster range=3/1/5 delay=400/1400/3000 attribute=2 drops=1 skill= | Attack Rate (PvM)=620; Base Defense=360; Defense Rate (PvM)=240; Fire Resistance=0.050980393; Ice Resistance=0.050980393; Level=92; Maximum Health=34500; Maximum Physical Base Damage=540; Minimum Physical Base Damage=489; Poison Resistance=0.050980393; Water Resistance=0.05490196
+MONSTER 75 Monster range=3/5/5 delay=400/1400/3000 attribute=2 drops=1 skill=150 | Attack Rate (PvM)=800; Base Defense=495; Defense Rate (PvM)=305; Fire Resistance=0.07058824; Ice Resistance=0.05882353; Level=100; Maximum Health=50000; Maximum Physical Base Damage=700; Minimum Physical Base Damage=650; Poison Resistance=0.05882353; Water Resistance=0.06666667
+MONSTER 76 Monster range=3/3/5 delay=400/1400/10000 attribute=2 drops=1 skill=3 | Attack Rate (PvM)=840; Base Defense=580; Defense Rate (PvM)=305; Fire Resistance=0.11764706; Ice Resistance=0.11764706; Level=106; Maximum Health=73000; Maximum Physical Base Damage=960; Minimum Physical Base Damage=850; Poison Resistance=0.11764706; Water Resistance=0.13725491
+MONSTER 77 Monster range=1/6/7 delay=400/1500/15000 attribute=2 drops=1 skill=150 | Attack Rate (PvM)=900; Base Defense=600; Defense Rate (PvM)=350; Fire Resistance=0.11764706; Ice Resistance=0.11764706; Level=108; Maximum Health=95000; Maximum Physical Base Damage=1000; Minimum Physical Base Damage=950; Poison Resistance=0.11764706; Water Resistance=0.13725491
+MONSTER 79 Monster range=3/2/7 delay=400/1800/5000 attribute=2 drops=1 skill=150 | Attack Rate (PvM)=400; Base Defense=230; Defense Rate (PvM)=90; Fire Resistance=0.03529412; Ice Resistance=0.03529412; Level=80; Lightning Resistance=0.03529412; Maximum Health=23000; Maximum Physical Base Damage=350; Minimum Physical Base Damage=300; Poison Resistance=0.02745098
+MONSTER 84 Monster range=3/1/3 delay=400/2000/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=190; Base Defense=55; Defense Rate (PvM)=45; Fire Resistance=0; Ice Resistance=0; Level=33; Lightning Resistance=0; Maximum Health=1100; Maximum Physical Base Damage=120; Minimum Physical Base Damage=100; Poison Resistance=0
+MONSTER 85 Monster range=3/5/7 delay=400/1600/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=210; Base Defense=65; Defense Rate (PvM)=49; Fire Resistance=0; Ice Resistance=0; Level=37; Lightning Resistance=0; Maximum Health=1400; Maximum Physical Base Damage=130; Minimum Physical Base Damage=110; Poison Resistance=0
+MONSTER 86 Monster range=3/1/3 delay=400/2000/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=230; Base Defense=75; Defense Rate (PvM)=61; Fire Resistance=0; Ice Resistance=0; Level=41; Lightning Resistance=0; Maximum Health=1700; Maximum Physical Base Damage=140; Minimum Physical Base Damage=120; Poison Resistance=0
+MONSTER 87 Monster range=3/5/7 delay=400/1600/10000 attribute=2 drops=1 skill=17 | Attack Rate (PvM)=250; Base Defense=85; Defense Rate (PvM)=73; Fire Resistance=0; Ice Resistance=0; Level=44; Lightning Resistance=0; Maximum Health=2100; Maximum Physical Base Damage=150; Minimum Physical Base Damage=130; Poison Resistance=0
+MONSTER 88 Monster range=3/1/3 delay=400/2000/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=270; Base Defense=95; Defense Rate (PvM)=77; Fire Resistance=0; Ice Resistance=0; Level=47; Lightning Resistance=0; Maximum Health=2800; Maximum Physical Base Damage=160; Minimum Physical Base Damage=140; Poison Resistance=0
+MONSTER 89 Monster range=4/4/6 delay=400/1600/10000 attribute=2 drops=1 skill=150 | Attack Rate (PvM)=300; Base Defense=115; Defense Rate (PvM)=88; Fire Resistance=0.011764706; Ice Resistance=0.011764706; Level=51; Lightning Resistance=0.011764706; Maximum Health=3700; Maximum Physical Base Damage=180; Minimum Physical Base Damage=150; Poison Resistance=0.011764706
+MONSTER 90 Monster range=3/1/3 delay=400/2000/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=250; Base Defense=90; Defense Rate (PvM)=76; Fire Resistance=0.003921569; Ice Resistance=0.003921569; Level=49; Lightning Resistance=0.003921569; Maximum Health=3500; Maximum Physical Base Damage=170; Minimum Physical Base Damage=140; Poison Resistance=0.003921569
+MONSTER 91 Monster range=3/5/7 delay=400/1600/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=275; Base Defense=100; Defense Rate (PvM)=80; Fire Resistance=0.003921569; Ice Resistance=0.003921569; Level=53; Lightning Resistance=0.003921569; Maximum Health=4100; Maximum Physical Base Damage=180; Minimum Physical Base Damage=150; Poison Resistance=0.003921569
+MONSTER 92 Monster range=3/1/3 delay=400/2000/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=300; Base Defense=115; Defense Rate (PvM)=88; Fire Resistance=0.003921569; Ice Resistance=0.003921569; Level=56; Lightning Resistance=0.003921569; Maximum Health=5000; Maximum Physical Base Damage=190; Minimum Physical Base Damage=160; Poison Resistance=0.003921569
+MONSTER 93 Monster range=3/5/7 delay=400/1600/10000 attribute=2 drops=1 skill=17 | Attack Rate (PvM)=320; Base Defense=130; Defense Rate (PvM)=95; Fire Resistance=0.003921569; Ice Resistance=0.003921569; Level=60; Lightning Resistance=0.003921569; Maximum Health=6000; Maximum Physical Base Damage=210; Minimum Physical Base Damage=175; Poison Resistance=0.003921569
+MONSTER 94 Monster range=3/1/3 delay=400/2000/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=360; Base Defense=170; Defense Rate (PvM)=110; Fire Resistance=0.003921569; Ice Resistance=0.003921569; Level=64; Lightning Resistance=0.003921569; Maximum Health=7000; Maximum Physical Base Damage=220; Minimum Physical Base Damage=185; Poison Resistance=0.003921569
+MONSTER 95 Monster range=4/4/6 delay=400/1800/10000 attribute=2 drops=1 skill=150 | Attack Rate (PvM)=400; Base Defense=190; Defense Rate (PvM)=130; Fire Resistance=0.015686275; Ice Resistance=0.015686275; Level=69; Lightning Resistance=0.015686275; Maximum Health=8000; Maximum Physical Base Damage=240; Minimum Physical Base Damage=200; Poison Resistance=0.015686275
+MONSTER 96 Monster range=3/1/3 delay=400/2000/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=300; Base Defense=110; Defense Rate (PvM)=85; Fire Resistance=0.007843138; Ice Resistance=0.007843138; Level=56; Lightning Resistance=0.007843138; Maximum Health=5000; Maximum Physical Base Damage=180; Minimum Physical Base Damage=160; Poison Resistance=0.007843138
+MONSTER 97 Monster range=3/5/7 delay=400/1600/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=330; Base Defense=120; Defense Rate (PvM)=93; Fire Resistance=0.007843138; Ice Resistance=0.007843138; Level=61; Lightning Resistance=0.007843138; Maximum Health=6500; Maximum Physical Base Damage=200; Minimum Physical Base Damage=180; Poison Resistance=0.007843138
+MONSTER 98 Monster range=3/1/3 delay=400/2000/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=360; Base Defense=150; Defense Rate (PvM)=98; Fire Resistance=0.007843138; Ice Resistance=0.007843138; Level=66; Lightning Resistance=0.007843138; Maximum Health=8000; Maximum Physical Base Damage=220; Minimum Physical Base Damage=190; Poison Resistance=0.007843138
+MONSTER 99 Monster range=3/5/7 delay=400/1600/10000 attribute=2 drops=1 skill=17 | Attack Rate (PvM)=400; Base Defense=180; Defense Rate (PvM)=115; Fire Resistance=0.007843138; Ice Resistance=0.007843138; Level=70; Lightning Resistance=0.007843138; Maximum Health=9500; Maximum Physical Base Damage=240; Minimum Physical Base Damage=210; Poison Resistance=0.007843138
+MONSTER 100 Trap range=0/4/4 delay=0/1000/3000 attribute=1 drops=0 skill= | Attack Rate (PvM)=400; Defense Rate (PvM)=500; Level=80; Maximum Health=1000; Maximum Physical Base Damage=110; Minimum Physical Base Damage=100
+MONSTER 101 Trap range=0/0/1 delay=0/1000/3000 attribute=1 drops=0 skill= | Attack Rate (PvM)=400; Defense Rate (PvM)=500; Level=80; Maximum Health=1000; Maximum Physical Base Damage=130; Minimum Physical Base Damage=110
+MONSTER 102 Trap range=0/2/1 delay=0/1000/3000 attribute=1 drops=0 skill= | Attack Rate (PvM)=400; Defense Rate (PvM)=500; Level=80; Maximum Health=1000; Maximum Physical Base Damage=150; Minimum Physical Base Damage=130
+MONSTER 103 Trap range=0/3/1 delay=500/1000/3000 attribute=1 drops=0 skill=50 | Attack Rate (PvM)=450; Defense Rate (PvM)=500; Level=90; Maximum Health=1000; Maximum Physical Base Damage=190; Minimum Physical Base Damage=160
+MONSTER 111 Monster range=3/1/3 delay=400/2000/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=440; Base Defense=190; Defense Rate (PvM)=130; Fire Resistance=0.007843138; Ice Resistance=0.007843138; Level=74; Lightning Resistance=0.007843138; Maximum Health=12000; Maximum Physical Base Damage=260; Minimum Physical Base Damage=220; Poison Resistance=0.007843138
+MONSTER 112 Monster range=4/4/6 delay=400/1800/10000 attribute=2 drops=1 skill=150 | Attack Rate (PvM)=500; Base Defense=240; Defense Rate (PvM)=180; Fire Resistance=0.019607844; Ice Resistance=0.019607844; Level=79; Lightning Resistance=0.019607844; Maximum Health=15000; Maximum Physical Base Damage=280; Minimum Physical Base Damage=230; Poison Resistance=0.019607844
+MONSTER 113 Monster range=3/1/3 delay=400/2000/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=340; Base Defense=150; Defense Rate (PvM)=98; Fire Resistance=0.015686275; Ice Resistance=0.015686275; Level=64; Lightning Resistance=0.015686275; Maximum Health=7500; Maximum Physical Base Damage=220; Minimum Physical Base Damage=180; Poison Resistance=0.015686275
+MONSTER 114 Monster range=3/5/7 delay=400/1600/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=380; Base Defense=170; Defense Rate (PvM)=110; Fire Resistance=0.015686275; Ice Resistance=0.015686275; Level=69; Lightning Resistance=0.015686275; Maximum Health=9500; Maximum Physical Base Damage=240; Minimum Physical Base Damage=200; Poison Resistance=0.015686275
+MONSTER 115 Monster range=3/1/3 delay=400/2000/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=440; Base Defense=190; Defense Rate (PvM)=130; Fire Resistance=0.015686275; Ice Resistance=0.015686275; Level=75; Lightning Resistance=0.015686275; Maximum Health=12000; Maximum Physical Base Damage=260; Minimum Physical Base Damage=220; Poison Resistance=0.015686275
+MONSTER 116 Monster range=3/5/7 delay=400/1600/10000 attribute=2 drops=1 skill=17 | Attack Rate (PvM)=500; Base Defense=210; Defense Rate (PvM)=150; Fire Resistance=0.015686275; Ice Resistance=0.015686275; Level=79; Lightning Resistance=0.015686275; Maximum Health=15000; Maximum Physical Base Damage=290; Minimum Physical Base Damage=250; Poison Resistance=0.015686275
+MONSTER 117 Monster range=3/1/3 delay=400/2000/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=560; Base Defense=290; Defense Rate (PvM)=170; Fire Resistance=0.015686275; Ice Resistance=0.015686275; Level=82; Lightning Resistance=0.015686275; Maximum Health=18000; Maximum Physical Base Damage=320; Minimum Physical Base Damage=270; Poison Resistance=0.015686275
+MONSTER 118 Monster range=4/4/6 delay=400/1800/10000 attribute=2 drops=1 skill=150 | Attack Rate (PvM)=640; Base Defense=360; Defense Rate (PvM)=200; Fire Resistance=0.02745098; Ice Resistance=0.02745098; Level=84; Lightning Resistance=0.02745098; Maximum Health=24000; Maximum Physical Base Damage=350; Minimum Physical Base Damage=300; Poison Resistance=0.02745098
+MONSTER 119 Monster range=3/1/3 delay=400/2000/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=380; Base Defense=185; Defense Rate (PvM)=125; Fire Resistance=0.019607844; Ice Resistance=0.019607844; Level=70; Lightning Resistance=0.019607844; Maximum Health=12000; Maximum Physical Base Damage=270; Minimum Physical Base Damage=210; Poison Resistance=0.019607844
+MONSTER 120 Monster range=3/5/7 delay=400/1600/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=420; Base Defense=190; Defense Rate (PvM)=130; Fire Resistance=0.019607844; Ice Resistance=0.019607844; Level=75; Lightning Resistance=0.019607844; Maximum Health=15000; Maximum Physical Base Damage=300; Minimum Physical Base Damage=240; Poison Resistance=0.019607844
+MONSTER 121 Monster range=3/1/3 delay=400/2000/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=470; Base Defense=220; Defense Rate (PvM)=175; Fire Resistance=0.019607844; Ice Resistance=0.019607844; Level=80; Lightning Resistance=0.019607844; Maximum Health=19000; Maximum Physical Base Damage=340; Minimum Physical Base Damage=280; Poison Resistance=0.019607844
+MONSTER 122 Monster range=3/5/7 delay=400/1600/10000 attribute=2 drops=1 skill=17 | Attack Rate (PvM)=520; Base Defense=300; Defense Rate (PvM)=190; Fire Resistance=0.019607844; Ice Resistance=0.019607844; Level=85; Lightning Resistance=0.019607844; Maximum Health=23000; Maximum Physical Base Damage=390; Minimum Physical Base Damage=340; Poison Resistance=0.019607844
+MONSTER 123 Monster range=3/1/3 delay=400/2000/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=650; Base Defense=400; Defense Rate (PvM)=200; Fire Resistance=0.019607844; Ice Resistance=0.019607844; Level=87; Lightning Resistance=0.019607844; Maximum Health=26000; Maximum Physical Base Damage=410; Minimum Physical Base Damage=370; Poison Resistance=0.019607844
+MONSTER 124 Monster range=4/4/6 delay=400/1800/10000 attribute=2 drops=1 skill=150 | Attack Rate (PvM)=720; Base Defense=450; Defense Rate (PvM)=260; Fire Resistance=0.03137255; Ice Resistance=0.03137255; Level=90; Lightning Resistance=0.03137255; Maximum Health=32000; Maximum Physical Base Damage=460; Minimum Physical Base Damage=400; Poison Resistance=0.03137255
+MONSTER 125 Monster range=3/1/3 delay=400/2000/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=460; Base Defense=210; Defense Rate (PvM)=150; Fire Resistance=0.023529412; Ice Resistance=0.023529412; Level=76; Lightning Resistance=0.023529412; Maximum Health=17000; Maximum Physical Base Damage=290; Minimum Physical Base Damage=260; Poison Resistance=0.023529412
+MONSTER 126 Monster range=3/5/7 delay=400/1600/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=520; Base Defense=270; Defense Rate (PvM)=160; Fire Resistance=0.023529412; Ice Resistance=0.023529412; Level=81; Lightning Resistance=0.023529412; Maximum Health=20000; Maximum Physical Base Damage=350; Minimum Physical Base Damage=320; Poison Resistance=0.023529412
+MONSTER 127 Monster range=3/1/3 delay=400/2000/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=580; Base Defense=360; Defense Rate (PvM)=195; Fire Resistance=0.023529412; Ice Resistance=0.023529412; Level=86; Lightning Resistance=0.023529412; Maximum Health=25000; Maximum Physical Base Damage=420; Minimum Physical Base Damage=390; Poison Resistance=0.023529412
+MONSTER 128 Monster range=3/5/7 delay=400/1600/10000 attribute=2 drops=1 skill=17 | Attack Rate (PvM)=660; Base Defense=400; Defense Rate (PvM)=230; Fire Resistance=0.023529412; Ice Resistance=0.023529412; Level=90; Lightning Resistance=0.023529412; Maximum Health=32000; Maximum Physical Base Damage=500; Minimum Physical Base Damage=440; Poison Resistance=0.023529412
+MONSTER 129 Monster range=3/1/3 delay=400/2000/10000 attribute=2 drops=1 skill= | Attack Rate (PvM)=720; Base Defense=450; Defense Rate (PvM)=260; Fire Resistance=0.023529412; Ice Resistance=0.023529412; Level=94; Lightning Resistance=0.023529412; Maximum Health=38000; Maximum Physical Base Damage=540; Minimum Physical Base Damage=480; Poison Resistance=0.023529412
+MONSTER 130 Monster range=4/4/6 delay=400/1800/10000 attribute=2 drops=1 skill=150 | Attack Rate (PvM)=840; Base Defense=500; Defense Rate (PvM)=280; Fire Resistance=0.03529412; Ice Resistance=0.03529412; Level=99; Lightning Resistance=0.03529412; Maximum Health=47000; Maximum Physical Base Damage=580; Minimum Physical Base Damage=530; Poison Resistance=0.03529412
+MONSTER 131 Destructible range=0/0/0 delay=0/0/0 attribute=0 drops=0 skill= | Maximum Health=5000000
+MONSTER 132 Destructible range=0/0/0 delay=0/0/0 attribute=0 drops=1 skill= | Maximum Health=5000000
+MONSTER 133 Destructible range=0/0/0 delay=0/0/0 attribute=0 drops=0 skill= | Maximum Health=5000000
+MONSTER 134 Destructible range=0/0/0 delay=0/0/0 attribute=0 drops=0 skill= | Maximum Health=5000000
+MONSTER 150 Monster range=3/1/7 delay=400/1600/100000 attribute=2 drops=1 skill= | Attack Rate (PvM)=260; Base Defense=100; Defense Rate (PvM)=75; Fire Resistance=0.023529412; Ice Resistance=0.023529412; Level=52; Lightning Resistance=0.023529412; Maximum Health=5000; Maximum Physical Base Damage=170; Minimum Physical Base Damage=165; Poison Resistance=0.023529412
+MONSTER 151 Monster range=3/4/7 delay=400/1600/100000 attribute=2 drops=1 skill= | Attack Rate (PvM)=290; Base Defense=110; Defense Rate (PvM)=86; Fire Resistance=0.023529412; Ice Resistance=0.023529412; Level=58; Lightning Resistance=0.023529412; Maximum Health=4000; Maximum Physical Base Damage=180; Minimum Physical Base Damage=175; Poison Resistance=0.023529412
+MONSTER 200 SoccerBall range=0/0/0 delay=0/0/0 attribute=0 drops=0 skill= |
+MONSTER 232 PassiveNpc range=0/0/0 delay=0/0/0 attribute=0 drops=0 skill= |
+MONSTER 233 PassiveNpc range=0/0/0 delay=0/0/0 attribute=0 drops=0 skill= |
+MONSTER 235 PassiveNpc range=0/0/0 delay=0/0/0 attribute=0 drops=0 skill= |
+MONSTER 236 PassiveNpc range=0/0/0 delay=0/0/0 attribute=0 drops=0 skill= |
+MONSTER 237 PassiveNpc range=0/0/0 delay=0/0/0 attribute=0 drops=0 skill= |
+MONSTER 238 PassiveNpc range=0/0/0 delay=0/0/0 attribute=0 drops=0 skill= |
+MONSTER 239 PassiveNpc range=0/0/0 delay=0/0/0 attribute=0 drops=0 skill= |
+MONSTER 240 PassiveNpc range=0/0/0 delay=0/0/0 attribute=0 drops=0 skill= |
+MONSTER 241 PassiveNpc range=0/0/0 delay=0/0/0 attribute=0 drops=0 skill= |
+MONSTER 242 PassiveNpc range=0/0/0 delay=0/0/0 attribute=0 drops=0 skill= |
+MONSTER 243 PassiveNpc range=0/0/0 delay=0/0/0 attribute=0 drops=0 skill= |
+MONSTER 244 PassiveNpc range=0/0/0 delay=0/0/0 attribute=0 drops=0 skill= |
+MONSTER 245 PassiveNpc range=0/0/0 delay=0/0/0 attribute=0 drops=0 skill= |
+MONSTER 246 PassiveNpc range=0/0/0 delay=0/0/0 attribute=0 drops=0 skill= |
+MONSTER 247 Guard range=3/5/7 delay=400/1500/3000 attribute=1 drops=0 skill= | Attack Rate (PvM)=300; Base Defense=70; Defense Rate (PvM)=100; Level=90; Maximum Health=10000; Maximum Physical Base Damage=195; Minimum Physical Base Damage=180
+MONSTER 248 PassiveNpc range=0/0/0 delay=0/0/0 attribute=0 drops=0 skill= |
+MONSTER 249 Guard range=3/2/7 delay=400/1500/3000 attribute=1 drops=0 skill= | Attack Rate (PvM)=300; Base Defense=70; Defense Rate (PvM)=100; Level=90; Maximum Health=10000; Maximum Physical Base Damage=195; Minimum Physical Base Damage=180
+MONSTER 250 PassiveNpc range=0/0/0 delay=0/0/0 attribute=0 drops=0 skill= |
+MONSTER 251 PassiveNpc range=0/0/0 delay=0/0/0 attribute=0 drops=0 skill= |
+MONSTER 253 PassiveNpc range=0/0/0 delay=0/0/0 attribute=0 drops=0 skill= |
+MONSTER 254 PassiveNpc range=0/0/0 delay=0/0/0 attribute=0 drops=0 skill= |
+MONSTER 255 PassiveNpc range=0/0/0 delay=0/0/0 attribute=0 drops=0 skill= |
+SPAWN map=0/0 monster=0 areas=1 quantity=45 places=EC2B10EC72D2D5CF
+SPAWN map=0/0 monster=1 areas=1 quantity=45 places=8407DCE093248788
+SPAWN map=0/0 monster=2 areas=2 quantity=60 places=E9C85B97D53F6EA8
+SPAWN map=0/0 monster=3 areas=1 quantity=45 places=200C7BDBB2B26F63
+SPAWN map=0/0 monster=4 areas=1 quantity=45 places=8407DCE093248788
+SPAWN map=0/0 monster=6 areas=1 quantity=20 places=F2611BD4A28EF1D1
+SPAWN map=0/0 monster=7 areas=1 quantity=15 places=5E506698B78E0632
+SPAWN map=0/0 monster=14 areas=1 quantity=15 places=1386E8282A8E7645
+SPAWN map=0/0 monster=236 areas=1 quantity=1 places=34AABEE7D69132A2
+SPAWN map=0/0 monster=240 areas=2 quantity=2 places=3B5A129401EC7D4B
+SPAWN map=0/0 monster=247 areas=1 quantity=1 places=B9FF4EEAB3864C52
+SPAWN map=0/0 monster=248 areas=1 quantity=1 places=F8B6B99EC4BCE51F
+SPAWN map=0/0 monster=249 areas=5 quantity=5 places=432E675A21BA606F
+SPAWN map=0/0 monster=250 areas=1 quantity=1 places=3DB352AF82276778
+SPAWN map=0/0 monster=251 areas=1 quantity=1 places=06DDA249A0DE95D6
+SPAWN map=0/0 monster=253 areas=1 quantity=1 places=2F250900787D01CC
+SPAWN map=0/0 monster=254 areas=1 quantity=1 places=66CE5C99C7A94914
+SPAWN map=0/0 monster=255 areas=1 quantity=1 places=B8CEB31FEF6950F5
+SPAWN map=1/0 monster=5 areas=14 quantity=14 places=FF6EF52AFE333A65
+SPAWN map=1/0 monster=8 areas=21 quantity=21 places=7241B898DFAD6B95
+SPAWN map=1/0 monster=9 areas=21 quantity=21 places=F786C892A5E01321
+SPAWN map=1/0 monster=10 areas=7 quantity=7 places=47DBB8D886E8588B
+SPAWN map=1/0 monster=11 areas=57 quantity=57 places=DAC4FDB14141FA42
+SPAWN map=1/0 monster=12 areas=22 quantity=22 places=6C8673FD6626B081
+SPAWN map=1/0 monster=13 areas=9 quantity=9 places=AF5F5F093F042D87
+SPAWN map=1/0 monster=14 areas=29 quantity=29 places=0DBC68A41719B65F
+SPAWN map=1/0 monster=15 areas=18 quantity=18 places=1D7DEF56D934A017
+SPAWN map=1/0 monster=16 areas=22 quantity=22 places=A9480E1B7849E033
+SPAWN map=1/0 monster=17 areas=31 quantity=31 places=5B7368DDBB244CC8
+SPAWN map=1/0 monster=18 areas=4 quantity=4 places=8D3DFE072530B399
+SPAWN map=1/0 monster=100 areas=27 quantity=27 places=B231354CE423B96C
+SPAWN map=1/0 monster=101 areas=26 quantity=26 places=2F624AEF44CDA78B
+SPAWN map=1/0 monster=102 areas=5 quantity=5 places=43EE70E97146476C
+SPAWN map=2/0 monster=19 areas=1 quantity=40 places=641CE7C721AC2F8C
+SPAWN map=2/0 monster=20 areas=35 quantity=82 places=0C977148C9FBF6EF
+SPAWN map=2/0 monster=21 areas=1 quantity=30 places=B4FBEECDFA787B19
+SPAWN map=2/0 monster=22 areas=1 quantity=40 places=641CE7C721AC2F8C
+SPAWN map=2/0 monster=23 areas=2 quantity=40 places=48FEAB244DE3B205
+SPAWN map=2/0 monster=24 areas=8 quantity=37 places=2F9BF2F64A3690BD
+SPAWN map=2/0 monster=25 areas=9 quantity=11 places=D8AA574CBBB6906A
+SPAWN map=2/0 monster=233 areas=2 quantity=2 places=E2AC912A2E8C2926
+SPAWN map=2/0 monster=235 areas=1 quantity=1 places=A721B1F311F3666E
+SPAWN map=2/0 monster=240 areas=1 quantity=1 places=D3C92FAE9A3FB07D
+SPAWN map=2/0 monster=241 areas=1 quantity=1 places=A8888EB1B61E58B7
+SPAWN map=2/0 monster=244 areas=1 quantity=1 places=BDED65FECBB9894E
+SPAWN map=2/0 monster=245 areas=1 quantity=1 places=E3D784A1C94B31B6
+SPAWN map=2/0 monster=246 areas=1 quantity=1 places=991B464768860C17
+SPAWN map=2/0 monster=247 areas=4 quantity=4 places=4ED03CCEEA1B4B82
+SPAWN map=3/0 monster=3 areas=1 quantity=60 places=80EC1E3073FF97CB
+SPAWN map=3/0 monster=26 areas=3 quantity=30 places=115E681DC987CD08
+SPAWN map=3/0 monster=27 areas=3 quantity=60 places=D8ECC8A1777EAA2B
+SPAWN map=3/0 monster=28 areas=2 quantity=40 places=303DEA4328BE36C4
+SPAWN map=3/0 monster=29 areas=2 quantity=40 places=303DEA4328BE36C4
+SPAWN map=3/0 monster=30 areas=3 quantity=30 places=51F21580B786FDA0
+SPAWN map=3/0 monster=31 areas=3 quantity=60 places=0A5E0FEECCDE7181
+SPAWN map=3/0 monster=32 areas=1 quantity=40 places=D1E091C24A783CD6
+SPAWN map=3/0 monster=33 areas=2 quantity=40 places=303DEA4328BE36C4
+SPAWN map=3/0 monster=237 areas=1 quantity=1 places=581640D9F02B120F
+SPAWN map=3/0 monster=238 areas=1 quantity=1 places=B4457F8E33A0BBB2
+SPAWN map=3/0 monster=240 areas=1 quantity=1 places=BA5D6BF4B5C08F87
+SPAWN map=3/0 monster=242 areas=1 quantity=1 places=AB6E4C08BA014EF4
+SPAWN map=3/0 monster=243 areas=1 quantity=1 places=9BDD98EC6655BCE5
+SPAWN map=3/0 monster=253 areas=2 quantity=2 places=06666F0A55D60AF6
+SPAWN map=4/0 monster=34 areas=49 quantity=49 places=47F221D6587E9254
+SPAWN map=4/0 monster=35 areas=61 quantity=61 places=D1494AD831AC05C1
+SPAWN map=4/0 monster=36 areas=71 quantity=71 places=29EBBE9BA1C8274E
+SPAWN map=4/0 monster=37 areas=54 quantity=54 places=F1D23647AB2B1250
+SPAWN map=4/0 monster=38 areas=2 quantity=2 places=4A3FD22B17F81CD5
+SPAWN map=4/0 monster=39 areas=89 quantity=89 places=80DAD43D2C4E98CA
+SPAWN map=4/0 monster=40 areas=65 quantity=65 places=1BC4F22CFA2EDA99
+SPAWN map=4/0 monster=41 areas=51 quantity=51 places=49F30B8E42304957
+SPAWN map=4/0 monster=103 areas=148 quantity=148 places=F9CF76A298DFD107
+SPAWN map=4/0 monster=240 areas=1 quantity=1 places=4AF3F786F31187B3
+SPAWN map=4/0 monster=253 areas=1 quantity=1 places=BC04F8C4799CF695
+SPAWN map=6/0 monster=200 areas=1 quantity=1 places=E9CC0D9793C12038
+SPAWN map=6/0 monster=239 areas=1 quantity=1 places=419D8C6DAA33F3FD
+SPAWN map=6/0 monster=240 areas=1 quantity=1 places=21132857DA930AB9
+SPAWN map=7/0 monster=45 areas=29 quantity=29 places=31E6FAE412B428E9
+SPAWN map=7/0 monster=46 areas=45 quantity=45 places=0C915B80FC0DB264
+SPAWN map=7/0 monster=47 areas=43 quantity=43 places=290BFA373EB7846E
+SPAWN map=7/0 monster=48 areas=65 quantity=65 places=012375F4A3F4C77A
+SPAWN map=7/0 monster=49 areas=4 quantity=4 places=7BFC49C3D0791D1B
+SPAWN map=7/0 monster=51 areas=66 quantity=66 places=716084535447CA39
+SPAWN map=7/0 monster=52 areas=85 quantity=85 places=75FDBAA1A805B498
+SPAWN map=7/0 monster=240 areas=1 quantity=1 places=4CA46CA9D67C2D88
+SPAWN map=8/0 monster=57 areas=23 quantity=23 places=18D903068D1B0868
+SPAWN map=8/0 monster=58 areas=63 quantity=63 places=0C4E28FBE00BD3AD
+SPAWN map=8/0 monster=59 areas=1 quantity=1 places=DB2A8150C82CA9D5
+SPAWN map=8/0 monster=60 areas=32 quantity=32 places=3F4999839533F94F
+SPAWN map=8/0 monster=61 areas=56 quantity=56 places=66E920BE6D91F5F2
+SPAWN map=8/0 monster=62 areas=41 quantity=41 places=2F9CF8C746C4730C
+SPAWN map=8/0 monster=63 areas=1 quantity=1 places=8F349087DD46F218
+SPAWN map=9/1 monster=5 areas=1 quantity=35 places=F152798A08F8E4A6
+SPAWN map=9/1 monster=8 areas=1 quantity=35 places=71AAD91FCDB247F6
+SPAWN map=9/1 monster=13 areas=1 quantity=35 places=F152798A08F8E4A6
+SPAWN map=9/1 monster=15 areas=1 quantity=35 places=783DE431EE67829C
+SPAWN map=9/1 monster=17 areas=1 quantity=35 places=783DE431EE67829C
+SPAWN map=9/1 monster=18 areas=1 quantity=5 places=A050B69E476156B5
+SPAWN map=9/1 monster=36 areas=1 quantity=35 places=71AAD91FCDB247F6
+SPAWN map=9/2 monster=10 areas=1 quantity=35 places=4E647BF16776BC65
+SPAWN map=9/2 monster=34 areas=1 quantity=35 places=51EFF9E3658BFF91
+SPAWN map=9/2 monster=35 areas=1 quantity=35 places=0AB78F9D1335EC21
+SPAWN map=9/2 monster=39 areas=1 quantity=35 places=4E647BF16776BC65
+SPAWN map=9/2 monster=40 areas=1 quantity=35 places=0AB78F9D1335EC21
+SPAWN map=9/2 monster=41 areas=1 quantity=35 places=51EFF9E3658BFF91
+SPAWN map=9/2 monster=49 areas=1 quantity=5 places=E5ED8958D636B08B
+SPAWN map=9/3 monster=35 areas=1 quantity=35 places=6B1D17F2BE32CABE
+SPAWN map=9/3 monster=37 areas=1 quantity=35 places=72DC3202FF994165
+SPAWN map=9/3 monster=41 areas=1 quantity=35 places=72DC3202FF994165
+SPAWN map=9/3 monster=64 areas=1 quantity=35 places=2EEAA707E6ECDEDD
+SPAWN map=9/3 monster=65 areas=1 quantity=35 places=2EEAA707E6ECDEDD
+SPAWN map=9/3 monster=67 areas=1 quantity=5 places=61EC689E9BCD4FD1
+SPAWN map=9/4 monster=57 areas=1 quantity=35 places=9E435D588EF5D5EA
+SPAWN map=9/4 monster=60 areas=1 quantity=35 places=5F6B7A193C588CED
+SPAWN map=9/4 monster=64 areas=1 quantity=35 places=E4B61F5D48C2F983
+SPAWN map=9/4 monster=65 areas=1 quantity=35 places=E4B61F5D48C2F983
+SPAWN map=9/4 monster=66 areas=1 quantity=5 places=42CCD6C2D014AFEE
+SPAWN map=9/4 monster=70 areas=1 quantity=35 places=9E435D588EF5D5EA
+SPAWN map=10/0 monster=69 areas=15 quantity=15 places=AFDFC15FF04E7A5B
+SPAWN map=10/0 monster=70 areas=13 quantity=13 places=F72C4BADA603E928
+SPAWN map=10/0 monster=71 areas=13 quantity=13 places=74C984F7A5ADE0FD
+SPAWN map=10/0 monster=72 areas=12 quantity=12 places=97AC2B3999CAD823
+SPAWN map=10/0 monster=73 areas=5 quantity=5 places=D5AD2DC9E7388AA2
+SPAWN map=10/0 monster=74 areas=6 quantity=6 places=E5031FAB444C6705
+SPAWN map=10/0 monster=75 areas=15 quantity=15 places=53CA4ED04731BEE6
+SPAWN map=10/0 monster=77 areas=1 quantity=1 places=FF9DE09B7E31A7FD
+SPAWN map=11/0 monster=84 areas=19 quantity=19 places=2EA639ABD6742412
+SPAWN map=11/0 monster=85 areas=17 quantity=17 places=54338B0716447778
+SPAWN map=11/0 monster=86 areas=24 quantity=24 places=71CBCED8845C7876
+SPAWN map=11/0 monster=87 areas=11 quantity=11 places=11DFEE2314B90278
+SPAWN map=11/0 monster=88 areas=16 quantity=16 places=5C2D53A82810B697
+SPAWN map=11/0 monster=89 areas=8 quantity=8 places=3C0BA47B36E28757
+SPAWN map=11/0 monster=131 areas=1 quantity=1 places=E262AA896A8849BE
+SPAWN map=11/0 monster=232 areas=1 quantity=1 places=C83F8940F9F88767
+SPAWN map=12/0 monster=90 areas=19 quantity=19 places=2EA639ABD6742412
+SPAWN map=12/0 monster=91 areas=17 quantity=17 places=54338B0716447778
+SPAWN map=12/0 monster=92 areas=24 quantity=24 places=71CBCED8845C7876
+SPAWN map=12/0 monster=93 areas=11 quantity=11 places=11DFEE2314B90278
+SPAWN map=12/0 monster=94 areas=16 quantity=16 places=5C2D53A82810B697
+SPAWN map=12/0 monster=95 areas=8 quantity=8 places=3C0BA47B36E28757
+SPAWN map=12/0 monster=131 areas=1 quantity=1 places=7AC11C13BB4BFA24
+SPAWN map=12/0 monster=232 areas=1 quantity=1 places=C83F8940F9F88767
+SPAWN map=13/0 monster=96 areas=19 quantity=19 places=2EA639ABD6742412
+SPAWN map=13/0 monster=97 areas=17 quantity=17 places=54338B0716447778
+SPAWN map=13/0 monster=98 areas=24 quantity=24 places=71CBCED8845C7876
+SPAWN map=13/0 monster=99 areas=11 quantity=11 places=11DFEE2314B90278
+SPAWN map=13/0 monster=111 areas=16 quantity=16 places=5C2D53A82810B697
+SPAWN map=13/0 monster=112 areas=8 quantity=8 places=3C0BA47B36E28757
+SPAWN map=13/0 monster=131 areas=1 quantity=1 places=12B8452C87D11486
+SPAWN map=13/0 monster=232 areas=1 quantity=1 places=C83F8940F9F88767
+SPAWN map=14/0 monster=113 areas=19 quantity=19 places=2EA639ABD6742412
+SPAWN map=14/0 monster=114 areas=17 quantity=17 places=54338B0716447778
+SPAWN map=14/0 monster=115 areas=24 quantity=24 places=71CBCED8845C7876
+SPAWN map=14/0 monster=116 areas=11 quantity=11 places=11DFEE2314B90278
+SPAWN map=14/0 monster=117 areas=16 quantity=16 places=5C2D53A82810B697
+SPAWN map=14/0 monster=118 areas=8 quantity=8 places=3C0BA47B36E28757
+SPAWN map=14/0 monster=131 areas=1 quantity=1 places=33B360E21FB80D19
+SPAWN map=14/0 monster=232 areas=1 quantity=1 places=C83F8940F9F88767
+SPAWN map=15/0 monster=119 areas=19 quantity=19 places=2EA639ABD6742412
+SPAWN map=15/0 monster=120 areas=17 quantity=17 places=54338B0716447778
+SPAWN map=15/0 monster=121 areas=24 quantity=24 places=71CBCED8845C7876
+SPAWN map=15/0 monster=122 areas=11 quantity=11 places=11DFEE2314B90278
+SPAWN map=15/0 monster=123 areas=16 quantity=16 places=5C2D53A82810B697
+SPAWN map=15/0 monster=124 areas=8 quantity=8 places=3C0BA47B36E28757
+SPAWN map=15/0 monster=131 areas=1 quantity=1 places=960D25328E83B66D
+SPAWN map=15/0 monster=232 areas=1 quantity=1 places=C83F8940F9F88767
+SPAWN map=16/0 monster=125 areas=19 quantity=19 places=2EA639ABD6742412
+SPAWN map=16/0 monster=126 areas=17 quantity=17 places=54338B0716447778
+SPAWN map=16/0 monster=127 areas=24 quantity=24 places=71CBCED8845C7876
+SPAWN map=16/0 monster=128 areas=11 quantity=11 places=11DFEE2314B90278
+SPAWN map=16/0 monster=129 areas=16 quantity=16 places=5C2D53A82810B697
+SPAWN map=16/0 monster=130 areas=8 quantity=8 places=3C0BA47B36E28757
+SPAWN map=16/0 monster=131 areas=1 quantity=1 places=1222C04888026092
+SPAWN map=16/0 monster=232 areas=1 quantity=1 places=C83F8940F9F88767

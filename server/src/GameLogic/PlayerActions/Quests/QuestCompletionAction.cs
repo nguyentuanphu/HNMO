@@ -36,6 +36,12 @@ public class QuestCompletionAction
             return;
         }
 
+        if (!activeQuest.IsAvailableInRealm())
+        {
+            player.Logger.LogDebug("Failed, quest {0}:{1} is not available in this realm.", activeQuest.Group, activeQuest.Number);
+            return;
+        }
+
         if (player.OpenedNpc?.Definition is not { } openedNpc
             || (!openedNpc.Quests.Contains(activeQuest)
                 && (activeQuest.QuestGiver is null || !Equals(openedNpc, activeQuest.QuestGiver) || openedNpc.Number != activeQuest.QuestGiver.Number)))

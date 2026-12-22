@@ -46,6 +46,12 @@ public class AddMasterPointAction
             return;
         }
 
+        if (!PlugIns.ClassicRules.IsSkillAllowed(skill.Number))
+        {
+            player.Logger.LogWarning("Skill {0} is not available in this realm, player {1}", skill.Number, player);
+            return;
+        }
+
         var learnedSkill = player.SelectedCharacter.LearnedSkills.FirstOrDefault(ls => ls.Skill?.Number == skillId);
         if (learnedSkill is null)
         {

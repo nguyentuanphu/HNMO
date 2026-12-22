@@ -9,6 +9,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.MuHelper;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.GameplayRules;
 using HNMO.GameLogic.PlugIns.Vip;
 
@@ -110,7 +111,7 @@ public static class WebsiteServerGuideProjection
         {
         }
 
-        return configuration.Skills.Where(skill => skill.MasterDefinition is not null && skill.QualifiedCharacters.Any(family.Contains))
+        return configuration.Skills.Where(skill => skill.MasterDefinition is not null && ClassicRules.IsSkillAllowed(skill.Number) && skill.QualifiedCharacters.Any(family.Contains))
             .Select(skill => (int?)skill.MasterDefinition!.Rank).Max();
     }
 

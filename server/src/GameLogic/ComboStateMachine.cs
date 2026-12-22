@@ -62,6 +62,11 @@ public sealed class ComboStateMachine : StateMachine
     /// <returns><see langword="true"/>, if the combo completed; otherwise, <see langword="false"/>.</returns>
     public async ValueTask<bool> RegisterSkillAsync(Skill skill)
     {
+        if (!PlugIns.ClassicRules.IsSkillComboAllowed)
+        {
+            return false;
+        }
+
         if (DateTime.UtcNow - this._lastStartedCombo > this._maximumCompletionTime)
         {
             // If it took to long, reset to initial state.

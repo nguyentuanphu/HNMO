@@ -6,6 +6,7 @@ namespace HNMO.GameLogic;
 
 using HNMO.DataModel.Configuration.Quests;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlayerActions.Quests;
 using Nito.Disposables.Internals;
 
 /// <summary>
@@ -133,6 +134,7 @@ public static class CharacterExtensions
     public static IEnumerable<DropItemGroup> GetQuestDropItemGroups(this Character character)
     {
         return character.QuestStates?
+            .Where(q => q.ActiveQuest?.IsAvailableInRealm() is true)
             .SelectMany(q => q.ActiveQuest?.RequiredItems ?? Enumerable.Empty<QuestItemRequirement>())
             .Select(i => i.DropItemGroup)
             .WhereNotNull()

@@ -7,6 +7,7 @@ namespace HNMO.Web.AdminPanel.API;
 using System.Globalization;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Quests;
+using HNMO.GameLogic.PlayerActions.Quests;
 using HNMO.GameLogic.PlugIns.InvasionEvents;
 using HNMO.GameLogic.PlugIns.Missions;
 using HNMO.GameLogic.PlugIns.Timetable;
@@ -37,7 +38,7 @@ public static class WebsiteEventGuideProjection
             .ToLookup(game => $"event-{game.Type.ToString().ToLowerInvariant()}", StringComparer.Ordinal);
         var quests = maps.SelectMany(map => map.MonsterSpawns
                 .Where(spawn => spawn.Quantity > 0 && spawn.MonsterDefinition is { IsActive: true })
-                .SelectMany(spawn => spawn.MonsterDefinition!.Quests.Select(quest => new { Map = map, Npc = spawn.MonsterDefinition!, Quest = quest })))
+                .SelectMany(spawn => spawn.MonsterDefinition!.Quests.Where(quest => quest.IsAvailableInRealm()).Select(quest => new { Map = map, Npc = spawn.MonsterDefinition!, Quest = quest })))
             .GroupBy(row => (Npc: row.Npc.Number, row.Quest.Group, row.Quest.Number))
             .OrderBy(group => group.First().Quest.MinimumCharacterLevel).ThenBy(group => group.Key.Group).ThenBy(group => group.Key.Number)
             .Take(MaximumQuests + 1).Select(group => Quest(group.First().Quest, group.First().Npc, group.Select(row => row.Map).Distinct())).ToArray();

@@ -7,6 +7,7 @@ namespace HNMO.Web.AdminPanel.API;
 using System.Globalization;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.ItemCrafting;
+using HNMO.GameLogic.PlayerActions.Quests;
 
 /// <summary>Bounded public quest and crafting possibilities from NPCs configured on this server's active maps.</summary>
 public static class WebsiteServerGuideExtrasProjection
@@ -26,7 +27,7 @@ public static class WebsiteServerGuideExtrasProjection
     /// <returns>The public configuration summary.</returns>
     public static object Build(IReadOnlyList<MonsterDefinition> npcs, bool antiCheatEnabled, bool activityLogEnabled, bool onlyValuableDrops, object? loot = null, object? availability = null)
     {
-        var quests = npcs.SelectMany(npc => npc.Quests.Select(quest => new
+        var quests = npcs.SelectMany(npc => npc.Quests.Where(quest => quest.IsAvailableInRealm()).Select(quest => new
         {
             nameEn = quest.Name.GetTranslation(CultureInfo.GetCultureInfo("en")),
             nameVi = quest.Name.GetTranslation(CultureInfo.GetCultureInfo("vi")),

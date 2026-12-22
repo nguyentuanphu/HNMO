@@ -7,6 +7,7 @@ namespace HNMO.GameLogic;
 using System.ComponentModel;
 using HNMO.AttributeSystem;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Views.Character;
 using Microsoft.Extensions.Logging;
 
@@ -55,7 +56,7 @@ public sealed class SkillList : ISkillList, IDisposable
             .ForEach(item => this.TryAddItemSkill(item.Definition!.Skill!));
         this._inventory = this._player.Inventory;
         this._inventory.EquippedItemsChanged += this.Inventory_WearingItemsChangedAsync;
-        foreach (var skill in this._learnedSkills)
+        foreach (var skill in this._learnedSkills.Where(IsAllowed))
         {
             this.CreatePassivePowerUps(skill);
         }
@@ -93,8 +94,15 @@ public sealed class SkillList : ISkillList, IDisposable
     }
 
     /// <inheritdoc/>
+    /// <remarks>A skill which this realm doesn't have (<see cref="ClassicRules.IsSkillAllowed"/>) is not added.</remarks>
     public async ValueTask AddLearnedSkillAsync(Skill skill)
     {
+        if (!ClassicRules.IsSkillAllowed(skill.Number))
+        {
+            this._player.Logger.LogWarning("Skill {Skill} is not available in this realm and was not learned.", skill.Number);
+            return;
+        }
+
         var skillEntry = this._player.PersistenceContext.CreateNew<SkillEntry>();
         skillEntry.Skill = skill;
         skillEntry.Level = 0;
@@ -200,7 +208,7 @@ public sealed class SkillList : ISkillList, IDisposable
             await this.RemoveLearnedSkillAsync((ushort)entry.Skill!.Number).ConfigureAwait(false);
         }
 
-        foreach (var remaining in this._learnedSkills)
+        foreach (var remaining in this._learnedSkills.Where(IsAllowed))
         {
             this.CreatePassivePowerUps(remaining);
         }
@@ -277,6 +285,8 @@ public sealed class SkillList : ISkillList, IDisposable
         return this._availableSkills.ContainsKey(skillId);
     }
 
+    private static bool IsAllowed(SkillEntry skillEntry) => ClassicRules.IsSkillAllowed(skillEntry.Skill!.Number);
+
     /// <summary>
     /// Releases what the skill entry derived from the attribute system of the character: its attributes and
     /// the cached power-ups of its magic effect (e.g. a buff value which depends on the energy). They are
@@ -333,12 +343,13 @@ public sealed class SkillList : ISkillList, IDisposable
     /// A character may have the same skill in its stored skill list more than once - it's data which
     /// shouldn't exist, but it must never keep the character from entering the game. Such duplicates
     /// are removed from the character, keeping the entry with the highest level.
+    /// Skills which this realm doesn't have stay stored at the character, but are not available.
     /// </summary>
     /// <returns>The dictionary of the available skills.</returns>
     private Dictionary<ushort, SkillEntry> CreateAvailableSkills()
     {
         var availableSkills = new Dictionary<ushort, SkillEntry>();
-        foreach (var skillEntry in this._learnedSkills.ToList())
+        foreach (var skillEntry in this._learnedSkills.Where(IsAllowed).ToList())
         {
             var skillId = skillEntry.Skill!.Number.ToUnsigned();
             if (availableSkills.TryAdd(skillId, skillEntry))
@@ -384,7 +395,8 @@ public sealed class SkillList : ISkillList, IDisposable
             return false;
         }
 
-        if (!skill.QualifiedCharacters.Contains(this._player.SelectedCharacter.CharacterClass!))
+        if (!ClassicRules.IsSkillAllowed(skill.Number)
+            || !skill.QualifiedCharacters.Contains(this._player.SelectedCharacter.CharacterClass!))
         {
             return false;
         }
@@ -408,6 +420,12 @@ public sealed class SkillList : ISkillList, IDisposable
 
     private async ValueTask AddLearnedSkillAsync(SkillEntry skill)
     {
+        if (!IsAllowed(skill))
+        {
+            this._learnedSkills.Add(skill);
+            return;
+        }
+
         // A learned skill replaces the entry of an equipped item which grants the same skill: an item
         // skill is always level 0, while the learned one keeps its own level. The item skill entry stays
         // in the item skill list, so unequipping the item doesn't take the learned skill away.
