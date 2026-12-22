@@ -88,6 +88,7 @@ public static class WebApplicationExtensions
         services.AddScoped<ILookupController, PersistentObjectsLookupController>();
         services.AddScoped<CreationPanelService>();
         services.AddScoped<AdminNavigationPreferences>();
+        services.TryAddSingleton(_ => AdminUserUiPreferencesService.CreateDefault());
 
         services.AddAdminPanelAuth(builder.Configuration);
 
