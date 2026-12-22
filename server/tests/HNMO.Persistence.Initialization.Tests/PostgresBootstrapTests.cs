@@ -334,13 +334,15 @@ internal class PostgresBootstrapTests
         Assert.That(PostgresBootstrap.IsStagingSnapshotDatabaseForTarget(s9Rst, baseDb), Is.False);
         Assert.That(PostgresBootstrap.IsStagingSnapshotDatabaseForTarget(s9Rst, s9Db), Is.True);
 
-        // Backward compatibility: legacy 20-char prefix copies are still recognized for recovery/cleanup.
-        var legacyBaseOld = $"{PostgresBootstrap.GetLegacySnapshotPrefix(baseDb)}_old_{hex32}";
-        var legacyBaseRst = $"{PostgresBootstrap.GetLegacySnapshotPrefix(baseDb)}_rst_{hex32}";
+        // Legacy 20-char / unhashed prefix copies must not match any target so they are never restored or deleted.
+        var legacyBaseOld = $"very_long_host_datab_old_{hex32}";
+        var legacyBaseRst = $"very_long_host_datab_rst_{hex32}";
         var legacyShortOld = $"hnmo_s9_old_{hex32}";
-        Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget(legacyBaseOld, baseDb), Is.True);
-        Assert.That(PostgresBootstrap.IsStagingSnapshotDatabaseForTarget(legacyBaseRst, baseDb), Is.True);
-        Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget(legacyShortOld, "hnmo_s9"), Is.True);
+        Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget(legacyBaseOld, baseDb), Is.False);
+        Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget(legacyBaseOld, s9Db), Is.False);
+        Assert.That(PostgresBootstrap.IsStagingSnapshotDatabaseForTarget(legacyBaseRst, baseDb), Is.False);
+        Assert.That(PostgresBootstrap.IsStagingSnapshotDatabaseForTarget(legacyBaseRst, s9Db), Is.False);
+        Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget(legacyShortOld, "hnmo_s9"), Is.False);
         Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget(legacyShortOld, "hnmo"), Is.False);
     }
 

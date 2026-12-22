@@ -441,33 +441,24 @@ public static class PostgresBootstrap
         return $"{shortName}_{hash8}";
     }
 
-    internal static string GetLegacySnapshotPrefix(string targetDatabase)
-        => targetDatabase.Length > 20 ? targetDatabase[..20] : targetDatabase;
-
     /// <summary>Returns whether <paramref name="candidateDatabase"/> is an <c>_old_</c> backup copy belonging to <paramref name="targetDatabase"/>.</summary>
     /// <param name="candidateDatabase">The candidate database name.</param>
     /// <param name="targetDatabase">The target live database name.</param>
-    /// <returns><c>true</c> if the candidate matches <c>{prefix}_old_{32-hex}</c> (current hashed or legacy 20-char prefix); otherwise <c>false</c>.</returns>
+    /// <returns><c>true</c> if the candidate matches <c>{prefix}_old_{32-hex}</c>; otherwise <c>false</c>.</returns>
     internal static bool IsOldSnapshotDatabaseForTarget(string candidateDatabase, string targetDatabase)
         => MatchesSnapshotPattern(candidateDatabase, targetDatabase, "old");
 
     /// <summary>Returns whether <paramref name="candidateDatabase"/> is a <c>_rst_</c> staging copy belonging to <paramref name="targetDatabase"/>.</summary>
     /// <param name="candidateDatabase">The candidate database name.</param>
     /// <param name="targetDatabase">The target live database name.</param>
-    /// <returns><c>true</c> if the candidate matches <c>{prefix}_rst_{32-hex}</c> (current hashed or legacy 20-char prefix); otherwise <c>false</c>.</returns>
+    /// <returns><c>true</c> if the candidate matches <c>{prefix}_rst_{32-hex}</c>; otherwise <c>false</c>.</returns>
     internal static bool IsStagingSnapshotDatabaseForTarget(string candidateDatabase, string targetDatabase)
         => MatchesSnapshotPattern(candidateDatabase, targetDatabase, "rst");
 
     private static bool MatchesSnapshotPattern(string candidateDatabase, string targetDatabase, string kind)
     {
         var hashedPrefix = GetSnapshotPrefix(targetDatabase);
-        if (Regex.IsMatch(candidateDatabase, $"^{Regex.Escape(hashedPrefix)}_{kind}_[0-9a-f]{{32}}$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase))
-        {
-            return true;
-        }
-
-        var legacyPrefix = GetLegacySnapshotPrefix(targetDatabase);
-        return Regex.IsMatch(candidateDatabase, $"^{Regex.Escape(legacyPrefix)}_{kind}_[0-9a-f]{{32}}$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+        return Regex.IsMatch(candidateDatabase, $"^{Regex.Escape(hashedPrefix)}_{kind}_[0-9a-f]{{32}}$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
     }
 
     /// <summary>
@@ -970,19 +961,17 @@ public static class PostgresBootstrap
                 .Replace("_", "\\_", StringComparison.Ordinal);
 
         var hashedPattern = EscapeLike(GetSnapshotPrefix(targetDatabase)) + "\\_%";
-        var legacyPattern = EscapeLike(GetLegacySnapshotPrefix(targetDatabase)) + "\\_%";
 
         var result = new List<string>();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             SELECT datname
             FROM pg_database
-            WHERE (datname LIKE @hashedPattern ESCAPE '\' OR datname LIKE @legacyPattern ESCAPE '\')
+            WHERE datname LIKE @hashedPattern ESCAPE '\'
               AND datname <> @target
             ORDER BY oid DESC;
             """;
         cmd.Parameters.AddWithValue("hashedPattern", hashedPattern);
-        cmd.Parameters.AddWithValue("legacyPattern", legacyPattern);
         cmd.Parameters.AddWithValue("target", targetDatabase);
 
         await using var reader = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
