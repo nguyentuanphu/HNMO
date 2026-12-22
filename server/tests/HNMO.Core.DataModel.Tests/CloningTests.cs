@@ -135,6 +135,33 @@ internal class CloningTests
         }));
     }
 
+    /// <summary>
+    /// The power-ups of maps and the buffs of monsters are not listed, so they are cloned. The clones lose the parts which they own.
+    /// The map and the monster are in the configuration, so that this happens even there. The text does not name this result, so it is unconfirmed.
+    /// </summary>
+    [Test]
+    public void PartsOfMapsAndMonstersLoseWhatTheyOwn()
+    {
+        var attribute = new AttributeDefinition(Guid.NewGuid(), "Attribute", null);
+        var (map, monster) = ((GameMapDefinition)RandomModel.CreateEmpty(typeof(GameMapDefinition)), (MonsterDefinition)RandomModel.CreateEmpty(typeof(MonsterDefinition)));
+        map.CharacterPowerUpDefinitions.Add(new() { TargetAttribute = attribute, Boost = new TestPowerUpValue(null) });
+        monster.Buffs.Add(new() { MagicEffectDefinition = new(), MaximumLevel = 7 });
+        var configuration = new TestConfiguration();
+        configuration.Attributes.Add(attribute);
+        configuration.Maps.Add(map);
+        configuration.Monsters.Add(monster);
+
+        var newMap = (GameMapDefinition)RandomModel.CreateEmpty(typeof(GameMapDefinition));
+        newMap.AssignValuesOf(map, configuration);
+        var newMonster = (MonsterDefinition)RandomModel.CreateEmpty(typeof(MonsterDefinition));
+        newMonster.AssignValuesOf(monster, configuration);
+
+        var powerUp = newMap.CharacterPowerUpDefinitions.Single();
+        Assert.That((powerUp.TargetAttribute, powerUp.Boost), Is.EqualTo((attribute, (PowerUpDefinitionValue?)null)));
+        var buff = newMonster.Buffs.Single();
+        Assert.That((buff.MaximumLevel, buff.MagicEffectDefinition), Is.EqualTo(((int?)7, (MagicEffectDefinition?)null)));
+    }
+
     /// <summary>Clones refer to the objects of the new configuration, not to those of the old one.</summary>
     [Test]
     public void ReferencesAreLookedUpInTheConfiguration()
