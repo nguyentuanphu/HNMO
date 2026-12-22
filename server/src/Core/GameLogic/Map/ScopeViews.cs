@@ -40,6 +40,11 @@ internal static class ScopeViews
             }
         }
 
+        if (current.OfType<Player>().ToList() is { Count: > 0 } players)
+        {
+            await observer.ShowAsync<INewPlayersInScopePlugIn>(x => x.NewPlayersInScopeAsync(players, isNew)).ConfigureAwait(false);
+        }
+
         if (current.OfType<NonPlayerCharacter>().ToList() is { Count: > 0 } npcs)
         {
             await observer.ShowAsync<INewNpcsInScopePlugIn>(x => x.NewNpcsInScopeAsync(npcs, isNew)).ConfigureAwait(false);
@@ -64,7 +69,7 @@ internal static class ScopeViews
     public static async ValueTask DisappearAsync(IWorldObserver observer, IReadOnlyCollection<NumberedObject> objects, ISet<ushort> notShown)
     {
         var shown = objects.Where(x => !notShown.Remove(x.Id)).ToList();
-        if (shown.Where(x => x.Object is NonPlayerCharacter).ToList() is { Count: > 0 } others)
+        if (shown.Where(x => x.Object is NonPlayerCharacter or Player).ToList() is { Count: > 0 } others)
         {
             await observer.ShowAsync<IObjectsOutOfScopePlugIn>(x => x.ObjectsOutOfScopeAsync(others)).ConfigureAwait(false);
         }

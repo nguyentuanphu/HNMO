@@ -1,0 +1,445 @@
+// <copyright file="Player.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic;
+
+using System.Threading;
+using HNMO.Core.PlugIns;
+using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Properties;
+using HNMO.GameLogic.Views;
+using HNMO.GameLogic.Views.Character;
+using HNMO.GameLogic.Views.Inventory;
+using HNMO.GameLogic.Views.World;
+using HNMO.Interfaces;
+using HNMO.Pathfinding;
+using HNMO.Persistence;
+using Microsoft.Extensions.Logging;
+using IViewPlugIn = HNMO.Core.PlugIns.IViewPlugIn;
+
+/// <summary>Somebody who is connected to the server, with the selected character.</summary>
+/// <remarks>
+/// The lock protects which character is on which map. It's never held while something is awaited. Changes of the stored data
+/// belong into <see cref="RunPersistenceExclusiveAsync"/>.
+/// </remarks>
+public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISupportIdUpdate, IRotatable, ISupportWalk, IMovable, ILoggerOwner, IAsyncDisposable
+{
+    private readonly Lock _lock = new();
+    private readonly PlayerPersistence _persistence;
+    private readonly PlayerMovement _movement;
+    private volatile Loaded? _loaded;
+    private volatile GameMap? _currentMap;
+    private GameMap? _destination;
+    private GameMapDefinition? _place;
+    private int _isDisconnected;
+
+    /// <summary>Initializes a new instance of the <see cref="Player"/> class.</summary>
+    /// <param name="gameContext">The running game.</param>
+    /// <param name="viewPlugIns">The views of the client.</param>
+    public Player(IGameContext gameContext, ICustomPlugInContainer<IViewPlugIn> viewPlugIns)
+    {
+        this.GameContext = gameContext;
+        this.ViewPlugIns = viewPlugIns;
+        this.Logger = gameContext.LoggerFactory.CreateLogger<Player>();
+        this.PersistenceContext = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration);
+        this._persistence = new(this.PersistenceContext, this.Logger);
+        this._persistence.Saving += this.WritePlace;
+        this._movement = new(this, this._lock, gameContext.Clock);
+    }
+
+    /// <summary>Occurs once, when the player has left the game and the connection has to be closed.</summary>
+    public event AsyncEventHandler<Player>? PlayerDisconnected;
+
+    /// <summary>Gets the running game.</summary>
+    public IGameContext GameContext { get; }
+
+    /// <inheritdoc />
+    public ICustomPlugInContainer<IViewPlugIn> ViewPlugIns { get; }
+
+    /// <inheritdoc />
+    public ILogger Logger { get; }
+
+    /// <summary>Gets the access to the stored data of this player.</summary>
+    public IPlayerContext PersistenceContext { get; }
+
+    /// <summary>Gets the state.</summary>
+    public StateMachine PlayerState { get; } = new(GameLogic.PlayerState.Initial);
+
+    /// <summary>Gets or sets the account.</summary>
+    public Account? Account { get; set; }
+
+    /// <summary>Gets the character with which the player is in the world.</summary>
+    public Character? SelectedCharacter => this._loaded?.Character;
+
+    /// <summary>Gets the attributes of the character.</summary>
+    public ItemAwareAttributeSystem? Attributes => this._loaded?.Attributes;
+
+    /// <summary>Gets the bag and the worn items.</summary>
+    public IInventoryStorage? Inventory => this._loaded?.Inventory;
+
+    /// <summary>Gets the items of the personal shop.</summary>
+    public IShopStorage? ShopStorage => this._loaded?.Shop;
+
+    /// <summary>Gets the items which are put aside, for example for a craft or a trade.</summary>
+    public IStorage? TemporaryStorage => this._loaded?.Temporary;
+
+    /// <summary>Gets the money of the character.</summary>
+    public int Money => this.Inventory?.ItemStorage.Money ?? 0;
+
+    /// <inheritdoc cref="IIdentifiable.Id" />
+    public ushort Id { get; set; }
+
+    /// <inheritdoc />
+    public GameMap? CurrentMap => this._currentMap;
+
+    /// <inheritdoc />
+    public Point Position { get; set; }
+
+    /// <inheritdoc />
+    public Direction Rotation { get; set; }
+
+    /// <inheritdoc />
+    public int InfoRange => this.GameContext.Configuration.InfoRange;
+
+    /// <inheritdoc />
+    public IList<Bucket<ILocateable>> ObservingBuckets { get; } = [];
+
+    /// <summary>Gets a value indicating whether the character lives.</summary>
+    public bool IsAlive => this.Attributes is { } attributes && attributes[Stats.CurrentHealth] >= 1;
+
+    /// <summary>Gets a value indicating whether the character is between two places.</summary>
+    public bool IsTeleporting { get; internal set; }
+
+    /// <inheritdoc />
+    public bool IsWalking => this._movement.IsWalking;
+
+    /// <inheritdoc />
+    public Point WalkTarget => this._movement.WalkTarget;
+
+    /// <summary>Gets the steps of the current walk, the last one first.</summary>
+    public IReadOnlyList<WalkingStep> WalkingSteps => this._movement.Steps;
+
+    /// <summary>Gets a value indicating whether nothing is saved any more.</summary>
+    public bool SavesDisabled => this._persistence.SavesDisabled;
+
+    /// <summary>Gets a value indicating whether the packets of the client are ignored.</summary>
+    public bool IsDroppingPackets => this.SavesDisabled;
+
+    /// <summary>Changes stored data while nothing else changes or saves it.</summary>
+    /// <param name="work">The change.</param>
+    /// <returns>The task.</returns>
+    public ValueTask RunPersistenceExclusiveAsync(Func<ValueTask> work) => this._persistence.RunExclusiveAsync(work);
+
+    /// <summary>Changes stored data while nothing else changes or saves it.</summary>
+    /// <typeparam name="T">The type of the result.</typeparam>
+    /// <param name="work">The change.</param>
+    /// <returns>The result.</returns>
+    public ValueTask<T> RunPersistenceExclusiveAsync<T>(Func<ValueTask<T>> work) => this._persistence.RunExclusiveAsync(work);
+
+    /// <summary>Handles a packet of the client, unless packets are ignored.</summary>
+    /// <param name="handler">Handles the packet.</param>
+    /// <returns>The task.</returns>
+    public async ValueTask HandlePacketExclusiveAsync(Func<ValueTask> handler)
+    {
+        if (!this.IsDroppingPackets)
+        {
+            await this.RunPersistenceExclusiveAsync(() => this.IsDroppingPackets ? default : handler()).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Saves the progress.</summary>
+    /// <returns><c>false</c> if it wasn't saved.</returns>
+    public ValueTask<bool> SaveProgressAsync() => this._persistence.SaveAsync();
+
+    /// <summary>Comes into the world with a character.</summary>
+    /// <param name="character">The character.</param>
+    /// <returns><c>false</c> if that's not possible now, or if the map isn't available.</returns>
+    public async ValueTask<bool> EnterWorldAsync(Character character)
+    {
+        if (character.CurrentMap is not { } definition || await this.GameContext.GetMapAsync(definition).ConfigureAwait(false) is not { } map)
+        {
+            this.Logger.LogError("The map of the character {Character} isn't available.", character.Id);
+            return false;
+        }
+
+        Loaded loaded;
+        lock (this._lock)
+        {
+            if (this._loaded is not null || this.PlayerState.CurrentState != GameLogic.PlayerState.CharacterSelection)
+            {
+                return false;
+            }
+
+            loaded = this.Load(character);
+            this._loaded = loaded;
+            this._place = definition;
+            this._movement.ForgetEarlyWalk();
+            this.Position = new(character.PositionX, character.PositionY);
+        }
+
+        if (!await this.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false))
+        {
+            this.Unload(loaded);
+            return false;
+        }
+
+        // Unconfirmed: which views are shown in which order.
+        await this.InvokeViewPlugInAsync<IUpdateCharacterStatsPlugIn>(x => x.UpdateCharacterStatsAsync()).ConfigureAwait(false);
+        await this.InvokeViewPlugInAsync<IUpdateInventoryListPlugIn>(x => x.UpdateInventoryListAsync()).ConfigureAwait(false);
+        ValueTask coming;
+        lock (this._lock)
+        {
+            if (this._loaded != loaded || this._place is null)
+            {
+                return false;
+            }
+
+            coming = this.ComeToAsync(map);
+        }
+
+        await coming.ConfigureAwait(false);
+        await this._movement.ResynchronizeAfterMapChangeAsync().ConfigureAwait(false);
+        return true;
+    }
+
+    /// <summary>Goes to another map. The player gets there when the client has loaded it.</summary>
+    /// <param name="gate">The gate at which the player arrives.</param>
+    /// <returns><c>false</c> if that's not possible now, or if there is no free tile.</returns>
+    public async ValueTask<bool> WarpToAsync(ExitGate gate)
+    {
+        // Unconfirmed: a random free tile of the gate. One draw selects it.
+        if (gate.Map is not { } definition
+            || await this.GameContext.GetMapAsync(definition).ConfigureAwait(false) is not { } map
+            || map.Terrain.RandomWalkableCoordinate(new TileArea(gate.X1, gate.Y1, gate.X2, gate.Y2)) is not { } target
+            || (this.PlayerState.CurrentState != GameLogic.PlayerState.ChangingMap
+                && !await this.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.ChangingMap).ConfigureAwait(false)))
+        {
+            return false;
+        }
+
+        ValueTask<bool> leaving;
+        lock (this._lock)
+        {
+            if (this._place is null)
+            {
+                return false;
+            }
+
+            leaving = this.LeaveMapAsync();
+            this._destination = map;
+            this._place = map.Definition;
+            this.Position = target;
+            if (gate.Direction != Direction.Undefined)
+            {
+                this.Rotation = gate.Direction;
+            }
+        }
+
+        await leaving.ConfigureAwait(false);
+        await this.InvokeViewPlugInAsync<IMapChangePlugIn>(x => x.MapChangeAsync()).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <summary>The client has loaded the map to which the player goes.</summary>
+    /// <returns>The task.</returns>
+    public async ValueTask ClientReadyAfterMapChangeAsync()
+    {
+        ValueTask coming;
+        lock (this._lock)
+        {
+            if (this._destination is not { } map)
+            {
+                return;
+            }
+
+            this._destination = null;
+            coming = this.ComeToAsync(map);
+        }
+
+        await coming.ConfigureAwait(false);
+        await this.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false);
+        await this._movement.ResynchronizeAfterMapChangeAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>Takes the character out of the world and saves it. The connection stays.</summary>
+    /// <returns>The task.</returns>
+    public async ValueTask RemoveFromGameAsync()
+    {
+        Loaded loaded;
+        ValueTask<bool> leaving;
+        lock (this._lock)
+        {
+            if (this._loaded is not { } current)
+            {
+                return;
+            }
+
+            loaded = current;
+            leaving = this.LeaveMapAsync();
+            this._destination = null;
+        }
+
+        try
+        {
+            await leaving.ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // A plug-in which fails must not cost the progress of the player.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            this.Logger.LogError(ex, "Something failed while a player left the map.");
+        }
+
+        await this.SaveProgressAsync().ConfigureAwait(false);
+        this.Unload(loaded);
+    }
+
+    /// <summary>Leaves the game.</summary>
+    /// <returns>The task.</returns>
+    public async ValueTask DisconnectAsync()
+    {
+        if (Interlocked.Exchange(ref this._isDisconnected, 1) != 0)
+        {
+            return;
+        }
+
+        await this.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.Disconnected).ConfigureAwait(false);
+        try
+        {
+            await this.RemoveFromGameAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            await this.PlayerDisconnected.SafeInvokeAsync(this).ConfigureAwait(false);
+            await this.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.Finished).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Leaves the game without saving, because it's unknown what the database has kept.</summary>
+    /// <returns>The task.</returns>
+    public async ValueTask DisconnectWithoutSaveAsync()
+    {
+        if (this._persistence.TryBlockSaves())
+        {
+            await this.InvokeViewPlugInAsync<IShowMessagePlugIn>(x => x.ShowMessageAsync(PlayerMessage.DatabaseInterruptedLogInAgain, MessageType.BlueNormal)).ConfigureAwait(false);
+        }
+
+        await this.DisconnectAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>Gives money to the character.</summary>
+    /// <param name="value">The amount.</param>
+    /// <returns><c>false</c> if it would be too much.</returns>
+    public bool TryAddMoney(int value) => this.TryChangeMoney(value, value);
+
+    /// <summary>Takes money from the character.</summary>
+    /// <param name="value">The amount.</param>
+    /// <returns><c>false</c> if the character doesn't have it.</returns>
+    public bool TryRemoveMoney(int value) => this.TryChangeMoney(value, -(long)value);
+
+    /// <inheritdoc />
+    public ValueTask WalkToAsync(Point target, ReadOnlyMemory<WalkingStep> steps) => this._movement.WalkToAsync(target, steps);
+
+    /// <summary>Stops where the client says, if that's possible.</summary>
+    /// <param name="stopPoint">The position of the client.</param>
+    /// <returns>The task.</returns>
+    public ValueTask StopWalkAtAsync(Point stopPoint) => this._movement.StopWalkAtAsync(stopPoint);
+
+    /// <inheritdoc />
+    public ValueTask MoveAsync(Point target) => this._movement.MoveAsync(target);
+
+    /// <summary>Goes to another place of the map, because the client asks for it.</summary>
+    /// <param name="target">The place.</param>
+    /// <returns>The task.</returns>
+    public ValueTask MoveByClientRequestAsync(Point target) => this._movement.MoveByClientRequestAsync(target);
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        await this.DisconnectAsync().ConfigureAwait(false);
+        this._movement.Dispose();
+        this.PersistenceContext.Dispose();
+        GC.SuppressFinalize(this);
+    }
+
+    private Loaded Load(Character character)
+    {
+        character.Inventory ??= this.PersistenceContext.CreateNew<ItemStorage>();
+        var inventory = new InventoryStorage(character.Inventory, character.InventoryExtensions);
+        var attributes = new ItemAwareAttributeSystem(this.Account, character, this.GameContext.Configuration, inventory, this.GameContext.ItemPowerUpFactory, this.Logger);
+        return new(character, attributes, inventory, new(character.Inventory), new(StorageLayout.Temporary, new TemporaryItemStorage()));
+    }
+
+    private void Unload(Loaded loaded)
+    {
+        lock (this._lock)
+        {
+            if (this._loaded != loaded)
+            {
+                return;
+            }
+
+            this._loaded = null;
+            this._place = null;
+        }
+
+        loaded.Attributes.Dispose();
+    }
+
+    private ValueTask ComeToAsync(GameMap map)
+    {
+        this._currentMap = map;
+        return map.AddAsync(this);
+    }
+
+    private ValueTask<bool> LeaveMapAsync()
+    {
+        this._movement.Leave();
+        var leaving = this._currentMap?.RemoveAsync(this) ?? default;
+        this._currentMap = null;
+        return leaving;
+    }
+
+    private void WritePlace()
+    {
+        lock (this._lock)
+        {
+            if (this._loaded is { } loaded && this._place is { } place)
+            {
+                loaded.Character.CurrentMap = place;
+                loaded.Character.PositionX = this.Position.X;
+                loaded.Character.PositionY = this.Position.Y;
+            }
+        }
+    }
+
+    private bool TryChangeMoney(int value, long change)
+    {
+        if (value < 0 || this.Inventory?.ItemStorage is not { } storage)
+        {
+            return false;
+        }
+
+        lock (storage)
+        {
+            var limit = this.GameContext.Configuration.MaximumInventoryMoney is > 0 and var maximum ? maximum : int.MaxValue;
+            var result = storage.Money + change;
+            if (result < 0 || (change > 0 && result > limit))
+            {
+                return false;
+            }
+
+            storage.Money = (int)result;
+        }
+
+        var queue = MapPresence.Of(this).Views;
+        queue.Add(() => this.ShowAsync<IUpdateMoneyPlugIn>(x => x.UpdateMoneyAsync()));
+        queue.Start();
+        return true;
+    }
+
+    private sealed record Loaded(Character Character, ItemAwareAttributeSystem Attributes, InventoryStorage Inventory, ShopStorage Shop, Storage Temporary);
+}

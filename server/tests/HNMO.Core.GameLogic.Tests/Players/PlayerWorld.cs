@@ -1,0 +1,172 @@
+// <copyright file="PlayerWorld.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic.Tests.Players;
+
+using HNMO.AttributeSystem;
+using HNMO.Core.PlugIns;
+using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Tests.Bridge;
+using HNMO.GameLogic.Tests.Map;
+using HNMO.Persistence;
+using HNMO.Persistence.InMemory;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Model = HNMO.Persistence.BasicModel;
+
+/// <summary>A small world with two maps for tests of players.</summary>
+internal sealed class PlayerWorld : IGameContext, IServiceProvider, ILoggerFactory
+{
+    private readonly Dictionary<short, GameMap> _maps = [];
+
+    /// <summary>Initializes a new instance of the <see cref="PlayerWorld"/> class.</summary>
+    public PlayerWorld()
+    {
+        this.Configuration.InfoRange = 12;
+        this.Configuration.MaximumInventoryMoney = 1000;
+        this.ItemPowerUpFactory = new ItemPowerUpFactory(this.Configuration, new ResolvedItemStatProfile(this.Configuration));
+        this.PlugInManager = new(null, NullLoggerFactory.Instance, this, null);
+        this.Class = new() { Id = Guid.NewGuid(), Number = 1 };
+        this.FirstMap = this.AddMap(0);
+        this.SecondMap = this.AddMap(1);
+    }
+
+    /// <summary>Gets the stored configuration.</summary>
+    public Model.GameConfiguration Configuration { get; } = new() { Id = Guid.NewGuid() };
+
+    /// <inheritdoc />
+    GameConfiguration IGameContext.Configuration => this.Configuration;
+
+    /// <inheritdoc />
+    public IPersistenceContextProvider PersistenceContextProvider { get; } = new InMemoryPersistenceContextProvider();
+
+    /// <inheritdoc />
+    public IItemPowerUpFactory ItemPowerUpFactory { get; }
+
+    /// <inheritdoc />
+    public PlugInManager PlugInManager { get; }
+
+    /// <inheritdoc />
+    public ILoggerFactory LoggerFactory => this;
+
+    /// <summary>Gets the clock.</summary>
+    public ManualClock Clock { get; } = new();
+
+    /// <inheritdoc />
+    IClock IGameContext.Clock => this.Clock;
+
+    /// <summary>Gets the errors.</summary>
+    public TestLogger Logger { get; } = new();
+
+    /// <summary>Gets the class of the characters.</summary>
+    public Model.CharacterClass Class { get; }
+
+    /// <summary>Gets the map on which the characters are.</summary>
+    public GameMap FirstMap { get; }
+
+    /// <summary>Gets another map.</summary>
+    public GameMap SecondMap { get; }
+
+    /// <summary>Gets or sets what is done before a map is given out.</summary>
+    public Func<ValueTask>? BeforeMap { get; set; }
+
+    /// <inheritdoc />
+    public async ValueTask<GameMap?> GetMapAsync(GameMapDefinition definition)
+    {
+        await (this.BeforeMap?.Invoke() ?? default).ConfigureAwait(false);
+        return this._maps.GetValueOrDefault(definition.Number);
+    }
+
+    /// <summary>Makes a gate to a map.</summary>
+    /// <param name="map">The map.</param>
+    /// <param name="x1">The first column.</param>
+    /// <param name="y1">The first row.</param>
+    /// <param name="x2">The last column.</param>
+    /// <param name="y2">The last row.</param>
+    /// <returns>The gate.</returns>
+    public static ExitGate Gate(GameMap map, byte x1, byte y1, byte x2, byte y2)
+        => new Model.ExitGate { Map = map.Definition, X1 = x1, Y1 = y1, X2 = x2, Y2 = y2 };
+
+    /// <summary>Makes a character.</summary>
+    /// <param name="x">The column.</param>
+    /// <param name="y">The row.</param>
+    /// <returns>The character.</returns>
+    public Model.Character Character(byte x = 100, byte y = 100)
+    {
+        var result = new Model.Character
+        {
+            Id = Guid.NewGuid(),
+            Name = "Tester",
+            CharacterClass = this.Class,
+            CurrentMap = this.FirstMap.Definition,
+            PositionX = x,
+            PositionY = y,
+            Inventory = new Model.ItemStorage { Id = Guid.NewGuid() },
+        };
+        foreach (var (attribute, value) in new[] { (Stats.CurrentHealth, 50f), (Stats.MovementSpeed, 12f), (Stats.MovementSpeedFactor, 1f), (Stats.IsFrozen, 0f), (Stats.IsStunned, 0f), (Stats.IsAsleep, 0f) })
+        {
+            result.Attributes.Add(new Model.StatAttribute(ModelBuilder.Stored(attribute), value) { Id = Guid.NewGuid() });
+        }
+
+        return result;
+    }
+
+    /// <summary>Makes a player whose character isn't in the world yet.</summary>
+    /// <returns>The player and what the client is told.</returns>
+    public async Task<(Player Player, PlayerViews Views)> LogInAsync()
+    {
+        var views = new PlayerViews();
+        var player = new Player(this, views);
+        views.Player = player;
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
+        player.Account = new Model.Account { Id = Guid.NewGuid() };
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false);
+        return (player, views);
+    }
+
+    /// <summary>Makes a player whose character is in the world.</summary>
+    /// <param name="character">The character.</param>
+    /// <returns>The player and what the client is told from now on.</returns>
+    public async Task<(Player Player, PlayerViews Views)> EnterAsync(Character? character = null)
+    {
+        var (player, views) = await this.LogInAsync().ConfigureAwait(false);
+        Assert.That(await player.EnterWorldAsync(character ?? this.Character()).ConfigureAwait(false), Is.True);
+        views.TakeLog();
+        return (player, views);
+    }
+
+    /// <inheritdoc />
+    public object? GetService(Type serviceType) => null;
+
+    /// <inheritdoc />
+    public ILogger CreateLogger(string categoryName) => this.Logger;
+
+    /// <inheritdoc />
+    public void AddProvider(ILoggerProvider provider)
+    {
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+    }
+
+    private GameMap AddMap(short number)
+    {
+        // Everything is free, except for column 50. The first ten columns are safe.
+        var terrain = new byte[3 + (256 * 256)];
+        for (var y = 0; y < 256; y++)
+        {
+            terrain.AsSpan(3 + (y * 256), 10).Fill(1);
+            terrain[3 + (y * 256) + 50] = 4;
+        }
+
+        var map = new GameMap(new Model.GameMapDefinition { Id = Guid.NewGuid(), Number = number, TerrainData = terrain }, logger: this.Logger);
+        this._maps.Add(number, map);
+        return map;
+    }
+}

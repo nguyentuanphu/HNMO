@@ -1,0 +1,37 @@
+// <copyright file="IGameContext.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic;
+
+using HNMO.Core.PlugIns;
+using HNMO.DataModel.Configuration;
+using HNMO.Persistence;
+using Microsoft.Extensions.Logging;
+
+/// <summary>The running game in which the players are.</summary>
+public interface IGameContext
+{
+    /// <summary>Gets the configuration.</summary>
+    GameConfiguration Configuration { get; }
+
+    /// <summary>Gets the access to the stored data.</summary>
+    IPersistenceContextProvider PersistenceContextProvider { get; }
+
+    /// <summary>Gets the factory for what worn items give.</summary>
+    IItemPowerUpFactory ItemPowerUpFactory { get; }
+
+    /// <summary>Gets the plug-ins.</summary>
+    PlugInManager PlugInManager { get; }
+
+    /// <summary>Gets the factory of the loggers.</summary>
+    ILoggerFactory LoggerFactory { get; }
+
+    /// <summary>Gets the clock.</summary>
+    IClock Clock { get; }
+
+    /// <summary>Gets a map. It's made when it's needed for the first time.</summary>
+    /// <param name="definition">The definition of the map.</param>
+    /// <returns>The map; <c>null</c> if this server doesn't have it.</returns>
+    ValueTask<GameMap?> GetMapAsync(GameMapDefinition definition);
+}

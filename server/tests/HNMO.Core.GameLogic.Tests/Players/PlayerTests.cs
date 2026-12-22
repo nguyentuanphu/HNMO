@@ -1,0 +1,283 @@
+// <copyright file="PlayerTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic.Tests.Players;
+
+using System.Threading;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Tests.Bridge;
+using HNMO.Pathfinding;
+using Model = HNMO.Persistence.BasicModel;
+
+/// <summary>Tests how a player comes into the world, changes the map and leaves again.</summary>
+[TestFixture]
+internal class PlayerTests
+{
+    private PlayerWorld _world = null!;
+
+    /// <summary>Makes a new world.</summary>
+    [SetUp]
+    public void SetUp() => this._world = new();
+
+    /// <summary>The character comes to its place, and the client gets its data.</summary>
+    [Test]
+    public async Task EntersTheWorldAsync()
+    {
+        var (player, views) = await this._world.LogInAsync().ConfigureAwait(false);
+        var character = this._world.Character(20, 30);
+        Assert.That(await player.EnterWorldAsync(character).ConfigureAwait(false), Is.True);
+        Assert.That((player.PlayerState.CurrentState, player.SelectedCharacter, player.CurrentMap, player.Position),
+            Is.EqualTo((PlayerState.EnteredWorld, (Character)character, this._world.FirstMap, new Point(20, 30))));
+        Assert.That(this._world.FirstMap.GetObject(player.Id), Is.SameAs(player));
+        Assert.That(player.Attributes![Stats.CurrentHealth], Is.EqualTo(50));
+        Assert.That(new object?[] { player.Inventory, player.ShopStorage, player.TemporaryStorage }, Has.All.Not.Null);
+        Assert.That(views.TakeLog(), Is.EqualTo(new[] { "stats", "items", "me here" }));
+    }
+
+    /// <summary>It's only possible from the selection of the characters, and only once.</summary>
+    [Test]
+    public async Task EntersOnlyFromTheSelectionAsync()
+    {
+        var (player, _) = await this._world.EnterAsync().ConfigureAwait(false);
+        var character = player.SelectedCharacter;
+        Assert.That(await player.EnterWorldAsync(this._world.Character()).ConfigureAwait(false), Is.False);
+        Assert.That(player.SelectedCharacter, Is.SameAs(character));
+    }
+
+    /// <summary>Two requests at the same time don't bring two characters into the world.</summary>
+    [Test]
+    public async Task EntersOnceAsync()
+    {
+        var (player, _) = await this._world.LogInAsync().ConfigureAwait(false);
+        var goOn = new TaskCompletionSource();
+        this._world.BeforeMap = () => new(goOn.Task);
+        var first = player.EnterWorldAsync(this._world.Character()).AsTask();
+        var second = player.EnterWorldAsync(this._world.Character()).AsTask();
+        goOn.SetResult();
+        Assert.That(await Task.WhenAll(first, second).WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false), Is.EquivalentTo(new[] { true, false }));
+    }
+
+    /// <summary>Without its map, the character stays out, and another one can be selected.</summary>
+    [Test]
+    public async Task UnknownMapAsync()
+    {
+        var (player, _) = await this._world.LogInAsync().ConfigureAwait(false);
+        var character = this._world.Character();
+        character.CurrentMap = new Model.GameMapDefinition { Id = Guid.NewGuid(), Number = 99 };
+        Assert.That(await player.EnterWorldAsync(character).ConfigureAwait(false), Is.False);
+        Assert.That((player.PlayerState.CurrentState, player.SelectedCharacter, player.Attributes), Is.EqualTo((PlayerState.CharacterSelection, (Character?)null, (ItemAwareAttributeSystem?)null)));
+        Assert.That(await player.EnterWorldAsync(this._world.Character()).ConfigureAwait(false), Is.True);
+    }
+
+    /// <summary>Players see each other come and go.</summary>
+    [Test]
+    public async Task SeeEachOtherAsync()
+    {
+        var (first, firstViews) = await this._world.EnterAsync().ConfigureAwait(false);
+        var (second, secondViews) = await this._world.LogInAsync().ConfigureAwait(false);
+        await second.EnterWorldAsync(this._world.Character(101)).ConfigureAwait(false);
+        Assert.That(firstViews.TakeLog(), Is.EqualTo(new[] { "other here" }));
+        Assert.That(secondViews.TakeLog(), Does.Contain("me,other here"));
+        await second.DisconnectAsync().ConfigureAwait(false);
+        Assert.That(firstViews.TakeLog(), Is.EqualTo(new[] { "1 gone" }));
+        Assert.That(first.Observers, Is.EqualTo(new[] { first }));
+    }
+
+    /// <summary>A warp takes the player from the map. The new map comes when the client is ready.</summary>
+    [Test]
+    public async Task WarpsAsync()
+    {
+        var (player, views) = await this._world.EnterAsync().ConfigureAwait(false);
+        Assert.That(await player.WarpToAsync(PlayerWorld.Gate(this._world.SecondMap, 20, 21, 22, 23)).ConfigureAwait(false), Is.True);
+        Assert.That((player.CurrentMap, player.Id, player.PlayerState.CurrentState), Is.EqualTo(((GameMap?)null, (ushort)0, PlayerState.ChangingMap)));
+        Assert.That(player.Position, Has.Property("X").InRange((byte)20, (byte)22).And.Property("Y").InRange((byte)21, (byte)23));
+        await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        Assert.That((player.CurrentMap, player.PlayerState.CurrentState), Is.EqualTo((this._world.SecondMap, PlayerState.EnteredWorld)));
+        Assert.That(views.TakeLog(), Is.EqualTo(new[] { "map", "me here" }));
+        await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        Assert.That((views.TakeLog().Length, this._world.Logger.Errors.Count), Is.EqualTo((0, 0)));
+    }
+
+    /// <summary>Who walks while the map changes gets the position of the server afterwards, once.</summary>
+    [Test]
+    public async Task WalksBetweenTheMapsAsync()
+    {
+        var (player, views) = await this._world.EnterAsync().ConfigureAwait(false);
+        await player.WarpToAsync(PlayerWorld.Gate(this._world.SecondMap, 20, 20, 20, 20)).ConfigureAwait(false);
+        await player.WalkToAsync(new(22, 20), new WalkingStep[] { new(new(21, 20), new(22, 20), DataModel.Configuration.Direction.SouthEast) }).ConfigureAwait(false);
+        await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        Assert.That(views.TakeLog(), Is.EqualTo(new[] { "map", "me here", "me Instant 20/20" }));
+        await player.WarpToAsync(PlayerWorld.Gate(this._world.FirstMap, 20, 20, 20, 20)).ConfigureAwait(false);
+        await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        Assert.That(views.TakeLog(), Is.EqualTo(new[] { "map", "me here" }));
+    }
+
+    /// <summary>A gate without a free tile leads nowhere.</summary>
+    [Test]
+    public async Task BlockedGateAsync()
+    {
+        var (player, views) = await this._world.EnterAsync().ConfigureAwait(false);
+        Assert.That(await player.WarpToAsync(PlayerWorld.Gate(this._world.SecondMap, 50, 0, 50, 9)).ConfigureAwait(false), Is.False);
+        Assert.That((player.CurrentMap, player.PlayerState.CurrentState), Is.EqualTo((this._world.FirstMap, PlayerState.EnteredWorld)));
+        Assert.That(views.TakeLog(), Is.Empty);
+    }
+
+    /// <summary>Whoever leaves while the new map is loaded doesn't stay there.</summary>
+    [Test]
+    public async Task LeavesWhileTheMapLoadsAsync()
+    {
+        var (player, _) = await this._world.EnterAsync().ConfigureAwait(false);
+        var goOn = new TaskCompletionSource();
+        this._world.BeforeMap = () => new(goOn.Task);
+        var warp = player.WarpToAsync(PlayerWorld.Gate(this._world.SecondMap, 20, 20, 20, 20)).AsTask();
+        await player.DisconnectAsync().ConfigureAwait(false);
+        goOn.SetResult();
+        Assert.That(await warp.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false), Is.False);
+        await player.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+        Assert.That((player.CurrentMap, player.Id, player.PlayerState.CurrentState), Is.EqualTo(((GameMap?)null, (ushort)0, PlayerState.Finished)));
+    }
+
+    /// <summary>The place is saved, also between two maps, together with the changes.</summary>
+    [Test]
+    public async Task SavesThePlaceAsync()
+    {
+        var (player, _) = await this._world.EnterAsync().ConfigureAwait(false);
+        var character = player.SelectedCharacter!;
+        await player.MoveAsync(new(70, 71)).ConfigureAwait(false);
+        Assert.That(await player.SaveProgressAsync().ConfigureAwait(false), Is.True);
+        Assert.That((character.CurrentMap, character.PositionX, character.PositionY), Is.EqualTo((this._world.FirstMap.Definition, (byte)70, (byte)71)));
+        await player.WarpToAsync(PlayerWorld.Gate(this._world.SecondMap, 5, 6, 5, 6)).ConfigureAwait(false);
+        await player.DisconnectAsync().ConfigureAwait(false);
+        Assert.That((character.CurrentMap, character.PositionX, character.PositionY), Is.EqualTo((this._world.SecondMap.Definition, (byte)5, (byte)6)));
+    }
+
+    /// <summary>After going back to the selection, the player can enter the world again.</summary>
+    [Test]
+    public async Task ComesBackAsync()
+    {
+        var (player, _) = await this._world.EnterAsync().ConfigureAwait(false);
+        await player.RemoveFromGameAsync().ConfigureAwait(false);
+        Assert.That((player.CurrentMap, player.SelectedCharacter, player.Attributes, player.Inventory), Is.EqualTo(((GameMap?)null, (Character?)null, (ItemAwareAttributeSystem?)null, (IInventoryStorage?)null)));
+        Assert.That(await player.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false), Is.True);
+        Assert.That(await player.PlayerState.TryAdvanceToAsync(PlayerState.CharacterSelection).ConfigureAwait(false), Is.True);
+        Assert.That(await player.EnterWorldAsync(this._world.Character()).ConfigureAwait(false), Is.True);
+    }
+
+    /// <summary>The connection is closed once, however often it's asked for.</summary>
+    [Test]
+    public async Task DisconnectsOnceAsync()
+    {
+        var (player, _) = await this._world.EnterAsync().ConfigureAwait(false);
+        var count = 0;
+        player.PlayerDisconnected += _ =>
+        {
+            Interlocked.Increment(ref count);
+            return default;
+        };
+        await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => Task.Run(() => player.DisconnectAsync().AsTask()))).ConfigureAwait(false);
+        Assert.That((count, player.PlayerState.CurrentState), Is.EqualTo((1, PlayerState.Finished)));
+        await player.DisposeAsync().ConfigureAwait(false);
+        Assert.That(count, Is.EqualTo(1));
+    }
+
+    /// <summary>When it's unknown what the database has kept, nothing is saved and no packet is handled any more.</summary>
+    [Test]
+    public async Task DisconnectsWithoutSaveAsync()
+    {
+        var (player, views) = await this._world.EnterAsync().ConfigureAwait(false);
+        var character = player.SelectedCharacter!;
+        await player.MoveAsync(new(70, 71)).ConfigureAwait(false);
+        views.TakeLog();
+        await player.DisconnectWithoutSaveAsync().ConfigureAwait(false);
+        Assert.That((character.PositionX, player.SavesDisabled, player.IsDroppingPackets), Is.EqualTo(((byte)100, true, true)));
+        Assert.That(player.PlayerState.CurrentState, Is.EqualTo(PlayerState.Finished));
+        Assert.That(views.TakeLog().Single(), Does.StartWith("BlueNormal: "));
+        await player.HandlePacketExclusiveAsync(() => throw new InvalidOperationException()).ConfigureAwait(false);
+    }
+
+    /// <summary>A packet which already waited isn't handled either after the saves were blocked.</summary>
+    [Test]
+    public async Task DropsWaitingPacketsAsync()
+    {
+        var (player, _) = await this._world.EnterAsync().ConfigureAwait(false);
+        var goOn = new TaskCompletionSource();
+        var hasRun = false;
+        var first = player.HandlePacketExclusiveAsync(() => new(goOn.Task));
+        var second = player.HandlePacketExclusiveAsync(() =>
+        {
+            hasRun = true;
+            return default;
+        });
+        var leaving = player.DisconnectWithoutSaveAsync();
+        goOn.SetResult();
+        await first.ConfigureAwait(false);
+        await second.ConfigureAwait(false);
+        await leaving.AsTask().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        Assert.That(hasRun, Is.False);
+    }
+
+    /// <summary>Money has a limit in both directions. The client is told about each change.</summary>
+    [Test]
+    public async Task MoneyAsync()
+    {
+        var (player, views) = await this._world.EnterAsync().ConfigureAwait(false);
+        Assert.That((player.TryAddMoney(1000), player.TryAddMoney(1), player.TryRemoveMoney(1001), player.TryAddMoney(-1), player.TryRemoveMoney(-1), player.Money),
+            Is.EqualTo((true, false, false, false, false, 1000)));
+        Assert.That(player.TryRemoveMoney(400), Is.True);
+        Assert.That(player.SelectedCharacter!.Inventory!.Money, Is.EqualTo(600));
+        Assert.That(() => views.TakeLog().LastOrDefault(), Is.EqualTo("money 600").After(2000, 10));
+    }
+
+    /// <summary>The limit holds when several sources give money at the same time.</summary>
+    [Test]
+    public async Task MoneyAtTheSameTimeAsync()
+    {
+        var (player, _) = await this._world.EnterAsync().ConfigureAwait(false);
+        var added = await Task.WhenAll(Enumerable.Range(0, 200).Select(_ => Task.Run(() => player.TryAddMoney(30)))).ConfigureAwait(false);
+        Assert.That((added.Count(x => x), player.Money), Is.EqualTo((33, 990)));
+    }
+
+    /// <summary>Without a character, there is no money.</summary>
+    [Test]
+    public async Task NoMoneyWithoutCharacterAsync()
+    {
+        var (player, _) = await this._world.LogInAsync().ConfigureAwait(false);
+        Assert.That((player.Money, player.TryAddMoney(1), player.TryRemoveMoney(1)), Is.EqualTo((0, false, false)));
+    }
+
+    /// <summary>A character without a bag gets one.</summary>
+    [Test]
+    public async Task MissingInventoryAsync()
+    {
+        var character = this._world.Character();
+        character.Inventory = null;
+        var (player, _) = await this._world.EnterAsync(character).ConfigureAwait(false);
+        Assert.That(player.Inventory!.ItemStorage, Is.SameAs(((Character)character).Inventory).And.Not.Null);
+    }
+
+    /// <summary>Worn items count for the attributes, and the shop shares the storage of the bag.</summary>
+    [Test]
+    public async Task WornItemsAsync()
+    {
+        var character = this._world.Character();
+        character.Inventory!.Items.Add(NewItem(204));
+        var definition = ModelBuilder.Definition(2);
+        definition.BasePowerUpAttributes.Add(ModelBuilder.BaseValue(ModelBuilder.Stored(Stats.MovementSpeedUnderwater), 5));
+        var worn = NewItem(2);
+        worn.Definition = definition;
+        worn.Durability = 10;
+        character.Inventory.Items.Add(worn);
+        var (player, _) = await this._world.EnterAsync(character).ConfigureAwait(false);
+        Assert.That((player.ShopStorage!.Items.Count, player.Inventory!.Items.Count), Is.EqualTo((1, 1)));
+        Assert.That(player.Attributes![Stats.MovementSpeedUnderwater], Is.EqualTo(5));
+    }
+
+    private static Model.Item NewItem(byte slot)
+    {
+        var item = ModelBuilder.Item(ModelBuilder.Definition());
+        item.ItemSlot = slot;
+        return item;
+    }
+}
