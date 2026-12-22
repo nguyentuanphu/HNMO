@@ -223,6 +223,10 @@ with plist_path.open("wb") as fh:
     plistlib.dump(data, fh)
 PY
 
+  # Drop the single build-seeded config.ini written beside Main by CMake POST_BUILD (SeedConfigIfMissing.cmake),
+  # matching Windows package-client.ps1's $leaveOut. Any stray config.ini or client.ini anywhere else fails below.
+  rm -f "$GAME_MACOS_DIR/config.ini"
+
   rm -f "$GAME_RESOURCES_DIR/MuMain.icns" "$GAME_RESOURCES_DIR"/MuMainIcon* 2>/dev/null || true
   if [ -f "$RESOURCES_DIR/HNMO.icns" ]; then
     cp "$RESOURCES_DIR/HNMO.icns" "$GAME_RESOURCES_DIR/HNMO.icns"
@@ -362,6 +366,14 @@ if command -v ffmpeg >/dev/null 2>&1; then
   done < <(find "$PACK_STAGE/Data" -type f \( -iname '*.wav' \) -print0)
 fi
 
+# Fail before pack-client-data.py if any stray config.ini or client.ini exists in Data/, Data_S9/, Contents/MacOS/, or staging sources.
+if [ -n "$(find "$PACK_STAGE" \( -iname 'config.ini' -o -iname 'client.ini' \) -print -quit)" ] || \
+   [ -n "$(find "$APP_DIR" \( -iname 'config.ini' -o -iname 'client.ini' \) -print -quit)" ]; then
+  echo "ERROR: config.ini or client.ini must not exist in Data/, Data_S9/, Contents/MacOS/, or client staging source (settings live in ~/Library/Application Support/HNMO/client.ini)." >&2
+  find "$PACK_STAGE" "$APP_DIR" \( -iname 'config.ini' -o -iname 'client.ini' \) >&2 || true
+  exit 1
+fi
+
 mkdir -p "$RESOURCES_DIR/Data"
 "$PYTHON_BIN" "$TOOLS_DIR/pack-client-data.py" pack \
   --client-dir "$PACK_STAGE" \
@@ -389,8 +401,9 @@ rm -f "$TARGET_GAME_APP/Contents/MacOS/HNMOIcon.png" \
       "$TARGET_GAME_APP/Contents/Resources/HNMOIcon.png" \
       "$TARGET_GAME_APP/Contents/Resources/HNMO.ico" 2>/dev/null || true
 
-# 6. Strip duplicated Data/Data_S9/fonts/shaders/config.ini from inner HNMO-game.app/Contents/MacOS
+# 6. Strip duplicated Data/Data_S9/fonts/shaders from inner HNMO-game.app/Contents/MacOS
 #    so codesign --strict sees ONLY Mach-O binaries inside Contents/MacOS/.
+#    (Only the single CMake POST_BUILD-seeded Contents/MacOS/config.ini is dropped in step 3; stray config.ini/client.ini fail.)
 rm -rf "$TARGET_GAME_APP/Contents/MacOS/Data" \
        "$TARGET_GAME_APP/Contents/MacOS/Data_S9" \
        "$TARGET_GAME_APP/Contents/MacOS/fonts" \
@@ -399,20 +412,12 @@ rm -rf "$TARGET_GAME_APP/Contents/MacOS/Data" \
        "$TARGET_GAME_APP/Contents/Resources/Data_S9" \
        "$TARGET_GAME_APP/Contents/Resources/fonts" \
        "$TARGET_GAME_APP/Contents/Resources/shaders" \
-       "$TARGET_GAME_APP/Contents/MacOS/config.ini" \
        "$TARGET_GAME_APP/Contents/MacOS/config.ini.template" \
        "$TARGET_GAME_APP/Contents/MacOS/version.txt" \
        "$TARGET_GAME_APP/Contents/MacOS/release-version.txt" 2>/dev/null || true
 
-# 7. Write config.ini, version markers, and clean macOS README.txt into Contents/Resources/.
-if [ -f "$GAME_ASSET_ROOT/config.ini" ]; then
-  cp "$GAME_ASSET_ROOT/config.ini" "$RESOURCES_DIR/config.ini"
-elif [ -f "$BUILD_DIR/config.ini" ]; then
-  cp "$BUILD_DIR/config.ini" "$RESOURCES_DIR/config.ini"
-elif [ -f "$REPO_ROOT/client/src/bin/config.ini.template" ]; then
-  cp "$REPO_ROOT/client/src/bin/config.ini.template" "$RESOURCES_DIR/config.ini"
-fi
-
+# 7. Write version markers and clean macOS README.txt into Contents/Resources/.
+# User settings live in ~/Library/Application Support/HNMO/client.ini (never inside the app bundle).
 printf '%s\n' "$CLEAN_VERSION" > "$RESOURCES_DIR/version.txt"
 printf '%s\n' "$CLEAN_VERSION" > "$RESOURCES_DIR/release-version.txt"
 
@@ -458,6 +463,11 @@ if find "$APP_DIR" -iname 'hnmo-server.json' | grep -q .; then
   exit 1
 fi
 
+if [ -n "$(find "$APP_DIR" \( -iname 'config.ini' -o -iname 'client.ini' \) -print -quit)" ]; then
+  echo "ERROR: config.ini or client.ini must not be bundled inside HNMO.app (settings live in ~/Library/Application Support/HNMO/client.ini)." >&2
+  exit 1
+fi
+
 if find "$APP_DIR" \( -iname 'main.exe' -o -iname 'muerror.log' -o -iname 'mumainicon*' -o -iname 'rocket_16x*' \) | grep -q .; then
   echo "ERROR: Forbidden legacy filenames found inside HNMO.app." >&2
   exit 1
@@ -474,7 +484,7 @@ if [ ! -d "$RESOURCES_DIR/licenses" ] || [ -z "$(find "$RESOURCES_DIR/licenses" 
 fi
 
 # Reject Windows drive-letter or home-directory path leaks in text/config/plist artifacts.
-if grep -rnE '([CD]:[\\/]|/(Users|home)/[A-Za-z0-9._-]+)' "$RESOURCES_DIR/README.txt" "$RESOURCES_DIR/config.ini" "$CONTENTS_DIR/Info.plist" 2>/dev/null; then
+if grep -rnE '([CD]:[\\/]|/(Users|home)/[A-Za-z0-9._-]+)' "$RESOURCES_DIR/README.txt" "$CONTENTS_DIR/Info.plist" 2>/dev/null; then
   echo "ERROR: Local Windows path leak detected inside HNMO.app." >&2
   exit 1
 fi
