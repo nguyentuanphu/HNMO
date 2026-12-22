@@ -987,6 +987,7 @@ public static class PostgresBootstrap
         return result;
     }
 
+    /// <summary>Whether a client is connected. Background workers such as autovacuum come and go on their own and don't count.</summary>
     private static async Task<bool> HasActiveConnectionsAsync(NpgsqlConnection conn, string databaseName, CancellationToken cancellationToken)
     {
         await using var cmd = conn.CreateCommand();
@@ -996,6 +997,7 @@ public static class PostgresBootstrap
                 FROM pg_stat_activity
                 WHERE datname = @name
                   AND pid <> pg_backend_pid()
+                  AND backend_type = 'client backend'
             );
             """;
         cmd.Parameters.AddWithValue("name", databaseName);
