@@ -125,7 +125,7 @@ internal class ItemPriceCalculatorTests
         Assert.That(new ItemPriceCalculator().CalculateBuyingPrice(item), Is.EqualTo(expected));
     }
 
-    /// <summary>Unconfirmed: a stack without a durability of its kind of item scales by its durability.</summary>
+    /// <summary>A stack without a durability of its kind of item scales by its durability.</summary>
     [Test]
     public void AStackWithoutBaseDurabilityHasNoFillRatio()
     {
