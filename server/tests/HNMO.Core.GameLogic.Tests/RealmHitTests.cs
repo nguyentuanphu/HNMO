@@ -104,6 +104,15 @@ internal class RealmHitTests
         Assert.That((double)HitChance.GetPvp(attacker, defender), Is.EqualTo(expected));
     }
 
+    /// <summary>The factor is one quotient of <c>float</c>: 15 x (100 / 12) is a little less than 125.</summary>
+    [Test]
+    public void DefenseOfTheArenaIsRoundedOnce()
+    {
+        var arena = new RealmAttributes(RealmKind.Arena, new TestAttributes { { CombatAttribute.DamageReceiveDecrement, 1 } }, 100, 12);
+
+        Assert.That((int)(15 * arena[CombatAttribute.DamageReceiveDecrement]), Is.EqualTo(124));
+    }
+
     /// <summary>GL-COMBAT-031.</summary>
     [Test]
     public void ArenaBalancesTheClasses()

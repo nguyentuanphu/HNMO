@@ -10,7 +10,7 @@ namespace HNMO.GameLogic;
 /// </summary>
 /// <param name="PvpReductionPercent">The reduction between players.</param>
 /// <param name="SiegeReductionPercent">The reduction on the map of the castle siege.</param>
-/// <param name="MaximumDamage">The highest damage of a hit, or <c>null</c> without a limit.</param>
+/// <param name="MaximumDamage">The highest damage of a hit, at least 1, or <c>null</c> without a limit.</param>
 public sealed record DamageLimits(double PvpReductionPercent, double SiegeReductionPercent, int? MaximumDamage) : IDamageAdjustment
 {
     private const short SiegeMapNumber = 30;

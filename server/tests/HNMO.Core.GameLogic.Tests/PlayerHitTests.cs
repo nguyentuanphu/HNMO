@@ -53,6 +53,15 @@ internal class PlayerHitTests
         Assert.That(PlayerHit.Apply(RealmKind.SeasonSix, new(8, 2, default), new(10, 1, 0, 0.9f)).ShowsShieldBurst, Is.False);
     }
 
+    /// <summary>Damage which the scroll absorbs doesn't count for the burst.</summary>
+    [Test]
+    public void AbsorbedDamageShowsNoBurst()
+    {
+        var result = PlayerHit.Apply(RealmKind.SeasonNine, new(500, 101, default), new(995, 100, 0, 0.2f), new ScrollEffects { AbsorbsHealthDamage = true });
+
+        Assert.That((result.HealthLoss, result.ShowsShieldBurst), Is.EqualTo((1u, false)));
+    }
+
     [Test]
     public void SoulBarrierCostsMana()
     {

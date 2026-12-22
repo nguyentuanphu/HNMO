@@ -48,6 +48,7 @@ internal class ItemWearTests
     {
         Assert.That(ItemWear.GetWeaponLoss(690, 0.1f), Is.EqualTo(1).Within(1e-6));
         Assert.That(ItemWear.GetWeaponLoss(69, 0.5f), Is.EqualTo(0.5));
+        Assert.That(ItemWear.GetWeaponLoss(100, 1), Is.EqualTo(100 / 69.0), "Unconfirmed: the text may also mean a division of whole numbers.");
         Assert.That(ItemWear.GetPetLoss(250), Is.EqualTo(2.5));
         Assert.That(ItemWear.GetArmorLoss(0.5f), Is.EqualTo(1.0 / 1128));
     }

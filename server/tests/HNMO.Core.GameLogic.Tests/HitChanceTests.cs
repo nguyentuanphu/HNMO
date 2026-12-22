@@ -12,6 +12,7 @@ internal class HitChanceTests
 {
     /// <summary>GL-COMBAT-004 and GL-COMBAT-005.</summary>
     [TestCase(1000f, 250f, 50f, 0.699999988079071)]
+    [TestCase(1000f, 990f, 0f, 0.009999990463256836)]
     [TestCase(400f, 400f, 0f, 0.029999999329447746)]
     [TestCase(400f, 300f, 200f, 0.029999999329447746)]
     [TestCase(0f, 0f, 0f, 0.029999999329447746)]

@@ -6,6 +6,7 @@ namespace HNMO.GameLogic;
 
 /// <summary>
 /// Changes the damage by the percentage which the host set for the class of the attacker.
+/// Monsters have no class, so their damage stays as it is.
 /// It stands alone, so that the rate settings of the server can take its place.
 /// </summary>
 /// <param name="PercentPvp">The percentage against players, from 10 to 500.</param>
@@ -15,6 +16,11 @@ public sealed record ClassDamagePercent(int PercentPvp, int PercentPvm) : IDamag
     /// <inheritdoc />
     public int Adjust(int damage, Attack attack)
     {
+        if (attack.AttackingPlayer is null)
+        {
+            return damage;
+        }
+
         var percent = Math.Clamp(attack.IsPvp ? this.PercentPvp : this.PercentPvm, 10, 500);
         return percent == 100 ? damage : Math.Max(1, (int)Math.Round(damage * (percent / 100.0)));
     }

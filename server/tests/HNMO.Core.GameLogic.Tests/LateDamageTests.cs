@@ -53,6 +53,30 @@ internal class LateDamageTests
         Assert.That(attacker.Hits.Select(hit => hit.Hit.Hit), Is.EqualTo(new[] { new HitInfo(3, 0, DamageAttributes.Reflected) }));
     }
 
+    [Test]
+    public void BothReflectionsArrive()
+    {
+        var attacker = TestCombatant.Player();
+        var defender = TestCombatant.Player(new() { { CombatAttribute.DamageReflection, 0.1f }, { CombatAttribute.FullyReflectDamageAfterHitChance, 1 } });
+
+        _ = this.Create().ReflectAsync(new(1000, 0, default), attacker, defender);
+        this._clock.Advance(500);
+
+        Assert.That(attacker.Hits.Select(hit => hit.Hit.Hit.HealthDamage), Is.EquivalentTo(new[] { 100u, 1000u }));
+    }
+
+    /// <summary>A trap has no health which a reflection could take.</summary>
+    [Test]
+    public void NothingIsReflectedToATrap()
+    {
+        var defender = TestCombatant.Player(new() { { CombatAttribute.DamageReflection, 1 }, { CombatAttribute.FullyReflectDamageAfterHitChance, 1 } });
+
+        var reflection = this.Create().ReflectAsync(new(1000, 0, default), new Trap(), defender);
+
+        Assert.That(reflection.IsCompletedSuccessfully, Is.True);
+        Assert.That(this._clock.Delays, Is.Empty);
+    }
+
     [TestCase(0.25, true)]
     [TestCase(0.26, false)]
     public void FullReflectionOfAMonsterUsesItsOwnDamage(double roll, bool isReflected)
@@ -105,7 +129,7 @@ internal class LateDamageTests
         Assert.That(random.Draws, Is.Empty);
     }
 
-    /// <summary>The product is a <c>float</c>, and a trap can't be hurt.</summary>
+    /// <summary>The product is a <c>float</c>.</summary>
     [Test]
     public void ReflectedShareIsAFloat()
     {
@@ -277,7 +301,97 @@ internal class LateDamageTests
         drainer.Values[CombatAttribute.CurrentHealth] = 0;
         this._clock.Advance(1000);
         Assert.That(drainer.Values[CombatAttribute.CurrentHealth], Is.Zero);
+        Assert.That(drainer.Heals, Is.EqualTo(new uint[] { 20, 20, 20 }));
         Assert.That(target.Hits.Select(hit => hit.Hit.Hit.HealthDamage), Is.EqualTo(new uint[] { 20, 20, 20 }));
+    }
+
+    /// <summary>Where a safezone prevents the damage, there is nothing to drain.</summary>
+    [Test]
+    public void NothingIsDrainedInASafezone()
+    {
+        var target = CreatePlayerWithHealth(1000);
+        target.IsInSafezone = true;
+        var drainer = CreatePlayerWithHealth(100);
+
+        _ = this.Create().BleedAsync(target, drainer, 20, TimeSpan.FromSeconds(10), drainer);
+        this._clock.Advance(1000);
+
+        Assert.That(drainer.Heals, Is.Empty);
+    }
+
+    /// <summary>The ticks keep their rhythm, also when a hit takes some time.</summary>
+    [Test]
+    public void TicksDoNotDrift()
+    {
+        var target = CreatePlayerWithHealth(5000);
+        target.OnHit = _ => this._clock.Advance(100);
+        _ = this.Create().BleedAsync(target, TestCombatant.Player(), 10, TimeSpan.FromMilliseconds(3500));
+        this._clock.Advance(1000);
+        this._clock.Advance(900);
+        this._clock.Advance(900);
+
+        Assert.That(target.Hits, Has.Count.EqualTo(3));
+        Assert.That(this._clock.Delays, Is.EqualTo(new[] { 1000.0, 900.0, 900.0, 900.0 }));
+    }
+
+    /// <summary>A tick waits for the one before, and follows at once if it is late.</summary>
+    [Test]
+    public void TicksDoNotOverlap()
+    {
+        var hit = new TaskCompletionSource();
+        var target = CreatePlayerWithHealth(5000);
+        target.HitEnd = hit.Task;
+        _ = this.Create().BleedAsync(target, TestCombatant.Player(), 10, TimeSpan.FromSeconds(10));
+        this._clock.Advance(1000);
+        this._clock.Advance(1500);
+        Assert.That(this._clock.Delays, Is.EqualTo(new[] { 1000.0 }));
+
+        hit.SetResult();
+        this._clock.Advance(0);
+        Assert.That(target.Hits, Has.Count.EqualTo(2));
+        Assert.That(this._clock.Delays, Is.EqualTo(new[] { 1000.0, 0.0, 500.0 }));
+    }
+
+    /// <summary>The timer of a system can end a little early. That gives no tick at the end of the effect.</summary>
+    [Test]
+    public void EarlyTimersGiveNoFurtherTick()
+    {
+        var target = CreatePlayerWithHealth(5000);
+        var damage = new LateDamage(new ImpreciseClock(this._clock, TimeSpan.FromMilliseconds(1)), new RecordingRandomSource(1));
+        _ = damage.BleedAsync(target, TestCombatant.Player(), 10, TimeSpan.FromSeconds(2));
+        this._clock.Advance(999);
+        this._clock.Advance(1000);
+        this._clock.Advance(1000);
+
+        Assert.That(target.Hits, Has.Count.EqualTo(1));
+    }
+
+    /// <summary>An effect can end after the timer, but before its tick.</summary>
+    [Test]
+    public void CancelledEffectsDoNotTick()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var target = CreatePlayerWithHealth(5000);
+        var damage = new LateDamage(new ImpreciseClock(this._clock, TimeSpan.Zero), new RecordingRandomSource(1));
+        var bleeding = damage.BleedAsync(target, TestCombatant.Player(), 10, TimeSpan.FromSeconds(2), null, cancellation.Token);
+        cancellation.Cancel();
+        this._clock.Advance(1000);
+
+        Assert.That(target.Hits, Is.Empty);
+        Assert.That(bleeding.IsCompletedSuccessfully, Is.True);
+    }
+
+    /// <summary>A failed hit ends the effect, and the task tells it.</summary>
+    [Test]
+    public void ErrorsEndTheEffect()
+    {
+        var target = CreatePlayerWithHealth(5000);
+        target.HitEnd = Task.FromException(new InvalidOperationException());
+        var bleeding = this.Create().BleedAsync(target, TestCombatant.Player(), 10, TimeSpan.FromSeconds(9));
+        this._clock.Advance(1000);
+
+        Assert.That(bleeding.Exception?.InnerException, Is.InstanceOf<InvalidOperationException>());
+        Assert.That(this._clock.RunningDelays, Is.Zero);
     }
 
     /// <summary>A dead target ends the effect for good, even if it lives again.</summary>
@@ -315,4 +429,25 @@ internal class LateDamageTests
     private static TestCombatant CreatePlayerWithHealth(float health) => TestCombatant.Player(new() { { CombatAttribute.CurrentHealth, health } });
 
     private LateDamage Create(IRandomizer? random = null) => new(this._clock, random ?? new RecordingRandomSource(1));
+
+    /// <summary>A clock whose delays end early, and which doesn't notice a cancellation in time.</summary>
+    private sealed class ImpreciseClock(ManualClock clock, TimeSpan error) : IClock
+    {
+        public DateTime UtcNow => clock.UtcNow;
+
+        public long GetTimestamp() => clock.GetTimestamp();
+
+        public Task Delay(TimeSpan delay, CancellationToken cancellationToken = default) => clock.Delay(delay - error, CancellationToken.None);
+    }
+
+    private sealed class Trap : ICombatant
+    {
+        public CombatantKind Kind => CombatantKind.Trap;
+
+        public ICombatAttributes Attributes { get; } = new TestAttributes { { CombatAttribute.MaximumPhysBaseDmg, 500 } };
+
+        public ICombatant? Owner => null;
+
+        public bool HasEffect(short number) => false;
+    }
 }

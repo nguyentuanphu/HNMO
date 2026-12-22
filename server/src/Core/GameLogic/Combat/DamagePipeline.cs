@@ -9,7 +9,7 @@ namespace HNMO.GameLogic;
 /// </summary>
 /// <remarks>
 /// The order of the steps and draws is fixed, and so is the number type of every product:
-/// a product of <c>float</c> and one of <c>double</c> can differ by 1 when the decimals are cut off.
+/// a product of <c>float</c> and one of <c>double</c> can differ when the decimals are cut off.
 /// </remarks>
 internal sealed class DamagePipeline
 {

@@ -9,7 +9,7 @@ namespace HNMO.GameLogic;
 /// </summary>
 public static class HitChance
 {
-    private const float SmallestChanceAgainstMonsters = 0.03f;
+    private const float ChanceAgainstBetterDefense = 0.03f;
 
     /// <summary>Gets the chance for any attack.</summary>
     /// <param name="attacker">The attacker.</param>
@@ -47,12 +47,12 @@ public static class HitChance
     /// <summary>Gets the chance of every attack in which not both sides are players.</summary>
     /// <param name="attacker">The attributes of the attacker.</param>
     /// <param name="defender">The attributes of the defender.</param>
-    /// <returns>The chance, at least 3 %.</returns>
+    /// <returns>The chance. It is 3 % if the defense rate reaches the attack rate, but can be lower just before that.</returns>
     public static float GetPvm(ICombatAttributes attacker, ICombatAttributes defender)
     {
         var attackRate = attacker[CombatAttribute.AttackRatePvm];
         var defenseRate = GetDefenseRatePvm(defender);
-        return defenseRate < attackRate ? 1.0f - (defenseRate / attackRate) : SmallestChanceAgainstMonsters;
+        return defenseRate < attackRate ? 1.0f - (defenseRate / attackRate) : ChanceAgainstBetterDefense;
     }
 
     /// <summary>Gets the defense rate which works against <see cref="CombatAttribute.AttackRatePvm"/>.</summary>

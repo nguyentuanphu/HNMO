@@ -47,6 +47,11 @@ internal sealed class TestCombatant : ICombatTarget
 
     public List<(HitResult Hit, ICombatant Attacker)> Hits { get; } = [];
 
+    public List<uint> Heals { get; } = [];
+
+    /// <summary>Gets or sets the task which ends when a hit has taken effect.</summary>
+    public Task HitEnd { get; set; } = Task.CompletedTask;
+
     /// <summary>Gets or sets what happens when a hit arrives.</summary>
     public Action<HitResult>? OnHit { get; set; }
 
@@ -58,12 +63,19 @@ internal sealed class TestCombatant : ICombatTarget
 
     public bool HasEffect(short number) => this.Effects.Contains(number);
 
-    public void SetHealth(float health) => this.Values[CombatAttribute.CurrentHealth] = health;
+    public void Heal(uint amount)
+    {
+        this.Heals.Add(amount);
+        if (this.IsAlive)
+        {
+            this.Values[CombatAttribute.CurrentHealth] = Math.Min(this.Values[CombatAttribute.MaximumHealth], this.Values[CombatAttribute.CurrentHealth] + amount);
+        }
+    }
 
     public ValueTask TakeHitAsync(HitResult hit, ICombatant attacker)
     {
         this.Hits.Add((hit, attacker));
         this.OnHit?.Invoke(hit);
-        return ValueTask.CompletedTask;
+        return new(this.HitEnd);
     }
 }

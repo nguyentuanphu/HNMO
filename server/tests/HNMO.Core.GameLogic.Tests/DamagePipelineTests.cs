@@ -192,7 +192,7 @@ internal class DamagePipelineTests
     public void BlessAndSoulBarrier()
     {
         var attacker = CreateAttacker(1000, 1000, new() { { CombatAttribute.SkillMultiplier, 2 } });
-        attacker.Effects.Add(EffectRules.PotionOfBless);
+        attacker.Effects.Add(10);
         var defender = new TestCombatant(CombatantKind.SiegeStructure, new()
         {
             { CombatAttribute.DamageReceiveDecrement, 0.9f },
@@ -485,6 +485,17 @@ internal class DamagePipelineTests
         var attack = new Attack(RealmKind.Arena, CreateAttacker(1, 1), TestCombatant.Monster());
 
         Assert.That(new ClassDamagePercent(300, percent).Adjust(damage, attack), Is.EqualTo(expected));
+    }
+
+    /// <summary>A monster has no class. The pet of a player counts as the player.</summary>
+    [Test]
+    public void OnlyPlayersHaveAClassPercentage()
+    {
+        var player = CreateAttacker(1, 1);
+        var percent = new ClassDamagePercent(200, 200);
+
+        Assert.That(percent.Adjust(100, new(RealmKind.SeasonSix, TestCombatant.Monster(), player)), Is.EqualTo(100));
+        Assert.That(percent.Adjust(100, new(RealmKind.SeasonSix, TestCombatant.Pet(player), TestCombatant.Monster())), Is.EqualTo(200));
     }
 
     private static TestCombatant CreateAttacker(float min, float max, TestAttributes? attributes = null)

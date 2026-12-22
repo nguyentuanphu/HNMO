@@ -12,7 +12,8 @@ using System.Threading;
 /// </summary>
 /// <remarks>
 /// The state of the target counts at the moment when the damage arrives. A player in a safezone isn't hurt then,
-/// except by an own hit. The returned tasks end after the last damage, and carry the errors of the target.
+/// except by an own hit. The returned tasks end after the last damage. An error of the target ends the effect,
+/// and the task carries it. So the caller has to watch the task.
 /// </remarks>
 public sealed class LateDamage
 {
@@ -107,11 +108,7 @@ public sealed class LateDamage
             }
 
             await this.HitAsync(new DamageOutcome(unchecked((int)wholeDamage)), target, attacker).ConfigureAwait(false);
-            if (drainer is { IsAlive: true })
-            {
-                var health = drainer.Attributes[CombatAttribute.CurrentHealth] + wholeDamage;
-                drainer.SetHealth(Math.Min(drainer.Attributes[CombatAttribute.MaximumHealth], health));
-            }
+            drainer?.Heal(wholeDamage);
         }
     }
 
@@ -142,18 +139,19 @@ public sealed class LateDamage
     private async Task RepeatAsync(TimeSpan interval, TimeSpan duration, ICombatTarget target, Func<ValueTask> tick, CancellationToken cancellationToken)
     {
         var begin = this._clock.GetTimestamp();
-        while (true)
+        for (var due = interval; ; due += interval)
         {
             try
             {
-                await this._clock.Delay(interval, cancellationToken).ConfigureAwait(false);
+                var rest = due - Stopwatch.GetElapsedTime(begin, this._clock.GetTimestamp());
+                await this._clock.Delay(rest > TimeSpan.Zero ? rest : TimeSpan.Zero, cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 return;
             }
 
-            var isOver = Stopwatch.GetElapsedTime(begin, this._clock.GetTimestamp()) >= duration;
+            var isOver = due >= duration || Stopwatch.GetElapsedTime(begin, this._clock.GetTimestamp()) >= duration;
             if (isOver || cancellationToken.IsCancellationRequested || !target.IsAlive)
             {
                 return;
