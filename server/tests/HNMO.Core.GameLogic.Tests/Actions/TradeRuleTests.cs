@@ -61,6 +61,22 @@ internal class TradeRuleTests
         Assert.That(new TradeOffer(int.MaxValue, 5).TakeBack(), Is.EqualTo(new TradeOffer(int.MaxValue, 5)));
     }
 
+    /// <summary>Taking back an offer never changes the sum, not even with a debt.</summary>
+    [Test]
+    public void TakingBackKeepsTheSum()
+    {
+        int[] amounts = [int.MinValue, -5, -1, 0, 1, 10, MaximumMoney, int.MaxValue];
+        foreach (var money in amounts)
+        {
+            foreach (var offered in amounts.Where(amount => amount >= 0))
+            {
+                var result = new TradeOffer(money, offered).TakeBack();
+                Assert.That((long)result.Money + result.TradingMoney, Is.EqualTo((long)money + offered));
+                Assert.That(result.TradingMoney, Is.EqualTo(Math.Max(0, (long)money + offered - int.MaxValue)));
+            }
+        }
+    }
+
     /// <summary>The limit also counts for a player who gets nothing.</summary>
     [Test]
     public void TradeAboveTheLimit()

@@ -28,7 +28,7 @@ public readonly record struct TradeOffer(int Money, int TradingMoney)
     /// <remarks>Assumption: what doesn't fit into an <see cref="int"/> stays in the offer, so that no money is lost.</remarks>
     public TradeOffer TakeBack()
     {
-        var amount = Math.Min(this.TradingMoney, int.MaxValue - this.Money);
+        var amount = (int)Math.Min(this.TradingMoney, (long)int.MaxValue - this.Money);
         return new(this.Money + amount, this.TradingMoney - amount);
     }
 
