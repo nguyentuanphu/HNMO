@@ -1,0 +1,383 @@
+// <copyright file="ObfuscatedBridgeJsonTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Launcher.Tests;
+
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.Json;
+using HNMO.Interfaces;
+using NUnit.Framework;
+
+/// <summary>
+/// Verifies that source-generated STJ metadata (<see cref="BridgeJsonContext"/>) and
+/// <c>obfuscar-bridge.xml.in</c> keep all Minimal API bridge endpoints working in obfuscated Release builds.
+/// </summary>
+[TestFixture]
+public sealed class ObfuscatedBridgeJsonTests
+{
+    private static readonly string Secret = Convert.ToHexString(Enumerable.Repeat((byte)0xAB, 32).ToArray()).ToLowerInvariant();
+
+    [Test]
+    public void BridgeJsonContext_CoversAllEndpointDtos_AndRoundTrips()
+    {
+        var requiredTypes = new[]
+        {
+            typeof(HostWindowMessageDto),
+            typeof(HostWindowKickDto),
+            typeof(HostWindowToggleDto),
+            typeof(HostWindowCountdownDto),
+            typeof(HostRecentEvent),
+            typeof(HostWindowRealmEnabledDto),
+            typeof(HostWindowRealmSwitch),
+            typeof(IReadOnlyList<HostWindowRealmSwitch>),
+            typeof(HostWindowRealmSwitchDecision),
+            typeof(ControlAutoStartRequest),
+            typeof(ControlServiceRequest),
+            typeof(ControlRestoreRequest),
+            typeof(ControlSnapshotActionRequest),
+            typeof(ControlClientUpdatePublishRequest),
+            typeof(ControlRouteDecision),
+            typeof(CloudflaredTunnelStatus),
+            typeof(CloudflaredStartRequest),
+            typeof(ClientDownloadSeason),
+            typeof(ClientDownloadSeasonSelection),
+            typeof(ClientDownloadMetadata),
+            typeof(HNMO.Web.ClientUpdateService.Manifest),
+            typeof(HNMO.Web.ClientUpdateService.ManifestFile),
+            typeof(RealmActionOutcome),
+            typeof(RealmOperationOutcome),
+            typeof(StopAllReport),
+            typeof(ShutdownOutcome),
+            typeof(RestoreExecutionOutcome),
+            typeof(ControlOperationResult),
+            typeof(HostUpdateState),
+            typeof(HostUpdateAction),
+            typeof(HostUpdateOutcome),
+            typeof(HostUpdateView),
+            typeof(HostUpdatePopupRequest),
+            typeof(HubDownloadStatus),
+            typeof(LatestRelease),
+            typeof(GoogleSignInRequest),
+            typeof(RegisterRequest),
+            typeof(RealmEndpointInfo),
+            typeof(RealmEndpointSnapshot),
+            typeof(RealmSource),
+            typeof(EndpointCheck),
+            typeof(RealmReadinessState),
+            typeof(RelayDecision),
+            typeof(RelayEndpoint),
+            typeof(StartupSnapshot),
+            typeof(StartingInfo),
+            typeof(UpdateFile),
+            typeof(UpdateManifest),
+            typeof(UpdatePlan),
+            typeof(UpdateStatus),
+            typeof(MaintenanceSettings),
+            typeof(BackupInfo),
+            typeof(DiskUsageReport),
+            typeof(CrashIncident),
+            typeof(RestoreSnapshotInfo),
+            typeof(UpdateCheckResult),
+            typeof(HostSettings),
+            typeof(HostBrandSettings),
+            typeof(HostHubLinkStatus),
+        };
+
+        foreach (var type in requiredTypes)
+        {
+            Assert.That(
+                BridgeJsonContext.Default.GetTypeInfo(type),
+                Is.Not.Null,
+                $"BridgeJsonContext is missing [JsonSerializable(typeof({type.FullName}))].");
+        }
+
+        var sw = new HostWindowRealmSwitch("s6", true, true, null, null, null);
+        var json = JsonSerializer.Serialize(sw, BridgeJsonContext.Default.HostWindowRealmSwitch);
+        var roundTripped = JsonSerializer.Deserialize(json, BridgeJsonContext.Default.HostWindowRealmSwitch);
+        Assert.That(roundTripped, Is.EqualTo(sw));
+
+        var toggle = JsonSerializer.Deserialize("{\"enabled\":true}", BridgeJsonContext.Default.HostWindowToggleDto);
+        Assert.That(toggle?.Enabled, Is.True);
+    }
+
+    [Test]
+    [Timeout(180_000)]
+    public async Task ObfuscatedBridge_ControlStatusAndSummary_Return200WithValidJsonAsync()
+    {
+        var nodeBin = FindExecutable("node", Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "nodejs", "node.exe"));
+        var obfuscarBin = FindExecutable(
+            OperatingSystem.IsWindows() ? "obfuscar.console.exe" : "obfuscar.console",
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".dotnet", "tools", OperatingSystem.IsWindows() ? "obfuscar.console.exe" : "obfuscar.console"));
+
+        if (nodeBin is null || obfuscarBin is null)
+        {
+            Assert.Ignore($"Skipping live Obfuscar bridge test (node={nodeBin ?? "<missing>"}, obfuscar.console={obfuscarBin ?? "<missing>"}).");
+            return;
+        }
+
+        var repoRoot = FindRepoRoot();
+        var bridgeProj = Path.Combine(repoRoot, "client", "web", "bridge", "HNMO.Web.csproj");
+        var obfuscarConfig = Path.Combine(repoRoot, "client", "web", "tools", "hnmo", "obfuscar-bridge.xml.in");
+        var obfuscarRunner = Path.Combine(repoRoot, "client", "web", "tools", "hnmo", "run-obfuscar.mjs");
+
+        var tmpDir = Path.Combine(Path.GetTempPath(), "hnmo-obf-bridge-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tmpDir);
+        try
+        {
+            TestContext.Progress.WriteLine("[1] Staging prebuilt HNMO.Web output...");
+            var bridgeOutDir = Path.Combine(repoRoot, "client", "web", "bridge", "bin", "Release", "net10.0");
+            if (!File.Exists(Path.Combine(bridgeOutDir, "HNMO.runtimeconfig.json")))
+            {
+                bridgeOutDir = Path.Combine(repoRoot, "client", "web", "bridge", "bin", "Debug", "net10.0");
+            }
+
+            CopyDirectory(bridgeOutDir, tmpDir);
+            TestContext.Progress.WriteLine("[2] Running Obfuscar...");
+            RunTool(nodeBin, $"\"{obfuscarRunner}\" --config \"{obfuscarConfig}\" --in-dir \"{tmpDir}\" --net-major 10", repoRoot);
+            TestContext.Progress.WriteLine("[3] Starting obfuscated HNMO.dll...");
+
+            Directory.CreateDirectory(Path.Combine(tmpDir, "wwwroot"));
+            Directory.CreateDirectory(Path.Combine(tmpDir, "save"));
+
+            var port = GetFreeTcpPort();
+            var psi = new ProcessStartInfo("dotnet", $"\"{Path.Combine(tmpDir, "HNMO.dll")}\" --Launcher:Enabled=false --Launcher:WebPort={port} --urls=http://127.0.0.1:{port}")
+            {
+                WorkingDirectory = tmpDir,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+            psi.Environment["HNMO_HOST_SETUP_TOKEN"] = Secret;
+
+            using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start obfuscated HNMO.dll");
+            var stdout = new StringBuilder();
+            var stderr = new StringBuilder();
+            proc.OutputDataReceived += (_, e) =>
+            {
+                if (e.Data is not null)
+                {
+                    lock (stdout)
+                    {
+                        stdout.AppendLine(e.Data);
+                    }
+                }
+            };
+            proc.ErrorDataReceived += (_, e) =>
+            {
+                if (e.Data is not null)
+                {
+                    lock (stderr)
+                    {
+                        stderr.AppendLine(e.Data);
+                    }
+                }
+            };
+            proc.BeginOutputReadLine();
+            proc.BeginErrorReadLine();
+
+            try
+            {
+                using var http = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}"), Timeout = TimeSpan.FromSeconds(20) };
+                var healthy = false;
+                for (var i = 0; i < 40; i++)
+                {
+                    if (proc.HasExited)
+                    {
+                        break;
+                    }
+
+                    try
+                    {
+                        var h = await http.GetAsync("/health");
+                        if (h.StatusCode == HttpStatusCode.OK)
+                        {
+                            healthy = true;
+                            break;
+                        }
+                    }
+                    catch
+                    {
+                    }
+
+                    await Task.Delay(250);
+                }
+
+                Assert.That(healthy, Is.True, $"Obfuscated HNMO.dll did not become healthy.\nSTDOUT:\n{stdout}\nSTDERR:\n{stderr}");
+
+                http.DefaultRequestHeaders.Add("X-HNMO-Host-Token", Secret);
+
+                using (var statusResp = await http.GetAsync("/api/control/status"))
+                {
+                    var body = await statusResp.Content.ReadAsStringAsync();
+                    Assert.That(statusResp.StatusCode, Is.EqualTo(HttpStatusCode.OK), body);
+                    using var doc = JsonDocument.Parse(body);
+                    Assert.That(doc.RootElement.TryGetProperty("database", out _), Is.True, body);
+                    Assert.That(doc.RootElement.TryGetProperty("disk", out _), Is.True, body);
+                    Assert.That(doc.RootElement.TryGetProperty("ports", out _), Is.True, body);
+                }
+
+                using (var summaryResp = await http.GetAsync("/api/control/host-window/summary"))
+                {
+                    var body = await summaryResp.Content.ReadAsStringAsync();
+                    Assert.That(summaryResp.StatusCode, Is.EqualTo(HttpStatusCode.OK), body);
+                    using var doc = JsonDocument.Parse(body);
+                    Assert.That(doc.RootElement.TryGetProperty("maintenanceMode", out _), Is.True, body);
+                    Assert.That(doc.RootElement.TryGetProperty("weekendBoost", out _), Is.True, body);
+                    Assert.That(doc.RootElement.TryGetProperty("realmSwitches", out var switches) && switches.ValueKind == JsonValueKind.Array && switches.GetArrayLength() > 0, Is.True, body);
+                    Assert.That(doc.RootElement.TryGetProperty("addresses", out _), Is.True, body);
+                }
+
+                using (var portsResp = await http.GetAsync("/api/control/ports"))
+                {
+                    Assert.That(portsResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                }
+
+                using (var maintResp = await http.PostAsync("/api/control/host-window/restart-countdown/cancel", content: null))
+                {
+                    Assert.That(maintResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                }
+
+                // Verify /api/control/host-window/maintenance and /weekend-boost record distinct recent-event messages.
+                foreach (var (endpoint, enabled, expectedMsg) in new[]
+                {
+                    ("/api/control/host-window/maintenance", true, "Maintenance mode enabled."),
+                    ("/api/control/host-window/maintenance", false, "Maintenance mode disabled."),
+                    ("/api/control/host-window/weekend-boost", true, "Weekend boost (2x EXP) enabled."),
+                    ("/api/control/host-window/weekend-boost", false, "Weekend boost (2x EXP) disabled."),
+                })
+                {
+                    using var reqContent = new StringContent(enabled ? "{\"enabled\":true}" : "{\"enabled\":false}", Encoding.UTF8, "application/json");
+                    using var toggleResp = await http.PostAsync(endpoint, reqContent);
+                    Assert.That(toggleResp.StatusCode, Is.EqualTo(HttpStatusCode.OK), endpoint);
+
+                    using var summaryAfter = await http.GetAsync("/api/control/host-window/summary");
+                    var summaryBody = await summaryAfter.Content.ReadAsStringAsync();
+                    Assert.That(summaryAfter.StatusCode, Is.EqualTo(HttpStatusCode.OK), summaryBody);
+                    using var sDoc = JsonDocument.Parse(summaryBody);
+                    var firstMsg = sDoc.RootElement.GetProperty("recentEvents")[0].GetProperty("message").GetString();
+                    Assert.That(firstMsg, Is.EqualTo(expectedMsg), $"{endpoint} ({enabled})");
+                }
+
+                Assert.That(stdout.ToString(), Does.Not.Contain("NotSupportedException"));
+                Assert.That(stderr.ToString(), Does.Not.Contain("NotSupportedException"));
+            }
+            finally
+            {
+                if (!proc.HasExited)
+                {
+                    proc.Kill(entireProcessTree: true);
+                    proc.WaitForExit(5_000);
+                }
+            }
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(tmpDir, true);
+            }
+            catch
+            {
+            }
+        }
+    }
+
+    private static void CopyDirectory(string sourceDir, string destDir)
+    {
+        Directory.CreateDirectory(destDir);
+        foreach (var file in Directory.GetFiles(sourceDir))
+        {
+            File.Copy(file, Path.Combine(destDir, Path.GetFileName(file)), overwrite: true);
+        }
+
+        foreach (var dir in Directory.GetDirectories(sourceDir))
+        {
+            CopyDirectory(dir, Path.Combine(destDir, Path.GetFileName(dir)));
+        }
+    }
+
+    private static string FindRepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "VERSION")) && Directory.Exists(Path.Combine(dir.FullName, "client", "web", "bridge")))
+            {
+                return dir.FullName;
+            }
+
+            dir = dir.Parent;
+        }
+
+        throw new DirectoryNotFoundException("Could not locate HNMO repository root.");
+    }
+
+    private static string? FindExecutable(string name, params string[] fallbacks)
+    {
+        var pathEnv = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
+        foreach (var dir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var candidate = Path.Combine(dir.Trim(), name);
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        foreach (var fb in fallbacks)
+        {
+            if (File.Exists(fb))
+            {
+                return fb;
+            }
+        }
+
+        return null;
+    }
+
+    private static int GetFreeTcpPort()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return ((IPEndPoint)listener.LocalEndpoint).Port;
+    }
+
+    private static void RunTool(string fileName, string arguments, string workingDir)
+    {
+        var psi = new ProcessStartInfo(fileName, arguments)
+        {
+            WorkingDirectory = workingDir,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        using var proc = Process.Start(psi) ?? throw new InvalidOperationException($"Failed to start {fileName}");
+        var stdoutTask = proc.StandardOutput.ReadToEndAsync();
+        var stderrTask = proc.StandardError.ReadToEndAsync();
+        if (!proc.WaitForExit(120_000))
+        {
+            try
+            {
+                proc.Kill(entireProcessTree: true);
+            }
+            catch
+            {
+            }
+
+            throw new TimeoutException($"{fileName} {arguments} timed out.");
+        }
+
+        var stdout = stdoutTask.GetAwaiter().GetResult();
+        var stderr = stderrTask.GetAwaiter().GetResult();
+        if (proc.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"{fileName} {arguments} failed (exit={proc.ExitCode}):\n{stdout}\n{stderr}");
+        }
+    }
+}

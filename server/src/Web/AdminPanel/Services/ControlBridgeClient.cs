@@ -128,13 +128,15 @@ public sealed record ClientUpdatePublishResponseDto(
 /// <param name="PublicUrl">Public HTTPS URL, if known.</param>
 /// <param name="Error">Last error message, if any.</param>
 /// <param name="StartedAtUtc">UTC start timestamp when running.</param>
+/// <param name="ErrorKey">Bridge message key for <paramref name="Error"/>; the admin maps it to EN/VI text.</param>
 public sealed record CloudflaredTunnelStatusDto(
     bool Installed,
     bool Running,
     string? Mode,
     string? PublicUrl,
     string? Error,
-    DateTimeOffset? StartedAtUtc);
+    DateTimeOffset? StartedAtUtc,
+    string? ErrorKey = null);
 
 /// <summary>Request payload for <c>POST /api/control/tunnel/start</c>.</summary>
 /// <param name="Mode"><c>quick</c> or <c>named</c>.</param>

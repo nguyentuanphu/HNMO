@@ -611,7 +611,7 @@ public class HostWindowFormTests
         Assert.That(hubStatus.UseMnemonic, Is.False);
         Assert.That(hubStatus.Text, Does.Contain("HNMO Hub (Google)"));
         Assert.That(hubStatus.Text, Does.Not.Contain("licence").IgnoreCase.And.Not.Contain("license").IgnoreCase);
-        Assert.That(hubLinkBtn.Text, Does.Contain(language == "vi" ? "Đăng nhập Google (HNMO Hub)" : "Sign in with Google (HNMO Hub)"));
+        Assert.That(hubLinkBtn.Text, Does.Contain(language == "vi" ? "Liên kết HNMO Hub bằng Google" : "Link HNMO Hub with Google"));
         Assert.That(hubLinkBtn.Visible, Is.True);
         Assert.That(hubUnlinkBtn.Visible, Is.False);
 
@@ -1111,6 +1111,98 @@ public class HostWindowFormTests
         return false;
     }
 
+    /// <summary>1.0.8: before any summary succeeds, a status error does not show maintenance/boost as Off.</summary>
+    [Test]
+    public void SummaryError_BeforeAnyStatus_DoesNotShowTogglesAsOff()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        try
+        {
+            form.UpdateStatus(TrayStatus.Ready);
+            form.ApplySummaryError("HTTP 500");
+
+            Assert.That(form.ActionButtons["maintenance"][0].Text, Does.Contain("Unknown"));
+            Assert.That(form.ActionButtons["maintenance"][0].Text, Does.Not.Contain("Off"));
+            Assert.That(form.ActionButtons["maintenance"].All(b => !b.Enabled), Is.True);
+            Assert.That(form.ActionButtons["weekend-boost"][0].Text, Does.Contain("Unknown"));
+            Assert.That(form.ActionButtons["weekend-boost"][0].Text, Does.Not.Contain("Off"));
+            Assert.That(form.ActionButtons["weekend-boost"].All(b => !b.Enabled), Is.True);
+            Assert.That(GetPrivateField<Label>(form, "_maintenanceStateLabel").Text, Does.Not.Contain("off"));
+            Assert.That(GetPrivateField<Label>(form, "_boostStateLabel").Text, Does.Not.Contain("off"));
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>1.0.8: transient status errors and empty-snapshot summaries preserve last known toggle state; explicit toggle updates it.</summary>
+    [Test]
+    public void SummaryError_AndEmptySnapshots_PreserveLastKnownToggleState()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        try
+        {
+            form.UpdateStatus(TrayStatus.Ready);
+            form.ApplySummary(CreateSampleSummary(maintenanceMode: true, weekendBoost: true));
+
+            Assert.That(form.ActionButtons["maintenance"][0].Text, Does.Contain("ON — turn off"));
+            Assert.That(form.ActionButtons["weekend-boost"][0].Text, Does.Contain("ON — turn off"));
+
+            form.ApplySummaryError("HTTP 500");
+            Assert.That(form.ActionButtons["maintenance"][0].Text, Does.Contain("ON — turn off"));
+            Assert.That(form.ActionButtons["weekend-boost"][0].Text, Does.Contain("ON — turn off"));
+
+            using var emptySnapsDoc = JsonDocument.Parse("""{ "maintenanceMode": false, "weekendBoost": false, "snapshots": [] }""");
+            form.ApplySummary(emptySnapsDoc.RootElement);
+            Assert.That(form.ActionButtons["maintenance"][0].Text, Does.Contain("ON — turn off"));
+            Assert.That(form.ActionButtons["weekend-boost"][0].Text, Does.Contain("ON — turn off"));
+
+            form.ApplyToggleState("maintenance", false);
+            form.ApplyToggleState("weekend-boost", false);
+            Assert.That(form.ActionButtons["maintenance"][0].Text, Does.Contain("Off — turn on"));
+            Assert.That(form.ActionButtons["weekend-boost"][0].Text, Does.Contain("Off — turn on"));
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>D1/D6/D7: maintenance/boost are Overview-only, Hub button has Google link text, and Tailscale row hides when absent.</summary>
+    [Test]
+    public void OwnerDecisions_D1D6D7_LayoutAndLabelsAreApplied()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        try
+        {
+            form.UpdateStatus(TrayStatus.Ready);
+            form.ApplySummary(CreateSampleSummary());
+
+            var sections = GetPrivateField<Panel[]>(form, "_sections");
+            var overview = sections[HostWindowForm.SectionOverview];
+            var seasons = sections[HostWindowForm.SectionSeasons];
+
+            Assert.That(form.ActionButtons["maintenance"].All(b => IsInside(b, overview)), Is.True);
+            Assert.That(form.ActionButtons["weekend-boost"].All(b => IsInside(b, overview)), Is.True);
+            Assert.That(form.ActionButtons["maintenance"].Any(b => IsInside(b, seasons)), Is.False);
+            Assert.That(form.ActionButtons["weekend-boost"].Any(b => IsInside(b, seasons)), Is.False);
+
+            var hubBtn = GetPrivateField<Button>(form, "_hubLinkBtn");
+            Assert.That(hubBtn.Text, Is.EqualTo("Link HNMO Hub with Google"));
+
+            var tsLabel = GetPrivateField<Label>(form, "_tailscaleAddressLabel");
+            Assert.That(tsLabel.Parent!.Visible, Is.False);
+
+            form.SetLanguage("vi");
+            Assert.That(hubBtn.Text, Is.EqualTo("Liên kết HNMO Hub bằng Google"));
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
     private static void TryDeleteDir(string path)
     {
         try
@@ -1128,7 +1220,9 @@ public class HostWindowFormTests
         string? webGameReason = null,
         int? countdownSeconds = null,
         int? countdownMinutes = null,
-        bool? hostAccountReady = null)
+        bool? hostAccountReady = null,
+        bool maintenanceMode = false,
+        bool weekendBoost = false)
     {
         var countdownJson = countdownSeconds.HasValue
             ? $$"""{ "active": true, "remainingSeconds": {{countdownSeconds.Value}}, "minutes": {{countdownMinutes ?? 5}} }"""
@@ -1142,8 +1236,8 @@ public class HostWindowFormTests
           "webGame": {{(webGame ? "true" : "false")}},
           "desktopReady": {{(desktopReady ? "true" : "false")}},
           "webGameReason": {{(webGameReason is null ? "null" : $"\"{webGameReason}\"")}},
-          "maintenanceMode": false,
-          "weekendBoost": false,
+          "maintenanceMode": {{(maintenanceMode ? "true" : "false")}},
+          "weekendBoost": {{(weekendBoost ? "true" : "false")}},
           "realmStatuses": [
             { "season": "s6", "name": "Season 6.3", "state": "ready", "onlineCount": 4 },
             { "season": "s9", "name": "Season 9", "state": "starting", "elapsedSeconds": 42, "onlineCount": 1 },
