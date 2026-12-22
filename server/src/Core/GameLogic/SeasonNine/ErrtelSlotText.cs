@@ -66,7 +66,7 @@ public static class ErrtelSlotText
         var parts = text.Split(':');
         return parts.Length == 2
             && int.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var index)
-            && int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var level)
+            && byte.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var level)
             ? new ErrtelOption(index, ClampLevel(level))
             : null;
     }

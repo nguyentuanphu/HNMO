@@ -24,12 +24,6 @@ internal sealed class ScriptedRandomSource : RandomSourceBase
         return (int)this.Next(min, max);
     }
 
-    public override uint NextUInt(uint min, uint max)
-    {
-        this.Draws.Add($"uint {min}..{max}");
-        return (uint)this.Next(min, max);
-    }
-
     public override double NextDouble()
     {
         this.Draws.Add("double");

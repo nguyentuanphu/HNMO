@@ -71,9 +71,9 @@ internal class PentagramTests
     [Test]
     public void UnreadableOptionsAreLeftOutAndRepeatedOnesKept()
     {
-        var slots = ErrtelSlotText.Parse("1=2=,3:4,,x:1,5,6:7:8,2:y,3:11,3:4");
+        var slots = ErrtelSlotText.Parse("1=2=,3:4,,x:1,5,6:7:8,2:y,3:11,1:-1,1:256,3:255,3:4");
 
-        AssertSlot(slots[0], 1, 2, new(3, 4), new(3, 10), new(3, 4));
+        AssertSlot(slots[0], 1, 2, new(3, 4), new(3, 10), new(3, 10), new(3, 4));
     }
 
     [Test]
