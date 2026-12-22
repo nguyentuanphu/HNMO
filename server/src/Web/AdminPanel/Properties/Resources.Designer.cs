@@ -3877,6 +3877,15 @@ namespace HNMO.Web.AdminPanel.Properties {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to The Discord webhook URL for {0} must use https:// on discord.com, discordapp.com, ptb.discord.com, or canary.discord.com with path /api/webhooks/&lt;id&gt;/&lt;token&gt;..
+        /// </summary>
+        public static string DiscordInvalidWebhookUrl {
+            get {
+                return ResourceManager.GetString("DiscordInvalidWebhookUrl", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Invite the bot.
         /// </summary>
         public static string DiscordInviteBot {

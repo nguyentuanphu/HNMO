@@ -1896,6 +1896,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 return DetailedLifecycleOutcome.Failure(StatusCodes.Status500InternalServerError, "gracefulStopFailed", secOutcome.FailureReason ?? $"{targetSecondary.Name} did not exit cleanly; keeping process handle and database running.", $"{targetSecondary.Name} chưa xác nhận lưu người chơi và thoát an toàn trước khi dừng.");
             }
 
+            targetSecondary.ExplicitlyStopped = true;
             return DetailedLifecycleOutcome.Success();
         }
         catch (OperationCanceledException)
@@ -6166,6 +6167,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 secondary.ShutdownToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
                 start.Environment["HNMO_SHUTDOWN_TOKEN"] = secondary.ShutdownToken;
                 secondary.IntentionalStop = false;
+                secondary.ExplicitlyStopped = false;
                 secondary.DownReason = null;
                 secondary.LastError = null;
 
@@ -6556,7 +6558,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                         }
 
                         var arenaToRestart = cascadeStoppedArena ? this.FindSecondary(HnmoSeasonInstance.Arena) : null;
-                        var plannedSecondaries = arenaToRestart is not null && arenaToRestart.Enabled() && arenaToRestart.Process is not { HasExited: false }
+                        var plannedSecondaries = arenaToRestart is not null && !arenaToRestart.ExplicitlyStopped && arenaToRestart.Enabled() && arenaToRestart.Process is not { HasExited: false }
                             ? new[] { arenaToRestart }
                             : Array.Empty<SecondaryProgram>();
 
@@ -6830,7 +6832,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
     private async Task RestartCascadeStoppedArenaIfReadyLockedAsync(SecondaryProgram arena)
     {
-        if (!arena.Enabled()
+        if (arena.ExplicitlyStopped
+            || this._intentionalStop
+            || Volatile.Read(ref this._stopped) != 0
+            || !arena.Enabled()
             || arena.Process is { HasExited: false }
             || !this.AreArenaDependenciesRunningUnlocked()
             || this.CheckStartBlockedError() is not null
@@ -6910,7 +6915,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 var arenaToRestart = cascadeStoppedArena && !string.Equals(secondary.Season, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase)
                     ? this.FindSecondary(HnmoSeasonInstance.Arena)
                     : null;
-                var plannedSecondaries = arenaToRestart is not null && arenaToRestart.Enabled() && arenaToRestart.Process is not { HasExited: false }
+                var plannedSecondaries = arenaToRestart is not null && !arenaToRestart.ExplicitlyStopped && arenaToRestart.Enabled() && arenaToRestart.Process is not { HasExited: false }
                     ? new[] { secondary, arenaToRestart }
                     : new[] { secondary };
 
@@ -7281,6 +7286,8 @@ internal sealed class SecondaryProgram(string season, string name, string logFil
     public RollingLogWriter? Log { get; set; }
 
     public volatile bool IntentionalStop;
+
+    public volatile bool ExplicitlyStopped;
 
     public volatile bool Restarting;
 
