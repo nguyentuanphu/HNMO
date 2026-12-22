@@ -1364,6 +1364,7 @@ public sealed class AdminGoogleAuthService
             cancellationToken).ConfigureAwait(false);
 
         var wizardService = httpContext.RequestServices.GetService(typeof(ISetupWizardService)) as ISetupWizardService;
+        wizardService?.MarkFirstRunAutoOpenPending();
         return Results.Redirect($"{pathBase}{HostSetupEndpoints.GetRedirectAfterAutoSignIn(wizardService)}");
     }
 

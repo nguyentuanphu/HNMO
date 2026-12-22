@@ -18,9 +18,13 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
 
 /// <summary>
-/// Optional 3-step Finish Setup Wizard (<c>/finish-setup</c>) covering Name, Address &amp; optional Email,
-/// Who can play (Hub Account Link, 4-Season Picker &amp; optional player Google sign-up),
-/// and Payments/VietQR/VIP &amp; Finish. Opened from the Dashboard checklist (never forced on first run).
+/// 5-step Finish Setup Wizard (<c>/finish-setup</c>) covering:
+/// (1) Seasons &amp; Hub account link,
+/// (2) Brand,
+/// (3) Public address, reachability check &amp; optional email,
+/// (4) Optional player Google sign-in, and
+/// (5) Safety &amp; done.
+/// Every step is skippable and the wizard can be skipped anytime to return to the Dashboard.
 /// </summary>
 public partial class FinishSetup : ComponentBase, IDisposable
 {
@@ -43,7 +47,7 @@ public partial class FinishSetup : ComponentBase, IDisposable
     private string? _playerGoogleCopyMessage;
     private bool _disposed;
 
-    /// <summary>Gets or sets an optional 1-based step override from the query string (1–3).</summary>
+    /// <summary>Gets or sets an optional 1-based step override from the query string (1–5).</summary>
     [Parameter]
     [SupplyParameterFromQuery(Name = "step")]
     public int? StepQuery { get; set; }
@@ -73,9 +77,21 @@ public partial class FinishSetup : ComponentBase, IDisposable
     private bool IsCustomSmtpProvider =>
         string.Equals(this._snapshot.NetworkAndMail.SmtpProvider, SetupWizardSmtpProviders.Other, StringComparison.Ordinal);
 
+    private bool ShowArenaDependencyWarning =>
+        this._snapshot.Seasons.ArenaEnabled
+        && !HnmoSeasonInstance.HasArenaDependencies(
+            this._snapshot.Seasons.SeasonSixEnabled,
+            this._snapshot.Seasons.SeasonNineEnabled && this._snapshot.Seasons.SeasonNineDataAvailable,
+            this._snapshot.Seasons.ClassicEnabled);
+
+    private static bool IsSafeHttpUrl(string? url) =>
+        Uri.TryCreate(url?.Trim(), UriKind.Absolute, out var uri)
+        && (string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase));
+
     private string PageHelpText => L(
-        "Optional 3-step setup wizard opened from the Dashboard checklist. Set your server name, check your public address and optional email (Gmail, Outlook, or Other), choose who can play (link your Google / HNMO Hub account to unlock all 4 seasons and optionally add your own Google OAuth Client ID for players), then review optional VietQR/VIP payments and finish.",
-        "Trình hướng dẫn thiết lập 3 bước tùy chọn mở từ danh sách kiểm tra trên Bảng điều khiển. Đặt tên máy chủ, kiểm tra địa chỉ công khai và email tùy chọn (Gmail, Outlook hoặc Khác), chọn ai có thể chơi (liên kết tài khoản Google / HNMO Hub để mở khóa cả 4 mùa giải và tùy chọn Google OAuth riêng cho người chơi), sau đó xem lại thanh toán VietQR/VIP và hoàn tất.");
+        "Guided 5-step setup wizard. Every step is skippable: (1) choose active seasons and link your Google / HNMO Hub account, (2) set your server brand name and description, (3) verify your public address and optional outbound email, (4) optionally configure your own Google OAuth Client ID for players, and (5) review safety & backups and finish.",
+        "Trình hướng dẫn thiết lập 5 bước. Mọi bước đều có thể bỏ qua: (1) chọn các mùa giải và liên kết tài khoản Google / HNMO Hub, (2) đặt tên thương hiệu và mô tả máy chủ, (3) kiểm tra địa chỉ công khai và email tùy chọn, (4) tùy chọn Google OAuth riêng cho người chơi, và (5) kiểm tra an toàn & sao lưu rồi hoàn tất.");
 
     /// <inheritdoc />
     public void Dispose()
@@ -100,6 +116,11 @@ public partial class FinishSetup : ComponentBase, IDisposable
             var isHostComputer = accessor is null || HostComputerRequest.IsFromHostComputer(httpContext);
             this._snapshot = await this.WizardService.LoadAsync(isHostComputer).ConfigureAwait(true);
 
+            if (this._snapshot.Checklist.PendingFirstRunAutoOpen)
+            {
+                this._snapshot.Checklist = this.WizardService.ConsumeFirstRunAutoOpen();
+            }
+
             // Auto-detect public address from the current request host only when settings still hold the default localhost value.
             var currentAddr = (this._snapshot.NetworkAndMail.PublicAddress ?? string.Empty).Trim();
             var requestHost = httpContext?.Request.Host.Host;
@@ -115,9 +136,9 @@ public partial class FinishSetup : ComponentBase, IDisposable
             // Email starts OFF and collapsed by default unless already enabled in saved settings.
             this._emailExpanded = this._snapshot.NetworkAndMail.SmtpEnabled;
 
-            var initialStep = this.StepQuery is >= 1 and <= 3
+            var initialStep = this.StepQuery is >= 1 and <= 5
                 ? this.StepQuery.Value
-                : Math.Clamp(this._snapshot.Checklist.CurrentStep, 1, 3);
+                : Math.Clamp(this._snapshot.Checklist.CurrentStep, 1, 5);
             this._currentStep = initialStep;
         }
         finally
@@ -130,16 +151,27 @@ public partial class FinishSetup : ComponentBase, IDisposable
 
     private string StepTitle(int step) => step switch
     {
-        1 => L("1. Name & Address", "1. Tên & Địa chỉ"),
-        2 => L("2. Who can play", "2. Ai có thể chơi"),
-        _ => L("3. Payments & Finish", "3. Thanh toán & Hoàn tất"),
+        1 => L("1. Seasons & Hub", "1. Mùa giải & Hub"),
+        2 => L("2. Brand", "2. Thương hiệu"),
+        3 => L("3. Address & Email", "3. Địa chỉ & Email"),
+        4 => L("4. Google", "4. Google"),
+        _ => L("5. Safety & Done", "5. An toàn & Xong"),
+    };
+
+    private bool IsStepDone(int step) => step switch
+    {
+        1 => this._snapshot.Checklist.Seasons,
+        2 => this._snapshot.Checklist.GameName,
+        3 => this._snapshot.Checklist.WebAddress,
+        4 => this._snapshot.Checklist.PlayerGoogleConfigured || this._snapshot.Checklist.WizardCompleted,
+        _ => this._snapshot.Checklist.WizardCompleted || this._snapshot.Checklist.Safety,
     };
 
     private void GoToStep(int step)
     {
         this._errors.Clear();
         this._statusMessage = null;
-        this._currentStep = Math.Clamp(step, 1, 3);
+        this._currentStep = Math.Clamp(step, 1, 5);
         this._snapshot.Checklist = this.WizardService.SetCurrentStep(this._currentStep);
     }
 
@@ -161,6 +193,87 @@ public partial class FinishSetup : ComponentBase, IDisposable
         if (this._snapshot.NetworkAndMail.SmtpProvider is SetupWizardSmtpProviders.Gmail or SetupWizardSmtpProviders.Outlook)
         {
             SetupWizardSmtpProviders.ApplyPreset(this._snapshot.NetworkAndMail);
+        }
+    }
+
+    private async Task SaveStep1SeasonsAsync(bool advance)
+    {
+        if (this._busy)
+        {
+            return;
+        }
+
+        this._busy = true;
+        this._errors.Clear();
+        this._statusMessage = null;
+        try
+        {
+            if (this._snapshot.IsHostComputer)
+            {
+                var seasonErrors = await this.WizardService.SaveStep3SeasonsAsync(
+                    this._snapshot.Seasons,
+                    this._snapshot.HubLink,
+                    this._snapshot.IsHostComputer,
+                    IsVi).ConfigureAwait(true);
+                if (seasonErrors.Count > 0)
+                {
+                    this._errors.AddRange(seasonErrors);
+                    return;
+                }
+            }
+            else
+            {
+                await this.RefreshHubLinkStatusInternalAsync().ConfigureAwait(true);
+            }
+
+            this._snapshot.Checklist = this.LoadChecklistWithHints();
+            this._statusMessage = this._snapshot.IsHostComputer
+                ? L("Season selections saved.", "Đã lưu lựa chọn các mùa giải.")
+                : L("Hub link status refreshed.", "Đã cập nhật trạng thái liên kết Hub.");
+            this.ToastService?.ShowSuccess(this._statusMessage);
+            if (advance)
+            {
+                this._currentStep = 2;
+                this._snapshot.Checklist = this.WizardService.SetCurrentStep(2);
+            }
+        }
+        finally
+        {
+            this._busy = false;
+        }
+    }
+
+    private async Task SaveStep2BrandAsync(bool advance)
+    {
+        if (this._busy)
+        {
+            return;
+        }
+
+        this._busy = true;
+        this._errors.Clear();
+        this._statusMessage = null;
+        try
+        {
+            var brandErrors = await this.WizardService.SaveStep1BrandAsync(this._snapshot.Brand, IsVi).ConfigureAwait(true);
+            if (brandErrors.Count > 0)
+            {
+                this._errors.AddRange(brandErrors);
+                return;
+            }
+
+            this._snapshot.Checklist = this.LoadChecklistWithHints();
+            this._statusMessage = L("Brand settings saved.", "Đã lưu cài đặt thương hiệu.");
+            this.ToastService?.ShowSuccess(this._statusMessage);
+            if (advance)
+            {
+                this._currentStep = 3;
+                this._snapshot.Checklist = this.WizardService.SetCurrentStep(3);
+            }
+        }
+        finally
+        {
+            this._busy = false;
         }
     }
 
@@ -186,7 +299,7 @@ public partial class FinishSetup : ComponentBase, IDisposable
         }
     }
 
-    private async Task SaveStep1Async(bool advance)
+    private async Task SaveStep3AddressAndMailAsync(bool advance)
     {
         if (this._busy)
         {
@@ -198,28 +311,25 @@ public partial class FinishSetup : ComponentBase, IDisposable
         this._statusMessage = null;
         try
         {
-            var brandErrors = await this.WizardService.SaveStep1BrandAsync(this._snapshot.Brand, IsVi).ConfigureAwait(true);
             var networkErrors = await this.WizardService.SaveStep2NetworkAndMailAsync(
                 this._snapshot.NetworkAndMail,
                 this._snapshot.IsHostComputer,
                 IsVi).ConfigureAwait(true);
-
-            this._errors.AddRange(brandErrors);
-            this._errors.AddRange(networkErrors);
-            if (this._errors.Count > 0)
+            if (networkErrors.Count > 0)
             {
+                this._errors.AddRange(networkErrors);
                 return;
             }
 
             // Ensure password field is never retained in memory after saving.
             this._snapshot.NetworkAndMail.SmtpPassword = string.Empty;
-            this._snapshot.Checklist = this.WizardService.LoadChecklist();
-            this._statusMessage = L("Name, address, and email settings saved.", "Đã lưu tên, địa chỉ và cài đặt email.");
+            this._snapshot.Checklist = this.LoadChecklistWithHints();
+            this._statusMessage = L("Public address and email settings saved.", "Đã lưu địa chỉ công khai và cài đặt email.");
             this.ToastService?.ShowSuccess(this._statusMessage);
             if (advance)
             {
-                this._currentStep = 2;
-                this._snapshot.Checklist = this.WizardService.SetCurrentStep(2);
+                this._currentStep = 4;
+                this._snapshot.Checklist = this.WizardService.SetCurrentStep(4);
             }
         }
         finally
@@ -260,19 +370,24 @@ public partial class FinishSetup : ComponentBase, IDisposable
         this._hubMessage = null;
         try
         {
-            var status = await this.WizardService.RefreshHubLinkStatusAsync().ConfigureAwait(true);
-            this._snapshot.HubLink = status;
-            this._snapshot.Seasons.HubLinked = status.IsLinked;
-            if (status.IsLinked)
-            {
-                this.CancelHubPolling();
-                this._hubSessionId = null;
-                this._hubStartUrl = null;
-            }
+            await this.RefreshHubLinkStatusInternalAsync().ConfigureAwait(true);
         }
         finally
         {
             this._hubBusy = false;
+        }
+    }
+
+    private async Task RefreshHubLinkStatusInternalAsync()
+    {
+        var status = await this.WizardService.RefreshHubLinkStatusAsync().ConfigureAwait(true);
+        this._snapshot.HubLink = status;
+        this._snapshot.Seasons.HubLinked = status.IsLinked;
+        if (status.IsLinked)
+        {
+            this.CancelHubPolling();
+            this._hubSessionId = null;
+            this._hubStartUrl = null;
         }
     }
 
@@ -288,8 +403,10 @@ public partial class FinishSetup : ComponentBase, IDisposable
         try
         {
             var start = await this.WizardService.StartHubLinkAsync().ConfigureAwait(true);
-            if (!start.Started || string.IsNullOrWhiteSpace(start.SessionId) || string.IsNullOrWhiteSpace(start.StartUrl))
+            if (!start.Started || string.IsNullOrWhiteSpace(start.SessionId) || !IsSafeHttpUrl(start.StartUrl))
             {
+                this._hubSessionId = null;
+                this._hubStartUrl = null;
                 this._hubMessage = IsVi
                     ? (start.ErrorVi ?? "Chưa thể bắt đầu liên kết tài khoản Hub.")
                     : (start.ErrorEn ?? "Could not start Hub account linking.");
@@ -297,7 +414,7 @@ public partial class FinishSetup : ComponentBase, IDisposable
             }
 
             this._hubSessionId = start.SessionId;
-            this._hubStartUrl = start.StartUrl;
+            this._hubStartUrl = start.StartUrl!.Trim();
             this.StartHubPolling(start.SessionId, start.RetryAfterSeconds);
         }
         finally
@@ -388,10 +505,10 @@ public partial class FinishSetup : ComponentBase, IDisposable
                 return;
             }
 
-            this._snapshot.Checklist = this.WizardService.LoadChecklist();
+            this._snapshot.Checklist = this.LoadChecklistWithHints();
             this._statusMessage = L(
-                "Player Google sign-up skipped. Players register with account name and password.",
-                "Đã bỏ qua đăng ký Google cho người chơi. Người chơi sẽ đăng ký bằng tên tài khoản và mật khẩu.");
+                "Player Google sign-in skipped. Players register with account name and password.",
+                "Đã bỏ qua đăng nhập Google cho người chơi. Người chơi sẽ đăng ký bằng tên tài khoản và mật khẩu.");
         }
         finally
         {
@@ -400,6 +517,11 @@ public partial class FinishSetup : ComponentBase, IDisposable
     }
 
     private async Task SavePlayerGoogleAsync()
+    {
+        await this.SaveStep4PlayerGoogleAsync(advance: false).ConfigureAwait(true);
+    }
+
+    private async Task SaveStep4PlayerGoogleAsync(bool advance)
     {
         if (this._busy)
         {
@@ -420,9 +542,16 @@ public partial class FinishSetup : ComponentBase, IDisposable
                 return;
             }
 
-            this._snapshot.Checklist = this.WizardService.LoadChecklist();
-            this._statusMessage = L("Player Google sign-up Client ID saved.", "Đã lưu Google Client ID cho người chơi.");
+            this._snapshot.Checklist = this.LoadChecklistWithHints();
+            this._statusMessage = this._snapshot.PlayerGoogle.Enabled
+                ? L("Player Google sign-in Client ID saved.", "Đã lưu Google Client ID cho người chơi.")
+                : L("Player Google sign-in preference saved (skipped).", "Đã lưu tùy chọn Google cho người chơi (bỏ qua).");
             this.ToastService?.ShowSuccess(this._statusMessage);
+            if (advance)
+            {
+                this._currentStep = 5;
+                this._snapshot.Checklist = this.WizardService.SetCurrentStep(5);
+            }
         }
         finally
         {
@@ -465,96 +594,26 @@ public partial class FinishSetup : ComponentBase, IDisposable
         }
     }
 
-    private async Task SaveStep2Async(bool advance)
+    private SetupWizardChecklistState LoadChecklistWithHints()
     {
-        if (this._busy)
-        {
-            return;
-        }
-
-        this._busy = true;
-        this._errors.Clear();
-        this._statusMessage = null;
-        try
-        {
-            if (this._snapshot.IsHostComputer)
-            {
-                var seasonErrors = await this.WizardService.SaveStep3SeasonsAsync(
-                    this._snapshot.Seasons,
-                    this._snapshot.HubLink,
-                    this._snapshot.IsHostComputer,
-                    IsVi).ConfigureAwait(true);
-                if (seasonErrors.Count > 0)
-                {
-                    this._errors.AddRange(seasonErrors);
-                    return;
-                }
-            }
-
-            var googleErrors = await this.WizardService.SaveStep3PlayerGoogleAsync(
-                this._snapshot.PlayerGoogle,
-                IsVi).ConfigureAwait(true);
-            if (googleErrors.Count > 0)
-            {
-                this._errors.AddRange(googleErrors);
-                return;
-            }
-
-            this._snapshot.Checklist = this.WizardService.LoadChecklist();
-            this._statusMessage = this._snapshot.IsHostComputer
-                ? L("Who can play & season selections saved.", "Đã lưu tùy chọn Ai có thể chơi & các mùa giải.")
-                : L("Player Google sign-up settings saved.", "Đã lưu cài đặt đăng ký Google cho người chơi.");
-            this.ToastService?.ShowSuccess(this._statusMessage);
-            if (advance)
-            {
-                this._currentStep = 3;
-                this._snapshot.Checklist = this.WizardService.SetCurrentStep(3);
-            }
-        }
-        finally
-        {
-            this._busy = false;
-        }
+        var checklist = this.WizardService.LoadChecklist();
+        SetupWizardService.ApplyConfiguredChecklistHints(checklist, this._snapshot.Brand, this._snapshot.NetworkAndMail);
+        return checklist;
     }
 
-    private void RefreshQrPreview()
+    private void SaveStep5Safety()
     {
-        this.WizardService.RefreshVietQrPreview(this._snapshot.Payments);
-    }
-
-    private async Task SaveStep3PaymentsAsync()
-    {
-        if (this._busy)
-        {
-            return;
-        }
-
-        this._busy = true;
         this._errors.Clear();
-        this._statusMessage = null;
-        try
-        {
-            var errors = await this.WizardService.SaveStep4PaymentsAsync(this._snapshot.Payments, IsVi).ConfigureAwait(true);
-            if (errors.Count > 0)
-            {
-                this._errors.AddRange(errors);
-                return;
-            }
-
-            this._snapshot.Checklist = this.WizardService.LoadChecklist();
-            this._statusMessage = L("Payments, VietQR & VIP settings saved.", "Đã lưu cài đặt Thanh toán, VietQR & VIP.");
-            this.ToastService?.ShowSuccess(this._statusMessage);
-        }
-        finally
-        {
-            this._busy = false;
-        }
+        _ = this.WizardService.SaveStep5Safety(reviewed: true);
+        this._snapshot.Checklist = this.LoadChecklistWithHints();
+        this._statusMessage = L("Safety & backup readiness marked reviewed.", "Đã đánh dấu hoàn tất kiểm tra an toàn & sao lưu.");
+        this.ToastService?.ShowSuccess(this._statusMessage);
     }
 
     private void CompleteAndGoDashboard()
     {
-        this._snapshot.Checklist = this.WizardService.CompleteWizard(syncAllCompletedSteps: true);
-        this.ToastService?.ShowSuccess(L("Setup completed and synced with Dashboard.", "Đã hoàn tất thiết lập và đồng bộ với Bảng điều khiển."));
+        this._snapshot.Checklist = this.WizardService.CompleteWizard(syncAllCompletedSteps: false);
+        this.ToastService?.ShowSuccess(L("Setup wizard finished. Unfinished checklist items remain open on the Dashboard.", "Đã đóng trình hướng dẫn thiết lập. Các mục chưa xong vẫn hiển thị trên Bảng điều khiển."));
         this.Navigation.NavigateTo(string.Empty);
     }
 

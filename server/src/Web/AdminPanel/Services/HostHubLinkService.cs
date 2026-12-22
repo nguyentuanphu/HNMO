@@ -12,6 +12,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using HNMO.GameLogic;
 using HNMO.Interfaces;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 /// <summary>Result returned by <see cref="IHostHubLinkService.StartLinkAsync"/>.</summary>
 /// <param name="Ok">Whether the PKCE sign-in session started cleanly.</param>
@@ -78,6 +80,20 @@ public interface IHostHubLinkService
 public sealed class HostHubLinkService : IHostHubLinkService
 {
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(10);
+    private readonly ILogger<HostHubLinkService> _logger;
+
+    /// <summary>Initializes a new instance of the <see cref="HostHubLinkService"/> class.</summary>
+    public HostHubLinkService()
+        : this(null)
+    {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="HostHubLinkService"/> class.</summary>
+    /// <param name="logger">Optional logger for transport and protocol errors.</param>
+    public HostHubLinkService(ILogger<HostHubLinkService>? logger)
+    {
+        this._logger = logger ?? NullLogger<HostHubLinkService>.Instance;
+    }
 
     /// <inheritdoc />
     public HostHubLinkStatus GetOfflineStatus() => DeveloperHub.IsHostLinkedToHub();
@@ -145,7 +161,13 @@ public sealed class HostHubLinkService : IHostHubLinkService
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
-            return new HostHubLinkStartResult(false, null, null, 5, ex.Message);
+            this._logger.LogWarning(ex, "Failed to start HNMO Hub account link session.");
+            return new HostHubLinkStartResult(
+                false,
+                null,
+                null,
+                5,
+                L("Could not reach HNMO Hub sign-in service. Please try again.", "Không thể kết nối dịch vụ đăng nhập HNMO Hub. Vui lòng thử lại."));
         }
     }
 
@@ -177,7 +199,12 @@ public sealed class HostHubLinkService : IHostHubLinkService
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
-            return new HostHubLinkPollResult("error", 5, null, ex.Message);
+            this._logger.LogWarning(ex, "Failed to poll HNMO Hub account link session.");
+            return new HostHubLinkPollResult(
+                "error",
+                5,
+                null,
+                L("Could not check HNMO Hub sign-in status. Please try again.", "Không thể kiểm tra trạng thái đăng nhập HNMO Hub. Vui lòng thử lại."));
         }
     }
 

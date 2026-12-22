@@ -17,6 +17,7 @@ using Bunit;
 using HNMO.GameLogic;
 using HNMO.Integrity;
 using HNMO.Interfaces;
+using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Security.Core;
 using HNMO.Web.AdminPanel;
@@ -1303,6 +1304,10 @@ public sealed class BrowserHostAccountSetupTests
             sp.GetRequiredService<AdminPanelSetupMode>(),
             NullLogger<FirstHostAccountService>.Instance,
             apiKeys: apiKeys));
+        builder.Services.AddSingleton<ISetupWizardService>(sp => new SetupWizardService(
+            sp,
+            NullLogger<SetupWizardService>.Instance,
+            new InMemoryHnmoPlayerStateRowBackend()));
         if (fakeHub is not null)
         {
             builder.Services.AddHttpClient(AdminGoogleAuthService.HttpClientName)
