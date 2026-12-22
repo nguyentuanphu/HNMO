@@ -251,7 +251,7 @@ public class HostWindowRealmSwitchEndpointTests
         });
     }
 
-    /// <summary>#753 review: Season 9 cannot be switched on when Data_S9 is not in the install (EN and VI reason).</summary>
+    /// <summary>#753 review: Season 9 cannot be switched on when its data pack is not in the install (EN and VI reason).</summary>
     [Test]
     public void Evaluate_SeasonNineDataMissing_IsRefusedWithEnAndVi()
     {
@@ -264,8 +264,8 @@ public class HostWindowRealmSwitchEndpointTests
             var decision = HostWindowSupport.Evaluate(current, proposed, new HNMO.Integrity.SeasonAdmissionService(root), new HashSet<string>(), seasonNineDataAvailable: false, isHubLinked: true, currentlyBoundPorts: null, checkPorts: false);
             Assert.That(decision.Allowed, Is.False);
             Assert.That(decision.ReasonKey, Is.EqualTo("seasonNineDataMissing"));
-            Assert.That(decision.ReasonEn, Does.Contain("Data_S9"));
-            Assert.That(decision.ReasonVi, Does.Contain("Data_S9").And.Contain("không thể bật Season 9"));
+            Assert.That(decision.ReasonEn, Does.Contain("Data/packs/s9"));
+            Assert.That(decision.ReasonVi, Does.Contain("Data/packs/s9").And.Contain("không thể bật Season 9"));
         }
         finally
         {
