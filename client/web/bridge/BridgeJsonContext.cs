@@ -21,6 +21,8 @@ using HNMO.Interfaces;
 [JsonSerializable(typeof(HostWindowRealmSwitch))]
 [JsonSerializable(typeof(IReadOnlyList<HostWindowRealmSwitch>))]
 [JsonSerializable(typeof(HostWindowRealmSwitchDecision))]
+[JsonSerializable(typeof(HNMO.Integrity.SeasonSwitchBanner))]
+[JsonSerializable(typeof(IReadOnlyList<HNMO.Integrity.SeasonSwitchBanner>))]
 [JsonSerializable(typeof(ControlAutoStartRequest))]
 [JsonSerializable(typeof(ControlServiceRequest))]
 [JsonSerializable(typeof(ControlRestoreRequest))]
