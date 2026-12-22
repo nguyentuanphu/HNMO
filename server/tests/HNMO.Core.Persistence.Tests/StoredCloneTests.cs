@@ -69,6 +69,8 @@ public class StoredCloneTests
         Check([target, operand, input], target, operand, null, InputOperator.Multiply, AggregateType.AddRaw);
         Check([input, 2f], null, null, 2f, InputOperator.Multiply, AggregateType.AddRaw);
         Check([target, 2f, input, InputOperator.Add], target, null, 2f, InputOperator.Add, AggregateType.AddRaw);
+        Check([target, operand, input, InputOperator.Add], target, operand, null, InputOperator.Add, AggregateType.AddRaw);
+        Check([input, 2f, InputOperator.Add], null, null, 2f, InputOperator.Add, AggregateType.AddRaw);
         Check([target, 2f, input, InputOperator.Add, AggregateType.Multiplicate], target, null, 2f, InputOperator.Add, AggregateType.Multiplicate);
 
         void Check(object[] args, AttributeDefinition? expectedTarget, AttributeDefinition? expectedOperand, float? number, InputOperator inputOperator, AggregateType aggregateType)
