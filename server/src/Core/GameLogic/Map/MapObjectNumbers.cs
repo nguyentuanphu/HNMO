@@ -18,8 +18,8 @@ public sealed class MapObjectNumbers
     /// <summary>The highest number of a player, monster or other object.</summary>
     public const ushort LastObjectNumber = 0x7FFF;
 
-    private readonly Pool _drops = new(0, LastDropNumber);
-    private readonly Pool _objects = new(FirstObjectNumber, LastObjectNumber);
+    private readonly Pool _drops = new(0, LastDropNumber, reusesAtOnce: true);
+    private readonly Pool _objects = new(FirstObjectNumber, LastObjectNumber, reusesAtOnce: false);
 
     /// <summary>Takes a number for something which was dropped.</summary>
     /// <returns>A number which nothing else on the map has.</returns>
@@ -48,20 +48,31 @@ public sealed class MapObjectNumbers
     }
 
     /// <summary>
-    /// Hands out new numbers in ascending order, and then those which were released first.
+    /// Hands out new numbers in ascending order. Released numbers come first or last, in the order of their release.
     /// </summary>
-    private sealed class Pool(ushort first, ushort last)
+    private sealed class Pool
     {
-        private readonly Queue<ushort> _free = new(Enumerable.Range(first, last - first + 1).Select(number => (ushort)number));
+        private readonly Queue<ushort> _released = [];
         private readonly HashSet<ushort> _inUse = [];
+        private readonly ushort _last;
+        private readonly bool _reusesAtOnce;
+        private ushort _next;
+
+        public Pool(ushort first, ushort last, bool reusesAtOnce)
+        {
+            this._next = first;
+            this._last = last;
+            this._reusesAtOnce = reusesAtOnce;
+        }
 
         public ushort Take()
         {
-            lock (this._free)
+            lock (this._inUse)
             {
-                if (!this._free.TryDequeue(out var number))
+                var hasNewOnes = this._next <= this._last;
+                if ((hasNewOnes && !this._reusesAtOnce) || !this._released.TryDequeue(out var number))
                 {
-                    throw new InvalidOperationException($"All numbers from {first} to {last} are in use.");
+                    number = hasNewOnes ? this._next++ : throw new InvalidOperationException($"All numbers up to {this._last} are in use.");
                 }
 
                 this._inUse.Add(number);
@@ -71,11 +82,11 @@ public sealed class MapObjectNumbers
 
         public void Release(ushort number)
         {
-            lock (this._free)
+            lock (this._inUse)
             {
                 if (this._inUse.Remove(number))
                 {
-                    this._free.Enqueue(number);
+                    this._released.Enqueue(number);
                 }
             }
         }

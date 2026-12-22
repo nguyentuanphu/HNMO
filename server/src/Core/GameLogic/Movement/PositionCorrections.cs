@@ -16,16 +16,28 @@ public sealed class PositionCorrections
     private const double Capacity = 3.0;
     private const double RecoveredTilesPerStep = 0.5;
 
+    private readonly IClock _clock;
+    private DateTime _lastCorrectionAt;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="PositionCorrections"/> class.
+    /// </summary>
+    /// <param name="clock">The clock; by default the one of the operating system.</param>
+    public PositionCorrections(IClock? clock = null)
+    {
+        this._clock = clock ?? SystemClock.Instance;
+        this._lastCorrectionAt = this._clock.UtcNow;
+    }
+
     /// <summary>Gets the forgiven distance which has not recovered yet, in tiles.</summary>
     public double Forgiven { get; private set; }
 
     /// <summary>Forgives a correction if it is small and enough distance is left.</summary>
     /// <param name="from">The position of the server.</param>
     /// <param name="to">The position of the client.</param>
-    /// <param name="elapsed">The time in which the forgiven distance recovered.</param>
     /// <param name="stepDelay">The time which a step takes.</param>
     /// <returns><c>false</c> if the speed check has to count the correction as a step.</returns>
-    public bool TryForgive(Point from, Point to, TimeSpan elapsed, TimeSpan stepDelay)
+    public bool TryForgive(Point from, Point to, TimeSpan stepDelay)
     {
         var distance = from.EuclideanDistanceTo(to);
         if (distance > LargestCorrection)
@@ -33,7 +45,9 @@ public sealed class PositionCorrections
             return false;
         }
 
-        var recovered = StepDelays.CountSteps(elapsed, stepDelay) * RecoveredTilesPerStep;
+        var now = this._clock.UtcNow;
+        var recovered = StepDelays.CountSteps(now - this._lastCorrectionAt, stepDelay) * RecoveredTilesPerStep;
+        this._lastCorrectionAt = now;
         this.Forgiven = Math.Max(0.0, this.Forgiven - recovered);
         if (this.Forgiven + distance > Capacity)
         {
@@ -45,5 +59,9 @@ public sealed class PositionCorrections
     }
 
     /// <summary>Forgets the forgiven distance, because the player was moved instantly.</summary>
-    public void Reset() => this.Forgiven = 0.0;
+    public void Reset()
+    {
+        this.Forgiven = 0.0;
+        this._lastCorrectionAt = this._clock.UtcNow;
+    }
 }

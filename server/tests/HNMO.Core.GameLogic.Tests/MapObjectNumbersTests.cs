@@ -36,6 +36,28 @@ internal class MapObjectNumbersTests
         Assert.That(numbers.TakeForObject(), Is.EqualTo(30_000));
     }
 
+    /// <summary>Numbers of drops are reused at once. Those of objects rest until every other one was used.</summary>
+    [Test]
+    public void DropsReuseNumbersBeforeObjectsDo()
+    {
+        var numbers = new MapObjectNumbers();
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.That(numbers.TakeForDrop(), Is.EqualTo(i));
+            Assert.That(numbers.TakeForObject(), Is.EqualTo(513 + i));
+        }
+
+        foreach (var released in new ushort[] { 3, 1, 516, 514 })
+        {
+            numbers.Release(released);
+        }
+
+        Assert.That(new[] { numbers.TakeForDrop(), numbers.TakeForDrop(), numbers.TakeForDrop() }, Is.EqualTo(new[] { 3, 1, 5 }));
+        Assert.That(Enumerable.Range(0, 32_767 - 517).Select(_ => (int)numbers.TakeForObject()), Is.EqualTo(Enumerable.Range(518, 32_767 - 517)));
+        Assert.That(new[] { numbers.TakeForObject(), numbers.TakeForObject() }, Is.EqualTo(new[] { 516, 514 }));
+        Assert.That(() => numbers.TakeForObject(), Throws.InvalidOperationException);
+    }
+
     [Test]
     public void ZeroIsNeverReused()
     {
