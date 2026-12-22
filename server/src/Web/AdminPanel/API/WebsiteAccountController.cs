@@ -109,7 +109,6 @@ public sealed class WebsiteAccountController(
         var wCoinP = SumBalanceWithPending(account.WCoinP, pendingGrants, CashShopCoinType.WCoinP);
         var goblinPoints = SumBalanceWithPending(account.GoblinPoints, pendingGrants, CashShopCoinType.GoblinPoints);
         var online = await loginServer.GetSnapshotAsync().ConfigureAwait(false);
-        var presence = await WebsiteAccountPresence.ReadAsync(account, online, servers, logger, cancellationToken).ConfigureAwait(false);
         Account? realmAccount = account;
         if (SharedPersistenceResolver.IsSeparateProvider(persistence, shared))
         {
@@ -117,6 +116,8 @@ public sealed class WebsiteAccountController(
             realmAccount = await realmContext.GetAccountByLoginNameAsync(account.LoginName, cancellationToken).ConfigureAwait(false);
         }
 
+        // The characters shown are the ones of this season; the shared account has others, or none.
+        var presence = await WebsiteAccountPresence.ReadAsync(realmAccount ?? account, online, servers, logger, cancellationToken).ConfigureAwait(false);
         var vipLevel = realmAccount is null ? 0 : (int)realmAccount.GetAccountAttributeValue(Stats.IsVip, DateTime.UtcNow);
         var vipConfig = await PlugInSettings.ReadActiveAsync<VipConfiguration>(persistence, typeof(VipPlugIn), cancellationToken).ConfigureAwait(false);
         var vipTier = vipConfig?.Levels.FirstOrDefault(l => l.Id == vipLevel);

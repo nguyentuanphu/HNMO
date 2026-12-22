@@ -333,6 +333,54 @@ public sealed class SharedAccountRoutingWhenSeasonSixOffTests
         Assert.That(canonLoginRes, Is.InstanceOf<OkObjectResult>());
     }
 
+    /// <summary>
+    /// The account page shows the characters of the season which runs. They are only in its own database, not in the shared
+    /// one; asking who is online for the shared account made the page, and so the website's sign-in, fail for all of them.
+    /// </summary>
+    /// <param name="online">Whether the player is in the game.</param>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task OverviewShowsCharactersOfTheSeasonWhichRunsAsync([Values] bool online)
+    {
+        using (var sharedPlayers = this._sharedDb.CreateNewPlayerContext(this._sharedConfig))
+        {
+            var account = sharedPlayers.CreateNew<Account>();
+            account.LoginName = "dora";
+            account.PasswordHash = BCrypt.Net.BCrypt.HashPassword("dora-pass", 4);
+            account.State = AccountState.Normal;
+            await sharedPlayers.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        await SeasonSharedAccounts.MirrorAsync(this._sharedStore, () => this._s9Db.CreateNewPlayerContext(this._s9Config), "dora").ConfigureAwait(false);
+        Guid characterId;
+        using (var s9Players = this._s9Db.CreateNewPlayerContext(this._s9Config))
+        {
+            var account = await s9Players.GetAccountByLoginNameAsync("dora").ConfigureAwait(false);
+            var character = s9Players.CreateNew<Character>();
+            character.Name = "DoraNine";
+            account!.Characters.Add(character);
+            characterId = character.GetId();
+            await s9Players.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var login = new Mock<ILoginServer>();
+        login.Setup(l => l.GetSnapshotAsync()).ReturnsAsync(online ? new Dictionary<string, byte> { ["dora"] = 0 } : []);
+        var server = new Mock<IManageableServer>();
+        server.SetupGet(s => s.Type).Returns(ServerType.GameServer);
+        server.SetupGet(s => s.Id).Returns(0);
+        server.As<IGameServerAdministration>().Setup(s => s.GetPlayerAsync("DoraNine", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new LivePlayerInfo(characterId, "dora", "DoraNine", 0, 1, 2, 300, 0, null, false));
+        var controller = CreateWebsiteAccountController(this._s9Db, ConfigSource(this._s9Config), login.Object, server.Object);
+
+        var result = await controller.OverviewAsync(new WebsiteAccountRequest("dora", "dora-pass")).ConfigureAwait(false);
+
+        Assert.That(result, Is.InstanceOf<OkObjectResult>());
+        var shown = System.Text.Json.JsonSerializer.SerializeToElement(((OkObjectResult)result).Value).GetProperty("characters");
+        Assert.That(shown.GetArrayLength(), Is.EqualTo(1));
+        Assert.That(shown[0].GetProperty("Name").GetString(), Is.EqualTo("DoraNine"));
+        Assert.That(shown[0].GetProperty("online").GetBoolean(), Is.EqualTo(online));
+    }
+
     private static IDataSource<GameConfiguration> ConfigSource(GameConfiguration config)
     {
         var mock = new Mock<IDataSource<GameConfiguration>>();
@@ -343,10 +391,11 @@ public sealed class SharedAccountRoutingWhenSeasonSixOffTests
     private static WebsiteAccountController CreateWebsiteAccountController(
         IPersistenceContextProvider persistence,
         IDataSource<GameConfiguration> configSource,
-        ILoginServer login)
+        ILoginServer login,
+        params IManageableServer[] running)
     {
         var servers = new Mock<IServerProvider>();
-        servers.SetupGet(s => s.Servers).Returns([]);
+        servers.SetupGet(s => s.Servers).Returns([.. running]);
         return new WebsiteAccountController(persistence, configSource, login, servers.Object, NullLogger<WebsiteAccountController>.Instance)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
