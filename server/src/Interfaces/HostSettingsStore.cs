@@ -25,6 +25,12 @@ public static class HostSettingsStore
     public const int RestartExitCode = 75;
 
     /// <summary>
+    /// The exit code returned by the server process when it refuses to start, because a newer version already moved the
+    /// game data. Starting it again doesn't help.
+    /// </summary>
+    public const int NewerDataExitCode = 76;
+
+    /// <summary>
     /// The default settings file name inside the <c>save</c> directory.
     /// </summary>
     public const string FileName = "hnmo-settings.json";
