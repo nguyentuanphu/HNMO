@@ -1805,19 +1805,28 @@ public static class ControlOperations
             throw new InvalidDataException("Could not read live hnmo-settings.json to preserve credentials; refusing to overwrite live settings.", ex);
         }
 
-        JsonObject liveObj;
+        JsonObject? liveObj = null;
+        JsonException? damage = null;
         try
         {
-            liveObj = JsonNode.Parse(liveBytes) as JsonObject
-                ?? throw new InvalidDataException("Live hnmo-settings.json is not a valid JSON object; refusing to overwrite live credentials.");
+            liveObj = JsonNode.Parse(liveBytes) as JsonObject;
         }
         catch (JsonException ex)
         {
-            throw new InvalidDataException("Live hnmo-settings.json is malformed JSON; refusing to overwrite live credentials.", ex);
+            damage = ex;
         }
         finally
         {
             CryptographicOperations.ZeroMemory(liveBytes);
+        }
+
+        // A damaged file is what the host repairs with this restore: the credentials are then the ones HNMO last read.
+        liveObj ??= HostSettingsStore.GetLastRead(liveSettingsPath) is { } lastRead
+            ? JsonNode.Parse(lastRead) as JsonObject
+            : null;
+        if (liveObj is null)
+        {
+            throw new InvalidDataException("Live hnmo-settings.json is malformed JSON; refusing to overwrite live credentials.", damage);
         }
 
         if (RestoreEmptyCredentials(restoredObj, liveObj, insideConnectionStrings: false))

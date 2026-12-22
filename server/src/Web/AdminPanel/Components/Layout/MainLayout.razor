@@ -241,6 +241,7 @@
         <ToastContainer />
 
         <article class="content px-4 py-3">
+            <HostSettingsUnreadableBanner Page="@this.NavigationManager.Uri" />
             <HostUpdateBanner />
             <GoogleNoticeBanner />
             @if (this._isAdministrator && this.ServiceProvider.GetService<DataProtectionKeyStorageStatus>() is { MigrationIncomplete: true } dpStatus)

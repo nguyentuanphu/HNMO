@@ -148,7 +148,8 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
         AdminRbacMigration.SchemaSql,
         PostgresGiftItemStore.EnsureTableSql,
         PostgresGmCommandLogStore.EnsureTableSql,
-        PostgresArenaShared.SchemaSql);
+        PostgresArenaShared.SchemaSql,
+        PostgresMissedWelcomeCoins.SchemaSql);
 
     /// <inheritdoc />
     public Task CreateSnapshotAsync(Stream outputStream, CancellationToken cancellationToken = default) =>

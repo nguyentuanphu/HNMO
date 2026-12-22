@@ -241,7 +241,35 @@ if (launcherOptions.Enabled || File.Exists(settingsPath))
 {
     var legacyAppSettings = Path.Combine(bridgeRoot, "appsettings.json");
     var legacyConnectionXml = Path.GetFullPath(Path.Combine(bridgeRoot, launcherOptions.ServerPath, "ConnectionSettings.xml"));
-    hostSettings = HostSettingsStore.LoadOrMigrate(settingsPath, legacyAppSettings, legacyConnectionXml);
+    var isNewSettingsFile = !File.Exists(settingsPath);
+    try
+    {
+        hostSettings = HostSettingsStore.LoadOrMigrate(settingsPath, legacyAppSettings, legacyConnectionXml, HostSettingsStore.StartBusyWait);
+    }
+    catch (HostSettingsUnreadableException ex)
+    {
+        // Ports, seasons and limits would all be wrong with default settings: the host's file stays as it is, and HNMO
+        // says in the console, in the log and (by its exit code) in the tray what to do.
+        try
+        {
+            var logs = Directory.CreateDirectory(Path.Combine(configuredSaveDir, "logs")).FullName;
+            File.AppendAllText(Path.Combine(logs, "launcher.log"), $"{ControlOperations.FormatSydneyTime(DateTimeOffset.UtcNow)} {ex.Message}{Environment.NewLine}");
+        }
+        catch (Exception log) when (log is IOException or UnauthorizedAccessException)
+        {
+            // The console shows it.
+        }
+
+        Console.Error.WriteLine(ex.Message);
+        Environment.ExitCode = HostSettingsStore.UnreadableSettingsExitCode;
+        return;
+    }
+
+    Console.WriteLine("HNMO: settings read / đã đọc cài đặt"); // start-hnmo.sh waits for it
+    if (OldWelcomeCoins.TakeOver(settingsPath, hostSettings, isNewSettingsFile, builder.Configuration.GetSection("Portal")) is { } welcomeCoins)
+    {
+        Console.WriteLine(welcomeCoins);
+    }
 
     launcherOptions.SettingsFilePath = settingsPath;
     if (!HasArg("--Launcher:Enabled"))

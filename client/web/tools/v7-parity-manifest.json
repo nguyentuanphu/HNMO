@@ -17,6 +17,7 @@
     "combatOverlay.ts": { "kind": "planned", "group": 1, "targetRml": "hud_status.rml" },
     "commandWindow.ts": { "kind": "desktop", "desktopRml": "command_window.rml" },
     "communityWindow.ts": { "kind": "planned", "group": 5, "targetRml": "community_window.rml" },
+    "characterLabel.ts": { "kind": "helper", "note": "Level and class of a character as text nodes of their own, so that both follow the language" },
     "confirmDialog.ts": { "kind": "desktop", "desktopRml": "generic_confirm_dialog.rml" },
     "duelAndGens.ts": { "kind": "helper", "note": "Shared duel/gens helper" },
     "duelWindows.ts": { "kind": "desktop", "desktopRml": "duel_window.rml" },
