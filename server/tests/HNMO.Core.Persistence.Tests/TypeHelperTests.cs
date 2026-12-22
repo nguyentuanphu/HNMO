@@ -84,6 +84,14 @@ public class TypeHelperTests
         }
     }
 
+    /// <summary>The first of several stored types counts.</summary>
+    [Test]
+    public void FirstOfSeveralTypesCounts()
+    {
+        var assembly = CreateAssembly("WithSeveral", null, "Thing", "SecondThing", "ThirdThing");
+        Assert.That(TypeHelper.GetPersistentTypeOf(assembly, typeof(Thing)), Is.EqualTo(assembly.GetTypes().First()).And.Property("Name").EqualTo("Thing"));
+    }
+
     /// <summary>A type which is further below isn't a stored type.</summary>
     [Test]
     public void OnlyTheDirectBaseCounts()
@@ -125,7 +133,7 @@ public class TypeHelperTests
         Assert.That(() => TypeHelper.CreateNew(origin, typeof(Uri)), Throws.ArgumentException);
     }
 
-    private static Assembly CreateAssembly(string name, Type? registry)
+    private static Assembly CreateAssembly(string name, Type? registry, params string[] types)
     {
         var builder = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName(name), AssemblyBuilderAccess.Run);
         if (registry is not null)
@@ -133,7 +141,12 @@ public class TypeHelperTests
             builder.SetCustomAttribute(new CustomAttributeBuilder(typeof(PersistentTypeRegistryAttribute).GetConstructors()[0], [registry]));
         }
 
-        builder.DefineDynamicModule(name).DefineType(name + ".Thing", TypeAttributes.Public | TypeAttributes.Class, typeof(Thing)).CreateType();
+        var module = builder.DefineDynamicModule(name);
+        foreach (var type in types.DefaultIfEmpty("Thing"))
+        {
+            module.DefineType($"{name}.{type}", TypeAttributes.Public | TypeAttributes.Class, typeof(Thing)).CreateType();
+        }
+
         return builder;
     }
 

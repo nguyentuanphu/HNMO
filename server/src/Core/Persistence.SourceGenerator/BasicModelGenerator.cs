@@ -12,6 +12,10 @@ using HNMO.Annotations;
 /// Creates the simple stored classes. Each one derives from its type of the data model and adds an identifier,
 /// lists which are never missing, and properties with the prefix "Raw", which have the stored classes as types.
 /// </summary>
+/// <remarks>
+/// It reports no diagnostics of a compiler, because it is a program. The spec leaves that open. A registry of the types isn't made here.
+/// Unconfirmed: a reference to a type without a stored class stops the generator.
+/// </remarks>
 public class BasicModelGenerator : IUnboundSourceGenerator
 {
     private const string Configuration = "global::HNMO.DataModel.Configuration.GameConfiguration";

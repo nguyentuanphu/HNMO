@@ -10,7 +10,7 @@ public partial class ConstValueAttribute
     /// <summary>Initializes a new instance of the <see cref="ConstValueAttribute"/> class.</summary>
     /// <param name="value">The value.</param>
     /// <param name="definition">The definition.</param>
-    /// <remarks>A constructor which is called by its arguments needs exactly as many parameters.</remarks>
+    /// <remarks>A constructor which is called by its arguments needs exactly as many parameters. Unconfirmed: the spec has only the name of this hand-written part.</remarks>
     public ConstValueAttribute(float value, global::HNMO.AttributeSystem.AttributeDefinition definition)
         : base(value, definition)
     {

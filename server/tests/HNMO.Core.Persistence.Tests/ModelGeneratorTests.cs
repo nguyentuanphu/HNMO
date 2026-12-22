@@ -28,6 +28,8 @@ public class ModelGeneratorTests
     [TestCase(1)]
     [TestCase(1, "HNMO.Persistence")]
     [TestCase(2, "HNMO.Unknown", "out")]
+    [TestCase(2, "HNMO.Unknown", "out", "more")]
+    [TestCase(2, "hnmo.persistence", "out")]
     [TestCase(2, "HNMO.Persistence.EntityFramework", "out")]
     public void WrongArgumentsHaveTheirExitCode(int expected, params string[] args)
     {
@@ -68,6 +70,11 @@ public class ModelGeneratorTests
         Assert.That(StoredTypes.Select(x => x.BaseType), Is.EquivalentTo(expected));
     }
 
+    /// <summary>The types of other projects come last, in the order of section 2.5.2.</summary>
+    [Test]
+    public void TypesOfOtherProjectsComeLast()
+        => Assert.That(new BasicModelGenerator().GenerateSources().Select(x => x.Name).TakeLast(7), Is.EqualTo(new[] { "AttributeDefinition", "StatAttribute", "ConstValueAttribute", "AttributeRelationship", "LetterHeader", "Friend", "PlugInConfiguration" }));
+
     /// <summary>The general shape, and PSG-008.</summary>
     /// <param name="type">The type.</param>
     [TestCaseSource(nameof(StoredTypes))]
@@ -80,7 +87,9 @@ public class ModelGeneratorTests
         Assert.That(type.GetConstructor(Type.EmptyTypes), Is.Not.Null);
         foreach (var constructor in model.GetConstructors())
         {
-            Assert.That(type.GetConstructor([.. constructor.GetParameters().Select(x => x.ParameterType)]), Is.Not.Null, constructor.ToString());
+            var stored = type.GetConstructor([.. constructor.GetParameters().Select(x => x.ParameterType)]);
+            Assert.That(stored, Is.Not.Null, constructor.ToString());
+            Assert.That(stored!.GetParameters().Select(x => x.RawDefaultValue), Is.EqualTo(constructor.GetParameters().Select(x => x.RawDefaultValue)));
         }
 
         foreach (var property in model.GetProperties())
@@ -96,7 +105,7 @@ public class ModelGeneratorTests
 
             var wrapper = type.GetProperty(property.Name, Declared)!;
             Assert.That(wrapper.PropertyType, Is.EqualTo(property.PropertyType));
-            Assert.That(wrapper.IsDefined(typeof(JsonIgnoreAttribute)), Is.True);
+            Assert.That((wrapper.IsDefined(typeof(JsonIgnoreAttribute)), raw.IsDefined(typeof(JsonIgnoreAttribute))), Is.EqualTo((true, false)));
             Assert.That(raw.GetCustomAttribute<JsonPropertyNameAttribute>()!.Name, Is.EqualTo(char.ToLowerInvariant(property.Name[0]) + property.Name[1..]));
             Assert.That((wrapper.SetMethod?.IsPublic, wrapper.SetMethod?.IsFamily), Is.EqualTo((property.SetMethod?.IsPublic, property.SetMethod?.IsFamily)));
             if (property.PropertyType.IsGenericType)
@@ -134,8 +143,13 @@ public class ModelGeneratorTests
                     var other = Activator.CreateInstance(property.PropertyType.GetGenericArguments()[0]);
                     var list = (System.Collections.IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(wrapper.PropertyType.GetGenericArguments()))!;
                     list.Add(other);
+                    list.Add(element);
+                    list.Add(other);
                     setter.Invoke(stored, [list]);
-                    Assert.That(((System.Collections.IEnumerable)property.GetValue(stored)!).Cast<object>().Single(), Is.SameAs(other));
+                    var values = ((System.Collections.IEnumerable)property.GetValue(stored)!).Cast<object>().ToList();
+                    Assert.That((values.Count, ReferenceEquals(values[0], other), ReferenceEquals(values[1], element), ReferenceEquals(values[2], other)), Is.EqualTo((3, true, true, true)));
+                    setter.Invoke(stored, [wrapper.GetValue(stored)]);
+                    Assert.That(((System.Collections.IEnumerable)property.GetValue(stored)!).Cast<object>().Count(), Is.EqualTo(3), "It can be set to itself.");
                 }
             }
             else if (wrapper.SetMethod is not null)
@@ -145,6 +159,15 @@ public class ModelGeneratorTests
                 Assert.That(property.GetValue(stored), Is.SameAs(value));
                 property.SetValue(stored, null);
                 Assert.That(wrapper.GetValue(stored), Is.Null);
+                wrapper.SetMethod.Invoke(stored, [value]);
+                wrapper.SetMethod.Invoke(stored, [null]);
+                Assert.That(property.GetValue(stored), Is.Null);
+
+                // An object which can't be stored is visible only for the data model.
+                var plain = Activator.CreateInstance(wrapper.PropertyType);
+                wrapper.SetMethod.Invoke(stored, [plain]);
+                Assert.That(wrapper.GetValue(stored), Is.SameAs(plain));
+                Assert.That(property.GetValue(stored), Is.Null);
             }
         }
 
@@ -162,6 +185,7 @@ public class ModelGeneratorTests
         Assert.That(new BasicModel.Account { Id = id }, Is.EqualTo(new BasicModel.Account { Id = id }));
         Assert.That(new BasicModel.Account { Id = id }.GetHashCode(), Is.EqualTo(new BasicModel.Account { Id = id }.GetHashCode()).And.EqualTo(id.GetHashCode()));
         Assert.That(new BasicModel.Account().Equals(new BasicModel.Character()), Is.True, "The type isn't compared.");
+        Assert.That(new BasicModel.Account().Equals(new BasicModel.Account()), Is.True, "The empty identifier is one like the others.");
         Assert.That(new BasicModel.Account { Id = id }, Is.Not.EqualTo(new BasicModel.Account()));
         Assert.That(new BasicModel.Account().Equals("text"), Is.False);
         Assert.That(new BasicModel.Account().Equals(null), Is.False);

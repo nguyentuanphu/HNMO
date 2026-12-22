@@ -60,6 +60,8 @@ public class RepositoryProviderTests
     [TestCase(new[] { typeof(Thing), typeof(Stored.Thing) }, typeof(Stored.Thing), 1)]
     [TestCase(new[] { typeof(Stored.Thing), typeof(Third.Thing) }, typeof(Stored.Thing), 0)]
     [TestCase(new[] { typeof(Stored.Thing), typeof(Third.Thing) }, typeof(Third.Thing), 1)]
+    [TestCase(new[] { typeof(Stored.Thing), typeof(Other.Thing) }, typeof(Thing), 0, Description = "The first one counts.")]
+    [TestCase(new[] { typeof(Other.Thing), typeof(Stored.Thing) }, typeof(Thing), 0, Description = "The first one counts.")]
     [TestCase(new[] { typeof(Thing) }, typeof(Third.Thing), 0, Description = "Two steps down.")]
     [TestCase(new[] { typeof(Third.Thing) }, typeof(Thing), 0, Description = "Two steps up.")]
     public void EachStoredTypeHasItsOwnRepository(Type[] registered, Type requested, int expected)

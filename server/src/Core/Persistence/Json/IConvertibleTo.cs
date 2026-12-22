@@ -6,7 +6,7 @@ namespace HNMO.Persistence.Json;
 
 /// <summary>Can be converted to another type.</summary>
 /// <typeparam name="TTarget">The other type.</typeparam>
-/// <remarks>Unconfirmed: the namespace. The spec has two of them for this type.</remarks>
+/// <remarks>Unconfirmed: the namespace, because the spec has two of them for this type, and the <c>out</c> of the parameter.</remarks>
 public interface IConvertibleTo<out TTarget>
 {
     /// <summary>Converts this object.</summary>

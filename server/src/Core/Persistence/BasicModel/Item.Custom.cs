@@ -8,9 +8,13 @@ namespace HNMO.Persistence.BasicModel;
 public partial class Item
 {
     /// <inheritdoc />
+    /// <remarks>
+    /// Unconfirmed: the copy gets a new identifier. The spec doesn't say which one it has. With an empty one, all copies
+    /// would be equal, and a second copy of the item would lose all but one of them.
+    /// </remarks>
     protected override HNMO.DataModel.Entities.ItemOptionLink CloneItemOptionLink(HNMO.DataModel.Entities.ItemOptionLink link)
     {
-        var clone = new ItemOptionLink();
+        var clone = new ItemOptionLink { Id = GuidV7.NewGuid() };
         clone.AssignValues(link);
         return clone;
     }
