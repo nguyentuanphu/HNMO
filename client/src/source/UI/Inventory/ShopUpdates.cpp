@@ -189,10 +189,13 @@ void ReloadCashShopZones()
     g_pInGameShop->InitZoneBtn();
 }
 
-void SetCashShopBanner(std::wstring_view fileName, std::wstring_view url)
+void ReportCashShopBalance()
 {
-    std::wstring file(fileName);
-    std::wstring link(url);
-    g_pInGameShop->InitBanner(file.data(), link.data());
+    g_pInGameShop->OnPointInfoReceived();
+}
+
+void SetCashShopBanner(std::wstring_view fileName, std::wstring_view /*url*/)
+{
+    g_pInGameShop->SetBuiltInBanner(std::wstring(fileName).c_str());
 }
 }

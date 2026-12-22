@@ -94,6 +94,7 @@ SeasonNineClientState& SeasonNineClientState::Instance()
 void SeasonNineClientState::Reset()
 {
     m_requested = false;
+    m_featuresRequested = false;
     m_hasServerFeatures = false;
     m_isSeasonNineRealm = false;
     m_isClassicRealm = false;
@@ -159,12 +160,27 @@ void SeasonNineClientState::RequestAllOnce()
     }
 
     m_requested = true;
-    SocketClient->ToGameServer()->SendHnmoSeasonNineClientRequest();
+    RequestFeaturesOnce();
     if (!IsClassicRealm())
     {
         SocketClient->ToGameServer()->SendHnmoMuunCommand(1, 0);
         SocketClient->ToGameServer()->SendHnmoPentagramCommand(1, 0, 0, 0);
     }
+}
+
+void SeasonNineClientState::RequestFeatures()
+{
+    if (SocketClient == nullptr)
+        return;
+
+    m_featuresRequested = true;
+    SocketClient->ToGameServer()->SendHnmoSeasonNineClientRequest();
+}
+
+void SeasonNineClientState::RequestFeaturesOnce()
+{
+    if (!m_featuresRequested)
+        RequestFeatures();
 }
 
 bool SeasonNineClientState::HandlePacket(const BYTE* data, int32_t size)

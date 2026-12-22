@@ -7422,6 +7422,18 @@
   <data name="Send Gift Items" xml:space="preserve">
     <value>Send Gift Items</value>
   </data>
+  <data name="Top Up Coins" xml:space="preserve">
+    <value>Top Up Coins</value>
+  </data>
+  <data name="Balance updated." xml:space="preserve">
+    <value>Balance updated.</value>
+  </data>
+  <data name="Choose the package you want to give." xml:space="preserve">
+    <value>Choose the package you want to give.</value>
+  </data>
+  <data name="The host website is not available." xml:space="preserve">
+    <value>The host website is not available.</value>
+  </data>
   <data name="Item: %s" xml:space="preserve">
     <value>Item: %s</value>
   </data>

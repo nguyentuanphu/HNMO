@@ -117,14 +117,9 @@ bool CInGameShopSystem::ScriptDownload()
 {
     m_bFirstScriptDownloaded = true;
 
-    wchar_t szScriptRemotePathforDMZ[MAX_TEXT_LENGTH];
-    m_szScriptIPAddress[0] = L'\0';
-    m_szScriptRemotePath[0] = L'\0';
-    (void)szScriptRemotePathforDMZ;
-    m_ShopManager.SetListManagerInfo(HTTP, m_szScriptIPAddress, L"", L"", m_szScriptRemotePath,
-                                     GetLocalShopFolder(kScriptFolder).c_str(), m_ScriptVerInfo, 10000);
+    m_ShopManager.SetListManagerInfo(GetLocalShopFolder(kScriptFolder).c_str(), m_ScriptVerInfo);
 
-    WZResult res = m_ShopManager.LoadScriptList(false);
+    WZResult res = m_ShopManager.LoadScriptList();
 
     if (!res.IsSuccess())
     {
@@ -161,24 +156,10 @@ bool CInGameShopSystem::BannerDownload()
 {
     m_bFirstBannerDownloaded = true;
 
-    wchar_t szBannerRemotePathforDMZ[MAX_TEXT_LENGTH];
+    m_BannerManager.SetListManagerInfo(GetLocalShopFolder(kBannerFolder).c_str(), m_BannerVerInfo);
 
-    m_szBannerIPAddress[0] = L'\0';
-    m_szBannerRemotePath[0] = L'\0';
-    (void)szBannerRemotePathforDMZ;
+    WZResult res = m_BannerManager.LoadScriptList();
 
-#ifdef KJH_MOD_SHOP_SCRIPT_DOWNLOAD
-    m_BannerManager.SetListManagerInfo(HTTP, m_szBannerIPAddress, L"", L"", m_szBannerRemotePath,
-                                       GetLocalShopFolder(kBannerFolder).c_str(), m_BannerVerInfo, 4000);
-#else // KJH_MOD_SHOP_SCRIPT_DOWNLOAD
-    m_BannerManager.SetListManagerInfo(HTTP, m_szIPAddress, "", "", m_szBannerRemotePath,
-                                       GetLocalShopFolder(kBannerFolder).c_str(), m_BannerVerInfo);
-#endif // KJH_MOD_SHOP_SCRIPT_DOWNLOAD
-
-    // DownLoad & Load
-    WZResult res = m_BannerManager.LoadScriptList(false);
-
-    // DownLoad & Load
     if (!res.IsSuccess())
     {
         m_pBannerList = NULL;
@@ -204,6 +185,16 @@ bool CInGameShopSystem::BannerDownload()
 }
 
 #ifdef KJH_MOD_SHOP_SCRIPT_DOWNLOAD
+bool CInGameShopSystem::LoadChangedFiles()
+{
+    if (IsScriptDownload() && !ScriptDownload())
+        return false;
+    // The shop opens without its banner too.
+    if (IsBannerDownload())
+        BannerDownload();
+    return true;
+}
+
 bool CInGameShopSystem::IsScriptDownload()
 {
 #ifdef CONSOLE_DEBUG
@@ -544,6 +535,18 @@ bool CInGameShopSystem::GetPackageInfo(int iPackageSeq, int iPackageAttrType, OU
     }
 
     return false;
+}
+
+std::wstring CInGameShopSystem::GetPackagePeriodText(CShopPackage& package)
+{
+    int productSeq = 0;
+    int period = 0;
+    wchar_t unit[MAX_TEXT_LENGTH] = {};
+    package.SetProductSeqFirst();
+    if (!package.GetProductSeqNext(productSeq) ||
+        !GetProductInfoFromProductSeq(productSeq, IGS_PRODUCT_ATT_TYPE_USE_LIMIT_PERIOD, period, unit) || period <= 0)
+        return L"-";
+    return std::to_wstring(period) + L" " + unit;
 }
 
 bool CInGameShopSystem::GetProductInfoFromPriceSeq(int iProductSeq, int iPriceSeq, int iAttrType, OUT int& iValue, OUT wchar_t* pszUnitName)
