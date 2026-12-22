@@ -1165,6 +1165,9 @@ Inventory Extensions: {18}</value>
   <data name="DiscordLinkCode" xml:space="preserve">
     <value>Your code to link Discord is {0}. In Discord, choose the command /link of the bot from the list and enter the code within {1} minutes.</value>
   </data>
+  <data name="DiscordLinkCodeCooldown" xml:space="preserve">
+    <value>Please wait {0} seconds before requesting another Discord link code.</value>
+  </data>
   <data name="DiscordLinked" xml:space="preserve">
     <value>Your account is linked to the Discord user {0}, who appears as {1}. Use /discord unlink to remove the link.</value>
   </data>

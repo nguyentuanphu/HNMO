@@ -133,7 +133,8 @@ public class Launcher : ILauncher
         var hasTicket = !string.IsNullOrWhiteSpace(loginTicket) && !string.IsNullOrWhiteSpace(loginUsername);
         var sanitizedHostName = NormalizeHostNameForEnvironment(hostName);
         var hasHostName = sanitizedHostName is not null;
-        var needsEnvironment = hasTicket || hasHostName;
+        var hasInheritedHostName = Environment.GetEnvironmentVariable("HNMO_HOST_NAME") is not null;
+        var needsEnvironment = hasTicket || hasHostName || hasInheritedHostName;
         var startInfo = new ProcessStartInfo(fullPath)
         {
             WorkingDirectory = workingDir,
@@ -153,6 +154,10 @@ public class Launcher : ILauncher
         if (hasHostName)
         {
             startInfo.Environment["HNMO_HOST_NAME"] = sanitizedHostName!;
+        }
+        else if (!startInfo.UseShellExecute)
+        {
+            startInfo.Environment.Remove("HNMO_HOST_NAME");
         }
 
         foreach (var argument in BuildArguments(host, port))
@@ -234,8 +239,12 @@ public class Launcher : ILauncher
     }
 
     private static bool IsBidiFormatCodePoint(int codePoint) =>
-        (codePoint >= 0x202A && codePoint <= 0x202E)
-        || (codePoint >= 0x2066 && codePoint <= 0x2069);
+        codePoint == 0x061C
+        || (codePoint >= 0x200B && codePoint <= 0x200F)
+        || (codePoint >= 0x2028 && codePoint <= 0x2029)
+        || (codePoint >= 0x202A && codePoint <= 0x202E)
+        || (codePoint >= 0x2066 && codePoint <= 0x2069)
+        || codePoint == 0xFEFF;
 
     private static string? NormalizeHostNameForEnvironment(string? rawHostName)
     {

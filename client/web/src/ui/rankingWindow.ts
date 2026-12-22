@@ -126,7 +126,7 @@ export class RankingWindow {
 
   /** Handles incoming S2C packets and extracts HnmoRankingState (F5 47). */
   handle(bytes: Uint8Array): void {
-    if (bytes[0] !== 0xc2 || bytes[2] !== 0xf5 || bytes[3] !== SUBCODE_STATE) return;
+    if (bytes.length < 5 || bytes[0] !== 0xc2 || bytes[3] !== 0xf5 || bytes[4] !== SUBCODE_STATE) return;
     try {
       const pkt = read<{ Json: string }>('ServerToClient', 'HnmoRankingState', bytes);
       this.state = JSON.parse(pkt.Json) as RankingStatePayload;

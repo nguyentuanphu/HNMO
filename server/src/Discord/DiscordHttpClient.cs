@@ -22,5 +22,5 @@ public static class DiscordHttpClient
     /// Creates the HTTP client. It lives as long as the process, so it isn't disposed.
     /// </summary>
     /// <returns>The HTTP client.</returns>
-    public static HttpClient Create() => new() { Timeout = Timeout };
+    public static HttpClient Create() => new(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = Timeout };
 }

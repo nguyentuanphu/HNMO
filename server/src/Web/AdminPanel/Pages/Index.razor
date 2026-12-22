@@ -14,6 +14,10 @@
 <h1>@Resources.Dashboard</h1>
 <PageHelp Text="@HelpResources.PageHelpTextIndex" />
 
+<AuthorizeView Policy="@AdminPolicies.Administrator">
+    <DonationStrip />
+</AuthorizeView>
+
 <p class="text-body-secondary">@Resources.WelcomeMessage</p>
 
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
@@ -32,9 +36,9 @@
         </select>
     </div>
 </div>
-@if (!string.IsNullOrEmpty(this._timeZoneNotice))
+@if (this.TimeZoneNotice is { } timeZoneNotice)
 {
-    <div id="dashboard-timezone-restart-notice" class="alert alert-warning py-2 mb-3" role="status">@this._timeZoneNotice</div>
+    <div id="dashboard-timezone-restart-notice" class="alert alert-warning py-2 mb-3" role="status">@timeZoneNotice</div>
 }
 @if (!string.IsNullOrEmpty(this._auditChainWarning))
 {
@@ -381,6 +385,15 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                             <a class="quick-link" href="@link.Href"><span class="oi @link.Icon" aria-hidden="true"></span> @link.Caption</a>
                         }
                     </div>
+                    @if (this._showAdvancedTools)
+                    {
+                        <div class="quick-links mt-2" id="dashboard-raw-config-links">
+                            @foreach (var link in RawGameConfigurationLinks)
+                            {
+                                <a class="quick-link" href="@link.Href"><span class="oi @link.Icon" aria-hidden="true"></span> @link.Caption</a>
+                            }
+                        </div>
+                    }
                 </div>
             </section>
             <CastleSiegeCard />

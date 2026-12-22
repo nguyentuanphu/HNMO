@@ -121,6 +121,8 @@ CREDIT_SERVER_STATIC = (
 )
 CREDIT_LAUNCHER_BINARIES = ('launcher/Start HNMO.exe', 'launcher/Start HNMO.dll')
 CREDIT_EXACT_PATHS = frozenset({
+    'server/HNMO.Startup.exe',
+    'server/HNMO.Startup',
     'server/HNMO.Web.AdminPanel.dll',
     'web/HNMO.dll',
     'web/HNMO.exe',
@@ -181,9 +183,9 @@ def required_files(target: str) -> list[str]:
         # the app hosts of the build machine are removed, the .dll files start it.
         return ['server/HNMO.Startup.dll', 'web/HNMO.dll']
     if target.startswith('win-'):
-        return ['server/HNMO.Startup.exe', 'server/HNMO.Startup.dll', 'web/HNMO.exe']
+        return ['server/HNMO.Startup.exe', 'web/HNMO.exe']
     if target.startswith(('linux-', 'osx-')):
-        return ['server/HNMO.Startup', 'server/HNMO.Startup.dll', 'web/HNMO']
+        return ['server/HNMO.Startup', 'web/HNMO']
     raise ValueError(f'unknown package target {target!r}')
 
 
@@ -220,6 +222,30 @@ def is_credit_file(rel: str) -> bool:
     return False
 
 
+def _is_single_file_target(target: str) -> bool:
+    return target.startswith(('win-', 'linux-', 'osx-'))
+
+
+def _validate_single_file_server_layout(folder: str, target: str) -> None:
+    """Fail closed if a single-file package contains loose DLLs (other than win-* native) or startup JSONs."""
+    if not _is_single_file_target(target):
+        return
+    server_dir = os.path.join(folder, 'server')
+    if not os.path.isdir(server_dir):
+        return
+    for root, _dirs, filenames in os.walk(server_dir, followlinks=False):
+        for name in sorted(filenames):
+            full = os.path.join(root, name)
+            rel = os.path.relpath(full, folder).replace('\\', '/')
+            low = rel.lower()
+            if low.endswith('.dll'):
+                if target.startswith('win-') and rel == 'server/HNMO.Security.Native.dll':
+                    continue
+                raise VerifyError(f'loose DLL is forbidden in single-file package {target}: {rel}')
+            if os.path.basename(low) in ('hnmo.startup.deps.json', 'hnmo.startup.runtimeconfig.json'):
+                raise VerifyError(f'loose startup config is forbidden in single-file package {target}: {rel}')
+
+
 def integrity_files(folder: str, target: str) -> list[str]:
     """The security-sensitive immutable files of the folder, exact paths, sorted; raises on a missing or colliding one."""
     names = {d: entries_of(folder, d) for d in ('', 'server', 'web', 'launcher', 'web/wwwroot', 'web/wwwroot/js')}
@@ -232,6 +258,7 @@ def integrity_files(folder: str, target: str) -> list[str]:
     missing = [r for r in required if not exists(r)]
     if missing:
         raise VerifyError(f'required program files missing for {target}: {", ".join(missing)}')
+    _validate_single_file_server_layout(folder, target)
     files = list(required)
     native_lib_names = ('HNMO.Security.Native.dll', 'libHNMO.Security.Native.so', 'libHNMO.Security.Native.dylib')
     files += [f'server/{n}' for n in sorted(names['server']) if (n.startswith('HNMO.') and n.endswith('.dll')) or n in native_lib_names]
@@ -662,6 +689,7 @@ def verify_folder(folder: str, target: str, public_keys: list[bytes], revoked: s
         if req not in listed:
             raise VerifyError(f'HNMO.integrity.json does not list the required file {req}')
     check_unique(listed)
+    _validate_single_file_server_layout(folder, target)
     # Signed update manifest.
     try:
         manifest = read(folder, MANIFEST)
@@ -867,6 +895,14 @@ def client_integrity_files(client_dir: str) -> list[str]:
                 continue
             if norm.casefold() in CLIENT_MUTABLE_FILES or norm.lower().endswith('.log'):
                 continue
+            norm_cf = norm.casefold()
+            if (
+                norm_cf.startswith('fonts/')
+                or '/fonts/' in norm_cf
+                or norm_cf.endswith(('.ttf', '.otf'))
+                or os.path.basename(norm_cf) in ('hnmoicon.png', 'hnmo.ico')
+            ):
+                raise VerifyError(f'forbidden loose font or icon file in desktop client: {norm}')
             files.append(norm)
     existing = set(files)
     missing = [req for req in CLIENT_REQUIRED_FILES if req not in existing]

@@ -13,7 +13,7 @@ using Npgsql;
 /// </summary>
 public sealed class PostgresGiftItemStore(string connectionString) : IGiftItemStore
 {
-    private const string EnsureTableSql = """
+    internal const string EnsureTableSql = """
         CREATE SCHEMA IF NOT EXISTS data;
         CREATE TABLE IF NOT EXISTS data."GiftItemTag" (
             "Serial" uuid PRIMARY KEY,

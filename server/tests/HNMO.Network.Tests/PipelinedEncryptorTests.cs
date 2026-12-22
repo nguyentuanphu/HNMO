@@ -94,6 +94,64 @@ public class PipelinedEncryptorTests
         Assert.That(result.IsCompleted, Is.True);
     }
 
+    /// <summary>
+    /// Verifies <see cref="ArrayExtensions.SetPacketSize"/> accepts 255 for C1/C3 and throws for 256.
+    /// </summary>
+    /// <param name="header">The packet header byte.</param>
+    [TestCase((byte)0xC1)]
+    [TestCase((byte)0xC3)]
+    public void SetPacketSizeRejectsOneByteLengthOverflow(byte header)
+    {
+        var maxValid = new byte[255];
+        maxValid[0] = header;
+        Assert.DoesNotThrow(() => maxValid.AsSpan().SetPacketSize());
+        Assert.That(maxValid[1], Is.EqualTo(0xFF));
+
+        var overflow = new byte[256];
+        overflow[0] = header;
+        Assert.Throws<ArgumentOutOfRangeException>(() => overflow.AsSpan().SetPacketSize());
+    }
+
+    /// <summary>
+    /// Verifies <see cref="ArrayExtensions.SetPacketSize"/> accepts 65535 for C2/C4 and throws for 65536.
+    /// </summary>
+    /// <param name="header">The packet header byte.</param>
+    [TestCase((byte)0xC2)]
+    [TestCase((byte)0xC4)]
+    public void SetPacketSizeRejectsTwoByteLengthOverflow(byte header)
+    {
+        var maxValid = new byte[65535];
+        maxValid[0] = header;
+        Assert.DoesNotThrow(() => maxValid.AsSpan().SetPacketSize());
+        Assert.That(maxValid[1], Is.EqualTo(0xFF));
+        Assert.That(maxValid[2], Is.EqualTo(0xFF));
+
+        var overflow = new byte[65536];
+        overflow[0] = header;
+        Assert.Throws<ArgumentOutOfRangeException>(() => overflow.AsSpan().SetPacketSize());
+    }
+
+    /// <summary>
+    /// Verifies <see cref="PipelinedSimpleModulusEncryptor"/> throws when a C3 packet encrypts past 255 bytes instead of truncating.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task C3EncryptRejectsEncryptedSizeOver255Async()
+    {
+        var pipe = new Pipe();
+        var encryptor = new PipelinedSimpleModulusEncryptor(pipe.Writer);
+
+        // With header=2 and counter=1, 184 content bytes (length 186) produce 24 * 11 + 2 = 266 encrypted bytes (> 255).
+        var oversized = new byte[186];
+        oversized[0] = 0xC3;
+        oversized.AsSpan().SetPacketSize();
+
+        encryptor.Writer.Write(oversized);
+        await encryptor.Writer.FlushAsync().ConfigureAwait(false);
+
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await pipe.Reader.ReadAsync().ConfigureAwait(false));
+    }
+
     private async Task EncryptAsync(byte[] decrypted, byte[] encrypted)
     {
         var pipe = new Pipe();

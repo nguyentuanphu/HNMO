@@ -700,7 +700,7 @@ void CServerSelWin::UpdateDisplay()
             {GameLogic::SeasonNine::RealmKey::Arena, "arena", "Arena"},
             {GameLogic::SeasonNine::RealmKey::Classic, "classic", IsVietnameseLocale() ? "Cổ điển 0.97d" : "Classic 0.97d"},
         }};
-        // Only the realms this client can enter: no Arena tab in this release, also when the server runs one.
+        // Only the realms this client can enter (Arena and Classic appear only when active).
         const auto shownRealms = GameLogic::SeasonNine::RealmTabsToShow(cache.Discovery());
         for (const auto& meta : kRealms)
         {

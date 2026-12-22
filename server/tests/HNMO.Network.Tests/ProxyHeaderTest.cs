@@ -31,6 +31,65 @@ public class ProxyHeaderTest
     }
 
     /// <summary>
+    /// A player behind a reverse proxy or tunnel on this computer (X-Forwarded-For carries no port) has source port 0:
+    /// version 1 of the proxy protocol allows it, so the line is written and read back with port 0.
+    /// </summary>
+    [Test]
+    public void SourcePortZeroIsWrittenAndRead()
+    {
+        var line = Encoding.ASCII.GetString(ProxyHeader.Line(new IPEndPoint(IPAddress.Parse("203.0.113.7"), 0), new IPEndPoint(IPAddress.Loopback, 44406)));
+        Assert.That(line, Is.EqualTo("PROXY TCP4 203.0.113.7 127.0.0.1 0 44406\r\n"));
+        Assert.That(ProxyHeader.Parse(line.TrimEnd()), Is.EqualTo(new IPEndPoint(IPAddress.Parse("203.0.113.7"), 0)));
+        Assert.That(ProxyHeader.Parse("PROXY TCP6 2001:db8::1 ::1 0 44406"), Is.EqualTo(new IPEndPoint(IPAddress.Parse("2001:db8::1"), 0)));
+    }
+
+    /// <summary>
+    /// The destination port stays 1 to 65535; source ports beyond 65535 or not plain digits are refused.
+    /// </summary>
+    [Test]
+    public void PortsOutOfRangeAreRefused()
+    {
+        Assert.That(ProxyHeader.Parse("PROXY TCP4 203.0.113.7 127.0.0.1 51234 0"), Is.Null);
+        Assert.That(ProxyHeader.Parse("PROXY TCP4 203.0.113.7 127.0.0.1 65536 44406"), Is.Null);
+        Assert.That(ProxyHeader.Parse("PROXY TCP4 203.0.113.7 127.0.0.1 -1 44406"), Is.Null);
+        Assert.That(ProxyHeader.Parse("PROXY TCP4 203.0.113.7 127.0.0.1 +1 44406"), Is.Null);
+        Assert.That(ProxyHeader.Parse("PROXY TCP4 203.0.113.7 127.0.0.1 65535 65535"), Is.EqualTo(new IPEndPoint(IPAddress.Parse("203.0.113.7"), 65535)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ProxyHeader.Line(new IPEndPoint(IPAddress.Parse("203.0.113.7"), 1), new IPEndPoint(IPAddress.Loopback, 0)));
+    }
+
+    /// <summary>
+    /// Every line <see cref="ProxyHeader.Line"/> writes is one its own <see cref="ProxyHeader.Parse"/> reads, with the
+    /// player's address (IPv4-mapped IPv6 as IPv4, a scope id dropped: the protocol has no place for it).
+    /// </summary>
+    /// <param name="source">The player's address.</param>
+    /// <param name="sourcePort">The player's port.</param>
+    /// <param name="destination">The server's address.</param>
+    /// <param name="expected">The address read back.</param>
+    /// <param name="expectedFamily">The family the line names.</param>
+    [TestCase("203.0.113.7", 0, "127.0.0.1", "203.0.113.7", "TCP4")]
+    [TestCase("203.0.113.7", 51234, "127.0.0.1", "203.0.113.7", "TCP4")]
+    [TestCase("2001:db8::1", 0, "127.0.0.1", "2001:db8::1", "TCP6")]
+    [TestCase("2001:db8::1", 4000, "127.0.0.1", "2001:db8::1", "TCP6")]
+    [TestCase("2001:db8::1", 0, "::1", "2001:db8::1", "TCP6")]
+    [TestCase("::ffff:203.0.113.7", 0, "127.0.0.1", "203.0.113.7", "TCP4")]
+    [TestCase("::ffff:203.0.113.7", 0, "::1", "203.0.113.7", "TCP4")]
+    [TestCase("203.0.113.7", 0, "::ffff:127.0.0.1", "203.0.113.7", "TCP4")]
+    [TestCase("fe80::1%12", 0, "127.0.0.1", "fe80::1", "TCP6")]
+    [TestCase("fe80::1%12", 5000, "::1", "fe80::1", "TCP6")]
+    [TestCase("203.0.113.7", 65535, "127.0.0.1", "203.0.113.7", "TCP4")]
+    public void LineRoundTrips(string source, int sourcePort, string destination, string expected, string expectedFamily)
+    {
+        var text = Encoding.ASCII.GetString(ProxyHeader.Line(new IPEndPoint(IPAddress.Parse(source), sourcePort), new IPEndPoint(IPAddress.Parse(destination), 44406)));
+        Assert.That(text, Does.EndWith("\r\n"));
+        Assert.That(text, Does.Not.Contain("%"));
+        Assert.That(text.Split(' ')[1], Is.EqualTo(expectedFamily));
+        var read = ProxyHeader.Parse(text[..^2]);
+        Assert.That(read, Is.Not.Null, text);
+        Assert.That(read!.Address, Is.EqualTo(IPAddress.Parse(expected)));
+        Assert.That(read.Port, Is.EqualTo(sourcePort));
+    }
+
+    /// <summary>
     /// The bridge port is the game port plus the offset; none for an offset of 0 or less, or beyond the last port.
     /// </summary>
     [Test]

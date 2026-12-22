@@ -2191,7 +2191,7 @@ internal sealed class HostWindowForm : Form
             this.T("Backing up… this can take a few minutes", "Đang sao lưu… có thể mất vài phút"),
             async () =>
             {
-                var result = await this._tray.PostJsonDetailedAsync("/api/control/backup", new { }).ConfigureAwait(true);
+                var result = await this._tray.PostJsonDetailedAsync("/api/control/backup", new { manual = true }).ConfigureAwait(true);
                 if (!result.IsSuccess)
                 {
                     return (false, result.ErrorMessage);
