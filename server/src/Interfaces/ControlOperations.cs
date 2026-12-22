@@ -1780,11 +1780,6 @@ public static class ControlOperations
         // The credentials are the live file's. When it is damaged or gone, HNMO still knows the ones it last read.
         var lastRead = HostSettingsStore.GetLastRead(liveSettingsPath) is { } text ? JsonNode.Parse(text) as JsonObject : null;
         var hasLiveFile = File.Exists(liveSettingsPath);
-        if (!hasLiveFile && lastRead is null)
-        {
-            return restoredBytes;
-        }
-
         JsonObject restoredObj;
         try
         {
@@ -1799,6 +1794,11 @@ public static class ControlOperations
         if (!HostSettingsStore.IsReadable(Encoding.UTF8.GetString(restoredBytes)))
         {
             throw new InvalidDataException("The settings in this backup (hnmo-settings.json) are damaged; refusing to overwrite live settings. Choose another backup. / Cài đặt trong bản sao lưu này (hnmo-settings.json) bị hỏng nên không ghi đè cài đặt hiện tại. Hãy chọn bản sao lưu khác.");
+        }
+
+        if (!hasLiveFile && lastRead is null)
+        {
+            return restoredBytes;
         }
 
         byte[] liveBytes = [];

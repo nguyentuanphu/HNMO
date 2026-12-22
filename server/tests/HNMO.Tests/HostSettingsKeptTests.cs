@@ -311,6 +311,68 @@ public class HostSettingsKeptTests
         Assert.That((saved.WebPort, saved.DatabasePassword), Is.EqualTo((8124, "mine")));
     }
 
+    /// <summary>Every way to load the settings knows the file which was taken away, and saving them writes them all.</summary>
+    /// <param name="strict">Which way is used.</param>
+    [Test]
+    public void AFileTakenAwayIsKnownToEveryLoad([Values] bool strict)
+    {
+        HostSettingsStore.Save(this._path, new HostSettings { WebPort = 8123, DatabasePassword = "mine", SeasonNineEnabled = true });
+        File.Delete(this._path);
+
+        var settings = strict ? HostSettingsStore.LoadOrCreateStrict(this._path) : HostSettingsStore.TryLoad(this._path);
+
+        Assert.That(settings, Is.Not.Null);
+        settings!.WebPort = 8124;
+        HostSettingsStore.Save(this._path, settings);
+        settings.AdminPort = 8096;
+        HostSettingsStore.Save(this._path, settings);
+        var saved = HostSettingsStore.LoadOrMigrate(this._path);
+        Assert.That((saved.WebPort, saved.AdminPort, saved.DatabasePassword, saved.SeasonNineEnabled), Is.EqualTo((8124, 8096, "mine", true)));
+    }
+
+    /// <summary>The host put a corrected file back while a page was open: the page's older settings don't replace it.</summary>
+    [Test]
+    public void AFilePutBackIsNotReplacedByOlderSettings()
+    {
+        HostSettingsStore.Save(this._path, new HostSettings { WebPort = 8123, DatabasePassword = "mine" });
+        File.Delete(this._path);
+        var page = HostSettingsStore.LoadOrMigrate(this._path);
+        const string Corrected = "{ \"WebPort\": 9000, \"DatabasePassword\": \"newer\" }";
+        File.WriteAllText(this._path, Corrected);
+
+        Assert.Catch<HostSettingsUnreadableException>(() => HostSettingsStore.Save(this._path, page));
+
+        Assert.That(File.ReadAllText(this._path), Is.EqualTo(Corrected));
+    }
+
+    /// <summary>A realm which starts while the file is away finds the host's settings, not an empty place.</summary>
+    [Test]
+    public void AFileTakenAwayIsPutBackForANewProgram()
+    {
+        Assert.That(HostSettingsStore.PutBackIfMissing(this._path), Is.False, "a first start knows nothing to put back");
+        HostSettingsStore.Save(this._path, new HostSettings { WebPort = 8123, DatabasePassword = "mine" });
+        var content = File.ReadAllText(this._path);
+        Assert.That(HostSettingsStore.PutBackIfMissing(this._path), Is.False);
+        File.Delete(this._path);
+
+        Assert.That(HostSettingsStore.PutBackIfMissing(this._path), Is.True);
+
+        Assert.That(File.ReadAllText(this._path), Is.EqualTo(content));
+    }
+
+    /// <summary>Damaged settings of a backup aren't restored into an empty place either: HNMO couldn't start with them.</summary>
+    [Test]
+    public void DamagedSettingsAreNotRestoredIntoAnEmptyPlace()
+    {
+        File.WriteAllText(this._path, "{ \"AdminPort\": \"81x\" }");
+        var backup = ControlOperations.CreateBackupZip(this._folder);
+        File.Delete(this._path);
+
+        Assert.Catch<InvalidDataException>(() => ControlOperations.RestoreBackupZip(this._folder, backup.FileName));
+
+        Assert.That(File.Exists(this._path), Is.False);
+    }
+
     /// <summary>The host took the damaged file away while HNMO runs: the password still comes from what HNMO last read.</summary>
     [Test]
     public void RestoringABackupWithoutAFileKeepsThePassword()

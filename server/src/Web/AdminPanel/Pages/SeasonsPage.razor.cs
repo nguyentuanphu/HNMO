@@ -257,6 +257,20 @@ public partial class SeasonsPage : IDisposable
             return;
         }
 
+        try
+        {
+            // The page may be open for long: everything but the four switches is what was saved last.
+            var chosen = this._settings;
+            var latest = this.SettingsService.LoadToSave();
+            CopySeasonSwitches(chosen, latest);
+            this._settings = latest;
+        }
+        catch (HostSettingsUnreadableException ex)
+        {
+            this._errors.Add(ex.Message);
+            return;
+        }
+
         var admissionService = this.ServiceProvider.GetService<ISeasonAdmissionService>()
             ?? new HNMO.Integrity.SeasonAdmissionService(
                 System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(this.SettingsService.SettingsFilePath)) ?? ".",
@@ -326,18 +340,15 @@ public partial class SeasonsPage : IDisposable
                     this._errors.Add(refusal);
 
                     // Only the seasons go back: the host may have saved other settings meanwhile.
-                    var latest = this.SettingsService.Load();
-                    latest.SeasonSixEnabled = previousDiskSettings.SeasonSixEnabled;
-                    latest.SeasonNineEnabled = previousDiskSettings.SeasonNineEnabled;
-                    latest.ArenaEnabled = previousDiskSettings.ArenaEnabled;
-                    latest.ClassicEnabled = previousDiskSettings.ClassicEnabled;
+                    var latest = this.SettingsService.LoadToSave();
+                    CopySeasonSwitches(previousDiskSettings, latest);
                     await this.SettingsService.SaveAsync(latest, newDatabasePassword: null).ConfigureAwait(false);
                 }
             }
-            catch (HostSettingsUnreadableException ex)
+            catch (HostSettingsUnreadableException)
             {
                 // The refused seasons couldn't be taken back: the host has to know that the file still holds them.
-                this._errors.Add(ex.Message);
+                this._errors.Add(L(HostSettingsUnreadableException.SeasonsNotTakenBackEn, HostSettingsUnreadableException.SeasonsNotTakenBackVi));
             }
             catch
             {
@@ -638,6 +649,14 @@ public partial class SeasonsPage : IDisposable
             {
             }
         });
+    }
+
+    private static void CopySeasonSwitches(HostSettings from, HostSettings to)
+    {
+        to.SeasonSixEnabled = from.SeasonSixEnabled;
+        to.SeasonNineEnabled = from.SeasonNineEnabled;
+        to.ArenaEnabled = from.ArenaEnabled;
+        to.ClassicEnabled = from.ClassicEnabled;
     }
 
     private static string L(string en, string vi) =>

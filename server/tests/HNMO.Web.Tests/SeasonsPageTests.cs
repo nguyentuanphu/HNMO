@@ -509,6 +509,19 @@ public class SeasonsPageTests
                     Assert.That(saved.WebPort, Is.EqualTo(8124));
                 },
                 TimeSpan.FromSeconds(5));
+
+            // A second save of the page which is still open keeps it too.
+            listener.Stop();
+            cut.Find("#season-nine-enabled").Change(false);
+            cut.Find("#arena-enabled").Change(false);
+            cut.Find("#save-seasons-btn").Click();
+            cut.WaitForAssertion(
+                () =>
+                {
+                    var saved = service.Load();
+                    Assert.That((saved.SeasonNineEnabled, saved.ClassicEnabled, saved.WebPort), Is.EqualTo((false, true, 8124)));
+                },
+                TimeSpan.FromSeconds(5));
         }
         finally
         {
