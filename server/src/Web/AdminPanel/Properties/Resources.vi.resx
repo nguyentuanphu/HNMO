@@ -2166,6 +2166,9 @@
   <data name="DiscordInvalidId" xml:space="preserve">
     <value>'{0}' không phải mã định danh Discord hợp lệ.</value>
   </data>
+  <data name="DiscordInvalidWebhookUrl" xml:space="preserve">
+    <value>URL webhook Discord cho {0} phải dùng https:// trên discord.com, discordapp.com, ptb.discord.com hoặc canary.discord.com với đường dẫn /api/webhooks/&lt;id&gt;/&lt;token&gt;.</value>
+  </data>
   <data name="DiscordDefinedElsewhere" xml:space="preserve">
     <value>Được đặt bởi biến môi trường hoặc nguồn cấu hình khác, được ưu tiên hơn trang này.</value>
   </data>
@@ -5184,12 +5187,6 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   </data>
   <data name="PageHelpTextWorlds" xml:space="preserve">
     <value>Tạo và quản lý các máy chủ/cụm thế giới độc lập, mẫu cấu hình khởi đầu, đếm ngược giờ mở cửa theo giờ Sydney và chuyển nhân vật an toàn.</value>
-  </data>
-  <data name="PageHelpHintLanguageEn" xml:space="preserve">
-    <value>Chuyển nhãn giao diện trang này sang tiếng Anh.</value>
-  </data>
-  <data name="PageHelpHintLanguageVi" xml:space="preserve">
-    <value>Chuyển nhãn giao diện trang này sang tiếng Việt.</value>
   </data>
   <data name="PageHelpHintAdd" xml:space="preserve">
     <value>Thêm một mục hoặc vật phẩm mới vào danh sách.</value>

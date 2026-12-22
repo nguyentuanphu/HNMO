@@ -1054,6 +1054,9 @@ Mở rộng hành trang: {18}</value>
   <data name="DiscordLinkCode" xml:space="preserve">
     <value>Mã liên kết Discord của bạn là {0}. Trong Discord, chọn lệnh /link của bot trong danh sách và nhập mã trong vòng {1} phút.</value>
   </data>
+  <data name="DiscordLinkCodeCooldown" xml:space="preserve">
+    <value>Vui lòng chờ {0} giây trước khi yêu cầu mã liên kết Discord mới.</value>
+  </data>
   <data name="DiscordLinked" xml:space="preserve">
     <value>Tài khoản của bạn đã liên kết với người dùng Discord {0}, hiển thị là {1}. Dùng /discord unlink để gỡ liên kết.</value>
   </data>

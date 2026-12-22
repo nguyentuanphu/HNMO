@@ -46,24 +46,26 @@ public class LogInHandlerPlugIn : ISubPacketHandlerPlugIn
             return;
         }
 
-        if (packet.Length < 42)
-        {
-            if (packet.Length > 28 + 3)
-            {
-                LoginShortPassword message = packet;
-                await this.HandleLoginAsync(player, this.Decrypt(message.Username), this.Decrypt(message.Password), message.TickCount, ClientVersionResolver.Resolve(message.ClientVersion)).ConfigureAwait(false);
-            }
-            else
-            {
-                // we have some version like 0.75 which just uses three bytes as version identifier
-                Login075 message = packet;
-                await this.HandleLoginAsync(player, this.Decrypt(message.Username), this.Decrypt(message.Password), message.TickCount, ClientVersionResolver.Resolve(message.ClientVersion)).ConfigureAwait(false);
-            }
-        }
-        else
+        if (packet.Length >= LoginLongPassword.Length)
         {
             LoginLongPassword message = packet;
             await this.HandleLoginAsync(player, this.Decrypt(message.Username), this.Decrypt(message.Password), message.TickCount, ClientVersionResolver.Resolve(message.ClientVersion)).ConfigureAwait(false);
+        }
+        else if (packet.Length >= LoginShortPassword.Length)
+        {
+            LoginShortPassword message = packet;
+            await this.HandleLoginAsync(player, this.Decrypt(message.Username), this.Decrypt(message.Password), message.TickCount, ClientVersionResolver.Resolve(message.ClientVersion)).ConfigureAwait(false);
+        }
+        else if (packet.Length >= Login075.Length)
+        {
+            // we have some version like 0.75 which just uses three bytes as version identifier
+            Login075 message = packet;
+            await this.HandleLoginAsync(player, this.Decrypt(message.Username), this.Decrypt(message.Password), message.TickCount, ClientVersionResolver.Resolve(message.ClientVersion)).ConfigureAwait(false);
+        }
+        else
+        {
+            // Ignore truncated login frames instead of decoding past packet bounds.
+            return;
         }
     }
 

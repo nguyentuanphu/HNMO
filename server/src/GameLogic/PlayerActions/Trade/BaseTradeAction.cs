@@ -35,14 +35,27 @@ public class BaseTradeAction
     /// </summary>
     /// <param name="trader">The trader.</param>
     /// <param name="checkState">If set to <c>true</c>, the player state is checked. Otherwise, it's ignored.</param>
-    protected async ValueTask CancelTradeAsync(ITrader trader, bool checkState = true)
+    /// <param name="expectedSession">Optional trade session that <paramref name="trader"/> must still own.</param>
+    /// <returns><c>true</c> if the trader's trade state was cancelled; otherwise <c>false</c>.</returns>
+    protected async ValueTask<bool> CancelTradeAsync(ITrader trader, bool checkState = true, TradeSession? expectedSession = null)
     {
         CancelledTrades.Add(1);
         await using (var context = await trader.PlayerState.TryBeginAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false))
         {
+            if (expectedSession is not null && !ReferenceEquals(trader.TradeSession, expectedSession))
+            {
+                context.Allowed = false;
+                return false;
+            }
+
             if (checkState && !context.Allowed)
             {
-                return;
+                if (expectedSession is not null && ReferenceEquals(trader.TradeSession, expectedSession))
+                {
+                    this.ResetTradeState(trader, expectedSession);
+                }
+
+                return false;
             }
 
             trader.TradingMoney = 0;
@@ -76,17 +89,25 @@ public class BaseTradeAction
                 trader.Inventory.ItemStorage.Money = trader.BackupInventory.Money;
                 trader.BackupInventory = null;
             }
-        }
 
-        this.ResetTradeState(trader);
+            this.ResetTradeState(trader, expectedSession);
+            return true;
+        }
     }
 
     /// <summary>
     /// Resets the trade.
     /// </summary>
     /// <param name="trader">The trader.</param>
-    protected void ResetTradeState(ITrader trader)
+    /// <param name="expectedSession">Optional trade session that <paramref name="trader"/> must still own.</param>
+    protected void ResetTradeState(ITrader trader, TradeSession? expectedSession = null)
     {
+        if (expectedSession is not null && !ReferenceEquals(trader.TradeSession, expectedSession))
+        {
+            return;
+        }
+
+        trader.TradeSession = null;
         trader.TradingPartner = null;
         trader.BackupInventory = null;
         trader.TemporaryStorage!.Clear();
