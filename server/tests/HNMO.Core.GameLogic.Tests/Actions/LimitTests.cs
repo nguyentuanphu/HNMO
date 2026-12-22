@@ -56,7 +56,7 @@ internal class LimitTests
         Assert.That(offer.Change(2_000_000_001, 2_000_000_000), Is.Null);
         Assert.That(offer.Change(2_000_000_000, 2_000_000_000), Is.EqualTo(new TradeOffer(1_500_000_000, 2_000_000_000)));
 
-        // The money which is left wouldn't fit any more.
+        // Unconfirmed: the money which is left wouldn't fit any more, so the offer is refused.
         Assert.That(offer.Change(0, 2_000_000_000), Is.Null);
         Assert.That(offer.Change(1_352_516_353, 2_000_000_000), Is.EqualTo(new TradeOffer(int.MaxValue, 1_352_516_353)));
         Assert.That(offer.Change(1_352_516_352, 2_000_000_000), Is.Null);

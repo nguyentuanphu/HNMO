@@ -12,7 +12,7 @@ public readonly record struct TradeOffer(int Money, int TradingMoney)
     /// <summary>Changes the offered money.</summary>
     /// <param name="amount">The new offer.</param>
     /// <param name="maximum">The most money which a player can have.</param>
-    /// <returns>The new amounts, or <c>null</c>, if the offer isn't possible.</returns>
+    /// <returns>The new amounts, or <c>null</c>, if the offer isn't possible. That includes a rest which is too large for an <see cref="int"/>, which is an assumption.</returns>
     public TradeOffer? Change(uint amount, int maximum)
     {
         var available = (long)this.Money + this.TradingMoney;
