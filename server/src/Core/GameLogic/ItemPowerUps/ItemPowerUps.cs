@@ -58,6 +58,10 @@ public static class ItemPowerUps
     /// <param name="combinationBonuses">The effects of the combinations which apply.</param>
     /// <param name="attributes">The attributes of the character, from which some values are calculated.</param>
     /// <returns>The values, in a fixed order.</returns>
+    /// <remarks>
+    /// The attribute system replaces an attribute which has lost all its elements. A value which follows such an attribute
+    /// doesn't change any more, so the sets have to be evaluated again then.
+    /// </remarks>
     public static IReadOnlyList<ItemPowerUp> GetSetPowerUps(SetBonuses<PowerUpEffect> sets, IEnumerable<PowerUpEffect> combinationBonuses, IAttributeSystem attributes)
     {
         var result = sets.Options.Concat(combinationBonuses).SelectMany(effect => Create(effect, 1, effect.AggregateType, attributes)).ToList();

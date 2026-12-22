@@ -9,7 +9,7 @@ using HNMO.AttributeSystem;
 #pragma warning disable SA1600 // The name and the description in each definition say all that is known.
 
 /// <summary>
-/// The attributes of characters, monsters and items. Their ids are stored in the database.
+/// The attributes of characters, monsters and items. Their ids never change.
 /// </summary>
 public static class Stats
 {

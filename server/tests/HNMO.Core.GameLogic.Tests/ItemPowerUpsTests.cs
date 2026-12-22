@@ -184,6 +184,54 @@ internal class ItemPowerUpsTests
         Verify(item with { IsAncient = false }, values);
     }
 
+    /// <summary>
+    /// With the real formulas: 25 x 25 / 50 + 5 = 17. The ancient drop level is 80: 5 + 80 / 40 = 7, or 50 + 70 = 120: 8.
+    /// The item level doesn't count, and neither does a second value for the same attribute.
+    /// </summary>
+    /// <param name="ancientDropLevelBonus">The additional drop level of ancient items.</param>
+    /// <param name="ancient">The expected ancient bonus.</param>
+    [TestCase(30, 7)]
+    [TestCase(70, 8)]
+    public void TheDropLevelReachesTheFormulas(int ancientDropLevelBonus, int ancient)
+    {
+        var item = new PowerUpItem
+        {
+            Level = 10,
+            DropLevel = 50,
+            IsAncient = true,
+            BonusProfile = new() { WeaponDamage = new(new Formula(25, 5, 0), new Formula(0, 5, 40)), AncientDropLevelBonus = ancientDropLevelBonus },
+            BasePowerUps = [new(Stats.MinimumPhysBaseDmgByWeapon, 25), new(Stats.MinimumPhysBaseDmgByWeapon, 40)],
+        };
+
+        Verify(
+            item,
+            "MinimumPhysBaseDmgByWeapon 25 AddRaw",
+            "MinimumPhysBaseDmgByWeapon 40 AddRaw",
+            "MinimumPhysBaseDmgByWeapon 17 AddRaw",
+            "MaximumPhysBaseDmgByWeapon 17 AddRaw",
+            $"MinimumPhysBaseDmgByWeapon {ancient} AddRaw",
+            $"MaximumPhysBaseDmgByWeapon {ancient} AddRaw");
+    }
+
+    /// <summary>Unconfirmed: an option without an effect at its level gives neither the increase nor the correction.</summary>
+    /// <param name="level">The level of the option.</param>
+    /// <param name="expected">The number of values for the increase.</param>
+    [TestCase(1, 0)]
+    [TestCase(2, 2)]
+    [TestCase(3, 0)]
+    public void TheCorrectionNeedsAnActiveIncrease(int level, int expected)
+    {
+        PowerUpEffect increase = new(Stats.PhysicalBaseDmgIncrease, 1.02f, AggregateType.Multiplicate);
+        var item = new PowerUpItem
+        {
+            IsExcellent = true,
+            BasePowerUps = [new(Stats.DoubleWieldWeaponCount, 1)],
+            Options = [new(Excellent, level, null) { Levels = [new(2, 0, increase)] }],
+        };
+
+        Assert.That(ItemPowerUps.GetPowerUps(item, Attributes()).Count(powerUp => powerUp.Target == Stats.PhysicalBaseDmgIncrease), Is.EqualTo(expected));
+    }
+
     /// <summary>The fixed bonus is only for weapons.</summary>
     [Test]
     public void ArmorAndShieldBonuses()
@@ -367,6 +415,11 @@ internal class ItemPowerUpsTests
     private sealed record Fixed(int Value) : IBonusTerm
     {
         public int Compute(int value, int dropLevel) => this.Value;
+    }
+
+    private sealed record Formula(int Times, int Add, int Divisor) : IBonusTerm
+    {
+        public int Compute(int value, int dropLevel) => (value * this.Times / dropLevel) + this.Add + (this.Divisor == 0 ? 0 : dropLevel / this.Divisor);
     }
 
     private sealed record Echo : IBonusTerm

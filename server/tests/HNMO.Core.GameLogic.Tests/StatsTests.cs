@@ -11,7 +11,7 @@ using HNMO.AttributeSystem;
 using HNMO.GameLogic.Attributes;
 
 /// <summary>
-/// Compares the attributes with the catalog of their names, ids and highest values.
+/// Compares the attributes with the catalog of their names, ids, highest values and descriptions.
 /// </summary>
 [TestFixture]
 internal class StatsTests
@@ -19,7 +19,7 @@ internal class StatsTests
     [Test]
     public void EveryAttributeIsAsInTheCatalog()
     {
-        var actual = Definitions().Select(entry => $"{entry.Name};{entry.Definition.Id};{entry.Definition.Designation};{entry.Definition.MaximumValue?.ToString(CultureInfo.InvariantCulture)}");
+        var actual = Definitions().Select(entry => $"{entry.Name};{entry.Definition.Id};{entry.Definition.Designation};{entry.Definition.MaximumValue?.ToString(CultureInfo.InvariantCulture)};{entry.Definition.Description}");
         using var reader = new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("attributes.csv")!);
         var expected = reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
