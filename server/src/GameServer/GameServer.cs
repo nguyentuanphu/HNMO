@@ -36,6 +36,10 @@ using Nito.AsyncEx;
 /// </summary>
 public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposable, IGameServerContextProvider, IConnectionSource
 {
+    private const string KickedEn = "You were disconnected by the host.";
+
+    private const string KickedVi = "Bạn đã bị chủ máy chủ ngắt kết nối.";
+
     private readonly ILogger<GameServer> _logger;
 
     private readonly IGameServerContext _gameContext;
@@ -342,7 +346,9 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
         var player = this._gameContext.GetPlayerByCharacterName(playerName);
         if (player != null)
         {
-            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.DisconnectedByGameMaster)).ConfigureAwait(false);
+            await SendKickNoticeAsync(player, KickedEn, KickedVi, 0).ConfigureAwait(false);
+            await TryBestEffortNotifyAsync(player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.DisconnectedByGameMaster))).ConfigureAwait(false);
+            await SendBackToServerSelectionAsync(player).ConfigureAwait(false);
             await player.DisconnectAsync().ConfigureAwait(false);
             return true;
         }
@@ -358,21 +364,8 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
     public async ValueTask<bool> DisconnectAccountAsync(string accountName, string? reason, int blockMinutes = 0)
     {
         var trimmedReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
-        var reasonEn = trimmedReason is null ? "You were disconnected by the host." : $"You were disconnected by the host: {trimmedReason}";
-        var reasonVi = trimmedReason is null ? "Bạn đã bị chủ máy chủ ngắt kết nối." : $"Bạn đã bị chủ máy chủ ngắt kết nối: {trimmedReason}";
-
-        static async ValueTask TryBestEffortNotifyAsync(ValueTask notifyTask)
-        {
-            try
-            {
-                var task = notifyTask.AsTask();
-                await Task.WhenAny(task, Task.Delay(400)).ConfigureAwait(false);
-            }
-            catch
-            {
-                // Best-effort kick notice must never prevent blocking or disconnecting the session.
-            }
-        }
+        var reasonEn = trimmedReason is null ? KickedEn : $"You were disconnected by the host: {trimmedReason}";
+        var reasonVi = trimmedReason is null ? KickedVi : $"Bạn đã bị chủ máy chủ ngắt kết nối: {trimmedReason}";
 
         if (this._gameContext.OfflinePlayerManager.IsActive(accountName))
         {
@@ -394,13 +387,10 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
                 BanManagerService.SharedDefault.Issue(BanTargetKind.AccountBan, accountName, reasonEn, reasonVi, "Host", DateTime.UtcNow, DateTime.UtcNow.AddMinutes(blockMinutes));
             }
 
-            if (player is RemotePlayer { Connection: { Connected: true } connection })
-            {
-                var payload = JsonSerializer.Serialize(new { reasonEn, reasonVi, blockMinutes });
-                await TryBestEffortNotifyAsync(connection.SendHnmoKickNoticeAsync(payload)).ConfigureAwait(false);
-            }
+            await SendKickNoticeAsync(player, reasonEn, reasonVi, blockMinutes).ConfigureAwait(false);
 
             await TryBestEffortNotifyAsync(player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.DisconnectedByAdmin))).ConfigureAwait(false);
+            await SendBackToServerSelectionAsync(player).ConfigureAwait(false);
             await player.DisconnectAsync().ConfigureAwait(false);
             return true;
         }
@@ -637,6 +627,43 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
     /// Shows a message of the world chat. A message which was written in Discord is sent as external chat message
     /// to the clients which support it.
     /// </summary>
+    /// <summary>
+    /// Waits a short moment for a notice before a disconnect. A notice which fails or hangs must never prevent blocking or
+    /// disconnecting the session.
+    /// </summary>
+    /// <param name="notifyTask">The task which sends the notice.</param>
+    private static async ValueTask TryBestEffortNotifyAsync(ValueTask notifyTask)
+    {
+        try
+        {
+            var task = notifyTask.AsTask();
+            await Task.WhenAny(task, Task.Delay(400)).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Best effort, see above.
+        }
+    }
+
+    /// <summary>
+    /// Tells the web game who ended the session and why.
+    /// </summary>
+    private static async ValueTask SendKickNoticeAsync(Player player, string reasonEn, string reasonVi, int blockMinutes)
+    {
+        if (player is RemotePlayer { Connection: { Connected: true } connection })
+        {
+            var payload = JsonSerializer.Serialize(new { reasonEn, reasonVi, blockMinutes });
+            await TryBestEffortNotifyAsync(connection.SendHnmoKickNoticeAsync(payload)).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Sends the client back to the server selection before a disconnect on purpose: a client which only loses its
+    /// connection in the game reconnects and logs in again by itself.
+    /// </summary>
+    private static ValueTask SendBackToServerSelectionAsync(Player player)
+        => TryBestEffortNotifyAsync(player.InvokeViewPlugInAsync<ILogoutPlugIn>(p => p.LogoutAsync(LogoutType.BackToServerSelection)));
+
     private static async ValueTask ShowWorldChatMessageAsync(Player player, string sender, string message)
     {
         if (BridgedChatSender.IsBridged(sender)
