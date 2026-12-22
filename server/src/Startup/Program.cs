@@ -1025,7 +1025,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         // load them afterwards. The subscribers are invoked one after another in the order of
         // their registration, so we subscribe before the host is started (and with it, the
         // server containers) to get the plugins ready before the servers are restarted.
-        host.Services.GetRequiredService<SetupService>().DatabaseInitialized += () => this.OnDatabaseInitializedAsync(host.Services);
+        host.Services.GetRequiredService<SetupService>().DatabaseInitialized += () => OnDatabaseInitializedAsync(host.Services, this._logger);
 
         await this.StopStartingAdminHostAsync().ConfigureAwait(false);
 
@@ -1313,8 +1313,27 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         return configs;
     }
 
-    private async ValueTask OnDatabaseInitializedAsync(IServiceProvider services)
+    /// <summary>
+    /// Lets go of everything which was read from the database before it was initialized anew, and applies the new plug-in configurations.
+    /// </summary>
+    /// <param name="services">The services of the program.</param>
+    /// <param name="logger">The logger.</param>
+    internal static async ValueTask OnDatabaseInitializedAsync(IServiceProvider services, Serilog.ILogger logger)
     {
+        try
+        {
+            // The shared data source of the admin panel still has the entities of the dropped database. Without this,
+            // saving a setting failed until the next restart. It's loaded again at the next access.
+            if (services.GetService<IDataSource<GameConfiguration>>() is { } sharedDataSource)
+            {
+                await sharedDataSource.ForceDiscardChangesAsync().ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.Error(ex, "Error when discarding the previous game configuration after the database initialization.");
+        }
+
         try
         {
             if (services.GetService<PlugInManager>() is not { } plugInManager
@@ -1323,7 +1342,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                 return;
             }
 
-            var configurations = await this.LoadPlugInConfigurationsAsync(plugInManager, persistenceContextProvider).ConfigureAwait(false);
+            var configurations = await LoadPlugInConfigurationsAsync(plugInManager, persistenceContextProvider).ConfigureAwait(false);
             plugInManager.ReadConfigurations(configurations);
 
             if (services.GetService<ICollection<PlugInConfiguration>>() is { } registeredConfigurations)
@@ -1334,15 +1353,15 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                 configurations.ForEach(registeredConfigurations.Add);
             }
 
-            this._logger.Information("Applied {count} plugin configurations after the database initialization.", configurations.Count);
+            logger.Information("Applied {count} plugin configurations after the database initialization.", configurations.Count);
         }
         catch (Exception ex)
         {
-            this._logger.Error(ex, "Error when applying the plugin configurations after the database initialization.");
+            logger.Error(ex, "Error when applying the plugin configurations after the database initialization.");
         }
     }
 
-    private async ValueTask<List<PlugInConfiguration>> LoadPlugInConfigurationsAsync(PlugInManager plugInManager, IPersistenceContextProvider persistenceContextProvider)
+    private static async ValueTask<List<PlugInConfiguration>> LoadPlugInConfigurationsAsync(PlugInManager plugInManager, IPersistenceContextProvider persistenceContextProvider)
     {
         if (plugInManager.CustomConfigReferenceHandler is ByDataSourceReferenceHandler referenceHandler)
         {
