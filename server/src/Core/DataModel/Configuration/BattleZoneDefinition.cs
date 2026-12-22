@@ -4,6 +4,8 @@
 
 namespace HNMO.DataModel.Configuration;
 
+using HNMO.DataModel.Properties;
+
 /// <summary>
 /// The definition of a battle zone.
 /// </summary>
@@ -36,4 +38,7 @@ public partial class BattleZoneDefinition
     /// <summary>Gets or sets the right goal.</summary>
     [MemberOfAggregate]
     public virtual Rectangle? RightGoal { get; set; }
+
+    /// <inheritdoc />
+    public override string ToString() => string.Format(Resources.BattleZoneSummary, this.Type.GetEnumCaption());
 }

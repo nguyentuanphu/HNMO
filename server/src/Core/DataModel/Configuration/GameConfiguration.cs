@@ -203,4 +203,7 @@ public partial class GameConfiguration
     /// <summary>Gets or sets the configuration of the cash shop.</summary>
     [MemberOfAggregate]
     public virtual CashShopConfiguration? CashShopConfiguration { get; set; }
+
+    /// <inheritdoc />
+    public override string ToString() => typeof(GameConfiguration).GetTypeCaption();
 }

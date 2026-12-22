@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AttributeRewardSummary" xml:space="preserve">
+    <value>Thuộc tính: {0} x {1}</value>
+  </data>
+  <data name="BattleZoneSummary" xml:space="preserve">
+    <value>Khu vực thi đấu ({0})</value>
+  </data>
+  <data name="CastleNpcSummary" xml:space="preserve">
+    <value>{0} #{1} tại ({2},{3})</value>
+  </data>
+  <data name="CastleSiegeScheduleSummary" xml:space="preserve">
+    <value>{0} vào {1} lúc {2:D2}:{3:D2}</value>
+  </data>
+  <data name="CastleSiegeUpgradeSummary" xml:space="preserve">
+    <value>Cấp {0}: Giá trị={1}, Ngọc={2}, Zen={3}</value>
+  </data>
+  <data name="CastleSiegeZoneSummary" xml:space="preserve">
+    <value>{0} / {1} đến {2} / {3}</value>
+  </data>
+  <data name="DayOfWeek_Friday" xml:space="preserve">
+    <value>Thứ sáu</value>
+  </data>
+  <data name="DayOfWeek_Monday" xml:space="preserve">
+    <value>Thứ hai</value>
+  </data>
+  <data name="DayOfWeek_Saturday" xml:space="preserve">
+    <value>Thứ bảy</value>
+  </data>
+  <data name="DayOfWeek_Sunday" xml:space="preserve">
+    <value>Chủ nhật</value>
+  </data>
+  <data name="DayOfWeek_Thursday" xml:space="preserve">
+    <value>Thứ năm</value>
+  </data>
+  <data name="DayOfWeek_Tuesday" xml:space="preserve">
+    <value>Thứ ba</value>
+  </data>
+  <data name="DayOfWeek_Wednesday" xml:space="preserve">
+    <value>Thứ tư</value>
+  </data>
+  <data name="DuelConfigSummary" xml:space="preserve">
+    <value>Cấu hình đấu tay đôi {0} đấu trường, lối ra: {1}</value>
+  </data>
+  <data name="EnterGateSummary" xml:space="preserve">
+    <value>{0} ({1}) (cấp {2}) đến {3}</value>
+  </data>
+  <data name="LevelValueSummary" xml:space="preserve">
+    <value>Cấp {0}: {1}</value>
+  </data>
+  <data name="QuestConditionLimitExceeded" xml:space="preserve">
+    <value>Nhiệm vụ {0} khai báo {1} điều kiện (tối đa là {2}).</value>
+  </data>
+  <data name="QuestWireRewardLimitExceeded" xml:space="preserve">
+    <value>Nhiệm vụ {0} khai báo {1} phần thưởng hiển thị (tối đa là {2}).</value>
+  </data>
+  <data name="RandomItemSummary" xml:space="preserve">
+    <value>Vật phẩm ngẫu nhiên</value>
+  </data>
+  <data name="RectangleSummary" xml:space="preserve">
+    <value>{0} / {1} đến {2} / {3}</value>
+  </data>
+  <data name="SkillRewardSummary" xml:space="preserve">
+    <value>Kỹ năng: {0}</value>
+  </data>
+  <data name="SpawnAreaSummary" xml:space="preserve">
+    <value>{0} - SL: {1} @ {2}/{3} đến {4}/{5}</value>
+  </data>
+  <data name="SpawnPointSummary" xml:space="preserve">
+    <value>{0} - SL: {1} @ {2}/{3}</value>
+  </data>
+  <data name="SpawnWaveSummary" xml:space="preserve">
+    <value> - Đợt: {0}</value>
+  </data>
+  <data name="TerrainChangeSummary" xml:space="preserve">
+    <value>{0} thuộc tính '{1}' từ ({2}, {3}) đến ({4}, {5}); {6}</value>
+  </data>
+  <data name="TerrainRemove" xml:space="preserve">
+    <value>Gỡ</value>
+  </data>
+  <data name="TerrainSet" xml:space="preserve">
+    <value>Đặt</value>
+  </data>
+  <data name="TerrainWithClientUpdate" xml:space="preserve">
+    <value>có cập nhật client</value>
+  </data>
+  <data name="TerrainWithoutClientUpdate" xml:space="preserve">
+    <value>không cập nhật client</value>
+  </data>
+  <data name="WaveSummary" xml:space="preserve">
+    <value>Đợt {0}: {1}</value>
+  </data>
+</root>

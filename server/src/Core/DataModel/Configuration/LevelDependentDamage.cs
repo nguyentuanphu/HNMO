@@ -4,6 +4,8 @@
 
 namespace HNMO.DataModel.Configuration;
 
+using HNMO.DataModel.Properties;
+
 /// <summary>
 /// A damage which depends on a level.
 /// </summary>
@@ -15,4 +17,7 @@ public partial class LevelDependentDamage
 
     /// <summary>Gets or sets the damage.</summary>
     public int Damage { get; set; }
+
+    /// <inheritdoc />
+    public override string ToString() => string.Format(Resources.LevelValueSummary, this.Level, this.Damage);
 }

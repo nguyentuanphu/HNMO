@@ -47,7 +47,7 @@ internal class MapTests
         Assert.That(new WarpInfo().ToString(), Is.Null);
     }
 
-    /// <summary>DM-043 for the shape of an area. Its text needs resources which are missing.</summary>
+    /// <summary>DM-043 for the shape of an area.</summary>
     /// <param name="x2">The second x-coordinate.</param>
     /// <param name="y2">The second y-coordinate.</param>
     /// <param name="expected">The expected result.</param>

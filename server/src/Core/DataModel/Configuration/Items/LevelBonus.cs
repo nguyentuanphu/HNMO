@@ -5,6 +5,7 @@
 namespace HNMO.DataModel.Configuration.Items;
 
 using HNMO.AttributeSystem;
+using HNMO.DataModel.Properties;
 
 /// <summary>
 /// The additional value at one item level.
@@ -57,4 +58,7 @@ public partial class LevelBonus
             ? this._cachedElement ??= new ConstantElement(this.AdditionalValue, aggregateType)
             : new ConstantElement(this.AdditionalValue * durabilityFactor, aggregateType);
     }
+
+    /// <inheritdoc />
+    public override string ToString() => string.Format(Resources.LevelValueSummary, this.Level, this.AdditionalValue);
 }

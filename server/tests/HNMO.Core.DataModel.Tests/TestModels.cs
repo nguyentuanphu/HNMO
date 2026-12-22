@@ -146,6 +146,15 @@ internal class TestQuest : QuestDefinition
     }
 }
 
+/// <summary>The settings of duels with the given areas.</summary>
+internal class TestDuels : DuelConfiguration
+{
+    public TestDuels(params DuelArea[] areas)
+    {
+        this.DuelAreas = areas.ToList();
+    }
+}
+
 internal class TestCraftingSettings : SimpleCraftingSettings
 {
     public TestCraftingSettings()
@@ -159,9 +168,14 @@ internal class TestCraftingSettings : SimpleCraftingSettings
 internal class TestRequiredItem : ItemCraftingRequiredItem
 {
     public TestRequiredItem()
+        : this([])
     {
-        this.PossibleItems = [];
-        this.RequiredItemOptions = [];
+    }
+
+    public TestRequiredItem(ItemDefinition[] possibleItems, params ItemOptionType[] options)
+    {
+        this.PossibleItems = possibleItems.ToList();
+        this.RequiredItemOptions = options.ToList();
     }
 
     /// <inheritdoc />

@@ -4,6 +4,7 @@
 
 namespace HNMO.DataModel.Tests;
 
+using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Text.RegularExpressions;
@@ -12,6 +13,7 @@ using HNMO.DataModel.Composition;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
+using HNMO.DataModel.Properties;
 using HNMO.Interfaces;
 
 /// <summary>
@@ -22,6 +24,8 @@ internal class ContractTests
 {
     private const string MissingMark = "  << ";
 
+    private const string TextPrefix = "Properties.Resources.";
+
     private static readonly IReadOnlyDictionary<string, string[]> Types = ReadCatalog("types.contract");
 
     private static readonly IReadOnlyDictionary<string, string[]> Enums = ReadCatalog("enums.contract");
@@ -30,7 +34,11 @@ internal class ContractTests
 
     private static IEnumerable<string> EnumHeaders => Enums.Keys;
 
-    private static IEnumerable<string> AwaitedTypes => Types.Values
+    private static IEnumerable<string> AwaitedTypes => Awaited.Where(x => !x.StartsWith(TextPrefix, StringComparison.Ordinal));
+
+    private static IEnumerable<string> AwaitedTexts => Awaited.Where(x => x.StartsWith(TextPrefix, StringComparison.Ordinal)).Select(x => x[TextPrefix.Length..]);
+
+    private static IEnumerable<string> Awaited => Types.Values
         .SelectMany(x => x)
         .Where(x => x.Contains(MissingMark))
         .SelectMany(x => x[(x.IndexOf(MissingMark, StringComparison.Ordinal) + MissingMark.Length)..].Split(", "))
@@ -61,12 +69,29 @@ internal class ContractTests
         Assert.That(AwaitedTypes, Is.EquivalentTo(new[]
         {
             "ClientLanguage", "GuildPosition", "IConnectServerSettings", "IGameClientVersion", "Interfaces.Guild", "IpResolverType",
-            "LetterHeader", "PlugInConfiguration", "Properties.ModelResources", "Properties.Resources", "SecretAttribute",
+            "LetterHeader", "PlugInConfiguration", "SecretAttribute",
         }));
     }
 
+    /// <summary>Each missing text has a missing property. A misspelled text would never appear.</summary>
+    [Test]
+    public void MarksNameKnownTexts()
+    {
+        Assert.That(AwaitedTexts, Is.EquivalentTo(Types["Properties.Resources"].Where(x => x.Contains(MissingMark)).Select(x => x.Split(' ')[0])));
+        Assert.That(AwaitedTexts.Count(), Is.EqualTo(38));
+    }
+
+    /// <summary>When this fails, the members which waited for the text can be added and their marks removed.</summary>
+    /// <param name="key">The key of the text.</param>
+    [TestCaseSource(nameof(AwaitedTexts))]
+    public void AwaitedTextIsStillMissing(string key)
+    {
+        Assert.That(Resources.ResourceManager.GetString(key, CultureInfo.InvariantCulture), Is.Null);
+        Assert.That(Resources.ResourceManager.GetString(key, new("vi")), Is.Null);
+    }
+
     /// <summary>When this fails, the members which waited for the type can be added and their marks removed.</summary>
-    /// <param name="awaited">The end of the full name of the type or of the texts.</param>
+    /// <param name="awaited">The end of the full name of the type.</param>
     [TestCaseSource(nameof(AwaitedTypes))]
     public void AwaitedTypeIsStillMissing(string awaited)
     {
@@ -79,7 +104,6 @@ internal class ContractTests
 
         Assert.That(types, Does.Contain(typeof(Item)));
         Assert.That(types.Where(x => x.FullName!.EndsWith("." + awaited, StringComparison.Ordinal)), Is.Empty);
-        Assert.That(typeof(Item).Assembly.GetManifestResourceNames().Where(x => x.EndsWith($".{awaited}.resources", StringComparison.Ordinal)), Is.Empty);
     }
 
     [Test]
@@ -109,11 +133,11 @@ internal class ContractTests
         Assert.That(actual, Is.EqualTo(Enums[header].SelectMany(x => x.Split(' '))));
     }
 
-    /// <summary>Only the base class of the endpoints cannot be created. Its constructor is in the catalog.</summary>
+    /// <summary>Only the base class of the endpoints and the class of the texts cannot be created.</summary>
     [Test]
     public void ModelClassesCanBeInheritedAndCreated()
     {
-        var types = typeof(Item).Assembly.GetExportedTypes().Where(x => x.IsClass && !typeof(Attribute).IsAssignableFrom(x) && !(x.IsAbstract && x.IsSealed) && !ContractText.IsRecord(x) && x != typeof(ServerEndpoint)).ToList();
+        var types = typeof(Item).Assembly.GetExportedTypes().Where(x => x.IsClass && !typeof(Attribute).IsAssignableFrom(x) && !(x.IsAbstract && x.IsSealed) && !ContractText.IsRecord(x) && x != typeof(ServerEndpoint) && x != typeof(Resources)).ToList();
 
         Assert.That(types, Has.Count.EqualTo(111));
         Assert.That(types.Where(x => x.IsSealed || x.IsAbstract || x.GetConstructor(Type.EmptyTypes) is null), Is.Empty);

@@ -4,6 +4,8 @@
 
 namespace HNMO.DataModel.Configuration;
 
+using HNMO.DataModel.Properties;
+
 /// <summary>
 /// A zone of the castle siege.
 /// </summary>
@@ -21,4 +23,7 @@ public partial class CastleSiegeZoneDefinition
 
     /// <summary>Gets or sets the second y-coordinate.</summary>
     public byte Y2 { get; set; }
+
+    /// <inheritdoc />
+    public override string ToString() => string.Format(Resources.CastleSiegeZoneSummary, this.X1, this.Y1, this.X2, this.Y2);
 }

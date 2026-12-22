@@ -4,6 +4,7 @@
 
 namespace HNMO.DataModel.Configuration;
 
+using HNMO.DataModel.Properties;
 using HNMO.DataModel.Validation;
 
 /// <summary>
@@ -50,4 +51,26 @@ public partial class MonsterSpawnArea : IMapArea
     /// <summary>Determines whether the area is a single point.</summary>
     /// <returns><c>true</c> if it is.</returns>
     public bool IsPoint() => this.X1 == this.X2 && this.Y1 == this.Y2;
+
+    /// <inheritdoc />
+    public override string ToString() => this.DescribeArea() + this.DescribeWave();
+
+    private string DescribeArea()
+    {
+        return string.Format(
+            this.IsPoint() ? Resources.SpawnPointSummary : Resources.SpawnAreaSummary,
+            this.MonsterDefinition?.Designation,
+            this.Quantity,
+            this.X1,
+            this.Y1,
+            this.X2,
+            this.Y2);
+    }
+
+    private string? DescribeWave()
+    {
+        return this.SpawnTrigger is SpawnTrigger.AutomaticDuringWave or SpawnTrigger.OnceAtWaveStart
+            ? string.Format(Resources.SpawnWaveSummary, this.WaveNumber)
+            : null;
+    }
 }

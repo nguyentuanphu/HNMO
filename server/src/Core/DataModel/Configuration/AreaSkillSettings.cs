@@ -57,4 +57,7 @@ public partial class AreaSkillSettings
 
     /// <summary>Gets or sets the range of the effect.</summary>
     public int EffectRange { get; set; }
+
+    /// <inheritdoc />
+    public override string ToString() => typeof(AreaSkillSettings).GetTypeCaption();
 }

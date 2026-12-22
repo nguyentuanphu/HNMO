@@ -109,4 +109,7 @@ public partial class CastleSiegeConfiguration
     /// <summary>Gets or sets the area in which the attack appears again.</summary>
     [MemberOfAggregate]
     public virtual CastleSiegeZoneDefinition? AttackRespawnArea { get; set; }
+
+    /// <inheritdoc />
+    public override string ToString() => typeof(CastleSiegeConfiguration).GetTypeCaption();
 }

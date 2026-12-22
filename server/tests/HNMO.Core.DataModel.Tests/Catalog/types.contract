@@ -5,7 +5,7 @@
 # When a marked member is added, the test fails until its mark is removed here.
 # A marked ": Interface" goes into the first line of its type when it is added.
 # A marked line with only a name and an attribute names an attribute which an existing member still lacks.
-# "Properties.ModelResources" is no type but the texts in the assembly.
+# "Properties.Resources.X" after the mark is no type but the text with the key X.
 
 Attributes.PowerUpDefinition
     [Cloneable]
@@ -58,7 +58,7 @@ Configuration.AreaSkillSettings
     HitChancePerDistanceMultiplier float
     ProjectileCount int
     EffectRange int
-    public override string ToString()  << Properties.ModelResources
+    public override string ToString()
 
 Configuration.BattleZoneDefinition
     [Cloneable]
@@ -71,7 +71,7 @@ Configuration.BattleZoneDefinition
     Ground Rectangle? virtual [MemberOfAggregate]
     LeftGoal Rectangle? virtual [MemberOfAggregate]
     RightGoal Rectangle? virtual [MemberOfAggregate]
-    public override string ToString()  << Properties.Resources, Properties.ModelResources
+    public override string ToString()
 
 Configuration.Buff
     [Cloneable]
@@ -148,7 +148,7 @@ Configuration.CastleSiegeConfiguration
     DefenseMachineZones ICollection<CastleSiegeZoneDefinition> virtual protected-set [MemberOfAggregate]
     DefenseRespawnArea CastleSiegeZoneDefinition? virtual [MemberOfAggregate]
     AttackRespawnArea CastleSiegeZoneDefinition? virtual [MemberOfAggregate]
-    public override string ToString()  << Properties.ModelResources
+    public override string ToString()
 
 Configuration.CastleSiegeNpcDefinition
     [Cloneable]
@@ -160,7 +160,7 @@ Configuration.CastleSiegeNpcDefinition
     SpawnX byte
     SpawnY byte
     Direction Direction
-    public override string ToString()  << Properties.Resources
+    public override string ToString()
 
 Configuration.CastleSiegeStateScheduleEntry
     [Cloneable]
@@ -169,7 +169,7 @@ Configuration.CastleSiegeStateScheduleEntry
     DayOfWeek DayOfWeek
     Hour byte
     Minute byte
-    public override string ToString()  << Properties.Resources, Properties.ModelResources
+    public override string ToString()
 
 Configuration.CastleSiegeUpgradeDefinition
     [Cloneable]
@@ -178,7 +178,7 @@ Configuration.CastleSiegeUpgradeDefinition
     RequiredJewelOfGuardianCount int
     RequiredZen int
     Value int
-    public override string ToString()  << Properties.Resources
+    public override string ToString()
 
 Configuration.CastleSiegeZoneDefinition
     [Cloneable]
@@ -187,7 +187,7 @@ Configuration.CastleSiegeZoneDefinition
     Y1 byte
     X2 byte
     Y2 byte
-    public override string ToString()  << Properties.Resources
+    public override string ToString()
 
 Configuration.CharacterClass
     [Cloneable]
@@ -222,7 +222,7 @@ Configuration.ChatServerDefinition
     ClientCleanUpInterval TimeSpan = 00:01:00
     RoomCleanUpInterval TimeSpan = 00:00:05
     Endpoints ICollection<ChatServerEndpoint> virtual protected-set [MemberOfAggregate]
-    public override string ToString()  << Properties.Resources
+    public override string ToString()  << Properties.Resources.ChatServerSummary
 
 Configuration.ChatServerEndpoint : ServerEndpoint
     public ChatServerEndpoint()
@@ -301,7 +301,7 @@ Configuration.DuelConfiguration
     MaximumSpectatorsPerDuelRoom int
     Exit ExitGate? virtual
     DuelAreas ICollection<DuelArea> virtual protected-set [MemberOfAggregate]
-    public override string ToString()  << Properties.Resources
+    public override string ToString()
 
 Configuration.EnterGate : Gate
     [Cloneable]
@@ -309,7 +309,7 @@ Configuration.EnterGate : Gate
     TargetGate ExitGate? virtual [Required]
     LevelRequirement short
     Number short
-    public override string ToString()  << Properties.Resources
+    public override string ToString()
 
 Configuration.ExitGate : Gate
     [Cloneable]
@@ -392,7 +392,7 @@ Configuration.GameConfiguration
     MiniGameDefinitions ICollection<MiniGameDefinition> virtual protected-set [MemberOfAggregate]
     CastleSiegeConfiguration CastleSiegeConfiguration? virtual [MemberOfAggregate]
     CashShopConfiguration CashShopConfiguration? virtual [MemberOfAggregate]
-    public override string ToString()  << Properties.ModelResources
+    public override string ToString()
 
 Configuration.GameMapDefinition
     [Cloneable]
@@ -429,7 +429,7 @@ Configuration.GameServerConfiguration
     public GameServerConfiguration()
     MaximumPlayers short
     Maps ICollection<GameMapDefinition> virtual protected-set
-    public override string ToString()  << Properties.Resources
+    public override string ToString()  << Properties.Resources.GameServerConfigSummary
 
 Configuration.GameServerDefinition
     [AggregateRoot]
@@ -487,7 +487,7 @@ Configuration.ItemCrafting.ItemCraftingRequiredItem
     NpcPriceDivisor int
     AddPercentage byte
     Reference byte
-    public override string ToString()  << Properties.Resources
+    public override string ToString()
 
 Configuration.ItemCrafting.ItemCraftingResultItem
     [Cloneable]
@@ -546,7 +546,7 @@ Configuration.Items.CombinationBonusRequirement
     OptionType ItemOptionType? virtual
     SubOptionType int
     MinimumCount int = 1
-    public override string ToString()  << Properties.Resources
+    public override string ToString()  << Properties.Resources.OptionRequirementSummary
 
 Configuration.Items.IncreasableItemOption : ItemOption
     [Cloneable]
@@ -668,7 +668,7 @@ Configuration.Items.ItemOptionOfLevel
     Level int
     RequiredItemLevel int
     PowerUpDefinition PowerUpDefinition? virtual [MemberOfAggregate]
-    public override string ToString()  << Properties.Resources
+    public override string ToString()
 
 Configuration.Items.ItemOptionType
     [Cloneable]
@@ -720,7 +720,7 @@ Configuration.Items.ItemRequirementFormula
     LevelWeight int
     Percent int
     LevelRequirementBasis bool
-    public override string ToString()  << Properties.Resources
+    public override string ToString()  << Properties.Resources.ItemRequirementFormulaKeptBaseSummary, Properties.Resources.ItemRequirementFormulaLevelBasisSummary, Properties.Resources.ItemRequirementFormulaSummary
 
 Configuration.Items.ItemSetGroup
     [Cloneable]
@@ -776,7 +776,7 @@ Configuration.Items.LevelBonus
     Level int
     AdditionalValue float
     public IElement GetAdditionalValueElement(AggregateType aggregateType, float durabilityFactor = 1)
-    public override string ToString()  << Properties.Resources
+    public override string ToString()
 
 Configuration.JewelMix
     [Cloneable]
@@ -791,7 +791,7 @@ Configuration.LevelDependentDamage
     public LevelDependentDamage()
     Level int
     Damage int
-    public override string ToString()  << Properties.Resources
+    public override string ToString()
 
 Configuration.MagicEffectDefinition
     [Cloneable]
@@ -828,7 +828,7 @@ Configuration.MasterSkillDefinition
     PassivePowerUps ICollection<PowerUpDefinition> virtual protected-set [MemberOfAggregate]
     ReplacedSkill Skill? virtual
     ExtendsDuration bool
-    public override string ToString()  << Properties.ModelResources
+    public override string ToString()
 
 Configuration.MasterSkillRoot
     [Cloneable]
@@ -904,7 +904,7 @@ Configuration.MiniGameSpawnWave
     Message LocalizedString
     StartTime TimeSpan
     EndTime TimeSpan
-    public override string ToString()  << Properties.Resources
+    public override string ToString()
 
 Configuration.MiniGameTerrainChange
     [Cloneable]
@@ -916,7 +916,7 @@ Configuration.MiniGameTerrainChange
     StartY byte
     EndX byte
     EndY byte
-    public override string ToString()  << Properties.Resources, Properties.ModelResources
+    public override string ToString()
 
 Configuration.MonsterAttribute
     [Cloneable]
@@ -968,10 +968,9 @@ Configuration.MonsterSpawnArea : IMapArea
     WaveNumber byte
     MaximumHealthOverride int?
     public bool IsPoint()
-    public override string ToString()  << Properties.Resources
+    public override string ToString()
 
-Configuration.Quests.QuestDefinition
-    : IValidatableObject  << Properties.Resources
+Configuration.Quests.QuestDefinition : IValidatableObject
     [Cloneable]
     public QuestDefinition()
     QuestGiver MonsterDefinition? virtual
@@ -998,9 +997,9 @@ static Configuration.Quests.QuestDefinitionValidation
     public static int GetConditionCount(QuestDefinition quest)
     public static int GetWireRewardCount(QuestDefinition quest)
     public static IReadOnlyList<QuestLimitViolation> GetLimitViolations(GameConfiguration configuration)
-    public static IEnumerable<string> GetLimitErrors(QuestDefinition quest)  << Properties.Resources
-    public static void Validate(GameConfiguration configuration)  << Properties.Resources
-    public static void Validate(QuestDefinition quest)  << Properties.Resources
+    public static IEnumerable<string> GetLimitErrors(QuestDefinition quest)
+    public static void Validate(GameConfiguration configuration)
+    public static void Validate(QuestDefinition quest)
 
 sealed record Configuration.Quests.QuestDefinitionValidation+QuestLimitViolation
     public QuestLimitViolation(QuestDefinition Quest, string QuestLabel, int ConditionCount, int WireRewardCount)
@@ -1032,7 +1031,7 @@ Configuration.Quests.QuestReward
     ItemReward Item? virtual [MemberOfAggregate]
     AttributeReward AttributeDefinition? virtual
     SkillReward Skill? virtual
-    public override string ToString()  << Properties.Resources, Properties.ModelResources
+    public override string ToString()
 
 Configuration.Rectangle
     [Cloneable]
@@ -1041,14 +1040,14 @@ Configuration.Rectangle
     Y1 byte
     X2 byte
     Y2 byte
-    public override string ToString()  << Properties.Resources
+    public override string ToString()
 
 Configuration.ServerEndpoint
     [Cloneable]
     protected ServerEndpoint()
     NetworkPort int
     Client GameClientDefinition? virtual [Required]
-    public override string ToString()  << Properties.Resources
+    public override string ToString()  << Properties.Resources.ServerEndpointSummary
 
 Configuration.Skill
     [Cloneable]
@@ -1104,30 +1103,30 @@ Configuration.StatAttributeDefinition
 Configuration.SystemConfiguration
     [AggregateRoot]
     [Cloneable]
-    [Display]  << Properties.Resources
+    [Display]  << Properties.Resources.SystemConfiguration_Name, Properties.Resources.SystemConfiguration_Description
     public SystemConfiguration()
-    IpResolver IpResolverType [Display(Order = 1)]  << IpResolverType, Properties.Resources
+    IpResolver IpResolverType [Display(Order = 1)]  << IpResolverType, Properties.Resources.SystemConfiguration_IpResolver_Name, Properties.Resources.SystemConfiguration_IpResolver_Description
     IpResolverParameter string?
-    IpResolverParameter [Display(Order = 2)]  << Properties.Resources
+    IpResolverParameter [Display(Order = 2)]  << Properties.Resources.SystemConfiguration_IpResolverParameter_Name, Properties.Resources.SystemConfiguration_IpResolverParameter_Description, Properties.Resources.SystemConfiguration_IpResolver_Name
     AutoStart bool
-    AutoStart [Display(Order = 3)]  << Properties.Resources
+    AutoStart [Display(Order = 3)]  << Properties.Resources.SystemConfiguration_AutoStart_Name, Properties.Resources.SystemConfiguration_AutoStart_Description
     AutoUpdateSchema bool
-    AutoUpdateSchema [Display(Order = 4)]  << Properties.Resources
+    AutoUpdateSchema [Display(Order = 4)]  << Properties.Resources.SystemConfiguration_AutoUpdateSchema_Name, Properties.Resources.SystemConfiguration_AutoUpdateSchema_Description
     ReadConsoleInput bool
-    ReadConsoleInput [Display(Order = 5)]  << Properties.Resources
+    ReadConsoleInput [Display(Order = 5)]  << Properties.Resources.SystemConfiguration_ReadConsoleInput_Name, Properties.Resources.SystemConfiguration_ReadConsoleInput_Description
     TimeZoneId string?
-    TimeZoneId [Display(Order = 6)]  << Properties.Resources
+    TimeZoneId [Display(Order = 6)]  << Properties.Resources.SystemConfiguration_TimeZoneId_Name, Properties.Resources.SystemConfiguration_TimeZoneId_Description
     NetworkAnalyzerLiveBufferSize int = 5000
-    NetworkAnalyzerLiveBufferSize [Display(Order = 7)]  << Properties.Resources
+    NetworkAnalyzerLiveBufferSize [Display(Order = 7)]  << Properties.Resources.SystemConfiguration_NetworkAnalyzerLiveBufferSize_Name, Properties.Resources.SystemConfiguration_NetworkAnalyzerLiveBufferSize_Description, Properties.Resources.SystemConfiguration_NetworkAnalyzer_Name
     NetworkObservationArchivePath string? = "captures"
-    NetworkObservationArchivePath [Display(Order = 8)]  << Properties.Resources
+    NetworkObservationArchivePath [Display(Order = 8)]  << Properties.Resources.SystemConfiguration_NetworkObservationArchivePath_Name, Properties.Resources.SystemConfiguration_NetworkObservationArchivePath_Description, Properties.Resources.SystemConfiguration_NetworkAnalyzer_Name
     NetworkObservationMaxSessionSizeMb int = 50
-    NetworkObservationMaxSessionSizeMb [Display(Order = 9)]  << Properties.Resources
+    NetworkObservationMaxSessionSizeMb [Display(Order = 9)]  << Properties.Resources.SystemConfiguration_NetworkObservationMaxSessionSizeMb_Name, Properties.Resources.SystemConfiguration_NetworkObservationMaxSessionSizeMb_Description, Properties.Resources.SystemConfiguration_NetworkAnalyzer_Name
     NetworkObservationMaxTotalSizeMb int = 1000
-    NetworkObservationMaxTotalSizeMb [Display(Order = 10)]  << Properties.Resources
+    NetworkObservationMaxTotalSizeMb [Display(Order = 10)]  << Properties.Resources.SystemConfiguration_NetworkObservationMaxTotalSizeMb_Name, Properties.Resources.SystemConfiguration_NetworkObservationMaxTotalSizeMb_Description, Properties.Resources.SystemConfiguration_NetworkAnalyzer_Name
     NetworkObservationRetentionDays int = 30
-    NetworkObservationRetentionDays [Display(Order = 11)]  << Properties.Resources
-    public override string ToString()  << Properties.Resources
+    NetworkObservationRetentionDays [Display(Order = 11)]  << Properties.Resources.SystemConfiguration_NetworkObservationRetentionDays_Name, Properties.Resources.SystemConfiguration_NetworkObservationRetentionDays_Description, Properties.Resources.SystemConfiguration_NetworkAnalyzer_Name
+    public override string ToString()  << Properties.Resources.SystemConfiguration_Name
 
 Configuration.WarpInfo
     [Cloneable]
@@ -1429,7 +1428,7 @@ Entities.Item
     public Guid EnsureSerial()
     public void AssignValues(Item otherItem)
     public override string ToString()
-    public string ToString(CultureInfo culture)  << Properties.Resources
+    public string ToString(CultureInfo culture)  << Properties.Resources.Slot, Properties.Resources.Excellent, Properties.Resources.Skill, Properties.Resources.Luck, Properties.Resources.SocketAbbreviation
     protected virtual ItemOptionLink CloneItemOptionLink(ItemOptionLink link)
 
 Entities.ItemAppearance
@@ -1454,7 +1453,7 @@ Entities.ItemStorage
     public ItemStorage()
     Items ICollection<Item> virtual protected-set [MemberOfAggregate]
     Money int virtual
-    public override string ToString()  << Properties.Resources
+    public override string ToString()  << Properties.Resources.ItemStorageSummary
 
 Entities.JewelBankBalance
     [AggregateRoot]
@@ -1494,6 +1493,71 @@ Entities.SkillEntry : INotifyPropertyChanged
     PowerUpChancePvp IElement? [Transient]
     Attributes IAttributeSystem? [Transient]
     public override string ToString()
+
+Properties.Resources
+    ResourceManager ResourceManager static readonly [EditorBrowsable(Advanced)]
+    Culture CultureInfo? static [EditorBrowsable(Advanced)]
+    Excellent string static readonly  << Properties.Resources.Excellent
+    Luck string static readonly  << Properties.Resources.Luck
+    Skill string static readonly  << Properties.Resources.Skill
+    Slot string static readonly  << Properties.Resources.Slot
+    SocketAbbreviation string static readonly  << Properties.Resources.SocketAbbreviation
+    SystemConfiguration_AutoStart_Description string static readonly  << Properties.Resources.SystemConfiguration_AutoStart_Description
+    SystemConfiguration_AutoStart_Name string static readonly  << Properties.Resources.SystemConfiguration_AutoStart_Name
+    SystemConfiguration_AutoUpdateSchema_Description string static readonly  << Properties.Resources.SystemConfiguration_AutoUpdateSchema_Description
+    SystemConfiguration_AutoUpdateSchema_Name string static readonly  << Properties.Resources.SystemConfiguration_AutoUpdateSchema_Name
+    SystemConfiguration_Description string static readonly  << Properties.Resources.SystemConfiguration_Description
+    SystemConfiguration_IpResolver_Description string static readonly  << Properties.Resources.SystemConfiguration_IpResolver_Description
+    SystemConfiguration_IpResolver_Name string static readonly  << Properties.Resources.SystemConfiguration_IpResolver_Name
+    SystemConfiguration_IpResolverParameter_Description string static readonly  << Properties.Resources.SystemConfiguration_IpResolverParameter_Description
+    SystemConfiguration_IpResolverParameter_Name string static readonly  << Properties.Resources.SystemConfiguration_IpResolverParameter_Name
+    SystemConfiguration_Name string static readonly  << Properties.Resources.SystemConfiguration_Name
+    SystemConfiguration_ReadConsoleInput_Description string static readonly  << Properties.Resources.SystemConfiguration_ReadConsoleInput_Description
+    SystemConfiguration_ReadConsoleInput_Name string static readonly  << Properties.Resources.SystemConfiguration_ReadConsoleInput_Name
+    SystemConfiguration_TimeZoneId_Name string static readonly  << Properties.Resources.SystemConfiguration_TimeZoneId_Name
+    SystemConfiguration_TimeZoneId_Description string static readonly  << Properties.Resources.SystemConfiguration_TimeZoneId_Description
+    SystemConfiguration_NetworkAnalyzer_Name string static readonly  << Properties.Resources.SystemConfiguration_NetworkAnalyzer_Name
+    SystemConfiguration_NetworkAnalyzerLiveBufferSize_Name string static readonly  << Properties.Resources.SystemConfiguration_NetworkAnalyzerLiveBufferSize_Name
+    SystemConfiguration_NetworkAnalyzerLiveBufferSize_Description string static readonly  << Properties.Resources.SystemConfiguration_NetworkAnalyzerLiveBufferSize_Description
+    SystemConfiguration_NetworkObservationArchivePath_Name string static readonly  << Properties.Resources.SystemConfiguration_NetworkObservationArchivePath_Name
+    SystemConfiguration_NetworkObservationArchivePath_Description string static readonly  << Properties.Resources.SystemConfiguration_NetworkObservationArchivePath_Description
+    SystemConfiguration_NetworkObservationMaxSessionSizeMb_Name string static readonly  << Properties.Resources.SystemConfiguration_NetworkObservationMaxSessionSizeMb_Name
+    SystemConfiguration_NetworkObservationMaxSessionSizeMb_Description string static readonly  << Properties.Resources.SystemConfiguration_NetworkObservationMaxSessionSizeMb_Description
+    SystemConfiguration_NetworkObservationMaxTotalSizeMb_Name string static readonly  << Properties.Resources.SystemConfiguration_NetworkObservationMaxTotalSizeMb_Name
+    SystemConfiguration_NetworkObservationMaxTotalSizeMb_Description string static readonly  << Properties.Resources.SystemConfiguration_NetworkObservationMaxTotalSizeMb_Description
+    SystemConfiguration_NetworkObservationRetentionDays_Name string static readonly  << Properties.Resources.SystemConfiguration_NetworkObservationRetentionDays_Name
+    SystemConfiguration_NetworkObservationRetentionDays_Description string static readonly  << Properties.Resources.SystemConfiguration_NetworkObservationRetentionDays_Description
+    CastleSiegeScheduleSummary string static readonly
+    CastleSiegeUpgradeSummary string static readonly
+    CastleSiegeZoneSummary string static readonly
+    ItemStorageSummary string static readonly  << Properties.Resources.ItemStorageSummary
+    SpawnPointSummary string static readonly
+    SpawnAreaSummary string static readonly
+    SpawnWaveSummary string static readonly
+    EnterGateSummary string static readonly
+    WaveSummary string static readonly
+    LevelValueSummary string static readonly
+    RectangleSummary string static readonly
+    BattleZoneSummary string static readonly
+    CastleNpcSummary string static readonly
+    DuelConfigSummary string static readonly
+    GameServerConfigSummary string static readonly  << Properties.Resources.GameServerConfigSummary
+    RandomItemSummary string static readonly
+    OptionRequirementSummary string static readonly  << Properties.Resources.OptionRequirementSummary
+    SkillRewardSummary string static readonly
+    AttributeRewardSummary string static readonly
+    TerrainChangeSummary string static readonly
+    TerrainSet string static readonly
+    TerrainRemove string static readonly
+    TerrainWithClientUpdate string static readonly
+    TerrainWithoutClientUpdate string static readonly
+    ChatServerSummary string static readonly  << Properties.Resources.ChatServerSummary
+    ServerEndpointSummary string static readonly  << Properties.Resources.ServerEndpointSummary
+    ItemRequirementFormulaSummary string static readonly  << Properties.Resources.ItemRequirementFormulaSummary
+    ItemRequirementFormulaKeptBaseSummary string static readonly  << Properties.Resources.ItemRequirementFormulaKeptBaseSummary
+    ItemRequirementFormulaLevelBasisSummary string static readonly  << Properties.Resources.ItemRequirementFormulaLevelBasisSummary
+    QuestConditionLimitExceeded string static readonly
+    QuestWireRewardLimitExceeded string static readonly
 
 Statistics.MiniGameRankingEntry
     public MiniGameRankingEntry()
@@ -1583,7 +1647,7 @@ static GameConfigurationHelper
 
 static CultureHelper
     public static IDisposable SetTemporaryCulture(CultureInfo cultureInfo)
-    public static string GetDayName(DayOfWeek day)  << Properties.Resources
+    public static string GetDayName(DayOfWeek day)
     public static IEnumerable<CultureInfo> GetAvailableCultures<TResources>()
 
 static Error

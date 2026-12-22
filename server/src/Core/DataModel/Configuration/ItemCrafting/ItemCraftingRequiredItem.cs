@@ -5,6 +5,7 @@
 namespace HNMO.DataModel.Configuration.ItemCrafting;
 
 using HNMO.DataModel.Configuration.Items;
+using HNMO.DataModel.Properties;
 
 /// <summary>
 /// An item which a crafting requires.
@@ -44,4 +45,26 @@ public partial class ItemCraftingRequiredItem
 
     /// <summary>Gets or sets the reference.</summary>
     public byte Reference { get; set; }
+
+    /// <inheritdoc />
+    public override string ToString() => $"{this.DescribeAmount()} x {this.DescribeItem()}{this.DescribeLevel()}{this.DescribeOptions()}";
+
+    private string DescribeAmount()
+    {
+        return this.MinimumAmount == this.MaximumAmount ? $"{this.MinimumAmount}" : $"{this.MinimumAmount}~{this.MaximumAmount}";
+    }
+
+    private string? DescribeItem()
+    {
+        return this.PossibleItems.FirstOrDefault() is { } item ? item.Name.ToString() : Resources.RandomItemSummary;
+    }
+
+    private string DescribeLevel() => (this.MinimumItemLevel, this.MaximumItemLevel) switch
+    {
+        (0, 0) => string.Empty,
+        var (minimum, maximum) when minimum == maximum => $"+{minimum}",
+        var (minimum, maximum) => $"+{minimum}~{maximum}",
+    };
+
+    private string DescribeOptions() => string.Concat(this.RequiredItemOptions.Select(x => $"+{x.Name}"));
 }

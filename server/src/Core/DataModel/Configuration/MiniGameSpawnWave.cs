@@ -4,6 +4,8 @@
 
 namespace HNMO.DataModel.Configuration;
 
+using HNMO.DataModel.Properties;
+
 /// <summary>
 /// A wave of monsters of a mini game.
 /// </summary>
@@ -24,4 +26,7 @@ public partial class MiniGameSpawnWave
 
     /// <summary>Gets or sets the time of the end.</summary>
     public TimeSpan EndTime { get; set; }
+
+    /// <inheritdoc />
+    public override string ToString() => string.Format(Resources.WaveSummary, this.WaveNumber, this.Description);
 }

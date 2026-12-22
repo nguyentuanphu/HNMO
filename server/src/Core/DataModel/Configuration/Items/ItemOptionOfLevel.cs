@@ -5,6 +5,7 @@
 namespace HNMO.DataModel.Configuration.Items;
 
 using HNMO.DataModel.Attributes;
+using HNMO.DataModel.Properties;
 
 /// <summary>
 /// The effect of an item option at one level.
@@ -21,4 +22,7 @@ public partial class ItemOptionOfLevel
     /// <summary>Gets or sets the effect at this level.</summary>
     [MemberOfAggregate]
     public virtual PowerUpDefinition? PowerUpDefinition { get; set; }
+
+    /// <inheritdoc />
+    public override string ToString() => string.Format(Resources.LevelValueSummary, this.Level, this.PowerUpDefinition);
 }

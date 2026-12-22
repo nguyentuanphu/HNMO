@@ -6,6 +6,7 @@ namespace HNMO.DataModel;
 
 using System.Globalization;
 using System.Resources;
+using HNMO.DataModel.Properties;
 
 /// <summary>
 /// Helps with cultures.
@@ -18,6 +19,15 @@ public static class CultureHelper
     /// <param name="cultureInfo">The culture.</param>
     /// <returns>An object which restores both previous cultures when it is disposed.</returns>
     public static IDisposable SetTemporaryCulture(CultureInfo cultureInfo) => new TemporaryCulture(cultureInfo);
+
+    /// <summary>Gets the name of a day in the language of the user interface. Without a text for exactly this culture, the culture names the day itself.</summary>
+    /// <param name="day">The day.</param>
+    /// <returns>The name of the day.</returns>
+    public static string GetDayName(DayOfWeek day)
+    {
+        var culture = CultureInfo.CurrentUICulture;
+        return Resources.ResourceManager.GetResourceSet(culture, true, false)?.GetString($"DayOfWeek_{day}") ?? culture.DateTimeFormat.GetDayName(day);
+    }
 
     /// <summary>Gets the cultures for which there are resources. The first one is the neutral one.</summary>
     /// <typeparam name="TResources">The class of the resources.</typeparam>

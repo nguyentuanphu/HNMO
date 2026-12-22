@@ -50,4 +50,7 @@ public partial class MasterSkillDefinition
 
     /// <summary>Gets or sets a value indicating whether the duration is extended.</summary>
     public bool ExtendsDuration { get; set; }
+
+    /// <inheritdoc />
+    public override string ToString() => typeof(MasterSkillDefinition).GetTypeCaption();
 }

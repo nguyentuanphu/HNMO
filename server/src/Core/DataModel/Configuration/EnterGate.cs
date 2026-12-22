@@ -4,6 +4,8 @@
 
 namespace HNMO.DataModel.Configuration;
 
+using HNMO.DataModel.Properties;
+
 /// <summary>
 /// A gate which leads to another gate.
 /// </summary>
@@ -19,4 +21,7 @@ public partial class EnterGate : Gate
 
     /// <summary>Gets or sets the number.</summary>
     public short Number { get; set; }
+
+    /// <inheritdoc />
+    public override string ToString() => string.Format(Resources.EnterGateSummary, base.ToString(), this.Number, this.LevelRequirement, this.TargetGate);
 }

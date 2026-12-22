@@ -6,6 +6,7 @@ namespace HNMO.DataModel.Configuration.Quests;
 
 using HNMO.AttributeSystem;
 using HNMO.DataModel.Entities;
+using HNMO.DataModel.Properties;
 
 /// <summary>
 /// A reward of a quest.
@@ -28,4 +29,14 @@ public partial class QuestReward
 
     /// <summary>Gets or sets the skill.</summary>
     public virtual Skill? SkillReward { get; set; }
+
+    /// <inheritdoc />
+    public override string ToString() => this.RewardType switch
+    {
+        QuestRewardType.Item => $"{this.Value} x {this.ItemReward}",
+        QuestRewardType.Skill => string.Format(Resources.EffectiveCulture, Resources.SkillRewardSummary, this.SkillReward?.Name.GetTranslation(Resources.EffectiveCulture)),
+        QuestRewardType.Attribute => string.Format(Resources.AttributeRewardSummary, this.Value, this.AttributeReward),
+        QuestRewardType.Experience or QuestRewardType.Money or QuestRewardType.LevelUpPoints or QuestRewardType.GensAttribution => $"{this.Value} x {this.RewardType.GetEnumCaption()}",
+        _ => this.RewardType.GetEnumCaption(),
+    };
 }

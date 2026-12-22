@@ -4,6 +4,8 @@
 
 namespace HNMO.DataModel.Configuration;
 
+using HNMO.DataModel.Properties;
+
 /// <summary>
 /// A rectangle.
 /// </summary>
@@ -21,4 +23,12 @@ public partial class Rectangle
 
     /// <summary>Gets or sets the second y-coordinate.</summary>
     public byte Y2 { get; set; }
+
+    /// <inheritdoc />
+    public override string ToString()
+    {
+        return this.X1 == this.X2 && this.Y1 == this.Y2
+            ? $"{this.X1} / {this.Y1}"
+            : string.Format(Resources.RectangleSummary, this.X1, this.Y1, this.X2, this.Y2);
+    }
 }

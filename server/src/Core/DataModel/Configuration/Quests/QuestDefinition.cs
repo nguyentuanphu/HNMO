@@ -8,7 +8,7 @@ namespace HNMO.DataModel.Configuration.Quests;
 /// The definition of a quest.
 /// </summary>
 [Cloneable]
-public partial class QuestDefinition
+public partial class QuestDefinition : IValidatableObject
 {
     /// <summary>Gets or sets the NPC which gives the quest.</summary>
     public virtual MonsterDefinition? QuestGiver { get; set; }
@@ -60,4 +60,11 @@ public partial class QuestDefinition
 
     /// <inheritdoc />
     public override string? ToString() => this.Name.ToString();
+
+    /// <inheritdoc />
+    IEnumerable<ValidationResult> IValidatableObject.Validate(ValidationContext validationContext)
+    {
+        return QuestDefinitionValidation.GetLimitErrors(this)
+            .Select(x => new ValidationResult(x, [nameof(this.RequiredItems), nameof(this.RequiredMonsterKills), nameof(this.Rewards)]));
+    }
 }

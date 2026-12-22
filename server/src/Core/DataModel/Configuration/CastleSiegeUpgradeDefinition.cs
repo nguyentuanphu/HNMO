@@ -4,6 +4,8 @@
 
 namespace HNMO.DataModel.Configuration;
 
+using HNMO.DataModel.Properties;
+
 /// <summary>
 /// An upgrade of the castle siege.
 /// </summary>
@@ -21,4 +23,7 @@ public partial class CastleSiegeUpgradeDefinition
 
     /// <summary>Gets or sets the value.</summary>
     public int Value { get; set; }
+
+    /// <inheritdoc />
+    public override string ToString() => string.Format(Resources.CastleSiegeUpgradeSummary, this.Level, this.Value, this.RequiredJewelOfGuardianCount, this.RequiredZen);
 }

@@ -4,6 +4,8 @@
 
 namespace HNMO.DataModel.Configuration;
 
+using HNMO.DataModel.Properties;
+
 /// <summary>
 /// The definition of an NPC of the castle siege.
 /// </summary>
@@ -30,4 +32,7 @@ public partial class CastleSiegeNpcDefinition
 
     /// <summary>Gets or sets the direction.</summary>
     public Direction Direction { get; set; }
+
+    /// <inheritdoc />
+    public override string ToString() => string.Format(Resources.CastleNpcSummary, this.MonsterDefinition, this.InstanceId, this.SpawnX, this.SpawnY);
 }

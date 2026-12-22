@@ -8,6 +8,7 @@ using System.Globalization;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.DataModel.Tests.Properties;
+using Resources = HNMO.DataModel.Properties.Resources;
 
 /// <summary>
 /// Tests captions, cultures and errors. The texts of the resources belong only to these tests.
@@ -27,7 +28,7 @@ internal class CaptionTests
     }
 
     /// <summary>
-    /// DM-055 for the texts which follow from the fallback. The plural of the vector needs texts which are missing.
+    /// DM-055. The caption of the settings is a text. The plural of the vector needs a text which is missing.
     /// </summary>
     [Test]
     public void CaptionsWithoutTextsComeFromTheNames()
@@ -142,7 +143,53 @@ internal class CaptionTests
         Assert.That(((SampleKind)99).GetEnumCaption(English), Is.EqualTo("99"));
     }
 
-    /// <summary>DM-057 for the cultures. The names of the days need texts which are missing.</summary>
+    /// <summary>DM-057 for the names of the days.</summary>
+    [Test]
+    public void DaysHaveNames()
+    {
+        string[] english = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+        string[] vietnamese = ["Chủ nhật", "Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy"];
+        using (CultureHelper.SetTemporaryCulture(English))
+        {
+            Assert.That(Enum.GetValues<DayOfWeek>().Select(CultureHelper.GetDayName), Is.EqualTo(english));
+        }
+
+        using (CultureHelper.SetTemporaryCulture(Vietnamese))
+        {
+            Assert.That(Enum.GetValues<DayOfWeek>().Select(CultureHelper.GetDayName), Is.EqualTo(vietnamese));
+        }
+    }
+
+    /// <summary>The name follows the user interface. The text counts more than the name which the culture has.</summary>
+    [Test]
+    [SetCulture("en-US")]
+    [SetUICulture("en-US")]
+    public void TextOfADayComesFirst()
+    {
+        CultureInfo.CurrentUICulture = CreateCulture("vi");
+        Assert.That(CultureHelper.GetDayName(DayOfWeek.Monday), Is.EqualTo("Thứ hai"));
+    }
+
+    /// <summary>
+    /// A culture without own texts names the days itself, even if there are texts for its parent. No other test may use this culture:
+    /// as soon as any text was read in it, the resource manager keeps the texts of the parent for it, and the names come from there.
+    /// </summary>
+    /// <param name="name">The name of the culture.</param>
+    /// <param name="text">The text of the parent.</param>
+    [TestCase("vi-001", "Chủ nhật")]
+    [TestCase("fr-BE", "Sunday")]
+    [SetCulture("en-US")]
+    [SetUICulture("en-US")]
+    public void CultureWithoutTextsNamesItsDays(string name, string text)
+    {
+        CultureInfo.CurrentUICulture = CreateCulture(name);
+        Assert.That(CultureHelper.GetDayName(DayOfWeek.Sunday), Is.EqualTo("Day A"));
+
+        Assert.That(Resources.TerrainSet, Is.Not.Empty);
+        Assert.That(CultureHelper.GetDayName(DayOfWeek.Sunday), Is.EqualTo(text));
+    }
+
+    /// <summary>DM-057 for the cultures.</summary>
     [Test]
     [SetCulture("en-US")]
     [SetUICulture("fr-FR")]
@@ -181,6 +228,14 @@ internal class CaptionTests
         Assert.That(() => parent.ThrowNotInitializedProperty(true, "Inventory"), Throws.InvalidOperationException.With.Message.EqualTo(message));
         Assert.That(() => parent.ThrowNotInitializedProperty(false, "Inventory"), Throws.Nothing);
         Assert.That(new Caller().Inventory.Message, Is.EqualTo("Property 'Inventory' of caller is not initialized yet."));
+    }
+
+    /// <summary>Creates a culture with own names of the days.</summary>
+    private static CultureInfo CreateCulture(string name)
+    {
+        var result = new CultureInfo(name);
+        result.DateTimeFormat.DayNames = ["Day A", "Day B", "Day C", "Day D", "Day E", "Day F", "Day G"];
+        return result;
     }
 
     private class SampleDefinition;

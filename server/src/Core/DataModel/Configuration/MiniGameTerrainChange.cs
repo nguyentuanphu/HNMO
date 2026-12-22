@@ -4,6 +4,8 @@
 
 namespace HNMO.DataModel.Configuration;
 
+using HNMO.DataModel.Properties;
+
 /// <summary>
 /// A change of the terrain during a mini game.
 /// </summary>
@@ -30,4 +32,18 @@ public partial class MiniGameTerrainChange
 
     /// <summary>Gets or sets the y-coordinate of the end.</summary>
     public byte EndY { get; set; }
+
+    /// <inheritdoc />
+    public override string ToString()
+    {
+        return string.Format(
+            Resources.TerrainChangeSummary,
+            this.SetTerrainAttribute ? Resources.TerrainSet : Resources.TerrainRemove,
+            this.TerrainAttribute.GetEnumCaption(),
+            this.StartX,
+            this.StartY,
+            this.EndX,
+            this.EndY,
+            this.IsClientUpdateRequired ? Resources.TerrainWithClientUpdate : Resources.TerrainWithoutClientUpdate);
+    }
 }

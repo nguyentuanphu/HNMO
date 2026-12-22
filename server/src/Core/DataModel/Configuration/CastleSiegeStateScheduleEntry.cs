@@ -4,6 +4,8 @@
 
 namespace HNMO.DataModel.Configuration;
 
+using HNMO.DataModel.Properties;
+
 /// <summary>
 /// An entry in the schedule of the castle siege.
 /// </summary>
@@ -21,4 +23,7 @@ public partial class CastleSiegeStateScheduleEntry
 
     /// <summary>Gets or sets the minute.</summary>
     public byte Minute { get; set; }
+
+    /// <inheritdoc />
+    public override string ToString() => string.Format(Resources.CastleSiegeScheduleSummary, this.State.GetEnumCaption(), CultureHelper.GetDayName(this.DayOfWeek), this.Hour, this.Minute);
 }
