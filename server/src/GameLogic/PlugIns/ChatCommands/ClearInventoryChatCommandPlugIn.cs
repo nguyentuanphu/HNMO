@@ -52,6 +52,11 @@ public class ClearInventoryChatCommandPlugIn : ChatCommandPlugInBase<ClearInvent
         bool isGameMaster = selectedCharacter?.CharacterStatus >= CharacterStatus.GameMaster;
         if (isGameMaster)
         {
+            if (!await this.AuthorizeGmCommandBranchAsync(player).ConfigureAwait(false))
+            {
+                return;
+            }
+
             removeMoney = false;
             if (arguments?.CharacterName is { } characterName)
             {

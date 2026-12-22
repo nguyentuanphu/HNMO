@@ -113,13 +113,18 @@ public sealed class BankTopUpPendingTests
         Assert.That(this._store.All().Select(p => p.Code).Distinct().Count(), Is.EqualTo(this._store.All().Count));
     }
 
-    /// <summary>The page refuses unknown accounts, amounts outside the limits and accounts which aren't the host's.</summary>
+    /// <summary>The page refuses amounts outside the limits and accounts which aren't the host's, while unknown accounts stay non-enumerating.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task WrongAccountAmountOrBankAccountIsRefusedAsync()
     {
-        Assert.That((await this._service.CreatePendingAsync("nobody", 50_000, "970436", "0123456789", this._config, Ticket).ConfigureAwait(false)).Result, Is.EqualTo(BankTopUpCreateResult.AccountNotFound));
+        var (nobodyRes, nobodyTopUp) = await this._service.CreatePendingAsync("nobody", 50_000, "970436", "0123456789", this._config, Ticket).ConfigureAwait(false);
+        Assert.That(nobodyRes, Is.EqualTo(BankTopUpCreateResult.Created));
+        Assert.That(nobodyTopUp, Is.Not.Null);
+        Assert.That(await this._service.ConfirmPendingAsync(nobodyTopUp!.Id, this._config, "admin").ConfigureAwait(false), Is.EqualTo(BankTopUpResult.AccountNotFound));
         Assert.That((await this._service.CreatePendingAsync("buyer", 9_000, "970436", "0123456789", this._config, Ticket).ConfigureAwait(false)).Result, Is.EqualTo(BankTopUpCreateResult.BadAmount));
+        var subOneCoinCfg = new BankTopUpConfiguration { Accounts = this._config.Accounts, VndPerCoin = 100_000, MinimumVnd = 10_000, TransferPrefix = "HNMO" };
+        Assert.That((await this._service.CreatePendingAsync("buyer", 50_000, "970436", "0123456789", subOneCoinCfg, Ticket).ConfigureAwait(false)).Result, Is.EqualTo(BankTopUpCreateResult.BadAmount));
         Assert.That((await this._service.CreatePendingAsync("buyer", BankTopUpService.MaximumVnd + 1, "970436", "0123456789", this._config, Ticket).ConfigureAwait(false)).Result, Is.EqualTo(BankTopUpCreateResult.BadAmount));
         Assert.That((await this._service.CreatePendingAsync("buyer", 50_000, "970422", "999", this._config, Ticket).ConfigureAwait(false)).Result, Is.EqualTo(BankTopUpCreateResult.UnknownBankAccount));
         Assert.That((await this._service.CreatePendingAsync("buyer", 50_000, "970436", "0123456789", null, Ticket).ConfigureAwait(false)).Result, Is.EqualTo(BankTopUpCreateResult.Off));
@@ -195,6 +200,25 @@ public sealed class BankTopUpPendingTests
     public void PreviewMatchesTheTopUpPage(string bin, string account, string holder, long amount, string message, string expected)
     {
         Assert.That(BankTopUps.VietQrPayload(bin, account, holder, amount, message), Is.EqualTo(expected));
+    }
+
+    /// <summary>PR #766 review #7: <see cref="BankTopUpService.ResolveParkedAsync"/> refuses automatic <c>VndPerCoin</c> conversion for non-VND parked transfers.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ResolveParkedAsync_RefusesNonVndCurrencyAsync()
+    {
+        var creditResult = await this._service.CreditAsync(
+            new BankTransfer("casso", "usd-1", "FTUSD1", 100, "HNMO buyer", "0123456789", Currency: "USD"),
+            this._config).ConfigureAwait(false);
+        Assert.That(creditResult, Is.EqualTo(BankTopUpResult.WrongRecipientOrCurrency));
+
+        var parked = this._store.Parked().Single();
+        Assert.That(parked.Currency, Is.EqualTo("USD"));
+
+        var resolveResult = await this._service.ResolveParkedAsync(parked.Id, "buyer", this._config, "admin").ConfigureAwait(false);
+        Assert.That(resolveResult, Is.EqualTo(BankTopUpResult.WrongRecipientOrCurrency));
+        Assert.That((await this._wallet.GetSummaryAsync("buyer").ConfigureAwait(false))!.Grants, Is.Empty);
+        Assert.That(this._store.FindParked(parked.Id)!.Status, Is.EqualTo(BankTopUpParkedStatus.NeedsReview));
     }
 
     /// <summary>The page needs the cash shop policy; saving the settings checks the Administrator policy again.</summary>

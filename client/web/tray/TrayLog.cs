@@ -5,6 +5,7 @@
 namespace HNMO.Tray;
 
 using System.IO;
+using System.Text.RegularExpressions;
 
 /// <summary>
 /// The host window's own log (<c>save/logs/tray.log</c>): every action the host takes in the window, its result, and why
@@ -19,6 +20,10 @@ internal static class TrayLog
     private static string? _lastLine;
     private static DateTimeOffset _lastWindowStart;
     private static int _suppressedCount;
+    private static readonly Regex HostFragmentRegex = new(@"#host=[^\s""'<>]*", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    internal static string StripHostToken(string? text)
+        => string.IsNullOrEmpty(text) ? string.Empty : HostFragmentRegex.Replace(text, string.Empty);
 
     /// <summary>Gets the log file path for an HNMO folder.</summary>
     /// <param name="rootDir">The HNMO folder.</param>
@@ -39,7 +44,7 @@ internal static class TrayLog
         {
             var path = PathFor(rootDir);
             var now = DateTimeOffset.Now;
-            var line = message.Replace('\r', ' ').Replace('\n', ' ');
+            var line = StripHostToken(message).Replace('\r', ' ').Replace('\n', ' ');
             lock (Gate)
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);

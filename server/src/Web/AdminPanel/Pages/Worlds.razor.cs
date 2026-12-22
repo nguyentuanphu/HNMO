@@ -40,18 +40,13 @@ public partial class Worlds
     private bool _accessDenied;
     private bool _loadError;
     private bool _disposed;
-    private bool _isVi;
 
     /// <summary>Gets or sets the world operations service.</summary>
     [Inject]
     public WorldsOperations Operations { get; set; } = null!;
 
-    /// <inheritdoc />
-    protected override Task OnInitializedAsync()
-    {
-        this._isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
-        return Task.CompletedTask;
-    }
+    private static bool IsVi =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
 
     /// <inheritdoc />
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -96,9 +91,7 @@ public partial class Worlds
 
     private static TimeZoneInfo ResolveSydneyZone() => HNMO.Interfaces.HostSettings.CurrentTimeZone();
 
-    private string T(string en, string vi) => this._isVi ? vi : en;
-
-    private void SetLanguage(bool vi) => this._isVi = vi;
+    private string T(string en, string vi) => IsVi ? vi : en;
 
     private async Task LoadDataAsync()
     {

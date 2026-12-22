@@ -43,9 +43,9 @@ HAS_OPENSSL = shutil.which('openssl') is not None
 HAS_GIT = shutil.which('git') is not None
 
 PROGRAMS = {
-    'win-x64': ['server/HNMO.Startup.exe', 'server/HNMO.Startup.dll', 'web/HNMO.exe'],
-    'linux-x64': ['server/HNMO.Startup', 'server/HNMO.Startup.dll', 'web/HNMO'],
-    'osx-arm64': ['server/HNMO.Startup', 'server/HNMO.Startup.dll', 'web/HNMO'],
+    'win-x64': ['server/HNMO.Startup.exe', 'web/HNMO.exe'],
+    'linux-x64': ['server/HNMO.Startup', 'web/HNMO'],
+    'osx-arm64': ['server/HNMO.Startup', 'web/HNMO'],
     'portable': ['server/HNMO.Startup.dll', 'web/HNMO.dll', 'server/HNMO.Startup.runtimeconfig.json'],
     'macos': ['server/HNMO.Startup.dll', 'web/HNMO.dll', 'server/HNMO.Startup.runtimeconfig.json'],
 }
@@ -65,10 +65,12 @@ def make_key(folder: Path, name: str) -> tuple[Path, Path]:
 
 def make_package(root: Path, target: str, metadata: bool = True) -> Path:
     folder = root / f'HNMO-{target}'
-    files = PROGRAMS[target] + ['server/HNMO.GameLogic.dll', 'server/Microsoft.Extensions.Logging.dll',
-                                'web/wwwroot/js/main.min.js', 'web/wwwroot/index.html', 'Data/packs/a.hpk',
-                                'start-hnmo.sh', 'Start HNMO.bat', 'launcher/start-hidden.vbs', 'launcher/hnmo-tray.ps1',
-                                'server/appsettings.json', 'save/hnmo-settings.json']
+    loose_server = ['server/HNMO.GameLogic.dll', 'server/Microsoft.Extensions.Logging.dll'] if target in ('portable', 'macos') else []
+    files = PROGRAMS[target] + loose_server + [
+        'web/wwwroot/js/main.min.js', 'web/wwwroot/index.html', 'Data/packs/a.hpk',
+        'start-hnmo.sh', 'Start HNMO.bat', 'launcher/start-hidden.vbs', 'launcher/hnmo-tray.ps1',
+        'server/appsettings.json', 'save/hnmo-settings.json',
+    ]
     for rel in files:
         (folder / rel).parent.mkdir(parents=True, exist_ok=True)
         (folder / rel).write_bytes(f'bytes of {rel}'.encode())
@@ -128,6 +130,7 @@ class SigningTests(unittest.TestCase):
         self.assertIn('server/HNMO.Startup.exe', files)
         self.assertIn('web/HNMO.exe', files)
         self.assertNotIn('server/HNMO.Startup', files)
+        self.assertNotIn('server/HNMO.Startup.dll', files)
         self.assertNotIn('web/HNMO', files)
         self.assertIn('version.json', files)
         self.assertIn('launcher/start-hidden.vbs', files)
@@ -143,6 +146,7 @@ class SigningTests(unittest.TestCase):
             self.assertIn('server/HNMO.Startup', files)
             self.assertIn('web/HNMO', files)
             self.assertNotIn('server/HNMO.Startup.exe', files)
+            self.assertNotIn('server/HNMO.Startup.dll', files)
 
     # W06: the portable folder has no app hosts; its .dll files and start-up files are listed.
     def test_portable_package_file_set(self):
@@ -175,6 +179,64 @@ class SigningTests(unittest.TestCase):
             self.sign(folder, 'win-x64')
         self.assertIn('web/HNMO.exe', str(e.exception))
         self.assertFalse((folder / 'server/HNMO.integrity.json').exists())
+
+    def test_single_file_targets_reject_loose_dlls_and_startup_configs(self):
+        bad_cases = (
+            'server/HNMO.GameLogic.dll',
+            'server/Microsoft.Extensions.Logging.dll',
+            'server/vi/HNMO.Startup.resources.dll',
+            'server/runtimes/win-x64/native/HNMO.Security.Native.dll',
+            'server/HNMO.Startup.deps.json',
+            'server/HNMO.Startup.runtimeconfig.json',
+        )
+        for target in ('win-x64', 'linux-x64', 'osx-arm64'):
+            for rel in bad_cases:
+                with self.subTest(target=target, rel=rel):
+                    folder = make_package(self.root / f'{target}_{rel.replace("/", "_")}', target)
+                    bad = folder / rel
+                    bad.parent.mkdir(parents=True, exist_ok=True)
+                    bad.write_bytes(b'loose')
+                    with self.assertRaises(ps.VerifyError) as ctx:
+                        ps.integrity_files(str(folder), target)
+                    self.assertIn(rel, str(ctx.exception))
+                    with self.assertRaises(ps.VerifyError):
+                        self.sign(folder, target)
+                    self.assertFalse((folder / 'server/HNMO.integrity.json').exists())
+
+            # Sign clean folder, then drop loose file post-sign: verify_folder must also fail closed.
+            clean = make_package(self.root / f'{target}_verify_post', target)
+            self.sign(clean, target)
+            (clean / 'server/HNMO.Startup.deps.json').write_bytes(b'{}')
+            with self.assertRaises(ps.VerifyError) as ctx:
+                self.verify(clean, target)
+            self.assertIn('HNMO.Startup.deps.json', str(ctx.exception))
+
+        # Native security library: allowed only at server/HNMO.Security.Native.dll on win-*.
+        win = make_package(self.root / 'win_native_ok', 'win-x64')
+        (win / 'server/HNMO.Security.Native.dll').write_bytes(b'native-pe')
+        self.assertIn('server/HNMO.Security.Native.dll', ps.integrity_files(str(win), 'win-x64'))
+        self.sign(win, 'win-x64')
+        self.verify(win, 'win-x64')
+
+        for non_win in ('linux-x64', 'osx-arm64'):
+            folder = make_package(self.root / f'{non_win}_win_native_bad', non_win)
+            (folder / 'server/HNMO.Security.Native.dll').write_bytes(b'native-pe')
+            with self.assertRaises(ps.VerifyError) as ctx:
+                ps.integrity_files(str(folder), non_win)
+            self.assertIn('server/HNMO.Security.Native.dll', str(ctx.exception))
+
+        # Framework-dependent targets still allow loose managed DLLs, satellites, and startup configs.
+        for multi in ('portable', 'macos'):
+            folder = make_package(self.root / f'{multi}_loose_ok', multi)
+            for rel in ('server/vi/HNMO.Startup.resources.dll', 'server/HNMO.Startup.deps.json', 'server/HNMO.Startup.runtimeconfig.json'):
+                p = folder / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_bytes(b'ok')
+            files = ps.integrity_files(str(folder), multi)
+            self.assertIn('server/HNMO.GameLogic.dll', files)
+            self.assertIn('server/vi/HNMO.Startup.resources.dll', files)
+            self.assertIn('server/HNMO.Startup.deps.json', files)
+            self.assertIn('server/HNMO.Startup.runtimeconfig.json', files)
 
     # W04: duplicates and case-folding collisions.
     def test_duplicate_and_case_colliding_paths_are_refused(self):
@@ -622,7 +684,7 @@ class CreditAllowlistTests(unittest.TestCase):
         'home.html', 'index.html', 'account.html', 'topup.html', 'information.html',
         'guide.html', 'calculator.html', 'tracker.html', 'jewel-history.html', 'pvp-history.html',
     )
-    BRIDGE_CREDIT_HTML = ('starting.html', 'control-recovery.html')
+    BRIDGE_CREDIT_HTML = ('control-recovery.html',)
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -634,13 +696,20 @@ class CreditAllowlistTests(unittest.TestCase):
 
     def _build_full_package(self, target: str) -> Path:
         folder = make_package(self.root / f'pkg_{target}', target)
-        extra_files = [
+        loose_server_files = [
             'server/HNMO.Web.AdminPanel.dll',
             'server/HNMO.Network.dll',
             'server/HNMO.Startup.runtimeconfig.json',
             'server/vi/HNMO.Web.AdminPanel.resources.dll',
             'server/de/HNMO.Startup.resources.dll',
             'server/zh-CN/HNMO.GameLogic.resources.dll',
+        ] if target in ('portable', 'macos') else []
+        native_server_files = (
+            ['server/HNMO.Security.Native.dll'] if target.startswith('win-')
+            else ['server/libHNMO.Security.Native.so'] if target.startswith('linux-')
+            else []
+        )
+        extra_files = loose_server_files + native_server_files + [
             'server/wwwroot/_content/HNMO.Web.AdminPanel/HNMO.Web.AdminPanel.styles.css',
             'server/wwwroot/HNMO.Startup.styles.css',
             'server/wwwroot/_content/HNMO.Web.ItemEditor/img/items.zip',
@@ -674,9 +743,20 @@ class CreditAllowlistTests(unittest.TestCase):
         return folder
 
     def test_exact_credit_allowlist_tags_credit_and_excludes_host_content(self):
-        for target, web_bin, non_credit_extra in (
-            ('portable', 'web/HNMO.dll', ()),
-            ('win-x64', 'web/HNMO.exe', ('server/HNMO.Startup.exe',)),
+        for target, web_bin, credit_extra, non_credit_extra in (
+            ('portable', 'web/HNMO.dll', (
+                'server/HNMO.Web.AdminPanel.dll',
+                'server/vi/HNMO.Web.AdminPanel.resources.dll',
+                'server/de/HNMO.Startup.resources.dll',
+                'server/zh-CN/HNMO.GameLogic.resources.dll',
+            ), (
+                'server/HNMO.Startup.dll',
+                'server/HNMO.GameLogic.dll',
+                'server/HNMO.Network.dll',
+                'server/HNMO.Startup.runtimeconfig.json',
+            )),
+            ('win-x64', 'web/HNMO.exe', ('server/HNMO.Startup.exe',), ('server/HNMO.Security.Native.dll',)),
+            ('linux-x64', 'web/HNMO', ('server/HNMO.Startup',), ('server/libHNMO.Security.Native.so',)),
         ):
             with self.subTest(target=target):
                 folder = self._build_full_package(target)
@@ -687,10 +767,6 @@ class CreditAllowlistTests(unittest.TestCase):
                 by_path = {entry['path']: entry for entry in doc['files']}
 
                 expected_credit = {
-                    'server/HNMO.Web.AdminPanel.dll',
-                    'server/vi/HNMO.Web.AdminPanel.resources.dll',
-                    'server/de/HNMO.Startup.resources.dll',
-                    'server/zh-CN/HNMO.GameLogic.resources.dll',
                     'server/wwwroot/_content/HNMO.Web.AdminPanel/HNMO.Web.AdminPanel.styles.css',
                     'server/wwwroot/HNMO.Startup.styles.css',
                     web_bin,
@@ -705,16 +781,13 @@ class CreditAllowlistTests(unittest.TestCase):
                     'web/wwwroot/js/calculator.min.js',
                     'web/wwwroot/js/chunk-ABCD1234.js',
                     *(f'web/wwwroot/{h}' for h in self.PUBLIC_CREDIT_HTML + self.BRIDGE_CREDIT_HTML),
+                    *credit_extra,
                 }
                 for rel in sorted(expected_credit):
                     self.assertIn(rel, by_path, f'missing credit entry {rel}')
                     self.assertEqual(by_path[rel].get('role'), 'credit', f'expected role=credit for {rel}')
 
                 expected_non_credit = {
-                    'server/HNMO.Startup.dll',
-                    'server/HNMO.GameLogic.dll',
-                    'server/HNMO.Network.dll',
-                    'server/HNMO.Startup.runtimeconfig.json',
                     'launcher/hnmo-tray.ps1',
                     'launcher/start-hidden.vbs',
                     'start-hnmo.sh',
@@ -725,6 +798,16 @@ class CreditAllowlistTests(unittest.TestCase):
                 for rel in sorted(expected_non_credit):
                     self.assertIn(rel, by_path, f'missing security entry {rel}')
                     self.assertNotIn('role', by_path[rel], f'non-credit file {rel} must not have credit role')
+
+                if target != 'portable':
+                    for forbidden in (
+                        'server/HNMO.Startup.dll',
+                        'server/HNMO.GameLogic.dll',
+                        'server/HNMO.Web.AdminPanel.dll',
+                        'server/HNMO.Network.dll',
+                        'server/HNMO.Startup.runtimeconfig.json',
+                    ):
+                        self.assertNotIn(forbidden, by_path)
 
                 excluded = (
                     'save/hnmo-settings.json',

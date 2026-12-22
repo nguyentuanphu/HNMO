@@ -15,6 +15,7 @@ using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using HNMO.Interfaces;
+using HNMO.Network;
 using HNMO.Web;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -578,6 +579,62 @@ public sealed class BridgeAuditFixesTests
         }
 
         Assert.That(got429, Is.True, "Repeated logins for one single account from an external IP must still be throttled");
+    }
+
+    // A player behind a reverse proxy or tunnel on this computer (cloudflared, tailscale serve, Caddy, nginx): the request
+    // comes from loopback with X-Forwarded-For, which has no port, so the browser's port is 0. The relay's PROXY line
+    // must still be one the game server's bridge listener reads, with the forwarded address as the source.
+    [Test]
+    public async Task RelayThroughLoopbackReverseProxySendsAReadablePROXYLineAsync()
+    {
+        // The game port P, and a fake bridge listener at P + the default offset (the Realm catalog has no snapshot here).
+        TcpListener? fake = null;
+        var gamePort = 0;
+        for (var attempt = 0; attempt < 50 && fake is null; attempt++)
+        {
+            var candidate = Random.Shared.Next(20_000, 40_000);
+            var listener = new TcpListener(IPAddress.Loopback, candidate + ProxyHeader.DefaultBridgePortOffset);
+            try
+            {
+                listener.Start();
+                fake = listener;
+                gamePort = candidate;
+            }
+            catch (SocketException)
+            {
+            }
+        }
+
+        Assert.That(fake, Is.Not.Null, "no free port for the fake bridge listener");
+        try
+        {
+            // Without the test's explicit KnownProxies: loopback is trusted by default, as on a host.
+            await using var bridge = await StartBridgeProcessAsync(classicEnabled: false, trustLoopbackExplicitly: false);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            var accepted = Task.Run(
+                async () =>
+                {
+                    // The readiness probes may dial other ports; this listener only gets the relay of this test.
+                    using var socket = await fake!.AcceptSocketAsync(timeout.Token);
+                    return await ProxyHeader.ReadRequiredAsync(socket, TimeSpan.FromSeconds(5), timeout.Token);
+                },
+                timeout.Token);
+
+            using var ws = new System.Net.WebSockets.ClientWebSocket();
+            ws.Options.SetRequestHeader("X-Forwarded-For", "203.0.113.77");
+            var relay = new Uri($"ws://{bridge.BaseUri.Authority}/relay?host=127.0.0.1&port={gamePort}");
+            await ws.ConnectAsync(relay, timeout.Token);
+
+            var (source, failure) = await accepted;
+            Assert.That(failure, Is.EqualTo(ProxyHeader.Failure.None), "the game server's bridge listener refused the relay's PROXY line");
+            Assert.That(source, Is.Not.Null);
+            Assert.That(source!.Address, Is.EqualTo(IPAddress.Parse("203.0.113.77")), "the forwarded address is the player's");
+            Assert.That(source.Port, Is.EqualTo(0), "X-Forwarded-For has no port");
+        }
+        finally
+        {
+            fake!.Stop();
+        }
     }
 
     [Test]
@@ -1354,7 +1411,7 @@ public sealed class BridgeAuditFixesTests
         }
     }
 
-    private static async Task<BridgeProcess> StartBridgeProcessAsync(bool classicEnabled)
+    private static async Task<BridgeProcess> StartBridgeProcessAsync(bool classicEnabled, bool trustLoopbackExplicitly = true)
     {
         var bridgeDll = typeof(UpdateApplier).Assembly.Location;
         var root = Path.Combine(Path.GetTempPath(), "hnmo-bridge-test-" + Guid.NewGuid().ToString("N"));
@@ -1399,9 +1456,14 @@ public sealed class BridgeAuditFixesTests
         psi.ArgumentList.Add($"--Portal:ApiBaseUrl=http://127.0.0.1:{deadAdminPort}");
         psi.ArgumentList.Add($"--HNMO:WebRoot={webRoot}");
         psi.ArgumentList.Add($"--HNMO:DataPath={dataRoot}");
-        psi.ArgumentList.Add("--HNMO:KnownProxies=127.0.0.1");
+        if (trustLoopbackExplicitly)
+        {
+            psi.ArgumentList.Add("--HNMO:KnownProxies=127.0.0.1");
+        }
+
         psi.Environment["HNMO_SETTINGS_FILE"] = settingsPath;
         psi.Environment["HNMO_DEVELOPER_HUB"] = "off";
+        psi.Environment.Remove(ProxyHeader.BridgePortOffsetVariable);
 
         var proc = Process.Start(psi)!;
         var baseUri = new Uri($"http://127.0.0.1:{webPort}/");
@@ -2065,6 +2127,66 @@ public sealed class BridgeAuditFixesTests
         finally
         {
             env.Dispose();
+        }
+    }
+
+    [Test]
+    public async Task M6_TopUpPendingAndStatus_EnforceTighterPerCallerRateLimitsAsync()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Services.AddRateLimiter(opts => BridgeRateLimiter.Configure(opts, () => false));
+        await using var app = builder.Build();
+        app.Use(async (ctx, next) =>
+        {
+            if (ctx.Request.Headers.TryGetValue("X-Test-Ip", out var ipHeader)
+                && IPAddress.TryParse(ipHeader.ToString(), out var parsedIp))
+            {
+                ctx.Connection.RemoteIpAddress = parsedIp;
+            }
+
+            await next().ConfigureAwait(false);
+        });
+        app.UseRateLimiter();
+        app.MapPost("/topup/pending", () => Results.Ok("ok")).RequireRateLimiting("topup-pending");
+        app.MapGet("/topup/status", () => Results.Ok("ok")).RequireRateLimiting("topup-status");
+        await app.StartAsync();
+
+        try
+        {
+            var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+            using var client = new HttpClient { BaseAddress = new Uri(address) };
+
+            var pendingOk = 0;
+            var pending429 = 0;
+            for (var i = 0; i < BridgeRateLimiter.TopUpPendingLimitPerMinute + 5; i++)
+            {
+                using var req = new HttpRequestMessage(HttpMethod.Post, "/topup/pending");
+                req.Headers.Add("X-Test-Ip", "203.0.113.10");
+                using var resp = await client.SendAsync(req);
+                if ((int)resp.StatusCode == 429) pending429++; else pendingOk++;
+            }
+
+            Assert.That(pendingOk, Is.EqualTo(BridgeRateLimiter.TopUpPendingLimitPerMinute));
+            Assert.That(pending429, Is.GreaterThan(0));
+
+            var statusOk = 0;
+            var status429 = 0;
+            for (var i = 0; i < BridgeRateLimiter.TopUpStatusLimitPerMinute + 5; i++)
+            {
+                using var req = new HttpRequestMessage(HttpMethod.Get, "/topup/status");
+                req.Headers.Add("X-Test-Ip", "203.0.113.11");
+                using var resp = await client.SendAsync(req);
+                if ((int)resp.StatusCode == 429) status429++; else statusOk++;
+            }
+
+            Assert.That(statusOk, Is.EqualTo(BridgeRateLimiter.TopUpStatusLimitPerMinute));
+            Assert.That(status429, Is.GreaterThan(0));
+        }
+        finally
+        {
+            await app.StopAsync();
         }
     }
 

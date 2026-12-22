@@ -19,17 +19,25 @@ inline constexpr std::string_view kDefaultWindowTitle = "HNMO";
 inline constexpr const char* kHostNameEnvVar = "HNMO_HOST_NAME";
 inline constexpr std::size_t kMaxWindowTitleBytes = 128;
 
-// Returns true when the 3-byte UTF-8 sequence starting at (b0, b1, b2) encodes a
-// Unicode bidi embedding/override/isolate format character (U+202A..U+202E, U+2066..U+2069).
+// Returns true when the 2-byte UTF-8 sequence starting at (b0, b1) encodes U+061C (Arabic Letter Mark).
+inline constexpr bool IsTwoByteBidiFormat(unsigned char b0, unsigned char b1) noexcept
+{
+    return b0 == 0xD8u && b1 == 0x9Cu;
+}
+
+// Returns true when the 3-byte UTF-8 sequence starting at (b0, b1, b2) encodes a zero-width,
+// line/paragraph separator, bidi embedding/override/isolate, or BOM code point
+// (U+200B..U+200F, U+2028..U+202E, U+2066..U+2069, U+FEFF).
 inline constexpr bool IsBidiFormatCodePoint(unsigned char b0, unsigned char b1, unsigned char b2) noexcept
 {
-    return b0 == 0xE2u &&
-           ((b1 == 0x80u && b2 >= 0xAAu && b2 <= 0xAEu) ||
-            (b1 == 0x81u && b2 >= 0xA6u && b2 <= 0xA9u));
+    return (b0 == 0xE2u &&
+            ((b1 == 0x80u && ((b2 >= 0x8Bu && b2 <= 0x8Fu) || (b2 >= 0xA8u && b2 <= 0xAEu))) ||
+             (b1 == 0x81u && b2 >= 0xA6u && b2 <= 0xA9u))) ||
+           (b0 == 0xEFu && b1 == 0xBBu && b2 == 0xBFu);
 }
 
 // Sanitizes a host-configured server name into a single-line window title capped safely at a
-// UTF-8 codepoint boundary, stripping control characters and bidi formatting controls.
+// UTF-8 codepoint boundary, stripping control characters, zero-width/BOM, and bidi formatting controls.
 // Returns empty when no printable content remains.
 inline std::string SanitizeHostNameTitle(std::string_view rawName)
 {
@@ -39,6 +47,12 @@ inline std::string SanitizeHostNameTitle(std::string_view rawName)
     for (std::size_t i = 0; i < rawName.size();)
     {
         const unsigned char ch = static_cast<unsigned char>(rawName[i]);
+        if (i + 1 < rawName.size() &&
+            IsTwoByteBidiFormat(ch, static_cast<unsigned char>(rawName[i + 1])))
+        {
+            i += 2;
+            continue;
+        }
         if (i + 2 < rawName.size() &&
             IsBidiFormatCodePoint(ch,
                                   static_cast<unsigned char>(rawName[i + 1]),

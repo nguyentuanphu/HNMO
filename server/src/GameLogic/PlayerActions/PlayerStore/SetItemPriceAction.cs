@@ -65,6 +65,11 @@ public class SetItemPriceAction
             return ItemPriceResult.ItemNotFound;
         }
 
+        if (PlayerStorePendingSaleStore.IsItemOrSlotLocked(player, item, slot))
+        {
+            return ItemPriceResult.Failed;
+        }
+
         if (price.Amount < 0)
         {
             // Like before the other prices were introduced, a negative price removes the price.

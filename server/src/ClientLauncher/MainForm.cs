@@ -749,69 +749,6 @@ public partial class MainForm : Form
             }
         }
 
-        // Collapsible advanced password fallback backed by DPAPI
-        var pwdToggleBtn = new Button
-        {
-            Dock = DockStyle.Fill,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            MinimumSize = new Size(0, 34),
-            Margin = new Padding(0, 4, 0, 4),
-            FlatStyle = FlatStyle.Flat,
-            BackColor = BgCard,
-            ForeColor = TextMuted,
-            TextAlign = ContentAlignment.MiddleLeft,
-            Padding = new Padding(10, 4, 10, 4),
-            Text = LauncherLocalization.Get(this._passwordRowPanel.Visible ? "HidePasswordLogin" : "UsePasswordInstead", this._language),
-            UseMnemonic = false,
-            UseVisualStyleBackColor = false,
-            Cursor = Cursors.Hand,
-        };
-        pwdToggleBtn.FlatAppearance.BorderColor = BorderMuted;
-        pwdToggleBtn.FlatAppearance.BorderSize = 1;
-
-        var pwdPanel = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            ColumnCount = 2,
-            RowCount = 3,
-            BackColor = BgInner,
-            Padding = new Padding(10),
-            Visible = this._passwordRowPanel.Visible,
-            Margin = new Padding(0, 0, 0, 8),
-        };
-        pwdPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        pwdPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-
-        var userLbl = new Label { AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 4, 8, 4), ForeColor = TextMuted, Text = LauncherLocalization.Get("Username", this._language), UseMnemonic = false };
-        var userBox = new TextBox { Dock = DockStyle.Fill, Margin = new Padding(0, 2, 0, 6), BackColor = BgWindow, ForeColor = TextLight, Text = this._usernameTextBox.Text };
-        var passLbl = new Label { AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 4, 8, 4), ForeColor = TextMuted, Text = LauncherLocalization.Get("Password", this._language), UseMnemonic = false };
-        var passBox = new TextBox { Dock = DockStyle.Fill, Margin = new Padding(0, 2, 0, 6), BackColor = BgWindow, ForeColor = TextLight, UseSystemPasswordChar = true, Text = this._passwordTextBox.Text };
-        var remCheck = new CheckBox { AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 2, 0, 0), ForeColor = TextLight, Text = LauncherLocalization.Get("RememberMe", this._language), Checked = this._rememberMeCheckBox.Checked, UseMnemonic = false };
-
-        userBox.TextChanged += (_, _) => this._usernameTextBox.Text = userBox.Text;
-        passBox.TextChanged += (_, _) => this._passwordTextBox.Text = passBox.Text;
-        remCheck.CheckedChanged += (_, _) => this._rememberMeCheckBox.Checked = remCheck.Checked;
-
-        pwdPanel.Controls.Add(userLbl, 0, 0);
-        pwdPanel.Controls.Add(userBox, 1, 0);
-        pwdPanel.Controls.Add(passLbl, 0, 1);
-        pwdPanel.Controls.Add(passBox, 1, 1);
-        pwdPanel.Controls.Add(remCheck, 1, 2);
-        pwdToggleBtn.Click += (_, _) =>
-        {
-            this._passwordRowPanel.Visible = !this._passwordRowPanel.Visible;
-            pwdPanel.Visible = this._passwordRowPanel.Visible;
-            pwdToggleBtn.Text = LauncherLocalization.Get(
-                this._passwordRowPanel.Visible ? "HidePasswordLogin" : "UsePasswordInstead",
-                this._language);
-        };
-
-        stack.Controls.Add(pwdToggleBtn);
-        stack.Controls.Add(pwdPanel);
-
         var closeBtn = new Button
         {
             AutoSize = true,
@@ -890,6 +827,30 @@ public partial class MainForm : Form
                 dialog.Close();
                 _ = this.DiscoverLanServersAsync();
             }));
+
+        var selectedSaved = this._selectedServer is not null
+            ? this._servers.FirstOrDefault(s => ReferenceEquals(s, this._selectedServer) || AreSameServer(s, this._selectedServer))
+            : null;
+        if (selectedSaved is not null)
+        {
+            stack.Controls.Add(this.BuildModalActionCard(
+                LauncherLocalization.Get("EditServerShort", this._language),
+                string.Format(CultureInfo.CurrentCulture, LauncherLocalization.Get("EditServerDetail", this._language), selectedSaved.Name),
+                () =>
+                {
+                    dialog.Close();
+                    this.ShowEditServerPrompt(selectedSaved);
+                }));
+
+            stack.Controls.Add(this.BuildModalActionCard(
+                LauncherLocalization.Get("RemoveServerShort", this._language),
+                string.Format(CultureInfo.CurrentCulture, LauncherLocalization.Get("RemoveServerDetail", this._language), selectedSaved.Name),
+                () =>
+                {
+                    dialog.Close();
+                    this.PromptRemoveServer(selectedSaved);
+                }));
+        }
 
         var closeBtn = new Button
         {
@@ -1507,20 +1468,10 @@ public partial class MainForm : Form
     {
         try
         {
-            var icoPath = Path.Combine(HostProfileLoader.LauncherDirectory, "HNMO.ico");
-            if (File.Exists(icoPath))
+            using var stream = typeof(MainForm).Assembly.GetManifestResourceStream("HNMO.ClientLauncher.HNMOIcon.png");
+            if (stream is not null)
             {
-                var loadedIcon = new Icon(icoPath);
-                this._ownedLauncherIcon?.Dispose();
-                this._ownedLauncherIcon = loadedIcon;
-                this.Icon = loadedIcon;
-                return;
-            }
-
-            var pngPath = Path.Combine(HostProfileLoader.LauncherDirectory, "HNMOIcon.png");
-            if (File.Exists(pngPath))
-            {
-                using var bmp = new Bitmap(pngPath);
+                using var bmp = new Bitmap(stream);
                 var hIcon = bmp.GetHicon();
                 try
                 {
@@ -1534,11 +1485,23 @@ public partial class MainForm : Form
                 {
                     DestroyIcon(hIcon);
                 }
+                return;
+            }
+
+            if (Environment.ProcessPath is { Length: > 0 } exePath)
+            {
+                var extracted = Icon.ExtractAssociatedIcon(exePath);
+                if (extracted is not null)
+                {
+                    this._ownedLauncherIcon?.Dispose();
+                    this._ownedLauncherIcon = extracted;
+                    this.Icon = extracted;
+                }
             }
         }
         catch (Exception)
         {
-            // Keep default icon if file is missing or unreadable.
+            // Keep default icon if embedded resource is missing or unreadable.
         }
     }
 
@@ -2313,15 +2276,18 @@ public partial class MainForm : Form
             && notices.Count > 0;
         this._isCachedNewsBadgeShown = isOfflineWithCache;
         this._cachedNewsBadgeLabel.Visible = isOfflineWithCache;
-        this._viewAllNewsButton.Enabled = s is not null;
+        var hasNews = notices.Count > 0;
+        this._viewAllNewsButton.Visible = hasNews;
+        this._viewAllNewsButton.Enabled = s is not null && hasNews;
 
-        if (notices.Count == 0)
+        if (!hasNews)
         {
             this._newsPreviewKindLabel.Text = LauncherLocalization.Get("News", this._language);
             this._newsPreviewTimeLabel.Text = string.Empty;
             this._newsPreviewTitleLabel.ForeColor = TextMuted;
             this._newsPreviewTitleLabel.Text = LauncherLocalization.Get("NoNews", this._language);
             this._newsPreviewSummaryLabel.Text = string.Empty;
+            this.LayoutNewsHeaderRow();
             return;
         }
 
@@ -2588,6 +2554,12 @@ public partial class MainForm : Form
         this._seasonLabel.Text = LauncherLocalization.Get("ChooseSeason", this._language);
         this._signInWebsiteButton.Text = LauncherLocalization.Get("SignInWebShort", this._language);
         this._playInBrowserButton.Text = LauncherLocalization.Get("PlayOnWebShort", this._language);
+        this._usePasswordButton.Text = LauncherLocalization.Get(
+            this._passwordRowPanel.Visible ? "HidePasswordLogin" : "UsePasswordInstead",
+            this._language);
+        this._passwordUsernameLabel.Text = LauncherLocalization.Get("Username", this._language);
+        this._passwordLabel.Text = LauncherLocalization.Get("Password", this._language);
+        this._rememberMeCheckBox.Text = LauncherLocalization.Get("RememberMe", this._language);
         this._repairButton.Text = LauncherLocalization.Get("RepairFiles", this._language);
         this._reportProblemButton.Text = LauncherLocalization.Get("ReportProblem", this._language);
         this._developerCreditLabel.Text = LauncherLocalization.Get("DeveloperCredit", this._language);
@@ -2960,10 +2932,20 @@ public partial class MainForm : Form
         var box = new TextBox
         {
             Dock = DockStyle.Fill,
-            Margin = new Padding(0, 0, 0, 12),
+            Margin = new Padding(0, 0, 0, 6),
             BackColor = BgCard,
             ForeColor = TextLight,
             Text = "http://localhost:8080",
+        };
+        var errorLbl = new Label
+        {
+            Name = "InvalidUrlErrorLabel",
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            Visible = false,
+            Margin = new Padding(0, 0, 0, 8),
+            ForeColor = Color.FromArgb(248, 113, 113),
+            UseMnemonic = false,
         };
         var ok = new Button
         {
@@ -2984,15 +2966,52 @@ public partial class MainForm : Form
         };
         ok.FlatAppearance.BorderColor = Gold;
         ok.FlatAppearance.BorderSize = 1;
+        ok.Click += (_, _) =>
+        {
+            if (!TryNormalizeServerUrl(box.Text, out _))
+            {
+                errorLbl.Text = LauncherLocalization.Get("InvalidServerUrlError", this._language);
+                errorLbl.Visible = true;
+                prompt.DialogResult = DialogResult.None;
+                box.Focus();
+                box.SelectAll();
+            }
+            else
+            {
+                errorLbl.Visible = false;
+            }
+        };
 
         layout.Controls.Add(label, 0, 0);
         layout.Controls.Add(box, 0, 1);
-        layout.Controls.Add(ok, 0, 2);
+        layout.Controls.Add(errorLbl, 0, 2);
+        layout.Controls.Add(ok, 0, 3);
         prompt.Controls.Add(layout);
         prompt.AcceptButton = ok;
 
         urlBox = box;
         return this.ConfigureResponsiveModalDialog(prompt);
+    }
+
+    internal static bool TryNormalizeServerUrl(string? input, out Uri? parsedUri)
+    {
+        parsedUri = null;
+        var trimmed = input?.Trim() ?? string.Empty;
+        if (string.IsNullOrEmpty(trimmed) || trimmed.Any(char.IsWhiteSpace))
+        {
+            return false;
+        }
+
+        var normalized = trimmed.Contains("://", StringComparison.Ordinal) ? trimmed : "http://" + trimmed;
+        if (!Uri.TryCreate(normalized, UriKind.Absolute, out var candidate)
+            || string.IsNullOrWhiteSpace(candidate.Host)
+            || (candidate.Scheme != Uri.UriSchemeHttp && candidate.Scheme != Uri.UriSchemeHttps))
+        {
+            return false;
+        }
+
+        parsedUri = candidate;
+        return true;
     }
 
     private void ShowAddServerPrompt()
@@ -3004,6 +3023,288 @@ public partial class MainForm : Form
         }
 
         _ = this.AddServerByUrlAsync(box.Text.Trim());
+    }
+
+    internal Form CreateEditServerDialog(SavedServerEntry server, out TextBox nameBox, out TextBox urlBox)
+    {
+        var prompt = new Form
+        {
+            ClientSize = new Size(440, 212),
+            BackColor = BgWindow,
+            ForeColor = TextLight,
+            Font = this.GetCachedFont(9.5F),
+            Text = LauncherLocalization.Get("EditServerShort", this._language),
+            StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            MaximizeBox = false,
+            MinimizeBox = false,
+        };
+        prompt.SuspendLayout();
+
+        var layout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 1,
+            Padding = new Padding(16, 14, 16, 14),
+            Margin = Padding.Empty,
+            BackColor = BgWindow,
+        };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+
+        var nameLbl = new Label
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            Margin = new Padding(0, 0, 0, 6),
+            ForeColor = TextLight,
+            Text = LauncherLocalization.Get("ServerNameLabel", this._language),
+            UseMnemonic = false,
+        };
+        var nBox = new TextBox
+        {
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, 0, 10),
+            BackColor = BgCard,
+            ForeColor = TextLight,
+            Text = server.Name ?? string.Empty,
+        };
+        var urlLbl = new Label
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            Margin = new Padding(0, 0, 0, 6),
+            ForeColor = TextLight,
+            Text = LauncherLocalization.Get("ServerUrlLabel", this._language),
+            UseMnemonic = false,
+        };
+        var uBox = new TextBox
+        {
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, 0, 6),
+            BackColor = BgCard,
+            ForeColor = TextLight,
+            Text = !string.IsNullOrWhiteSpace(server.WebsiteUrl)
+                ? server.WebsiteUrl
+                : (string.IsNullOrWhiteSpace(server.Host) ? string.Empty : $"http://{server.Host}"),
+        };
+        var errorLbl = new Label
+        {
+            Name = "InvalidUrlErrorLabel",
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            Visible = false,
+            Margin = new Padding(0, 0, 0, 8),
+            ForeColor = Color.FromArgb(248, 113, 113),
+            UseMnemonic = false,
+        };
+
+        var actionsRow = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            FlowDirection = FlowDirection.RightToLeft,
+            Margin = Padding.Empty,
+            BackColor = BgWindow,
+        };
+        var cancel = new Button
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(88, 32),
+            Padding = new Padding(14, 4, 14, 4),
+            Margin = new Padding(8, 0, 0, 0),
+            BackColor = BgButton,
+            ForeColor = TextLight,
+            FlatStyle = FlatStyle.Flat,
+            Text = LauncherLocalization.Get("Cancel", this._language),
+            DialogResult = DialogResult.Cancel,
+            UseMnemonic = false,
+            UseVisualStyleBackColor = false,
+        };
+        cancel.FlatAppearance.BorderColor = BorderMuted;
+        cancel.FlatAppearance.BorderSize = 1;
+
+        var ok = new Button
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(88, 32),
+            Padding = new Padding(14, 4, 14, 4),
+            Margin = Padding.Empty,
+            BackColor = Gold,
+            ForeColor = DarkInk,
+            Font = this.GetCachedFont(9F, FontStyle.Bold),
+            FlatStyle = FlatStyle.Flat,
+            Text = LauncherLocalization.Get("Ok", this._language),
+            DialogResult = DialogResult.OK,
+            UseMnemonic = false,
+            UseVisualStyleBackColor = false,
+        };
+        ok.FlatAppearance.BorderColor = Gold;
+        ok.FlatAppearance.BorderSize = 1;
+        ok.Click += (_, _) =>
+        {
+            if (!TryNormalizeServerUrl(uBox.Text, out _))
+            {
+                errorLbl.Text = LauncherLocalization.Get("InvalidServerUrlError", this._language);
+                errorLbl.Visible = true;
+                prompt.DialogResult = DialogResult.None;
+                uBox.Focus();
+                uBox.SelectAll();
+            }
+            else
+            {
+                errorLbl.Visible = false;
+            }
+        };
+
+        actionsRow.Controls.Add(cancel);
+        actionsRow.Controls.Add(ok);
+        layout.Controls.Add(nameLbl, 0, 0);
+        layout.Controls.Add(nBox, 0, 1);
+        layout.Controls.Add(urlLbl, 0, 2);
+        layout.Controls.Add(uBox, 0, 3);
+        layout.Controls.Add(errorLbl, 0, 4);
+        layout.Controls.Add(actionsRow, 0, 5);
+        prompt.Controls.Add(layout);
+        prompt.AcceptButton = ok;
+        prompt.CancelButton = cancel;
+
+        nameBox = nBox;
+        urlBox = uBox;
+        return this.ConfigureResponsiveModalDialog(prompt);
+    }
+
+    internal bool ApplyEditServer(SavedServerEntry server, string? newName, string? newUrl, string? catalogPath = null)
+    {
+        var target = this._servers.FirstOrDefault(s => ReferenceEquals(s, server) || AreSameServer(s, server));
+        if (target is null)
+        {
+            return false;
+        }
+
+        var trimmedName = newName?.Trim() ?? string.Empty;
+        var trimmedUrl = newUrl?.Trim() ?? string.Empty;
+        if (string.IsNullOrEmpty(trimmedName) && string.IsNullOrEmpty(trimmedUrl))
+        {
+            return false;
+        }
+
+        var urlChanged = false;
+        if (!string.IsNullOrEmpty(trimmedUrl))
+        {
+            if (!TryNormalizeServerUrl(trimmedUrl, out var parsedUri) || parsedUri is null)
+            {
+                return false;
+            }
+
+            var newWebsiteUrl = parsedUri.GetLeftPart(UriPartial.Authority);
+            urlChanged = !string.Equals(target.WebsiteUrl, newWebsiteUrl, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(target.Host, parsedUri.Host, StringComparison.OrdinalIgnoreCase);
+            if (urlChanged)
+            {
+                // Clear all host-specific metadata so stale server identity/ports/news/seasons never leak to the new host.
+                target.ServerId = string.Empty;
+                target.Port = 44406;
+                target.LogoUrl = null;
+                target.AccentColor = null;
+                target.Description = string.Empty;
+                target.News.Clear();
+                target.Notices.Clear();
+                target.Theme = "classic";
+                target.Support = new ServerSupportLinks();
+                target.Status = "offline";
+                target.MaintenanceNote = string.Empty;
+                target.PlayersOnline = 0;
+                target.PingMs = null;
+                target.LastPlayedUtc = null;
+                target.LastPlayedSeason = null;
+                target.SelectedSeason = "s6";
+                target.Seasons.Clear();
+                target.ServerVersion = null;
+                target.IsLanDiscovered = false;
+            }
+
+            target.WebsiteUrl = newWebsiteUrl;
+            target.Host = parsedUri.Host;
+            if (target.Port <= 0)
+            {
+                target.Port = 44406;
+            }
+        }
+
+        if (!string.IsNullOrEmpty(trimmedName))
+        {
+            target.Name = trimmedName;
+        }
+        else if (urlChanged)
+        {
+            target.Name = target.Host;
+        }
+
+        if (!this.SkipCatalogSaveForTests || catalogPath is not null)
+        {
+            ServerCatalog.Save(this._servers, catalogPath);
+        }
+
+        this.RefreshServerList(target);
+        if (urlChanged && !this.SkipCatalogSaveForTests)
+        {
+            _ = this.RefreshServerDetailsAsync(target);
+        }
+
+        return true;
+    }
+
+    internal bool RemoveSavedServer(SavedServerEntry server, string? catalogPath = null)
+    {
+        var idx = this._servers.FindIndex(s => ReferenceEquals(s, server) || AreSameServer(s, server));
+        if (idx < 0)
+        {
+            return false;
+        }
+
+        var removed = this._servers[idx];
+        this._servers.RemoveAt(idx);
+        if (this._selectedServer is not null && (ReferenceEquals(this._selectedServer, removed) || AreSameServer(this._selectedServer, removed)))
+        {
+            this._selectedServer = null;
+        }
+
+        if (!this.SkipCatalogSaveForTests || catalogPath is not null)
+        {
+            ServerCatalog.Save(this._servers, catalogPath);
+        }
+
+        this.RefreshServerList(this.DisplayedServers.FirstOrDefault());
+        return true;
+    }
+
+    private void ShowEditServerPrompt(SavedServerEntry server)
+    {
+        using var prompt = this.CreateEditServerDialog(server, out var nameBox, out var urlBox);
+        if (prompt.ShowDialog(this) != DialogResult.OK)
+        {
+            return;
+        }
+
+        this.ApplyEditServer(server, nameBox.Text, urlBox.Text);
+    }
+
+    private void PromptRemoveServer(SavedServerEntry server)
+    {
+        var confirm = MessageBox.Show(
+            this,
+            string.Format(CultureInfo.CurrentCulture, LauncherLocalization.Get("RemoveServerConfirm", this._language), server.Name),
+            LauncherLocalization.Get("RemoveServerShort", this._language),
+            MessageBoxButtons.YesNo,
+            MessageBoxIcon.Question);
+        if (confirm == DialogResult.Yes)
+        {
+            this.RemoveSavedServer(server);
+        }
     }
 
     private async Task AddServerByUrlAsync(string url)
@@ -3582,9 +3883,7 @@ public partial class MainForm : Form
             if (!verify.IsValid)
             {
                 this.LaunchBlockedCountForTests++;
-                var msg = string.Equals(this._language, "vi", StringComparison.OrdinalIgnoreCase)
-                    ? $"Không thể xác minh tính toàn vẹn client ({verify.Message}). Vui lòng chạy Repair files hoặc tải lại client chính thức."
-                    : $"Client integrity verification failed ({verify.Message}). Run Repair files or re-download the official client.";
+                var msg = PakRepairAndUpdater.FormatIntegrityFailureForDisplay(verify, this._language);
                 this.ShowMessageBoxOrCapture(msg, "HNMO", MessageBoxIcon.Error);
                 return;
             }
@@ -3688,6 +3987,15 @@ public partial class MainForm : Form
         var season = ServerCatalog.ResolvePreferredSeason(this._selectedServer).SeasonId;
         var target = $"{url.TrimEnd('/')}/account.html?from=launcher&season={Uri.EscapeDataString(season)}";
         this.OpenUrlForUser(target);
+    }
+
+    private void UsePasswordButtonClick(object? sender, EventArgs e)
+    {
+        this._passwordRowPanel.Visible = !this._passwordRowPanel.Visible;
+        this._usePasswordButton.Text = LauncherLocalization.Get(
+            this._passwordRowPanel.Visible ? "HidePasswordLogin" : "UsePasswordInstead",
+            this._language);
+        this.RelayoutShellContent();
     }
 
     private void PlayInBrowserButtonClick(object? sender, EventArgs e)

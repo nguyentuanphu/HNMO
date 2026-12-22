@@ -13,6 +13,7 @@ using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using HNMO.Discord;
+using HNMO.GameLogic.PlugIns.BugReports;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Configuration.Json;
 using Nito.AsyncEx;
@@ -83,13 +84,28 @@ public class DiscordConfigurationService
         }
 
         // The settings are bound like the server binds them, so that both understand the file in the same way.
-        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(new JsonObject { [DiscordSettings.SectionName] = section.DeepClone() }.ToJsonString()));
-        return new ConfigurationBuilder()
-                   .AddJsonStream(stream)
-                   .Build()
-                   .GetSection(DiscordSettings.SectionName)
-                   .Get<DiscordSettings>()
-               ?? new DiscordSettings();
+        try
+        {
+            using var stream = new MemoryStream(Encoding.UTF8.GetBytes(new JsonObject { [DiscordSettings.SectionName] = section.DeepClone() }.ToJsonString()));
+            return new ConfigurationBuilder()
+                       .AddJsonStream(stream)
+                       .Build()
+                       .GetSection(DiscordSettings.SectionName)
+                       .Get<DiscordSettings>()
+                   ?? new DiscordSettings();
+        }
+        catch (JsonException ex)
+        {
+            throw new JsonException(DiscordSecretRedactor.Redact(ex.Message));
+        }
+        catch (FormatException ex)
+        {
+            throw new FormatException(DiscordSecretRedactor.Redact(ex.Message));
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new InvalidOperationException(DiscordSecretRedactor.FormatException(ex));
+        }
     }
 
     /// <summary>
@@ -101,7 +117,9 @@ public class DiscordConfigurationService
     /// <exception cref="JsonException">When the file doesn't contain a valid JSON object.</exception>
     public async ValueTask SaveAsync(DiscordSettings settings, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(settings);
         RemoveEmptyEntries(settings);
+        this.ValidateWebhooks(settings);
         using (await this._lock.LockAsync(cancellationToken).ConfigureAwait(false))
         {
             var root = await this.ReadRootAsync(cancellationToken).ConfigureAwait(false);
@@ -163,7 +181,20 @@ public class DiscordConfigurationService
     public async ValueTask<DiscordSettings> LoadForEditingAsync(CancellationToken cancellationToken)
     {
         var fileSettings = await this.LoadAsync(cancellationToken).ConfigureAwait(false);
-        var effective = this._configuration.GetSection(DiscordSettings.SectionName).Get<DiscordSettings>() ?? new DiscordSettings();
+        DiscordSettings effective;
+        try
+        {
+            effective = this._configuration.GetSection(DiscordSettings.SectionName).Get<DiscordSettings>() ?? new DiscordSettings();
+        }
+        catch (FormatException ex)
+        {
+            throw new FormatException(DiscordSecretRedactor.Redact(ex.Message));
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new InvalidOperationException(DiscordSecretRedactor.FormatException(ex));
+        }
+
         var editable = JsonSerializer.SerializeToNode(fileSettings, SerializerOptions)!.AsObject();
         this.CopyManagedValues(editable, JsonSerializer.SerializeToNode(effective, SerializerOptions)!.AsObject());
         return editable.Deserialize<DiscordSettings>(SerializerOptions)!;
@@ -196,8 +227,33 @@ public class DiscordConfigurationService
 
     private static JsonObject ParseObject(string json)
     {
-        return JsonNode.Parse(json, documentOptions: DocumentOptions) as JsonObject
-               ?? throw new JsonException("The JSON is not an object.");
+        try
+        {
+            return JsonNode.Parse(json, documentOptions: DocumentOptions) as JsonObject
+                   ?? throw new JsonException("The JSON is not an object.");
+        }
+        catch (JsonException ex)
+        {
+            throw new JsonException(DiscordSecretRedactor.Redact(ex.Message));
+        }
+    }
+
+    private void ValidateWebhooks(DiscordSettings settings)
+    {
+        foreach (var (category, url) in settings.Webhooks.ToList())
+        {
+            if (this.IsDefinedElsewhere($"Webhooks:{category}"))
+            {
+                continue;
+            }
+
+            if (!BugReportForwarder.TryValidateDiscordWebhook(url, out _))
+            {
+                throw new InvalidOperationException($"The Discord webhook URL for {category} is invalid.");
+            }
+
+            settings.Webhooks[category] = url.Trim();
+        }
     }
 
     private void CopyManagedValues(JsonObject target, JsonObject source, string prefix = "")

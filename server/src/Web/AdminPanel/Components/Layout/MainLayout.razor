@@ -23,6 +23,9 @@
 
     private bool _isTwoFactorSetupPending;
     private bool _isAdministrator;
+    private bool _showAdvancedTools;
+    private string? _currentUserKey;
+    private AdminUserUiPreferencesService? _uiPrefs;
     private IHubFeatureGate? _featureGate;
     private bool _disposed;
 
@@ -60,6 +63,11 @@
         {
             this._featureGate.FeatureAvailabilityChanged -= this.OnFeatureAvailabilityChanged;
         }
+
+        if (this._uiPrefs is not null)
+        {
+            this._uiPrefs.Changed -= this.OnUiPreferencesChanged;
+        }
     }
 
     /// <inheritdoc />
@@ -67,6 +75,29 @@
     {
         base.OnInitialized();
         this.FeatureGate.FeatureAvailabilityChanged += this.OnFeatureAvailabilityChanged;
+        this._uiPrefs = this.ServiceProvider.GetService<AdminUserUiPreferencesService>();
+        if (this._uiPrefs is not null)
+        {
+            this._uiPrefs.Changed += this.OnUiPreferencesChanged;
+        }
+    }
+
+    private void OnUiPreferencesChanged(string userKey)
+    {
+        if (this._disposed || !string.Equals(userKey, this._currentUserKey, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        this._showAdvancedTools = this._isAdministrator && (this._uiPrefs?.GetShowAdvancedTools(userKey) ?? false);
+        try
+        {
+            _ = this.InvokeAsync(this.StateHasChanged);
+        }
+        catch (ObjectDisposedException)
+        {
+            // The circuit was closed before the callback ran.
+        }
     }
 
     private void OnFeatureAvailabilityChanged(object? sender, EventArgs e)
@@ -83,6 +114,7 @@
         await base.OnParametersSetAsync();
         this._isTwoFactorSetupPending = await this.IsTwoFactorSetupPendingAsync();
         this._isAdministrator = await this.IsAdministratorAsync();
+        this._showAdvancedTools = this._isAdministrator && (this._uiPrefs?.GetShowAdvancedTools(this._currentUserKey) ?? false);
         try
         {
             this._featureGate ??= this.ServiceProvider.GetService<IHubFeatureGate>() ?? HubFeatureGate.Default;
@@ -107,9 +139,14 @@
         }
 
         var state = await this.AuthenticationStateTask;
+        this._currentUserKey = AdminUserUiPreferencesService.ResolveUserKey(state.User);
         return state.User.Identity?.IsAuthenticated is true
             && (await authService.AuthorizeAsync(state.User, null, AdminPolicies.Administrator)).Succeeded;
     }
+
+    private bool IsHostComputer =>
+        this.ServiceProvider.GetService<Microsoft.AspNetCore.Http.IHttpContextAccessor>()?.HttpContext is { } http
+        && HostComputerRequest.IsFromHostComputer(http);
 
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
@@ -218,17 +255,26 @@
             }
             @if (HNMO.GameLogic.FolderSeat.Status is { IsBlocked: true } folderSeat)
             {
-                var holders = folderSeat.OtherHolders.Count > 0 ? string.Join("; ", folderSeat.OtherHolders) : "?";
+                var holderList = folderSeat.OtherHolders.Select(FolderSeatStatus.DisplayNameOf).ToList();
+                var holderNames = holderList.Count > 0 ? string.Join("; ", holderList) : "?";
+                var multipleHolders = holderList.Count > 1;
+                var showFolderPaths = this.IsHostComputer && folderSeat.OtherHolders.Any(FolderSeatStatus.LooksLikeFullPath);
                 <div class="alert alert-danger" role="alert" id="folder-seat-banner">
-                    @L($"No player can log in to this HNMO folder: the server plan lets {folderSeat.Allowed} HNMO folder(s) run at once on this computer, and these already run: {holders}. Stop one of them, or add folders to the plan (Server plan page); this folder then takes players again by itself within a minute. This computer's id: {folderSeat.MachineId}.", $"Không người chơi nào đăng nhập được vào thư mục HNMO này: gói máy chủ chỉ cho {folderSeat.Allowed} thư mục HNMO chạy cùng lúc trên máy này, và các thư mục sau đang chạy: {holders}. Hãy tắt một thư mục, hoặc thêm thư mục vào gói (trang Gói máy chủ); sau đó thư mục này tự nhận người chơi lại trong vòng một phút. Mã máy này: {folderSeat.MachineId}.")
-                </div>
-            }
-
-            @if (!HNMO.GameLogic.LicensedPlayerLimit.HasVerifiedEntitlement)
-            {
-                <div class="alert alert-info" role="alert" id="licence-grace-banner">
-                    @L("Free plan: 10 players at once.", "Gói miễn phí: tối đa 10 người chơi cùng lúc.")
-                    <a class="btn btn-sm btn-light ms-2" href="server-plan">@L("Server plan", "Gói máy chủ")</a>
+                    @if (multipleHolders)
+                    {
+                        @L($"No player can log in to this HNMO folder: the server plan lets {folderSeat.Allowed} HNMO folder(s) run at once on this computer. Other HNMO folders ({holderNames}) are running on this computer. Stop one of them, or add folders to the plan (Server plan page); this folder then takes players again by itself within a minute. This computer's id: {folderSeat.MachineId}.", $"Không người chơi nào đăng nhập được vào thư mục HNMO này: gói máy chủ chỉ cho {folderSeat.Allowed} thư mục HNMO chạy cùng lúc trên máy này. Các thư mục HNMO khác ({holderNames}) đang chạy trên máy này. Hãy tắt một thư mục, hoặc thêm thư mục vào gói (trang Gói máy chủ); sau đó thư mục này tự nhận người chơi lại trong vòng một phút. Mã máy này: {folderSeat.MachineId}.")
+                    }
+                    else
+                    {
+                        @L($"No player can log in to this HNMO folder: the server plan lets {folderSeat.Allowed} HNMO folder(s) run at once on this computer. Another HNMO folder ({holderNames}) is running on this computer. Stop one of them, or add folders to the plan (Server plan page); this folder then takes players again by itself within a minute. This computer's id: {folderSeat.MachineId}.", $"Không người chơi nào đăng nhập được vào thư mục HNMO này: gói máy chủ chỉ cho {folderSeat.Allowed} thư mục HNMO chạy cùng lúc trên máy này. Một thư mục HNMO khác ({holderNames}) đang chạy trên máy này. Hãy tắt một thư mục, hoặc thêm thư mục vào gói (trang Gói máy chủ); sau đó thư mục này tự nhận người chơi lại trong vòng một phút. Mã máy này: {folderSeat.MachineId}.")
+                    }
+                    @if (showFolderPaths)
+                    {
+                        <details id="folder-seat-details" class="mt-2 small">
+                            <summary>@L("Show details", "Hiện chi tiết")</summary>
+                            <code>@string.Join("; ", folderSeat.OtherHolders)</code>
+                        </details>
+                    }
                 </div>
             }
             @if (this._isTwoFactorSetupPending)
@@ -261,7 +307,9 @@
             }
             else
             {
-                @Body
+                <CascadingValue TValue="bool" Name="ShowRawEditorLinks" Value="@(this._isAdministrator && this._showAdvancedTools)" IsFixed="false">
+                    @Body
+                </CascadingValue>
             }
 
             @if (this.CurrentNavEntry is { RelatedRoutes.Length: > 0 } currentEntry)

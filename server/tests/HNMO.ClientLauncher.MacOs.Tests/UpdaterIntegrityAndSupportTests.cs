@@ -330,10 +330,13 @@ public sealed class UpdaterIntegrityAndSupportTests
         Assert.That(loaded, Is.EqualTo(("hero", "SuperSecretPassword!")));
 
         var iniPath = Path.Combine(_tempDir, "config.ini");
-        File.WriteAllText(iniPath, "[LOGIN]\nEncryptedUsername=DEAD\nEncryptedPassword=BEEF\n[Window]\nWidth=1280\n");
+        var userConfigRoot = Path.Combine(_tempDir, "user-config", "HNMO");
+        File.WriteAllText(
+            iniPath,
+            "[LOGIN] # legacy\nID=legacyuser\nPW=legacypass\nEncryptedUsername=DEAD\nEncryptedPassword=BEEF\n[Window]\nWidth=1280\n[Other]\nID=42\n");
         File.WriteAllText(Path.Combine(_tempDir, "HNMO-error.log"), "connect ticket=SECRET_TICKET host=play.mu\n");
 
-        var zipPath = ProblemReporter.CreateReportArchive(_tempDir, _tempDir);
+        var zipPath = ProblemReporter.CreateReportArchive(_tempDir, _tempDir, userConfigRoot: userConfigRoot);
         using var zip = ZipFile.OpenRead(zipPath);
         Assert.That(zip.GetEntry("HNMO-error.log"), Is.Not.Null);
         Assert.That(zip.GetEntry("safe-config.json"), Is.Not.Null);
@@ -345,7 +348,15 @@ public sealed class UpdaterIntegrityAndSupportTests
 
         using var cfgReader = new StreamReader(zip.GetEntry("safe-config.json")!.Open());
         var cfgText = cfgReader.ReadToEnd();
-        Assert.That(cfgText, Does.Not.Contain("BEEF"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(cfgText, Does.Not.Contain("DEAD"));
+            Assert.That(cfgText, Does.Not.Contain("BEEF"));
+            Assert.That(cfgText, Does.Not.Contain("legacyuser"));
+            Assert.That(cfgText, Does.Not.Contain("legacypass"));
+            Assert.That(cfgText, Does.Contain("Width=1280"));
+            Assert.That(cfgText, Does.Contain("ID=42"));
+        });
     }
 
     [Test]

@@ -339,16 +339,15 @@ if (launcherOptions.Enabled && await GameLauncher.IsPortOpenAsync(launcherOption
     var adminControl = $"{ResolvePrimaryAdminUrl().TrimEnd('/')}/server-control";
     if (await AlreadyRunningHnmoAsync(launcherOptions.WebPort).ConfigureAwait(false))
     {
-        Console.WriteLine($"HNMO is already running: {adminControl} / HNMO đang chạy rồi: {adminControl}");
-        if (!headlessNoBrowser && (!noBrowser || !hostAccountReady))
+        var targetUrl = !hostAccountReady
+            ? $"{ResolvePrimaryAdminUrl().TrimEnd('/')}/create-host-account"
+            : adminControl;
+        Console.WriteLine($"HNMO is already running: {targetUrl} / HNMO đang chạy rồi: {targetUrl}");
+        if (!hostAccountReady)
         {
-            var openUrl = !hostAccountReady
-                ? $"{ResolvePrimaryAdminUrl().TrimEnd('/')}/create-host-account"
-                : adminControl;
-            GameLauncher.OpenBrowser(openUrl);
+            Console.WriteLine("Run ./start-hnmo.sh to print the sign-up URL with the host token on your terminal.");
         }
-
-        Console.WriteLine($"Open {adminControl}");
+        Console.WriteLine($"Open {targetUrl}");
         return;
     }
 
@@ -611,18 +610,7 @@ string? LiveSeasonAdminUrl(int offset, Func<HostSettings?, bool> enabledSelector
 }
 
 string? LiveSeasonNineAdminUrl() => LiveSeasonAdminUrl(1, s => s!.SeasonNineEnabled, launcherOptions.SeasonNineEnabled, launcherOptions.SeasonNineAdminUrl);
-string? LiveArenaAdminUrl()
-{
-    var live = LoadLiveSettings();
-    var s6 = live?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
-    var s9 = live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
-    if (!(s6 && s9))
-    {
-        return null;
-    }
-
-    return LiveSeasonAdminUrl(2, s => s!.ArenaEnabled, launcherOptions.ArenaEnabled, launcherOptions.ArenaAdminUrl);
-}
+string? LiveArenaAdminUrl() => Program.ResolveArenaAdminUrl(LoadLiveSettings, launcherOptions);
 string? LiveClassicAdminUrl() => LiveSeasonAdminUrl(3, s => s!.ClassicEnabled, launcherOptions.ClassicEnabled, launcherOptions.ClassicAdminUrl);
 portalOptions.SeasonNineApiBaseUrl = LiveSeasonNineAdminUrl;
 portalOptions.ArenaApiBaseUrl = LiveArenaAdminUrl;
@@ -725,21 +713,11 @@ string ResolveGameNameBaseUrl() =>
 string CurrentGameNameSource() => ResolveGameNameBaseUrl() + "/api/game-name";
 var gameNameClient = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
 var gameInfoLock = new SemaphoreSlim(1, 1);
-var gameInfo = Tuple.Create(StartingPage.TryReadSetupGameName(startingLauncher.SaveFullPath) ?? DefaultGameName, new Dictionary<string, string>(), DateTime.MinValue); // swapped whole
-StartingPage.Map(
-    app,
-    startingLauncher,
-    webRoot,
-    () => launcherOptions.HostSetupToken,
-    () => StartingPage.NormalizeRealmName(
-        HNMO.Integrity.BridgeRuntimeFeaturePolicy.IsFeatureAllowed("whitelabel-classic:whitelabel-client", Path.GetDirectoryName(settingsPath))
-            ? gameInfo.Item1
-            : HostBrandSettings.DefaultName),
-    ResolvePrimaryAdminUrl);
+var gameInfo = Tuple.Create(GameLauncher.TryReadSetupGameName(startingLauncher.SaveFullPath) ?? DefaultGameName, new Dictionary<string, string>(), DateTime.MinValue); // swapped whole
 app.MapGet("/", (HttpContext context) =>
 {
     context.Response.Headers.CacheControl = "no-store";
-    return Results.Redirect(StartingPage.ShouldRedirect(startingLauncher.Stage) ? StartingPage.PagePath : "/home.html");
+    return Results.Redirect("/home.html");
 });
 var gameLogoUrl = string.Empty;
 async Task RefreshGameInfoAsync(HttpContext context)
@@ -965,8 +943,6 @@ app.Use(async (context, next) =>
 });
 
 // The web client and its libraries, then the game's data files.
-// While the server starts, the game page (and the home page) would only show errors: the starting page instead.
-StartingPage.UseRedirect(app, startingLauncher);
 app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(webRoot) });
 app.Use(async (context, next) =>
 {
@@ -1464,6 +1440,31 @@ static async ValueTask CloseQuietlyAsync(WebSocket socket, WebSocketCloseStatus 
 
 internal partial class Program
 {
+    internal static string? ResolveArenaAdminUrl(
+        Func<HostSettings?> loadLiveSettings,
+        LauncherOptions launcherOptions)
+    {
+        var live = loadLiveSettings();
+        var s6 = live?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
+        var s9 = live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
+        var classic = live?.ClassicEnabled ?? launcherOptions.ClassicEnabled;
+        var arena = live?.ArenaEnabled ?? launcherOptions.ArenaEnabled;
+        if (!arena || !HnmoSeasonInstance.HasArenaDependencies(s6, s9, classic))
+        {
+            return null;
+        }
+
+        if (live is { AdminPort: > 0 })
+        {
+            return new UriBuilder(launcherOptions.AdminUrl)
+            {
+                Port = live.AdminPort + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Arena),
+            }.Uri.ToString().TrimEnd('/');
+        }
+
+        return launcherOptions.ArenaAdminUrl;
+    }
+
     internal static Func<string, string?> BuildSecondaryApiBaseUrlResolver(
         Func<HostSettings?> loadLiveSettings,
         LauncherOptions launcherOptions,
@@ -1570,8 +1571,8 @@ internal partial class Program
         }
 
         app.MapGet("/topup/info", (Func<HttpContext, Task<IResult>>)(context => ForwardTopUpAsync(context, "info", allowSeason: true))).RequireRateLimiting("website-read");
-        app.MapPost("/topup/pending", (Func<HttpContext, Task<IResult>>)(context => ForwardTopUpAsync(context, "pending", allowSeason: true))).RequireRateLimiting("per-visitor");
-        app.MapGet("/topup/status", (Func<HttpContext, Task<IResult>>)(context => ForwardTopUpAsync(context, "status", allowSeason: true))).RequireRateLimiting("per-visitor");
+        app.MapPost("/topup/pending", (Func<HttpContext, Task<IResult>>)(context => ForwardTopUpAsync(context, "pending", allowSeason: true))).RequireRateLimiting("topup-pending");
+        app.MapGet("/topup/status", (Func<HttpContext, Task<IResult>>)(context => ForwardTopUpAsync(context, "status", allowSeason: true))).RequireRateLimiting("topup-status");
         app.MapPost("/topup/casso", (Func<HttpContext, Task<IResult>>)(context => ForwardTopUpAsync(context, "casso", allowSeason: false))).RequireRateLimiting("per-visitor");
         app.MapPost("/topup/sepay", (Func<HttpContext, Task<IResult>>)(context => ForwardTopUpAsync(context, "sepay", allowSeason: false))).RequireRateLimiting("per-visitor");
     }

@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic.PlayerActions.Trade;
 
+using System.Runtime.CompilerServices;
+using System.Threading;
 using HNMO.GameLogic.Views.Trade;
 
 /// <summary>
@@ -11,6 +13,10 @@ using HNMO.GameLogic.Views.Trade;
 /// </summary>
 public class TradeRequestAction
 {
+    private static readonly ConditionalWeakTable<ITrader, StrongBox<long>> LockOrder = new();
+
+    private static long _lockOrderCounter;
+
     /// <summary>
     /// Requests the trade from the other player.
     /// </summary>
@@ -19,6 +25,11 @@ public class TradeRequestAction
     /// <returns>The success of sending the request to the <paramref name="partner"/>.</returns>
     public async ValueTask<bool> RequestTradeAsync(ITrader player, ITrader partner)
     {
+        if (ReferenceEquals(player, partner))
+        {
+            return false;
+        }
+
         if (player is Player arenaPlayer && await PlugIns.Arena.ArenaRules.RefuseAsync(arenaPlayer, PlugIns.Arena.ArenaRules.Action.Trade).ConfigureAwait(false))
         {
             return false;
@@ -87,20 +98,30 @@ public class TradeRequestAction
             return false;
         }
 
-        if (!await partner.PlayerState.TryAdvanceToAsync(PlayerState.TradeRequested).ConfigureAwait(false))
+        var (first, second) = InLockOrder(player, partner);
+        await using var firstContext = await first.PlayerState.TryBeginAdvanceToAsync(PlayerState.TradeRequested).ConfigureAwait(false);
+        await using var secondContext = await second.PlayerState.TryBeginAdvanceToAsync(PlayerState.TradeRequested).ConfigureAwait(false);
+        if (!firstContext.Allowed || !secondContext.Allowed)
         {
+            firstContext.Allowed = false;
+            secondContext.Allowed = false;
             return false;
         }
 
-        if (!await player.PlayerState.TryAdvanceToAsync(PlayerState.TradeRequested).ConfigureAwait(false))
-        {
-            await partner.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
-            return false;
-        }
-
+        var session = new TradeSession(player, partner);
+        player.TradeSession = session;
+        partner.TradeSession = session;
         player.TradingPartner = partner;
         partner.TradingPartner = player;
         await partner.InvokeViewPlugInAsync<IShowTradeRequestPlugIn>(p => p.ShowTradeRequestAsync(player)).ConfigureAwait(false);
         return true;
+    }
+
+    private static (ITrader First, ITrader Second) InLockOrder(ITrader trader, ITrader partner)
+    {
+        return LockOrder.GetValue(trader, _ => new StrongBox<long>(Interlocked.Increment(ref _lockOrderCounter))).Value
+               < LockOrder.GetValue(partner, _ => new StrongBox<long>(Interlocked.Increment(ref _lockOrderCounter))).Value
+            ? (trader, partner)
+            : (partner, trader);
     }
 }

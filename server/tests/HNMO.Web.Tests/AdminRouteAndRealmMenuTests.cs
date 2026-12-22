@@ -60,10 +60,10 @@ using SharedResources = HNMO.Web.Shared.Properties.Resources;
 [NonParallelizable]
 public sealed class AdminRouteAndRealmMenuTests
 {
-    private static readonly string[] ExpectedGroupOrder =
+    private static readonly string[] ExpectedRenderedGroupOrderWithoutAdvanced =
     [
         "dashboard", "profile", "shared", "players", "shops", "events", "rules",
-        "items", "skills", "world", "system", "help",
+        "items", "world", "system", "help",
     ];
 
     /// <summary>Exact 108 catalog routes from 1.0.7 (<c>fe3e32f87:server/src/Web/AdminPanel/Services/AdminNavCatalog.cs</c>).</summary>
@@ -218,7 +218,11 @@ public sealed class AdminRouteAndRealmMenuTests
 
         // All 12 navigation groups are retained in exact menu order and 1.0.8 holds >= 108 catalog entries.
         Assert.That(AdminNavCatalog.Groups, Has.Count.EqualTo(12));
-        Assert.That(AdminNavCatalog.Groups.Select(g => g.Id), Is.EqualTo(ExpectedGroupOrder));
+        Assert.That(AdminNavCatalog.Groups.Select(g => g.Id), Is.EqualTo(new[]
+        {
+            "dashboard", "profile", "shared", "players", "shops", "events", "rules",
+            "items", "skills", "world", "system", "help",
+        }));
         Assert.That(AdminNavCatalog.Entries, Has.Count.GreaterThanOrEqualTo(108));
 
         // 1. Component RouteAttribute inspection across HNMO.Web.AdminPanel assembly.
@@ -330,9 +334,9 @@ public sealed class AdminRouteAndRealmMenuTests
         menu.WaitForState(() => menu.FindAll("#nav-group-players").Count == 1 && menu.FindAll(".oi-clock").Count == 0, TimeSpan.FromSeconds(15));
         OpenAllGroups(menu);
 
-        // All 12 navigation groups stay rendered on every realm.
+        // The 11 non-empty navigation groups stay rendered on every realm (empty Skills & classes hides cleanly when raw editors are off).
         var renderedGroups = menu.FindAll("li[data-nav-group]").Select(li => li.GetAttribute("data-nav-group")).ToList();
-        Assert.That(renderedGroups, Is.EqualTo(ExpectedGroupOrder));
+        Assert.That(renderedGroups, Is.EqualTo(ExpectedRenderedGroupOrderWithoutAdvanced));
 
         // Shared and Host Profile groups remain intact regardless of active realm.
         var profileHrefs = menu.Find("#nav-group-items-profile").QuerySelectorAll("a.nav-link[href]")
@@ -406,7 +410,14 @@ public sealed class AdminRouteAndRealmMenuTests
                         builder.CloseComponent();
                     });
 
-                    cut.WaitForState(() => cut.FindAll("details.page-help").Count > 0, TimeSpan.FromSeconds(5));
+                    try
+                    {
+                        cut.WaitForState(() => cut.FindAll("details.page-help").Count > 0, TimeSpan.FromSeconds(5));
+                    }
+                    catch (Bunit.Extensions.WaitForHelpers.WaitForFailedException ex)
+                    {
+                        Assert.Fail($"Page {pageType.Name} ({language}) did not render details.page-help: {ex.Message}\nMarkup: {cut.Markup[..Math.Min(cut.Markup.Length, 400)]}");
+                    }
                     try
                     {
                         cut.WaitForState(() => !cut.Markup.Contains(AdminResources.Loading, StringComparison.Ordinal), TimeSpan.FromMilliseconds(500));

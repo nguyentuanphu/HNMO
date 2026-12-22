@@ -68,6 +68,32 @@ export function stageVerticalFov(aspect: number): number {
   return (2 * Math.atan(Math.tan((STAGE_CAMERA.hFov * Math.PI) / 360) / aspect) * 180) / Math.PI;
 }
 
+/**
+ * On portrait viewports (aspect < 1), aims the camera horizontally at the midpoint of the active character(s)
+ * so a single character (slot 0) is centered in the frame instead of pinned near the left edge.
+ */
+export function portraitLookTarget(
+  cameraPos: readonly [number, number, number],
+  forward: readonly [number, number, number],
+  aspect: number,
+  points: readonly { x: number; y: number; z: number }[],
+): [number, number, number] {
+  const [cx, cy, cz] = cameraPos;
+  const fallback: [number, number, number] = [cx + forward[0], cy + forward[1], cz + forward[2]];
+  if (!(aspect > 0) || aspect >= 1 || points.length === 0) return fallback;
+  let sumX = 0, sumY = 0, sumZ = 0;
+  for (const p of points) { sumX += p.x; sumY += p.y; sumZ += p.z; }
+  const mx = sumX / points.length - cx;
+  const my = sumY / points.length - cy;
+  const mz = sumZ / points.length - cz;
+  const dist = Math.hypot(mx, my, mz);
+  if (!(dist > 0)) return fallback;
+  // Keep the desktop vertical pitch (forward[2]) and aim horizontally toward the midpoint.
+  const horiz = Math.hypot(mx, my) || 1;
+  const pitchHoriz = Math.hypot(forward[0], forward[1]) || 1;
+  return [cx + (mx / horiz) * pitchHoriz, cy + (my / horiz) * pitchHoriz, cz + forward[2]];
+}
+
 /** The light of a character: the scene's base light, plus white for the picked one (PlaceCharactersForDraw). */
 export function stageLight(selected: boolean): number {
   return selected ? 1 : 0.45;
@@ -386,7 +412,14 @@ export class CharacterStage {
     // Game coordinates (x, y, z up) to the scene's (x, z, -y), as main.ts toScene.
     camera.position.set(x, z, -y);
     camera.up.set(up[0], up[2], -up[1]);
-    camera.lookAt(x + forward[0], z + forward[2], -(y + forward[1]));
+    const active = this.preview ? [...this.entries, this.preview] : this.entries;
+    const look = portraitLookTarget(
+      STAGE_CAMERA.position,
+      forward,
+      camera.aspect,
+      active.map((e) => ({ x: e.character.position.x, y: e.character.position.y, z: STAGE_HEIGHT + 100 })),
+    );
+    camera.lookAt(look[0], look[2], -look[1]);
   }
 
   private refreshLights(): void {

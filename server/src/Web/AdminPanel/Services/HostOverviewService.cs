@@ -97,6 +97,8 @@ public sealed record HostLatestVersion(bool Known, UpdateCheckResult? Latest);
 /// <param name="SharedAccountOutage">Active shared-account DB outage observed on fail-closed logins/writes, if any.</param>
 /// <param name="AccountLoginCaseConflicts">Pre-existing case-duplicate accounts delaying the lowercase unique index, if any.</param>
 /// <param name="NameDuplicates">Optional case-insensitive duplicate name issues blocking unique index creation.</param>
+/// <param name="DatabaseCrashRecoveries">Optional startup crash recoveries from interrupted snapshot swaps.</param>
+/// <param name="PendingDatabaseCleanups">Optional leftover <c>_old_</c> database copies pending cleanup after restore.</param>
 public sealed record HostOverview(
     bool DatabaseUp,
     bool ConnectServerUp,
@@ -112,7 +114,9 @@ public sealed record HostOverview(
     bool ArenaDisabledByRuleNotice = false,
     SharedAccountOutage? SharedAccountOutage = null,
     LoginCaseConflictReport? AccountLoginCaseConflicts = null,
-    IReadOnlyList<CaseInsensitiveNameDuplicateIssue>? NameDuplicates = null);
+    IReadOnlyList<CaseInsensitiveNameDuplicateIssue>? NameDuplicates = null,
+    IReadOnlyList<DatabaseCrashRecoveryNotice>? DatabaseCrashRecoveries = null,
+    IReadOnlyList<PendingDatabaseCleanupNotice>? PendingDatabaseCleanups = null);
 
 /// <summary>
 /// Gathers what the Host page shows from this computer: ports, files and the licence. The only call outside is the
@@ -165,8 +169,9 @@ public sealed class HostOverviewService
     /// <param name="servers">The game servers of this season program.</param>
     /// <param name="adminPath">The Website plug-in's admin path (empty: off).</param>
     /// <param name="cancellationToken">The cancellation token.</param>
+    /// <param name="isHostComputer">When <see langword="false"/> (the default), strips parent directory segments from <see cref="FolderSeatStatus.OtherHolders"/>.</param>
     /// <returns>The overview.</returns>
-    public async Task<HostOverview> LoadAsync(IReadOnlyList<IManageableServer> servers, string? adminPath, CancellationToken cancellationToken = default)
+    public async Task<HostOverview> LoadAsync(IReadOnlyList<IManageableServer> servers, string? adminPath, CancellationToken cancellationToken = default, bool isHostComputer = false)
     {
         var settings = this._settings.Load();
         var saveDir = Path.GetDirectoryName(Path.GetFullPath(this._settings.SettingsFilePath)) ?? ".";
@@ -195,10 +200,16 @@ public sealed class HostOverviewService
         {
             seasons.Add(new HostSeasonState(descriptor.Key, enabled, await probe.ConfigureAwait(false)));
         }
-        var licence = this._settings.GetLicenseStatus(settings.LicenseFilePath);
+        var rawLicence = this._settings.GetLicenseStatus(settings.LicenseFilePath);
+        var licence = isHostComputer || string.IsNullOrEmpty(rawLicence.ResolvedPath)
+            ? rawLicence
+            : rawLicence with { ResolvedPath = FolderSeatStatus.DisplayNameOf(rawLicence.ResolvedPath) };
         var backup = Safe(() => ControlOperations.ListBackups(saveDir).FirstOrDefault());
         var incidents = Safe(() => CrashWatchStore.ListIncidents(saveDir)) ?? [];
-        var seat = FolderSeat.Status;
+        var rawSeat = FolderSeat.Status;
+        var seat = isHostComputer || rawSeat.OtherHolders.Count == 0
+            ? rawSeat
+            : rawSeat with { OtherHolders = rawSeat.OtherHolders.Select(FolderSeatStatus.DisplayNameOf).ToList() };
         var advertisedIp = HNMO.Network.EndpointRegistry.Snapshot()
             .OrderBy(e => e.Role == "GameServer" ? 0 : 1)
             .Select(e => e.AdvertisedHost)
@@ -221,7 +232,9 @@ public sealed class HostOverviewService
             arenaNotice,
             sharedOutage,
             caseConflicts,
-            this._readNameDuplicates());
+            this._readNameDuplicates(),
+            DatabaseRecoveryHealth.CurrentCrashRecoveries,
+            DatabaseRecoveryHealth.CurrentPendingCleanups);
         return result with { Problems = Problems(result, incidents) };
     }
 
@@ -318,6 +331,28 @@ public sealed class HostOverviewService
                 $"Case-insensitive duplicate names block unique index creation ({summary}). Resolve duplicates and restart.",
                 $"Tên trùng lặp không phân biệt hoa thường đang chặn tạo chỉ mục duy nhất ({summary}). Hãy xử lý bản ghi trùng và khởi động lại.",
                 "#host-name-duplicates"));
+        }
+
+        if (overview.DatabaseCrashRecoveries is { Count: > 0 } crashRecoveries)
+        {
+            foreach (var recovery in crashRecoveries)
+            {
+                problems.Add(new HostProblem(
+                    $"Recovered database '{recovery.TargetDatabase}' from backup copy '{recovery.RecoveredFromDatabase}' after an interrupted snapshot restore; original data was preserved.",
+                    $"Đã khôi phục cơ sở dữ liệu '{recovery.TargetDatabase}' từ bản sao '{recovery.RecoveredFromDatabase}' sau khi quá trình khôi phục snapshot bị gián đoạn; dữ liệu gốc đã được giữ nguyên.",
+                    "setup"));
+            }
+        }
+
+        if (overview.PendingDatabaseCleanups is { Count: > 0 } pendingCleanups)
+        {
+            foreach (var cleanup in pendingCleanups)
+            {
+                problems.Add(new HostProblem(
+                    $"Snapshot restore for '{cleanup.TargetDatabase}' succeeded, but dropping old database copy '{cleanup.BackupDatabase}' failed ({cleanup.Reason}) and will be retried on startup or next cleanup.",
+                    $"Khôi phục snapshot cho '{cleanup.TargetDatabase}' đã thành công, nhưng việc xóa bản sao cũ '{cleanup.BackupDatabase}' thất bại ({cleanup.Reason}) và sẽ được thử lại khi khởi động hoặc dọn dẹp lần sau.",
+                    "setup"));
+            }
         }
 
         return problems;

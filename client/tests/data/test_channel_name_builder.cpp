@@ -358,4 +358,12 @@ TEST_CASE("ChannelNameBuilder: shared server/channel formatting matches web fixt
     CHECK(hasHostOverride);
     CHECK(hasUnsetFallback);
     CHECK(hasLongVietnamese);
+
+    // Uncustomized "Server <N>" descriptions fall back to "<group>-<channel>" (aligned with web client).
+    CHECK(Data::ServerList::FormatSharedChannelLabel({"Titan MU", 1, "Server 0", false, true, 20}) ==
+          "Titan MU-1 (PvP) 20%");
+    CHECK(Data::ServerList::FormatSharedChannelLabel({"Titan MU", 2, "server  12", true, false, 10}) ==
+          "Titan MU-2 (VIP Non-PvP) 10%");
+    CHECK(Data::ServerList::FormatSharedChannelLabel({"Titan MU", 1, "Server 0 PvP", false, true, 10}) ==
+          "Server 0 PvP (PvP) 10%");
 }
