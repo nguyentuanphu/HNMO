@@ -233,10 +233,20 @@ public partial class ServerControl : ComponentBase, IDisposable
         return activeCount >= SeasonAdmissionRules.UnlinkedMaxSeasons;
     }
 
-    private static string FormatDownReason(string downReason) =>
-        string.Equals(downReason, SeasonAdmissionRules.HubLinkRequiredDownReason, StringComparison.OrdinalIgnoreCase)
-            ? Resources.SeasonsHubLimitToggleHint
-            : SanitizeDisplayText(downReason);
+    private static string FormatDownReason(string downReason)
+    {
+        if (string.Equals(downReason, SeasonAdmissionRules.HubLinkRequiredDownReason, StringComparison.OrdinalIgnoreCase))
+        {
+            return Resources.SeasonsHubLimitToggleHint;
+        }
+
+        if (string.Equals(downReason, SeasonAdmissionRules.GrandfatherProbeFailedDownReason, StringComparison.OrdinalIgnoreCase))
+        {
+            return Resources.SeasonsGrandfatherProbeFailedHint;
+        }
+
+        return SanitizeDisplayText(downReason);
+    }
 
     private static string LauncherRequestFailedText() =>
         L(

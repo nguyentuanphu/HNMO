@@ -26,7 +26,9 @@ public static class GrandfatherSealStore
     private const string Domain = "HNMO-GRANDFATHER-SEAL-V2";
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     private static readonly object Sync = new();
+    private static readonly Dictionary<string, string[]> LastUnknownBySaveDir = new(StringComparer.OrdinalIgnoreCase);
     private static Func<string, IReadOnlyList<string>>? _registeredDatabaseProbe;
+    private static Func<string, Pre108ProbeResult>? _registeredTriStateDatabaseProbe;
 
     /// <summary>Gets or sets a value indicating whether seal reads/writes are disabled (set in <c>-demo</c> mode).</summary>
     public static bool DisableForDemo { get; set; }
@@ -40,6 +42,9 @@ public static class GrandfatherSealStore
     /// <summary>Gets or sets a probe delegate detecting genuine pre-1.0.8 realm data (tests).</summary>
     internal static Func<string, IReadOnlyList<string>>? Pre108RealmsProbeOverrideForTests { get; set; }
 
+    /// <summary>Gets or sets a tri-state probe delegate detecting genuine pre-1.0.8 realm data or errors (tests).</summary>
+    internal static Func<string, Pre108ProbeResult>? Pre108TriStateProbeOverrideForTests { get; set; }
+
     /// <summary>
     /// Registers the process-wide read-only PostgreSQL pre-1.0.8 realm probe once database configuration is ready.
     /// </summary>
@@ -49,13 +54,62 @@ public static class GrandfatherSealStore
         lock (Sync)
         {
             _registeredDatabaseProbe = probe;
+            if (probe is null)
+            {
+                _registeredTriStateDatabaseProbe = null;
+                LastUnknownBySaveDir.Clear();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Registers the process-wide tri-state PostgreSQL pre-1.0.8 realm probe once database configuration is ready.
+    /// </summary>
+    /// <param name="probe">Tri-state probe returning found and unknown canonical season keys, or <see langword="null"/> to clear.</param>
+    public static void RegisterPre108TriStateDatabaseProbe(Func<string, Pre108ProbeResult>? probe)
+    {
+        lock (Sync)
+        {
+            _registeredTriStateDatabaseProbe = probe;
+            if (probe is null)
+            {
+                LastUnknownBySaveDir.Clear();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Returns canonical seasons whose pre-1.0.8 database probe failed on the most recent unsealed check
+    /// for <paramref name="saveDirectory"/>.
+    /// </summary>
+    /// <param name="saveDirectory">Host <c>save</c> directory path.</param>
+    /// <returns>Canonical season keys whose database check failed, or empty if sealed or none failed.</returns>
+    public static string[] GetLastUnknownSeasons(string saveDirectory)
+    {
+        if (DisableForDemo || string.IsNullOrWhiteSpace(saveDirectory))
+        {
+            return [];
+        }
+
+        var normalizedSaveDir = Path.GetFullPath(saveDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        lock (Sync)
+        {
+            if (TryFindExistingRecordPath(normalizedSaveDir) is not null)
+            {
+                LastUnknownBySaveDir.Remove(normalizedSaveDir);
+                return [];
+            }
+
+            return LastUnknownBySaveDir.TryGetValue(normalizedSaveDir, out var unknown)
+                ? [.. unknown]
+                : [];
         }
     }
 
     /// <summary>
     /// Reads the permanent once-only grandfather record for <paramref name="saveDirectory"/>, or performs
     /// the single first-1.0.8-start check against genuine pre-1.0.8 realm data and permanently records
-    /// <c>checked = true</c> so subsequent boots never re-grant.
+    /// <c>checked = true</c> so subsequent boots never re-grant (unless a database check failed).
     /// </summary>
     /// <param name="saveDirectory">Host <c>save</c> directory path.</param>
     /// <param name="pre108RealmsProbe">Optional probe returning canonical seasons with genuine pre-1.0.8 data.</param>
@@ -63,10 +117,26 @@ public static class GrandfatherSealStore
     public static string[] EvaluateOrRecordFirstStart(
         string saveDirectory,
         Func<string, IReadOnlyList<string>>? pre108RealmsProbe = null)
+        => EvaluateOrRecordFirstStartWithStatus(saveDirectory, pre108RealmsProbe, null).GrantedSeasons;
+
+    /// <summary>
+    /// Reads the permanent once-only grandfather record for <paramref name="saveDirectory"/>, or performs
+    /// the first-1.0.8-start check against genuine pre-1.0.8 realm data. When any realm's database check
+    /// returns <see cref="Pre108DatabaseProbeState.NotKnown"/>, no seal is written and the current start
+    /// decides from what is known so the next start can check again.
+    /// </summary>
+    /// <param name="saveDirectory">Host <c>save</c> directory path.</param>
+    /// <param name="pre108RealmsProbe">Optional legacy probe returning canonical seasons with genuine pre-1.0.8 data.</param>
+    /// <param name="pre108TriStateProbe">Optional tri-state probe returning found and unknown canonical seasons.</param>
+    /// <returns>Detailed evaluation result including granted seasons, unknown seasons, and whether a seal exists.</returns>
+    public static GrandfatherEvaluationResult EvaluateOrRecordFirstStartWithStatus(
+        string saveDirectory,
+        Func<string, IReadOnlyList<string>>? pre108RealmsProbe = null,
+        Func<string, Pre108ProbeResult>? pre108TriStateProbe = null)
     {
         if (DisableForDemo || string.IsNullOrWhiteSpace(saveDirectory))
         {
-            return [];
+            return new GrandfatherEvaluationResult([], [], SealWritten: false);
         }
 
         var normalizedSaveDir = Path.GetFullPath(saveDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
@@ -76,32 +146,55 @@ public static class GrandfatherSealStore
         {
             if (TryFindExistingRecordPath(normalizedSaveDir) is { } existingPath)
             {
-                return TryReadVerifiedRecord(existingPath, entropy, out var existing) && existing is { Checked: true }
+                LastUnknownBySaveDir.Remove(normalizedSaveDir);
+                var existingSeasons = TryReadVerifiedRecord(existingPath, entropy, out var existing) && existing is { Checked: true }
                     ? NormalizeSeasons(existing.Seasons)
                     : [];
+                return new GrandfatherEvaluationResult(existingSeasons, [], SealWritten: true);
             }
 
-            var probe = pre108RealmsProbe ?? Pre108RealmsProbeOverrideForTests ?? _registeredDatabaseProbe;
-            if (probe is null)
+            Pre108ProbeResult probeResult;
+            if (pre108RealmsProbe is not null)
+            {
+                probeResult = new Pre108ProbeResult(pre108RealmsProbe(normalizedSaveDir), []);
+            }
+            else if ((pre108TriStateProbe ?? Pre108TriStateProbeOverrideForTests ?? _registeredTriStateDatabaseProbe) is { } triStateProbe)
+            {
+                probeResult = triStateProbe(normalizedSaveDir);
+            }
+            else if ((Pre108RealmsProbeOverrideForTests ?? _registeredDatabaseProbe) is { } legacyProbe)
+            {
+                probeResult = new Pre108ProbeResult(legacyProbe(normalizedSaveDir), []);
+            }
+            else
             {
                 // Do not permanently record checked=true before the PostgreSQL DB probe is registered.
                 // State files alone never grant grandfathering.
-                return [];
+                return new GrandfatherEvaluationResult([], [], SealWritten: false);
             }
 
+            var detected = NormalizeSeasons(probeResult.FoundSeasons);
+            var unknown = NormalizeSeasons(probeResult.UnknownSeasons);
+            var playableCount = detected.Count(static s =>
+                s is HnmoSeasonInstance.SeasonSix or HnmoSeasonInstance.SeasonNine or HnmoSeasonInstance.Classic);
+            var granted = playableCount >= 2 ? detected : [];
+
+            if (unknown.Length > 0)
+            {
+                LastUnknownBySaveDir[normalizedSaveDir] = unknown;
+                return new GrandfatherEvaluationResult(granted, unknown, SealWritten: false);
+            }
+
+            LastUnknownBySaveDir.Remove(normalizedSaveDir);
             var storeDir = ResolveStoreDirectory(createIfMissing: true);
             var filePath = ResolveRecordPath(storeDir, normalizedSaveDir);
             if (File.Exists(filePath))
             {
-                return TryReadVerifiedRecord(filePath, entropy, out var existing) && existing is { Checked: true }
+                var existingSeasons = TryReadVerifiedRecord(filePath, entropy, out var existing) && existing is { Checked: true }
                     ? NormalizeSeasons(existing.Seasons)
                     : [];
+                return new GrandfatherEvaluationResult(existingSeasons, [], SealWritten: true);
             }
-
-            var detected = NormalizeSeasons(probe(normalizedSaveDir));
-            var playableCount = detected.Count(static s =>
-                s is HnmoSeasonInstance.SeasonSix or HnmoSeasonInstance.SeasonNine or HnmoSeasonInstance.Classic);
-            var granted = playableCount >= 2 ? detected : [];
 
             var record = new SealRecord
             {
@@ -114,12 +207,13 @@ public static class GrandfatherSealStore
             if (!TryWriteRecordOnce(storeDir, filePath, entropy, record))
             {
                 // Another process created the record first, or storage is unwritable: never re-grant silently.
-                return File.Exists(filePath) && TryReadVerifiedRecord(filePath, entropy, out var raced) && raced is { Checked: true }
+                var racedSeasons = File.Exists(filePath) && TryReadVerifiedRecord(filePath, entropy, out var raced) && raced is { Checked: true }
                     ? NormalizeSeasons(raced.Seasons)
                     : [];
+                return new GrandfatherEvaluationResult(racedSeasons, [], SealWritten: File.Exists(filePath));
             }
 
-            return granted;
+            return new GrandfatherEvaluationResult(granted, [], SealWritten: true);
         }
     }
 

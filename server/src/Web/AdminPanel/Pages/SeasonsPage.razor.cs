@@ -132,10 +132,20 @@ public partial class SeasonsPage : IDisposable
                 ? Resources.SeasonsHubLimitArenaHint
                 : Resources.SeasonsHubLimitToggleHint;
 
-    private static string FormatDownReason(string downReason) =>
-        string.Equals(downReason, SeasonAdmissionRules.HubLinkRequiredDownReason, StringComparison.OrdinalIgnoreCase)
-            ? Resources.SeasonsHubLimitToggleHint
-            : downReason;
+    private static string FormatDownReason(string downReason)
+    {
+        if (string.Equals(downReason, SeasonAdmissionRules.HubLinkRequiredDownReason, StringComparison.OrdinalIgnoreCase))
+        {
+            return Resources.SeasonsHubLimitToggleHint;
+        }
+
+        if (string.Equals(downReason, SeasonAdmissionRules.GrandfatherProbeFailedDownReason, StringComparison.OrdinalIgnoreCase))
+        {
+            return Resources.SeasonsGrandfatherProbeFailedHint;
+        }
+
+        return downReason;
+    }
 
     private void OnSeasonSixToggled(bool value)
     {

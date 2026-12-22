@@ -5988,6 +5988,9 @@ On your account page, open Security and paste this code to confirm your new emai
   <data name="SeasonsHubLimitArenaHint" xml:space="preserve">
     <value>Arena requires Classic or both Season 6.3 and Season 9. Link your HNMO Hub (Google) account to unlock multi-season play free.</value>
   </data>
+  <data name="SeasonsGrandfatherProbeFailedHint" xml:space="preserve">
+    <value>The database for this realm could not be checked. Restart HNMO to check again.</value>
+  </data>
   <data name="RawEditorTypeNotAllowed" xml:space="preserve">
     <value>This data type cannot be opened in the raw editor.</value>
   </data>

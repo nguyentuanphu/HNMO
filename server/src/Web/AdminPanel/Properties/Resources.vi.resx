@@ -6028,6 +6028,9 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="SeasonsHubLimitArenaHint" xml:space="preserve">
     <value>Arena cần bật Classic hoặc cả Season 6.3 và Season 9. Hãy liên kết tài khoản HNMO Hub (Google) để mở khóa chạy nhiều season miễn phí.</value>
   </data>
+  <data name="SeasonsGrandfatherProbeFailedHint" xml:space="preserve">
+    <value>Không thể kiểm tra cơ sở dữ liệu của season này. Hãy khởi động lại HNMO để kiểm tra lại.</value>
+  </data>
   <data name="RawEditorTypeNotAllowed" xml:space="preserve">
     <value>Loại dữ liệu này không thể mở trong trình chỉnh sửa thô.</value>
   </data>
