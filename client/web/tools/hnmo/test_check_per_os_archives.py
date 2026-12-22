@@ -258,6 +258,46 @@ class TestPostgresTrimGuards(unittest.TestCase):
             self.assertEqual(mod.main(["--target", "macos", str(bad_mac)]), 1)
 
 
+class TestSingleHostDataGuard(unittest.TestCase):
+    def test_single_host_s9_overlay_passes_and_legacy_data_s9_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ok_win = make_zip(root / "HNMO-windows-x64-ok.zip", {
+                "HNMO/server/HNMO.Startup.exe": b"mz",
+                "HNMO/Data/packs/world1.hpk": b"hpk",
+                "HNMO/Data/packs/s9/world92.hpk": b"hpk",
+                "HNMO/Data_S9x/custom.bmd": b"not-legacy-data-s9",
+            })
+            self.assertEqual(mod.main(["--target", "win-x64", str(ok_win)]), 0)
+
+            bad_win = make_zip(root / "HNMO-windows-x64-legacy.zip", {
+                "HNMO/server/HNMO.Startup.exe": b"mz",
+                "HNMO/Data_S9/packs/world92.hpk": b"hpk",
+            })
+            self.assertEqual(mod.main(["--target", "win-x64", str(bad_win)]), 1)
+
+            bad_bare = make_zip(root / "HNMO-linux-bare-legacy.zip", {
+                "data_s9/world92.hpk": b"hpk",
+            })
+            self.assertEqual(mod.main(["--target", "linux-x64", str(bad_bare)]), 1)
+
+            bad_lx64 = make_targz(root / "HNMO-linux-x64-legacy.tar.gz", {
+                "HNMO/server/HNMO.Startup": b"elf",
+                "HNMO/data_s9/packs/world92.hpk": b"hpk",
+            })
+            self.assertEqual(mod.main(["--target", "linux-x64", str(bad_lx64)]), 1)
+
+            inner_mac = io.BytesIO()
+            with zipfile.ZipFile(inner_mac, "w") as zf:
+                zf.writestr("HNMO/runtime/osx-arm64/dotnet", b"macho")
+                zf.writestr("HNMO/Data_S9/Interface/GFx/MainFrame.gfx", b"gfx")
+            bad_mac = make_zip(root / "HNMO-macos-legacy.zip", {
+                "Start HNMO.app/Contents/MacOS/start": b"macho",
+                "Start HNMO.app/Contents/Resources/HNMO.zip": inner_mac.getvalue(),
+            })
+            self.assertEqual(mod.main(["--target", "macos", str(bad_mac)]), 1)
+
+
 class TestControlHtmlRemovedGuard(unittest.TestCase):
     def test_removed_control_ui_files_fail_closed_across_targets(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
