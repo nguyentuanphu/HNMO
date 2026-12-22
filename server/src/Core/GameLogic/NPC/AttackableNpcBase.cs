@@ -17,7 +17,7 @@ using Microsoft.Extensions.Logging;
 /// <remarks>
 /// The object isn't usable anymore after <see cref="Dispose()"/>. Whoever disposes it while it lives has to take it off the map.
 /// <para>
-/// Unconfirmed: it keeps its number when it comes back; plug-ins of the map only hear of its first appearance; what doesn't come
+/// Unconfirmed: it keeps its number when it comes back; plug-ins of the map only hear of its first appearance; it comes back without magic effects; what doesn't come
 /// back stays on the map for a second after its death; only the damage of players counts, and the last hit only with the health
 /// which was left; a maximum of health below 1 counts as 1; a fixed place is taken even if nobody can walk there, and so is
 /// the first corner of an area without a walkable tile.
@@ -57,10 +57,14 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
         this.Attributes = new MonsterAttributeHolder(definition, spawnArea.MaximumHealthOverride);
         this._combatAttributes = new(this);
         this._presence = MapPresence.Of(this);
+        this.MagicEffectList = new(this, this.Attributes, this._clock, map.Logger);
     }
 
     /// <summary>Gets the attributes.</summary>
     public MonsterAttributeHolder Attributes { get; }
+
+    /// <inheritdoc />
+    public MagicEffectsList MagicEffectList { get; }
 
     /// <inheritdoc />
     ICombatAttributes ICombatant.Attributes => this._combatAttributes;
@@ -151,7 +155,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
     }
 
     /// <inheritdoc />
-    public virtual bool HasEffect(short number) => false;
+    public bool HasEffect(short number) => this.MagicEffectList.HasEffect(number);
 
     /// <inheritdoc />
     public void Heal(uint amount)
@@ -229,6 +233,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
             this._health = 0;
         }
 
+        this.MagicEffectList.Dispose();
         this.Attributes.Dispose();
     }
 
@@ -291,6 +296,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
         var returnTime = this.SpawnArea.SpawnTrigger == SpawnTrigger.Automatic
             ? this._clock.Delay(this.Definition.RespawnDelay, this._disposed.Token)
             : null;
+        await this.RunLoggedAsync(this.MagicEffectList.ClearEffectsAfterDeathAsync).ConfigureAwait(false);
         await this.RunLoggedAsync(() => this.OnKilledAsync(death)).ConfigureAwait(false);
         _ = this.RunLoggedAsync(() => this.EndAsync(death, dropTime, returnTime is null));
         if (returnTime is not null)
@@ -319,6 +325,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
     private async ValueTask ReturnAsync(Task returnTime)
     {
         await returnTime.ConfigureAwait(false);
+        await this.MagicEffectList.ClearAllEffectsAsync().ConfigureAwait(false);
         var place = this.SelectPlace();
         await this.CurrentMap.ReturnAsync(this, () =>
         {

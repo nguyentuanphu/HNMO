@@ -13,6 +13,7 @@ using System.Threading;
 internal sealed class ManualClock : IClock
 {
     private static readonly DateTime Beginning = new(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+    private readonly System.Threading.Lock _lock = new();
     private readonly List<(DateTime End, TaskCompletionSource Source)> _delays = [];
 
     private DateTime _now = Beginning;
@@ -25,26 +26,42 @@ internal sealed class ManualClock : IClock
     /// <summary>Gets the lengths of all delays so far, in milliseconds.</summary>
     public List<double> Delays { get; } = [];
 
-    public int RunningDelays => this._delays.Count(delay => !delay.Source.Task.IsCompleted);
+    public int RunningDelays
+    {
+        get
+        {
+            lock (this._lock)
+            {
+                return this._delays.Count(delay => !delay.Source.Task.IsCompleted);
+            }
+        }
+    }
 
     public void Advance(double milliseconds)
     {
-        this._now = this._now.AddMilliseconds(milliseconds);
-        foreach (var delay in this._delays.Where(delay => delay.End <= this._now).OrderBy(delay => delay.End).ToList())
+        List<(DateTime End, TaskCompletionSource Source)> over;
+        lock (this._lock)
         {
-            this._delays.Remove(delay);
-            delay.Source.TrySetResult();
+            this._now = this._now.AddMilliseconds(milliseconds);
+            over = [.. this._delays.Where(delay => delay.End <= this._now).OrderBy(delay => delay.End)];
+            over.ForEach(delay => this._delays.Remove(delay));
         }
+
+        over.ForEach(delay => delay.Source.TrySetResult());
     }
 
     public long GetTimestamp() => (this._now - Beginning).Ticks * (Stopwatch.Frequency / TimeSpan.TicksPerSecond);
 
     public Task Delay(TimeSpan delay, CancellationToken cancellationToken = default)
     {
-        this.Delays.Add(delay.TotalMilliseconds);
         var source = new TaskCompletionSource();
+        lock (this._lock)
+        {
+            this.Delays.Add(delay.TotalMilliseconds);
+            this._delays.Add((this._now + delay, source));
+        }
+
         cancellationToken.Register(() => source.TrySetCanceled(cancellationToken));
-        this._delays.Add((this._now + delay, source));
         return source.Task;
     }
 }

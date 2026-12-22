@@ -16,7 +16,7 @@ using IViewPlugIn = HNMO.Core.PlugIns.IViewPlugIn;
 /// </summary>
 internal sealed class TestObserver : ObservableObject, IBucketMapObserver, ILocateable, ISupportIdUpdate, ICustomPlugInContainer<IViewPlugIn>,
     INewNpcsInScopePlugIn, IObjectsOutOfScopePlugIn, IShowDroppedItemsPlugIn, IShowMoneyDropPlugIn, IDroppedItemsDisappearedPlugIn, IObjectMovedPlugIn,
-    IShowHitPlugIn, IObjectGotKilledPlugIn
+    IShowHitPlugIn, IObjectGotKilledPlugIn, IActivateMagicEffectPlugIn, IDeactivateMagicEffectPlugIn
 {
     private readonly Lock _lock = new();
     private readonly List<string> _log = [];
@@ -57,6 +57,14 @@ internal sealed class TestObserver : ObservableObject, IBucketMapObserver, ILoca
     /// <inheritdoc />
     public T? GetPlugIn<T>()
         where T : class, IViewPlugIn => this as T;
+
+    /// <inheritdoc />
+    public ValueTask ActivateMagicEffectAsync(MagicEffect effect, IAttackable affectedObject)
+        => this.WriteAsync($"effect {effect.Id} on {affectedObject.Id}", () => { });
+
+    /// <inheritdoc />
+    public ValueTask DeactivateMagicEffectAsync(MagicEffect effect, IAttackable affectedObject)
+        => this.WriteAsync($"effect {effect.Id} off {affectedObject.Id}", () => { });
 
     /// <inheritdoc />
     public ValueTask ShowHitAsync(IAttackable target, HitInfo hitInfo)

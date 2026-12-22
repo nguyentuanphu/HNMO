@@ -9,6 +9,9 @@ namespace HNMO.GameLogic;
 /// </summary>
 public interface IAttackable : ILocateable, ICombatTarget
 {
+    /// <summary>Gets the magic effects.</summary>
+    MagicEffectsList MagicEffectList { get; }
+
     /// <summary>Gets a value indicating whether a teleport is running. A walk stops then.</summary>
     bool IsTeleporting { get; }
 
