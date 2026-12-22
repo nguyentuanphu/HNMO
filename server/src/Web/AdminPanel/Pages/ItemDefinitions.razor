@@ -27,10 +27,17 @@
                 <strong>@L("Customized items synced to web client:", "Vật phẩm tùy biến đồng bộ bản web:")</strong>
                 <span class="badge bg-primary ms-1">@this._overrides.Count</span>
             </div>
-            <div class="small text-muted">
+            <div class="small text-muted" id="item-data-root-info">
                 @if (this._resolvedDataRoot is not null)
                 {
-                    @L($"Loose Data folder detected: {this._resolvedDataRoot}", $"Đã tìm thấy thư mục Data rời: {this._resolvedDataRoot}")
+                    @L($"Loose Data folder detected: {this.DisplayDataRootName}", $"Đã tìm thấy thư mục Data rời: {this.DisplayDataRootName}")
+                    @if (this.IsHostComputer && this.HasFullDataRootPath)
+                    {
+                        <details id="item-data-root-details" class="mt-1">
+                            <summary>@L("Show details", "Hiện chi tiết")</summary>
+                            <code>@this._resolvedDataRoot</code>
+                        </details>
+                    }
                 }
                 else
                 {
@@ -64,7 +71,16 @@
 
 @if (!string.IsNullOrWhiteSpace(this._statusMessage))
 {
-    <div class="alert @(this._statusIsError ? "alert-danger" : "alert-success") py-2 mb-3">@this._statusMessage</div>
+    <div class="alert @(this._statusIsError ? "alert-danger" : "alert-success") py-2 mb-3">
+        <div>@this._statusMessage</div>
+        @if (this.IsHostComputer && !string.IsNullOrEmpty(this._statusErrorDetail))
+        {
+            <details id="item-status-error-details" class="mt-1 small">
+                <summary>@L("Show details", "Hiện chi tiết")</summary>
+                <code>@this._statusErrorDetail</code>
+            </details>
+        }
+    </div>
 }
 
 @if (this._editing is not null && this._isNewItem)

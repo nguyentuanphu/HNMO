@@ -171,8 +171,8 @@ public class MarketEngineTest
         var attempt1 = Guid.NewGuid();
         var attempt2 = Guid.NewGuid();
 
-        engine.RecordPendingPurchase(attempt1, "buyer1", claim1, now);
-        engine.RecordPendingPurchase(attempt2, "buyer2", claim2, now);
+        engine.RecordPendingPurchase(attempt1, "buyer1", claim1, "website", $"market-buy:{l1!.Id}:{attempt1:N}", now);
+        engine.RecordPendingPurchase(attempt2, "buyer2", claim2, "website", $"market-buy:{l2!.Id}:{attempt2:N}", now);
         Assert.That(engine.ListPendingPurchases(), Has.Count.EqualTo(2));
 
         // Probe returning null keeps record intact.

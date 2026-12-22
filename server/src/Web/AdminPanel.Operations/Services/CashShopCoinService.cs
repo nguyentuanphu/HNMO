@@ -103,6 +103,11 @@ public class CashShopCoinService
             throw new ArgumentOutOfRangeException(nameof(coinType), coinType, "The coin type is unknown.");
         }
 
+        if (amount == 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(amount), amount, "The grant amount must not be zero.");
+        }
+
         reference = string.IsNullOrWhiteSpace(reference) ? null : reference.Trim();
         using var context = await this.CreateContextAsync(cancellationToken).ConfigureAwait(false);
         if (await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false) is not { IsBot: false } account)
@@ -199,6 +204,32 @@ public class CashShopCoinService
 
         var (status, _) = await this.GrantAsync(loginName, coinType, amount, reason, null, grantedBy, cancellationToken).ConfigureAwait(false);
         return (status, amount);
+    }
+
+    internal async ValueTask<(Guid AccountId, CashShopCoinGrantInfo Grant)?> FindGrantByReferenceAsync(string reference, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(reference))
+        {
+            return null;
+        }
+
+        using var context = await this.CreateContextAsync(cancellationToken).ConfigureAwait(false);
+        return await context.GetCashShopCoinGrantByReferenceAsync(reference.Trim(), cancellationToken).ConfigureAwait(false) is { } grant
+            ? (grant.AccountId, CashShopCoinGrantInfo.From(grant))
+            : null;
+    }
+
+    internal async ValueTask<Guid?> GetAccountIdAsync(string loginName, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(loginName))
+        {
+            return null;
+        }
+
+        using var context = await this.CreateContextAsync(cancellationToken).ConfigureAwait(false);
+        return await context.GetAccountByLoginNameAsync(loginName.Trim(), cancellationToken).ConfigureAwait(false) is { IsBot: false } account
+            ? account.GetId()
+            : null;
     }
 
     private static int GetBalance(Account account, CashShopCoinType coinType) => coinType switch

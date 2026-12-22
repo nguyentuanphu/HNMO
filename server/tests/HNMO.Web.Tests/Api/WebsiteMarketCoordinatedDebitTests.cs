@@ -288,6 +288,58 @@ public class WebsiteMarketCoordinatedDebitTests
         }
     }
 
+    /// <summary>
+    /// A purchase which stopped between the debit and the delivery: when the coins were taken, the reconciler gives the item to
+    /// the buyer and owes the seller the coins; when they weren't, the listing is for sale again.
+    /// </summary>
+    /// <param name="coinsTaken">Whether the coins were taken before the stop.</param>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ReconcilerFindsTheOutcomeOfACoordinatedDebitAsync(bool coinsTaken)
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-mkt-reconcile-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var previousStore = SharedAccountStore.Current;
+        try
+        {
+            SharedAccountStore.Current = null;
+            var persistence = new InMemoryPersistenceContextProvider();
+            var config = new GameConfiguration();
+            var account = await SeedBuyerAsync(persistence, config, "buyer6", wCoinC: 1000).ConfigureAwait(false);
+            var store = new FakeCoordinatedStore(new SharedAccount("buyer6", "h", string.Empty, string.Empty, AccountState.Normal, null, null, new CoinBalances(1000, 0, 0)));
+            var marketCfg = new MarketConfiguration { FileName = Path.Combine(tempDir, "hnmo-state.json"), FeePercent = 10, AllowWCoinC = true };
+            var engine = new MarketEngine(marketCfg, MarketStore.Open(marketCfg.FileName), enabled: true);
+            engine.CreateListing("seller6", "SellerChar", new MarketItemSnapshot { Group = 14, Number = 13, NameEn = "Jewel of Bless", NameVi = "Ngoc Uoc Nguyen" }, MarketCurrency.WCoinC, 300, DateTime.UtcNow, out var listing);
+            var attemptId = Guid.NewGuid();
+            var (claim, _) = engine.TryClaimAndRecordPendingPurchase(attemptId, "buyer6", listing!.Id, "website", DateTime.UtcNow);
+            if (coinsTaken)
+            {
+                using var context = persistence.CreateNewPlayerContext(config);
+                var outcome = await WebsiteMarketController.ExecuteCoordinatedBuyerDebitAsync(
+                    store, persistence, config, context, account, claim.Listing!, CashShopCoinType.WCoinC, null, CancellationToken.None, attemptId).ConfigureAwait(false);
+                Assert.That(outcome, Is.EqualTo(SharedCoinCommitOutcome.Committed));
+            }
+
+            var resolved = await MarketReconciler.ReconcilePendingPurchasesAsync(engine, persistence, null, config, NullLogger.Instance, TimeSpan.Zero).ConfigureAwait(false);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(resolved, Is.EqualTo(1));
+                Assert.That(engine.ListPendingPurchases(), Is.Empty);
+                Assert.That(store.Account.Coins.WCoinC, Is.EqualTo(coinsTaken ? 700 : 1000));
+                Assert.That(engine.PeekDeliveries("buyer6"), Has.Count.EqualTo(coinsTaken ? 1 : 0));
+                Assert.That(engine.PeekPendingCoinPayouts("seller6").Select(p => p.NetAmount), Is.EqualTo(coinsTaken ? new[] { 270 } : Array.Empty<int>()));
+                Assert.That(engine.Store.Read(d => d.Listings.Any(l => l.Id == listing.Id)), Is.EqualTo(!coinsTaken));
+            });
+        }
+        finally
+        {
+            SharedAccountStore.Current = previousStore;
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
     private static async Task<Account> SeedBuyerAsync(InMemoryPersistenceContextProvider persistence, GameConfiguration config, string login, int wCoinC)
     {
         using var setup = persistence.CreateNewPlayerContext(config);

@@ -301,7 +301,7 @@ internal sealed class SecondaryPostgresStartupTests
                 ?? throw new MissingMethodException(nameof(HNMO.Startup.Program), "PrepareRepositoryProviderAsync");
             var prepareTask = (Task<HNMO.Persistence.IMigratableDatabaseContextProvider>)prepareMethod.Invoke(
                 startup,
-                [false, HNMO.Persistence.Initialization.VersionSeasonSix.DataInitialization.Id, NullLoggerFactory.Instance, new NullChangeListener()])!;
+                [false, false, HNMO.Persistence.Initialization.VersionSeasonSix.DataInitialization.Id, NullLoggerFactory.Instance, new NullChangeListener()])!;
             _ = await prepareTask.ConfigureAwait(false);
 
             Assert.That(
@@ -397,7 +397,7 @@ internal sealed class SecondaryPostgresStartupTests
                         ?? throw new MissingMethodException(nameof(HNMO.Startup.Program), "PrepareRepositoryProviderAsync");
                     var prepareTask = (Task<HNMO.Persistence.IMigratableDatabaseContextProvider>)prepareMethod.Invoke(
                         startup,
-                        [false, initVersionId, NullLoggerFactory.Instance, new NullChangeListener()])!;
+                        [false, false, initVersionId, NullLoggerFactory.Instance, new NullChangeListener()])!;
                     _ = await prepareTask.ConfigureAwait(false);
                 }
 

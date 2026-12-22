@@ -15,7 +15,7 @@ public sealed class MarketStoreData
     /// <summary>Gets or sets active escrowed listings.</summary>
     public List<MarketListing> Listings { get; set; } = [];
 
-    /// <summary>Gets or sets claimed purchases awaiting payment reconciliation after an uncertain outcome.</summary>
+    /// <summary>Gets or sets purchases in progress recorded before buyer payment for crash reconciliation.</summary>
     public List<MarketPendingPurchase> PendingPurchases { get; set; } = [];
 
     /// <summary>Gets or sets items awaiting in-game bag delivery.</summary>
@@ -23,6 +23,9 @@ public sealed class MarketStoreData
 
     /// <summary>Gets or sets net Zen payouts awaiting collection.</summary>
     public List<MarketPendingZen> PendingZen { get; set; } = [];
+
+    /// <summary>Gets or sets net coin payouts owed to sellers after a transient payout failure.</summary>
+    public List<MarketPendingCoinPayout> PendingCoinPayouts { get; set; } = [];
 
     /// <summary>Gets or sets the accounts (login names) which paid the seller access fee (they may buy too).</summary>
     public List<string> AccessPaid { get; set; } = [];

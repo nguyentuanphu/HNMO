@@ -149,18 +149,8 @@ function text(key) {
         return key;
     return lang === 'vi' ? entry[1] : entry[0];
 }
+// The page follows the language of the server (the shared EN/VI switch sets its cookie and reloads the page).
 function detectLocale() {
-    try {
-        const param = new URLSearchParams(location.search).get('lang');
-        if (param === 'vi' || param === 'en')
-            return param;
-        const stored = localStorage.getItem('hnmo_lang');
-        if (stored === 'vi' || stored === 'en')
-            return stored;
-    }
-    catch {
-        // ignore storage errors
-    }
     return (document.documentElement.lang || '').toLowerCase().startsWith('vi') ? 'vi' : 'en';
 }
 function applyLang() {
@@ -204,14 +194,6 @@ function applyLang() {
     const submitBtn = byId('haSubmit');
     if (submitBtn) {
         submitBtn.setAttribute('title', text('haSubmitTitle'));
-    }
-    const enBtn = byId('langEn');
-    const viBtn = byId('langVi');
-    if (enBtn && viBtn) {
-        enBtn.className = `btn ${lang === 'en' ? 'btn-primary' : 'btn-outline-secondary'}`;
-        viBtn.className = `btn ${lang === 'vi' ? 'btn-primary' : 'btn-outline-secondary'}`;
-        enBtn.setAttribute('title', lang === 'vi' ? 'Chuyển sang tiếng Anh' : 'Switch interface to English');
-        viBtn.setAttribute('title', lang === 'vi' ? 'Chuyển sang tiếng Việt' : 'Switch interface to Vietnamese');
     }
     if (activeStatusKey && COPY[activeStatusKey]) {
         const el = byId('haStatusMsg');
@@ -592,22 +574,6 @@ export function initCreateHostAccount() {
     if (card?.dataset.openOffline === 'true' || offlineParam === '1' || offlineParam === 'true' || (queryError && isAutoOfflineError(queryError))) {
         setOfflineExpanded(true);
     }
-    byId('langEn')?.addEventListener('click', () => {
-        lang = 'en';
-        try {
-            localStorage.setItem('hnmo_lang', 'en');
-        }
-        catch { /* ignore */ }
-        applyLang();
-    });
-    byId('langVi')?.addEventListener('click', () => {
-        lang = 'vi';
-        try {
-            localStorage.setItem('hnmo_lang', 'vi');
-        }
-        catch { /* ignore */ }
-        applyLang();
-    });
     getDisclaimerChecks().forEach((check) => {
         check.addEventListener('change', () => {
             syncDisclaimerChecks(check.checked);
