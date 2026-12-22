@@ -20,7 +20,7 @@ using HNMO.Persistence.EntityFramework;
 [NonParallelizable]
 internal sealed class StorageOverflowPostgresTests
 {
-    private const string Login = "overflowpgtest";
+    private const string Login = "ovfpgtest";
 
     private PersistenceContextProvider _provider = null!;
 

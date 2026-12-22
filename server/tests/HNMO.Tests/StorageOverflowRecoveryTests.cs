@@ -933,7 +933,11 @@ public class StorageOverflowRecoveryTests
                     MovedAtUtc: DateTime.UtcNow),
             ]);
 
-        var failingBackend = new SecondReadFailingRowBackend(innerBackend, StorageOverflowRecoveryStore.FeatureKey);
+        var failingBackend = new SecondReadFailingRowBackend(
+            innerBackend,
+            StorageOverflowRecoveryStore.FeatureKey,
+            onSecondRead: () => character.Inventory!.Items.Count);
+        HnmoPlayerStateRowStoreRegistry.ResetForTests();
         HnmoPlayerStateRowStoreRegistry.ConfigurePostgresFactory(_ => failingBackend);
         try
         {
@@ -941,9 +945,11 @@ public class StorageOverflowRecoveryTests
 
             Assert.Multiple(() =>
             {
+                Assert.That(failingBackend.LoadCount, Is.GreaterThanOrEqualTo(2), "Expected both initial load and BuildRemoveMutation read.");
+                Assert.That(failingBackend.ObservedCountAtSecondRead, Is.EqualTo(1), "Item must be restored into inventory before the second database read.");
                 Assert.That(character.Inventory!.Items, Is.Empty, "Restored inventory item must be rolled back when the second database read fails.");
                 Assert.That(player.Inventory!.Items, Is.Empty, "Player inventory storage must not retain rolled-back items.");
-                Assert.That(logger.WarningMessages, Is.Not.Empty);
+                Assert.That(logger.WarningMessages, Has.Some.Contains("Failed to build or commit transactional"));
             });
         }
         finally
@@ -1000,7 +1006,11 @@ public class StorageOverflowRecoveryTests
             ]);
 
         var vaultStorage = new Storage(InventoryConstants.WarehouseSize, player.Account.Vault, throwOnOverflow: false);
-        var failingBackend = new SecondReadFailingRowBackend(innerBackend, StorageOverflowRecoveryStore.FeatureKey);
+        var failingBackend = new SecondReadFailingRowBackend(
+            innerBackend,
+            StorageOverflowRecoveryStore.FeatureKey,
+            onSecondRead: () => player.Account.Vault.Items.Count);
+        HnmoPlayerStateRowStoreRegistry.ResetForTests();
         HnmoPlayerStateRowStoreRegistry.ConfigurePostgresFactory(_ => failingBackend);
         try
         {
@@ -1008,9 +1018,11 @@ public class StorageOverflowRecoveryTests
 
             Assert.Multiple(() =>
             {
+                Assert.That(failingBackend.LoadCount, Is.GreaterThanOrEqualTo(2), "Expected both initial load and BuildRemoveMutation read.");
+                Assert.That(failingBackend.ObservedCountAtSecondRead, Is.EqualTo(1), "Item must be restored into vault before the second database read.");
                 Assert.That(player.Account.Vault.Items, Is.Empty, "Restored vault item must be rolled back when the second database read fails.");
                 Assert.That(vaultStorage.Items, Is.Empty, "Vault storage must not retain rolled-back items.");
-                Assert.That(logger.WarningMessages, Is.Not.Empty);
+                Assert.That(logger.WarningMessages, Has.Some.Contains("Failed to build or commit transactional"));
             });
         }
         finally
@@ -1229,9 +1241,16 @@ public class StorageOverflowRecoveryTests
         public int CountArchivedRows(string? feature = null) => inner.CountArchivedRows(feature);
     }
 
-    private sealed class SecondReadFailingRowBackend(IHnmoPlayerStateRowBackend inner, string targetFeature) : IHnmoPlayerStateRowBackend
+    private sealed class SecondReadFailingRowBackend(
+        IHnmoPlayerStateRowBackend inner,
+        string targetFeature,
+        Func<int>? onSecondRead = null) : IHnmoPlayerStateRowBackend
     {
         private int _loadCount;
+
+        public int LoadCount => System.Threading.Volatile.Read(ref this._loadCount);
+
+        public int ObservedCountAtSecondRead { get; private set; }
 
         public void EnsureSchema() => inner.EnsureSchema();
 
@@ -1239,6 +1258,11 @@ public class StorageOverflowRecoveryTests
         {
             if (string.Equals(feature, targetFeature, StringComparison.Ordinal) && System.Threading.Interlocked.Increment(ref this._loadCount) == 2)
             {
+                if (onSecondRead is not null)
+                {
+                    this.ObservedCountAtSecondRead = onSecondRead();
+                }
+
                 throw new InvalidOperationException("Simulated second database read failure.");
             }
 
