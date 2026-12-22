@@ -16,6 +16,9 @@ using HNMO.Interfaces;
 /// </summary>
 public static partial class ServerPlanText
 {
+    /// <summary>A short outage isn't worth a notice.</summary>
+    private static readonly TimeSpan UnconfirmedNoticeAfter = TimeSpan.FromHours(1);
+
     /// <summary>The page's address (the old address <c>licence</c> still opens it).</summary>
     public const string Route = "server-plan";
 
@@ -125,6 +128,11 @@ public static partial class ServerPlanText
                 "alert-warning");
         }
 
+        if (UnconfirmedNotice(DateTime.UtcNow) is { } unconfirmed)
+        {
+            return unconfirmed;
+        }
+
         // A notice belongs to the plan it was sent for, not to a later one or to a server without a plan.
         if (hub is null
             || (hub.HeartbeatLicenceId is { } noticeFor && !string.Equals(noticeFor, DeveloperHub.LicenceIdOf(DeveloperHub.LicenceFile)?.Trim(), StringComparison.Ordinal)))
@@ -174,6 +182,31 @@ public static partial class ServerPlanText
         var en = !string.IsNullOrWhiteSpace(hub.HeartbeatNoticeEn) ? hub.HeartbeatNoticeEn : fallbackEn;
         var vi = !string.IsNullOrWhiteSpace(hub.HeartbeatNoticeVi) ? hub.HeartbeatNoticeVi : fallbackVi;
         return (en, vi, "alert-warning");
+    }
+
+    /// <summary>The plan is on, but the server couldn't have it confirmed for a while (or lost the last confirmation).</summary>
+    private static (string En, string Vi, string AlertClass)? UnconfirmedNotice(DateTime nowUtc)
+    {
+        if (!LicensedPlayerLimit.HasVerifiedEntitlement)
+        {
+            return null;
+        }
+
+        if (DeveloperHub.PlanUnconfirmedSince(DeveloperHub.LicenceFile, nowUtc) is { } since && nowUtc - since >= UnconfirmedNoticeAfter)
+        {
+            var until = since.AddDays(DeveloperHub.HubOfflineGraceDays).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            return (
+                $"This server plan could not be confirmed online since {since:yyyy-MM-dd}. The plan stays on. If it can't be confirmed by {until}, the server continues with the Community plan's {LicensedPlayerLimit.DefaultMaximum}-player limit until this computer is online again. Please check the internet connection and this computer's date and time.",
+                $"Chưa xác nhận được gói máy chủ này qua mạng từ ngày {since:yyyy-MM-dd}. Gói vẫn đang bật. Nếu đến ngày {until} vẫn chưa xác nhận được, máy chủ chạy tiếp ở giới hạn {LicensedPlayerLimit.DefaultMaximum} người chơi của gói Cộng đồng cho tới khi máy này có mạng lại. Vui lòng kiểm tra kết nối mạng và ngày giờ của máy này.",
+                "alert-info");
+        }
+
+        return DeveloperHub.IsPlanRecordUnusable(DeveloperHub.LicenceFile)
+            ? (
+                "The last online confirmation of this server plan couldn't be read. The plan stays on and is confirmed again the next time this computer is online.",
+                "Không đọc được lần xác nhận qua mạng gần nhất của gói máy chủ này. Gói vẫn đang bật và sẽ được xác nhận lại khi máy này có mạng.",
+                "alert-info")
+            : null;
     }
 
     [GeneratedRegex(@"expired on (\d{4}-\d{2}-\d{2})", RegexOptions.CultureInvariant)]

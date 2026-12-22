@@ -31,6 +31,10 @@ public static class LicenceHighWaterStore
     private const string SecretEnvironmentVariable = "HNMO_LICENCE_HW_SECRET";
     private const string CredentialFileName = "hnmo-hw-secret";
     private const string SecretKeyFileName = ".hw.key";
+    /// <summary>Without a try for this long the days before it don't count: the computer was off, or the record is from a backup.</summary>
+    public static readonly TimeSpan TryGap = TimeSpan.FromDays(7);
+
+    private static readonly TimeSpan TryNoteInterval = TimeSpan.FromHours(12);
     private static readonly TimeSpan ReadCacheLifetime = TimeSpan.FromSeconds(15);
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     private static readonly Lock Sync = new();
@@ -72,6 +76,9 @@ public static class LicenceHighWaterStore
     /// <param name="LegacyRetired"><c>true</c> when the Hub permanently retired this licence's legacy computer-name binding.</param>
     /// <param name="LastRevision">Highest verified licence/lease revision.</param>
     /// <param name="LastLocalUtc">This computer's own time when <paramref name="LastHubUtc"/> was received; how wrong its clock is doesn't matter then.</param>
+    /// <param name="UnconfirmedSinceUtc">This computer's own time of the first failed try since the hub last confirmed the licence; none: nothing failed since.</param>
+    /// <param name="LastTriedUtc">This computer's own time of a recent failed try (renewed twice a day).</param>
+    /// <param name="LegacyMovedHere"><c>true</c> when the licence moved from the old computer-name id to the real id of this very computer.</param>
     public sealed record LicenceHighWaterRecord(
         int Version,
         string LicenceId,
@@ -80,7 +87,10 @@ public static class LicenceHighWaterStore
         bool WithdrawnExtras,
         bool LegacyRetired,
         long LastRevision,
-        DateTimeOffset? LastLocalUtc = null);
+        DateTimeOffset? LastLocalUtc = null,
+        DateTimeOffset? UnconfirmedSinceUtc = null,
+        DateTimeOffset? LastTriedUtc = null,
+        bool LegacyMovedHere = false);
 
     /// <summary>Outcome of reading a paid licence's high-water record.</summary>
     /// <param name="Exists">Whether a record file exists on disk.</param>
@@ -160,6 +170,8 @@ public static class LicenceHighWaterStore
     /// <param name="legacyRetired">Verified <c>legacyRetired</c> claim.</param>
     /// <param name="revision">Verified monotonic revision.</param>
     /// <param name="localUtc">This computer's time when the lease arrived.</param>
+    /// <param name="legacyMovedHere">Whether the replacement for this computer's real id was installed here.</param>
+    /// <param name="replacesWithdrawal">Whether a stored withdrawal is older than what the hub said since (a restored computer).</param>
     /// <returns><see langword="true"/> if persisted cleanly; otherwise <see langword="false"/>.</returns>
     public static bool TryAdvance(
         string licenceId,
@@ -168,7 +180,9 @@ public static class LicenceHighWaterStore
         bool withdrawnExtras = false,
         bool legacyRetired = false,
         long revision = 0,
-        DateTimeOffset? localUtc = null)
+        DateTimeOffset? localUtc = null,
+        bool legacyMovedHere = false,
+        bool replacesWithdrawal = false)
     {
         if (string.IsNullOrWhiteSpace(licenceId) || string.IsNullOrWhiteSpace(machineId))
         {
@@ -190,45 +204,70 @@ public static class LicenceHighWaterStore
                 normalizedLicence,
                 normalizedMachine,
                 isNewer ? utc : current!.LastHubUtc,
-                withdrawnExtras || (current is { WithdrawnExtras: true } && !(revision > current.LastRevision && isNewer)),
+                withdrawnExtras || (current is { WithdrawnExtras: true } && !replacesWithdrawal && !(revision > current.LastRevision && isNewer)),
                 (current?.LegacyRetired ?? false) || legacyRetired,
                 Math.Max(revision, current?.LastRevision ?? revision),
-                isNewer ? localUtc?.ToUniversalTime() : current!.LastLocalUtc);
+                isNewer ? localUtc?.ToUniversalTime() : current!.LastLocalUtc,
+                null,
+                null,
+                legacyMovedHere || current is { LegacyMovedHere: true });
 
-            foreach (var storeDir in ResolveStoreDirectories())
-            {
-                var filePath = ResolveRecordPath(storeDir, normalizedLicence, normalizedMachine);
-                if (UnixStatePathGuard.IsSymlink(filePath))
-                {
-                    continue;
-                }
-
-                var entropy = TryBuildEntropy(storeDir, normalizedLicence, normalizedMachine, useUnix, createSecret: true);
-                if (entropy is not null && TryWriteRecord(filePath, entropy, useUnix, updated))
-                {
-                    return true;
-                }
-            }
-
-            return false;
+            return TryWrite(updated, useUnix);
         }
     }
 
-    /// <summary>
-    /// Checks whether <paramref name="nowUtc"/> falls inside the offline grace window since the last verified hub answer.
-    /// The time passed is measured on this computer's own clock (<see cref="LicenceHighWaterRecord.LastLocalUtc"/>), so a clock
-    /// that is simply wrong neither ends the grace early nor makes it longer. A clock that is behind the stored time counts as
-    /// no time passed.
-    /// </summary>
-    /// <param name="record">Verified high-water record.</param>
-    /// <param name="nowUtc">Current UTC time.</param>
-    /// <param name="gracePeriod">Offline grace period.</param>
-    /// <returns><see langword="true"/> when within grace; <see langword="false"/> once it is over.</returns>
-    public static bool CheckWithinGrace(LicenceHighWaterRecord record, DateTimeOffset nowUtc, TimeSpan gracePeriod)
+    /// <summary>Notes the first failed try to have the licence confirmed. Without a verified record there is nothing to note.</summary>
+    /// <param name="licenceId">Paid licence identifier.</param>
+    /// <param name="machineId">Canonical machine identifier.</param>
+    /// <param name="localUtc">This computer's time.</param>
+    public static void MarkUnconfirmed(string licenceId, string machineId, DateTimeOffset localUtc)
     {
-        var now = nowUtc.ToUniversalTime();
-        var since = record.LastLocalUtc is { } local && now >= local.ToUniversalTime() ? local.ToUniversalTime() : record.LastHubUtc.ToUniversalTime();
-        return now - since < gracePeriod;
+        if (string.IsNullOrWhiteSpace(licenceId) || string.IsNullOrWhiteSpace(machineId))
+        {
+            return;
+        }
+
+        var now = localUtc.ToUniversalTime();
+        lock (Sync)
+        {
+            if (ReadCore(licenceId.Trim(), machineId.Trim().ToLowerInvariant()).Record is { } current && IsNoteDue(current, now))
+            {
+                ReadCache.Clear();
+                var isNew = current.UnconfirmedSinceUtc is not { } since || since > now || current.LastTriedUtc is not { } tried || now - tried >= TryGap;
+                TryWrite(current with { UnconfirmedSinceUtc = isNew ? now : current.UnconfirmedSinceUtc, LastTriedUtc = now }, ForceUnixFormatForTests || !OperatingSystem.IsWindows());
+            }
+        }
+    }
+
+    /// <summary>Whether <see cref="MarkUnconfirmed"/> would write something: a first failed try, or half a day since the last one noted.</summary>
+    /// <param name="record">The verified record.</param>
+    /// <param name="nowUtc">This computer's time.</param>
+    /// <returns><c>true</c>, if so. A time in the future was noted while the clock was wrong.</returns>
+    public static bool IsNoteDue(LicenceHighWaterRecord record, DateTimeOffset nowUtc)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        return record.UnconfirmedSinceUtc is not { } since || since > nowUtc
+            || record.LastTriedUtc is not { } tried || tried > nowUtc || nowUtc - tried >= TryNoteInterval;
+    }
+
+    private static bool TryWrite(LicenceHighWaterRecord record, bool useUnix)
+    {
+        foreach (var storeDir in ResolveStoreDirectories())
+        {
+            var filePath = ResolveRecordPath(storeDir, record.LicenceId, record.MachineId);
+            if (UnixStatePathGuard.IsSymlink(filePath))
+            {
+                continue;
+            }
+
+            var entropy = TryBuildEntropy(storeDir, record.LicenceId, record.MachineId, useUnix, createSecret: true);
+            if (entropy is not null && TryWriteRecord(filePath, entropy, useUnix, record))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static LicenceHighWaterReadResult ReadCore(string licenceId, string machineId)

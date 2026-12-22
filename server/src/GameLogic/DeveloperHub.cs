@@ -258,27 +258,8 @@ public static partial class DeveloperHub
     /// <returns><c>true</c> if unreachability has persisted past <see cref="HubOfflineGraceDays"/>.</returns>
     public static bool IsHubUnreachablePastGrace(DateTime nowUtc)
     {
-        var state = ReadState();
-        if (Url.Length == 0)
-        {
-            // Treat "Hub off" identically to unreachable for Hub-dependent rules (does not affect free update checks).
-            if (state.FirstHubUnreachableUtc is null)
-            {
-                try
-                {
-                    ChangeState(s => s.FirstHubUnreachableUtc ??= nowUtc);
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    // A save folder that can't be written now must not stop a login; the next check notes it.
-                }
-
-                return false;
-            }
-
-            return nowUtc >= state.FirstHubUnreachableUtc.Value.AddDays(HubOfflineGraceDays);
-        }
-
+        // "Hub off" is treated like unreachable for Hub-dependent rules (does not affect free update checks).
+        var state = NoteHubSwitchedOff(ReadState(), nowUtc);
         return state.FirstHubUnreachableUtc is { } firstUnreachable && nowUtc >= firstUnreachable.AddDays(HubOfflineGraceDays);
     }
 
@@ -614,14 +595,18 @@ public static partial class DeveloperHub
             return false;
         }
 
-        if (ReadState().WithdrawnLicences.Contains(id))
+        var state = ReadState();
+        var isWithdrawnInState = state.WithdrawnLicences.Contains(id);
+        if (HNMO.Interfaces.LicenceHighWaterStore.ReadCached(id, CurrentMachine).Record is not { } record)
         {
-            return true;
+            return isWithdrawnInState;
         }
 
-        var machine = MachineId.Length > 0 ? MachineId : HNMO.Interfaces.HostMachineIdentity.MachineId;
-        var hw = HNMO.Interfaces.LicenceHighWaterStore.ReadCached(id, machine);
-        return hw.IsValid && hw.Record?.WithdrawnExtras == true;
+        // The save folder or the computer can come from an older backup: the higher revision the hub signed is the current one.
+        var stateRevision = string.Equals(state.HeartbeatLicenceId, id, StringComparison.Ordinal) ? state.HeartbeatRevision : 0;
+        return record.LastRevision == stateRevision
+            ? isWithdrawnInState || record.WithdrawnExtras
+            : record.LastRevision > stateRevision ? record.WithdrawnExtras : isWithdrawnInState;
     }
 
     /// <summary>One update file returned by <c>POST /api/update-check</c>.</summary>
@@ -1088,6 +1073,7 @@ public static partial class DeveloperHub
         lock (StateLock)
         {
             _memoryState = null;
+            ResetHubContact();
             LastVerifiedKillsByStore.Clear();
             LastVerifiedPoliciesByStore.Clear();
             Volatile.Write(ref _testFeaturePolicyPublicKeyPem, null);
@@ -1386,7 +1372,7 @@ public static partial class DeveloperHub
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
             var now = DateTime.UtcNow;
-            ChangeState(s => s.FirstHubUnreachableUtc ??= now);
+            ChangeState(s => NoteHubUnreachable(s, now));
             return (false, 0, null, $"The hub can't be reached: {ex.Message}", $"Không kết nối được hub: {ex.Message}", null);
         }
     }

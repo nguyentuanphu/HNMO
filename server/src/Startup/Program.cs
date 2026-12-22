@@ -523,7 +523,13 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         candidates.Add(Path.GetFullPath(Path.Combine(folder, PlayerLicense.FileName)));
         candidates.Add(Path.GetFullPath(Path.Combine(serverDir, PlayerLicense.FileName)));
         var file = candidates.FirstOrDefault(File.Exists);
-        var fileBytes = file is null ? null : File.ReadAllBytes(file);
+        var isUnreadable = false;
+        var fileBytes = file is null ? null : LicenceFileReader.Read(file, out isUnreadable);
+        if (isUnreadable)
+        {
+            this._logger.Warning("HNMO license: the licence file is there but can't be read now; it is tried again every 30 seconds.");
+        }
+
         var licenseText = fileBytes is null ? null : System.Text.Encoding.UTF8.GetString(fileBytes);
         DeveloperHub.StateFile = isDemo
             ? null
@@ -535,7 +541,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         var license = PlayerLicense.CheckWithEmbeddedKeys(
             fileBytes,
             PlayerLicense.MachineId,
-            DateOnly.FromDateTime(DateTime.UtcNow),
+            DeveloperHub.LicenceDay(licenseText, DateTime.UtcNow),
             PlayerLicense.LegacyMachineId,
             season: null,
             legacyRetired: legacyRetired);
@@ -544,7 +550,12 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             license = PlayerLicense.Default("The HNMO developer withdrew this licence: up to 10 players at once.");
         }
 
-        LicensedPlayerLimit.ConfigureLicenceReader(() => candidates.FirstOrDefault(File.Exists) is { } path ? File.ReadAllBytes(path) : null);
+        LicensedPlayerLimit.ConfigureLicenceReader(() => candidates.FirstOrDefault(File.Exists) is { } path ? File.ReadAllBytes(path) : null, isUnreadable);
+        if (!isDemo)
+        {
+            DeveloperHub.BeginHubContact(DateTime.UtcNow);
+        }
+
         var enforced = LicensedPlayerLimit.ApplyLicence(fileBytes, DateTime.UtcNow);
         if (enforced > LicensedPlayerLimit.DefaultMaximum || !license.IsValid)
         {
@@ -1220,8 +1231,8 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
         private LicenseStatusInfo Describe(byte[]? content, string resolved, bool exists)
         {
-            var today = DateOnly.FromDateTime(DateTime.UtcNow);
             var contentText = content is null ? null : System.Text.Encoding.UTF8.GetString(content);
+            var today = DeveloperHub.LicenceDay(contentText, DateTime.UtcNow);
             var legacyRetired = DeveloperHub.IsLegacyRetired(DeveloperHub.LicenceIdOf(contentText));
             var license = this._licenseEvaluator?.Invoke(content, today)
                 ?? PlayerLicense.CheckWithEmbeddedKeys(

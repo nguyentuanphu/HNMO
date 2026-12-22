@@ -34,6 +34,7 @@ public static class LicensedPlayerLimit
     private static byte[]? _licenceBytes;
     private static Func<byte[]?>? _licenceFileReader;
     private static long _nextLicenceReload;
+    private static volatile bool _wasLicenceUnreadable;
     private static Func<IntegrityStatus>? _integrityStatusProvider;
     private static Func<byte[]?, DateOnly, PlayerLicense>? _licenseEvaluator;
     private static bool _hasVerificationContext;
@@ -285,8 +286,10 @@ public static class LicensedPlayerLimit
     /// longer holds.
     /// </summary>
     /// <param name="reader">Reads the licence file; <c>null</c> when there is none.</param>
-    public static void ConfigureLicenceReader(Func<byte[]?>? reader)
+    /// <param name="wasUnreadable">Whether the file is there but couldn't be read at the start: it is tried again until it can.</param>
+    public static void ConfigureLicenceReader(Func<byte[]?>? reader, bool wasUnreadable = false)
     {
+        _wasLicenceUnreadable = wasUnreadable;
         _licenceFileReader = reader;
         Volatile.Write(ref _nextLicenceReload, 0);
     }
@@ -419,13 +422,18 @@ public static class LicensedPlayerLimit
         }
 
         var bytes = _licenceBytes ?? (DeveloperHub.LicenceFile is { Length: > 0 } text ? Encoding.UTF8.GetBytes(text) : null);
+        if (bytes is null or { Length: 0 } && _wasLicenceUnreadable && TryReloadLicence([], DateOnly.FromDateTime(nowUtc)) is { } readNow)
+        {
+            bytes = readNow.Bytes;
+        }
+
         if (bytes is null or { Length: 0 })
         {
             // Hard rule: no licence = free 10 players + all features offline forever. Never touch grace or high-water stores.
             return (DefaultMaximum, null, free, false, false, false);
         }
 
-        var today = DateOnly.FromDateTime(nowUtc);
+        var today = DeveloperHub.LicenceDay(Encoding.UTF8.GetString(bytes), nowUtc);
         var license = (_licenseEvaluator ?? DefaultLicenseEvaluator)(bytes, today);
         if (!license.IsValid && TryReloadLicence(bytes, today) is { } renewed)
         {
@@ -444,7 +452,7 @@ public static class LicensedPlayerLimit
         }
 
         var hasEntitlement = license.MaximumPlayers > DefaultMaximum || license.HasCommercialAddonEntitlement;
-        if (!IsWithinHubGrace(licenceText, nowUtc))
+        if (DeveloperHub.IsPlanConfirmationOverdue(licenceText, nowUtc))
         {
             return (DefaultMaximum, null, free, false, false, hasEntitlement);
         }
@@ -456,27 +464,6 @@ public static class LicensedPlayerLimit
             false,
             hasEntitlement,
             false);
-    }
-
-    /// <summary>
-    /// Whether the licence was confirmed by the hub within <see cref="DeveloperHub.HubOfflineGraceDays"/> days, or was never asked for.
-    /// A stored time that can't be read counts as none; the next confirmed contact writes it again.
-    /// </summary>
-    private static bool IsWithinHubGrace(string licenceText, DateTime nowUtc)
-    {
-        if (DeveloperHub.LicenceIdOf(licenceText) is { } licenceId && !string.IsNullOrWhiteSpace(licenceId))
-        {
-            var machine = DeveloperHub.MachineId.Length > 0 ? DeveloperHub.MachineId : PlayerLicense.MachineId;
-            var stored = LicenceHighWaterStore.ReadCached(licenceId, machine);
-            var now = new DateTimeOffset(DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc));
-            if (stored.IsTampered
-                || (stored.Record is { } record && !LicenceHighWaterStore.CheckWithinGrace(record, now, TimeSpan.FromDays(DeveloperHub.HubOfflineGraceDays))))
-            {
-                return false;
-            }
-        }
-
-        return !DeveloperHub.IsHubUnreachablePastGrace(nowUtc);
     }
 
     /// <summary>
@@ -500,7 +487,8 @@ public static class LicensedPlayerLimit
             }
 
             var (currentText, text) = (Encoding.UTF8.GetString(current), Encoding.UTF8.GetString(bytes));
-            if (DeveloperHub.LicenceIdOf(text) is not { } id || id != DeveloperHub.LicenceIdOf(currentText) || !DeveloperHub.MayReplace(currentText, text))
+            if (current.Length > 0
+                && (DeveloperHub.LicenceIdOf(text) is not { } id || id != DeveloperHub.LicenceIdOf(currentText) || !DeveloperHub.MayReplace(currentText, text)))
             {
                 return null;
             }
@@ -512,6 +500,7 @@ public static class LicensedPlayerLimit
             }
 
             _licenceBytes = bytes;
+            _wasLicenceUnreadable = false;
             DeveloperHub.LicenceFile = text;
             return (bytes, license);
         }

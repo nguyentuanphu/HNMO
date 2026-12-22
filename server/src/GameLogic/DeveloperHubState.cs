@@ -90,6 +90,9 @@ public sealed class DeveloperHubState
     /// <summary>Gets or sets when hub unreachability began continuously (UTC); cleared on any response.</summary>
     public DateTime? FirstHubUnreachableUtc { get; set; }
 
+    /// <summary>Gets or sets when a try to reach the developer hub last failed (UTC).</summary>
+    public DateTime? LastHubFailedUtc { get; set; }
+
     /// <summary>Gets or sets the key the hub gave this computer for forwarding automatic error reports.</summary>
     public string? AutoErrorKey { get; set; }
 

@@ -9,13 +9,16 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 
 /// <summary>
 /// Stable computer identity for HNMO licence binding and update authorization.
 /// </summary>
 public static class HostMachineIdentity
 {
-    private static readonly Lazy<(string Id, bool HasRealSystemId)> RealMachine = new(ReadMachineId);
+    private const int ReadAttempts = 5;
+
+    private static readonly Lazy<(string Id, bool HasRealSystemId)> RealMachine = new(() => ReadMachineId(ReadSystemId));
 
     /// <summary>
     /// Gets the id of this computer for a license bound to it: the first 16 hex digits of the SHA-256 of the
@@ -47,39 +50,53 @@ public static class HostMachineIdentity
             : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("hnmo-machine|" + id)))[..16].ToLowerInvariant();
     }
 
-    private static (string Id, bool HasRealSystemId) ReadMachineId()
+    /// <summary>Reads the id; one that can't be read for a moment is tried again, so a start at a bad time doesn't look like another computer.</summary>
+    /// <param name="readSystemId">Reads the system's own id; <c>null</c> when it has none.</param>
+    /// <param name="wait">The wait between tries.</param>
+    /// <returns>The id.</returns>
+    internal static (string Id, bool HasRealSystemId) ReadMachineId(Func<string?> readSystemId, TimeSpan? wait = null)
     {
-        try
+        for (var attempt = 1; ; attempt++)
         {
-            string? systemId = null;
-            if (OperatingSystem.IsWindows())
+            try
             {
-                systemId = Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Cryptography", "MachineGuid", null) as string;
+                return MachineIdOf(readSystemId()) is { } realId
+                    ? (realId, true)
+                    : (LegacyMachineId, false);
             }
-            else if (OperatingSystem.IsMacOS())
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or InvalidOperationException or System.ComponentModel.Win32Exception or ExternalException)
             {
-                systemId = ReadMacPlatformUuid();
-            }
-            else
-            {
-                foreach (var file in new[] { "/etc/machine-id", "/var/lib/dbus/machine-id" })
+                if (attempt >= ReadAttempts)
                 {
-                    if (File.Exists(file))
-                    {
-                        systemId = File.ReadAllText(file);
-                        break;
-                    }
+                    return (LegacyMachineId, false);
                 }
-            }
 
-            return MachineIdOf(systemId) is { } realId
-                ? (realId, true)
-                : (LegacyMachineId, false);
+                Thread.Sleep(wait ?? TimeSpan.FromMilliseconds(200));
+            }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or InvalidOperationException or System.ComponentModel.Win32Exception or ExternalException)
+    }
+
+    private static string? ReadSystemId()
+    {
+        if (OperatingSystem.IsWindows())
         {
-            return (LegacyMachineId, false);
+            return Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Cryptography", "MachineGuid", null) as string;
         }
+
+        if (OperatingSystem.IsMacOS())
+        {
+            return ReadMacPlatformUuid();
+        }
+
+        foreach (var file in new[] { "/etc/machine-id", "/var/lib/dbus/machine-id" })
+        {
+            if (File.Exists(file))
+            {
+                return File.ReadAllText(file);
+            }
+        }
+
+        return null;
     }
 
     private static string? ReadMacPlatformUuid()

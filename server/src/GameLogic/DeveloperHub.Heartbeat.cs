@@ -32,6 +32,9 @@ public static partial class DeveloperHub
     /// <summary>The longest wait the hub can ask for (<c>retryAfterSeconds</c>).</summary>
     private static readonly TimeSpan MaximumRetryWait = TimeSpan.FromDays(1);
 
+    /// <summary>How far this computer's clock may be from the hub's before a refused heartbeat is sent again with the hub's time.</summary>
+    private static readonly TimeSpan ClockTolerance = TimeSpan.FromMinutes(2);
+
     private static byte[]? _testHeartbeatPublicKeyPem;
     private static string? _bootIdOverrideForTests;
 
@@ -115,14 +118,14 @@ public static partial class DeveloperHub
         }
 
         var id = licenceId.Trim();
-        if (ReadState().RetiredLegacyLicenceIds.Contains(id))
+        var record = LicenceHighWaterStore.ReadCached(id, CurrentMachine).Record;
+        if (record is { LegacyMovedHere: true })
         {
-            return true;
+            // It moved to this very computer: the licence file from before (a restored backup) is still this computer's own.
+            return false;
         }
 
-        var machine = MachineId.Length > 0 ? MachineId : HostMachineIdentity.MachineId;
-        var hw = LicenceHighWaterStore.ReadCached(id, machine);
-        return hw.IsValid && hw.Record?.LegacyRetired == true;
+        return record is { LegacyRetired: true } || ReadState().RetiredLegacyLicenceIds.Contains(id);
     }
 
     /// <summary>
@@ -138,7 +141,7 @@ public static partial class DeveloperHub
             return;
         }
 
-        LicenceHighWaterStore.TryAdvance(result.LicenceId, MachineId, hubUtc, result.WithdrawnExtras, legacyRetired: true, result.Revision, DateTimeOffset.UtcNow);
+        LicenceHighWaterStore.TryAdvance(result.LicenceId, MachineId, hubUtc, result.WithdrawnExtras, legacyRetired: true, result.Revision, DateTimeOffset.UtcNow, legacyMovedHere: result.LegacyMoved);
         ChangeState(s => RememberLegacyRetired(s, result.LicenceId));
     }
 
@@ -174,39 +177,25 @@ public static partial class DeveloperHub
             : null;
         var bootId = ActiveBootId;
         var hasRealMachineId = hasRealMachineIdOverride ?? HostMachineIdentity.HasRealSystemId;
-        var sentAtUtc = DateTimeOffset.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture);
-
-        var proofMessage = LicenceHeartbeatVerifier.BuildProofMessage(licenceId, machine, legacyMachine, bootId, sentAtUtc, hasRealMachineId);
-        var proof = LicenceBeatKeyStore.SignProof(machine, proofMessage);
-        if (proof is null)
+        if (BuildHeartbeat(DateTimeOffset.UtcNow) is not { } heartbeat)
         {
             return Skipped("proof-key-unavailable");
         }
 
-        var body = new JsonObject
-        {
-            ["licenceId"] = licenceId,
-            ["licence"] = licenceText,
-            ["machine"] = machine,
-            ["bootId"] = bootId,
-            ["sentAtUtc"] = sentAtUtc,
-            ["hasRealMachineId"] = hasRealMachineId,
-            ["proof"] = new JsonObject
-            {
-                ["pubKeySpki"] = proof.Value.PubKeySpkiBase64,
-                ["signature"] = proof.Value.SignatureBase64,
-            },
-        };
-        if (legacyMachine is not null)
-        {
-            body["legacyMachine"] = legacyMachine;
-        }
-
         try
         {
-            using var response = await (client ?? DefaultClient)
-                .PostAsJsonAsync(endpoint, body, cancellationToken)
-                .ConfigureAwait(false);
+            var response = await PostAsync(heartbeat).ConfigureAwait(false);
+            using var firstResponse = response;
+            if (!response.IsSuccessStatusCode
+                && response.Headers.Date is { } hubTime
+                && (hubTime - DateTimeOffset.UtcNow).Duration() > ClockTolerance
+                && BuildHeartbeat(hubTime.ToUniversalTime()) is { } corrected)
+            {
+                // This computer's clock is wrong: said again with the hub's time, so that alone never keeps a plan from being confirmed.
+                response = await PostAsync(corrected).ConfigureAwait(false);
+            }
+
+            using var lastResponse = response;
             var now = DateTime.UtcNow;
             var rawJson = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
             var keys = ResolveHeartbeatKeys();
@@ -232,7 +221,7 @@ public static partial class DeveloperHub
                     && LocalLicenceReportsMachineMismatch(licenceText, machine, legacyMachine, keys, now, licenceId);
                 ChangeState(s =>
                 {
-                    s.FirstHubUnreachableUtc ??= now;
+                    NoteUnconfirmed(s);
                     if (localMismatch)
                     {
                         BeginHeartbeatLicence(s, licenceId);
@@ -249,7 +238,7 @@ public static partial class DeveloperHub
                 var retryAfterSeconds = ExtractRetryAfterSeconds(rawJson, response);
                 ChangeState(s =>
                 {
-                    s.FirstHubUnreachableUtc ??= now;
+                    NoteUnconfirmed(s);
                     if (retryAfterSeconds is { } secs)
                     {
                         s.HeartbeatNextUtc = now.AddSeconds(secs);
@@ -261,12 +250,18 @@ public static partial class DeveloperHub
             if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed or HttpStatusCode.NotImplemented)
             {
                 // The hub is there but doesn't have this endpoint (yet): nothing to do with this host's connection, so no grace starts.
+                // Once it confirmed this licence the endpoint exists, and a missing one is a failed try like any other.
+                if (existingHw.IsValid)
+                {
+                    ChangeState(NoteUnconfirmed);
+                }
+
                 return new LicenceHeartbeatResult(true, false, null, false, 1, 0, false, false, false, null, null, null, null, "not-supported");
             }
 
             if (!response.IsSuccessStatusCode)
             {
-                ChangeState(s => s.FirstHubUnreachableUtc ??= now);
+                ChangeState(NoteUnconfirmed);
                 return new LicenceHeartbeatResult(true, false, null, false, 1, 0, false, false, false, null, null, null, null, $"http-{(int)response.StatusCode}");
             }
 
@@ -280,7 +275,7 @@ public static partial class DeveloperHub
             if (!validation.IsValid || validation.Claims is not { } claims)
             {
                 // Unverified HTTP 200 (proxy/captive portal/tampered envelope) must never reset grace or advance last-reach.
-                ChangeState(s => s.FirstHubUnreachableUtc ??= now);
+                ChangeState(NoteUnconfirmed);
                 return new LicenceHeartbeatResult(true, false, null, false, 1, 0, false, false, false, null, null, null, null, validation.Status.ToString());
             }
 
@@ -288,9 +283,49 @@ public static partial class DeveloperHub
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
         {
-            var now = DateTime.UtcNow;
-            ChangeState(s => s.FirstHubUnreachableUtc ??= now);
+            ChangeState(NoteUnconfirmed);
             return new LicenceHeartbeatResult(false, false, null, false, 1, 0, false, false, false, null, null, null, null, ex.Message);
+        }
+
+        Task<HttpResponseMessage> PostAsync(JsonObject body)
+            => (client ?? DefaultClient).PostAsJsonAsync(endpoint, body, cancellationToken);
+
+        void NoteUnconfirmed(DeveloperHubState state)
+        {
+            var now = DateTime.UtcNow;
+            NoteHubUnreachable(state, now);
+            LicenceHighWaterStore.MarkUnconfirmed(licenceId, machine, new DateTimeOffset(now));
+        }
+
+        JsonObject? BuildHeartbeat(DateTimeOffset sentAt)
+        {
+            var sentAtUtc = sentAt.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture);
+            var proofMessage = LicenceHeartbeatVerifier.BuildProofMessage(licenceId, machine, legacyMachine, bootId, sentAtUtc, hasRealMachineId);
+            if (LicenceBeatKeyStore.SignProof(machine, proofMessage) is not { } proof)
+            {
+                return null;
+            }
+
+            var body = new JsonObject
+            {
+                ["licenceId"] = licenceId,
+                ["licence"] = licenceText,
+                ["machine"] = machine,
+                ["bootId"] = bootId,
+                ["sentAtUtc"] = sentAtUtc,
+                ["hasRealMachineId"] = hasRealMachineId,
+                ["proof"] = new JsonObject
+                {
+                    ["pubKeySpki"] = proof.PubKeySpkiBase64,
+                    ["signature"] = proof.SignatureBase64,
+                },
+            };
+            if (legacyMachine is not null)
+            {
+                body["legacyMachine"] = legacyMachine;
+            }
+
+            return body;
         }
     }
 
@@ -344,6 +379,16 @@ public static partial class DeveloperHub
         // With a replacement licence in the answer, the old binding is retired once the replacement is installed (ConfirmLegacyMove).
         var retireNow = retireLegacy && string.IsNullOrWhiteSpace(claims.MigratedLicence);
         var claimsHubUtc = claims.HubUtc.ToUniversalTime();
+        var stored = existingHw.Record;
+        var before = ReadState();
+        var isWithdrawnInState = before.WithdrawnLicences.Contains(claims.LicenceId)
+            || (before.HeartbeatWithdrawnExtras && string.Equals(before.HeartbeatLicenceId, claims.LicenceId, StringComparison.Ordinal));
+        var stateRevision = string.Equals(before.HeartbeatLicenceId, claims.LicenceId, StringComparison.Ordinal) ? before.HeartbeatRevision : 0;
+
+        // A withdrawal ends with a higher revision than its own: this answer's, or one the other place already holds (either can come
+        // from an older backup).
+        var givenBackSinceStored = !isWithdrawnInState && stateRevision > stored?.LastRevision;
+        var givenBackSinceState = stored is { WithdrawnExtras: false } && stored.LastRevision > stateRevision;
         var hwAdvanced = LicenceHighWaterStore.TryAdvance(
             claims.LicenceId,
             claims.Machine,
@@ -351,28 +396,25 @@ public static partial class DeveloperHub
             claims.WithdrawnExtras,
             retireNow,
             claims.Revision,
-            new DateTimeOffset(DateTime.SpecifyKind(now, DateTimeKind.Utc)));
-        var hwAllowsClear = !claims.WithdrawnExtras
-            && (!existingHw.IsValid || (hwAdvanced
-                && existingHw.Record is { } prevHw
-                && claims.Revision > prevHw.LastRevision
-                && claimsHubUtc >= prevHw.LastHubUtc.ToUniversalTime()));
+            new DateTimeOffset(DateTime.SpecifyKind(now, DateTimeKind.Utc)),
+            replacesWithdrawal: givenBackSinceStored);
+        var storedAllowsClear = stored is not { WithdrawnExtras: true }
+            || (hwAdvanced && (givenBackSinceStored || (claims.Revision > stored.LastRevision && claimsHubUtc >= stored.LastHubUtc.ToUniversalTime())));
+        var isLaterThanState = before.LastHeartbeatHubUtc is not { } lastHubUtc || claimsHubUtc.UtcDateTime >= lastHubUtc;
+        var stateAllowsClear = !isWithdrawnInState || givenBackSinceState || (claims.Revision > stateRevision && isLaterThanState);
+        var canClearWithdrawn = !claims.WithdrawnExtras && storedAllowsClear && stateAllowsClear;
         var effectiveWithdrawn = claims.WithdrawnExtras;
         var effectiveStatus = claims.Status;
 
         ChangeState(s =>
         {
             BeginHeartbeatLicence(s, claims.LicenceId);
-            var prevRevision = s.HeartbeatRevision;
             var prevHubUtc = s.LastHeartbeatHubUtc is { } lastHub
                 ? new DateTimeOffset(DateTime.SpecifyKind(lastHub, DateTimeKind.Utc), TimeSpan.Zero)
                 : (DateTimeOffset?)null;
-            var canClearWithdrawn = hwAllowsClear
-                && claims.Revision > prevRevision
-                && (prevHubUtc is null || claimsHubUtc >= prevHubUtc.Value);
             var wasWithdrawn = s.WithdrawnLicences.Contains(claims.LicenceId)
                 || s.HeartbeatWithdrawnExtras
-                || existingHw.Record?.WithdrawnExtras == true;
+                || stored is { WithdrawnExtras: true };
             var stillLatched = !claims.WithdrawnExtras && wasWithdrawn && !canClearWithdrawn;
 
             s.LastHubReachUtc = now;
