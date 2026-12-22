@@ -6,6 +6,7 @@ namespace HNMO.Startup;
 
 using System.Threading;
 using HNMO.DataModel.Configuration;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.Initialization;
 using Microsoft.Extensions.Logging;
@@ -41,7 +42,7 @@ public class ChatServerContainer : ServerContainerBase
     /// <inheritdoc />
     protected override async Task StartInnerAsync(CancellationToken cancellationToken)
     {
-        if (!(this.ShouldStartGameServersOverride?.Invoke() ?? Program.ShouldStartGameServersForCurrentSeason()))
+        if (!this.ShouldStartForCurrentSeason())
         {
             this._logger.LogInformation("Season 6.3 is turned off (background AdminPanel and services mode); keeping S6.3 chat server closed.");
             return;
@@ -50,9 +51,12 @@ public class ChatServerContainer : ServerContainerBase
         var definitions = await this._persistenceContextProvider.CreateNewConfigurationContext().GetAsync<ChatServerDefinition>().ConfigureAwait(false);
         if (definitions.FirstOrDefault() is { } definition)
         {
-            definition.ConvertToSettings();
             this._chatServer.Initialize(definition.ConvertToSettings());
             await this._chatServer.StartAsync(cancellationToken).ConfigureAwait(false);
+            if (this._chatServer.ServerState != ServerState.Started)
+            {
+                this._logger.LogError("ChatServer failed to enter Started state (current state: {State}).", this._chatServer.ServerState);
+            }
         }
         else
         {
@@ -69,12 +73,25 @@ public class ChatServerContainer : ServerContainerBase
     /// <inheritdoc />
     protected override async Task StartListenersAsync(CancellationToken cancellationToken)
     {
-        if (!(this.ShouldStartGameServersOverride?.Invoke() ?? Program.ShouldStartGameServersForCurrentSeason()))
+        if (!this.ShouldStartForCurrentSeason())
         {
+            return;
+        }
+
+        if (!this._chatServer.IsInitialized)
+        {
+            this._logger.LogWarning("Skipping ChatServer listener start because ChatServer has not been initialized.");
             return;
         }
 
         // listeners are always started...
         await this._chatServer.StartAsync(cancellationToken).ConfigureAwait(false);
+        if (this._chatServer.ServerState != ServerState.Started)
+        {
+            this._logger.LogError("ChatServer failed to enter Started state when starting listeners (current state: {State}).", this._chatServer.ServerState);
+        }
     }
+
+    private bool ShouldStartForCurrentSeason() =>
+        this.ShouldStartGameServersOverride?.Invoke() ?? Program.ShouldStartGameServersForCurrentSeason();
 }

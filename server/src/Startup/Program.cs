@@ -82,6 +82,9 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     /// <summary>The connect server's port of a new save (Season 6.3).</summary>
     private const int DefaultConnectServerPort = 44406;
 
+    /// <summary>The chat server's port of a new save (Season 6.3).</summary>
+    internal const int DefaultChatServerPort = 45980;
+
     private readonly IDictionary<int, IGameServer> _gameServers = new Dictionary<int, IGameServer>();
     private readonly IList<IManageableServer> _servers = new List<IManageableServer>();
     private readonly Serilog.ILogger _logger;
@@ -362,13 +365,6 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                         || args.Contains("-autostart")
                         || !this.IsAdminPanelEnabled(args);
 
-        if (!StartupDevPreset.IsEnabled(args)
-            && _systemConfiguration is { }
-            && this._serverHost.Services.GetService<IIpAddressResolver>() is ConfigurableIpResolver resolver)
-        {
-            resolver.Configure(_systemConfiguration.IpResolver, _systemConfiguration.IpResolverParameter);
-        }
-
         if (HnmoSeasonInstance.IsSecondary && !ShouldStartGameServersForCurrentSeason())
         {
             throw new StartupCancelledException(
@@ -380,7 +376,6 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             await Task.WhenAll(this._servers.OfType<IConnectServer>().Select(c => c.StartAsync().AsTask())).ConfigureAwait(false);
             if (ShouldStartGameServersForCurrentSeason())
             {
-                await Task.WhenAll(this._servers.OfType<ChatServer>().Select(c => c.StartAsync().AsTask())).ConfigureAwait(false);
                 await Task.WhenAll(this._gameServers.Values.Select(g => g.StartAsync().AsTask())).ConfigureAwait(false);
             }
         }
@@ -1117,6 +1112,16 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             }
         });
 
+        // Load SystemConfiguration before hosted services start so ChatServer and GameServer observe the
+        // configured IP resolver during host.StartAsync() (when not overridden by CLI args or RESOLVE_IP).
+        _ = host.Services.GetRequiredService<IPersistenceContextProvider>();
+        if (!StartupDevPreset.IsEnabled(args)
+            && _systemConfiguration is { }
+            && host.Services.GetService<IIpAddressResolver>() is ConfigurableIpResolver resolver)
+        {
+            resolver.Configure(_systemConfiguration.IpResolver, _systemConfiguration.IpResolverParameter);
+        }
+
         this._logger.Information("Starting host...");
         var stopwatch = new Stopwatch();
         stopwatch.Start();
@@ -1725,29 +1730,76 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         // The configuration contexts may only read: the ports change with the database's own role, in one transaction.
         await using var connection = new Npgsql.NpgsqlConnection(connectionString);
         await connection.OpenAsync().ConfigureAwait(false);
-        await using var transaction = await connection.BeginTransactionAsync().ConfigureAwait(false);
+        var offset = HnmoSeasonInstance.PortOffsetFor(HnmoSeasonInstance.Current);
+        var (shiftedConnectAndGame, shiftedChat) = await MoveSecondaryRealmPortsAsync(connection, offset).ConfigureAwait(false);
+        if (shiftedConnectAndGame || shiftedChat > 0)
+        {
+            this._logger.Information(
+                "{Season}: shifted secondary realm ports by {Offset} (connect/game shifted: {ShiftedConnectAndGame}, chat endpoints shifted: {ShiftedChat}, connect server {Port}).",
+                SeasonLabel,
+                offset,
+                shiftedConnectAndGame,
+                shiftedChat,
+                DefaultConnectServerPort + offset);
+        }
+    }
+
+    internal static async Task<(bool ShiftedConnectAndGame, int ShiftedChatEndpoints)> MoveSecondaryRealmPortsAsync(
+        System.Data.Common.DbConnection connection,
+        int offset,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        if (offset == 0)
+        {
+            return (false, 0);
+        }
+
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
             SELECT count(*) FROM config."ConnectServerDefinition" WHERE "ClientListenerPort" = @port;
             """;
-        command.Parameters.AddWithValue("port", DefaultConnectServerPort);
-        if (Convert.ToInt64(await command.ExecuteScalarAsync().ConfigureAwait(false), System.Globalization.CultureInfo.InvariantCulture) == 0)
-        {
-            return;
-        }
+        var connectPortParam = command.CreateParameter();
+        connectPortParam.ParameterName = "port";
+        connectPortParam.Value = DefaultConnectServerPort;
+        command.Parameters.Add(connectPortParam);
+
+        var shiftedConnectAndGame = Convert.ToInt64(
+            await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false),
+            System.Globalization.CultureInfo.InvariantCulture) > 0;
 
         command.Parameters.Clear();
-        var offset = HnmoSeasonInstance.PortOffsetFor(HnmoSeasonInstance.Current);
-        command.Parameters.AddWithValue("offset", offset);
+        var offsetParam = command.CreateParameter();
+        offsetParam.ParameterName = "offset";
+        offsetParam.Value = offset;
+        command.Parameters.Add(offsetParam);
+
+        if (shiftedConnectAndGame)
+        {
+            command.CommandText = """
+                UPDATE config."ConnectServerDefinition" SET "ClientListenerPort" = "ClientListenerPort" + @offset;
+                UPDATE config."GameServerEndpoint" SET "NetworkPort" = "NetworkPort" + @offset;
+                """;
+            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        var chatPortParam = command.CreateParameter();
+        chatPortParam.ParameterName = "chatPort";
+        chatPortParam.Value = DefaultChatServerPort;
+        command.Parameters.Add(chatPortParam);
         command.CommandText = """
-            UPDATE config."ConnectServerDefinition" SET "ClientListenerPort" = "ClientListenerPort" + @offset;
-            UPDATE config."GameServerEndpoint" SET "NetworkPort" = "NetworkPort" + @offset;
-            UPDATE config."ChatServerEndpoint" SET "NetworkPort" = "NetworkPort" + @offset;
+            UPDATE config."ChatServerEndpoint" SET "NetworkPort" = "NetworkPort" + @offset WHERE "NetworkPort" = @chatPort;
             """;
-        await command.ExecuteNonQueryAsync().ConfigureAwait(false);
-        await transaction.CommitAsync().ConfigureAwait(false);
-        this._logger.Information("{Season}: its servers listen {Offset} ports above Season 6.3's (connect server {Port}, or the host settings' connect server port plus the same offset).", SeasonLabel, offset, DefaultConnectServerPort + offset);
+        var shiftedChat = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+
+        if (shiftedConnectAndGame || shiftedChat > 0)
+        {
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return (shiftedConnectAndGame, shiftedChat);
     }
 
     internal const int DatabaseCheckMaxAttempts = 5;

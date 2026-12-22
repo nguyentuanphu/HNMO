@@ -460,7 +460,7 @@ public sealed class BridgeAuditFixesTests
             Environment.SetEnvironmentVariable("HNMO_CLOUDFLARED_PATH", exePath);
 
             using var svc = new CloudflaredTunnelService(root, NullLogger.Instance);
-            var (ok, _, error, _) = await svc.StartAsync(18080, "named", namedTunnelArg, "https://play.example.com", CancellationToken.None);
+            var (ok, _, error, _, _) = await svc.StartAsync(18080, "named", namedTunnelArg, "https://play.example.com", CancellationToken.None);
             Assert.That(ok, Is.True, error);
 
             var deadline = DateTime.UtcNow.AddSeconds(5);
@@ -1093,24 +1093,19 @@ public sealed class BridgeAuditFixesTests
                 var statusAfter = await client.GetFromJsonAsync<JsonElement>("/api/control/status");
                 Assert.That(statusAfter.GetProperty("restoreSnapshots").GetArrayLength(), Is.EqualTo(0));
 
-                // Control & Admin UI both render EN/VI Roll back and Discard snapshot controls.
+                // Admin UI renders EN/VI Roll back and Discard snapshot controls (/control UI removed in A4).
                 var repoDir = new DirectoryInfo(AppContext.BaseDirectory);
-                while (repoDir is not null && !File.Exists(Path.Combine(repoDir.FullName, "client", "web", "public", "control.html")))
+                while (repoDir is not null && !File.Exists(Path.Combine(repoDir.FullName, "client", "web", "public", "control-recovery.html")))
                 {
                     repoDir = repoDir.Parent;
                 }
 
                 Assert.That(repoDir, Is.Not.Null, "Could not locate repository root");
-                var controlHtml = File.ReadAllText(Path.Combine(repoDir!.FullName, "client", "web", "public", "control.html"));
-                var controlTs = File.ReadAllText(Path.Combine(repoDir.FullName, "client", "web", "src", "controlPage.ts"));
-                var razor = File.ReadAllText(Path.Combine(repoDir.FullName, "server", "src", "Web", "AdminPanel", "Pages", "ServerControl.razor"));
+                var razor = File.ReadAllText(Path.Combine(repoDir!.FullName, "server", "src", "Web", "AdminPanel", "Pages", "ServerControl.razor"));
                 Assert.That(razor, Does.Contain("Roll back to snapshot"));
                 Assert.That(razor, Does.Contain("Discard snapshot"));
                 Assert.That(razor, Does.Contain("Khôi phục về bản chụp trước sự cố"));
                 Assert.That(razor, Does.Contain("Bỏ bản chụp này"));
-                Assert.That(controlHtml, Does.Contain("restoreSnapshotBanner"));
-                Assert.That(controlTs, Does.Contain("Roll back to snapshot"));
-                Assert.That(controlTs, Does.Contain("Discard snapshot"));
             }
             finally
             {
@@ -1799,40 +1794,9 @@ public sealed class BridgeAuditFixesTests
             using var client = new HttpClient { BaseAddress = new Uri(address) };
             client.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, hostSecret);
 
-            using var bad = await client.PostAsJsonAsync("/api/control/setup", new
-            {
-                gameName = "HNMO",
-                publicAddress = "localhost",
-                webPort = 8080,
-                adminPort = 8095,
-                connectServerPort = 44406,
-                databasePort = 5432,
-                language = "en",
-                gameAddress = "http://bad.example",
-                gameAddressRefreshSeconds = 300,
-            });
-            Assert.That((int)bad.StatusCode, Is.EqualTo(400));
-
-            using var ok = await client.PostAsJsonAsync("/api/control/setup", new
-            {
-                gameName = "HNMO",
-                publicAddress = "play.example.com",
-                webPort = 8080,
-                adminPort = 8095,
-                connectServerPort = 44406,
-                databasePort = 5432,
-                language = "en",
-                gameAddress = " play.example.com ",
-                gameAddressRefreshSeconds = 60,
-            });
-            Assert.That(ok.IsSuccessStatusCode, Is.True);
-            Assert.That(options.GameAddress, Is.EqualTo("play.example.com"));
-            Assert.That(options.GameAddressRefreshSeconds, Is.EqualTo(60));
-
-            var settingsPath = Path.Combine(root, "save", "hnmo-settings.json");
-            using var settingsDoc = JsonDocument.Parse(await File.ReadAllTextAsync(settingsPath));
-            Assert.That(settingsDoc.RootElement.GetProperty("GameAddress").GetString(), Is.EqualTo("play.example.com"));
-            Assert.That(settingsDoc.RootElement.GetProperty("GameAddressRefreshSeconds").GetInt32(), Is.EqualTo(60));
+            // Dead /api/control/setup endpoint was removed in A4.
+            using var removedSetup = await client.PostAsJsonAsync("/api/control/setup", new { webPort = 8080, adminPort = 8095 });
+            Assert.That((int)removedSetup.StatusCode, Is.EqualTo(404).Or.EqualTo(405));
         }
         finally
         {

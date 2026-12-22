@@ -329,15 +329,19 @@ public static class ItemTraceRegistry
     /// <summary>Gets the current store.</summary>
     public static IItemTraceStore Store => _store;
 
-    /// <summary>Configures the backing store (PostgreSQL in production) and loads the admin-made serial flags in the background.</summary>
+    /// <summary>Configures the backing store (PostgreSQL in production) and optionally loads the admin-made serial flags in the background.</summary>
     /// <param name="store">The store implementation.</param>
-    public static void Configure(IItemTraceStore store)
+    /// <param name="loadImmediately">When <see langword="false"/>, skips the background load so startup can invoke <see cref="LoadAdminMadeFlagsAsync"/> after creating tables.</param>
+    public static void Configure(IItemTraceStore store, bool loadImmediately = true)
     {
         ArgumentNullException.ThrowIfNull(store);
         _store = store;
         Interlocked.Exchange(ref _adminFlagsLoaded, 0);
         Interlocked.Exchange(ref _adminFlagsLastAttemptTicks, 0);
-        _ = Task.Run(() => LoadAdminMadeFlagsAsync(CancellationToken.None));
+        if (loadImmediately)
+        {
+            _ = Task.Run(() => LoadAdminMadeFlagsAsync(CancellationToken.None));
+        }
     }
 
     /// <summary>Gets a value indicating whether the admin-made flags were loaded from the current store.</summary>
@@ -370,9 +374,36 @@ public static class ItemTraceRegistry
         }
         catch (Exception ex)
         {
-            Report("K4 item trace: the admin-made item flags could not be loaded yet; the writer tries again. Until then, older gift items count as valuable only by their own options.", ex);
+            if (IsMissingItemOriginRelation(ex))
+            {
+                Report("K4 item trace: hnmo.item_origin does not exist yet; the admin-made item flags will be loaded after the schema step or on the next writer retry.", null);
+            }
+            else
+            {
+                Report("K4 item trace: the admin-made item flags could not be loaded yet; the writer tries again. Until then, older gift items count as valuable only by their own options.", ex);
+            }
+
             return false;
         }
+    }
+
+    private static bool IsMissingItemOriginRelation(Exception ex)
+    {
+        for (var current = ex; current is not null; current = current.InnerException)
+        {
+            var sqlState = current.GetType().GetProperty("SqlState")?.GetValue(current) as string;
+            if (string.Equals(sqlState, "42P01", StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            if (current.Message.Contains("relation \"hnmo.item_origin\" does not exist", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Resets to a fresh in-memory store and an empty queue (used by unit tests).</summary>

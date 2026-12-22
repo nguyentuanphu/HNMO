@@ -53,7 +53,7 @@ public sealed record HostAddresses(
         var path = adminPath?.Trim().Trim('/') ?? string.Empty;
         return new HostAddresses(
             $"http://{address}:{settings.WebPort}/",
-            $"http://localhost:{settings.WebPort}/control",
+            $"http://127.0.0.1:{settings.GetPrimaryAdminPort()}/server-control",
             $"http://127.0.0.1:{settings.GetPrimaryAdminPort()}/",
             address,
             path.Length == 0 ? null : $"http://{address}:{settings.WebPort}/{path}/",

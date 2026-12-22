@@ -324,36 +324,19 @@ if (headlessNoBrowser || noBrowser)
 // open its control page instead of failing on the port (owner's report, 2026-11-21: a second start only failed).
 if (launcherOptions.Enabled && await GameLauncher.IsPortOpenAsync(launcherOptions.WebPort, CancellationToken.None).ConfigureAwait(false))
 {
-    var control = $"http://localhost:{launcherOptions.WebPort}/control";
+    var adminControl = $"{ResolvePrimaryAdminUrl().TrimEnd('/')}/server-control";
     if (await AlreadyRunningHnmoAsync(launcherOptions.WebPort).ConfigureAwait(false))
     {
-        Console.WriteLine($"HNMO is already running: {control} / HNMO đang chạy rồi: {control}");
+        Console.WriteLine($"HNMO is already running: {adminControl} / HNMO đang chạy rồi: {adminControl}");
         if (!headlessNoBrowser && (!noBrowser || !hostAccountReady))
         {
-            var openUrl = control;
-            if (noBrowser && !hostAccountReady)
-            {
-                try
-                {
-                    var tokenPath = Path.Combine(resolvedSaveDir, HostSetupSecret.FileName);
-                    if (File.Exists(tokenPath))
-                    {
-                        var token = File.ReadAllText(tokenPath).Trim();
-                        if (token.Length > 0)
-                        {
-                            openUrl = $"{control}#host={token}";
-                        }
-                    }
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                }
-            }
-
+            var openUrl = !hostAccountReady
+                ? $"{ResolvePrimaryAdminUrl().TrimEnd('/')}/create-host-account"
+                : adminControl;
             GameLauncher.OpenBrowser(openUrl);
         }
 
-        Console.WriteLine($"Open {control}");
+        Console.WriteLine($"Open {adminControl}");
         return;
     }
 
@@ -737,7 +720,8 @@ StartingPage.Map(
     () => StartingPage.NormalizeRealmName(
         HNMO.Integrity.BridgeRuntimeFeaturePolicy.IsFeatureAllowed("whitelabel-classic:whitelabel-client", Path.GetDirectoryName(settingsPath))
             ? gameInfo.Item1
-            : HostBrandSettings.DefaultName));
+            : HostBrandSettings.DefaultName),
+    ResolvePrimaryAdminUrl);
 app.MapGet("/", (HttpContext context) =>
 {
     context.Response.Headers.CacheControl = "no-store";
