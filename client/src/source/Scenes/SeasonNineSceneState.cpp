@@ -121,7 +121,7 @@ void CharacterPlace(int slot, float& x, float& y, float& angle)
 {
     if (WantsSeasonNine(WD_74NEW_CHARACTER_SCENE))
     {
-        const S9::CharacterPlace place = S9::PlaceOfSlot(CharacterPose(), slot);
+        const S9::CharacterPlace place = S9::PlaceOfSlot(slot);
         x = place.x;
         y = place.y;
         angle = place.angle;
@@ -138,12 +138,11 @@ void CharacterPlace(int slot, float& x, float& y, float& angle)
     angle = Places[index][2];
 }
 
-float CharacterHeight(int slot, bool darkHorse)
+float CharacterHeight(bool ridesDinorant)
 {
-    (void)slot;
     if (!IsCharacterSceneSeasonNine())
         return 163.0f;
-    return S9::HeightOfSlot(darkHorse);
+    return S9::HeightOfSlot(ridesDinorant);
 }
 
 void RealmChosen()

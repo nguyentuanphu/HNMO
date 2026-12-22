@@ -69,7 +69,7 @@ TEST_CASE("Season 9 scenes: the camera text needs every camera value")
     CHECK_FALSE(Scenes::ReadCameraFile(std::vector<std::uint8_t>{'M', 'A', 'P'}).has_value());
 }
 
-TEST_CASE("Season 9 scenes: the five character places use fixed yaws and Dark Horse-aware heights")
+TEST_CASE("Season 9 scenes: the five character places use fixed yaws and the Dinorant rider's height")
 {
     const Scenes::ScenePose scene = Scenes::DefaultCharacterScenePose();
     const float dx = scene.heroPosition[0] - scene.cameraPosition[0];
@@ -78,7 +78,7 @@ TEST_CASE("Season 9 scenes: the five character places use fixed yaws and Dark Ho
     const float fx = dx / distance, fy = dy / distance;
 
     // The middle pedestal (object type 15 of EncTerrain94.obj), using the five fixed yaws [115, 90, 75, 60, 35].
-    const auto middle = Scenes::PlaceOfSlot(scene, 2);
+    const auto middle = Scenes::PlaceOfSlot(2);
     CHECK(middle.x == doctest::Approx(13384.f));
     CHECK(middle.y == doctest::Approx(12503.f));
     CHECK(middle.angle == doctest::Approx(75.f));
@@ -87,7 +87,7 @@ TEST_CASE("Season 9 scenes: the five character places use fixed yaws and Dark Ho
     float lastAcross = -1e9f;
     for (int slot = 0; slot < 5; ++slot)
     {
-        const auto place = Scenes::PlaceOfSlot(scene, slot);
+        const auto place = Scenes::PlaceOfSlot(slot);
         const float px = place.x - scene.cameraPosition[0], py = place.y - scene.cameraPosition[1];
         const float across = px * fy - py * fx;
         const float along = px * fx + py * fy;
@@ -97,10 +97,10 @@ TEST_CASE("Season 9 scenes: the five character places use fixed yaws and Dark Ho
         CHECK(std::abs(across) < along * std::tan(17.5f * 3.14159265f / 180.f) * 4.f / 3.f);
         CHECK(place.angle == doctest::Approx(expectedYaws[slot]));
     }
-    CHECK(Scenes::PlaceOfSlot(scene, -1).x == doctest::Approx(Scenes::PlaceOfSlot(scene, 0).x));
-    CHECK(Scenes::PlaceOfSlot(scene, -1).angle == doctest::Approx(115.f));
-    CHECK(Scenes::PlaceOfSlot(scene, 9).y == doctest::Approx(Scenes::PlaceOfSlot(scene, 4).y));
-    CHECK(Scenes::PlaceOfSlot(scene, 9).angle == doctest::Approx(35.f));
+    CHECK(Scenes::PlaceOfSlot(-1).x == doctest::Approx(Scenes::PlaceOfSlot(0).x));
+    CHECK(Scenes::PlaceOfSlot(-1).angle == doctest::Approx(115.f));
+    CHECK(Scenes::PlaceOfSlot(9).y == doctest::Approx(Scenes::PlaceOfSlot(4).y));
+    CHECK(Scenes::PlaceOfSlot(9).angle == doctest::Approx(35.f));
 
     CHECK(Scenes::HeightOfSlot(false) == doctest::Approx(169.5f));
     CHECK(Scenes::HeightOfSlot(true) == doctest::Approx(194.5f));

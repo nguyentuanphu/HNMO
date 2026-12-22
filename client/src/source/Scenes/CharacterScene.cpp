@@ -320,8 +320,8 @@ static void PlaceCharactersForDraw()
 {
     for (int i = 0; i < MAX_CHARACTERS_PER_ACCOUNT; i++)
     {
-        const bool hasDarkHorse = CharactersClient[i].Helper.Type == MODEL_DARK_HORSE_ITEM;
-        CharactersClient[i].Object.Position[2] = Scenes::SeasonNineScene::CharacterHeight(i, hasDarkHorse);
+        const bool ridesDinorant = CharactersClient[i].Helper.Type == MODEL_HORN_OF_DINORANT;
+        CharactersClient[i].Object.Position[2] = Scenes::SeasonNineScene::CharacterHeight(ridesDinorant);
         Vector(0.0f, 0.0f, 0.0f, CharactersClient[i].Object.Light);
     }
     if (SelectedHero == -1)
