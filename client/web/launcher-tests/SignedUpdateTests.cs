@@ -472,20 +472,31 @@ public class SignedUpdateTests
             Does.Contain("Another start of HNMO is checking an update right now"));
         first!.Dispose();
 
-        // When the lock file itself cannot be written (e.g. permission/read-only error), report that instead of another start.
+        // When the lock file itself cannot be written (e.g. permission/read-only error), HoldStartLock retries until
+        // timeout (in case it is transient, e.g. Windows AV or concurrent delete) and reports the last error.
         var lockPath = Path.Combine(this._save, "updates", UpdateApplier.StartLockFileName);
         if (OperatingSystem.IsWindows())
         {
             File.SetAttributes(lockPath, FileAttributes.ReadOnly);
             try
             {
-                Assert.That(UpdateApplier.HoldStartLock(this._root, TimeSpan.FromSeconds(5), out var unwritableFailure), Is.Null);
+                Assert.That(UpdateApplier.HoldStartLock(this._root, TimeSpan.FromMilliseconds(450), out var unwritableFailure), Is.Null);
                 Assert.That(unwritableFailure, Is.TypeOf<UnauthorizedAccessException>());
                 Assert.That(UpdateApplier.IsLockContention(unwritableFailure!), Is.False);
                 var unwritableMsg = UpdateApplier.FormatStartLockFailureMessage(this._root, unwritableFailure);
                 Assert.That(unwritableMsg, Does.Contain("Cannot write the HNMO start lock file"));
                 Assert.That(unwritableMsg, Does.Contain("Không thể ghi tệp khóa khởi động HNMO"));
                 Assert.That(unwritableMsg, Does.Not.Contain("Another start of HNMO is checking an update"));
+
+                // Transient UnauthorizedAccessException clears before timeout -> retry succeeds.
+                _ = Task.Run(async () =>
+                {
+                    await Task.Delay(250).ConfigureAwait(false);
+                    File.SetAttributes(lockPath, FileAttributes.Normal);
+                });
+                using var recovered = UpdateApplier.HoldStartLock(this._root, TimeSpan.FromSeconds(5), out var recoveredFailure);
+                Assert.That(recovered, Is.Not.Null, "transient UnauthorizedAccessException should retry and succeed");
+                Assert.That(recoveredFailure, Is.Null.Or.TypeOf<UnauthorizedAccessException>());
             }
             finally
             {

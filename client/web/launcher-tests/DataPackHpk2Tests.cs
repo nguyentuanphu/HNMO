@@ -637,6 +637,78 @@ public class DataPackHpk2Tests
             Is.True);
     }
 
+    [Test]
+    public void OpenSeasonNineFiles_SkipsUnauthorizedAccessPackWithEnViWarningAndKeepsValidPacks()
+    {
+        var dataDir = Path.Combine(this._root, "Data");
+        var baseSourceDir = Path.Combine(this._root, "BaseSource");
+        Directory.CreateDirectory(Path.Combine(baseSourceDir, "World1"));
+        File.WriteAllBytes(Path.Combine(baseSourceDir, "World1", "base.bmd"), "base-data"u8.ToArray());
+        DataPackArchive.BuildPacks(baseSourceDir, Path.Combine(dataDir, "packs"), allowlistPath: null);
+
+        var s9SourceDir = Path.Combine(this._root, "S9Source");
+        Directory.CreateDirectory(Path.Combine(s9SourceDir, "World92"));
+        File.WriteAllBytes(Path.Combine(s9SourceDir, "World92", "terrain92.bmd"), "season9-valid-world92"u8.ToArray());
+        var s9PacksDir = Path.Combine(dataDir, "packs", "s9");
+        DataPackArchive.BuildPacks(s9SourceDir, s9PacksDir, allowlistPath: null);
+
+        // Add a second .hpk whose read permission is denied (UnauthorizedAccessException).
+        var deniedPackPath = Path.Combine(s9PacksDir, "zz_denied_s9.hpk");
+        File.Copy(Directory.GetFiles(s9PacksDir, "*.hpk").First(), deniedPackPath);
+
+        if (OperatingSystem.IsWindows())
+        {
+            var identity = System.Security.Principal.WindowsIdentity.GetCurrent().User!;
+            var denyRule = new System.Security.AccessControl.FileSystemAccessRule(
+                identity,
+                System.Security.AccessControl.FileSystemRights.ReadData,
+                System.Security.AccessControl.AccessControlType.Deny);
+            var info = new FileInfo(deniedPackPath);
+            var security = info.GetAccessControl();
+            security.AddAccessRule(denyRule);
+            info.SetAccessControl(security);
+            try
+            {
+                var logger = new RecordingLogger();
+                using var baseFiles = new GameFiles(dataDir, logger);
+                using var s9Files = DataLayoutMigration.OpenSeasonNineFiles(dataDir, null, this._root, baseFiles, logger);
+
+                Assert.That(s9Files, Is.Not.Null);
+                Assert.That(s9Files!.UsingPacks, Is.True);
+                Assert.That(s9Files.PackCount, Is.EqualTo(1));
+                Assert.That(
+                    logger.Messages.Any(m =>
+                        m.Level == LogLevel.Warning
+                        && m.Message.Contains("zz_denied_s9.hpk", StringComparison.Ordinal)
+                        && m.Message.Contains("Bỏ qua gói dữ liệu Season 9 bị lỗi hoặc không đọc được", StringComparison.Ordinal)),
+                    Is.True);
+            }
+            finally
+            {
+                security.RemoveAccessRule(denyRule);
+                info.SetAccessControl(security);
+            }
+        }
+        else
+        {
+            File.SetUnixFileMode(deniedPackPath, UnixFileMode.None);
+            try
+            {
+                var logger = new RecordingLogger();
+                using var baseFiles = new GameFiles(dataDir, logger);
+                using var s9Files = DataLayoutMigration.OpenSeasonNineFiles(dataDir, null, this._root, baseFiles, logger);
+
+                Assert.That(s9Files, Is.Not.Null);
+                Assert.That(s9Files!.UsingPacks, Is.True);
+                Assert.That(s9Files.PackCount, Is.EqualTo(1));
+            }
+            finally
+            {
+                File.SetUnixFileMode(deniedPackPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            }
+        }
+    }
+
     private sealed class RecordingLogger : ILogger
     {
         public List<(LogLevel Level, string Message)> Messages { get; } = [];

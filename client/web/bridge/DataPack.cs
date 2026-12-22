@@ -279,7 +279,7 @@ internal sealed class DataPackArchive : IDisposable
                         }
                     }
                 }
-                catch (Exception ex) when (skipUnreadablePacks && ex is InvalidDataException or IOException)
+                catch (Exception ex) when (skipUnreadablePacks && ex is InvalidDataException or IOException or UnauthorizedAccessException)
                 {
                     if (handle is not null)
                     {

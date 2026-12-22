@@ -2130,6 +2130,11 @@ internal static class UpdateApplier
             {
                 tcpPorts.Add(settings.ConnectServerPort + HnmoSeasonInstance.ArenaPortOffset);
             }
+
+            if (settings.ClassicEnabled)
+            {
+                tcpPorts.Add(settings.ConnectServerPort + HnmoSeasonInstance.ClassicPortOffset);
+            }
         }
 
         var effectiveAdmin = settings.AdminPort > 0 ? settings.AdminPort : baseAdminPort;
@@ -2137,12 +2142,17 @@ internal static class UpdateApplier
         {
             if (settings.SeasonNineEnabled)
             {
-                adminPorts.Add(effectiveAdmin + 1);
+                adminPorts.Add(effectiveAdmin + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonNine));
             }
 
             if (settings.ArenaEnabled)
             {
-                adminPorts.Add(effectiveAdmin + 2);
+                adminPorts.Add(effectiveAdmin + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Arena));
+            }
+
+            if (settings.ClassicEnabled)
+            {
+                adminPorts.Add(effectiveAdmin + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic));
             }
         }
 
@@ -3000,7 +3010,7 @@ internal static class UpdateApplier
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 failure = ex;
-                if (!IsLockContention(ex) || DateTime.UtcNow >= until)
+                if (DateTime.UtcNow >= until)
                 {
                     return null;
                 }
