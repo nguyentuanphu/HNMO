@@ -137,13 +137,49 @@ public class IndexPageTests
     [Test]
     public void FinishSetupChecklistLinksToBrandPage()
     {
-        using var context = CreateContext(isAdministrator: false);
+        using var context = CreateContext(isAdministrator: true);
 
         var page = context.Render<Index>();
         var checklistLinks = page.FindAll("#finish-setup-checklist a").Select(a => a.GetAttribute("href")).ToList();
 
         Assert.That(checklistLinks, Does.Contain("host-profile"));
         Assert.That(checklistLinks, Does.Not.Contain("game-name"));
+    }
+
+    /// <summary>Non-administrators cannot see the finish-setup checklist or toggle checklist items.</summary>
+    [Test]
+    public async Task HidesFinishSetupChecklistForNonAdministratorsAndBlocksToggleAsync()
+    {
+        var wizard = new Mock<ISetupWizardService>();
+        wizard.Setup(w => w.LoadChecklist()).Returns(new SetupWizardChecklistState());
+        using var context = CreateContext(isAdministrator: false);
+        context.Services.AddSingleton(wizard.Object);
+
+        var page = context.Render<Index>();
+
+        Assert.That(page.FindAll("#finish-setup-checklist"), Is.Empty);
+
+        var toggle = typeof(Index).GetMethod("ToggleChecklistItem", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        Assert.That(toggle, Is.Not.Null);
+        await ((Task)toggle!.Invoke(page.Instance, ["safety", true])!).ConfigureAwait(false);
+
+        wizard.Verify(w => w.ToggleChecklistItem(It.IsAny<string>(), It.IsAny<bool>()), Times.Never);
+    }
+
+    /// <summary>The finish-setup checklist sits above the Host overview panel and separates the Hub link label from its status.</summary>
+    [Test]
+    public void FinishSetupChecklistAppearsAboveHostOverviewWithHubStatusSpacing()
+    {
+        using var context = CreateContext(isAdministrator: true);
+        context.ComponentFactories.AddStub<HNMO.Web.AdminPanel.Components.Dashboard.HostOverviewPanel>("<p id=\"host-overview-stub\"></p>");
+
+        var page = context.Render<Index>();
+        var checklistIndex = page.Markup.IndexOf("id=\"finish-setup-checklist\"", StringComparison.Ordinal);
+        var hostIndex = page.Markup.IndexOf("id=\"host-overview-stub\"", StringComparison.Ordinal);
+        Assert.That(checklistIndex, Is.GreaterThanOrEqualTo(0));
+        Assert.That(hostIndex, Is.GreaterThan(checklistIndex));
+        Assert.That(page.Find("#checklist-hub-link").TextContent, Does.Contain("HNMO Hub (Google): Not linked"));
+        Assert.That(page.Find("#checklist-hub-link").TextContent, Does.Not.Contain(":Not linked"));
     }
 
     private static BunitContext CreateContext(bool isAdministrator)

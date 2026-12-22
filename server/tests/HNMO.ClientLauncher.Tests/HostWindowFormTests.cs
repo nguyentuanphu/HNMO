@@ -31,7 +31,7 @@ public class HostWindowFormTests
     [
         "admin-panel", "web-game", "backup-history", "backup-now", "online-players", "weekend-boost",
         "settings-language", "open-save-folder", "schedule-restart", "maintenance", "view-logs",
-        "start-hnmo", "restart-hnmo", "stop-hnmo",
+        "start-hnmo", "restart-hnmo", "stop-hnmo", "update-hnmo",
     ];
 
     /// <summary>
@@ -104,7 +104,7 @@ public class HostWindowFormTests
             form.PerformLayout();
 
             var header = GetPrivateField<TableLayoutPanel>(form, "_headerPanel");
-            foreach (var key in new[] { "admin-panel", "web-game", "start-hnmo", "restart-hnmo", "stop-hnmo" })
+            foreach (var key in new[] { "admin-panel", "web-game", "start-hnmo", "restart-hnmo", "stop-hnmo", "update-hnmo" })
             {
                 var btn = form.ActionButtons[key].First(b => IsInside(b, header));
                 Assert.That(btn.Visible, Is.True, key);
@@ -976,6 +976,162 @@ public class HostWindowFormTests
         }
     }
 
+    /// <summary>Owner 22 Dec 2026 (i376): the update button asks first, starts the update and follows it.</summary>
+    /// <param name="language">The UI language.</param>
+    /// <param name="yes">The host's answer to the question.</param>
+    [TestCase("en", true)]
+    [TestCase("vi", true)]
+    [TestCase("vi", false)]
+    public async Task UpdateButton_AsksThenFollowsTheUpdateAsync(string language, bool yes)
+    {
+        using var form = CreateForm(language, out var tempDir);
+        var before = HostWindowForm.OperationPollInterval;
+        HostWindowForm.OperationPollInterval = TimeSpan.FromMilliseconds(10);
+        try
+        {
+            var started = false;
+            var reads = 0;
+            WireTray(form, (method, path) =>
+            {
+                if (!path.EndsWith("/api/control/update", StringComparison.Ordinal))
+                {
+                    return (HttpStatusCode.NotFound, "{}");
+                }
+
+                if (method == HttpMethod.Post)
+                {
+                    started = true;
+                    return (HttpStatusCode.OK, """{"ok":true,"message":"The update started."}""");
+                }
+
+                return started ? ++reads switch
+                {
+                    1 => (HttpStatusCode.OK, """{"current":"1.0.7","latest":"1.0.8","available":true,"state":"downloading","planned":false}"""),
+                    2 => (HttpStatusCode.OK, """{"current":"1.0.7","latest":"1.0.8","available":true,"state":"downloading","planned":true,"downloadedBytes":1048576,"downloadBytes":4194304}"""),
+                    3 => (HttpStatusCode.OK, """{"current":"1.0.7","latest":"1.0.8","available":true,"state":"installing","planned":true}"""),
+                    _ => (HttpStatusCode.ServiceUnavailable, "{}"),
+                }
+                : (HttpStatusCode.OK, """{"current":"1.0.7","latest":"1.0.8","available":true,"state":"idle"}""");
+            });
+            form.UpdateStatus(TrayStatus.Ready);
+            form.ApplySummary(CreateSampleSummary());
+            var question = string.Empty;
+            form.ConfirmForTest = text =>
+            {
+                question = text;
+                return yes;
+            };
+
+            await form.CheckAndUpdateHnmoAsync();
+
+            Assert.That(question, Does.Contain("1.0.8").And.Contain(language == "vi" ? "sao lưu trước" : "makes a backup first"));
+            Assert.That(started, Is.EqualTo(yes));
+            var button = form.ActionButtons[HostWindowForm.UpdateKey].Single();
+            Assert.That(button.Enabled, Is.True, "free again afterwards");
+            var line = GetPrivateField<Label>(form, "_actionStatusLabel").Text;
+            if (yes)
+            {
+                Assert.That(reads, Is.EqualTo(4), "followed until HNMO closed for the installation");
+                Assert.That(line, Does.Contain(language == "vi" ? "tự mở lại" : "open again by themselves"));
+            }
+            else
+            {
+                Assert.That(button.Text, Does.Contain(language == "vi" ? "Cập nhật lên 1.0.8" : "Update to 1.0.8"));
+            }
+        }
+        finally
+        {
+            HostWindowForm.OperationPollInterval = before;
+            DisposeTrayParts(form);
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>Nothing newer, a refused offer, no answer or a failed update: the window says so and starts nothing twice.</summary>
+    /// <param name="answer">The launcher's answer.</param>
+    /// <param name="expected">What the window says.</param>
+    [TestCase("""{"current":"1.0.8","latest":null,"available":false,"state":"idle"}""", "no newer version found")]
+    [TestCase("""{"current":"1.0.8","latest":null,"available":false,"state":"idle","offerProblem":"no valid signature"}""", "not a valid signed HNMO release")]
+    [TestCase("no json", "Could not check for updates")]
+    public async Task UpdateButton_WithoutAnUpdate_StartsNothingAsync(string answer, string expected)
+    {
+        using var form = CreateForm("en", out var tempDir);
+        try
+        {
+            var posts = 0;
+            WireTray(form, (method, path) =>
+            {
+                posts += method == HttpMethod.Post ? 1 : 0;
+                return (HttpStatusCode.OK, answer);
+            });
+            form.UpdateStatus(TrayStatus.Ready);
+            form.ApplySummary(CreateSampleSummary());
+            form.ConfirmForTest = _ => throw new AssertionException("No question without an update");
+
+            await form.CheckAndUpdateHnmoAsync();
+
+            Assert.That(GetPrivateField<Label>(form, "_actionStatusLabel").Text, Does.Contain(expected));
+            Assert.That(posts, Is.Zero);
+        }
+        finally
+        {
+            DisposeTrayParts(form);
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    [Test]
+    public async Task UpdateButton_ShowsWhyAnUpdateFailedAsync()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        var before = HostWindowForm.OperationPollInterval;
+        HostWindowForm.OperationPollInterval = TimeSpan.FromMilliseconds(10);
+        try
+        {
+            var started = false;
+            WireTray(form, (method, path) =>
+            {
+                started |= method == HttpMethod.Post;
+                return started && method == HttpMethod.Get
+                    ? (HttpStatusCode.OK, """{"current":"1.0.7","latest":"1.0.8","available":true,"state":"failed","message":"The disk is full."}""")
+                    : (HttpStatusCode.OK, """{"ok":true,"current":"1.0.7","latest":"1.0.8","available":true,"state":"idle"}""");
+            });
+            form.UpdateStatus(TrayStatus.Ready);
+            form.ApplySummary(CreateSampleSummary());
+            form.ConfirmForTest = _ => true;
+
+            await form.CheckAndUpdateHnmoAsync();
+
+            Assert.That(GetPrivateField<Label>(form, "_actionStatusLabel").Text, Does.Contain("stays on this version").And.Contain("The disk is full."));
+        }
+        finally
+        {
+            HostWindowForm.OperationPollInterval = before;
+            DisposeTrayParts(form);
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>The window, its header and the program file carry the HNMO logo.</summary>
+    [Test]
+    public void Window_ShowsTheHnmoLogo()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        try
+        {
+            Assert.That(form.Icon, Is.SameAs(HnmoLogo.WindowIcon));
+            var header = GetPrivateField<TableLayoutPanel>(form, "_headerPanel");
+            var logo = DescendantsOf<PictureBox>(header).Single();
+            Assert.That(logo.Visible, Is.True);
+            Assert.That(logo.Image, Is.SameAs(HnmoLogo.Picture));
+            Assert.That(HnmoLogo.Picture.Width, Is.EqualTo(256));
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
     /// <summary>#753 review: logs are read with the file shared (HNMO may be writing it) and I/O problems never throw.</summary>
     [Test]
     public void ReadLogTail_ReadsAFileBeingWritten_AndReportsMissingFiles()
@@ -1023,7 +1179,10 @@ public class HostWindowFormTests
         Assert.That(HostWindowForm.TurnOffRealmQuestion("Season 9", 2, "en"), Does.EndWith("2 player(s) online there will be saved and disconnected."));
     }
 
-    private static TrayAppContext WireTray(HostWindowForm form, Func<string, (HttpStatusCode Status, string Body)> route)
+    private static TrayAppContext WireTray(HostWindowForm form, Func<string, (HttpStatusCode Status, string Body)> route) =>
+        WireTray(form, (_, path) => route(path));
+
+    private static TrayAppContext WireTray(HostWindowForm form, Func<HttpMethod, string, (HttpStatusCode Status, string Body)> route)
     {
         var tray = GetPrivateField<TrayAppContext>(form, "_tray");
         SetTrayField(tray, "_controlForm", form);
@@ -1066,11 +1225,11 @@ public class HostWindowFormTests
         }
     }
 
-    private sealed class RoutingHttpHandler(Func<string, (HttpStatusCode Status, string Body)> route) : HttpMessageHandler
+    private sealed class RoutingHttpHandler(Func<HttpMethod, string, (HttpStatusCode Status, string Body)> route) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            var (status, body) = route(request.RequestUri!.AbsolutePath);
+            var (status, body) = route(request.Method, request.RequestUri!.AbsolutePath);
             return Task.FromResult(new HttpResponseMessage(status)
             {
                 Content = new StringContent(body, Encoding.UTF8, "application/json"),
@@ -1185,6 +1344,113 @@ public class HostWindowFormTests
         {
             TryDeleteDir(tempDir);
         }
+    }
+
+    /// <summary>
+    /// Owner, 22 Dec: many buttons had nearly the colour of the background. Every button needs an outline or a fill which
+    /// stands out (3:1) and a readable text (4.5:1). The left menu is a menu, not a button row.
+    /// </summary>
+    /// <param name="language">The UI language (<c>en</c> or <c>vi</c>).</param>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void Buttons_StandOutFromTheBackground(string language)
+    {
+        using var form = CreateForm(language, out var tempDir);
+        try
+        {
+            form.UpdateStatus(TrayStatus.Ready);
+            form.ApplySummary(CreateSampleSummary());
+            var menu = GetPrivateField<Control>(form, "_navPanel");
+            var buttons = DescendantsOf<Button>(form).Where(b => !menu.Contains(b)).ToList();
+
+            Assert.That(buttons, Has.Count.GreaterThan(20));
+            Assert.Multiple(() =>
+            {
+                foreach (var button in buttons)
+                {
+                    var name = $"{language}: '{button.Text}' ({button.AccessibleName})";
+                    var background = BackgroundOf(button);
+                    if (button.Enabled)
+                    {
+                        var visible = Math.Max(Contrast(button.FlatAppearance.BorderColor, background), Contrast(button.BackColor, background));
+                        Assert.That(visible, Is.GreaterThanOrEqualTo(3.0), name);
+                    }
+
+                    Assert.That(Contrast(button.ForeColor, button.BackColor), Is.GreaterThanOrEqualTo(4.5), name);
+                    var enabled = button.Enabled;
+                    foreach (var state in new[] { true, false })
+                    {
+                        button.Enabled = state;
+                        Assert.That(BrightestContrast(button), Is.GreaterThanOrEqualTo(4.0), $"{name}, as painted, enabled: {state}");
+                    }
+
+                    button.Enabled = enabled;
+                }
+
+                // The dialogs make their buttons with the same method, some of them light green.
+                using var green = (Button)typeof(HostWindowForm).GetMethod("CreateButton", BindingFlags.Static | BindingFlags.NonPublic)!
+                    .Invoke(null, ["Back up now", Color.FromArgb(158, 214, 174), Color.FromArgb(24, 32, 25), Color.FromArgb(158, 214, 174)])!;
+                form.Controls.Add(green);
+                green.Size = green.PreferredSize;
+                green.Enabled = false;
+                Assert.That(BrightestContrast(green), Is.GreaterThanOrEqualTo(4.0), "a light green button, disabled");
+
+                var boxes = DescendantsOf<CheckBox>(form).ToList();
+                Assert.That(boxes, Has.Count.GreaterThan(5));
+                foreach (var box in boxes)
+                {
+                    box.Enabled = false;
+                    Assert.That(BrightestContrast(box, left: 20), Is.GreaterThanOrEqualTo(4.0), $"{language}: check box '{box.Text}', disabled");
+                }
+            });
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    private static Color BackgroundOf(Control control)
+    {
+        var parent = control.Parent;
+        while (parent is { BackColor.A: < 255, Parent: not null })
+        {
+            parent = parent.Parent;
+        }
+
+        return parent!.BackColor;
+    }
+
+    /// <summary>The best contrast to the fill which is really painted inside the control, without its outline or box.</summary>
+    private static double BrightestContrast(Control button, int left = 3)
+    {
+        using var picture = new Bitmap(button.Width, button.Height);
+        button.DrawToBitmap(picture, new Rectangle(Point.Empty, button.Size));
+        var fill = picture.GetPixel(button.Width - 4, 3);
+        var best = 1.0;
+        for (var x = left; x < button.Width - 3; x++)
+        {
+            for (var y = 3; y < button.Height - 3; y++)
+            {
+                best = Math.Max(best, Contrast(picture.GetPixel(x, y), fill));
+            }
+        }
+
+        return best;
+    }
+
+    private static double Contrast(Color first, Color second)
+    {
+        static double Channel(byte value)
+        {
+            var part = value / 255.0;
+            return part <= 0.03928 ? part / 12.92 : Math.Pow((part + 0.055) / 1.055, 2.4);
+        }
+
+        static double Luminance(Color color) => (0.2126 * Channel(color.R)) + (0.7152 * Channel(color.G)) + (0.0722 * Channel(color.B));
+
+        var (light, dark) = (Math.Max(Luminance(first), Luminance(second)), Math.Min(Luminance(first), Luminance(second)));
+        return (light + 0.05) / (dark + 0.05);
     }
 
     private static HostWindowForm CreateForm(string language, out string tempDir)
@@ -1431,6 +1697,48 @@ public class HostWindowFormTests
 
             var confirmConfigOnly = TrayState.BuildRestoreConfirmationMessage("backup.zip", "2026-12-22 10:00", 1024, false, language);
             Assert.That(confirmConfigOnly, Does.Contain(expectedDisconnectText).And.Contain(expectedReplaceText));
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    [TestCase("en", "could not be checked", "Only 1 season")]
+    [TestCase("vi", "Không thể kiểm tra cơ sở dữ liệu", "tối đa 1 season")]
+    public void RealmRow_RendersFormattedProbeFailedAndHubLimitDownReasons(
+        string language,
+        string expectedProbeFailedFragment,
+        string expectedHubLimitFragment)
+    {
+        using var form = CreateForm(language, out var tempDir);
+        try
+        {
+            var json = """
+            {
+              "running": true,
+              "realmStatuses": [
+                { "season": "s6", "name": "Season 6.3", "state": "ready", "onlineCount": 0 },
+                { "season": "s9", "name": "Season 9", "state": "stopped", "onlineCount": 0, "downReason": "grandfather-probe-failed" },
+                { "season": "classic", "name": "Classic 0.97d", "state": "stopped", "onlineCount": 0, "downReason": "hub-link-required" }
+              ],
+              "realmSwitches": [
+                { "season": "s6", "enabled": true, "canToggle": true },
+                { "season": "s9", "enabled": true, "canToggle": true },
+                { "season": "classic", "enabled": false, "canToggle": false, "reasonEn": "Only 1 season can run without an HNMO Hub account link.", "reasonVi": "Chưa liên kết tài khoản HNMO Hub chỉ chạy được tối đa 1 season." }
+              ]
+            }
+            """;
+            using var doc = JsonDocument.Parse(json);
+            form.UpdateStatus(TrayStatus.Ready);
+            form.ApplySummary(doc.RootElement.Clone());
+            form.PerformLayout();
+
+            var labels = DescendantsOf<Label>(form).Select(l => l.Text).ToList();
+            Assert.That(labels.Any(t => t.Contains(expectedProbeFailedFragment, StringComparison.Ordinal)), Is.True);
+            Assert.That(labels.Any(t => t.Contains(expectedHubLimitFragment, StringComparison.Ordinal)), Is.True);
+            Assert.That(labels.Any(t => t.Contains("grandfather-probe-failed", StringComparison.Ordinal)), Is.False);
+            Assert.That(labels.Any(t => t.Contains("hub-link-required", StringComparison.Ordinal)), Is.False);
         }
         finally
         {

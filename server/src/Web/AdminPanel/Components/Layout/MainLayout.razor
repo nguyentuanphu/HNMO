@@ -279,6 +279,10 @@
                     }
                 </div>
             }
+            else if (HNMO.GameLogic.DeveloperHub.IsDeveloperMachineExempt())
+            {
+                <div class="alert alert-info" role="status" id="developer-machine-banner">@L("Developer machine: no folder limit", "Máy phát triển: không giới hạn thư mục")</div>
+            }
             @if (this._isTwoFactorSetupPending)
             {
                 <div class="alert alert-warning" role="alert">

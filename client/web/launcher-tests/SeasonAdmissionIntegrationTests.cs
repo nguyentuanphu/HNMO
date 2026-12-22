@@ -43,6 +43,12 @@ public sealed class SeasonAdmissionIntegrationTests
     private static readonly string Secret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
     private const string TestPassword = "launcher-test-pw";
 
+    [SetUp]
+    public void SetUp() => GrandfatherSealStore.RegisterPre108DatabaseProbe(null);
+
+    [TearDown]
+    public void TearDown() => GrandfatherSealStore.RegisterPre108DatabaseProbe(null);
+
     /// <summary>
     /// Truthful <c>/api/control</c> replies: unknown season key returns 400 (never mapped to s6),
     /// and unlinked multi-season start returns 409 Conflict instead of discarding false with ok=true.
@@ -791,6 +797,72 @@ public sealed class SeasonAdmissionIntegrationTests
         var dir = Path.Combine(Path.GetTempPath(), prefix + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         return dir;
+    }
+
+    /// <summary>
+    /// Verifies that StartGameOutcomeAsync and RestartGameOutcomeAsync apply GrandfatherProbeFailedDownReason
+    /// even when no seal is written (!IsChecked), and preserve s6's DownReason when s6 is in UnknownProbeSeasons.
+    /// </summary>
+    [Test]
+    public async Task StartAndRestartGameCore_WithUnknownProbeSeasons_AppliesProbeFailedDownReasonWithoutSealAsync()
+    {
+        var root = CreateTempFolder("hnmo-probe-unknown-start-");
+        var save = Path.Combine(root, "save");
+        var sealDir = Path.Combine(root, "seals");
+        Directory.CreateDirectory(save);
+        var prevSealDir = GrandfatherSealStore.StoreDirectoryOverrideForTests;
+        var prevMachine = GrandfatherSealStore.MachineEntropyOverrideForTests;
+        var prevTriState = GrandfatherSealStore.Pre108TriStateProbeOverrideForTests;
+        GrandfatherSealStore.StoreDirectoryOverrideForTests = sealDir;
+        GrandfatherSealStore.MachineEntropyOverrideForTests = "TEST-MACHINE-START-UNKNOWN";
+
+        try
+        {
+            var settingsPath = Path.Combine(save, HostSettingsStore.FileName);
+            HostSettingsStore.Save(settingsPath, new HostSettings
+            {
+                SeasonSixEnabled = true,
+                SeasonNineEnabled = true,
+                DatabasePassword = TestPassword,
+            });
+
+            // s6 failed probe (NotKnown), s9 is known -> no seal written, s9 is permitted, s6 gets GrandfatherProbeFailedDownReason.
+            GrandfatherSealStore.Pre108TriStateProbeOverrideForTests = _ => new Pre108ProbeResult(
+                [HnmoSeasonInstance.SeasonNine],
+                [HnmoSeasonInstance.SeasonSix]);
+            var eval = GrandfatherSealStore.EvaluateOrRecordFirstStartWithStatus(save);
+            Assert.That(eval.SealWritten, Is.False);
+            Assert.That(GrandfatherSealStore.IsChecked(save), Is.False);
+
+            var options = new LauncherOptions
+            {
+                Enabled = true,
+                HostSetupToken = Secret,
+                SavePath = save,
+                SettingsFilePath = settingsPath,
+                SeasonSixEnabled = true,
+                SeasonNineEnabled = true,
+                DatabasePassword = TestPassword,
+            };
+            var launcher = new GameLauncher(options, root, new StubLifetime(), NullLogger<GameLauncher>.Instance);
+
+            // StartGameCoreAsync (fails at missing server binary / launch after ApplyUnpermittedBootDownReasons):
+            _ = await launcher.StartGameOutcomeAsync().ConfigureAwait(false);
+            Assert.That(launcher.DownReason, Is.EqualTo(SeasonAdmissionRules.GrandfatherProbeFailedDownReason));
+
+            // RestartGameCoreAsync (returns serverProgramMissing right after ApplyUnpermittedBootDownReasons):
+            var restartOutcome = await launcher.RestartGameOutcomeAsync().ConfigureAwait(false);
+            Assert.That(restartOutcome.State, Is.EqualTo(RealmOperationState.Failed));
+            Assert.That(launcher.DownReason, Is.EqualTo(SeasonAdmissionRules.GrandfatherProbeFailedDownReason));
+        }
+        finally
+        {
+            GrandfatherSealStore.StoreDirectoryOverrideForTests = prevSealDir;
+            GrandfatherSealStore.MachineEntropyOverrideForTests = prevMachine;
+            GrandfatherSealStore.Pre108TriStateProbeOverrideForTests = prevTriState;
+            GrandfatherSealStore.RegisterPre108DatabaseProbe(null);
+            DeleteFolder(root);
+        }
     }
 
     private static void DeleteFolder(string dir)

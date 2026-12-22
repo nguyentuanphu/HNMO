@@ -14,7 +14,7 @@ using System.Windows.Forms;
 
 internal sealed record HostBackupEntry(string FileName, long SizeBytes, string CreatedSydney, bool HasDatabaseDump);
 
-internal sealed record HostRealmRow(string Season, string Name, string State, int OnlineCount, int? ElapsedSeconds);
+internal sealed record HostRealmRow(string Season, string Name, string State, int OnlineCount, int? ElapsedSeconds, string? DownReason = null);
 
 /// <summary>One realm's "Starts with HNMO" switch, as the bridge evaluated it with the admin panel's rules.</summary>
 internal sealed record HostRealmSwitchRow(string Season, bool Enabled, bool CanToggle, string? ReasonEn, string? ReasonVi);
@@ -37,7 +37,10 @@ internal sealed class HostWindowForm : Form
     private static readonly Color BgDark = Color.FromArgb(17, 22, 19);         // #111613
     private static readonly Color BgCard = Color.FromArgb(25, 31, 27);         // #191f1b
     private static readonly Color BgCardInner = Color.FromArgb(29, 37, 31);    // #1d251f
-    private static readonly Color BgButton = Color.FromArgb(35, 44, 37);       // #232c25
+    private static readonly Color BgButton = Color.FromArgb(55, 72, 60);       // #37483c
+    private static readonly Color ButtonBorder = Color.FromArgb(111, 138, 119); // #6f8a77, at least 3:1 on every background
+    private static readonly Color DangerBorder = Color.FromArgb(181, 112, 92);  // #b5705c, at least 3:1 on every background
+    private static readonly Color DisabledBorder = Color.FromArgb(70, 89, 75);  // #46594b
     private static readonly Color BorderLine = Color.FromArgb(48, 59, 50);     // #303b32
     private static readonly Color TextLight = Color.FromArgb(237, 241, 233);   // #edf1e9
     private static readonly Color TextMuted = Color.FromArgb(163, 177, 166);   // #a3b1a6
@@ -207,6 +210,7 @@ internal sealed class HostWindowForm : Form
         this._tray = tray;
         this.SuspendLayout();
         this.Text = "HNMO";
+        this.Icon = HnmoLogo.WindowIcon;
         this.AutoScaleDimensions = new SizeF(96F, 96F);
         this.AutoScaleMode = AutoScaleMode.Dpi;
         this.MinimumSize = new Size(800, 600);
@@ -262,7 +266,16 @@ internal sealed class HostWindowForm : Form
             UseMnemonic = false,
             Margin = new Padding(0),
         };
-        titleRow.Controls.AddRange([this._statusBadgeLabel, this._serverTitleLabel]);
+        var logo = new PictureBox
+        {
+            Image = HnmoLogo.Picture,
+            SizeMode = PictureBoxSizeMode.Zoom,
+            Size = new Size(34, 34),
+            BackColor = Color.Transparent,
+            Margin = new Padding(0, 0, 10, 0),
+            AccessibleName = "HNMO",
+        };
+        titleRow.Controls.AddRange([logo, this._statusBadgeLabel, this._serverTitleLabel]);
         AddRow(this._headerPanel, titleRow);
 
         this._metaLabel = NewText(this.FormatMetaText(), 9f, TextMuted);
@@ -295,6 +308,9 @@ internal sealed class HostWindowForm : Form
         restartBtn.Click += async (_, _) => await this.RestartHnmoAsync().ConfigureAwait(true);
         var stopBtn = this.ActionButton("stop-hnmo", "■ Stop HNMO", "■ Tắt HNMO", ButtonKind.Danger);
         stopBtn.Click += async (_, _) => await this.StopHnmoAsync().ConfigureAwait(true);
+        var updateBtn = this.ActionButton(UpdateKey, "⇧ Check for updates", "⇧ Kiểm tra cập nhật", ButtonKind.Normal);
+        updateBtn.Margin = new Padding(12, 0, 6, 6);
+        updateBtn.Click += async (_, _) => await this.CheckAndUpdateHnmoAsync().ConfigureAwait(true);
         this._actionStatusLabel = new Label
         {
             AutoSize = true,
@@ -305,7 +321,7 @@ internal sealed class HostWindowForm : Form
             Margin = new Padding(8, 8, 0, 0),
             Text = string.Empty,
         };
-        this._headerActionsPanel.Controls.AddRange([adminBtn, gameBtn, startBtn, restartBtn, stopBtn, this._actionStatusLabel]);
+        this._headerActionsPanel.Controls.AddRange([adminBtn, gameBtn, startBtn, restartBtn, stopBtn, updateBtn, this._actionStatusLabel]);
         AddRow(this._headerPanel, this._headerActionsPanel);
 
         // ---------- Banners ----------
@@ -645,9 +661,9 @@ internal sealed class HostWindowForm : Form
         var langCard = new CardPanel();
         langCard.AddRow(this.CardTitle("Language", "Ngôn ngữ"));
         var langRow = NewFlow();
-        this._langEnBtn = CreateButton("English", BgButton, TextLight, BorderLine);
+        this._langEnBtn = CreateButton("English", BgButton, TextLight, ButtonBorder);
         this._langEnBtn.Click += (_, _) => this.SetLanguage("en");
-        this._langViBtn = CreateButton("Tiếng Việt", BgButton, TextLight, BorderLine);
+        this._langViBtn = CreateButton("Tiếng Việt", BgButton, TextLight, ButtonBorder);
         this._langViBtn.Click += (_, _) => this.SetLanguage("vi");
         this.RegisterAction("settings-language", this._langEnBtn);
         this.RegisterAction("settings-language", this._langViBtn);
@@ -1077,7 +1093,8 @@ internal sealed class HostWindowForm : Form
                 var online = r.TryGetProperty("onlineCount", out var ocEl) && ocEl.ValueKind == JsonValueKind.Number
                     ? ocEl.GetInt32()
                     : snapshotOnlineByRealm.TryGetValue(season, out var snapCnt) ? snapCnt : 0;
-                this._realms.Add(new HostRealmRow(season, name, state, online, elapsed));
+                var downReason = r.TryGetProperty("downReason", out var downReasonEl) && downReasonEl.ValueKind == JsonValueKind.String ? downReasonEl.GetString() : null;
+                this._realms.Add(new HostRealmRow(season, name, state, online, elapsed, downReason));
             }
         }
 
@@ -1295,6 +1312,13 @@ internal sealed class HostWindowForm : Form
         "restore-undo", "restore-discard", // i369: the realms are down, so nobody can sign up before this is solved
         "settings-language", // owner 21 Dec: EN / VI can be switched before the host account exists
     };
+
+    /// <summary>The key of the update button.</summary>
+    internal const string UpdateKey = "update-hnmo";
+
+    /// <summary>Gets or sets the answer to the update question in tests, instead of the dialog.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal Func<string, bool>? ConfirmForTest { get; set; }
 
     /// <summary>Gets the texts of the "create the host account first" hints shown in locked sections.</summary>
     internal IReadOnlyList<string> LockHintTexts => this._lockHints.Select(l => l.Text).ToList();
@@ -1670,6 +1694,30 @@ internal sealed class HostWindowForm : Form
         _ => season,
     };
 
+    private string? FormatRealmDownReason(string? downReason)
+    {
+        if (string.IsNullOrWhiteSpace(downReason))
+        {
+            return null;
+        }
+
+        if (string.Equals(downReason, "grandfather-probe-failed", StringComparison.OrdinalIgnoreCase))
+        {
+            return this.T(
+                "The database for this realm could not be checked. Restart HNMO to check again.",
+                "Không thể kiểm tra cơ sở dữ liệu của season này. Hãy khởi động lại HNMO để kiểm tra lại.");
+        }
+
+        if (string.Equals(downReason, "hub-link-required", StringComparison.OrdinalIgnoreCase))
+        {
+            return this.T(
+                "Only 1 season can run without an HNMO Hub account link. Link your free HNMO Hub account to unlock all 4 seasons.",
+                "Chưa liên kết tài khoản HNMO Hub chỉ chạy được tối đa 1 season. Hãy liên kết tài khoản HNMO Hub miễn phí để mở khóa cả 4 season.");
+        }
+
+        return downReason;
+    }
+
     private Control BuildRealmRow(string season, string name, HostRealmRow? realm, bool includeSwitch)
     {
         var row = new CardPanel(BgCardInner, BgCard) { Padding = new Padding(12, 8, 12, 8) };
@@ -1731,12 +1779,19 @@ internal sealed class HostWindowForm : Form
                 Margin = new Padding(14, 7, 0, 4),
                 UseMnemonic = false,
             };
+            box.Paint += PaintDisabledCheckText;
             box.Click += async (_, _) => await this.ToggleRealmEnabledAsync(sw, box).ConfigureAwait(true);
             this._realmSwitchBoxes[season] = box;
             buttons.Controls.Add(box);
         }
 
         row.AddRow(buttons);
+
+        var formattedDownReason = this.FormatRealmDownReason(realm?.DownReason);
+        if (!string.IsNullOrWhiteSpace(formattedDownReason))
+        {
+            row.AddRow(NewText(formattedDownReason, 8.75f, AmberAccent));
+        }
 
         if (includeSwitch && sw is { CanToggle: false })
         {
@@ -2053,6 +2108,162 @@ internal sealed class HostWindowForm : Form
                 return (stopped, stopped ? null : this._tray.LastActionError);
             },
             this.T("HNMO stopped. Press Start HNMO to start it again.", "HNMO đã tắt. Bấm Bật HNMO để chạy lại.")).ConfigureAwait(true);
+    }
+
+    /// <summary>
+    /// The update button (owner 22 Dec 2026, i376): asks the Hub for the newest version, asks the host, then lets HNMO
+    /// download and install it. HNMO closes itself and this window for the installation and opens both again.
+    /// </summary>
+    /// <returns>The task.</returns>
+    internal async Task CheckAndUpdateHnmoAsync()
+    {
+        TrayState.TrayUpdateStatus? offer = null;
+        await this.RunActionAsync(
+            UpdateKey,
+            this.T("Checking for a new version…", "Đang kiểm tra bản mới…"),
+            async () =>
+            {
+                offer = TrayState.ParseUpdateStatus(await this._tray.GetJsonAsync("/api/control/update?check=1", TrayTimeouts.Action).ConfigureAwait(true));
+                if (offer is null)
+                {
+                    return (false, this.T("Could not check for updates. Try again in a minute.", "Chưa kiểm tra được bản mới. Hãy thử lại sau một phút."));
+                }
+
+                this.ApplyUpdateStatus(offer);
+                if (offer.OfferProblem is { Length: > 0 })
+                {
+                    return (false, this.T(
+                        "The offered update was refused: it is not a valid signed HNMO release. HNMO stays on this version.",
+                        "Bản cập nhật bị từ chối vì không phải bản HNMO có chữ ký hợp lệ. HNMO giữ phiên bản hiện tại."));
+                }
+
+                return (true, offer.IsRunning
+                    ? this.T("An update is already running.", "Đang có một bản cập nhật chạy rồi.")
+                    : offer.Available
+                    ? this.T($"HNMO {offer.Latest} is available.", $"Đã có HNMO {offer.Latest}.")
+                    : this.T($"HNMO {offer.Current}: no newer version found.", $"HNMO {offer.Current}: chưa có bản mới hơn."));
+            },
+            string.Empty).ConfigureAwait(true);
+
+        if (this.IsDisposed || offer is null || offer.OfferProblem is { Length: > 0 } || (!offer.Available && !offer.IsRunning))
+        {
+            return;
+        }
+
+        if (!offer.IsRunning)
+        {
+            if (!this.TryBeginDialog(UpdateKey))
+            {
+                return;
+            }
+
+            bool yes;
+            try
+            {
+                var question = TrayState.UpdateConfirmText(offer.Latest!, this._totalOnline, this.CurrentLanguage);
+                yes = this.ConfirmForTest is { } answer ? answer(question) : this.ConfirmAction(question, "HNMO");
+            }
+            finally
+            {
+                this.EndDialog(UpdateKey);
+            }
+
+            if (!yes)
+            {
+                return;
+            }
+        }
+
+        await this.RunActionAsync(
+            UpdateKey,
+            this.T("Starting the update…", "Đang bắt đầu cập nhật…"),
+            () => this.StartAndFollowUpdateAsync(start: !offer.IsRunning),
+            this.T(
+                "Installing the update: HNMO and this window close and open again by themselves in a few minutes.",
+                "Đang cài bản mới: HNMO và cửa sổ này sẽ tự đóng rồi tự mở lại sau vài phút.")).ConfigureAwait(true);
+    }
+
+    /// <summary>Shows a new version on the update button (read about once a minute, without asking the Hub).</summary>
+    /// <param name="status">The launcher's update status.</param>
+    internal void ApplyUpdateStatus(TrayState.TrayUpdateStatus status)
+    {
+        if (this.IsDisposed || !this._actionButtons.TryGetValue(UpdateKey, out var buttons))
+        {
+            return;
+        }
+
+        if (status.IsRunning)
+        {
+            this.SetActionText(UpdateKey, "⇧ Updating…", "⇧ Đang cập nhật…");
+        }
+        else if (status.Available)
+        {
+            this.SetActionText(UpdateKey, $"⇧ Update to {status.Latest}", $"⇧ Cập nhật lên {status.Latest}");
+        }
+        else
+        {
+            this.SetActionText(UpdateKey, "⇧ Check for updates", "⇧ Kiểm tra cập nhật");
+        }
+
+        var kind = status.Available || status.IsRunning ? ButtonKind.Primary : ButtonKind.Normal;
+        foreach (var button in buttons)
+        {
+            StyleButton(button, kind);
+        }
+    }
+
+    private async Task<(bool Ok, string? Message)> StartAndFollowUpdateAsync(bool start)
+    {
+        if (start)
+        {
+            var (ok, message) = await this.PostAsync("/api/control/update", new { }).ConfigureAwait(true);
+            if (!ok)
+            {
+                return (false, message);
+            }
+        }
+
+        var installing = false;
+        var unreadable = 0;
+        while (!this.IsDisposed)
+        {
+            await Task.Delay(OperationPollInterval).ConfigureAwait(true);
+            if (this.IsDisposed)
+            {
+                break;
+            }
+
+            var status = TrayState.ParseUpdateStatus(await this._tray.GetJsonAsync("/api/control/update").ConfigureAwait(true));
+            if (status is null)
+            {
+                // HNMO stops for the installation: no answer is expected then.
+                if (installing)
+                {
+                    return (true, null);
+                }
+
+                if (++unreadable >= 5)
+                {
+                    return (false, this.T("The progress of the update could not be read. Check the HNMO version in the admin panel.", "Không đọc được tiến độ cập nhật. Hãy xem phiên bản HNMO trong trang quản trị."));
+                }
+
+                continue;
+            }
+
+            unreadable = 0;
+            this.ApplyUpdateStatus(status);
+            if (!status.IsRunning)
+            {
+                return status.State == "done"
+                    ? (true, this.T($"HNMO {status.Current} is installed.", $"Đã cài HNMO {status.Current}."))
+                    : (false, this.T("The update did not finish; HNMO stays on this version. ", "Cập nhật chưa xong, HNMO giữ phiên bản hiện tại. ") + status.Message);
+            }
+
+            installing = status.State == "installing";
+            this.ShowActionStatus(TrayState.UpdateProgressText(status, this.CurrentLanguage), TextMuted);
+        }
+
+        return (true, null);
     }
 
     private async Task RealmActionAsync(string season, string name, string action)
@@ -2771,7 +2982,7 @@ internal sealed class HostWindowForm : Form
             backupBtn.Enabled = true;
             PopulateList();
         };
-        var folderBtn = CreateButton(this.T("Open backups folder", "Mở thư mục sao lưu"), BgButton, TextLight, BorderLine);
+        var folderBtn = CreateButton(this.T("Open backups folder", "Mở thư mục sao lưu"), BgButton, TextLight, ButtonBorder);
         folderBtn.Click += (_, _) =>
         {
             var dir = Path.Combine(this._tray.RootDir, "save", "backups");
@@ -2781,7 +2992,7 @@ internal sealed class HostWindowForm : Form
                 Process.Start(new ProcessStartInfo("explorer.exe", dir) { UseShellExecute = true });
             });
         };
-        var closeBtn = CreateButton(this.T("Close", "Đóng"), BgButton, TextLight, BorderLine);
+        var closeBtn = CreateButton(this.T("Close", "Đóng"), BgButton, TextLight, ButtonBorder);
         closeBtn.DialogResult = DialogResult.Cancel;
         buttons.Controls.AddRange([backupBtn, folderBtn, closeBtn]);
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -2891,10 +3102,10 @@ internal sealed class HostWindowForm : Form
         }
 
         var buttons = NewFlow();
-        var confirmBtn = CreateButton(this.T("Restore backup", "Khôi phục ngay"), RedBadgeBg, RedAccent, NoticeBorder);
+        var confirmBtn = CreateButton(this.T("Restore backup", "Khôi phục ngay"), RedBadgeBg, RedAccent, DangerBorder);
         confirmBtn.Font = UiFont(9.5f, FontStyle.Bold);
         confirmBtn.DialogResult = DialogResult.OK;
-        var cancelBtn = CreateButton(this.T("Cancel", "Hủy"), BgButton, TextLight, BorderLine);
+        var cancelBtn = CreateButton(this.T("Cancel", "Hủy"), BgButton, TextLight, ButtonBorder);
         cancelBtn.DialogResult = DialogResult.Cancel;
         buttons.Controls.AddRange([confirmBtn, cancelBtn]);
         AddRow(layout, buttons);
@@ -2976,7 +3187,7 @@ internal sealed class HostWindowForm : Form
         fileSelect.Items.AddRange(["all", "launcher.log", "server.log", "database.log", "tray.log"]);
         fileSelect.SelectedIndex = 0;
         var searchBox = new TextBox { Width = 200, BackColor = BgCardInner, ForeColor = TextLight, PlaceholderText = this.T("Filter lines…", "Lọc dòng nhật ký…"), Margin = new Padding(0, 4, 8, 4) };
-        var refreshBtn = CreateButton(this.T("Refresh", "Làm mới"), BgButton, TextLight, BorderLine);
+        var refreshBtn = CreateButton(this.T("Refresh", "Làm mới"), BgButton, TextLight, ButtonBorder);
         tools.Controls.AddRange([fileSelect, searchBox, refreshBtn]);
         AddRow(layout, tools);
 
@@ -3046,7 +3257,7 @@ internal sealed class HostWindowForm : Form
                 this.ShowNotice(dlg, ok ? this.T("Log downloaded.", "Đã tải file nhật ký.") : this.T("Could not download log.", "Không thể tải file nhật ký."), "HNMO");
             }
         };
-        var closeBtn = CreateButton(this.T("Close", "Đóng"), BgButton, TextLight, BorderLine);
+        var closeBtn = CreateButton(this.T("Close", "Đóng"), BgButton, TextLight, ButtonBorder);
         closeBtn.DialogResult = DialogResult.Cancel;
         buttons.Controls.AddRange([downloadBtn, closeBtn]);
         AddRow(layout, buttons);
@@ -3071,10 +3282,10 @@ internal sealed class HostWindowForm : Form
         var yes = CreateButton(
             this.T("Yes", "Có"),
             warning ? RedAccent : GreenAccent,
-            warning ? TextLight : PrimaryBtnFore,
+            PrimaryBtnFore,
             warning ? RedAccent : GreenAccent);
         yes.DialogResult = DialogResult.Yes;
-        var no = CreateButton(this.T("No", "Không"), BgButton, TextLight, BorderLine);
+        var no = CreateButton(this.T("No", "Không"), BgButton, TextLight, ButtonBorder);
         no.DialogResult = DialogResult.No;
         buttons.Controls.AddRange([yes, no]);
         AddRow(layout, buttons);
@@ -3121,7 +3332,7 @@ internal sealed class HostWindowForm : Form
         var buttons = NewFlow();
         var ok = CreateButton(this.T("Continue", "Tiếp tục"), GreenAccent, PrimaryBtnFore, GreenAccent);
         ok.DialogResult = DialogResult.OK;
-        var cancel = CreateButton(this.T("Cancel", "Hủy"), BgButton, TextLight, BorderLine);
+        var cancel = CreateButton(this.T("Cancel", "Hủy"), BgButton, TextLight, ButtonBorder);
         cancel.DialogResult = DialogResult.Cancel;
         buttons.Controls.AddRange([ok, cancel]);
         AddRow(layout, buttons);
@@ -3145,7 +3356,7 @@ internal sealed class HostWindowForm : Form
         var buttons = NewFlow();
         var ok = CreateButton(this.T("Send", "Gửi"), GreenAccent, PrimaryBtnFore, GreenAccent);
         ok.DialogResult = DialogResult.OK;
-        var cancel = CreateButton(this.T("Cancel", "Hủy"), BgButton, TextLight, BorderLine);
+        var cancel = CreateButton(this.T("Cancel", "Hủy"), BgButton, TextLight, ButtonBorder);
         cancel.DialogResult = DialogResult.Cancel;
         buttons.Controls.AddRange([ok, cancel]);
         AddRow(layout, buttons);
@@ -3158,7 +3369,7 @@ internal sealed class HostWindowForm : Form
 
     private Button ActionButton(string key, string en, string vi, ButtonKind kind, bool localize = true)
     {
-        var btn = CreateButton(this.T(en, vi), BgButton, TextLight, BorderLine);
+        var btn = CreateButton(this.T(en, vi), BgButton, TextLight, ButtonBorder);
         StyleButton(btn, kind);
         if (localize)
         {
@@ -3166,20 +3377,6 @@ internal sealed class HostWindowForm : Form
         }
 
         btn.AccessibleName = key;
-        btn.EnabledChanged += (_, _) =>
-        {
-            // Flat buttons keep their colours when disabled; make "not possible now" obvious.
-            if (btn.Enabled)
-            {
-                StyleButton(btn, kind);
-            }
-            else
-            {
-                btn.BackColor = BgCardInner;
-                btn.ForeColor = TextMuted;
-                btn.FlatAppearance.BorderColor = BorderLine;
-            }
-        };
         this.RegisterAction(key, btn);
         return btn;
     }
@@ -3247,6 +3444,7 @@ internal sealed class HostWindowForm : Form
             Margin = new Padding(0, 3, 0, 3),
         };
         this.Loc(box, en, vi);
+        box.Paint += PaintDisabledCheckText;
         box.CheckedChanged += (_, _) =>
         {
             apply(box.Checked);
@@ -3280,7 +3478,7 @@ internal sealed class HostWindowForm : Form
             UseMnemonic = false,
             Margin = new Padding(0, 2, 0, 4),
         };
-        var btn = CreateButton(this.T(btnEn, btnVi), BgButton, TextLight, BorderLine);
+        var btn = CreateButton(this.T(btnEn, btnVi), BgButton, TextLight, ButtonBorder);
         this._localized[btn] = (btnEn, btnVi);
         var btnRow = NewFlow();
         btnRow.Controls.Add(btn);
@@ -3487,7 +3685,64 @@ internal sealed class HostWindowForm : Form
         };
         btn.FlatAppearance.BorderColor = border;
         btn.FlatAppearance.BorderSize = 1;
+        btn.Paint += PaintDisabledButton;
         return btn;
+    }
+
+    /// <summary>
+    /// Every disabled button gets the same quiet look. Windows would keep the colours of the enabled button and write its
+    /// text nearly black, which can't be read on the dark window.
+    /// </summary>
+    private static void PaintDisabledButton(object? sender, PaintEventArgs e)
+    {
+        if (sender is not Button { Enabled: false } btn)
+        {
+            return;
+        }
+
+        var inside = Rectangle.Inflate(btn.ClientRectangle, -1, -1);
+        using var back = new SolidBrush(BgCardInner);
+        e.Graphics.FillRectangle(back, btn.ClientRectangle);
+        if (btn.FlatAppearance.BorderSize > 0)
+        {
+            using var border = new Pen(DisabledBorder);
+            e.Graphics.DrawRectangle(border, 0, 0, btn.Width - 1, btn.Height - 1);
+        }
+
+        TextRenderer.DrawText(
+            e.Graphics,
+            btn.Text,
+            btn.Font,
+            inside,
+            TextMuted,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+    }
+
+    /// <summary>The same for the text of a disabled check box; its box is drawn by Windows.</summary>
+    private static void PaintDisabledCheckText(object? sender, PaintEventArgs e)
+    {
+        if (sender is not CheckBox { Enabled: false } box)
+        {
+            return;
+        }
+
+        var parent = box.Parent;
+        while (parent is { BackColor.A: < 255, Parent: not null })
+        {
+            parent = parent.Parent;
+        }
+
+        var glyph = CheckBoxRenderer.GetGlyphSize(e.Graphics, System.Windows.Forms.VisualStyles.CheckBoxState.UncheckedDisabled).Width + 2;
+        var text = new Rectangle(glyph, 0, box.Width - glyph, box.Height);
+        using var back = new SolidBrush(parent?.BackColor ?? BgCard);
+        e.Graphics.FillRectangle(back, text);
+        TextRenderer.DrawText(
+            e.Graphics,
+            box.Text,
+            box.Font,
+            text,
+            TextMuted,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
     }
 
     private static void StyleButton(Button btn, ButtonKind kind)
@@ -3495,8 +3750,8 @@ internal sealed class HostWindowForm : Form
         var (back, fore, border, bold) = kind switch
         {
             ButtonKind.Primary => (GreenAccent, PrimaryBtnFore, GreenAccent, true),
-            ButtonKind.Danger => (RedBadgeBg, RedAccent, NoticeBorder, false),
-            _ => (BgButton, TextLight, BorderLine, false),
+            ButtonKind.Danger => (RedBadgeBg, RedAccent, DangerBorder, false),
+            _ => (BgButton, TextLight, ButtonBorder, false),
         };
         btn.BackColor = back;
         btn.ForeColor = fore;

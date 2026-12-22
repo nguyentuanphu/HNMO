@@ -74,6 +74,7 @@ internal sealed class TrayAppContext : ApplicationContext
     private bool _summaryInFlight;
     private string? _lastSummaryError;
     private DateTime _hostUpdateCheckedUtc = DateTime.MinValue;
+    private DateTime _updateButtonReadUtc = DateTime.MinValue;
     private DateTimeOffset _processStartedUtc = DateTimeOffset.MinValue;
     private Icon? _currentIcon;
 
@@ -198,7 +199,7 @@ internal sealed class TrayAppContext : ApplicationContext
         }
     }
 
-    public async Task<JsonElement?> GetJsonAsync(string path)
+    public async Task<JsonElement?> GetJsonAsync(string path, TimeSpan? timeout = null)
     {
         if (this._http is null)
         {
@@ -214,7 +215,7 @@ internal sealed class TrayAppContext : ApplicationContext
                 req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", token);
             }
 
-            using var cts = new CancellationTokenSource(TrayTimeouts.Read);
+            using var cts = new CancellationTokenSource(timeout ?? TrayTimeouts.Read);
             using var res = await this._http.SendAsync(req, cts.Token).ConfigureAwait(true);
             if (!res.IsSuccessStatusCode)
             {
@@ -856,6 +857,7 @@ internal sealed class TrayAppContext : ApplicationContext
                 {
                     this.SetStatus(TrayStatus.Ready);
                     this.ShowHostUpdateBalloon();
+                    await this.RefreshUpdateButtonAsync().ConfigureAwait(true);
                     if (!this._readyNotified)
                     {
                         this._readyNotified = true;
@@ -989,6 +991,21 @@ internal sealed class TrayAppContext : ApplicationContext
         catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
         {
             TrayLog.Write(this._rootDir, "Host window status alerts failed: " + ex.Message);
+        }
+    }
+
+    // The update button names a new version HNMO already knows; only a click on it asks the Hub.
+    private async Task RefreshUpdateButtonAsync()
+    {
+        if (DateTime.UtcNow - this._updateButtonReadUtc < TimeSpan.FromMinutes(1))
+        {
+            return;
+        }
+
+        this._updateButtonReadUtc = DateTime.UtcNow;
+        if (TrayState.ParseUpdateStatus(await this.GetJsonAsync("/api/control/update").ConfigureAwait(true)) is { } status)
+        {
+            this._controlForm.ApplyUpdateStatus(status);
         }
     }
 
@@ -1161,14 +1178,12 @@ internal sealed class TrayAppContext : ApplicationContext
 
     private static Icon CreateStatusIcon(TrayStatus status)
     {
-        using var bmp = new Bitmap(16, 16);
+        using var bmp = new Bitmap(32, 32);
         using (var g = Graphics.FromImage(bmp))
         {
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.Clear(Color.FromArgb(24, 28, 38));
-            using var gold = new SolidBrush(Color.FromArgb(212, 175, 55));
-            using var font = new Font("Segoe UI", 8.5f, FontStyle.Bold, GraphicsUnit.Pixel);
-            g.DrawString("H", font, gold, 1, 2);
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.DrawImage(HnmoLogo.Picture, new Rectangle(0, 0, 32, 32));
 
             var dotColor = status switch
             {
@@ -1178,7 +1193,9 @@ internal sealed class TrayAppContext : ApplicationContext
                 _ => Color.Gray,
             };
             using var dotBrush = new SolidBrush(dotColor);
-            g.FillEllipse(dotBrush, 9, 9, 6, 6);
+            using var edge = new SolidBrush(Color.FromArgb(17, 22, 19));
+            g.FillEllipse(edge, 17, 17, 15, 15);
+            g.FillEllipse(dotBrush, 19, 19, 11, 11);
         }
 
         var hIcon = bmp.GetHicon();

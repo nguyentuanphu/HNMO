@@ -136,6 +136,13 @@ public partial class Index : IDisposable
         this._hubLinkStatus = this.ServiceProvider.GetService<IHostHubLinkService>()?.GetOfflineStatus()
             ?? DeveloperHub.IsHostLinkedToHub();
 
+        this.LoadChecklist();
+        if (await this.TryAutoOpenWizardAsync().ConfigureAwait(true))
+        {
+            return;
+        }
+
+        await this.ApplyConfiguredChecklistHintsAsync().ConfigureAwait(true);
         await this.LoadWeeklyAdminGiftsAsync().ConfigureAwait(true);
         await this.CheckAuditChainAsync().ConfigureAwait(true);
         await this.LoadBannedWordsNoticeAsync().ConfigureAwait(true);
@@ -464,6 +471,7 @@ public partial class Index : IDisposable
 
         this._isLoadingStatistics = false;
         this.LoadChecklist();
+        await this.ApplyConfiguredChecklistHintsAsync().ConfigureAwait(true);
         this.LoadTimeZone();
     }
 
@@ -529,6 +537,90 @@ public partial class Index : IDisposable
         }
     }
 
+    private static bool IsWelcomeWizardQuery(string uri)
+    {
+        var queryIndex = uri.IndexOf('?', StringComparison.Ordinal);
+        if (queryIndex < 0)
+        {
+            return false;
+        }
+
+        var query = uri[(queryIndex + 1)..];
+        var fragmentIndex = query.IndexOf('#', StringComparison.Ordinal);
+        if (fragmentIndex >= 0)
+        {
+            query = query[..fragmentIndex];
+        }
+
+        foreach (var part in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (part.Equals("welcome=1", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private async Task<bool> TryAutoOpenWizardAsync()
+    {
+        if (AdminNavigationPreferences.NormalizeRoute(this.Navigation.ToBaseRelativePath(this.Navigation.Uri)) == "host")
+        {
+            return false;
+        }
+
+        var shouldAutoOpen = this._checklist.ShouldAutoOpenOnFirstRun
+            || (this._checklist.ShouldPromptWizard && IsWelcomeWizardQuery(this.Navigation.Uri));
+        if (!shouldAutoOpen)
+        {
+            return false;
+        }
+
+        if (this.ServiceProvider.GetService<AuthenticationStateProvider>() is not { } authState
+            || this.ServiceProvider.GetService<IAuthorizationService>() is not { } authorization)
+        {
+            return false;
+        }
+
+        var user = (await authState.GetAuthenticationStateAsync().ConfigureAwait(true)).User;
+        if (!(await authorization.AuthorizeAsync(user, AdminPolicies.Administrator).ConfigureAwait(true)).Succeeded)
+        {
+            return false;
+        }
+
+        if (this._checklist.PendingFirstRunAutoOpen)
+        {
+            if (this.ServiceProvider.GetService<ISetupWizardService>() is { } wizard)
+            {
+                this._checklist = wizard.ConsumeFirstRunAutoOpen();
+            }
+            else
+            {
+                this._checklist.PendingFirstRunAutoOpen = false;
+                this.PersistChecklistFallback();
+            }
+        }
+
+        this.Navigation.NavigateTo("finish-setup", replace: true);
+        return true;
+    }
+
+    private async Task ApplyConfiguredChecklistHintsAsync()
+    {
+        try
+        {
+            if (this.ServiceProvider.GetService<ISetupWizardService>() is SetupWizardService concrete)
+            {
+                this._checklist = await concrete.LoadEffectiveChecklistAsync().ConfigureAwait(true);
+            }
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogWarning(ex, "Couldn't refresh finish-setup checklist hints.");
+        }
+    }
+
     private void LoadChecklist()
     {
         try
@@ -547,6 +639,7 @@ public partial class Index : IDisposable
             if (row is not null)
             {
                 this._checklist = JsonSerializer.Deserialize<SetupWizardChecklistState>(row.PayloadJson) ?? new SetupWizardChecklistState();
+                this._checklist.CurrentStep = Math.Clamp(this._checklist.CurrentStep, 1, 5);
             }
         }
         catch (Exception ex)
@@ -555,28 +648,61 @@ public partial class Index : IDisposable
         }
     }
 
-    private void ToggleChecklistItem(string key, bool value)
+    private async Task<bool> IsAdministratorAsync()
     {
+        if (this.ServiceProvider.GetService<AuthenticationStateProvider>() is not { } authState
+            || this.ServiceProvider.GetService<IAuthorizationService>() is not { } authorization)
+        {
+            return false;
+        }
+
+        var user = (await authState.GetAuthenticationStateAsync().ConfigureAwait(true)).User;
+        return (await authorization.AuthorizeAsync(user, AdminPolicies.Administrator).ConfigureAwait(true)).Succeeded;
+    }
+
+    private async Task ToggleChecklistItem(string key, bool value)
+    {
+        if (!await this.IsAdministratorAsync().ConfigureAwait(true))
+        {
+            return;
+        }
+
         if (this.ServiceProvider.GetService<ISetupWizardService>() is { } wizard)
         {
             this._checklist = wizard.ToggleChecklistItem(key, value);
+            await this.ApplyConfiguredChecklistHintsAsync().ConfigureAwait(true);
             return;
         }
 
         switch (key)
         {
-            case "gameName": this._checklist.GameName = value; break;
-            case "webAddress": this._checklist.WebAddress = value; break;
+            case "gameName":
+                this._checklist.GameName = value;
+                SetupWizardService.UpdateDismissedHint(this._checklist, "gameName", value);
+                break;
+            case "webAddress":
+                this._checklist.WebAddress = value;
+                SetupWizardService.UpdateDismissedHint(this._checklist, "webAddress", value);
+                break;
             case "seasons": this._checklist.Seasons = value; break;
             case "payments": this._checklist.Payments = value; break;
-            case "email": this._checklist.Email = value; break;
+            case "email":
+                this._checklist.Email = value;
+                SetupWizardService.UpdateDismissedHint(this._checklist, "email", value);
+                break;
+            case "safety": this._checklist.Safety = value; break;
         }
 
         this.PersistChecklistFallback();
     }
 
-    private void DismissSetupWizard()
+    private async Task DismissSetupWizard()
     {
+        if (!await this.IsAdministratorAsync().ConfigureAwait(true))
+        {
+            return;
+        }
+
         if (this.ServiceProvider.GetService<ISetupWizardService>() is { } wizard)
         {
             this._checklist = wizard.DismissWizard();
@@ -584,6 +710,7 @@ public partial class Index : IDisposable
         }
 
         this._checklist.WizardDismissed = true;
+        this._checklist.PendingFirstRunAutoOpen = false;
         this._checklist.DismissedAtUtc = DateTime.UtcNow;
         this.PersistChecklistFallback();
     }
