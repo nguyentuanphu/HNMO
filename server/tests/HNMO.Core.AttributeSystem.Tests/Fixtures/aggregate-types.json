@@ -1,0 +1,651 @@
+{
+  "suite": "aggregate-types",
+  "specVersion": "v1",
+  "sourceCommit": "cbcfbc6c0",
+  "verificationNote": "Statically computed using IEEE-754 float32 rules (with double accumulator for Sum, matching .NET BCL Enumerable.Sum) derived from the spec. Not executed by the C# parity harness.",
+  "vectors": [
+    {
+      "id": "AGG-01",
+      "description": "Empty composable attribute returns 0",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "elements": [],
+        "innerMaximumValue": null,
+        "definitionMaximumValue": null
+      },
+      "expected": {
+        "value": "0.0",
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "AGG-02",
+      "description": "Single AddRaw element",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "elements": [
+          {
+            "value": 4711,
+            "aggregateType": "AddRaw"
+          }
+        ],
+        "innerMaximumValue": null,
+        "definitionMaximumValue": null
+      },
+      "expected": {
+        "value": 4711.0,
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "AGG-03",
+      "description": "Multiple AddRaw elements",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "elements": [
+          {
+            "value": 3000,
+            "aggregateType": "AddRaw"
+          },
+          {
+            "value": 5000,
+            "aggregateType": "AddRaw"
+          }
+        ],
+        "innerMaximumValue": null,
+        "definitionMaximumValue": null
+      },
+      "expected": {
+        "value": 8000.0,
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "AGG-04",
+      "description": "AddRaw + Multiplicate",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "elements": [
+          {
+            "value": 3000,
+            "aggregateType": "AddRaw"
+          },
+          {
+            "value": 5,
+            "aggregateType": "Multiplicate"
+          }
+        ],
+        "innerMaximumValue": null,
+        "definitionMaximumValue": null
+      },
+      "expected": {
+        "value": 15000.0,
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "AGG-05",
+      "description": "AddRaw + Multiplicate + AddFinal",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "elements": [
+          {
+            "value": 3000,
+            "aggregateType": "AddRaw"
+          },
+          {
+            "value": 5,
+            "aggregateType": "Multiplicate"
+          },
+          {
+            "value": 1000,
+            "aggregateType": "AddFinal"
+          }
+        ],
+        "innerMaximumValue": null,
+        "definitionMaximumValue": null
+      },
+      "expected": {
+        "value": 16000.0,
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "AGG-06",
+      "description": "AddRaw + multiple Maximum elements",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "elements": [
+          {
+            "value": 3000,
+            "aggregateType": "AddRaw"
+          },
+          {
+            "value": 5,
+            "aggregateType": "Maximum"
+          },
+          {
+            "value": 1000,
+            "aggregateType": "Maximum"
+          }
+        ],
+        "innerMaximumValue": null,
+        "definitionMaximumValue": null
+      },
+      "expected": {
+        "value": 4000.0,
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "AGG-07",
+      "description": "Multiplicate elements only (implicit raw = 1)",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "elements": [
+          {
+            "value": 5,
+            "aggregateType": "Multiplicate"
+          },
+          {
+            "value": 1000,
+            "aggregateType": "Multiplicate"
+          }
+        ],
+        "innerMaximumValue": null,
+        "definitionMaximumValue": null
+      },
+      "expected": {
+        "value": 5000.0,
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "AGG-08",
+      "description": "Single Multiplicate element only (implicit raw = 1)",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "elements": [
+          {
+            "value": 1.5,
+            "aggregateType": "Multiplicate"
+          }
+        ],
+        "innerMaximumValue": null,
+        "definitionMaximumValue": null
+      },
+      "expected": {
+        "value": 1.5,
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "AGG-09",
+      "description": "Multiplicate + AddFinal (NOT multiplier-only, raw stays 0)",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "elements": [
+          {
+            "value": 5,
+            "aggregateType": "Multiplicate"
+          },
+          {
+            "value": 1000,
+            "aggregateType": "AddFinal"
+          }
+        ],
+        "innerMaximumValue": null,
+        "definitionMaximumValue": null
+      },
+      "expected": {
+        "value": 1000.0,
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "AGG-10",
+      "description": "Multiplicate + AddRaw(0) (NOT multiplier-only, raw stays 0)",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "elements": [
+          {
+            "value": 5,
+            "aggregateType": "Multiplicate"
+          },
+          {
+            "value": 0,
+            "aggregateType": "AddRaw"
+          }
+        ],
+        "innerMaximumValue": null,
+        "definitionMaximumValue": null
+      },
+      "expected": {
+        "value": "0.0",
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "AGG-11",
+      "description": "Multiplicate + Maximum(0) (NOT multiplier-only, raw stays 0)",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "elements": [
+          {
+            "value": 5,
+            "aggregateType": "Multiplicate"
+          },
+          {
+            "value": 0,
+            "aggregateType": "Maximum"
+          }
+        ],
+        "innerMaximumValue": null,
+        "definitionMaximumValue": null
+      },
+      "expected": {
+        "value": "0.0",
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "AGG-12",
+      "description": "AddFinal only",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "elements": [
+          {
+            "value": 250,
+            "aggregateType": "AddFinal"
+          },
+          {
+            "value": 50,
+            "aggregateType": "AddFinal"
+          }
+        ],
+        "innerMaximumValue": null,
+        "definitionMaximumValue": null
+      },
+      "expected": {
+        "value": 300.0,
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "AGG-13",
+      "description": "Maximum only (positive)",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "elements": [
+          {
+            "value": 20,
+            "aggregateType": "Maximum"
+          },
+          {
+            "value": 75,
+            "aggregateType": "Maximum"
+          },
+          {
+            "value": 40,
+            "aggregateType": "Maximum"
+          }
+        ],
+        "innerMaximumValue": null,
+        "definitionMaximumValue": null
+      },
+      "expected": {
+        "value": 75.0,
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "AGG-14",
+      "description": "All four aggregate types together",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "elements": [
+          {
+            "value": 100,
+            "aggregateType": "AddRaw"
+          },
+          {
+            "value": 30,
+            "aggregateType": "Maximum"
+          },
+          {
+            "value": 80,
+            "aggregateType": "Maximum"
+          },
+          {
+            "value": 2,
+            "aggregateType": "Multiplicate"
+          },
+          {
+            "value": 1.5,
+            "aggregateType": "Multiplicate"
+          },
+          {
+            "value": 50,
+            "aggregateType": "AddFinal"
+          }
+        ],
+        "innerMaximumValue": null,
+        "definitionMaximumValue": null
+      },
+      "expected": {
+        "value": 590.0,
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "AGG-15",
+      "description": "Inner maximum cap applied",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "elements": [
+          {
+            "value": 300,
+            "aggregateType": "AddRaw"
+          },
+          {
+            "value": 200,
+            "aggregateType": "AddFinal"
+          }
+        ],
+        "innerMaximumValue": 350,
+        "definitionMaximumValue": null
+      },
+      "expected": {
+        "value": 350.0,
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "AGG-16",
+      "description": "Definition maximum cap applied",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "elements": [
+          {
+            "value": 300,
+            "aggregateType": "AddRaw"
+          },
+          {
+            "value": 200,
+            "aggregateType": "AddFinal"
+          }
+        ],
+        "innerMaximumValue": null,
+        "definitionMaximumValue": 200
+      },
+      "expected": {
+        "value": 200.0,
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "AGG-17",
+      "description": "Both inner and definition caps (tighter definition wins)",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "elements": [
+          {
+            "value": 500,
+            "aggregateType": "AddRaw"
+          }
+        ],
+        "innerMaximumValue": 300,
+        "definitionMaximumValue": 200
+      },
+      "expected": {
+        "value": 200.0,
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "AGG-18",
+      "description": "Both inner and definition caps (tighter inner wins)",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "elements": [
+          {
+            "value": 500,
+            "aggregateType": "AddRaw"
+          }
+        ],
+        "innerMaximumValue": 150,
+        "definitionMaximumValue": 200
+      },
+      "expected": {
+        "value": 150.0,
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "AGG-19",
+      "description": "Empty composable with negative Definition.MaximumValue still returns 0",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "elements": [],
+        "innerMaximumValue": null,
+        "definitionMaximumValue": -5
+      },
+      "expected": {
+        "value": "0.0",
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "AGG-20",
+      "description": "Element removal simulation: before removing multiplier",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "elements": [
+          {
+            "value": 3000,
+            "aggregateType": "AddRaw"
+          },
+          {
+            "value": 5,
+            "aggregateType": "Multiplicate"
+          },
+          {
+            "value": 1000,
+            "aggregateType": "AddFinal"
+          }
+        ],
+        "innerMaximumValue": null,
+        "definitionMaximumValue": null
+      },
+      "expected": {
+        "value": 16000.0,
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "AGG-21",
+      "description": "Element removal simulation: after removing multiplier",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "elements": [
+          {
+            "value": 3000,
+            "aggregateType": "AddRaw"
+          },
+          {
+            "value": 1000,
+            "aggregateType": "AddFinal"
+          }
+        ],
+        "innerMaximumValue": null,
+        "definitionMaximumValue": null
+      },
+      "expected": {
+        "value": 4000.0,
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "AGG-22",
+      "description": "Fractional divider via AddRaw + Multiplicate",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "elements": [
+          {
+            "value": 100,
+            "aggregateType": "AddRaw"
+          },
+          {
+            "value": 0.5,
+            "aggregateType": "Multiplicate"
+          },
+          {
+            "value": 10,
+            "aggregateType": "AddFinal"
+          }
+        ],
+        "innerMaximumValue": null,
+        "definitionMaximumValue": null
+      },
+      "expected": {
+        "value": 60.0,
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "AGG-23",
+      "description": "Multiple multipliers including 0",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "elements": [
+          {
+            "value": 100,
+            "aggregateType": "AddRaw"
+          },
+          {
+            "value": 2,
+            "aggregateType": "Multiplicate"
+          },
+          {
+            "value": 0,
+            "aggregateType": "Multiplicate"
+          },
+          {
+            "value": 25,
+            "aggregateType": "AddFinal"
+          }
+        ],
+        "innerMaximumValue": null,
+        "definitionMaximumValue": null
+      },
+      "expected": {
+        "value": 25.0,
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "AGG-24",
+      "description": "Negative Maximum values only (MaxBy picks least negative -2, not 0)",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "elements": [
+          {
+            "value": -5,
+            "aggregateType": "Maximum"
+          },
+          {
+            "value": -2,
+            "aggregateType": "Maximum"
+          },
+          {
+            "value": -10,
+            "aggregateType": "Maximum"
+          }
+        ],
+        "innerMaximumValue": null,
+        "definitionMaximumValue": null
+      },
+      "expected": {
+        "value": -2.0,
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "AGG-25",
+      "description": "AddRaw + negative Maximum values",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "elements": [
+          {
+            "value": 10,
+            "aggregateType": "AddRaw"
+          },
+          {
+            "value": -5,
+            "aggregateType": "Maximum"
+          },
+          {
+            "value": -2,
+            "aggregateType": "Maximum"
+          }
+        ],
+        "innerMaximumValue": null,
+        "definitionMaximumValue": null
+      },
+      "expected": {
+        "value": 8.0,
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "AGG-26",
+      "description": "AddRaw + Multiplicate + negative AddFinal",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "elements": [
+          {
+            "value": 100,
+            "aggregateType": "AddRaw"
+          },
+          {
+            "value": 1.5,
+            "aggregateType": "Multiplicate"
+          },
+          {
+            "value": -200,
+            "aggregateType": "AddFinal"
+          }
+        ],
+        "innerMaximumValue": null,
+        "definitionMaximumValue": null
+      },
+      "expected": {
+        "value": -50.0,
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "AGG-27",
+      "description": "Unknown/out-of-range AggregateType ignored in sums but breaks multiplier-only",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "elements": [
+          {
+            "value": 5,
+            "aggregateType": "Multiplicate"
+          },
+          {
+            "value": 99,
+            "aggregateType": "Unknown_99"
+          }
+        ],
+        "innerMaximumValue": null,
+        "definitionMaximumValue": null
+      },
+      "expected": {
+        "value": "0.0",
+        "precision": "float32"
+      }
+    }
+  ]
+}

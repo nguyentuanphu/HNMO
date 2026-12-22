@@ -1,0 +1,466 @@
+{
+  "suite": "edge-cases",
+  "specVersion": "v1",
+  "sourceCommit": "cbcfbc6c0",
+  "verificationNote": "Statically derived from spec rules and IEEE-754 float32/float64 semantics. Note EDGE-24: Disposed ComposableAttribute unsubscribes so cached value is NOT invalidated; if cache was cold, reading pulls 2.0, if warm it keeps 1.0. Not executed by the C# parity harness.",
+  "vectors": [
+    {
+      "id": "EDGE-01",
+      "description": "Double-precision accumulator in Sum differs from naive float32 sum: [16777216.0, 1.0, 1.0]",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "elements": [
+          {
+            "value": 16777216.0,
+            "aggregateType": "AddRaw"
+          },
+          {
+            "value": 1.0,
+            "aggregateType": "AddRaw"
+          },
+          {
+            "value": 1.0,
+            "aggregateType": "AddRaw"
+          }
+        ]
+      },
+      "expected": {
+        "value": 16777218.0,
+        "naiveFloat32SumWouldBe": 16777216.0
+      }
+    },
+    {
+      "id": "EDGE-02",
+      "description": "Float32 overflow in Multiplicate yields +Infinity",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "elements": [
+          {
+            "value": 1e+38,
+            "aggregateType": "AddRaw"
+          },
+          {
+            "value": 10.0,
+            "aggregateType": "Multiplicate"
+          }
+        ]
+      },
+      "expected": {
+        "value": "Infinity"
+      }
+    },
+    {
+      "id": "EDGE-03",
+      "description": "Float32 underflow in Multiplicate yields 0.0",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "elements": [
+          {
+            "value": 1e-30,
+            "aggregateType": "AddRaw"
+          },
+          {
+            "value": 1e-20,
+            "aggregateType": "Multiplicate"
+          }
+        ]
+      },
+      "expected": {
+        "value": "0.0"
+      }
+    },
+    {
+      "id": "EDGE-04",
+      "description": "Float32 overflow capped by Definition.MaximumValue returns cap (Infinity > cap)",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "elements": [
+          {
+            "value": 1e+38,
+            "aggregateType": "AddRaw"
+          },
+          {
+            "value": 10.0,
+            "aggregateType": "Multiplicate"
+          }
+        ],
+        "definitionMaximumValue": 200.0
+      },
+      "expected": {
+        "value": 200.0
+      }
+    },
+    {
+      "id": "EDGE-05",
+      "description": "Single NaN Maximum element propagates NaN",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "elements": [
+          {
+            "value": "NaN",
+            "aggregateType": "Maximum"
+          }
+        ]
+      },
+      "expected": {
+        "value": "NaN"
+      }
+    },
+    {
+      "id": "EDGE-06",
+      "description": "MaxBy ignores NaN when non-NaN element exists (5.0 beats NaN regardless of order)",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "elements": [
+          {
+            "value": "NaN",
+            "aggregateType": "Maximum"
+          },
+          {
+            "value": 5.0,
+            "aggregateType": "Maximum"
+          }
+        ]
+      },
+      "expected": {
+        "value": 5.0
+      }
+    },
+    {
+      "id": "EDGE-07",
+      "description": "NaN in AddRaw poisons final result even when MaximumValue cap is set (Math.Min returns NaN)",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "elements": [
+          {
+            "value": "NaN",
+            "aggregateType": "AddRaw"
+          },
+          {
+            "value": 10.0,
+            "aggregateType": "AddRaw"
+          }
+        ],
+        "definitionMaximumValue": 100.0
+      },
+      "expected": {
+        "value": "NaN"
+      }
+    },
+    {
+      "id": "EDGE-08",
+      "description": "0.0 * Infinity yields NaN",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "elements": [
+          {
+            "value": 0.0,
+            "aggregateType": "AddRaw"
+          },
+          {
+            "value": "Infinity",
+            "aggregateType": "Multiplicate"
+          }
+        ]
+      },
+      "expected": {
+        "value": "NaN"
+      }
+    },
+    {
+      "id": "EDGE-09",
+      "description": "+Infinity + -Infinity yields NaN",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "elements": [
+          {
+            "value": "Infinity",
+            "aggregateType": "AddRaw"
+          },
+          {
+            "value": "-Infinity",
+            "aggregateType": "AddRaw"
+          }
+        ]
+      },
+      "expected": {
+        "value": "NaN"
+      }
+    },
+    {
+      "id": "EDGE-10",
+      "description": "Single AddRaw(-0.0) yields +0.0 because Sum initializes double accumulator to +0.0 (+0.0 + -0.0 = +0.0 in IEEE 754)",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "elements": [
+          {
+            "value": "-0.0",
+            "aggregateType": "AddRaw"
+          }
+        ]
+      },
+      "expected": {
+        "value": "0.0"
+      }
+    },
+    {
+      "id": "EDGE-10b",
+      "description": "Single Multiplicate(-0.0) yields +0.0 (implicit raw +1.0 * -0.0 = -0.0, then -0.0 + +0.0 final = +0.0 in IEEE 754)",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "elements": [
+          {
+            "value": "-0.0",
+            "aggregateType": "Multiplicate"
+          }
+        ]
+      },
+      "expected": {
+        "value": "0.0"
+      }
+    },
+    {
+      "id": "EDGE-11",
+      "description": "SimpleElement deadband ignores exact threshold delta: 0.0 -> 0.00001f (|0.0f - 0.00001f| == 0.00001f, not strictly greater)",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "type": "SimpleElement",
+        "initialValue": 0.0,
+        "assignValue": 1e-05
+      },
+      "expected": {
+        "storedValue": 0.0,
+        "valueChangedRaised": false
+      }
+    },
+    {
+      "id": "EDGE-11b",
+      "description": "SimpleElement deadband boundary rounding in float32: 1.0 -> 1.00001f triggers update (|1.0f - 1.00001f| = 1.001358e-5f > 9.9999997e-6f)",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "type": "SimpleElement",
+        "initialValue": 1.0,
+        "assignValue": 1.00001
+      },
+      "expected": {
+        "storedValue": 1.0000100135803223,
+        "valueChangedRaised": true
+      }
+    },
+    {
+      "id": "EDGE-12",
+      "description": "SimpleElement deadband accepts delta > 0.00001f",
+      "verification": "static-from-spec",
+      "input": {
+        "type": "SimpleElement",
+        "initialValue": 1.0,
+        "assignValue": 1.00002
+      },
+      "expected": {
+        "storedValue": 1.0000200271606445,
+        "valueChangedRaised": true
+      }
+    },
+    {
+      "id": "EDGE-13",
+      "description": "SimpleElement setter silently ignores NaN (|old - NaN| > 1e-5 is false)",
+      "verification": "static-from-spec",
+      "input": {
+        "type": "SimpleElement",
+        "initialValue": 5.0,
+        "assignValue": "NaN"
+      },
+      "expected": {
+        "storedValue": 5.0,
+        "valueChangedRaised": false
+      }
+    },
+    {
+      "id": "EDGE-14",
+      "description": "StatAttribute deadband ignores exact threshold delta: 0.0 -> 0.01f (1000x coarser than SimpleElement)",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "type": "StatAttribute",
+        "initialValue": 0.0,
+        "assignValue": 0.01
+      },
+      "expected": {
+        "storedValue": 0.0,
+        "valueChangedRaised": false
+      }
+    },
+    {
+      "id": "EDGE-14b",
+      "description": "StatAttribute deadband boundary rounding in float32: 10.0 -> 10.01f triggers update (|10.0f - 10.01f| = 0.010000229f > 0.0099999998f)",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "type": "StatAttribute",
+        "initialValue": 10.0,
+        "assignValue": 10.01
+      },
+      "expected": {
+        "storedValue": 10.010000228881836,
+        "valueChangedRaised": true
+      }
+    },
+    {
+      "id": "EDGE-15",
+      "description": "StatAttribute deadband accepts delta > 0.01f",
+      "verification": "static-from-spec",
+      "input": {
+        "type": "StatAttribute",
+        "initialValue": 10.0,
+        "assignValue": 10.02
+      },
+      "expected": {
+        "storedValue": 10.020000457763672,
+        "valueChangedRaised": true
+      }
+    },
+    {
+      "id": "EDGE-16",
+      "description": "StatAttribute setter silently ignores NaN",
+      "verification": "static-from-spec",
+      "input": {
+        "type": "StatAttribute",
+        "initialValue": 10.0,
+        "assignValue": "NaN"
+      },
+      "expected": {
+        "storedValue": 10.0,
+        "valueChangedRaised": false
+      }
+    },
+    {
+      "id": "EDGE-17",
+      "description": "Querying null or missing attribute returns 0.0",
+      "verification": "static-from-spec",
+      "input": {
+        "query": null
+      },
+      "expected": {
+        "value": 0.0
+      }
+    },
+    {
+      "id": "EDGE-18",
+      "description": "AttributeDefinition equality is by Guid Id only; lookup with fresh copy enforces stored MaximumValue",
+      "verification": "static-from-spec",
+      "input": {
+        "storedDefinition": {
+          "id": "BACC1115-1E8B-4E62-B952-8F8DDB58A949",
+          "designation": "Attack Speed",
+          "maximumValue": 200
+        },
+        "storedValue": 5000,
+        "queryDefinition": {
+          "id": "BACC1115-1E8B-4E62-B952-8F8DDB58A949",
+          "designation": "Other",
+          "maximumValue": null
+        }
+      },
+      "expected": {
+        "definitionsEqual": true,
+        "sameHashCode": true,
+        "value": 200.0
+      }
+    },
+    {
+      "id": "EDGE-19",
+      "description": "SetStatAttribute on non-StatAttribute returns false without modifying value",
+      "verification": "static-from-spec",
+      "input": {
+        "targetType": "ComposableAttribute",
+        "initialValue": 10.0,
+        "setStatValue": 99.0
+      },
+      "expected": {
+        "returnValue": false,
+        "resultingValue": 10.0
+      }
+    },
+    {
+      "id": "EDGE-20",
+      "description": "AddElement targeting an existing StatAttribute throws ArgumentException",
+      "verification": "static-from-spec",
+      "input": {
+        "targetType": "StatAttribute",
+        "addElementValue": 5.0
+      },
+      "expected": {
+        "throws": "ArgumentException"
+      }
+    },
+    {
+      "id": "EDGE-21",
+      "description": "Cyclic relationship (A -> B -> A) has no cycle detection and causes StackOverflowException on read",
+      "verification": "static-from-spec",
+      "input": {
+        "relationships": [
+          {
+            "target": "A",
+            "input": "B",
+            "operand": 1,
+            "operator": "Multiply",
+            "aggregateType": "AddRaw"
+          },
+          {
+            "target": "B",
+            "input": "A",
+            "operand": 1,
+            "operator": "Multiply",
+            "aggregateType": "AddRaw"
+          }
+        ],
+        "query": "A"
+      },
+      "expected": {
+        "behavior": "StackOverflowException (unbounded recursion; no cycle guard)"
+      }
+    },
+    {
+      "id": "EDGE-22",
+      "description": "AttributeDisplayNames returns localized name only when InvariantCulture Name_<key> equals Designation",
+      "verification": "static-from-spec",
+      "input": {
+        "designation": "Base Strength",
+        "culture": "vi"
+      },
+      "expected": {
+        "displayName": "S\u1ee9c m\u1ea1nh g\u1ed1c",
+        "customDesignationUnchanged": true
+      }
+    },
+    {
+      "id": "EDGE-23",
+      "description": "AttributeDisplayNames leaves mismatched built-in designation unlocalized (Is MU Helper active)",
+      "verification": "static-from-spec",
+      "input": {
+        "designation": "Is MU Helper active",
+        "invariantResxValue": "Is auto play active",
+        "culture": "vi"
+      },
+      "expected": {
+        "displayName": "Is MU Helper active",
+        "localized": false
+      }
+    },
+    {
+      "id": "EDGE-24",
+      "description": "Disposed ComposableAttribute retains elements and stops following element ValueChanged events (warm cache stays stale; cold cache reads live value)",
+      "verification": "static-from-spec",
+      "input": {
+        "initialElementValue": 1.0,
+        "warmCacheBeforeDispose": true,
+        "dispose": true,
+        "newElementValue": 2.0
+      },
+      "expected": {
+        "valueChangedRaised": false,
+        "elementStillInCollection": true,
+        "valueWhenWarmCacheBeforeDispose": 1.0,
+        "valueWhenColdCacheBeforeDispose": 2.0
+      }
+    }
+  ]
+}

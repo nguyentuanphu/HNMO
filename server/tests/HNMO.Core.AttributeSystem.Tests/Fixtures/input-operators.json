@@ -1,0 +1,391 @@
+{
+  "suite": "input-operators",
+  "specVersion": "v1",
+  "sourceCommit": "cbcfbc6c0",
+  "verificationNote": "Statically computed using IEEE-754 float32 rules (double Math.Pow cast to float32, double Sum cast to float32) derived from the spec. Not executed by the C# parity harness.",
+  "vectors": [
+    {
+      "id": "OP-01",
+      "description": "Add with two inputs",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "inputElements": [
+          1,
+          2
+        ],
+        "inputOperand": 10.0,
+        "inputOperator": "Add"
+      },
+      "expected": {
+        "value": 13.0,
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "OP-02",
+      "description": "Multiply with two inputs",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "inputElements": [
+          1,
+          2
+        ],
+        "inputOperand": 10.0,
+        "inputOperator": "Multiply"
+      },
+      "expected": {
+        "value": 30.0,
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "OP-03",
+      "description": "Exponentiate (sum ^ operand)",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "inputElements": [
+          1,
+          2
+        ],
+        "inputOperand": 10.0,
+        "inputOperator": "Exponentiate"
+      },
+      "expected": {
+        "value": 59049.0,
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "OP-04",
+      "description": "ExponentiateByAttribute (operand ^ sum)",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "inputElements": [
+          1,
+          2
+        ],
+        "inputOperand": 10.0,
+        "inputOperator": "ExponentiateByAttribute"
+      },
+      "expected": {
+        "value": 1000.0,
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "OP-05",
+      "description": "Maximum (sum > operand)",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "inputElements": [
+          10,
+          5
+        ],
+        "inputOperand": 12.0,
+        "inputOperator": "Maximum"
+      },
+      "expected": {
+        "value": 15.0,
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "OP-06",
+      "description": "Maximum (operand > sum)",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "inputElements": [
+          1,
+          2
+        ],
+        "inputOperand": 10.0,
+        "inputOperator": "Maximum"
+      },
+      "expected": {
+        "value": 10.0,
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "OP-07",
+      "description": "Minimum (sum < operand)",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "inputElements": [
+          1,
+          2
+        ],
+        "inputOperand": 10.0,
+        "inputOperator": "Minimum"
+      },
+      "expected": {
+        "value": 3.0,
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "OP-08",
+      "description": "Minimum (operand < sum)",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "inputElements": [
+          10,
+          5
+        ],
+        "inputOperand": 12.0,
+        "inputOperator": "Minimum"
+      },
+      "expected": {
+        "value": 12.0,
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "OP-09",
+      "description": "Empty inputs with Add returns 0 + operand",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "inputElements": [],
+        "inputOperand": 7.0,
+        "inputOperator": "Add"
+      },
+      "expected": {
+        "value": 7.0,
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "OP-10",
+      "description": "Empty inputs with Multiply returns 0",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "inputElements": [],
+        "inputOperand": 7.0,
+        "inputOperator": "Multiply"
+      },
+      "expected": {
+        "value": "0.0",
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "OP-11",
+      "description": "Empty inputs with Exponentiate (0 ^ 0 = 1)",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "inputElements": [],
+        "inputOperand": "0.0",
+        "inputOperator": "Exponentiate"
+      },
+      "expected": {
+        "value": 1.0,
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "OP-12",
+      "description": "Empty inputs with Exponentiate (0 ^ 2 = 0)",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "inputElements": [],
+        "inputOperand": 2.0,
+        "inputOperator": "Exponentiate"
+      },
+      "expected": {
+        "value": "0.0",
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "OP-13",
+      "description": "Empty inputs with Exponentiate (0 ^ -1 = Infinity)",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "inputElements": [],
+        "inputOperand": -1.0,
+        "inputOperator": "Exponentiate"
+      },
+      "expected": {
+        "value": "Infinity",
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "OP-14",
+      "description": "Fractional divider via Multiply (300 * (float)(1.0/3.0))",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "inputElements": [
+          300
+        ],
+        "inputOperand": 0.3333333432674408,
+        "inputOperator": "Multiply"
+      },
+      "expected": {
+        "value": 100.0,
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "OP-15",
+      "description": "Fractional divider via Multiply (100 * (float)(1.0/6.0))",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "inputElements": [
+          100
+        ],
+        "inputOperand": 0.1666666716337204,
+        "inputOperator": "Multiply"
+      },
+      "expected": {
+        "value": 16.666667938232422,
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "OP-16",
+      "description": "Fractional exponent (square root via 0.5)",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "inputElements": [
+          9
+        ],
+        "inputOperand": 0.5,
+        "inputOperator": "Exponentiate"
+      },
+      "expected": {
+        "value": 3.0,
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "OP-17",
+      "description": "ExponentiateByAttribute negative exponent (2 ^ -3)",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "inputElements": [
+          -3
+        ],
+        "inputOperand": 2.0,
+        "inputOperator": "ExponentiateByAttribute"
+      },
+      "expected": {
+        "value": 0.125,
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "OP-18",
+      "description": "Negative base with fractional exponent yields NaN",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "inputElements": [
+          -2
+        ],
+        "inputOperand": 0.5,
+        "inputOperator": "Exponentiate"
+      },
+      "expected": {
+        "value": "NaN",
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "OP-19",
+      "description": "Negative sum with Minimum",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "inputElements": [
+          -10,
+          -5
+        ],
+        "inputOperand": -12.0,
+        "inputOperator": "Minimum"
+      },
+      "expected": {
+        "value": -15.0,
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "OP-20",
+      "description": "Negative sum with Maximum",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "inputElements": [
+          -10,
+          -5
+        ],
+        "inputOperand": -12.0,
+        "inputOperator": "Maximum"
+      },
+      "expected": {
+        "value": -12.0,
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "OP-21",
+      "description": "Float32 division-by-zero operand (+Infinity) * 5",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "inputElements": [
+          5
+        ],
+        "inputOperand": "Infinity",
+        "inputOperator": "Multiply"
+      },
+      "expected": {
+        "value": "Infinity",
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "OP-22",
+      "description": "Float32 division-by-zero operand (+Infinity) * 0 = NaN",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "inputElements": [
+          0
+        ],
+        "inputOperand": "Infinity",
+        "inputOperator": "Multiply"
+      },
+      "expected": {
+        "value": "NaN",
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "OP-23",
+      "description": "Float32 10 / 0 style input via Multiply with negative input",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "inputElements": [
+          -5
+        ],
+        "inputOperand": "Infinity",
+        "inputOperator": "Multiply"
+      },
+      "expected": {
+        "value": "-Infinity",
+        "precision": "float32"
+      }
+    },
+    {
+      "id": "OP-24",
+      "description": "Unknown InputOperator enum value throws InvalidOperationException",
+      "verification": "static-from-spec",
+      "input": {
+        "inputElements": [
+          1
+        ],
+        "inputOperand": 2,
+        "inputOperator": "Invalid_99"
+      },
+      "expected": {
+        "throws": "InvalidOperationException"
+      }
+    }
+  ]
+}
