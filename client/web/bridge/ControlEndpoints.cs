@@ -13,6 +13,8 @@ internal sealed record HostWindowToggleDto(bool Enabled);
 
 internal sealed record HostWindowCountdownDto(int Minutes);
 
+internal sealed record ControlBackupRequest(bool? Manual = null);
+
 internal sealed record HostRecentEvent(string Time, string Message);
 
 internal static class HostRecentEvents
@@ -208,12 +210,6 @@ internal sealed record ControlServiceRequest(string Action);
 internal sealed record ControlRestoreRequest(string FileName, string? InstallId = null, bool AllowMissingRealms = false);
 
 internal sealed record ControlSnapshotActionRequest(string SnapshotId);
-
-internal sealed record ControlClientUpdatePublishRequest(
-    string Version,
-    string? MinVersion,
-    bool ForceUpdate,
-    string? BrandName);
 
 internal sealed record ControlRouteDecision(string? RedirectUrl, string? HtmlFile);
 
@@ -1081,7 +1077,7 @@ internal static class ControlEndpoints
                 }
             }
 
-            HostRecentEvents.Record(body.Enabled ? "Maintenance mode enabled." : "Maintenance mode disabled.", options.SettingsFilePath);
+            HostRecentEvents.Record(body.Enabled ? "Weekend boost (2x EXP) enabled." : "Weekend boost (2x EXP) disabled.", options.SettingsFilePath);
             return Results.Ok(new { ok = true, enabled = body.Enabled });
         });
 
@@ -1491,6 +1487,7 @@ internal static class ControlEndpoints
                 return Forbidden();
             }
 
+            var isManual = await ReadManualBackupFlagAsync(ctx).ConfigureAwait(false);
             Directory.CreateDirectory(saveDir);
             var dumpPath = Path.Combine(saveDir, "backup-db.sql.tmp");
             try
@@ -1510,9 +1507,10 @@ internal static class ControlEndpoints
 
                 var cfg = MaintenanceSettings.Load(saveDir);
                 var databaseDump = dumped && File.Exists(dumpPath); // the updater starts no update without it (SF1)
-                var backup = ControlOperations.CreateBackupZip(saveDir, databaseDump ? dumpPath : null);
+                var backup = ControlOperations.CreateBackupZip(saveDir, databaseDump ? dumpPath : null, isManual: isManual);
                 var summary = ControlOperations.ApplyBackupRetention(saveDir, cfg.BackupKeepDaily, cfg.BackupKeepWeekly, cfg.BackupKeepMonthly);
-                HostRecentEvents.Record(databaseDump ? $"Manual backup completed ({backup.FileName}, DB dump included)." : $"Manual backup completed ({backup.FileName}, config only).", options.SettingsFilePath);
+                var backupKind = isManual ? "Manual backup" : "Backup";
+                HostRecentEvents.Record(databaseDump ? $"{backupKind} completed ({backup.FileName}, DB dump included)." : $"{backupKind} completed ({backup.FileName}, config only).", options.SettingsFilePath);
                 return Results.Ok(new { backup, summary, databaseDump });
             }
             catch (Exception ex)
@@ -1815,112 +1813,12 @@ internal static class ControlEndpoints
                 : Results.File(resolved, "application/octet-stream");
         });
 
-        // Host control endpoints for managing published desktop client updates (i130).
-        app.MapGet("/api/control/client-update", (HttpContext ctx) =>
-        {
-            if (!HasHostToken(ctx))
-            {
-                return Forbidden();
-            }
-
-            var filesRoot = HNMO.Web.ClientUpdateService.FilesRoot(saveDir);
-            var stagedFileCount = Directory.Exists(filesRoot)
-                ? Directory.EnumerateFiles(filesRoot, "*", SearchOption.AllDirectories).Count()
-                : 0;
-            var manifest = HNMO.Web.ClientUpdateService.ReadManifest(saveDir);
-            return Results.Ok(new
-            {
-                filesDir = filesRoot,
-                stagedFileCount,
-                manifest,
-            });
-        });
-
-        app.MapPost("/api/control/client-update/publish", async (HttpContext ctx) =>
-        {
-            if (!HasHostToken(ctx))
-            {
-                return Forbidden();
-            }
-
-            ControlClientUpdatePublishRequest? req;
-            try
-            {
-                req = await ctx.Request.ReadFromJsonAsync<ControlClientUpdatePublishRequest>(ctx.RequestAborted).ConfigureAwait(false);
-            }
-            catch (Exception ex) when (ex is JsonException or InvalidOperationException)
-            {
-                return Results.BadRequest(new { error = "Invalid request body." });
-            }
-
-            if (req is null || string.IsNullOrWhiteSpace(req.Version))
-            {
-                return Results.BadRequest(new { error = "Version is required." });
-            }
-
-            var manifest = HNMO.Web.ClientUpdateService.Publish(
-                saveDir,
-                req.Version,
-                req.MinVersion,
-                req.ForceUpdate,
-                req.BrandName);
-            return Results.Ok(new
-            {
-                ok = true,
-                filesDir = HNMO.Web.ClientUpdateService.FilesRoot(saveDir),
-                manifest,
-            });
-        });
-
-        app.MapGet("/api/control/tunnel/status", (HttpContext ctx) =>
-        {
-            if (!HasHostToken(ctx))
-            {
-                return Forbidden();
-            }
-
-            return Results.Ok(tunnel.GetStatus());
-        });
-
-        app.MapPost("/api/control/tunnel/start", async (HttpContext ctx) =>
-        {
-            if (!HasHostToken(ctx))
-            {
-                return Forbidden();
-            }
-
-            CloudflaredStartRequest? body;
-            try
-            {
-                body = await ctx.Request.ReadFromJsonAsync<CloudflaredStartRequest>(ctx.RequestAborted).ConfigureAwait(false);
-            }
-            catch (Exception ex) when (ex is JsonException or InvalidOperationException)
-            {
-                return Results.BadRequest(new { error = "Invalid request body." });
-            }
-
-            if (body is null)
-            {
-                return Results.BadRequest(new { error = "Invalid request body." });
-            }
-
-            var (ok, statusCode, error, status) = await tunnel
-                .StartAsync(options.WebPort, body.Mode, body.Token, body.PublicUrl, ctx.RequestAborted)
-                .ConfigureAwait(false);
-            return ok
-                ? Results.Ok(status)
-                : Results.Json(new { error, status }, statusCode: statusCode);
-        });
-
-        app.MapPost("/api/control/tunnel/stop", async (HttpContext ctx) =>
-        {
-            if (!HasHostToken(ctx))
-            {
-                return Forbidden();
-            }
-
-            return Results.Ok(await tunnel.StopAsync().ConfigureAwait(false));
-        });
+        // Host control endpoints for published desktop client updates (i130) and the Cloudflare tunnel.
+        var clientUpdates = new ClientUpdateOperations(
+            () => HNMO.Web.ClientUpdateService.FilesRoot(saveDir),
+            () => HNMO.Web.ClientUpdateService.ReadManifest(saveDir),
+            req => HNMO.Web.ClientUpdateService.Publish(saveDir, req.Version, req.MinVersion, req.ForceUpdate, req.BrandName));
+        ControlIpcEndpoints.MapClientUpdateAndTunnel(app, HasHostToken, clientUpdates, options.WebPort, tunnel);
 
         app.MapPost("/api/auto-error", async (HttpContext ctx) =>
         {
@@ -2541,6 +2439,44 @@ internal static class ControlEndpoints
             ? dir
             : null;
 
+    private static string GetBundleExtractDir(string contentRoot)
+    {
+        var trimmed = contentRoot.TrimEnd('/', '\\');
+        if ((contentRoot.Contains('/') && !contentRoot.Contains('\\'))
+            || (contentRoot.StartsWith('/') && !contentRoot.StartsWith("//", StringComparison.Ordinal)))
+        {
+            var sepIndex = trimmed.LastIndexOf('/');
+            var parentDir = sepIndex > 0 ? trimmed[..sepIndex] : sepIndex == 0 ? string.Empty : trimmed;
+            return $"{parentDir}/save/bundle-extract";
+        }
+
+        var osParent = Path.GetDirectoryName(trimmed);
+        if (string.IsNullOrEmpty(osParent))
+        {
+            osParent = trimmed;
+        }
+
+        return Path.Combine(osParent, "save", "bundle-extract");
+    }
+
+    private static string EscapeSystemdEnvValue(string value) =>
+        value
+            .Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("\"", "\\\"", StringComparison.Ordinal)
+            .Replace("%", "%%", StringComparison.Ordinal);
+
+    private static string EscapeDesktopExecArg(string value)
+    {
+        // XDG Desktop Entry Exec requires double-quoted escaping plus string-layer backslash escaping.
+        var execEscaped = value
+            .Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("\"", "\\\"", StringComparison.Ordinal)
+            .Replace("$", "\\$", StringComparison.Ordinal)
+            .Replace("`", "\\`", StringComparison.Ordinal)
+            .Replace("%", "%%", StringComparison.Ordinal);
+        return execEscaped.Replace("\\", "\\\\", StringComparison.Ordinal);
+    }
+
     /// <summary>Builds the command string written to the Windows HKCU Run registry value.</summary>
     internal static string BuildWindowsRunValue(string contentRoot, string? processPath = null)
     {
@@ -2555,11 +2491,18 @@ internal static class ControlEndpoints
     {
         var (exe, argsPrefix) = BuildLaunchTarget(contentRoot, processPath);
         var dotnetRoot = GetBundledDotnetRoot(exe);
-        var execLine = string.IsNullOrEmpty(argsPrefix)
+        var bundleExtractDir = GetBundleExtractDir(contentRoot);
+        var envArgs = new List<string>();
+        if (dotnetRoot is not null)
+        {
+            envArgs.Add($"\"DOTNET_ROOT={dotnetRoot}\"");
+        }
+
+        envArgs.Add($"\"{EscapeDesktopExecArg($"DOTNET_BUNDLE_EXTRACT_BASE_DIR={bundleExtractDir}")}\"");
+        var target = string.IsNullOrEmpty(argsPrefix)
             ? $"\"{exe}\""
-            : dotnetRoot is not null
-                ? $"\"/usr/bin/env\" \"DOTNET_ROOT={dotnetRoot}\" \"{exe}\" {argsPrefix.TrimEnd()}"
-                : $"\"{exe}\" {argsPrefix.TrimEnd()}";
+            : $"\"{exe}\" {argsPrefix.TrimEnd()}";
+        var execLine = $"\"/usr/bin/env\" {string.Join(' ', envArgs)} {target}";
         return $"[Desktop Entry]\nType=Application\nName=HNMO\nExec={execLine}\nPath={contentRoot}\nTerminal=false\n";
     }
 
@@ -2575,9 +2518,15 @@ internal static class ControlEndpoints
 
         var argsXml = string.Concat(args.Select(a => $"<string>{System.Security.SecurityElement.Escape(a)}</string>"));
         var dotnetRoot = GetBundledDotnetRoot(exe);
-        var envXml = dotnetRoot is not null
-            ? $"<key>EnvironmentVariables</key><dict><key>DOTNET_ROOT</key><string>{System.Security.SecurityElement.Escape(dotnetRoot)}</string></dict>"
-            : string.Empty;
+        var bundleExtractDir = GetBundleExtractDir(contentRoot);
+        var envVars = new System.Text.StringBuilder();
+        if (dotnetRoot is not null)
+        {
+            envVars.Append($"<key>DOTNET_ROOT</key><string>{System.Security.SecurityElement.Escape(dotnetRoot)}</string>");
+        }
+
+        envVars.Append($"<key>DOTNET_BUNDLE_EXTRACT_BASE_DIR</key><string>{System.Security.SecurityElement.Escape(bundleExtractDir)}</string>");
+        var envXml = $"<key>EnvironmentVariables</key><dict>{envVars}</dict>";
         return $"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict><key>Label</key><string>com.hnmo.launcher</string><key>ProgramArguments</key><array>{argsXml}</array>{envXml}<key>WorkingDirectory</key><string>{System.Security.SecurityElement.Escape(contentRoot)}</string><key>RunAtLoad</key><true/></dict></plist>\n";
     }
 
@@ -2586,8 +2535,15 @@ internal static class ControlEndpoints
     {
         var (exe, argsPrefix) = BuildLaunchTarget(contentRoot, processPath);
         var dotnetRoot = GetBundledDotnetRoot(exe);
-        var envLine = dotnetRoot is not null ? $"Environment=\"DOTNET_ROOT={dotnetRoot}\"\n" : string.Empty;
-        return $"[Unit]\nDescription=HNMO Game Server & Web Bridge\nAfter=network.target\n\n[Service]\nWorkingDirectory={contentRoot}\n{envLine}ExecStart=\"{exe}\" {argsPrefix}--contentRoot \"{contentRoot}\" --service\nRestart=on-failure\nTimeoutStopSec=200\nKillMode=mixed\n\n[Install]\nWantedBy=default.target\n";
+        var bundleExtractDir = GetBundleExtractDir(contentRoot);
+        var envLines = new System.Text.StringBuilder();
+        if (dotnetRoot is not null)
+        {
+            envLines.Append($"Environment=\"DOTNET_ROOT={dotnetRoot}\"\n");
+        }
+
+        envLines.Append($"Environment=\"DOTNET_BUNDLE_EXTRACT_BASE_DIR={EscapeSystemdEnvValue(bundleExtractDir)}\"\n");
+        return $"[Unit]\nDescription=HNMO Game Server & Web Bridge\nAfter=network.target\n\n[Service]\nWorkingDirectory={contentRoot}\n{envLines}ExecStart=\"{exe}\" {argsPrefix}--contentRoot \"{contentRoot}\" --service\nRestart=on-failure\nTimeoutStopSec=200\nKillMode=mixed\n\n[Install]\nWantedBy=default.target\n";
     }
 
     internal static string BuildWindowsServiceBinPath(string contentRoot, string? processPath = null)
@@ -2658,6 +2614,31 @@ internal static class ControlEndpoints
         {
             throw new InvalidOperationException("Administrator permission prompt was cancelled.", ex);
         }
+    }
+
+    private static async Task<bool> ReadManualBackupFlagAsync(HttpContext ctx)
+    {
+        if (bool.TryParse(ctx.Request.Query["manual"].FirstOrDefault(), out var queryManual))
+        {
+            return queryManual;
+        }
+
+        if (ctx.Request.HasJsonContentType() && ctx.Request.ContentLength is null or > 0)
+        {
+            try
+            {
+                var body = await ctx.Request.ReadFromJsonAsync<ControlBackupRequest>(ctx.RequestAborted).ConfigureAwait(false);
+                if (body?.Manual is { } bodyManual)
+                {
+                    return bodyManual;
+                }
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+            {
+            }
+        }
+
+        return false;
     }
 
     private static void RunSystemTool(string fileName, string arguments)

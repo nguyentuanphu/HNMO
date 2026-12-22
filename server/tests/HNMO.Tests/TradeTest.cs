@@ -51,6 +51,9 @@ public class TradeTest
     {
         var requester = this.CreateTrader(PlayerState.TradeRequested);
         var responder = this.CreateTrader(PlayerState.TradeRequested);
+        var session = new TradeSession(requester, responder);
+        requester.TradeSession = session;
+        responder.TradeSession = session;
         requester.TradingPartner = responder;
         responder.TradingPartner = requester;
         var responseHandler = new TradeAcceptAction();
@@ -68,8 +71,7 @@ public class TradeTest
     {
         var trader1 = this.CreateTrader(PlayerState.TradeOpened);
         var trader2 = this.CreateTrader(PlayerState.TradeOpened);
-        trader1.TradingPartner = trader2;
-        trader2.TradingPartner = trader1;
+        SetTradePair(trader1, trader2);
         var cancelTrader = new TradeCancelAction();
         await cancelTrader.CancelTradeAsync(trader1).ConfigureAwait(false);
         Assert.AreEqual(PlayerState.EnteredWorld, trader1.PlayerState.CurrentState);
@@ -87,8 +89,7 @@ public class TradeTest
     {
         var trader1 = this.CreateTrader(PlayerState.TradeOpened);
         var trader2 = this.CreateTrader(PlayerState.TradeOpened);
-        trader1.TradingPartner = trader2;
-        trader2.TradingPartner = trader1;
+        SetTradePair(trader1, trader2);
 
         var gameContext = new Mock<IGameContext>();
         gameContext.Setup(c => c.PlugInManager).Returns(new PlugInManager(null, new NullLoggerFactory(), null, null));
@@ -262,8 +263,7 @@ public class TradeTest
     {
         var trader1 = this.CreateTrader(PlayerState.TradeOpened);
         var trader2 = this.CreateTrader(PlayerState.TradeOpened);
-        trader1.TradingPartner = trader2;
-        trader2.TradingPartner = trader1;
+        SetTradePair(trader1, trader2);
         trader1.Money = 1000;
         trader2.Money = 1000;
         trader1.TradingMoney = 100;
@@ -314,8 +314,7 @@ public class TradeTest
     {
         var trader1 = this.CreateTrader(PlayerState.TradeOpened);
         var trader2 = this.CreateTrader(PlayerState.TradeOpened);
-        trader1.TradingPartner = trader2;
-        trader2.TradingPartner = trader1;
+        SetTradePair(trader1, trader2);
         trader1.Money = 1000;
         trader2.Money = 1000;
         trader1.TradingMoney = 100;
@@ -367,8 +366,7 @@ public class TradeTest
     {
         var trader1 = this.CreateTrader(PlayerState.TradeOpened);
         var trader2 = this.CreateTrader(PlayerState.TradeOpened);
-        trader1.TradingPartner = trader2;
-        trader2.TradingPartner = trader1;
+        SetTradePair(trader1, trader2);
         trader1.Money = 1_900_000_000;
         trader2.Money = 1000;
         trader1.TradingMoney = 0;
@@ -406,8 +404,7 @@ public class TradeTest
     {
         var trader1 = this.CreateTrader(PlayerState.TradeOpened);
         var trader2 = this.CreateTrader(PlayerState.TradeOpened);
-        trader1.TradingPartner = trader2;
-        trader2.TradingPartner = trader1;
+        SetTradePair(trader1, trader2);
         trader1.Money = 1000;
         trader2.Money = 1000;
         trader1.TradingMoney = 100;
@@ -487,8 +484,7 @@ public class TradeTest
     {
         var trader1 = this.CreateTrader(PlayerState.TradeOpened);
         var trader2 = this.CreateTrader(PlayerState.TradeOpened);
-        trader1.TradingPartner = trader2;
-        trader2.TradingPartner = trader1;
+        SetTradePair(trader1, trader2);
         var action = new TradeButtonAction();
 
         await action.TradeButtonChangedAsync(trader1, TradeButtonState.Checked).ConfigureAwait(false);
@@ -511,8 +507,7 @@ public class TradeTest
     {
         var trader1 = this.CreateTrader(PlayerState.TradeButtonPressed);
         var trader2 = this.CreateTrader(PlayerState.TradeOpened);
-        trader1.TradingPartner = trader2;
-        trader2.TradingPartner = trader1;
+        SetTradePair(trader1, trader2);
         trader1.Money = 1000;
         trader2.Money = 1000;
         trader1.TradingMoney = 100;
@@ -551,6 +546,15 @@ public class TradeTest
         Assert.That(trader1.PlayerState.CurrentState, Is.EqualTo(PlayerState.TradeOpened));
         Assert.That(trader2.PlayerState.CurrentState, Is.EqualTo(PlayerState.TradeButtonPressed));
         Assert.That(trader1.TradingPartner, Is.SameAs(trader2));
+    }
+
+    private static void SetTradePair(ITrader requester, ITrader target)
+    {
+        var session = new TradeSession(requester, target);
+        requester.TradeSession = session;
+        target.TradeSession = session;
+        requester.TradingPartner = target;
+        target.TradingPartner = requester;
     }
 
     private Item GetItem()

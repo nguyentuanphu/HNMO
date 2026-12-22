@@ -403,7 +403,7 @@
     <value>Cờ nhân vật đang ở vùng an toàn của bản đồ</value>
   </data>
   <data name="Description_Flagifthecharacterislocatedinasafezoneofagamemap" xml:space="preserve">
-    <value>Nhân vật ở vùng an toàn hồi thêm máu và SD.</value>
+    <value>Nhân vật ở vùng an toàn hồi thêm SD và nội lực (AG).</value>
   </data>
   <data name="Name_Flagifthecharacterislocatedonanunderwatergamemap" xml:space="preserve">
     <value>Cờ nhân vật đang ở bản đồ dưới nước</value>
@@ -523,7 +523,7 @@
     <value>Đang cầm chùy</value>
   </data>
   <data name="Name_IsMUHelperactive" xml:space="preserve">
-    <value>Tự động chơi đang bật</value>
+    <value>MU Helper đang bật</value>
   </data>
   <data name="Name_IsOneHandedStaffEquipped" xml:space="preserve">
     <value>Đang cầm gậy một tay</value>
@@ -1250,5 +1250,134 @@
   </data>
   <data name="Description_ShieldRecoveryActiveEverywhere" xml:space="preserve">
     <value>Mặc định, hồi SD chỉ có ở vùng an toàn. Với thuộc tính này (giá trị &gt;= 1), hồi SD có ở mọi nơi trên bản đồ.</value>
+  </data>
+  <data name="Name_DeathPenaltyProtection" xml:space="preserve">
+    <value>Bảo vệ phạt tử vong</value>
+  </data>
+  <data name="Description_DeathPenaltyProtection" xml:space="preserve">
+    <value>Nếu lớn hơn 0, người chơi không mất kinh nghiệm hoặc tiền khi bị quái vật hạ gục. Được kích hoạt bởi Bùa Hộ Mệnh (Talisman of Guardian).</value>
+  </data>
+  <data name="Name_ItemDurabilityProtection" xml:space="preserve">
+    <value>Bảo vệ độ bền vật phẩm</value>
+  </data>
+  <data name="Description_ItemDurabilityProtection" xml:space="preserve">
+    <value>Nếu lớn hơn 0, trang bị đang mặc của người chơi (trừ thú cưng) không bị giảm độ bền. Được kích hoạt bởi Bùa Bảo Vệ Vật Phẩm.</value>
+  </data>
+  <data name="Name_MaximumWizardryAndCurseBaseDamageBonusMST" xml:space="preserve">
+    <value>Tăng sát thương gốc tối đa Phép thuật và Nguyền rủa (MST)</value>
+  </data>
+  <data name="Name_CrystalSwordIceChance" xml:space="preserve">
+    <value>Tỉ lệ đóng băng của Kiếm Pha Lê</value>
+  </data>
+  <data name="Name_BaseDamageBonusPvM" xml:space="preserve">
+    <value>Tăng sát thương gốc (PvM)</value>
+  </data>
+  <data name="Name_MaximumBaseDamageBonusPvM" xml:space="preserve">
+    <value>Tăng sát thương gốc tối đa (PvM)</value>
+  </data>
+  <data name="Name_SkillDamageBonusPvM" xml:space="preserve">
+    <value>Tăng sát thương kỹ năng (PvM)</value>
+  </data>
+  <data name="Name_ExcellentDamageBonusPvM" xml:space="preserve">
+    <value>Tăng sát thương hoàn hảo (PvM)</value>
+  </data>
+  <data name="Name_CriticalDamageChancePvM" xml:space="preserve">
+    <value>Tỉ lệ sát thương chí mạng (PvM)</value>
+  </data>
+  <data name="Name_ArmorSetDefenseBonusMST" xml:space="preserve">
+    <value>Tăng phòng thủ bộ giáp (MST)</value>
+  </data>
+  <data name="Name_ThirdWingDefenseBonusMST" xml:space="preserve">
+    <value>Tăng phòng thủ cánh cấp 3 (MST)</value>
+  </data>
+  <data name="Name_ThirdWingAttackBonusMST" xml:space="preserve">
+    <value>Tăng tấn công cánh cấp 3 (MST)</value>
+  </data>
+  <data name="Name_ThirdWingAbsorbBonusMST" xml:space="preserve">
+    <value>Tăng hấp thụ sát thương cánh cấp 3 (MST)</value>
+  </data>
+  <data name="Name_Chancetofullyrecovershieldwhengettinghit" xml:space="preserve">
+    <value>Tỉ lệ hồi đầy SD khi bị đánh</value>
+  </data>
+  <data name="Description_Chancetofullyrecovershieldwhengettinghit" xml:space="preserve">
+    <value>Bảng kỹ năng Master</value>
+  </data>
+  <data name="Name_CastInvincibilityChanceMST" xml:space="preserve">
+    <value>Tỉ lệ bất tử khi thi triển (MST)</value>
+  </data>
+  <data name="Description_CastInvincibilityChanceMST" xml:space="preserve">
+    <value>Bảng kỹ năng Master</value>
+  </data>
+  <data name="Name_HitShockChance" xml:space="preserve">
+    <value>Tỉ lệ gây giật (Hit Shock)</value>
+  </data>
+  <data name="Description_HitShockChance" xml:space="preserve">
+    <value>Xác suất từ 0 đến 1 để một đòn đánh hợp lệ gây giật.</value>
+  </data>
+  <data name="Name_HitShockDamageThreshold" xml:space="preserve">
+    <value>Ngưỡng sát thương gây giật (Hit Shock)</value>
+  </data>
+  <data name="Description_HitShockDamageThreshold" xml:space="preserve">
+    <value>Sát thương tối thiểu để một đòn đánh gây giật.</value>
+  </data>
+  <data name="Name_ShieldRatio" xml:space="preserve">
+    <value>Tỉ lệ hấp thụ vào SD</value>
+  </data>
+  <data name="Description_ShieldRatio" xml:space="preserve">
+    <value>Tỉ lệ sát thương đòn đánh được chuyển vào thanh SD.</value>
+  </data>
+  <data name="Name_OvershieldBurstDamageRatio" xml:space="preserve">
+    <value>Tỉ lệ sát thương vỡ SD</value>
+  </data>
+  <data name="Description_OvershieldBurstDamageRatio" xml:space="preserve">
+    <value>Tỉ lệ sát thương máu vượt quá SD để kích hoạt hiệu ứng vỡ SD.</value>
+  </data>
+  <data name="Name_IsUniriaEquipped" xml:space="preserve">
+    <value>Đang cưỡi Uniria</value>
+  </data>
+  <data name="Name_Craftingbonuspercentage" xml:space="preserve">
+    <value>Phần trăm cộng thêm khi ép đồ</value>
+  </data>
+  <data name="Description_Craftingbonuspercentage" xml:space="preserve">
+    <value>Số điểm phần trăm cộng thêm vào tỉ lệ thành công khi ép/chế tạo vật phẩm, ví dụ ở Máy Chaos. Giá trị âm sẽ làm giảm tỉ lệ.</value>
+  </data>
+  <data name="Name_SkillFinalDamageMultiplierPvMskillattribute" xml:space="preserve">
+    <value>Hệ số sát thương cuối kỹ năng (PvM) (thuộc tính kỹ năng)</value>
+  </data>
+  <data name="Name_MasterSkillExtraEffectValueMST" xml:space="preserve">
+    <value>Giá trị hiệu ứng phụ kỹ năng Master (MST)</value>
+  </data>
+  <data name="Name_IronDefenseBonusMST" xml:space="preserve">
+    <value>Tăng phòng thủ Iron Defense (MST)</value>
+  </data>
+  <data name="Name_BlessBonusMST" xml:space="preserve">
+    <value>Tăng hiệu quả Bless (MST)</value>
+  </data>
+  <data name="Name_BloodHowlingBleedingChance" xml:space="preserve">
+    <value>Tỉ lệ chảy máu Blood Howling</value>
+  </data>
+  <data name="Name_BloodHowlingBonusMST" xml:space="preserve">
+    <value>Tăng hiệu quả Blood Howling (MST)</value>
+  </data>
+  <data name="Name_ComboDamageIncreaseMST" xml:space="preserve">
+    <value>Tăng sát thương Combo (MST)</value>
+  </data>
+  <data name="Name_SummonedMonsterAttackIncreaseMST" xml:space="preserve">
+    <value>Tăng tấn công quái vật triệu hồi (MST)</value>
+  </data>
+  <data name="Name_RavenDoubleDamageChanceMST" xml:space="preserve">
+    <value>Tỉ lệ sát thương x2 của Quạ tinh (MST)</value>
+  </data>
+  <data name="Name_RavenDefenseIgnoreChanceMST" xml:space="preserve">
+    <value>Tỉ lệ bỏ qua phòng thủ của Quạ tinh (MST)</value>
+  </data>
+  <data name="Name_BerserkerMasteryDamageBonusMST" xml:space="preserve">
+    <value>Tăng sát thương Berserker Mastery (MST)</value>
+  </data>
+  <data name="Name_DragonSlasherShieldDamageChanceskillattribute" xml:space="preserve">
+    <value>Tỉ lệ sát thương SD Dragon Slasher (thuộc tính kỹ năng)</value>
+  </data>
+  <data name="Name_DragonSlasherShieldDamageRateskillattribute" xml:space="preserve">
+    <value>Hệ số sát thương SD Dragon Slasher (thuộc tính kỹ năng)</value>
   </data>
 </root>

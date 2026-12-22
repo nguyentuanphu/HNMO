@@ -59,6 +59,7 @@ public sealed class HostDisclaimerTests
 
             using var ctx = BuildBunitContext();
             var cut = ctx.Render<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(_ => { })));
+            Assert.That(cut.FindAll("#licence-grace-banner"), Is.Empty);
             Assert.That(cut.Find("#admin-footer").TextContent, Does.Contain(expectedText));
             Assert.That(HNMO.Web.AdminPanel.Properties.Resources.PoweredByHnmoDevelopedBy, Is.EqualTo(expectedCredit));
             var credit = cut.Find("#admin-footer #hnmo-dev-credit");

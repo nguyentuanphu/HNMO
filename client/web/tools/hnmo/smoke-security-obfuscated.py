@@ -992,11 +992,12 @@ def run_smoke(args: argparse.Namespace) -> None:
                 start_sh.write_text('#!/usr/bin/env bash\nDIR="$(cd "$(dirname "$0")" && pwd)"\nexec "$DIR/save/relaunch.sh"\n', encoding="utf-8")
                 os.chmod(start_sh, 0o755)
 
-            build_meta = build_package_metadata(target)
+            package_target = "portable"
+            build_meta = build_package_metadata(package_target)
             meta_path = tmp_root / "build-meta.json"
             meta_path.write_text(json.dumps(build_meta), encoding="utf-8")
 
-            sign_and_verify_folder(pkg_dir, target, hnmo_version, stamp, int_priv, int_pub, meta_path)
+            sign_and_verify_folder(pkg_dir, package_target, hnmo_version, stamp, int_priv, int_pub, meta_path)
             log(f"Package {hnmo_version} signed and verified (Ed25519).")
 
         # Build signed next-version artifacts in-place (avoid copying 150 DLLs), then restore base version.
@@ -1012,7 +1013,7 @@ def run_smoke(args: argparse.Namespace) -> None:
                 saved_files[rel_str] = (pkg_dir / rel_str).read_bytes()
 
             (pkg_dir / main_js_rel).write_text(f'console.log("hnmo-smoke-{next_version}");\n', encoding="utf-8")
-            sign_and_verify_folder(pkg_dir, target, next_version, stamp, int_priv, int_pub, meta_path)
+            sign_and_verify_folder(pkg_dir, package_target, next_version, stamp, int_priv, int_pub, meta_path)
 
             manifest_109_bytes = (pkg_dir / "manifest.json").read_bytes()
             manifest_109 = json.loads(manifest_109_bytes.decode("utf-8"))
@@ -1503,7 +1504,7 @@ def run_smoke(args: argparse.Namespace) -> None:
         with timed_phase(timings, "final-verify"):
             verify_res = run_cmd(
                 [sys.executable, str(TOOLS_DIR / "package-signing.py"), "verify",
-                 "--folder", str(pkg_dir), "--target", target, "--public-key", str(int_pub)],
+                 "--folder", str(pkg_dir), "--target", package_target, "--public-key", str(int_pub)],
                 capture=True,
                 check=False,
             )

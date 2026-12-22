@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import io
 import os
+import posixpath
 import re
 import subprocess
 import sys
@@ -110,21 +111,35 @@ def _check_pg_trim(raw_name: str, norm: str, source: str, bad: list[str]) -> boo
 
 FORBIDDEN_LEGACY_DATA_S9 = "data_s9/"
 
-
 def _check_name(target: str, raw_name: str, source: str, bad: list[str]) -> None:
-    norm = raw_name.replace("\\", "/").lstrip("./").lower()
-    if not norm or norm.endswith("/"):
+    raw_norm = raw_name.replace("\\", "/")
+    if not raw_norm or raw_norm.endswith("/"):
         return
+    # Canonicalize slashes and ./ or ../ segments while preserving original case for exact-case checks.
+    rel_orig = posixpath.normpath(raw_norm).lstrip("/")
+    while rel_orig.startswith("./"):
+        rel_orig = rel_orig[2:]
+    if not rel_orig or rel_orig == ".":
+        return
+    norm = rel_orig.lower()
     base = os.path.basename(norm)
     if base in FORBIDDEN_ALWAYS:
         bad.append(f"{source}: {raw_name} (removed legacy /control UI file {base!r} must not ship)")
         return
-    # Strip leading HNMO/ or Start HNMO.app/Contents/Resources/HNMO/ for consistent matching.
+    # Strip leading HNMO/ or Start HNMO.app/Contents/Resources/HNMO/ (or usr/lib/hnmo/) for consistent matching.
     for prefix in ("start hnmo.app/contents/resources/", "usr/lib/hnmo/"):
         if norm.startswith(prefix):
-            norm = norm[len(prefix):]
+            rel_orig = rel_orig[len(prefix):]
+            norm = rel_orig.lower()
     if norm.startswith("hnmo/"):
-        norm = norm[len("hnmo/"):]
+        rel_orig = rel_orig[len("hnmo/"):]
+        norm = rel_orig.lower()
+    rel_orig = posixpath.normpath(rel_orig).lstrip("/")
+    while rel_orig.startswith("./"):
+        rel_orig = rel_orig[2:]
+    if not rel_orig or rel_orig == ".":
+        return
+    norm = rel_orig.lower()
 
     if norm.startswith(FORBIDDEN_LEGACY_DATA_S9):
         bad.append(f"{source}: {raw_name} (forbidden legacy {FORBIDDEN_LEGACY_DATA_S9} directory; use Data/packs/s9/)")
@@ -137,6 +152,15 @@ def _check_name(target: str, raw_name: str, source: str, bad: list[str]) -> None
                 return
         elif rule in norm:
             bad.append(f"{source}: {raw_name} (forbidden {rule!r} for {target})")
+            return
+
+    if target in ("win-x64", "linux-x64", "linux-arm64") and norm.startswith("server/"):
+        if norm.endswith(".dll"):
+            if not (target.startswith("win-") and rel_orig == "server/HNMO.Security.Native.dll"):
+                bad.append(f"{source}: {raw_name} (forbidden loose DLL in single-file {target} archive)")
+                return
+        elif os.path.basename(norm) in ("hnmo.startup.deps.json", "hnmo.startup.runtimeconfig.json"):
+            bad.append(f"{source}: {raw_name} (forbidden loose startup config in single-file {target} archive)")
             return
 
     _check_pg_trim(raw_name, norm, source, bad)

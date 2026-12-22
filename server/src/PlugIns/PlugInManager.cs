@@ -27,6 +27,12 @@ public class PlugInManager
     public const string DisableGeneratedRegistriesSwitch = "HNMO.PlugIns.DisableGeneratedRegistries";
 
     /// <summary>
+    /// The name of the <see cref="AppContext"/> switch which opts in to loading external plugin assemblies
+    /// (<see cref="PlugInConfiguration.ExternalAssemblyName"/>) from disk. Disabled by default.
+    /// </summary>
+    public const string EnableExternalPlugInAssembliesSwitch = "HNMO.PlugIns.EnableExternalAssemblies";
+
+    /// <summary>
     /// The name of the directory below the application directory, from which external plugin assemblies
     /// (<see cref="PlugInConfiguration.ExternalAssemblyName"/>) are loaded.
     /// </summary>
@@ -573,6 +579,13 @@ public class PlugInManager
     }
 
     /// <summary>
+    /// Determines whether loading external plugin assemblies from disk is explicitly enabled.
+    /// </summary>
+    /// <returns><c>true</c> if enabled via <see cref="EnableExternalPlugInAssembliesSwitch"/>; otherwise <c>false</c>.</returns>
+    private static bool IsExternalAssemblyLoadingEnabled()
+        => AppContext.TryGetSwitch(EnableExternalPlugInAssembliesSwitch, out var enabled) && enabled;
+
+    /// <summary>
     /// Gets the absolute path of an external plugin assembly, which has to be located in the
     /// <see cref="ExternalPlugInsDirectoryName"/> directory of the application.
     /// </summary>
@@ -666,9 +679,19 @@ public class PlugInManager
         if (!this._knownPlugIns.ContainsKey(configuration.TypeId))
         {
             if (!string.IsNullOrEmpty(configuration.ExternalAssemblyName)
-                && !loadedAssemblies.Contains(configuration.ExternalAssemblyName.ToLower()))
+                && !loadedAssemblies.Contains(configuration.ExternalAssemblyName.ToLowerInvariant()))
             {
-                loadedAssemblies.Add(configuration.ExternalAssemblyName.ToLower());
+                loadedAssemblies.Add(configuration.ExternalAssemblyName.ToLowerInvariant());
+
+                if (!IsExternalAssemblyLoadingEnabled())
+                {
+                    this._logger.LogWarning(
+                        "External plugin assembly loading is disabled by default (AppContext switch {Switch}); ignoring external assembly {ExternalAssemblyName} for plugin {TypeId}.",
+                        EnableExternalPlugInAssembliesSwitch,
+                        configuration.ExternalAssemblyName,
+                        configuration.TypeId);
+                    return;
+                }
 
                 try
                 {

@@ -27,4 +27,7 @@
   <data name="TradeMoneyExceedsMaximum" xml:space="preserve">
     <value>交易已取消：一方的金币将超过背包上限。</value>
   </data>
+  <data name="DiscordLinkCodeCooldown" xml:space="preserve">
+    <value>请等待 {0} 秒后再请求新的 Discord 关联代码。</value>
+  </data>
 </root>

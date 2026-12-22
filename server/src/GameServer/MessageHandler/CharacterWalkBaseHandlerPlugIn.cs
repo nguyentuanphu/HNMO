@@ -97,8 +97,13 @@ internal abstract class CharacterWalkBaseHandlerPlugIn : IPacketHandlerPlugIn
     {
         var stepsCount = walkRequest.StepCount;
         rotation = walkRequest.TargetRotation.ParseAsDirection();
-        var directions = new Direction[stepsCount];
         var payload = walkRequest.Directions;
+        if (stepsCount > payload.Length * 2)
+        {
+            return Span<Direction>.Empty;
+        }
+
+        var directions = new Direction[stepsCount];
         for (int i = 0; i < stepsCount; i++)
         {
             var val = payload[i / 2];
