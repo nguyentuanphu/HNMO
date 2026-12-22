@@ -24,7 +24,7 @@ using Microsoft.Extensions.DependencyInjection;
 /// </summary>
 public partial class SeasonsPage : IDisposable
 {
-    private static readonly TimeSpan SwitchTimeout = TimeSpan.FromMinutes(15);
+    internal static TimeSpan SwitchTimeout { get; set; } = TimeSpan.FromMinutes(15);
 
     private sealed record RealmLiveStatus(string Season, string State, int? ElapsedSeconds, bool FirstStartNote, string? DownReason, string? LastError, bool Waiting = false)
     {
@@ -247,7 +247,7 @@ public partial class SeasonsPage : IDisposable
     }
 
     private bool CanOpenPanel(string season) =>
-        !this._realmStatuses.TryGetValue(season, out var live) || RealmPanelState.CanOpenPanel(live.State, live.ElapsedSeconds);
+        this._realmStatuses.TryGetValue(season, out var live) ? RealmPanelState.CanOpenPanel(live.State, live.ElapsedSeconds) : !this._switching;
 
     private string? ProgressText(string season)
     {
@@ -377,16 +377,21 @@ public partial class SeasonsPage : IDisposable
                 syncedWithLauncher = resp.IsSuccessStatusCode;
                 if (!resp.IsSuccessStatusCode)
                 {
-                    var body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
-                    var refusal = TryExtractLauncherError(body)
-                        ?? L("Could not sync realm settings with the launcher.", "Không thể đồng bộ cài đặt realm với trình khởi chạy.");
-                    this._errors.Add(refusal);
+                    // The reason first: whatever fails after it, the page never says "saved".
+                    this._errors.Add(await ReadRefusalAsync(resp).ConfigureAwait(false)
+                        ?? L("Could not sync realm settings with the launcher.", "Không thể đồng bộ cài đặt realm với trình khởi chạy."));
                     await this.PutSwitchesBackAsync(previousDiskSettings).ConfigureAwait(false);
                 }
             }
-            catch
+            catch (OperationCanceledException)
             {
-                // Fall back to restart notice if launcher isn't reachable.
+                this._errors.Add(L(
+                    "The seasons still haven't finished starting or stopping. Your choice is saved. Look at the state of each season below, and at the logs if it doesn't change.",
+                    "Các season vẫn chưa khởi động hoặc dừng xong. Lựa chọn của bạn đã được lưu. Hãy xem trạng thái từng season bên dưới, và xem nhật ký nếu không đổi."));
+            }
+            catch (HttpRequestException)
+            {
+                // The launcher isn't reachable: the page says that HNMO has to be restarted.
             }
             finally
             {
@@ -427,7 +432,37 @@ public partial class SeasonsPage : IDisposable
         settings.SeasonNineEnabled = previous.SeasonNineEnabled;
         settings.ArenaEnabled = previous.ArenaEnabled;
         settings.ClassicEnabled = previous.ClassicEnabled;
-        await this.SettingsService.SaveAsync(settings, newDatabasePassword: null).ConfigureAwait(false);
+        try
+        {
+            await this.SettingsService.SaveAsync(settings, newDatabasePassword: null).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is HostSettingsUnreadableException or System.IO.IOException or UnauthorizedAccessException)
+        {
+            // The switches on the page keep showing what is in the file.
+            this._errors.Add(ex.Message);
+            return;
+        }
+
+        if (this._settings is { } shown)
+        {
+            shown.SeasonSixEnabled = previous.SeasonSixEnabled;
+            shown.SeasonNineEnabled = previous.SeasonNineEnabled;
+            shown.ArenaEnabled = previous.ArenaEnabled;
+            shown.ClassicEnabled = previous.ClassicEnabled;
+            this.RefreshPanels();
+        }
+    }
+
+    private static async Task<string?> ReadRefusalAsync(HttpResponseMessage response)
+    {
+        try
+        {
+            return TryExtractLauncherError(await response.Content.ReadAsStringAsync().ConfigureAwait(false));
+        }
+        catch (Exception ex) when (ex is HttpRequestException or System.IO.IOException or OperationCanceledException)
+        {
+            return null;
+        }
     }
 
     private async Task RestartRealmAsync(string season)

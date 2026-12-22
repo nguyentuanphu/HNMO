@@ -38,7 +38,9 @@ public class SeasonSwitchProgressTests
     private WebApplication _launcher = null!;
     private Dictionary<string, object> _realms = null!;
     private TaskCompletionSource _syncDone = null!;
+    private IResult _syncAnswer = null!;
     private HostSettings _saved = null!;
+    private int _savesBeforeFailure = int.MaxValue;
     private string? _previousPort;
     private CultureInfo _previousCulture = null!;
 
@@ -50,6 +52,8 @@ public class SeasonSwitchProgressTests
         this._previousCulture = CultureInfo.CurrentUICulture;
         this._previousPort = Environment.GetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName);
         this._syncDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        this._syncAnswer = Results.Ok(new { ok = true });
+        this._savesBeforeFailure = int.MaxValue;
         this._realms = Seasons.ToDictionary(s => s, s => Realm(s, "ready"));
         this._saved = new HostSettings { DatabasePassword = "pw", SeasonSixEnabled = true, SeasonNineEnabled = true, ArenaEnabled = true, ClassicEnabled = true };
 
@@ -61,7 +65,7 @@ public class SeasonSwitchProgressTests
         this._launcher.MapPost("/api/control/seasons/sync", async () =>
         {
             await this._syncDone.Task.ConfigureAwait(false);
-            return Results.Ok(new { ok = true });
+            return this._syncAnswer;
         });
         await this._launcher.StartAsync().ConfigureAwait(false);
         Environment.SetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName, new Uri(this._launcher.Urls.Single()).Port.ToString(CultureInfo.InvariantCulture));
@@ -144,6 +148,83 @@ public class SeasonSwitchProgressTests
             Assert.That(page.Find("#season-classic-open").TagName, Is.EqualTo("A"));
             Assert.That(page.FindAll("#seasons-status"), Has.Count.EqualTo(1));
         });
+    }
+
+    /// <summary>After a refusal the reason is shown, never "saved", and the switches show what is really on.</summary>
+    /// <param name="season">The season that is switched off.</param>
+    /// <param name="status">The launcher's answer.</param>
+    [Test]
+    public async Task RefusalPutsTheSwitchesBackAsync([Values("s9", "arena", "classic")] string season, [Values(400, 409, 500)] int status)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+        var id = season switch { "s9" => "#season-nine-enabled", "arena" => "#arena-enabled", _ => "#classic-enabled" };
+        this._syncAnswer = status == 500 ? Results.StatusCode(500) : Results.Json(new { ok = false, messageEn = "Not possible now.", messageVi = "Chưa được." }, statusCode: status);
+        this._syncDone.SetResult();
+        using var ctx = this.CreateContext();
+        var page = ctx.Render<SeasonsPage>();
+        Assert.That(page.Find(id).HasAttribute("checked"), Is.True);
+
+        page.Find(id).Change(false);
+        await page.Find("#save-seasons-btn").ClickAsync(new()).ConfigureAwait(false);
+        page.WaitForState(() => page.FindAll("#seasons-errors").Count > 0 && !page.Find("#save-seasons-btn").HasAttribute("disabled"), TimeSpan.FromSeconds(10));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(page.Find("#seasons-errors").TextContent, Does.Contain(status == 500 ? "Could not sync" : "Not possible now."));
+            Assert.That(page.FindAll("#seasons-status"), Is.Empty);
+            Assert.That(page.FindAll("#seasons-restart-banner"), Is.Empty);
+            Assert.That(page.Find(id).HasAttribute("checked"), Is.True, "the page");
+            Assert.That(HnmoSeasonInstance.IsEnabled(this._saved, season), Is.True, "the file");
+            Assert.That(page.FindAll($"#season-{season}-open"), Has.Count.EqualTo(1));
+        });
+    }
+
+    /// <summary>A refusal whose old switches can't be saved again shows both reasons and never says "saved".</summary>
+    [Test]
+    public async Task RefusalWithAHeldSettingsFileIsNotReportedAsSavedAsync()
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+        this._syncAnswer = Results.Json(new { ok = false, messageEn = "Not possible now." }, statusCode: 409);
+        this._syncDone.SetResult();
+        this._savesBeforeFailure = 1;
+        using var ctx = this.CreateContext();
+        var page = ctx.Render<SeasonsPage>();
+
+        page.Find("#classic-enabled").Change(false);
+        await page.Find("#save-seasons-btn").ClickAsync(new()).ConfigureAwait(false);
+        page.WaitForState(() => page.FindAll("#seasons-errors").Count > 0, TimeSpan.FromSeconds(10));
+
+        Assert.That(page.Find("#seasons-errors").TextContent, Does.Contain("Not possible now.").And.Contain("The file is held."));
+        Assert.That(page.FindAll("#seasons-status"), Is.Empty);
+        Assert.That(page.Find("#classic-enabled").HasAttribute("checked"), Is.False, "what is in the file");
+    }
+
+    /// <summary>When the launcher takes too long, the page says so; it doesn't say "saved" and doesn't ask for a restart.</summary>
+    /// <param name="culture">The language.</param>
+    /// <param name="text">A part of the expected text.</param>
+    [TestCase("en", "haven't finished starting")]
+    [TestCase("vi", "vẫn chưa khởi động")]
+    public async Task SlowLauncherIsReportedAsSuchAsync(string culture, string text)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+        var before = SeasonsPage.SwitchTimeout;
+        SeasonsPage.SwitchTimeout = TimeSpan.FromMilliseconds(300);
+        try
+        {
+            using var ctx = this.CreateContext();
+            var page = ctx.Render<SeasonsPage>();
+            page.Find("#classic-enabled").Change(false);
+            await page.Find("#save-seasons-btn").ClickAsync(new()).ConfigureAwait(false);
+            page.WaitForState(() => page.FindAll("#seasons-errors").Count > 0, TimeSpan.FromSeconds(10));
+
+            Assert.That(page.Find("#seasons-errors").TextContent, Does.Contain(text));
+            Assert.That(page.FindAll("#seasons-restart-banner"), Is.Empty);
+            Assert.That(this._saved.ClassicEnabled, Is.False, "the choice is kept");
+        }
+        finally
+        {
+            SeasonsPage.SwitchTimeout = before;
+        }
     }
 
     /// <summary>The season menu on every page and the dashboard's buttons lead to the progress, not to a dead address.</summary>
@@ -233,9 +314,9 @@ public class SeasonSwitchProgressTests
         Assert.That(JsonSerializer.Deserialize<SetupWizardChecklistState>(File.ReadAllText(path))!.WizardCompleted, Is.True);
     }
 
-    /// <summary>A damaged shared file is no reason to ask for the whole setup again.</summary>
+    /// <summary>A damaged shared file isn't replaced by one season's older copy; it is kept when the host changes something.</summary>
     [Test]
-    public void DamagedSharedChecklistFallsBackToTheOwnOne()
+    public void DamagedSharedChecklistIsKept()
     {
         var path = Path.Combine(this._dir.FullName, "host-setup-checklist.json");
         var service = new SetupWizardService(new ServiceCollection().BuildServiceProvider(), null, new InMemoryHnmoPlayerStateRowBackend(), path);
@@ -243,6 +324,50 @@ public class SeasonSwitchProgressTests
         File.WriteAllText(path, "{ broken");
 
         Assert.That(service.LoadChecklist().WizardCompleted, Is.True);
+        Assert.That(File.ReadAllText(path), Is.EqualTo("{ broken"), "reading changes nothing");
+
+        service.ToggleChecklistItem("email", true);
+        Assert.That(service.LoadChecklist().Email, Is.True);
+        Assert.That(File.ReadAllText(path + ".damaged"), Is.EqualTo("{ broken"));
+    }
+
+    /// <summary>A file that another program holds is not replaced: the other seasons' progress is in it.</summary>
+    [Test]
+    [Platform("Win")]
+    public void HeldSharedChecklistIsNotReplaced()
+    {
+        var path = Path.Combine(this._dir.FullName, "host-setup-checklist.json");
+        File.WriteAllText(path, JsonSerializer.Serialize(new SetupWizardChecklistState { Email = true, Safety = true, TakenOverSeasons = ["another"] }));
+        var database = new InMemoryHnmoPlayerStateRowBackend();
+        new SetupWizardService(new ServiceCollection().BuildServiceProvider(), null, database).ToggleChecklistItem("gameName", true);
+        var service = new SetupWizardService(new ServiceCollection().BuildServiceProvider(), null, database, path);
+
+        using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.That(service.LoadChecklist().GameName, Is.True);
+        }
+
+        var state = service.LoadChecklist();
+        Assert.That((state.Email, state.Safety, state.GameName), Is.EqualTo((true, true, true)));
+    }
+
+    /// <summary>Two seasons take over at the same moment: the one whose write was lost is taken over at its next load.</summary>
+    [Test]
+    public void LostWriteOfAnotherSeasonIsTakenOverAgain()
+    {
+        var path = Path.Combine(this._dir.FullName, "host-setup-checklist.json");
+        var database = new InMemoryHnmoPlayerStateRowBackend();
+        new SetupWizardService(new ServiceCollection().BuildServiceProvider(), null, database).ToggleChecklistItem("gameName", true);
+        var service = new SetupWizardService(new ServiceCollection().BuildServiceProvider(), null, database, path);
+        _ = service.LoadChecklist();
+
+        // The other season read the file before this one wrote, and wrote after it.
+        File.WriteAllText(path, JsonSerializer.Serialize(new SetupWizardChecklistState { Email = true, TakenOverSeasons = ["another"] }));
+
+        var state = service.LoadChecklist();
+        Assert.That((state.Email, state.GameName), Is.EqualTo((true, true)));
+        Assert.That(state.TakenOverSeasons, Is.EquivalentTo(new[] { "another", HnmoSeasonInstance.Current }));
+        Assert.That(state.Clone().TakenOverSeasons, Is.EquivalentTo(state.TakenOverSeasons), "a copy that is saved keeps the marks");
     }
 
     private static object Realm(string season, string state, int? elapsed = null, bool waiting = false) =>
@@ -262,8 +387,17 @@ public class SeasonSwitchProgressTests
         settings.Setup(s => s.IsHubAccountLinked()).Returns(true);
         settings.Setup(s => s.Validate(It.IsAny<HostSettings>(), It.IsAny<IReadOnlySet<int>?>())).Returns([]);
         settings.Setup(s => s.SaveAsync(It.IsAny<HostSettings>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-            .Callback<HostSettings, string?, CancellationToken>((s, _, _) => this._saved = s)
-            .Returns(Task.CompletedTask);
+            .Returns<HostSettings, string?, CancellationToken>((s, _, _) =>
+            {
+                if (this._savesBeforeFailure-- <= 0)
+                {
+                    throw new IOException("The file is held.");
+                }
+
+                this._saved = s.CloneAdmissionSnapshot();
+                this._saved.DatabasePassword = s.DatabasePassword;
+                return Task.CompletedTask;
+            });
         ctx.Services.AddSingleton(settings.Object);
         ctx.Services.AddSingleton(Mock.Of<IServerRestartService>());
         ctx.Services.AddSingleton<IHttpContextAccessor>(new HttpContextAccessor

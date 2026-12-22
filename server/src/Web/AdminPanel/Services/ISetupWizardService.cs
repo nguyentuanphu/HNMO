@@ -353,7 +353,8 @@ public sealed class SetupWizardChecklistState
 
     /// <summary>Gets a value indicating whether the host did anything here yet.</summary>
     [JsonIgnore]
-    public bool HasProgress => this.WizardCompleted || this.WizardDismissed || this.PendingFirstRunAutoOpen || this.CompletedCount > 0;
+    public bool HasProgress => this.WizardCompleted || this.WizardDismissed || this.PendingFirstRunAutoOpen || this.CompletedCount > 0
+        || this.CurrentStep > 1 || this.Payments || this.ClassicSelected || this.PlayerGoogleConfigured || this.PlayerGoogleSkipped || this.DismissedHints.Count > 0;
 
     /// <summary>Gets the count of completed checklist items (0–5).</summary>
     [JsonIgnore]
@@ -392,6 +393,7 @@ public sealed class SetupWizardChecklistState
         CompletedAtUtc = this.CompletedAtUtc,
         DismissedAtUtc = this.DismissedAtUtc,
         DismissedHints = new(this.DismissedHints, StringComparer.Ordinal),
+        TakenOverSeasons = [.. this.TakenOverSeasons],
     };
 }
 

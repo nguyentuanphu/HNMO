@@ -616,7 +616,7 @@ public partial class FinishSetup : ComponentBase, IDisposable
     private void CompleteAndGoDashboard()
     {
         this._snapshot.Checklist = this.WizardService.CompleteWizard(syncAllCompletedSteps: false);
-        this.ToastService?.ShowSuccess(L("Setup wizard finished. Unfinished checklist items remain open on the Dashboard.", "Đã đóng trình hướng dẫn thiết lập. Các mục chưa xong vẫn hiển thị trên Bảng điều khiển."));
+        this.ToastService?.ShowSuccess(L("Setup is done. Items without a tick are optional; you find them on the Dashboard.", "Đã thiết lập xong. Các mục chưa đánh dấu là tùy chọn, có trên Bảng điều khiển."));
         this.Navigation.NavigateTo(string.Empty);
     }
 

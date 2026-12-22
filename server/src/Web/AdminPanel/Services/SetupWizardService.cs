@@ -68,7 +68,8 @@ public sealed class SetupWizardService : ISetupWizardService
     /// <remarks>
     /// The setup is the computer's, not a season's: every season's panel shows the same checklist. Each season has a
     /// database of its own, so the shared one is a file beside the host settings. A season's own checklist from before
-    /// that file is taken over once.
+    /// that file is taken over once. The mark for that is saved together with what was taken over: when two seasons write
+    /// at the same moment, the one whose write is lost has no mark either and is taken over again at its next load.
     /// </remarks>
     public SetupWizardChecklistState LoadChecklist()
     {
@@ -78,7 +79,13 @@ public sealed class SetupWizardService : ISetupWizardService
             return own ?? new SetupWizardChecklistState();
         }
 
-        var shared = this.ReadSharedChecklist(path);
+        var shared = this.ReadSharedChecklist(path, out var usable);
+        if (!usable)
+        {
+            // The other seasons' progress is in that file: it is not replaced by this season's older copy.
+            return own ?? new SetupWizardChecklistState();
+        }
+
         var season = HnmoSeasonInstance.Current;
         if (own is not { HasProgress: true } || shared?.TakenOverSeasons.Contains(season) is true)
         {
@@ -106,6 +113,8 @@ public sealed class SetupWizardService : ISetupWizardService
         shared.PlayerGoogleSkipped &= own.PlayerGoogleSkipped;
         shared.CompletedAtUtc ??= own.CompletedAtUtc;
         shared.DismissedAtUtc ??= own.DismissedAtUtc;
+        shared.CurrentStep = Math.Max(shared.CurrentStep, own.CurrentStep);
+        shared.DismissedHints.UnionWith(own.DismissedHints);
         return shared;
     }
 
@@ -122,16 +131,16 @@ public sealed class SetupWizardService : ISetupWizardService
             : Path.Combine(folder, SharedChecklistFileName);
     }
 
-    private SetupWizardChecklistState? ReadSharedChecklist(string path)
+    /// <summary>Reads the shared checklist.</summary>
+    /// <param name="path">The file.</param>
+    /// <param name="usable">False when there is a file, but it is damaged or stays held by another program.</param>
+    /// <returns>The checklist, or null when there is none or it isn't usable.</returns>
+    private SetupWizardChecklistState? ReadSharedChecklist(string path, out bool usable)
     {
+        usable = true;
         try
         {
-            if (!File.Exists(path))
-            {
-                return null;
-            }
-
-            var state = JsonSerializer.Deserialize<SetupWizardChecklistState>(File.ReadAllText(path));
+            var state = RetryWhileHeld(() => File.Exists(path) ? JsonSerializer.Deserialize<SetupWizardChecklistState>(File.ReadAllText(path)) ?? throw new JsonException("The file is empty.") : null);
             if (state is not null)
             {
                 state.CurrentStep = Math.Clamp(state.CurrentStep, 1, 5);
@@ -143,6 +152,7 @@ public sealed class SetupWizardService : ISetupWizardService
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
             this._logger.LogWarning(ex, "Couldn't read the shared finish-setup checklist.");
+            usable = false;
             return null;
         }
     }
@@ -152,8 +162,22 @@ public sealed class SetupWizardService : ISetupWizardService
         var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
         try
         {
+            if (this.ReadSharedChecklist(path, out var usable) is null && !usable)
+            {
+                // A damaged file is kept for a look at it; one that is only held can't be moved, and nothing is written.
+                RetryWhileHeld(() =>
+                {
+                    File.Move(path, path + ".damaged", overwrite: true);
+                    return true;
+                });
+            }
+
             File.WriteAllText(temporary, JsonSerializer.Serialize(state));
-            File.Move(temporary, path, overwrite: true);
+            RetryWhileHeld(() =>
+            {
+                File.Move(temporary, path, overwrite: true);
+                return true;
+            });
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -165,6 +189,22 @@ public sealed class SetupWizardService : ISetupWizardService
             catch (Exception deleteEx) when (deleteEx is IOException or UnauthorizedAccessException)
             {
                 // It is only a leftover.
+            }
+        }
+    }
+
+    /// <summary>Another season's panel or a virus scanner can hold the file for a moment.</summary>
+    private static T RetryWhileHeld<T>(Func<T> action)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return action();
+            }
+            catch (Exception ex) when (attempt < 6 && ex is (IOException or UnauthorizedAccessException))
+            {
+                Thread.Sleep(50);
             }
         }
     }
