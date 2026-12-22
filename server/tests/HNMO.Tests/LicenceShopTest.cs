@@ -357,6 +357,47 @@ public sealed class LicenceShopTest
         Assert.That(VietQr.BuildPayload(bin, account, name, (decimal)amount, note), Is.EqualTo(expected));
     }
 
+    /// <summary>
+    /// When the hub cannot be reached (HTTP failure or network/timeout exception), <see cref="DeveloperHub.GetPackagesAsync"/>
+    /// backs off for <see cref="DeveloperHub.PackageFailureBackoff"/> so repeated visits do not hang on every render.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task UnreachableHubBacksOffBeforeRetryingPackagesAsync()
+    {
+        using var hub = new StubHub { ThrowNetworkError = true };
+        using var client = new HttpClient(hub);
+        var now = new DateTime(2026, 11, 28, 2, 0, 0, DateTimeKind.Utc);
+
+        var first = await DeveloperHub.GetPackagesAsync(nowUtc: now, client: client).ConfigureAwait(false);
+        Assert.That(first.Ok, Is.False);
+        Assert.That(hub.Count("/api/licence-packages"), Is.EqualTo(1));
+
+        // Repeated visits within PackageFailureBackoff return the cached failure without hitting the hub again.
+        var second = await DeveloperHub.GetPackagesAsync(nowUtc: now.AddSeconds(30), client: client).ConfigureAwait(false);
+        var third = await DeveloperHub.GetPackagesAsync(nowUtc: now.AddMinutes(4), client: client).ConfigureAwait(false);
+        Assert.That(second.Ok, Is.False);
+        Assert.That(third.Ok, Is.False);
+        Assert.That(hub.Count("/api/licence-packages"), Is.EqualTo(1));
+
+        // Once PackageFailureBackoff elapses and the hub is reachable again, the next call succeeds.
+        hub.ThrowNetworkError = false;
+        var recovered = await DeveloperHub.GetPackagesAsync(nowUtc: now.Add(DeveloperHub.PackageFailureBackoff), client: client).ConfigureAwait(false);
+        Assert.That(recovered.Ok, Is.True);
+        Assert.That(recovered.Packages, Has.Count.EqualTo(5));
+        Assert.That(hub.Count("/api/licence-packages"), Is.EqualTo(2));
+
+        // An expired cache + HTTP 503 also backs off instead of retrying on every visit.
+        var afterExpiry = now.Add(DeveloperHub.PackageFailureBackoff).Add(DeveloperHub.PackageCacheAge).AddMinutes(1);
+        hub.Fail = true;
+        var expiredFailure = await DeveloperHub.GetPackagesAsync(nowUtc: afterExpiry, client: client).ConfigureAwait(false);
+        Assert.That(expiredFailure.Donate, Is.Null);
+        Assert.That(hub.Count("/api/licence-packages"), Is.EqualTo(3));
+
+        await DeveloperHub.GetPackagesAsync(nowUtc: afterExpiry.AddMinutes(1), client: client).ConfigureAwait(false);
+        Assert.That(hub.Count("/api/licence-packages"), Is.EqualTo(3), "backoff prevents immediate re-fetch after expired cache failure");
+    }
+
     private sealed class StubHub : HttpMessageHandler
     {
         public const string Key = "hub-given-key-0123456789abcdefghijkl";
@@ -364,6 +405,8 @@ public sealed class LicenceShopTest
         private readonly List<(string Path, JsonObject? Body)> _calls = [];
 
         public bool Fail { get; set; }
+
+        public bool ThrowNetworkError { get; set; }
 
         public int? RetryAfter { get; set; }
 
@@ -390,6 +433,11 @@ public sealed class LicenceShopTest
             var path = request.RequestUri.AbsolutePath;
             var body = request.Content is null ? null : JsonNode.Parse(await request.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false)) as JsonObject;
             this._calls.Add((path, body));
+            if (this.ThrowNetworkError)
+            {
+                throw new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout of 30 seconds elapsing.");
+            }
+
             if (this.Fail)
             {
                 return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { Content = new StringContent("{}") };

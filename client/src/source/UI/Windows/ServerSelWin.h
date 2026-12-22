@@ -265,7 +265,7 @@ private:
     // Fixed, author-chosen footprint used only for UpdateMouseEvent()'s own-rect check
     // (self-centered the same way SceneUICoordinator.cpp centers every other window); covers
     // #panel's real max footprint (both columns plus the pvp notice/description text) with slack.
-    static constexpr int kPanelWidth = 420;
+    static constexpr int kPanelWidth = 470;
     static constexpr int kPanelHeight = 460;
 };
 

@@ -40,6 +40,11 @@ public static class AdminAuthenticationDefaults
     public static string GoogleStartEndpointPath => "/auth/google/start";
 
     /// <summary>
+    /// Gets the loopback host-setup endpoint which initiates Hub-relay Google sign-up for the first host account.
+    /// </summary>
+    public static string GoogleFirstHostStartEndpointPath => "/auth/google/first-host/start";
+
+    /// <summary>
     /// Gets the endpoint which completes the Google OAuth / Hub relay callback.
     /// </summary>
     public static string GoogleCallbackEndpointPath => "/auth/google/callback";

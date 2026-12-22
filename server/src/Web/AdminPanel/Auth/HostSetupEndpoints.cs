@@ -667,7 +667,7 @@ public static class HostSetupEndpoints
             return Results.Json(new { status = "InvalidGameAddressRefresh" }, statusCode: StatusCodes.Status400BadRequest);
         }
 
-        var created = await service.CreateFirstWithWebsiteKeyAsync(request.Name, request.Email, request.Password, request.Confirmation, context.RequestAborted).ConfigureAwait(false);
+        var created = await service.CreateFirstBrowserWithWebsiteKeyAsync(request.Name, request.Email, request.Password, request.Confirmation, context.RequestAborted).ConfigureAwait(false);
         context.Response.Headers.CacheControl = "no-store";
         if (created.Status == HostAccountStatus.Done)
         {
@@ -796,22 +796,6 @@ public static class HostSetupEndpoints
             return Results.Json(new { status = "InvalidRequest" }, statusCode: StatusCodes.Status400BadRequest);
         }
 
-        if (!request.DisclaimerAccepted)
-        {
-            return Results.Json(new { status = "DisclaimerRequired" }, statusCode: StatusCodes.Status400BadRequest);
-        }
-
-        var gameAddress = request.GameAddress?.Trim() ?? string.Empty;
-        if (!HNMO.Interfaces.HostSettingsValidator.IsValidGameAddress(gameAddress))
-        {
-            return Results.Json(new { status = "InvalidGameAddress" }, statusCode: StatusCodes.Status400BadRequest);
-        }
-
-        if (request.GameAddressRefreshSeconds is { } refresh && refresh != 0 && refresh is < 30 or > 86400)
-        {
-            return Results.Json(new { status = "InvalidGameAddressRefresh" }, statusCode: StatusCodes.Status400BadRequest);
-        }
-
         var isVi = request.Language?.StartsWith("vi", StringComparison.OrdinalIgnoreCase) == true
             || (string.IsNullOrWhiteSpace(request.Language)
                 && context.Request.Headers.AcceptLanguage.ToString().StartsWith("vi", StringComparison.OrdinalIgnoreCase));
@@ -820,37 +804,42 @@ public static class HostSetupEndpoints
             ? lf.CreateLogger(nameof(HostSetupEndpoints))
             : null;
 
-        var brandName = request.BrandName?.Trim();
-        var brandDesc = request.BrandDescription?.Trim();
-        var brandAccent = request.BrandAccent?.Trim();
-        var hasBrand = !string.IsNullOrWhiteSpace(brandName)
-            || !string.IsNullOrWhiteSpace(brandDesc)
-            || !string.IsNullOrWhiteSpace(brandAccent);
-        if (hasBrand)
+        if (!ValidateOptionalSetupFields(
+                request.DisclaimerAccepted,
+                request.GameAddress,
+                request.GameAddressRefreshSeconds,
+                request.BrandName,
+                request.BrandDescription,
+                request.BrandAccent,
+                isVi,
+                out var errorStatus,
+                out var errorCode,
+                out var errorMessage,
+                out var errorList,
+                out var hasBrand))
         {
-            var candidateBrand = new HNMO.Interfaces.HostBrandSettings
-            {
-                Name = brandName ?? string.Empty,
-                ShortDescription = brandDesc ?? string.Empty,
-                AccentColor = brandAccent ?? string.Empty,
-                MigratedFromSeasonSix = true,
-            };
-            var brandErrors = HNMO.Interfaces.HostSettingsValidator.ValidateBrand(candidateBrand, requireName: false, vi: isVi);
-            if (brandErrors.Count > 0)
+            if (errorList is not null)
             {
                 return Results.Json(
                     new
                     {
-                        status = "InvalidBrand",
-                        error = "invalidBrand",
-                        message = brandErrors[0],
-                        errors = brandErrors,
+                        status = errorStatus,
+                        error = errorCode,
+                        message = errorMessage,
+                        errors = errorList,
                     },
                     statusCode: StatusCodes.Status400BadRequest);
             }
+
+            return Results.Json(new { status = errorStatus }, statusCode: StatusCodes.Status400BadRequest);
         }
 
-        var created = await service.CreateFirstWithWebsiteKeyAsync(request.Name, request.Email, request.Password, request.Confirmation, context.RequestAborted).ConfigureAwait(false);
+        var gameAddress = request.GameAddress?.Trim() ?? string.Empty;
+        var brandName = request.BrandName?.Trim() ?? string.Empty;
+        var brandDesc = request.BrandDescription?.Trim() ?? string.Empty;
+        var brandAccent = request.BrandAccent?.Trim() ?? string.Empty;
+
+        var created = await service.CreateFirstBrowserWithWebsiteKeyAsync(request.Name, request.Email, request.Password, request.Confirmation, context.RequestAborted).ConfigureAwait(false);
         if (created.Status == HostAccountStatus.NotAllowed)
         {
             HostAccountReadyMarker.EnsureWrittenIfMissing(saveDir, logger);
@@ -867,23 +856,155 @@ public static class HostSetupEndpoints
             ? await users.GetByNormalizedLoginNameAsync(trimmedName.ToUpperInvariant(), context.RequestAborted).ConfigureAwait(false)
             : null;
 
-        var settings = HNMO.Interfaces.HostSettingsStore.LoadOrCreateStrict(settingsPath);
-        settings.HostDisclaimerAcceptedAtUtc = DateTimeOffset.UtcNow;
-        settings.HostLoginName = trimmedName;
-        if (string.IsNullOrWhiteSpace(settings.HostAdminUserId) && createdUser is not null)
+        var (websiteConnection, brandSaved, brandSaveError) = PersistFirstHostSetupMetadata(
+            context.RequestServices,
+            settingsPath,
+            saveDir,
+            trimmedName,
+            createdUser?.Id,
+            request.DisclaimerVersion,
+            request.HostName,
+            request.HostContact,
+            request.HeardFrom,
+            gameAddress,
+            request.GameAddressRefreshSeconds,
+            hasBrand,
+            brandName,
+            brandDesc,
+            brandAccent,
+            isVi,
+            created.WebsiteKey,
+            logger);
+
+        var wizardService = context.RequestServices.GetService(typeof(ISetupWizardService)) as ISetupWizardService;
+        wizardService?.MarkFirstRunAutoOpenPending();
+        var postSignInUrl = GetRedirectAfterAutoSignIn(wizardService);
+        var redirectUrl = $"/login?user={Uri.EscapeDataString(trimmedName)}&returnUrl={Uri.EscapeDataString(postSignInUrl)}";
+        if (createdUser is not null)
         {
-            settings.HostAdminUserId = createdUser.Id.ToString();
+            await context.SignInAsync(
+                CookieAuthenticationDefaults.AuthenticationScheme,
+                CreateAutoSignInPrincipal(createdUser),
+                new AuthenticationProperties { IsPersistent = true }).ConfigureAwait(false);
+            redirectUrl = postSignInUrl;
         }
 
-        settings.HostDisclaimerVersion = string.IsNullOrWhiteSpace(request.DisclaimerVersion)
+        // Never return the raw websiteKey to the browser; it is stored only in save/api-key.txt.
+        return Results.Json(new
+        {
+            status = "Done",
+            websiteConnection,
+            brandSaved,
+            brandSaveError,
+            redirectUrl,
+        });
+    }
+
+    internal static bool ValidateOptionalSetupFields(
+        bool disclaimerAccepted,
+        string? rawGameAddress,
+        int? gameAddressRefreshSeconds,
+        string? rawBrandName,
+        string? rawBrandDescription,
+        string? rawBrandAccent,
+        bool isVi,
+        out string errorStatus,
+        out string? errorCode,
+        out string? errorMessage,
+        out IReadOnlyList<string>? errors,
+        out bool hasBrand)
+    {
+        errorStatus = string.Empty;
+        errorCode = null;
+        errorMessage = null;
+        errors = null;
+        hasBrand = false;
+
+        if (!disclaimerAccepted)
+        {
+            errorStatus = "DisclaimerRequired";
+            return false;
+        }
+
+        var gameAddress = rawGameAddress?.Trim() ?? string.Empty;
+        if (!HNMO.Interfaces.HostSettingsValidator.IsValidGameAddress(gameAddress))
+        {
+            errorStatus = "InvalidGameAddress";
+            return false;
+        }
+
+        if (gameAddressRefreshSeconds is { } refresh && refresh != 0 && refresh is < 30 or > 86400)
+        {
+            errorStatus = "InvalidGameAddressRefresh";
+            return false;
+        }
+
+        var brandName = rawBrandName?.Trim();
+        var brandDesc = rawBrandDescription?.Trim();
+        var brandAccent = rawBrandAccent?.Trim();
+        hasBrand = !string.IsNullOrWhiteSpace(brandName)
+            || !string.IsNullOrWhiteSpace(brandDesc)
+            || !string.IsNullOrWhiteSpace(brandAccent);
+        if (hasBrand)
+        {
+            var candidateBrand = new HNMO.Interfaces.HostBrandSettings
+            {
+                Name = brandName ?? string.Empty,
+                ShortDescription = brandDesc ?? string.Empty,
+                AccentColor = brandAccent ?? string.Empty,
+                MigratedFromSeasonSix = true,
+            };
+            var brandErrors = HNMO.Interfaces.HostSettingsValidator.ValidateBrand(candidateBrand, requireName: false, vi: isVi);
+            if (brandErrors.Count > 0)
+            {
+                errorStatus = "InvalidBrand";
+                errorCode = "invalidBrand";
+                errorMessage = brandErrors[0];
+                errors = brandErrors;
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    internal static (string WebsiteConnection, bool? BrandSaved, string? BrandSaveError) PersistFirstHostSetupMetadata(
+        IServiceProvider services,
+        string settingsPath,
+        string saveDir,
+        string loginName,
+        Guid? hostAdminUserId,
+        string? disclaimerVersion,
+        string? rawHostName,
+        string? rawHostContact,
+        string? rawHeardFrom,
+        string gameAddress,
+        int? gameAddressRefreshSeconds,
+        bool hasBrand,
+        string brandName,
+        string brandDesc,
+        string brandAccent,
+        bool isVi,
+        string? websiteKey,
+        Microsoft.Extensions.Logging.ILogger? logger)
+    {
+        var settings = HNMO.Interfaces.HostSettingsStore.LoadOrCreateStrict(settingsPath);
+        settings.HostDisclaimerAcceptedAtUtc = DateTimeOffset.UtcNow;
+        settings.HostLoginName = loginName;
+        if (string.IsNullOrWhiteSpace(settings.HostAdminUserId) && hostAdminUserId is { } pinnedId && pinnedId != Guid.Empty)
+        {
+            settings.HostAdminUserId = pinnedId.ToString();
+        }
+
+        settings.HostDisclaimerVersion = string.IsNullOrWhiteSpace(disclaimerVersion)
             ? HNMO.Interfaces.HostSettings.CurrentHostDisclaimerVersion
-            : request.DisclaimerVersion.Trim();
+            : disclaimerVersion.Trim();
         if (gameAddress.Length > 0)
         {
             settings.GameAddress = gameAddress;
         }
 
-        if (request.GameAddressRefreshSeconds is { } validRefresh)
+        if (gameAddressRefreshSeconds is { } validRefresh)
         {
             settings.GameAddressRefreshSeconds = validRefresh;
         }
@@ -925,9 +1046,9 @@ public static class HostSetupEndpoints
             }
         }
 
-        var hostName = request.HostName?.Trim() ?? string.Empty;
-        var hostContact = request.HostContact?.Trim() ?? string.Empty;
-        var heardFrom = HNMO.GameLogic.DeveloperHub.NormalizeHeardFrom(request.HeardFrom);
+        var hostName = rawHostName?.Trim() ?? string.Empty;
+        var hostContact = rawHostContact?.Trim() ?? string.Empty;
+        var heardFrom = HNMO.GameLogic.DeveloperHub.NormalizeHeardFrom(rawHeardFrom);
         if (hostName.Length > 0 || hostContact.Length > 0 || heardFrom is not null)
         {
             HNMO.GameLogic.DeveloperHub.ChangeState(s =>
@@ -949,32 +1070,10 @@ public static class HostSetupEndpoints
             });
         }
 
-        var keyPath = HostAccountReadyMarker.ResolveWebsiteKeyPath(context.RequestServices, saveDir);
-        var websiteConnection = HostAccountReadyMarker.WriteWebsiteKeyIfMissing(keyPath, created.WebsiteKey, logger);
+        var keyPath = HostAccountReadyMarker.ResolveWebsiteKeyPath(services, saveDir);
+        var websiteConnection = HostAccountReadyMarker.WriteWebsiteKeyIfMissing(keyPath, websiteKey, logger);
         HostAccountReadyMarker.EnsureWrittenIfMissing(saveDir, logger);
-
-        var wizardService = context.RequestServices.GetService(typeof(ISetupWizardService)) as ISetupWizardService;
-        wizardService?.MarkFirstRunAutoOpenPending();
-        var postSignInUrl = GetRedirectAfterAutoSignIn(wizardService);
-        var redirectUrl = $"/login?user={Uri.EscapeDataString(trimmedName)}&returnUrl={Uri.EscapeDataString(postSignInUrl)}";
-        if (createdUser is not null)
-        {
-            await context.SignInAsync(
-                CookieAuthenticationDefaults.AuthenticationScheme,
-                CreateAutoSignInPrincipal(createdUser),
-                new AuthenticationProperties { IsPersistent = true }).ConfigureAwait(false);
-            redirectUrl = postSignInUrl;
-        }
-
-        // Never return the raw websiteKey to the browser; it is stored only in save/api-key.txt.
-        return Results.Json(new
-        {
-            status = "Done",
-            websiteConnection,
-            brandSaved,
-            brandSaveError,
-            redirectUrl,
-        });
+        return (websiteConnection, brandSaved, brandSaveError);
     }
 
     private static string? ResolveHostWindowStateFile(HttpContext context)

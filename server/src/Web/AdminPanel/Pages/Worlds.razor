@@ -19,20 +19,6 @@
         <li>@this.T("Use 'One-off character transfer' to move an eligible character once between worlds when transfers are enabled on the target world.", "Dùng 'Chuyển nhân vật 1 lần' để chuyển nhân vật hợp lệ đúng một lần sang thế giới đích khi thế giới đích bật cho phép chuyển.")</li>
     </ul>
 </PageHelp>
-    <div class="btn-group btn-group-sm" role="group" aria-label="Language">
-        <button type="button"
-                class="btn @(this._isVi ? "btn-outline-secondary" : "btn-primary")"
-                title="Switch interface to English"
-                @onclick="() => this.SetLanguage(false)">
-            EN
-        </button>
-        <button type="button"
-                class="btn @(this._isVi ? "btn-primary" : "btn-outline-secondary")"
-                title="Chuyển giao diện sang tiếng Việt"
-                @onclick="() => this.SetLanguage(true)">
-            VI
-        </button>
-    </div>
 </div>
 
 @if (this._isLoading)
@@ -92,11 +78,11 @@ else
                         <td><code>@world.WorldId</code></td>
                         <td>
                             <div>
-                                <strong>@(this._isVi ? world.NameVi : world.NameEn)</strong>
+                                <strong>@(IsVi ? world.NameVi : world.NameEn)</strong>
                                 <span class="badge @(world.Season switch { WorldSeason.Season9 => "bg-info text-dark", WorldSeason.Arena => "bg-warning text-dark", WorldSeason.Classic => "bg-primary", _ => "bg-secondary" }) world-season-badge"
                                       title="@this.T("The season this world plays", "Phiên bản mà thế giới này chơi")">@world.Season.ToBadge()</span>
                             </div>
-                            <small class="text-muted">@(this._isVi ? world.NameEn : world.NameVi)</small>
+                            <small class="text-muted">@(IsVi ? world.NameEn : world.NameVi)</small>
                         </td>
                         <td><code>@world.DatabaseName</code></td>
                         <td>@(world.ServerIds.Count == 0 ? "-" : string.Join(", ", world.ServerIds))</td>
@@ -108,7 +94,7 @@ else
                                 Zen @($"{world.ZenMultiplier:0.##}x")
                             </small>
                         </td>
-                        <td>@(this._isVi ? world.EventPresetVi : world.EventPresetEn)</td>
+                        <td>@(IsVi ? world.EventPresetVi : world.EventPresetEn)</td>
                         <td>
                             @if (world.OpeningDateUtc is null)
                             {
@@ -265,7 +251,7 @@ else
                         <select class="form-select" @bind="this._templateRequest.SourceWorldId">
                             @foreach (var w in this._worlds)
                             {
-                                <option value="@w.WorldId">@w.WorldId (@(this._isVi ? w.NameVi : w.NameEn))</option>
+                                <option value="@w.WorldId">@w.WorldId (@(IsVi ? w.NameVi : w.NameEn))</option>
                             }
                         </select>
                     </div>

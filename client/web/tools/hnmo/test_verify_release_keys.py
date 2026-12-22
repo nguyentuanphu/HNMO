@@ -146,10 +146,10 @@ def build_minimal_pe_with_clr_resources(resources: dict[str, bytes], metadata_kv
     return bytes(headers + sec_bytes)
 
 
-def wrap_single_file_bundle(entries: dict[str, tuple[bytes, bool]]) -> bytes:
+def wrap_single_file_bundle(entries: dict[str, tuple[bytes, bool]], host_prefix: bytes | None = None) -> bytes:
     """Packs files into a minimal .NET SingleFileHost bundle with optional zlib compression and trailer."""
     sig_magic = bytes.fromhex('8b1202b96a612038727b930214d7d984')
-    buf = bytearray(b'MZ' + b'\x00' * 126)
+    buf = bytearray(host_prefix if host_prefix is not None else (b'MZ' + b'\x00' * 126))
     manifest_records: list[tuple[int, int, int, int, str]] = []
     for rel, (raw, compress) in entries.items():
         offset = len(buf)
@@ -192,12 +192,34 @@ class VerifyReleaseKeysTests(unittest.TestCase):
     def tearDown(self) -> None:
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def _make_release_tree(self, integrity_pem: bytes, launcher_pem: bytes, game_pem: bytes, compressed_bundle: bool = True) -> tuple[Path, Path]:
+    def _make_release_tree(
+        self,
+        integrity_pem: bytes,
+        launcher_pem: bytes,
+        game_pem: bytes,
+        compressed_bundle: bool = True,
+        server_mode: str = 'loose',
+    ) -> tuple[Path, Path]:
         server_dir = self.tmp / 'tested' / 'HNMO' / 'server'
+        if server_dir.exists():
+            shutil.rmtree(server_dir)
         server_dir.mkdir(parents=True, exist_ok=True)
-        (server_dir / 'HNMO.Integrity.dll').write_bytes(
-            build_minimal_pe_with_clr_resources({'HNMO.Integrity.integrity-pub.pem': integrity_pem})
-        )
+        integrity_dll = build_minimal_pe_with_clr_resources({'HNMO.Integrity.integrity-pub.pem': integrity_pem})
+        if server_mode == 'loose':
+            (server_dir / 'HNMO.Integrity.dll').write_bytes(integrity_dll)
+        elif server_mode == 'win-bundle':
+            (server_dir / 'HNMO.Startup.exe').write_bytes(
+                wrap_single_file_bundle({'HNMO.Integrity.dll': (integrity_dll, compressed_bundle)})
+            )
+        elif server_mode == 'linux-bundle':
+            (server_dir / 'HNMO.Startup').write_bytes(
+                wrap_single_file_bundle(
+                    {'HNMO.Integrity.dll': (integrity_dll, compressed_bundle)},
+                    host_prefix=b'\x7fELF' + b'\x00' * 124,
+                )
+            )
+        else:
+            raise ValueError(f'Unknown server_mode: {server_mode!r}')
         client_dir = self.tmp / 'HNMO-client'
         (client_dir / 'game').mkdir(parents=True, exist_ok=True)
         launcher_dll = build_minimal_pe_with_clr_resources({'HNMO.ClientLauncher.integrity-pub.pem': launcher_pem})
@@ -285,6 +307,98 @@ class VerifyReleaseKeysTests(unittest.TestCase):
 
         extracted = mod.extract_single_file_entry(bytes(buf), 'HNMO.dll')
         self.assertEqual(extracted, prod_pe)
+
+    def test_release_guard_verifies_bundled_server_startup_modes(self) -> None:
+        mod = _load('verify_release_keys', VERIFY_PY)
+        prod_kid = ps.key_id(self.prod_pem)
+        for server_mode in ('win-bundle', 'linux-bundle'):
+            for compressed in (True, False):
+                with self.subTest(server_mode=server_mode, compressed=compressed):
+                    folder, client_dir = self._make_release_tree(
+                        self.prod_pem, self.prod_pem, self.prod_pem,
+                        compressed_bundle=compressed, server_mode=server_mode,
+                    )
+                    res = mod.verify_release_keys(
+                        expected_pub_path=REPO_ROOT / 'client/web/tools/hnmo/integrity-pub.pem',
+                        server_folders=[folder],
+                        client_dir=client_dir,
+                    )
+                    self.assertEqual(res['keyId'], prod_kid)
+                    host = 'HNMO.Startup.exe' if server_mode == 'win-bundle' else 'HNMO.Startup'
+                    self.assertTrue(any(c.endswith(f'{host}:HNMO.Integrity.dll') for c in res['checked']))
+
+    def test_release_guard_fails_on_test_key_inside_bundled_server(self) -> None:
+        mod = _load('verify_release_keys', VERIFY_PY)
+        for server_mode in ('win-bundle', 'linux-bundle'):
+            with self.subTest(server_mode=server_mode):
+                folder, client_dir = self._make_release_tree(
+                    self.test_pem, self.prod_pem, self.prod_pem,
+                    compressed_bundle=True, server_mode=server_mode,
+                )
+                with self.assertRaises(mod.ReleaseKeyError):
+                    mod.verify_release_keys(
+                        expected_pub_path=REPO_ROOT / 'client/web/tools/hnmo/integrity-pub.pem',
+                        server_folders=[folder],
+                        client_dir=client_dir,
+                    )
+
+    def test_release_guard_fails_when_bundle_is_missing_integrity_dll(self) -> None:
+        mod = _load('verify_release_keys', VERIFY_PY)
+        folder, client_dir = self._make_release_tree(self.prod_pem, self.prod_pem, self.prod_pem, server_mode='win-bundle')
+        other_dll = build_minimal_pe_with_clr_resources({'HNMO.Startup.other': b'x'})
+        (folder / 'server' / 'HNMO.Startup.exe').write_bytes(
+            wrap_single_file_bundle({'HNMO.Startup.dll': (other_dll, True)})
+        )
+        with self.assertRaises(mod.ReleaseKeyError):
+            mod.verify_release_keys(
+                expected_pub_path=REPO_ROOT / 'client/web/tools/hnmo/integrity-pub.pem',
+                server_folders=[folder],
+                client_dir=client_dir,
+            )
+
+    def test_release_guard_verifies_both_loose_and_bundled_integrity_copies(self) -> None:
+        mod = _load('verify_release_keys', VERIFY_PY)
+        folder, client_dir = self._make_release_tree(self.test_pem, self.prod_pem, self.prod_pem, server_mode='win-bundle')
+        (folder / 'server' / 'HNMO.Integrity.dll').write_bytes(
+            build_minimal_pe_with_clr_resources({'HNMO.Integrity.integrity-pub.pem': self.prod_pem})
+        )
+        with self.assertRaises(mod.ReleaseKeyError):
+            mod.verify_release_keys(
+                expected_pub_path=REPO_ROOT / 'client/web/tools/hnmo/integrity-pub.pem',
+                server_folders=[folder],
+                client_dir=client_dir,
+            )
+
+    def test_release_guard_reads_dotnet10_tail_integrity_dll_from_win_and_linux_hosts(self) -> None:
+        mod = _load('verify_release_keys', VERIFY_PY)
+        integrity_pe = build_minimal_pe_with_clr_resources({'HNMO.Integrity.integrity-pub.pem': self.prod_pem})
+        comp = zlib.compressobj(level=6, wbits=-zlib.MAX_WBITS)
+        raw_deflate = comp.compress(integrity_pe) + comp.flush()
+        name = b'HNMO.Integrity.dll'
+        for host_name, prefix in (
+            ('HNMO.Startup.exe', b'MZ' + b'\x00' * 510),
+            ('HNMO.Startup', b'\x7fELF' + b'\x00' * 508),
+        ):
+            with self.subTest(host_name=host_name):
+                buf = bytearray(prefix)
+                offset = len(buf)
+                buf.extend(raw_deflate)
+                buf.extend(struct.pack('<QQQB', offset, len(integrity_pe), len(raw_deflate), 1))
+                buf.append(len(name))
+                buf.extend(name)
+
+                extracted = mod.extract_single_file_entry(bytes(buf), 'HNMO.Integrity.dll')
+                self.assertEqual(extracted, integrity_pe)
+
+                folder, client_dir = self._make_release_tree(self.prod_pem, self.prod_pem, self.prod_pem, server_mode='loose')
+                (folder / 'server' / 'HNMO.Integrity.dll').unlink()
+                (folder / 'server' / host_name).write_bytes(bytes(buf))
+                res = mod.verify_release_keys(
+                    expected_pub_path=REPO_ROOT / 'client/web/tools/hnmo/integrity-pub.pem',
+                    server_folders=[folder],
+                    client_dir=client_dir,
+                )
+                self.assertEqual(res['keyId'], ps.key_id(self.prod_pem))
 
 
 if __name__ == '__main__':

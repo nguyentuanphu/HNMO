@@ -25,7 +25,6 @@ public partial class S9Systems : ComponentBase
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
-    private string _lang = "en";
     private string? _statusMessage;
     private string _muunCostsText = string.Empty;
     private string _muunSearch = string.Empty;
@@ -55,19 +54,13 @@ public partial class S9Systems : ComponentBase
     [Inject]
     private ILogger<S9Systems> Logger { get; set; } = null!;
 
+    private static bool IsVi =>
+        string.Equals(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+
     /// <inheritdoc />
-    protected override async Task OnInitializedAsync()
-    {
-        var iso = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
-        this._lang = string.Equals(iso, "vi", StringComparison.OrdinalIgnoreCase) ? "vi" : "en";
-        await this.LoadAsync().ConfigureAwait(true);
-    }
+    protected override async Task OnInitializedAsync() => await this.LoadAsync().ConfigureAwait(true);
 
-    private void SetLanguage(string lang) =>
-        this._lang = string.Equals(lang, "vi", StringComparison.OrdinalIgnoreCase) ? "vi" : "en";
-
-    private string T(string en, string vi) =>
-        string.Equals(this._lang, "vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+    private string T(string en, string vi) => IsVi ? vi : en;
 
     private async Task LoadAsync()
     {

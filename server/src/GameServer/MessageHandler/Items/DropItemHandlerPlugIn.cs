@@ -22,7 +22,7 @@ internal class DropItemHandlerPlugIn : IPacketHandlerPlugIn
     private readonly DropItemAction _dropAction = new();
 
     /// <inheritdoc/>
-    public bool IsEncryptionExpected => false;
+    public bool IsEncryptionExpected => true;
 
     /// <inheritdoc/>
     public byte Key => DropItemRequest.Code;

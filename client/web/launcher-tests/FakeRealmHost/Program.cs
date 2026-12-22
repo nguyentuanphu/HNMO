@@ -235,6 +235,7 @@ var acceptAdminTask = adminListener is null ? Task.CompletedTask : Task.Run(asyn
                 string statusLine;
                 string body;
                 int? retryAfterSeconds = null;
+                var shouldCancelShutdown = false;
                 var savedPlayerCount = ReadIntDirective("saved-player-count", 2);
                 if (requestLine.StartsWith("POST /api/internal/shutdown", StringComparison.OrdinalIgnoreCase))
                 {
@@ -266,7 +267,7 @@ var acceptAdminTask = adminListener is null ? Task.CompletedTask : Task.Run(asyn
                                 exitCode = 9;
                                 statusLine = "HTTP/1.1 500 Internal Server Error";
                                 body = "{\"ok\":false}";
-                                shutdownCts.Cancel();
+                                shouldCancelShutdown = true;
                             }
                             else
                             {
@@ -278,7 +279,7 @@ var acceptAdminTask = adminListener is null ? Task.CompletedTask : Task.Run(asyn
                                 WriteTextAtomic(Path.Combine(stateDir, $"{season}.last-saved-pid"), Environment.ProcessId.ToString());
                                 statusLine = "HTTP/1.1 200 OK";
                                 body = JsonSerializer.Serialize(new { ok = true, saved = savedPlayerCount });
-                                shutdownCts.Cancel();
+                                shouldCancelShutdown = true;
                             }
                         }
                     }
@@ -387,6 +388,18 @@ var acceptAdminTask = adminListener is null ? Task.CompletedTask : Task.Run(asyn
                 await stream.WriteAsync(headerBytes).ConfigureAwait(false);
                 await stream.WriteAsync(payload).ConfigureAwait(false);
                 await stream.FlushAsync().ConfigureAwait(false);
+                if (shouldCancelShutdown)
+                {
+                    try
+                    {
+                        owned.Client.Shutdown(SocketShutdown.Send);
+                    }
+                    catch
+                    {
+                    }
+
+                    shutdownCts.Cancel();
+                }
             }
             catch
             {

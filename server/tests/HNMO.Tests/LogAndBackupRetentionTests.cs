@@ -183,4 +183,49 @@ public sealed class LogAndBackupRetentionTests
         Assert.That(doc.RootElement.GetProperty("chatLogs").GetArrayLength(), Is.EqualTo(1));
         Assert.That(doc.RootElement.GetProperty("auditEntries").GetArrayLength(), Is.EqualTo(1));
     }
+
+    /// <summary>
+    /// Verifies two manual backups on the same Sydney day (covering S6.3, S9, Arena, Classic) are BOTH preserved by
+    /// <see cref="ControlOperations.ApplyBackupRetention"/>, while older same-day automatic backups are still pruned.
+    /// </summary>
+    [Test]
+    public void PreservesSameDayManualBackupsWhileApplyingAutomaticRetention()
+    {
+        var dumpPath = Path.Combine(this._tempDir, "multi-realm.sql");
+        File.WriteAllText(
+            dumpPath,
+            "-- HNMO_DB_BEGIN hnmo\nSELECT 1;\n-- HNMO_DB_END hnmo\n"
+            + "-- HNMO_DB_BEGIN hnmo_s9\nSELECT 1;\n-- HNMO_DB_END hnmo_s9\n"
+            + "-- HNMO_DB_BEGIN hnmo_arena\nSELECT 1;\n-- HNMO_DB_END hnmo_arena\n"
+            + "-- HNMO_DB_BEGIN hnmo_classic\nSELECT 1;\n-- HNMO_DB_END hnmo_classic\n");
+
+        var dayBase = new DateTimeOffset(2026, 12, 22, 9, 0, 0, TimeSpan.FromHours(11));
+        var manual1 = ControlOperations.CreateBackupZip(this._saveDir, dumpPath, dayBase, isManual: true);
+        var manual2 = ControlOperations.CreateBackupZip(this._saveDir, dumpPath, dayBase.AddHours(2), isManual: true);
+        var autoOld = ControlOperations.CreateBackupZip(this._saveDir, dumpPath, dayBase.AddHours(1), isManual: false);
+        var autoNew = ControlOperations.CreateBackupZip(this._saveDir, dumpPath, dayBase.AddHours(3), isManual: false);
+
+        var backupsDir = Path.Combine(this._saveDir, "backups");
+        File.SetLastWriteTimeUtc(Path.Combine(backupsDir, manual1.FileName), dayBase.UtcDateTime);
+        File.SetLastWriteTimeUtc(Path.Combine(backupsDir, autoOld.FileName), dayBase.AddHours(1).UtcDateTime);
+        File.SetLastWriteTimeUtc(Path.Combine(backupsDir, manual2.FileName), dayBase.AddHours(2).UtcDateTime);
+        File.SetLastWriteTimeUtc(Path.Combine(backupsDir, autoNew.FileName), dayBase.AddHours(3).UtcDateTime);
+
+        var summary = ControlOperations.ApplyBackupRetention(this._saveDir, keepDaily: 7, keepWeekly: 4, keepMonthly: 3);
+
+        Assert.That(File.Exists(Path.Combine(backupsDir, manual1.FileName)), Is.True);
+        Assert.That(File.Exists(Path.Combine(backupsDir, manual2.FileName)), Is.True);
+        Assert.That(File.Exists(Path.Combine(backupsDir, autoNew.FileName)), Is.True);
+        Assert.That(File.Exists(Path.Combine(backupsDir, autoOld.FileName)), Is.False);
+        Assert.That(summary.RemovedCount, Is.EqualTo(1));
+        Assert.That(summary.TotalKept, Is.EqualTo(3));
+
+        Assert.That(ControlOperations.IsManualBackup(Path.Combine(backupsDir, manual1.FileName)), Is.True);
+        Assert.That(ControlOperations.IsManualBackup(Path.Combine(backupsDir, manual2.FileName)), Is.True);
+        Assert.That(ControlOperations.IsManualBackup(Path.Combine(backupsDir, autoNew.FileName)), Is.False);
+
+        var expectedRealms = new[] { "hnmo", "hnmo_s9", "hnmo_arena", "hnmo_classic" };
+        Assert.That(ControlOperations.ReadBackupDatabases(Path.Combine(backupsDir, manual1.FileName)), Is.EqualTo(expectedRealms));
+        Assert.That(ControlOperations.ReadBackupDatabases(Path.Combine(backupsDir, manual2.FileName)), Is.EqualTo(expectedRealms));
+    }
 }
