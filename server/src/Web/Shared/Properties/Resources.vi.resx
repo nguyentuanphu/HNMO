@@ -262,6 +262,18 @@ Cấp: {2} - {3}</value>
   <data name="Delete" xml:space="preserve">
     <value>Xóa</value>
   </data>
+  <data name="ActivatePlugInTitle" xml:space="preserve">
+    <value>Bật plugin</value>
+  </data>
+  <data name="DeactivatePlugInTitle" xml:space="preserve">
+    <value>Tắt plugin</value>
+  </data>
+  <data name="ActivatePlugInQuestion" xml:space="preserve">
+    <value>Bạn có muốn bật plugin "{0}" không?</value>
+  </data>
+  <data name="DeactivatePlugInQuestion" xml:space="preserve">
+    <value>Bạn có muốn tắt plugin "{0}" không?</value>
+  </data>
   <data name="Change" xml:space="preserve">
     <value>Đổi</value>
   </data>

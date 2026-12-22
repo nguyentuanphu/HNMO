@@ -306,6 +306,18 @@
   <data name="Delete" xml:space="preserve">
     <value>Löschen</value>
   </data>
+  <data name="ActivatePlugInTitle" xml:space="preserve">
+    <value>Plugin aktivieren</value>
+  </data>
+  <data name="DeactivatePlugInTitle" xml:space="preserve">
+    <value>Plugin deaktivieren</value>
+  </data>
+  <data name="ActivatePlugInQuestion" xml:space="preserve">
+    <value>Möchtest du das Plugin "{0}" aktivieren?</value>
+  </data>
+  <data name="DeactivatePlugInQuestion" xml:space="preserve">
+    <value>Möchtest du das Plugin "{0}" deaktivieren?</value>
+  </data>
   <data name="Change" xml:space="preserve">
     <value>Ändern</value>
   </data>

@@ -324,6 +324,18 @@
   <data name="Delete" xml:space="preserve">
     <value>删除</value>
   </data>
+  <data name="ActivatePlugInTitle" xml:space="preserve">
+    <value>启用插件</value>
+  </data>
+  <data name="DeactivatePlugInTitle" xml:space="preserve">
+    <value>停用插件</value>
+  </data>
+  <data name="ActivatePlugInQuestion" xml:space="preserve">
+    <value>是否启用插件“{0}”？</value>
+  </data>
+  <data name="DeactivatePlugInQuestion" xml:space="preserve">
+    <value>是否停用插件“{0}”？</value>
+  </data>
   <data name="Change" xml:space="preserve">
     <value>修改</value>
   </data>

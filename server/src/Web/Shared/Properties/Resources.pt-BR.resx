@@ -355,6 +355,18 @@ Nível: {2} - {3}</value>
   <data name="Delete" xml:space="preserve">
     <value>Excluir</value>
   </data>
+  <data name="ActivatePlugInTitle" xml:space="preserve">
+    <value>Ativar plugin</value>
+  </data>
+  <data name="DeactivatePlugInTitle" xml:space="preserve">
+    <value>Desativar plugin</value>
+  </data>
+  <data name="ActivatePlugInQuestion" xml:space="preserve">
+    <value>Deseja ativar o plugin "{0}"?</value>
+  </data>
+  <data name="DeactivatePlugInQuestion" xml:space="preserve">
+    <value>Deseja desativar o plugin "{0}"?</value>
+  </data>
   <data name="Change" xml:space="preserve">
     <value>Mudar</value>
   </data>
