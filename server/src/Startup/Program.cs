@@ -505,7 +505,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                         <p>Elapsed / Đã chạy: <span class="elapsed">{{elapsed}}s</span></p>
                         <p>The first start of {{realmName}} sets up its save database and takes a few minutes. This page refreshes automatically every 5 seconds.</p>
                         <p>Lần khởi động đầu tiên của {{realmNameVi}} thiết lập cơ sở dữ liệu và mất vài phút. Trang này tự động tải lại mỗi 5 giây.</p>
-                        <p class="note">Sign in with the same host account as Season 6.3 once ready. / Đăng nhập bằng chính tài khoản chủ máy của Season 6.3 khi sẵn sàng.</p>
+                        <p class="note">Sign in with the same host account once ready. / Đăng nhập bằng chính tài khoản chủ máy khi sẵn sàng.</p>
                       </main>
                     </body>
                     </html>

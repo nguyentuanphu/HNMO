@@ -161,29 +161,27 @@ internal sealed class AdminGateway(
         if (error != ForwarderError.None && !context.Response.HasStarted)
         {
             logger.LogWarning("The admin panel didn't answer through the website: {Error}", error);
-            (string NameEn, string NameVi, bool IsSeasonSix)? startingRealm = null;
+            (string NameEn, string NameVi)? startingRealm = null;
             if (path.EndsWith("/s6", StringComparison.OrdinalIgnoreCase))
             {
-                startingRealm = ("Season 6.3", "Season 6.3", true);
+                startingRealm = ("Season 6.3", "Season 6.3");
             }
             else if (path.EndsWith("/s9", StringComparison.OrdinalIgnoreCase))
             {
-                startingRealm = ("Season 9", "Season 9", false);
+                startingRealm = ("Season 9", "Season 9");
             }
             else if (path.EndsWith("/arena", StringComparison.OrdinalIgnoreCase))
             {
-                startingRealm = ("Arena", "Đấu trường (Arena)", false);
+                startingRealm = ("Arena", "Đấu trường (Arena)");
             }
             else if (path.EndsWith("/classic", StringComparison.OrdinalIgnoreCase))
             {
-                startingRealm = ("Classic 0.97d", "Cổ điển 0.97d", false);
+                startingRealm = ("Classic 0.97d", "Cổ điển 0.97d");
             }
 
-            if (startingRealm is var (realmName, realmNameVi, isSeasonSix))
+            if (startingRealm is var (realmName, realmNameVi))
             {
-                var signInNote = isSeasonSix
-                    ? "Sign in with the same host account once ready. / Đăng nhập bằng chính tài khoản chủ máy khi sẵn sàng."
-                    : "Sign in with the same host account as Season 6.3 once ready. / Đăng nhập bằng chính tài khoản chủ máy của Season 6.3 khi sẵn sàng.";
+                const string signInNote = "Sign in with the same host account once ready. / Đăng nhập bằng chính tài khoản chủ máy khi sẵn sàng.";
                 context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
                 context.Response.Headers.RetryAfter = "5";
                 context.Response.Headers.CacheControl = "no-store";

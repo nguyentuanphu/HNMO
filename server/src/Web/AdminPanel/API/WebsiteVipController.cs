@@ -186,9 +186,15 @@ public sealed class WebsiteVipController(
 
             var nowUtc = VipWallet.TruncateToMicrosecond(this._clock.GetUtcNow().UtcDateTime);
             var resolvedShared = SharedPersistenceResolver.Resolve(persistence, sharedPersistence);
-            var isSeparateRealm = resolvedShared.IsSeparateDatabase
-                && (SharedPersistenceResolver.IsSeparateProvider(persistence, resolvedShared)
-                    || HnmoSeasonInstance.UsesSeparateSharedDatabase());
+            // A shared store is another database unless it says otherwise (the Shared Host's accounts are its own
+            // database): coins are then taken there, never from this realm's copy alone.
+            var storeIsSeparate = sharedStore is ISharedPersistenceContextProvider storeProvider
+                ? storeProvider.IsSeparateDatabase
+                : sharedStore is not null;
+            var isSeparateRealm = storeIsSeparate
+                || (resolvedShared.IsSeparateDatabase
+                    && (SharedPersistenceResolver.IsSeparateProvider(persistence, resolvedShared)
+                        || HnmoSeasonInstance.UsesSeparateSharedDatabase()));
             if (action == "purchase")
             {
                 if (isSeparateRealm)
