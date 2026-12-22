@@ -340,10 +340,17 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
         }
 
         var statePath = hnmoStatePath ?? Path.Combine(AppContext.BaseDirectory, "save", HnmoStateStore.StateFileName);
-        var (optIn, tunnelUrl, label) = DeveloperHub.ReadDirectoryOptIn(statePath);
-        if (!optIn && !DeveloperHub.ReadState().DirectoryListed)
+        var (optIn, tunnelUrl, label) = DeveloperHub.ReadDirectoryOptIn(statePath, out var unreadable);
+        var listed = DeveloperHub.ReadState().DirectoryListed;
+        if (!optIn && !listed)
         {
             return Task.FromResult(new DeveloperHub.DirectorySyncResult(false, false, Status: "not-opted-in"));
+        }
+
+        if (unreadable)
+        {
+            // The host's choice is unknown for the moment: neither renew the entry nor take it off the list.
+            return Task.FromResult(new DeveloperHub.DirectorySyncResult(false, listed, Status: "settings-unreadable"));
         }
 
         var settings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
@@ -353,20 +360,14 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
 
         var contexts = this._servers.Servers.OfType<IGameServerContextProvider>().Select(s => s.Context).ToList();
         var first = contexts.FirstOrDefault();
-        var seasons = new List<string> { "s6" };
-        if (settings?.SeasonNineEnabled == true)
-        {
-            seasons.Add("s9");
-        }
-
-        if (settings?.ArenaEnabled == true)
-        {
-            seasons.Add("arena");
-        }
-
+        var seasons = settings is null ? [HnmoSeasonInstance.SeasonSix] : HnmoSeasonInstance.EnabledPlayableSeasons(settings);
         var maxPlayers = LicensedPlayerLimit.ReevaluateAndEnforce(DateTime.UtcNow);
         var online = LicensedPlayerLimit.TotalCount;
-        var name = first is null ? GameNameConfiguration.DefaultName : HostSetupReport.GameName(first);
+
+        // The name is the same in every realm (host settings); a realm's own database can still hold the default one.
+        var name = !string.IsNullOrWhiteSpace(settings?.Brand?.Name)
+            ? settings.Brand.EffectiveName
+            : first is null ? GameNameConfiguration.DefaultName : HostSetupReport.GameName(first);
         var input = new DeveloperHub.DirectorySyncInput(
             OptIn: optIn,
             Name: name,

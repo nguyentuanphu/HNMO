@@ -23,7 +23,7 @@ public static partial class DeveloperHub
     /// <param name="Name">Server display name shown in the directory.</param>
     /// <param name="ConnectUrl">Public <c>https://</c> web game URL (tunnel URL or configured public domain).</param>
     /// <param name="Code">Preferred short join code slug.</param>
-    /// <param name="Seasons">Active seasons (for example <c>["s6"]</c>).</param>
+    /// <param name="Seasons">Active seasons (for example <c>["s6"]</c>); an empty list means that no season is on, then the entry isn't renewed.</param>
     /// <param name="OnlinePlayers">Current online player count.</param>
     /// <param name="MaxPlayers">Configured player limit.</param>
     /// <param name="Region">Display region tag.</param>
@@ -44,7 +44,7 @@ public static partial class DeveloperHub
     /// <param name="Listed">Whether the server is currently listed on the Hub.</param>
     /// <param name="Code">Assigned Hub short code, if any.</param>
     /// <param name="ShortUrl">Short join URL (<c>hnmo.au/j/&lt;code&gt;</c>), suppressed if <c>directory:join-links</c> is disabled.</param>
-    /// <param name="Status">Diagnostic status (<c>ok</c>, <c>off</c>, <c>not-opted-in</c>, <c>feature-disabled</c>, <c>no-request</c>, <c>invalid-url</c>, or HTTP/network error).</param>
+    /// <param name="Status">Diagnostic status (<c>ok</c>, <c>off</c>, <c>not-opted-in</c>, <c>feature-disabled</c>, <c>no-request</c>, <c>invalid-url</c>, <c>no-season</c>, <c>settings-unreadable</c>, or HTTP/network error).</param>
     public sealed record DirectorySyncResult(
         bool Ok,
         bool Listed,
@@ -52,25 +52,44 @@ public static partial class DeveloperHub
         string? ShortUrl = null,
         string Status = "ok");
 
-    /// <summary>Reads opt-in phone-reach / directory settings from <c>save/hnmo-state.json</c>.</summary>
+    /// <summary>Reads opt-in phone-reach / directory settings from the host-wide <c>save/hnmo-state.json</c>.</summary>
     /// <param name="hnmoStateFilePath">Path to <c>hnmo-state.json</c>.</param>
     /// <returns>The stored opt-in flag, tunnel URL, and label/code hint.</returns>
     public static (bool OptIn, string TunnelUrl, string Label) ReadDirectoryOptIn(string? hnmoStateFilePath)
+        => ReadDirectoryOptIn(hnmoStateFilePath, out _);
+
+    /// <summary>
+    /// Reads opt-in phone-reach / directory settings from the host-wide <c>save/hnmo-state.json</c>: the file which
+    /// the Host profile page writes in every realm, never the running realm's own one (<c>save/s9/</c>, <c>save/classic/</c>).
+    /// It is read from disk each time, because another realm's program can have written it.
+    /// </summary>
+    /// <param name="hnmoStateFilePath">Path to <c>hnmo-state.json</c>.</param>
+    /// <param name="unreadable">Whether the host's choice is unknown now, because the file couldn't be read.</param>
+    /// <returns>The stored opt-in flag, tunnel URL, and label/code hint.</returns>
+    public static (bool OptIn, string TunnelUrl, string Label) ReadDirectoryOptIn(string? hnmoStateFilePath, out bool unreadable)
     {
-        if (string.IsNullOrWhiteSpace(hnmoStateFilePath))
+        unreadable = false;
+        if (HnmoStateStore.ResolveSharedStateFilePath(hnmoStateFilePath) is not { } sharedPath)
+        {
+            return (false, string.Empty, string.Empty);
+        }
+
+        var sections = HnmoStateStore.TryReadSections(sharedPath, out unreadable);
+        if (sections is null || !sections.TryGetValue(PhoneReachSection, out var section))
         {
             return (false, string.Empty, string.Empty);
         }
 
         try
         {
-            var stored = HnmoStateStore.Open(hnmoStateFilePath)?.ReadSection<PhoneReachSettingsRecord>(PhoneReachSection, DirectoryJsonOptions);
+            var stored = section.Deserialize<PhoneReachSettingsRecord>(DirectoryJsonOptions);
             return stored is null
                 ? (false, string.Empty, string.Empty)
                 : (stored.PublicDirectoryOptIn, stored.TunnelUrl?.Trim() ?? string.Empty, stored.PublicDirectoryLabel?.Trim() ?? string.Empty);
         }
-        catch (Exception ex) when (ex is System.IO.IOException or JsonException or System.IO.InvalidDataException or UnauthorizedAccessException)
+        catch (JsonException)
         {
+            unreadable = true;
             return (false, string.Empty, string.Empty);
         }
     }
@@ -136,6 +155,11 @@ public static partial class DeveloperHub
             }
 
             return new DirectorySyncResult(delOk, !delOk && state.DirectoryListed, Status: delOk ? "delisted" : "delist-failed");
+        }
+
+        if (input.Seasons is { Count: 0 })
+        {
+            return new DirectorySyncResult(false, state.DirectoryListed, Status: "no-season");
         }
 
         if (MachineId.Length == 0 || state.Request is not { Id.Length: > 0, Token.Length: > 0 } request)
