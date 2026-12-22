@@ -109,6 +109,12 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
         return (null, items, PlugIns.GameplayRules.ChaosRatesPlugIn.AdjustSuccessRate(player, this.CraftingNumber, rate), price);
     }
 
+    /// <inheritdoc/>
+    public virtual (byte SuccessRate, int Price)? GetPreview(Player player)
+    {
+        return this.GetRequiredItemsAndPrice(player) is (null, _, var successRate, var price) ? (successRate, price) : null;
+    }
+
     /// <summary>
     /// Applies the <see cref="Stats.CraftingBonusPercentage"/> of the player to the success rate of a crafting.
     /// </summary>
