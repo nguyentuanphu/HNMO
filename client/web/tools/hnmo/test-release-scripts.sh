@@ -586,7 +586,7 @@ lacks "no update waiting: no update message" "$OUT" "could not go back"
 
 fake_folder "$tmp/srun" 'sleep 30'
 started_at=$SECONDS
-OUT="$(cd "$tmp/srun" && HNMO_START_WATCH_SECONDS=1 ./start-hnmo.sh 2>&1)"; RC=$?
+OUT="$(cd "$tmp/srun" && HNMO_START_WATCH_SECONDS=1 HNMO_TOKEN_WAIT_SECONDS=1 ./start-hnmo.sh 2>&1)"; RC=$?
 check "a start that runs: exit 0" "$RC" 0
 check "a start that runs: watched about a second only" "$(( SECONDS - started_at < 6 ))" 1
 lacks "a start that runs: no update message" "$OUT" "could not go back"
@@ -695,14 +695,14 @@ contains "Account exists opens /server-control" "$(cat "$tmp/open.log")" "http:/
 kill "$(cat "$gui_dir/save/hnmo.pid" 2>/dev/null)" 2>/dev/null || true
 
 # 8) No curl (wget fallback) + unset HNMO_GUI in server env
-nocurl_dir="$tmp/gui-nocurl"; fake_folder "$nocurl_dir" 'env > ../save/server-env.txt; sleep 10'
+nocurl_dir="$tmp/gui-nocurl"; fake_folder "$nocurl_dir" 'env > ../save/server-env.txt; sleep 60'
 printf 'nocurl-tok\n' > "$nocurl_dir/save/host-setup.token"
 printf '{"AdminPort": 18096}\n' > "$nocurl_dir/save/hnmo-settings.json"
 mkdir -p "$tmp/nocurl-bin"
 printf '#!/usr/bin/env bash\ncount_file="%s/wget.count"\nc=0; [ -f "$count_file" ] && c="$(cat "$count_file")"\nc=$((c+1)); echo "$c" > "$count_file"\n[ "$c" -ge 2 ]\n' "$tmp" > "$tmp/nocurl-bin/wget"
 chmod +x "$tmp/nocurl-bin/wget"
 : > "$tmp/open.log"; : > "$tmp/gui-osascript.log"; rm -f "$tmp/wget.count"
-(cd "$nocurl_dir" && HNMO_CURL="/nonexistent-curl" HNMO_WGET="$tmp/nocurl-bin/wget" HNMO_GUI=1 HNMO_GUI_WAIT_SECONDS=5 HNMO_TOKEN_WAIT_SECONDS=1 HNMO_OSASCRIPT="$tmp/gui-osascript" HNMO_OPEN_BIN="$tmp/fake-open" FAKE_OSASCRIPT_CHOICE="Later" ./start-hnmo.sh > /dev/null 2>&1)
+(cd "$nocurl_dir" && HNMO_START_WATCH_SECONDS=1 HNMO_CURL="/nonexistent-curl" HNMO_WGET="$tmp/nocurl-bin/wget" HNMO_GUI=1 HNMO_GUI_WAIT_SECONDS=5 HNMO_TOKEN_WAIT_SECONDS=1 HNMO_OSASCRIPT="$tmp/gui-osascript" HNMO_OPEN_BIN="$tmp/fake-open" FAKE_OSASCRIPT_CHOICE="Later" ./start-hnmo.sh > /dev/null 2>&1)
 contains "No-curl wget fallback waits and shows Sign up as host" "$(cat "$tmp/gui-osascript.log")" "Sign up as host"
 check "No-curl wget fallback polled at least twice" "$([ "$(cat "$tmp/wget.count" 2>/dev/null || echo 0)" -ge 2 ] && echo 1 || echo 0)" "1"
 lacks "Server process env never inherits HNMO_GUI" "$(cat "$nocurl_dir/save/server-env.txt")" "HNMO_GUI="
