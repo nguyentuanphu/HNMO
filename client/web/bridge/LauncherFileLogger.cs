@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
+using System.Text.RegularExpressions;
 using HNMO.Interfaces;
 
 /// <summary>
@@ -11,6 +12,7 @@ using HNMO.Interfaces;
 /// </summary>
 internal sealed class LauncherFileLoggerProvider : ILoggerProvider
 {
+    private static readonly Regex HostFragmentRegex = new(@"#host=[^\s""'<>]*", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     /// <summary>The times are Sydney's, as every HNMO log.</summary>
     private static readonly (TimeZoneInfo Zone, bool UsedFallback) DefaultSydney = ResolveWithStatus(null);
     private static int _loggedFallbackNotice;
@@ -59,10 +61,14 @@ internal sealed class LauncherFileLoggerProvider : ILoggerProvider
         return (zone, usedFallback);
     }
 
+    internal static string StripHostToken(string? text)
+        => string.IsNullOrEmpty(text) ? string.Empty : HostFragmentRegex.Replace(text, string.Empty);
+
     private static string FormatLine(TimeZoneInfo zone, LogLevel logLevel, string category, string message, Exception? exception)
     {
-        var line = $"{TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, zone):yyyy-MM-dd HH:mm:ss} [{logLevel}] {category}: {message}";
-        return exception is null ? line : $"{line}{Environment.NewLine}{exception}";
+        var cleanMessage = StripHostToken(message);
+        var line = $"{TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, zone):yyyy-MM-dd HH:mm:ss} [{logLevel}] {category}: {cleanMessage}";
+        return exception is null ? line : $"{line}{Environment.NewLine}{StripHostToken(exception.ToString())}";
     }
 
     private void Write(string line)

@@ -605,7 +605,7 @@ function sleep(ms) {
 }
 
 /**
- * Wait until /starting/progress reports Ready=true (and no Failed=true) and host-setup token is available.
+ * Wait until /api/control/host-window/summary reports startup ready/idle (and no failed stage) and host-setup token is available.
  * @param {string} baseUrl
  * @param {string} pkgRoot
  * @param {number} timeoutMs
@@ -616,21 +616,21 @@ export async function waitForControlReady(baseUrl, pkgRoot, timeoutMs) {
 
   while (Date.now() < deadline) {
     try {
-      const prog = await fetchJson(`${baseUrl}/starting/progress`);
-      if (prog.ok && prog.json) {
-        lastProgress = prog.json;
-        if (prog.json.failed === true || prog.json.Failed === true) {
+      const token = readHostToken(pkgRoot);
+      const headers = token ? { 'X-HNMO-Host-Token': token } : {};
+      const summaryRes = await fetchJson(`${baseUrl}/api/control/host-window/summary`, { headers });
+      const startup = summaryRes.ok && summaryRes.json ? summaryRes.json.startup : null;
+      if (startup) {
+        lastProgress = startup;
+        if (startup.stage === 'failed') {
           throw new GateFailureError(
             'boot',
-            `Startup progress failed: ${prog.json.error || prog.json.Error || JSON.stringify(prog.json)}`,
+            `Startup progress failed: ${startup.error || JSON.stringify(startup)}`,
           );
         }
-        const ready = prog.json.ready === true || prog.json.Ready === true;
+        const ready = startup.stage === 'ready' || startup.stage === 'idle';
         if (ready) {
-          const token = readHostToken(pkgRoot);
-          const statusRes = await fetchJson(`${baseUrl}/api/control/status`, {
-            headers: token ? { 'X-HNMO-Host-Token': token } : {},
-          });
+          const statusRes = await fetchJson(`${baseUrl}/api/control/status`, { headers });
           if (statusRes.ok && statusRes.json) {
             const pgPath = path.join(pkgRoot, 'save', 'database', 'PG_VERSION');
             const pgVersion = fs.existsSync(pgPath) ? fs.readFileSync(pgPath, 'utf8').trim() : null;
@@ -656,7 +656,7 @@ export async function waitForControlReady(baseUrl, pkgRoot, timeoutMs) {
 
   throw new GateFailureError(
     'boot',
-    `Timed out after ${timeoutMs}ms waiting for /starting/progress ready`,
+    `Timed out after ${timeoutMs}ms waiting for /api/control/summary startup ready`,
     { lastProgress },
   );
 }
