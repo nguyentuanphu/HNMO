@@ -9,6 +9,7 @@ namespace HNMO.DataModel.Tests;
 using HNMO.AttributeSystem;
 using HNMO.DataModel.Attributes;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.ItemCrafting;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 
@@ -101,17 +102,66 @@ internal class TestConfiguration : GameConfiguration
     {
         this.Attributes = [];
         this.CharacterClasses = [];
+        this.DropItemGroups = [];
         this.GlobalAttributeCombinations = [];
         this.GlobalBaseAttributeValues = [];
         this.ItemLevelBonusTables = [];
         this.ItemOptionCombinationBonuses = [];
         this.ItemOptions = [];
         this.ItemOptionTypes = [];
+        this.ItemPriceDefinitions = [];
         this.Items = [];
         this.ItemSetGroups = [];
         this.ItemSlotTypes = [];
         this.ItemStatProfiles = [];
+        this.JewelMixes = [];
+        this.MagicEffects = [];
+        this.MasterSkillRoots = [];
         this.Skills = [];
+    }
+}
+
+internal class TestCraftingSettings : SimpleCraftingSettings
+{
+    public TestCraftingSettings()
+    {
+        this.RequiredItems = [];
+        this.ResultItems = [];
+    }
+}
+
+/// <summary>A required item with collections.</summary>
+internal class TestRequiredItem : ItemCraftingRequiredItem
+{
+    public TestRequiredItem()
+    {
+        this.PossibleItems = [];
+        this.RequiredItemOptions = [];
+    }
+
+    /// <inheritdoc />
+    public override ItemCraftingRequiredItem Clone(GameConfiguration gameConfiguration)
+    {
+        var clone = new TestRequiredItem();
+        clone.AssignValuesOf(this, gameConfiguration);
+        return clone;
+    }
+}
+
+/// <summary>A drop group of an item with collections.</summary>
+internal class TestItemDropGroup : ItemDropItemGroup
+{
+    public TestItemDropGroup()
+    {
+        this.PossibleItems = [];
+    }
+
+    /// <inheritdoc />
+    public override ItemDropItemGroup Clone(GameConfiguration gameConfiguration)
+    {
+        var clone = new TestItemDropGroup();
+        clone.AssignValuesOf(this, gameConfiguration);
+        return clone;
     }
 }
 

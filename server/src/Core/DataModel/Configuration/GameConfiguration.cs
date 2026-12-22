@@ -8,10 +8,18 @@ using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration.Items;
 
 /// <summary>
-/// The configuration of the game. So far it only has the objects to which clones of items and classes can refer.
+/// The configuration of the game. So far it only has collections of types which are already written.
 /// </summary>
 public partial class GameConfiguration
 {
+    /// <summary>Gets the mixes of jewels.</summary>
+    [MemberOfAggregate]
+    public virtual ICollection<JewelMix> JewelMixes { get; protected set; } = null!;
+
+    /// <summary>Gets the drop groups.</summary>
+    [MemberOfAggregate]
+    public virtual ICollection<DropItemGroup> DropItemGroups { get; protected set; } = null!;
+
     /// <summary>Gets the skills.</summary>
     [MemberOfAggregate]
     public virtual ICollection<Skill> Skills { get; protected set; } = null!;
@@ -31,6 +39,10 @@ public partial class GameConfiguration
     /// <summary>Gets the stat profiles of items.</summary>
     [MemberOfAggregate]
     public virtual ICollection<ItemStatProfile> ItemStatProfiles { get; protected set; } = null!;
+
+    /// <summary>Gets the definitions of item prices.</summary>
+    [MemberOfAggregate]
+    public virtual ICollection<ItemPriceDefinition> ItemPriceDefinitions { get; protected set; } = null!;
 
     /// <summary>Gets the slot types of items.</summary>
     [MemberOfAggregate]
@@ -55,6 +67,14 @@ public partial class GameConfiguration
     /// <summary>Gets the attributes.</summary>
     [MemberOfAggregate]
     public virtual ICollection<AttributeDefinition> Attributes { get; protected set; } = null!;
+
+    /// <summary>Gets the magic effects.</summary>
+    [MemberOfAggregate]
+    public virtual ICollection<MagicEffectDefinition> MagicEffects { get; protected set; } = null!;
+
+    /// <summary>Gets the roots of master skills.</summary>
+    [MemberOfAggregate]
+    public virtual ICollection<MasterSkillRoot> MasterSkillRoots { get; protected set; } = null!;
 
     /// <summary>Gets the global combinations of attributes.</summary>
     [MemberOfAggregate]

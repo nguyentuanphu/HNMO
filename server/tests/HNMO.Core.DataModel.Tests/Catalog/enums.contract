@@ -4,6 +4,10 @@ Configuration.CashShopCoinType : int
     WCoinC=0 WCoinP=1 GoblinPoints=2
 Configuration.FruitCalculationStrategy : int
     Default=0 MagicGladiator=1 DarkLord=2
+Configuration.SpecialItemType : int
+    None=0 Ancient=1 Excellent=2 RandomItem=3 SocketItem=4 Money=5 Jewel=6
+Configuration.ItemDropEffect : int
+    Undefined=0 Fireworks=1 ChristmasFireworks=2 FanfareSound=3 Swirl=4
 Configuration.GameVersion : int
     Unknown=0 Version029=2900 Version034=3400 Version043=4300 Version045=4500 Version048=4800 Version060=6000 Version064=6400 Version066=6600
     Version068=6800 Version075=7500 Version084=8400 Version089c=8903 Version094b=9402 Version095d=9504 Version095k=9511 Version096y=9625
@@ -14,6 +18,16 @@ Configuration.Items.LevelType : int
     OptionLevel=0 ItemLevel=1
 Configuration.Items.ItemStatTermState : int
     NotWritten=0 None=1 Values=2
+Configuration.Items.ItemPriceModifiers : int [Flags]
+    None=0 Skill=1 Luck=2 Option=4 WingOption=8 Excellent=16 All=31
+Configuration.Items.ItemPriceQuantityScaling : int
+    None=0 PerPiece=1 ByFillRatio=2
+Configuration.Items.ItemPriceRounding : int
+    Default=0 Tens=1
+Configuration.ItemCrafting.MixResult : int
+    Disappear=0 StaysAsIs=1 ChaosWeaponAndFirstWingsDowngradedRandom=2 ThirdWingsDowngradedRandom=3 DisappearAndProtectReferencedItems=4
+Configuration.ItemCrafting.ResultItemSelection : int
+    Any=0 All=1
 Configuration.DamageType : int
     None=-1 Physical=0 Wizardry=1 Curse=2 Fenrir=4
 Configuration.SkillType : int

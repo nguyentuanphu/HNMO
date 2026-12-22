@@ -93,8 +93,14 @@ public partial class ItemDefinition
     /// <summary>Gets or sets the value.</summary>
     public int Value { get; set; }
 
+    /// <summary>Gets or sets the definition of the price.</summary>
+    public virtual ItemPriceDefinition? PriceDefinition { get; set; }
+
     /// <summary>Gets or sets the formula for the experience of a pet, or <c>null</c> if the item is no trainable pet.</summary>
     public string? PetExperienceFormula { get; set; }
+
+    /// <summary>Gets or sets the effect of consuming the item.</summary>
+    public virtual MagicEffectDefinition? ConsumeEffect { get; set; }
 
     /// <summary>Gets or sets the maximum number of sockets.</summary>
     public int MaximumSockets { get; set; }
@@ -118,6 +124,10 @@ public partial class ItemDefinition
     /// <summary>Gets the base power-ups.</summary>
     [MemberOfAggregate]
     public virtual ICollection<ItemBasePowerUpDefinition> BasePowerUpAttributes { get; protected set; } = null!;
+
+    /// <summary>Gets the drop groups of the item.</summary>
+    [MemberOfAggregate]
+    public virtual ICollection<ItemDropItemGroup> DropItems { get; protected set; } = null!;
 
     /// <summary>Gets the name for a level of the item.</summary>
     /// <param name="itemLevel">The level.</param>

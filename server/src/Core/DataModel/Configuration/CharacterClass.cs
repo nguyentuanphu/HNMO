@@ -57,6 +57,10 @@ public partial class CharacterClass
     [MemberOfAggregate]
     public virtual ICollection<ConstValueAttribute> BaseAttributeValues { get; protected set; } = null!;
 
+    /// <summary>Gets or sets the combo of skills.</summary>
+    [MemberOfAggregate]
+    public virtual SkillComboDefinition? ComboDefinition { get; set; }
+
     /// <summary>Finds the stat of an attribute.</summary>
     /// <param name="attributeDefinition">The attribute.</param>
     /// <returns>The first stat with the attribute, or <c>null</c> if there is none.</returns>

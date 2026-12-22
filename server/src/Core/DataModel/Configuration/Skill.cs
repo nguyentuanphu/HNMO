@@ -65,8 +65,19 @@ public partial class Skill
     /// <summary>Gets or sets a value indicating whether the elemental modifier is skipped.</summary>
     public bool SkipElementalModifier { get; set; }
 
+    /// <summary>Gets or sets the magic effect.</summary>
+    public virtual MagicEffectDefinition? MagicEffectDef { get; set; }
+
     /// <summary>Gets the qualified classes.</summary>
     public virtual ICollection<CharacterClass> QualifiedCharacters { get; protected set; } = null!;
+
+    /// <summary>Gets or sets the definition as a master skill.</summary>
+    [MemberOfAggregate]
+    public virtual MasterSkillDefinition? MasterDefinition { get; set; }
+
+    /// <summary>Gets or sets the settings as an area skill.</summary>
+    [MemberOfAggregate]
+    public virtual AreaSkillSettings? AreaSkillSettings { get; set; }
 
     /// <summary>Gets or sets the number of hits of one attack.</summary>
     public short NumberOfHitsPerAttack { get; set; }

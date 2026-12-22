@@ -31,13 +31,18 @@ public static class GameConfigurationHelper
         [typeof(ItemStatProfile)] = x => x.ItemStatProfiles,
         [typeof(ItemStatTerms)] = x => x.ItemStatProfiles.SelectMany(p => p.StatTerms),
         [typeof(ItemRequirementFormula)] = x => x.ItemStatProfiles.SelectMany(p => p.RequirementFormulas),
+        [typeof(ItemPriceDefinition)] = x => x.ItemPriceDefinitions,
+        [typeof(ItemLevelPrice)] = x => x.ItemPriceDefinitions.SelectMany(p => p.PricePerLevel),
         [typeof(ItemOptionCombinationBonus)] = x => x.ItemOptionCombinationBonuses,
         [typeof(CombinationBonusRequirement)] = x => x.ItemOptionCombinationBonuses.SelectMany(b => b.Requirements),
         [typeof(PowerUpDefinition)] = x => x.ItemOptionCombinationBonuses.Select(b => b.Bonus)
             .Concat(x.ItemOptions.SelectMany(o => o.PossibleOptions).Select(o => o.PowerUpDefinition))
             .Concat(x.ItemOptions.SelectMany(o => o.PossibleOptions).SelectMany(o => o.LevelDependentOptions).Select(l => l.PowerUpDefinition))
+            .Concat(x.MagicEffects.SelectMany(e => e.PowerUpDefinitions))
+            .Concat(x.MagicEffects.SelectMany(e => e.PowerUpDefinitionsPvp))
             .OfType<PowerUpDefinition>(),
         [typeof(ItemBasePowerUpDefinition)] = x => x.Items.SelectMany(i => i.BasePowerUpAttributes),
+        [typeof(ItemDropItemGroup)] = x => x.Items.SelectMany(i => i.DropItems),
         [typeof(ItemOptionType)] = x => x.ItemOptionTypes,
         [typeof(ItemSlotType)] = x => x.ItemSlotTypes,
         [typeof(AttributeDefinition)] = x => x.Attributes,
@@ -46,9 +51,20 @@ public static class GameConfigurationHelper
             .Concat(x.GetObjectsOf<PowerUpDefinitionValue>().SelectMany(v => v.RelatedValues))
             .Concat(x.GlobalAttributeCombinations),
         [typeof(ConstValueAttribute)] = x => x.CharacterClasses.SelectMany(c => c.BaseAttributeValues).Concat(x.GlobalBaseAttributeValues),
+        [typeof(SkillComboDefinition)] = x => x.CharacterClasses.Select(c => c.ComboDefinition).OfType<SkillComboDefinition>(),
+        [typeof(SkillComboStep)] = x => x.GetObjectsOf<SkillComboDefinition>().SelectMany(c => c.Steps),
+        [typeof(DropItemGroup)] = x => x.DropItemGroups,
         [typeof(CharacterClass)] = x => x.CharacterClasses,
-        [typeof(PowerUpDefinitionValue)] = x => x.GetObjectsOf<PowerUpDefinition>().Select(p => p.Boost).OfType<PowerUpDefinitionValue>(),
+        [typeof(JewelMix)] = x => x.JewelMixes,
+        [typeof(MagicEffectDefinition)] = x => x.MagicEffects,
+        [typeof(PowerUpDefinitionValue)] = x => x.MagicEffects.Select(e => e.Duration)
+            .Concat(x.MagicEffects.Select(e => e.DurationPvp))
+            .Concat(x.MagicEffects.Select(e => e.Chance))
+            .Concat(x.MagicEffects.Select(e => e.ChancePvp))
+            .Concat(x.GetObjectsOf<PowerUpDefinition>().Select(p => p.Boost))
+            .OfType<PowerUpDefinitionValue>(),
         [typeof(SimpleElement)] = x => x.GetObjectsOf<PowerUpDefinitionValue>().Select(v => v.ConstantValue).OfType<SimpleElement>(),
+        [typeof(MasterSkillRoot)] = x => x.MasterSkillRoots,
         [typeof(AttributeRequirement)] = x => x.Items.SelectMany(i => i.Requirements)
             .Concat(x.Skills.SelectMany(s => s.Requirements))
             .Concat(x.Skills.SelectMany(s => s.ConsumeRequirements)),

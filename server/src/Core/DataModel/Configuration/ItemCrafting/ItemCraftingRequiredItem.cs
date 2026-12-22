@@ -1,0 +1,47 @@
+// <copyright file="ItemCraftingRequiredItem.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.DataModel.Configuration.ItemCrafting;
+
+using HNMO.DataModel.Configuration.Items;
+
+/// <summary>
+/// An item which a crafting requires.
+/// </summary>
+[Cloneable]
+public partial class ItemCraftingRequiredItem
+{
+    /// <summary>Gets the possible items.</summary>
+    public virtual ICollection<ItemDefinition> PossibleItems { get; protected set; } = null!;
+
+    /// <summary>Gets or sets the minimum level of the item.</summary>
+    public byte MinimumItemLevel { get; set; }
+
+    /// <summary>Gets or sets the maximum level of the item.</summary>
+    public byte MaximumItemLevel { get; set; }
+
+    /// <summary>Gets the types of the required options.</summary>
+    public virtual ICollection<ItemOptionType> RequiredItemOptions { get; protected set; } = null!;
+
+    /// <summary>Gets or sets the minimum amount.</summary>
+    public byte MinimumAmount { get; set; }
+
+    /// <summary>Gets or sets the maximum amount.</summary>
+    public byte MaximumAmount { get; set; }
+
+    /// <summary>Gets or sets the result for the item after a success.</summary>
+    public MixResult SuccessResult { get; set; }
+
+    /// <summary>Gets or sets the result for the item after a failure.</summary>
+    public MixResult FailResult { get; set; }
+
+    /// <summary>Gets or sets the divisor of the NPC price.</summary>
+    public int NpcPriceDivisor { get; set; }
+
+    /// <summary>Gets or sets the percentage to add.</summary>
+    public byte AddPercentage { get; set; }
+
+    /// <summary>Gets or sets the reference.</summary>
+    public byte Reference { get; set; }
+}

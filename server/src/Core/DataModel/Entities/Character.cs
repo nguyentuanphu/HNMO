@@ -95,6 +95,9 @@ public class Character
     [MemberOfAggregate]
     public virtual ItemStorage? Inventory { get; set; }
 
+    /// <summary>Gets the drop groups.</summary>
+    public virtual ICollection<DropItemGroup> DropItemGroups { get; protected set; } = null!;
+
     /// <summary>Gets the effects which end at a certain time.</summary>
     [MemberOfAggregate]
     public virtual ICollection<CharacterTimedEffect> TimedEffects { get; protected set; } = null!;

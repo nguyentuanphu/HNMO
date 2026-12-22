@@ -60,10 +60,8 @@ internal class ContractTests
     {
         Assert.That(AwaitedTypes, Is.EquivalentTo(new[]
         {
-            "AggregateRootAttribute", "AreaSkillSettings", "CashShopConfiguration", "CastleSiegeConfiguration", "CharacterQuestState", "DropItemGroup",
-            "DuelConfiguration", "GameMapDefinition", "ItemDropItemGroup", "ItemPriceDefinition", "JewelMix", "LetterHeader",
-            "MagicEffectDefinition", "MasterSkillDefinition", "MasterSkillRoot", "MiniGameDefinition", "ModelResourceProvider", "MonsterDefinition",
-            "PlugInConfiguration", "Properties.Resources", "SkillComboDefinition", "WarpInfo",
+            "AggregateRootAttribute", "CashShopConfiguration", "CastleSiegeConfiguration", "CharacterQuestState", "DuelConfiguration", "GameMapDefinition",
+            "LetterHeader", "MiniGameDefinition", "ModelResourceProvider", "MonsterDefinition", "PlugInConfiguration", "Properties.Resources", "WarpInfo",
         }));
     }
 
@@ -117,7 +115,7 @@ internal class ContractTests
     {
         var types = typeof(Item).Assembly.GetExportedTypes().Where(x => x.IsClass && !typeof(Attribute).IsAssignableFrom(x) && !(x.IsAbstract && x.IsSealed)).ToList();
 
-        Assert.That(types, Has.Count.EqualTo(30));
+        Assert.That(types, Has.Count.EqualTo(47));
         Assert.That(types.Where(x => x.IsSealed || x.IsAbstract || x.GetConstructor(Type.EmptyTypes) is null), Is.Empty);
     }
 

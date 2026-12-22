@@ -11,6 +11,7 @@ using HNMO.AttributeSystem;
 using HNMO.DataModel.Attributes;
 using HNMO.DataModel.Composition;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.ItemCrafting;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.Interfaces;
@@ -23,9 +24,9 @@ internal class CloningTests
     private static IEnumerable<Type> CloneableTypes => typeof(Item).Assembly.GetExportedTypes().Where(x => x.IsDefined(typeof(CloneableAttribute), false));
 
     [Test]
-    public void AllTypesOfItemsAndClassesCanBeCloned()
+    public void AllConfigurationTypesCanBeCloned()
     {
-        Assert.That(CloneableTypes.Count(), Is.EqualTo(26));
+        Assert.That(CloneableTypes.Count(), Is.EqualTo(43));
     }
 
     /// <summary>
@@ -52,7 +53,7 @@ internal class CloningTests
             }
         }
 
-        Assert.That(properties.Except(found), Is.Empty);
+        Assert.That(properties.Except(found), Is.EquivalentTo(properties.Where(IsNeverFound)));
     }
 
     /// <summary>The classes with collections need the collections of an inherited class, which has to override the method.</summary>
@@ -77,6 +78,20 @@ internal class CloningTests
         {
             Assert.That(property.GetValue(clone), Is.EqualTo(property.GetValue(expected)), property.Name);
         }
+    }
+
+    /// <summary>
+    /// Clones lose these objects, even within the same configuration, because the configuration has no list of their types.
+    /// The text gives the rule and the list of types, but does not name this result, so it is unconfirmed.
+    /// </summary>
+    [Test]
+    public void SomeOwnedObjectsAreNotTakenOver()
+    {
+        var lost = CloneableTypes.SelectMany(x => x.GetProperties()).Where(x => x.DeclaringType == x.ReflectedType && IsNeverFound(x));
+        Assert.That(lost.Select(x => $"{x.DeclaringType!.Name}.{x.Name}"), Is.EquivalentTo(new[]
+        {
+            "ItemCrafting.SimpleCraftingSettings", "Skill.AreaSkillSettings", "Skill.MasterDefinition",
+        }));
     }
 
     /// <summary>Clones refer to the objects of the new configuration, not to those of the old one.</summary>
@@ -105,6 +120,68 @@ internal class CloningTests
 
         Assert.That((clone.Number, clone.SubOptionType, clone.Weight, clone.LevelType), Is.EqualTo((7, 3, (byte)9, LevelType.ItemLevel)));
         Assert.That(clone.LevelDependentOptions.Single().Level, Is.EqualTo(2));
+    }
+
+    [Test]
+    public void InheritedDropGroupIsClonedAsAWhole()
+    {
+        var item = new ItemDefinition();
+        var configuration = new TestConfiguration();
+        configuration.Items.Add(item);
+        DropItemGroup group = new TestItemDropGroup
+        {
+            Description = "Box",
+            Chance = 0.25,
+            ItemType = SpecialItemType.Money,
+            SourceItemLevel = 8,
+            MoneyAmount = 10_000,
+            DropEffect = ItemDropEffect.Swirl,
+        };
+        group.PossibleItems.Add(item);
+
+        var clone = (ItemDropItemGroup)((ICloneable<DropItemGroup>)group).Clone(configuration);
+
+        Assert.That(clone, Is.Not.SameAs(group));
+        Assert.That((clone.Description.Value, clone.Chance, clone.ItemType), Is.EqualTo(("Box", 0.25, SpecialItemType.Money)));
+        Assert.That((clone.SourceItemLevel, clone.MoneyAmount, clone.DropEffect), Is.EqualTo(((byte)8, 10_000, ItemDropEffect.Swirl)));
+        Assert.That(clone.PossibleItems.Single(), Is.SameAs(item));
+
+        // A plain group can take over the common values of an inherited one.
+        var plain = (DropItemGroup)RandomModel.CreateEmpty(typeof(DropItemGroup));
+        ((IAssignable)plain).AssignValuesOf(group, configuration);
+        Assert.That((plain.Description.Value, plain.Chance, plain.PossibleItems.Count), Is.EqualTo(("Box", 0.25, 1)));
+    }
+
+    /// <summary>The parts of the settings are cloned, but the items and option types come from the configuration.</summary>
+    [Test]
+    public void CraftingSettingsAreAssignedWithTheirParts()
+    {
+        var item = new ItemDefinition();
+        var luck = new ItemOptionType { Id = ItemOptionTypes.Luck.Id };
+        var configuration = new TestConfiguration();
+        configuration.Items.Add(item);
+        configuration.ItemOptionTypes.Add(luck);
+        var required = new TestRequiredItem { MinimumAmount = 2, FailResult = MixResult.ThirdWingsDowngradedRandom };
+        required.PossibleItems.Add(item);
+        required.RequiredItemOptions.Add(ItemOptionTypes.Luck);
+        var result = new ItemCraftingResultItem { ItemDefinition = item, AddLevel = 1 };
+        var settings = new TestCraftingSettings { SuccessPercent = 80, ResultItemSelect = ResultItemSelection.All };
+        settings.RequiredItems.Add(required);
+        settings.ResultItems.Add(result);
+
+        var target = new TestCraftingSettings { SuccessPercent = 5 };
+        target.RequiredItems.Add(new TestRequiredItem());
+        target.AssignValuesOf(settings, configuration);
+
+        Assert.That((target.SuccessPercent, target.ResultItemSelect), Is.EqualTo(((byte)80, ResultItemSelection.All)));
+        var newRequired = target.RequiredItems.Single();
+        Assert.That(newRequired, Is.Not.SameAs(required));
+        Assert.That((newRequired.MinimumAmount, newRequired.FailResult), Is.EqualTo(((byte)2, MixResult.ThirdWingsDowngradedRandom)));
+        Assert.That(newRequired.PossibleItems.Single(), Is.SameAs(item));
+        Assert.That(newRequired.RequiredItemOptions.Single(), Is.SameAs(luck));
+        var newResult = target.ResultItems.Single();
+        Assert.That(newResult, Is.Not.SameAs(result));
+        Assert.That((newResult.ItemDefinition, newResult.AddLevel), Is.EqualTo((item, (byte)1)));
     }
 
     /// <summary>DM-033 for the clone.</summary>
@@ -277,7 +354,50 @@ internal class CloningTests
         Assert.That(configuration.GetObjectOfConfig(definitions[1]), Is.SameAs(definitions[1]));
     }
 
-    /// <summary>DM-054, with other types, because those of the vector which are not registered do not exist yet.</summary>
+    /// <summary>
+    /// Classes without a combo and effects without values leave no gaps in the lists.
+    /// The text does not mention missing objects, so it is unconfirmed that they are left out.
+    /// </summary>
+    [Test]
+    public void MissingObjectsAreNotListed()
+    {
+        var configuration = new TestConfiguration();
+        var combo = (SkillComboDefinition)RandomModel.CreateEmpty(typeof(SkillComboDefinition));
+        combo.Steps.Add(new() { Order = 1 });
+        configuration.CharacterClasses.Add(new());
+        configuration.CharacterClasses.Add(new() { ComboDefinition = combo });
+        var effect = (MagicEffectDefinition)RandomModel.CreateEmpty(typeof(MagicEffectDefinition));
+        effect.Chance = new TestPowerUpValue(null);
+        effect.PowerUpDefinitions.Add(new());
+        configuration.MagicEffects.Add(effect);
+
+        Assert.That(configuration.GetObjectsOf<SkillComboDefinition>(), Is.EqualTo(new[] { combo }));
+        Assert.That(configuration.GetObjectsOf<SkillComboStep>(), Is.EqualTo(combo.Steps));
+        Assert.That(configuration.GetObjectsOf<PowerUpDefinitionValue>(), Is.EqualTo(new[] { effect.Chance }));
+        Assert.That(configuration.GetObjectsOf<SimpleElement>(), Is.Empty);
+    }
+
+    /// <summary>The drop groups of the items are apart from those of the configuration.</summary>
+    [Test]
+    public void DropGroupsOfItemsAreListedApart()
+    {
+        var configuration = new TestConfiguration();
+        var item = (ItemDefinition)RandomModel.CreateEmpty(typeof(ItemDefinition));
+        var ofItem = new ItemDropItemGroup();
+        var ofConfiguration = new DropItemGroup();
+        item.DropItems.Add(ofItem);
+        configuration.Items.Add(item);
+        configuration.DropItemGroups.Add(ofConfiguration);
+
+        Assert.That(configuration.GetObjectsOf<ItemDropItemGroup>(), Is.EqualTo(new[] { ofItem }));
+        Assert.That(configuration.GetObjectsOf<DropItemGroup>(), Is.EqualTo(new[] { ofConfiguration }));
+        Assert.That(configuration.GetObjectOfConfig<DropItemGroup>(ofItem), Is.Null);
+        Assert.That(configuration.GetObjectOfConfig((object)ofItem), Is.SameAs(ofItem));
+    }
+
+    /// <summary>
+    /// DM-054, with other types than the one of the vector which is not registered, because that one does not exist yet.
+    /// </summary>
     [Test]
     public void ObjectsAreFoundByTheirBaseTypeOrTheirOwnType()
     {
@@ -294,6 +414,8 @@ internal class CloningTests
         Assert.That(configuration.GetObjectOfConfig((object)new OwnOptionType { Id = optionType.Id }), Is.SameAs(optionType));
         Assert.That(configuration.GetObjectOfConfig((object)new ItemDefinition()), Is.Null);
         Assert.That(configuration.GetObjectOfConfig((object)new Item()), Is.Null);
+        object[] unregistered = [new Buff(), new SimpleCraftingSettings(), new ItemCraftingRequiredItem(), new ItemCraftingResultItem(), new MasterSkillDefinition()];
+        Assert.That(unregistered.Select(configuration.GetObjectOfConfig), Has.All.Null);
         Assert.That(configuration.GetObjectOfConfig((object?)null), Is.Null);
         Assert.That(() => configuration.GetObjectOfConfig(new object()), Throws.TypeOf<NullReferenceException>());
     }
@@ -331,6 +453,11 @@ internal class CloningTests
     }
 
     private static bool IsReference(PropertyInfo property) => property.GetMethod!.IsVirtual && !property.PropertyType.IsValueType;
+
+    private static bool IsNeverFound(PropertyInfo property)
+    {
+        return property.SetMethod is not null && ElementOf(property) is null && IsReference(property) && !GameConfigurationHelper.Enumerables.ContainsKey(property.PropertyType);
+    }
 
     /// <summary>Adds the properties to <paramref name="found"/> for which there was something to take over.</summary>
     private static void CheckProperties(object source, object target, RandomModel graph, IEnumerable<PropertyInfo> properties, HashSet<PropertyInfo> found)
@@ -464,6 +591,7 @@ internal class CloningTests
             var result = type == typeof(ConstValueAttribute) ? new ConstValueAttribute(1, new())
                 : type == typeof(Item) ? new TestItem()
                 : type == typeof(IncreasableItemOption) ? new TestOption()
+                : type == typeof(ItemCraftingRequiredItem) ? new TestRequiredItem()
                 : Activator.CreateInstance(type)!;
             foreach (var property in type.GetProperties())
             {
@@ -517,6 +645,7 @@ internal class CloningTests
                 _ when type == typeof(LocalizedString) => new LocalizedString($"text {this._input.Next()}||vi=văn bản {this._input.Next()}"),
                 _ when type == typeof(string) => $"text {this._input.Next()}",
                 _ when type == typeof(Guid) => Guid.NewGuid(),
+                _ when type == typeof(TimeSpan) => TimeSpan.FromMilliseconds(this._input.Next(1, 100_000)),
                 _ when type.IsEnum => Enum.GetValues(type).Cast<object>().Where(x => !x.Equals(before)).OrderBy(_ => this._input.Next()).First(),
                 _ when type.IsValueType => Convert.ChangeType(this._input.Next(2, 100), type),
                 _ => this.Choose(property, type),
