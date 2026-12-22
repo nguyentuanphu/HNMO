@@ -36,7 +36,7 @@ test('i313 B9/B10: -demo survives TCP churn, slowloris & HTTP edge floods withou
 
   const baseUrl = assertLoopbackHttpUrl(process.env.BASE_URL ?? 'http://127.0.0.1:8081', 'BASE_URL').replace(/\/$/, '');
   const adminBaseUrl = assertLoopbackHttpUrl(process.env.ADMIN_BASE_URL ?? baseUrl, 'ADMIN_BASE_URL').replace(/\/$/, '');
-  if (process.env.HNMO_DEVELOPER_HUB) {
+  if (process.env.HNMO_DEVELOPER_HUB && process.env.HNMO_DEVELOPER_HUB !== 'off') {
     assertLoopbackHttpUrl(process.env.HNMO_DEVELOPER_HUB, 'HNMO_DEVELOPER_HUB');
   }
   const expectedRealms = parseExpectedRealms(process.env.HNMO_REALMS);

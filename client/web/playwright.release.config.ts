@@ -1,6 +1,8 @@
 import { defineConfig } from '@playwright/test';
+import { loopbackHubOrOff } from './tests/release/b9-b10-helpers.mjs';
 
-process.env.HNMO_DEVELOPER_HUB ??= 'off';
+// Never the real hub: only a loopback address (the black hole of the B10 soak) may come from the shell.
+process.env.HNMO_DEVELOPER_HUB = loopbackHubOrOff(process.env.HNMO_DEVELOPER_HUB);
 
 export default defineConfig({
   testDir: './tests/release',

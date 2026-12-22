@@ -39,6 +39,15 @@ export function assertLoopbackHttpUrl(rawUrl, label = 'URL') {
   return parsed.toString();
 }
 
+/** The developer hub a release test may use: an inherited loopback address (a local black hole), otherwise "off". */
+export function loopbackHubOrOff(inherited) {
+  try {
+    return assertLoopbackHttpUrl(inherited ?? '', 'HNMO_DEVELOPER_HUB');
+  } catch {
+    return 'off';
+  }
+}
+
 /** Drives rapid TCP connect/close churn and concurrent idle slowloris sockets against a local -demo port. */
 export async function runTcpChurnAndSlowlorisFlood({
   host = '127.0.0.1',

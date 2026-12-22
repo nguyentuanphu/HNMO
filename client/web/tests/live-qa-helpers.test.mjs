@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   buildRealmSoakPlan,
@@ -18,6 +19,8 @@ import {
   sanitizeQaReportText,
   writeQaSummaryReport,
 } from '../../../tools/soak/run-live-108-qa.mjs';
+import { dropCells } from './e2e/dropCells.mjs';
+import { loopbackHubOrOff } from './release/b9-b10-helpers.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '../../..');
@@ -412,9 +415,27 @@ function walkFiles(dir, out = []) {
 }
 
 function hasHubOffOrLoopbackStub(src) {
-  return /HNMO_DEVELOPER_HUB[^\r\n]{0,80}(?:['"]off['"]|=\s*off\b|127\.0\.0\.1|localhost)/i.test(src)
-    || /HNMO_DEVELOPER_HUB\s*\?\?=\s*['"]off['"]/.test(src);
+  // "??=" and "||=" are only a default: an address inherited from the shell would still be used.
+  return !/HNMO_DEVELOPER_HUB['"\]]*\s*(?:\?\?|\|\|)=/.test(src)
+    && (/HNMO_DEVELOPER_HUB[^\r\n]{0,80}(?:['"]off['"]|=\s*off\b|127\.0\.0\.1|localhost)/i.test(src)
+      || /HNMO_DEVELOPER_HUB\s*=\s*loopbackHubOrOff\(/.test(src));
 }
+
+/** The hub address which is left after a Playwright config's own line ran with the given address in the environment. */
+function hubAfterConfig(src, inherited) {
+  const line = /^process\.env\.HNMO_DEVELOPER_HUB\b.*$/m.exec(src)?.[0] ?? '';
+  const fakeProcess = { env: { HNMO_DEVELOPER_HUB: inherited } };
+  new Function('process', 'loopbackHubOrOff', line)(fakeProcess, loopbackHubOrOff);
+  return fakeProcess.env.HNMO_DEVELOPER_HUB;
+}
+
+test('the hub guard refuses a runner which keeps an inherited hub address', () => {
+  assert.equal(hasHubOffOrLoopbackStub("process.env.HNMO_DEVELOPER_HUB = 'off';"), true);
+  assert.equal(hasHubOffOrLoopbackStub('process.env.HNMO_DEVELOPER_HUB = loopbackHubOrOff(process.env.HNMO_DEVELOPER_HUB);'), true);
+  assert.equal(hasHubOffOrLoopbackStub("process.env.HNMO_DEVELOPER_HUB ??= 'off';"), false);
+  assert.equal(hasHubOffOrLoopbackStub("process.env['HNMO_DEVELOPER_HUB'] ||= 'off';"), false);
+  assert.equal(hubAfterConfig("process.env.HNMO_DEVELOPER_HUB ??= 'off';", 'https://hub.example.invalid'), 'https://hub.example.invalid');
+});
 
 test('test, QA, soak, e2e, and throwaway smoke runners never report to the real developer hub', () => {
   // 1. Explicit regression guard for every audited runner, Playwright config, smoke script, and process-spawning test.
@@ -472,7 +493,10 @@ test('test, QA, soak, e2e, and throwaway smoke runners never report to the real 
     const src = fs.readFileSync(full, 'utf8');
 
     if (/^playwright.*\.config\.ts$/.test(path.basename(full))) {
-      assert.equal(hasHubOffOrLoopbackStub(src), true, `${rel} must default HNMO_DEVELOPER_HUB=off`);
+      assert.equal(hasHubOffOrLoopbackStub(src), true, `${rel} must set HNMO_DEVELOPER_HUB=off`);
+      for (const inherited of [undefined, '', 'https://hub.example.invalid']) {
+        assert.equal(hubAfterConfig(src, inherited), 'off', `${rel} must not keep the inherited hub address "${inherited}"`);
+      }
     }
 
     if (rel.startsWith('tools/soak/') && ['.mjs', '.js', '.ts', '.ps1', '.sh'].includes(ext)) {
@@ -489,4 +513,36 @@ test('test, QA, soak, e2e, and throwaway smoke runners never report to the real 
       assert.equal(hasHubOffOrLoopbackStub(src), true, `${rel} spawns HNMO runtime without HNMO_DEVELOPER_HUB=off or loopback stub`);
     }
   }
+});
+
+test('the live QA runner fails when its realms and phases leave nothing to test', () => {
+  const summary = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'hnmo-qa-')), 'summary.json');
+  try {
+    const run = spawnSync(process.execPath, [
+      path.join(repoRoot, 'tools/soak/run-live-108-qa.mjs'), '--realms=arena', '--phases=gameplay,events', `--summary-out=${summary}`,
+    ], { cwd: repoRoot, encoding: 'utf8', timeout: 30_000, env: { ...process.env, HNMO_DEVELOPER_HUB: 'off' } });
+
+    assert.equal(run.status, 1, run.stdout + run.stderr);
+    assert.doesNotMatch(run.stdout, /PASS/);
+    assert.match(run.stderr, /Nothing to test/);
+    assert.equal(JSON.parse(fs.readFileSync(summary, 'utf8')).status, 'fail');
+  } finally {
+    fs.rmSync(path.dirname(summary), { recursive: true, force: true });
+  }
+
+  // The same realm with a phase it has is planned as before.
+  const planned = buildLiveQaPlan(parseLiveQaArgs(['--realms=arena', '--phases=gameplay,mobile'], {}));
+  assert.deepEqual(planned.map((step) => step.id), ['mobile:arena']);
+});
+
+test('items left in the bag are dropped on different tiles around the hero', () => {
+  const cells = dropCells({ x: 130, y: 120 });
+  assert.equal(new Set(cells.map((c) => `${c.x}:${c.y}`)).size, 9);
+  assert.ok(cells.every((c) => Math.abs(c.x - 130) <= 1 && Math.abs(c.y - 120) <= 1));
+  assert.deepEqual(cells.at(-1), { x: 130, y: 120 }, 'the tile the hero stands on is always walkable');
+  assert.ok(dropCells({ x: 255, y: 0 }).every((c) => c.x <= 255 && c.y >= 0), 'never outside the map');
+
+  // Every tile gets its turn: a hero beside a wall gets rid of each item after a few attempts.
+  const source = fs.readFileSync(path.join(e2eDir, 'liveHelpers.ts'), 'utf8');
+  assert.match(source, /cells\[\(attempt \+ index\) % cells\.length\]/);
 });

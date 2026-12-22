@@ -433,6 +433,7 @@ test('escrowAccount renders Trade Credit summary, cash-out requests, and ledger 
     const prevObserver = globalThis.MutationObserver;
     const prevDocBody = globalThis.document.body;
     const prevDocEl = globalThis.document.documentElement;
+    const { setLanguage } = await import('../public/js/i18n.js');
     try {
       globalThis.Text = class {};
       globalThis.Element = class {};
@@ -442,23 +443,26 @@ test('escrowAccount renders Trade Credit summary, cash-out requests, and ledger 
       globalThis.document.body = {};
       globalThis.document.documentElement = { lang: 'en' };
       globalThis.fetch = async () => ({ ok: true, json: async () => ({ texts: {} }) });
-      const { setLanguage } = await import('../public/js/i18n.js');
       await setLanguage('vi');
       handle.refreshLanguage();
       const viTxt = host.collectText();
       assert.match(viTxt, /Thử nghiệm \(Beta\): Ví Tín Dụng và rút tiền VND/);
       assert.match(viTxt, /chủ máy chủ/);
       assert.doesNotMatch(viTxt, /stripe/i);
-      await setLanguage('en');
     } finally {
-      globalThis.fetch = prevFetch;
-      globalThis.Text = prevText;
-      globalThis.Element = prevElement;
-      globalThis.Document = prevDocument;
-      globalThis.DocumentFragment = prevFragment;
-      globalThis.MutationObserver = prevObserver;
-      globalThis.document.body = prevDocBody;
-      globalThis.document.documentElement = prevDocEl;
+      // Also when a check above fails: the language is shared by all tests of this file.
+      try {
+        await setLanguage('en');
+      } finally {
+        globalThis.fetch = prevFetch;
+        globalThis.Text = prevText;
+        globalThis.Element = prevElement;
+        globalThis.Document = prevDocument;
+        globalThis.DocumentFragment = prevFragment;
+        globalThis.MutationObserver = prevObserver;
+        globalThis.document.body = prevDocBody;
+        globalThis.document.documentElement = prevDocEl;
+      }
     }
 
     const disabledHost = new FakeDomNode('div');
