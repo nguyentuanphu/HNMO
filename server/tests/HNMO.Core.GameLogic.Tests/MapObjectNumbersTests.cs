@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic.Tests;
 
+using HNMO.GameLogic.Views;
+
 /// <summary>
 /// Tests the numbers of the objects on a map.
 /// </summary>
