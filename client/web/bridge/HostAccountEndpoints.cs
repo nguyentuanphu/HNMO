@@ -455,7 +455,7 @@ internal static class HostAccountEndpoints
             settingsPath = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
                 ? options.SettingsFilePath
                 : (!string.IsNullOrWhiteSpace(saveDir) ? Path.Combine(saveDir, "hnmo-settings.json") : HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
-            var settings = HNMO.Interfaces.HostSettingsStore.TryLoad(settingsPath) ?? new HNMO.Interfaces.HostSettings();
+            var settings = HNMO.Interfaces.HostSettingsStore.LoadOrCreateStrict(settingsPath);
             settings.Brand ??= new HNMO.Interfaces.HostBrandSettings();
             if (!string.IsNullOrWhiteSpace(brandName))
             {
@@ -481,6 +481,12 @@ internal static class HostAccountEndpoints
 
             updatedSettings = settings;
             return true;
+        }
+        catch (HNMO.Interfaces.HostSettingsUnreadableException)
+        {
+            // Before the account is made: nothing of the host's settings may be replaced with defaults.
+            errors = [isVi ? HNMO.Interfaces.HostSettingsUnreadableException.Vi : HNMO.Interfaces.HostSettingsUnreadableException.En];
+            return false;
         }
         catch (JsonException)
         {

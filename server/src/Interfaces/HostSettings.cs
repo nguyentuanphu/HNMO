@@ -264,6 +264,13 @@ public sealed class HostSettings
     public bool ArenaAutoDisabledOnLoad { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether these settings were not read from the file, because it couldn't be read:
+    /// they are a copy from memory, or defaults in its place. They may be shown and used, but never saved.
+    /// </summary>
+    [JsonIgnore]
+    public bool IsOldCopy { get; set; }
+
+    /// <summary>
     /// Gets a value indicating whether at least one runnable playable game realm is enabled
     /// (Season 6.3, Season 9, or Classic when <see cref="HnmoSeasonInstance.SupportsClassicStandalone"/> is true).
     /// </summary>
