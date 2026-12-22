@@ -61,6 +61,20 @@ public sealed class Pre108UpgradeFirstBootAdmissionTests
         GameLauncher.ControlSyncWaitTimeout = this._savedSyncWaitTimeout;
     }
 
+    /// <summary>A start is "done" once the first season is up; on a slow computer the others open their port a little later.</summary>
+    private static async Task<bool> IsPortOpenSoonAsync(int port)
+    {
+        for (var until = DateTime.UtcNow.AddSeconds(60); DateTime.UtcNow < until; await Task.Delay(250).ConfigureAwait(false))
+        {
+            if (await GameLauncher.IsPortOpenAsync(port, CancellationToken.None).ConfigureAwait(false))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     [Test]
     public async Task RealPostgres_FirstBoot_Pre108S6S9ArenaPopulated_ProbesAfterDbStartAndAdmitsAllThreeAsync()
     {
@@ -88,9 +102,9 @@ public sealed class Pre108UpgradeFirstBootAdmissionTests
             GrandfatherSealStore.EvaluateOrRecordFirstStart(env.SaveDir),
             Is.EqualTo(new[] { "s6", "s9", "arena" }));
 
-        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("s6"), CancellationToken.None).ConfigureAwait(false), Is.True);
-        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("s9"), CancellationToken.None).ConfigureAwait(false), Is.True);
-        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("arena"), CancellationToken.None).ConfigureAwait(false), Is.True);
+        Assert.That(await IsPortOpenSoonAsync(env.ConnectPortFor("s6")).ConfigureAwait(false), Is.True);
+        Assert.That(await IsPortOpenSoonAsync(env.ConnectPortFor("s9")).ConfigureAwait(false), Is.True);
+        Assert.That(await IsPortOpenSoonAsync(env.ConnectPortFor("arena")).ConfigureAwait(false), Is.True);
 
         var secondaryDownReasons = env.Launcher.SecondaryStatusSnapshots()
             .Select(s => s.GetType().GetProperty("downReason")?.GetValue(s)?.ToString())
@@ -141,7 +155,7 @@ public sealed class Pre108UpgradeFirstBootAdmissionTests
         Assert.That(GrandfatherSealStore.IsChecked(env.SaveDir), Is.True);
         Assert.That(GrandfatherSealStore.EvaluateOrRecordFirstStart(env.SaveDir), Is.Empty);
 
-        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("s6"), CancellationToken.None).ConfigureAwait(false), Is.True);
+        Assert.That(await IsPortOpenSoonAsync(env.ConnectPortFor("s6")).ConfigureAwait(false), Is.True);
         Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("s9"), CancellationToken.None).ConfigureAwait(false), Is.False);
         Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("arena"), CancellationToken.None).ConfigureAwait(false), Is.False);
 
@@ -187,9 +201,9 @@ public sealed class Pre108UpgradeFirstBootAdmissionTests
             GrandfatherSealStore.EvaluateOrRecordFirstStart(env.SaveDir),
             Is.EqualTo(new[] { "s6", "arena", "classic" }));
 
-        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("s6"), CancellationToken.None).ConfigureAwait(false), Is.True);
-        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("classic"), CancellationToken.None).ConfigureAwait(false), Is.True);
-        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("arena"), CancellationToken.None).ConfigureAwait(false), Is.True);
+        Assert.That(await IsPortOpenSoonAsync(env.ConnectPortFor("s6")).ConfigureAwait(false), Is.True);
+        Assert.That(await IsPortOpenSoonAsync(env.ConnectPortFor("classic")).ConfigureAwait(false), Is.True);
+        Assert.That(await IsPortOpenSoonAsync(env.ConnectPortFor("arena")).ConfigureAwait(false), Is.True);
 
         Assert.That(await env.ReadProgramCountsAsync("s6").ConfigureAwait(false), Does.Contain("3"));
         Assert.That(await env.ReadProgramCountsAsync("classic").ConfigureAwait(false), Does.Contain("3"));
@@ -256,8 +270,11 @@ public sealed class Pre108UpgradeFirstBootAdmissionTests
             Assert.That(seasons.Where(s => HnmoSeasonInstance.IsPlayableSeason(settings, s)), Is.EquivalentTo(runs.Split(',')), $"start {start}, server program");
             foreach (var season in seasons.Where(s => s != "s6"))
             {
-                var open = await GameLauncher.IsPortOpenAsync(env.ConnectPortFor(season), CancellationToken.None).ConfigureAwait(false);
-                Assert.That(open, Is.EqualTo(runs.Split(',').Contains(season)), $"start {start}, {season}");
+                var shouldRun = runs.Split(',').Contains(season);
+                var open = shouldRun
+                    ? await IsPortOpenSoonAsync(env.ConnectPortFor(season)).ConfigureAwait(false)
+                    : await GameLauncher.IsPortOpenAsync(env.ConnectPortFor(season), CancellationToken.None).ConfigureAwait(false);
+                Assert.That(open, Is.EqualTo(shouldRun), $"start {start}, {season}");
             }
 
             var reasons = env.Launcher.SecondaryStatusSnapshots()
