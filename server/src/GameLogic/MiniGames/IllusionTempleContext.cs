@@ -958,7 +958,7 @@ public sealed class IllusionTempleContext : MiniGameContext
             return ValueTask.FromResult(false);
         }
 
-        target.Attributes[Stats.CurrentShield] /= 2;
+        target.Attributes.Update(Stats.CurrentShield, value => value / 2);
         return ValueTask.FromResult(true);
     }
 

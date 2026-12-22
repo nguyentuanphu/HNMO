@@ -24,6 +24,38 @@ public static class AttributeSystemExtensions
     private static AttributeDefinition ChanceDummy { get; } = new(new Guid("E6B9E6A5-5800-40EA-80B7-14C2C06392A6"), "Chance Dummy", "A dummy attribute to be used internally for chances.");
 
     /// <summary>
+    /// Changes a value (e.g. the current health) depending on its current one. Hits, potions, skills and the
+    /// recovery over time run on different threads; for a player none of their changes gets lost.
+    /// </summary>
+    /// <param name="attributeSystem">The attribute system.</param>
+    /// <param name="attribute">The attribute to change.</param>
+    /// <param name="update">Calculates the new value of the current one. It may be called more than once.</param>
+    /// <returns>The value before and after this change.</returns>
+    public static (float Previous, float Current) Update(this IAttributeSystem attributeSystem, AttributeDefinition attribute, Func<float, float> update)
+    {
+        if (attributeSystem is AttributeSystem playerAttributes)
+        {
+            return playerAttributes.UpdateStatAttribute(attribute, update);
+        }
+
+        var previous = attributeSystem[attribute];
+        attributeSystem[attribute] = update(previous);
+        return (previous, attributeSystem[attribute]);
+    }
+
+    /// <summary>
+    /// Adds an amount to a current value (e.g. the current health), up to its maximum (see <see cref="Update"/>).
+    /// </summary>
+    /// <param name="attributeSystem">The attribute system.</param>
+    /// <param name="currentAttribute">The attribute of the current value.</param>
+    /// <param name="maximumAttribute">The attribute of the maximum value.</param>
+    /// <param name="amount">The amount to add.</param>
+    public static void Restore(this IAttributeSystem attributeSystem, AttributeDefinition currentAttribute, AttributeDefinition maximumAttribute, float amount)
+    {
+        attributeSystem.Update(currentAttribute, value => Math.Min(value + amount, attributeSystem[maximumAttribute]));
+    }
+
+    /// <summary>
     /// Creates a new element on this attribute system with the specified power up value.
     /// </summary>
     /// <param name="attributeSystem">The attribute system.</param>

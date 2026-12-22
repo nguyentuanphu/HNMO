@@ -70,7 +70,7 @@ public sealed class BleedingMagicEffect : MagicEffect
             await this.Owner.ApplyBleedingDamageAsync(this.Attacker, (uint)this._damage).ConfigureAwait(false);
             if (this._drainer is { IsAlive: true, Attributes: { } attributes })
             {
-                attributes[Stats.CurrentHealth] = Math.Min(attributes[Stats.MaximumHealth], attributes[Stats.CurrentHealth] + (uint)this._damage);
+                attributes.Restore(Stats.CurrentHealth, Stats.MaximumHealth, (uint)this._damage);
             }
         }
         catch (Exception ex)
