@@ -4,6 +4,7 @@
 
 namespace HNMO.GameServer.RemoteView.Messenger;
 
+using System.Globalization;
 using System.Net;
 using System.Runtime.InteropServices;
 using HNMO.GameLogic.Views.Messenger;
@@ -78,7 +79,7 @@ public class ChatRoomCreatedPlugIn : IChatRoomCreatedPlugIn
         await this._player.Connection.SendChatRoomConnectionInfoAsync(
             hostAddress,
             authenticationInfo.RoomId,
-            uint.Parse(authenticationInfo.AuthenticationToken),
+            uint.Parse(authenticationInfo.AuthenticationToken, CultureInfo.InvariantCulture),
             friendName,
             success)
             .ConfigureAwait(false);

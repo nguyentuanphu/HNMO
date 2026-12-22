@@ -204,6 +204,8 @@ public static class ArrayExtensions
     /// Sets the size of the byte array as packet length in the corresponding indexes of the byte array.
     /// </summary>
     /// <param name="packet">The packet.</param>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when the packet length exceeds the maximum size supported by its header type.</exception>
+    /// <exception cref="ArgumentException">Thrown when the packet type is unknown.</exception>
     public static void SetPacketSize(this Span<byte> packet)
     {
         var size = packet.Length;
@@ -211,10 +213,20 @@ public static class ArrayExtensions
         {
             case 0xC1:
             case 0xC3:
+                if (size > byte.MaxValue)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(packet), size, $"Packet type 0x{packet[0]:X2} length {size} exceeds maximum {byte.MaxValue}.");
+                }
+
                 packet[1] = (byte)size;
                 break;
             case 0xC2:
             case 0xC4:
+                if (size > ushort.MaxValue)
+                {
+                    throw new ArgumentOutOfRangeException(nameof(packet), size, $"Packet type 0x{packet[0]:X2} length {size} exceeds maximum {ushort.MaxValue}.");
+                }
+
                 packet[1] = (byte)((size & 0xFF00) >> 8);
                 packet[2] = (byte)(size & 0x00FF);
                 break;
