@@ -528,15 +528,87 @@ public static class TrayState
     /// <returns>The question.</returns>
     public static string HnmoActionConfirmText(string action, int? playersOnline, string? language = null)
     {
-        var players = playersOnline switch
-        {
-            null => L("Players online will be saved and disconnected.", "Người chơi đang online sẽ được lưu và ngắt kết nối.", language),
-            <= 0 => L("No players are online.", "Không có người chơi online.", language),
-            var n => L($"{n} player(s) online will be saved and disconnected.", $"{n} người chơi đang online sẽ được lưu và ngắt kết nối.", language),
-        };
+        var players = PlayersText(playersOnline, language);
         return string.Equals(action, "stop", StringComparison.OrdinalIgnoreCase)
             ? L($"Stop HNMO for everyone? {players}", $"Tắt HNMO cho mọi người? {players}", language)
             : L($"Restart HNMO? {players}", $"Khởi động lại HNMO? {players}", language);
+    }
+
+    private static string PlayersText(int? playersOnline, string? language) => playersOnline switch
+    {
+        null => L("Players online will be saved and disconnected.", "Người chơi đang online sẽ được lưu và ngắt kết nối.", language),
+        <= 0 => L("No players are online.", "Không có người chơi online.", language),
+        var n => L($"{n} player(s) online will be saved and disconnected.", $"{n} người chơi đang online sẽ được lưu và ngắt kết nối.", language),
+    };
+
+    /// <summary>The launcher's update status (GET /api/control/update), as far as the window shows it.</summary>
+    /// <param name="Current">The installed version.</param>
+    /// <param name="Latest">The offered version.</param>
+    /// <param name="Available">Whether the offered version is newer.</param>
+    /// <param name="State">idle, downloading, installing, done, failed or rolled-back.</param>
+    /// <param name="Message">The last result.</param>
+    /// <param name="OfferProblem">Why an offered version was refused.</param>
+    /// <param name="Planned">Whether the files to download are known.</param>
+    /// <param name="DownloadedBytes">What is downloaded.</param>
+    /// <param name="DownloadBytes">What the update downloads.</param>
+    public sealed record TrayUpdateStatus(string Current, string? Latest, bool Available, string State, string? Message, string? OfferProblem, bool Planned, long DownloadedBytes, long DownloadBytes)
+    {
+        /// <summary>Gets a value indicating whether the update downloads or installs now.</summary>
+        public bool IsRunning => this.State is "downloading" or "installing";
+    }
+
+    /// <summary>Reads the launcher's update status; <c>null</c> when it is not one.</summary>
+    /// <param name="body">The JSON answer.</param>
+    /// <returns>The status, or <c>null</c>.</returns>
+    public static TrayUpdateStatus? ParseUpdateStatus(JsonElement? body)
+    {
+        if (body is not { ValueKind: JsonValueKind.Object } root)
+        {
+            return null;
+        }
+
+        string? Str(string name) => root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        bool Flag(string name) => root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
+        long Number(string name) => root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var n) ? n : 0;
+
+        if (Str("current") is not { } current || Str("state") is not { } state)
+        {
+            return null;
+        }
+
+        var latest = Str("latest");
+        return new TrayUpdateStatus(current, latest, Flag("available") && !string.IsNullOrWhiteSpace(latest), state, Str("message"), Str("offerProblem"), Flag("planned"), Number("downloadedBytes"), Number("downloadBytes"));
+    }
+
+    /// <summary>The question before an update.</summary>
+    /// <param name="version">The new version.</param>
+    /// <param name="playersOnline">Players online in every realm.</param>
+    /// <param name="language">UI language.</param>
+    /// <returns>The question.</returns>
+    public static string UpdateConfirmText(string version, int? playersOnline, string? language = null) => L(
+        $"Update HNMO to {version} now? HNMO makes a backup first, then every realm stops for a few minutes. ",
+        $"Cập nhật HNMO lên {version} ngay? HNMO sao lưu trước, sau đó mọi realm dừng vài phút. ",
+        language) + PlayersText(playersOnline, language);
+
+    /// <summary>The progress line of a running update.</summary>
+    /// <param name="status">The status.</param>
+    /// <param name="language">UI language.</param>
+    /// <returns>The line.</returns>
+    public static string UpdateProgressText(TrayUpdateStatus status, string? language = null)
+    {
+        ArgumentNullException.ThrowIfNull(status);
+        if (status.State == "installing")
+        {
+            return L("Installing: HNMO and this window close and open again by themselves.", "Đang cài: HNMO và cửa sổ này sẽ tự đóng rồi tự mở lại.", language);
+        }
+
+        if (!status.Planned)
+        {
+            return L("Preparing the update: checking which files changed…", "Đang chuẩn bị: kiểm tra những file đã đổi…", language);
+        }
+
+        static string Mb(long bytes) => (bytes / 1048576.0).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+        return L($"Downloading {Mb(status.DownloadedBytes)} of {Mb(status.DownloadBytes)} MB…", $"Đang tải {Mb(status.DownloadedBytes)} / {Mb(status.DownloadBytes)} MB…", language);
     }
 
     /// <summary>Progress line while HNMO stops gracefully (the shutdown call reports no steps, so time is shown).</summary>

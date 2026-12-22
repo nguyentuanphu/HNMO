@@ -31,7 +31,7 @@ public class HostWindowFormTests
     [
         "admin-panel", "web-game", "backup-history", "backup-now", "online-players", "weekend-boost",
         "settings-language", "open-save-folder", "schedule-restart", "maintenance", "view-logs",
-        "start-hnmo", "restart-hnmo", "stop-hnmo",
+        "start-hnmo", "restart-hnmo", "stop-hnmo", "update-hnmo",
     ];
 
     /// <summary>
@@ -104,7 +104,7 @@ public class HostWindowFormTests
             form.PerformLayout();
 
             var header = GetPrivateField<TableLayoutPanel>(form, "_headerPanel");
-            foreach (var key in new[] { "admin-panel", "web-game", "start-hnmo", "restart-hnmo", "stop-hnmo" })
+            foreach (var key in new[] { "admin-panel", "web-game", "start-hnmo", "restart-hnmo", "stop-hnmo", "update-hnmo" })
             {
                 var btn = form.ActionButtons[key].First(b => IsInside(b, header));
                 Assert.That(btn.Visible, Is.True, key);
@@ -928,6 +928,162 @@ public class HostWindowFormTests
         }
     }
 
+    /// <summary>Owner 22 Dec 2026 (i376): the update button asks first, starts the update and follows it.</summary>
+    /// <param name="language">The UI language.</param>
+    /// <param name="yes">The host's answer to the question.</param>
+    [TestCase("en", true)]
+    [TestCase("vi", true)]
+    [TestCase("vi", false)]
+    public async Task UpdateButton_AsksThenFollowsTheUpdateAsync(string language, bool yes)
+    {
+        using var form = CreateForm(language, out var tempDir);
+        var before = HostWindowForm.OperationPollInterval;
+        HostWindowForm.OperationPollInterval = TimeSpan.FromMilliseconds(10);
+        try
+        {
+            var started = false;
+            var reads = 0;
+            WireTray(form, (method, path) =>
+            {
+                if (!path.EndsWith("/api/control/update", StringComparison.Ordinal))
+                {
+                    return (HttpStatusCode.NotFound, "{}");
+                }
+
+                if (method == HttpMethod.Post)
+                {
+                    started = true;
+                    return (HttpStatusCode.OK, """{"ok":true,"message":"The update started."}""");
+                }
+
+                return started ? ++reads switch
+                {
+                    1 => (HttpStatusCode.OK, """{"current":"1.0.7","latest":"1.0.8","available":true,"state":"downloading","planned":false}"""),
+                    2 => (HttpStatusCode.OK, """{"current":"1.0.7","latest":"1.0.8","available":true,"state":"downloading","planned":true,"downloadedBytes":1048576,"downloadBytes":4194304}"""),
+                    3 => (HttpStatusCode.OK, """{"current":"1.0.7","latest":"1.0.8","available":true,"state":"installing","planned":true}"""),
+                    _ => (HttpStatusCode.ServiceUnavailable, "{}"),
+                }
+                : (HttpStatusCode.OK, """{"current":"1.0.7","latest":"1.0.8","available":true,"state":"idle"}""");
+            });
+            form.UpdateStatus(TrayStatus.Ready);
+            form.ApplySummary(CreateSampleSummary());
+            var question = string.Empty;
+            form.ConfirmForTest = text =>
+            {
+                question = text;
+                return yes;
+            };
+
+            await form.CheckAndUpdateHnmoAsync();
+
+            Assert.That(question, Does.Contain("1.0.8").And.Contain(language == "vi" ? "sao lưu trước" : "makes a backup first"));
+            Assert.That(started, Is.EqualTo(yes));
+            var button = form.ActionButtons[HostWindowForm.UpdateKey].Single();
+            Assert.That(button.Enabled, Is.True, "free again afterwards");
+            var line = GetPrivateField<Label>(form, "_actionStatusLabel").Text;
+            if (yes)
+            {
+                Assert.That(reads, Is.EqualTo(4), "followed until HNMO closed for the installation");
+                Assert.That(line, Does.Contain(language == "vi" ? "tự mở lại" : "open again by themselves"));
+            }
+            else
+            {
+                Assert.That(button.Text, Does.Contain(language == "vi" ? "Cập nhật lên 1.0.8" : "Update to 1.0.8"));
+            }
+        }
+        finally
+        {
+            HostWindowForm.OperationPollInterval = before;
+            DisposeTrayParts(form);
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>Nothing newer, a refused offer, no answer or a failed update: the window says so and starts nothing twice.</summary>
+    /// <param name="answer">The launcher's answer.</param>
+    /// <param name="expected">What the window says.</param>
+    [TestCase("""{"current":"1.0.8","latest":null,"available":false,"state":"idle"}""", "no newer version found")]
+    [TestCase("""{"current":"1.0.8","latest":null,"available":false,"state":"idle","offerProblem":"no valid signature"}""", "not a valid signed HNMO release")]
+    [TestCase("no json", "Could not check for updates")]
+    public async Task UpdateButton_WithoutAnUpdate_StartsNothingAsync(string answer, string expected)
+    {
+        using var form = CreateForm("en", out var tempDir);
+        try
+        {
+            var posts = 0;
+            WireTray(form, (method, path) =>
+            {
+                posts += method == HttpMethod.Post ? 1 : 0;
+                return (HttpStatusCode.OK, answer);
+            });
+            form.UpdateStatus(TrayStatus.Ready);
+            form.ApplySummary(CreateSampleSummary());
+            form.ConfirmForTest = _ => throw new AssertionException("No question without an update");
+
+            await form.CheckAndUpdateHnmoAsync();
+
+            Assert.That(GetPrivateField<Label>(form, "_actionStatusLabel").Text, Does.Contain(expected));
+            Assert.That(posts, Is.Zero);
+        }
+        finally
+        {
+            DisposeTrayParts(form);
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    [Test]
+    public async Task UpdateButton_ShowsWhyAnUpdateFailedAsync()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        var before = HostWindowForm.OperationPollInterval;
+        HostWindowForm.OperationPollInterval = TimeSpan.FromMilliseconds(10);
+        try
+        {
+            var started = false;
+            WireTray(form, (method, path) =>
+            {
+                started |= method == HttpMethod.Post;
+                return started && method == HttpMethod.Get
+                    ? (HttpStatusCode.OK, """{"current":"1.0.7","latest":"1.0.8","available":true,"state":"failed","message":"The disk is full."}""")
+                    : (HttpStatusCode.OK, """{"ok":true,"current":"1.0.7","latest":"1.0.8","available":true,"state":"idle"}""");
+            });
+            form.UpdateStatus(TrayStatus.Ready);
+            form.ApplySummary(CreateSampleSummary());
+            form.ConfirmForTest = _ => true;
+
+            await form.CheckAndUpdateHnmoAsync();
+
+            Assert.That(GetPrivateField<Label>(form, "_actionStatusLabel").Text, Does.Contain("stays on this version").And.Contain("The disk is full."));
+        }
+        finally
+        {
+            HostWindowForm.OperationPollInterval = before;
+            DisposeTrayParts(form);
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>The window, its header and the program file carry the HNMO logo.</summary>
+    [Test]
+    public void Window_ShowsTheHnmoLogo()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        try
+        {
+            Assert.That(form.Icon, Is.SameAs(HnmoLogo.WindowIcon));
+            var header = GetPrivateField<TableLayoutPanel>(form, "_headerPanel");
+            var logo = DescendantsOf<PictureBox>(header).Single();
+            Assert.That(logo.Visible, Is.True);
+            Assert.That(logo.Image, Is.SameAs(HnmoLogo.Picture));
+            Assert.That(HnmoLogo.Picture.Width, Is.EqualTo(256));
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
     /// <summary>#753 review: logs are read with the file shared (HNMO may be writing it) and I/O problems never throw.</summary>
     [Test]
     public void ReadLogTail_ReadsAFileBeingWritten_AndReportsMissingFiles()
@@ -975,7 +1131,10 @@ public class HostWindowFormTests
         Assert.That(HostWindowForm.TurnOffRealmQuestion("Season 9", 2, "en"), Does.EndWith("2 player(s) online there will be saved and disconnected."));
     }
 
-    private static TrayAppContext WireTray(HostWindowForm form, Func<string, (HttpStatusCode Status, string Body)> route)
+    private static TrayAppContext WireTray(HostWindowForm form, Func<string, (HttpStatusCode Status, string Body)> route) =>
+        WireTray(form, (_, path) => route(path));
+
+    private static TrayAppContext WireTray(HostWindowForm form, Func<HttpMethod, string, (HttpStatusCode Status, string Body)> route)
     {
         var tray = GetPrivateField<TrayAppContext>(form, "_tray");
         SetTrayField(tray, "_controlForm", form);
@@ -1018,11 +1177,11 @@ public class HostWindowFormTests
         }
     }
 
-    private sealed class RoutingHttpHandler(Func<string, (HttpStatusCode Status, string Body)> route) : HttpMessageHandler
+    private sealed class RoutingHttpHandler(Func<HttpMethod, string, (HttpStatusCode Status, string Body)> route) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            var (status, body) = route(request.RequestUri!.AbsolutePath);
+            var (status, body) = route(request.Method, request.RequestUri!.AbsolutePath);
             return Task.FromResult(new HttpResponseMessage(status)
             {
                 Content = new StringContent(body, Encoding.UTF8, "application/json"),
