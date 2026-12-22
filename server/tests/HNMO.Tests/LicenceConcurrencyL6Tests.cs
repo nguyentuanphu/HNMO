@@ -37,7 +37,7 @@ using Org.BouncyCastle.X509;
 /// </summary>
 [TestFixture]
 [NonParallelizable]
-public class LicenceConcurrencyL6Tests
+public partial class LicenceConcurrencyL6Tests
 {
     private const string RealMachine = "0123456789abcdef";
     private const string LegacyMachine = "fedcba9876543210";
@@ -102,6 +102,7 @@ public class LicenceConcurrencyL6Tests
         LicensedPlayerLimit.ResetVerification();
         LicenceBeatKeyStore.StoreDirectoryOverrideForTests = null;
         LicenceHighWaterStore.StoreDirectoryOverrideForTests = null;
+        LicenceHighWaterStore.CandidateDirectoriesOverrideForTests = null;
         LicenceHighWaterStore.ForceUnixFormatForTests = false;
         LicenceHighWaterStore.UnixSecretOverrideForTests = null;
         GrandfatherSealStore.StoreDirectoryOverrideForTests = null;
@@ -614,6 +615,12 @@ public class LicenceConcurrencyL6Tests
             Assert.That(GrandfatherSealStore.TryLoadOrCreateUnixSecret(this._tempDir.FullName, envName, "hnmo-l1-cred", ".missing.key", allowCreate: false), Is.Null);
 
             File.WriteAllText(Path.Combine(credDir, "hnmo-l1-cred"), "long-enough-credential-secret\n");
+            if (!OperatingSystem.IsWindows())
+            {
+                // As systemd hands it to a service of another user.
+                File.SetUnixFileMode(Path.Combine(credDir, "hnmo-l1-cred"), UnixFileMode.UserRead | UnixFileMode.GroupRead);
+            }
+
             var credSecret = GrandfatherSealStore.TryLoadOrCreateUnixSecret(this._tempDir.FullName, envName, "hnmo-l1-cred", ".missing.key", allowCreate: false);
             Assert.That(credSecret, Is.Not.Null.And.Length.EqualTo(32));
         }
@@ -711,9 +718,9 @@ public class LicenceConcurrencyL6Tests
         Assert.That(SecurityLicenseParser.Verify(omitted, this._hubPubPem, RealMachine, Today, LegacyMachine, "s6", legacyRetired: true).IsValid, Is.False);
     }
 
-    /// <summary>L3 high-water survives deleting developer-hub.json; clock rollback or 7d expiry falls back to free 10.</summary>
+    /// <summary>L3 high-water survives deleting developer-hub.json; the limit is 10 once the hub-offline days are over, and a clock behind the stored time changes nothing.</summary>
     [Test]
-    public void PaidLicence_HighWater_ClockRollbackOr7dExpiry_FallsBackToFree10()
+    public void PaidLicence_HighWater_HubOfflineDaysOver_FallsBackToFree10()
     {
         var licence = this.SignLicenceJson($$"""{"id":"lic-hw","licensee":"Host","maxPlayers":50,"expires":"2027-12-31","machine":"{{RealMachine}}"}""");
         DeveloperHub.LicenceFile = Encoding.UTF8.GetString(licence);
@@ -726,14 +733,11 @@ public class LicenceConcurrencyL6Tests
             File.Delete(DeveloperHub.StateFile!);
         }
 
-        Assert.That(LicensedPlayerLimit.ApplyLicence(licence, t0.AddDays(6).AddHours(23).UtcDateTime), Is.EqualTo(50));
-        Assert.That(LicensedPlayerLimit.ReevaluateAndEnforce(t0.AddDays(7).UtcDateTime), Is.EqualTo(10));
-        Assert.That(LicensedPlayerLimit.ApplyLicence(licence, t0.AddMinutes(-10).UtcDateTime), Is.EqualTo(10));
-
-        // Corrupt high-water file falls back to free 10.
-        var hwFile = Directory.GetFiles(LicenceHighWaterStore.StoreDirectoryOverrideForTests!)[0];
-        File.WriteAllText(hwFile, "tampered");
-        Assert.That(LicensedPlayerLimit.ApplyLicence(licence, t0.AddMinutes(10).UtcDateTime), Is.EqualTo(10));
+        Assert.That(LicensedPlayerLimit.ApplyLicence(licence, t0.AddDays(DeveloperHub.HubOfflineGraceDays).AddHours(-1).UtcDateTime), Is.EqualTo(50));
+        Assert.That(LicensedPlayerLimit.ReevaluateAndEnforce(t0.AddDays(DeveloperHub.HubOfflineGraceDays).UtcDateTime), Is.EqualTo(10));
+        Assert.That(LicensedPlayerLimit.IsWaitingForConfirmation, Is.True);
+        Assert.That(LicensedPlayerLimit.ApplyLicence(licence, t0.AddMinutes(-10).UtcDateTime), Is.EqualTo(50));
+        Assert.That(LicensedPlayerLimit.IsWaitingForConfirmation, Is.False);
     }
 
     /// <summary>Non-primary hub instance never runs heartbeat or reports.</summary>
@@ -780,7 +784,7 @@ public class LicenceConcurrencyL6Tests
         Assert.That(GrandfatherSealStore.EvaluateOrRecordFirstStart(saveDir, _ => ["s6", "s9"]), Is.EqualTo(new[] { "s6", "s9" }));
     }
 
-    /// <summary>L5 Unix high-water store detects missing/wrong secret and does not reset high-water.</summary>
+    /// <summary>L5 Unix high-water store detects a wrong secret; the next verified lease records the time again.</summary>
     [Test]
     public void LicenceHighWaterStore_UnixSecretMismatchTreatedAsTampered()
     {
@@ -797,7 +801,8 @@ public class LicenceConcurrencyL6Tests
         var tampered = LicenceHighWaterStore.Read("lic-uhw", RealMachine);
         Assert.That(tampered.Exists, Is.True);
         Assert.That(tampered.IsTampered, Is.True);
-        Assert.That(LicenceHighWaterStore.TryAdvance("lic-uhw", RealMachine, t0.AddHours(1)), Is.False);
+        Assert.That(LicenceHighWaterStore.TryAdvance("lic-uhw", RealMachine, t0.AddHours(1)), Is.True);
+        Assert.That(LicenceHighWaterStore.Read("lic-uhw", RealMachine).Record?.LastHubUtc, Is.EqualTo(t0.AddHours(1)));
     }
 
     /// <summary>L5 fallback seat directory is machine-wide (never temp or home) and fails closed if unwritable.</summary>

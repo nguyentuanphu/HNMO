@@ -300,7 +300,7 @@ public sealed class LicencePageTests
         again.WaitForAssertion(() => Assert.That(again.Find("#licence-purchase-status").TextContent, Does.Contain("payment was received").And.Contain("refunded by hand")));
     }
 
-    /// <summary>MainLayout suppresses duplicate heartbeat banner on /server-plan and hides grace banner on withdrawn-extras (L4).</summary>
+    /// <summary>MainLayout suppresses duplicate heartbeat banner on /server-plan (L4).</summary>
     [Test]
     public void HeartbeatBannerCopyAlignedAndNoStoppedWording()
     {
@@ -315,7 +315,7 @@ public sealed class LicencePageTests
         Assert.That(alert.Value.Vi, Does.Contain("mua thêm gói Máy thứ hai"));
 
         var layoutText = File.ReadAllText(FindRepositoryFile("server/src/Web/AdminPanel/Components/Layout/MainLayout.razor"));
-        Assert.That(layoutText, Does.Contain("IsServerPlanRoute").And.Contain("showWithdrawnExtrasAlert"));
+        Assert.That(layoutText, Does.Contain("!this.IsServerPlanRoute && ServerPlanText.HeartbeatAlert"));
     }
 
     private static string FindRepositoryFile(string relativePath)
@@ -892,8 +892,8 @@ public sealed class LicencePageTests
     /// <param name="expectedText">Expected localized substring.</param>
     [TestCase("en", "concurrent-flagged", "Nothing has been stopped")]
     [TestCase("vi", "concurrent-flagged", "Không có gì bị dừng")]
-    [TestCase("en", "withdrawn-extras", "Free 10-player limit")]
-    [TestCase("vi", "withdrawn-extras", "Miễn phí 10 người chơi")]
+    [TestCase("en", "withdrawn-extras", "Community plan's 10-player limit")]
+    [TestCase("vi", "withdrawn-extras", "10 người chơi của gói Cộng đồng")]
     public void HeartbeatAlertRendersLocalizedWithoutAutoBanLanguage(string language, string status, string expectedText)
     {
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
@@ -910,5 +910,57 @@ public sealed class LicencePageTests
         var alert = page.Find("#server-plan-heartbeat-alert").TextContent;
         Assert.That(alert, Does.Contain(expectedText));
         Assert.That(alert, Does.Not.Contain("banned").IgnoreCase);
+    }
+
+    /// <summary>A notice for another plan than the one in use isn't shown, nor one on a server without a plan.</summary>
+    [Test]
+    public void HeartbeatAlertBelongsToThePlanInUse()
+    {
+        var previous = DeveloperHub.LicenceFile;
+        try
+        {
+            var hub = new DeveloperHubState { HeartbeatStatus = "withdrawn-extras", HeartbeatWithdrawnExtras = true, HeartbeatLicenceId = "plan-old" };
+            DeveloperHub.LicenceFile = null;
+            Assert.That(ServerPlanText.HeartbeatAlert(hub), Is.Null);
+
+            var payload = Convert.ToBase64String(Encoding.UTF8.GetBytes("""{"id":"plan-old"}"""));
+            DeveloperHub.LicenceFile = $$"""{"payload":"{{payload}}","signature":""}""";
+            Assert.That(ServerPlanText.HeartbeatAlert(hub), Is.Not.Null);
+
+            hub.HeartbeatLicenceId = "plan-other";
+            Assert.That(ServerPlanText.HeartbeatAlert(hub), Is.Null);
+        }
+        finally
+        {
+            DeveloperHub.LicenceFile = previous;
+        }
+    }
+
+    /// <summary>Once the plan couldn't be confirmed for the hub-offline days, the host is told so; the notice ends with the reason.</summary>
+    [Test]
+    public void HostIsToldWhenThePlanWaitsForConfirmation()
+    {
+        try
+        {
+            LicensedPlayerLimit.ConfigureBuildIntegrity(
+                () => IntegrityStatus.Ok,
+                (_, _) => new PlayerLicense(true, 50, "Test Host", DateOnly.MaxValue, "ok"));
+            LicensedPlayerLimit.ApplyLicence([1, 2, 3]);
+            Assert.That(ServerPlanText.HeartbeatAlert(DeveloperHub.ReadState()), Is.Null);
+
+            DeveloperHub.ChangeState(s => s.FirstHubUnreachableUtc = DateTime.UtcNow.AddDays(-DeveloperHub.HubOfflineGraceDays));
+            LicensedPlayerLimit.ReevaluateAndEnforce(DateTime.UtcNow);
+            var alert = ServerPlanText.HeartbeatAlert(DeveloperHub.ReadState());
+            Assert.That(alert?.En, Does.Contain("Nothing has been stopped").And.Contain("Community plan").And.Contain("14 days").And.Not.Contain("hub").IgnoreCase);
+            Assert.That(alert?.Vi, Does.Contain("Không có gì bị dừng").And.Contain("gói Cộng đồng").And.Contain("14 ngày"));
+
+            DeveloperHub.ChangeState(s => s.FirstHubUnreachableUtc = null);
+            LicensedPlayerLimit.ReevaluateAndEnforce(DateTime.UtcNow);
+            Assert.That(ServerPlanText.HeartbeatAlert(DeveloperHub.ReadState()), Is.Null);
+        }
+        finally
+        {
+            LicensedPlayerLimit.ResetVerification();
+        }
     }
 }
