@@ -12,11 +12,12 @@ using Avalonia.Markup.Xaml;
 using HNMO.ClientLauncher.Core;
 
 /// <summary>
-/// Options dialog editing resolution, windowed/fullscreen, graphics preset, audio, and game language in <c>config.ini</c>.
+/// Options dialog editing resolution, windowed/fullscreen, graphics preset, audio, and game language in <c>client.ini</c>.
 /// </summary>
 public sealed partial class SettingsWindow : Window
 {
     private readonly string _clientRoot;
+    private readonly string _iniPath;
     private readonly LauncherLanguage _uiLanguage;
     private readonly ConfigIniSettings _iniSettings;
     private readonly ClientSettings _clientSettings;
@@ -52,9 +53,11 @@ public sealed partial class SettingsWindow : Window
         this._uiLanguage = uiLanguage;
         this._clientSettings = clientSettings;
 
-        var iniPath = ConfigIniSettingsStore.GetConfigIniPath(clientRoot);
-        this._iniSettings = ConfigIniSettingsStore.Load(iniPath);
-        this._isWritable = ConfigIniSettingsStore.IsConfigWritable(clientRoot);
+        this._iniPath = ConfigIniSettingsStore.ResolveAndMigrateConfigIniPath(
+            clientRoot,
+            legacyExeDirectory: System.IO.Path.Combine(clientRoot, "HNMO-game.app", "Contents", "MacOS"));
+        this._iniSettings = ConfigIniSettingsStore.Load(this._iniPath);
+        this._isWritable = ConfigIniSettingsStore.IsConfigFileWritable(this._iniPath);
 
         this.Title = LauncherLocalization.Get("SettingsTitle", uiLanguage);
 
@@ -243,7 +246,7 @@ public sealed partial class SettingsWindow : Window
         this._iniSettings.SoundVolume = (this._soundCheckBox?.IsChecked ?? true) ? chosenVolume : 0;
         this._iniSettings.MusicVolume = (this._musicCheckBox?.IsChecked ?? true) ? chosenVolume : 0;
 
-        ConfigIniSettingsStore.Save(ConfigIniSettingsStore.GetConfigIniPath(this._clientRoot), this._iniSettings);
+        ConfigIniSettingsStore.Save(this._iniPath, this._iniSettings);
         ClientSettings.Save(this._clientSettings);
         this.Close(true);
     }

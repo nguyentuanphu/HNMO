@@ -1571,8 +1571,8 @@ internal partial class Program
         }
 
         app.MapGet("/topup/info", (Func<HttpContext, Task<IResult>>)(context => ForwardTopUpAsync(context, "info", allowSeason: true))).RequireRateLimiting("website-read");
-        app.MapPost("/topup/pending", (Func<HttpContext, Task<IResult>>)(context => ForwardTopUpAsync(context, "pending", allowSeason: true))).RequireRateLimiting("per-visitor");
-        app.MapGet("/topup/status", (Func<HttpContext, Task<IResult>>)(context => ForwardTopUpAsync(context, "status", allowSeason: true))).RequireRateLimiting("per-visitor");
+        app.MapPost("/topup/pending", (Func<HttpContext, Task<IResult>>)(context => ForwardTopUpAsync(context, "pending", allowSeason: true))).RequireRateLimiting("topup-pending");
+        app.MapGet("/topup/status", (Func<HttpContext, Task<IResult>>)(context => ForwardTopUpAsync(context, "status", allowSeason: true))).RequireRateLimiting("topup-status");
         app.MapPost("/topup/casso", (Func<HttpContext, Task<IResult>>)(context => ForwardTopUpAsync(context, "casso", allowSeason: false))).RequireRateLimiting("per-visitor");
         app.MapPost("/topup/sepay", (Func<HttpContext, Task<IResult>>)(context => ForwardTopUpAsync(context, "sepay", allowSeason: false))).RequireRateLimiting("per-visitor");
     }

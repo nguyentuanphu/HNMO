@@ -10,7 +10,7 @@ using HNMO.DataModel.Configuration;
 /// <summary>
 /// The configuration of the <see cref="BankTopUpPlugIn"/>.
 /// </summary>
-public class BankTopUpConfiguration
+public class BankTopUpConfiguration : IValidatableObject
 {
     /// <summary>
     /// Gets or sets the account holder's name as the bank shows it (e.g. NGUYEN VAN A).
@@ -129,4 +129,15 @@ public class BankTopUpConfiguration
     /// <returns>The name.</returns>
     public string HolderOf(BankTopUpAccount account) =>
         account.Holder.Trim().Length > 0 ? account.Holder.Trim() : this.AccountName.Trim();
+
+    /// <inheritdoc />
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (this.VndPerCoin > 0 && this.MinimumVnd < this.VndPerCoin)
+        {
+            yield return new ValidationResult(
+                "Minimum VND must be at least VND per coin so every top-up yields at least 1 coin.",
+                [nameof(this.MinimumVnd), nameof(this.VndPerCoin)]);
+        }
+    }
 }

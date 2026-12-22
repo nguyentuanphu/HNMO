@@ -146,6 +146,8 @@ __SEARCH_PATHS__
     <SkipType name="*AnonymousType*" skipMethods="true" skipProperties="true" skipFields="true" />
     <SkipType name="*Settings*" skipMethods="true" skipProperties="true" skipFields="true" />
     <SkipType name="*Configuration*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <!-- The JSON messages of the webhook. -->
+    <SkipType name="HNMO.Discord.DiscordWebhookSender/*" skipMethods="true" skipProperties="true" skipFields="true" />
   </Module>
 
   <Module file="$(InPath)/HNMO.AttributeSystem.dll">

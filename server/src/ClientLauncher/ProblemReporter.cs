@@ -169,6 +169,26 @@ public static class ProblemReporter
         string? fallbackLogDir,
         TimeProvider timeProvider,
         int maxReportsPerWindow = MaxReportsPerWindow)
+        => CreateReport(clientDir, outputZipPath, fallbackLogDir, timeProvider, maxReportsPerWindow, userConfigRoot: null);
+
+    /// <summary>
+    /// Creates a sanitized diagnostic zip file using an explicit fallback log directory, <see cref="TimeProvider"/>,
+    /// burst cap, and optional user config directory override (for deterministic tests).
+    /// </summary>
+    /// <param name="clientDir">The client installation directory.</param>
+    /// <param name="outputZipPath">Optional destination archive path.</param>
+    /// <param name="fallbackLogDir">Optional fallback log directory (defaults to <c>%LOCALAPPDATA%\HNMO\logs</c>).</param>
+    /// <param name="timeProvider">Clock used for rate-limit enforcement.</param>
+    /// <param name="maxReportsPerWindow">Maximum reports allowed per <see cref="RateLimitWindow"/>.</param>
+    /// <param name="userConfigRoot">Optional explicit directory holding <c>client.ini</c>.</param>
+    /// <returns>Summary of the created report archive.</returns>
+    public static ProblemReportResult CreateReport(
+        string clientDir,
+        string? outputZipPath,
+        string? fallbackLogDir,
+        TimeProvider timeProvider,
+        int maxReportsPerWindow,
+        string? userConfigRoot)
     {
         ArgumentNullException.ThrowIfNull(clientDir);
         ArgumentNullException.ThrowIfNull(timeProvider);
@@ -206,7 +226,7 @@ public static class ProblemReporter
                 }
 
                 var safeConfigJson = TruncateUtf8ToByteLimit(
-                    RedactSensitivePaths(BuildSafeConfigJson(fullClientDir)),
+                    RedactSensitivePaths(BuildSafeConfigJson(fullClientDir, userConfigRoot)),
                     MaxSafeConfigBytes);
                 WriteUtf8Entry(archive, "safe-config.json", safeConfigJson);
                 entries.Add("safe-config.json");
@@ -626,11 +646,15 @@ public static class ProblemReporter
         return sb.ToString();
     }
 
-    private static string BuildSafeConfigJson(string clientDir)
+    private static string BuildSafeConfigJson(string clientDir, string? userConfigRoot)
     {
         var version = ReadSafeVersion(clientDir);
         var (season, serverName) = ReadSafeServerProfile(Path.Combine(clientDir, HostProfile.FileName));
-        var (language, windowMode) = ReadSafeIniSettings(Path.Combine(clientDir, "config.ini"));
+        var iniPath = HNMO.ClientLauncher.Core.ConfigIniSettingsStore.ResolveConfigIniPathForRead(
+            clientDir,
+            userConfigRoot,
+            legacyExeDirectory: Path.Combine(clientDir, "game"));
+        var (language, windowMode) = ReadSafeIniSettings(iniPath);
 
         using var ms = new MemoryStream();
         using (var writer = new Utf8JsonWriter(ms, JsonOptions))

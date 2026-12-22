@@ -462,6 +462,16 @@ PersonalTuningSaveResult SavePersonalTuningFile(const std::filesystem::path& con
     {
         return {true, {}};
     }
+    const std::filesystem::path parent = file.parent_path();
+    if (!parent.empty())
+    {
+        std::error_code dirError;
+        std::filesystem::create_directories(parent, dirError);
+        if (dirError)
+        {
+            return {false, name + ": could not create directory (" + dirError.message() + "); the file was left as it was"};
+        }
+    }
     std::filesystem::path temporary = file;
     temporary += TemporarySuffix;
     const auto fail = [&temporary, &name](const std::string& why)

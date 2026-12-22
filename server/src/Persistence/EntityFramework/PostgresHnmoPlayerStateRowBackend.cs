@@ -248,6 +248,39 @@ public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQuery
         => this.TryCommit(write, appends, deletes, []);
 
     /// <inheritdoc />
+    public bool TryInsertAllIfAbsent(IReadOnlyList<HnmoFeatureRow> rows)
+    {
+        if (rows.Count == 0)
+        {
+            return true;
+        }
+
+        this.EnsureSchema();
+        using var conn = new NpgsqlConnection(this._connectionString);
+        conn.Open();
+        using var tx = conn.BeginTransaction();
+        foreach (var row in rows)
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = """
+                INSERT INTO hnmo.player_feature_state (feature, scope_id, payload_json, updated_at_utc, expires_at_utc, version)
+                VALUES (@f, @s, @p::jsonb, @u, @e, 1)
+                ON CONFLICT (feature, scope_id) DO NOTHING
+                """;
+            AddRowParameters(cmd, row);
+            if (cmd.ExecuteNonQuery() != 1)
+            {
+                tx.Rollback();
+                return false;
+            }
+        }
+
+        tx.Commit();
+        return true;
+    }
+
+    /// <inheritdoc />
     public bool TryCommit(
         HnmoVersionedWrite? write,
         IReadOnlyList<HnmoFeatureRow> appends,

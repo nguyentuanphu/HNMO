@@ -187,7 +187,7 @@ The realm list (`/data/seasons.json`, `/website/data*`) comes from the host in `
 |---|---|---|
 | `WebScheme` | `https` or `http`. `http` is accepted only for a server on this computer: `localhost`, `127.0.0.0/8`, `::1`. For any other host it is refused and nothing is requested. | `https` |
 | `WebPort` | 1-65535 | 443 for https, 8080 (the bridge) for http |
-| `LocalWebHttp` | `1`: when `WebScheme` is not set, plain http for a server on this computer; every other server stays https. The template `config.ini` has it, so a fresh install still plays with the bridge on the same computer. | off |
+| `LocalWebHttp` | `1` (default) or `0`: when `WebScheme` is not set, `1` uses plain http for a server on this computer while every other server stays https; set `0` to require https even for localhost. | on (`1`) |
 | `WebCaFile` | path to a PEM file of trusted certificate authorities, for a local or QA server with its own CA. It replaces the system trust store for these requests; chain and name checks stay on. A private CA has no revocation service, so with `WebCaFile` the revocation check is best effort (`CURLSSLOPT_REVOKE_BEST_EFFORT`, Windows Schannel): a certificate known to be revoked is still refused. | the system trust store, with the TLS library's normal revocation check |
 
 A value that is not valid (a typo in `WebScheme`, `WebPort=abc`, a port out of range, a `WebCaFile` that is not there, a host that is not a valid name or IP) is refused with a message in the server choice and the log, in English and Vietnamese. It is never replaced by a guess.
@@ -195,7 +195,7 @@ A value that is not valid (a typo in `WebScheme`, `WebPort=abc`, a port out of r
 **Migration from an older `config.ini`:**
 
 - A public server (VPS, router): delete `WebPort=80` or `WebPort=8080`, or set `WebPort=443`. Keep `ServerIP` the DNS name the certificate is for. Older clients wrote `WebPort=8080` into every `config.ini`; with HTTPS that port answers plain HTTP, so the request fails (the client sent only a TLS greeting, nothing in plain text).
-- A server on the same computer (`ServerIP=localhost` or `127.0.0.1`, the bridge on 8080): add `LocalWebHttp=1` (or `WebScheme=http`). Without it the client asks `https://localhost:8080`, which the bridge doesn't serve.
+- A server on the same computer (`ServerIP=localhost` or `127.0.0.1`, the bridge on 8080): `LocalWebHttp` defaults to `1` when omitted (or set `WebScheme=http`), so localhost uses plain http to the bridge on 8080 unless you explicitly set `LocalWebHttp=0` or `WebScheme=https`.
 - A public server reached by IP (`ServerIP=203.0.113.5`): the certificate must be valid for that IP, which public CAs rarely issue. Use a DNS name.
 
 **Development and QA without a public certificate.** Two explicit choices; neither falls back from HTTPS to HTTP:

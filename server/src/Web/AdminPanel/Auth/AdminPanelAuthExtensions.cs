@@ -70,7 +70,9 @@ public static class AdminPanelAuthExtensions
         services.AddSingleton<ApiKeyRegistry>();
         services.AddScoped<ApiKeyManagementService>();
 
-        services.AddSingleton(ConfigureDataProtection(services, configuration));
+        var isDemo = services.Any(d => d.ServiceType == typeof(Operations.AdminAuditSettings)
+            && d.ImplementationInstance is Operations.AdminAuditSettings { IsDemo: true });
+        services.AddSingleton(ConfigureDataProtection(services, configuration, isDemo));
 
         // The hosting application registers the real storage; this is just a fallback which lets
         // the panel start in its initial setup mode instead of failing to resolve its services.
@@ -359,9 +361,15 @@ public static class AdminPanelAuthExtensions
     /// non-root user, so a directory which wasn't prepared in the image would otherwise make every
     /// page of the panel fail with an error as soon as a key is needed.
     /// </remarks>
-    private static DataProtectionKeyStorageStatus ConfigureDataProtection(IServiceCollection services, IConfiguration configuration)
+    private static DataProtectionKeyStorageStatus ConfigureDataProtection(IServiceCollection services, IConfiguration configuration, bool isDemo)
     {
         var dataProtection = services.AddDataProtection().SetApplicationName("HNMO.AdminPanel");
+        if (isDemo)
+        {
+            dataProtection.UseEphemeralDataProtectionProvider();
+            return new DataProtectionKeyStorageStatus("(in-memory demo)", null);
+        }
+
         DataProtectionKeyFolder.MigrationResult migration = new(true, null, []);
         DirectoryInfo? directory = null;
         try
