@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>HNMO.Core.PlugIns</AssemblyName>
+    <RootNamespace>HNMO.Core.PlugIns</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <Description>Clean-room HNMO Core plug-in framework implementing spec v1.1 (no runtime C# compilation, no external DLL loading).</Description>
+    <Version>$(HnmoVersion)</Version>
+    <AssemblyVersion>$(HnmoVersion).0</AssemblyVersion>
+    <FileVersion>$(HnmoVersion).0</FileVersion>
+    <InformationalVersion>$(HnmoVersion)</InformationalVersion>
+    <Company>HNMO</Company>
+    <Product>HNMO</Product>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="HNMO.Core.PlugIns.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="Nito.AsyncEx.Coordination" />
+  </ItemGroup>
+</Project>
