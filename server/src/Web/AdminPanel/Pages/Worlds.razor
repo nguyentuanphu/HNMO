@@ -16,7 +16,7 @@
     <ul class="mb-0 mt-1">
         <li>@this.T("Each World represents a separate database with its own rates, event schedule, server list, and online player counter.", "Mỗi Thế giới đại diện cho một cơ sở dữ liệu riêng với tỷ lệ EXP/Rớt đồ, lịch sự kiện, danh sách sub-server và số người chơi riêng.")</li>
         <li>@this.T("Use 'Create world from template' to clone settings into a new Fresh or CopiedCharacters world, optionally locked until a Sydney opening time.", "Dùng 'Tạo thế giới từ mẫu' để sao chép cấu hình sang thế giới mới (Trắng hoàn toàn hoặc Sao chép nhân vật), có thể khóa tới giờ mở cửa Sydney.")</li>
-        <li>@this.T("Use 'One-off character transfer' to move an eligible character once between worlds when transfers are enabled on the target world.", "Dùng 'Chuyển nhân vật 1 lần' để chuyển nhân vật hợp lệ đúng một lần sang thế giới đích khi thế giới đích bật cho phép chuyển.")</li>
+        <li>@this.T("Use 'One-off character transfer' to move an eligible character once between worlds when transfers are enabled on the target world. This isn't available yet.", "Dùng 'Chuyển nhân vật 1 lần' để chuyển nhân vật hợp lệ đúng một lần sang thế giới đích khi thế giới đích bật cho phép chuyển. Hiện chưa dùng được.")</li>
     </ul>
 </PageHelp>
 </div>
@@ -348,8 +348,15 @@ else
                         <input class="form-control" @bind="this._transferCharacter" />
                     </div>
                 </div>
+                @if (!this.Operations.IsCharacterTransferAvailable)
+                {
+                    <div class="alert alert-info mt-3 mb-0" id="transferNotAvailable">
+                        @this.T("Moving a character to another world isn't available yet. It comes in a later version. All characters stay where they are.", "Chưa thể chuyển nhân vật sang thế giới khác. Tính năng này sẽ có ở phiên bản sau. Mọi nhân vật vẫn ở nguyên chỗ cũ.")
+                    </div>
+                }
                 <button type="button"
                         class="btn btn-warning mt-3"
+                        disabled="@(!this.Operations.IsCharacterTransferAvailable)"
                         title="@this.T("Execute atomic one-off character transfer (cannot be repeated)", "Thực hiện chuyển nhân vật một lần duy nhất giữa hai CSDL thế giới")"
                         @onclick="this.TransferCharacterOnceAsync">
                     @this.T("Transfer Character Once", "Chuyển Nhân vật 1 Lần")

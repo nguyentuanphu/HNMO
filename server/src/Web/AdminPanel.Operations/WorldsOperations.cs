@@ -142,6 +142,9 @@ public sealed class WorldsOperations(
             },
             cancellationToken);
 
+    /// <summary>Gets a value indicating whether characters can be moved to another world.</summary>
+    public bool IsCharacterTransferAvailable => worldRegistry.IsCharacterTransferAvailable;
+
     /// <summary>Performs a one-off character transfer between two isolated world databases.</summary>
     /// <param name="sourceWorldId">Source world ID.</param>
     /// <param name="targetWorldId">Destination world ID.</param>
@@ -162,6 +165,11 @@ public sealed class WorldsOperations(
             new { sourceWorldId, targetWorldId, accountLogin, characterName },
             async _ =>
             {
+                if (!worldRegistry.IsCharacterTransferAvailable)
+                {
+                    throw new AdminOperationException("Moving a character to another world isn't available yet. The character stays where it is.", AdminOperationErrorKind.Conflict);
+                }
+
                 // The account must be offline, and stays unable to log in while its character moves: a character
                 // in play would be copied with stale progress, and a save after the move could bring it back.
                 var login = accountLogin.Trim();

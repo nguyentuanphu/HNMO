@@ -99,6 +99,25 @@ public sealed class WorldsPageTests
         Assert.That(cut.Find("details.page-help").TextContent, Does.Contain("Tạo thế giới từ mẫu"));
     }
 
+    /// <summary>
+    /// As long as characters can't be moved, the page says so in the language of the host, the button is off, and the operation refuses.
+    /// </summary>
+    [Test]
+    public void CharacterTransferSaysThatItIsNotAvailableYet()
+    {
+        var cut = this._context.Render<Worlds>();
+        Assert.That(cut.Find("#transferNotAvailable").TextContent, Does.Contain("isn't available yet"));
+        Assert.That(cut.FindAll("button").Single(b => b.TextContent.Contains("Transfer Character Once", StringComparison.Ordinal)).HasAttribute("disabled"), Is.True);
+
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+        cut.Render();
+        Assert.That(cut.Find("#transferNotAvailable").TextContent, Does.Contain("Chưa thể chuyển nhân vật"));
+
+        var operations = this._context.Services.GetRequiredService<WorldsOperations>();
+        var refusal = Assert.ThrowsAsync<AdminOperationException>(async () => await operations.TransferCharacterOnceAsync("main", "s2", "alice", "Hero").ConfigureAwait(false));
+        Assert.That(refusal!.Message, Does.Contain("isn't available yet"));
+    }
+
     /// <summary>Verifies <see cref="WebsiteController.GetWorldsAsync"/> exposes grouped world snapshots.</summary>
     /// <returns>A task.</returns>
     [Test]
@@ -208,7 +227,7 @@ public sealed class WorldsPageTests
         serverProvider.SetupGet(p => p.Servers).Returns(Array.Empty<IManageableServer>());
         var loginServer = new Mock<ILoginServer>();
         loginServer.Setup(l => l.TryReserveAccountAsync("alice", It.IsAny<int>())).ReturnsAsync(false);
-        var ops = new WorldsOperations(this._registry, serverProvider.Object, new InMemoryPersistenceContextProvider(), AdminOperationTestServices.CreateExecutor(), loginServer.Object);
+        var ops = new WorldsOperations(new WorldRegistryService { IsCharacterTransferAvailable = true }, serverProvider.Object, new InMemoryPersistenceContextProvider(), AdminOperationTestServices.CreateExecutor(), loginServer.Object);
 
         var refusal = Assert.ThrowsAsync<AdminOperationException>(async () => await ops.TransferCharacterOnceAsync("main", "s2", "alice", "Hero").ConfigureAwait(false));
 

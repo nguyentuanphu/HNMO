@@ -48,6 +48,12 @@ public sealed class WorldRegistryService
         this._worldProviders[worldId.Trim()] = provider;
     }
 
+    /// <summary>
+    /// Gets a value indicating whether a character can be moved to another world. It stays off until the copy in the
+    /// target world has everything of the character (items, Zen, stats, skills, quests); only tests switch it on.
+    /// </summary>
+    public bool IsCharacterTransferAvailable { get; init; }
+
     /// <summary>Gets the registered persistence context provider for <paramref name="worldId"/>, or <c>null</c>.</summary>
     /// <param name="worldId">World slug identifier.</param>
     /// <returns>Provider if registered.</returns>
@@ -312,6 +318,11 @@ public sealed class WorldRegistryService
         string operatorName = "admin",
         CancellationToken cancellationToken = default)
     {
+        if (!this.IsCharacterTransferAvailable)
+        {
+            throw new NotSupportedException("Moving a character to another world isn't available yet. The character stays where it is.");
+        }
+
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceWorldId);
         ArgumentException.ThrowIfNullOrWhiteSpace(targetWorldId);
         ArgumentException.ThrowIfNullOrWhiteSpace(accountLogin);

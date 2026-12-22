@@ -103,7 +103,7 @@ public sealed class WorldsTests
     [Test]
     public async ValueTask OneOffCharacterTransferMovesCharacterAndBlocksRepeatAsync()
     {
-        var registry = new WorldRegistryService();
+        var registry = new WorldRegistryService { IsCharacterTransferAvailable = true };
         registry.EnsureDefaultWorld([0]);
         registry.UpsertWorld(new WorldDefinition
         {
@@ -143,6 +143,35 @@ public sealed class WorldsTests
         registry.UpsertWorld(new WorldDefinition { WorldId = "main", TransferEnabled = true, ServerIds = [0] });
         Assert.ThrowsAsync<InvalidOperationException>(async () =>
             await registry.TransferCharacterOnceAsync("s2", "main", "alice", "MuseElf", "gm-one").ConfigureAwait(false));
+    }
+
+    /// <summary>
+    /// As long as the copy in the target world isn't complete, moving a character is refused and nothing changes in either world.
+    /// </summary>
+    /// <param name="season">The season of the source world.</param>
+    /// <returns>The task.</returns>
+    [TestCase(WorldSeason.Season6)]
+    [TestCase(WorldSeason.Season9)]
+    [TestCase(WorldSeason.Arena)]
+    [TestCase(WorldSeason.Classic)]
+    public async ValueTask CharacterTransferIsRefusedUntilTheCopyIsCompleteAsync(WorldSeason season)
+    {
+        var registry = new WorldRegistryService();
+        registry.UpsertWorld(new WorldDefinition { WorldId = "main", NameEn = "Main", Season = season, ServerIds = [0] });
+        registry.UpsertWorld(new WorldDefinition { WorldId = "s2", NameEn = "World 2", Season = season, DatabaseName = "hnmo_world_2", ServerIds = [1], TransferEnabled = true });
+        var source = CreateSeededProvider(expRate: 1.0f, accountLogin: "alice", charName: "MuseElf", level: 250);
+        var target = CreateEmptyConfigProvider(maxSlots: 5);
+        registry.RegisterWorldContextProvider("main", source);
+        registry.RegisterWorldContextProvider("s2", target);
+
+        Assert.ThrowsAsync<NotSupportedException>(async () =>
+            await registry.TransferCharacterOnceAsync("main", "s2", "alice", "MuseElf", "gm-one").ConfigureAwait(false));
+
+        using var sourceCheck = source.CreateNewContext();
+        using var targetCheck = target.CreateNewContext();
+        Assert.That((await sourceCheck.GetAsync<Account>().ConfigureAwait(false)).SelectMany(a => a.Characters).Select(c => c.Name), Is.EqualTo(new[] { "MuseElf" }));
+        Assert.That(await targetCheck.GetAsync<Account>().ConfigureAwait(false), Is.Empty);
+        Assert.That(registry.GetTransfers(), Is.Empty);
     }
 
     private static InMemoryPersistenceContextProvider CreateSeededProvider(float expRate, string accountLogin, string charName, int level)
