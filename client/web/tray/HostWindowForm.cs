@@ -192,6 +192,10 @@ internal sealed class HostWindowForm : Form
     private readonly ProgressBar _startupProgressBar;
     private readonly Label _startupProgressStepLabel;
     private readonly Label _startupFirstRunNoticeLabel;
+    private readonly CardPanel _interruptedRestoreCard;
+    private readonly Label _interruptedRestoreText;
+    private string? _interruptedRestoreId;
+    private string? _interruptedRestoreTime;
     private readonly CardPanel _noAccountCard;
     private readonly Label _noAccountTitle;
     private readonly Label _noAccountWhy;
@@ -370,7 +374,22 @@ internal sealed class HostWindowForm : Form
         this._noAccountCard.AddRow(this._noAccountTitle);
         this._noAccountCard.AddRow(this._noAccountWhy);
         this._noAccountCard.AddRow(createRow);
-        this._bannersContainer.Controls.AddRange([this._startupProgressCard, this._noAccountCard, this._relayBannerPanel, this._countdownBannerPanel, this._actionErrorBannerPanel]);
+
+        // i369: a restore which stopped halfway keeps every realm down, the admin panel with it. So the way back is here.
+        this._interruptedRestoreCard = new CardPanel(RedBadgeBg, BgDark) { Margin = new Padding(0, 4, 0, 10), Padding = new Padding(20, 14, 20, 14), Visible = false };
+        var interruptedTitle = NewText(string.Empty, 13f, TextLight, bold: true);
+        this.Loc(interruptedTitle, "The last restore stopped halfway", "Lần khôi phục trước bị dừng giữa chừng");
+        this._interruptedRestoreText = NewText(string.Empty, 10f, TextLight);
+        var rescueRow = NewFlow();
+        var undoRestoreBtn = this.ActionButton("restore-undo", "Get my data back", "Lấy lại dữ liệu", ButtonKind.Primary);
+        undoRestoreBtn.Click += async (_, _) => await this.UndoInterruptedRestoreAsync().ConfigureAwait(true);
+        var deleteRescueBtn = this.ActionButton("restore-discard", "Delete the rescue copy", "Xóa bản cứu", ButtonKind.Danger);
+        deleteRescueBtn.Click += async (_, _) => await this.DeleteRescueCopyAsync().ConfigureAwait(true);
+        rescueRow.Controls.AddRange([undoRestoreBtn, deleteRescueBtn]);
+        this._interruptedRestoreCard.AddRow(interruptedTitle);
+        this._interruptedRestoreCard.AddRow(this._interruptedRestoreText);
+        this._interruptedRestoreCard.AddRow(rescueRow);
+        this._bannersContainer.Controls.AddRange([this._interruptedRestoreCard, this._startupProgressCard, this._noAccountCard, this._relayBannerPanel, this._countdownBannerPanel, this._actionErrorBannerPanel]);
         this._bannersContainer.SizeChanged += (_, _) =>
         {
             var w = this.BannerWidth();
@@ -564,7 +583,7 @@ internal sealed class HostWindowForm : Form
         (this._tailscaleAddressLabel, var copyTs) = this.AddressRow(addrCard, "copy-tailscale");
         copyTs.Click += (_, _) => this.CopyAddress(this._tailscaleUrl);
         var testRow = NewFlow();
-        var testBtn = this.ActionButton("test-outside", "Test from outside", "Kiểm tra từ bên ngoài", ButtonKind.Normal);
+        var testBtn = this.ActionButton("test-outside", "Check connection", "Kiểm tra kết nối", ButtonKind.Normal);
         testBtn.Click += async (_, _) => await this.TestFromOutsideAsync().ConfigureAwait(true);
         testRow.Controls.Add(testBtn);
         addrCard.AddRow(testRow);
@@ -1002,6 +1021,9 @@ internal sealed class HostWindowForm : Form
         {
             this._weekendBoost = boost;
         }
+
+        this._interruptedRestoreId = summary.TryGetProperty("interruptedRestoreId", out var irEl) && irEl.ValueKind == JsonValueKind.String ? irEl.GetString() : null;
+        this._interruptedRestoreTime = summary.TryGetProperty("interruptedRestoreTime", out var irtEl) && irtEl.ValueKind == JsonValueKind.String ? irtEl.GetString() : null;
         this._databaseUp = summary.TryGetProperty("database", out var dbEl) && dbEl.ValueKind == JsonValueKind.True;
         this._webGameReady = summary.TryGetProperty("webGame", out var wEl) && wEl.ValueKind == JsonValueKind.True;
         this._hostAccountReady = summary.TryGetProperty("hostAccountReady", out var harEl) && harEl.ValueKind is JsonValueKind.True or JsonValueKind.False
@@ -1255,6 +1277,9 @@ internal sealed class HostWindowForm : Form
     /// </summary>
     internal bool NoHostAccount => this._hostAccountReady == false;
 
+    /// <summary>Gets a value indicating whether a restore stopped halfway and its rescue copy is there (i369).</summary>
+    internal bool HasInterruptedRestore => !string.IsNullOrEmpty(this._interruptedRestoreId);
+
     internal bool IsStartupInProgress =>
         this._startupStage == "starting"
         || (this._startupStage is null && this._currentStatus == TrayStatus.Starting && this._summaryError is null);
@@ -1267,6 +1292,7 @@ internal sealed class HostWindowForm : Form
     internal static readonly IReadOnlySet<string> AllowedWithoutHostAccount = new HashSet<string>(StringComparer.Ordinal)
     {
         "create-account", "create-account-offline", "admin-panel", "web-game", "start-hnmo", "restart-hnmo", "stop-hnmo", "cancel-restart", "view-logs",
+        "restore-undo", "restore-discard", // i369: the realms are down, so nobody can sign up before this is solved
         "settings-language", // owner 21 Dec: EN / VI can be switched before the host account exists
     };
 
@@ -1520,8 +1546,12 @@ internal sealed class HostWindowForm : Form
             this._startupFirstRunNoticeLabel.Visible = this._startupFirstRun || this._hostAccountReady != true;
         }
 
+        this._interruptedRestoreCard.Visible = this.HasInterruptedRestore;
+        this._interruptedRestoreText.Text = this.T(
+            $"The realms can't start now. Your data from before the restore ({TrayState.FormatOrDash(this._interruptedRestoreTime)}) is safe.",
+            $"Hiện chưa bật được cụm nào. Dữ liệu trước khi khôi phục ({TrayState.FormatOrDash(this._interruptedRestoreTime)}) vẫn còn.");
         this._noAccountCard.Visible = this.NoHostAccount;
-        this._bannersContainer.Visible = showStartup || relayWarning || this._countdownActive || this._hasActionError || this.NoHostAccount;
+        this._bannersContainer.Visible = this.HasInterruptedRestore || showStartup || relayWarning || this._countdownActive || this._hasActionError || this.NoHostAccount;
         var bw = this.BannerWidth();
         foreach (Control banner in this._bannersContainer.Controls)
         {
@@ -1947,6 +1977,48 @@ internal sealed class HostWindowForm : Form
         },
         this.T("HNMO is starting.", "HNMO đang khởi động.")).ConfigureAwait(true);
 
+    private async Task UndoInterruptedRestoreAsync()
+    {
+        if (this._interruptedRestoreId is not { Length: > 0 } id)
+        {
+            return;
+        }
+
+        await this.RunActionAsync(
+            "restore-undo",
+            this.T("Putting your data back… this can take a few minutes. Don't close HNMO.", "Đang đưa dữ liệu cũ về… có thể mất vài phút. Đừng tắt HNMO."),
+            async () =>
+            {
+                var undone = await this.PostAsync("/api/control/restore-snapshots/rollback", new { snapshotId = id }).ConfigureAwait(true);
+                return undone.Ok
+                    ? await this.PostAndFollowOperationAsync("/api/control/start", "HNMO").ConfigureAwait(true)
+                    : undone;
+            },
+            this.T("Your data from before the restore is back and the realms are running.", "Đã lấy lại dữ liệu trước khi khôi phục và các cụm đang chạy.")).ConfigureAwait(true);
+        await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
+    }
+
+    private async Task DeleteRescueCopyAsync()
+    {
+        if (this._interruptedRestoreId is not { Length: > 0 } id
+            || !this.ConfirmAction(
+                this.T(
+                    "This deletes the copy of your game data from before the restore for good. HNMO then starts with the half-restored data. Delete it?",
+                    "Thao tác này xóa hẳn bản dữ liệu game trước khi khôi phục. HNMO sẽ chạy với dữ liệu mới khôi phục một nửa. Xóa chứ?"),
+                "HNMO",
+                warning: true))
+        {
+            return;
+        }
+
+        await this.RunActionAsync(
+            "restore-discard",
+            this.T("Deleting the rescue copy…", "Đang xóa bản cứu…"),
+            () => this.PostAsync("/api/control/restore-snapshots/discard", new { snapshotId = id, confirm = true }),
+            this.T("The rescue copy is deleted.", "Đã xóa bản cứu.")).ConfigureAwait(true);
+        await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
+    }
+
     private async Task RestartHnmoAsync()
     {
         if (!this.ConfirmAction(TrayState.HnmoActionConfirmText("restart", this._totalOnline, this.CurrentLanguage), "HNMO"))
@@ -2354,7 +2426,7 @@ internal sealed class HostWindowForm : Form
     {
         await this.RunActionAsync(
             "test-outside",
-            this.T("Testing from outside…", "Đang kiểm tra từ bên ngoài…"),
+            this.T("Checking connection…", "Đang kiểm tra kết nối…"),
             async () =>
             {
                 var res = await this._tray.PostJsonDetailedAsync("/api/control/host-window/test-outside", new { }).ConfigureAwait(true);
@@ -2522,6 +2594,9 @@ internal sealed class HostWindowForm : Form
                 return this.HnmoUp;
             case "cancel-restart":
                 return this.HnmoUp && this._countdownActive;
+            case "restore-undo":
+            case "restore-discard":
+                return this.HnmoUp && this.HasInterruptedRestore && !this._busyActions.Any(k => k.StartsWith("restore", StringComparison.Ordinal));
             case "create-account":
             case "create-account-offline":
                 return this.HnmoUp && this.NoHostAccount;
@@ -2751,16 +2826,39 @@ internal sealed class HostWindowForm : Form
             return;
         }
 
-        var body = string.IsNullOrEmpty(selectedChoice)
-            ? (object)new { fileName = backup.FileName }
-            : new { fileName = backup.FileName, installId = selectedChoice };
-
         await this.RunActionAsync(
             $"restore:{backup.FileName}",
             this.T($"Restoring {backup.FileName}… this can take a few minutes", $"Đang khôi phục {backup.FileName}… có thể mất vài phút"),
             async () =>
             {
-                var res = await this._tray.PostJsonDetailedAsync("/api/control/restore", body).ConfigureAwait(true);
+                var res = await TrayState.PostRestoreWithConfirmationsAsync(
+                    backup.FileName,
+                    selectedChoice,
+                    async body =>
+                    {
+                        var r = await this._tray.PostJsonDetailedAsync("/api/control/restore", body).ConfigureAwait(true);
+                        return new TrayState.TrayRestoreResponse(r.IsSuccess, r.StatusCode, r.Body, r.ErrorMessage);
+                    },
+                    serverMsg => MessageBox.Show(
+                        this,
+                        TrayState.BuildLegacyUnverifiedRestorePrompt(backup.FileName, null, this.CurrentLanguage),
+                        this.T("Older unverified backup", "Bản sao lưu cũ chưa xác minh"),
+                        MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Warning,
+                        MessageBoxDefaultButton.Button2) == DialogResult.Yes,
+                    serverMsg => MessageBox.Show(
+                        this,
+                        TrayState.BuildMissingRealmsRestorePrompt(backup.FileName, null, this.CurrentLanguage),
+                        this.T("Missing realm database", "Thiếu cơ sở dữ liệu cụm"),
+                        MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Warning,
+                        MessageBoxDefaultButton.Button2) == DialogResult.Yes,
+                    this.CurrentLanguage).ConfigureAwait(true);
+                if (res.Cancelled)
+                {
+                    return (true, this.T("Restore cancelled.", "Đã hủy khôi phục."));
+                }
+
                 if (!res.IsSuccess)
                 {
                     return (false, res.ErrorMessage);

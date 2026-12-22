@@ -239,7 +239,7 @@ public class HostWindowFormTests
 
             var seasonRows = GetPrivateField<Control>(form, "_seasonRowsPanel");
             var texts = string.Join(" | ", DescendantsOf<Label>(seasonRows).Select(l => l.Text));
-            Assert.That(texts, Does.Contain(language == "vi" ? "yêu cầu bật Classic hoặc cả Season 6.3 và Season 9" : "Arena requires Classic or both Season 6.3 and Season 9"));
+            Assert.That(texts, Does.Contain(language == "vi" ? "cần bật thêm một season khác" : "Arena needs one other season on"));
 
             AssertNoClippedLabels(seasonRows, $"{language} 100%");
             form.Scale(new SizeF(1.5F, 1.5F));
@@ -731,6 +731,54 @@ public class HostWindowFormTests
             Assert.That(nav[HostWindowForm.SectionSeasons].Font, Is.SameAs(selectedFont));
             Assert.That(nav[HostWindowForm.SectionOverview].Font, Is.SameAs(HostWindowForm.UiFont(10f)));
             Assert.That(form.ActionButtons["realm-stop:s6"][0].Font, Is.SameAs(rowFont), "Rebuilt realm rows reuse the shared font");
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>i369: after a restore which stopped halfway the window itself offers the way back, also without a host account.</summary>
+    /// <param name="language">The UI language (<c>en</c> or <c>vi</c>).</param>
+    /// <param name="scale">The display scale.</param>
+    [TestCase("en", 1.0F)]
+    [TestCase("vi", 1.0F)]
+    [TestCase("en", 1.5F)]
+    [TestCase("vi", 1.5F)]
+    public void InterruptedRestore_ShowsTheWayBack_AndHidesWhenSolved(string language, float scale)
+    {
+        using var form = CreateForm(language, out var tempDir);
+        try
+        {
+            var vi = language == "vi";
+            if (scale > 1)
+            {
+                form.Scale(new SizeF(scale, scale));
+                form.Size = new Size(1080, 760);
+            }
+
+            form.UpdateStatus(TrayStatus.Ready);
+            form.ApplySummary(CreateSampleSummary(hostAccountReady: false));
+            var card = GetPrivateField<Control>(form, "_interruptedRestoreCard");
+            Assert.That(card.Visible, Is.False);
+            Assert.That(form.ActionButtons["restore-undo"].Single().Enabled, Is.False);
+
+            var summary = System.Text.Json.Nodes.JsonNode.Parse(CreateSampleSummary(hostAccountReady: false).GetRawText())!;
+            summary["interruptedRestoreId"] = "20261222T110000000Z-rescue";
+            summary["interruptedRestoreTime"] = "2026-12-22 22:00";
+            form.ApplySummary(JsonSerializer.SerializeToElement(summary));
+            form.PerformLayout();
+
+            Assert.That(card.Visible, Is.True);
+            Assert.That(form.ActionButtons["restore-undo"].Single().Text, Is.EqualTo(vi ? "Lấy lại dữ liệu" : "Get my data back"));
+            Assert.That(form.ActionButtons["restore-undo"].Single().Enabled, Is.True);
+            Assert.That(form.ActionButtons["restore-discard"].Single().Enabled, Is.True);
+            Assert.That(DescendantsOf<Label>(card).Any(l => l.Text.Contains("2026-12-22 22:00", StringComparison.Ordinal)), Is.True);
+            AssertNoClippedLabels(card, $"{language} {scale}");
+
+            form.ApplySummary(CreateSampleSummary(hostAccountReady: true));
+            Assert.That(card.Visible, Is.False);
+            Assert.That(form.ActionButtons["restore-undo"].Single().Enabled, Is.False);
         }
         finally
         {
@@ -1356,12 +1404,37 @@ public class HostWindowFormTests
           "realmSwitches": [
             { "season": "s6", "enabled": true, "canToggle": true },
             { "season": "s9", "enabled": false, "canToggle": true },
-            { "season": "arena", "enabled": false, "canToggle": false, "reasonEn": "Arena requires Classic or both Season 6.3 and Season 9 to be enabled.", "reasonVi": "Đấu trường (Arena) yêu cầu bật Classic hoặc cả Season 6.3 và Season 9." }
+            { "season": "arena", "enabled": false, "canToggle": false, "reasonEn": "Arena needs one other season on: Season 6.3, Season 9 or Classic.", "reasonVi": "Đấu trường (Arena) cần bật thêm một season khác: Season 6.3, Season 9 hoặc Classic." }
           ],
           "scheduledRestart": {{countdownJson}}
         }
         """;
         using var doc = JsonDocument.Parse(json);
         return doc.RootElement.Clone();
+    }
+
+    [TestCase("en", "Check connection", "disconnected", "replaced")]
+    [TestCase("vi", "Kiểm tra kết nối", "ngắt kết nối", "thay thế")]
+    public void CheckConnectionButtonLabelAndRestoreConfirmationWording_MatchOwnerDecisions(
+        string language,
+        string expectedButtonText,
+        string expectedDisconnectText,
+        string expectedReplaceText)
+    {
+        using var form = CreateForm(language, out var tempDir);
+        try
+        {
+            Assert.That(form.ActionButtons["test-outside"].Single().Text, Is.EqualTo(expectedButtonText));
+
+            var confirmWithDb = TrayState.BuildRestoreConfirmationMessage("backup.zip", "2026-12-22 10:00", 1024, true, language);
+            Assert.That(confirmWithDb, Does.Contain(expectedDisconnectText).And.Contain(expectedReplaceText));
+
+            var confirmConfigOnly = TrayState.BuildRestoreConfirmationMessage("backup.zip", "2026-12-22 10:00", 1024, false, language);
+            Assert.That(confirmConfigOnly, Does.Contain(expectedDisconnectText).And.Contain(expectedReplaceText));
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
     }
 }

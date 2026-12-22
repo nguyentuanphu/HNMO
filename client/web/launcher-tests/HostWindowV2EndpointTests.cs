@@ -38,8 +38,8 @@ public class HostWindowV2EndpointTests
         Directory.CreateDirectory(Path.Combine(save, "backups"));
         File.WriteAllText(Path.Combine(save, "hnmo-state.json"), "{\"ok\":true}");
 
-        var cfgOnly = ControlOperations.CreateBackupZip(save, utcNow: new DateTimeOffset(2026, 12, 15, 9, 0, 0, TimeSpan.Zero));
-        var withDb = ControlOperations.CreateBackupZip(save, utcNow: new DateTimeOffset(2026, 12, 16, 9, 0, 0, TimeSpan.Zero));
+        var cfgOnly = ControlOperations.CreateBackupZip(save, databaseDumpSqlPath: null, utcNow: new DateTimeOffset(2026, 12, 15, 9, 0, 0, TimeSpan.Zero), encrypt: false);
+        var withDb = ControlOperations.CreateBackupZip(save, databaseDumpSqlPath: null, utcNow: new DateTimeOffset(2026, 12, 16, 9, 0, 0, TimeSpan.Zero), encrypt: false);
         var withDbPath = Path.Combine(save, "backups", withDb.FileName);
         using (var zip = ZipFile.Open(withDbPath, ZipArchiveMode.Update))
         {
@@ -101,7 +101,7 @@ public class HostWindowV2EndpointTests
         Directory.CreateDirectory(serverDir);
         File.WriteAllText(Path.Combine(save, "setup-complete.json"), "{\"gameName\":\"HenryN Test Realm\"}");
         File.WriteAllText(Path.Combine(save, "hnmo-state.json"), "{\"ok\":true}");
-        var createdBackup = ControlOperations.CreateBackupZip(save, utcNow: new DateTimeOffset(2026, 12, 16, 10, 30, 0, TimeSpan.Zero));
+        var createdBackup = ControlOperations.CreateBackupZip(save, databaseDumpSqlPath: null, utcNow: new DateTimeOffset(2026, 12, 16, 10, 30, 0, TimeSpan.Zero), encrypt: false);
         using (var zip = ZipFile.Open(Path.Combine(save, "backups", createdBackup.FileName), ZipArchiveMode.Update))
         {
             var entry = zip.CreateEntry("database.sql");
@@ -288,6 +288,32 @@ public class HostWindowV2EndpointTests
         {
             HostRecentEvents.ClearForTests();
             await app.StopAsync();
+            try { Directory.Delete(root, true); } catch (IOException) { }
+        }
+    }
+
+    [Test]
+    public void ListBackups_SameLastWriteTimeUtc_OrdersNewerFilenameFirst()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-v2-tiebreak-" + Guid.NewGuid().ToString("N"));
+        var save = Path.Combine(root, "save");
+        Directory.CreateDirectory(Path.Combine(save, "backups"));
+        File.WriteAllText(Path.Combine(save, "hnmo-state.json"), "{\"ok\":true}");
+
+        try
+        {
+            var older = ControlOperations.CreateBackupZip(save, utcNow: new DateTimeOffset(2026, 12, 15, 9, 0, 0, TimeSpan.Zero));
+            var newer = ControlOperations.CreateBackupZip(save, utcNow: new DateTimeOffset(2026, 12, 16, 9, 0, 0, TimeSpan.Zero));
+
+            var sharedWriteUtc = new DateTime(2026, 12, 16, 9, 0, 0, DateTimeKind.Utc);
+            File.SetLastWriteTimeUtc(Path.Combine(save, "backups", older.FileName), sharedWriteUtc);
+            File.SetLastWriteTimeUtc(Path.Combine(save, "backups", newer.FileName), sharedWriteUtc);
+
+            var listed = ControlOperations.ListBackups(save);
+            Assert.That(listed.Select(b => b.FileName).ToArray(), Is.EqualTo(new[] { newer.FileName, older.FileName }));
+        }
+        finally
+        {
             try { Directory.Delete(root, true); } catch (IOException) { }
         }
     }

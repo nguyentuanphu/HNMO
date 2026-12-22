@@ -187,16 +187,16 @@ public class HostSettingsTests
     }
 
     /// <summary>
-    /// Enforces Season and Arena rules: S6.3 solo valid, S9 solo valid, S6.3+S9 valid, Arena requires Classic or both S6.3 and S9, and at least one playable season stays on.
+    /// Enforces Season and Arena rules: S6.3 solo valid, S9 solo valid, S6.3+S9 valid, Arena requires one other season (S6.3, S9, or Classic), and at least one playable season stays on.
     /// </summary>
     [TestCase(true, false, false, true, null)]
     [TestCase(false, true, false, true, null)]
     [TestCase(true, true, false, true, null)]
     [TestCase(true, true, true, true, null)]
+    [TestCase(true, false, true, true, null)]
+    [TestCase(false, true, true, true, null)]
     [TestCase(false, false, false, false, "Enable at least one playable season")]
-    [TestCase(false, false, true, false, "Arena requires Classic or both")]
-    [TestCase(true, false, true, false, "Arena requires Classic or both")]
-    [TestCase(false, true, true, false, "Arena requires Classic or both")]
+    [TestCase(false, false, true, false, "Arena needs one other season on: Season 6.3, Season 9 or Classic.")]
     public void SeasonAndArenaCombinationsAreEnforcedInEnglishAndVietnamese(
         bool s6,
         bool s9,
@@ -230,10 +230,17 @@ public class HostSettingsTests
             Assert.That(viErrors.Count, Is.EqualTo(enErrors.Count));
             if (!expectedValid)
             {
-                Assert.That(viErrors.Any(e => e.Contains("Arena", StringComparison.Ordinal) || e.Contains("máy chủ chính", StringComparison.Ordinal)), Is.True);
+                if (arena)
+                {
+                    Assert.That(viErrors, Has.Some.Contains("Đấu trường (Arena) cần bật thêm một season khác: Season 6.3, Season 9 hoặc Classic."));
+                }
+                else
+                {
+                    Assert.That(viErrors.Any(e => e.Contains("Arena", StringComparison.Ordinal) || e.Contains("máy chủ chính", StringComparison.Ordinal)), Is.True);
+                }
             }
 
-            if (s6 && s9)
+            if ((s6 && s9) || (arena && (s6 || s9)))
             {
                 var unlinkedErrors = HostSettingsValidator.Validate(settings, isHubLinked: false);
                 Assert.That(unlinkedErrors, Has.Some.Contains("HNMO Hub"));
@@ -271,7 +278,7 @@ public class HostSettingsTests
     /// <summary>
     /// Permits Classic-only configurations when <see cref="HnmoSeasonInstance.SupportsClassicStandalone"/> is
     /// <see langword="true"/>, preserves <see cref="HostSettings.ClassicEnabled"/> and unrecognized extension JSON
-    /// across save/load round-trips, and still enforces Arena S6+S9 and at-least-one-season rules.
+    /// across save/load round-trips, and still enforces Arena needs one other season and at-least-one-season rules.
     /// </summary>
     [Test]
     public void ClassicOnlyConfig_RefusedWithoutClassicRuntime_AllowedWhenCapabilityEnabled_PreservesJsonRoundTrip()
@@ -317,12 +324,11 @@ public class HostSettingsTests
     }
 
     /// <summary>
-    /// N4: Loading a legacy 1.0.7 settings file that saved <c>ArenaEnabled = true</c> without Classic or both Season 6.3 and Season 9
+    /// N4: Loading a legacy 1.0.7 settings file that saved <c>ArenaEnabled = true</c> with no other season (Season 6.3, Season 9, or Classic)
     /// must normalize <c>ArenaEnabled = false</c> in memory and expose a notice WITHOUT silently rewriting the file
     /// on disk until the host explicitly saves.
     /// </summary>
-    [TestCase("""{"SeasonSixEnabled":true,"ArenaEnabled":true}""")]
-    [TestCase("""{"SeasonSixEnabled":false,"SeasonNineEnabled":true,"ArenaEnabled":true}""")]
+    [TestCase("""{"SeasonSixEnabled":false,"SeasonNineEnabled":false,"ClassicEnabled":false,"ArenaEnabled":true}""")]
     public void LegacyOnePointSevenArenaEnabledWithDisabledSeason_DoesNotRewriteSilentlyAndRaisesNotice(string json)
     {
         var path = Path.Combine(this._tempDir, "hnmo-107-settings.json");
@@ -337,13 +343,34 @@ public class HostSettingsTests
             Assert.That(loaded.ArenaAutoDisabledOnLoad, Is.True, "N4: Must flag notice on loaded settings.");
             Assert.That(HostSettingsStore.HasPendingArenaAutoDisableNotice(path), Is.True, "N4: Disk check must report pending notice.");
             Assert.That(diskAfterLoad, Is.EqualTo(json), "N4: LoadOrMigrate must NEVER silently rewrite settings file on disk.");
-            Assert.That(HostSettingsValidator.Validate(loaded), Is.Empty);
+            Assert.That(HostSettingsValidator.Validate(loaded), Has.Some.Contains("Enable at least one playable season"));
+            Assert.That(HostSettingsValidator.Validate(loaded), Has.None.Contains("Arena needs one other season"));
         });
 
         HostSettingsStore.Save(path, loaded);
         var saved = HostSettingsStore.TryLoad(path);
         Assert.That(saved?.ArenaEnabled, Is.False);
         Assert.That(HostSettingsStore.HasPendingArenaAutoDisableNotice(path), Is.False, "N4: Pending notice clears after explicit save.");
+    }
+
+    /// <summary>
+    /// Verifies legacy settings with Arena paired with Season 6.3 or Season 9 keep Arena enabled without raising the auto-disable notice.
+    /// </summary>
+    [TestCase("""{"SeasonSixEnabled":true,"ArenaEnabled":true}""")]
+    [TestCase("""{"SeasonSixEnabled":false,"SeasonNineEnabled":true,"ArenaEnabled":true}""")]
+    public void LegacyArenaEnabledWithOneOtherSeason_DoesNotRaiseAutoDisableNotice(string json)
+    {
+        var path = Path.Combine(this._tempDir, "hnmo-107-paired-arena.json");
+        File.WriteAllText(path, json);
+
+        var loaded = HostSettingsStore.LoadOrMigrate(path, Path.Combine(this._tempDir, "missing-web.json"), Path.Combine(this._tempDir, "missing-conn.xml"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(loaded.ArenaEnabled, Is.True);
+            Assert.That(loaded.ArenaAutoDisabledOnLoad, Is.False);
+            Assert.That(HostSettingsStore.HasPendingArenaAutoDisableNotice(path), Is.False);
+            Assert.That(HostSettingsValidator.Validate(loaded, isHubLinked: true), Is.Empty);
+        });
     }
 
     /// <summary>
@@ -405,12 +432,14 @@ public class HostSettingsTests
     [TestCase(true, true, false, false, false, false, "HNMO Hub")]
     [TestCase(true, true, false, false, true, true, null)]
     [TestCase(true, true, true, true, true, true, null)]
+    [TestCase(true, false, true, false, true, true, null)]
+    [TestCase(false, true, true, false, true, true, null)]
     [TestCase(false, false, true, true, true, true, null)]
+    [TestCase(true, false, true, false, false, false, "HNMO Hub")]
+    [TestCase(false, true, true, false, false, false, "HNMO Hub")]
     [TestCase(false, false, true, true, false, false, "HNMO Hub")]
     [TestCase(false, false, false, false, true, false, "Enable at least one playable season")]
-    [TestCase(false, false, true, false, true, false, "Arena requires Classic or both")]
-    [TestCase(true, false, true, false, true, false, "Arena requires Classic or both")]
-    [TestCase(false, true, true, false, true, false, "Arena requires Classic or both")]
+    [TestCase(false, false, true, false, true, false, "Arena needs one other season on: Season 6.3, Season 9 or Classic.")]
     public void SeasonAndArenaCombinationsAreEnforcedInEnglishAndVietnamese(
         bool s6,
         bool s9,
@@ -447,7 +476,14 @@ public class HostSettingsTests
             Assert.That(viErrors.Count, Is.EqualTo(enErrors.Count));
             if (!expectedValid)
             {
-                Assert.That(viErrors.Any(e => e.Contains("Arena", StringComparison.Ordinal) || e.Contains("season", StringComparison.OrdinalIgnoreCase)), Is.True);
+                if (expectedEnglishFragment == "Arena needs one other season on: Season 6.3, Season 9 or Classic.")
+                {
+                    Assert.That(viErrors, Has.Some.Contains("Đấu trường (Arena) cần bật thêm một season khác: Season 6.3, Season 9 hoặc Classic."));
+                }
+                else
+                {
+                    Assert.That(viErrors.Any(e => e.Contains("Arena", StringComparison.Ordinal) || e.Contains("season", StringComparison.OrdinalIgnoreCase)), Is.True);
+                }
             }
         }
         finally

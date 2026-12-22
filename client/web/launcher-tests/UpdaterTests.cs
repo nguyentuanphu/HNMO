@@ -79,7 +79,7 @@ public class UpdaterTests
         File.WriteAllText(Path.Combine(save, "hnmo-settings.json"), "{}");
         try
         {
-            var backup = HNMO.Interfaces.ControlOperations.CreateBackupZip(save);
+            var backup = HNMO.Interfaces.ControlOperations.CreateBackupZip(save, databaseDumpSqlPath: null, utcNow: null, encrypt: false);
             var zipPath = Path.Combine(save, "backups", backup.FileName);
             using (var zip = System.IO.Compression.ZipFile.OpenRead(zipPath))
             {
@@ -89,8 +89,12 @@ public class UpdaterTests
             // A backup from before this rule, holding the updater's helper: the restore leaves the running helper alone.
             using (var zip = System.IO.Compression.ZipFile.Open(zipPath, System.IO.Compression.ZipArchiveMode.Update))
             {
-                using var writer = new StreamWriter(zip.CreateEntry("save/updates/runner/HNMO").Open());
-                writer.Write("old runner");
+                using (var writer = new StreamWriter(zip.CreateEntry("save/updates/runner/HNMO").Open()))
+                {
+                    writer.Write("old runner");
+                }
+
+                RefreshFormat2Manifest(zip);
             }
 
             HNMO.Interfaces.ControlOperations.RestoreBackupZip(save, backup.FileName);
@@ -113,7 +117,7 @@ public class UpdaterTests
         File.WriteAllText(Path.Combine(save, "hnmo-settings.json"), "{}");
         try
         {
-            var backup = HNMO.Interfaces.ControlOperations.CreateBackupZip(save);
+            var backup = HNMO.Interfaces.ControlOperations.CreateBackupZip(save, databaseDumpSqlPath: null, utcNow: null, encrypt: false);
             var zipPath = Path.Combine(save, "backups", backup.FileName);
             using (var zip = System.IO.Compression.ZipFile.OpenRead(zipPath))
             {
@@ -123,8 +127,12 @@ public class UpdaterTests
             // A backup from before this rule still holds one: the restore leaves the running secret alone.
             using (var zip = System.IO.Compression.ZipFile.Open(zipPath, System.IO.Compression.ZipArchiveMode.Update))
             {
-                using var writer = new StreamWriter(zip.CreateEntry("save/host-setup.token").Open());
-                writer.Write("secret of the run that made the backup");
+                using (var writer = new StreamWriter(zip.CreateEntry("save/host-setup.token").Open()))
+                {
+                    writer.Write("secret of the run that made the backup");
+                }
+
+                RefreshFormat2Manifest(zip);
             }
 
             File.WriteAllText(Path.Combine(save, "host-setup.token"), "secret of the running launcher");
@@ -208,13 +216,17 @@ public class UpdaterTests
         File.WriteAllText(Path.Combine(save, "hnmo-settings.json"), "{}");
         try
         {
-            var backup = HNMO.Interfaces.ControlOperations.CreateBackupZip(save);
+            var backup = HNMO.Interfaces.ControlOperations.CreateBackupZip(save, databaseDumpSqlPath: null, utcNow: null, encrypt: false);
             var zipPath = Path.Combine(save, "backups", backup.FileName);
             using (var zip = System.IO.Compression.ZipFile.Open(zipPath, System.IO.Compression.ZipArchiveMode.Update))
             {
                 Assert.That(zip.Entries.Select(e => e.FullName), Is.EquivalentTo(new[] { "save/hnmo-settings.json", HNMO.Interfaces.ControlOperations.BackupContentsEntryName }));
-                using var writer = new StreamWriter(zip.CreateEntry("save/seats/m1.lock").Open());
-                writer.Write("old");
+                using (var writer = new StreamWriter(zip.CreateEntry("save/seats/m1.lock").Open()))
+                {
+                    writer.Write("old");
+                }
+
+                RefreshFormat2Manifest(zip);
             }
 
             using (new FileStream(Path.Combine(save, "seats", "m1.lock"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
@@ -347,6 +359,28 @@ public class UpdaterTests
         {
             Directory.Delete(root, recursive: true);
         }
+    }
+
+    private static void RefreshFormat2Manifest(System.IO.Compression.ZipArchive zip)
+    {
+        zip.GetEntry(HNMO.Interfaces.ControlOperations.BackupContentsEntryName)?.Delete();
+        var hashes = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var entry in zip.Entries)
+        {
+            if (string.IsNullOrEmpty(entry.Name)
+                || entry.FullName.Equals(HNMO.Interfaces.ControlOperations.BackupContentsEntryName, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            using var stream = entry.Open();
+            hashes[entry.FullName] = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(stream));
+        }
+
+        using var manifestStream = zip.CreateEntry(HNMO.Interfaces.ControlOperations.BackupContentsEntryName).Open();
+        System.Text.Json.JsonSerializer.Serialize(
+            manifestStream,
+            new HNMO.Interfaces.BackupContents(HNMO.Interfaces.BackupContents.CurrentFormatVersion, [], hashes));
     }
 
     private sealed class StubClientFactory(HttpMessageHandler handler) : IHttpClientFactory

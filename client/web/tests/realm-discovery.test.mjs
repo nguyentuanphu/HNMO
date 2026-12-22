@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const load = (file) => import(pathToFileURL(path.resolve(__dirname, '../public/js/net', file)).href);
-const { INITIAL_DISCOVERY_BUDGET_MS, RealmDiscovery, parseSeasons, parseSeasonSix, refreshInitialDiscovery, routeOf, validPort } = await load('realmDiscovery.js');
+const { INITIAL_DISCOVERY_BUDGET_MS, RealmDiscovery, effectiveSeasonSixConnect, homeReturnRealm, parseSeasons, parseSeasonSix, refreshInitialDiscovery, routeOf, travelFallbackRealm, validPort } = await load('realmDiscovery.js');
 const { RealmServers, realmOfServer } = await load('realmServers.js');
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
@@ -497,4 +497,37 @@ test('Classic-only mode: s6 & s9 disabled resolves Classic route 44706 and auto-
   assert.equal((await source.choice).season, 'classic');
   assert.equal((await source.choice).connect.port, 44706);
   source.dispose();
+});
+
+test('i324: S9 + Arena and Classic + Arena keep non-null port-0 baseline so Arena confirm passes; S6.3 + Classic + Arena returns home to Classic', () => {
+  const configured = { host: 'game.example', port: 44406 };
+  const arenaObs = { kind: 'active', port: 44606 };
+
+  // S9 + Arena (S6.3 disabled): non-null { host, port: 0 } baseline lets routeOf validate Arena and return home to S9.
+  const disabledBaseline = effectiveSeasonSixConnect({ state: 'disabled' }, configured);
+  assert.deepEqual(disabledBaseline, { host: 'game.example', port: 0 });
+  assert.deepEqual(routeOf(arenaObs, disabledBaseline), { host: 'game.example', port: 44606 });
+  assert.equal(homeReturnRealm('s9', true), 's9');
+
+  // Classic + Arena (S6.3 disabled): non-null { host, port: 0 } baseline validates Arena and returns home to Classic.
+  assert.deepEqual(routeOf(arenaObs, disabledBaseline), { host: 'game.example', port: 44606 });
+  assert.equal(homeReturnRealm('classic', true), 'classic');
+
+  // S6.3 + Classic + Arena (S6.3 active): return-home from Classic explicitly targets realm 'classic', and fallback also handles Classic.
+  const activeBaseline = effectiveSeasonSixConnect({ state: 'active', port: 44406 }, configured);
+  assert.deepEqual(activeBaseline, { host: 'game.example', port: 44406 });
+  assert.equal(homeReturnRealm('classic', false), 'classic');
+  assert.equal(travelFallbackRealm('classic', undefined), 'classic');
+  assert.deepEqual(routeOf({ kind: 'active', port: 44706 }, activeBaseline), { host: 'game.example', port: 44706 });
+  assert.equal(homeReturnRealm('s6', false), undefined);
+  assert.equal(travelFallbackRealm('s6', undefined), null);
+  assert.equal(travelFallbackRealm('s9', undefined), 's9');
+
+  // Guard main.ts wiring so seasonSixConnect is never nulled when S6.3 is disabled and return-home uses the helpers.
+  const mainSrc = fs.readFileSync(path.resolve(__dirname, '../src/main.ts'), 'utf8');
+  assert.match(mainSrc, /const effectiveConnect = effectiveSeasonSixConnect\(s6View, connectServer\);/);
+  assert.match(mainSrc, /seasonSixConnect = effectiveConnect;/);
+  assert.doesNotMatch(mainSrc, /seasonSixConnect = s6Disabled \? null/);
+  assert.match(mainSrc, /realm: homeReturnRealm\(home!\.column, s6Disabled\)/);
+  assert.match(mainSrc, /const realm = travelFallbackRealm\(want\.column, want\.realm\);/);
 });

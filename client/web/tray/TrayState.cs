@@ -559,8 +559,8 @@ public static class TrayState
     {
         var sizeText = FormatBackupSize(sizeBytes);
         var scope = hasDatabaseDump
-            ? L("Target: Save configuration + PostgreSQL database (database.sql).", "Mục tiêu: Khôi phục cấu hình lưu + cơ sở dữ liệu PostgreSQL (database.sql).", language)
-            : L("Target: Save configuration files ONLY (this backup has no database.sql dump; player database will remain unchanged).", "Mục tiêu: CHỈ khôi phục tệp cấu hình (bản sao lưu này không có database.sql; dữ liệu người chơi trong CSDL giữ nguyên).", language);
+            ? L("Target: Save configuration + PostgreSQL database (database.sql). Connected players will be disconnected, current data will be replaced, and realms will restart automatically.", "Mục tiêu: Khôi phục cấu hình lưu + cơ sở dữ liệu PostgreSQL (database.sql). Người chơi đang trực tuyến sẽ bị ngắt kết nối, dữ liệu hiện tại sẽ bị thay thế và các cụm sẽ tự khởi động lại.", language)
+            : L("Target: Save configuration files ONLY (this backup has no database.sql dump; player database will remain unchanged). Connected players will be disconnected, current configuration files will be replaced, and realms will restart automatically.", "Mục tiêu: CHỈ khôi phục tệp cấu hình (bản sao lưu này không có database.sql; dữ liệu người chơi trong CSDL giữ nguyên). Người chơi đang trực tuyến sẽ bị ngắt kết nối, tệp cấu hình hiện tại sẽ bị thay thế và các cụm sẽ tự khởi động lại.", language);
         return $"{fileName}\n{L("Created", "Thời gian", language)}: {FormatOrDash(createdSydney)}  ·  {L("Size", "Dung lượng", language)}: {sizeText}\n\n{scope}";
     }
 
@@ -977,4 +977,118 @@ public static class TrayState
 
     public static string? FormatLastShutdownNotice(TrayLastShutdown? outcome, CultureInfo? culture) =>
         FormatLastShutdownNotice(outcome, culture?.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) == true ? "vi" : "en");
+
+    /// <summary>Result of a tray restore request, distinguishing user cancellation from server errors.</summary>
+    public readonly record struct TrayRestoreResponse(
+        bool IsSuccess,
+        int StatusCode,
+        JsonElement? Body,
+        string? ErrorMessage,
+        bool Cancelled = false);
+
+    public static string? ExtractControlMessageKey(JsonElement? body) =>
+        body is { ValueKind: JsonValueKind.Object } obj
+        && obj.TryGetProperty("messageKey", out var keyEl)
+        && keyEl.ValueKind == JsonValueKind.String
+            ? keyEl.GetString()
+            : null;
+
+    public static Dictionary<string, object> BuildRestoreRequestBody(
+        string fileName,
+        string? installId,
+        bool allowLegacyUnverified = false,
+        bool allowMissingRealms = false)
+    {
+        var body = new Dictionary<string, object>(4) { ["fileName"] = fileName };
+        if (!string.IsNullOrWhiteSpace(installId))
+        {
+            body["installId"] = installId;
+        }
+
+        if (allowLegacyUnverified)
+        {
+            body["allowLegacyUnverified"] = true;
+        }
+
+        if (allowMissingRealms)
+        {
+            body["allowMissingRealms"] = true;
+        }
+
+        return body;
+    }
+
+    public static string BuildLegacyUnverifiedRestorePrompt(string fileName, string? serverMessage, string? language = null)
+    {
+        var headline = L(
+            $"'{fileName}' is an older backup, not checksum-verified.\n\nRestore it anyway?",
+            $"'{fileName}' là bản sao lưu cũ, chưa được xác minh mã kiểm tra.\n\nVẫn khôi phục?",
+            language);
+        return string.IsNullOrWhiteSpace(serverMessage) ? headline : $"{headline}\n\n{serverMessage.Trim()}";
+    }
+
+    public static string BuildMissingRealmsRestorePrompt(string fileName, string? serverMessage, string? language = null)
+    {
+        var headline = L(
+            $"'{fileName}' lacks a realm database that this server has. The realms it lacks keep today's data.\n\nRestore it anyway?",
+            $"'{fileName}' thiếu một cơ sở dữ liệu cụm mà máy chủ này đang có. Các cụm thiếu sẽ giữ dữ liệu hiện tại.\n\nVẫn khôi phục?",
+            language);
+        return string.IsNullOrWhiteSpace(serverMessage) ? headline : $"{headline}\n\n{serverMessage.Trim()}";
+    }
+
+    /// <summary>
+    /// Posts <c>/api/control/restore</c>, prompting at most once for <c>legacyBackupUnverified</c> and at most once
+    /// for <c>restoreMissingRealms</c> (in either order) and chaining both flags when required.
+    /// </summary>
+    public static async Task<TrayRestoreResponse> PostRestoreWithConfirmationsAsync(
+        string fileName,
+        string? installId,
+        Func<Dictionary<string, object>, Task<TrayRestoreResponse>> postAsync,
+        Func<string?, bool> confirmLegacyUnverified,
+        Func<string?, bool> confirmMissingRealms,
+        string? language = null)
+    {
+        var allowLegacyUnverified = false;
+        var allowMissingRealms = false;
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            var body = BuildRestoreRequestBody(fileName, installId, allowLegacyUnverified, allowMissingRealms);
+            var res = await postAsync(body).ConfigureAwait(true);
+            if (res.IsSuccess || res.StatusCode != 409)
+            {
+                return res;
+            }
+
+            var messageKey = ExtractControlMessageKey(res.Body);
+            if (string.Equals(messageKey, "legacyBackupUnverified", StringComparison.Ordinal) && !allowLegacyUnverified)
+            {
+                if (!confirmLegacyUnverified(res.ErrorMessage))
+                {
+                    return new TrayRestoreResponse(false, res.StatusCode, res.Body, null, Cancelled: true);
+                }
+
+                allowLegacyUnverified = true;
+                continue;
+            }
+
+            if (string.Equals(messageKey, "restoreMissingRealms", StringComparison.Ordinal) && !allowMissingRealms)
+            {
+                if (!confirmMissingRealms(res.ErrorMessage))
+                {
+                    return new TrayRestoreResponse(false, res.StatusCode, res.Body, null, Cancelled: true);
+                }
+
+                allowMissingRealms = true;
+                continue;
+            }
+
+            return res;
+        }
+
+        return new TrayRestoreResponse(
+            false,
+            409,
+            null,
+            L("Restore confirmation limit reached.", "Đã đạt giới hạn xác nhận khôi phục.", language));
+    }
 }

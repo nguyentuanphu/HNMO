@@ -24,10 +24,25 @@ $http = [System.Net.Http.HttpClient]::new($handler)
 $http.Timeout = [TimeSpan]::FromSeconds(5)
 
 function Get-ProbeResponse {
-  param([uri]$Uri, [switch]$ReadJson)
+  [CmdletBinding()]
+  param(
+    [uri]$Uri,
+    [hashtable]$Headers = @{},
+    [switch]$ReadJson
+  )
 
   try {
-    $response = $http.GetAsync($Uri).GetAwaiter().GetResult()
+    $request = New-Object System.Net.Http.HttpRequestMessage ([System.Net.Http.HttpMethod]::Get, $Uri)
+    try {
+      if ($null -ne $Headers) {
+        foreach ($entry in $Headers.GetEnumerator()) {
+          $null = $request.Headers.TryAddWithoutValidation([string]$entry.Key, [string]$entry.Value)
+        }
+      }
+      $response = $http.SendAsync($request).GetAwaiter().GetResult()
+    } finally {
+      $request.Dispose()
+    }
     try {
       $status = [int]$response.StatusCode
       $mediaType = $null

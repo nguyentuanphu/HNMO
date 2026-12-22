@@ -455,7 +455,10 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
             Assert.That(RelayRouting.Decide(IPAddress.Loopback, classicConnectPort, true, true, offset, catalog, NoRefuse).Realm, Is.EqualTo("classic"));
 
             var portsJson = await host.Client.GetStringAsync("/api/control/ports").ConfigureAwait(false);
-            Assert.That(portsJson, Does.Contain("\"classic\""));
+            Assert.That(portsJson, Does.Contain(env.ConnectPort.ToString()));
+            Assert.That(portsJson, Does.Contain(env.S9ConnectPort.ToString()));
+            Assert.That(portsJson, Does.Contain(env.ArenaConnectPort.ToString()));
+            Assert.That(portsJson, Does.Not.Contain("44405"));
 
             // Disabled canonical "classic" refuses cleanly (400 seasonDisabled), and unregistered unknown realm fails closed (400 unknownRealm), without affecting s6/s9/arena.
             using (var classicResp = await host.Client.PostAsync("/api/control/realms/classic/start", null).ConfigureAwait(false))
@@ -918,7 +921,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
             Assert.That(launcher.AnyRealmProcessRunning(), Is.False);
 
             // Once discarded, all realms start normally.
-            using var discardResp = await host.Client.PostAsJsonAsync("/api/control/restore-snapshots/discard", new { snapshotId = runId }).ConfigureAwait(false);
+            using var discardResp = await host.Client.PostAsJsonAsync("/api/control/restore-snapshots/discard", new { snapshotId = runId, confirm = true }).ConfigureAwait(false);
             Assert.That((int)discardResp.StatusCode, Is.EqualTo(200), await discardResp.Content.ReadAsStringAsync().ConfigureAwait(false));
 
             var (startOk, startErr) = await launcher.StartGameDetailedAsync(CancellationToken.None).ConfigureAwait(false);
@@ -972,6 +975,96 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
             Assert.That(await File.ReadAllTextAsync(Path.Combine(saveDir, "hnmo-state.json")).ConfigureAwait(false), Is.EqualTo("{\"marker\":\"real-live\"}"));
             Assert.That(await QueryScalarAsync(bin, port, "hnmo", "SELECT val FROM snap_guard;").ConfigureAwait(false), Is.EqualTo("live-row"));
             Assert.That(ControlOperations.DiscardRestoreSnapshot(saveDir, incompleteId), Is.True);
+
+            var stop = await launcher.RequestShutdownStopAsync(CancellationToken.None).ConfigureAwait(false);
+            Assert.That(stop.Ok, Is.True, stop.Error);
+        }
+        finally
+        {
+            StopPostgresBestEffort(bin, dbDir);
+            DeleteTempFolder(folder);
+        }
+    }
+
+    /// <summary>
+    /// i369: a missing or cut-off rescue copy is refused before anything is dropped, a whole one brings the data back, and a
+    /// backup which can't be opened never counts as restored.
+    /// </summary>
+    [Test]
+    public async Task RealPostgres_DamagedRescueCopyChangesNothingAndUnreadableBackupIsNoSuccessAsync()
+    {
+        var bin = PostgresBin();
+        var folder = NewTempFolder("hnmo-pg-rescue-copy");
+        var port = FreeEphemeralPort();
+        var saveDir = Path.Combine(folder, "save");
+        var dbDir = Path.Combine(saveDir, "database");
+        Directory.CreateDirectory(saveDir);
+        Directory.CreateDirectory(Path.Combine(folder, "server"));
+
+        try
+        {
+            var launcher = NewRealPostgresLauncher(folder, bin, port);
+            await launcher.EnsureDatabaseRunningAsync(CancellationToken.None).ConfigureAwait(false);
+            await ExecSqlAsync(bin, port, "hnmo", "CREATE TABLE rescue(val text); INSERT INTO rescue(val) VALUES ('half-restored');").ConfigureAwait(false);
+            await File.WriteAllTextAsync(Path.Combine(saveDir, "hnmo-state.json"), "{\"marker\":\"now\"}").ConfigureAwait(false);
+
+            const string runId = "20261222T110000000Z-rescue";
+            var runDir = Path.Combine(saveDir, "restore-snapshots", runId);
+            var dump = Path.Combine(runDir, "db", "hnmo.sql.gz");
+            Directory.CreateDirectory(Path.Combine(runDir, "save"));
+            Directory.CreateDirectory(Path.Combine(runDir, "db"));
+            await File.WriteAllTextAsync(Path.Combine(runDir, "save", "hnmo-state.json"), "{\"marker\":\"before\"}").ConfigureAwait(false);
+            await File.WriteAllTextAsync(
+                Path.Combine(runDir, "snapshot-manifest.json"),
+                JsonSerializer.Serialize(new RestoreSnapshotManifest
+                {
+                    RunId = runId,
+                    State = "in-progress",
+                    CreatedUtc = DateTimeOffset.UtcNow,
+                    HasSaveFiles = true,
+                    Databases = ["hnmo"],
+                    PreExistingDatabases = ["hnmo"],
+                    TargetDatabases = ["hnmo"],
+                })).ConfigureAwait(false);
+
+            async Task AssertRefusedAsync(string reason)
+            {
+                var refused = await launcher.RollbackPendingSnapshotAsync(saveDir, runId, allowDatabaseRestore: true).ConfigureAwait(false);
+                Assert.That(refused.Ok, Is.False, reason);
+                Assert.That(refused.StatusCode, Is.EqualTo(409), reason);
+                Assert.That(await QueryScalarAsync(bin, port, "hnmo", "SELECT val FROM rescue;").ConfigureAwait(false), Is.EqualTo("half-restored"), reason);
+                Assert.That(await File.ReadAllTextAsync(Path.Combine(saveDir, "hnmo-state.json")).ConfigureAwait(false), Is.EqualTo("{\"marker\":\"now\"}"), reason);
+                Assert.That(File.Exists(Path.Combine(runDir, "snapshot-manifest.json")), Is.True, reason);
+            }
+
+            await AssertRefusedAsync("missing").ConfigureAwait(false);
+
+            await using (var gz = new GZipStream(File.Create(dump), CompressionLevel.Fastest))
+            await using (var sw = new StreamWriter(gz, new UTF8Encoding(false)))
+            {
+                await sw.WriteAsync("CREATE TABLE rescue(val text);\nINSERT INTO rescue(val) VALUES ('before-restore');\n").ConfigureAwait(false);
+                for (var i = 0; i < 20000; i++)
+                {
+                    await sw.WriteAsync($"-- {Guid.NewGuid():N}\n").ConfigureAwait(false);
+                }
+            }
+
+            var whole = await File.ReadAllBytesAsync(dump).ConfigureAwait(false);
+            foreach (var length in new[] { 0, whole.Length / 2, whole.Length - 8, whole.Length - 1 })
+            {
+                await File.WriteAllBytesAsync(dump, whole[..length]).ConfigureAwait(false);
+                await AssertRefusedAsync($"cut off at {length} of {whole.Length}").ConfigureAwait(false);
+            }
+
+            await File.WriteAllBytesAsync(dump, whole).ConfigureAwait(false);
+            var restored = await launcher.RollbackPendingSnapshotAsync(saveDir, runId, allowDatabaseRestore: true).ConfigureAwait(false);
+            Assert.That(restored.Ok, Is.True, restored.Error);
+            Assert.That(await QueryScalarAsync(bin, port, "hnmo", "SELECT val FROM rescue;").ConfigureAwait(false), Is.EqualTo("before-restore"));
+            Assert.That(await File.ReadAllTextAsync(Path.Combine(saveDir, "hnmo-state.json")).ConfigureAwait(false), Is.EqualTo("{\"marker\":\"before\"}"));
+
+            var psql = Path.Combine(bin, OperatingSystem.IsWindows() ? "psql.exe" : "psql");
+            Assert.ThrowsAsync<InvalidDataException>(() => DatabaseRestoreCoordinator.RestoreSingleDatabaseFromCompressedFileAsync(
+                psql, port, TestPassword, "hnmo", Path.Combine(folder, "gone.sql.gz"), CancellationToken.None));
 
             var stop = await launcher.RequestShutdownStopAsync(CancellationToken.None).ConfigureAwait(false);
             Assert.That(stop.Ok, Is.True, stop.Error);

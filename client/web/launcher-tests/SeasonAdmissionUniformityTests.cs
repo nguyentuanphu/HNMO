@@ -373,16 +373,14 @@ public sealed class SeasonAdmissionUniformityTests
         Assert.That(await env.QueryLiveAdminPidAsync("classic").ConfigureAwait(false), Is.EqualTo(classicPid));
 
         using var classicRestartResp = await env.Http.PostAsync("/api/control/realms/classic/restart", null).ConfigureAwait(false);
-        Assert.That(classicRestartResp.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
-        var classicRestartBody = await classicRestartResp.Content.ReadFromJsonAsync<JsonElement>().ConfigureAwait(false);
-        Assert.That(classicRestartBody.GetProperty("messageKey").GetString(), Is.EqualTo(SeasonAdmissionRules.HubLinkRequiredErrorKey));
-        Assert.That(await env.QueryLiveAdminPidAsync("classic").ConfigureAwait(false), Is.EqualTo(classicPid), "Refused classic restart must never stop running Classic");
+        Assert.That(classicRestartResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(await env.QueryLiveAdminPidAsync("classic").ConfigureAwait(false), Is.Not.EqualTo(classicPid), "Single running primary realm restart on unlinked multi-season host falls back to boot policy and restarts Classic");
     }
 
     [Test]
     public async Task SeasonSixCrashAutoRestart_RefusesWhenDisabledOrHubLinkRevokedAndNeverSpawnsOtherRealmsAsync()
     {
-        // Case 1: Hub link revoked while S6+S9 enabled and S9 stopped -> S6 crash auto-restart refuses and NEVER spawns S9.
+        // Case 1: Hub link revoked while S6+S9 enabled and S9 stopped -> S6 crash auto-restart falls back to boot policy so S6 comes back up and NEVER spawns S9.
         await using (var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
             s6Enabled: true,
             s9Enabled: true,
@@ -409,11 +407,7 @@ public sealed class SeasonAdmissionUniformityTests
             await WaitForIncidentAsync(env.SaveDir).ConfigureAwait(false);
             await env.Launcher.TryAutoRestartPrimaryForTestAsync().ConfigureAwait(false);
 
-            Assert.Multiple(() =>
-            {
-                Assert.That(env.Launcher.DownReason, Is.EqualTo(SeasonAdmissionRules.HubLinkRequiredDownReason));
-            });
-            Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("s6"), CancellationToken.None).ConfigureAwait(false), Is.False);
+            Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("s6"), CancellationToken.None).ConfigureAwait(false), Is.True, "Primary boot realm S6 must come back up when no other realm is running");
             Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("s9"), CancellationToken.None).ConfigureAwait(false), Is.False, "S6 crash auto-restart must never spawn S9");
         }
 
@@ -611,7 +605,7 @@ public sealed class SeasonAdmissionUniformityTests
             Assert.That(await env.QueryLiveAdminPidAsync("classic").ConfigureAwait(false), Is.EqualTo(classicPid));
         }
 
-        // (b) s6 + s9 + arena without Data_S9 refuses sync with 400 s9DataMissing, evaluates Arena against effective s9=false, and strips arena on boot.
+        // (b) s6 + s9 + arena without Data_S9 refuses sync with 400 s9DataMissing, evaluates Arena against effective s9=false, and still permits Arena on boot because s6 is enabled.
         await using (var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
             s6Enabled: true,
             s9Enabled: true,
@@ -624,7 +618,7 @@ public sealed class SeasonAdmissionUniformityTests
             Assert.Multiple(() =>
             {
                 Assert.That(bootPlan.Decision.Allowed, Is.True);
-                Assert.That(bootPlan.PermittedSeasons, Is.EquivalentTo(new[] { HnmoSeasonInstance.SeasonSix }));
+                Assert.That(bootPlan.PermittedSeasons, Is.EquivalentTo(new[] { HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.Arena }));
             });
 
             using var syncResp = await env.Http.PostAsync("/api/control/seasons/sync", null).ConfigureAwait(false);
@@ -633,16 +627,12 @@ public sealed class SeasonAdmissionUniformityTests
             Assert.That(syncBody.GetProperty("messageKey").GetString(), Is.EqualTo("s9DataMissing"));
 
             using var arenaResp = await env.Http.PostAsync("/api/control/realms/arena/start", null).ConfigureAwait(false);
-            Assert.That(arenaResp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(arenaResp.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
             var arenaBody = await arenaResp.Content.ReadFromJsonAsync<JsonElement>().ConfigureAwait(false);
-            Assert.That(arenaBody.GetProperty("messageKey").GetString(), Is.EqualTo("arenaRequiresBoth"));
+            Assert.That(arenaBody.GetProperty("messageKey").GetString(), Is.EqualTo("arenaRequiresRunningRealms"));
 
             var arenaDecision = await env.Launcher.CheckAdmissionForStartAsync(HnmoSeasonInstance.Arena).ConfigureAwait(false);
-            Assert.Multiple(() =>
-            {
-                Assert.That(arenaDecision.Allowed, Is.False);
-                Assert.That(arenaDecision.ReasonKey, Is.EqualTo("arenaRequiresBoth"));
-            });
+            Assert.That(arenaDecision.Allowed, Is.True);
         }
 
         // (c) unlinked stopped s6 + s9 without Data_S9 refuses 400 s9DataMissing and never marks s6 as hub-link-required.
@@ -771,6 +761,7 @@ public sealed class SeasonAdmissionUniformityTests
         }
 
         // 3. Post-stop failure (s9 fails-early-exit after s6 stopped) returns non-200, reverts flags + disk settings, and rolls back s6.
+        HostSettingsStore.Save(settingsPath, toS9);
         env.SetDirective("s9", "fail-early-exit", string.Empty);
         using (var failResp = await env.Http.PostAsync("/api/control/seasons/sync", null).ConfigureAwait(false))
         {
@@ -1004,7 +995,7 @@ public sealed class SeasonAdmissionUniformityTests
         Assert.That(await env.Launcher.StopRealmAsync(HnmoSeasonInstance.SeasonSix).ConfigureAwait(false), Is.True);
 
         // Force Arena and Classic into compact pool profile (>=4) so starting S6 triggers a sibling resize restart of both.
-        // Classic fails early on restart; because Classic must restart before Arena, Arena must be skipped and refused cleanly.
+        // Classic fails early on restart; because S6.3 is running, Arena still satisfies its dependency and may restart.
         var classicSec = GetSecondaryField(env.Launcher, HnmoSeasonInstance.Classic);
         var arenaSec = GetSecondaryField(env.Launcher, HnmoSeasonInstance.Arena);
         classicSec.GetType().GetField("LaunchedProgramCount", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)!.SetValue(classicSec, DatabaseConnectionLimits.ProgramsPerServer);
@@ -1014,12 +1005,12 @@ public sealed class SeasonAdmissionUniformityTests
         var outcome = await env.Launcher.StartRealmCoreAsync(HnmoSeasonInstance.SeasonSix).ConfigureAwait(false);
         Assert.That(outcome.Ok, Is.True, outcome.Error);
         Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("classic"), CancellationToken.None).ConfigureAwait(false), Is.False);
-        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("arena"), CancellationToken.None).ConfigureAwait(false), Is.False, "Arena must not restart before Classic or while Classic is down");
+        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("arena"), CancellationToken.None).ConfigureAwait(false), Is.True, "Arena may restart while S6.3 is running even when Classic fails");
 
         var arenaSnap = env.Launcher.RealmStatusSnapshots()
             .Select(item => JsonSerializer.SerializeToElement(item))
             .Single(el => el.GetProperty("season").GetString() == HnmoSeasonInstance.Arena);
-        Assert.That(arenaSnap.GetProperty("downReason").GetString(), Is.EqualTo("arena-requires-running-realms"));
+        Assert.That(arenaSnap.GetProperty("downReason").ValueKind, Is.EqualTo(JsonValueKind.Null));
     }
 
     [Test]
@@ -1104,12 +1095,13 @@ public sealed class SeasonAdmissionUniformityTests
         Assert.That(resp.IsSuccessStatusCode, Is.True);
 
         var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
-        while (DateTime.UtcNow < deadline && await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("arena"), CancellationToken.None).ConfigureAwait(false))
+        while (DateTime.UtcNow < deadline && env.Launcher.DownReason != "stopped")
         {
             await Task.Delay(100).ConfigureAwait(false);
         }
 
-        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("arena"), CancellationToken.None).ConfigureAwait(false), Is.False, "Arena must cascade stop on S6 zero-exit when auto-restart is blocked");
+        await Task.Delay(300).ConfigureAwait(false);
+        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("arena"), CancellationToken.None).ConfigureAwait(false), Is.True, "Arena must NOT cascade stop on S6 zero-exit when S9 is still running");
         Assert.That(env.Launcher.DownReason, Is.EqualTo("stopped"));
     }
 
@@ -1140,6 +1132,219 @@ public sealed class SeasonAdmissionUniformityTests
             Assert.That(snapshots[HnmoSeasonInstance.SeasonNine], Is.EqualTo(SeasonAdmissionRules.HubLinkRequiredDownReason));
             Assert.That(snapshots[HnmoSeasonInstance.Arena], Is.EqualTo(SeasonAdmissionRules.HubLinkRequiredDownReason));
         });
+    }
+
+    [Test]
+    public async Task StartArena_PoolResizeSaveFailsOnClassic_NamesEndedSiblingsAndRestartsThemAsync()
+    {
+        await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+            s6Enabled: true,
+            s9Enabled: true,
+            arenaEnabled: false,
+            hubLinked: true,
+            classicEnabled: true).ConfigureAwait(false);
+
+        Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+
+        var settingsPath = Path.Combine(env.SaveDir, HostSettingsStore.FileName);
+        var updated = HostSettingsStore.TryLoad(settingsPath)!;
+        updated.ArenaEnabled = true;
+        HostSettingsStore.Save(settingsPath, updated);
+        GetLauncherOptions(env.Launcher).ArenaEnabled = true;
+
+        env.SetDirective("classic", "fail-save-exit", string.Empty);
+
+        var outcome = await env.Launcher.StartRealmCoreAsync(HnmoSeasonInstance.Arena).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome.Ok, Is.False);
+            Assert.That(outcome.MessageKey, Is.EqualTo("gracefulStopFailed"));
+            Assert.That(outcome.MessageEn, Does.Contain("Season 6.3").And.Contain("Season 9"));
+            Assert.That(outcome.MessageVi, Does.Contain("Season 6.3").And.Contain("Season 9"));
+        });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(env.Launcher.IsRealmRunningForTest(HnmoSeasonInstance.SeasonSix), Is.True, "Already-stopped S6.3 must be restarted");
+            Assert.That(env.Launcher.IsRealmRunningForTest(HnmoSeasonInstance.SeasonNine), Is.True, "Already-stopped S9 must be restarted");
+            Assert.That(env.Launcher.IsRealmRunningForTest(HnmoSeasonInstance.Arena), Is.False);
+        });
+    }
+
+    [Test]
+    public async Task SyncEnabledRealms_UnlinkedSwitchS6ToS9_WhenS6ExitsWithoutSave_MarksS6StoppedAndRestartsS6Async()
+    {
+        await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+            s6Enabled: true,
+            s9Enabled: false,
+            arenaEnabled: false,
+            hubLinked: false).ConfigureAwait(false);
+
+        Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        var s6Pid = await env.ReadCurrentPidAsync("s6").ConfigureAwait(false);
+
+        var settingsPath = Path.Combine(env.SaveDir, HostSettingsStore.FileName);
+        var switchToS9 = HostSettingsStore.TryLoad(settingsPath)!;
+        switchToS9.SeasonSixEnabled = false;
+        switchToS9.SeasonNineEnabled = true;
+        HostSettingsStore.Save(settingsPath, switchToS9);
+
+        env.SetDirective("s6", "fail-save-exit", string.Empty);
+
+        using var syncResp = await env.Http.PostAsync("/api/control/seasons/sync", null).ConfigureAwait(false);
+        Assert.That(syncResp.StatusCode, Is.EqualTo(HttpStatusCode.InternalServerError));
+        var syncBody = await syncResp.Content.ReadFromJsonAsync<JsonElement>().ConfigureAwait(false);
+        Assert.That(syncBody.GetProperty("messageKey").GetString(), Is.EqualTo("gracefulStopFailed"));
+
+        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("s6"), CancellationToken.None).ConfigureAwait(false), Is.True, "Rollback must restart S6 when S6 exited without confirming save");
+        Assert.That(await env.QueryLiveAdminPidAsync("s6").ConfigureAwait(false), Is.Not.EqualTo(s6Pid));
+    }
+
+    [Test]
+    public async Task SyncEnabledRealms_RevertsSettingsFileOn400AndPortInUseAsync()
+    {
+        await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+            s6Enabled: true,
+            s9Enabled: false,
+            arenaEnabled: false,
+            hubLinked: true).ConfigureAwait(false);
+
+        Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        var settingsPath = Path.Combine(env.SaveDir, HostSettingsStore.FileName);
+
+        // 1. 400 arenaRequiresBoth reverts settings file back to s6=true, arena=false.
+        var invalid = HostSettingsStore.TryLoad(settingsPath)!;
+        invalid.SeasonSixEnabled = false;
+        invalid.ArenaEnabled = true;
+        HostSettingsStore.Save(settingsPath, invalid);
+
+        using (var resp400 = await env.Http.PostAsync("/api/control/seasons/sync", null).ConfigureAwait(false))
+        {
+            Assert.That(resp400.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            var diskAfter400 = HostSettingsStore.TryLoad(settingsPath)!;
+            Assert.Multiple(() =>
+            {
+                Assert.That(diskAfter400.SeasonSixEnabled, Is.True);
+                Assert.That(diskAfter400.ArenaEnabled, Is.False);
+            });
+        }
+
+        // 2. 409 portInUse reverts settings file back to s6=true, s9=false without stopping S6.
+        using var blocker = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, env.ConnectPortFor("s9"));
+        blocker.Start();
+        try
+        {
+            var toS9 = HostSettingsStore.TryLoad(settingsPath)!;
+            toS9.SeasonSixEnabled = false;
+            toS9.SeasonNineEnabled = true;
+            HostSettingsStore.Save(settingsPath, toS9);
+
+            using var respPort = await env.Http.PostAsync("/api/control/seasons/sync", null).ConfigureAwait(false);
+            Assert.That(respPort.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+            var diskAfterPort = HostSettingsStore.TryLoad(settingsPath)!;
+            Assert.Multiple(() =>
+            {
+                Assert.That(diskAfterPort.SeasonSixEnabled, Is.True);
+                Assert.That(diskAfterPort.SeasonNineEnabled, Is.False);
+                Assert.That(env.Launcher.IsRealmRunningForTest(HnmoSeasonInstance.SeasonSix), Is.True);
+            });
+        }
+        finally
+        {
+            blocker.Stop();
+        }
+    }
+
+    [Test]
+    public async Task SyncEnabledRealms_SwitchingClassicOffWhileAlreadyEnabledS9Fails_SucceedsAndStopsClassicAsync()
+    {
+        await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+            s6Enabled: true,
+            s9Enabled: true,
+            arenaEnabled: false,
+            hubLinked: true,
+            classicEnabled: true).ConfigureAwait(false);
+
+        Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        Assert.That(await env.Launcher.StopRealmAsync(HnmoSeasonInstance.SeasonNine).ConfigureAwait(false), Is.True);
+        env.SetDirective("s9", "fail-early-exit", string.Empty);
+
+        var settingsPath = Path.Combine(env.SaveDir, HostSettingsStore.FileName);
+        var disableClassic = HostSettingsStore.TryLoad(settingsPath)!;
+        disableClassic.ClassicEnabled = false;
+        HostSettingsStore.Save(settingsPath, disableClassic);
+
+        using var syncResp = await env.Http.PostAsync("/api/control/seasons/sync", null).ConfigureAwait(false);
+        Assert.That(syncResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.Multiple(() =>
+        {
+            Assert.That(env.Launcher.IsRealmRunningForTest(HnmoSeasonInstance.Classic), Is.False, "Classic must be stopped even when already-enabled S9 fails to start");
+            Assert.That(env.Launcher.IsRealmRunningForTest(HnmoSeasonInstance.SeasonSix), Is.True);
+        });
+    }
+
+    [Test]
+    public async Task BuildPortInUseOutcome_HasDistinctEnAndViTextsAsync()
+    {
+        await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+            s6Enabled: true,
+            s9Enabled: false,
+            arenaEnabled: false,
+            hubLinked: true).ConfigureAwait(false);
+
+        using var blocker = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, env.ConnectPortFor("s6"));
+        blocker.Start();
+        try
+        {
+            var outcome = await env.Launcher.StartRealmCoreAsync(HnmoSeasonInstance.SeasonSix).ConfigureAwait(false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(outcome.Ok, Is.False);
+                Assert.That(outcome.MessageKey, Is.EqualTo("portInUse"));
+                Assert.That(outcome.MessageEn, Does.Contain("Another program uses port"));
+                Assert.That(outcome.MessageVi, Does.Contain("Một chương trình khác đang dùng cổng"));
+                Assert.That(outcome.MessageEn, Is.Not.EqualTo(outcome.MessageVi));
+            });
+        }
+        finally
+        {
+            blocker.Stop();
+        }
+    }
+
+    [Test]
+    public async Task SharedAdmissionRule_LinkedAndUnlinkedAcrossAllFourRealmsAsync()
+    {
+        // Linked host: all 4 realms allowed.
+        await using (var linkedEnv = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+            s6Enabled: true,
+            s9Enabled: true,
+            arenaEnabled: true,
+            classicEnabled: true,
+            hubLinked: true).ConfigureAwait(false))
+        {
+            foreach (var realm in new[] { HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine, HnmoSeasonInstance.Arena, HnmoSeasonInstance.Classic })
+            {
+                var decision = await linkedEnv.Launcher.CheckAdmissionForStartAsync(realm).ConfigureAwait(false);
+                Assert.That(decision.Allowed, Is.True, $"Linked host should allow {realm}");
+            }
+        }
+
+        // Unlinked multi-season host with nothing running: primary boot realm (s6) allowed via shared boot fallback, others refused.
+        await using (var unlinkedEnv = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+            s6Enabled: true,
+            s9Enabled: true,
+            arenaEnabled: true,
+            classicEnabled: true,
+            hubLinked: false).ConfigureAwait(false))
+        {
+            Assert.That((await unlinkedEnv.Launcher.CheckAdmissionForStartAsync(HnmoSeasonInstance.SeasonSix).ConfigureAwait(false)).Allowed, Is.True);
+            foreach (var realm in new[] { HnmoSeasonInstance.SeasonNine, HnmoSeasonInstance.Arena, HnmoSeasonInstance.Classic })
+            {
+                var decision = await unlinkedEnv.Launcher.CheckAdmissionForStartAsync(realm).ConfigureAwait(false);
+                Assert.That(decision.Allowed, Is.False, $"Unlinked multi-season host should refuse {realm}");
+            }
+        }
     }
 
     private static object GetSecondaryField(GameLauncher launcher, string season)

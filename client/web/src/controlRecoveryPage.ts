@@ -16,6 +16,13 @@ interface RecoveryStrings {
   reasonPrefix: string;
   noLog: string;
   untrusted: string;
+  interrupted: string;
+  undo: string;
+  undoing: string;
+  undone: string;
+  keep: string;
+  keepConfirm: string;
+  kept: string;
   lang: string;
   credit: string;
 }
@@ -25,6 +32,7 @@ interface ControlStatus {
   isLaunching?: boolean;
   adminPanel?: boolean;
   adminUrl?: string;
+  restoreSnapshots?: { id: string; createdSydney?: string; canRollback?: boolean }[];
   lastError?: string;
   gameServerDownReason?: string;
 }
@@ -44,6 +52,13 @@ const strings: Record<'en' | 'vi', RecoveryStrings> = {
     reasonPrefix: 'Why: ',
     noLog: 'No log lines yet.',
     untrusted: 'Open HNMO from the HNMO icon next to the clock → Open admin panel.',
+    interrupted: 'The last restore stopped halfway ({0}), so the realms can\'t start. Your data from before it is safe.',
+    undo: 'Get my data back',
+    undoing: 'Putting your data back… this can take a few minutes. Don\'t close HNMO.',
+    undone: 'Your data from before the restore is back. Starting HNMO…',
+    keep: 'Delete the rescue copy',
+    keepConfirm: 'This deletes the copy of your game data from before the restore for good. HNMO then starts with the half-restored data. Delete it?',
+    kept: 'The rescue copy is deleted.',
     lang: 'Language',
     credit: 'Powered by HNMO, developed by HenryN · HNMO Developments only develops the software; this server is run by its host.',
   },
@@ -61,6 +76,13 @@ const strings: Record<'en' | 'vi', RecoveryStrings> = {
     reasonPrefix: 'Lý do: ',
     noLog: 'Chưa có dòng nhật ký nào.',
     untrusted: 'Mở HNMO từ biểu tượng HNMO cạnh đồng hồ → Mở trang quản trị.',
+    interrupted: 'Lần khôi phục trước bị dừng giữa chừng ({0}) nên chưa bật được cụm nào. Dữ liệu trước đó vẫn còn.',
+    undo: 'Lấy lại dữ liệu',
+    undoing: 'Đang đưa dữ liệu cũ về… có thể mất vài phút. Đừng tắt HNMO.',
+    undone: 'Đã lấy lại dữ liệu trước khi khôi phục. Đang bật HNMO…',
+    keep: 'Xóa bản cứu',
+    keepConfirm: 'Thao tác này xóa hẳn bản dữ liệu game trước khi khôi phục. HNMO sẽ chạy với dữ liệu mới khôi phục một nửa. Xóa chứ?',
+    kept: 'Đã xóa bản cứu.',
     lang: 'Ngôn ngữ',
     credit: 'Vận hành bởi HNMO, phát triển bởi HenryN · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành.',
   },
@@ -80,8 +102,15 @@ const reason = document.getElementById('reason')!;
 const admin = document.getElementById('admin') as HTMLAnchorElement;
 const logView = document.getElementById('logView')!;
 const rescueFooter = document.getElementById('hnmo-dev-credit');
+const interrupted = document.getElementById('interruptedRestore')!;
+const interruptedText = document.getElementById('interruptedText')!;
+const undoRestore = document.getElementById('undoRestore') as HTMLButtonElement;
+const keepCurrent = document.getElementById('keepCurrent') as HTMLButtonElement;
 let logVisible = false;
 let untrusted = false;
+let interruptedId = '';
+let interruptedTime = '';
+let rescueBusy = false;
 
 const RAW_HTTP_STATUS_RE = /\bHTTP\s+[45]\d{2}\b|\b(?:status|code|returned|answered|trả về|trả lời)\s+[45]\d{2}\b/i;
 
@@ -106,6 +135,7 @@ function showUntrusted(copy: RecoveryStrings): void {
   reason.textContent = '';
   reason.hidden = true;
   actions.hidden = true;
+  interrupted.hidden = true;
   restart.disabled = true;
   restart.hidden = true;
   showLog.disabled = true;
@@ -139,6 +169,9 @@ function applyCopy(copy: RecoveryStrings): void {
   showLog.textContent = logVisible ? copy.hideLog : copy.showLog;
   downloadLog.textContent = copy.downloadLog;
   admin.textContent = copy.open;
+  interruptedText.textContent = copy.interrupted.replace('{0}', interruptedTime);
+  undoRestore.textContent = copy.undo;
+  keepCurrent.textContent = copy.keep;
   if (rescueFooter) rescueFooter.textContent = copy.credit;
 }
 
@@ -159,7 +192,41 @@ async function loadLog(): Promise<void> {
   }
 }
 
+async function rescueAction(action: 'rollback' | 'discard'): Promise<void> {
+  const copy = t();
+  if (rescueBusy || !interruptedId || (action === 'discard' && !window.confirm(copy.keepConfirm))) return;
+  rescueBusy = true;
+  undoRestore.disabled = keepCurrent.disabled = restart.disabled = true;
+  statusEl.textContent = action === 'rollback' ? copy.undoing : '';
+  let done = false;
+  try {
+    const response = await fetch(`/api/control/restore-snapshots/${action}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ snapshotId: interruptedId, confirm: action === 'discard' }),
+    });
+    if (isUntrustedStatus(response.status)) {
+      showUntrusted(copy);
+      return;
+    }
+    const data = (await response.json().catch(() => ({}))) as { ok?: boolean; message?: string };
+    if (!response.ok || data.ok === false) throw new Error(sanitizeErrorText(data.message, copy.unavailable));
+    done = true;
+    interruptedId = '';
+    interrupted.hidden = true;
+    statusEl.textContent = action === 'rollback' ? copy.undone : copy.kept;
+  } catch (err) {
+    statusEl.textContent = sanitizeErrorText(err instanceof Error ? err.message : undefined, copy.unavailable);
+  } finally {
+    rescueBusy = false;
+    undoRestore.disabled = keepCurrent.disabled = restart.disabled = false;
+  }
+  if (done && action === 'rollback') restart.click();
+}
+
 async function refresh(): Promise<void> {
+  // The text of a running or failed rescue stays until the host does something.
+  if (rescueBusy) return;
   const copy = t();
   applyCopy(copy);
   try {
@@ -175,6 +242,11 @@ async function refresh(): Promise<void> {
     showLog.disabled = false;
     downloadLog.hidden = false;
     admin.hidden = !state.adminPanel;
+    const pending = state.restoreSnapshots?.find((s) => s.canRollback);
+    interruptedId = pending?.id ?? '';
+    interruptedTime = pending?.createdSydney ?? '';
+    interruptedText.textContent = copy.interrupted.replace('{0}', interruptedTime);
+    interrupted.hidden = !pending;
     if (state.adminPanel && state.adminUrl) {
       const target = new URL('/server-control', state.adminUrl).toString();
       admin.href = target;
@@ -259,6 +331,9 @@ restart.addEventListener('click', async () => {
     }
   }
 });
+
+undoRestore.addEventListener('click', () => void rescueAction('rollback'));
+keepCurrent.addEventListener('click', () => void rescueAction('discard'));
 
 showLog.addEventListener('click', async () => {
   logVisible = !logVisible;
