@@ -29,6 +29,8 @@ internal class InterfaceTypeTests
         Assert.That(settings.Client, Is.SameAs(client));
         Assert.That(settings.CurrentPatchVersion, Is.SameAs(definition.CurrentPatchVersion));
         Assert.That(settings.ConfigurationId, Is.EqualTo(definition.Id));
+        definition.CurrentPatchVersion = [];
+        Assert.That(settings.CurrentPatchVersion, Is.Empty, "An empty version isn't missing.");
     }
 
     /// <summary>DM-041 for the version of the client.</summary>
@@ -43,6 +45,9 @@ internal class InterfaceTypeTests
         client.Serial = [3];
         Assert.That(version.Version, Is.SameAs(client.Version));
         Assert.That(version.Serial, Is.SameAs(client.Serial));
+        client.Version = [];
+        client.Serial = [];
+        Assert.That((version.Version.Length, version.Serial.Length), Is.EqualTo((0, 0)), "An empty version isn't missing.");
         Assert.That((version.Season, version.Episode, version.Description), Is.EqualTo(((byte)6, (byte)3, "Client")));
     }
 
@@ -71,6 +76,8 @@ internal class InterfaceTypeTests
     {
         var guild = new DataModel.Entities.Guild();
         Assert.That(guild.ToString(), Is.EqualTo("<Guild>"));
+        guild.Name = string.Empty;
+        Assert.That(guild.ToString(), Is.Empty, "An empty name isn't missing.");
         guild.Name = "Testers";
         Assert.That(guild.ToString(), Is.EqualTo("Testers"));
         Assert.That(guild, Is.InstanceOf<Interfaces.Guild>());
@@ -83,6 +90,8 @@ internal class InterfaceTypeTests
     {
         Assert.That(new LetterBody { Header = new ShownHeader() }.ToString(), Is.EqualTo("the header"));
         Assert.That(new LetterBody().ToString(), Is.Empty);
+        var header = new LetterHeader { Subject = "Subject" };
+        Assert.That(new LetterBody { Header = header }.ToString(), Is.EqualTo(header.ToString()));
     }
 
     private sealed class ShownHeader : LetterHeader

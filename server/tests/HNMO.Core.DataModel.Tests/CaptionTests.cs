@@ -27,6 +27,14 @@ internal class CaptionTests
         SecondKind,
     }
 
+    /// <summary>Values which can be combined.</summary>
+    [Flags]
+    private enum SampleFlags
+    {
+        FirstFlag = 1,
+        OtherFlag = 2,
+    }
+
     /// <summary>
     /// DM-055. The caption of the settings is a text. The plural of the vector needs a text which is missing.
     /// </summary>
@@ -141,6 +149,7 @@ internal class CaptionTests
         Assert.That(ModelResourceProvider.GetEnumCaption(typeof(SampleKind), SampleKind.FirstKind, Vietnamese), Is.EqualTo("Tên của loại một"));
         Assert.That(SampleKind.SecondKind.GetEnumCaption(Vietnamese), Is.EqualTo("SecondKind"));
         Assert.That(((SampleKind)99).GetEnumCaption(English), Is.EqualTo("99"));
+        Assert.That((SampleFlags.FirstFlag | SampleFlags.OtherFlag).GetEnumCaption(English), Is.EqualTo("FirstFlag, OtherFlag"));
     }
 
     /// <summary>DM-057 for the names of the days.</summary>
