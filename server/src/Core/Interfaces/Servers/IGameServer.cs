@@ -58,6 +58,7 @@ public interface IGameServer : IManageableServer, IFriendSystemSubscriber
     /// <param name="reason">The reason.</param>
     /// <param name="blockMinutes">The minutes for which it is blocked.</param>
     /// <returns><c>true</c>, if the account was disconnected.</returns>
+    /// <remarks>The default only disconnects. It neither tells the reason nor blocks the account, so <c>true</c> doesn't mean that it is blocked.</remarks>
     ValueTask<bool> DisconnectAccountAsync(string accountName, string? reason, int blockMinutes = 0) => this.DisconnectAccountAsync(accountName);
 
     /// <summary>Bans a player.</summary>

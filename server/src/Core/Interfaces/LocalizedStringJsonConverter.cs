@@ -10,6 +10,7 @@ using System.Text.Json.Serialization;
 /// <summary>
 /// Writes a <see cref="LocalizedString"/> to JSON as one string with all translations.
 /// </summary>
+/// <remarks>Another token than a string throws a plain exception, as the spec of the data model says (DM-062). The spec of the interfaces wants a <c>JsonException</c>.</remarks>
 public class LocalizedStringJsonConverter : JsonConverter<LocalizedString>
 {
     /// <inheritdoc />
