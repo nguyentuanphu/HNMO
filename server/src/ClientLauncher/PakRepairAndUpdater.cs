@@ -182,6 +182,54 @@ public static class PakRepairAndUpdater
             publicKeyPemOverride is null ? null : [publicKeyPemOverride],
             requireSignatures);
 
+    /// <summary>
+    /// Formats a human-readable integrity error listing missing required files and flagging
+    /// unsigned test builds when <c>Data/hnmo.pak.manifest.json.sig</c> is absent.
+    /// </summary>
+    /// <param name="missing">Relative paths of missing required files.</param>
+    /// <returns>Formatted English error summary.</returns>
+    public static string FormatMissingFilesMessage(IReadOnlyList<string> missing)
+    {
+        ArgumentNullException.ThrowIfNull(missing);
+        var normalized = missing
+            .Select(path => path.Replace('\\', '/'))
+            .ToArray();
+        var listText = string.Join(", ", normalized);
+        var hasMissingPakSig = normalized.Any(
+            path => string.Equals(path, "Data/hnmo.pak.manifest.json.sig", StringComparison.OrdinalIgnoreCase));
+        return hasMissingPakSig
+            ? $"Missing {missing.Count} required file(s): {listText} (unsigned test build)."
+            : $"Missing {missing.Count} required file(s): {listText}.";
+    }
+
+    /// <summary>
+    /// Formats a localized client integrity failure message for display in the launcher UI.
+    /// </summary>
+    /// <param name="verify">The failed verification result.</param>
+    /// <param name="language">Language code (<c>en</c> or <c>vi</c>).</param>
+    /// <returns>Localized failure message naming any missing files and noting unsigned test builds.</returns>
+    public static string FormatIntegrityFailureForDisplay(PakVerifyResult verify, string language)
+    {
+        ArgumentNullException.ThrowIfNull(verify);
+        var isVi = string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase);
+        var hasMissingPakSig = verify.MissingOrCorruptFiles.Any(
+            path => string.Equals(path.Replace('\\', '/'), "Data/hnmo.pak.manifest.json.sig", StringComparison.OrdinalIgnoreCase))
+            && verify.Message.Contains("Missing", StringComparison.OrdinalIgnoreCase);
+
+        if (hasMissingPakSig)
+        {
+            var normalized = verify.MissingOrCorruptFiles.Select(path => path.Replace('\\', '/'));
+            var fileList = string.Join(", ", normalized);
+            return isVi
+                ? $"Không thể xác minh tính toàn vẹn client: thiếu {fileList} (bản dựng thử nghiệm chưa ký / unsigned test build). Vui lòng chạy Sửa lỗi tệp game hoặc tải lại client chính thức."
+                : $"Client integrity verification failed: missing {fileList} (unsigned test build). Run Repair files or re-download the official client.";
+        }
+
+        return isVi
+            ? $"Không thể xác minh tính toàn vẹn client ({verify.Message}). Vui lòng chạy Sửa lỗi tệp game hoặc tải lại client chính thức."
+            : $"Client integrity verification failed ({verify.Message}). Run Repair files or re-download the official client.";
+    }
+
     private static PakVerifyResult VerifyLocalFiles(
         string clientDir,
         IReadOnlyList<byte[]>? trustedPublicKeysPem,
@@ -217,7 +265,7 @@ public static class PakRepairAndUpdater
 
         if (missing.Count > 0)
         {
-            return new PakVerifyResult(false, $"Missing {missing.Count} required file(s).", missing);
+            return new PakVerifyResult(false, FormatMissingFilesMessage(missing), missing);
         }
 
         try

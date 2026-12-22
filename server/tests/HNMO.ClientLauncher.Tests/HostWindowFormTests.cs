@@ -287,10 +287,12 @@ public class HostWindowFormTests
             form.PerformLayout();
             Assert.That(form.NoHostAccount, Is.True);
             Assert.That(card.Visible, Is.True);
-            Assert.That(GetPrivateField<Label>(form, "_noAccountTitle").Text, Is.EqualTo(vi ? "Tạo tài khoản host trước" : "Create the host account first"));
-            Assert.That(form.ActionButtons["create-account"].Single().Text, Is.EqualTo(vi ? "Tạo tài khoản host" : "Create host account"));
+            Assert.That(GetPrivateField<Label>(form, "_noAccountTitle").Text, Is.EqualTo(vi ? "Đăng ký tài khoản host trước" : "Sign up as host first"));
+            Assert.That(form.ActionButtons["create-account"].Single().Text, Is.EqualTo(vi ? "Đăng ký" : "Sign up"));
             Assert.That(form.ActionButtons["create-account"].Single().Enabled, Is.True);
-            Assert.That(form.ActionButtons["admin-panel"].Single().Text, Is.EqualTo(vi ? "Tạo tài khoản host" : "Create host account"));
+            Assert.That(form.ActionButtons["create-account-offline"].Single().Text, Is.EqualTo(vi ? "Đăng ký tài khoản host ngoại tuyến" : "Offline host sign-up"));
+            Assert.That(form.ActionButtons["create-account-offline"].Single().Enabled, Is.True);
+            Assert.That(form.ActionButtons["admin-panel"].Single().Text, Is.EqualTo(vi ? "Đăng ký" : "Sign up"));
             foreach (var key in new[] { "start-hnmo", "restart-hnmo", "stop-hnmo", "web-game" })
             {
                 Assert.That(form.ActionButtons.ContainsKey(key), Is.True, key);
@@ -335,6 +337,7 @@ public class HostWindowFormTests
             Assert.That(form.LockHintTexts, Is.Empty);
             Assert.That(form.ActionButtons["admin-panel"].Single().Text, Is.EqualTo(vi ? "Trang quản trị" : "Admin panel"));
             Assert.That(form.ActionButtons["create-account"].Single().Enabled, Is.False);
+            Assert.That(form.ActionButtons["create-account-offline"].Single().Enabled, Is.False);
             Assert.That(form.ActionButtons["realm-stop:s6"].All(b => b.Enabled), Is.True);
             Assert.That(form.ActionButtons["copy-lan"].All(b => b.Enabled), Is.True);
             Assert.That(form.ActionButtons["backup-now"].All(b => b.Enabled), Is.True);
@@ -1039,6 +1042,103 @@ public class HostWindowFormTests
         }
     }
 
+    /// <summary>i349: Startup progress bar + 5-minute first-start notice live in HostWindowForm and hide when ready.</summary>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void StartupProgress_ShowsProgressBarAndFiveMinuteNotice_AndHidesWhenReady(string language)
+    {
+        using var form = CreateForm(language, out var tempDir);
+        try
+        {
+            var vi = language == "vi";
+            form.UpdateStatus(TrayStatus.Starting);
+            var card = GetPrivateField<Control>(form, "_startupProgressCard");
+            var bar = GetPrivateField<ProgressBar>(form, "_startupProgressBar");
+            var step = GetPrivateField<Label>(form, "_startupProgressStepLabel");
+            var notice = GetPrivateField<Label>(form, "_startupFirstRunNoticeLabel");
+
+            Assert.That(card.Visible, Is.True);
+            Assert.That(notice.Visible, Is.True);
+            Assert.That(notice.Text, Does.Contain(vi ? "5 phút" : "5 minutes"));
+
+            var startingSummary = JsonSerializer.SerializeToElement(new
+            {
+                gameName = "HNMO",
+                version = "1.0.8",
+                database = false,
+                webGame = false,
+                hostAccountReady = false,
+                startup = new
+                {
+                    stage = "starting",
+                    percent = 42,
+                    phase = "creatingDatabase",
+                    text = "Creating the save game database",
+                    firstRun = true,
+                    elapsedSeconds = 95,
+                },
+            });
+            form.ApplySummary(startingSummary);
+            Assert.That(card.Visible, Is.True);
+            Assert.That(bar.Style, Is.EqualTo(ProgressBarStyle.Continuous));
+            Assert.That(bar.Value, Is.EqualTo(42));
+            Assert.That(step.Text, Does.Contain("42%"));
+
+            form.UpdateStatus(TrayStatus.Ready);
+            form.ApplySummary(CreateSampleSummary(hostAccountReady: false));
+            Assert.That(card.Visible, Is.False);
+
+            // Should-fix #1: if /api/control/host-window/summary fails while Starting, IsStartupInProgress falls back to false.
+            form.UpdateStatus(TrayStatus.Starting);
+            Assert.That(form.IsStartupInProgress, Is.True);
+            form.ApplySummaryError("timed out");
+            Assert.That(form.IsStartupInProgress, Is.False);
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>i349: AdminPanel opens in browser ONLY when the host clicks Sign up / Đăng ký or Offline host sign-up, carrying #host=&lt;token&gt;.</summary>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void HostSignUp_OpensAdminPanelOnlyOnExplicitButtonClick(string language)
+    {
+        using var form = CreateForm(language, out var tempDir);
+        try
+        {
+            var saveDir = Path.Combine(tempDir, "save");
+            Directory.CreateDirectory(saveDir);
+            File.WriteAllText(Path.Combine(saveDir, "host-setup.token"), "host-secret-xyz");
+
+            var opened = new List<string>();
+            var tray = GetPrivateField<TrayAppContext>(form, "_tray");
+            tray.OpenUrlForTest = url => opened.Add(url);
+
+            form.UpdateStatus(TrayStatus.Ready);
+            form.ApplySummary(CreateSampleSummary(hostAccountReady: false));
+            Assert.That(opened, Is.Empty, "Applying summary or showing form must never auto-open browser");
+
+            form.ActionButtons["create-account"].Single().PerformClick();
+            Assert.That(opened, Is.EqualTo(new[] { $"http://127.0.0.1:8095/create-host-account?lang={language}#host=host-secret-xyz" }));
+
+            form.ActionButtons["create-account-offline"].Single().PerformClick();
+            Assert.That(opened, Is.EqualTo(new[]
+            {
+                $"http://127.0.0.1:8095/create-host-account?lang={language}#host=host-secret-xyz",
+                $"http://127.0.0.1:8095/create-host-account?offline=1&lang={language}#host=host-secret-xyz",
+            }));
+            Assert.That(
+                TrayLog.StripHostToken($"Opening http://127.0.0.1:8095/create-host-account?lang={language}#host=host-secret-xyz"),
+                Does.Not.Contain("#host=").And.Not.Contain("host-secret-xyz"));
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
     private static HostWindowForm CreateForm(string language, out string tempDir)
     {
         tempDir = Path.Combine(Path.GetTempPath(), "hnmo-host-form-test-" + Guid.NewGuid().ToString("N"));
@@ -1263,5 +1363,30 @@ public class HostWindowFormTests
         """;
         using var doc = JsonDocument.Parse(json);
         return doc.RootElement.Clone();
+    }
+
+    [TestCase("en", "Check connection", "disconnected", "replaced")]
+    [TestCase("vi", "Kiểm tra kết nối", "ngắt kết nối", "thay thế")]
+    public void CheckConnectionButtonLabelAndRestoreConfirmationWording_MatchOwnerDecisions(
+        string language,
+        string expectedButtonText,
+        string expectedDisconnectText,
+        string expectedReplaceText)
+    {
+        using var form = CreateForm(language, out var tempDir);
+        try
+        {
+            Assert.That(form.ActionButtons["test-outside"].Single().Text, Is.EqualTo(expectedButtonText));
+
+            var confirmWithDb = TrayState.BuildRestoreConfirmationMessage("backup.zip", "2026-12-22 10:00", 1024, true, language);
+            Assert.That(confirmWithDb, Does.Contain(expectedDisconnectText).And.Contain(expectedReplaceText));
+
+            var confirmConfigOnly = TrayState.BuildRestoreConfirmationMessage("backup.zip", "2026-12-22 10:00", 1024, false, language);
+            Assert.That(confirmConfigOnly, Does.Contain(expectedDisconnectText).And.Contain(expectedReplaceText));
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
     }
 }

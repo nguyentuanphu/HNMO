@@ -385,12 +385,16 @@ public static class ControlOperations
         }
 
         EnsureNoReparsePointAlongPath(fullSaveDir, backupsDir);
-        return Directory.GetFiles(backupsDir, "*.zip", SearchOption.TopDirectoryOnly)
-            .Select(path => new FileInfo(path))
-            .OrderByDescending(f => f.LastWriteTimeUtc)
+        return EnumerateBackupsNewestFirst(backupsDir)
             .Select(f => InspectBackupFileInfo(f, encryptionKey))
             .ToArray();
     }
+
+    private static IEnumerable<FileInfo> EnumerateBackupsNewestFirst(string backupsDir) =>
+        Directory.GetFiles(backupsDir, "*.zip", SearchOption.TopDirectoryOnly)
+            .Select(path => new FileInfo(path))
+            .OrderByDescending(f => f.LastWriteTimeUtc)
+            .ThenByDescending(f => f.Name, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The name of the small entry in a backup that lists its realm databases (i273).</summary>
     public const string BackupContentsEntryName = "backup-contents.json";
@@ -1272,10 +1276,7 @@ public static class ControlOperations
             return new BackupRetentionSummary(0, 0, 0);
         }
 
-        var files = Directory.GetFiles(backupsDir, "*.zip", SearchOption.TopDirectoryOnly)
-            .Select(p => new FileInfo(p))
-            .OrderByDescending(f => f.LastWriteTimeUtc)
-            .ToList();
+        var files = EnumerateBackupsNewestFirst(backupsDir).ToList();
         if (files.Count == 0)
         {
             return new BackupRetentionSummary(0, 0, 0);

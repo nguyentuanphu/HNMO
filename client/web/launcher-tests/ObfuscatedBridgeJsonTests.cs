@@ -73,7 +73,7 @@ public sealed class ObfuscatedBridgeJsonTests
             typeof(RelayDecision),
             typeof(RelayEndpoint),
             typeof(StartupSnapshot),
-            typeof(StartingInfo),
+            typeof(HostWindowStartupInfo),
             typeof(UpdateFile),
             typeof(UpdateManifest),
             typeof(UpdatePlan),
