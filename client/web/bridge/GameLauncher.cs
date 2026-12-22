@@ -1123,6 +1123,30 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         return File.Exists(exe) || File.Exists(dll) || File.Exists(Path.Combine(serverDirectory, options.ServerProgram));
     }
 
+    internal IReadOnlyList<string> GetStoppedPermittedRealms()
+    {
+        var liveSettings = this.EffectiveHostSettings();
+        var bootPlan = this.CreateAdmissionService().EvaluateBoot(liveSettings);
+        var stopped = new List<string>();
+        if (bootPlan.PermittedSeasons.Contains(HnmoSeasonInstance.SeasonSix)
+            && this._server is not { HasExited: false })
+        {
+            stopped.Add(HnmoSeasonInstance.SeasonSix);
+        }
+
+        foreach (var sec in this._secondary)
+        {
+            if (sec.Enabled()
+                && bootPlan.PermittedSeasons.Contains(sec.Season)
+                && sec.Process is not { HasExited: false })
+            {
+                stopped.Add(sec.Season);
+            }
+        }
+
+        return stopped;
+    }
+
     internal (bool Allowed, string MessageKey, string MessageEn, string MessageVi) CheckStopRealm(string season)
     {
         if (!HnmoSeasonInstance.TryParse(season, out var normalized))

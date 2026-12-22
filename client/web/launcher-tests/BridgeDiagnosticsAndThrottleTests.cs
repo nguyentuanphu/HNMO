@@ -195,4 +195,67 @@ public class BridgeDiagnosticsAndThrottleTests
             try { Directory.Delete(root, recursive: true); } catch (IOException) { }
         }
     }
+
+    [Test]
+    public async Task TestOutside_ResolvesHostnameToPrivateOrTailscaleIp_AndFormatsIpv6EndpointsAsync()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-outside-dns-" + Guid.NewGuid().ToString("N"));
+        var save = Path.Combine(root, "save");
+        var web = Path.Combine(root, "web");
+        Directory.CreateDirectory(save);
+        Directory.CreateDirectory(web);
+        var settingsPath = Path.Combine(save, HostSettingsStore.FileName);
+        HostSettingsStore.Save(settingsPath, new HostSettings { GameAddress = "my-pc.tailnet-abc.ts.net", WebPort = 18080, ConnectServerPort = 44406 });
+
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Services.AddHttpClient();
+        await using var app = builder.Build();
+        var options = new LauncherOptions
+        {
+            Enabled = false,
+            HostSetupToken = HostToken,
+            SavePath = save,
+            SettingsFilePath = settingsPath,
+            WebPort = 18080,
+            ConnectServerPort = 44406,
+        };
+        using var http = new HttpClient();
+        ControlEndpoints.Map(app, null, null, options, web, web, http, NullLogger.Instance);
+        await app.StartAsync();
+        try
+        {
+            var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+            using var client = new HttpClient { BaseAddress = new Uri(address) };
+            client.DefaultRequestHeaders.Add("X-HNMO-Host-Token", HostToken);
+
+            // 1) Hostname resolving to Tailscale CGNAT IP -> home network only.
+            ControlEndpoints.ResolveDnsForTests = (host, _) =>
+                Task.FromResult<IPAddress[]>(host == "my-pc.tailnet-abc.ts.net" ? [IPAddress.Parse("100.88.12.34")] : []);
+            using var tsResp = await client.PostAsync("/api/control/host-window/test-outside", null);
+            Assert.That(tsResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            using var tsDoc = JsonDocument.Parse(await tsResp.Content.ReadAsStringAsync());
+            Assert.That(tsDoc.RootElement.GetProperty("reachable").GetBoolean(), Is.False);
+            Assert.That(tsDoc.RootElement.GetProperty("lanOnly").GetBoolean(), Is.True);
+            Assert.That(tsDoc.RootElement.GetProperty("en").GetString(), Does.Contain("home network only"));
+            Assert.That(tsDoc.RootElement.GetProperty("vi").GetString(), Does.Contain("mạng nhà"));
+
+            // 2) Public IPv6 literal formats as [addr]:port.
+            HostSettingsStore.Save(settingsPath, new HostSettings { GameAddress = "2001:4860:4860::8888", WebPort = 18080, ConnectServerPort = 44406 });
+            ControlEndpoints.ProbeTcpForTests = (_, _, _) => Task.FromResult(true);
+            using var v6Resp = await client.PostAsync("/api/control/host-window/test-outside", null);
+            Assert.That(v6Resp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            using var v6Doc = JsonDocument.Parse(await v6Resp.Content.ReadAsStringAsync());
+            Assert.That(v6Doc.RootElement.GetProperty("reachable").GetBoolean(), Is.True);
+            Assert.That(v6Doc.RootElement.GetProperty("en").GetString(), Does.Contain("[2001:4860:4860::8888]:18080"));
+            Assert.That(v6Doc.RootElement.GetProperty("vi").GetString(), Does.Contain("[2001:4860:4860::8888]:18080"));
+        }
+        finally
+        {
+            ControlEndpoints.ResolveDnsForTests = null;
+            ControlEndpoints.ProbeTcpForTests = null;
+            await app.StopAsync();
+            try { Directory.Delete(root, recursive: true); } catch { }
+        }
+    }
 }

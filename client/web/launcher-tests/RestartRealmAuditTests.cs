@@ -1423,6 +1423,49 @@ public sealed class RestartRealmAuditTests
         }
     }
 
+    [Test]
+    public async Task RestoreEndpoint_DoesNotReportRealmsRestarted_WhenEnabledRealmFailsToStayUp_Async()
+    {
+        using var env = CreateStubMultiRealmEnv(s9DataAvailable: true);
+        var prevWebReady = GameLauncher.WebReadyTimeout;
+        var prevGraceful = GameLauncher.GracefulStopTimeout;
+        GameLauncher.WebReadyTimeout = TimeSpan.FromSeconds(5);
+        GameLauncher.GracefulStopTimeout = TimeSpan.FromSeconds(3);
+        try
+        {
+            var launcher = env.CreateLauncher(CreateReadiness());
+            await launcher.StartGameAsync(CancellationToken.None);
+
+            var settingsPath = env.Options.SettingsFilePath!;
+            var settings = HostSettingsStore.TryLoad(settingsPath)!;
+            settings.SeasonSixEnabled = true;
+            settings.SeasonNineEnabled = true;
+            settings.ArenaEnabled = false;
+            settings.ClassicEnabled = false;
+            HostSettingsStore.Save(settingsPath, settings);
+            var backup = ControlOperations.CreateBackupZip(env.SaveDir, utcNow: new DateTimeOffset(2026, 12, 22, 2, 0, 0, TimeSpan.Zero));
+
+            // Make S9 crash on startup after restore so S6 starts but S9 is not up.
+            File.WriteAllText(env.BehaviorPath, "s9:crash");
+
+            await using var host = await StartControlHostAsync(launcher, env);
+            using var resp = await host.Client.PostAsJsonAsync("/api/control/restore", new { fileName = backup.FileName });
+            var body = await resp.Content.ReadAsStringAsync();
+            Assert.That((int)resp.StatusCode, Is.EqualTo(200), body);
+            using var doc = JsonDocument.Parse(body);
+            Assert.That(doc.RootElement.GetProperty("ok").GetBoolean(), Is.True);
+            Assert.That(doc.RootElement.GetProperty("restarted").GetBoolean(), Is.False);
+            var msg = doc.RootElement.GetProperty("message").GetString()!;
+            Assert.That(msg, Does.Not.Contain("Realms restarted."));
+            Assert.That(msg, Does.Contain("s9"));
+        }
+        finally
+        {
+            GameLauncher.WebReadyTimeout = prevWebReady;
+            GameLauncher.GracefulStopTimeout = prevGraceful;
+        }
+    }
+
     private static string ReadEventsText(string path)
     {
         if (!File.Exists(path))

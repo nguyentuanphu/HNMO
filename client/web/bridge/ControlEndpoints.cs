@@ -1190,14 +1190,15 @@ internal static class ControlEndpoints
                 });
             }
 
-            if (IsNonPublicAddress(addr))
+            var formattedWebEndpoint = FormatHostPort(addr, options.WebPort);
+            if (await IsNonPublicHostAsync(addr, ctx.RequestAborted).ConfigureAwait(false))
             {
                 return Results.Ok(new
                 {
                     reachable = false,
                     lanOnly = true,
-                    en = $"{addr} is a home network only address (private LAN, CGNAT, or Tailscale). Outside players cannot join directly over the internet with this address. Friends on the same Wi-Fi/LAN or Tailscale can join at {addr}:{options.WebPort} (game port {primaryConnectPort}). For direct internet play, set your public IP or domain in Host Settings.",
-                    vi = $"{addr} là địa chỉ chỉ dùng trong mạng nhà (LAN nội bộ, CGNAT hoặc Tailscale). Người chơi bên ngoài không thể vào thẳng qua internet bằng địa chỉ này. Bạn bè cùng Wi-Fi/LAN hoặc qua Tailscale có thể vào tại {addr}:{options.WebPort} (cổng game {primaryConnectPort}). Để chơi thẳng qua internet, hãy đặt IP hoặc tên miền công khai trong Cài đặt máy chủ.",
+                    en = $"{addr} is a home network only address (private LAN, CGNAT, or Tailscale). Outside players cannot join directly over the internet with this address. Friends on the same Wi-Fi/LAN or Tailscale can join at {formattedWebEndpoint} (game port {primaryConnectPort}). For direct internet play, set your public IP or domain in Host Settings.",
+                    vi = $"{addr} là địa chỉ chỉ dùng trong mạng nhà (LAN nội bộ, CGNAT hoặc Tailscale). Người chơi bên ngoài không thể vào thẳng qua internet bằng địa chỉ này. Bạn bè cùng Wi-Fi/LAN hoặc qua Tailscale có thể vào tại {formattedWebEndpoint} (cổng game {primaryConnectPort}). Để chơi thẳng qua internet, hãy đặt IP hoặc tên miền công khai trong Cài đặt máy chủ.",
                 });
             }
 
@@ -1208,10 +1209,10 @@ internal static class ControlEndpoints
             {
                 reachable,
                 en = reachable
-                    ? $"Outside players can join directly at {addr}:{options.WebPort} (game port {primaryConnectPort} is open; no Tailscale needed)."
+                    ? $"Outside players can join directly at {formattedWebEndpoint} (game port {primaryConnectPort} is open; no Tailscale needed)."
                     : $"Outside players cannot reach {addr} yet (web {options.WebPort}: {(webOk ? "open" : "closed")}, game {primaryConnectPort}: {(csOk ? "open" : "closed")}). Forward those TCP ports on your router/VPS firewall and allow them in Windows Firewall.",
                 vi = reachable
-                    ? $"Người chơi bên ngoài có thể vào thẳng qua {addr}:{options.WebPort} (cổng game {primaryConnectPort} đang mở; không cần Tailscale)."
+                    ? $"Người chơi bên ngoài có thể vào thẳng qua {formattedWebEndpoint} (cổng game {primaryConnectPort} đang mở; không cần Tailscale)."
                     : $"Người chơi bên ngoài chưa kết nối được tới {addr} (web {options.WebPort}: {(webOk ? "mở" : "đóng")}, game {primaryConnectPort}: {(csOk ? "mở" : "đóng")}). Hãy mở các cổng TCP này trên router/tường lửa VPS và cho phép qua Windows Firewall.",
             });
         });
@@ -1670,12 +1671,20 @@ internal static class ControlEndpoints
                 if (launcher is not null && launcher.HasServerBinary())
                 {
                     var startOutcome = await launcher.StartGameCoreAsync(CancellationToken.None).ConfigureAwait(false);
-                    restarted = startOutcome.Ok;
-                    if (startOutcome.Ok)
+                    var stoppedRealms = startOutcome.Ok ? launcher.GetStoppedPermittedRealms() : [];
+                    restarted = startOutcome.Ok && stoppedRealms.Count == 0;
+                    if (restarted)
                     {
                         message = dbRestored
                             ? "Backup and database restored. Realms restarted."
                             : "Save files restored. Realms restarted.";
+                    }
+                    else if (startOutcome.Ok)
+                    {
+                        var missingNames = string.Join(", ", stoppedRealms);
+                        message = dbRestored
+                            ? $"Backup and database restored, but some realms did not stay up ({missingNames}). Check status and restart the stopped realm(s)."
+                            : $"Save files restored, but some realms did not stay up ({missingNames}). Check status and restart the stopped realm(s).";
                     }
                     else
                     {
@@ -2100,6 +2109,65 @@ internal static class ControlEndpoints
 
     internal static Func<string, int, CancellationToken, Task<bool>>? ProbeTcpForTests { get; set; }
 
+    internal static Func<string, CancellationToken, Task<IPAddress[]>>? ResolveDnsForTests { get; set; }
+
+    internal static string FormatHostPort(string host, int port)
+    {
+        var trimmed = host.Trim();
+        if (trimmed.StartsWith('[') && trimmed.EndsWith(']') && trimmed.Length > 2)
+        {
+            return $"{trimmed}:{port}";
+        }
+
+        return IPAddress.TryParse(trimmed, out var ip) && ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6
+            ? $"[{trimmed}]:{port}"
+            : $"{trimmed}:{port}";
+    }
+
+    internal static async Task<bool> IsNonPublicHostAsync(string? address, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(address))
+        {
+            return false;
+        }
+
+        var trimmed = address.Trim();
+        if (trimmed.StartsWith('[') && trimmed.EndsWith(']') && trimmed.Length > 2)
+        {
+            trimmed = trimmed[1..^1];
+        }
+
+        if (trimmed.Equals("localhost", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (IPAddress.TryParse(trimmed, out var parsed))
+        {
+            return IsNonPublicIp(parsed);
+        }
+
+        try
+        {
+            var resolver = ResolveDnsForTests ?? ((h, ct) => Dns.GetHostAddressesAsync(h, ct));
+            var ips = await resolver(trimmed, cancellationToken).ConfigureAwait(false);
+            if (ips.Length > 0 && ips.Any(IsNonPublicIp))
+            {
+                return true;
+            }
+        }
+        catch
+        {
+            if (trimmed.EndsWith(".local", StringComparison.OrdinalIgnoreCase)
+                || trimmed.EndsWith(".ts.net", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     internal static bool IsNonPublicAddress(string? address)
     {
         if (string.IsNullOrWhiteSpace(address))
@@ -2118,11 +2186,11 @@ internal static class ControlEndpoints
             return true;
         }
 
-        if (!IPAddress.TryParse(trimmed, out var ip))
-        {
-            return false;
-        }
+        return IPAddress.TryParse(trimmed, out var ip) && IsNonPublicIp(ip);
+    }
 
+    internal static bool IsNonPublicIp(IPAddress ip)
+    {
         if (ip.IsIPv4MappedToIPv6)
         {
             ip = ip.MapToIPv4();
@@ -2157,15 +2225,21 @@ internal static class ControlEndpoints
 
     private static async Task<bool> ProbeTcpAsync(string host, int port, CancellationToken cancellationToken)
     {
+        var probeHost = host.Trim();
+        if (probeHost.StartsWith('[') && probeHost.EndsWith(']') && probeHost.Length > 2)
+        {
+            probeHost = probeHost[1..^1];
+        }
+
         if (ProbeTcpForTests is { } hook)
         {
-            return await hook(host, port, cancellationToken).ConfigureAwait(false);
+            return await hook(probeHost, port, cancellationToken).ConfigureAwait(false);
         }
 
         try
         {
             using var client = new TcpClient();
-            await client.ConnectAsync(host, port, cancellationToken).AsTask().WaitAsync(TimeSpan.FromMilliseconds(500), cancellationToken).ConfigureAwait(false);
+            await client.ConnectAsync(probeHost, port, cancellationToken).AsTask().WaitAsync(TimeSpan.FromMilliseconds(500), cancellationToken).ConfigureAwait(false);
             return true;
         }
         catch
