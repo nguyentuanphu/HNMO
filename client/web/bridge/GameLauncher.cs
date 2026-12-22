@@ -545,7 +545,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             return 0;
         }
 
-        logger.LogWarning("Stopping Arena cleanly because its required realms (Classic, or both Season 6.3 and Season 9) stopped.");
+        logger.LogWarning("Stopping Arena cleanly because its required realms stopped.");
         var stopOutcome = await this.StopSecondaryUnlockedAsync(arena, forRestart, cancellationToken).ConfigureAwait(false);
         return stopOutcome.ProcessExited ? 1 : 0;
     }

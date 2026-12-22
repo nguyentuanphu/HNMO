@@ -113,8 +113,8 @@ public static class SeasonSwitchEvaluator
                 return new SeasonSwitchBlockDecision(
                     true,
                     ArenaDependencyReasonKey,
-                    "Arena cannot start because HNMO turned off required base seasons (Classic, or both Season 6.3 and Season 9).",
-                    "Đấu trường (Arena) không thể khởi động vì HNMO đã tắt các season nền tảng bắt buộc (Classic, hoặc cả Season 6.3 và Season 9).",
+                    "Arena cannot start because HNMO turned off the seasons that Arena needs.",
+                    "Đấu trường (Arena) không thể khởi động vì HNMO đã tắt các season mà Arena cần.",
                     SwitchEntry: null,
                     BlockedByArenaDependency: true);
             }
