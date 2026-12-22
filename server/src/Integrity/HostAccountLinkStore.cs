@@ -611,7 +611,9 @@ public static class HostAccountLinkStore
         => JsonNode.Parse(File.ReadAllText(stateFile)) as JsonObject ?? [];
 
     /// <summary>Reads the file; one that is locked for a moment is tried again, so a linked host doesn't lose its seasons at a start.</summary>
-    private static JsonObject ReadRootPatiently(string stateFile)
+    /// <param name="stateFile">The state file.</param>
+    /// <returns>Its content.</returns>
+    internal static JsonObject ReadRootPatiently(string stateFile)
     {
         for (var attempt = 1; ; attempt++)
         {
@@ -619,7 +621,7 @@ public static class HostAccountLinkStore
             {
                 return ReadRoot(stateFile);
             }
-            catch (IOException) when (attempt < 5)
+            catch (Exception ex) when (attempt < 5 && ex is IOException or UnauthorizedAccessException)
             {
                 System.Threading.Thread.Sleep(100);
             }
@@ -639,6 +641,7 @@ public static class HostAccountLinkStore
         }
         catch (JsonException)
         {
+            SharedStateFile.KeepDamagedCopy(stateFile);
             return [];
         }
     }

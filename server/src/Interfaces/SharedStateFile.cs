@@ -59,6 +59,23 @@ public static class SharedStateFile
         }
     }
 
+    /// <summary>
+    /// Keeps a copy of a damaged state file (<c>&lt;file&gt;.damaged</c>, the latest one) before it is written anew, so what is
+    /// left of it isn't lost.
+    /// </summary>
+    /// <param name="stateFile">The state file.</param>
+    public static void KeepDamagedCopy(string stateFile)
+    {
+        try
+        {
+            File.Copy(stateFile, stateFile + ".damaged", overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Only a help for later; the state is written all the same.
+        }
+    }
+
     /// <summary>Writes the state file's new text beside it and renames it into place.</summary>
     /// <param name="stateFile">The state file.</param>
     /// <param name="text">The new text.</param>

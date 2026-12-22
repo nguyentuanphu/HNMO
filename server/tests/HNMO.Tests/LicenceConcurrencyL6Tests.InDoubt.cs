@@ -271,6 +271,22 @@ public partial class LicenceConcurrencyL6Tests
         Assert.That(string.Join('\n', logger.Lines), Does.Not.Contain("hub.example").And.Not.Contain("token").And.Not.Contain("no network"));
     }
 
+    /// <summary>A state file that may not be opened for a moment is tried again as well.</summary>
+    [Test]
+    public async Task LinkState_RefusedForAMoment_IsReadAgainAsync()
+    {
+        // A directory in its place refuses the access, on every system and as every user.
+        var path = Directory.CreateDirectory(Path.Combine(this._tempDir.FullName, "refused.json")).FullName;
+        var release = Task.Run(async () =>
+        {
+            await Task.Delay(150).ConfigureAwait(false);
+            Directory.Delete(path);
+            File.WriteAllText(path, "{}");
+        });
+        Assert.That(HostAccountLinkStore.ReadRootPatiently(path), Is.Empty);
+        await release.ConfigureAwait(false);
+    }
+
     /// <summary>A heartbeat refused because of the computer's clock is sent again with the hub's time.</summary>
     [Test]
     public async Task WrongClock_HeartbeatIsSentAgainWithTheHubsTimeAsync()
