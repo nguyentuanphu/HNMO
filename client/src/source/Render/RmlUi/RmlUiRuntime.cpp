@@ -144,6 +144,7 @@ void RmlUiRuntime::Create(int windowWidth, int windowHeight)
     m_RenderInterface = std::make_unique<RmlUiRenderInterface>(device, window);
     m_RenderInterface->SetTextureSourceResolver(m_Hooks.resolveTexture);
     m_RenderInterface->SetTextureFileResolver(m_Hooks.resolveTextureFile);
+    m_RenderInterface->SetTextureBytesResolver(m_Hooks.resolveTextureBytes);
     m_SystemInterface = std::make_unique<RmlUiSystemInterface>(window);
     if (m_Hooks.createFileInterface)
         m_FileInterface = m_Hooks.createFileInterface();

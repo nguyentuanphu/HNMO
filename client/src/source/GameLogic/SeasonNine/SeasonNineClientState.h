@@ -110,6 +110,10 @@ public:
 
     void Reset();
     void RequestAllOnce();
+    // Asks which features the host turned on (the cash shop, payments). Every realm answers.
+    void RequestFeatures();
+    // The same, once per character that enters the game.
+    void RequestFeaturesOnce();
     bool HandlePacket(const BYTE* data, int32_t size);
 
     bool MinimapMarkersEnabled() const { return m_minimapMarkers; }
@@ -138,6 +142,7 @@ private:
     void HandleElementalHit(const BYTE* data, int32_t size);
 
     bool m_requested = false;
+    bool m_featuresRequested = false;
     bool m_hasServerFeatures = false;
     bool m_isSeasonNineRealm = false;
     bool m_isClassicRealm = false;

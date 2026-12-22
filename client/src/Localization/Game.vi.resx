@@ -241,4 +241,79 @@
   <data name="LoginServerBusy" xml:space="preserve">
     <value>Máy chủ đang bận. Vui lòng thử lại sau.</value>
   </data>
+  <data name="Top Up Coins" xml:space="preserve">
+    <value>Nạp Coin</value>
+  </data>
+  <data name="Balance updated." xml:space="preserve">
+    <value>Đã cập nhật số dư.</value>
+  </data>
+  <data name="Choose the package you want to give." xml:space="preserve">
+    <value>Hãy chọn gói bạn muốn tặng.</value>
+  </data>
+  <data name="The host website is not available." xml:space="preserve">
+    <value>Không tìm thấy website của máy chủ.</value>
+  </data>
+  <data name="Send Gift Items" xml:space="preserve">
+    <value>Tặng vật phẩm</value>
+  </data>
+  <data name="Update Information" xml:space="preserve">
+    <value>Cập nhật thông tin</value>
+  </data>
+  <data name="Error" xml:space="preserve">
+    <value>Lỗi</value>
+  </data>
+  <data name="Gift" xml:space="preserve">
+    <value>Tặng</value>
+  </data>
+  <data name="Buy1124" xml:space="preserve">
+    <value>Mua</value>
+  </data>
+  <data name="This item cannot be sent as a gift." xml:space="preserve">
+    <value>Không thể tặng vật phẩm này.</value>
+  </data>
+  <data name="Gift Confirmation" xml:space="preserve">
+    <value>Xác nhận quà tặng</value>
+  </data>
+  <data name="Do you want to gift the following item(s)?" xml:space="preserve">
+    <value>Bạn muốn tặng vật phẩm này?</value>
+  </data>
+  <data name="Gifted items cannot be returned. Deliver the gift(s)?" xml:space="preserve">
+    <value>Quà đã gửi không thể lấy lại. Bạn muốn gửi quà?</value>
+  </data>
+  <data name="Recipient's Character Name:" xml:space="preserve">
+    <value>Tên nhân vật nhận quà:</value>
+  </data>
+  <data name="&lt;Message to the Recipient&gt;" xml:space="preserve">
+    <value>&lt;Lời nhắn cho người nhận&gt;</value>
+  </data>
+  <data name="You cannot send a gift to yourself." xml:space="preserve">
+    <value>Không thể tặng quà cho bản thân.</value>
+  </data>
+  <data name="Gift recipient's ID is missing." xml:space="preserve">
+    <value>Chưa nhập tên người nhận quà.</value>
+  </data>
+  <data name="Day" xml:space="preserve">
+    <value>ngày</value>
+  </data>
+  <data name="Hour" xml:space="preserve">
+    <value>giờ</value>
+  </data>
+  <data name="Minute" xml:space="preserve">
+    <value>phút</value>
+  </data>
+  <data name="Second" xml:space="preserve">
+    <value>giây</value>
+  </data>
+  <data name="Duration: %s" xml:space="preserve">
+    <value>Thời hạn: %s</value>
+  </data>
+  <data name="Quantity: %d / Duration: %s" xml:space="preserve">
+    <value>Số lượng: %d / Thời hạn: %s</value>
+  </data>
+  <data name="Item: %s" xml:space="preserve">
+    <value>Vật phẩm: %s</value>
+  </data>
+  <data name="Price: %s" xml:space="preserve">
+    <value>Giá: %s</value>
+  </data>
 </root>

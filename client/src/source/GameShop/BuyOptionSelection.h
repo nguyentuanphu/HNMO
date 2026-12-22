@@ -21,12 +21,18 @@ struct BuyOption
     int m_iPriceSeq = 0;
     std::uint16_t m_wItemCode = 0;
     int m_iCashType = 0;
+    // 0 or below: the option has none.
+    int m_iQuantity = 0;
+    int m_iPeriod = 0;
 
     wchar_t m_szItemName[kBuyOptionTextLength] = {};
     wchar_t m_szItemPrice[kBuyOptionTextLength] = {};
     wchar_t m_szItemPeriod[kBuyOptionTextLength] = {};
     wchar_t m_szAttribute[kBuyOptionTextLength] = {};
 };
+
+// The quantity and time that tell options of one name apart; empty for an option with neither.
+const wchar_t* BuyOptionDetail(const BuyOption& option);
 
 // The options offered for one package and which is picked. Held as a price sequence rather than a
 // row index: the dialog is rebuilt whenever the package changes, and an index would survive into

@@ -53,7 +53,7 @@ bool CMsgBoxIGSBuySelectItem::Create(float fPriority)
     return true;
 }
 
-void CMsgBoxIGSBuySelectItem::Initialize(CShopPackage* pPackage)
+void CMsgBoxIGSBuySelectItem::Initialize(CShopPackage* pPackage, bool giftOnly)
 {
     int iProductSeq, iPriceSeq;
 
@@ -62,7 +62,8 @@ void CMsgBoxIGSBuySelectItem::Initialize(CShopPackage* pPackage)
     m_iPackageSeq = pPackage->PackageProductSeq;
     m_iDisplaySeq = pPackage->ProductDisplaySeq;
 
-    m_bGiftEnabled = (pPackage->GiftFlag == 184);
+    m_bGiftEnabled = pPackage->IsGiftable();
+    m_bGiftOnly = giftOnly;
 
     wcsncpy(m_szPackageName, pPackage->PackageProductName, MAX_TEXT_LENGTH);
 
@@ -97,7 +98,8 @@ bool CMsgBoxIGSBuySelectItem::Update()
     static constexpr DWORD kButtonEvents[] = {MSGBOX_EVENT_USER_COMMON_OK, MSGBOX_EVENT_USER_CUSTOM_INGAMESHOP_PRESENT,
                                               MSGBOX_EVENT_USER_COMMON_CANCEL};
     const int pressed = std::exchange(m_PressedButton, -1);
-    if (pressed >= 0 && pressed < static_cast<int>(std::size(kButtonEvents)) && (pressed != 1 || m_bGiftEnabled))
+    const bool offered = (pressed != 0 || !m_bGiftOnly) && (pressed != 1 || m_bGiftEnabled);
+    if (pressed >= 0 && pressed < static_cast<int>(std::size(kButtonEvents)) && offered)
     {
         g_MessageBox->SendEvent(this, kButtonEvents[pressed]);
         return true;
@@ -122,6 +124,7 @@ void CMsgBoxIGSBuySelectItem::BindRmlModel(Rml::DataModelConstructor& c, BuySele
     c.Bind("text_px", &model.textPx);
     auto row = c.RegisterStruct<OptionRow>();
     row.RegisterMember("name", &OptionRow::name);
+    row.RegisterMember("detail", &OptionRow::detail);
     row.RegisterMember("selected", &OptionRow::selected);
     c.RegisterArray<std::vector<OptionRow>>();
     c.Bind("options", &model.options);
@@ -160,13 +163,14 @@ void CMsgBoxIGSBuySelectItem::SyncRmlModel()
     int index = 0;
     for (const GameShop::BuyOption& option : m_BuyOptions.Options())
     {
-        rows.push_back({StringUtils::WideToNarrow(option.m_szItemName), index == selected});
+        rows.push_back({StringUtils::WideToNarrow(option.m_szItemName),
+                        StringUtils::WideToNarrow(GameShop::BuyOptionDetail(option)), index == selected});
         ++index;
     }
     SyncField(binder, &BuySelectRmlModel::options, "options", std::move(rows));
 
     SyncField(binder, &BuySelectRmlModel::buttons, "buttons",
-              std::vector<GameShop::DialogButton>{{StringUtils::WideToNarrow(I18N::Game::Buy1124), true},
+              std::vector<GameShop::DialogButton>{{StringUtils::WideToNarrow(I18N::Game::Buy1124), !m_bGiftOnly},
                                                   {StringUtils::WideToNarrow(I18N::Game::Gift), m_bGiftEnabled},
                                                   {StringUtils::WideToNarrow(I18N::Game::Cancel), true}});
 
@@ -239,6 +243,8 @@ CALLBACK_RESULT CMsgBoxIGSBuySelectItem::PresentBtnDown(class CMessageBoxBase* p
     const GameShop::BuyOption* pItem = pOwnMsgBox->m_BuyOptions.Selected();
     if (pItem == nullptr)
         return CALLBACK_BREAK; // nothing picked: no gift to send
+    if (pOwnMsgBox->m_bGiftOnly)
+        g_pInGameShop->EndGiftMode();
 
     CMsgBoxIGSSendGift* pMsgBox = NULL;
     CreateMessageBox(MSGBOX_LAYOUT_CLASS(CMsgBoxIGSSendGiftLayout), &pMsgBox);
@@ -280,6 +286,7 @@ void CMsgBoxIGSBuySelectItem::AddData(int iPackageSeq, int iDisplaySeq, int iPri
     mu_swprintf(Item.m_szItemPrice, L"%ls %ls", szText, pszPriceUnit);
 
     g_InGameShopSystem->GetProductInfoFromPriceSeq(iProductSeq, iPriceSeq, CInGameShopSystem::IGS_PRODUCT_ATT_TYPE_USE_LIMIT_PERIOD, iValue, szText);
+    Item.m_iPeriod = iValue;
     if (iValue > 0)
     {
         mu_swprintf(Item.m_szItemPeriod, L"%d %ls", iValue, szText);
@@ -290,6 +297,7 @@ void CMsgBoxIGSBuySelectItem::AddData(int iPackageSeq, int iDisplaySeq, int iPri
     }
 
     g_InGameShopSystem->GetProductInfoFromPriceSeq(iProductSeq, iPriceSeq, CInGameShopSystem::IGS_PRODUCT_ATT_TYPE_NUM, iValue, szText);
+    Item.m_iQuantity = iValue;
     if (iValue > 0)
     {
         mu_swprintf(Item.m_szAttribute, I18N::Game::QuantityDDurationS, iValue, Item.m_szItemPeriod);
