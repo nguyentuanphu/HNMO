@@ -254,7 +254,7 @@ public sealed class ServerControlTests
 
     /// <summary>
     /// The launcher refuses to stop the only season that is on, so its button is off and names the button which stops the game.
-    /// The Arena doesn't count as another season. Once a second season is on, each of them can be stopped.
+    /// The Arena doesn't count as another season. Once a second season is on, each of them can be stopped, also with the Arena on.
     /// </summary>
     /// <param name="culture">Target UI culture.</param>
     /// <param name="hint">Part of the hint.</param>
@@ -275,7 +275,7 @@ public sealed class ServerControlTests
             Assert.That(cut.Find("#services-stop-all").HasAttribute("disabled"), Is.False, only);
         }
 
-        using var twoClient = CreateStatusClient(culture, null, ("s6", true, true), ("classic", true, false));
+        using var twoClient = CreateStatusClient(culture, null, ("s6", true, true), ("classic", true, false), ("arena", true, true));
         using var twoContext = CreateServerControlContext();
         var two = twoContext.Render<ServerControl>(p => p.Add(c => c.Client, twoClient));
         two.WaitForAssertion(() => Assert.That(two.Find("#realm-stop-s6").HasAttribute("disabled"), Is.False));

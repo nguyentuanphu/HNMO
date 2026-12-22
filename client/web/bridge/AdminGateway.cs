@@ -151,6 +151,7 @@ internal sealed class AdminGateway(
                 context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
                 context.Response.Headers.RetryAfter = "5";
                 context.Response.Headers.CacheControl = "no-store";
+                context.Response.Headers[RealmStartingPage.HeaderName] = "1";
                 context.Response.ContentType = "text/html; charset=utf-8";
                 await context.Response.WriteAsync(
                     RealmStartingPage.Render(realmName, realmNameVi),

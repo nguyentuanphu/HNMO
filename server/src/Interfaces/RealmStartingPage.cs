@@ -17,6 +17,12 @@ public static class RealmStartingPage
     /// <summary>Seconds between two looks at the panel.</summary>
     public const int CheckSeconds = 5;
 
+    /// <summary>
+    /// The response header that marks this page. The page waits only while it sees this header (or no panel at all), so any
+    /// other answer of the panel, an error included, is shown to the host.
+    /// </summary>
+    public const string HeaderName = "X-HNMO-Starting";
+
     /// <summary>Builds the page in English and Vietnamese.</summary>
     /// <param name="nameEn">The season's English name.</param>
     /// <param name="nameVi">The season's Vietnamese name.</param>
@@ -64,7 +70,7 @@ public static class RealmStartingPage
                   // Nothing answers for a moment when the panel takes over: keep this page then, and look again.
                   function look() {
                     fetch(location.href, { cache: 'no-store', credentials: 'same-origin', redirect: 'manual' })
-                      .then(function (answer) { return answer.type === 'opaqueredirect' || answer.status < 500; }, function () { return false; })
+                      .then(function (answer) { return !answer.headers.get('{{HeaderName}}') && answer.status !== 502 && answer.status !== 504; }, function () { return false; })
                       .then(function (ready) { if (ready) { location.reload(); } else { setTimeout(look, {{CheckSeconds * 1000}}); } });
                   }
                   setTimeout(look, {{CheckSeconds * 1000}});

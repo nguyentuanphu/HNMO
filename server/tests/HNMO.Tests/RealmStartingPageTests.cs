@@ -18,6 +18,7 @@ public class RealmStartingPageTests
     {
         var page = RealmStartingPage.Render("Season 6.3", "Season 6.3", 12);
         Assert.That(page, Does.Contain("location.reload()"));
+        Assert.That(page, Does.Contain($"answer.headers.get('{RealmStartingPage.HeaderName}')"), "client/web/tests/realm-starting-page.test.mjs runs the script");
         Assert.That(page, Does.Contain("<noscript><meta http-equiv=\"refresh\" content=\"5\" /></noscript>"));
         Assert.That(page.Split("http-equiv=\"refresh\""), Has.Length.EqualTo(2));
         Assert.That(page, Does.Contain("<span id=\"elapsed\">12</span>s"));

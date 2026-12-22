@@ -395,6 +395,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                 context.Response.StatusCode = Microsoft.AspNetCore.Http.StatusCodes.Status503ServiceUnavailable;
                 context.Response.Headers.RetryAfter = "5";
                 context.Response.Headers.CacheControl = "no-store";
+                context.Response.Headers[RealmStartingPage.HeaderName] = "1";
                 context.Response.ContentType = "text/html; charset=utf-8";
                 var html = RealmStartingPage.Render(realmName, realmNameVi, elapsed);
                 await Microsoft.AspNetCore.Http.HttpResponseWritingExtensions.WriteAsync(context.Response, html, context.RequestAborted).ConfigureAwait(false);

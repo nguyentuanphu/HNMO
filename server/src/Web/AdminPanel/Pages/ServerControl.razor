@@ -240,7 +240,7 @@ else
                             </div>
                             @{
                                 var onlySeason = this.IsOnlySeason(realm);
-                                var onlySeasonHint = L("This is the only season that is on. To stop it, use \"Stop game servers\" below.", "Đây là mùa duy nhất đang bật. Để tắt, hãy dùng nút \"Tắt máy chủ game\" bên dưới.");
+                                var onlySeasonHint = L("No other season is on (the Arena can't run alone). To stop it, use \"Stop game servers\" below.", "Không có season nào khác đang bật (Arena không chạy một mình được). Để tắt, hãy dùng nút \"Tắt máy chủ game\" bên dưới.");
                             }
                             <div class="d-flex flex-wrap gap-1 mt-3">
                                 <button type="button" class="btn btn-sm btn-outline-success" id="realm-start-@realm.Season"
