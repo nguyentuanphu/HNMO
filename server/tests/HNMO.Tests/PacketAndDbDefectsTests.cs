@@ -349,18 +349,27 @@ public class PacketAndDbDefectsTests
     public void PostgresBootstrap_SnapshotDatabaseMatchers_IsolateRealmDatabases()
     {
         var guid = Guid.NewGuid().ToString("N");
-        Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget($"hnmo_old_{guid}", "hnmo"), Is.True);
-        Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget($"hnmo_s9_old_{guid}", "hnmo"), Is.False);
-        Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget($"hnmo_arena_old_{guid}", "hnmo"), Is.False);
-        Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget($"hnmo_classic_old_{guid}", "hnmo"), Is.False);
+        var hnmoPrefix = PostgresBootstrap.GetSnapshotPrefix("hnmo");
+        var s9Prefix = PostgresBootstrap.GetSnapshotPrefix("hnmo_s9");
+        var arenaPrefix = PostgresBootstrap.GetSnapshotPrefix("hnmo_arena");
+        var classicPrefix = PostgresBootstrap.GetSnapshotPrefix("hnmo_classic");
 
-        Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget($"hnmo_s9_old_{guid}", "hnmo_s9"), Is.True);
-        Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget($"hnmo_old_{guid}", "hnmo_s9"), Is.False);
-        Assert.That(PostgresBootstrap.IsStagingSnapshotDatabaseForTarget($"hnmo_arena_rst_{guid}", "hnmo_arena"), Is.True);
-        Assert.That(PostgresBootstrap.IsStagingSnapshotDatabaseForTarget($"hnmo_classic_old_{guid}", "hnmo_classic"), Is.False);
+        Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget($"{hnmoPrefix}_old_{guid}", "hnmo"), Is.True);
+        Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget($"{s9Prefix}_old_{guid}", "hnmo"), Is.False);
+        Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget($"{arenaPrefix}_old_{guid}", "hnmo"), Is.False);
+        Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget($"{classicPrefix}_old_{guid}", "hnmo"), Is.False);
 
-        var longName = "hnmo_very_long_realm_database_name";
-        var longNameS9 = "hnmo_very_long_realm_database_name_s9";
+        Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget($"{s9Prefix}_old_{guid}", "hnmo_s9"), Is.True);
+        Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget($"{hnmoPrefix}_old_{guid}", "hnmo_s9"), Is.False);
+        Assert.That(PostgresBootstrap.IsStagingSnapshotDatabaseForTarget($"{arenaPrefix}_rst_{guid}", "hnmo_arena"), Is.True);
+        Assert.That(PostgresBootstrap.IsStagingSnapshotDatabaseForTarget($"{classicPrefix}_old_{guid}", "hnmo_classic"), Is.False);
+
+        // Unhashed / legacy 20-char copies are left alone (not matched, not restored, not deleted).
+        Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget($"hnmo_old_{guid}", "hnmo"), Is.False);
+        Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget($"hnmo_s9_old_{guid}", "hnmo_s9"), Is.False);
+
+        var longName = "very_long_host_database_name";
+        var longNameS9 = "very_long_host_database_name_s9";
         var prefix = PostgresBootstrap.GetSnapshotPrefix(longName);
         var prefixS9 = PostgresBootstrap.GetSnapshotPrefix(longNameS9);
         Assert.That(prefix.Length, Is.LessThanOrEqualTo(26));
@@ -368,6 +377,8 @@ public class PacketAndDbDefectsTests
         Assert.That(System.Text.Encoding.UTF8.GetByteCount($"{prefix}_old_{guid}"), Is.LessThanOrEqualTo(63));
         Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget($"{prefix}_old_{guid}", longName), Is.True);
         Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget($"{prefix}_old_{guid}", longNameS9), Is.False);
+        Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget($"very_long_host_datab_old_{guid}", longName), Is.False);
+        Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget($"very_long_host_datab_old_{guid}", longNameS9), Is.False);
     }
 
     /// <summary>
