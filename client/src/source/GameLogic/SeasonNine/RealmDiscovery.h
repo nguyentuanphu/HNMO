@@ -161,9 +161,9 @@ bool CanDialRealm(const SeasonsDiscoveryResult& discovery, RealmKey realm);
 /// game's only), so it is never shown, dialled or asked for, also when the server offers it.
 bool IsRealmSupportedOnDesktop(RealmKey realm);
 
-/// The realm tabs of the server choice for a valid discovery: active realms supported on desktop (Season 6.3 is
-/// omitted when disabled; Season 9 is shown disabled when off alongside Season 6.3), never a realm the desktop client
-/// can't enter. Empty without a valid discovery.
+/// The realm tabs of the server choice for a valid discovery: realms supported on desktop that are not disabled
+/// (Season 6.3 and Season 9 are omitted when disabled; Classic is only shown when active), never a realm the desktop
+/// client can't enter. Empty without a valid discovery.
 std::vector<RealmKey> RealmTabsToShow(const SeasonsDiscoveryResult& discovery);
 
 /// Returns the preferred active desktop realm (`SeasonSix` when active, otherwise `SeasonNine`, otherwise `Classic`).

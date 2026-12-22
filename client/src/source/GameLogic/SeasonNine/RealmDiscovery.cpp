@@ -729,7 +729,7 @@ std::vector<RealmKey> RealmTabsToShow(const SeasonsDiscoveryResult& discovery)
         {
             continue;
         }
-        if (realm == RealmKey::SeasonNine && discovery.s9.state == RealmState::Disabled && discovery.s6.state == RealmState::Disabled)
+        if (realm == RealmKey::SeasonNine && discovery.s9.state == RealmState::Disabled)
         {
             continue;
         }
