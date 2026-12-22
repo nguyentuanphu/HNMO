@@ -365,7 +365,82 @@ internal class MonsterTests
         Assert.That((monster.IsWalking, monster.Position), Is.EqualTo((false, new Point(11, 14))));
         Assert.That(player.Log, Is.EqualTo(new[] { "Walk 11/10", "Instant 11/14" }));
 
-        static WalkingStep Step(byte from, byte to) => new(new Point(from, 10), new Point(to, 10), new Point(from, 10).GetDirectionTo(new Point(to, 10)));
+    }
+
+    /// <summary>A step which begins somewhere else, because something moved it meanwhile, isn't taken.</summary>
+    [Test]
+    public async Task StepFromElsewhereAsync()
+    {
+        var monster = await this.SpawnAsync(this.CreateMap()).ConfigureAwait(false);
+        await monster.WalkToAsync(new Point(13, 10), new[] { Step(12, 13) }).ConfigureAwait(false);
+        Assert.That(monster.Position, Is.EqualTo(new Point(10, 10)));
+    }
+
+    /// <summary>A frozen monster doesn't begin a walk, whoever wants it.</summary>
+    [Test]
+    public async Task FrozenWalkAsync()
+    {
+        var monster = await this.SpawnAsync(this.CreateMap()).ConfigureAwait(false);
+        monster.Attributes.AddElement(new SimpleElement(1, AggregateType.AddRaw), Stats.IsFrozen);
+        await monster.WalkToAsync(new Point(11, 10), new[] { Step(10, 11) }).ConfigureAwait(false);
+        Assert.That((monster.Position, monster.IsWalking), Is.EqualTo((new Point(10, 10), false)));
+    }
+
+    /// <summary>One which was led away comes nearer to its place step by step.</summary>
+    [Test]
+    public async Task WandersBackAsync()
+    {
+        var map = this.CreateMap();
+        var monster = await this.SpawnAsync(map, x => x.MoveRange = 2, new RecordingRandomSource(3)).ConfigureAwait(false);
+        await monster.MoveAsync(new Point(20, 10)).ConfigureAwait(false);
+        for (var i = 0; i < 400 && monster.Position.X > 12; i++)
+        {
+            await this.PassAsync(600, 1).ConfigureAwait(false);
+        }
+
+        Assert.That(monster.Position.X, Is.LessThanOrEqualTo(12));
+    }
+
+    /// <summary>It forgets a target which went to another map, even at a near position.</summary>
+    [Test]
+    public async Task TargetLeavesTheMapAsync()
+    {
+        var map = this.CreateMap();
+        var player = await AddAsync(map, new TestTarget(11, 10)).ConfigureAwait(false);
+        await this.SpawnAsync(map).ConfigureAwait(false);
+        await this.PassAsync(400).ConfigureAwait(false);
+        await map.RemoveAsync(player).ConfigureAwait(false);
+        await AddAsync(this.CreateMap(), player).ConfigureAwait(false);
+        await this.PassAsync(1600).ConfigureAwait(false);
+        Assert.That(player.Hits, Has.Count.EqualTo(1));
+    }
+
+    /// <summary>Guards don't attack each other.</summary>
+    [Test]
+    public async Task GuardsKeepThePeaceAsync()
+    {
+        var map = this.CreateMap();
+        var guards = Enumerable.Range(0, 2).Select(_ => this.Create(map, x => new GuardIntelligence(x), x => x.ObjectKind = NpcObjectKind.Guard)).ToList();
+        foreach (var guard in guards)
+        {
+            await guard.SpawnAsync().ConfigureAwait(false);
+        }
+
+        await this.PassAsync(400).ConfigureAwait(false);
+        Assert.That(guards.Select(x => x.CurrentHealth), Is.All.EqualTo(100));
+    }
+
+    /// <summary>The time which an act takes belongs to its interval. An interval has at least 100 ms.</summary>
+    [TestCase(1000, 300, 700)]
+    [TestCase(1000, 5000, 100)]
+    [TestCase(0, 0, 100)]
+    public async Task IntervalAsync(int interval, int duration, int expected)
+    {
+        var map = this.CreateMap();
+        var monster = this.Create(map, _ => new SlowIntelligence(() => this._clock.Advance(duration), TimeSpan.FromMilliseconds(interval)));
+        await monster.SpawnAsync().ConfigureAwait(false);
+        await this.PassAsync(400).ConfigureAwait(false);
+        Assert.That(this._clock.Delays, Is.EqualTo(new[] { 400.0, expected }));
     }
 
     /// <summary>A guard attacks outlaws and monsters, but nobody else.</summary>
@@ -402,6 +477,8 @@ internal class MonsterTests
             await AddAsync(map, new TestTarget(9, 10) { IsInSafezone = true }).ConfigureAwait(false),
             await AddAsync(map, new TestTarget(13, 10)).ConfigureAwait(false),
             await AddAsync(map, new TestTarget(9, 9, CombatantKind.Monster)).ConfigureAwait(false),
+            await AddAsync(map, new TestTarget(10, 11) { IsAlive = false }).ConfigureAwait(false),
+            await AddAsync(map, new TestTarget(11, 10) { IsTeleporting = true }).ConfigureAwait(false),
         ];
         var trap = new Trap(CreateArea(), CreateDefinition(x => x.AttackRange = 2), map, RealmKind.SeasonSix, clock: this._clock, randomizer: new RecordingRandomSource(1));
         this._disposables.Add(trap);
@@ -410,9 +487,11 @@ internal class MonsterTests
         Assert.That(targets[0].Hits, Is.Empty);
         await this.PassAsync(1).ConfigureAwait(false);
         await this.PassAsync(1600).ConfigureAwait(false);
-        Assert.That(targets.Select(x => x.Hits.Count), Is.EqualTo(new[] { 2, 2, 0, 0, 0 }));
+        Assert.That(targets.Select(x => x.Hits.Count), Is.EqualTo(new[] { 2, 2, 0, 0, 0, 0, 0 }));
         Assert.That((trap.Position, targets[0].Hits.First().Attacker.Kind), Is.EqualTo((new Point(10, 10), CombatantKind.Trap)));
     }
+
+    private static WalkingStep Step(byte from, byte to) => new(new Point(from, 10), new Point(to, 10), new Point(from, 10).GetDirectionTo(new Point(to, 10)));
 
     private static async Task<TestTarget> AddAsync(GameMap map, TestTarget target)
     {
@@ -462,6 +541,23 @@ internal class MonsterTests
     {
         this._clock.Advance(milliseconds);
         await Task.Delay(pause).ConfigureAwait(false);
+    }
+
+    private sealed class SlowIntelligence(Action work, TimeSpan interval) : INpcIntelligence
+    {
+        public ValueTask<TimeSpan> ActAsync()
+        {
+            work();
+            return new(interval);
+        }
+
+        public void RegisterHit(ICombatant attacker)
+        {
+        }
+
+        public void Forget()
+        {
+        }
     }
 
     private sealed class FailingIntelligence : INpcIntelligence
