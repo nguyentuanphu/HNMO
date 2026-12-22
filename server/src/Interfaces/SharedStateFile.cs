@@ -62,15 +62,29 @@ public static class SharedStateFile
     /// <summary>Writes the state file's new text beside it and renames it into place.</summary>
     /// <param name="stateFile">The state file.</param>
     /// <param name="text">The new text.</param>
+    /// <param name="flushToDisk">
+    /// Whether the text is on the disk before the rename: after a power cut the file then holds the old or the new text,
+    /// never an empty one.
+    /// </param>
     /// <exception cref="IOException">The file can't be written.</exception>
     /// <exception cref="UnauthorizedAccessException">This user may not write it.</exception>
-    public static void Replace(string stateFile, string text)
+    public static void Replace(string stateFile, string text, bool flushToDisk = false)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(stateFile))!);
         var temporary = $"{stateFile}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
         try
         {
-            File.WriteAllText(temporary, text);
+            if (flushToDisk)
+            {
+                using var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None);
+                stream.Write(System.Text.Encoding.UTF8.GetBytes(text));
+                stream.Flush(flushToDisk: true);
+            }
+            else
+            {
+                File.WriteAllText(temporary, text);
+            }
+
             for (var attempt = 0; ; attempt++)
             {
                 try

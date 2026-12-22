@@ -971,6 +971,10 @@ public class LoginAction
     {
         await player.SetAccountAsync(account).ConfigureAwait(false);
         player.Logger.LogDebug("Login successful, username: [{Username}].", username);
+        if (!account.IsBot && !account.IsTemplate && !player.IsTemplatePlayer)
+        {
+            HubStatistics.NoteLogin();
+        }
 
         if (player.IsTemplatePlayer)
         {

@@ -1290,7 +1290,7 @@ public static partial class DeveloperHub
         return (ok, answer, en, vi, serverDateUtc);
     }
 
-    private static async Task<(bool Ok, int StatusCode, JsonNode? Answer, string En, string Vi, DateTimeOffset? ServerDateUtc)> PostWithStatusAndDateAsync(string path, JsonObject message, HttpClient? client, string? autoErrorKey = null)
+    private static async Task<(bool Ok, int StatusCode, JsonNode? Answer, string En, string Vi, DateTimeOffset? ServerDateUtc)> PostWithStatusAndDateAsync(string path, JsonObject message, HttpClient? client, string? autoErrorKey = null, bool withLicence = true)
     {
         var hub = Url;
         if (hub.Length == 0)
@@ -1317,7 +1317,11 @@ public static partial class DeveloperHub
         }
 
         message["version"] = Version;
-        message["licence"] = LicenceFile;
+        if (withLicence)
+        {
+            message["licence"] = LicenceFile;
+        }
+
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, $"{hub}/{path}") { Content = JsonContent.Create(message) };
@@ -1326,7 +1330,9 @@ public static partial class DeveloperHub
                 request.Headers.Add("X-Hnmo-Auto-Error-Key", autoErrorKey);
             }
 
+            var sentAt = System.Diagnostics.Stopwatch.GetTimestamp();
             using var response = await (client ?? (autoErrorKey is null ? DefaultClient : AutoErrorClient)).SendAsync(request).ConfigureAwait(false);
+            Volatile.Write(ref _lastDelayMs, (int)System.Diagnostics.Stopwatch.GetElapsedTime(sentAt).TotalMilliseconds);
             var serverDateUtc = response.Headers.Date;
             var now = DateTime.UtcNow;
             ChangeState(s =>

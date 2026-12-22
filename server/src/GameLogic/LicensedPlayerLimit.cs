@@ -166,7 +166,9 @@ public static class LicensedPlayerLimit
             }
 
             Admitted[loginName] = player;
-            DeveloperHub.NotePlayers(alreadyIn ? inGame : inGame + 1);
+            var inGameNow = alreadyIn ? inGame : inGame + 1;
+            DeveloperHub.NotePlayers(inGameNow);
+            HubStatistics.NoteOnline(Admitted.Count, inGameNow);
         }
 
         PublishSoon();
