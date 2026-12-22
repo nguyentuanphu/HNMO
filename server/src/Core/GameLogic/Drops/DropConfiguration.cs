@@ -9,9 +9,6 @@ namespace HNMO.GameLogic;
 /// </summary>
 public sealed class DropConfiguration
 {
-    /// <summary>Gets the realm. Classic has no sockets, ancient items, guardian options, Muuns and pentagrams.</summary>
-    public RealmKind Realm { get; init; }
-
     /// <summary>Gets all items, in the order in which the draws count them.</summary>
     public IReadOnlyList<DropItemDefinition> Items { get; init; } = [];
 

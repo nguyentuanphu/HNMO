@@ -49,7 +49,7 @@ public sealed class ItemPriceCalculator
         var formulas = this._formulas ?? throw new InvalidOperationException("Nothing evaluates price formulas.");
         var variables = new ItemPriceVariables(
             item.Level,
-            item.Durability,
+            GetPieces(item),
             item.BaseDurability,
             item.Value,
             dropLevel,
@@ -133,7 +133,7 @@ public sealed class ItemPriceCalculator
         }
 
         var basePrice = Round(Math.Min(DivideDown(this.CalculateFinalBuyingPrice(item), item.IsTrainablePet ? 1 : 3), MaximumRepairBase));
-        var root = MathF.Sqrt(basePrice);
+        var root = (float)Math.Sqrt(basePrice);
         var missing = 1.0f - ((float)GetPieces(item) / (float)maximum);
         var price = (3.0f * root * MathF.Sqrt(root) * missing) + 1.0f;
         if (item.Durability <= 0)

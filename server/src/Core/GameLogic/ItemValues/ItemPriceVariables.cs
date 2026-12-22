@@ -8,7 +8,7 @@ namespace HNMO.GameLogic;
 /// The values which a price formula can use.
 /// </summary>
 /// <param name="Level">The level of the item.</param>
-/// <param name="Durability">The current durability.</param>
+/// <param name="Durability">The current durability in whole points, rounded up, at most 255.</param>
 /// <param name="MaxDurability">The durability of this kind of item.</param>
 /// <param name="Value">The value of this kind of item.</param>
 /// <param name="DropLevel">The drop level, raised by the item level and by excellent options.</param>
@@ -18,7 +18,7 @@ namespace HNMO.GameLogic;
 /// <param name="AutomaticPrice">The price which the item would have without a formula.</param>
 public readonly record struct ItemPriceVariables(
     int Level,
-    double Durability,
+    int Durability,
     int MaxDurability,
     int Value,
     int DropLevel,

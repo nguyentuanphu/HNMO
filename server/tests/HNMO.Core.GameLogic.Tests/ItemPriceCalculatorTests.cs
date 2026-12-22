@@ -86,7 +86,7 @@ internal class ItemPriceCalculatorTests
         };
 
         Assert.That(new ItemPriceCalculator(formulas).CalculateBasePrice(item), Is.EqualTo(1234));
-        Assert.That(formulas.Calls.Single(), Is.EqualTo(("a formula", new ItemPriceVariables(9, 12.5, 30, 7, 102, 2, 5, 3, 721_727))));
+        Assert.That(formulas.Calls.Single(), Is.EqualTo(("a formula", new ItemPriceVariables(9, 13, 30, 7, 102, 2, 5, 3, 721_727))));
     }
 
     [Test]
@@ -270,6 +270,7 @@ internal class ItemPriceCalculatorTests
     [TestCase(900_000, false, 100, 1, 2)]
     [TestCase(900_000, true, 0, 175_300, 438_300)]
     [TestCase(900_000, true, 255, 1, 2)]
+    [TestCase(300_638_100, false, 0, 4_206_600, 10_516_700)]
     [TestCase(3_000_000_000, false, 0, 11_879_300, 29_698_400)]
     [TestCase(3_000_000_000, true, 0, 16_970_500, 42_426_400)]
     public void RepairPrices(long price, bool isPet, double durability, long merchant, long inventory)

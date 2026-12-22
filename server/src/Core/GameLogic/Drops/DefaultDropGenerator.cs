@@ -13,19 +13,24 @@ public sealed class DefaultDropGenerator
 
     private readonly DropItemFactory _items;
     private readonly IRandomizer? _randomizer;
+    private readonly IRandomizer? _levelRandomizer;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="DefaultDropGenerator"/> class.
     /// </summary>
     /// <param name="configuration">The settings.</param>
     /// <param name="randomizer">The random source; by default the static one.</param>
-    public DefaultDropGenerator(DropConfiguration configuration, IRandomizer? randomizer = null)
+    /// <param name="levelRandomizer">The random source for the level of options and ancient bonuses; by default always the static one.</param>
+    public DefaultDropGenerator(DropConfiguration configuration, IRandomizer? randomizer = null, IRandomizer? levelRandomizer = null)
     {
         this._items = new DropItemFactory(configuration);
         this._randomizer = randomizer;
+        this._levelRandomizer = levelRandomizer;
     }
 
     private IRandomizer Randomizer => this._randomizer ?? Rand.GetRandomizer();
+
+    private IRandomizer LevelRandomizer => this._levelRandomizer ?? Rand.GetRandomizer();
 
     /// <summary>Generates the drops of a kill.</summary>
     /// <param name="kill">The kill.</param>
@@ -73,17 +78,21 @@ public sealed class DefaultDropGenerator
     /// </summary>
     /// <param name="groups">The groups, of which at most one is selected.</param>
     /// <returns>At most one item, or money.</returns>
-    /// <remarks>There is no monster level here, so groups which need one to find an item give nothing.</remarks>
+    /// <remarks>
+    /// There is no monster level here, so groups which need one to find an item give nothing. An ancient group doesn't
+    /// need one: it always takes any ancient item. Only a <see cref="BoxDropItemGroup"/> can give money.
+    /// </remarks>
     public DropResult GenerateItemDrop(IEnumerable<DropItemGroup> groups)
     {
         var selected = this.SelectGroup(groups.OrderBy(group => group.Chance).ToList(), group => group.Chance, 1.0);
         var box = selected as BoxDropItemGroup;
-        if (selected is null || (selected.ItemType == SpecialItemType.Money && (box is not null || selected.PossibleItems.Count == 0)))
+        if (selected is null || selected.ItemType == SpecialItemType.Money)
         {
             return new DropResult([], box?.MoneyAmount ?? 0, box?.DropEffect);
         }
 
-        var item = this._items.Create(selected, selected.PossibleItems, null, this.Randomizer);
+        var ownItems = selected.ItemType == SpecialItemType.Ancient ? [] : selected.PossibleItems;
+        var item = this.CreateItem(selected, ownItems, null);
         return new DropResult(item is null ? [] : [item], 0, box?.DropEffect);
     }
 
@@ -106,7 +115,9 @@ public sealed class DefaultDropGenerator
         var totalChance = byChance.Sum(GetChance);
         for (var i = 0; i < kill.Monster.MaximumItemDrops; i++)
         {
-            var group = i < guaranteed.Count ? guaranteed[i] : this.SelectGroup(byChance, GetChance, totalChance);
+            var group = i < guaranteed.Count ? guaranteed[i]
+                : byChance.Count > 0 ? this.SelectGroup(byChance, GetChance, totalChance)
+                : null;
             if (group is null)
             {
                 continue;
@@ -164,6 +175,9 @@ public sealed class DefaultDropGenerator
             : group.PossibleItems.Where(item => item.CanDropAtMonsterLevel(monster.Level)).ToList();
         return group.PossibleItems.Count > 0 && ownItems.Count == 0
             ? null
-            : this._items.Create(group, ownItems, monster.Level, this.Randomizer);
+            : this.CreateItem(group, ownItems, monster.Level);
     }
+
+    private GeneratedItem? CreateItem(DropItemGroup group, IReadOnlyList<DropItemDefinition> ownItems, int? monsterLevel)
+        => this._items.Create(group, ownItems, monsterLevel, this.Randomizer, this.LevelRandomizer);
 }

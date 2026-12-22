@@ -72,6 +72,27 @@ internal class DropGroupTests
     }
 
     [Test]
+    public void AnOrdinaryMoneyGroupOfABoxGivesNothing()
+    {
+        var random = new ScriptedRandomSource(0.5);
+
+        var result = Generator(random).GenerateItemDrop([GroupOf(1, 1, SpecialItemType.Money)]);
+
+        Assert.That((result.Items.Count, result.Money, result.DropEffect), Is.EqualTo((0, 0u, (string?)null)));
+        Assert.That(random.Draws, Has.Count.EqualTo(1));
+    }
+
+    [TestCase(SpecialItemType.RandomItem)]
+    [TestCase(SpecialItemType.SocketItem)]
+    [TestCase(SpecialItemType.Excellent)]
+    public void OnlyAncientGroupsOfABoxNeedNoItems(SpecialItemType type)
+    {
+        DropItemDefinition[] items = [new(), new() { MaximumSockets = 1 }];
+
+        Assert.That(Generator(new ScriptedRandomSource(0.5), items).GenerateItemDrop([new() { Chance = 1, ItemType = type }]).Items, Is.Empty);
+    }
+
+    [Test]
     public void ABoxGivesItsEffectWithAnItem()
     {
         var group = new BoxDropItemGroup { Chance = 1, PossibleItems = [Item(1)], DropEffect = "Effect" };
@@ -197,8 +218,8 @@ internal class DropGroupTests
         var monster = new DropMonster { Level = 50, IsDestructible = isDestructible, MaximumItemDrops = 4, DropItemGroups = [GroupOf(1, 1)] };
         var kill = new MonsterKill { Monster = monster, QuestGroups = [GroupOf(4, 1)], MapGroups = [GroupOf(3, 1)], CharacterGroups = [GroupOf(2, 1)] };
 
-        // Each other drop still costs a draw, although there is no group left to select.
-        var random = isDestructible ? new ScriptedRandomSource(0, 0.5, 0.5, 0.5) : new ScriptedRandomSource(0, 0, 0, 0);
+        // The other drops cost no draw, because there is no group to select.
+        var random = isDestructible ? new ScriptedRandomSource(0) : new ScriptedRandomSource(0, 0, 0, 0);
 
         Assert.That(Numbers(Generator(random).GenerateItemDrops(kill)), Is.EqualTo(expected));
     }
@@ -322,8 +343,7 @@ internal class DropGroupTests
         var group = new DropItemGroup { Chance = 1, ItemType = SpecialItemType.Money };
         var monster = new DropMonster { MaximumItemDrops = 3, DropItemGroups = [group, group] };
 
-        // The third drop still draws, although there is no group left to select.
-        var result = Generator(new ScriptedRandomSource(0.5)).GenerateItemDrops(new MonsterKill { Monster = monster, GainedExperience = 3 });
+        var result = Generator(new ScriptedRandomSource()).GenerateItemDrops(new MonsterKill { Monster = monster, GainedExperience = 3 });
 
         Assert.That(result.Money, Is.EqualTo(20));
     }

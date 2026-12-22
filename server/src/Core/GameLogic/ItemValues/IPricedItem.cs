@@ -48,6 +48,6 @@ public interface IPricedItem : IDurableItem
     /// <summary>Gets the number of excellent options.</summary>
     int ExcellentOptionCount { get; }
 
-    /// <summary>Gets the number of options, for price formulas.</summary>
+    /// <summary>Gets how many options of the type <see cref="ItemOptionKind.Option"/> the item has, for price formulas.</summary>
     int OptionCount { get; }
 }

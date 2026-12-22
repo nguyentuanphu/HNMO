@@ -39,9 +39,6 @@ public sealed class DropItemDefinition
     /// <summary>Gets a value indicating whether the item is a trainable pet.</summary>
     public bool IsTrainablePet { get; init; }
 
-    /// <summary>Gets a value indicating whether the item is a Muun or a pentagram, which Classic doesn't have.</summary>
-    public bool IsMuunOrPentagram { get; init; }
-
     /// <summary>Gets a value indicating whether the item can have a skill.</summary>
     public bool CanHaveSkill { get; init; }
 

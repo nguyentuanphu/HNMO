@@ -39,8 +39,7 @@ internal class DropItemTests
     };
 
     /// <summary>
-    /// GL-DROP-023. The vector leaves out the draws of the two option levels, as if they came from another
-    /// source; here they come from the same one, right after the draw of the option.
+    /// GL-DROP-023. Here the option levels use the same random source as the rest, so that the order of all draws shows.
     /// </summary>
     [Test]
     public void OrdinaryItemsHaveAFixedOrderOfDraws()
@@ -161,26 +160,26 @@ internal class DropItemTests
     [Test]
     public void OrdinaryItemsFitTheMonsterLevel()
     {
-        Assert.That(FindEligibleDropLevels(SpecialItemType.RandomItem, 62, 48, 49, 50, 55, 62, 63, 65), Is.EqualTo(new[] { 50, 55, 62 }));
+        Assert.That(FindEligibleDropLevels(SpecialItemType.RandomItem, 62, 48, 50, 55, 62, 63, 65), Is.EqualTo(new[] { 55, 62 }));
 
-        var item = Generate(new ScriptedRandomSource(0), SpecialItemType.RandomItem, 62, new DropItemDefinition { DropLevel = 50, MaximumItemLevel = 15 });
-        Assert.That(item!.Level, Is.EqualTo(4));
+        var item = Generate(new ScriptedRandomSource(0), SpecialItemType.RandomItem, 62, new DropItemDefinition { DropLevel = 51, MaximumItemLevel = 15 });
+        Assert.That(item!.Level, Is.EqualTo(3));
     }
 
     /// <summary>GL-DROP-005, with the lower end of the range as the vector has it.</summary>
     [Test]
     public void ExcellentItemsFitALowerMonsterLevel()
     {
-        Assert.That(FindEligibleDropLevels(SpecialItemType.Excellent, 85, [.. Enumerable.Range(0, 100)]), Is.EqualTo(Enumerable.Range(48, 13)));
-        Assert.That(Generate(new ScriptedRandomSource(0), SpecialItemType.Excellent, 85, new DropItemDefinition { DropLevel = 48, MaximumItemLevel = 15 })!.Level, Is.Zero);
+        Assert.That(FindEligibleDropLevels(SpecialItemType.Excellent, 85, [.. Enumerable.Range(0, 100)]), Is.EqualTo(Enumerable.Range(49, 12)));
+        Assert.That(Generate(new ScriptedRandomSource(0), SpecialItemType.Excellent, 85, new DropItemDefinition { DropLevel = 49, MaximumItemLevel = 15 })!.Level, Is.Zero);
     }
 
     [TestCase(8, 2)]
-    [TestCase(12, 3)]
-    [TestCase(18, 3)]
+    [TestCase(11, 3)]
+    [TestCase(17, 3)]
     public void TheItemLevelHasALimit(int monsterLevel, int expected)
     {
-        var item = Generate(new ScriptedRandomSource(0), SpecialItemType.RandomItem, monsterLevel, new DropItemDefinition { DropLevel = monsterLevel == 18 ? 6 : 0, MaximumItemLevel = 3 });
+        var item = Generate(new ScriptedRandomSource(0), SpecialItemType.RandomItem, monsterLevel, new DropItemDefinition { DropLevel = monsterLevel == 17 ? 6 : 0, MaximumItemLevel = 3 });
 
         Assert.That(item!.Level, Is.EqualTo(expected));
     }
@@ -341,74 +340,62 @@ internal class DropItemTests
         Assert.That(random.Draws.Count(draw => draw == "double"), Is.EqualTo(rolls));
     }
 
-    [TestCase(SpecialItemType.Excellent, false)]
-    [TestCase(SpecialItemType.Ancient, true)]
-    [TestCase(SpecialItemType.None, true)]
-    [TestCase(SpecialItemType.RandomItem, true)]
-    [TestCase(SpecialItemType.SocketItem, true)]
-    public void OnlyExcellentItemsGetNoSockets(SpecialItemType type, bool hasSockets)
+    [TestCase(SpecialItemType.Ancient)]
+    [TestCase(SpecialItemType.None)]
+    [TestCase(SpecialItemType.RandomItem)]
+    [TestCase(SpecialItemType.SocketItem)]
+    public void ItemsOfAnOwnListCanHaveSockets(SpecialItemType type)
     {
         var definition = new DropItemDefinition { MaximumSockets = 5 };
         var random = new ScriptedRandomSource(0, 3);
 
         var item = Generate(random, new DropConfiguration(), new DropItemGroup { Chance = 1, ItemType = type, PossibleItems = [definition] }, 1)!;
 
-        Assert.That(item.SocketCount, Is.EqualTo(hasSockets ? 3 : 0));
-        Assert.That(random.Draws, Is.EqualTo(hasSockets ? new[] { "int 0..1", "int 1..6" } : ["int 0..1"]));
+        Assert.That(item.SocketCount, Is.EqualTo(3));
+        Assert.That(random.Draws, Is.EqualTo(new[] { "int 0..1", "int 1..6" }));
     }
 
-    /// <summary>Classic has no sockets, ancient items, guardian options, Muuns and pentagrams. The other realms have the same rules.</summary>
-    /// <param name="realm">The realm.</param>
-    /// <param name="hasAll">Whether the realm has them.</param>
-    [TestCase(RealmKind.SeasonSix, true)]
-    [TestCase(RealmKind.SeasonNine, true)]
-    [TestCase(RealmKind.Arena, true)]
-    [TestCase(RealmKind.Classic, false)]
-    public void ClassicLeavesOutSomeItems(RealmKind realm, bool hasAll)
+    [Test]
+    public void ExcellentItemsNeverHaveSockets()
     {
-        var configuration = new DropConfiguration { Realm = realm, Items = [Kris, Flameberge] };
-        var guardian = new DropItemDefinition { MaximumSockets = 3, OptionPools = [new([new DropOption(ItemOptionKind.Guardian)], 1), new([Luck], 1)] };
+        DropItemDefinition[] items = [new() { MaximumSockets = 5 }, new()];
+        var group = new DropItemGroup { Chance = 1, ItemType = SpecialItemType.Excellent, PossibleItems = items };
+        var random = new ScriptedRandomSource(0);
+        Assert.That(Generate(random, new DropConfiguration(), group, 1)!.Definition, Is.SameAs(items[1]));
+        Assert.That(random.Draws, Is.EqualTo(new[] { "int 0..1" }));
 
-        var ancient = GenerateOfType(SpecialItemType.Ancient, 15, 0, 0.9, 0.9, 0, 0, 0);
-        var socket = GenerateOfType(SpecialItemType.SocketItem, 96, 0, 0.9, 0.9, 3, 0);
-        var excellent = GenerateOfType(SpecialItemType.Excellent, 35, 0, 0.9, 0.9, 0, 0, 0.9, 0.9);
-        var ordinary = GenerateOfType(SpecialItemType.RandomItem, 15, 0, 0.9, 0.9, 0);
-        var random = hasAll ? new ScriptedRandomSource(0, 0, 0, 0, 0, 0, 0, 2) : new ScriptedRandomSource(0, 0, 0, 0);
-        var listed = Generate(random, configuration, new DropItemGroup { Chance = 1, PossibleItems = [guardian] }, 1)!;
-        var muun = Generate(new ScriptedRandomSource(0), configuration, new DropItemGroup { Chance = 1, PossibleItems = [new() { IsMuunOrPentagram = true }] }, 1);
-
-        Assert.That(ancient?.IsAncient ?? false, Is.EqualTo(hasAll));
-        Assert.That(socket?.SocketCount ?? 0, Is.EqualTo(hasAll ? 3 : 0));
-        Assert.That(excellent!.IsExcellent, Is.True);
-        Assert.That(ordinary, Is.Not.Null);
-        Assert.That(listed.Options.Select(link => link.Option.Kind), Is.EqualTo(hasAll ? new[] { ItemOptionKind.Guardian, ItemOptionKind.Luck } : [ItemOptionKind.Luck]));
-        Assert.That(listed.SocketCount, Is.EqualTo(hasAll ? 2 : 0));
-        Assert.That(muun is not null, Is.EqualTo(hasAll));
-
-        GeneratedItem? GenerateOfType(SpecialItemType type, int level, params double[] script)
-            => Generate(new ScriptedRandomSource(script), configuration, new DropItemGroup { Chance = 1, ItemType = type }, level);
+        // The general items don't fill in for a list without a fitting item.
+        group = new DropItemGroup { Chance = 1, ItemType = SpecialItemType.Excellent, PossibleItems = [items[0]] };
+        random = new ScriptedRandomSource();
+        Assert.That(Generate(random, new DropConfiguration { Items = [new()] }, group, 25), Is.Null);
+        Assert.That(random.Draws, Is.Empty);
     }
 
-    /// <summary>A box follows the same rules of the realm as a monster.</summary>
-    /// <param name="realm">The realm.</param>
-    /// <param name="hasAll">Whether the realm has them.</param>
-    [TestCase(RealmKind.SeasonSix, true)]
-    [TestCase(RealmKind.SeasonNine, true)]
-    [TestCase(RealmKind.Arena, true)]
-    [TestCase(RealmKind.Classic, false)]
-    public void ClassicAlsoLeavesThemOutOfBoxes(RealmKind realm, bool hasAll)
+    /// <summary>The level of an option and the bonus of an ancient item come from another random source than the rest.</summary>
+    [Test]
+    public void OptionLevelsHaveTheirOwnRandomSource()
     {
-        var plain = new DropItemDefinition();
-        var configuration = new DropConfiguration { Realm = realm, Items = [new() { Sets = [Ancient] }] };
+        var (random, levels) = (new ScriptedRandomSource(0, 0.1, 0, 0.2, 0, 10, 0), new ScriptedRandomSource(0, 1, 1));
+        var group = new DropItemGroup { Chance = 1, ItemType = SpecialItemType.Ancient };
+        var kill = new MonsterKill { Monster = new DropMonster { DropItemGroups = [group] } };
 
-        Assert.That(IsInBox(new DropItemGroup { Chance = 1, ItemType = SpecialItemType.Ancient }), Is.EqualTo(hasAll));
-        Assert.That(IsInBox(new DropItemGroup { Chance = 1, ItemType = SpecialItemType.Ancient, PossibleItems = [plain] }), Is.EqualTo(hasAll));
-        Assert.That(IsInBox(new DropItemGroup { Chance = 1, ItemType = SpecialItemType.SocketItem, PossibleItems = [plain] }), Is.EqualTo(hasAll));
-        Assert.That(IsInBox(new DropItemGroup { Chance = 1, PossibleItems = [new() { IsMuunOrPentagram = true }] }), Is.EqualTo(hasAll));
-        Assert.That(IsInBox(new DropItemGroup { Chance = 1, ItemType = SpecialItemType.Excellent, PossibleItems = [plain] }), Is.True);
+        var item = new DefaultDropGenerator(new DropConfiguration { Items = [Kris] }, random, levels).GenerateItemDrops(kill).Items.Single();
 
-        bool IsInBox(DropItemGroup group)
-            => new DefaultDropGenerator(configuration, new ScriptedRandomSource(0.5, 0, 0, 0)).GenerateItemDrop([group]).Items.Count == 1;
+        Assert.That(item.Options, Is.EqualTo(new GeneratedOption[] { new(Luck, 0), new(Option, 3), new(Ancient.BonusOption!, 10) }));
+        Assert.That(random.Draws, Is.EqualTo(new[] { "int 0..1", "double", "int 0..1", "double", "int 0..1", "int 0..100", "int 0..1" }));
+        Assert.That(levels.Draws, Is.EqualTo(new[] { "int 0..1", "int 0..3", "int 0..2" }));
+    }
+
+    [Test]
+    public void WithoutAnotherSourceTheOptionLevelsUseTheStaticOne()
+    {
+        var random = new ScriptedRandomSource(0, 0.1, 0, 0.2, 0, 10);
+        var kill = new MonsterKill { Monster = new DropMonster { Level = 15, DropItemGroups = [new() { Chance = 1, ItemType = SpecialItemType.RandomItem }] } };
+
+        var item = new DefaultDropGenerator(new DropConfiguration { Items = [Kris] }, random).GenerateItemDrops(kill).Items.Single();
+
+        Assert.That(item.Options, Has.Count.EqualTo(2));
+        Assert.That(random.Draws, Has.Count.EqualTo(6));
     }
 
     [TestCase(SpecialItemType.Excellent, true)]
@@ -426,13 +413,13 @@ internal class DropItemTests
     }
 
     [Test]
-    public void AnAncientBoxGroupWithoutItemsDrawsALevel()
+    public void AnAncientBoxGroupTakesAnyAncientItemAndDrawsALevel([Values] bool hasOwnItems)
     {
         var definition = new DropItemDefinition { Durability = 40, MaximumItemLevel = 11, Sets = [Ancient] };
-        var group = new BoxDropItemGroup { Chance = 1, ItemType = SpecialItemType.Ancient, MinimumLevel = 5, MaximumLevel = 7 };
+        var group = new BoxDropItemGroup { Chance = 1, ItemType = SpecialItemType.Ancient, PossibleItems = hasOwnItems ? [Kris] : [], MinimumLevel = 5, MaximumLevel = 7 };
         var random = new ScriptedRandomSource(0.5, 0, 0, 1, 6);
 
-        var item = new DefaultDropGenerator(new DropConfiguration { Items = [definition] }, random).GenerateItemDrop([group]).Items.Single();
+        var item = new DefaultDropGenerator(new DropConfiguration { Items = [definition] }, random, random).GenerateItemDrop([group]).Items.Single();
 
         Assert.That((item.Level, item.Durability, item.IsAncient), Is.EqualTo((6, 60, true)));
         Assert.That(random.Draws, Is.EqualTo(new[] { "double", "int 0..1", "int 0..1", "int 0..2", "int 5..8" }));
@@ -466,20 +453,20 @@ internal class DropItemTests
 
     /// <summary>Unconfirmed: the chance is still drawn when no option is left.</summary>
     [Test]
-    public void AUsedUpPoolStillDrawsTheChance()
+    public void AUsedUpPoolStillDrawsTheChanceUntilItSucceeds()
     {
-        var definition = new DropItemDefinition { OptionPools = [new([Luck], 1, 3)] };
-        var random = new ScriptedRandomSource(0, 0.5, 0, 0, 0.5, 0.5);
+        var definition = new DropItemDefinition { OptionPools = [new([Luck], 0.5f, 6)] };
+        var random = new ScriptedRandomSource(0, 0.6, 0.5, 0, 0, 0.6, 0.5);
 
         var item = Generate(random, SpecialItemType.RandomItem, 0, definition)!;
 
         Assert.That(item.Options, Has.Count.EqualTo(1));
-        Assert.That(random.Draws, Is.EqualTo(new[] { "int 0..1", "double", "int 0..1", "int 0..1", "double", "double" }));
+        Assert.That(random.Draws, Is.EqualTo(new[] { "int 0..1", "double", "double", "int 0..1", "int 0..1", "double", "double" }));
     }
 
-    [TestCase(0, 50, 62)]
-    [TestCase(10, 60, 72)]
-    [TestCase(40, 90, 102)]
+    [TestCase(0, 50, 61)]
+    [TestCase(10, 60, 71)]
+    [TestCase(40, 90, 101)]
     public void TheLevelDeltaOfExcellentItemsCanBeSet(int delta, int lowest, int highest)
     {
         var configuration = new DropConfiguration { Items = [new() { DropLevel = 50 }], ExcellentItemDropLevelDelta = delta };
@@ -543,7 +530,7 @@ internal class DropItemTests
         }
 
         var level = type == SpecialItemType.Excellent ? monsterLevel - 25 : monsterLevel;
-        return level - definition.DropLevel is >= 0 and <= 12
+        return level - definition.DropLevel is >= 0 and < 12
             && (definition.MaximumDropLevel ?? 1000) >= level
             && (definition.MaximumSockets > 0) == (type == SpecialItemType.SocketItem);
     }
@@ -573,6 +560,6 @@ internal class DropItemTests
     private static GeneratedItem? Generate(IRandomizer random, DropConfiguration configuration, DropItemGroup group, int monsterLevel)
     {
         var kill = new MonsterKill { Monster = new DropMonster { Level = monsterLevel, DropItemGroups = [group] } };
-        return new DefaultDropGenerator(configuration, random).GenerateItemDrops(kill).Items.SingleOrDefault();
+        return new DefaultDropGenerator(configuration, random, random).GenerateItemDrops(kill).Items.SingleOrDefault();
     }
 }

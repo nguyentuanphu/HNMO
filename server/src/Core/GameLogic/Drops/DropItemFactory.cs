@@ -9,12 +9,11 @@ namespace HNMO.GameLogic;
 /// </summary>
 internal sealed class DropItemFactory
 {
-    private const int MaximumLevelGap = 12;
+    private const int LevelWindow = 12;
     private const int MonsterLevelsPerItemLevel = 3;
     private const int SkillPercent = 50;
 
     private readonly DropConfiguration _configuration;
-    private readonly bool _isClassic;
     private readonly int _maximumOptionLevel;
 
     /// <summary>
@@ -24,7 +23,6 @@ internal sealed class DropItemFactory
     public DropItemFactory(DropConfiguration configuration)
     {
         this._configuration = configuration;
-        this._isClassic = configuration.Realm == RealmKind.Classic;
         this._maximumOptionLevel = configuration.MaximumItemOptionLevelDrop is >= 1 and <= 4 and var level ? level : 3;
     }
 
@@ -33,17 +31,13 @@ internal sealed class DropItemFactory
     /// <param name="ownItems">The fitting items of the group's own list; empty if it has no own list.</param>
     /// <param name="monsterLevel">The level of the monster; <c>null</c> for boxes and events.</param>
     /// <param name="random">The random source.</param>
+    /// <param name="levelRandom">The random source for the level of options and ancient bonuses.</param>
     /// <returns>The item, or <c>null</c> when no item fits.</returns>
-    public GeneratedItem? Create(DropItemGroup group, IReadOnlyList<DropItemDefinition> ownItems, int? monsterLevel, IRandomizer random)
+    public GeneratedItem? Create(DropItemGroup group, IReadOnlyList<DropItemDefinition> ownItems, int? monsterLevel, IRandomizer random, IRandomizer levelRandom)
     {
-        if (this._isClassic && group.ItemType is SpecialItemType.Ancient or SpecialItemType.SocketItem)
-        {
-            return null;
-        }
-
         var hasOwnItems = ownItems.Count > 0;
         var candidates = (hasOwnItems ? ownItems : this.FindGeneralItems(group.ItemType, monsterLevel))
-            .Where(definition => definition.IsActive && !(this._isClassic && definition.IsMuunOrPentagram))
+            .Where(definition => definition.IsActive && (group.ItemType != SpecialItemType.Excellent || definition.MaximumSockets == 0))
             .ToList();
         if (candidates.SelectRandom(random) is not { } selected)
         {
@@ -56,7 +50,7 @@ internal sealed class DropItemFactory
             item.Level = Math.Min((level - selected.DropLevel) / MonsterLevelsPerItemLevel, selected.MaximumItemLevel);
         }
 
-        this.AddOptions(item, group, random);
+        this.AddOptions(item, group, random, levelRandom);
 
         // A level which is set afterwards doesn't raise the durability.
         item.Durability = ItemDurability.GetMaximumOfOnePiece(item);
@@ -88,12 +82,12 @@ internal sealed class DropItemFactory
         }
     }
 
-    private static void AddAncientSet(GeneratedItem item, IRandomizer random)
+    private static void AddAncientSet(GeneratedItem item, IRandomizer random, IRandomizer levelRandom)
     {
         item.AncientSet = item.Definition.Sets.Where(set => set.IsAncient).ToList().SelectRandom(random);
         if (item.AncientSet?.BonusOption is { } bonus)
         {
-            item.Add(bonus, bonus.Levels.SelectRandom(random));
+            item.Add(bonus, bonus.Levels.SelectRandom(levelRandom));
         }
     }
 
@@ -127,14 +121,14 @@ internal sealed class DropItemFactory
         }
 
         return items.Where(definition => definition.CanDropAtMonsterLevel(level)
-            && level - definition.DropLevel <= MaximumLevelGap
+            && definition.DropLevel > level - LevelWindow
             && (definition.MaximumSockets > 0) == (type == SpecialItemType.SocketItem));
     }
 
-    private void AddOptions(GeneratedItem item, DropItemGroup group, IRandomizer random)
+    private void AddOptions(GeneratedItem item, DropItemGroup group, IRandomizer random, IRandomizer levelRandom)
     {
-        this.AddRandomOptions(item, random);
-        if (item.Definition.MaximumSockets > 0 && group.ItemType != SpecialItemType.Excellent && !this._isClassic)
+        this.AddRandomOptions(item, random, levelRandom);
+        if (item.Definition.MaximumSockets > 0)
         {
             item.SocketCount = random.NextInt(1, item.Definition.MaximumSockets + 1);
         }
@@ -148,7 +142,7 @@ internal sealed class DropItemFactory
         else if (group.ItemType == SpecialItemType.Ancient)
         {
             item.HasSkill = item.Definition.CanHaveSkill;
-            AddAncientSet(item, random);
+            AddAncientSet(item, random, levelRandom);
         }
         else
         {
@@ -156,11 +150,11 @@ internal sealed class DropItemFactory
         }
     }
 
-    private void AddRandomOptions(GeneratedItem item, IRandomizer random)
+    private void AddRandomOptions(GeneratedItem item, IRandomizer random, IRandomizer levelRandom)
     {
         foreach (var pool in item.Definition.OptionPools)
         {
-            if (!pool.AddsRandomly || pool.Contains(ItemOptionKind.Excellent) || (this._isClassic && pool.Contains(ItemOptionKind.Guardian)))
+            if (!pool.AddsRandomly || pool.Contains(ItemOptionKind.Excellent))
             {
                 continue;
             }
@@ -168,10 +162,17 @@ internal sealed class DropItemFactory
             var remaining = pool.Options.ToList();
             for (var i = 0; i < pool.MaximumOptionsPerItem; i++)
             {
-                if (random.NextRandomBool(pool.AddChance) && TakeRandom(remaining, random) is { } option)
+                if (!random.NextRandomBool(pool.AddChance))
                 {
-                    item.Add(option, this.SelectLevel(option, random));
+                    continue;
                 }
+
+                if (TakeRandom(remaining, random) is not { } option)
+                {
+                    break;
+                }
+
+                item.Add(option, this.SelectLevel(option, levelRandom));
             }
         }
     }
