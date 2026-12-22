@@ -24,7 +24,7 @@ public static partial class ProblemReporter
     private static readonly Regex InlineSecretRegex = CreateInlineSecretRegex();
 
     /// <summary>
-    /// Redacts sensitive values from INI / log lines (login usernames, passwords, tokens, tickets, cookies, encrypted blobs).
+    /// Redacts sensitive values from INI / log lines (login usernames, passwords, tokens, tickets, cookies, encrypted blobs, device id).
     /// </summary>
     /// <param name="rawText">Raw input text.</param>
     /// <returns>Redacted text safe for support attachment.</returns>
@@ -244,9 +244,9 @@ public static partial class ProblemReporter
         writer.Write(text);
     }
 
-    [GeneratedRegex("(login|user|password|pass|pwd|token|ticket|secret|key|cookie|encrypted)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex("(login|user|password|pass|pwd|token|ticket|secret|key|cookie|encrypted|device_?id)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex CreateSecretKeyRegex();
 
-    [GeneratedRegex(@"\b(ticket|token|password|pass|pwd|cookie|secret)=([^\s&;""']+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b(ticket|token|password|pass|pwd|cookie|secret|device_?id)=([^\s&;""']+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex CreateInlineSecretRegex();
 }

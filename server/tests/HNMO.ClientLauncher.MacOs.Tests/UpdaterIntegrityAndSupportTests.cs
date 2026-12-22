@@ -359,6 +359,31 @@ public sealed class UpdaterIntegrityAndSupportTests
         });
     }
 
+    /// <summary>The report has the player's settings, but not the random id of the computer.</summary>
+    [Test]
+    public void ProblemReport_LeavesOutTheDeviceId()
+    {
+        const string deviceId = "0f8fad5b-d9cb-469f-a165-70867728950e";
+        var userConfigRoot = Path.Combine(_tempDir, "user-config", "HNMO");
+        Directory.CreateDirectory(userConfigRoot);
+        File.WriteAllText(Path.Combine(userConfigRoot, "client.ini"), $"[CONNECTION SETTINGS]\nDeviceId = {deviceId}\nPort=44405\n[Window]\nWidth=1280\n");
+        File.WriteAllText(Path.Combine(_tempDir, "HNMO-error.log"), $"connected with deviceid={deviceId} to the server\n");
+
+        var zipPath = ProblemReporter.CreateReportArchive(_tempDir, _tempDir, userConfigRoot: userConfigRoot);
+
+        using var zip = ZipFile.OpenRead(zipPath);
+        foreach (var entry in zip.Entries)
+        {
+            using var reader = new StreamReader(entry.Open());
+            var text = reader.ReadToEnd();
+            Assert.That(text, Does.Not.Contain(deviceId), entry.FullName);
+            if (entry.FullName == "safe-config.json")
+            {
+                Assert.That(text, Does.Contain("Port=44405").And.Contain("Width=1280"), "the user's client.ini was read");
+            }
+        }
+    }
+
     [Test]
     public void ServerLogoLoader_AndLocalization_ValidatePngAndLanguageTables()
     {
