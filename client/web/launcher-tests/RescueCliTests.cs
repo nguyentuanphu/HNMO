@@ -37,7 +37,7 @@ public sealed class RescueCliTests
         var (code, text) = await this.RunAsync(answer);
 
         Assert.That(code, Is.EqualTo(exitCode), text);
-        Assert.That(hnmo.Calls, Is.EqualTo(exitCode == 0 ? new[] { "rollback snap-1", "restart", "operation" } : Array.Empty<string>()));
+        Assert.That(hnmo.Calls, Is.EqualTo(exitCode == 0 ? new[] { "rollback snap-1", "restart", "operation", "operation" } : Array.Empty<string>()));
         Assert.That(hnmo.EverRefused, Is.False, "every request carries the host key");
         Assert.That(text, Does.Not.Contain(Secret));
     }
@@ -162,12 +162,17 @@ public sealed class RescueCliTests
             app.MapPost("/api/control/restart", () =>
             {
                 fake.Calls.Add("restart");
-                return Results.Json(new { operationId = "op-1", state = "accepted" }, statusCode: 202);
+                return Results.Json(new { operationId = "op-1", state = "accepted", ok = false }, statusCode: 202);
             });
             app.MapGet("/api/control/operations/op-1", () =>
             {
                 fake.Calls.Add("operation");
-                return restartWorks ? Results.Json(new { state = "done" }) : Results.Json(new { state = "failed", error = "port in use" });
+                if (fake.Calls.Count(call => call == "operation") == 1)
+                {
+                    return Results.Json(new { operationId = "op-1", state = "accepted", ok = false });
+                }
+
+                return restartWorks ? Results.Json(new { state = "done", ok = true }) : Results.Json(new { state = "failed", ok = false, error = "port in use" });
             });
             await app.StartAsync();
             var port = new Uri(app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single()).Port;

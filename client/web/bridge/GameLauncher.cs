@@ -5840,6 +5840,14 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     {
         try
         {
+            if (this.IsDatabaseGone())
+            {
+                // The computer lost power or the database was killed: its postmaster.pid is left over and there is nothing to stop.
+                logger.LogInformation("The database isn't running any more; there is nothing to stop.");
+                this._databaseStarted = false;
+                return (true, null);
+            }
+
             var pgStopSeconds = Math.Max(30, (int)DatabaseStopTimeout.TotalSeconds);
             var waitMs = (int)Math.Clamp(DatabaseStopTimeout.TotalMilliseconds + 5_000, 35_000, int.MaxValue);
             using var process = Process.Start(new ProcessStartInfo(this.PostgresTool("pg_ctl"), ["stop", "-D", this.DatabaseDirectory, "-m", mode, "-w", "-t", pgStopSeconds.ToString()])
@@ -5894,6 +5902,60 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             this.LastError = msg;
             logger.LogWarning(ex, "The database didn't stop cleanly.");
             return (false, msg);
+        }
+    }
+
+    // Asked before a stop: "pg_ctl stop" fails when the process in postmaster.pid is gone.
+    private bool IsDatabaseGone()
+    {
+        if (this.RemoveDatabasePidOfAnotherProgram())
+        {
+            return true;
+        }
+
+        using var process = Process.Start(new ProcessStartInfo(this.PostgresTool("pg_ctl"), ["status", "-D", this.DatabaseDirectory])
+        {
+            UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true,
+        });
+        if (process is null)
+        {
+            return false;
+        }
+
+        process.OutputDataReceived += static (_, _) => { };
+        process.ErrorDataReceived += static (_, _) => { };
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+        const int noServerIsRunning = 3;
+        return process.WaitForExit(10_000) && process.ExitCode == noServerIsRunning;
+    }
+
+    // After a power cut the number in postmaster.pid can belong to another program: PostgreSQL's tools would take that one for the
+    // database, signal it at a stop, and refuse to start. Only a program which surely isn't PostgreSQL counts; in doubt the file stays.
+    private bool RemoveDatabasePidOfAnotherProgram()
+    {
+        var pidFile = Path.Combine(this.DatabaseDirectory, "postmaster.pid");
+        try
+        {
+            if (!File.Exists(pidFile) || !int.TryParse(File.ReadLines(pidFile).FirstOrDefault()?.Trim(), out var id) || id <= 0)
+            {
+                return false;
+            }
+
+            using var process = Process.GetProcessById(id);
+            var name = process.ProcessName;
+            if (name.Length == 0 || name.StartsWith("postgres", StringComparison.OrdinalIgnoreCase) || name.StartsWith("postmaster", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            logger.LogInformation("The database's old process number {ProcessId} belongs to another program ({Program}) now; the left-over postmaster.pid is removed.", id, name);
+            File.Delete(pidFile);
+            return true;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            return false; // No such process (PostgreSQL handles that itself), or nothing can be said about it.
         }
     }
 
@@ -6463,6 +6525,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             }
         }
 
+        this.RemoveDatabasePidOfAnotherProgram();
         if (File.Exists(Path.Combine(this.DatabaseDirectory, "postmaster.pid")) && await this.DatabaseRunningAsync(cancellationToken).ConfigureAwait(false))
         {
             // Still running from an earlier start whose window was closed hard: use it.
