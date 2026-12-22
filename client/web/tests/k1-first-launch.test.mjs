@@ -110,8 +110,6 @@ test('L3 UX: accept checkboxes stay synced, buttons remain clickable, unchecked 
     haGoogleBtn: makeEl('haGoogleBtn'),
     haForm: makeEl('haForm'),
     haSubmit: makeEl('haSubmit'),
-    langEn: makeEl('langEn'),
-    langVi: makeEl('langVi'),
     'page-help': pageHelp,
   };
   els.haGoogleBtn.disabled = true;
@@ -170,8 +168,13 @@ test('L3 UX: accept checkboxes stay synced, buttons remain clickable, unchecked 
     assert.equal(els.haDisclaimerCheck.focused, true);
     assert.equal(els.haDisclaimerCheck.scrolled, true);
 
-    // Switch to VI -> inline prompt and PageHelp bar both switch to Vietnamese.
-    els.langVi.dispatch('click');
+    // The shared switch reloads the page in Vietnamese -> an old choice of the browser doesn't override it.
+    store.set('hnmo_lang', 'en');
+    globalThis.document.documentElement.lang = 'vi';
+    const viMod = await import(`${pathToFileURL(createHostJsPath).href}?t=vi${Date.now()}`);
+    viMod.initCreateHostAccount();
+    await new Promise((r) => setTimeout(r, 20));
+    els.haGoogleForm.dispatch('submit');
     assert.equal(els.haStatusMsg.textContent, "Hãy tích ô 'Tôi đã đọc và đồng ý' trước");
     assert.equal(pageHelpLabel.textContent, 'Trợ giúp');
     assert.match(pageHelpText.textContent, /Tạo tài khoản quản trị viên đầu tiên/);
