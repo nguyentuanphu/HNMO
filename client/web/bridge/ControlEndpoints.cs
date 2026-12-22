@@ -211,7 +211,7 @@ internal sealed record ControlServiceRequest(string Action);
 // this folder; a backup from another folder is then refused with 409 installIdChoiceRequired).
 internal sealed record ControlRestoreRequest(string FileName, string? InstallId = null, bool AllowMissingRealms = false, bool AllowLegacyUnverified = false);
 
-internal sealed record ControlSnapshotActionRequest(string SnapshotId);
+internal sealed record ControlSnapshotActionRequest(string SnapshotId, bool Confirm = false);
 
 internal sealed record ControlRouteDecision(string? RedirectUrl, string? HtmlFile);
 
@@ -891,8 +891,13 @@ internal static class ControlEndpoints
 
             var snap = launcher?.GetStartupSnapshot();
             var seasonSwitches = ResolveSeasonSwitchBanners(launcher, saveDir);
+            var interruptedRestore = launcher is { IsRestoreInProgress: false }
+                ? launcher.PruneAndListPendingSnapshots().FirstOrDefault(static s => s.CanRollback)
+                : null;
             return Results.Ok(new
             {
+                interruptedRestoreId = interruptedRestore?.Id,
+                interruptedRestoreTime = interruptedRestore?.CreatedSydney,
                 gameName,
                 logoUrl = hostBrand.EffectiveWebsiteLogoUrl,
                 accentColor = hostBrand.AccentColor,
@@ -1823,6 +1828,19 @@ internal static class ControlEndpoints
             if (launcher?.IsRestoreInProgress == true)
             {
                 return Results.Conflict(new { ok = false, message = "Cannot discard snapshot while restore is in progress. / Không thể xoá bản chụp trong khi đang khôi phục." });
+            }
+
+            // It can be the only complete copy of the game data (i369), so it is never deleted by one click.
+            if (!req.Confirm
+                && ControlOperations.ResolveRestoreSnapshotDirectory(saveDir, req.SnapshotId) is { } rescueDir
+                && ControlOperations.IsRollbackEligibleManifest(ControlOperations.TryReadRestoreSnapshotManifest(rescueDir)))
+            {
+                return Results.Conflict(new
+                {
+                    ok = false,
+                    messageKey = "discardNeedsConfirm",
+                    message = "This is the copy of your game data from before the restore. Confirm that you want to delete it for good. / Đây là bản dữ liệu game trước khi khôi phục. Hãy xác nhận nếu muốn xóa hẳn.",
+                });
             }
 
             return ControlOperations.DiscardRestoreSnapshot(saveDir, req.SnapshotId)

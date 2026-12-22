@@ -1618,8 +1618,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         if (inProgressSnapshot is not null)
         {
             return (
-                $"Previous restore ({inProgressSnapshot.Id}) was interrupted mid-restore; realms cannot start until you Roll back to the snapshot or Discard it on the Control page or Admin Panel.",
-                $"Lần khôi phục trước ({inProgressSnapshot.Id}) đã bị gián đoạn giữa chừng; không thể khởi động máy chủ cho đến khi bạn Hoàn tác về bản chụp hoặc Bỏ bản chụp trên trang Control hoặc Admin Panel.");
+                $"The last restore ({inProgressSnapshot.Id}) stopped halfway, so the realms can't start. Your data from before it is safe: press \"Get my data back\" in the HNMO window, or on the rescue page http://localhost:{options.WebPort}/control on this computer.",
+                $"Lần khôi phục trước ({inProgressSnapshot.Id}) bị dừng giữa chừng nên chưa bật được cụm nào. Dữ liệu trước đó vẫn còn: bấm \"Lấy lại dữ liệu\" trong cửa sổ HNMO, hoặc trên trang cứu hộ http://localhost:{options.WebPort}/control ở máy này.");
         }
 
         return null;
@@ -3180,27 +3180,6 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     "This incomplete snapshot has no in-progress manifest (no live data was changed). Roll back is refused; discard this snapshot instead. / Bản chụp này chưa hoàn tất trước khi dữ liệu gốc thay đổi (dữ liệu hiện tại vẫn nguyên vẹn). Không thể hoàn tác; hãy bỏ bản chụp này.");
             }
 
-            var stopReport = await this.StopNowWithReportUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);
-            if (!stopReport.AllRealmsExited || this.AnyRealmProcessRunning())
-            {
-                return new RestoreExecutionOutcome(
-                    false,
-                    false,
-                    StatusCodes.Status409Conflict,
-                    "restoreRealmsStillRunning",
-                    stopReport.Error ?? "Cannot roll back snapshot while a realm is running. / Không thể hoàn tác khi cụm máy chủ đang chạy.");
-            }
-
-            if (!stopReport.DatabaseStoppedOk)
-            {
-                return new RestoreExecutionOutcome(
-                    false,
-                    false,
-                    StatusCodes.Status409Conflict,
-                    "restoreStopFailed",
-                    $"Cannot roll back snapshot because stopping the server failed ({stopReport.Error}). / Không thể hoàn tác vì tắt máy chủ thất bại ({stopReport.Error}).");
-            }
-
             Volatile.Write(ref this._activeRestoreRunId, snapshotId);
             var dbFiles = new List<(string Db, string File)>();
             foreach (var sub in new[] { Path.Combine(runDir, "db"), runDir })
@@ -3231,6 +3210,50 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 .Where(db => IsSafeDatabaseIdentifier(db) && !preExisting.Contains(db))
                 .Distinct(StringComparer.Ordinal)
                 .ToList();
+
+            // Every rescue copy is checked before anything is stopped or dropped (i369): with one missing or cut off, nothing is
+            // changed and the rescue copy stays.
+            if (allowDatabaseRestore)
+            {
+                try
+                {
+                    if ((manifest?.Databases ?? []).FirstOrDefault(db => dbFiles.All(x => x.Db != db)) is { } missingDb)
+                    {
+                        throw new InvalidDataException(DatabaseRestoreCoordinator.MissingRescueCopyMessage(missingDb));
+                    }
+
+                    foreach (var (_, file) in dbFiles)
+                    {
+                        await DatabaseRestoreCoordinator.VerifyCompressedDumpAsync(file, CancellationToken.None).ConfigureAwait(false);
+                    }
+                }
+                catch (InvalidDataException ex)
+                {
+                    logger.LogError(ex, "The rescue copy {SnapshotId} can't be used; nothing was changed.", snapshotId);
+                    return new RestoreExecutionOutcome(false, false, StatusCodes.Status409Conflict, "rescueCopyNotUsable", ex.Message);
+                }
+            }
+
+            var stopReport = await this.StopNowWithReportUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);
+            if (!stopReport.AllRealmsExited || this.AnyRealmProcessRunning())
+            {
+                return new RestoreExecutionOutcome(
+                    false,
+                    false,
+                    StatusCodes.Status409Conflict,
+                    "restoreRealmsStillRunning",
+                    stopReport.Error ?? "Cannot roll back snapshot while a realm is running. / Không thể hoàn tác khi cụm máy chủ đang chạy.");
+            }
+
+            if (!stopReport.DatabaseStoppedOk)
+            {
+                return new RestoreExecutionOutcome(
+                    false,
+                    false,
+                    StatusCodes.Status409Conflict,
+                    "restoreStopFailed",
+                    $"Cannot roll back snapshot because stopping the server failed ({stopReport.Error}). / Không thể hoàn tác vì tắt máy chủ thất bại ({stopReport.Error}).");
+            }
 
             var dbRestored = false;
             if (allowDatabaseRestore && (dbFiles.Count > 0 || newlyCreatedDbs.Count > 0))
@@ -3400,6 +3423,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     var db = mutatedExisting[i];
                     if (!snapshotPaths.TryGetValue(db, out var snapPath) || !File.Exists(snapPath))
                     {
+                        rollbackErrors.Add(new FileNotFoundException(DatabaseRestoreCoordinator.MissingRescueCopyMessage(db)));
                         continue;
                     }
 

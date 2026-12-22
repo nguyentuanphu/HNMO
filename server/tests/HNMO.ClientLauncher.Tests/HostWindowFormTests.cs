@@ -738,6 +738,54 @@ public class HostWindowFormTests
         }
     }
 
+    /// <summary>i369: after a restore which stopped halfway the window itself offers the way back, also without a host account.</summary>
+    /// <param name="language">The UI language (<c>en</c> or <c>vi</c>).</param>
+    /// <param name="scale">The display scale.</param>
+    [TestCase("en", 1.0F)]
+    [TestCase("vi", 1.0F)]
+    [TestCase("en", 1.5F)]
+    [TestCase("vi", 1.5F)]
+    public void InterruptedRestore_ShowsTheWayBack_AndHidesWhenSolved(string language, float scale)
+    {
+        using var form = CreateForm(language, out var tempDir);
+        try
+        {
+            var vi = language == "vi";
+            if (scale > 1)
+            {
+                form.Scale(new SizeF(scale, scale));
+                form.Size = new Size(1080, 760);
+            }
+
+            form.UpdateStatus(TrayStatus.Ready);
+            form.ApplySummary(CreateSampleSummary(hostAccountReady: false));
+            var card = GetPrivateField<Control>(form, "_interruptedRestoreCard");
+            Assert.That(card.Visible, Is.False);
+            Assert.That(form.ActionButtons["restore-undo"].Single().Enabled, Is.False);
+
+            var summary = System.Text.Json.Nodes.JsonNode.Parse(CreateSampleSummary(hostAccountReady: false).GetRawText())!;
+            summary["interruptedRestoreId"] = "20261222T110000000Z-rescue";
+            summary["interruptedRestoreTime"] = "2026-12-22 22:00";
+            form.ApplySummary(JsonSerializer.SerializeToElement(summary));
+            form.PerformLayout();
+
+            Assert.That(card.Visible, Is.True);
+            Assert.That(form.ActionButtons["restore-undo"].Single().Text, Is.EqualTo(vi ? "Lấy lại dữ liệu" : "Get my data back"));
+            Assert.That(form.ActionButtons["restore-undo"].Single().Enabled, Is.True);
+            Assert.That(form.ActionButtons["restore-discard"].Single().Enabled, Is.True);
+            Assert.That(DescendantsOf<Label>(card).Any(l => l.Text.Contains("2026-12-22 22:00", StringComparison.Ordinal)), Is.True);
+            AssertNoClippedLabels(card, $"{language} {scale}");
+
+            form.ApplySummary(CreateSampleSummary(hostAccountReady: true));
+            Assert.That(card.Visible, Is.False);
+            Assert.That(form.ActionButtons["restore-undo"].Single().Enabled, Is.False);
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
     /// <summary>#753 review (High 1): a refused shutdown does not mark HNMO stopped; the tray keeps following it.</summary>
     [Test]
     public async Task StopHnmo_RefusedShutdown_DoesNotMarkStoppedAsync()

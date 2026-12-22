@@ -30,6 +30,7 @@ public partial class ServerControl : ComponentBase, IDisposable
     private List<PortStatusDto> _ports = [];
     private string? _confirmRestoreFile;
     private string? _restoreAnywayFile;
+    private string? _discardSnapshotId;
     private bool _restoreAnywayAllowLegacy;
     private string? _restoreLegacyFile;
     private string? _lastMessageKey;
@@ -624,11 +625,28 @@ public partial class ServerControl : ComponentBase, IDisposable
             L("Rolled back to the pre-restore snapshot.", "Đã khôi phục về bản chụp trước khi lỗi."),
             new { snapshotId }).ConfigureAwait(true);
 
-    private async Task DiscardSnapshotAsync(string snapshotId) =>
+    /// <summary>Asks first when the snapshot is the way back to the data from before the restore (i369).</summary>
+    /// <param name="snapshotId">The snapshot.</param>
+    /// <param name="holdsData">Whether live data was already changed, so the snapshot may be the only complete copy.</param>
+    private async Task AskDiscardSnapshotAsync(string snapshotId, bool holdsData)
+    {
+        if (holdsData)
+        {
+            this._discardSnapshotId = snapshotId;
+            return;
+        }
+
+        await this.DiscardSnapshotAsync(snapshotId).ConfigureAwait(true);
+    }
+
+    private async Task DiscardSnapshotAsync(string snapshotId)
+    {
+        this._discardSnapshotId = null;
         await this.PostActionAsync(
             "/api/control/restore-snapshots/discard",
             L("Pre-restore snapshot discarded.", "Đã xoá bản chụp trước sự cố."),
-            new { snapshotId }).ConfigureAwait(true);
+            new { snapshotId, confirm = true }).ConfigureAwait(true);
+    }
 
     private async Task ToggleAutoStartAsync(ChangeEventArgs args)
     {

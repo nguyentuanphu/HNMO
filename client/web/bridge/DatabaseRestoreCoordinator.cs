@@ -369,6 +369,7 @@ internal static class DatabaseRestoreCoordinator
                         var db = mutatedExisting[i];
                         if (!snapshotPaths.TryGetValue(db, out var snapPath) || !File.Exists(snapPath))
                         {
+                            rollbackErrors.Add(new FileNotFoundException(MissingRescueCopyMessage(db)));
                             continue;
                         }
 
@@ -533,6 +534,63 @@ internal static class DatabaseRestoreCoordinator
             {
                 await activeSession.DisposeAsync().ConfigureAwait(false);
             }
+        }
+    }
+
+    /// <summary>The text when the backup or the rescue copy couldn't be read to its end.</summary>
+    internal const string IncompleteInputMessage =
+        "The backup could not be read to the end, so the restore is not complete. / Không đọc được hết bản sao lưu nên khôi phục chưa hoàn tất.";
+
+    /// <summary>The text when the rescue copy of one database is gone.</summary>
+    /// <param name="database">The database name.</param>
+    /// <returns>The text in English and Vietnamese.</returns>
+    internal static string MissingRescueCopyMessage(string database) =>
+        $"The rescue copy of the database {database} is missing. / Thiếu bản cứu của cơ sở dữ liệu {database}.";
+
+    /// <summary>
+    /// Reads a rescue copy (<c>*.sql.gz</c>) to its end and compares its length with the one its gzip footer names, before the
+    /// database it replaces is dropped (i369): a computer that lost power can leave a cut-off file behind.
+    /// </summary>
+    /// <param name="compressedPath">The rescue copy.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <exception cref="InvalidDataException">The file can't be read or is cut off.</exception>
+    public static async Task VerifyCompressedDumpAsync(string compressedPath, CancellationToken cancellationToken)
+    {
+        var message = $"The rescue copy {Path.GetFileName(compressedPath)} can't be read or is not complete. / Bản cứu {Path.GetFileName(compressedPath)} không đọc được hoặc không đầy đủ.";
+        var buffer = ArrayPool<byte>.Shared.Rent(64 * 1024);
+        try
+        {
+            await using var source = new FileStream(compressedPath, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 64 * 1024, useAsync: true);
+            long total = 0;
+            await using (var gzip = new GZipStream(source, CompressionMode.Decompress, leaveOpen: true))
+            {
+                int read;
+                while ((read = await gzip.ReadAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false)) > 0)
+                {
+                    total += read;
+                }
+            }
+
+            const int gzipFooterLength = 4;
+            if (total == 0 || source.Length < gzipFooterLength)
+            {
+                throw new InvalidDataException(message);
+            }
+
+            source.Seek(-gzipFooterLength, SeekOrigin.End);
+            await source.ReadExactlyAsync(buffer.AsMemory(0, gzipFooterLength), cancellationToken).ConfigureAwait(false);
+            if (System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(buffer) != unchecked((uint)total))
+            {
+                throw new InvalidDataException(message);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException || (ex is InvalidDataException && ex.Message != message))
+        {
+            throw new InvalidDataException(message, ex);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
         }
     }
 
@@ -730,14 +788,17 @@ internal static class DatabaseRestoreCoordinator
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException("psql could not start.");
         var output = proc.StandardOutput.ReadToEndAsync(cancellationToken);
         var error = proc.StandardError.ReadToEndAsync(cancellationToken);
+        IOException? inputError = null;
         try
         {
             await writeInputAsync(proc.StandardInput.BaseStream, cancellationToken).ConfigureAwait(false);
             await proc.StandardInput.BaseStream.FlushAsync(cancellationToken).ConfigureAwait(false);
         }
-        catch (IOException)
+        catch (IOException ex)
         {
-            // psql may exit early on syntax/connection error; ExitCode handling below surfaces stderr.
+            // Either psql went away (its exit code and stderr tell more below), or the backup itself couldn't be opened or read
+            // to the end (i369). psql ends a cut-off input with exit code 0, so this must never count as a success.
+            inputError = ex;
         }
         finally
         {
@@ -756,6 +817,11 @@ internal static class DatabaseRestoreCoordinator
         if (proc.ExitCode != 0)
         {
             throw new InvalidOperationException($"psql failed: {errText}{outText}");
+        }
+
+        if (inputError is not null)
+        {
+            throw new InvalidDataException(IncompleteInputMessage, inputError);
         }
     }
 
@@ -1262,6 +1328,7 @@ internal static class DatabaseRestoreCoordinator
         private readonly Task<string> _errorTask;
         private readonly SqlCompatPipeFilter _filter = new();
         private bool _brokenPipe;
+        private IOException? _pipeError;
         private bool _completed;
 
         private ActivePsqlSession(Process proc, Task<string> outputTask, Task<string> errorTask)
@@ -1301,9 +1368,10 @@ internal static class DatabaseRestoreCoordinator
             {
                 await this._filter.WriteAsync(slice, this._proc.StandardInput.BaseStream, cancellationToken).ConfigureAwait(false);
             }
-            catch (IOException)
+            catch (IOException ex)
             {
                 this._brokenPipe = true;
+                this._pipeError = ex;
             }
         }
 
@@ -1317,8 +1385,9 @@ internal static class DatabaseRestoreCoordinator
                     await this._filter.FlushAsync(this._proc.StandardInput.BaseStream, cancellationToken).ConfigureAwait(false);
                     await this._proc.StandardInput.BaseStream.FlushAsync(cancellationToken).ConfigureAwait(false);
                 }
-                catch (IOException)
+                catch (IOException ex)
                 {
+                    this._pipeError = ex;
                 }
             }
 
@@ -1336,6 +1405,11 @@ internal static class DatabaseRestoreCoordinator
             if (this._proc.ExitCode != 0)
             {
                 throw new InvalidOperationException($"psql failed: {errText}{outText}");
+            }
+
+            if (this._pipeError is not null)
+            {
+                throw new InvalidDataException(IncompleteInputMessage, this._pipeError);
             }
 
             this._proc.Dispose();
