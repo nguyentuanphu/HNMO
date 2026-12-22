@@ -73,4 +73,9 @@ std::filesystem::path ResolvePlayerConfigPath(const std::filesystem::path& execu
 // temp file, and publishes atomically without overwriting an existing file or link.
 // Returns true if the legacy file was copied.
 bool MigrateLegacyConfigIfNeeded(const std::filesystem::path& legacyPath, const std::filesystem::path& userPath);
+
+// Migrates (see above) and returns the file to use for this run: `userPath`, or `legacyPath` when the player's settings
+// are still only there because the copy failed (the file was busy, or the user folder can't be written). Starting with
+// defaults instead would save them to `userPath` and hide the player's settings for good.
+std::filesystem::path PreparePlayerConfig(const std::filesystem::path& legacyPath, const std::filesystem::path& userPath);
 }

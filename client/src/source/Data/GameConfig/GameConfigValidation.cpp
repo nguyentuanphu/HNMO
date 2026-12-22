@@ -624,4 +624,28 @@ bool MigrateLegacyConfigIfNeeded(const std::filesystem::path& legacyPath, const 
     return published;
 #endif
 }
+
+std::filesystem::path PreparePlayerConfig(const std::filesystem::path& legacyPath, const std::filesystem::path& userPath)
+{
+    if (MigrateLegacyConfigIfNeeded(legacyPath, userPath))
+    {
+        return userPath;
+    }
+
+    // Another launcher or game may have made the file meanwhile, so look again.
+    std::error_code ec;
+    const auto userType = std::filesystem::symlink_status(userPath, ec).type();
+    if (userType != std::filesystem::file_type::not_found && userType != std::filesystem::file_type::none)
+    {
+        return userPath;
+    }
+
+    ec.clear();
+    if (std::filesystem::symlink_status(legacyPath, ec).type() != std::filesystem::file_type::regular)
+    {
+        return userPath;
+    }
+    const auto legacySize = std::filesystem::file_size(legacyPath, ec);
+    return !ec && legacySize <= MaxLegacyConfigBytes ? legacyPath : userPath;
+}
 }

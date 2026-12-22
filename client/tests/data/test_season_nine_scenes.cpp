@@ -112,4 +112,12 @@ TEST_CASE("Season 9 scenes: the login screen's scene before and after the Realm 
     CHECK(Scenes::ChooseScene(true, false, "s9") == SceneSeason::SeasonSix);
     CHECK(Scenes::ChooseScene(true, true, "s6") == SceneSeason::SeasonNine);
     CHECK(Scenes::ChooseScene(false, false, "arena") == SceneSeason::SeasonSix);
+    CHECK(Scenes::ChooseScene(false, false, "classic") == SceneSeason::SeasonSix);
+
+    // The launcher's Realm counts until one was entered; after that the login screen shows that one's scene.
+    CHECK(Scenes::ExpectedRealm(false, " S9 ", "s6") == "s9");
+    CHECK(Scenes::ExpectedRealm(false, "classic", "s9") == "classic");
+    CHECK(Scenes::ExpectedRealm(false, "", "s9") == "s9");
+    CHECK(Scenes::ExpectedRealm(false, "  ", "arena") == "arena");
+    CHECK(Scenes::ExpectedRealm(true, "s9", "classic") == "classic");
 }

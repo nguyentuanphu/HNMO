@@ -3,6 +3,7 @@
 #include <array>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 #include <cstdint>
@@ -62,8 +63,11 @@ enum class SceneSeason
     SeasonSix,
     SeasonNine,
 };
+// The Realm to expect until it is known: the launcher's choice (HNMO_REALM), or the saved one when the launcher gave
+// none or the player already entered a Realm in this run (`enteredRealm`; the saved one is that Realm then).
+[[nodiscard]] std::string ExpectedRealm(bool enteredRealm, std::string_view launcherRealm, std::string_view savedRealm);
 [[nodiscard]] SceneSeason ChooseScene(bool realmKnown, bool realmIsSeasonNine, std::string_view lastRealm);
 
-// The Realm names config.ini keeps ("s6", "s9", "arena").
+// The Realm names config.ini keeps ("s6", "s9", "arena", "classic").
 inline constexpr std::string_view LastRealmSeasonNine = "s9";
 } // namespace World::SeasonNineScenes

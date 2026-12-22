@@ -12,13 +12,13 @@
 #include "World/MapInfra/MapManager.h"
 
 #include <array>
-#include <cctype>
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 float RequestTerrainHeight(float xf, float yf);
@@ -34,6 +34,7 @@ namespace S9 = World::SeasonNineScenes;
 bool s_loginLoaded = false;
 bool s_loginSeasonNine = false;
 bool s_characterSeasonNine = false;
+bool s_realmChosen = false; // a Realm was entered in this run: it counts more than the launcher's choice
 
 std::optional<S9::ScenePose> ReadPose(int folder)
 {
@@ -62,23 +63,10 @@ const S9::ScenePose& PoseOf(int folder, S9::ScenePose (*fallback)())
 
 std::string LastRealm()
 {
-    if (const char* envRealm = std::getenv(CfgFiles::CfgEnvHnmoRealm); envRealm != nullptr && envRealm[0] != '\0')
-    {
-        std::string trimmed(envRealm);
-        const auto first = trimmed.find_first_not_of(" \t\r\n");
-        if (first != std::string::npos)
-        {
-            const auto last = trimmed.find_last_not_of(" \t\r\n");
-            trimmed = trimmed.substr(first, last - first + 1);
-            for (char& ch : trimmed)
-            {
-                ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-            }
-            return trimmed;
-        }
-    }
-    const std::wstring realm = GameConfig::GetInstance().GetLastRealm();
-    return std::string(realm.begin(), realm.end());
+    const char* launcherRealm = std::getenv(CfgFiles::CfgEnvHnmoRealm);
+    const std::wstring saved = GameConfig::GetInstance().GetLastRealm();
+    return S9::ExpectedRealm(s_realmChosen, launcherRealm != nullptr ? launcherRealm : "",
+                             std::string(saved.begin(), saved.end()));
 }
 
 bool RealmIsSeasonNine()
@@ -167,9 +155,10 @@ float CharacterHeight(int slot)
 
 void RealmChosen()
 {
-    const RealmKey realm = RealmSessionCache::Instance().ActiveRealm();
-    const wchar_t* name = realm == RealmKey::SeasonNine ? L"s9" : (realm == RealmKey::Arena ? L"arena" : L"s6");
-    GameConfig::GetInstance().SetLastRealm(name);
+    const std::string_view name =
+        GameLogic::SeasonNine::SeasonKeyForRealm(RealmSessionCache::Instance().ActiveRealm());
+    s_realmChosen = true;
+    GameConfig::GetInstance().SetLastRealm(std::wstring(name.begin(), name.end()));
 }
 
 bool LoginSceneNeedsReload()

@@ -15,6 +15,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <string>
 
 #include "Data/GameConfig/GameConfigConstants.h"
@@ -328,3 +329,103 @@ TEST_CASE("MigrateLegacyConfigIfNeeded copies once and never overwrites an exist
 
     std::filesystem::remove_all(tempRoot, ec);
 }
+
+namespace
+{
+struct TempFolder
+{
+    std::filesystem::path root;
+    explicit TempFolder(const char* name)
+        : root(std::filesystem::temp_directory_path() /
+               (name + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())))
+    {
+        std::filesystem::create_directories(root);
+    }
+    ~TempFolder()
+    {
+        std::error_code ignored;
+        std::filesystem::remove_all(root, ignored);
+    }
+};
+
+void WriteText(const std::filesystem::path& path, const std::string& text)
+{
+    std::filesystem::create_directories(path.parent_path());
+    std::ofstream(path, std::ios::binary | std::ios::trunc) << text;
+}
+
+std::string ReadText(const std::filesystem::path& path)
+{
+    std::ifstream in(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+} // namespace
+
+TEST_CASE("PreparePlayerConfig takes an old install over and then uses the player's file [network][server-config]")
+{
+    // The user name is outside ASCII.
+    const TempFolder temp("hnmo_cfg_prepare_");
+    const auto legacy = temp.root / "game" / "config.ini";
+    const auto user = temp.root / std::filesystem::path(L"Nguy\u1ec5n V\u0103n \u0110\u1ea1t") / "HNMO" / "config.ini";
+    CHECK(GameConfigValidation::PreparePlayerConfig(legacy, user) == user);
+    CHECK_FALSE(std::filesystem::exists(user));
+
+    WriteText(legacy, "[Window]\nWidth=1600\n");
+    CHECK(GameConfigValidation::PreparePlayerConfig(legacy, user) == user);
+    CHECK(ReadText(user) == "[Window]\nWidth=1600\n");
+
+    WriteText(legacy, "[Window]\nWidth=800\n");
+    CHECK(GameConfigValidation::PreparePlayerConfig(legacy, user) == user);
+    CHECK(ReadText(user) == "[Window]\nWidth=1600\n");
+}
+
+TEST_CASE("PreparePlayerConfig keeps an old install's settings when they can't be copied [network][server-config]")
+{
+    const TempFolder temp("hnmo_cfg_nocopy_");
+    const auto legacy = temp.root / "game" / "config.ini";
+    WriteText(legacy, "[Window]\nWidth=1600\n");
+    // A file where the user folder should be: nothing can be created below it, for any user.
+    WriteText(temp.root / "blocked", "x");
+    const auto user = temp.root / "blocked" / "HNMO" / "config.ini";
+    CHECK(GameConfigValidation::PreparePlayerConfig(legacy, user) == legacy);
+
+    // Without old settings, or with a file far too large to be one, the player's path stays.
+    CHECK(GameConfigValidation::PreparePlayerConfig(temp.root / "none.ini", user) == user);
+    WriteText(legacy, std::string(256 * 1024 + 1, 'x'));
+    CHECK(GameConfigValidation::PreparePlayerConfig(legacy, user) == user);
+}
+
+#ifndef _WIN32
+TEST_CASE("ResolveUserConfigPath follows the user's folders outside Windows [network][server-config]")
+{
+    const auto keep = [](const char* name) {
+        const char* value = std::getenv(name);
+        return value != nullptr ? std::optional<std::string>(value) : std::nullopt;
+    };
+    const auto put = [](const char* name, const std::optional<std::string>& value) {
+        value ? ::setenv(name, value->c_str(), 1) : ::unsetenv(name);
+    };
+    const auto home = keep("HOME");
+    const auto xdg = keep("XDG_CONFIG_HOME");
+
+    put("HOME", "/home/\u0111\u1ea1t");
+    put("XDG_CONFIG_HOME", std::nullopt);
+#ifdef __APPLE__
+    CHECK(GameConfigValidation::ResolveUserConfigPath() ==
+          std::filesystem::path("/home/\u0111\u1ea1t/Library/Application Support/HNMO/config.ini"));
+#else
+    CHECK(GameConfigValidation::ResolveUserConfigPath() ==
+          std::filesystem::path("/home/\u0111\u1ea1t/.config/HNMO/config.ini"));
+    put("XDG_CONFIG_HOME", "/cfg");
+    CHECK(GameConfigValidation::ResolveUserConfigPath() == std::filesystem::path("/cfg/HNMO/config.ini"));
+    put("XDG_CONFIG_HOME", "relative");
+    CHECK(GameConfigValidation::ResolveUserConfigPath() ==
+          std::filesystem::path("/home/\u0111\u1ea1t/.config/HNMO/config.ini"));
+#endif
+    put("HOME", "relative");
+    CHECK(GameConfigValidation::ResolveUserConfigPath().empty());
+
+    put("HOME", home);
+    put("XDG_CONFIG_HOME", xdg);
+}
+#endif

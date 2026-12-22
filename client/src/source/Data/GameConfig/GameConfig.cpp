@@ -114,7 +114,7 @@ GameConfig::GameConfig()
         resolvedDirectory, hnmoOverridePath, overridePath, userConfigPath);
     if (!userConfigPath.empty() && PathsEqualNormalized(m_configPath, userConfigPath))
     {
-        GameConfigValidation::MigrateLegacyConfigIfNeeded(resolvedDirectory / CfgFiles::CfgFileName, m_configPath);
+        m_configPath = GameConfigValidation::PreparePlayerConfig(resolvedDirectory / CfgFiles::CfgFileName, m_configPath);
     }
 
     Load();
@@ -146,7 +146,7 @@ void GameConfig::Load()
     m_webPort = GameConfigValidation::ParseWebPort(ReadString(CfgSectionConnectionSettings, CfgKeyWebPort, L""));
     m_webScheme = ReadString(CfgSectionConnectionSettings, CfgKeyWebScheme, L"");
     m_webCaFile = ReadString(CfgSectionConnectionSettings, CfgKeyWebCaFile, L"");
-    m_localWebHttp = ReadBool(CfgSectionConnectionSettings, CfgKeyLocalWebHttp, false);
+    m_localWebHttp = ReadBool(CfgSectionConnectionSettings, CfgKeyLocalWebHttp, CfgDefaultLocalWebHttp);
     m_serverRole = ReadString(CfgSectionConnectionSettings, CfgKeyServerRole, CfgDefaultServerRole);
     m_lastRealm = ReadString(CfgSectionConnectionSettings, CfgKeyLastRealm, L"");
 
@@ -241,7 +241,7 @@ void GameConfig::Save()
         WriteString(CfgSectionConnectionSettings, CfgKeyWebScheme, m_webScheme);
     if (!m_webCaFile.empty())
         WriteString(CfgSectionConnectionSettings, CfgKeyWebCaFile, m_webCaFile);
-    if (m_localWebHttp)
+    if (m_localWebHttp != CfgDefaults::CfgDefaultLocalWebHttp)
         WriteBool(CfgSectionConnectionSettings, CfgKeyLocalWebHttp, m_localWebHttp);
 
     WriteStringList(L"ChatCommands", L"Favourite", m_chatCommandFavourites);

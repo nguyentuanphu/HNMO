@@ -35,14 +35,14 @@ namespace CfgKeys
     inline constexpr wchar_t CfgKeyServerPort[] = L"ServerPort";
     // The host's metadata (seasons.json, website data) is read from ServerIP over WebScheme on WebPort (i173).
     // WebScheme: https (default) or http, and http only for a server on this computer (localhost, 127.x, ::1).
-    // LocalWebHttp=1: without WebScheme, http for a server on this computer and https for any other server.
+    // LocalWebHttp=1 (also when missing): without WebScheme, http for a server on this computer and https for any other server.
     // WebPort: missing means 443 for https, 8080 for http. WebCaFile: an optional PEM CA bundle for a local or QA
     // certificate authority; it replaces the system trust store for metadata requests. Never a plain-HTTP fallback.
     inline constexpr wchar_t CfgKeyWebPort[]    = L"WebPort";
     inline constexpr wchar_t CfgKeyWebScheme[]  = L"WebScheme";
     inline constexpr wchar_t CfgKeyWebCaFile[]  = L"WebCaFile";
     inline constexpr wchar_t CfgKeyLocalWebHttp[] = L"LocalWebHttp";
-    // The Realm the player last entered ("s6", "s9", "arena"): the login screen shows its scene until the Realm is known.
+    // The Realm the player last entered ("s6", "s9", "arena", "classic"): the login screen shows its scene until the Realm is known.
     inline constexpr wchar_t CfgKeyLastRealm[]  = L"LastRealm";
     inline constexpr wchar_t CfgKeyServerRole[] = L"ServerRole"; // optional: connect | game (default: by port range)
 
@@ -125,6 +125,8 @@ namespace CfgDefaults
     // 0: WebPort is not set, the scheme's default port applies (MetadataEndpoint.h).
     inline constexpr int CfgDefaultWebPort = 0;
     inline constexpr wchar_t CfgDefaultServerRole[] = L"";
+    // Only a server on this computer is concerned: every other server is read over https.
+    inline constexpr bool CfgDefaultLocalWebHttp = true;
 
     inline constexpr int CfgDefaultZoom = 1735;  // OrbitalCamera DEFAULT_RADIUS — matches Default-cam camera-to-Hero distance
 
@@ -196,6 +198,6 @@ inline constexpr wchar_t CfgFileName[] = L"config.ini";
 inline constexpr char CfgEnvConfigPath[] = "MU_CONFIG_PATH";
 // Player launcher: explicit config.ini path (e.g. %LOCALAPPDATA%\HNMO\config.ini).
 inline constexpr char CfgEnvHnmoConfigPath[] = "HNMO_CONFIG_PATH";
-// Player launcher: optional realm key ("s6", "s9", "arena") for login scene selection.
+// Player launcher: optional realm key ("s6", "s9", "arena", "classic") for the login scene until a Realm is entered.
 inline constexpr char CfgEnvHnmoRealm[] = "HNMO_REALM";
 } // namespace CfgFiles

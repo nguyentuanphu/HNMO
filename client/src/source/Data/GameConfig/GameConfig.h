@@ -70,7 +70,7 @@ public:
     std::wstring GetWebScheme() const { return m_webScheme; }
     // WebCaFile as written ("" when missing: the system trust store).
     std::wstring GetWebCaFile() const { return m_webCaFile; }
-    // LocalWebHttp (off when missing): http for a server on this computer when WebScheme is not set.
+    // LocalWebHttp (on when missing): http for a server on this computer when WebScheme is not set.
     bool GetLocalWebHttp() const { return m_localWebHttp; }
     // The role config.ini declares for ServerIP:ServerPort: "connect", "game" or "" (not declared).
     std::wstring GetServerRole() const { return m_serverRole; }

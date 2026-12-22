@@ -154,6 +154,21 @@ CharacterPlace PlaceOfSlot(const ScenePose& scene, int slot)
     return place;
 }
 
+std::string ExpectedRealm(bool enteredRealm, std::string_view launcherRealm, std::string_view savedRealm)
+{
+    const auto first = launcherRealm.find_first_not_of(" \t\r\n");
+    if (enteredRealm || first == std::string_view::npos)
+    {
+        return std::string(savedRealm);
+    }
+    std::string realm(launcherRealm.substr(first, launcherRealm.find_last_not_of(" \t\r\n") - first + 1));
+    for (char& ch : realm)
+    {
+        ch = ch >= 'A' && ch <= 'Z' ? static_cast<char>(ch - 'A' + 'a') : ch;
+    }
+    return realm;
+}
+
 SceneSeason ChooseScene(bool realmKnown, bool realmIsSeasonNine, std::string_view lastRealm)
 {
     if (realmKnown)
