@@ -924,4 +924,8 @@
   <data name="EpisodeQuestsUpdatePlugIn_Description" xml:space="preserve"><value>Bổ sung các bước nhiệm vụ tân thủ Episode 1 và chuẩn bị Hỗn Nguyên Lâu Episode 2 tại NPC 257 còn thiếu, đồng thời đồng bộ phần thưởng Kinh nghiệm và Zen của toàn bộ 120 nhiệm vụ ngẫu nhiên Episode 19 theo gói Season 6.</value></data>
   <data name="EnableBannedWordsNameRulesUpdatePlugIn_Name" xml:space="preserve"><value>Bổ sung danh sách tên dành riêng 1.0.8 cho bộ lọc từ bị cấm</value></data>
   <data name="EnableBannedWordsNameRulesUpdatePlugIn_Description" xml:space="preserve"><value>Bổ sung một lần các từ khóa quản trị chỉ áp dụng cho tên theo chế độ WholeOrPrefix và Substring trên cơ sở dữ liệu hiện có mà không tự bật lại bộ lọc đã tắt.</value></data>
+  <data name="FixCrywolfGateTerrainUpdatePlugIn_Name" xml:space="preserve"><value>Sửa lối vào Pháo Đài Sói ở Thung lũng Loren</value></data>
+  <data name="FixCrywolfGateTerrainUpdatePlugIn_Description" xml:space="preserve"><value>Cho phép đi qua lối vào phía nam của cổng sang Pháo Đài Sói ở Thung lũng Loren, là lối người chơi dùng ngoài giờ Công Thành Chiến. Lối vào phía bắc và mọi ô khác được giữ nguyên.</value></data>
+  <data name="AddIllusionTempleArenaMonstersUpdatePlugIn_Name" xml:space="preserve"><value>Ngôi Đền Ảo Ảnh: bổ sung quái đấu trường còn thiếu của đền 5 và 6</value></data>
+  <data name="AddIllusionTempleArenaMonstersUpdatePlugIn_Description" xml:space="preserve"><value>Bổ sung quái đấu trường của Ngôi Đền Ảo Ảnh 6 và biến thể thứ ba của đền 5 để người chơi kiếm được điểm kỹ năng tại đó. Các điểm xuất hiện do chủ máy chủ đã chỉnh sửa được giữ nguyên.</value></data>
 </root>

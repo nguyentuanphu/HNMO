@@ -1266,5 +1266,17 @@ namespace HNMO.Persistence.Initialization.Properties {
 
         /// <summary>Gets the localized EnableBannedWordsNameRulesUpdatePlugIn_Description text.</summary>
         public static string EnableBannedWordsNameRulesUpdatePlugIn_Description => ResourceManager.GetString("EnableBannedWordsNameRulesUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized FixCrywolfGateTerrainUpdatePlugIn_Name text.</summary>
+        public static string FixCrywolfGateTerrainUpdatePlugIn_Name => ResourceManager.GetString("FixCrywolfGateTerrainUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized FixCrywolfGateTerrainUpdatePlugIn_Description text.</summary>
+        public static string FixCrywolfGateTerrainUpdatePlugIn_Description => ResourceManager.GetString("FixCrywolfGateTerrainUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized AddIllusionTempleArenaMonstersUpdatePlugIn_Name text.</summary>
+        public static string AddIllusionTempleArenaMonstersUpdatePlugIn_Name => ResourceManager.GetString("AddIllusionTempleArenaMonstersUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized AddIllusionTempleArenaMonstersUpdatePlugIn_Description text.</summary>
+        public static string AddIllusionTempleArenaMonstersUpdatePlugIn_Description => ResourceManager.GetString("AddIllusionTempleArenaMonstersUpdatePlugIn_Description", resourceCulture)!;
     }
 }
