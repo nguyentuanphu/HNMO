@@ -193,6 +193,23 @@ public static class HostSettingsStore
     internal static string? GetLastRead(string settingsPath) => LastRead.GetValueOrDefault(Path.GetFullPath(settingsPath));
 
     /// <summary>
+    /// Returns whether a content can be read as host settings: valid JSON with the right type for every setting.
+    /// </summary>
+    /// <param name="raw">The content.</param>
+    /// <returns>Whether it can be read.</returns>
+    internal static bool IsReadable(string raw)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<HostSettings>(raw.TrimStart('\uFEFF'), JsonOptions) is not null;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Returns whether the settings file is there but can't be read, for the notices.
     /// </summary>
     /// <param name="settingsPath">The settings file path.</param>
@@ -374,6 +391,13 @@ public static class HostSettingsStore
                 return Parse(raw, settingsPath, out _, skipGrandfatherCheck: false);
             case ReadResult.Unreadable:
                 throw new HostSettingsUnreadableException(cause);
+        }
+
+        // Taken away while HNMO runs, for example a damaged file which the host renamed: HNMO goes on with what it last
+        // read. Nothing is written, so a host who wants a new file gets one at the next start.
+        if (LastRead.TryGetValue(Path.GetFullPath(settingsPath), out var lastRead))
+        {
+            return Parse(lastRead, settingsPath, out _, skipGrandfatherCheck: false);
         }
 
         // The first file starts from the demo's defaults when there are any, so writing it doesn't drop them.

@@ -324,8 +324,20 @@ public partial class SeasonsPage : IDisposable
                     var refusal = TryExtractLauncherError(body)
                         ?? L("Could not sync realm settings with the launcher.", "Không thể đồng bộ cài đặt realm với trình khởi chạy.");
                     this._errors.Add(refusal);
-                    await this.SettingsService.SaveAsync(previousDiskSettings, newDatabasePassword: null).ConfigureAwait(false);
+
+                    // Only the seasons go back: the host may have saved other settings meanwhile.
+                    var latest = this.SettingsService.Load();
+                    latest.SeasonSixEnabled = previousDiskSettings.SeasonSixEnabled;
+                    latest.SeasonNineEnabled = previousDiskSettings.SeasonNineEnabled;
+                    latest.ArenaEnabled = previousDiskSettings.ArenaEnabled;
+                    latest.ClassicEnabled = previousDiskSettings.ClassicEnabled;
+                    await this.SettingsService.SaveAsync(latest, newDatabasePassword: null).ConfigureAwait(false);
                 }
+            }
+            catch (HostSettingsUnreadableException ex)
+            {
+                // The refused seasons couldn't be taken back: the host has to know that the file still holds them.
+                this._errors.Add(ex.Message);
             }
             catch
             {

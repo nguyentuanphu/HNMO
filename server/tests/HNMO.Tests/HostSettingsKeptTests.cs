@@ -290,6 +290,56 @@ public class HostSettingsKeptTests
         Assert.That((restored.SeasonSixEnabled, restored.SeasonNineEnabled, restored.ArenaEnabled, restored.ClassicEnabled), Is.EqualTo((true, true, true, true)));
     }
 
+    /// <summary>
+    /// The host takes the file away while HNMO runs: HNMO goes on with what it last read and doesn't put default settings
+    /// there. Saving writes all settings again.
+    /// </summary>
+    [Test]
+    public void AFileTakenAwayWhileHnmoRunsDoesNotBecomeDefaults()
+    {
+        HostSettingsStore.Save(this._path, new HostSettings { WebPort = 8123, DatabasePassword = "mine", SeasonNineEnabled = true, ArenaEnabled = true, ClassicEnabled = true });
+        File.Delete(this._path);
+
+        var settings = HostSettingsStore.LoadOrMigrate(this._path);
+
+        Assert.That((settings.WebPort, settings.DatabasePassword), Is.EqualTo((8123, "mine")));
+        Assert.That((settings.SeasonSixEnabled, settings.SeasonNineEnabled, settings.ArenaEnabled, settings.ClassicEnabled), Is.EqualTo((true, true, true, true)));
+        Assert.That(File.Exists(this._path), Is.False, "reading writes nothing");
+        settings.WebPort = 8124;
+        HostSettingsStore.Save(this._path, settings);
+        var saved = HostSettingsStore.LoadOrMigrate(this._path);
+        Assert.That((saved.WebPort, saved.DatabasePassword), Is.EqualTo((8124, "mine")));
+    }
+
+    /// <summary>The host took the damaged file away while HNMO runs: the password still comes from what HNMO last read.</summary>
+    [Test]
+    public void RestoringABackupWithoutAFileKeepsThePassword()
+    {
+        HostSettingsStore.Save(this._path, new HostSettings { WebPort = 8123, DatabasePassword = "mine" });
+        var backup = ControlOperations.CreateBackupZip(this._folder);
+        File.Delete(this._path);
+
+        ControlOperations.RestoreBackupZip(this._folder, backup.FileName);
+
+        var restored = HostSettingsStore.LoadOrMigrate(this._path);
+        Assert.That((restored.WebPort, restored.DatabasePassword), Is.EqualTo((8123, "mine")));
+    }
+
+    /// <summary>A backup made while the file was damaged isn't restored over a good one.</summary>
+    [Test]
+    public void DamagedSettingsOfABackupAreNotRestored()
+    {
+        File.WriteAllText(this._path, "{ \"AdminPort\": \"81x\" }");
+        var backup = ControlOperations.CreateBackupZip(this._folder);
+        File.Delete(this._path);
+        HostSettingsStore.Save(this._path, new HostSettings { WebPort = 8124, DatabasePassword = "mine" });
+
+        Assert.Catch<InvalidDataException>(() => ControlOperations.RestoreBackupZip(this._folder, backup.FileName));
+
+        var kept = HostSettingsStore.LoadOrMigrate(this._path);
+        Assert.That((kept.WebPort, kept.DatabasePassword), Is.EqualTo((8124, "mine")));
+    }
+
     /// <summary>When HNMO never read the file, a restore is refused: the password in it would be lost without a word.</summary>
     [Test]
     public void RestoringOverAFileNeverReadIsRefused([Values("{", "{ \"DatabasePassword\": 12345 }")] string content)
