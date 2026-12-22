@@ -1,0 +1,13 @@
+// <copyright file="HitResult.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic;
+
+/// <summary>
+/// A hit with everything which was decided about it.
+/// </summary>
+/// <param name="Hit">The damage.</param>
+/// <param name="CausesHitShock">Whether the defender gets a hit shock.</param>
+/// <param name="ElementalDamage">The part of the damage which comes from pentagrams, to show it.</param>
+public readonly record struct HitResult(HitInfo Hit, bool CausesHitShock = false, int ElementalDamage = 0);
