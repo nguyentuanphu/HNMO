@@ -183,7 +183,13 @@ public class MuHelper : AsyncDisposable
     private async ValueTask CollectAsync()
     {
         var amount = this.CalculateRequiredMoney();
-        if (amount > 0 && this._player.TryRemoveMoney(amount))
+        if (amount <= 0)
+        {
+            // The host made it free: there is nothing to pay, and the helper keeps running.
+            return;
+        }
+
+        if (this._player.TryRemoveMoney(amount))
         {
             await this._player.InvokeViewPlugInAsync<IMuHelperStatusUpdatePlugIn>(p => p.ConsumeMoneyAsync((uint)amount)).ConfigureAwait(false);
         }
