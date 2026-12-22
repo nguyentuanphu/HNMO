@@ -187,7 +187,19 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
             }
         }
 
-        if (linkStatus.IsLinked || enabledCount <= UnlinkedMaxSeasons)
+        var admittedSeasons = new HashSet<string>(enabled, StringComparer.OrdinalIgnoreCase);
+        if (isStart && runningRealms is not null)
+        {
+            foreach (var realm in runningRealms)
+            {
+                if (HnmoSeasonInstance.TryParse(realm, out var canonicalRunning))
+                {
+                    admittedSeasons.Add(canonicalRunning);
+                }
+            }
+        }
+
+        if (linkStatus.IsLinked || admittedSeasons.Count <= UnlinkedMaxSeasons)
         {
             var reasonEn = linkStatus.IsLinked
                 ? "All 4 seasons are unlocked by the linked HNMO Hub account."
@@ -206,8 +218,8 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
                 LinkStatus: linkStatus);
         }
 
-        // Unlinked host with >1 playable seasons configured: only cryptographically verified grandfathered hosts keep running / re-saving.
-        if (IsGrandfatheredAllowed(proposed, isStart ? null : current, runningRealms, targetSeason))
+        // Unlinked host with >1 playable seasons configured or running: only cryptographically verified grandfathered hosts keep running / re-saving.
+        if (IsGrandfatheredAllowed(proposed, isStart ? null : current, isStart ? runningRealms : null, targetSeason))
         {
             return new SeasonAdmissionDecision(
                 true,
@@ -432,7 +444,7 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
     /// </summary>
     /// <param name="proposed">Proposed or active settings.</param>
     /// <param name="current">Previously saved settings on save (or active settings).</param>
-    /// <param name="runningRealms">Currently running realm keys (unused for bypass when not grandfathered).</param>
+    /// <param name="runningRealms">Currently running realm keys checked against the verified grandfathered set on start.</param>
     /// <param name="targetSeason">Optional target realm being started.</param>
     /// <returns><c>true</c> if the verified grandfathered rule admits the operation.</returns>
     internal static bool IsGrandfatheredAllowed(
@@ -441,10 +453,21 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
         IReadOnlySet<string>? runningRealms,
         string? targetSeason)
     {
-        _ = runningRealms;
         if (!HostSettingsStore.IsGrandfatheredAllowedFor(proposed, targetSeason))
         {
             return false;
+        }
+
+        if (runningRealms is not null && proposed.VerifiedGrandfatheredSeasons is { Count: > 1 } verifiedForRunning)
+        {
+            foreach (var realm in runningRealms)
+            {
+                if (HnmoSeasonInstance.TryParse(realm, out var canonicalRunning)
+                    && !verifiedForRunning.Contains(canonicalRunning))
+                {
+                    return false;
+                }
+            }
         }
 
         if (current is not null)

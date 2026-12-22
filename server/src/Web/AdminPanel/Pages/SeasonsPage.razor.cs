@@ -143,8 +143,8 @@ public partial class SeasonsPage : IDisposable
                         "Đấu trường (Arena) chưa thể khởi động cho đến khi có một season khác đang chạy: Season 6.3, Season 9 hoặc Classic.")
                     : string.Equals(downReason, "missing-data", StringComparison.OrdinalIgnoreCase)
                         ? L(
-                            "The Season 9 data pack (Data_S9) is missing from this build.",
-                            "Thiếu gói dữ liệu Season 9 (Data_S9) trong bản cài đặt này.")
+                            "The Season 9 data pack (Data/packs/s9) is missing from this build.",
+                            "Thiếu gói dữ liệu Season 9 (Data/packs/s9) trong bản cài đặt này.")
                         : downReason;
 
     private void OnSeasonSixToggled(bool value)
@@ -252,8 +252,8 @@ public partial class SeasonsPage : IDisposable
         if (this._settings.SeasonNineEnabled && !this.SeasonNineDataAvailable)
         {
             this._errors.Add(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi"
-                ? "Gói dữ liệu Season 9 (Data_S9) chưa có trong bản cài đặt này nên không thể bật Season 9."
-                : "The Season 9 data pack (Data_S9) is not included in this installation, so Season 9 cannot be enabled.");
+                ? "Gói dữ liệu Season 9 (Data/packs/s9) chưa có trong bản cài đặt này nên không thể bật Season 9."
+                : "The Season 9 data pack (Data/packs/s9) is not included in this installation, so Season 9 cannot be enabled.");
             return;
         }
 
@@ -288,7 +288,16 @@ public partial class SeasonsPage : IDisposable
         }
 
         var previousDiskSettings = this.SettingsService.Load();
-        await this.SettingsService.SaveAsync(this._settings, newDatabasePassword: null).ConfigureAwait(false);
+        try
+        {
+            await this.SettingsService.SaveAsync(this._settings, newDatabasePassword: null).ConfigureAwait(false);
+        }
+        catch (HostSettingsUnreadableException ex)
+        {
+            this._errors.Add(ex.Message);
+            return;
+        }
+
         var seasonsChanged = this._settings.SeasonSixEnabled != this._initialSeasonSix
             || this._settings.SeasonNineEnabled != this._initialSeasonNine
             || this._settings.ArenaEnabled != this._initialArena
