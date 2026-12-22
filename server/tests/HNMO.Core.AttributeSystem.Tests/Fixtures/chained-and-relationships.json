@@ -1,0 +1,415 @@
+{
+  "suite": "chained-and-relationships",
+  "specVersion": "v1",
+  "sourceCommit": "cbcfbc6c0",
+  "verificationNote": "Statically derived from spec rules and existing unit test scenarios. Not executed by the C# parity harness.",
+  "vectors": [
+    {
+      "id": "CH-01",
+      "description": "Direct single-hop relationship (A' = A * 1)",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "stats": {
+          "A": 1234
+        },
+        "relationships": [
+          {
+            "target": "A'",
+            "input": "A",
+            "operand": 1,
+            "operator": "Multiply",
+            "aggregateType": "AddRaw"
+          }
+        ],
+        "query": "A'"
+      },
+      "expected": {
+        "value": 1234.0
+      }
+    },
+    {
+      "id": "CH-02",
+      "description": "Multiplied relationship (A' = A * 3)",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "stats": {
+          "A": 1234
+        },
+        "relationships": [
+          {
+            "target": "A'",
+            "input": "A",
+            "operand": 3,
+            "operator": "Multiply",
+            "aggregateType": "AddRaw"
+          }
+        ],
+        "query": "A'"
+      },
+      "expected": {
+        "value": 3702.0
+      }
+    },
+    {
+      "id": "CH-03",
+      "description": "Combined relationships into one target (A + 2*B) plus dynamic added element (+10)",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "stats": {
+          "A": 1234,
+          "B": 4938
+        },
+        "relationships": [
+          {
+            "target": "A+B",
+            "input": "A",
+            "operand": 1,
+            "operator": "Multiply",
+            "aggregateType": "AddRaw"
+          },
+          {
+            "target": "A+B",
+            "input": "B",
+            "operand": 2,
+            "operator": "Multiply",
+            "aggregateType": "AddRaw"
+          }
+        ],
+        "addedElements": [
+          {
+            "target": "A+B",
+            "value": 10,
+            "aggregateType": "AddRaw"
+          }
+        ],
+        "query": "A+B"
+      },
+      "expected": {
+        "value": 11120.0
+      }
+    },
+    {
+      "id": "CH-04",
+      "description": "Update stat invalidates downstream relationship (A: 1234 -> 1000)",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "stats": {
+          "A": 1234,
+          "B": 4938
+        },
+        "relationships": [
+          {
+            "target": "A+B",
+            "input": "A",
+            "operand": 1,
+            "operator": "Multiply",
+            "aggregateType": "AddRaw"
+          },
+          {
+            "target": "A+B",
+            "input": "B",
+            "operand": 2,
+            "operator": "Multiply",
+            "aggregateType": "AddRaw"
+          }
+        ],
+        "mutations": [
+          {
+            "setStat": "A",
+            "value": 1000
+          }
+        ],
+        "query": "A+B"
+      },
+      "expected": {
+        "value": 10876.0,
+        "initialValue": 11110.0
+      }
+    },
+    {
+      "id": "CH-05",
+      "description": "Attribute as operand (A*B = A * B)",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "stats": {
+          "A": 1234,
+          "B": 2
+        },
+        "relationships": [
+          {
+            "target": "A*B",
+            "input": "A",
+            "operandAttribute": "B",
+            "operator": "Multiply",
+            "aggregateType": "AddRaw"
+          }
+        ],
+        "query": "A*B"
+      },
+      "expected": {
+        "value": 2468.0
+      }
+    },
+    {
+      "id": "CH-06",
+      "description": "Conditional attribute multiplier pattern (shield bonus true: 100 + 100*(0.05*1) = 105)",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "stats": {
+          "Base": 100,
+          "Bonus": 0.05,
+          "Condition": 1
+        },
+        "relationships": [
+          {
+            "target": "Target",
+            "input": "Base",
+            "operand": 1,
+            "operator": "Multiply",
+            "aggregateType": "AddRaw"
+          },
+          {
+            "target": "Temp",
+            "input": "Bonus",
+            "operandAttribute": "Condition",
+            "operator": "Multiply",
+            "aggregateType": "AddRaw"
+          },
+          {
+            "target": "Target",
+            "input": "Base",
+            "operandAttribute": "Temp",
+            "operator": "Multiply",
+            "aggregateType": "AddRaw"
+          }
+        ],
+        "query": "Target"
+      },
+      "expected": {
+        "value": 105.0
+      }
+    },
+    {
+      "id": "CH-07",
+      "description": "Conditional attribute multiplier pattern (shield bonus false: 100 + 100*(0.05*0) = 100)",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "stats": {
+          "Base": 100,
+          "Bonus": 0.05,
+          "Condition": 0
+        },
+        "relationships": [
+          {
+            "target": "Target",
+            "input": "Base",
+            "operand": 1,
+            "operator": "Multiply",
+            "aggregateType": "AddRaw"
+          },
+          {
+            "target": "Temp",
+            "input": "Bonus",
+            "operandAttribute": "Condition",
+            "operator": "Multiply",
+            "aggregateType": "AddRaw"
+          },
+          {
+            "target": "Target",
+            "input": "Base",
+            "operandAttribute": "Temp",
+            "operator": "Multiply",
+            "aggregateType": "AddRaw"
+          }
+        ],
+        "query": "Target"
+      },
+      "expected": {
+        "value": 100.0
+      }
+    },
+    {
+      "id": "CH-08",
+      "description": "3-hop chain with divider + multiplier + AddFinal (Vit -> BaseHP -> MidHP -> FinalHP)",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "stats": {
+          "Vit": 100,
+          "Level": 40
+        },
+        "relationships": [
+          {
+            "target": "BaseHP",
+            "input": "Vit",
+            "operand": 2,
+            "operator": "Multiply",
+            "aggregateType": "AddRaw"
+          },
+          {
+            "target": "BaseHP",
+            "input": "Level",
+            "operand": 1,
+            "operator": "Multiply",
+            "aggregateType": "AddRaw"
+          },
+          {
+            "target": "MidHP",
+            "input": "BaseHP",
+            "operand": 1.25,
+            "operator": "Multiply",
+            "aggregateType": "AddRaw"
+          },
+          {
+            "target": "FinalHP",
+            "input": "MidHP",
+            "operand": 1,
+            "operator": "Multiply",
+            "aggregateType": "AddRaw"
+          }
+        ],
+        "addedElements": [
+          {
+            "target": "FinalHP",
+            "value": 1.1,
+            "aggregateType": "Multiplicate"
+          },
+          {
+            "target": "FinalHP",
+            "value": 50,
+            "aggregateType": "AddFinal"
+          }
+        ],
+        "query": "FinalHP"
+      },
+      "expected": {
+        "value": 380.0
+      }
+    },
+    {
+      "id": "CH-09",
+      "description": "Removing last element from a composable attribute removes dictionary entry and subsequent query returns 0",
+      "verification": "static-from-spec",
+      "input": {
+        "addedElements": [
+          {
+            "id": "e1",
+            "target": "BuffAttr",
+            "value": 40,
+            "aggregateType": "AddRaw"
+          }
+        ],
+        "mutations": [
+          {
+            "removeElement": "e1",
+            "target": "BuffAttr"
+          }
+        ],
+        "query": "BuffAttr"
+      },
+      "expected": {
+        "value": 0.0,
+        "attributeStillPresentInDictionary": false,
+        "onAttributeRemovedCalled": false
+      }
+    },
+    {
+      "id": "CH-10",
+      "description": "CombinedElement sums two elements with matching AggregateType",
+      "verification": "static-ieee754-from-spec",
+      "input": {
+        "element1": {
+          "value": 12.5,
+          "aggregateType": "AddFinal"
+        },
+        "element2": {
+          "value": 7.25,
+          "aggregateType": "AddFinal"
+        }
+      },
+      "expected": {
+        "value": 19.75,
+        "aggregateType": "AddFinal"
+      }
+    },
+    {
+      "id": "CH-11",
+      "description": "CombinedElement throws ArgumentException when AggregateTypes differ",
+      "verification": "static-from-spec",
+      "input": {
+        "element1": {
+          "value": 12.5,
+          "aggregateType": "AddRaw"
+        },
+        "element2": {
+          "value": 7.25,
+          "aggregateType": "AddFinal"
+        }
+      },
+      "expected": {
+        "throws": "ArgumentException"
+      }
+    },
+    {
+      "id": "CH-12",
+      "description": "Removal of element referenced by downstream relationship leaves target at 0",
+      "verification": "static-from-spec",
+      "input": {
+        "addedElements": [
+          {
+            "id": "buff",
+            "target": "Source",
+            "value": 100,
+            "aggregateType": "AddRaw"
+          }
+        ],
+        "relationships": [
+          {
+            "target": "Derived",
+            "input": "Source",
+            "operand": 2,
+            "operator": "Multiply",
+            "aggregateType": "AddRaw"
+          }
+        ],
+        "mutations": [
+          {
+            "removeElement": "buff",
+            "target": "Source"
+          }
+        ],
+        "query": "Derived"
+      },
+      "expected": {
+        "value": 0.0,
+        "initialValue": 200.0
+      }
+    },
+    {
+      "id": "CH-13",
+      "description": "MaximumValue asymmetry: StatAttribute caps via .Value and AttributeSystem[def], but relationship reads uncapped BaseStatAttribute.Value",
+      "verification": "static-from-spec",
+      "input": {
+        "stat": {
+          "name": "CapStat",
+          "initialValue": 500,
+          "definitionMaximumValue": 200
+        },
+        "relationships": [
+          {
+            "target": "Derived",
+            "input": "CapStat",
+            "operand": 1,
+            "operator": "Multiply",
+            "aggregateType": "AddRaw"
+          }
+        ]
+      },
+      "expected": {
+        "directStatAttributeValue": 200.0,
+        "systemIndexerQueryCapStat": 200.0,
+        "systemIndexerQueryDerived": 500.0,
+        "note": "BaseStatAttribute.Value (used through IElement) returns uncapped internal _statValue (500.0); only StatAttribute.Value and AttributeSystem.GetValueOfAttribute enforce MaximumValue."
+      }
+    }
+  ]
+}
