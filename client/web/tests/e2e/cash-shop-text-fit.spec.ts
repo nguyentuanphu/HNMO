@@ -117,6 +117,30 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       }
     });
 
+    test(`${size}, ${language}: the storage's names and durations stay in their columns`, async ({ page }) => {
+      await openShop(page, language);
+      const rows = await page.evaluate(async (shop) => {
+        interface Product { name: string; seq: number }
+        const w = (window as unknown as { __shop: { script: { products: Map<number, Product[]> }; storagePageCount: number; selectedStorageIndex: number; addStorageItem(entry: unknown): void } }).__shop;
+        const names = ['Scroll of Wrath-P', 'Chaos Card  Mini_3', 'Scroll of Expansion of Wizardry_P', '[[Gold Channel Ticket_30 Day]]', 'Damage Reflection Parchment_P', '105 Goblin Point'];
+        const products = [...w.script.products.values()].flat();
+        w.storagePageCount = names.length;
+        w.selectedStorageIndex = 1;
+        for (const name of names) w.addStorageItem({ type: 'P', productSeq: products.find((p) => p.name.trim() === name)!.seq, priceSeq: 0, storageSeq: 1, storageItemSeq: 1, groupCode: 0, cashPoint: 0, sender: '', message: '' });
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const drawn = (element: Element): DOMRect => { const range = document.createRange(); range.selectNodeContents(element); return range.getBoundingClientRect(); };
+        return [...document.querySelector(shop)!.shadowRoot!.querySelectorAll('.igs-row')].map((row) => {
+          const box = row.getBoundingClientRect(), name = row.querySelector('.igs-cell-name')!, period = row.querySelector('.igs-cell-period')!;
+          return { name: name.textContent!, period: period.textContent!, gap: drawn(period).left - drawn(name).right, over: Math.max(drawn(period).right - box.right, box.left - drawn(name).left),
+            off: Math.max(...[name, period].map((cell) => Math.abs((drawn(cell).top + drawn(cell).bottom - box.top - box.bottom) / 2))) };
+        });
+      }, SHOP);
+      if (process.env.SHOTS_DIR) await page.screenshot({ path: path.join(process.env.SHOTS_DIR, `fit-${size}-${language}-storage.png`) });
+      expect(rows).toHaveLength(6);
+      expect(rows.filter((row) => row.gap < 0 || row.over > 0.6 || row.off > 1 || row.period.endsWith('..'))).toEqual([]);
+      expect(rows[3].period).toBe(language === 'vi' ? '30 Ngày' : '30 Day');
+    });
+
     test(`${size}, ${language}: the option window's description ends above the options`, async ({ page }) => {
       await openShop(page, language);
       await page.evaluate(() => {

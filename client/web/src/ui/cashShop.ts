@@ -486,7 +486,15 @@ export class CashShop {
       fitElementLine(value, 62 * scale, NAME_MINIMUM_PX);
       fitElementLine(label, value.getBoundingClientRect().left - label.getBoundingClientRect().left - 4 * scale, LABEL_MINIMUM_PX);
     }
-    for (const cell of root.querySelectorAll<HTMLElement>('.igs-row .igs-cell-name')) fitElementLine(cell, cell.clientWidth);
+    // A duration first, from the row's right edge; the name in the room it leaves.
+    for (const row of root.querySelectorAll('.igs-row')) {
+      const name = row.querySelector<HTMLElement>('.igs-cell-name'), period = row.querySelector<HTMLElement>('.igs-cell-period');
+      if (!name || !period) continue;
+      period.style.width = 'auto';
+      name.style.lineHeight = period.style.lineHeight = `${row.clientHeight}px`; // one line, whatever the letters' sizes
+      fitElementLine(period, 38 * scale, LABEL_MINIMUM_PX);
+      fitElementLine(name, Math.min(name.clientWidth, row.clientWidth - period.getBoundingClientRect().width - 3 * scale), NAME_MINIMUM_PX);
+    }
   }
 
   /** `text`, or `short` where even the smallest text is too wide for a box of `units`. */
@@ -604,7 +612,7 @@ export class CashShop {
       const name = info('name');
       if (!name) { if (entry.priceSeq > 0) item.name = 'aaa'; else return; } else item.name = name.text;
       const count = info('count');
-      if (count && count.value > 0) { item.num = `${count.value} ${count.text}`; item.count = count.value; }
+      if (count && count.value > 0) { item.num = `${count.value} ${local(count.text)}`; item.count = count.value; }
       const period = info('period');
       if (period && period.value > 0) item.period = `${period.value} ${local(period.text)}`;
       item.itemCode = info('itemCode')?.value ?? -1;
