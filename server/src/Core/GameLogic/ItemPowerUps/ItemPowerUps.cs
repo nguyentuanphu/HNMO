@@ -91,7 +91,7 @@ public static class ItemPowerUps
     }
 
     private static PowerUpEffect? GetEffect(IPowerUpItem item, PowerUpOption option)
-        => OptionEffects.Select(option.OwnEffect, option.Levels, option.FollowsItemLevel ? item.Level : option.Level, item.Level);
+        => OptionEffects.Select(option.OwnEffect, option.Levels, option.FollowsItemLevel ? item.Level : option.Level, item.Level, option.Kind == PowerUpOptionKind.Normal);
 
     private static IEnumerable<ItemPowerUp> GetOptions(IPowerUpItem item, float factor, IAttributeSystem attributes)
     {

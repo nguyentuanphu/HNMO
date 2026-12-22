@@ -61,6 +61,11 @@ internal class BaseBonusesTests
     public void WithoutADropLevelThereIsNoExcellentBonus(int dropLevel)
         => Verify(new() { BaseValue = 30, DropLevel = dropLevel, AncientDropLevelBonus = 30 - dropLevel, FixedExcellentBonus = 50 }, Armor, null, 6);
 
+    /// <summary>A missing excellent bonus counts as 0 for the ancient one: 30 x 10 / 30 = 10.</summary>
+    [Test]
+    public void TheAncientBonusCanStandAlone()
+        => Verify(new() { BaseValue = 30, DropLevel = 0, AncientDropLevelBonus = 30 }, Armor with { Ancient = new Term(10, 0, 0) }, null, 10);
+
     [Test]
     public void AFixedBonusReplacesTheExcellentFormula()
     {

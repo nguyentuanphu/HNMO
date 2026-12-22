@@ -20,7 +20,7 @@ internal class OptionEffectsTests
     [TestCase(5, null)]
     public void TheLevelSelectsTheEffect(int level, string? expected)
     {
-        Assert.That(OptionEffects.Select("own", Levels, level, 9), Is.EqualTo(expected));
+        Assert.That(OptionEffects.Select("own", Levels, level, 9, true), Is.EqualTo(expected));
     }
 
     [TestCase(2, "two")]
@@ -28,19 +28,28 @@ internal class OptionEffectsTests
     [TestCase(4, null)]
     public void AnEffectCanNeedAnItemLevel(int level, string? expected)
     {
-        Assert.That(OptionEffects.Select("own", Levels, level, 8), Is.EqualTo(expected));
+        Assert.That(OptionEffects.Select("own", Levels, level, 8, false), Is.EqualTo(expected));
     }
 
     [Test]
     public void AFixedOptionHasItsOwnEffectAtEveryLevel()
     {
-        Assert.That(Enumerable.Range(0, 16).Select(level => OptionEffects.Select("own", [], level, 0)), Is.All.EqualTo("own"));
+        Assert.That(Enumerable.Range(0, 16).Select(level => OptionEffects.Select("own", [], level, 0, true)), Is.All.EqualTo("own"));
+    }
+
+    /// <summary>Only a normal option can be fixed. Any other one without levels has its own effect up to level 1.</summary>
+    [TestCase(0, "own")]
+    [TestCase(1, "own")]
+    [TestCase(2, null)]
+    public void OtherOptionsWithoutLevelsAreNotFixed(int level, string? expected)
+    {
+        Assert.That(OptionEffects.Select("own", [], level, 0, false), Is.EqualTo(expected));
     }
 
     [Test]
     public void AnOptionCanHaveNoEffect()
     {
-        Assert.That(OptionEffects.Select<string>(null, [], 0, 0), Is.Null);
-        Assert.That(OptionEffects.Select(null, Levels, 4, 9), Is.Null);
+        Assert.That(OptionEffects.Select<string>(null, [], 0, 0, true), Is.Null);
+        Assert.That(OptionEffects.Select(null, Levels, 4, 9, true), Is.Null);
     }
 }
