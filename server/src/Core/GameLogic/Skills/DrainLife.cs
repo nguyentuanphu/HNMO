@@ -4,7 +4,7 @@
 
 namespace HNMO.GameLogic.Skills;
 
-/// <summary>The rule of the skill Drain Life.</summary>
+/// <summary>The rule of the skill Drain Life. The amounts still have decimals; the target of the healing limits and cuts them.</summary>
 public static class DrainLife
 {
     /// <summary>Gets what a hit on a player heals.</summary>

@@ -61,6 +61,9 @@ internal class SkillRuleTests
         Assert.That(ChainLightning.SelectTargets("first", new(10, 10), [others[0], others[5]]), Is.EqualTo(new[] { ("first", 1.0) }));
     }
 
+    [Test]
+    public void ChainLightningHitsEvery300Milliseconds() => Assert.That(ChainLightning.Interval.TotalMilliseconds, Is.EqualTo(300));
+
     /// <summary>Drain Life heals by damage on players and by level on monsters.</summary>
     [Test]
     public void DrainLifeHeals()
@@ -81,6 +84,7 @@ internal class SkillRuleTests
         Assert.That(random.Draws, Is.EqualTo(new[] { "double", "double" }));
         Assert.That(FireScream.GetExplosionDamage(1239, 0), Is.EqualTo(123u));
         Assert.That(FireScream.GetExplosionDamage(9, 40), Is.EqualTo(40u));
+        Assert.That(FireScream.ExplosionRadius, Is.EqualTo(2));
     }
 
     /// <summary>The monsters of the summoning skills. One of them has a replacement.</summary>

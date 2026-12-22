@@ -6,7 +6,7 @@ namespace HNMO.GameLogic.PlayerActions.Skills;
 
 using System.Threading;
 
-/// <summary>Cancels a skill which is still running, and can name one more target for its last hit.</summary>
+/// <summary>Cancels a skill which is still running, and can name one more target.</summary>
 public class SkillCancellationTokenSource : CancellationTokenSource
 {
     /// <summary>Gets the target which was named when the skill was cancelled.</summary>

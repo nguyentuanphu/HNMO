@@ -24,6 +24,9 @@ internal class LimitTests
     public void Bundles(int size, int level, int price)
         => Assert.That(JewelBundle.Create(size), Is.EqualTo(level < 0 ? null : ((byte, int)?)((byte)level, price)));
 
+    [Test]
+    public void PriceToOpenABundle() => Assert.That(JewelBundle.OpeningPrice, Is.EqualTo(1_000_000));
+
     /// <summary>The level of a bundle tells its size.</summary>
     /// <param name="level">The level.</param>
     /// <param name="expected">The expected size, or 0.</param>
@@ -52,6 +55,11 @@ internal class LimitTests
         var offer = new TradeOffer(2_000_000_000, 1_500_000_000);
         Assert.That(offer.Change(2_000_000_001, 2_000_000_000), Is.Null);
         Assert.That(offer.Change(2_000_000_000, 2_000_000_000), Is.EqualTo(new TradeOffer(1_500_000_000, 2_000_000_000)));
+
+        // The money which is left wouldn't fit any more.
+        Assert.That(offer.Change(0, 2_000_000_000), Is.Null);
+        Assert.That(offer.Change(1_352_516_353, 2_000_000_000), Is.EqualTo(new TradeOffer(int.MaxValue, 1_352_516_353)));
+        Assert.That(offer.Change(1_352_516_352, 2_000_000_000), Is.Null);
     }
 
     /// <summary>Outlaws pay 50 times as much, in a battle zone twice as much.</summary>
@@ -108,4 +116,7 @@ internal class LimitTests
     [TestCase(220, 0)]
     [TestCase(100, 0)]
     public void PointsOfAQuest(int level, int expected) => Assert.That(PointLimits.GetPointsOfQuest(level, 220, 1), Is.EqualTo(expected));
+
+    [Test]
+    public void SeveralPointsForEachLevel() => Assert.That(PointLimits.GetPointsOfQuest(300, 220, 3), Is.EqualTo(240));
 }

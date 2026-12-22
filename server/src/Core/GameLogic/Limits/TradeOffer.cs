@@ -16,6 +16,7 @@ public readonly record struct TradeOffer(int Money, int TradingMoney)
     public TradeOffer? Change(uint amount, int maximum)
     {
         var available = (long)this.Money + this.TradingMoney;
-        return amount > available || amount > maximum ? null : new((int)(available - amount), (int)amount);
+        var rest = available - amount;
+        return rest is < 0 or > int.MaxValue || amount > maximum ? null : new((int)rest, (int)amount);
     }
 }
