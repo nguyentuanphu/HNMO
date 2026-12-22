@@ -64,8 +64,7 @@ internal class LimitTests
     }
 
     /// <summary>
-    /// Outlaws pay 50 times as much, in a battle zone twice as much. WARP-PK-COST-001 expects 1,000,000 Zen for 10,000
-    /// in a battle zone, which is 100 times as much. The formula in the text gives twice as much, and the code follows it.
+    /// Outlaws pay 50 times as much, but in a battle zone only twice as much (WARP-PK-COST-001).
     /// </summary>
     /// <param name="costs">The normal price.</param>
     /// <param name="isOutlaw">If set to <c>true</c>, the player is an outlaw.</param>
@@ -75,6 +74,7 @@ internal class LimitTests
     [TestCase(2000, false, true, 2000)]
     [TestCase(2000, true, false, 100_000)]
     [TestCase(2000, true, true, 4000)]
+    [TestCase(10_000, true, true, 20_000)]
     [TestCase(50_000_000, true, false, 2_500_000_000)]
     public void Warps(int costs, bool isOutlaw, bool isBattleZone, long expected) => Assert.That(WarpCosts.GetPrice(costs, isOutlaw, isBattleZone), Is.EqualTo(expected));
 

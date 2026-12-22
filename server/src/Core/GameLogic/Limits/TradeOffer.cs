@@ -24,7 +24,7 @@ public readonly record struct TradeOffer(int Money, int TradingMoney)
     }
 
     /// <summary>Takes back the offer when a trade is cancelled.</summary>
-    /// <returns>The money of the player after that.</returns>
+    /// <returns>The money of the player after that, and the part of the offer for which there was no space.</returns>
     /// <remarks>Assumption: what doesn't fit into an <see cref="int"/> stays in the offer, so that no money is lost.</remarks>
     public TradeOffer TakeBack()
     {

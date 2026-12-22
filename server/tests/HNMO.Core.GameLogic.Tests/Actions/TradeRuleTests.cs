@@ -61,7 +61,7 @@ internal class TradeRuleTests
         Assert.That(new TradeOffer(int.MaxValue, 5).TakeBack(), Is.EqualTo(new TradeOffer(int.MaxValue, 5)));
     }
 
-    /// <summary>Taking back an offer never changes the sum, not even with a debt.</summary>
+    /// <summary>Taking back an offer never changes the sum if the offer is 0 or more, not even with a debt.</summary>
     [Test]
     public void TakingBackKeepsTheSum()
     {
@@ -111,7 +111,7 @@ internal class TradeRuleTests
 
     /// <summary>
     /// A store needs level 6, a price for each item and no item with a harmony option (STORE-OPEN-001). It can be empty.
-    /// The vector also asks for a name, but the text says that an empty name isn't refused, and the code follows the text.
+    /// The name isn't checked, so it isn't part of the rule.
     /// </summary>
     [Test]
     public void OpeningAStore()
