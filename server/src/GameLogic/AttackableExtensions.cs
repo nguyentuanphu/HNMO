@@ -10,6 +10,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.CastleSiege.NPC;
+using HNMO.GameLogic.GuildWar;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Pet;
 using HNMO.GameLogic.Views.World;
@@ -637,6 +638,57 @@ public static class AttackableExtensions
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Determines whether the target can be hit by an area skill which is cast by the <paramref name="attacker"/>.
+    /// </summary>
+    /// <param name="target">The target.</param>
+    /// <param name="attacker">The attacking player.</param>
+    /// <returns><c>true</c>, if the target can be hit by an area skill; otherwise, <c>false</c>.</returns>
+    /// <remarks>
+    /// Players are only hit when the configuration allows it in general, or when they are the current opponent
+    /// in a duel or guild war.
+    /// </remarks>
+    public static bool CanBeHitByAreaSkill(this IAttackable target, Player attacker)
+    {
+        return target is not Player targetPlayer
+               || attacker.GameContext.Configuration.AreaSkillHitsPlayer
+               || attacker.IsDuelOpponent(targetPlayer)
+               || attacker.IsGuildWarOpponent(targetPlayer);
+    }
+
+    /// <summary>
+    /// Determines whether <paramref name="other"/> is the opponent of <paramref name="player"/> in a started duel.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <param name="other">The other player.</param>
+    /// <returns><c>true</c>, if both players are duelists of the same started duel; otherwise, <c>false</c>.</returns>
+    public static bool IsDuelOpponent(this Player player, Player other)
+    {
+        return player != other
+               && player.DuelRoom is { State: DuelState.DuelStarted } duelRoom
+               && other.DuelRoom == duelRoom
+               && duelRoom.IsDuelist(player)
+               && duelRoom.IsDuelist(other);
+    }
+
+    /// <summary>
+    /// Determines whether <paramref name="other"/> belongs to the enemy guild of <paramref name="player"/> in a started guild war.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <param name="other">The other player.</param>
+    /// <returns><c>true</c>, if the players fight for different teams of the same started guild war; otherwise, <c>false</c>.</returns>
+    /// <remarks>
+    /// Each guild has its own <see cref="GuildWarContext"/>, which is shared by its members. The contexts of both
+    /// guilds only have the <see cref="GuildWarContext.Score"/> in common.
+    /// </remarks>
+    public static bool IsGuildWarOpponent(this Player player, Player other)
+    {
+        return player.GuildWarContext is { State: GuildWarState.Started } guildWar
+               && other.GuildWarContext is { State: GuildWarState.Started } otherGuildWar
+               && guildWar.Score == otherGuildWar.Score
+               && guildWar.Team != otherGuildWar.Team;
     }
 
     /// <summary>Moves the target randomly.</summary>
