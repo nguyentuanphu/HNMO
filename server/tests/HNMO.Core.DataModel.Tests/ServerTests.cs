@@ -40,10 +40,28 @@ internal class ServerTests
     [Test]
     public void DefaultsReplaceOtherValuesAndAreNotShared()
     {
-        var (first, second) = (new ConnectServerDefinition { DisconnectOnUnknownPacket = true, MaxConnections = 7, PatchAddress = "other", CurrentPatchVersion = [7] }, new ConnectServerDefinition());
+        var first = new ConnectServerDefinition
+        {
+            DisconnectOnUnknownPacket = true,
+            MaximumReceiveSize = 255,
+            Timeout = TimeSpan.FromDays(7),
+            CurrentPatchVersion = [7],
+            PatchAddress = "other",
+            MaxConnectionsPerAddress = 70_000,
+            CheckMaxConnectionsPerAddress = true,
+            MaxConnections = 70_000,
+            ListenerBacklog = 70_000,
+            MaxFtpRequests = 70_000,
+            MaxIpRequests = 70_000,
+            MaxServerListRequests = 70_000,
+        };
+        var second = new ConnectServerDefinition();
         first.InitializeDefaults();
         second.InitializeDefaults();
-        Assert.That((first.DisconnectOnUnknownPacket, first.MaxConnections, first.PatchAddress), Is.EqualTo((true, 10000, "localhost")));
+        foreach (var property in typeof(ConnectServerDefinition).GetProperties())
+        {
+            Assert.That(property.GetValue(first), Is.EqualTo(property.GetValue(second)), property.Name);
+        }
 
         first.CurrentPatchVersion![0] = 9;
         Assert.That(second.CurrentPatchVersion, Is.EqualTo(new byte[] { 1, 3, 43 }));

@@ -39,4 +39,7 @@
   <data name="ExitGate_TypeCaption" xml:space="preserve">
     <value>Never shown, because the gate belongs to another assembly</value>
   </data>
+  <data name="SingleSampleDefinition_TypeCaption" xml:space="preserve">
+    <value>Caption without a plural</value>
+  </data>
 </root>

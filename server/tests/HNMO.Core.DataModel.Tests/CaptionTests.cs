@@ -48,6 +48,7 @@ internal class CaptionTests
     [TestCase("FooBar", "Foo Bar")]
     [TestCase("MonsterDefinition", "Monster")]
     [TestCase("MonsterDefinitions", "Monsters")]
+    [TestCase("PowerUpDefinitionValue", "Power Up Value")]
     [TestCase("CastleSiegeNpcDefinition", "Castle Siege Npc")]
     [TestCase("ServerID", "Server ID")]
     [TestCase("X1", "X1")]
@@ -113,6 +114,14 @@ internal class CaptionTests
         Assert.That(typeof(InheritedGate).GetTypeCaption(English), Is.EqualTo("Inherited Gate"));
     }
 
+    /// <summary>Without a plural text the words of the name are taken as they are, not the caption of the type.</summary>
+    [Test]
+    public void MissingPluralIsMadeFromTheName()
+    {
+        Assert.That(typeof(SingleSampleDefinition).GetTypeCaption(English), Is.EqualTo("Caption without a plural"));
+        Assert.That(typeof(SingleSampleDefinition).GetPluralizedTypeCaption(English), Is.EqualTo("Single Sample"));
+    }
+
     /// <summary>
     /// The text only skips missing texts, so an empty one is taken. This is unconfirmed. An empty text without a translation also counts for the other languages.
     /// </summary>
@@ -174,6 +183,8 @@ internal class CaptionTests
     }
 
     private class SampleDefinition;
+
+    private class SingleSampleDefinition;
 
     private class InheritedSample : SampleDefinition;
 
