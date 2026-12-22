@@ -4,8 +4,6 @@
 
 namespace HNMO.GameLogic;
 
-using HNMO.Persistence;
-
 /// <summary>
 /// The item storages of a <see cref="Player"/>.
 /// </summary>
@@ -73,8 +71,15 @@ internal sealed class PlayerStorages
 
             if (this.BackupInventory is { } backupInventory)
             {
-                await this.RestoreBackupInventoryAsync(inventory, backupInventory).ConfigureAwait(false);
-                return;
+                if (this.IsBackupInventoryRequired())
+                {
+                    await this.RestoreBackupInventoryAsync(inventory, backupInventory).ConfigureAwait(false);
+                    return;
+                }
+
+                // The backup is a leftover of a dialog which was left without closing it. Restoring it would bring
+                // back what was sold or dropped since then, and remove everything which was picked up or bought.
+                this.BackupInventory = null;
             }
 
             if (this.TemporaryStorage is not { ItemStorage.Items.Count: > 0 } temporaryStorage)
@@ -93,25 +98,13 @@ internal sealed class PlayerStorages
                 return;
             }
 
-            // We should never get so far, since the space is checked before doing anything with the temporary storage.
-            // Log this critical situation - items may be lost if fallback also fails
-            var items = temporaryStorage.Items.ToList();
-            this._player.Logger.LogError(
-                "CRITICAL: Could not return {count} items from temporary storage to inventory due to full inventory. Attempting fallback. Items: {items}",
-                items.Count,
-                string.Join(", ", items.Select(i => $"{i.Definition?.Name.ValueInNeutralLanguage ?? "Unknown"}(Slot:{i.ItemSlot})")));
-
-            // Try one more time to force-add items individually using the captured list
-            foreach (var item in items)
+            // The free cells of the inventory can get taken while the items are in the temporary storage, or they are
+            // scattered, so that a big item like wings doesn't fit anymore.
+            this._player.Logger.LogWarning("Could not return all {count} items from temporary storage to the inventory of player {player} at once. Placing them one by one.", count, this._player.Name);
+            if ((await TemporaryStorageReturner.PlaceOneByOneAsync(this._player, temporaryStorage, inventory).ConfigureAwait(false)).AllPlaced)
             {
-                await temporaryStorage.RemoveItemAsync(item).ConfigureAwait(false);
-                if (!await inventory.AddItemAsync(item).ConfigureAwait(false))
-                {
-                    this._player.Logger.LogError("Failed to return item {item} to inventory. Item is lost. id: {itemid}", item, item.GetId());
-                }
+                this.TemporaryStorage = null;
             }
-
-            this.TemporaryStorage = null;
         }
         catch (Exception ex)
         {
@@ -119,8 +112,24 @@ internal sealed class PlayerStorages
         }
     }
 
+    /// <summary>
+    /// Determines whether the <see cref="BackupInventory"/> still belongs to an unfinished crafting or trade: items are
+    /// waiting in the temporary storage, or a trade is still in progress.
+    /// </summary>
+    /// <returns><c>true</c>, if the inventory has to be restored from the backup; otherwise, <c>false</c>.</returns>
+    private bool IsBackupInventoryRequired()
+    {
+        return this.TemporaryStorage is { ItemStorage.Items.Count: > 0 }
+               || this._player.TradingPartner is not null;
+    }
+
     private async ValueTask RestoreBackupInventoryAsync(IInventoryStorage inventory, BackupItemStorage backupInventory)
     {
+        // Items which could not be returned after an earlier crafting are in the temporary storage, but not in the backup,
+        // because that was taken when the dialog was opened again.
+        var leftovers = this.TemporaryStorage?.Items
+            .Where(item => !backupInventory.Items.Any(backedUp => ReferenceEquals(backedUp, item)))
+            .ToList() ?? [];
         inventory.Clear();
         backupInventory.RestoreItemStates();
         foreach (var item in backupInventory.Items)
@@ -142,5 +151,20 @@ internal sealed class PlayerStorages
         inventory.ItemStorage.Money = backupInventory.Money;
         this.BackupInventory = null;
         this.TemporaryStorage = null;
+        if (leftovers.Count == 0)
+        {
+            return;
+        }
+
+        var leftoverStorage = new Storage(InventoryConstants.TemporaryStorageSize, new TemporaryItemStorage());
+        foreach (var item in leftovers)
+        {
+            await leftoverStorage.AddItemAsync(item.ItemSlot, item).ConfigureAwait(false);
+        }
+
+        if (!(await TemporaryStorageReturner.PlaceOneByOneAsync(this._player, leftoverStorage, inventory).ConfigureAwait(false)).AllPlaced)
+        {
+            this.TemporaryStorage = leftoverStorage;
+        }
     }
 }

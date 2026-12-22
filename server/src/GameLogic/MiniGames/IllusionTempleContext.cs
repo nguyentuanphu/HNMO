@@ -1029,11 +1029,14 @@ public sealed class IllusionTempleContext : MiniGameContext
             return;
         }
 
+        // It leaves the inventory and the context of the player first, so that nobody can pick up an item which still belongs to it.
+        await player.Inventory!.RemoveItemAsync(relicItem).ConfigureAwait(false);
+        var (itemToDrop, wasPersisted) = player.ReleaseItemForDrop(relicItem);
+
         // Only the participants of the match may pick the relic up, during its whole lifetime on the ground.
         // K3: a bound item never lies on the ground for anyone: only its owner may pick it up again.
-        var droppedItem = DroppedItem.LostBy(relicItem, player.Position, map, player, this._teams.Keys.ToList());
+        var droppedItem = DroppedItem.LostBy(itemToDrop, player.Position, map, player, this._teams.Keys.ToList(), wasPersisted);
         await map.AddAsync(droppedItem).ConfigureAwait(false);
-        await player.Inventory!.RemoveItemAsync(relicItem).ConfigureAwait(false);
         await player.InvokeViewPlugInAsync<IItemDropResultPlugIn>(p => p.ItemDropResultAsync(relicItem.ItemSlot, true)).ConfigureAwait(false);
     }
 

@@ -1157,6 +1157,30 @@ namespace HNMO.Persistence.Initialization.Properties {
         /// <summary>Gets the localized SkillEnergyRequirementsUpdatePlugIn_Description text.</summary>
         public static string SkillEnergyRequirementsUpdatePlugIn_Description => ResourceManager.GetString("SkillEnergyRequirementsUpdatePlugIn_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized FlameOfCondorDropLevelUpdatePlugIn_Name text.</summary>
+        public static string FlameOfCondorDropLevelUpdatePlugIn_Name => ResourceManager.GetString("FlameOfCondorDropLevelUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized FlameOfCondorDropLevelUpdatePlugIn_Description text.</summary>
+        public static string FlameOfCondorDropLevelUpdatePlugIn_Description => ResourceManager.GetString("FlameOfCondorDropLevelUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized SealItemDropRateUpdatePlugIn_Name text.</summary>
+        public static string SealItemDropRateUpdatePlugIn_Name => ResourceManager.GetString("SealItemDropRateUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized SealItemDropRateUpdatePlugIn_Description text.</summary>
+        public static string SealItemDropRateUpdatePlugIn_Description => ResourceManager.GetString("SealItemDropRateUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized MasterSkillDisplayValuesUpdatePlugIn_Name text.</summary>
+        public static string MasterSkillDisplayValuesUpdatePlugIn_Name => ResourceManager.GetString("MasterSkillDisplayValuesUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized MasterSkillDisplayValuesUpdatePlugIn_Description text.</summary>
+        public static string MasterSkillDisplayValuesUpdatePlugIn_Description => ResourceManager.GetString("MasterSkillDisplayValuesUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized AppleHealingUpdatePlugIn_Name text.</summary>
+        public static string AppleHealingUpdatePlugIn_Name => ResourceManager.GetString("AppleHealingUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized AppleHealingUpdatePlugIn_Description text.</summary>
+        public static string AppleHealingUpdatePlugIn_Description => ResourceManager.GetString("AppleHealingUpdatePlugIn_Description", resourceCulture)!;
+
         /// <summary>Gets the localized FenrirSecondClassUpdatePlugIn_Name text.</summary>
         public static string FenrirSecondClassUpdatePlugIn_Name => ResourceManager.GetString("FenrirSecondClassUpdatePlugIn_Name", resourceCulture)!;
 

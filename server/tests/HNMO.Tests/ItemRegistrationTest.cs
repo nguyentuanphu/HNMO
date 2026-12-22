@@ -5,6 +5,7 @@
 namespace HNMO.Tests;
 
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
@@ -15,6 +16,8 @@ using HNMO.GameLogic.PlayerActions.Items.ItemRegistration;
 using HNMO.GameLogic.PlugIns.ItemRegistration;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.NPC;
+using HNMO.Persistence.InMemory;
+using HNMO.PlugIns;
 
 /// <summary>
 /// Unit tests for the <see cref="ItemRegistrationAction"/>.
@@ -198,6 +201,35 @@ public class ItemRegistrationTest
     }
 
     /// <summary>
+    /// Tests that the item reward on the ground can only be picked up by the player who registered, while the pickup
+    /// priority is active.
+    /// </summary>
+    [Test]
+    public async Task RegisterAsync_ItemReward_BelongsToThePlayerAsync()
+    {
+        var dropGenerator = new Mock<IDropGenerator>();
+        dropGenerator.Setup(g => g.GenerateItemDrop(It.IsAny<DropItemGroup>())).Returns(new Item { Definition = new ItemDefinition { Width = 1, Height = 1 } });
+        var configuration = GameContextTestHelper.CreateGameContext().Configuration;
+        var mapInitializer = new MapInitializer(configuration, new NullLogger<MapInitializer>(), dropGenerator.Object, null);
+        var gameContext = new GameContext(configuration, new InMemoryPersistenceContextProvider(), mapInitializer, new NullLoggerFactory(), new PlugInManager(null, new NullLoggerFactory(), null, null), dropGenerator.Object, new ConfigurationChangeMediator());
+        mapInitializer.PlugInManager = gameContext.PlugInManager;
+        mapInitializer.PathFinderPool = gameContext.PathFinderPool;
+        var player = await CreatePlayerWithPlugInAsync(rewardZen: 0, rewardDropItemGroup: new DropItemGroup { Chance = 1 }, gameContext: gameContext).ConfigureAwait(false);
+        var other = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        player.OpenedNpc = new Mock<NonPlayerCharacter>(new MonsterSpawnArea(), new MonsterDefinition { Number = 236 }, player.CurrentMap!).Object;
+        await player.Inventory!.AddItemAsync(15, new Item { Definition = new ItemDefinition { Group = 14, Number = 21, Width = 1, Height = 1 }, ItemSlot = 15 }).ConfigureAwait(false);
+
+        Assert.That(await this._action.RegisterAsync(player).ConfigureAwait(false), Is.True);
+        Assert.That(player.Inventory.Items, Is.Empty);
+        dropGenerator.Verify(g => g.GenerateItemDrop(It.IsAny<DropItemGroup>()), Times.Once);
+
+        var reward = player.CurrentMap!.GetDropsInRange(player.Position, 5).OfType<DroppedItem>().Single();
+        Assert.That(reward.IsPlayerAnOwner(player), Is.True);
+        Assert.That(reward.IsPlayerAnOwner(other), Is.False);
+        Assert.That((await reward.TryPickUpByAsync(other).ConfigureAwait(false)).Success, Is.False);
+    }
+
+    /// <summary>
     /// Tests that registration does nothing when the ItemRegistrationFeaturePlugIn is not active,
     /// instead of silently falling back to a default configuration.
     /// </summary>
@@ -278,9 +310,10 @@ public class ItemRegistrationTest
         short acceptedItemNumber = 21,
         int requiredItemsCount = 1,
         int rewardZen = 5000000,
-        DropItemGroup? rewardDropItemGroup = null)
+        DropItemGroup? rewardDropItemGroup = null,
+        IGameContext? gameContext = null)
     {
-        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var player = await (gameContext is null ? PlayerTestHelper.CreatePlayerAsync() : PlayerTestHelper.CreatePlayerAsync(gameContext)).ConfigureAwait(false);
 
         var config = new ItemRegistrationConfiguration
         {

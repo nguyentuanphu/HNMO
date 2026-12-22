@@ -230,6 +230,17 @@ public static class QuestStructExtensions
         }
     }
 
+    /// <summary>
+    /// Gets the count of the reward which is shown in the quest window of the client.
+    /// An item reward gives one item when the quest is completed, its <see cref="QuestReward.Value"/> isn't used.
+    /// </summary>
+    /// <param name="questReward">The quest reward.</param>
+    /// <returns>The count of the reward.</returns>
+    internal static uint GetRewardCount(this QuestReward questReward)
+    {
+        return questReward.RewardType == QuestRewardType.Item ? 1u : (uint)questReward.Value;
+    }
+
     private static IEnumerable<(QuestReward Reward, RewardType WireType)> GetWireRewards(QuestDefinition activeQuest, int maxEntries = 5)
     {
         var count = 0;
@@ -263,7 +274,7 @@ public static class QuestStructExtensions
         out ushort rewardId)
     {
         rewardType = wireType;
-        rewardCount = (uint)questReward.Value;
+        rewardCount = questReward.GetRewardCount();
         if (questReward.RewardType == QuestRewardType.Item && questReward.ItemReward is { } itemReward)
         {
             rewardId = itemReward.Definition!.GetItemType();

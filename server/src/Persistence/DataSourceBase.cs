@@ -93,6 +93,13 @@ public abstract class DataSourceBase<TOwner> : IDataSource<TOwner>
             return owner;
         }
 
+        if (this._owner is not null && this._context?.HasChanges is not true)
+        {
+            // Another owner (e.g. another account) is requested. The context of the previous one would return the data
+            // which it loaded earlier, although a game server may have changed it in the database in the meantime.
+            this.Reset();
+        }
+
         this._logger.LogDebug("Loading owner ...");
         var stopwatch = new Stopwatch();
         stopwatch.Start();

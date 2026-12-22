@@ -127,7 +127,9 @@ public partial class DefaultDropGenerator : IDropGenerator
             money = (uint)Math.Max(1, Math.Round(money * totalZenMult));
         }
 
-        var totalItemMult = mapItemMult * bonusItemMult * serverDropMult;
+        // E.g. the Seal of Wealth: more items, but not more zen.
+        var sealItemMult = 1.0 + Math.Max(0, player.Attributes?[Attributes.Stats.BonusItemDropRate] ?? 0);
+        var totalItemMult = mapItemMult * bonusItemMult * serverDropMult * sealItemMult;
         if (totalItemMult > 1.0001)
         {
             var extraRolls = (int)Math.Floor(totalItemMult - 1.0);

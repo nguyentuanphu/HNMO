@@ -928,4 +928,12 @@
   <data name="FixCrywolfGateTerrainUpdatePlugIn_Description" xml:space="preserve"><value>Cho phép đi qua lối vào phía nam của cổng sang Pháo Đài Sói ở Thung lũng Loren, là lối người chơi dùng ngoài giờ Công Thành Chiến. Lối vào phía bắc và mọi ô khác được giữ nguyên.</value></data>
   <data name="AddIllusionTempleArenaMonstersUpdatePlugIn_Name" xml:space="preserve"><value>Ngôi Đền Ảo Ảnh: bổ sung quái đấu trường còn thiếu của đền 5 và 6</value></data>
   <data name="AddIllusionTempleArenaMonstersUpdatePlugIn_Description" xml:space="preserve"><value>Bổ sung quái đấu trường của Ngôi Đền Ảo Ảnh 6 và biến thể thứ ba của đền 5 để người chơi kiếm được điểm kỹ năng tại đó. Các điểm xuất hiện do chủ máy chủ đã chỉnh sửa được giữ nguyên.</value></data>
+  <data name="FlameOfCondorDropLevelUpdatePlugIn_Name" xml:space="preserve"><value>Ngọn lửa thần điêu rơi tại Doanh trại Balgass</value></data>
+  <data name="FlameOfCondorDropLevelUpdatePlugIn_Description" xml:space="preserve"><value>Cho phép Ngọn lửa thần điêu rơi từ quái ở Doanh trại Balgass. Trước đây cấp rơi của vật phẩm cao hơn cấp của quái nên không bao giờ rơi. Cấp rơi do bạn tự chỉnh được giữ nguyên.</value></data>
+  <data name="SealItemDropRateUpdatePlugIn_Name" xml:space="preserve"><value>Tỉ lệ rơi vật phẩm của Con dấu của cải và Dấu ấn thần thánh</value></data>
+  <data name="SealItemDropRateUpdatePlugIn_Description" xml:space="preserve"><value>Thêm 50 % tỉ lệ rơi vật phẩm, đúng như mô tả trong game, cho Con dấu của cải, Dấu ấn thần thánh và Con dấu của sự giàu có. Lượng Zen rơi ra không đổi.</value></data>
+  <data name="MasterSkillDisplayValuesUpdatePlugIn_Name" xml:space="preserve"><value>Sửa số hiển thị của kỹ năng Master</value></data>
+  <data name="MasterSkillDisplayValuesUpdatePlugIn_Description" xml:space="preserve"><value>Hiển thị đúng phần trăm trong mô tả của các kỹ năng tinh thông Chùy, Thương, Sách Lửa, Sách Gió, Sách Sét và Cường Hóa Quái Triệu Hồi. Trước đây hiện 0,09 thay vì 9. Hiệu quả của kỹ năng không đổi.</value></data>
+  <data name="AppleHealingUpdatePlugIn_Name" xml:space="preserve"><value>Táo hồi máu ở mọi cấp độ</value></data>
+  <data name="AppleHealingUpdatePlugIn_Description" xml:space="preserve"><value>Táo hồi 10 % máu tối đa như trong game gốc. Trước đây từ cấp 50 trở lên táo không hồi máu. Các thiết lập bạn đã chỉnh được giữ nguyên.</value></data>
 </root>
