@@ -1561,6 +1561,47 @@ public sealed class SeasonAdmissionUniformityTests
             Is.False);
     }
 
+    /// <summary>
+    /// A sync without a changed switch, e.g. after a settings save: a second season which can't start keeps neither the
+    /// others nor the Arena down.
+    /// </summary>
+    /// <param name="brokenRealm">The season which can't start.</param>
+    /// <param name="otherRealm">The season which was down too and can start.</param>
+    [TestCase("s9", "classic")]
+    [TestCase("classic", "s9")]
+    [TestCase("arena", "classic")]
+    [TestCase("arena", "s9")]
+    public async Task SyncEnabledRealms_WithoutChangedSwitch_BrokenSeasonDoesNotKeepTheOthersDownAsync(string brokenRealm, string otherRealm)
+    {
+        await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+            s6Enabled: true,
+            s9Enabled: true,
+            arenaEnabled: true,
+            hubLinked: true,
+            classicEnabled: true).ConfigureAwait(false);
+
+        Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        foreach (var realm in new[] { HnmoSeasonInstance.Arena, HnmoSeasonInstance.SeasonNine, HnmoSeasonInstance.Classic })
+        {
+            if (realm == HnmoSeasonInstance.Arena || realm == brokenRealm || realm == otherRealm)
+            {
+                Assert.That(await env.Launcher.StopRealmAsync(realm).ConfigureAwait(false), Is.True);
+            }
+        }
+
+        env.SetDirective(brokenRealm, "fail-early-exit", string.Empty);
+
+        using var syncResp = await env.Http.PostAsync("/api/control/seasons/sync", null).ConfigureAwait(false);
+        Assert.That(syncResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.Multiple(() =>
+        {
+            Assert.That(env.Launcher.IsRealmRunningForTest(HnmoSeasonInstance.SeasonSix), Is.True);
+            Assert.That(env.Launcher.IsRealmRunningForTest(otherRealm), Is.True, "The other season has to start.");
+            Assert.That(env.Launcher.IsRealmRunningForTest(HnmoSeasonInstance.Arena), Is.EqualTo(brokenRealm != HnmoSeasonInstance.Arena), "The Arena needs only one other running season.");
+            Assert.That(env.Launcher.IsRealmRunningForTest(brokenRealm), Is.False);
+        });
+    }
+
     [Test]
     public async Task BuildPortInUseOutcome_HasDistinctEnAndViTextsAsync()
     {

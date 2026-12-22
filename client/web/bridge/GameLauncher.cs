@@ -2739,6 +2739,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 || (!string.Equals(season, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase) && IsSeasonTouched(HnmoSeasonInstance.Arena))
                 || (!string.Equals(season, HnmoSeasonInstance.Classic, StringComparison.OrdinalIgnoreCase) && IsSeasonTouched(HnmoSeasonInstance.Classic));
 
+            // A season whose switch didn't change may stay down without undoing the rest: when another switch changed, or, in a
+            // sync without a change, when other seasons were stopped or started.
+            bool MayStayDown(string season) => !IsSeasonTouched(season) && (HasOtherTouchedSeason(season) || stopped > 0 || started > 0);
+
             if (hasBinary)
             {
                 if (wantStartS6)
@@ -3285,7 +3289,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                             }
                         }
 
-                        var failed = results.FirstOrDefault(r => !r.Outcome.Ok && (IsSeasonTouched(r.Secondary.Season) || !HasOtherTouchedSeason(r.Secondary.Season)));
+                        var failed = results.FirstOrDefault(r => !r.Outcome.Ok && !MayStayDown(r.Secondary.Season));
                         if (failed.Secondary is not null)
                         {
                             var fo = failed.Outcome;
@@ -3309,7 +3313,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                                 startedSecondaries.Add(arenaStart);
                                 started++;
                             }
-                            else if (!IsSeasonTouched(HnmoSeasonInstance.Arena) && HasOtherTouchedSeason(HnmoSeasonInstance.Arena))
+                            else if (MayStayDown(HnmoSeasonInstance.Arena))
                             {
                                 arenaStart.DownReason = "failed";
                                 arenaStart.LastError = arenaOutcome.MessageEn ?? arenaOutcome.Error ?? "Arena failed to start.";
