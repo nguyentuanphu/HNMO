@@ -28,7 +28,7 @@ internal class CharacterTests
     {
         var strength = new AttributeDefinition(Guid.NewGuid(), "Strength", null);
         var energy = new AttributeDefinition(Guid.NewGuid(), "Strength", null);
-        StatAttributeDefinition[] stats = [new(), new(strength, 28, true), new(strength, 20, false)];
+        StatAttributeDefinition[] stats = [new(), new(strength, 7, true), new(strength, 8, false)];
         var characterClass = new TestCharacterClass(stats);
 
         Assert.That(characterClass.GetStatAttribute(strength), Is.SameAs(stats[1]));

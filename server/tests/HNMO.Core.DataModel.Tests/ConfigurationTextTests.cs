@@ -47,7 +47,7 @@ internal class ConfigurationTextTests
     [Test]
     public void PriceOfALevelShowsBoth()
     {
-        Assert.That(new ItemLevelPrice { Level = 13, Price = 12_000_000_000 }.ToString(), Is.EqualTo("+13: 12000000000"));
+        Assert.That(new ItemLevelPrice { Level = 7, Price = 7_000_000_008 }.ToString(), Is.EqualTo("+7: 7000000008"));
         Assert.That(new ItemLevelPrice().ToString(), Is.EqualTo("+0: 0"));
     }
 

@@ -34,7 +34,7 @@ internal class CloningTests
     /// <summary>
     /// Values are copied, references are looked up in the configuration, collections are compared.
     /// This also replaces what a filled target had before, even by <c>null</c>.
-    /// The text does not say whether the terrain data of maps are copied or shared. Only their content is compared, so that is unconfirmed.
+    /// The text does not say whether a clone shares the terrain data of a map with the original or gets a copy. Here only the content is compared, so that stays open.
     /// </summary>
     /// <param name="type">The type.</param>
     [TestCaseSource(nameof(CloneableTypes))]
@@ -42,7 +42,9 @@ internal class CloningTests
     {
         var properties = type.GetProperties().Where(x => x.SetMethod is not null).ToList();
         var single = properties.Where(x => ElementOf(x) is null).ToList();
+        var defaults = RandomModel.CreateEmpty(type);
         var (found, changed, emptied, lost) = (new HashSet<PropertyInfo>(), new HashSet<PropertyInfo>(), new HashSet<PropertyInfo>(), new HashSet<PropertyInfo>());
+        var reset = new HashSet<PropertyInfo>();
         for (var seed = 0u; seed < 24; seed++)
         {
             var graph = new RandomModel(seed);
@@ -51,6 +53,12 @@ internal class CloningTests
             foreach (var property in single.Where(x => seed % 8 == 7 && RandomModel.CanBeNull(x)))
             {
                 property.SetValue(source, null);
+            }
+
+            // Defaults have to replace other values, too.
+            foreach (var property in single.Where(x => seed % 8 == 3 && !IsReference(x) && (RandomModel.CanBeNull(x) || x.GetValue(defaults) is not null)))
+            {
+                property.SetValue(source, property.GetValue(defaults));
             }
 
             // Whether an object is not found must not depend on the random numbers.
@@ -70,6 +78,10 @@ internal class CloningTests
                 if (!Equals(value, before[property]))
                 {
                     changed.Add(property);
+                    if (Equals(value, property.GetValue(defaults)))
+                    {
+                        reset.Add(property);
+                    }
                 }
 
                 if (before[property] is not null && value is null)
@@ -85,6 +97,7 @@ internal class CloningTests
 
         Assert.That(properties.Except(found), Is.EquivalentTo(properties.Where(IsNeverFound)));
         Assert.That(changed, Is.EquivalentTo(single), "These must have had another value.");
+        Assert.That(single.Where(x => x.PropertyType == typeof(bool) || x.PropertyType.IsEnum).Except(reset), Is.Empty, "These must have been replaced by their defaults.");
         Assert.That(emptied, Is.EquivalentTo(single.Where(RandomModel.CanBeNull)), "These must have been replaced by null.");
         Assert.That(lost, Is.EquivalentTo(single.Where(IsReference)), "These must have been replaced by an object which is not found.");
     }
@@ -539,6 +552,29 @@ internal class CloningTests
         Assert.That(compared, Is.GreaterThan(1000));
     }
 
+    /// <summary>Here every collection has its first object twice, so the lists have it twice as well.</summary>
+    [Test]
+    public void NoListLeavesOutRepeatedObjects()
+    {
+        var repeated = new HashSet<Type>();
+        for (var seed = 0u; seed < 8; seed++)
+        {
+            var configuration = new RandomModel(seed).Configuration;
+            RepeatFirstObjects(configuration, new(ReferenceEqualityComparer.Instance));
+            foreach (var (type, objects) in GameConfigurationHelper.Enumerables)
+            {
+                var wanted = Follow(configuration, type.Name)!;
+                Assert.That(objects(configuration).Cast<object>().SequenceEqual(wanted, ReferenceEqualityComparer.Instance), Is.True, type.Name);
+                if (wanted.Distinct(ReferenceEqualityComparer.Instance).Count() < wanted.Count)
+                {
+                    repeated.Add(type);
+                }
+            }
+        }
+
+        Assert.That(GameConfigurationHelper.Enumerables.Keys.Except(repeated), Is.EqualTo(new[] { typeof(GameConfiguration) }));
+    }
+
     [Test]
     public void UnknownObjectsAreNotFound()
     {
@@ -753,6 +789,32 @@ internal class CloningTests
         }
     }
 
+    private static void RepeatFirstObjects(object parent, HashSet<object> done)
+    {
+        if (!done.Add(parent))
+        {
+            return;
+        }
+
+        foreach (var property in parent.GetType().GetProperties().Where(x => x.GetIndexParameters().Length == 0 && x.PropertyType.Assembly == typeof(Item).Assembly))
+        {
+            if (property.PropertyType.IsClass && property.GetValue(parent) is { } child)
+            {
+                RepeatFirstObjects(child, done);
+            }
+        }
+
+        foreach (var property in parent.GetType().GetProperties().Where(x => ElementOf(x) is { IsClass: true }))
+        {
+            var list = (IList)property.GetValue(parent)!;
+            list.Cast<object>().ToList().ForEach(x => RepeatFirstObjects(x, done));
+            if (list.Count > 0)
+            {
+                list.Add(list[0]);
+            }
+        }
+    }
+
     /// <summary>Follows the paths of a type.</summary>
     /// <returns>The objects, or <c>null</c> if no path can be followed yet.</returns>
     private static List<object>? Follow(GameConfiguration configuration, string typeName)
@@ -881,7 +943,7 @@ internal class CloningTests
         /// <summary>From now on no object counts as part of the configuration, as if there was an empty one.</summary>
         public void Forget() => this._known.Clear();
 
-        /// <summary>Creates an object without <c>null</c>.</summary>
+        /// <summary>Creates an object without <c>null</c> and without the defaults of flags and enums.</summary>
         /// <param name="type">The type.</param>
         /// <returns>The object.</returns>
         public object CreateFilled(Type type)
@@ -935,8 +997,10 @@ internal class CloningTests
             }
 
             var type = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
+            var staysDefault = !this._withoutNull && this._input.Next(4) == 0;
             return true switch
             {
+                _ when staysDefault && (type == typeof(bool) || type.IsEnum) => before,
                 _ when type == typeof(bool) => !(bool)before!,
                 _ when type == typeof(LocalizedString) => new LocalizedString($"text {this._input.Next()}||vi=văn bản {this._input.Next()}"),
                 _ when type == typeof(string) => $"text {this._input.Next()}",

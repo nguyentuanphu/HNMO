@@ -208,7 +208,7 @@ internal class PowerUpTests
     public void SummariesNameTheAttribute()
     {
         var strength = Define("Strength");
-        Assert.That(new AttributeRequirement { Attribute = strength, MinimumValue = 80 }.ToString(), Is.EqualTo("Strength: 80"));
+        Assert.That(new AttributeRequirement { Attribute = strength, MinimumValue = 7 }.ToString(), Is.EqualTo("Strength: 7"));
         Assert.That(new AttributeRequirement().ToString(), Is.EqualTo(": 0"));
         Assert.That(new StatAttributeDefinition(strength, 18.5f, true).ToString(), Is.EqualTo("Strength: 18.5"));
         Assert.That(new ItemBasePowerUpDefinition { BaseValue = 2.5f, TargetAttribute = strength, AggregateType = AggregateType.Multiplicate }.ToString(), Is.EqualTo("2.5 Strength Multiplicate"));
@@ -224,7 +224,7 @@ internal class PowerUpTests
         var stat = new StatWithOwnAttribute(strength);
 
         Assert.That(stat.AssignedAttributes, Is.Empty);
-        Assert.That((stat.Attribute, stat.BaseValue, stat.IncreasableByPlayer), Is.EqualTo((strength, 28f, true)));
+        Assert.That((stat.Attribute, stat.BaseValue, stat.IncreasableByPlayer), Is.EqualTo((strength, 7f, true)));
     }
 
     private static AttributeDefinition Define(string name) => new(Guid.NewGuid(), name, string.Empty);
@@ -245,7 +245,7 @@ internal class PowerUpTests
         }
     }
 
-    private class StatWithOwnAttribute(AttributeDefinition attribute) : StatAttributeDefinition(attribute, 28, true)
+    private class StatWithOwnAttribute(AttributeDefinition attribute) : StatAttributeDefinition(attribute, 7, true)
     {
         public List<AttributeDefinition?> AssignedAttributes { get; } = [];
 

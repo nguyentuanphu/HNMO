@@ -59,7 +59,7 @@ internal class ItemTextTests
             SocketCount = 2,
         };
         AddOption(item, ItemOptionTypes.Option, "16 Dmg");
-        AddOption(item, ItemOptionTypes.Luck, "5% Luck");
+        AddOption(item, ItemOptionTypes.Luck, "Text A");
         AddOption(item, ItemOptionTypes.Excellent, "10% Crit");
         item.ItemSetGroups.Add(new() { AncientSetDiscriminator = 1, ItemSetGroup = new() { Name = "Hyon" } });
 

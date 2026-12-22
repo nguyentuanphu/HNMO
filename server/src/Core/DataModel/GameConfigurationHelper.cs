@@ -18,7 +18,7 @@ using HNMO.DataModel.Entities;
 public static class GameConfigurationHelper
 {
     /// <summary>
-    /// The functions which list all objects of a type. Types and places which are not written yet are missing.
+    /// The functions which list all objects of a type. The configurations of plug-ins are still missing.
     /// </summary>
     public static readonly IReadOnlyDictionary<Type, Func<GameConfiguration, IEnumerable>> Enumerables = new Dictionary<Type, Func<GameConfiguration, IEnumerable>>
     {

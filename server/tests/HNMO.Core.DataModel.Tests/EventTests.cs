@@ -66,6 +66,13 @@ internal class EventTests
     }
 
     [Test]
+    public void RewardDoesNotShowTheRequiredKill()
+    {
+        var monster = new MonsterDefinition { Designation = "Monster A", Number = 9 };
+        Assert.That(new MiniGameReward { Rank = 7, RequiredKill = monster }.ToString(), Is.EqualTo("Rank 7: Undefined 0"));
+    }
+
+    [Test]
     public void DuelAreaShowsTheGatesOfThePlayers()
     {
         var area = new DuelArea { Index = 1234, FirstPlayerGate = new() { X2 = 1 }, SecondPlayerGate = new() { X2 = 2 }, SpectatorsGate = new() { X2 = 3 } };
@@ -101,6 +108,14 @@ internal class EventTests
         var item = new ItemDefinition { Name = "Item A||vi=Vật phẩm A", Group = 7, Number = 1234, Width = 5, Height = 6 };
         Assert.That(new CashShopProduct { PriceSequence = 8, ProductSequence = 9, ItemDefinition = item }.ToString(), Is.EqualTo("8: Vật phẩm A (7, 1234) [5x6]"));
         Assert.That(new CashShopProduct { PriceSequence = 8, ProductSequence = 1234 }.ToString(), Is.EqualTo("8: 1234"));
+    }
+
+    [Test]
+    public void ProductDoesNotShowTheLevelOfItsItem()
+    {
+        var item = new ItemDefinition { Name = "Item A", Group = 7, Number = 1234, Width = 5, Height = 6 };
+        Assert.That(new CashShopProduct { PriceSequence = 8, ItemDefinition = item, ItemLevel = 9, Quantity = 3 }.ToString(), Is.EqualTo("8: Item A (7, 1234) [5x6]"));
+        Assert.That(new CashShopProduct { PriceSequence = 8, ProductSequence = 1234, ItemLevel = 9, Quantity = 3 }.ToString(), Is.EqualTo("8: 1234"));
     }
 
     [Test]

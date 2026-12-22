@@ -195,9 +195,9 @@ internal class ItemExtensionsTests
     [TestCase(false, 3, 3, false)]
     public void SameItemsHaveTheSameDefinitionAndLevel(bool sameDefinition, byte level, byte otherLevel, bool expected)
     {
-        var definition = new ItemDefinition { Group = 14, Number = 1 };
+        var definition = new ItemDefinition { Group = 7, Number = 8 };
         var item = new Item { Definition = definition, Level = level };
-        var other = new Item { Definition = sameDefinition ? definition : new() { Group = 14, Number = 1 }, Level = otherLevel };
+        var other = new Item { Definition = sameDefinition ? definition : new() { Group = 7, Number = 8 }, Level = otherLevel };
 
         Assert.That(item.IsSameItemAs(other), Is.EqualTo(expected));
     }
