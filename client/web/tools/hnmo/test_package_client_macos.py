@@ -144,11 +144,7 @@ class PackageClientMacOsTests(unittest.TestCase):
         self.assertTrue((game_app / "Contents" / "MacOS" / "Main").is_file())
         self.assertTrue((game_app / "Contents" / "MacOS" / "HNMO.Client.Library.dylib").is_file())
 
-<<<<<<< HEAD
-        # Verify packed Data/hnmo.pak + manifest + fonts + shaders + version markers + README (no loose config.ini).
-=======
-        # Verify packed Data/hnmo.pak + manifest + licenses + shaders + config + version markers + README (no loose fonts/icons).
->>>>>>> origin/main
+        # Verify packed Data/hnmo.pak + manifest + licenses + shaders + version markers + README (no loose config.ini, fonts, or icons).
         res = app_dir / "Contents" / "Resources"
         self.assertTrue((res / "Data" / "hnmo.pak").is_file())
         self.assertTrue((res / "Data" / "hnmo.pak.manifest.json").is_file())
