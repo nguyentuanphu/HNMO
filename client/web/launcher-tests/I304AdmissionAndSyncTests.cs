@@ -74,6 +74,41 @@ public class I304AdmissionAndSyncTests
         });
     }
 
+    /// <summary>While seasons are switched, the status says which enabled ones still wait for their turn, for the progress in the panel.</summary>
+    [Test]
+    public async Task StatusTellsWhichSeasonsWaitForTheirTurnAsync()
+    {
+        var settingsPath = Path.Combine(this._saveDir, HostSettingsStore.FileName);
+        HostSettingsStore.Save(settingsPath, new HostSettings
+        {
+            SeasonSixEnabled = true,
+            SeasonNineEnabled = true,
+            ArenaEnabled = true,
+            ClassicEnabled = false,
+        });
+        var options = new LauncherOptions { SavePath = this._saveDir, SettingsFilePath = settingsPath, ServerPath = this._saveDir, ServerProgram = "DummyServer" };
+        var launcher = new GameLauncher(options, this._saveDir, new StubLifetime(), NullLogger<GameLauncher>.Instance);
+        var gate = (SemaphoreSlim)typeof(GameLauncher).GetField("_lifecycleLock", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(launcher)!;
+        Dictionary<string, bool> Waiting() => System.Text.Json.JsonSerializer.SerializeToElement(launcher.RealmStatusSnapshots()).EnumerateArray()
+            .ToDictionary(r => r.GetProperty("season").GetString()!, r => r.GetProperty("waiting").GetBoolean());
+
+        Assert.That(Waiting().Values, Has.None.True, "nothing is being switched");
+        await gate.WaitAsync();
+        var sync = launcher.SyncSecondaryProgramsDetailedAsync();
+        var during = Waiting();
+        gate.Release();
+        _ = await sync;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(during[HnmoSeasonInstance.SeasonSix], Is.True);
+            Assert.That(during[HnmoSeasonInstance.SeasonNine], Is.True);
+            Assert.That(during[HnmoSeasonInstance.Arena], Is.True);
+            Assert.That(during[HnmoSeasonInstance.Classic], Is.False, "it is switched off");
+            Assert.That(Waiting().Values, Has.None.True, "the switching is over");
+        });
+    }
+
     [Test]
     public async Task SyncSecondaryProgramsDetailedAsyncRefusedAdmissionPreservesOptionsAndStopsNothingAsync()
     {

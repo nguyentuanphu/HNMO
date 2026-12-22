@@ -548,6 +548,7 @@ test('both ReconnectModal.razor.js modules handle show/hide/failed/rejected and 
         if (id === 'components-resume-button') return resumeBtn;
         return null;
       },
+      querySelector: () => null,
     });
 
     await withMockGlobals(
@@ -576,6 +577,49 @@ test('both ReconnectModal.razor.js modules handle show/hide/failed/rejected and 
         resumeResult = false;
         await resumeBtn.dispatchEventAsync({ type: 'click' });
         assert.equal(reloads, 2);
+      },
+    );
+  }
+});
+
+test('AdminPanel reconnect notice says that the season restarts and comes back once it answers', async () => {
+  for (const switching of [true, false]) {
+    let reloads = 0;
+    let up = false;
+    let tick = null;
+    const asked = [];
+    const note = { hidden: true };
+    const modalEl = createEventTargetStub({ showModal() {}, close() {} });
+    await withMockGlobals(
+      {
+        document: createEventTargetStub({
+          baseURI: 'http://localhost:8095/',
+          getElementById: (id) => (id === 'components-reconnect-modal' ? modalEl : id === 'components-season-switch-note' ? note : null),
+          querySelector: (selector) => (switching && selector === '[data-season-switch]' ? {} : null),
+        }),
+        location: { reload() { reloads++; } },
+        setInterval: (callback) => { tick = callback; return 7; },
+        clearInterval: (id) => { if (id === 7) tick = null; },
+        fetch: async (url) => {
+          asked.push(String(url));
+          if (!up) throw new TypeError('refused');
+          return { ok: true };
+        },
+      },
+      async () => {
+        await importServerJs('server/src/Web/AdminPanel/Components/Layout/ReconnectModal.razor.js');
+        modalEl.dispatchEvent({ type: 'components-reconnect-state-changed', detail: { state: 'show' } });
+        assert.equal(note.hidden, !switching);
+        assert.equal(tick !== null, switching);
+        if (!switching) return;
+
+        await tick();
+        assert.equal(reloads, 0, 'the season is still down');
+        up = true;
+        await tick();
+        assert.equal(reloads, 1);
+        assert.equal(tick, null, 'asks no more after it is back');
+        assert.deepEqual(asked, ['http://localhost:8095/login', 'http://localhost:8095/login']);
       },
     );
   }

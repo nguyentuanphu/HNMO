@@ -510,10 +510,10 @@ public class SeasonsPageTests
                 },
                 TimeSpan.FromSeconds(5));
 
-            // A second save of the page which is still open keeps it too.
+            // The page's switches went back too. A second save of the page which is still open keeps the other change.
             listener.Stop();
-            cut.Find("#season-nine-enabled").Change(false);
-            cut.Find("#arena-enabled").Change(false);
+            cut.WaitForState(() => !cut.Find("#season-nine-enabled").HasAttribute("checked"), TimeSpan.FromSeconds(10));
+            cut.Find("#classic-enabled").Change(true);
             cut.Find("#save-seasons-btn").Click();
             cut.WaitForAssertion(
                 () =>

@@ -184,6 +184,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     private readonly object _cancelGate = new();
     private readonly object _operationSync = new();
     private readonly HashSet<string> _inFlightRealms = new(StringComparer.OrdinalIgnoreCase);
+    private int _seasonSyncs;
     private long _operationSeq;
     private readonly ConcurrentDictionary<string, ControlOperationState> _operations = new(StringComparer.Ordinal);
     private static int _globalRestoreInProgressCount;
@@ -1220,10 +1221,14 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         return Task.FromResult(decision);
     }
 
+    /// <summary>Gets a value indicating whether seasons are being switched on or off: an enabled season that doesn't run yet waits for its turn.</summary>
+    internal bool IsSwitchingSeasons => Volatile.Read(ref this._seasonSyncs) > 0;
+
     internal IReadOnlyList<object> RealmStatusSnapshots(IReadOnlyDictionary<string, int>? onlineCounts = null)
     {
         var now = DateTimeOffset.UtcNow;
         var live = this.EffectiveHostSettings();
+        var switching = this.IsSwitchingSeasons;
         var s6Enabled = live.SeasonSixEnabled;
         var s6Running = this._server is { HasExited: false };
         var s6Readiness = this.WebReadiness?.Get(HnmoSeasonInstance.SeasonSix);
@@ -1256,6 +1261,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 running = s6Running,
                 webReady = s6WebReady,
                 state = s6State,
+                waiting = switching && s6Enabled && (s6State is "stopped" or "failed"),
                 onlineCount = s6Online,
                 elapsedSeconds = s6Elapsed,
                 firstStartNote = false,
@@ -1297,6 +1303,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 running,
                 webReady,
                 state,
+                waiting = switching && enabled && (state is "stopped" or "failed"),
                 onlineCount = online,
                 elapsedSeconds = elapsed,
                 firstStartNote = s.Season is HnmoSeasonInstance.SeasonNine or HnmoSeasonInstance.Classic && state is "starting" or "restarting",
@@ -2539,6 +2546,19 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     }
 
     internal async Task<RealmActionOutcome> SyncSecondaryProgramsDetailedAsync(CancellationToken cancellationToken = default)
+    {
+        Interlocked.Increment(ref this._seasonSyncs);
+        try
+        {
+            return await this.SyncSecondaryProgramsCoreAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            Interlocked.Decrement(ref this._seasonSyncs);
+        }
+    }
+
+    private async Task<RealmActionOutcome> SyncSecondaryProgramsCoreAsync(CancellationToken cancellationToken)
     {
         if (this.IsRestoreInProgress && this.CheckStartBlockedLifecycleFailure() is { } restoreBlocked)
         {
