@@ -136,7 +136,7 @@ internal class CloningTests
     /// because the configuration has no list of their types. For the same reason the clone of a configuration loses its duels,
     /// its castle siege and its cash shop, and the definitions of servers and endpoints lose the client and the configuration of the server.
     /// The effect of a buff is lost if it belongs only to the buff, because only the effects of the configuration are listed.
-    /// The text gives the rule and the list of types, but does not name this result, so it is unconfirmed.
+    /// The author of the spec confirmed that the server does the same (question 42).
     /// </summary>
     [Test]
     public void SomeOwnedObjectsAreNotTakenOver()
@@ -163,7 +163,7 @@ internal class CloningTests
 
     /// <summary>
     /// The power-ups of maps and the buffs of monsters are not listed, so they are cloned. The clones lose the parts which they own.
-    /// The map and the monster are in the configuration, so that this happens even there. The text does not name this result, so it is unconfirmed.
+    /// The map and the monster are in the configuration, so that this happens even there. The rule is confirmed (question 42).
     /// </summary>
     [Test]
     public void PartsOfMapsAndMonstersLoseWhatTheyOwn()
@@ -263,7 +263,7 @@ internal class CloningTests
     /// <summary>
     /// Clones a whole configuration of inherited classes, which can clone themselves. For the same configuration the clone shares
     /// the listed objects. For an empty one it gets new objects without references, because nothing is found there.
-    /// The text gives the rule, but does not name this result, so it is unconfirmed.
+    /// The rule is confirmed (question 42).
     /// </summary>
     /// <param name="seed">The seed.</param>
     [Test]

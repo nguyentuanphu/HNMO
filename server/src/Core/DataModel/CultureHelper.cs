@@ -37,7 +37,7 @@ public static class CultureHelper
     private static class AvailableCultures<TResources>
     {
         public static readonly IReadOnlyList<CultureInfo> Values =
-            [new(NeutralLanguageCode), .. new ResourceManager(typeof(TResources)).AvailableCultures];
+            [CultureInfo.GetCultureInfo(NeutralLanguageCode), .. new ResourceManager(typeof(TResources)).AvailableCultures];
     }
 
     private sealed class TemporaryCulture : IDisposable

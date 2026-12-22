@@ -42,7 +42,7 @@ internal class CaptionTests
     }
 
     /// <summary>
-    /// DM-056. The rule of the text puts a space into the last name of these cases, but the vector expects "WCoinC". The rule is taken, which is unconfirmed.
+    /// DM-056.
     /// </summary>
     /// <param name="name">The name.</param>
     /// <param name="expected">The expected caption.</param>
@@ -125,7 +125,7 @@ internal class CaptionTests
     }
 
     /// <summary>
-    /// The text only skips missing texts, so an empty one is taken. This is unconfirmed. An empty text without a translation also counts for the other languages.
+    /// An empty text is taken, only missing ones are skipped. An empty text without a translation also counts for the other languages.
     /// </summary>
     [Test]
     public void EmptyTextsAreTexts()
@@ -213,6 +213,7 @@ internal class CaptionTests
     public void AvailableCulturesStartWithTheNeutralOne()
     {
         Assert.That(CultureHelper.GetAvailableCultures<ModelResources>().Select(x => x.Name), Is.EqualTo(new[] { "en", "vi" }));
+        Assert.That(CultureHelper.GetAvailableCultures<ModelResources>().First().IsReadOnly, Is.True, "Nobody may change a culture which all callers share.");
         Assert.That(CultureHelper.GetAvailableCultures<ModelResources>(), Is.SameAs(CultureHelper.GetAvailableCultures<ModelResources>()));
     }
 

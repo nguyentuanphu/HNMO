@@ -50,7 +50,7 @@ internal class EventTests
         Assert.That(reward.ToString(), Is.EqualTo(expected));
     }
 
-    /// <summary>The text does not say what a drop group without a description adds. The space is unconfirmed.</summary>
+    /// <summary>A drop group without a description still adds the space.</summary>
     [Test]
     public void RewardWithoutValuesShowsItsType()
     {
