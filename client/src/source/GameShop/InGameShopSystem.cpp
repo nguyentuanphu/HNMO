@@ -5,6 +5,7 @@
 #include "I18N/All.h"
 #ifdef KJH_ADD_INGAMESHOP_UI_SYSTEM
 #include "InGameShopSystem.h"
+#include "GameShop/ScriptText.h"
 #include "Engine/Object/ZzzInventory.h"
 #include "Network/Server/WSclient.h" // SocketClient
 #include "UI/Core/WindowCommon.h"
@@ -540,6 +541,12 @@ bool CInGameShopSystem::GetPackageInfo(int iPackageSeq, int iPackageAttrType, OU
     return false;
 }
 
+std::wstring CInGameShopSystem::ScriptText(const wchar_t* text)
+{
+    const char* locale = I18N::GetCurrentLocale();
+    return GameShop::ScriptText(text, locale != nullptr ? locale : "");
+}
+
 std::wstring CInGameShopSystem::GetPackagePeriodText(CShopPackage& package)
 {
     int productSeq = 0;
@@ -657,7 +664,7 @@ bool CInGameShopSystem::GetProductInfo(CShopProduct* pProduct, int iAttrType, OU
             }break;
             default:
             {
-                wcscpy(pszUnitName, pProduct->UnitName);
+                wcscpy(pszUnitName, ScriptText(pProduct->UnitName).c_str());
             }break;
             }
             return true;
@@ -668,7 +675,7 @@ bool CInGameShopSystem::GetProductInfo(CShopProduct* pProduct, int iAttrType, OU
         if ((pProduct->PropertySeq == 46) || (pProduct->PropertySeq == 49) || (pProduct->PropertySeq == 48) || (pProduct->PropertySeq == 51) || (pProduct->PropertySeq == 52) || (pProduct->PropertySeq == 53) || (pProduct->PropertySeq == 50) || (pProduct->PropertySeq == 60))
         {
             iValue = _wtoi(pProduct->Value);
-            wcscpy(pszUnitName, pProduct->UnitName);
+            wcscpy(pszUnitName, ScriptText(pProduct->UnitName).c_str());
             return true;
         }
     }break;
@@ -677,7 +684,7 @@ bool CInGameShopSystem::GetProductInfo(CShopProduct* pProduct, int iAttrType, OU
         if ((pProduct->PropertySeq == 30) || (pProduct->PropertySeq == 11) || (pProduct->PropertySeq == 7) || (pProduct->PropertySeq == 8) || (pProduct->PropertySeq == 9) || (pProduct->PropertySeq == 31))
         {
             iValue = _wtoi(pProduct->Value);
-            wcscpy(pszUnitName, pProduct->UnitName);
+            wcscpy(pszUnitName, ScriptText(pProduct->UnitName).c_str());
             return true;
         }
     }break;
@@ -696,7 +703,7 @@ bool CInGameShopSystem::GetProductInfo(CShopProduct* pProduct, int iAttrType, OU
     case IGS_PRODUCT_ATT_TYPE_ITEMNAME:
     {
         iValue = -1;
-        wcscpy(pszUnitName, pProduct->ProductName);
+        wcscpy(pszUnitName, ScriptText(pProduct->ProductName).c_str());
         return true;
     }break;
     case IGS_PRODUCT_ATT_TYPE_PRICE_SEQUENCE:

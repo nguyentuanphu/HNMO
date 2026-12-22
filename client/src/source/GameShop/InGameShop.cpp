@@ -52,7 +52,7 @@ std::vector<Rml::String> Names(const type_listName& names)
 {
     std::vector<Rml::String> result;
     for (const std::wstring& name : names)
-        result.push_back(Narrow(name.c_str()));
+        result.push_back(Narrow(CInGameShopSystem::ScriptText(name.c_str()).c_str()));
     return result;
 }
 
@@ -320,8 +320,9 @@ void CInGameShop::SyncRmlModel()
         wchar_t value[MAX_TEXT_LENGTH] = {};
         wchar_t price[MAX_TEXT_LENGTH] = {};
         ConvertGold(pPackage->Price, value);
-        mu_swprintf(price, L"%ls %ls", value, pPackage->PricUnitName);
-        packages[i] = {Narrow(pPackage->PackageProductName), Narrow(price), true};
+        mu_swprintf(price, L"%ls %ls", value, CInGameShopSystem::ScriptText(pPackage->PricUnitName).c_str());
+        packages[i] = {Narrow(CInGameShopSystem::ScriptText(pPackage->PackageProductName).c_str()), Narrow(price),
+                       true};
     }
     SyncField(binder, &InGameShopRmlModel::packages, "packages", std::move(packages));
     SyncField(binder, &InGameShopRmlModel::page, "page", std::to_string(g_InGameShopSystem->GetSelectPage()));
@@ -492,13 +493,14 @@ void CInGameShop::OpenGiftWindow(CShopPackage& package)
 {
     wchar_t amount[MAX_TEXT_LENGTH] = {};
     ConvertGold(package.Price, amount);
-    const std::wstring price = std::wstring(amount) + L" " + package.PricUnitName;
+    const std::wstring price = std::wstring(amount) + L" " + CInGameShopSystem::ScriptText(package.PricUnitName);
+    const std::wstring name = CInGameShopSystem::ScriptText(package.PackageProductName);
     const std::wstring period = g_InGameShopSystem->GetPackagePeriodText(package);
 
     CMsgBoxIGSSendGift* pMsgBox = NULL;
     CreateMessageBox(MSGBOX_LAYOUT_CLASS(CMsgBoxIGSSendGiftLayout), &pMsgBox);
     pMsgBox->Initialize(package.PackageProductSeq, package.ProductDisplaySeq, 0, _wtoi(package.InGamePackageID),
-                        package.CashType, package.PackageProductName, price.c_str(), period.c_str());
+                        package.CashType, name.c_str(), price.c_str(), period.c_str());
 }
 
 void CInGameShop::UseStorageItem()

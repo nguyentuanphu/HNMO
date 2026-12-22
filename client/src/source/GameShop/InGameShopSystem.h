@@ -120,6 +120,8 @@ public:
 
     // How long a package's item lasts, as its windows show it: "30 Day(s)", or "-" for one without a limit.
     std::wstring GetPackagePeriodText(CShopPackage& package);
+    // A text of the shop's script files in the player's language.
+    static std::wstring ScriptText(const wchar_t* text);
     bool GetProductInfoFromPriceSeq(int iProductSeq, int iPriceSeq, int iAttrType, OUT int& iValue,
                                     OUT wchar_t* pszUnitName);
     bool GetProductInfoFromProductSeq(int iProductSeq, int iAttrType, OUT int& iValue, OUT wchar_t* pszUnitName);

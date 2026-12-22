@@ -61,9 +61,9 @@ void CMsgBoxIGSBuyPackageItem::Initialize(CShopPackage* pPackage)
 
     m_bGiftEnabled = pPackage->IsGiftable();
 
-    wcsncpy(m_szPackageName, pPackage->PackageProductName, MAX_TEXT_LENGTH);
+    wcsncpy_s(m_szPackageName, CInGameShopSystem::ScriptText(pPackage->PackageProductName).c_str(), _TRUNCATE);
     ConvertGold(pPackage->Price, szText);
-    mu_swprintf(m_szPrice, L"%ls %ls", szText, pPackage->PricUnitName);
+    mu_swprintf(m_szPrice, L"%ls %ls", szText, CInGameShopSystem::ScriptText(pPackage->PricUnitName).c_str());
 
     // Period
     wcsncpy_s(m_szPeriod, g_InGameShopSystem->GetPackagePeriodText(*pPackage).c_str(), _TRUNCATE);
@@ -73,7 +73,9 @@ void CMsgBoxIGSBuyPackageItem::Initialize(CShopPackage* pPackage)
     ZeroMemory(m_szDescription, sizeof(wchar_t) * UIMAX_TEXT_LINE * MAX_TEXT_LENGTH);
 
     g_pRenderText->SetFont(g_hFont);
-    int nLine = ::DivideStringByPixel(&m_szDescription[0][0], UIMAX_TEXT_LINE, MAX_TEXT_LENGTH, pPackage->Description, IGS_LISTBOX_WIDTH, false, '#');
+    int nLine = ::DivideStringByPixel(&m_szDescription[0][0], UIMAX_TEXT_LINE, MAX_TEXT_LENGTH,
+                                      CInGameShopSystem::ScriptText(pPackage->Description).c_str(), IGS_LISTBOX_WIDTH,
+                                      false, '#');
 
     for (int i = 0; i < nLine; ++i)
     {

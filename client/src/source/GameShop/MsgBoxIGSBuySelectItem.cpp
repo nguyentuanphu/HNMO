@@ -65,12 +65,14 @@ void CMsgBoxIGSBuySelectItem::Initialize(CShopPackage* pPackage, bool giftOnly)
     m_bGiftEnabled = pPackage->IsGiftable();
     m_bGiftOnly = giftOnly;
 
-    wcsncpy(m_szPackageName, pPackage->PackageProductName, MAX_TEXT_LENGTH);
+    wcsncpy_s(m_szPackageName, CInGameShopSystem::ScriptText(pPackage->PackageProductName).c_str(), _TRUNCATE);
 
     ZeroMemory(m_szDescription, sizeof(wchar_t) * UIMAX_TEXT_LINE * MAX_TEXT_LENGTH);
 
     g_pRenderText->SetFont(g_hFont);
-    m_iDescriptionLine = ::DivideStringByPixel(&m_szDescription[0][0], UIMAX_TEXT_LINE, MAX_TEXT_LENGTH, pPackage->Description, IGS_TEXT_DISCRIPTION_WIDTH, false, '#');
+    m_iDescriptionLine = ::DivideStringByPixel(&m_szDescription[0][0], UIMAX_TEXT_LINE, MAX_TEXT_LENGTH,
+                                               CInGameShopSystem::ScriptText(pPackage->Description).c_str(),
+                                               IGS_TEXT_DISCRIPTION_WIDTH, false, '#');
 
     pPackage->SetProductSeqFirst();
     if (pPackage->GetProductSeqNext(iProductSeq) == false)
@@ -283,7 +285,7 @@ void CMsgBoxIGSBuySelectItem::AddData(int iPackageSeq, int iDisplaySeq, int iPri
     wcscpy(Item.m_szItemName, szText);
 
     g_InGameShopSystem->GetProductInfoFromPriceSeq(iProductSeq, iPriceSeq, CInGameShopSystem::IGS_PRODUCT_ATT_TYPE_PRICE, iValue, szText);
-    mu_swprintf(Item.m_szItemPrice, L"%ls %ls", szText, pszPriceUnit);
+    mu_swprintf(Item.m_szItemPrice, L"%ls %ls", szText, CInGameShopSystem::ScriptText(pszPriceUnit).c_str());
 
     g_InGameShopSystem->GetProductInfoFromPriceSeq(iProductSeq, iPriceSeq, CInGameShopSystem::IGS_PRODUCT_ATT_TYPE_USE_LIMIT_PERIOD, iValue, szText);
     Item.m_iPeriod = iValue;

@@ -88,6 +88,17 @@ target_compile_definitions(shop_script_list_tests PRIVATE
     MU_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/src/bin/Data"
 )
 
+# The shop's script texts in the player's language, checked against the shipped script files.
+mu_add_test(
+    NAME shop_script_text_tests
+    SOURCES
+        test_shop_script_text.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/GameShop/ScriptText.cpp
+)
+target_compile_definitions(shop_script_text_tests PRIVATE
+    MU_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/src/bin/Data"
+)
+
 mu_add_test(
     NAME cash_shop_buttons_tests
     SOURCES
