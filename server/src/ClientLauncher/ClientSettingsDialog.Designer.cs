@@ -11,6 +11,8 @@ namespace HNMO.ClientLauncher
         private System.Windows.Forms.GroupBox groupBox3 = null!;
         private System.Windows.Forms.TrackBar soundVolumeTrackBar = null!;
         private System.Windows.Forms.Label volumeValueLabel = null!;
+        private System.Windows.Forms.TrackBar musicVolumeTrackBar = null!;
+        private System.Windows.Forms.Label musicVolumeValueLabel = null!;
         private System.Windows.Forms.GroupBox groupBox4 = null!;
         private System.Windows.Forms.ComboBox clientLanguageComboBox = null!;
         private System.Windows.Forms.Button saveButton = null!;
@@ -52,6 +54,8 @@ namespace HNMO.ClientLauncher
             this.groupBox3 = new System.Windows.Forms.GroupBox();
             this.soundVolumeTrackBar = new System.Windows.Forms.TrackBar();
             this.volumeValueLabel = new System.Windows.Forms.Label();
+            this.musicVolumeTrackBar = new System.Windows.Forms.TrackBar();
+            this.musicVolumeValueLabel = new System.Windows.Forms.Label();
             this.groupBox4 = new System.Windows.Forms.GroupBox();
             this.clientLanguageComboBox = new System.Windows.Forms.ComboBox();
             this.saveButton = new System.Windows.Forms.Button();
@@ -65,6 +69,7 @@ namespace HNMO.ClientLauncher
 
             this.groupBox3.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)this.soundVolumeTrackBar).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)this.musicVolumeTrackBar).BeginInit();
             this.groupBox4.SuspendLayout();
             this.groupBox5.SuspendLayout();
             this.groupBox1.SuspendLayout();
@@ -100,7 +105,6 @@ namespace HNMO.ClientLauncher
             this.colorDepthComboBox.ForeColor = textLight;
             this.colorDepthComboBox.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.colorDepthComboBox.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
-            this.colorDepthComboBox.Items.AddRange(new object[] { "Min Color (16 bit)", "Max Color (32 bit)" });
             this.colorDepthComboBox.Location = new System.Drawing.Point(10, 22);
             this.colorDepthComboBox.Size = new System.Drawing.Size(144, 24);
 
@@ -124,26 +128,23 @@ namespace HNMO.ClientLauncher
             this.groupBox3.BackColor = bgCard;
             this.groupBox3.ForeColor = gold;
             this.groupBox3.Location = new System.Drawing.Point(16, 142);
-            this.groupBox3.Size = new System.Drawing.Size(340, 108);
+            this.groupBox3.Size = new System.Drawing.Size(340, 168);
             this.groupBox3.TabStop = false;
             this.groupBox3.Text = "Sound";
             this.groupBox3.Controls.Add(this.soundActiveCheckBox);
-            this.groupBox3.Controls.Add(this.musicActiveCheckBox);
             this.groupBox3.Controls.Add(this.soundVolumeTrackBar);
             this.groupBox3.Controls.Add(this.volumeValueLabel);
+            this.groupBox3.Controls.Add(this.musicActiveCheckBox);
+            this.groupBox3.Controls.Add(this.musicVolumeTrackBar);
+            this.groupBox3.Controls.Add(this.musicVolumeValueLabel);
 
             this.soundActiveCheckBox.AutoSize = true;
             this.soundActiveCheckBox.ForeColor = textLight;
-            this.soundActiveCheckBox.Location = new System.Drawing.Point(12, 24);
+            this.soundActiveCheckBox.Location = new System.Drawing.Point(12, 22);
             this.soundActiveCheckBox.Text = "Sound Effects";
 
-            this.musicActiveCheckBox.AutoSize = true;
-            this.musicActiveCheckBox.ForeColor = textLight;
-            this.musicActiveCheckBox.Location = new System.Drawing.Point(156, 24);
-            this.musicActiveCheckBox.Text = "Background Music";
-
             this.soundVolumeTrackBar.BackColor = bgCard;
-            this.soundVolumeTrackBar.Location = new System.Drawing.Point(10, 54);
+            this.soundVolumeTrackBar.Location = new System.Drawing.Point(10, 44);
             this.soundVolumeTrackBar.Maximum = 10;
             this.soundVolumeTrackBar.Minimum = 0;
             this.soundVolumeTrackBar.Size = new System.Drawing.Size(276, 45);
@@ -151,15 +152,34 @@ namespace HNMO.ClientLauncher
             this.soundVolumeTrackBar.ValueChanged += this.SoundVolumeTrackBarValueChanged;
 
             this.volumeValueLabel.ForeColor = textMuted;
-            this.volumeValueLabel.Location = new System.Drawing.Point(290, 58);
+            this.volumeValueLabel.Location = new System.Drawing.Point(290, 48);
             this.volumeValueLabel.Size = new System.Drawing.Size(42, 22);
             this.volumeValueLabel.Text = "5 / 10";
             this.volumeValueLabel.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
 
+            this.musicActiveCheckBox.AutoSize = true;
+            this.musicActiveCheckBox.ForeColor = textLight;
+            this.musicActiveCheckBox.Location = new System.Drawing.Point(12, 92);
+            this.musicActiveCheckBox.Text = "Background Music";
+
+            this.musicVolumeTrackBar.BackColor = bgCard;
+            this.musicVolumeTrackBar.Location = new System.Drawing.Point(10, 114);
+            this.musicVolumeTrackBar.Maximum = 10;
+            this.musicVolumeTrackBar.Minimum = 0;
+            this.musicVolumeTrackBar.Size = new System.Drawing.Size(276, 45);
+            this.musicVolumeTrackBar.TickStyle = System.Windows.Forms.TickStyle.BottomRight;
+            this.musicVolumeTrackBar.ValueChanged += this.MusicVolumeTrackBarValueChanged;
+
+            this.musicVolumeValueLabel.ForeColor = textMuted;
+            this.musicVolumeValueLabel.Location = new System.Drawing.Point(290, 118);
+            this.musicVolumeValueLabel.Size = new System.Drawing.Size(42, 22);
+            this.musicVolumeValueLabel.Text = "5 / 10";
+            this.musicVolumeValueLabel.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
+
             // Language
             this.groupBox4.BackColor = bgCard;
             this.groupBox4.ForeColor = gold;
-            this.groupBox4.Location = new System.Drawing.Point(16, 258);
+            this.groupBox4.Location = new System.Drawing.Point(16, 318);
             this.groupBox4.Size = new System.Drawing.Size(340, 56);
             this.groupBox4.TabStop = false;
             this.groupBox4.Text = "Language";
@@ -176,7 +196,7 @@ namespace HNMO.ClientLauncher
             // Window Mode
             this.windowModeCheckBox.AutoSize = true;
             this.windowModeCheckBox.ForeColor = textLight;
-            this.windowModeCheckBox.Location = new System.Drawing.Point(18, 326);
+            this.windowModeCheckBox.Location = new System.Drawing.Point(18, 386);
             this.windowModeCheckBox.Text = "Window Mode";
 
             // Save & Cancel
@@ -186,7 +206,7 @@ namespace HNMO.ClientLauncher
             this.saveButton.ForeColor = bgDark;
             this.saveButton.Font = new System.Drawing.Font("Segoe UI", 9.5F, System.Drawing.FontStyle.Bold);
             this.saveButton.DialogResult = System.Windows.Forms.DialogResult.OK;
-            this.saveButton.Location = new System.Drawing.Point(176, 362);
+            this.saveButton.Location = new System.Drawing.Point(176, 422);
             this.saveButton.Size = new System.Drawing.Size(86, 32);
             this.saveButton.Text = "Save";
             this.saveButton.Click += this.SaveButtonClick;
@@ -196,7 +216,7 @@ namespace HNMO.ClientLauncher
             this.closeButton.FlatAppearance.BorderColor = System.Drawing.Color.FromArgb(71, 85, 105);
             this.closeButton.ForeColor = textLight;
             this.closeButton.DialogResult = System.Windows.Forms.DialogResult.Cancel;
-            this.closeButton.Location = new System.Drawing.Point(270, 362);
+            this.closeButton.Location = new System.Drawing.Point(270, 422);
             this.closeButton.Size = new System.Drawing.Size(86, 32);
             this.closeButton.Text = "Cancel";
 
@@ -207,7 +227,7 @@ namespace HNMO.ClientLauncher
             this.AutoScroll = true;
             this.BackColor = bgDark;
             this.ForeColor = textLight;
-            this.ClientSize = new System.Drawing.Size(372, 410);
+            this.ClientSize = new System.Drawing.Size(372, 470);
             this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedDialog;
             this.MaximizeBox = false;
             this.MinimizeBox = false;
@@ -229,6 +249,7 @@ namespace HNMO.ClientLauncher
             this.groupBox3.ResumeLayout(false);
             this.groupBox3.PerformLayout();
             ((System.ComponentModel.ISupportInitialize)this.soundVolumeTrackBar).EndInit();
+            ((System.ComponentModel.ISupportInitialize)this.musicVolumeTrackBar).EndInit();
             this.groupBox4.ResumeLayout(false);
             this.groupBox5.ResumeLayout(false);
             this.groupBox1.ResumeLayout(false);
