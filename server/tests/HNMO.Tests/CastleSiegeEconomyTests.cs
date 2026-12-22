@@ -125,6 +125,38 @@ public class CastleSiegeEconomyTests
     }
 
     /// <summary>
+    /// A test account which used the test speed-up pays the tax as everybody does, but the castle's owners get nothing from it.
+    /// </summary>
+    /// <param name="usedSpeedUp">Whether the buyer used the speed-up.</param>
+    /// <param name="tribute">What the castle gets.</param>
+    [TestCase(false, 10)]
+    [TestCase(true, 0)]
+    public async Task TheCastleGetsNoTaxFromTheTestSpeedUpAsync(bool usedSpeedUp, int tribute)
+    {
+        var fixture = await CreateFixtureAsync().ConfigureAwait(false);
+        fixture.Context.SiegeData.TaxStore = 2;
+        fixture.Visitor.Account!.LoginName = "test1";
+        fixture.Visitor.Money = 2_000;
+        try
+        {
+            TestModeSpeedController.Default.ConfigureTestMode(true);
+            if (usedSpeedUp)
+            {
+                TestModeSpeedController.Default.RecordUse("test1", 50, fastClickToMove: false, string.Empty, string.Empty);
+            }
+
+            Assert.That(await new CastleSiegeTaxProvider().TryPayStoreCostAsync(fixture.Visitor, 500, fixture.Context).ConfigureAwait(false), Is.True);
+            Assert.That(fixture.Visitor.Money, Is.EqualTo(1_490));
+            Assert.That(fixture.Context.SiegeData.TributeMoney, Is.EqualTo(tribute));
+        }
+        finally
+        {
+            TestModeSpeedController.Default.ClearForTests();
+            TestModeSpeedController.Default.ConfigureTestMode(false);
+        }
+    }
+
+    /// <summary>
     /// Verifies that a zero store-tax rate keeps the purchase hot path free of guild-server calls.
     /// </summary>
     [Test]

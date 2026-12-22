@@ -72,7 +72,8 @@ public class TopRacesPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, I
     {
         var plugIn = (gameContext is null ? null : Get(gameContext))
             ?? Contexts.Values.Distinct().Select(Get).FirstOrDefault(p => p is not null);
-        if (plugIn is null || string.IsNullOrEmpty(characterId) || string.IsNullOrEmpty(login))
+        if (plugIn is null || string.IsNullOrEmpty(characterId) || string.IsNullOrEmpty(login)
+            || TestModeSpeedController.Default.HasUsedSpeedUp(login)) // i230: as in ParticipantOf
         {
             return;
         }

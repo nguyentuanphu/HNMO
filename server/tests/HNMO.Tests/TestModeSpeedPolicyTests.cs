@@ -14,6 +14,7 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerActions.Trade;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.TopRaces;
 using HNMO.GameLogic.Views;
 using HNMO.GameServer.RemoteView;
 using HNMO.Interfaces;
@@ -480,16 +481,51 @@ public sealed class TestModeSpeedPolicyTests
         var testPlayer = await CreatePlayerAsync(context, "test1").ConfigureAwait(false);
         Assert.That(TestModeGameSpeed.GetMultiplier(testPlayer), Is.EqualTo(50));
         var realPlayer = await CreatePlayerAsync(context, "alice").ConfigureAwait(false);
-        var map = realPlayer.CurrentMap!;
-        if (!sameMap)
-        {
-            await map.RemoveAsync(testPlayer).ConfigureAwait(false);
-            testPlayer.CurrentMap = null;
-        }
-
+        var map = sameMap ? realPlayer.CurrentMap! : new GameMap(realPlayer.CurrentMap!.Definition, TimeSpan.FromMinutes(1), 8);
         var definition = new BasicModel.ItemDefinition { Group = 14, Number = 13, Name = "Jewel", Width = 1, Height = 1, Durability = 1 };
         var dropped = new DroppedItem(new BasicModel.Item { Definition = definition, Durability = 1 }, realPlayer.Position, map, ownItem ? realPlayer : null, [testPlayer, realPlayer]);
         Assert.That((await dropped.TryPickUpByAsync(realPlayer).ConfigureAwait(false)).Success, Is.EqualTo(mayTake));
+    }
+
+    /// <summary>What a fast test account earned stays marked when it leaves the map before the item lies there.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task LeavingRightAfterTheKillChangesNothingAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        this.TurnOn(50);
+        var testPlayer = await CreatePlayerAsync(context, "test1").ConfigureAwait(false);
+        Assert.That(TestModeGameSpeed.GetMultiplier(testPlayer), Is.EqualTo(50));
+        var map = testPlayer.CurrentMap!;
+        await map.RemoveAsync(testPlayer).ConfigureAwait(false);
+        var nextMap = new GameMap(map.Definition, TimeSpan.FromMinutes(1), 8);
+        testPlayer.CurrentMap = nextMap;
+        await nextMap.AddAsync(testPlayer).ConfigureAwait(false);
+        Assert.That(TestModeGameSpeed.GetMultiplier(testPlayer), Is.EqualTo(50), "also fast on the next map");
+
+        var definition = new BasicModel.ItemDefinition { Group = 14, Number = 13, Name = "Jewel", Width = 1, Height = 1, Durability = 1 };
+        var dropped = new DroppedItem(new BasicModel.Item { Definition = definition, Durability = 1 }, testPlayer.Position, map, null, [testPlayer]);
+        Assert.That(dropped.IsFromTestSpeedUp, Is.True);
+    }
+
+    /// <summary>A reset of a test account which used the speed-up counts for no race, the one of a real account does.</summary>
+    /// <param name="usedSpeedUp">Whether the account used the speed-up.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void AResetAfterTheSpeedUpCountsForNoRace(bool usedSpeedUp)
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        var plugIn = TopRacesPlugIn.Get(context)!;
+        plugIn.Configuration = new TopRacesConfiguration { FileName = string.Empty };
+        this.TurnOn(50);
+        if (usedSpeedUp)
+        {
+            TestModeSpeedController.Default.RecordUse("test1", 50, fastClickToMove: false, string.Empty, string.Empty);
+        }
+
+        var key = $"i230-{usedSpeedUp}";
+        TopRacesPlugIn.ObserveCharacter(context, key, "Tester", "test1", 0, 400, 1);
+        Assert.That(plugIn.GetEngine().Store.Data.Seen.ContainsKey(key), Is.EqualTo(!usedSpeedUp));
     }
 
     /// <summary>Test accounts which stop being ones still can't give anything to real accounts.</summary>

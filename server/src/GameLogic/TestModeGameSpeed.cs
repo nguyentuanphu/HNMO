@@ -212,6 +212,19 @@ public static class TestModeGameSpeed
            && earners.OfType<Player>().Any(IsExemptFromSpeedChecks);
 
     /// <summary>
+    /// Whether something which drops on a map was earned while the speed-up was running there: one of the earners plays
+    /// faster on this map now or did so a few seconds ago, even if this one has left the map since then.
+    /// </summary>
+    /// <param name="earners">The players who earned it.</param>
+    /// <param name="map">The map where it drops.</param>
+    /// <returns><c>true</c> when real accounts must not get it (see <see cref="MayTake"/>).</returns>
+    public static bool IsEarnedAtSpeed(IEnumerable<object?>? earners, GameMap map)
+        => TestModeSpeedController.Default.IsTestModeEnabled
+           && earners is not null
+           && earners.OfType<Player>().Any(player => WasFastOn(player, map)
+                                                     || (player.CurrentMap == map && GetMultiplier(player) >= TestModeSpeedController.MinMultiplier));
+
+    /// <summary>
     /// Whether a player may take something from the ground which came from the speed-up.
     /// </summary>
     /// <param name="player">The player.</param>
@@ -267,6 +280,11 @@ public static class TestModeGameSpeed
         return hasTestPlayer;
     }
 
+    private static bool WasFastOn(Player player, GameMap map)
+        => PlayerStates.TryGetValue(player, out var state)
+           && state.LastAcceleratedByMap.TryGetValue(map, out var last)
+           && Stopwatch.GetElapsedTime(Volatile.Read(ref last.Value)) < SpeedCheckGrace;
+
     private static void NoteUse(Player player, int multiplier)
     {
         if (multiplier < TestModeSpeedController.MinMultiplier)
@@ -281,6 +299,11 @@ public static class TestModeGameSpeed
 
         var state = PlayerStates.GetOrCreateValue(player);
         Volatile.Write(ref state.LastAccelerated, Stopwatch.GetTimestamp());
+        if (player.CurrentMap is { } currentMap)
+        {
+            Volatile.Write(ref state.LastAcceleratedByMap.GetOrCreateValue(currentMap).Value, Stopwatch.GetTimestamp());
+        }
+
         if (Interlocked.Exchange(ref state.LoggedMultiplier, multiplier) == multiplier)
         {
             return;
@@ -314,6 +337,9 @@ public static class TestModeGameSpeed
         public long LastLoggedFastClick;
 
         public long LastAccelerated;
+
+        /// <summary>When the player was last fast on a map; a map which is gone leaves the list by itself.</summary>
+        public readonly ConditionalWeakTable<GameMap, StrongBox<long>> LastAcceleratedByMap = new();
 
         public int LoggedMultiplier;
     }
