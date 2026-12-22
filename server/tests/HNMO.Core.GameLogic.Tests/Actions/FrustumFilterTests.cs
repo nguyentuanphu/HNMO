@@ -16,6 +16,7 @@ internal class FrustumFilterTests
     /// <summary>
     /// Without a rotation the cone points to smaller values of Y. Its corners are at 1 and 3 tiles to each side.
     /// The near edge of 0.99 is cut to 0, so tiles beside the caster are inside. Tiles on an edge are inside, too.
+    /// Unconfirmed: these two rotations depend on the precision of the calculation.
     /// </summary>
     /// <param name="x">The horizontal distance of the target.</param>
     /// <param name="y">The vertical distance of the target.</param>
@@ -88,8 +89,9 @@ internal class FrustumFilterTests
     [TestCase(2, 2, 0, -8, 2, new[] { 0, 1 })]
     [TestCase(2, 2, 2, -8, 2, new[] { 0 })]
     [TestCase(2, 2, 1, -1, 2, new[] { 0, 1 }, Description = "The overlap depends on whole tiles.")]
+    [TestCase(3, 3, 2, -3, 4, new[] { 0, 1 }, Description = "The distance of 3.6 is cut to 3.")]
     [TestCase(1, 3, 1, -4, 4, new[] { 0, 1 }, Description = "The width half way is the mean of both.")]
-    [TestCase(2, 2, 1, 0, 4, new[] { 0, 1, 2, 3 }, Description = "Beside the caster counts as the middle.")]
+    [TestCase(2, 2, 1, 0, 4, new[] { 0, 1, 2, 3 }, Description = "Not in front of the caster counts as the middle. Unconfirmed: it depends on the precision.")]
     [TestCase(0, 0, 0, -4, 4, new[] { 1, 2 }, Description = "Without any width it is the middle.")]
     [TestCase(2, 2, 0, 0, 4, new[] { 0, 1, 2, 3 }, Description = "The tile of the caster is reached by all.")]
     [TestCase(2, 2, 3, -8, 4, new int[0], Description = "Outside of the cone.")]
@@ -108,10 +110,36 @@ internal class FrustumFilterTests
         Assert.That(Enumerable.Range(0, 6).Where(index => two.IsTargetWithinBounds(Caster, At(1, -8), 0, index, 2)), Is.EqualTo(new[] { 0, 1 }));
         Assert.That(Enumerable.Range(0, 6).Where(index => two.IsTargetWithinBounds(Caster, At(-2, -8), 0, index, 2)), Is.EqualTo(new[] { 3 }));
         Assert.That(two.IsTargetWithinBounds(Caster, Caster, 0, 0, -2), Is.False);
+        Assert.That(Enumerable.Range(-1, 4).Where(index => two.IsTargetWithinBounds(Caster, At(0, -1), 0, index, -1)), Is.EqualTo(new[] { 0 }));
 
         var one = new FrustumBasedTargetFilter(2, 2, 8);
         Assert.That(one.IsTargetWithinBounds(Caster, At(2, -8), 0, 77, 7), Is.True);
         Assert.That(one.IsTargetWithinBounds(Caster, At(3, -8), 0, 0, 7), Is.False);
+    }
+
+    /// <summary>The near edge is in front of the caster, so a small rotation cuts its corner to another tile than without that distance.</summary>
+    [Test]
+    public void NearEdgeIsInFrontOfTheCaster() => Assert.That(new FrustumBasedTargetFilter(1, 3, 7).IsTargetWithinBounds(Caster, At(1, 0), 1), Is.True);
+
+    /// <summary>If all corners are on one line, no edge excludes the rest of this line. This follows from the text.</summary>
+    [Test]
+    public void ConeWithoutWidthIsAnEndlessLine()
+    {
+        var filter = new FrustumBasedTargetFilter(0, 0, 5);
+        Assert.That(filter.IsTargetWithinBounds(Caster, At(0, -50), 0), Is.True);
+        Assert.That(filter.IsTargetWithinBounds(Caster, At(0, 50), 0), Is.True);
+        Assert.That(filter.IsTargetWithinBounds(Caster, At(1, -1), 0), Is.False);
+    }
+
+    /// <summary>The lanes turn in the same direction as the cone. Unconfirmed: this direction.</summary>
+    /// <param name="y">The vertical distance of the target.</param>
+    /// <param name="expected">The projectiles which reach the target.</param>
+    [TestCase(1, new[] { 0, 1 })]
+    [TestCase(-1, new[] { 2, 3 })]
+    public void LanesTurnWithTheCone(int y, int[] expected)
+    {
+        var filter = new FrustumBasedTargetFilter(2, 2, 8, 4);
+        Assert.That(Enumerable.Range(0, 4).Where(index => filter.IsTargetWithinBounds(Caster, At(6, y), 64, index)), Is.EqualTo(expected));
     }
 
     /// <summary>The lanes turn in 256 steps, unlike the cone. With 255 steps, projectile 14 would also reach this target.</summary>

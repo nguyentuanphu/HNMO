@@ -13,7 +13,9 @@ using HNMO.Pathfinding;
 /// <param name="ProjectileCount">The number of projectiles which share the width.</param>
 /// <remarks>
 /// It takes positions. The overloads for objects on a map come with the interface for these objects.
-/// Unconfirmed: the rotation turns from smaller Y to larger X, and corners have the precision of <see cref="float"/> before they are cut to whole tiles.
+/// Unconfirmed: the rotation turns from smaller Y to larger X, which decides about most tiles. It is also unconfirmed with which precision is calculated.
+/// Here it is <see cref="double"/>, and corners are rounded to <see cref="float"/> before they are cut to whole tiles. For the cone this matters only
+/// at the rotations 0 and 255, and for the lanes only beside the attacker.
 /// </remarks>
 public record FrustumBasedTargetFilter(float StartWidth, float EndWidth, float Distance, int ProjectileCount = 1)
 {
