@@ -151,10 +151,12 @@ public sealed class ObfuscatedBridgeJsonTests
             TestContext.Progress.WriteLine("[3] Starting obfuscated HNMO.dll...");
 
             Directory.CreateDirectory(Path.Combine(tmpDir, "wwwroot"));
-            Directory.CreateDirectory(Path.Combine(tmpDir, "save"));
+            var saveDir = Path.Combine(tmpDir, "save");
+            Directory.CreateDirectory(saveDir);
+            HostSettingsStore.Save(Path.Combine(saveDir, HostSettingsStore.FileName), new HostSettings());
 
             var port = GetFreeTcpPort();
-            var psi = new ProcessStartInfo("dotnet", $"\"{Path.Combine(tmpDir, "HNMO.dll")}\" --Launcher:Enabled=false --Launcher:WebPort={port} --urls=http://127.0.0.1:{port}")
+            var psi = new ProcessStartInfo("dotnet", $"\"{Path.Combine(tmpDir, "HNMO.dll")}\" --Launcher:Enabled=false --Launcher:SavePath=save --HNMO:WebRoot=wwwroot --Launcher:WebPort={port} --urls=http://127.0.0.1:{port}")
             {
                 WorkingDirectory = tmpDir,
                 RedirectStandardOutput = true,
@@ -286,7 +288,7 @@ public sealed class ObfuscatedBridgeJsonTests
                     Assert.That(backupResp.StatusCode, Is.EqualTo(HttpStatusCode.OK), backupBody);
                     using var backupDoc = JsonDocument.Parse(backupBody);
                     var fileName = backupDoc.RootElement.GetProperty("backup").GetProperty("fileName").GetString()!;
-                    var backupPath = Directory.GetFiles(tmpDir, fileName, SearchOption.AllDirectories).Single();
+                    var backupPath = Path.Combine(saveDir, "backups", fileName);
                     Assert.That(BackupCrypto.IsEncryptedFile(backupPath), Is.True);
                     Assert.That(ControlOperations.ReadBackupContents(backupPath, backupKey)!.Manual, Is.EqualTo(isManual));
                     await Task.Delay(1100); // the name of a backup has its time in seconds
