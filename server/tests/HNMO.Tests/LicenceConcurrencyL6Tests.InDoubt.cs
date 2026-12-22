@@ -19,6 +19,7 @@ using HNMO.GameLogic;
 using HNMO.Integrity;
 using HNMO.Interfaces;
 using HNMO.Startup;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using NUnit.Framework;
@@ -242,6 +243,34 @@ public partial class LicenceConcurrencyL6Tests
         Assert.That(LicensedPlayerLimit.ApplyLicence(licence, behind.AddDays(1).UtcDateTime), Is.EqualTo(10));
     }
 
+    /// <summary>A plan that can't be confirmed is one line in the log per reason, without the hub's address or its own text.</summary>
+    [Test]
+    public async Task HeartbeatFailures_AreLoggedOncePerReasonAsync()
+    {
+        this.UsePlan("lic-log");
+        var servers = new Mock<IServerProvider>();
+        servers.SetupGet(s => s.Servers).Returns([]);
+        var logger = new LineLogger();
+        var service = new DeveloperHubWeeklyService(servers.Object, new Mock<IHostLicenseProvider>().Object, logger, isPrimaryHub: () => true);
+        async Task BeatsAsync(HttpMessageHandler handler)
+        {
+            using var client = new HttpClient(handler);
+            for (var i = 0; i < 3; i++)
+            {
+                await service.SendLicenceHeartbeatAsync(client, hasRealMachineIdOverride: true).ConfigureAwait(false);
+            }
+        }
+
+        await BeatsAsync(new OfflineHandler()).ConfigureAwait(false);
+        Assert.That(logger.Lines, Has.Count.EqualTo(1));
+        await BeatsAsync(new RecordingHandler(HttpStatusCode.Forbidden, """{"error":"see https://hub.example/secret?token=1"}""")).ConfigureAwait(false);
+        Assert.That(logger.Lines, Has.Count.EqualTo(2));
+        await BeatsAsync(new RecordingHandler(HttpStatusCode.OK, this.SignLeaseJson(
+            "lic-log", RealMachine, ContinuityBootId, DateTimeOffset.UtcNow, "active", false, 1, 1, false, false, false, string.Empty, string.Empty, 1))).ConfigureAwait(false);
+        Assert.That(logger.Lines, Has.Count.EqualTo(3));
+        Assert.That(string.Join('\n', logger.Lines), Does.Not.Contain("hub.example").And.Not.Contain("token").And.Not.Contain("no network"));
+    }
+
     /// <summary>A heartbeat refused because of the computer's clock is sent again with the hub's time.</summary>
     [Test]
     public async Task WrongClock_HeartbeatIsSentAgainWithTheHubsTimeAsync()
@@ -444,6 +473,19 @@ public partial class LicenceConcurrencyL6Tests
             Assert.That(linked.PermittedSeasons, Is.EquivalentTo(new[] { HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine, HnmoSeasonInstance.Arena, HnmoSeasonInstance.Classic }));
             Assert.That(unlinked.PermittedSeasons, Has.Count.EqualTo(1));
         });
+    }
+
+    private sealed class LineLogger : ILogger<DeveloperHubWeeklyService>
+    {
+        public List<string> Lines { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            => this.Lines.Add(formatter(state, exception));
     }
 
     private sealed class OfflineHandler : HttpMessageHandler

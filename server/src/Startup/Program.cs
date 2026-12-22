@@ -534,7 +534,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         if (enforced > LicensedPlayerLimit.DefaultMaximum || !license.IsValid)
         {
             var securityBackend = IntegrityVerifier.IsNativeSecurityLoaded ? "native" : "managed";
-            this._logger.Information("HNMO license: {Message} (this computer's id: {MachineId}, security core: {Backend})", license.Message, PlayerLicense.MachineId, securityBackend);
+            this._logger.Information("HNMO license: {Message} (this computer's id: {MachineId}, security core: {Backend})", LicenceMessageAtStart(license), PlayerLicense.MachineId, securityBackend);
         }
 
         if (!isDemo)
@@ -542,6 +542,14 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             this.StartFolderSeat();
         }
     }
+
+    /// <summary>What the log says about the licence at the start; one that is kept after a reinstall isn't reported as refused.</summary>
+    /// <param name="license">The result of the check for this computer.</param>
+    /// <returns>The message.</returns>
+    internal static string LicenceMessageAtStart(PlayerLicense license)
+        => !license.IsValid && LicensedPlayerLimit.HasVerifiedEntitlement
+            ? $"The license is for another computer id (a reinstalled system has a new one). It stays in use here: up to {LicensedPlayerLimit.Maximum} players at once. The admin panel's Server plan page says whether this computer has to be confirmed."
+            : license.Message;
 
     /// <summary>
     /// Returns <see langword="true"/> only in <c>DEBUG</c> builds when <c>HNMO_DEV_SKIP_FOLDER_SEAT</c> is set to

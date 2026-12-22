@@ -35,6 +35,7 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
     private readonly ILogger<DeveloperHubWeeklyService> _logger;
     private readonly Func<bool> _isPrimaryHub;
     private readonly DateTime _startedUtc = DateTime.UtcNow;
+    private string? _heartbeatFailure;
 
     /// <summary>Initializes a new instance of the <see cref="DeveloperHubWeeklyService"/> class.</summary>
     /// <param name="servers">The servers of this program.</param>
@@ -177,6 +178,7 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
     internal async Task<DeveloperHub.LicenceHeartbeatResult> SendLicenceHeartbeatAsync(HttpClient? client = null, bool? hasRealMachineIdOverride = null)
     {
         var result = await DeveloperHub.SendLicenceHeartbeatAsync(client, hasRealMachineIdOverride).ConfigureAwait(false);
+        this.LogHeartbeatFailure(result);
         if (result.Verified && !string.IsNullOrWhiteSpace(result.MigratedLicence))
         {
             await this.InstallMigratedLicenceAsync(result).ConfigureAwait(false);
@@ -196,6 +198,34 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
         }
 
         return result;
+    }
+
+    /// <summary>One line when the plan can't be confirmed, another only when the reason changes. Never an address or the hub's own text.</summary>
+    private void LogHeartbeatFailure(DeveloperHub.LicenceHeartbeatResult result)
+    {
+        var reason = result switch
+        {
+            { Verified: true } or { Error: "free-or-hub-off" } => null,
+            { Sent: false, Error: "missing-licence-id-or-machine" or "proof-key-unavailable" } => result.Error,
+            { Sent: false } => "no connection",
+            { Status: { } status } => status,
+            _ when result.Error.Length <= 40 && result.Error.All(c => char.IsAsciiLetterOrDigit(c) || c == '-') => result.Error,
+            _ => "refused",
+        };
+        if (reason == this._heartbeatFailure)
+        {
+            return;
+        }
+
+        this._heartbeatFailure = reason;
+        if (reason is not null)
+        {
+            this._logger.LogWarning("HNMO developer hub: the server plan couldn't be confirmed ({Reason}); it is tried again every hour.", reason);
+        }
+        else if (result.Verified)
+        {
+            this._logger.LogInformation("HNMO developer hub: the server plan can be confirmed again.");
+        }
     }
 
     /// <summary>Installs the replacement of a licence bound to the old computer-name id; only then the old binding ends.</summary>
