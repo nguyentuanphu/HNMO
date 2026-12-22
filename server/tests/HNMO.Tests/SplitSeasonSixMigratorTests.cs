@@ -234,6 +234,37 @@ public class SplitSeasonSixMigratorTests
         });
     }
 
+    /// <summary>Season 6.3 keeps its worlds list when it gets a file of its own; the Shared Host's stays, and a list Season 6.3 already has is never replaced.</summary>
+    [Test]
+    public void SplitWorldsFileCopiesOnceAndKeepsBothLists()
+    {
+        var save = Path.Combine(Path.GetTempPath(), "hnmo-split-worlds-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(save);
+        try
+        {
+            var source = Path.Combine(save, "hnmo-worlds.json");
+            var target = Path.Combine(save, "s6", "hnmo-worlds.json");
+            Assert.That(SplitSeasonSixMigrator.SplitWorldsFile(save), Is.False, "there is no list yet");
+
+            File.WriteAllText(source, "[1]");
+            Assert.That(SplitSeasonSixMigrator.SplitWorldsFile(save), Is.True);
+            Assert.That(File.ReadAllText(target), Is.EqualTo("[1]"));
+
+            File.WriteAllText(target, "[1,2]");
+            Assert.That(SplitSeasonSixMigrator.SplitWorldsFile(save), Is.False);
+            Assert.Multiple(() =>
+            {
+                Assert.That(File.ReadAllText(source), Is.EqualTo("[1]"));
+                Assert.That(File.ReadAllText(target), Is.EqualTo("[1,2]"));
+                Assert.That(Directory.GetFiles(Path.Combine(save, "s6")), Has.Length.EqualTo(1), "no temporary file is left");
+            });
+        }
+        finally
+        {
+            Directory.Delete(save, recursive: true);
+        }
+    }
+
     /// <summary>Verifies <see cref="SplitSeasonSixMigrator.SplitStateFile(string)"/> copies without deleting source, removes <c>s9Events</c>, and is idempotent.</summary>
     [Test]
     public void SplitStateFileCopiesExcludesS9EventsAndIsIdempotent()

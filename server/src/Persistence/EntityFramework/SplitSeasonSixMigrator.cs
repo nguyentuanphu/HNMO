@@ -413,6 +413,38 @@ public static class SplitSeasonSixMigrator
     }
 
     /// <summary>
+    /// Copies the worlds list <c>{saveDirectory}/hnmo-worlds.json</c> to <c>{saveDirectory}/s6/hnmo-worlds.json</c>, so that Season
+    /// 6.3 keeps its worlds, names and rates when it gets a file of its own. The original stays for the Shared Host and
+    /// for the way back; an existing target is left as it is.
+    /// </summary>
+    /// <param name="saveDirectory">The package <c>save</c> directory.</param>
+    /// <returns><see langword="true"/> when the target file was created; otherwise <see langword="false"/>.</returns>
+    public static bool SplitWorldsFile(string saveDirectory)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(saveDirectory);
+        const string fileName = "hnmo-worlds.json";
+        var sourcePath = Path.Combine(saveDirectory, fileName);
+        var targetPath = Path.Combine(saveDirectory, HnmoSeasonInstance.SeasonSix, fileName);
+        if (!File.Exists(sourcePath) || File.Exists(targetPath))
+        {
+            return false;
+        }
+
+        Directory.CreateDirectory(Path.GetDirectoryName(targetPath)!);
+        var tempPath = targetPath + ".tmp." + Guid.NewGuid().ToString("N");
+        try
+        {
+            File.Copy(sourcePath, tempPath);
+            File.Move(tempPath, targetPath, overwrite: false);
+            return true;
+        }
+        finally
+        {
+            File.Delete(tempPath);
+        }
+    }
+
+    /// <summary>
     /// Copies <paramref name="sourcePath"/> to <paramref name="targetPath"/> while removing top-level <c>s9Events</c>.
     /// Never deletes <paramref name="sourcePath"/> and leaves an existing <paramref name="targetPath"/> untouched.
     /// </summary>
@@ -916,6 +948,7 @@ public static class SplitSeasonSixMigrator
         if (!string.IsNullOrWhiteSpace(options.SaveDirectory))
         {
             stateFileCopied = SplitStateFile(options.SaveDirectory);
+            SplitWorldsFile(options.SaveDirectory);
         }
 
         await MarkCompletedAsync(ledgerConn, tablesCopied, rowsCopied, stateFileCopied, cancellationToken).ConfigureAwait(false);

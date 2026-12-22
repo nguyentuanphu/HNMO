@@ -129,6 +129,9 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
     /// </summary>
     public IEnumerable<IGameServerEntry> RegisteredGameServers => this._serverList.Items;
 
+    /// <summary>Gets a value indicating whether a game server is registered at this connect server.</summary>
+    public bool HasRegisteredGameServers => !this.ConnectInfos.IsEmpty;
+
     /// <summary>
     /// Gets or sets an optional provider returning the host's active licensed capacity cap,
     /// used when computing server load percentages shown in the server list.

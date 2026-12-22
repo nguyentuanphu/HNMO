@@ -546,6 +546,14 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     /// </summary>
     private void MoveOldStateFiles()
     {
+        if (HostMode != HnmoHostMode.Shared
+            && HnmoSeasonInstance.Current == HnmoSeasonInstance.SeasonSix
+            && HnmoSeasonInstance.IsSplitSeasonSixEnabled())
+        {
+            // Next to a Shared Host these files are the Shared Host's: only one program takes them.
+            return;
+        }
+
         var saveFolder = HnmoSaveFolder.Default;
         foreach (var line in saveFolder.MoveOldStateFiles(HnmoSeasonInstance.Current, DateTime.UtcNow))
         {

@@ -468,6 +468,98 @@ public class SharedHostModeAndStartGateTests
         }
     }
 
+    /// <summary>A season switched off while the Shared Host runs loses its listeners once its game servers are gone, and gets them back when it's switched on.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task SeasonSwitchedOffLosesItsConnectServerListenersAsync()
+    {
+        var basePort = FindFreeConnectPortBase();
+        var settings = new HostSettings { ConnectServerPort = basePort, SeasonSixEnabled = true, SeasonNineEnabled = true, ClassicEnabled = false };
+        var persistence = new InMemoryPersistenceContextProvider();
+        var setup = new SetupService(persistence, new PlugInManager(null, new NullLoggerFactory(), null, null));
+        await using var container = new ConnectServerContainer([], persistence, NullLogger<ConnectServerContainer>.Instance, new ConnectServerFactory(new NullLoggerFactory()), setup);
+        try
+        {
+            foreach (var (realm, client) in new[] { ("s6", "s106.e3"), ("s6", "s6.e3"), ("s9", "s106.e3") })
+            {
+                Assert.That(await container.EnsureSharedHostListenerAsync(realm, client, settings).ConfigureAwait(false), Is.True, realm + client);
+            }
+
+            Assert.That(await container.CloseSwitchedOffListenersAsync(settings).ConfigureAwait(false), Is.Zero, "all seasons are on");
+
+            var registry = container.ResolveRegistries("s9", "s106.e3").Single();
+            registry.Register(new ConnectServerRegisterRequest(0, "S9", 1, 100, "203.0.113.10", 56001, Realm: "s9", ClientKey: "s106.e3"));
+            settings.SeasonNineEnabled = false;
+            Assert.That(await container.CloseSwitchedOffListenersAsync(settings).ConfigureAwait(false), Is.Zero, "its game server still runs");
+            Assert.That(await container.CloseSwitchedOffListenersAsync(null).ConfigureAwait(false), Is.Zero, "unreadable settings close nothing");
+
+            registry.Unregister(new ConnectServerUnregisterRequest(0, Realm: "s9", ClientKey: "s106.e3"));
+            Assert.That(await container.CloseSwitchedOffListenersAsync(settings).ConfigureAwait(false), Is.EqualTo(1));
+            Assert.That(container.ResolveRegistries("s9", "s106.e3"), Is.Empty);
+            Assert.That(await CanConnectAsync(basePort + HnmoSeasonInstance.SeasonNinePortOffset).ConfigureAwait(false), Is.False, "Season 9's port is closed");
+
+            settings.SeasonSixEnabled = false;
+            settings.ClassicEnabled = true;
+            Assert.That(await container.CloseSwitchedOffListenersAsync(settings).ConfigureAwait(false), Is.EqualTo(1));
+            Assert.Multiple(() =>
+            {
+                Assert.That(container.ResolveRegistries("s6", "s6.e3"), Is.Empty);
+                Assert.That(container.ResolveRegistries("s6", "s106.e3"), Has.Count.EqualTo(1), "the Shared Host's own port stays");
+            });
+
+            settings.SeasonSixEnabled = true;
+            settings.SeasonNineEnabled = true;
+            Assert.That(await container.EnsureSharedHostListenerAsync("s9", "s106.e3", settings).ConfigureAwait(false), Is.True);
+            Assert.That(await container.EnsureSharedHostListenerAsync("s6", "s6.e3", settings).ConfigureAwait(false), Is.True);
+            Assert.That(await CanConnectAsync(basePort + HnmoSeasonInstance.SeasonNinePortOffset).ConfigureAwait(false), Is.True, "Season 9's port is open again");
+            Assert.That(await CanConnectAsync(basePort - 1).ConfigureAwait(false), Is.True);
+        }
+        finally
+        {
+            await container.StopAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+
+        static async Task<bool> CanConnectAsync(int port)
+        {
+            using var client = new System.Net.Sockets.TcpClient();
+            try
+            {
+                await client.ConnectAsync(IPAddress.Loopback, port).ConfigureAwait(false);
+                return true;
+            }
+            catch (System.Net.Sockets.SocketException)
+            {
+                return false;
+            }
+        }
+    }
+
+    /// <summary>The Shared Host keeps the listeners of the seasons which are on, in every combination, and always its own port.</summary>
+    /// <param name="realm">The season.</param>
+    /// <param name="clientKey">The game client.</param>
+    /// <param name="on">Whether the season is switched on.</param>
+    /// <param name="expected">Whether the listener stays.</param>
+    [TestCase("s6", "s106.e3", false, true)]
+    [TestCase("s6", "s6.e3", false, false)]
+    [TestCase("s6", "s6.e3", true, true)]
+    [TestCase("s9", "s106.e3", false, false)]
+    [TestCase("s9", "s6.e3", true, true)]
+    [TestCase("arena", "s106.e3", false, false)]
+    [TestCase("arena", "s106.e3", true, true)]
+    [TestCase("classic", "s0.e97", false, false)]
+    [TestCase("classic", "s0.e97", true, true)]
+    public void SharedHostKeepsTheListenersOfSeasonsWhichAreOn(string realm, string clientKey, bool on, bool expected)
+    {
+        var settings = new HostSettings
+        {
+            SeasonSixEnabled = realm == "s6" ? on : realm != "classic",
+            SeasonNineEnabled = realm == "s9" ? on : realm != "classic",
+            ArenaEnabled = realm == "arena" && on,
+            ClassicEnabled = realm == "classic" ? on : false,
+        };
+        Assert.That(ConnectServerContainer.IsSharedHostListenerWanted(settings, realm, clientKey), Is.EqualTo(expected));
+    }
+
     /// <summary>Exactly one process owns the folder-wide hub tasks, also next to a Shared Host.</summary>
     [Test]
     public void HubTasksHaveOneOwnerNextToASharedHost()

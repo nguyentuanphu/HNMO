@@ -28,6 +28,9 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
 
     private const int DefaultWebConnectServerPort = 44406;
 
+    /// <summary>The web game's client, whose Season 6.3 listener is the Shared Host's own fixed port.</summary>
+    private static readonly string SharedHostWebClientKey = ConnectServerClientKeys.Format(106, 3);
+
     private readonly IList<IManageableServer> _servers;
     private readonly IPersistenceContextProvider _persistenceContextProvider;
     private readonly ILogger<ConnectServerContainer> _logger;
@@ -37,6 +40,9 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
     private readonly Dictionary<GameClientDefinition, MulticastConnectionServerStateObserver> _observers = new();
     private readonly Lock _syncRoot = new();
     private readonly SemaphoreSlim _missingListenerGate = new(1, 1);
+
+    /// <summary>Listeners of seasons which are switched off; a season which is switched on again gets its own back.</summary>
+    private readonly Dictionary<(string Realm, string ClientKey), ClosedListener> _closedListeners = new();
     private CancellationTokenSource? _reaperCts;
     private Task? _reaperTask;
     private int _disposed;
@@ -93,16 +99,7 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
         }
 
         await connectServer.StopAsync(default).ConfigureAwait(false);
-        lock (this._syncRoot)
-        {
-            this._connectServers.Remove(connectServer);
-            this._routes.Remove(connectServer);
-            this._servers.Remove(connectServer);
-            foreach (var observer in this._observers.Values)
-            {
-                observer.RemoveObserver(connectServer);
-            }
-        }
+        this.Detach(connectServer);
     }
 
     /// <summary>
@@ -460,6 +457,7 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
         try
         {
             List<ConnectServerDefinition> existing;
+            ClosedListener? reopened = null;
             lock (this._syncRoot)
             {
                 if (this._routes.Values.Any(r => r.Realm == normalizedRealm && r.ClientKey == normalizedClientKey))
@@ -467,20 +465,99 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
                     return true;
                 }
 
-                existing = this._routes.Values.Select(r => r.Definition).OfType<ConnectServerDefinition>().ToList();
+                existing = this._routes.Values.Select(r => r.Definition).OfType<ConnectServerDefinition>()
+                    .Concat(this._closedListeners.Values.Select(c => c.Definition))
+                    .ToList();
+                if (this._closedListeners.TryGetValue((normalizedRealm, normalizedClientKey), out var closed))
+                {
+                    reopened = closed;
+                }
             }
 
-            var missing = BuildSharedHostDefinitions(hostSettings, existing)
-                .FirstOrDefault(d => d.Realm == normalizedRealm && ConnectServerClientKeys.For(d.Definition.Client) == normalizedClientKey);
-            if (missing.Definition is not { } definition)
+            var definition = reopened?.Definition
+                ?? BuildSharedHostDefinitions(hostSettings, existing)
+                    .FirstOrDefault(d => d.Realm == normalizedRealm && ConnectServerClientKeys.For(d.Definition.Client) == normalizedClientKey)
+                    .Definition;
+            if (definition is null)
             {
                 return false;
             }
 
-            var connectServer = this.InitializeConnectServer(definition, missing.Realm, isSynthesizedPort: true);
+            var connectServer = this.InitializeConnectServer(definition, normalizedRealm, isSynthesizedPort: reopened?.IsSynthesizedPort ?? true);
             await connectServer.StartAsync(cancellationToken).ConfigureAwait(false);
+            lock (this._syncRoot)
+            {
+                this._closedListeners.Remove((normalizedRealm, normalizedClientKey));
+            }
+
             this._logger.LogInformation("Opened the connect server listener of {Realm} ({ClientKey}) on port {Port}: the season was switched on.", normalizedRealm, normalizedClientKey, definition.ClientListenerPort);
             return true;
+        }
+        finally
+        {
+            this._missingListenerGate.Release();
+        }
+    }
+
+    /// <summary>
+    /// Whether the Shared Host keeps a listener open: those of the seasons which are switched on, and always Season
+    /// 6.3's web listener, the Shared Host's own fixed port.
+    /// </summary>
+    /// <param name="hostSettings">The current host settings; <see langword="null"/> when they can't be read, which closes nothing.</param>
+    /// <param name="realm">The listener's realm.</param>
+    /// <param name="clientKey">The listener's game client.</param>
+    /// <returns><see langword="true"/> when the listener stays open.</returns>
+    internal static bool IsSharedHostListenerWanted(HostSettings? hostSettings, string? realm, string? clientKey)
+    {
+        var normalizedRealm = ConnectServerClientKeys.Normalize(realm);
+        return hostSettings is null
+            || normalizedRealm.Length == 0
+            || (normalizedRealm == HnmoSeasonInstance.SeasonSix && ConnectServerClientKeys.Normalize(clientKey) == SharedHostWebClientKey)
+            || HnmoSeasonInstance.IsEnabled(hostSettings, normalizedRealm);
+    }
+
+    /// <summary>
+    /// Closes the listeners of seasons which were switched off, so that a client gets no connection instead of an empty
+    /// server list. A listener with a registered game server stays until that server is gone (it stopped, or its lease ran out).
+    /// </summary>
+    /// <param name="hostSettings">The current host settings; <see langword="null"/> closes nothing.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The number of closed listeners.</returns>
+    internal async Task<int> CloseSwitchedOffListenersAsync(HostSettings? hostSettings, CancellationToken cancellationToken = default)
+    {
+        if (hostSettings is null)
+        {
+            return 0;
+        }
+
+        await this._missingListenerGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            List<ConnectServerRoute> unwanted;
+            lock (this._syncRoot)
+            {
+                unwanted = this._routes.Values
+                    .Where(r => !IsSharedHostListenerWanted(hostSettings, r.Realm, r.ClientKey)
+                        && r.Server is not HNMO.ConnectServer.ConnectServer { HasRegisteredGameServers: true })
+                    .ToList();
+            }
+
+            foreach (var route in unwanted)
+            {
+                await route.Server.StopAsync(cancellationToken).ConfigureAwait(false);
+                this.Detach(route.Server);
+                if (route.Definition is { } definition)
+                {
+                    lock (this._syncRoot)
+                    {
+                        this._closedListeners[(route.Realm, route.ClientKey)] = new ClosedListener(definition, route.IsSynthesizedPort);
+                    }
+                }
+
+                this._logger.LogInformation("Closed the connect server listener of {Realm} ({ClientKey}): the season is switched off.", route.Realm, route.ClientKey);
+            }
+
+            return unwanted.Count;
         }
         finally
         {
@@ -518,15 +595,27 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
         var taggedDefinitions = definitions
             .Select(def => (Realm: isSharedHost ? (string?)HnmoSeasonInstance.SeasonSix : null, Definition: def))
             .ToList();
+        var hostSettings = isSharedHost ? LoadHostSettings() : null;
         if (isSharedHost)
         {
-            var hostSettings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
             taggedDefinitions.AddRange(BuildSharedHostDefinitions(hostSettings, definitions).Select(d => ((string?)d.Realm, d.Definition)));
         }
 
         foreach (var (realm, connectServerDefinition) in taggedDefinitions)
         {
-            this.InitializeConnectServer(connectServerDefinition, realm, isSynthesizedPort: isSharedHost && !existingSet.Contains(connectServerDefinition));
+            var isSynthesizedPort = isSharedHost && !existingSet.Contains(connectServerDefinition);
+            var clientKey = ConnectServerClientKeys.For(connectServerDefinition.Client);
+            if (isSharedHost && !IsSharedHostListenerWanted(hostSettings, realm, clientKey))
+            {
+                lock (this._syncRoot)
+                {
+                    this._closedListeners[(ConnectServerClientKeys.Normalize(realm), clientKey)] = new ClosedListener(connectServerDefinition, isSynthesizedPort);
+                }
+
+                continue;
+            }
+
+            this.InitializeConnectServer(connectServerDefinition, realm, isSynthesizedPort);
         }
 
         this.StartReaperLoop();
@@ -560,12 +649,29 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
         {
             this._connectServers.Clear();
             this._routes.Clear();
+            this._closedListeners.Clear();
+        }
+    }
+
+    private static HostSettings? LoadHostSettings() => HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
+
+    private void Detach(IConnectServer connectServer)
+    {
+        lock (this._syncRoot)
+        {
+            this._connectServers.Remove(connectServer);
+            this._routes.Remove(connectServer);
+            this._servers.Remove(connectServer);
+            foreach (var observer in this._observers.Values)
+            {
+                observer.RemoveObserver(connectServer);
+            }
         }
     }
 
     private IConnectServer InitializeConnectServer(ConnectServerDefinition connectServerDefinition, string? realm = null, bool isSynthesizedPort = false)
     {
-        var hostSettings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
+        var hostSettings = LoadHostSettings();
         if (!isSynthesizedPort)
         {
             connectServerDefinition.ClientListenerPort = ResolveClientListenerPort(
@@ -595,7 +701,7 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
         {
             this._servers.Add(connectServer);
             this._connectServers.Add(connectServer);
-            this._routes[connectServer] = new ConnectServerRoute(normalizedRealm, clientKey, connectServer, connectServerDefinition);
+            this._routes[connectServer] = new ConnectServerRoute(normalizedRealm, clientKey, connectServer, connectServerDefinition, isSynthesizedPort);
             var client = connectServerDefinition.Client!;
             if (!this._observers.TryGetValue(client, out var observer))
             {
@@ -611,7 +717,9 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
         return connectServer;
     }
 
-    private sealed record ConnectServerRoute(string Realm, string ClientKey, IConnectServer Server, ConnectServerDefinition? Definition = null);
+    private sealed record ConnectServerRoute(string Realm, string ClientKey, IConnectServer Server, ConnectServerDefinition? Definition = null, bool IsSynthesizedPort = false);
+
+    private sealed record ClosedListener(ConnectServerDefinition Definition, bool IsSynthesizedPort);
 
     private void StartReaperLoop()
     {
@@ -687,6 +795,10 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
             try
             {
                 this.ExpireStaleGameServersOnce();
+                if (Program.HostMode == HnmoHostMode.Shared)
+                {
+                    await this.CloseSwitchedOffListenersAsync(LoadHostSettings(), cancellationToken).ConfigureAwait(false);
+                }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
