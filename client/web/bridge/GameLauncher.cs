@@ -2714,6 +2714,20 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 }
             }
 
+            bool WasEnabledBeforeSync(string season) => season switch
+            {
+                HnmoSeasonInstance.SeasonSix => prevS6Enabled,
+                HnmoSeasonInstance.SeasonNine => prevS9Enabled,
+                HnmoSeasonInstance.Arena => prevArenaEnabled && HnmoSeasonInstance.HasArenaDependencies(prevS6Enabled, prevS9Enabled, prevClassicEnabled),
+                HnmoSeasonInstance.Classic => prevClassicEnabled,
+                _ => false,
+            };
+
+            var hasOtherSyncWorkBeforeStop = willStopS6
+                || willStopSecondaries
+                || (wantStartS6 && !prevS6Enabled)
+                || wantStartSecondaries.Any(other => !WasEnabledBeforeSync(other.Season));
+
             if (hasBinary)
             {
                 if (wantStartS6)
@@ -2746,6 +2760,13 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     {
                         var portEn = $"Another program uses {sec.Name} port ({secPort}/{secAdminPort}).";
                         var portVi = $"Một chương trình khác đang dùng cổng {sec.Name} ({secPort}/{secAdminPort}).";
+                        if (WasEnabledBeforeSync(sec.Season) && hasOtherSyncWorkBeforeStop)
+                        {
+                            sec.LastError = $"{portEn} / {portVi}";
+                            logger.LogWarning("Skipping already-enabled {Name} upfront port check during sync so other changes can proceed: {Reason}", sec.Name, portEn);
+                            continue;
+                        }
+
                         this.LastError = $"{portEn} / {portVi}";
                         logger.LogWarning("Refused syncing realms before stopping running realms: {Reason}", portEn);
                         this.RevertSeasonFlagsAndPersistLocked(prevS6Enabled, prevS9Enabled, prevArenaEnabled, prevClassicEnabled, prevWasS6Enabled, settings);
@@ -2769,15 +2790,6 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             var stoppedSecondaries = new List<SecondaryProgram>();
             var startedPrimary = false;
             var startedSecondaries = new List<SecondaryProgram>();
-
-            bool WasEnabledBeforeSync(string season) => season switch
-            {
-                HnmoSeasonInstance.SeasonSix => prevS6Enabled,
-                HnmoSeasonInstance.SeasonNine => prevS9Enabled,
-                HnmoSeasonInstance.Arena => prevArenaEnabled && HnmoSeasonInstance.HasArenaDependencies(prevS6Enabled, prevS9Enabled, prevClassicEnabled),
-                HnmoSeasonInstance.Classic => prevClassicEnabled,
-                _ => false,
-            };
 
             async Task<RealmActionOutcome> RollbackSyncFailureAsync(RealmActionOutcome failure)
             {
@@ -3099,6 +3111,13 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 {
                     var portEn = $"Another program uses {secondary.Name} port ({secPort}/{secAdminPort}).";
                     var portVi = $"Một chương trình khác đang dùng cổng {secondary.Name} ({secPort}/{secAdminPort}).";
+                    if (WasEnabledBeforeSync(secondary.Season) && (stopped > 0 || (startS6 && !prevS6Enabled) || toStart.Any(s => !WasEnabledBeforeSync(s.Season))))
+                    {
+                        secondary.LastError = $"{portEn} / {portVi}";
+                        logger.LogWarning("Skipping already-enabled {Name} start during sync because its port is in use: {Reason}", secondary.Name, portEn);
+                        continue;
+                    }
+
                     logger.LogWarning("Refused {Name} start after stop step: {Reason}", secondary.Name, portEn);
                     return await RollbackSyncFailureAsync(new RealmActionOutcome(
                         false,
@@ -3252,6 +3271,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                             {
                                 startedSecondaries.Add(arenaStart);
                                 started++;
+                            }
+                            else if (WasEnabledBeforeSync(HnmoSeasonInstance.Arena) && (stopped > 0 || started > 0))
+                            {
+                                arenaStart.DownReason = "failed";
+                                arenaStart.LastError = arenaOutcome.MessageEn ?? arenaOutcome.Error ?? "Arena failed to start.";
+                                logger.LogWarning("Already-enabled Arena failed to start during sync; keeping other sync changes: {Reason}", arenaStart.LastError);
                             }
                             else
                             {

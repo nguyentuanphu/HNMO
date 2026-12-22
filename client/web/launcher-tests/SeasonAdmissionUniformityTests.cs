@@ -1283,6 +1283,57 @@ public sealed class SeasonAdmissionUniformityTests
         });
     }
 
+    [TestCase("s9", "port")]
+    [TestCase("arena", "port")]
+    [TestCase("arena", "fail")]
+    public async Task SyncEnabledRealms_SwitchingClassicOffWhileAlreadyEnabledDownRealmBlocked_SucceedsAndPersistsClassicOffAsync(string brokenRealm, string failureMode)
+    {
+        var includeArena = brokenRealm == HnmoSeasonInstance.Arena;
+        await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+            s6Enabled: true,
+            s9Enabled: true,
+            arenaEnabled: includeArena,
+            hubLinked: true,
+            classicEnabled: true).ConfigureAwait(false);
+
+        Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        Assert.That(await env.Launcher.StopRealmAsync(brokenRealm).ConfigureAwait(false), Is.True);
+
+        System.Net.Sockets.TcpListener? blocker = null;
+        if (failureMode == "port")
+        {
+            blocker = new System.Net.Sockets.TcpListener(IPAddress.Loopback, env.ConnectPortFor(brokenRealm));
+            blocker.Start();
+        }
+        else
+        {
+            env.SetDirective(brokenRealm, "fail-early-exit", string.Empty);
+        }
+
+        try
+        {
+            var settingsPath = Path.Combine(env.SaveDir, HostSettingsStore.FileName);
+            var disableClassic = HostSettingsStore.TryLoad(settingsPath)!;
+            disableClassic.ClassicEnabled = false;
+            HostSettingsStore.Save(settingsPath, disableClassic);
+
+            using var syncResp = await env.Http.PostAsync("/api/control/seasons/sync", null).ConfigureAwait(false);
+            Assert.That(syncResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+            var persisted = HostSettingsStore.TryLoad(settingsPath)!;
+            Assert.Multiple(() =>
+            {
+                Assert.That(env.Launcher.IsRealmRunningForTest(HnmoSeasonInstance.Classic), Is.False, "Classic must be stopped");
+                Assert.That(persisted.ClassicEnabled, Is.False, "ClassicEnabled=false must persist");
+                Assert.That(env.Launcher.IsRealmRunningForTest(HnmoSeasonInstance.SeasonSix), Is.True);
+            });
+        }
+        finally
+        {
+            blocker?.Stop();
+        }
+    }
+
     [Test]
     public async Task BuildPortInUseOutcome_HasDistinctEnAndViTextsAsync()
     {
