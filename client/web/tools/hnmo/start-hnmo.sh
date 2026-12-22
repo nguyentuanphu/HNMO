@@ -65,6 +65,10 @@ if [ -z "$foreground" ]; then
       exit 0
     fi
   fi
+  prev_token=""
+  if [ -r save/host-setup.token ]; then
+    prev_token="$(tr -d '[:space:]' < save/host-setup.token 2>/dev/null || true)"
+  fi
   HNMO_FOREGROUND=1 nohup "$0" --foreground > save/logs/console.log 2>&1 &
   child=$!
   echo "$child" > save/hnmo.pid
@@ -90,13 +94,26 @@ if [ -z "$foreground" ]; then
     fi
   fi
   if [ ! -f save/host-account-ready.json ]; then
-    wait_ticks=30
-    while [ "$wait_ticks" -gt 0 ] && [ ! -r save/host-setup.token ] && kill -0 "$child" 2>/dev/null; do
-      sleep 0.1
+    wait_secs="${HNMO_TOKEN_WAIT_SECONDS:-15}"
+    case "$wait_secs" in ''|*[!0-9]*) wait_secs=15 ;; esac
+    wait_ticks=$(( wait_secs * 2 ))
+    token_ready=""
+    while [ "$wait_ticks" -gt 0 ] && kill -0 "$child" 2>/dev/null; do
+      if [ -r save/host-setup.token ]; then
+        cur_token="$(tr -d '[:space:]' < save/host-setup.token 2>/dev/null || true)"
+        if [ -n "$cur_token" ] && { [ -z "$prev_token" ] || [ "$cur_token" != "$prev_token" ] || [ save/host-setup.token -nt save/hnmo.pid ]; }; then
+          token_ready=1
+          break
+        fi
+      fi
+      sleep 0.5
       wait_ticks=$((wait_ticks - 1))
     done
-    if [ -r save/host-setup.token ]; then
+    if [ -n "$token_ready" ]; then
       print_host_signup_urls
+    else
+      echo "Sign-up link is not ready yet; run ./start-hnmo.sh again in a few seconds to print it."
+      echo "Liên kết đăng ký chưa sẵn sàng; hãy chạy lại ./start-hnmo.sh sau vài giây để hiển thị."
     fi
   fi
   echo "HNMO is starting in the background (no browser opens automatically). Check save/logs/console.log for progress and the sign-up / admin address."
@@ -110,8 +127,8 @@ echo "HNMO is starting. Please wait: the first start creates the save game datab
 echo "several minutes (later starts take about a minute). Each step is shown here; keep this window open."
 echo "A bar with a percentage shows how far the start is. When it says \"HNMO is ready\", the last lines"
 echo "name the address to open (no browser opens automatically; copy that address into your browser)."
-if [ -t 1 ] && [ ! -f save/host-account-ready.json ] && [ -r save/host-setup.token ]; then
-  print_host_signup_urls
+if [ ! -f save/host-account-ready.json ]; then
+  echo "Run ./start-hnmo.sh in another terminal once started to print the sign-up URL with the host token."
 fi
 echo
 fi
