@@ -62,7 +62,7 @@ internal class WalkRulesTests
 
     [TestCase(100, 100, 4, false, 1.0, StopVerdict.TakeOver, TestName = "Same tile, even when it is blocked")]
     [TestCase(103, 100, 0, true, 3.0, StopVerdict.TakeOver, TestName = "On the walk and within the lag")]
-    [TestCase(103, 100, 0, true, 2.9, StopVerdict.CorrectClient, TestName = "On the walk but too far ahead")]
+    [TestCase(103, 100, 0, true, 2.9, StopVerdict.CorrectClient, TestName = "On the walk but too far away")]
     [TestCase(103, 100, 0, false, 9.0, StopVerdict.CorrectClient, TestName = "Beside the walk")]
     [TestCase(101, 101, 0, false, 1.0, StopVerdict.TakeOver, TestName = "Neighbour beside the walk")]
     [TestCase(101, 101, 4, false, 9.0, StopVerdict.CorrectClient, TestName = "Blocked neighbour beside the walk")]

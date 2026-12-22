@@ -75,7 +75,7 @@ internal class StepDelayTests
 
     /// <summary>GL-LIFE-009.</summary>
     [Test]
-    public void ClientMayBeAheadByTheElapsedSteps()
+    public void LagOffsetGrowsWithTheElapsedSteps()
     {
         var lag = StepDelays.GetLagOffset(TimeSpan.FromMilliseconds(450), TimeSpan.FromMilliseconds(300));
 

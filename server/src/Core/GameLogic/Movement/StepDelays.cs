@@ -5,11 +5,11 @@
 namespace HNMO.GameLogic;
 
 /// <summary>
-/// Calculates how long steps take, and how far a client may be ahead of the server.
+/// Calculates how long steps take, and how far client and server may be apart.
 /// </summary>
 public static class StepDelays
 {
-    /// <summary>The lowest speed of a player, which is also the speed in every safezone.</summary>
+    /// <summary>The lowest speed of a player and the speed in every safezone, before the factor is applied.</summary>
     public const float MinimumSpeed = 12;
 
     /// <summary>The default of the largest distance between the client and the server when a walk starts.</summary>
@@ -50,7 +50,7 @@ public static class StepDelays
         return sinceLastStep < firstStepDelay ? firstStepDelay - sinceLastStep : TimeSpan.Zero;
     }
 
-    /// <summary>Gets how many tiles the client may be ahead during a walk.</summary>
+    /// <summary>Gets how many tiles client and server may be apart during a walk.</summary>
     /// <param name="sinceLastStep">The time since the last step.</param>
     /// <param name="stepDelay">The time which a step takes.</param>
     /// <returns>The number of tiles.</returns>

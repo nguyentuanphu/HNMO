@@ -36,7 +36,7 @@ public sealed class PositionCorrections
     /// <param name="from">The position of the server.</param>
     /// <param name="to">The position of the client.</param>
     /// <param name="stepDelay">The time which a step takes.</param>
-    /// <returns><c>false</c> if the speed check has to count the correction as a step.</returns>
+    /// <returns><c>false</c> if the correction counts as a step.</returns>
     public bool TryForgive(Point from, Point to, TimeSpan stepDelay)
     {
         if (from == to)

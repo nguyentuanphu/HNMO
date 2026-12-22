@@ -58,7 +58,7 @@ public static class WalkRules
     /// <param name="serverPosition">The position of the character on the server.</param>
     /// <param name="stopPoint">The position which the client reports.</param>
     /// <param name="isOnWalk">Whether the reported position is part of the current walk.</param>
-    /// <param name="lagOffset">How far the client may be ahead, see <see cref="StepDelays.GetLagOffset"/>.</param>
+    /// <param name="lagOffset">How far client and server may be apart, see <see cref="StepDelays.GetLagOffset"/>.</param>
     /// <returns>The verdict.</returns>
     public static StopVerdict JudgeStopWhileWalking(GameMapTerrain terrain, Point serverPosition, Point stopPoint, bool isOnWalk, double lagOffset)
     {
