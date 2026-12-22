@@ -29,6 +29,7 @@
 
   <ItemGroup>
     <None Include="..\..\src\.editorconfig" Link=".editorconfig" />
+    <None Include="Catalog\interfaces.contract" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

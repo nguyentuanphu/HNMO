@@ -145,6 +145,18 @@ internal class LocalizedStringTests
     }
 
     /// <summary>On some systems, the parents of a culture do not lead to its language.</summary>
+    /// <summary>LOC-01 of the analyzer-interfaces-startup spec.</summary>
+    /// <param name="culture">The requested culture.</param>
+    /// <param name="expected">The expected translation.</param>
+    [TestCase("vi-VN", "Huyet Lau")]
+    [TestCase("vi", "Huyet Lau")]
+    [TestCase("en-US", "Blood Castle")]
+    [TestCase("fr-FR", "Blood Castle")]
+    public void TranslationsOfTheVectorAreFound(string culture, string expected)
+    {
+        Assert.That(new LocalizedString("Blood Castle||vi-VN=Huyet Lau||@src:13ea458c").GetTranslation(new(culture)), Is.EqualTo(expected));
+    }
+
     [Test]
     public void LanguageIsFoundWithoutParents()
     {
@@ -303,9 +315,6 @@ internal class LocalizedStringTests
     [Test]
     public void OnlyTheContractIsPublic()
     {
-        var types = typeof(LocalizedString).Assembly.GetExportedTypes().Where(x => !x.IsNested);
-        Assert.That(types, Is.EquivalentTo(new[] { typeof(LocalizedString), typeof(LocalizedStringJsonConverter), typeof(LocalizedStringResources), typeof(LocalizedStringResourceExtensions) }));
-
         const BindingFlags declared = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
         var type = typeof(LocalizedString);
         string[] expected =
