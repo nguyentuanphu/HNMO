@@ -46,6 +46,7 @@
 #include "Scenes/SceneLightingSetup.h"
 #include "Scenes/ScenePostProcessing.h"
 #include "Scenes/SeasonNineSceneState.h"
+#include "World/MapInfra/SeasonNineScenes.h"
 
 // External declarations
 extern EGameScene SceneFlag;
@@ -320,7 +321,7 @@ static void PlaceCharactersForDraw()
 {
     for (int i = 0; i < MAX_CHARACTERS_PER_ACCOUNT; i++)
     {
-        const bool ridesDinorant = CharactersClient[i].Helper.Type == MODEL_HORN_OF_DINORANT;
+        const bool ridesDinorant = World::SeasonNineScenes::RidesDinorant(CharactersClient[i].Helper.Type - MODEL_ITEM);
         CharactersClient[i].Object.Position[2] = Scenes::SeasonNineScene::CharacterHeight(ridesDinorant);
         Vector(0.0f, 0.0f, 0.0f, CharactersClient[i].Object.Light);
     }

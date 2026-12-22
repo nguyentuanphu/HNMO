@@ -2,7 +2,6 @@
 
 #include "Render/Terrain/ModulusTerrainFile.h"
 
-#include <cmath>
 #include <cstdlib>
 #include <string>
 

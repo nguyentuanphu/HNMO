@@ -57,6 +57,11 @@ inline constexpr float CharacterBaseHeight = 169.5f;
 inline constexpr float CharacterDinorantHeight = 194.5f;
 
 [[nodiscard]] CharacterPlace PlaceOfSlot(int slot);
+// Whether the worn helper item (group * 512 + number) is a Horn of Dinorant (group 13, number 3).
+[[nodiscard]] constexpr bool RidesDinorant(int helperItemType) noexcept
+{
+    return helperItemType == 13 * 512 + 3;
+}
 [[nodiscard]] constexpr float HeightOfSlot(bool dinorant = false) noexcept
 {
     return dinorant ? CharacterDinorantHeight : CharacterBaseHeight;

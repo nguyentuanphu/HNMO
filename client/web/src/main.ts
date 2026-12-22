@@ -1430,7 +1430,7 @@ let stageLabelsClose: (() => void) | null = null;
  * only the background and the loading bar show (body.stage-pending); the plain lists show when it can't load (no
  * WebGL) or with the plain screens option. One stage serves both choices: the world isn't loaded again between them.
  */
-function startStage(season: SeasonKey = 's6'): CharacterStage {
+function startStage(season: SeasonKey): CharacterStage {
   const normalizedSeason: SeasonKey = season === 's9' ? 's9' : 's6';
   if (characterStage) {
     if (characterStage.season === normalizedSeason) return characterStage;

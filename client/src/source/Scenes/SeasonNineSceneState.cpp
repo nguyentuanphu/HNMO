@@ -18,8 +18,6 @@
 #include <string>
 #include <vector>
 
-float RequestTerrainHeight(float xf, float yf);
-
 namespace Scenes::SeasonNineScene
 {
 namespace
