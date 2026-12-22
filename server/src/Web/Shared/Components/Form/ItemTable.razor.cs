@@ -72,6 +72,13 @@ public partial class ItemTable<TItem>
     public bool IsReadOnly { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether configuration items render direct raw-editor (<c>edit-config/</c>) links.
+    /// Defaults to <see langword="false"/> so raw editor links stay hidden outside the gated advanced tools.
+    /// </summary>
+    [CascadingParameter(Name = "ShowRawEditorLinks")]
+    public bool ShowRawEditorLinks { get; set; }
+
+    /// <summary>
     /// Gets or sets the optional audited save callback supplied by the enclosing editor page.
     /// </summary>
     [CascadingParameter(Name = "SaveContextAsync")]

@@ -11,6 +11,7 @@ using System.Text.Json;
 using System.Threading;
 using Bunit;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.Escrow;
 using HNMO.GameLogic.PlugIns.ItemMarket;
@@ -251,7 +252,12 @@ public sealed class PaymentsBetaNoticeTests
             Assert.That(paymentsPage.Find("#payments-other-methods").TextContent, Does.Not.Contain("Stripe").IgnoreCase);
 
             var licencePage = context.Render<Licence>();
-            AssertNoticeOutsideHeading(licencePage, ServerPlanText.Name(culture == "vi"), hostPlan: true);
+            Assert.That(licencePage.Find("h1").TextContent, Is.EqualTo(ServerPlanText.Name(culture == "vi")));
+            Assert.That(licencePage.FindComponents<PaymentsBetaNotice>(), Is.Empty, "unlicensed Community plan omits host-plan payment notice");
+
+            hostSettings.Setup(s => s.GetLicenseStatus(It.IsAny<string>())).Returns(new LicenseStatusInfo(200, "Licensed.", "TEST-MACHINE", "license.hnmo", true, true, "Friends", new DateOnly(2027, 5, 1), ["s6"]));
+            var paidLicencePage = context.Render<Licence>();
+            AssertNoticeOutsideHeading(paidLicencePage, ServerPlanText.Name(culture == "vi"), hostPlan: true);
 
             AdminPanelEnvironment.AreTestToolsAvailable = true;
             var stripePage = context.Render<StripeSettings>();
@@ -285,5 +291,53 @@ public sealed class PaymentsBetaNoticeTests
         }
 
         Assert.That(notice.Markup, Does.Not.Contain("Stripe").IgnoreCase);
+    }
+
+    /// <summary>Server plan page renders the host-plan Beta notice while a purchase is waiting, even before a paid plan file is active.</summary>
+    /// <param name="culture">The UI culture.</param>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void ServerPlanRendersBetaNoticeWhenWaitingForPurchase(string culture)
+    {
+        var info = CultureInfo.GetCultureInfo(culture);
+        CultureInfo.CurrentUICulture = info;
+        AdminResources.Culture = info;
+        var dir = Directory.CreateTempSubdirectory();
+        var oldHub = Environment.GetEnvironmentVariable("HNMO_DEVELOPER_HUB");
+        var oldState = DeveloperHub.StateFile;
+        try
+        {
+            Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "off");
+            DeveloperHub.StateFile = Path.Combine(dir.FullName, "developer-hub.json");
+            DeveloperHub.ResetMemoryState();
+            DeveloperHub.ChangeState(s => s.Purchase = new DeveloperHubPurchase
+            {
+                PackageId = "standard-year",
+                Provider = "bank",
+                StartedUtc = DateTime.UtcNow,
+            });
+
+            var hostSettings = new Mock<IHostSettingsService>();
+            hostSettings.Setup(s => s.Load()).Returns(new HostSettings());
+            hostSettings.Setup(s => s.GetLicenseStatus(It.IsAny<string>())).Returns(new LicenseStatusInfo(10, string.Empty, "TEST-MACHINE", string.Empty, Exists: false));
+
+            using var context = new BunitContext();
+            context.JSInterop.Mode = JSRuntimeMode.Loose;
+            context.Services.AddLogging();
+            context.Services.AddToasts();
+            context.Services.AddSingleton(hostSettings.Object);
+            context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+            context.AddAdministratorAuthorization();
+
+            var waitingPage = context.Render<Licence>();
+            AssertNoticeOutsideHeading(waitingPage, ServerPlanText.Name(culture == "vi"), hostPlan: true);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", oldHub);
+            DeveloperHub.StateFile = oldState;
+            DeveloperHub.ResetMemoryState();
+            dir.Delete(recursive: true);
+        }
     }
 }
