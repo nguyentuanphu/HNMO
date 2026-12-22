@@ -127,6 +127,21 @@ if [ "$HAS_LOOSE_DLL" -eq 1 ]; then
 fi
 shopt -u nullglob
 
+# The oldest macOS the bundle runs on is the one its programs were built for (the build targets the runner's macOS), so
+# the app says so itself: an older Mac then shows "needs macOS N" instead of a crash.
+min_macos_of() {
+  command -v otool >/dev/null 2>&1 || return 0
+  otool -l "$1" 2>/dev/null | awk '$1 == "minos" {print $2; exit}' || true
+}
+GAME_BINARY=""
+for candidate in "$BUILD_DIR/Main.app/Contents/MacOS/Main" "$BUILD_DIR/HNMO-game.app/Contents/MacOS/Main" "$BUILD_DIR/Main"; do
+  if [ -f "$candidate" ]; then GAME_BINARY="$candidate"; break; fi
+done
+MIN_MACOS="$({ min_macos_of "$MACOS_DIR/HNMO"; min_macos_of "$GAME_BINARY"; } | sort -t. -k1,1n -k2,2n | tail -n 1)"
+if ! printf '%s' "$MIN_MACOS" | grep -Eq '^[0-9]+(\.[0-9]+){1,2}$'; then
+  MIN_MACOS="15.0"
+fi
+
 # 2. Bundle icon and outer HNMO.app Info.plist with hnmo:// deep-link scheme.
 ICON_SRC="$REPO_ROOT/client/src/source/App/Platform/macOS/MuMain.icns"
 if [ -f "$ICON_SRC" ]; then
@@ -134,7 +149,7 @@ if [ -f "$ICON_SRC" ]; then
   chmod 0644 "$RESOURCES_DIR/HNMO.icns"
 fi
 
-"$PYTHON_BIN" - "$CONTENTS_DIR/Info.plist" "$BUNDLE_VERSION" "$CLEAN_VERSION" <<'PY'
+"$PYTHON_BIN" - "$CONTENTS_DIR/Info.plist" "$BUNDLE_VERSION" "$CLEAN_VERSION" "$MIN_MACOS" <<'PY'
 import plistlib
 import sys
 from pathlib import Path
@@ -142,6 +157,7 @@ from pathlib import Path
 out_path = Path(sys.argv[1])
 short_ver = sys.argv[2]
 full_ver = sys.argv[3]
+min_macos = sys.argv[4]
 
 plist = {
     "CFBundleDevelopmentRegion": "en",
@@ -155,7 +171,7 @@ plist = {
     "CFBundleShortVersionString": short_ver,
     "CFBundleVersion": full_ver,
     "LSApplicationCategoryType": "public.app-category.games",
-    "LSMinimumSystemVersion": "13.0",
+    "LSMinimumSystemVersion": min_macos,
     "NSHighResolutionCapable": True,
     "NSSupportsAutomaticGraphicsSwitching": True,
     "CFBundleURLTypes": [
@@ -195,7 +211,7 @@ if [ -n "$SOURCE_GAME_APP" ]; then
   fi
 
   # Rewrite inner HNMO-game.app Info.plist cleanly (zero leftover MuMainIcon/original product strings).
-  "$PYTHON_BIN" - "$TARGET_GAME_APP/Contents/Info.plist" "$BUNDLE_VERSION" "$CLEAN_VERSION" <<'PY'
+  "$PYTHON_BIN" - "$TARGET_GAME_APP/Contents/Info.plist" "$BUNDLE_VERSION" "$CLEAN_VERSION" "$MIN_MACOS" <<'PY'
 import plistlib
 import sys
 from pathlib import Path
@@ -203,6 +219,7 @@ from pathlib import Path
 plist_path = Path(sys.argv[1])
 short_ver = sys.argv[2]
 full_ver = sys.argv[3]
+min_macos = sys.argv[4]
 
 if plist_path.is_file():
     with plist_path.open("rb") as fh:
@@ -217,6 +234,7 @@ data["CFBundleIconFile"] = "HNMO.icns"
 data["CFBundleExecutable"] = data.get("CFBundleExecutable", "Main")
 data["CFBundleShortVersionString"] = short_ver
 data["CFBundleVersion"] = full_ver
+data["LSMinimumSystemVersion"] = min_macos
 data["NSHighResolutionCapable"] = True
 
 with plist_path.open("wb") as fh:
@@ -368,32 +386,58 @@ fi
 printf '%s\n' "$CLEAN_VERSION" > "$RESOURCES_DIR/version.txt"
 printf '%s\n' "$CLEAN_VERSION" > "$RESOURCES_DIR/release-version.txt"
 
-cat > "$RESOURCES_DIR/README.txt" <<'TXT'
+sed "s/@MIN_MACOS@/${MIN_MACOS%.0}/g" > "$RESOURCES_DIR/README.txt" <<'TXT'
 HNMO Desktop Player & Launcher (macOS)
 ======================================
 
 Getting Started
 ---------------
-1. Drag HNMO.app to /Applications or keep it in any writable folder.
-2. Double-click HNMO.app to open the launcher.
+HNMO needs a Mac with Apple silicon (M1 or newer) and macOS @MIN_MACOS@ or newer.
+
+1. Drag HNMO.app to the Applications folder first. Do not open it from Downloads:
+   macOS then runs a read-only copy, and updates cannot be saved.
+2. Double-click HNMO.app to open the launcher (see "First open" below).
    - Or click "Play" on an HNMO server website to open the hnmo://join link automatically.
 3. Choose your server and realm (Season 6.3, Season 9, Arena, or Classic 0.97d), then click Play.
    - To pre-configure a server offline, place hnmo-server.json beside HNMO.app.
 
-Gatekeeper & Code Signing (macOS)
----------------------------------
-If macOS displays an unidentified-developer prompt on first launch:
-  - Right-click HNMO.app -> Open (or open System Settings -> Privacy & Security -> Open Anyway), OR
-  - Run in Terminal:
-      xattr -cr HNMO.app
-      codesign --force --sign - --deep HNMO.app
-      codesign --verify --strict --deep HNMO.app
+First open
+----------
+HNMO is not registered with Apple, so macOS blocks it the first time and says it
+cannot check the app. Only continue if you downloaded HNMO from its official page
+or from a server you trust.
+1. Double-click HNMO.app, then close the message (do not move the app to the Trash).
+2. Open System Settings -> Privacy & Security and scroll down to Security.
+3. Next to the message about HNMO, click "Open Anyway" and confirm.
+macOS asks only once. Later you open HNMO with a normal double-click.
 
 Support & Maintenance
 ---------------------
 - Options: adjust resolution, windowed mode, graphics quality, sound/music volume, and language.
 - Support -> Verify & repair game files: re-hashes Data/hnmo.pak against its signed manifest.
 - Support -> Export problem report (.zip): creates a redacted diagnostic archive without passwords/tickets.
+
+
+HNMO cho máy Mac (tiếng Việt)
+=============================
+
+HNMO cần máy Mac dùng chip Apple (M1 trở lên) và macOS @MIN_MACOS@ trở lên.
+
+Bắt đầu
+-------
+1. Kéo HNMO.app vào thư mục Applications (Ứng dụng) trước. Đừng mở ngay trong mục
+   Tải về: khi đó macOS chạy một bản chỉ đọc nên không lưu được bản cập nhật.
+2. Nhấp đúp vào HNMO.app để mở (xem mục "Mở lần đầu" bên dưới).
+3. Chọn máy chủ và thế giới (Season 6.3, Season 9, Arena hoặc Classic 0.97d) rồi bấm "Chơi ngay".
+
+Mở lần đầu
+----------
+HNMO chưa đăng ký với Apple nên lần đầu macOS sẽ chặn và báo không kiểm tra được
+ứng dụng. Chỉ mở tiếp nếu bạn tải HNMO từ trang chính thức hoặc từ máy chủ bạn tin tưởng.
+1. Nhấp đúp vào HNMO.app rồi đóng thông báo (đừng chuyển ứng dụng vào Thùng rác).
+2. Mở Cài đặt hệ thống -> Quyền riêng tư & Bảo mật, kéo xuống phần Bảo mật.
+3. Bên cạnh thông báo về HNMO, bấm "Vẫn mở" (Open Anyway) rồi xác nhận.
+macOS chỉ hỏi một lần. Những lần sau bạn chỉ cần nhấp đúp để mở.
 TXT
 
 # 8. Strip debug bloat and verify zero forbidden/leaked artifacts anywhere inside HNMO.app.
@@ -419,6 +463,31 @@ fi
 if grep -rnE '([CD]:[\\/]|/(Users|home)/[A-Za-z0-9._-]+)' "$RESOURCES_DIR/README.txt" "$RESOURCES_DIR/config.ini" "$CONTENTS_DIR/Info.plist" 2>/dev/null; then
   echo "ERROR: Local Windows path leak detected inside HNMO.app." >&2
   exit 1
+fi
+
+# Every program must run on a Mac without developer tools: it may only use macOS's own libraries and libraries inside the
+# app. A library from the build machine (Homebrew) would stop the game at start on every other Mac.
+if command -v otool >/dev/null 2>&1; then
+  foreign=0
+  while IFS= read -r -d '' binary; do
+    own_id="$(otool -D "$binary" 2>/dev/null | tail -n 1)"
+    if ! linked="$(otool -L "$binary")"; then
+      echo "ERROR: otool cannot read ${binary#"$APP_DIR/"}." >&2
+      exit 1
+    fi
+    while IFS= read -r library; do
+      case "$library" in
+        ''|"$own_id"|/usr/lib/*|/System/Library/*) continue ;;
+        @rpath/*|@loader_path/*|@executable_path/*)
+          if [ -f "$(dirname "$binary")/${library##*/}" ]; then continue; fi ;;
+      esac
+      echo "ERROR: ${binary#"$APP_DIR/"} needs $library, which is not in the app." >&2
+      foreign=1
+    done < <(printf '%s\n' "$linked" | awk '/^[ \t]/ {print $1}')
+  done < <(find "$MACOS_DIR" "$TARGET_GAME_APP/Contents/MacOS" -type f \( -name HNMO -o -name Main -o -name '*.dylib' \) -print0)
+  if [ "$foreign" -ne 0 ]; then
+    exit 1
+  fi
 fi
 
 # 9. Strip quarantine and apply ad-hoc macOS codesign (inner app first, then outer app).

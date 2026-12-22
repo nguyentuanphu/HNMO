@@ -72,13 +72,32 @@ class PackageClientMacOsTests(unittest.TestCase):
         self.fake_bin = self.root / "fake-bin"
         self.fake_bin.mkdir()
         self.log_file = self.root / "tool-calls.log"
+        self._write_otool()
 
     def tearDown(self) -> None:
         self._tmp.cleanup()
 
+    def _write_shim(self, name: str, body: str) -> None:
+        shim = self.fake_bin / name
+        shim.write_text(f"#!/usr/bin/env bash\n{body}\n", encoding="utf-8", newline="\n")
+        shim.chmod(0o755)
+
+    def _write_otool(self, game_library: str = "/usr/lib/libSystem.B.dylib") -> None:
+        """A stand-in for Xcode's otool: the fixtures are not real Mach-O files."""
+        self._write_shim("otool", f"""file="$2"
+case "$1" in
+  -l) case "$file" in */Main) echo "    minos 15.0" ;; *) echo "    minos 12.0" ;; esac ;;
+  -D) echo "$file:"; case "$file" in *.dylib) echo "/build/out/$(basename "$file")" ;; esac ;;
+  -L) echo "$file:"
+      case "$file" in *.dylib) printf '\\t/build/out/%s (compatibility version 0.0.0)\\n' "$(basename "$file")" ;; esac
+      printf '\\t/usr/lib/libc++.1.dylib (compatibility version 1.0.0)\\n'
+      case "$file" in */Main) printf '\\t%s (compatibility version 1.0.0)\\n' "{game_library}" ;; esac ;;
+esac""")
+
     def _run_packager(self, out_target: Path, env_extra: dict[str, str] | None = None, extra_args: list[str] | None = None) -> subprocess.CompletedProcess[str]:
         env = os.environ.copy()
         env["PYTHON_BIN"] = sys.executable
+        env["PATH"] = f"{self.fake_bin}{os.pathsep}{env.get('PATH', '')}"
         if env_extra:
             env.update(env_extra)
         cmd = [
@@ -94,15 +113,11 @@ class PackageClientMacOsTests(unittest.TestCase):
         return subprocess.run(cmd, env=env, text=True, capture_output=True)
 
     def test_packages_macos_bundle_and_zip_passing_hygiene_guards(self) -> None:
-        # Install mock codesign + xattr shims (and shadow ffmpeg so no real ffmpeg needed)
         for tool in ("codesign", "xattr"):
-            shim = self.fake_bin / tool
-            shim.write_text(f"#!/usr/bin/env bash\necho \"{tool} $*\" >> \"{self.log_file.as_posix()}\"\n", encoding="utf-8")
-            shim.chmod(0o755)
+            self._write_shim(tool, f'echo "{tool} $*" >> "{self.log_file.as_posix()}"')
 
         out_dir = self.root / "out"
-        sep = ";" if os.name == "nt" else ":"
-        proc = self._run_packager(out_dir, env_extra={"PATH": f"{self.fake_bin}{sep}{os.environ.get('PATH', '')}"})
+        proc = self._run_packager(out_dir)
         self.assertEqual(proc.returncode, 0, msg=f"STDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}")
 
         app_dir = out_dir / "HNMO.app"
@@ -125,6 +140,7 @@ class PackageClientMacOsTests(unittest.TestCase):
         self.assertEqual(plist["CFBundleExecutable"], "HNMO")
         self.assertEqual(plist["CFBundleIdentifier"], "org.hnmo.launcher")
         self.assertEqual(plist["CFBundleShortVersionString"], "1.0.8")
+        self.assertEqual(plist["LSMinimumSystemVersion"], "15.0", "the newest of what the launcher and the game need")
         schemes = [s for entry in plist["CFBundleURLTypes"] for s in entry["CFBundleURLSchemes"]]
         self.assertIn("hnmo", schemes)
 
@@ -133,6 +149,7 @@ class PackageClientMacOsTests(unittest.TestCase):
         with (game_app / "Contents" / "Info.plist").open("rb") as fh:
             game_plist = plistlib.load(fh)
         self.assertEqual(game_plist["CFBundleIdentifier"], "org.hnmo.game")
+        self.assertEqual(game_plist["LSMinimumSystemVersion"], "15.0")
         self.assertFalse((game_app / "Contents" / "Resources" / "MuMain.icns").exists())
         self.assertFalse((game_app / "Contents" / "MacOS" / "Data").exists())
         self.assertFalse((game_app / "Contents" / "MacOS" / "Main.pdb").exists())
@@ -151,6 +168,13 @@ class PackageClientMacOsTests(unittest.TestCase):
         self.assertEqual((res / "release-version.txt").read_text(encoding="utf-8").strip(), "1.0.8")
         readme = (res / "README.txt").read_text(encoding="utf-8")
         self.assertIn("Season 6.3, Season 9, Arena, or Classic 0.97d", readme)
+        self.assertIn("Season 6.3, Season 9, Arena hoặc Classic 0.97d", readme)
+        # The first open, in both languages. Right-click > Open no longer works on the macOS versions the game needs.
+        self.assertIn('System Settings -> Privacy & Security', readme)
+        self.assertIn('Cài đặt hệ thống -> Quyền riêng tư & Bảo mật', readme)
+        self.assertIn("macOS 15 or newer", readme)
+        self.assertNotIn("@MIN_MACOS@", readme)
+        self.assertNotRegex(readme.lower(), r"right-click|control-click|github")
 
         # Verify zero hnmo-server.json anywhere inside zip.
         with zipfile.ZipFile(zip_path) as zf:
@@ -186,6 +210,22 @@ class PackageClientMacOsTests(unittest.TestCase):
         proc = self._run_packager(self.root / "out-bad")
         self.assertNotEqual(proc.returncode, 0)
         self.assertIn("hnmo-server.json", proc.stderr)
+
+    def test_refuses_a_library_of_the_build_machine(self) -> None:
+        self._write_otool("/opt/homebrew/opt/openssl@3/lib/libcrypto.3.dylib")
+        proc = self._run_packager(self.root / "out-foreign")
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("needs /opt/homebrew/opt/openssl@3/lib/libcrypto.3.dylib, which is not in the app", proc.stderr)
+        self.assertFalse((self.root / "out-foreign").exists())
+
+    def test_accepts_a_library_inside_the_app_only(self) -> None:
+        self._write_otool("@rpath/HNMO.Client.Library.dylib")
+        proc = self._run_packager(self.root / "out-inside")
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        self._write_otool("@rpath/libmissing.dylib")
+        proc = self._run_packager(self.root / "out-missing")
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("libmissing.dylib", proc.stderr)
 
     def test_no_banned_original_game_name_or_duplicate_icon_in_macos_launcher(self) -> None:
         repo_root = TOOLS_DIR.parents[3]
