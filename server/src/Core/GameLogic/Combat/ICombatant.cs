@@ -15,7 +15,7 @@ public interface ICombatant
     /// <summary>Gets the attributes. They have to stay readable as long as damage of this fighter can arrive.</summary>
     ICombatAttributes Attributes { get; }
 
-    /// <summary>Gets the player for whom a pet attacks; <c>null</c> for everybody else.</summary>
+    /// <summary>Gets the player for whom a pet attacks; the rules ignore it for all other kinds.</summary>
     ICombatant? Owner { get; }
 
     /// <summary>Determines whether a magic effect is active.</summary>

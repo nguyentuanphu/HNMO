@@ -13,6 +13,10 @@ using HNMO.DataModel.Configuration;
 /// <param name="AttackDamage">Its own damage.</param>
 public sealed record AttackSkill(DamageType DamageType, int AttackDamage)
 {
+    /// <summary>Gets the type of its damage. Physical is also the type of every attack without a skill.</summary>
+    /// <remarks>Unconfirmed: a skill whose type is None counts as a physical one. The spec doesn't mention it.</remarks>
+    public DamageType DamageType { get; } = DamageType == DamageType.None ? DamageType.Physical : DamageType;
+
     /// <summary>Gets the values of learned master skills which strengthen this skill without having a target attribute.</summary>
     public IReadOnlyList<float> MasterValues { get; init; } = [];
 
