@@ -92,6 +92,12 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
     public GameMap CurrentMap { get; }
 
     /// <summary>
+    /// Gets a value indicating whether only the owners may ever pick the item up, also after the
+    /// owner-pickup priority period.
+    /// </summary>
+    public bool OwnersOnly { get; init; }
+
+    /// <summary>
     /// Gets a value indicating whether the owner-pickup priority period is still active.
     /// </summary>
     public bool IsOwnerPickupPriorityActive => DateTime.UtcNow < this._dropTimestamp.Add(TimeUntilDropIsFree);
@@ -104,9 +110,15 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
     /// <param name="position">The position.</param>
     /// <param name="map">The map.</param>
     /// <param name="dropper">The player who lost it.</param>
+    /// <param name="participants">
+    /// The only players who may pick the item up, during its whole lifetime on the ground;
+    /// <c>null</c>, if anyone may.
+    /// </param>
     /// <returns>The dropped item.</returns>
-    public static DroppedItem LostBy(Item item, Point position, GameMap map, Player dropper)
-        => new(item, position, map, dropper, HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial) ? dropper.GetAsEnumerable() : null);
+    public static DroppedItem LostBy(Item item, Point position, GameMap map, Player dropper, IEnumerable<Player>? participants = null)
+        => HNMO.Interfaces.GiftItemRegistry.IsBound(item.Serial)
+            ? new(item, position, map, dropper, dropper.GetAsEnumerable())
+            : new(item, position, map, dropper, participants) { OwnersOnly = participants is not null };
 
     /// <summary>
     /// Tries to pick the item up by the specified player.
@@ -128,6 +140,11 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
         }
 
         if (this.Item.Definition!.IsBoundToCharacter && !this.IsPlayerAnOwner(player))
+        {
+            return (false, stackTarget);
+        }
+
+        if (this.OwnersOnly && this._namedOwners?.Contains(player) is not true)
         {
             return (false, stackTarget);
         }
