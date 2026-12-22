@@ -114,15 +114,56 @@ test('i349: StartingPage is removed and no launcher or start-hnmo.sh auto-opens 
   const sh = fs.readFileSync(path.join(HNMO_DIR, 'start-hnmo.sh'), 'utf8');
   assert.doesNotMatch(sh, /\bxdg-open\b/);
   assert.doesNotMatch(sh, /\bcommand -v open\b/);
-  assert.match(sh, /#host=\$\(tr -d/);
+  assert.match(sh, /#host=\$token/);
+  assert.match(sh, /\?offline=1\$\{frag\}/);
   assert.match(sh, /\/create-host-account/);
-  assert.match(sh, /\?offline=1/);
   assert.match(sh, /no browser opens automatically/i);
 
   const bat = fs.readFileSync(path.join(HNMO_DIR, 'Start HNMO.bat'), 'utf8');
   assert.doesNotMatch(bat, /opens in your browser/i);
   const psTray = fs.readFileSync(path.join(HNMO_DIR, 'launcher/hnmo-tray.ps1'), 'utf8');
   assert.doesNotMatch(psTray, /opens in your browser/i);
+  const readme = fs.readFileSync(path.join(HNMO_DIR, 'README.txt'), 'utf8');
+  assert.doesNotMatch(readme, /HNMO opens http:\/\/127\.0\.0\.1:8095\/create-host-account/i);
+  assert.doesNotMatch(readme, /starting progress page/i);
+});
+
+test('i349: start-hnmo.sh prints #host= Google-first and offline URLs on terminal without writing #host= to console.log', async () => {
+  const bash = resolveBashExecutable();
+  if (process.platform === 'win32' && !fs.existsSync(bash)) {
+    return;
+  }
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hnmo-start-sh-'));
+  try {
+    fs.mkdirSync(path.join(tmpDir, 'Data', 'packs'), { recursive: true });
+    fs.mkdirSync(path.join(tmpDir, 'save', 'logs'), { recursive: true });
+    fs.mkdirSync(path.join(tmpDir, 'web'), { recursive: true });
+    fs.copyFileSync(path.join(HNMO_DIR, 'start-hnmo.sh'), path.join(tmpDir, 'start-hnmo.sh'));
+    fs.chmodSync(path.join(tmpDir, 'start-hnmo.sh'), 0o755);
+    fs.writeFileSync(path.join(tmpDir, 'save', 'host-setup.token'), 'test-host-tok-99\n');
+    fs.writeFileSync(path.join(tmpDir, 'save', 'hnmo-settings.json'), '{"AdminPort": 18095}\n');
+    const dummyBin = path.join(tmpDir, 'web', 'HNMO');
+    fs.writeFileSync(dummyBin, '#!/usr/bin/env bash\necho "Ready without token"\nsleep 0.5\n');
+    fs.chmodSync(dummyBin, 0o755);
+
+    // 1) Background start: prints both #host= URLs to stdout, and console.log never contains #host=.
+    const startRes = await execFileAsync(bash, [path.join(tmpDir, 'start-hnmo.sh')], { cwd: tmpDir });
+    assert.match(startRes.stdout, /http:\/\/127\.0\.0\.1:18095\/create-host-account#host=test-host-tok-99/);
+    assert.match(startRes.stdout, /http:\/\/127\.0\.0\.1:18095\/create-host-account\?offline=1#host=test-host-tok-99/);
+
+    // 2) Already running: prints both #host= URLs to stdout.
+    const alreadyRes = await execFileAsync(bash, [path.join(tmpDir, 'start-hnmo.sh')], { cwd: tmpDir });
+    assert.match(alreadyRes.stdout, /http:\/\/127\.0\.0\.1:18095\/create-host-account#host=test-host-tok-99/);
+    assert.match(alreadyRes.stdout, /http:\/\/127\.0\.0\.1:18095\/create-host-account\?offline=1#host=test-host-tok-99/);
+
+    await new Promise((r) => setTimeout(r, 700));
+    const consoleLog = fs.readFileSync(path.join(tmpDir, 'save', 'logs', 'console.log'), 'utf8');
+    assert.doesNotMatch(consoleLog, /#host=/);
+    assert.doesNotMatch(consoleLog, /test-host-tok-99/);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });
 
 test('U4: CreateHostAccount and recovery pages keep Powered by HNMO credit + control disclaimer', () => {

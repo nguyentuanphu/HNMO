@@ -102,10 +102,10 @@ ACCOUNTS AND COINS
   - Create an account: new accounts get free cash shop coins.
   - My coins: shows an account's coins.
   First, once, on the host computer:
-    1. On first start, HNMO opens http://127.0.0.1:8095/create-host-account in your browser (via the starting progress page) to
-       create the host account: sign in with Google first, or expand the offline option for a name and password of 12 or more
-       characters. Nothing is made for you. Once created, it signs you in and opens the setup wizard
-       (http://127.0.0.1:8095/finish-setup), where e-mail, contact, game address, and server brand are configured.
+    1. On first start, no browser opens automatically. On Windows, click "Sign up" (or the offline host link) in the HNMO host window;
+       on Linux/macOS, open the sign-up link printed in your terminal (run ./start-hnmo.sh to print it) to create the host account:
+       sign in with Google first, or use the offline link for a name and password of 12 or more characters. Nothing is made for you.
+       Once created, it signs you in and opens the setup wizard (http://127.0.0.1:8095/finish-setup), where e-mail, contact, game address, and server brand are configured.
        No browser on this computer? With HNMO running: ./start-hnmo.sh --create-admin --email you@example.com
        (Start HNMO.bat --create-admin --email ... on Windows); it asks for the password. A lost password:
        ./start-hnmo.sh --reset-admin-password (only works on this computer, as the user that started HNMO).

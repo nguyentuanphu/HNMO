@@ -31,6 +31,23 @@ if [ -z "$foreground" ] && [ -f save/hnmo-settings.json ] && grep -qiE '"Console
   foreground=1
 fi
 
+print_host_signup_urls() {
+  local admin_port token frag admin_url
+  admin_port="$(sed -n 's/.*"AdminPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1)"
+  admin_port="${admin_port:-8095}"
+  admin_url="http://127.0.0.1:$admin_port/create-host-account"
+  token=""
+  if [ -r save/host-setup.token ]; then
+    token="$(tr -d '[:space:]' < save/host-setup.token 2>/dev/null || true)"
+  fi
+  frag=""
+  if [ -n "$token" ]; then
+    frag="#host=$token"
+  fi
+  echo "Sign up as host (Google-first, or offline host link on the page): ${admin_url}${frag}"
+  echo "Offline host sign-up: ${admin_url}?offline=1${frag}"
+}
+
 if [ -z "$foreground" ]; then
   mkdir -p save/logs
   if [ -f save/hnmo.pid ]; then
@@ -38,17 +55,12 @@ if [ -z "$foreground" ]; then
     if [ -n "$existing_pid" ] && kill -0 "$existing_pid" 2>/dev/null; then
       echo "HNMO is already running (PID $existing_pid). Run ./stop-hnmo.sh to stop it."
       echo "HNMO đang chạy sẵn (PID $existing_pid). Dùng ./stop-hnmo.sh nếu muốn tắt."
-      admin_port="$(sed -n 's/.*"AdminPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1)"
-      admin_port="${admin_port:-8095}"
       if [ -f save/host-account-ready.json ]; then
-        admin_url="http://127.0.0.1:$admin_port/server-control"
-        echo "Admin panel: $admin_url"
+        admin_port="$(sed -n 's/.*"AdminPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1)"
+        admin_port="${admin_port:-8095}"
+        echo "Admin panel: http://127.0.0.1:$admin_port/server-control"
       else
-        # Pass the host secret after the # (never sent to a server or a log); AdminPanel strips it in <head>.
-        admin_url="http://127.0.0.1:$admin_port/create-host-account"
-        if [ -r save/host-setup.token ]; then admin_url="$admin_url#host=$(tr -d '[:space:]' < save/host-setup.token 2>/dev/null || true)"; fi
-        echo "Sign up as host (Google-first, or offline host link on the page): $admin_url"
-        echo "Offline host sign-up: http://127.0.0.1:$admin_port/create-host-account?offline=1"
+        print_host_signup_urls
       fi
       exit 0
     fi
@@ -77,6 +89,16 @@ if [ -z "$foreground" ]; then
       fi
     fi
   fi
+  if [ ! -f save/host-account-ready.json ]; then
+    wait_ticks=30
+    while [ "$wait_ticks" -gt 0 ] && [ ! -r save/host-setup.token ] && kill -0 "$child" 2>/dev/null; do
+      sleep 0.1
+      wait_ticks=$((wait_ticks - 1))
+    done
+    if [ -r save/host-setup.token ]; then
+      print_host_signup_urls
+    fi
+  fi
   echo "HNMO is starting in the background (no browser opens automatically). Check save/logs/console.log for progress and the sign-up / admin address."
   echo "Log: the admin panel's \"Server log\" (or save/logs). Stop: \"Stop HNMO\" there, or ./stop-hnmo.sh."
   echo "HNMO đang khởi động chạy nền (không tự mở trình duyệt). Xem tiến trình và địa chỉ đăng ký trong save/logs/console.log. Tắt: \"Tắt HNMO\" trong admin panel, hoặc ./stop-hnmo.sh."
@@ -88,6 +110,9 @@ echo "HNMO is starting. Please wait: the first start creates the save game datab
 echo "several minutes (later starts take about a minute). Each step is shown here; keep this window open."
 echo "A bar with a percentage shows how far the start is. When it says \"HNMO is ready\", the last lines"
 echo "name the address to open (no browser opens automatically; copy that address into your browser)."
+if [ -t 1 ] && [ ! -f save/host-account-ready.json ] && [ -r save/host-setup.token ]; then
+  print_host_signup_urls
+fi
 echo
 fi
 cd web

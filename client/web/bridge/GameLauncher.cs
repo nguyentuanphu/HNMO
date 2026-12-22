@@ -5155,6 +5155,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         if (firstRun)
         {
             lines.Add($"Open {controlUrl} to sign up and finish the setup (Google-first, or offline host link on the page)");
+            lines.Add("(on Linux/macOS, run ./start-hnmo.sh in your terminal to print the sign-up URL with the host token; it is never written to logs)");
             lines.Add("(first run: create the host account in the admin panel; the setup wizard opens right after)");
             lines.Add($"Play: {playUrl}   Admin panel: {adminUrl} (this computer only)");
         }
