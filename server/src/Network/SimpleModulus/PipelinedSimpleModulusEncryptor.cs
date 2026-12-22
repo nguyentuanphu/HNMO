@@ -115,9 +115,10 @@ public class PipelinedSimpleModulusEncryptor : PipelinedSimpleModulusBase, IPipe
     private void EncryptAndWrite(ReadOnlySequence<byte> packet)
     {
         var encryptedSize = this.GetEncryptedSize(this.HeaderBuffer);
-        if (encryptedSize > ushort.MaxValue)
+        var maxEncryptedSize = this.HeaderBuffer[0] == 0xC3 ? byte.MaxValue : ushort.MaxValue;
+        if (encryptedSize > maxEncryptedSize)
         {
-            throw new InvalidOperationException($"Encrypted packet size {encryptedSize} exceeds maximum MU packet length {ushort.MaxValue}.");
+            throw new InvalidOperationException($"Encrypted packet size {encryptedSize} exceeds maximum MU packet length {maxEncryptedSize} for packet type 0x{this.HeaderBuffer[0]:X2}.");
         }
 
         var result = this._target.GetSpan(encryptedSize).Slice(0, encryptedSize);
