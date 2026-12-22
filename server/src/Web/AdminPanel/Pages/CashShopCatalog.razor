@@ -35,46 +35,7 @@
 
 <CashShopSwitch ActiveChanged="this.OnCashShopActiveChangedAsync" />
 
-<section class="card mb-3" id="cash-shop-banner-card">
-    <div class="card-body">
-        <div class="d-flex flex-wrap align-items-start justify-content-between gap-3">
-            <div>
-                <h2 class="h6 mb-1">@L("Cash Shop Banner (152×62 JPEG)", "Banner Cash Shop (JPEG 152×62)")</h2>
-                <p class="small text-muted mb-2">
-                    @L(
-                        "Upload a PNG or JPG image. The server converts it to a 152×62 JPEG under 64 KB. Optional link may only point to this host's own website (for example /topup.html).",
-                        "Tải lên ảnh PNG hoặc JPG. Máy chủ tự chuyển thành ảnh JPEG 152×62 dưới 64 KB. Liên kết (tùy chọn) chỉ được trỏ tới website của máy chủ (ví dụ /topup.html).")
-                </p>
-            </div>
-            @if (!string.IsNullOrEmpty(this._bannerPreviewUrl))
-            {
-                <img id="cashshop-banner-preview" src="@this._bannerPreviewUrl" alt="Cash Shop Banner" width="152" height="62" class="border rounded" />
-            }
-        </div>
-        <div class="row g-2 align-items-end">
-            <div class="col-md-5">
-                <label class="form-label form-label-sm mb-1" for="cashshop-banner-input">@L("Banner image (PNG or JPG)", "Ảnh banner (PNG hoặc JPG)")</label>
-                <BlazorInputFile.InputFile id="cashshop-banner-input" class="form-control form-control-sm" OnChange="this.OnBannerSelectedAsync" accept=".png,.jpg,.jpeg,image/png,image/jpeg" />
-            </div>
-            <div class="col-md-5">
-                <label class="form-label form-label-sm mb-1" for="cashshop-banner-link">@L("Click link (own website only)", "Liên kết khi bấm (chỉ trong website máy chủ)")</label>
-                <input id="cashshop-banner-link" type="text" class="form-control form-control-sm" placeholder="/topup.html" @bind="this._bannerLinkInput" />
-            </div>
-            <div class="col-md-2 d-flex gap-2">
-                <button type="button" id="cashshop-banner-save" class="btn btn-primary btn-sm" disabled="@this._bannerSaving" @onclick="this.SaveBannerAsync">@L("Save", "Lưu")</button>
-                <button type="button" id="cashshop-banner-remove" class="btn btn-outline-secondary btn-sm" disabled="@(this._bannerSaving || (!this._hasStoredBanner && this._pendingBannerBytes is null))" @onclick="this.RemoveBannerAsync">@L("Remove", "Xóa")</button>
-            </div>
-        </div>
-        @if (!string.IsNullOrEmpty(this._bannerError))
-        {
-            <div class="alert alert-danger py-1 px-2 small mt-2 mb-0" id="cashshop-banner-error" role="alert">@this._bannerError</div>
-        }
-        else if (!string.IsNullOrEmpty(this._bannerInfo))
-        {
-            <div class="small text-success mt-2 mb-0" id="cashshop-banner-info">@this._bannerInfo</div>
-        }
-    </div>
-</section>
+<CashShopBannerCard />
 
 <div id="cashshop-catalog-root" class="cashshop-root" @ref="this._rootElement">
     @if (this._isLoading)

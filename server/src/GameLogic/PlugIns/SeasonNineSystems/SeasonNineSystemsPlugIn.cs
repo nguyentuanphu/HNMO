@@ -81,8 +81,7 @@ public sealed class SeasonNineSystemsPlugIn :
     /// <returns>Plain-ASCII JSON payload.</returns>
     public static string BuildRealmClientStateJson(IGameContext gameContext)
     {
-        var payments = gameContext.FeaturePlugIns.GetPlugIn<BankTopUpPlugIn>()?.Configuration is { } bankCfg
-            && bankCfg.UsableAccounts().Count > 0;
+        var payments = BankTopUpPlugIn.IsOffered(gameContext.FeaturePlugIns.GetPlugIn<BankTopUpPlugIn>()?.Configuration);
         if (Get(gameContext) is { } s9 && s9.IsActive() && s9.Configuration is { } cfg)
         {
             return System.Text.Json.JsonSerializer.Serialize(new

@@ -55,12 +55,12 @@ public class TopUpController : Controller
     {
         this.Response.Headers.CacheControl = "no-cache";
         var config = await this.ReadAsync().ConfigureAwait(false);
-        var accounts = config?.UsableAccounts() ?? [];
-        if (config is null || accounts.Count == 0)
+        if (!BankTopUpPlugIn.IsOffered(config))
         {
             return this.Json(new { enabled = false });
         }
 
+        var accounts = config.UsableAccounts();
         return this.Json(new
         {
             enabled = true,

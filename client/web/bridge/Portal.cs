@@ -168,8 +168,6 @@ internal sealed class Portal(
         app.MapPost("/portal/setup", (Func<HttpContext, Task<IResult>>)portal.SetupAsync);
         app.MapMethods("/website/settings", new[] { "GET", "HEAD" }, (Func<HttpContext, Task<IResult>>)portal.WebsiteSettingsAsync);
         app.MapGet("/api/website/launcher-info", (Func<HttpContext, Task<IResult>>)portal.LauncherInfoAsync);
-        app.MapGet("/api/website/cash-shop-banner", (Func<HttpContext, Task<IResult>>)portal.CashShopBannerMetadataAsync);
-        app.MapGet("/api/website/cash-shop-banner/image", (Func<HttpContext, Task<IResult>>)portal.CashShopBannerImageAsync);
         app.MapPost("/portal/login-ticket", (Func<HttpContext, Task<IResult>>)portal.LoginTicketAsync).RequireRateLimiting(authPolicy);
         app.MapPost("/portal/desktop-ticket", (Func<HttpContext, Task<IResult>>)portal.DesktopTicketAsync).RequireRateLimiting(authPolicy);
         app.MapPost("/portal/desktop-ticket/redeem", (Func<HttpContext, Task<IResult>>)portal.DesktopTicketRedeemAsync).RequireRateLimiting("per-visitor");
@@ -1112,73 +1110,6 @@ internal sealed class Portal(
         }
 
         return this.FallbackLauncherInfo(context);
-    }
-
-    private async Task<IResult> CashShopBannerMetadataAsync(HttpContext context)
-    {
-        try
-        {
-            var http = this.Http();
-            using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Get, "api/website/cash-shop-banner"), context.RequestAborted).ConfigureAwait(false);
-            var body = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
-            if (response.StatusCode == HttpStatusCode.OK && body.StartsWith('{'))
-            {
-                context.Response.Headers.CacheControl = "no-cache";
-                return Results.Content(body, "application/json", statusCode: 200);
-            }
-        }
-        catch (HttpRequestException)
-        {
-        }
-        catch (TaskCanceledException) when (!context.RequestAborted.IsCancellationRequested)
-        {
-        }
-
-        var settingsPath = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
-            ? options.SettingsFilePath
-            : HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
-        var meta = HNMO.Interfaces.CashShopBannerProcessor.LoadMetadata(settingsPath);
-        context.Response.Headers.CacheControl = "no-cache";
-        return meta is null
-            ? Results.Json(new { hasCustomBanner = false, version = string.Empty, linkPath = string.Empty })
-            : Results.Json(new { hasCustomBanner = true, version = meta.Version, linkPath = meta.LinkPath });
-    }
-
-    private async Task<IResult> CashShopBannerImageAsync(HttpContext context)
-    {
-        try
-        {
-            var http = this.Http();
-            using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Get, "api/website/cash-shop-banner/image"), context.RequestAborted).ConfigureAwait(false);
-            if (response.StatusCode == HttpStatusCode.OK)
-            {
-                var bytes = await response.Content.ReadAsByteArrayAsync(context.RequestAborted).ConfigureAwait(false);
-                context.Response.Headers.CacheControl = string.IsNullOrEmpty(context.Request.Query["v"])
-                    ? "no-cache"
-                    : "public, max-age=300";
-                return Results.File(bytes, "image/jpeg");
-            }
-        }
-        catch (HttpRequestException)
-        {
-        }
-        catch (TaskCanceledException) when (!context.RequestAborted.IsCancellationRequested)
-        {
-        }
-
-        var settingsPath = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
-            ? options.SettingsFilePath
-            : HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
-        var localBytes = HNMO.Interfaces.CashShopBannerProcessor.LoadImageBytes(settingsPath);
-        if (localBytes is not null)
-        {
-            context.Response.Headers.CacheControl = string.IsNullOrEmpty(context.Request.Query["v"])
-                ? "no-cache"
-                : "public, max-age=300";
-            return Results.File(localBytes, "image/jpeg");
-        }
-
-        return Results.NotFound();
     }
 
     private IResult FallbackLauncherInfo(HttpContext context)

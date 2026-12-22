@@ -4,71 +4,52 @@
 
 namespace HNMO.Web.AdminPanel.API;
 
-using System;
 using HNMO.Interfaces;
 using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 /// <summary>
-/// Public endpoint for the host's custom Cash Shop banner metadata and 152x62 JPEG image.
+/// The host's cash shop banner for the game clients: whether there is one, its link and its picture. It's the same banner in
+/// every season, because the file is next to the host settings.
 /// </summary>
 [Route("api/website/cash-shop-banner")]
 [AllowAnonymous]
 public sealed class CashShopBannerController : Controller
 {
-    private readonly IHostSettingsService? _hostSettings;
+    private readonly IHostSettingsService _hostSettings;
 
-    /// <summary>
-    /// Initializes a new instance of the <see cref="CashShopBannerController"/> class.
-    /// </summary>
-    /// <param name="hostSettings">Optional host settings service.</param>
-    public CashShopBannerController(IHostSettingsService? hostSettings = null)
+    /// <summary>Initializes a new instance of the <see cref="CashShopBannerController"/> class.</summary>
+    /// <param name="hostSettings">The host settings service.</param>
+    public CashShopBannerController(IHostSettingsService hostSettings)
     {
         this._hostSettings = hostSettings;
     }
 
-    /// <summary>
-    /// Returns whether the host has uploaded a custom Cash Shop banner, its version, and its host-website link path.
-    /// </summary>
-    /// <returns>JSON metadata.</returns>
+    /// <summary>Tells whether there is a banner, its version and its link (a path on the host's own website, or empty).</summary>
+    /// <returns>The JSON answer.</returns>
     [HttpGet]
-    public IActionResult GetMetadata()
+    public IActionResult Get()
     {
         this.Response.Headers.CacheControl = "no-cache";
-        var baseDir = this.ResolveBaseDir();
-        var meta = CashShopBannerProcessor.LoadMetadata(baseDir);
-        if (meta is null)
-        {
-            return this.Json(new { hasCustomBanner = false, version = string.Empty, linkPath = string.Empty });
-        }
-
-        return this.Json(new { hasCustomBanner = true, version = meta.Version, linkPath = meta.LinkPath });
+        var banner = CashShopBannerStore.Load(this._hostSettings.SettingsFilePath);
+        return this.Json(new { hasCustomBanner = banner is not null, version = banner?.Version ?? string.Empty, linkPath = banner?.LinkPath ?? string.Empty });
     }
 
-    /// <summary>
-    /// Returns the host's 152x62 JPEG Cash Shop banner image.
-    /// </summary>
-    /// <returns>JPEG bytes, or 404 when no custom banner is configured.</returns>
+    /// <summary>Gives the picture.</summary>
+    /// <param name="v">The version the client knows; only the picture of the current version may be cached.</param>
+    /// <returns>The JPEG, or 404 when there is no banner.</returns>
     [HttpGet("image")]
-    public IActionResult GetImage()
+    public IActionResult GetImage([FromQuery] string? v)
     {
-        var baseDir = this.ResolveBaseDir();
-        var bytes = CashShopBannerProcessor.LoadImageBytes(baseDir);
-        if (bytes is null)
+        var banner = CashShopBannerStore.Load(this._hostSettings.SettingsFilePath);
+        this.Response.Headers.CacheControl = banner is not null && v == banner.Version ? "public, max-age=300" : "no-cache";
+        if (banner is null)
         {
             return this.NotFound();
         }
 
-        this.Response.Headers.CacheControl = string.IsNullOrEmpty(this.Request.Query["v"])
-            ? "no-cache"
-            : "public, max-age=300";
-        return this.File(bytes, "image/jpeg");
+        this.Response.Headers.XContentTypeOptions = "nosniff";
+        return this.File(banner.Image, "image/jpeg");
     }
-
-    private string ResolveBaseDir() =>
-        this._hostSettings?.SettingsPath is { Length: > 0 } path
-            ? path
-            : AppContext.BaseDirectory;
 }
