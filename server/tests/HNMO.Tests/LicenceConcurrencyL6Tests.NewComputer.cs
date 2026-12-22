@@ -65,6 +65,32 @@ public partial class LicenceConcurrencyL6Tests
         Assert.That(LicensedPlayerLimit.ApplyLicence(licence, start.AddDays(14).AddMinutes(1)), Is.EqualTo(10));
     }
 
+    /// <summary>The computer's own note keeps the first use. Only one in the future, made while the clock was wrong, is replaced.</summary>
+    [Test]
+    public void NewComputer_NoteKeepsTheFirstUse()
+    {
+        var first = DateTimeOffset.UtcNow.AddDays(-5);
+        Assert.Multiple(() =>
+        {
+            Assert.That(LicenceHighWaterStore.NoteNewComputer("lic-note", RealMachine, first), Is.EqualTo(first));
+            Assert.That(LicenceHighWaterStore.NoteNewComputer("lic-note", RealMachine, first.AddDays(4)), Is.EqualTo(first));
+            Assert.That(LicenceHighWaterStore.Read("lic-note", RealMachine).Record?.NewComputerSinceUtc, Is.EqualTo(first));
+            Assert.That(LicenceHighWaterStore.NoteNewComputer("lic-note", RealMachine, first.AddDays(-1)), Is.EqualTo(first.AddDays(-1)));
+        });
+    }
+
+    /// <summary>The note alone is no confirmation by the hub: one without the endpoint is still no failed try.</summary>
+    [Test]
+    public async Task NewComputer_HubWithoutTheEndpoint_IsNoFailedTryAsync()
+    {
+        this.UsePlan("lic-note-404");
+        Assert.That(LicenceHighWaterStore.NoteNewComputer("lic-note-404", RealMachine, DateTimeOffset.UtcNow.AddDays(-1)), Is.Not.Null);
+        using var client = new HttpClient(new RecordingHandler(HttpStatusCode.NotFound, string.Empty));
+        var result = await DeveloperHub.SendLicenceHeartbeatAsync(client, hasRealMachineIdOverride: true).ConfigureAwait(false);
+        Assert.That(result.Error, Is.EqualTo("not-supported"));
+        Assert.That(DeveloperHub.ReadState().FirstHubUnreachableUtc, Is.Null);
+    }
+
     /// <summary>Confirmed on the hub: its answer for this computer clears the notice, and the replacement licence holds without days.</summary>
     [Test]
     public async Task NewComputer_ConfirmedOnTheHub_EndsTheNoticeAsync()
