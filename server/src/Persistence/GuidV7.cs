@@ -4,12 +4,10 @@
 
 namespace HNMO.Persistence;
 
-using System.Security.Cryptography;
-
 /// <summary>
-/// A generator for version 7 GUIDs. Layout:
-/// The first 6 bytes is a unix timestamp in milliseconds.
-/// The 7th byte contains the version number (7) in the upper 4 bits.
+/// A generator for version 7 GUIDs, so that newer rows sort behind older ones in the indexes of the database. Layout:
+/// The first 6 bytes are a unix timestamp in milliseconds, the most significant byte first.
+/// The upper 4 bits of the 7th byte are the version number (7), the upper 2 bits of the 9th byte the variant.
 /// The rest is random.
 /// </summary>
 public static class GuidV7
@@ -25,24 +23,5 @@ public static class GuidV7
     /// </summary>
     /// <param name="dateTimeOffset">The date time offset which is the prefix of the id.</param>
     /// <returns>The new guid.</returns>
-    public static Guid NewGuid(DateTimeOffset dateTimeOffset)
-    {
-        // We create a buffer which is two bytes bigger than the Guid,
-        // because we don't need the first two bytes of the timestamp.
-        Span<byte> buffer = stackalloc byte[18];
-        var uuidAsBytes = buffer[2..];
-        var currentTimestamp = dateTimeOffset.ToUnixTimeMilliseconds();
-
-        if (!BitConverter.TryWriteBytes(buffer, currentTimestamp))
-        {
-            throw new InvalidOperationException("Could not convert the timestamp to bytes.");
-        }
-
-        RandomNumberGenerator.Fill(uuidAsBytes[6..]);
-
-        uuidAsBytes[6] &= 0x0F;
-        uuidAsBytes[6] |= 0x70;
-
-        return new Guid(uuidAsBytes, true);
-    }
+    public static Guid NewGuid(DateTimeOffset dateTimeOffset) => Guid.CreateVersion7(dateTimeOffset);
 }
