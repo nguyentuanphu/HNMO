@@ -4,7 +4,7 @@
 
 namespace HNMO.Persistence;
 
-/// <summary>The database couldn't be asked. The message has no name and no password.</summary>
+/// <summary>The database couldn't be asked. Who throws it must not put a name or a password into the message.</summary>
 /// <param name="message">The message.</param>
 /// <param name="innerException">The cause.</param>
 /// <remarks>HNMO has its own file for this. It stands in for it, so that the project can be built and tested alone.</remarks>

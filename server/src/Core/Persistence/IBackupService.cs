@@ -25,7 +25,7 @@ public interface IBackupService
     Task RestoreBackupAsync(Stream inputStream, CancellationToken cancellationToken = default);
 
     /// <summary>Determines whether an archive has something which can be restored.</summary>
-    /// <param name="inputStream">The stream with the archive. Its position doesn't change.</param>
+    /// <param name="inputStream">The stream with the archive. It must be able to seek. Its position is the same afterwards.</param>
     /// <returns><c>true</c>, if so; <c>false</c> also if it isn't an archive.</returns>
     bool ContainsRestorableData(Stream inputStream);
 }

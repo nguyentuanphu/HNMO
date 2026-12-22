@@ -130,7 +130,7 @@ internal class BackupTests
             ("account_1.json", "no JSON"),
             ("AdminUser_1.json", $$"""{"$id":"{{Guid.NewGuid()}}"}""")]);
         await new BackupService(new RecordingProvider(log), this._users).RestoreBackupAsync(stream).ConfigureAwait(false);
-        Assert.That(log, Is.EqualTo(new[] { "AdminUser" }.Concat(Types.Select(x => x.Name))));
+        Assert.That(log, Is.EqualTo(new[] { "AdminUser" }.Concat(Types.SelectMany(x => new[] { x.Name, "save" })).Append("close")));
     }
 
     /// <summary>Other than when a configuration is loaded, a quest which is too long is an error (section 4.2), and the configuration isn't stored.</summary>
@@ -157,6 +157,87 @@ internal class BackupTests
         Assert.That(async () => await new BackupService(provider, this._users).RestoreBackupAsync(stream).ConfigureAwait(false), Throws.InvalidOperationException);
         using var after = provider.CreateNewContext();
         Assert.That(await after.GetAsync<GameConfiguration>().ConfigureAwait(false), Is.Empty);
+    }
+
+    /// <summary>An entry without an object is an error.</summary>
+    /// <remarks>Unconfirmed.</remarks>
+    /// <param name="name">The name of the entry.</param>
+    [TestCase("AdminUser_1.json")]
+    [TestCase("Account_1.json")]
+    public void EntryWithoutAnObjectIsAnError(string name)
+    {
+        using var stream = CreateArchive((name, "null"));
+        Assert.That(async () => await this._service.RestoreBackupAsync(stream).ConfigureAwait(false), Throws.TypeOf<InvalidDataException>());
+    }
+
+    /// <summary>An object which is in the store already stays as it is.</summary>
+    /// <remarks>Unconfirmed: the spec doesn't mention a store which isn't empty.</remarks>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ObjectInTheStoreStaysAsync()
+    {
+        this.CreateWorld();
+        using var stream = await this.CreateAsync().ConfigureAwait(false);
+        using var context = this._provider.CreateNewContext();
+        var account = await SingleAsync<Account>(context).ConfigureAwait(false);
+        account.LoginName = "later";
+        await this._service.RestoreBackupAsync(stream).ConfigureAwait(false);
+        Assert.That(await SingleAsync<Account>(context).ConfigureAwait(false), Is.SameAs(account));
+        Assert.That(account.LoginName, Is.EqualTo("later"));
+    }
+
+    /// <summary>The caller can stop both at any time. What was opened is closed.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task CallersCanStopAsync()
+    {
+        this.CreateWorld();
+        await this._users.AddAsync(new AdminUser { Id = Guid.NewGuid() }).ConfigureAwait(false);
+        using var backup = await this.CreateAsync().ConfigureAwait(false);
+        for (var step = 0; step < 3; step++)
+        {
+            var log = new List<string>();
+            var provider = new RecordingProvider(log) { StopAt = step };
+            var users = new AdminUsers { StopAt = step == 0 ? provider.Cancellation : null };
+            await users.AddAsync(new AdminUser { Id = Guid.NewGuid() }).ConfigureAwait(false);
+            using var stream = new MemoryStream();
+            Assert.That(async () => await new BackupService(provider, users).CreateBackupAsync(stream, new BackupOptions(), provider.Cancellation.Token).ConfigureAwait(false), Throws.InstanceOf<OperationCanceledException>());
+            Assert.That(log.Count(x => x == "get"), Is.EqualTo(step), "The backup stops at once.");
+            Assert.That(log.Contains("close"), Is.EqualTo(step > 0));
+
+            log.Clear();
+            provider = new RecordingProvider(log) { StopAt = step };
+            users = new AdminUsers { StopAt = step == 0 ? provider.Cancellation : null };
+            backup.Position = 0;
+            Assert.That(async () => await new BackupService(provider, users).RestoreBackupAsync(backup, provider.Cancellation.Token).ConfigureAwait(false), Throws.InstanceOf<OperationCanceledException>());
+            Assert.That(log.Count(x => x == "save"), Is.EqualTo(step), "The restore stops at once.");
+            Assert.That(log.Contains("close"), Is.True);
+        }
+    }
+
+    /// <summary>Each step knows that the caller can stop.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task StepsKnowTheCallerAsync()
+    {
+        var provider = new RecordingProvider([]);
+        var users = new AdminUsers();
+        using var stream = new MemoryStream();
+        await new BackupService(provider, users).CreateBackupAsync(stream, new BackupOptions(), provider.Cancellation.Token).ConfigureAwait(false);
+        Assert.That(provider.Tokens, Has.Count.EqualTo(Types.Length).And.All.EqualTo(provider.Cancellation.Token));
+        Assert.That(users.LastToken, Is.EqualTo(provider.Cancellation.Token));
+        provider.Tokens.Clear();
+        stream.Position = 0;
+        await new BackupService(provider, users).RestoreBackupAsync(stream, provider.Cancellation.Token).ConfigureAwait(false);
+        Assert.That(provider.Tokens, Has.Count.EqualTo(Types.Length).And.All.EqualTo(provider.Cancellation.Token));
+    }
+
+    /// <summary>A file which can't be read is another problem than one which isn't an archive.</summary>
+    [Test]
+    public void UnreadableFileIsAnError()
+    {
+        using var stream = new BrokenStream();
+        Assert.That(() => this._service.ContainsRestorableData(stream), Throws.TypeOf<UnauthorizedAccessException>());
     }
 
     /// <summary>A store which refuses the objects is an error.</summary>
@@ -210,7 +291,7 @@ internal class BackupTests
 
     private static IEnumerable<TestCaseData> EntryNames()
         => Prefixes.Select(x => new TestCaseData(x + "1.json", true))
-            .Concat(new[] { "adminuser_1.json", "AdminUser.json", "folder/AdminUser_1.json", "XAccount_1.json" }.Select(x => new TestCaseData(x, false)));
+            .Concat(new[] { "adminuser_1.json", "AdminUser.json", "folder/AdminUser_1.json", "XAccount_1.json", "Admin\u00ADUser_1.json" }.Select(x => new TestCaseData(x, false)));
 
     private static MemoryStream CreateArchive(params (string Name, string Content)[] entries)
     {
@@ -262,14 +343,30 @@ internal class BackupTests
 
         public List<AdminUser> Users { get; } = [];
 
+        public CancellationTokenSource? StopAt { get; init; }
+
+        public CancellationToken LastToken { get; private set; }
+
         public ValueTask AddAsync(AdminUser user, CancellationToken cancellationToken = default)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             this.Users.Add(user);
             this.Added?.Invoke(user);
+            if (cancellationToken.CanBeCanceled)
+            {
+                this.StopAt?.Cancel();
+            }
+
             return ValueTask.CompletedTask;
         }
 
-        public ValueTask<IReadOnlyList<AdminUser>> GetAllAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult<IReadOnlyList<AdminUser>>(this.Users);
+        public ValueTask<IReadOnlyList<AdminUser>> GetAllAsync(CancellationToken cancellationToken = default)
+        {
+            this.LastToken = cancellationToken;
+            this.StopAt?.Cancel();
+            cancellationToken.ThrowIfCancellationRequested();
+            return ValueTask.FromResult<IReadOnlyList<AdminUser>>(this.Users);
+        }
 
         public ValueTask<AdminUser?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
@@ -280,9 +377,28 @@ internal class BackupTests
 
     private sealed class RecordingProvider(List<string> log, bool isBlocked = false) : InMemoryPersistenceContextProvider, IPersistenceContextProvider
     {
-        IContext IPersistenceContextProvider.CreateNewContext() => new Context((InMemoryRepositoryProvider)this.RepositoryProvider, log, isBlocked);
+        private int _steps;
 
-        private sealed class Context(InMemoryRepositoryProvider provider, List<string> log, bool isBlocked) : InMemoryContext(provider), IContext
+        public CancellationTokenSource Cancellation { get; } = new();
+
+        public int StopAt { get; init; }
+
+        public List<CancellationToken> Tokens { get; } = [];
+
+        IContext IPersistenceContextProvider.CreateNewContext() => new Context((InMemoryRepositoryProvider)this.RepositoryProvider, this, log, isBlocked);
+
+        private void Step(string name, CancellationToken cancellationToken)
+        {
+            this.Tokens.Add(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            log.Add(name);
+            if (++this._steps == this.StopAt)
+            {
+                this.Cancellation.Cancel();
+            }
+        }
+
+        private sealed class Context(InMemoryRepositoryProvider provider, RecordingProvider owner, List<string> log, bool isBlocked) : InMemoryContext(provider), IContext
         {
             void IContext.Attach(object item)
             {
@@ -290,7 +406,37 @@ internal class BackupTests
                 this.Attach(item);
             }
 
-            ValueTask<bool> IContext.SaveChangesAsync(CancellationToken cancellationToken) => ValueTask.FromResult(!isBlocked);
+            ValueTask<bool> IContext.SaveChangesAsync(CancellationToken cancellationToken)
+            {
+                owner.Step("save", cancellationToken);
+                return ValueTask.FromResult(!isBlocked);
+            }
+
+            ValueTask<System.Collections.IEnumerable> IContext.GetAsync(Type type, CancellationToken cancellationToken)
+            {
+                owner.Step("get", cancellationToken);
+                return ValueTask.FromResult<System.Collections.IEnumerable>(new[] { Activator.CreateInstance(type)! });
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                log.Add("close");
+                base.Dispose(disposing);
+            }
         }
+    }
+
+    private sealed class BrokenStream : MemoryStream
+    {
+        public BrokenStream()
+            : base(new byte[100])
+        {
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new UnauthorizedAccessException();
+
+        public override int Read(Span<byte> buffer) => throw new UnauthorizedAccessException();
+
+        public override int ReadByte() => throw new UnauthorizedAccessException();
     }
 }

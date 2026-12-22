@@ -47,7 +47,10 @@ public interface IAdminUserRepository
     /// <param name="role">The names of the new roles, separated by commas.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The result.</returns>
-    /// <remarks>Two changes at the same time aren't separated here. A store which can do that has its own method.</remarks>
+    /// <remarks>
+    /// Two changes at the same time aren't separated here. A store which can do that has its own method.
+    /// Unconfirmed: each text is accepted as a role, and the sessions also end if it's the same one as before.
+    /// </remarks>
     async ValueTask<AdminUserMutationResult> TrySetRoleAsync(Guid id, string role, CancellationToken cancellationToken = default)
     {
         if (await this.GetByIdAsync(id, cancellationToken).ConfigureAwait(false) is not { } user)

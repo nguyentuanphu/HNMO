@@ -17,7 +17,8 @@ using HNMO.Persistence.Json;
 /// <param name="adminUsers">The users of the administration.</param>
 /// <remarks>
 /// All entries share their references. So an object which is a part of an earlier entry is only mentioned in the later ones.
-/// The passwords of the administrators are included as hashes (question OQ-9 of the spec).
+/// The backup has all fields of the administrators, also the ones for the login. So it must be kept as safe as the database.
+/// Two objects with the same identifier are one for the references, also if they have different types. Only the first one is written whole.
 /// </remarks>
 public class BackupService(IPersistenceContextProvider contextProvider, IAdminUserRepository adminUsers) : IBackupService
 {
@@ -41,7 +42,7 @@ public class BackupService(IPersistenceContextProvider contextProvider, IAdminUs
     ];
 
     /// <inheritdoc />
-    /// <remarks>Unconfirmed: that one context for everything is enough.</remarks>
+    /// <remarks>Unconfirmed: that one context for everything is enough. After an error, the stream has an archive with a part of the data.</remarks>
     public async Task CreateBackupAsync(Stream outputStream, BackupOptions options, CancellationToken cancellationToken = default)
     {
         var references = new IdReferenceHandler();
@@ -57,7 +58,8 @@ public class BackupService(IPersistenceContextProvider contextProvider, IAdminUs
     /// <inheritdoc />
     /// <remarks>
     /// Unconfirmed: how the objects get into the store, that each of them is saved alone, and the error if the store refuses one.
-    /// What was restored before an error stays.
+    /// What was restored before an error stays. An object which is in the store already stays as it is, if the store is the one in memory.
+    /// Each entry whose name begins with one of the prefixes is read, whatever comes after it. An archive without such entries is no error.
     /// </remarks>
     public virtual async Task RestoreBackupAsync(Stream inputStream, CancellationToken cancellationToken = default)
     {

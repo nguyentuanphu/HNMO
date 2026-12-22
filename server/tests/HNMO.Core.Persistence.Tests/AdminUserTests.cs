@@ -114,6 +114,35 @@ internal class AdminUserTests
         Assert.That(this._repository.Users.Contains(user), Is.EqualTo(expected != AdminUserMutationResult.Succeeded));
     }
 
+    /// <summary>The last administrator hears that nobody deletes the own user.</summary>
+    /// <remarks>Unconfirmed: which of the two results it is.</remarks>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task LastAdministratorDoesNotDeleteItselfAsync()
+    {
+        var user = this.Add("Administrator");
+        Assert.That(await ((IAdminUserRepository)this._repository).TryDeleteAsync(user.Id, user.Id).ConfigureAwait(false), Is.EqualTo(AdminUserMutationResult.CannotDeleteSelf));
+    }
+
+    /// <summary>The sessions also end when the role stays the same.</summary>
+    /// <remarks>Unconfirmed.</remarks>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task SameRoleEndsTheSessionsAsync()
+    {
+        var user = this.Add("Viewer");
+        var stamp = user.SecurityStamp;
+        using var cancellation = new CancellationTokenSource();
+        await ((IAdminUserRepository)this._repository).TrySetRoleAsync(user.Id, "Viewer", cancellation.Token).ConfigureAwait(false);
+        Assert.That(user.SecurityStamp, Is.Not.EqualTo(stamp));
+        Assert.That(this._repository.LastToken, Is.EqualTo(cancellation.Token));
+    }
+
+    /// <summary>A new user may only look.</summary>
+    /// <remarks>Unconfirmed.</remarks>
+    [Test]
+    public void NewUserMayOnlyLook() => Assert.That(new AdminUser().Role, Is.EqualTo("Viewer"));
+
     /// <summary>An unknown user can't be changed.</summary>
     /// <returns>The task.</returns>
     [Test]
@@ -139,6 +168,8 @@ internal class AdminUserTests
 
         public int Updates { get; set; }
 
+        public CancellationToken LastToken { get; private set; }
+
         public ValueTask AddAsync(AdminUser user, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         public ValueTask<IReadOnlyList<AdminUser>> GetAllAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult<IReadOnlyList<AdminUser>>(this.Users);
@@ -148,6 +179,7 @@ internal class AdminUserTests
         public ValueTask UpdateAsync(AdminUser user, CancellationToken cancellationToken = default)
         {
             this.Updates++;
+            this.LastToken = cancellationToken;
             return ValueTask.CompletedTask;
         }
 
