@@ -14,6 +14,7 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlayerActions;
+using HNMO.GameLogic.PlugIns;
 using HNMO.Pathfinding;
 using HNMO.Persistence;
 
@@ -463,9 +464,10 @@ internal sealed class BotNavigator : AsyncDisposable
     /// </summary>
     /// <param name="map">The bot's current map.</param>
     /// <param name="leader">The party leader.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>True, if evaluation should stop because a follow action was taken or the leader is on
     /// another map; false, if the bot can continue its normal local behavior.</returns>
-    internal async ValueTask<bool> TryHandleCrossMapLeaderFollowAsync(GameMap map, Player leader)
+    internal async ValueTask<bool> TryHandleCrossMapLeaderFollowAsync(GameMap map, Player leader, CancellationToken cancellationToken = default)
     {
         if (ReferenceEquals(leader.CurrentMap, map))
         {
@@ -477,21 +479,14 @@ internal sealed class BotNavigator : AsyncDisposable
             && (BotFeaturePlugIn.GetConfiguration(this._player.GameContext)?.IsMapForbidden(targetMap.Definition) == true
                 || (this.TryGetLegalWarp(targetMap.Definition, out var leaderWarp)
                     ? (warpListGate = leaderWarp.Gate) is null
-                    : targetMap.Definition.Number != this._player.SelectedCharacter?.CharacterClass?.HomeMap?.Number)))
+                    : targetMap.Definition.Number != this._player.SelectedCharacter?.CharacterClass?.HomeMap?.Number)
+                || targetMap.Definition.TryGetRequirementError(this._player, out _)))
         {
-            // The leader moved to a map the bot's plain character level cannot legally enter
-            // (level gates map access, the same rule as everywhere else). Rather than trail
-            // behind unreachable or sneak in through a back door, the bot leaves the group.
-            if (this._player.Party is { } party)
-            {
-                this._player.Logger.LogDebug(
-                    "Bot {Character} leaves its party: it cannot legally follow '{Leader}' to map {Map}.",
-                    this._player.Name,
-                    leader.Name,
-                    targetMap.Definition.Name);
-                await party.KickMySelfAsync(this._player).ConfigureAwait(false);
-            }
-
+            // The leader moved to a map the bot cannot legally enter: its plain character level is too
+            // low (level gates map access, the same rule as everywhere else), or it misses one of the
+            // map's own requirements, like wings for Icarus. Rather than trail behind unreachable or
+            // sneak in through a back door, the bot leaves the group.
+            await this.LeavePartyOfUnreachableLeaderAsync(leader, targetMap).ConfigureAwait(false);
             return true;
         }
 
@@ -504,14 +499,24 @@ internal sealed class BotNavigator : AsyncDisposable
             return true;
         }
 
-        // Prefer a spawn gate of the leader's map; maps without one (the Dungeon has no town)
-        // fall back to the warp list gate - the same spot the leader warped to. Without the
-        // fallback a follower could neither warp after its leader nor hunt (following consumed
-        // its ticks), and only the stuck watchdog kept it twitching between hunting grounds.
+        // Prefer the warp entry closest to the leader: the spawn gate of a map with several floors
+        // (Lost Tower) lies on another floor than he does, and the follower had to wait out the
+        // cooldown there for a second warp. When no entry can reach him, take a spawn gate; maps
+        // without one (the Dungeon has no town) fall back to the warp list gate - the same spot the
+        // leader warped to. Without the fallback a follower could neither warp after its leader nor hunt
+        // (following consumed its ticks), and only the stuck watchdog kept it twitching between hunting grounds.
         if (this._timeProvider.GetUtcNow() - this._lastWarpUtc >= FollowWarpCooldown
             && leader.CurrentMap is { } leaderMap
-            && (leaderMap.Definition.ExitGates.Where(g => g.IsSpawnGate).SelectRandom() ?? warpListGate) is { } leaderGate)
+            && (this.FindBestReachableLegalWarp(leaderMap, leader.Position, cancellationToken)?.Gate
+                ?? leaderMap.Definition.ExitGates.Where(g => g.IsSpawnGate).SelectRandom()
+                ?? warpListGate) is { } leaderGate)
         {
+            if (await WarpGateRules.RefuseAsync(this._player, leaderGate).ConfigureAwait(false))
+            {
+                await this.LeavePartyOfUnreachableLeaderAsync(leader, leaderMap).ConfigureAwait(false);
+                return true;
+            }
+
             this._lastWarpUtc = this._timeProvider.GetUtcNow();
             this._nextFollowWarpSearchUtc = DateTimeOffset.MinValue;
             this._hasDestination = false;
@@ -1142,7 +1147,7 @@ internal sealed class BotNavigator : AsyncDisposable
         // if the leader idles in town or is wedged, its followers idle with him.
         if (leaderToFollow is not null)
         {
-            if (await this.TryHandleCrossMapLeaderFollowAsync(map, leaderToFollow).ConfigureAwait(false))
+            if (await this.TryHandleCrossMapLeaderFollowAsync(map, leaderToFollow, cancellationToken).ConfigureAwait(false))
             {
                 return;
             }
@@ -1739,6 +1744,26 @@ internal sealed class BotNavigator : AsyncDisposable
     }
 
     /// <summary>
+    /// Leaves the party, because its leader went to a map which the bot may not enter.
+    /// </summary>
+    /// <param name="leader">The party leader.</param>
+    /// <param name="leaderMap">The map of the leader.</param>
+    private async ValueTask LeavePartyOfUnreachableLeaderAsync(Player leader, GameMap leaderMap)
+    {
+        if (this._player.Party is not { } party)
+        {
+            return;
+        }
+
+        this._player.Logger.LogDebug(
+            "Bot {Character} leaves its party: it cannot legally follow '{Leader}' to map {Map}.",
+            this._player.Name,
+            leader.Name,
+            leaderMap.Definition.Name);
+        await party.KickMySelfAsync(this._player).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Performs the bot's character reset once it is due (reset feature enabled, required level
     /// reached, reset limit not exhausted). The reset is not executed the moment the bot becomes
     /// eligible: a random grace delay (<see cref="MinResetDelay"/>..<see cref="MaxResetDelay"/>) is
@@ -2204,10 +2229,12 @@ internal sealed class BotNavigator : AsyncDisposable
     /// </remarks>
     private WarpInfo? FindBestReachableLegalWarp(GameMap map, Point target, CancellationToken cancellationToken)
     {
+        // An entry leading to where the bot stands already doesn't help - on another map, its position says nothing.
+        var isOnMap = ReferenceEquals(this._player.CurrentMap, map);
         var candidates = this.GetLegalWarps(map.Definition)
             .Where(candidate => candidate.Gate is not null)
             .Select(candidate => (Warp: candidate, Gate: candidate.Gate!, LandingPoints: candidate.Gate!.GetPossibleLandingPoints().ToArray()))
-            .Where(candidate => !candidate.LandingPoints.Contains(this._player.Position))
+            .Where(candidate => !isOnMap || !candidate.LandingPoints.Contains(this._player.Position))
             .ToArray();
         if (candidates.Length == 0)
         {

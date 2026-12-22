@@ -1,0 +1,305 @@
+// <copyright file="BotMapFloorTest.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Tests;
+
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Threading;
+using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.Items;
+using HNMO.GameLogic;
+using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Bots;
+using HNMO.GameLogic.Offline;
+using HNMO.GameLogic.PlugIns;
+using HNMO.Pathfinding;
+using HNMO.PlugIns;
+using MonsterAttribute = HNMO.Persistence.BasicModel.MonsterAttribute;
+using MonsterDefinition = HNMO.Persistence.BasicModel.MonsterDefinition;
+using MonsterSpawnArea = HNMO.Persistence.BasicModel.MonsterSpawnArea;
+
+/// <summary>
+/// Tests how bots deal with maps whose parts cannot be walked between, like the floors of the
+/// Lost Tower: following a leader to his floor.
+/// </summary>
+[TestFixture]
+public class BotMapFloorTest
+{
+    private const short LowerFloorMonsterNumber = 30011;
+    private const short UpperFloorMonsterNumber = 30012;
+    private const byte LowerFloorMonsterLevel = 10;
+    private const byte UpperFloorMonsterLevel = 50;
+
+    private static readonly DateTimeOffset Start = new(2026, 11, 9, 12, 0, 0, TimeSpan.Zero);
+
+    /// <summary>
+    /// A follower warps straight to the floor of its leader with a single warp, instead of landing on
+    /// the map's spawn gate on another floor first and waiting out the warp cooldown for a second one.
+    /// Where it stands on its own map plays no role for that.
+    /// </summary>
+    /// <param name="botX">The x-coordinate of the bot on its own map.</param>
+    /// <param name="botY">The y-coordinate of the bot on its own map.</param>
+    [TestCase(100, 100)]
+    [TestCase(200, 200, Description = "The same coordinates as the landing area on the other map.")]
+    public async ValueTask FollowerWarpsStraightToTheFloorOfItsLeaderAsync(byte botX, byte botY)
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var (floorMap, _, _) = AddTwoFloorMap(gameContext, 6);
+        floorMap.ExitGates.Single(g => g.X1 == 10).IsSpawnGate = true;
+        var (bot, leader, botMap) = await CreateFollowerAsync(gameContext, floorMap).ConfigureAwait(false);
+        bot.Position = new Point(botX, botY);
+        var mapChangeRecorder = new MapChangeRecordingPlugIn(bot);
+        gameContext.PlugInManager.RegisterPlugInAtPlugInPoint<IPlayerStateChangedPlugIn>(mapChangeRecorder);
+        var timeProvider = new ManualTimeProvider(Start);
+        var navigator = new BotNavigator(bot, timeProvider);
+
+        Assert.That(await navigator.TryHandleCrossMapLeaderFollowAsync(botMap, leader).ConfigureAwait(false), Is.True);
+        Assert.That(mapChangeRecorder.MapChangeCount, Is.Zero, "the leader has not settled yet");
+
+        timeProvider.Advance(TimeSpan.FromSeconds(20));
+        Assert.That(await navigator.TryHandleCrossMapLeaderFollowAsync(botMap, leader).ConfigureAwait(false), Is.True);
+
+        Assert.That(mapChangeRecorder.MapChangeCount, Is.EqualTo(1));
+        Assert.That(bot.SelectedCharacter!.PositionX, Is.InRange(200, 205));
+        Assert.That(bot.SelectedCharacter.PositionY, Is.InRange(200, 205));
+    }
+
+    /// <summary>
+    /// When no warp entry of the bot can reach the leader, it still gets to his map through the spawn gate.
+    /// </summary>
+    [Test]
+    public async ValueTask FollowerFallsBackToTheSpawnGateAsync()
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var (floorMap, _, upperWarp) = AddTwoFloorMap(gameContext, 6);
+        floorMap.ExitGates.Single(g => g.X1 == 10).IsSpawnGate = true;
+        gameContext.Configuration.WarpList.Remove(upperWarp);
+        var (bot, leader, botMap) = await CreateFollowerAsync(gameContext, floorMap).ConfigureAwait(false);
+        var timeProvider = new ManualTimeProvider(Start);
+        var navigator = new BotNavigator(bot, timeProvider);
+
+        await navigator.TryHandleCrossMapLeaderFollowAsync(botMap, leader).ConfigureAwait(false);
+        timeProvider.Advance(TimeSpan.FromSeconds(20));
+        await navigator.TryHandleCrossMapLeaderFollowAsync(botMap, leader).ConfigureAwait(false);
+
+        Assert.That(bot.SelectedCharacter!.PositionX, Is.InRange(10, 15));
+        Assert.That(bot.SelectedCharacter.PositionY, Is.InRange(10, 15));
+    }
+
+    /// <summary>
+    /// A follower which misses a requirement of the leader's map - like wings for Icarus - leaves the
+    /// party instead of following, as a player couldn't enter the map either.
+    /// </summary>
+    [Test]
+    public async ValueTask FollowerLeavesThePartyWhenItMissesARequirementOfTheLeadersMapAsync()
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var (floorMap, _, _) = AddTwoFloorMap(gameContext, 13);
+        floorMap.MapRequirements.Add(new HNMO.Persistence.BasicModel.AttributeRequirement { Attribute = Stats.CanFly, MinimumValue = 1 });
+
+        await AssertFollowerLeavesThePartyAsync(gameContext, floorMap).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// A follower which a rule of the game keeps out of the leader's map - like the battle zone, which is for the
+    /// members of a gens only - leaves the party instead of entering around the rule.
+    /// </summary>
+    [Test]
+    public async ValueTask FollowerLeavesThePartyWhenAGateRuleRefusesItAsync()
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var (floorMap, _, _) = AddTwoFloorMap(gameContext, 13);
+        gameContext.PlugInManager.RegisterPlugInAtPlugInPoint<IWarpGateEnteringPlugIn>(new ClosedMapPlugIn(floorMap));
+
+        await AssertFollowerLeavesThePartyAsync(gameContext, floorMap).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Adds a map with a lower floor around (10,10)-(15,15) and an upper floor around (200,200)-(205,205),
+    /// each with its own warp entry and monsters, to the configuration.
+    /// </summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <param name="number">The map number.</param>
+    /// <returns>The map with its two warp entries.</returns>
+    internal static (GameMapDefinition Map, WarpInfo LowerWarp, WarpInfo UpperWarp) AddTwoFloorMap(IGameContext gameContext, byte number)
+    {
+        var walkable = new List<Point>();
+        for (var x = 0; x < 6; x++)
+        {
+            for (var y = 0; y < 6; y++)
+            {
+                walkable.Add(new Point((byte)(10 + x), (byte)(10 + y)));
+                walkable.Add(new Point((byte)(200 + x), (byte)(200 + y)));
+            }
+        }
+
+        return AddMap(gameContext, number, walkable, new Point(13, 13), new Point(203, 203), new Point(200, 200));
+    }
+
+    /// <summary>
+    /// Creates a map on which every coordinate can be walked, without monsters.
+    /// </summary>
+    /// <param name="number">The map number.</param>
+    /// <returns>The map.</returns>
+    internal static GameMap CreateOpenMap(byte number)
+    {
+        var definition = new HNMO.Persistence.BasicModel.GameMapDefinition
+        {
+            Id = Guid.NewGuid(),
+            Number = number,
+            TerrainData = new byte[ushort.MaxValue + 3],
+        };
+
+        return new GameMap(definition, TimeSpan.FromMinutes(1), 8);
+    }
+
+    private static async ValueTask<(OfflinePlayer Bot, Player Leader, GameMap BotMap)> CreateFollowerAsync(IGameContext gameContext, GameMapDefinition leaderMap)
+    {
+        var bot = await PlayerTestHelper.CreateOfflineLevelingPlayerAsync(gameContext).ConfigureAwait(false);
+        var leader = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var botMap = CreateOpenMap(7);
+        bot.Attributes![Stats.Level] = 100;
+        bot.SetCurrentMapSilently(botMap);
+        bot.SelectedCharacter!.CurrentMap = botMap.Definition;
+        leader.SetCurrentMapSilently(new GameMap(leaderMap, TimeSpan.FromMinutes(1), 8));
+        leader.Position = new Point(203, 203);
+        return (bot, leader, botMap);
+    }
+
+    private static async ValueTask AssertFollowerLeavesThePartyAsync(IGameContext gameContext, GameMapDefinition leaderMap)
+    {
+        var (bot, leader, botMap) = await CreateFollowerAsync(gameContext, leaderMap).ConfigureAwait(false);
+        var party = gameContext.PartyManager.CreateParty();
+        await party.AddAsync(leader).ConfigureAwait(false);
+        await party.AddAsync(bot).ConfigureAwait(false);
+        var timeProvider = new ManualTimeProvider(Start);
+        var navigator = new BotNavigator(bot, timeProvider);
+
+        Assert.That(await navigator.TryHandleCrossMapLeaderFollowAsync(botMap, leader).ConfigureAwait(false), Is.True);
+        timeProvider.Advance(TimeSpan.FromSeconds(20));
+        Assert.That(await navigator.TryHandleCrossMapLeaderFollowAsync(botMap, leader).ConfigureAwait(false), Is.True);
+
+        Assert.That(bot.Party, Is.Null);
+        Assert.That(bot.CurrentMap, Is.SameAs(botMap));
+    }
+
+    private static (GameMapDefinition Map, WarpInfo FirstWarp, WarpInfo SecondWarp) AddMap(IGameContext gameContext, byte number, IEnumerable<Point> walkable, Point weakMonster, Point strongMonster, Point secondGate)
+    {
+        var terrain = new byte[ushort.MaxValue + 4];
+        Array.Fill(terrain, (byte)TerrainAttributeType.Blocked, 3, terrain.Length - 3);
+        foreach (var point in walkable)
+        {
+            terrain[3 + (point.Y * 256) + point.X] = 0;
+        }
+
+        var map = new HNMO.Persistence.BasicModel.GameMapDefinition
+        {
+            Id = Guid.NewGuid(),
+            Number = number,
+            TerrainData = terrain,
+        };
+        map.MonsterSpawns.Add(CreateSpawn(map, LowerFloorMonsterNumber, LowerFloorMonsterLevel, weakMonster));
+        map.MonsterSpawns.Add(CreateSpawn(map, UpperFloorMonsterNumber, UpperFloorMonsterLevel, strongMonster));
+        gameContext.Configuration.Maps.Add(map);
+
+        var firstWarp = CreateWarpInfo("First", CreateGate(map, new Point(10, 10)));
+        var secondWarp = CreateWarpInfo("Second", CreateGate(map, secondGate));
+        gameContext.Configuration.WarpList.Add(firstWarp);
+        gameContext.Configuration.WarpList.Add(secondWarp);
+        return (map, firstWarp, secondWarp);
+    }
+
+    private static MonsterSpawnArea CreateSpawn(GameMapDefinition map, short monsterNumber, byte level, Point point)
+    {
+        var monster = new MonsterDefinition
+        {
+            Id = Guid.NewGuid(),
+            Number = monsterNumber,
+            ObjectKind = NpcObjectKind.Monster,
+        };
+        monster.Attributes.Add(new MonsterAttribute { AttributeDefinition = Stats.Level, Value = level });
+        return new MonsterSpawnArea
+        {
+            MonsterDefinition = monster,
+            GameMap = map,
+            X1 = point.X,
+            X2 = point.X,
+            Y1 = point.Y,
+            Y2 = point.Y,
+            Quantity = 1,
+            SpawnTrigger = SpawnTrigger.Automatic,
+        };
+    }
+
+    private static ExitGate CreateGate(GameMapDefinition map, Point point)
+    {
+        var gate = new HNMO.Persistence.BasicModel.ExitGate
+        {
+            Id = Guid.NewGuid(),
+            Map = map,
+            X1 = point.X,
+            Y1 = point.Y,
+            X2 = (byte)(point.X + 1),
+            Y2 = (byte)(point.Y + 1),
+        };
+
+        map.ExitGates.Add(gate);
+        return gate;
+    }
+
+    private static WarpInfo CreateWarpInfo(string name, ExitGate gate)
+    {
+        return new HNMO.Persistence.BasicModel.WarpInfo
+        {
+            Id = Guid.NewGuid(),
+            Name = name,
+            Gate = gate,
+        };
+    }
+
+    /// <summary>
+    /// A time provider whose time only moves when a test moves it.
+    /// </summary>
+    internal sealed class ManualTimeProvider(DateTimeOffset utcNow) : TimeProvider
+    {
+        private DateTimeOffset _utcNow = utcNow;
+
+        /// <inheritdoc />
+        public override DateTimeOffset GetUtcNow() => this._utcNow;
+
+        /// <summary>Moves the time forward.</summary>
+        /// <param name="timeSpan">The time to add.</param>
+        public void Advance(TimeSpan timeSpan) => this._utcNow += timeSpan;
+    }
+
+    [Guid("0C9D6E1B-5A73-4C52-9C0E-7E4F1B2A6D38")]
+    [PlugIn]
+    private sealed class ClosedMapPlugIn(GameMapDefinition map) : IWarpGateEnteringPlugIn
+    {
+        public ValueTask WarpGateEnteringAsync(Player player, ExitGate targetGate, CancelEventArgs eventArgs)
+        {
+            eventArgs.Cancel |= ReferenceEquals(targetGate.Map, map);
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    [Guid("B7E1D3A6-2C48-4F0B-A5D9-6F3E8C7B1A25")]
+    private sealed class MapChangeRecordingPlugIn(Player observedPlayer) : IPlayerStateChangedPlugIn
+    {
+        public int MapChangeCount { get; private set; }
+
+        public ValueTask PlayerStateChangedAsync(Player player, State previousState, State currentState)
+        {
+            if (ReferenceEquals(player, observedPlayer)
+                && previousState != PlayerState.ChangingMap
+                && currentState == PlayerState.ChangingMap)
+            {
+                this.MapChangeCount++;
+            }
+
+            return ValueTask.CompletedTask;
+        }
+    }
+}
