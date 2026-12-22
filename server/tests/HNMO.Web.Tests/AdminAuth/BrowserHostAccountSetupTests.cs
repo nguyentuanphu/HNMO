@@ -561,6 +561,12 @@ public sealed class BrowserHostAccountSetupTests
                     .NavigateTo("http://127.0.0.1:8095/create-host-account?error=google-machine-owned");
                 var viCut = viCtx.Render<CreateHostAccount>();
                 Assert.That(viCut.Find("#haGoogleBtn").TextContent, Does.Contain("Tiếp tục với Google"));
+                Assert.That(viCut.Find("#language-vi").GetAttribute("aria-pressed"), Is.EqualTo("true"));
+                viCut.Find("#language-en").Click();
+                Assert.That(
+                    viCtx.Services.GetRequiredService<NavigationManager>().Uri,
+                    Does.EndWith("Culture/Set?culture=en&redirectUri=%2Fcreate-host-account%3Ferror%3Dgoogle-machine-owned"),
+                    "The shared switch keeps the message of the page.");
                 Assert.That(viCut.Find("#haOfflineToggle").TextContent, Does.Contain("Không có mạng? Đăng ký tại đây"));
                 Assert.That(viCut.Find("#haOfflineSection").ClassList, Does.Contain("d-none"));
                 Assert.That(viCut.Find("#haPasswordSafeNotice").TextContent, Does.Contain("Hãy giữ kỹ mật khẩu: bạn không thể khôi phục mật khẩu trực tuyến."));
