@@ -79,7 +79,7 @@ internal class ViewTests
 
     private static string[] ReadCatalog()
     {
-        using var reader = new StreamReader(typeof(ViewTests).Assembly.GetManifestResourceStream("view-enums.txt")!);
+        using var reader = new StreamReader(typeof(ViewTests).Assembly.GetManifestResourceStream("view-enums.csv")!);
         return reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
 

@@ -42,7 +42,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Catalog\attributes.csv" LogicalName="attributes.csv" />
-    <EmbeddedResource Include="Catalog\view-enums.txt" LogicalName="view-enums.txt" />
+    <EmbeddedResource Include="Catalog\view-enums.csv" LogicalName="view-enums.csv" />
   </ItemGroup>
 
 </Project>
