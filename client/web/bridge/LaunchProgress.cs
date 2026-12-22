@@ -5,6 +5,32 @@
 
 using System.Globalization;
 
+/// <summary>Where the launcher is: not launching (or a stop was asked), starting, ready, or failed.</summary>
+internal enum StartupStage
+{
+    /// <summary>Not launching: plain bridge mode, or the game was stopped on purpose. Nothing to wait for.</summary>
+    Idle,
+
+    /// <summary>The database and game server are coming up.</summary>
+    Starting,
+
+    /// <summary>HNMO is ready.</summary>
+    Ready,
+
+    /// <summary>The start failed.</summary>
+    Failed,
+}
+
+/// <summary>What the launcher knows right now, read together.</summary>
+/// <param name="Stage">Where it is.</param>
+/// <param name="Percent">0 to 100.</param>
+/// <param name="Phase">The step.</param>
+/// <param name="Text">The step in English.</param>
+/// <param name="Elapsed">Time since the start began.</param>
+/// <param name="FirstRun">True when the owner's first-time setup has not been done yet.</param>
+/// <param name="Error">Why the start failed (null otherwise).</param>
+internal sealed record StartupSnapshot(StartupStage Stage, int Percent, LaunchPhase Phase, string Text, TimeSpan Elapsed, bool FirstRun, string? Error);
+
 /// <summary>The steps of the start, in order.</summary>
 internal enum LaunchPhase
 {

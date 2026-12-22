@@ -113,8 +113,6 @@ test('controlRecoveryPage.ts handles 401/403 with EN/VI tray-icon guidance and s
   assert.match(ts, /sanitizeErrorText/);
 });
 
-test('startingPage.ts throws internal progress_unavailable instead of raw HTTP status', () => {
-  const ts = fs.readFileSync(path.join(repoRoot, 'client/web/src/startingPage.ts'), 'utf8');
-  assert.match(ts, /throw new Error\('progress_unavailable'\)/);
-  assert.doesNotMatch(ts, /HTTP\s*\$\{/);
+test('startingPage.ts is removed (i349 launcher-only first run)', () => {
+  assert.equal(fs.existsSync(path.join(repoRoot, 'client/web/src/startingPage.ts')), false);
 });
