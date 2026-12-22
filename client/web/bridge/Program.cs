@@ -54,11 +54,12 @@ var isToolCommand = HostAccountCliArguments.IsHostAccountCommand(args) || Rescue
 // version started by a running installer is left alone: the installer decides. One start at a time looks (S3).
 if (!isToolCommand && Directory.Exists(Path.Combine(hnmoFolder, "save", "updates")))
 {
-    using var startLock = UpdateApplier.HoldStartLock(hnmoFolder, TimeSpan.FromSeconds(30));
+    using var startLock = UpdateApplier.HoldStartLock(hnmoFolder, TimeSpan.FromSeconds(30), out var startLockFailure);
     if (startLock is null)
     {
         // N1: another start still looks at the update (or starts its way back): this one ends instead of looking too.
-        Console.WriteLine("Another start of HNMO is checking an update right now; this start ends. / Một lần mở HNMO khác đang kiểm tra bản cập nhật; lần mở này dừng.");
+        // If the lock file itself cannot be written (e.g., permission or disk error), report that instead of blaming another start.
+        Console.WriteLine(UpdateApplier.FormatStartLockFailureMessage(hnmoFolder, startLockFailure));
         return;
     }
 

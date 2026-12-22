@@ -1061,7 +1061,11 @@ public sealed class RealmLifecycleControlTests
             hostSetupToken: string.Empty,
             logger: logger).ConfigureAwait(false);
 
-        Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        var startOutcome = await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false);
+        Assert.That(
+            startOutcome.State,
+            Is.EqualTo(RealmOperationState.Done),
+            $"StartGameOutcomeAsync failed: state={startOutcome.State}, http={startOutcome.HttpStatusCode}, key={startOutcome.MessageKey}, en={startOutcome.MessageEn}, warnings=[{string.Join(" | ", logger.Warnings)}]");
 
         var expectedPlayers = new Dictionary<string, (string Label, int Count)>
         {
