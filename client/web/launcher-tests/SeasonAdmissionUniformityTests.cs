@@ -1334,6 +1334,98 @@ public sealed class SeasonAdmissionUniformityTests
         }
     }
 
+    [TestCase("off")]
+    [TestCase("on")]
+    public async Task SyncEnabledRealms_S6PortBusyWithClassicChange_SucceedsAndAppliesClassicChangeAsync(string targetClassicState)
+    {
+        var classicInitiallyOn = targetClassicState == "off";
+        await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+            s6Enabled: true,
+            s9Enabled: false,
+            arenaEnabled: false,
+            hubLinked: true,
+            classicEnabled: classicInitiallyOn).ConfigureAwait(false);
+
+        if (classicInitiallyOn)
+        {
+            Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+            Assert.That(await env.Launcher.StopRealmAsync(HnmoSeasonInstance.SeasonSix).ConfigureAwait(false), Is.True);
+        }
+        else
+        {
+            // Keep host active with S9 running? No: S6 is enabled & down, Classic is off -> switch Classic on.
+            // Ensure host is active (or S6 port busy before start) by starting S9, or stopping S6 after start.
+            // Start S6 first, stop S6 so DB/host is active, then block S6 port and switch Classic on.
+            Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+            Assert.That(await env.Launcher.StopRealmAsync(HnmoSeasonInstance.SeasonSix).ConfigureAwait(false), Is.True);
+        }
+
+        using var s6Blocker = new System.Net.Sockets.TcpListener(IPAddress.Loopback, env.ConnectPortFor("s6"));
+        s6Blocker.Start();
+        try
+        {
+            var settingsPath = Path.Combine(env.SaveDir, HostSettingsStore.FileName);
+            var updated = HostSettingsStore.TryLoad(settingsPath)!;
+            updated.ClassicEnabled = !classicInitiallyOn;
+            HostSettingsStore.Save(settingsPath, updated);
+
+            using var syncResp = await env.Http.PostAsync("/api/control/seasons/sync", null).ConfigureAwait(false);
+            Assert.That(syncResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+            var persisted = HostSettingsStore.TryLoad(settingsPath)!;
+            Assert.Multiple(() =>
+            {
+                Assert.That(env.Launcher.IsRealmRunningForTest(HnmoSeasonInstance.Classic), Is.EqualTo(!classicInitiallyOn));
+                Assert.That(persisted.ClassicEnabled, Is.EqualTo(!classicInitiallyOn));
+                Assert.That(env.Launcher.IsRealmRunningForTest(HnmoSeasonInstance.SeasonSix), Is.False);
+            });
+        }
+        finally
+        {
+            s6Blocker.Stop();
+        }
+    }
+
+    [TestCase("s9")]
+    [TestCase("arena")]
+    public async Task SyncEnabledRealms_SecondaryPortBusyWhenEnablingClassic_SucceedsAndStartsClassicAsync(string brokenRealm)
+    {
+        await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+            s6Enabled: true,
+            s9Enabled: brokenRealm == HnmoSeasonInstance.SeasonNine,
+            arenaEnabled: brokenRealm == HnmoSeasonInstance.Arena,
+            hubLinked: true,
+            classicEnabled: false).ConfigureAwait(false);
+
+        Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        Assert.That(await env.Launcher.StopRealmAsync(brokenRealm).ConfigureAwait(false), Is.True);
+
+        using var blocker = new System.Net.Sockets.TcpListener(IPAddress.Loopback, env.ConnectPortFor(brokenRealm));
+        blocker.Start();
+        try
+        {
+            var settingsPath = Path.Combine(env.SaveDir, HostSettingsStore.FileName);
+            var enableClassic = HostSettingsStore.TryLoad(settingsPath)!;
+            enableClassic.ClassicEnabled = true;
+            HostSettingsStore.Save(settingsPath, enableClassic);
+
+            using var syncResp = await env.Http.PostAsync("/api/control/seasons/sync", null).ConfigureAwait(false);
+            Assert.That(syncResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+            var persisted = HostSettingsStore.TryLoad(settingsPath)!;
+            Assert.Multiple(() =>
+            {
+                Assert.That(env.Launcher.IsRealmRunningForTest(HnmoSeasonInstance.Classic), Is.True, "Classic must start even when already-enabled secondary port is busy");
+                Assert.That(persisted.ClassicEnabled, Is.True);
+                Assert.That(env.Launcher.IsRealmRunningForTest(brokenRealm), Is.False);
+            });
+        }
+        finally
+        {
+            blocker.Stop();
+        }
+    }
+
     [Test]
     public async Task BuildPortInUseOutcome_HasDistinctEnAndViTextsAsync()
     {

@@ -51,7 +51,11 @@ REPO_ROOT="$(cd "$CLIENT_REPO/.." && pwd)"
 
 # Which source this is, before anything is built: a CI build of a changed checkout stops here (build-metadata.py).
 BUILD_META_DIR="$(mktemp -d)"
-trap 'rm -rf "$BUILD_META_DIR"' EXIT
+S9_STAGE=""
+S9_WORK=""
+ALLOWLIST_FILE=""
+S9_ALLOWLIST_FILE=""
+trap 'rm -rf "$BUILD_META_DIR" ${S9_STAGE:+"$S9_STAGE"} ${S9_WORK:+"$S9_WORK"} ${ALLOWLIST_FILE:+"$ALLOWLIST_FILE"} ${S9_ALLOWLIST_FILE:+"$S9_ALLOWLIST_FILE"}' EXIT
 python3 "$WEB/tools/build-metadata.py" precheck --repo "$REPO_ROOT" --target "$RUNTIME" \
   --state "$BUILD_META_DIR/state.json" --exclude "$OUT"
 # An official release must be signed: stop before the build when no signing key is given (package-signing.py checks it
@@ -522,7 +526,10 @@ if [ "$WITH_DATA" = 1 ] && [ -n "${HNMO_DATA_FROM:-}" ]; then
   fi
   echo "Copying the finished game data from $HNMO_DATA_FROM"
   cp -r "$HNMO_DATA_FROM/Data" "$OUT/Data"
-  if [ -d "$HNMO_DATA_FROM/Data_S9" ]; then cp -r "$HNMO_DATA_FROM/Data_S9" "$OUT/Data_S9"; fi
+  if [ -d "$HNMO_DATA_FROM/Data_S9" ]; then
+    echo "ERROR: HNMO_DATA_FROM=$HNMO_DATA_FROM uses legacy Data_S9; expected Data/packs/s9." >&2
+    exit 1
+  fi
   if [ -d "$HNMO_DATA_FROM/web/wwwroot/data/Sound" ]; then
     rm -rf "$OUT/web/wwwroot/data/Sound"
     cp -r "$HNMO_DATA_FROM/web/wwwroot/data/Sound" "$OUT/web/wwwroot/data/Sound"
@@ -530,12 +537,12 @@ if [ "$WITH_DATA" = 1 ] && [ -n "${HNMO_DATA_FROM:-}" ]; then
 elif [ "$WITH_DATA" = 1 ]; then
   echo "Copying the game data"
   cp -r "$CLIENT_REPO/src/bin/Data" "$OUT/Data"
-  # The Season 9 pack gets its own folder, Data_S9, served under /data/s9/ (the pack first, Data for the rest) to
+  # The Season 9 pack lives at Data/packs/s9, served under /data/s9/ (the pack first, Data/packs for the rest) to
   # players of Season 9 worlds only. It is made from the repository's Season 9 data (client/src/bin/Data_S9: the
   # files Season 9 adds or changes over Data, and Data_S9.same-as-Data.txt) by build-s9-pack.mjs, with the
   # allowlist of the base game, so it also holds the base files a Season 9 model needs and this folder's Data
-  # leaves out. HNMO_S9_DATA_DIR points at a ready-made pack instead. It must never be copied into Data: files of
-  # the same name would replace what Season 6 worlds show.
+  # leaves out. HNMO_S9_DATA_DIR points at a ready-made pack instead. Stage outside $OUT so $OUT/Data_S9 is never created.
+  S9_STAGE=""
   S9_SOUND_DIRS=()
   S9_REPO_DATA="$CLIENT_REPO/src/bin/Data_S9"
   if [ -z "${HNMO_S9_DATA_DIR:-}" ] && [ -d "$S9_REPO_DATA" ]; then
@@ -546,15 +553,19 @@ elif [ "$WITH_DATA" = 1 ]; then
       "$CLIENT_REPO/src/bin/Data_S9.same-as-Data.txt" "$S9_WORK/pack" --base-allowlist "$S9_WORK/base-allowlist.txt"
     HNMO_S9_DATA_DIR="$S9_WORK/pack"
   fi
-  if [ -n "${HNMO_S9_DATA_DIR:-}" ] && [ -d "$HNMO_S9_DATA_DIR" ]; then
-    echo "Copying the Season 9 data pack from $HNMO_S9_DATA_DIR to Data_S9"
-    mkdir -p "$OUT/Data_S9"
-    cp -rf "$HNMO_S9_DATA_DIR/." "$OUT/Data_S9/"
-    for dir in Sound Music; do [ -d "$OUT/Data_S9/$dir" ] && S9_SOUND_DIRS+=("$OUT/Data_S9/$dir"); done
+  if [ -n "${HNMO_S9_DATA_DIR:-}" ]; then
+    if [ ! -d "$HNMO_S9_DATA_DIR" ]; then
+      echo "ERROR: HNMO_S9_DATA_DIR=$HNMO_S9_DATA_DIR does not exist or is not a directory." >&2
+      exit 1
+    fi
+    echo "Staging the Season 9 data pack from $HNMO_S9_DATA_DIR outside package output"
+    S9_STAGE="$(mktemp -d)"
+    cp -rf "$HNMO_S9_DATA_DIR/." "$S9_STAGE/"
+    for dir in Sound Music; do [ -d "$S9_STAGE/$dir" ] && S9_SOUND_DIRS+=("$S9_STAGE/$dir"); done
   fi
   [ -n "${S9_WORK:-}" ] && rm -rf "$S9_WORK"
-  # Strip unneeded editor/source leftovers (.psd, .attbak, .bak, .tmp, .xcf, .pdn, .orig) and OS folder caches from staged Data and Data_S9 before packing.
-  for staged_dir in "$OUT/Data" "$OUT/Data_S9"; do
+  # Strip unneeded editor/source leftovers (.psd, .attbak, .bak, .tmp, .xcf, .pdn, .orig) and OS folder caches from staged Data and S9 delta before packing.
+  for staged_dir in "$OUT/Data" ${S9_STAGE:+"$S9_STAGE"}; do
     if [ -d "$staged_dir" ]; then
       find "$staged_dir" -type f \( \
         -iname '*.psd' -o -iname '*.attbak' -o -iname '*.bak' -o -iname '*.tmp' \
@@ -601,7 +612,7 @@ elif [ "$WITH_DATA" = 1 ]; then
   fi
 
   # S9 leak guard on the loose Data tree, before it is packed into .hpk (the final check below also reads the
-  # pack indexes, this one names the loose file). Data_S9 is a separate folder: Season 9 files belong there.
+  # pack indexes, this one names the loose file). Season 9 files are packed separately into Data/packs/s9.
   python3 "$WEB/tools/hnmo/check-s9-leak.py" --reject-editor-files "$OUT/Data"
   PACK_ARGS=()
   if [ "$STRIP_KTX2_SOURCES" = 1 ]; then
@@ -623,26 +634,60 @@ elif [ "$WITH_DATA" = 1 ]; then
   DATA_AFTER_FILES="$(find "$OUT/Data" -type f | wc -l | tr -d ' ')"
   DATA_AFTER_MB="$(du -sm "$OUT/Data" | awk '{print $1}')"
 
-  if [ -d "$OUT/Data_S9" ]; then
-    S9_BEFORE_FILES="$(find "$OUT/Data_S9" -type f | wc -l | tr -d ' ')"
-    S9_BEFORE_MB="$(du -sm "$OUT/Data_S9" | awk '{print $1}')"
+  if [ -n "$S9_STAGE" ] && [ -d "$S9_STAGE" ]; then
+    S9_BEFORE_FILES="$(find "$S9_STAGE" -type f | wc -l | tr -d ' ')"
+    S9_BEFORE_MB="$(du -sm "$S9_STAGE" | awk '{print $1}')"
     S9_ALLOWLIST_FILE="$(mktemp)"
-    echo "Building web Data_S9 allowlist and packing Data_S9/packs"
-    (cd "$OUT/Data_S9" && find . -type f ! -path './packs/*' \
+    (cd "$S9_STAGE" && find . -type f ! -path './packs/*' ! -regex '^\./[^/]*\.[hH][pP][kK]$' \
       ! -iname '*.psd' ! -iname '*.attbak' ! -iname '*.bak' ! -iname '*.tmp' \
       ! -iname '*.xcf' ! -iname '*.pdn' ! -iname '*.orig' \
       ! -iname 'thumbs.db' ! -iname 'desktop.ini' ! -iname 'descript.ion' ! -iname '.ds_store' \
       | sed 's|^\./||') > "$S9_ALLOWLIST_FILE"
-    if [ "${HNMO_SKIP_KTX2:-0}" != 1 ]; then
-      echo "Converting Data_S9 3D textures to KTX2 (UASTC/ETC1S with mipmaps)"
-      node "$WEB/tools/convert-textures-ktx2.mjs" "$OUT/Data_S9" "$S9_ALLOWLIST_FILE"
+    S9_LOOSE_COUNT="$(wc -l < "$S9_ALLOWLIST_FILE" | tr -d ' ')"
+    S9_PREPACKED_TOP="$(find "$S9_STAGE" -maxdepth 1 -type f -iname '*.hpk' | wc -l | tr -d ' ')"
+    S9_PREPACKED_SUB=0
+    if [ -d "$S9_STAGE/packs" ]; then
+      S9_PREPACKED_SUB="$(find "$S9_STAGE/packs" -maxdepth 1 -type f -iname '*.hpk' | wc -l | tr -d ' ')"
     fi
-    dotnet run --project "$WEB/bridge/HNMO.Web.csproj" --no-build -c Release -p:HnmoServerSource="$SERVER_SOURCE" -- \
-      --pack "$OUT/Data_S9" "$OUT/Data_S9/packs" --allowlist "$S9_ALLOWLIST_FILE" --base-packs "$OUT/Data/packs" "${PACK_ARGS[@]}"
+    if [ "$S9_PREPACKED_TOP" -gt 0 ] && [ "$S9_PREPACKED_SUB" -gt 0 ]; then
+      rm -f "$S9_ALLOWLIST_FILE"
+      echo "ERROR: HNMO_S9_DATA_DIR=$HNMO_S9_DATA_DIR contains .hpk packs at both the root and packs/; layout is ambiguous." >&2
+      exit 1
+    fi
+    if [ "$S9_LOOSE_COUNT" -gt 0 ] && { [ "$S9_PREPACKED_TOP" -gt 0 ] || [ "$S9_PREPACKED_SUB" -gt 0 ]; }; then
+      rm -f "$S9_ALLOWLIST_FILE"
+      echo "ERROR: HNMO_S9_DATA_DIR=$HNMO_S9_DATA_DIR mixes loose Season 9 files and pre-packed .hpk files; provide either loose source files or a pre-packed directory." >&2
+      exit 1
+    fi
+    if [ "$S9_LOOSE_COUNT" -eq 0 ]; then
+      if [ "$S9_PREPACKED_TOP" -gt 0 ]; then
+        echo "Copying pre-packed Season 9 .hpk files into Data/packs/s9"
+        mkdir -p "$OUT/Data/packs/s9"
+        find "$S9_STAGE" -maxdepth 1 -type f -iname '*.hpk' -exec cp -f {} "$OUT/Data/packs/s9/" \;
+      elif [ "$S9_PREPACKED_SUB" -gt 0 ]; then
+        echo "Copying pre-packed Season 9 .hpk files from packs/ into Data/packs/s9"
+        mkdir -p "$OUT/Data/packs/s9"
+        find "$S9_STAGE/packs" -maxdepth 1 -type f -iname '*.hpk' -exec cp -f {} "$OUT/Data/packs/s9/" \;
+      else
+        rm -f "$S9_ALLOWLIST_FILE"
+        echo "ERROR: HNMO_S9_DATA_DIR=$HNMO_S9_DATA_DIR contains no loose Season 9 files or .hpk packs." >&2
+        exit 1
+      fi
+    else
+      echo "Building web Season 9 allowlist and packing Data/packs/s9"
+      if [ "${HNMO_SKIP_KTX2:-0}" != 1 ]; then
+        echo "Converting Season 9 3D textures to KTX2 (UASTC/ETC1S with mipmaps)"
+        node "$WEB/tools/convert-textures-ktx2.mjs" "$S9_STAGE" "$S9_ALLOWLIST_FILE"
+      fi
+      mkdir -p "$OUT/Data/packs/s9"
+      dotnet run --project "$WEB/bridge/HNMO.Web.csproj" --no-build -c Release -p:HnmoServerSource="$SERVER_SOURCE" -- \
+        --pack "$S9_STAGE" "$OUT/Data/packs/s9" --allowlist "$S9_ALLOWLIST_FILE" --base-packs "$OUT/Data/packs" "${PACK_ARGS[@]}"
+    fi
     rm -f "$S9_ALLOWLIST_FILE"
-    find "$OUT/Data_S9" -mindepth 1 -maxdepth 1 ! -name 'packs' -exec rm -rf {} +
-    S9_AFTER_FILES="$(find "$OUT/Data_S9" -type f | wc -l | tr -d ' ')"
-    S9_AFTER_MB="$(du -sm "$OUT/Data_S9" | awk '{print $1}')"
+    rm -rf "$S9_STAGE"
+    S9_STAGE=""
+    S9_AFTER_FILES="$(find "$OUT/Data/packs/s9" -type f | wc -l | tr -d ' ')"
+    S9_AFTER_MB="$(du -sm "$OUT/Data/packs/s9" | awk '{print $1}')"
   fi
 else
   mkdir -p "$OUT/Data"
@@ -803,7 +848,7 @@ python3 -c 'import json,sys; m=json.load(open(sys.argv[1],encoding="utf-8"))["bu
 echo ""
 echo "Package summary ($OUT):"
 printf '  %-16s %10s %10s\n' "Folder" "Files" "MB"
-for dir in Data Data_S9 server web runtime postgres licenses; do
+for dir in Data Data/packs/s9 server web runtime postgres licenses; do
   if [ -d "$OUT/$dir" ]; then
     fcount="$(find "$OUT/$dir" -type f | wc -l | tr -d ' ')"
     mb="$(du -sm "$OUT/$dir" | awk '{print $1}')"
@@ -815,7 +860,7 @@ if [ -n "${DATA_BEFORE_FILES:-}" ]; then
     "$DATA_BEFORE_FILES" "$DATA_BEFORE_MB" "$DATA_AFTER_FILES" "$DATA_AFTER_MB"
 fi
 if [ -n "${S9_BEFORE_FILES:-}" ]; then
-  printf '  Data_S9 before pack: %s files, %s MB -> after pack: %s files, %s MB\n' \
+  printf '  Data/packs/s9 before pack: %s files, %s MB -> after pack: %s files, %s MB\n' \
     "$S9_BEFORE_FILES" "$S9_BEFORE_MB" "$S9_AFTER_FILES" "$S9_AFTER_MB"
 fi
 if [ -n "${SERVER_WWWROOT_BEFORE_FILES:-}" ]; then

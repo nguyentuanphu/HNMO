@@ -1597,8 +1597,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             return (
                 false,
                 "s9DataMissing",
-                "The Season 9 data pack (Data_S9) is missing from this build.",
-                "Thiếu gói dữ liệu Season 9 (Data_S9) trong bản cài đặt này.");
+                "The Season 9 data pack (Data/packs/s9) is missing from this build.",
+                "Thiếu gói dữ liệu Season 9 (Data/packs/s9) trong bản cài đặt này.");
         }
 
         if (normalized == HnmoSeasonInstance.SeasonSix && !s6Enabled)
@@ -2738,17 +2738,26 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     {
                         var portEn = $"Another program uses Season 6.3 port ({s6ConnectPort}/{s6AdminPort}).";
                         var portVi = $"Một chương trình khác đang dùng cổng Season 6.3 ({s6ConnectPort}/{s6AdminPort}).";
-                        this.LastError = $"{portEn} / {portVi}";
-                        logger.LogWarning("Refused syncing realms before stopping running realms: {Reason}", portEn);
-                        this.RevertSeasonFlagsAndPersistLocked(prevS6Enabled, prevS9Enabled, prevArenaEnabled, prevClassicEnabled, prevWasS6Enabled, settings);
-                        return new RealmActionOutcome(
-                            false,
-                            StatusCodes.Status409Conflict,
-                            "portInUse",
-                            portEn,
-                            portVi,
-                            Started: 0,
-                            Stopped: 0);
+                        if (prevS6Enabled && hasOtherSyncWorkBeforeStop)
+                        {
+                            this._lastPrimaryError = $"{portEn} / {portVi}";
+                            this.LastError = this._lastPrimaryError;
+                            logger.LogWarning("Skipping already-enabled Season 6.3 upfront port check during sync so other changes can proceed: {Reason}", portEn);
+                        }
+                        else
+                        {
+                            this.LastError = $"{portEn} / {portVi}";
+                            logger.LogWarning("Refused syncing realms before stopping running realms: {Reason}", portEn);
+                            this.RevertSeasonFlagsAndPersistLocked(prevS6Enabled, prevS9Enabled, prevArenaEnabled, prevClassicEnabled, prevWasS6Enabled, settings);
+                            return new RealmActionOutcome(
+                                false,
+                                StatusCodes.Status409Conflict,
+                                "portInUse",
+                                portEn,
+                                portVi,
+                                Started: 0,
+                                Stopped: 0);
+                        }
                     }
                 }
 
@@ -3044,11 +3053,19 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 || stopped > 0
                 || this._server is { HasExited: false }
                 || this._secondary.Any(s => s.Process is { HasExited: false });
-            var startS6 = false;
-            if (s6Enabled
+            var wantStartS6Candidate = s6Enabled
                 && (!this._wasSeasonSixEnabled || hostActive)
                 && this._server is not { HasExited: false }
-                && this.HasServerBinary())
+                && this.HasServerBinary();
+            var hasOtherSyncWorkAfterStop = stopped > 0
+                || (wantStartS6Candidate && !prevS6Enabled)
+                || this._secondary.Any(sec =>
+                    sec.Enabled()
+                    && sec.Process is not { HasExited: false }
+                    && !(string.Equals(sec.Season, HnmoSeasonInstance.SeasonNine, StringComparison.OrdinalIgnoreCase) && !options.SeasonNineDataAvailable)
+                    && !WasEnabledBeforeSync(sec.Season));
+            var startS6 = false;
+            if (wantStartS6Candidate)
             {
                 var s6SwitchBlock = this.CheckSeasonSwitchStartBlocked(HnmoSeasonInstance.SeasonSix);
                 if (s6SwitchBlock.Blocked)
@@ -3066,16 +3083,27 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     {
                         var portEn = $"Another program uses Season 6.3 port ({connectPort}/{adminPort}).";
                         var portVi = $"Một chương trình khác đang dùng cổng Season 6.3 ({connectPort}/{adminPort}).";
-                        logger.LogWarning("Refused Season 6.3 start after stop step: {Reason}", portEn);
-                        return await RollbackSyncFailureAsync(new RealmActionOutcome(
-                            false,
-                            StatusCodes.Status409Conflict,
-                            "portInUse",
-                            portEn,
-                            portVi)).ConfigureAwait(false);
+                        if (prevS6Enabled && hasOtherSyncWorkAfterStop)
+                        {
+                            this._lastPrimaryError = $"{portEn} / {portVi}";
+                            this.LastError = this._lastPrimaryError;
+                            logger.LogWarning("Skipping already-enabled Season 6.3 start during sync because its port is in use: {Reason}", portEn);
+                        }
+                        else
+                        {
+                            logger.LogWarning("Refused Season 6.3 start after stop step: {Reason}", portEn);
+                            return await RollbackSyncFailureAsync(new RealmActionOutcome(
+                                false,
+                                StatusCodes.Status409Conflict,
+                                "portInUse",
+                                portEn,
+                                portVi)).ConfigureAwait(false);
+                        }
                     }
-
-                    startS6 = true;
+                    else
+                    {
+                        startS6 = true;
+                    }
                 }
             }
 
@@ -3111,7 +3139,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 {
                     var portEn = $"Another program uses {secondary.Name} port ({secPort}/{secAdminPort}).";
                     var portVi = $"Một chương trình khác đang dùng cổng {secondary.Name} ({secPort}/{secAdminPort}).";
-                    if (WasEnabledBeforeSync(secondary.Season) && (stopped > 0 || (startS6 && !prevS6Enabled) || toStart.Any(s => !WasEnabledBeforeSync(s.Season))))
+                    if (WasEnabledBeforeSync(secondary.Season) && hasOtherSyncWorkAfterStop)
                     {
                         secondary.LastError = $"{portEn} / {portVi}";
                         logger.LogWarning("Skipping already-enabled {Name} start during sync because its port is in use: {Reason}", secondary.Name, portEn);
@@ -7363,11 +7391,11 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
         if (secondary.Season == HnmoSeasonInstance.SeasonNine && !options.SeasonNineDataAvailable)
         {
-            var err = "Season 9 data pack (Data_S9) is not installed in this folder; Season 9 cannot start.";
+            var err = "Season 9 data pack (Data/packs/s9) is not installed in this folder; Season 9 cannot start.";
             secondary.DownReason = "missing-data";
             secondary.LastError = err;
             logger.LogWarning("{Message}", err);
-            return DetailedLifecycleOutcome.Failure(StatusCodes.Status400BadRequest, "s9DataMissing", err, "Thiếu gói dữ liệu Season 9 (Data_S9) trong bản cài đặt này.");
+            return DetailedLifecycleOutcome.Failure(StatusCodes.Status400BadRequest, "s9DataMissing", err, "Thiếu gói dữ liệu Season 9 (Data/packs/s9) trong bản cài đặt này.");
         }
 
         var port = secondary.ConnectPort();
@@ -7465,6 +7493,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
                 start.Environment["DB_ADMIN_PW"] = options.DatabasePassword;
                 start.Environment[HnmoSeasonInstance.EnvironmentVariableName] = secondary.Season;
+                start.Environment["HNMO_S9_DATA_AVAILABLE"] = options.SeasonNineDataAvailable ? "1" : "0";
                 ServerStartArguments.ApplyEnvironment(start.Environment, gameAddress, refreshSeconds);
                 if (options.HostSetupToken.Length > 0)
                 {
