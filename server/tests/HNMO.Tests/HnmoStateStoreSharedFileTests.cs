@@ -204,6 +204,112 @@ public class HnmoStateStoreSharedFileTests
         this.AssertFile(("guilds", "1"), ("news", "3"));
     }
 
+    /// <summary>
+    /// When the file gets damaged or lost while several programs run, a program which read it long ago must not bring its
+    /// old state back: it repairs the file from the backup, and the program which saved last adds what only it still knows.
+    /// </summary>
+    /// <param name="deleted">Whether the file is deleted instead of damaged.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ProgramWithOldMemoryDoesNotBringOldStateBack(bool deleted)
+    {
+        var seasonSix = new HnmoStateStore(this._file);
+        seasonSix.WriteSection("bank", 1, Options);
+        seasonSix.WriteSection("obsolete", 1, Options);
+        seasonSix.WriteSection("host", "old", Options);
+        var seasonNine = new HnmoStateStore(this._file);
+        for (var i = 2; i <= 100; i++)
+        {
+            seasonSix.WriteSection("bank", i, Options);
+        }
+
+        seasonSix.RemoveSection("obsolete");
+        seasonSix.WriteSection("bank", 101, Options);
+        this.Damage(deleted);
+
+        seasonNine.WriteSection("host", "nine", Options);
+        this.AssertFile(("bank", "100"), ("host", "\"nine\""));
+        seasonNine.WriteSection("host", "nine again", Options);
+
+        Assert.That(seasonSix.ReadSection<int>("bank", Options), Is.EqualTo(101), "Season 6.3 saved this last, and only it still knows it.");
+        Assert.That(seasonSix.ReadSection<string>("host", Options), Is.EqualTo("nine again"));
+        seasonSix.WriteSection("news", 5, Options);
+        this.AssertFile(("bank", "101"), ("host", "\"nine again\""), ("news", "5"));
+
+        // From then on everything is as usual, for both.
+        seasonNine.WriteSection("bank", 7, Options);
+        Assert.That(seasonSix.ReadSection<int>("bank", Options), Is.EqualTo(7));
+        seasonSix.WriteSection("bank", 8, Options);
+        Assert.That(seasonNine.ReadSection<int>("bank", Options), Is.EqualTo(8));
+        this.AssertFile(("bank", "8"), ("host", "\"nine again\""), ("news", "5"));
+    }
+
+    /// <summary>A program which starts while the file is damaged or lost repairs it; a running one keeps its last save.</summary>
+    /// <param name="deleted">Whether the file is deleted instead of damaged.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ProgramStartingWithDamagedFileDoesNotTakeAwayTheLastSave(bool deleted)
+    {
+        var seasonSix = new HnmoStateStore(this._file);
+        seasonSix.WriteSection("bank", 4, Options);
+        seasonSix.WriteSection("bank", 5, Options);
+        this.Damage(deleted);
+
+        var seasonNine = new HnmoStateStore(this._file);
+        Assert.That(seasonNine.ReadSection<int>("bank", Options), Is.EqualTo(4), "The backup has the save before the last one.");
+        Assert.That(seasonSix.ReadSection<int>("bank", Options), Is.EqualTo(5));
+        seasonSix.WriteSection("news", 1, Options);
+        Assert.That(seasonNine.ReadSection<int>("bank", Options), Is.EqualTo(5));
+    }
+
+    /// <summary>A program which starts without the file and its backup knows nothing: the running one keeps all.</summary>
+    [Test]
+    public void ProgramStartingWithoutAnyStateDoesNotEmptyTheRunningOne()
+    {
+        var seasonSix = new HnmoStateStore(this._file);
+        seasonSix.WriteSection("bank", 4, Options);
+        seasonSix.WriteSection("guilds", 5, Options);
+        this.Damage(deleted: false);
+        File.Delete(this._file + ".bak");
+
+        new HnmoStateStore(this._file).WriteSection("host", "nine", Options);
+
+        Assert.That(seasonSix.ReadSection<int>("bank", Options), Is.EqualTo(4));
+        seasonSix.WriteSection("news", 1, Options);
+        this.AssertFile(("bank", "4"), ("guilds", "5"), ("host", "\"nine\""), ("news", "1"));
+    }
+
+    /// <summary>A file which was read while another program wrote it in place looks damaged once, not for good.</summary>
+    [Test]
+    public void HalfReadFileIsReadAgain()
+    {
+        var store = new HnmoStateStore(this._file);
+        store.WriteSection("bank", 1, Options);
+        var good = "{\"version\":1,\"sections\":{\"bank\":2}}";
+        File.WriteAllText(this._file, new string(' ', good.Length));
+        var time = DateTime.UtcNow.AddSeconds(-1);
+        File.SetLastWriteTimeUtc(this._file, time);
+        Assert.That(store.ReadSection<int>("bank", Options), Is.EqualTo(1));
+
+        File.WriteAllText(this._file, good);
+        File.SetLastWriteTimeUtc(this._file, time);
+        store.WriteSection("news", 1, Options);
+        this.AssertFile(("bank", "2"), ("news", "1"));
+    }
+
+    /// <summary>Two plug-ins which a host set to one custom file keep their sections while the program runs, as before.</summary>
+    [Test]
+    public void SectionsOfOneCustomFileStayInTheMemory()
+    {
+        var store = new HnmoStateStore(Path.Combine(this._directory, "custom.json"), "guilds");
+        store.WriteSection("guilds", 1, Options);
+        store.WriteSection("missions", 2, Options);
+        store.WriteSection("guilds", 3, Options);
+
+        Assert.That(store.ReadSection<int>("missions", Options), Is.EqualTo(2));
+        Assert.That(store.ReadSection<int>("guilds", Options), Is.EqualTo(3));
+    }
+
     /// <summary>A file which can't be opened isn't replaced: it may hold newer sections of another program.</summary>
     [Test]
     [Platform("Win", Reason = "Only Windows refuses to open a file which another program holds.")]
@@ -270,6 +376,18 @@ public class HnmoStateStoreSharedFileTests
         }
 
         Assert.That(process.ExitCode, Is.Zero, error.Result);
+    }
+
+    private void Damage(bool deleted)
+    {
+        if (deleted)
+        {
+            File.Delete(this._file);
+        }
+        else
+        {
+            File.WriteAllText(this._file, "{\"version\":1,\"sections\":{\"bank\":");
+        }
     }
 
     private void AssertFile(params (string Key, string Json)[] expected)
