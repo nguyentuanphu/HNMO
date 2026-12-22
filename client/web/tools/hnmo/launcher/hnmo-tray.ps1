@@ -640,7 +640,7 @@ $icon.Visible = $true
 $startBalloon = if ($ports.IsZeroSeasonSharedHost) {
   T 'HNMO Shared Host is starting (0 playable seasons). Right-click this icon to open the Shared Host Admin Panel and enable seasons.' 'HNMO Shared Host đang khởi động (0 season khả dụng). Bấm chuột phải vào biểu tượng này để mở trang quản trị Shared Host và bật season.'
 } else {
-  T 'HNMO is starting. The game opens in your browser; right-click this icon for the admin panel, the log or to stop.' 'HNMO đang khởi động. Game sẽ mở trong trình duyệt; bấm chuột phải vào biểu tượng này để mở admin, xem nhật ký hoặc tắt.'
+  T 'HNMO is starting. Right-click this icon for the host window, admin panel, log or to stop.' 'HNMO đang khởi động. Bấm chuột phải vào biểu tượng này để mở cửa sổ host, admin, xem nhật ký hoặc tắt.'
 }
 $icon.ShowBalloonTip(5000, 'HNMO', $startBalloon, 'Info')
 
