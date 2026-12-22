@@ -168,6 +168,111 @@ internal class DataSourceTests
         Assert.That(this._source.Contexts, Has.Count.EqualTo(1));
     }
 
+    /// <summary>These wait while the source is locked (section 4.2), here by a check for changes.</summary>
+    /// <param name="name">The name of the method.</param>
+    /// <returns>The task.</returns>
+    [TestCase(nameof(IDataSource.GetOwnerAsync))]
+    [TestCase(nameof(IDataSource.Get))]
+    [TestCase(nameof(IDataSource.DiscardChangesAsync))]
+    [TestCase(nameof(IDataSource.ForceDiscardChangesAsync))]
+    [TestCase(nameof(IDataSource.InvalidateAsync))]
+    public async Task OthersWaitForTheLockAsync(string name)
+    {
+        await this._source.GetOwnerAsync().ConfigureAwait(false);
+        using var hold = this.HoldLock(out var holder);
+        var waiting = Task.Run(async () =>
+        {
+            switch (name)
+            {
+                case nameof(IDataSource.GetOwnerAsync): await this._source.GetOwnerAsync().ConfigureAwait(false); break;
+                case nameof(IDataSource.Get): this._source.Get(Guid.NewGuid()); break;
+                case nameof(IDataSource.DiscardChangesAsync): await this._source.DiscardChangesAsync().ConfigureAwait(false); break;
+                case nameof(IDataSource.ForceDiscardChangesAsync): await this._source.ForceDiscardChangesAsync().ConfigureAwait(false); break;
+                default: await this._source.InvalidateAsync().ConfigureAwait(false); break;
+            }
+        });
+        await Task.Delay(100).ConfigureAwait(false);
+        Assert.That(waiting.IsCompleted, Is.False);
+        hold.Set();
+        await Task.WhenAll(waiting, holder).WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+    }
+
+    /// <summary>These don't wait for the lock (section 4.2).</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task SomeDoNotWaitForTheLockAsync()
+    {
+        this._first.Items.Add(new BasicModel.ItemDefinition { Id = Guid.NewGuid() });
+        await this._source.GetOwnerAsync().ConfigureAwait(false);
+        var context = this._source.Contexts.Single();
+        using var hold = this.HoldLock(out var holder);
+        await Task.Run(async () =>
+        {
+            Assert.That(await this._source.GetContextAsync().ConfigureAwait(false), Is.SameAs(context));
+            Assert.That(this._source.GetAll<ItemDefinition>(), Has.Exactly(1).Items);
+            this._source.Dispose();
+        }).WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+        Assert.That(context.IsDisposed, Is.True);
+        hold.Set();
+        await holder.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+    }
+
+    /// <summary>A disposed source is empty. It loads the owner again if somebody asks for it (section 4.2).</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task DisposedSourceIsEmptyAsync()
+    {
+        await this._source.GetOwnerAsync().ConfigureAwait(false);
+        this._source.Dispose();
+        Assert.That((this._source.Contexts.Single().IsDisposed, this._source.IsSupporting(typeof(ItemDefinition))), Is.EqualTo((true, false)));
+        Assert.That(await this._source.GetOwnerAsync().ConfigureAwait(false), Is.SameAs(this._first));
+    }
+
+    /// <summary>A cancelled load leaves nothing behind either.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task LoadCanBeCancelledAsync()
+    {
+        this._source.Delay = TimeSpan.FromSeconds(20);
+        foreach (var id in new[] { Guid.Empty, this._first.GetId() })
+        {
+            using var cancellation = new CancellationTokenSource();
+            var loading = this._source.GetOwnerAsync(id, cancellation.Token).AsTask();
+            await cancellation.CancelAsync().ConfigureAwait(false);
+            Assert.That(async () => await loading.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false), Throws.InstanceOf<OperationCanceledException>());
+        }
+
+        Assert.That(this._source.Contexts.All(x => x.IsDisposed), Is.True);
+        this._source.Delay = TimeSpan.Zero;
+        Assert.That(await this._source.GetOwnerAsync().ConfigureAwait(false), Is.SameAs(this._first));
+    }
+
+    /// <summary>A forced discard also drops changes. Another discard without changes doesn't make the source invalid.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ChangesAreDroppedByForceAsync()
+    {
+        await this._source.GetOwnerAsync().ConfigureAwait(false);
+        await this._source.DiscardChangesAsync().ConfigureAwait(false);
+        await this._source.GetOwnerAsync().ConfigureAwait(false);
+        Assert.That(this._source.Contexts, Has.Count.EqualTo(1));
+        this._source.Contexts[0].IsDirty = true;
+        await this._source.ForceDiscardChangesAsync().ConfigureAwait(false);
+        Assert.That(this._source.Contexts[0].IsDisposed, Is.True);
+    }
+
+    /// <summary>Another owner takes the place of the one before, also when that one has changes.</summary>
+    /// <remarks>Unconfirmed: the spec doesn't mention the changes here.</remarks>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task OtherOwnerDropsTheChangesAsync()
+    {
+        await this._source.GetOwnerAsync().ConfigureAwait(false);
+        this._source.Contexts[0].IsDirty = true;
+        Assert.That(await ((IDataSource)this._source).GetOwnerAsync(this._second.GetId()).ConfigureAwait(false), Is.SameAs(this._second));
+        Assert.That(this._source.Contexts.Select(x => x.IsDisposed), Is.EqualTo(new[] { true, false }));
+    }
+
     /// <summary>The configuration has all of its objects, and too many conditions of a quest are only a warning.</summary>
     /// <returns>The task.</returns>
     [Test]
@@ -189,7 +294,23 @@ internal class DataSourceTests
         using var source = new GameConfigurationDataSource(logger, this._provider);
         Assert.That(await source.GetOwnerAsync(this._first.GetId()).ConfigureAwait(false), Is.SameAs(this._first));
         Assert.That(source.Get(skill.Id), Is.SameAs(skill));
-        Assert.That(logger.Warnings.Single(), Does.Contain("'Long' (2, 7)").And.Contain("6"));
+        Assert.That(logger.Warnings.Single(), Does.Contain("'Long' (2, 7)").And.Contain("6 conditions and 0 rewards"));
+        Assert.That(await source.GetContextAsync().ConfigureAwait(false), Is.InstanceOf<IConfigurationContext>());
+    }
+
+    private ManualResetEventSlim HoldLock(out Task holder)
+    {
+        var isHeld = new ManualResetEventSlim();
+        var mayEnd = new ManualResetEventSlim();
+        this._source.Contexts.Last().CheckingChanges = () =>
+        {
+            isHeld.Set();
+            mayEnd.Wait(TimeSpan.FromSeconds(30));
+        };
+        holder = Task.Run(async () => await this._source.DiscardChangesAsync().ConfigureAwait(false));
+        Assert.That(isHeld.Wait(TimeSpan.FromSeconds(10)), Is.True, "The source asks for changes while it is locked.");
+        this._source.Contexts.Last().CheckingChanges = null;
+        return mayEnd;
     }
 
     private sealed class Logger : ILogger<GameConfigurationDataSource>
@@ -247,7 +368,16 @@ internal class DataSourceTests
 
         public bool IsDisposed { get; private set; }
 
-        bool IContext.HasChanges => this.IsDirty;
+        public Action? CheckingChanges { get; set; }
+
+        bool IContext.HasChanges
+        {
+            get
+            {
+                this.CheckingChanges?.Invoke();
+                return this.IsDirty;
+            }
+        }
 
         async ValueTask<T?> IContext.GetByIdAsync<T>(Guid id, CancellationToken cancellationToken)
             where T : class
@@ -257,6 +387,7 @@ internal class DataSourceTests
                 throw error;
             }
 
+            await Task.Delay(source.Delay, cancellationToken).ConfigureAwait(false);
             return await this.GetByIdAsync<T>(id, cancellationToken).ConfigureAwait(false);
         }
 

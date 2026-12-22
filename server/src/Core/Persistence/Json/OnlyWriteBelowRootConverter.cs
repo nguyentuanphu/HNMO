@@ -10,7 +10,10 @@ using System.Text.Json.Serialization.Metadata;
 
 /// <summary>Writes an object whole only at the outside of the JSON. Further inside, there is only its identifier.</summary>
 /// <typeparam name="T">The type of the object.</typeparam>
-/// <remarks>It writes the properties itself, so that objects of the same type inside of the object come to this converter, too.</remarks>
+/// <remarks>
+/// It writes the properties itself, so that objects of the same type inside of the object come to this converter, too.
+/// Unconfirmed: an object which was written before is only a reference, also at the outside.
+/// </remarks>
 public class OnlyWriteBelowRootConverter<T> : JsonConverter<T>
     where T : class, IIdentifiable
 {

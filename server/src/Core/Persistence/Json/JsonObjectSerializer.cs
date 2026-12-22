@@ -12,7 +12,10 @@ using HNMO.Interfaces;
 using HNMO.Persistence.BasicModel;
 
 /// <summary>Writes stored objects to JSON.</summary>
-/// <remarks>Unconfirmed: the parameters. The spec has only the names of the methods.</remarks>
+/// <remarks>
+/// Unconfirmed: the parameters. The spec has only the names of the methods.
+/// Values which only the running game needs are written, too. A skill entry which has some of them can't be read again.
+/// </remarks>
 public class JsonObjectSerializer
 {
     private static readonly JsonSerializerOptions Options = new()
@@ -44,7 +47,7 @@ public class JsonObjectSerializer
     /// <typeparam name="T">The type of the object.</typeparam>
     /// <param name="value">The object.</param>
     /// <param name="stream">The stream which gets the JSON as UTF-8.</param>
-    /// <param name="referenceHandler">The handler which knows the objects which were written before.</param>
+    /// <param name="referenceHandler">The handler which knows the objects which were written before. It has to give the same resolver each time.</param>
     public void Serialize<T>(T value, Stream stream, ReferenceHandler referenceHandler)
     {
         using var call = RunningCallReferenceHandler.Start(referenceHandler);
@@ -55,7 +58,7 @@ public class JsonObjectSerializer
     /// <typeparam name="T">The type of the object.</typeparam>
     /// <param name="value">The object.</param>
     /// <param name="stream">The stream which gets the JSON as UTF-8.</param>
-    /// <param name="referenceHandler">The handler which knows the objects which were written before.</param>
+    /// <param name="referenceHandler">The handler which knows the objects which were written before. It has to give the same resolver each time.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The task.</returns>
     public async Task SerializeAsync<T>(T value, Stream stream, ReferenceHandler referenceHandler, CancellationToken cancellationToken = default)

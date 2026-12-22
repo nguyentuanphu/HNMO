@@ -38,7 +38,7 @@ internal class ReferenceResolverTests
         Assert.That((resolver.GetReference(new Pair(1), out var isKnown), isKnown), Is.EqualTo(("2", false)));
     }
 
-    /// <summary>Added objects are found, however the identifier is written.</summary>
+    /// <summary>Added objects are found, also with capital letters.</summary>
     [Test]
     public void AddedObjectsAreFound()
     {
@@ -48,6 +48,18 @@ internal class ReferenceResolverTests
         resolver.AddReference("7", this);
         Assert.That(resolver.ResolveReference(skill.Id.ToString().ToUpperInvariant()), Is.SameAs(skill));
         Assert.That(resolver.ResolveReference("7"), Is.SameAs(this));
+    }
+
+    /// <summary>If an identifier is added twice, the last object counts.</summary>
+    /// <remarks>Unconfirmed.</remarks>
+    [Test]
+    public void LastObjectCounts()
+    {
+        var resolver = new IdReferenceResolver();
+        var last = new Skill { Id = Guid.NewGuid(), Name = "Last" };
+        resolver.AddReference(last.Id.ToString(), new Skill { Id = last.Id });
+        resolver.AddReference(last.Id.ToString(), last);
+        Assert.That(resolver.ResolveReference(last.Id.ToString()), Is.SameAs(last));
     }
 
     /// <summary>The empty identifier belongs to nobody.</summary>
