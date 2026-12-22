@@ -1,0 +1,101 @@
+@* The seasons that are on their way up, with their progress. It shows nothing when none is. *@
+@using System.Globalization
+@using System.Threading
+@using HNMO.Interfaces
+@using HNMO.Web.AdminPanel.Properties
+@using HNMO.Web.AdminPanel.Services
+@implements IDisposable
+
+@if (this._comingUp.Count > 0)
+{
+    <div class="alert alert-info" id="season-start-progress" role="status" data-season-switch>
+        @foreach (var state in this._comingUp)
+        {
+            <div class="mb-2" id="season-start-@state.Season" @key="state.Season">
+                <div class="small mb-1"><strong>@NameOf(state.Season)</strong>: @TextOf(state)</div>
+                <div class="progress" style="height: 0.6rem;">
+                    <div class="progress-bar progress-bar-striped progress-bar-animated w-100"></div>
+                </div>
+            </div>
+        }
+        <div class="small">@L("You can go on with the setup meanwhile. The first start of a season takes a few minutes.", "Bạn cứ thiết lập tiếp trong lúc chờ. Lần khởi động đầu tiên của một season mất vài phút.")</div>
+    </div>
+}
+
+@code {
+    private readonly CancellationTokenSource _disposed = new();
+    private IReadOnlyList<RealmPanelState> _comingUp = [];
+    private bool _watching;
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        RealmPanelStates.Changed -= this.OnSeasonsChanged;
+        this._disposed.Cancel();
+        this._disposed.Dispose();
+    }
+
+    /// <inheritdoc />
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+            RealmPanelStates.Changed += this.OnSeasonsChanged;
+            _ = this.WatchAsync();
+        }
+    }
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
+    private static string NameOf(string season) => season switch
+    {
+        HnmoSeasonInstance.SeasonNine => Resources.SeasonNineButton,
+        HnmoSeasonInstance.Arena => Resources.ArenaButton,
+        HnmoSeasonInstance.Classic => Resources.ClassicButton,
+        _ => Resources.SeasonSixButton,
+    };
+
+    private static string TextOf(RealmPanelState state) =>
+        state.State is not ("starting" or "restarting")
+            ? L("waiting for its turn to start", "đang chờ đến lượt khởi động")
+            : state.ElapsedSeconds is { } seconds
+                ? L($"starting ({seconds}s)", $"đang khởi động ({seconds}s)")
+                : L("starting", "đang khởi động");
+
+    private void OnSeasonsChanged() => _ = this.InvokeAsync(this.WatchAsync);
+
+    private async Task WatchAsync()
+    {
+        if (this._watching || this._disposed.IsCancellationRequested)
+        {
+            return;
+        }
+
+        this._watching = true;
+        try
+        {
+            var token = this._disposed.Token;
+            do
+            {
+                var states = await RealmPanelStates.GetAsync().ConfigureAwait(true);
+                token.ThrowIfCancellationRequested();
+                this._comingUp = states?.Values.Where(s => s.IsComingUp).ToList() ?? [];
+                this.StateHasChanged();
+                if (this._comingUp.Count > 0)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(2), token).ConfigureAwait(true);
+                }
+            }
+            while (this._comingUp.Count > 0);
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+        {
+            // The page was left.
+        }
+        finally
+        {
+            this._watching = false;
+        }
+    }
+}

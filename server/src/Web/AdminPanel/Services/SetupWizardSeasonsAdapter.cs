@@ -136,6 +136,7 @@ public sealed class SetupWizardSeasonsAdapter : ISetupWizardSeasonsAdapter
 
         await this._settingsService.SaveAsync(settings, null, cancellationToken).ConfigureAwait(false);
         await TrySyncLauncherSeasonsAsync(cancellationToken).ConfigureAwait(false);
+        RealmPanelStates.NotifyChanged();
         checklist.ClassicSelected = draft.ClassicEnabled;
         return [];
     }
