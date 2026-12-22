@@ -6496,11 +6496,14 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             this._stage = (int)StartupStage.Ready;
             var adminSetupUrl = $"{primaryAdminUrl.TrimEnd('/')}/create-host-account";
             var adminControlUrl = $"{primaryAdminUrl.TrimEnd('/')}/server-control";
-            logger.LogInformation("HNMO is ready. Play: {Play}  Admin panel: {Admin} (this computer only)", options.OpenBrowserUrl, adminControlUrl);
+
+            // Started as a service there is no address to open in a browser, but there is still one to play at.
+            var playUrl = options.OpenBrowserUrl ?? $"http://localhost:{options.WebPort}/";
+            logger.LogInformation("HNMO is ready. Play: {Play}  Admin panel: {Admin} (this computer only)", playUrl, adminControlUrl);
             var firstRun = !this.HasHostAccountReady();
             const bool opened = false;
             // The last lines of the window: the exact addresses, with no browser auto-open.
-            foreach (var line in ReadyLines(firstRun, firstRun ? adminSetupUrl : adminControlUrl, options.OpenBrowserUrl, primaryAdminUrl, opened))
+            foreach (var line in ReadyLines(firstRun, firstRun ? adminSetupUrl : adminControlUrl, playUrl, primaryAdminUrl, opened))
             {
                 Console.WriteLine(line);
                 logger.LogInformation(LauncherConsoleLoggerProvider.ProgressEvent, "{Line}", line);
@@ -8852,25 +8855,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
     }
 
-    internal static async Task<bool> IsPortOpenAsync(int port, CancellationToken cancellationToken)
-    {
-        try
-        {
-            using var client = new TcpClient();
-            using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            attemptCts.CancelAfter(TimeSpan.FromMilliseconds(500));
-            await client.ConnectAsync("127.0.0.1", port, attemptCts.Token).ConfigureAwait(false);
-            return true;
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            return false;
-        }
-        catch (SocketException)
-        {
-            return false;
-        }
-    }
+    internal static Task<bool> IsPortOpenAsync(int port, CancellationToken cancellationToken) =>
+        LocalPortProbe.IsOpenAsync("127.0.0.1", port, TimeSpan.FromMilliseconds(500), cancellationToken);
 
     private static async Task WaitForPortAsync(int port, TimeSpan timeout, CancellationToken cancellationToken, Func<bool>? aborted = null)
     {
@@ -8883,22 +8869,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 throw new InvalidOperationException($"The game server stopped before opening port {port}.");
             }
 
-            try
+            if (await IsPortOpenAsync(port, cancellationToken).ConfigureAwait(false))
             {
-                using var client = new TcpClient();
-                using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                attemptCts.CancelAfter(TimeSpan.FromMilliseconds(500));
-                await client.ConnectAsync("127.0.0.1", port, attemptCts.Token).ConfigureAwait(false);
                 return;
             }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-            {
-                await Task.Delay(TimeSpan.FromMilliseconds(150), cancellationToken).ConfigureAwait(false);
-            }
-            catch (SocketException)
-            {
-                await Task.Delay(TimeSpan.FromMilliseconds(150), cancellationToken).ConfigureAwait(false);
-            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(150), cancellationToken).ConfigureAwait(false);
         }
 
         throw new TimeoutException($"The game server didn't open port {port} in time.");

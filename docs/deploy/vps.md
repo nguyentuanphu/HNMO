@@ -38,7 +38,7 @@ Default ports of a new database (`DataInitializationBase.cs`): 3 game servers ×
 | Chat server | 45980 | 46080 | 46180 | 46280 | **yes** |
 
 - **Optional:** Only if you use an external Classic Windows client (1.04.03 / 0.97d): TCP `44405` (`+100` S9 `44505` / `+200` Arena `44605` / `+300` Classic `44705`).
-- Internal admin panels, web-bridge listeners (`+10000`), and the PostgreSQL instance bind to loopback (`127.0.0.1`) only and **must never be opened or forwarded** in any firewall.
+- Internal admin panels, web-bridge listeners (`-14000`: 30405 to 32299), and the PostgreSQL instance bind to loopback (`127.0.0.1`) only and **must never be opened or forwarded** in any firewall.
 - If you created more game servers, open their ports too. The admin panel lists every endpoint.
 
 **Tiếng Việt (Cổng TCP công khai):**

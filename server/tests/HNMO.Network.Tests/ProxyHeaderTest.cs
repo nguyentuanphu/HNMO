@@ -99,7 +99,8 @@ public class ProxyHeaderTest
         Assert.That(ProxyHeader.BridgePortFor(55535, 10_000), Is.EqualTo(65535));
         Assert.That(ProxyHeader.BridgePortFor(55536, 10_000), Is.Null);
         Assert.That(ProxyHeader.BridgePortFor(44405, 0), Is.Null);
-        Assert.That(ProxyHeader.BridgePortFor(44405, -1), Is.Null);
+        Assert.That(ProxyHeader.BridgePortFor(44405, -1), Is.EqualTo(44404));
+        Assert.That(ProxyHeader.BridgePortFor(100, -100), Is.Null);
         Assert.That(ProxyHeader.BridgePortFor(0, 10_000), Is.Null);
         Assert.That(ProxyHeader.DefaultBridgePortOffset, Is.EqualTo(10_000));
     }
@@ -117,21 +118,40 @@ public class ProxyHeaderTest
     }
 
     /// <summary>
+    /// The bridge ports of all game ports of all seasons stay out of the ranges Windows (from 49152) and Linux (from
+    /// 32768) take the ports of outgoing connections from, and apart from each other. A low port of the host's own
+    /// choice still gets one.
+    /// </summary>
+    [Test]
+    public void DefaultBridgePortsAreOutsideTheRangesOfOutgoingConnections()
+    {
+        int[] seasons = [0, 100, 200, 300];
+        var ports = seasons.SelectMany(s => Enumerable.Range(44405, 2).Concat(Enumerable.Range(45901, 20)).Append(45980).Select(p => p + s)).ToList();
+        var bridgePorts = ports.Select(p => ProxyHeader.BridgePortFor(p, ProxyHeader.DefaultBridgePortOffset)).ToList();
+        Assert.That(bridgePorts, Has.All.InRange(1024, 32767));
+        Assert.That(bridgePorts, Is.Unique);
+        Assert.That(ProxyHeader.BridgePortFor(15024, ProxyHeader.DefaultBridgePortOffset), Is.EqualTo(1024));
+        Assert.That(ProxyHeader.BridgePortFor(15023, ProxyHeader.DefaultBridgePortOffset), Is.EqualTo(25023));
+        Assert.That(ProxyHeader.BridgePortFor(4405, ProxyHeader.DefaultBridgePortOffset), Is.EqualTo(14405));
+    }
+
+    /// <summary>
     /// The offset's environment value: unset or empty is the default, "0" is off on purpose, a valid number is used,
     /// anything else is off with a reason (never a silent fall back to the default).
     /// </summary>
     /// <param name="text">The value.</param>
     /// <param name="offset">The expected offset.</param>
     /// <param name="error">Whether an error is expected.</param>
-    [TestCase(null, 10_000, false)]
-    [TestCase("", 10_000, false)]
-    [TestCase("  ", 10_000, false)]
+    [TestCase(null, -14_000, false)]
+    [TestCase("", -14_000, false)]
+    [TestCase("  ", -14_000, false)]
     [TestCase("0", 0, false)]
     [TestCase("10000", 10_000, false)]
     [TestCase(" 2000 ", 2000, false)]
     [TestCase("65534", 65534, false)]
     [TestCase("65535", 0, true)]
-    [TestCase("-1", 0, true)]
+    [TestCase("-1", -1, false)]
+    [TestCase("-65535", 0, true)]
     [TestCase("abc", 0, true)]
     [TestCase("10k", 0, true)]
     [TestCase("1.5", 0, true)]
@@ -142,7 +162,7 @@ public class ProxyHeaderTest
         var setting = ProxyHeader.ParseOffset(text);
         Assert.That(setting.Offset, Is.EqualTo(offset));
         Assert.That(setting.Error, error ? Is.Not.Null.And.Contains(ProxyHeader.BridgePortOffsetVariable) : Is.Null);
-        Assert.That(setting.Enabled, Is.EqualTo(offset > 0));
+        Assert.That(setting.Enabled, Is.EqualTo(offset != 0));
     }
 
     /// <summary>

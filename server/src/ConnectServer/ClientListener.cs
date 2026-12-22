@@ -80,6 +80,7 @@ internal class ClientListener
     public ICollection<IAfterDisconnectPlugin> ClientSocketDisconnectPlugins { get; }
 
     /// <summary>Gets or sets the delays between bounded bind retries when the primary port is temporarily in use.</summary>
+    /// <remarks>68 seconds together: longer than the minute for which Linux keeps the port of a closed connection.</remarks>
     internal static IReadOnlyList<TimeSpan> BindRetryDelays { get; set; } =
     [
         TimeSpan.FromMilliseconds(250),
@@ -87,6 +88,11 @@ internal class ClientListener
         TimeSpan.FromSeconds(1),
         TimeSpan.FromSeconds(2),
         TimeSpan.FromSeconds(4),
+        TimeSpan.FromSeconds(5),
+        TimeSpan.FromSeconds(5),
+        TimeSpan.FromSeconds(5),
+        TimeSpan.FromSeconds(5),
+        TimeSpan.FromSeconds(5),
         TimeSpan.FromSeconds(5),
         TimeSpan.FromSeconds(5),
         TimeSpan.FromSeconds(5),

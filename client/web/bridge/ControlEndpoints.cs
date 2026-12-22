@@ -2230,9 +2230,7 @@ internal static class ControlEndpoints
 
         try
         {
-            using var client = new TcpClient();
-            await client.ConnectAsync(probeHost, port, cancellationToken).AsTask().WaitAsync(TimeSpan.FromMilliseconds(500), cancellationToken).ConfigureAwait(false);
-            return true;
+            return await LocalPortProbe.IsOpenAsync(probeHost, port, TimeSpan.FromMilliseconds(500), cancellationToken).ConfigureAwait(false);
         }
         catch
         {
