@@ -5,15 +5,15 @@
 namespace HNMO.GameLogic.Views.Party;
 
 /// <summary>
-/// Shows the health of the party.
+/// Shows the health and mana of the party.
 /// </summary>
 public interface IPartyHealthViewPlugIn : IViewPlugIn
 {
-    /// <summary>Shows the current health of all members.</summary>
+    /// <summary>Shows the current health and mana of all members.</summary>
     /// <returns>The task.</returns>
     ValueTask UpdatePartyHealthAsync();
 
-    /// <summary>Determines whether the shown health is out of date.</summary>
+    /// <summary>Determines whether the shown values are out of date.</summary>
     /// <returns><c>true</c> if it is.</returns>
     bool IsHealthUpdateNeeded();
 }

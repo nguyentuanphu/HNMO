@@ -5,6 +5,9 @@
 namespace HNMO.GameLogic.Tests.Views;
 
 using System.ComponentModel.Design;
+using System.Globalization;
+using System.IO;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using HNMO.Core.PlugIns;
 using HNMO.GameLogic.Views;
@@ -20,7 +23,7 @@ using IViewPlugIn = HNMO.GameLogic.Views.IViewPlugIn;
 [TestFixture]
 internal class ViewTests
 {
-    private static IEnumerable<Type> Interfaces => typeof(IViewPlugIn).Assembly.GetExportedTypes().Where(x => x.IsInterface && x.Name.EndsWith("PlugIn", StringComparison.Ordinal) && x != typeof(IViewPlugIn));
+    private static IEnumerable<Type> Interfaces => typeof(IViewPlugIn).Assembly.GetExportedTypes().Where(x => x.IsInterface && x.Namespace!.StartsWith(typeof(IViewPlugIn).Namespace!, StringComparison.Ordinal) && x != typeof(IViewPlugIn));
 
     /// <summary>The container of the plug-ins finds a view by its interface.</summary>
     [Test]
@@ -41,21 +44,44 @@ internal class ViewTests
     /// <summary>A view never holds up the game, so everything which shows something can be awaited.</summary>
     [Test]
     public void ViewsCanBeAwaited()
-        => Assert.That(Interfaces.SelectMany(x => x.GetMethods()).Where(x => x.Name.EndsWith("Async", StringComparison.Ordinal) != (x.ReturnType == typeof(ValueTask))), Is.Empty);
+        => Assert.That(Interfaces.SelectMany(x => x.GetMethods()).Where(x => x.Name.EndsWith("Async", StringComparison.Ordinal) != IsAwaitable(x.ReturnType)), Is.Empty);
 
-    /// <summary>Clients know these numbers.</summary>
-    /// <param name="value">The value.</param>
-    /// <param name="expected">The expected number.</param>
-    [TestCase(LoginResult.InvalidPassword, 0)]
-    [TestCase(LoginResult.SubscriptionTimeOver, 11)]
-    [TestCase(LoginResult.OnlyPlayersOver15Yrs, 0x11)]
-    [TestCase(LoginResult.TemporaryBlocked, 0x0E)]
-    [TestCase(LoginResult.BadCountry, 0xD2)]
-    [TestCase(ItemBuyResult.LackOfPriceCurrency, 10)]
-    [TestCase(StoreKind.ChaosMachine, 3)]
-    [TestCase(StoreKind.ResurrectionFailed, 5)]
-    [TestCase(LogoutType.BackToServerSelection, 2)]
-    public void NumbersOfResults(Enum value, int expected) => Assert.That(Convert.ToInt32(value), Is.EqualTo(expected));
+    /// <summary>A class can be the view for several things.</summary>
+    [Test]
+    public void OneClassForSeveralViews()
+    {
+        using var services = new ServiceContainer();
+        var manager = new PlugInManager(null, NullLoggerFactory.Instance, services, null);
+        manager.RegisterPlugIn<ICloseVaultPlugIn, CloseVaultAndTrade>();
+        using var container = new ViewPlugInContainer(manager, new ClientVersion(6, 3, ClientLanguage.English), NullLoggerFactory.Instance);
+        Assert.That(container.GetPlugIn<ICloseVaultPlugIn>(), Is.InstanceOf<CloseVaultAndTrade>());
+        Assert.That(container.GetPlugIn<ITradeFinishedPlugIn>(), Is.SameAs(container.GetPlugIn<ICloseVaultPlugIn>()));
+    }
+
+    /// <summary>Clients and other parts of the server know the numbers and sizes of all these values (views catalog).</summary>
+    [Test]
+    public void EnumsAreLikeTheCatalog()
+    {
+        var expected = ReadCatalog().ToDictionary(x => x[..x.IndexOf(':', StringComparison.Ordinal)]);
+        var found = typeof(IViewPlugIn).Assembly.GetExportedTypes().Where(x => x.IsEnum && expected.ContainsKey(x.FullName!)).ToList();
+        Assert.That(found.Select(Describe), Is.EquivalentTo(found.Select(x => expected[x.FullName!])));
+        Assert.That(found, Has.Count.EqualTo(expected.Count));
+    }
+
+    private static bool IsAwaitable(Type type) => type == typeof(ValueTask) || (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(ValueTask<>));
+
+    private static string Describe(Type type)
+    {
+        var size = Enum.GetUnderlyingType(type) == typeof(int) ? "int" : Enum.GetUnderlyingType(type).Name.ToLowerInvariant();
+        var members = type.GetFields(BindingFlags.Public | BindingFlags.Static).Select(x => $"{x.Name}={Convert.ToInt64(x.GetRawConstantValue(), CultureInfo.InvariantCulture)}");
+        return $"{type.FullName}:{size}:{string.Join(',', members)}";
+    }
+
+    private static string[] ReadCatalog()
+    {
+        using var reader = new StreamReader(typeof(ViewTests).Assembly.GetManifestResourceStream("view-enums.txt")!);
+        return reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    }
 
     /// <summary>A view for the test.</summary>
     [Guid("5D0B2C1E-0A55-4B0B-9C55-3C1B4B8C7A10")]
@@ -64,5 +90,17 @@ internal class ViewTests
     {
         /// <inheritdoc />
         public ValueTask CloseVaultAsync() => default;
+    }
+
+    /// <summary>A class with two views.</summary>
+    [Guid("5D0B2C1E-0A55-4B0B-9C55-3C1B4B8C7A11")]
+    [PlugIn]
+    public sealed class CloseVaultAndTrade : ICloseVaultPlugIn, ITradeFinishedPlugIn
+    {
+        /// <inheritdoc />
+        public ValueTask CloseVaultAsync() => default;
+
+        /// <inheritdoc />
+        public ValueTask TradeFinishedAsync(TradeResult tradeResult) => default;
     }
 }

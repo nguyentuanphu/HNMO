@@ -12,6 +12,6 @@ public enum GuildCreateErrorDetail : byte
     /// <summary>There is no error.</summary>
     None,
 
-    /// <summary>There is already a guild with this name.</summary>
+    /// <summary>There is already a guild with this name. It is also used for all other failures.</summary>
     GuildAlreadyExist,
 }

@@ -438,7 +438,7 @@
     <value>The statue with the relic has appeared!</value>
   </data>
   <data name="ImperialGuardianLevelTooLow" xml:space="preserve">
-    <value>You need at least level {0} for the empire guardians.</value>
+    <value>You need at least level {0} for Empire Guardian.</value>
     <comment>{0} = level</comment>
   </data>
   <data name="InvalidCharacterLevel" xml:space="preserve">
@@ -686,7 +686,7 @@
     <comment>{0} = amount, {1} = event</comment>
   </data>
   <data name="MiniGameForceRestartFormat" xml:space="preserve">
-    <value>{0} is ended and starts again.</value>
+    <value>{0} has been stopped and starts again.</value>
     <comment>{0} = event</comment>
   </data>
   <data name="MiniGameForceStartInitiatedFormat" xml:space="preserve">
@@ -784,19 +784,19 @@
     <comment>{0} = level, {1} = amount, {2} = number of items, {3} = item</comment>
   </data>
   <data name="NoDuelDuringGuildWar" xml:space="preserve">
-    <value>You can't duel during a guild war.</value>
+    <value>A duel isn't possible while one of you is in a guild war.</value>
   </data>
   <data name="NoDuelDuringMiniGame" xml:space="preserve">
     <value>You can't duel during an event.</value>
   </data>
   <data name="NoDuelDuringSelfDefense" xml:space="preserve">
-    <value>You can't duel while a self-defense is active.</value>
+    <value>A duel isn't possible while one of you is in a self-defense.</value>
   </data>
   <data name="NoDuelWhileBeingPlayerKiller" xml:space="preserve">
     <value>You can't duel as a player killer.</value>
   </data>
   <data name="NoDuelWithOpenedNpcDialog" xml:space="preserve">
-    <value>Close the window of the NPC before a duel.</value>
+    <value>A duel isn't possible while one of you has the window of an NPC open.</value>
   </data>
   <data name="NoDuelWithPlayerKiller" xml:space="preserve">
     <value>You can't duel with a player killer.</value>
@@ -988,7 +988,7 @@
     <value>There are no items in your shop.</value>
   </data>
   <data name="PlayerShopItemPriceNotPayableExactly" xml:space="preserve">
-    <value>You can't pay exactly {0} with your items.</value>
+    <value>You can't pay exactly {0} with your items. Let Lahap unpack a bundle of jewels first.</value>
     <comment>{0} = price</comment>
   </data>
   <data name="PlayerShopNotEnoughCurrency" xml:space="preserve">
@@ -1166,7 +1166,7 @@
     <value>There is nothing to wait for now.</value>
   </data>
   <data name="SkipWaitRequested" xml:space="preserve">
-    <value>You want to skip the wait. All players in the event must agree.</value>
+    <value>You have asked to skip the wait.</value>
   </data>
   <data name="SpeedHackWarning" xml:space="preserve">
     <value>You are moving or attacking too fast. Please switch off programs which change the speed of the game.</value>

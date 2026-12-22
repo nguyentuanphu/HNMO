@@ -5,13 +5,13 @@
 namespace HNMO.GameLogic.Views.CastleSiege;
 
 /// <summary>
-/// Shows how far the own attempt to take the crown is.
+/// Shows how far the crown is taken.
 /// </summary>
 public interface ICastleSiegeCrownAccessStatePlugIn : IViewPlugIn
 {
     /// <summary>Shows the state.</summary>
     /// <param name="state">The state.</param>
-    /// <param name="accumulatedTime">How long the attempt has lasted.</param>
+    /// <param name="accumulatedTime">The time for which the crown has been held so far. It goes on from earlier attempts.</param>
     /// <returns>The task.</returns>
     ValueTask ShowCrownAccessStateAsync(CastleSiegeCrownAccessState state, TimeSpan accumulatedTime);
 }

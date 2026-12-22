@@ -5,7 +5,7 @@
 namespace HNMO.GameLogic.PlugIns;
 
 /// <summary>
-/// The events which change how a map looks.
+/// The types of map events.
 /// </summary>
 public enum MapEventType
 {

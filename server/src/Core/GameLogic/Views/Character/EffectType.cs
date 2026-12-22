@@ -18,7 +18,7 @@ public enum EffectType
     /// <summary>The level has risen.</summary>
     LevelUp,
 
-    /// <summary>The shield is used up.</summary>
+    /// <summary>The shield broke, and the hit took much health.</summary>
     ShieldBurst,
 
     /// <summary>A swirl.</summary>

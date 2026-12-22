@@ -61,10 +61,10 @@
     <value>Bạn không thể xóa nhân vật đang ở trong guild.</value>
   </data>
   <data name="CantEnterEventWithItem" xml:space="preserve">
-    <value>Bạn không thể vào sự kiện khi đang mặc {0}.</value>
+    <value>Bạn không thể vào sự kiện khi đang trang bị {0}.</value>
   </data>
   <data name="CantEquipItemDuringEvent" xml:space="preserve">
-    <value>Bạn không thể mặc vật phẩm này trong sự kiện.</value>
+    <value>Bạn không thể trang bị vật phẩm này trong sự kiện.</value>
   </data>
   <data name="CantResetStatsNotInSafezone" xml:space="preserve">
     <value>Bạn chỉ có thể tẩy điểm trong khu an toàn.</value>
@@ -475,7 +475,7 @@
     <value>Hai bàn tay của Maya đã xuất hiện!</value>
   </data>
   <data name="KanturuDefeat" xml:space="preserve">
-    <value>Trận chiến Kanturu đã thất bại.</value>
+    <value>Đã thua trận chiến Kanturu.</value>
   </data>
   <data name="KanturuMayaHandsFallen" xml:space="preserve">
     <value>Hai bàn tay của Maya đã bị phá hủy!</value>
@@ -532,7 +532,7 @@
     <value>Tháp Kanturu mở trong {0} giờ.</value>
   </data>
   <data name="KanturuVictory" xml:space="preserve">
-    <value>Nightmare đã bị đánh bại. Trận chiến Kanturu đã thắng!</value>
+    <value>Nightmare đã bị đánh bại. Đã thắng trận chiến Kanturu!</value>
   </data>
   <data name="KillAllMonstersFormat" xml:space="preserve">
     <value>Hãy hạ hết quái vật! Còn {0} con.</value>
@@ -598,7 +598,7 @@
     <value>Bạn cần {0} Zen để vào {1}.</value>
   </data>
   <data name="MiniGameForceRestartFormat" xml:space="preserve">
-    <value>{0} được kết thúc và bắt đầu lại.</value>
+    <value>{0} đã bị dừng và bắt đầu lại.</value>
   </data>
   <data name="MiniGameForceStartInitiatedFormat" xml:space="preserve">
     <value>{0} đang được bắt đầu.</value>
@@ -691,7 +691,7 @@
     <value>Bạn không thể đấu tay đôi khi là kẻ giết người.</value>
   </data>
   <data name="NoDuelWithOpenedNpcDialog" xml:space="preserve">
-    <value>Hãy đóng cửa sổ NPC trước khi đấu tay đôi.</value>
+    <value>Không thể đấu tay đôi khi một trong hai người đang mở cửa sổ NPC.</value>
   </data>
   <data name="NoDuelWithPlayerKiller" xml:space="preserve">
     <value>Bạn không thể đấu tay đôi với kẻ giết người.</value>
@@ -862,7 +862,7 @@
     <value>Cửa hàng của bạn không có vật phẩm nào.</value>
   </data>
   <data name="PlayerShopItemPriceNotPayableExactly" xml:space="preserve">
-    <value>Bạn không thể trả đúng {0} bằng vật phẩm của mình.</value>
+    <value>Bạn không thể trả đúng {0} bằng vật phẩm của mình. Hãy nhờ Lahap tách bó ngọc trước.</value>
   </data>
   <data name="PlayerShopNotEnoughCurrency" xml:space="preserve">
     <value>Bạn không đủ {0}. Bạn cần {1}.</value>
@@ -898,7 +898,7 @@
     <value>Cửa hàng này không mở.</value>
   </data>
   <data name="RaklionBattleFailed" xml:space="preserve">
-    <value>Trận chiến với Selupan đã thất bại.</value>
+    <value>Đã thua trận chiến với Selupan.</value>
   </data>
   <data name="RaklionDurationHoursMinutes" xml:space="preserve">
     <value>{0} giờ {1} phút</value>
@@ -1009,7 +1009,7 @@
     <value>Hiện không có gì phải chờ.</value>
   </data>
   <data name="SkipWaitRequested" xml:space="preserve">
-    <value>Bạn muốn bỏ qua thời gian chờ. Mọi người trong sự kiện phải đồng ý.</value>
+    <value>Bạn đã yêu cầu bỏ qua thời gian chờ.</value>
   </data>
   <data name="SpeedHackWarning" xml:space="preserve">
     <value>Bạn di chuyển hoặc tấn công quá nhanh. Vui lòng tắt chương trình thay đổi tốc độ game.</value>
@@ -1096,7 +1096,7 @@
     <value>Chỉ trưởng tổ đội mới làm được việc này.</value>
   </data>
   <data name="YouCantWearThisItem" xml:space="preserve">
-    <value>Bạn không thể mặc vật phẩm này.</value>
+    <value>Bạn không thể trang bị vật phẩm này.</value>
   </data>
   <data name="YouGotKilledBy" xml:space="preserve">
     <value>Bạn đã bị {0} hạ gục.</value>

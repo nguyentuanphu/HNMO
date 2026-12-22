@@ -7,7 +7,7 @@ namespace HNMO.GameLogic.Views.Character;
 /// <summary>
 /// The type of gained experience.
 /// </summary>
-public enum ExperienceType
+public enum ExperienceType : byte
 {
     /// <summary>Undefined.</summary>
     Undefined,

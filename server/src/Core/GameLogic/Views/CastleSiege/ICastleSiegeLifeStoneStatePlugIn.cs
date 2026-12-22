@@ -11,7 +11,7 @@ public interface ICastleSiegeLifeStoneStatePlugIn : IViewPlugIn
 {
     /// <summary>Shows how far a life stone is built.</summary>
     /// <param name="npcId">The number of the life stone on the map.</param>
-    /// <param name="buildTime">How far it is built.</param>
+    /// <param name="buildTime">How far it is built, as a step from 0 to 5.</param>
     /// <returns>The task.</returns>
     ValueTask ShowLifeStoneBuildTimeAsync(ushort npcId, byte buildTime);
 }

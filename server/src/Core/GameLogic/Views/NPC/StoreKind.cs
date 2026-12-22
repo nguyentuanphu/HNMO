@@ -15,6 +15,6 @@ public enum StoreKind
     /// <summary>The items in the chaos machine.</summary>
     ChaosMachine = 3,
 
-    /// <summary>The items after a pet couldn't be brought back.</summary>
+    /// <summary>The resurrection failed.</summary>
     ResurrectionFailed = 5,
 }

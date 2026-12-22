@@ -9,7 +9,7 @@ namespace HNMO.GameLogic.Views.CastleSiege;
 /// </summary>
 public enum CastleSiegeCrownAccessState : byte
 {
-    /// <summary>Somebody has begun.</summary>
+    /// <summary>The attempt has begun.</summary>
     Attempt = 0,
 
     /// <summary>It succeeded.</summary>

@@ -18,7 +18,7 @@ public enum CraftingResult
     /// <summary>There is too little money.</summary>
     NotEnoughMoney,
 
-    /// <summary>There are too many items.</summary>
+    /// <summary>There are too many items, or there is no space for the result.</summary>
     TooManyItems,
 
     /// <summary>The level of the character is too low.</summary>

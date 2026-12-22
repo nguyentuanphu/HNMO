@@ -33,7 +33,7 @@ public enum LoginResult : byte
     /// <summary>There was an error in the connection.</summary>
     ConnectionError = 7,
 
-    /// <summary>The connection was closed after three failed logins.</summary>
+    /// <summary>There were too many failed logins, so that the login is locked.</summary>
     ConnectionClosed3Fails = 8,
 
     /// <summary>There is no payment information.</summary>
