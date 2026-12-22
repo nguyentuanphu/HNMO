@@ -292,6 +292,32 @@ public class HostWindowV2EndpointTests
         }
     }
 
+    [Test]
+    public void ListBackups_SameLastWriteTimeUtc_OrdersNewerFilenameFirst()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-v2-tiebreak-" + Guid.NewGuid().ToString("N"));
+        var save = Path.Combine(root, "save");
+        Directory.CreateDirectory(Path.Combine(save, "backups"));
+        File.WriteAllText(Path.Combine(save, "hnmo-state.json"), "{\"ok\":true}");
+
+        try
+        {
+            var older = ControlOperations.CreateBackupZip(save, utcNow: new DateTimeOffset(2026, 12, 15, 9, 0, 0, TimeSpan.Zero));
+            var newer = ControlOperations.CreateBackupZip(save, utcNow: new DateTimeOffset(2026, 12, 16, 9, 0, 0, TimeSpan.Zero));
+
+            var sharedWriteUtc = new DateTime(2026, 12, 16, 9, 0, 0, DateTimeKind.Utc);
+            File.SetLastWriteTimeUtc(Path.Combine(save, "backups", older.FileName), sharedWriteUtc);
+            File.SetLastWriteTimeUtc(Path.Combine(save, "backups", newer.FileName), sharedWriteUtc);
+
+            var listed = ControlOperations.ListBackups(save);
+            Assert.That(listed.Select(b => b.FileName).ToArray(), Is.EqualTo(new[] { newer.FileName, older.FileName }));
+        }
+        finally
+        {
+            try { Directory.Delete(root, true); } catch (IOException) { }
+        }
+    }
+
     private sealed class StubLifetime : IHostApplicationLifetime
     {
         public CancellationToken ApplicationStarted => CancellationToken.None;

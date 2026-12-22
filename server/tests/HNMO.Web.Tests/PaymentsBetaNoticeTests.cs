@@ -197,6 +197,8 @@ public sealed class PaymentsBetaNoticeTests
             authService.Setup(a => a.AuthorizeAsync(It.IsAny<ClaimsPrincipal>(), It.IsAny<object?>(), It.IsAny<string>())).ReturnsAsync(AuthorizationResult.Success());
 
             var state = HnmoStateStore.Open(Path.Combine(dir.FullName, HnmoStateStore.StateFileName))!;
+            var paymentsStore = BankTopUpPendingStore.Open(paymentsFile);
+            var cashShopCoins = new CashShopCoinService(provider, source.Object);
             var hostSettings = new Mock<IHostSettingsService>();
             hostSettings.Setup(s => s.Load()).Returns(new HostSettings());
             hostSettings.Setup(s => s.GetLicenseStatus(It.IsAny<string>())).Returns(new LicenseStatusInfo(50, string.Empty, "TEST-MACHINE", string.Empty, Exists: false));
@@ -213,6 +215,8 @@ public sealed class PaymentsBetaNoticeTests
             context.Services.AddSingleton(Mock.Of<ILookupController>());
             context.Services.AddSingleton<IChangeNotificationService, ChangeNotificationService>();
             context.Services.AddSingleton(new AdminPanelSeason(season));
+            context.Services.AddSingleton(cashShopCoins);
+            context.Services.AddSingleton(new BankTopUpService(cashShopCoins, NullLogger<BankTopUpService>.Instance, paymentsStore, provider));
             context.Services.AddSingleton(new CashShopCoinDelivery(loginServer.Object, serverProvider.Object));
             context.Services.AddSingleton(new VipAdminOperations(provider, source.Object, loginServer.Object, executor, confirmations, writeSettings, NullLogger<VipAdminOperations>.Instance, TimeProvider.System, VipStateStore.Open(state)));
             context.Services.AddSingleton(hostSettings.Object);
@@ -246,7 +250,6 @@ public sealed class PaymentsBetaNoticeTests
             AssertNoticeOutsideHeading(marketPage, culture == "vi" ? "Chợ vật phẩm" : "Item market");
 
             AdminPanelEnvironment.AreTestToolsAvailable = false;
-            var paymentsStore = BankTopUpPendingStore.Open(paymentsFile);
             var paymentsPage = context.Render<PaymentsOverview>(p => p.Add(c => c.Store, paymentsStore));
             AssertNoticeOutsideHeading(paymentsPage, culture == "vi" ? "Tổng quan thanh toán" : "Payments overview");
             Assert.That(paymentsPage.Find("#payments-other-methods").TextContent, Does.Not.Contain("Stripe").IgnoreCase);

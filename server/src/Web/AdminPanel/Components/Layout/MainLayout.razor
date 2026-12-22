@@ -144,6 +144,10 @@
             && (await authService.AuthorizeAsync(state.User, null, AdminPolicies.Administrator)).Succeeded;
     }
 
+    private bool IsHostComputer =>
+        this.ServiceProvider.GetService<Microsoft.AspNetCore.Http.IHttpContextAccessor>()?.HttpContext is { } http
+        && HostComputerRequest.IsFromHostComputer(http);
+
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 
@@ -251,9 +255,26 @@
             }
             @if (HNMO.GameLogic.FolderSeat.Status is { IsBlocked: true } folderSeat)
             {
-                var holders = folderSeat.OtherHolders.Count > 0 ? string.Join("; ", folderSeat.OtherHolders) : "?";
+                var holderList = folderSeat.OtherHolders.Select(FolderSeatStatus.DisplayNameOf).ToList();
+                var holderNames = holderList.Count > 0 ? string.Join("; ", holderList) : "?";
+                var multipleHolders = holderList.Count > 1;
+                var showFolderPaths = this.IsHostComputer && folderSeat.OtherHolders.Any(FolderSeatStatus.LooksLikeFullPath);
                 <div class="alert alert-danger" role="alert" id="folder-seat-banner">
-                    @L($"No player can log in to this HNMO folder: the server plan lets {folderSeat.Allowed} HNMO folder(s) run at once on this computer, and these already run: {holders}. Stop one of them, or add folders to the plan (Server plan page); this folder then takes players again by itself within a minute. This computer's id: {folderSeat.MachineId}.", $"Không người chơi nào đăng nhập được vào thư mục HNMO này: gói máy chủ chỉ cho {folderSeat.Allowed} thư mục HNMO chạy cùng lúc trên máy này, và các thư mục sau đang chạy: {holders}. Hãy tắt một thư mục, hoặc thêm thư mục vào gói (trang Gói máy chủ); sau đó thư mục này tự nhận người chơi lại trong vòng một phút. Mã máy này: {folderSeat.MachineId}.")
+                    @if (multipleHolders)
+                    {
+                        @L($"No player can log in to this HNMO folder: the server plan lets {folderSeat.Allowed} HNMO folder(s) run at once on this computer. Other HNMO folders ({holderNames}) are running on this computer. Stop one of them, or add folders to the plan (Server plan page); this folder then takes players again by itself within a minute. This computer's id: {folderSeat.MachineId}.", $"Không người chơi nào đăng nhập được vào thư mục HNMO này: gói máy chủ chỉ cho {folderSeat.Allowed} thư mục HNMO chạy cùng lúc trên máy này. Các thư mục HNMO khác ({holderNames}) đang chạy trên máy này. Hãy tắt một thư mục, hoặc thêm thư mục vào gói (trang Gói máy chủ); sau đó thư mục này tự nhận người chơi lại trong vòng một phút. Mã máy này: {folderSeat.MachineId}.")
+                    }
+                    else
+                    {
+                        @L($"No player can log in to this HNMO folder: the server plan lets {folderSeat.Allowed} HNMO folder(s) run at once on this computer. Another HNMO folder ({holderNames}) is running on this computer. Stop one of them, or add folders to the plan (Server plan page); this folder then takes players again by itself within a minute. This computer's id: {folderSeat.MachineId}.", $"Không người chơi nào đăng nhập được vào thư mục HNMO này: gói máy chủ chỉ cho {folderSeat.Allowed} thư mục HNMO chạy cùng lúc trên máy này. Một thư mục HNMO khác ({holderNames}) đang chạy trên máy này. Hãy tắt một thư mục, hoặc thêm thư mục vào gói (trang Gói máy chủ); sau đó thư mục này tự nhận người chơi lại trong vòng một phút. Mã máy này: {folderSeat.MachineId}.")
+                    }
+                    @if (showFolderPaths)
+                    {
+                        <details id="folder-seat-details" class="mt-2 small">
+                            <summary>@L("Show details", "Hiện chi tiết")</summary>
+                            <code>@string.Join("; ", folderSeat.OtherHolders)</code>
+                        </details>
+                    }
                 </div>
             }
             @if (this._isTwoFactorSetupPending)

@@ -74,7 +74,7 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
         this._linkStatusReader = linkStatusReader;
         this._machineIdProvider = machineIdProvider ?? (() => HostMachineIdentity.MachineId);
         this._legacyMachineIdProvider = legacyMachineIdProvider ?? (() => HostMachineIdentity.LegacyMachineId);
-        this._folderCodeProvider = folderCodeProvider ?? (() => FolderIdentity.CodeForSaveDirectory(saveDirectory));
+        this._folderCodeProvider = folderCodeProvider ?? (() => FolderIdentity.TryReadCodeForSaveDirectory(saveDirectory) ?? string.Empty);
         this._timeProvider = timeProvider ?? TimeProvider.System;
         this._overridePublicKeyPem = overridePublicKeyPem;
     }
@@ -233,6 +233,11 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
         if (this._linkStatusReader is not null)
         {
             return this._linkStatusReader();
+        }
+
+        if (!File.Exists(this._stateFile))
+        {
+            return new HostHubLinkStatus(false, null, null, [], null, "Not linked");
         }
 
         return this._overridePublicKeyPem is not null
