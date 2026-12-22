@@ -54,7 +54,11 @@ public sealed class VipAdminOperations(IPersistenceContextProvider persistence, 
 
         var saved = await this.ReadSettingsAsync<VipConfiguration>(typeof(VipPlugIn), cancellationToken).ConfigureAwait(false);
         var configuration = saved.Settings ?? new();
-        var game = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+        if (await configurations.GetOwnerUnlessSharedHostAsync(cancellationToken).ConfigureAwait(false) is not { } game)
+        {
+            return new(configuration, saved.Active, [], false, IsPerSeason: true);
+        }
+
         using var context = persistence.CreateNewPlayerContext(game);
         var now = clock.GetUtcNow().UtcDateTime;
         var known = this.State.KnownAccountIds(now);
@@ -109,9 +113,13 @@ public sealed class VipAdminOperations(IPersistenceContextProvider persistence, 
             return null;
         }
 
+        if (await configurations.GetOwnerUnlessSharedHostAsync(cancellationToken).ConfigureAwait(false) is not { } game)
+        {
+            return null;
+        }
+
         var saved = await this.ReadSettingsAsync<VipConfiguration>(typeof(VipPlugIn), cancellationToken).ConfigureAwait(false);
         var configuration = saved.Settings ?? new();
-        var game = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
         using var context = persistence.CreateNewPlayerContext(game);
         if (await context.GetAccountByLoginNameAsync(loginName.Trim(), cancellationToken).ConfigureAwait(false) is not { } account)
         {
@@ -166,7 +174,8 @@ public sealed class VipAdminOperations(IPersistenceContextProvider persistence, 
         {
             try
             {
-                var game = await configurations.GetOwnerAsync(cancellationToken: token).ConfigureAwait(false);
+                var game = await configurations.GetOwnerUnlessSharedHostAsync(token).ConfigureAwait(false)
+                    ?? throw new AdminOperationException("The VIP of an account is kept by each season. Open that season's admin panel.", AdminOperationErrorKind.InvalidInput);
                 using var initial = persistence.CreateNewPlayerContext(game);
                 var subject = await initial.GetAccountByLoginNameAsync(normalized, token).ConfigureAwait(false)
                     ?? throw new AdminOperationException("Account not found.", AdminOperationErrorKind.InvalidInput);

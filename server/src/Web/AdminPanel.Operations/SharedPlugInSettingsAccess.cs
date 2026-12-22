@@ -8,6 +8,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Threading;
+using HNMO.GameLogic;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.PlugIns;
@@ -47,7 +48,8 @@ public static class SharedPlugInSettingsAccess
     /// Reads a plug-in's stored row, consulting <paramref name="store"/> (or
     /// <see cref="SharedPlugInSettingsRegistry.Current"/>) first for plug-ins in
     /// <see cref="SharedPlugInSettingsCatalog"/> and falling back to local <see cref="PlugInConfiguration"/>
-    /// when no shared row exists yet.
+    /// when no shared row exists yet. The Shared Host starts without any row, because only a season's program adds them:
+    /// there, a shared plug-in without saved settings has its default ones, as in a season which was started once.
     /// </summary>
     /// <typeparam name="T">The configuration type.</typeparam>
     /// <param name="contextProvider">The persistence context provider.</param>
@@ -64,6 +66,14 @@ public static class SharedPlugInSettingsAccess
     {
         ArgumentNullException.ThrowIfNull(plugInType);
         var (exists, isActive, rawJson) = await ReadRawAsync(contextProvider, plugInType.GUID, store, cancellationToken).ConfigureAwait(false);
+        if ((!exists || string.IsNullOrWhiteSpace(rawJson))
+            && SharedPlugInSettingsCatalog.IsShared(plugInType.GUID)
+            && HnmoSeasonInstance.IsStandaloneSharedHostEnabled())
+        {
+            var active = exists ? isActive : !typeof(IDisabledByDefault).IsAssignableFrom(plugInType);
+            return (true, active, CreateDefault<T>(plugInType));
+        }
+
         if (!exists)
         {
             return (false, false, null);
@@ -145,6 +155,12 @@ public static class SharedPlugInSettingsAccess
             new SharedPlugInSettingRecord(pluginId, isActive, customConfig, DateTime.UtcNow),
             cancellationToken).ConfigureAwait(false);
     }
+
+    private static T? CreateDefault<T>(Type plugInType)
+        where T : class
+        => typeof(ISupportDefaultCustomConfiguration).IsAssignableFrom(plugInType)
+            ? (Activator.CreateInstance(plugInType) as ISupportDefaultCustomConfiguration)?.CreateDefaultConfig() as T
+            : null;
 
     private static T? Deserialize<T>(string json)
         where T : class

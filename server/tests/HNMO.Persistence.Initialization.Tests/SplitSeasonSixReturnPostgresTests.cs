@@ -200,6 +200,38 @@ internal class SplitSeasonSixReturnPostgresTests
         Assert.That(back, Is.EqualTo((1, 1, 1)));
     }
 
+    /// <summary>
+    /// Settings of the whole server which were changed in the new mode are used by the old mode after the way back, and
+    /// the next move starts with what was set last.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task SharedSettingsComeBackAsync()
+    {
+        const string changed = "0198cccc-0000-7000-8000-000000000001";
+        const string added = "0198cccc-0000-7000-8000-000000000002";
+        const string own = "0198cccc-0000-7000-8000-000000000003";
+        await RunAsync(
+            this._shared,
+            $"""
+             INSERT INTO config."PlugInConfiguration" ("Id", "GameConfigurationId", "TypeId", "IsActive", "CustomConfiguration") VALUES
+             (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', '{changed}', true, 'before'),
+             (gen_random_uuid(), '00000000-0000-0000-0000-000000000001', '{own}', true, 'before');
+             """).ConfigureAwait(false);
+        await this.MoveAsync().ConfigureAwait(false);
+        await PostgresBootstrap.EnsureSharedSchemaAsync(this._shared).ConfigureAwait(false);
+        await RunAsync(this._shared, $"INSERT INTO hnmo.shared_plugin_setting VALUES ('{changed}', false, 'after', now()), ('{added}', true, NULL, now());").ConfigureAwait(false);
+        await RunAsync(this._realm, $"""UPDATE config."PlugInConfiguration" SET "CustomConfiguration" = 'realm' WHERE "TypeId" = '{own}';""").ConfigureAwait(false);
+
+        await SplitSeasonSixReturn.ReturnAsync(this._shared, this._realm, this._save).ConfigureAwait(false);
+
+        async Task<long> RowsAsync(string type, string where) => await CountAsync(this._shared, $"""SELECT count(*) FROM config."PlugInConfiguration" WHERE "TypeId" = '{type}' AND "GameConfigurationId" = '00000000-0000-0000-0000-000000000001' AND {where}""").ConfigureAwait(false);
+        Assert.That(await RowsAsync(changed, "NOT \"IsActive\" AND \"CustomConfiguration\" = 'after'").ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(await RowsAsync(added, "\"IsActive\" AND \"CustomConfiguration\" IS NULL").ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(await RowsAsync(own, "\"CustomConfiguration\" = 'realm'").ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(await CountAsync(this._shared, "SELECT count(*) FROM hnmo.shared_plugin_setting").ConfigureAwait(false), Is.Zero);
+    }
+
     /// <summary>The way back changes nothing when it can't be completed.</summary>
     /// <returns>The task.</returns>
     [Test]

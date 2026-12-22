@@ -192,10 +192,13 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                 }
             </ChildContent>
         </StatisticCard>
-        <StatisticCard Title="@Resources.Guilds" Icon="oi-flag">
-            <Value>@this.GetStatisticText(this._guildStatistics?.GuildCount)</Value>
-            <ChildContent>@this.GetGuildDetails()</ChildContent>
-        </StatisticCard>
+        @if (!SharedHost)
+        {
+            <StatisticCard Title="@Resources.Guilds" Icon="oi-flag">
+                <Value>@this.GetStatisticText(this._guildStatistics?.GuildCount)</Value>
+                <ChildContent>@this.GetGuildDetails()</ChildContent>
+            </StatisticCard>
+        }
     </div>
 
     <div class="dashboard-grid dashboard-main">
@@ -244,8 +247,11 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                 }
                 <div class="d-flex flex-wrap gap-2">
                     <a title="@HelpResources.PageHelpHintNavigate" class="btn btn-outline-secondary btn-sm" href="accounts">@Resources.Accounts</a>
-                    <a title="@HelpResources.PageHelpHintNavigate" class="btn btn-outline-secondary btn-sm" href="logged-in">@Resources.OnlineAccounts</a>
-                    <a title="@HelpResources.PageHelpHintNavigate" class="btn btn-outline-secondary btn-sm" href="guilds">@Resources.Guilds</a>
+                    @if (!SharedHost)
+                    {
+                        <a title="@HelpResources.PageHelpHintNavigate" class="btn btn-outline-secondary btn-sm" href="logged-in">@Resources.OnlineAccounts</a>
+                        <a title="@HelpResources.PageHelpHintNavigate" class="btn btn-outline-secondary btn-sm" href="guilds">@Resources.Guilds</a>
+                    }
                     @if (AdminPanelEnvironment.IsHostingEmbedded)
                     {
                         <a title="@HelpResources.PageHelpHintNavigate" class="btn btn-outline-secondary btn-sm" href="server-logs?tab=files">@Resources.LogFiles</a>
@@ -377,6 +383,14 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                 <div class="card-header">
                     <h2 class="h6 mb-0">@Resources.DashboardConfigureGame</h2>
                 </div>
+                @if (SharedHost)
+                {
+                    <div class="card-body">
+                        <SeasonPanelChoice Id="dashboard-seasons" Route="" Text="@(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi" ? "Vật phẩm, sự kiện, tỉ lệ và bang hội nằm trong trang quản trị của từng mùa:" : "Items, events, rates and guilds are in each season's own admin panel:")" />
+                    </div>
+                }
+                else
+                {
                 <div class="card-body">
                     <p class="small text-body-secondary mb-3">@Resources.DashboardEverythingEditable</p>
                     <div class="quick-links">
@@ -395,10 +409,17 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                         </div>
                     }
                 </div>
+                }
             </section>
-            <CastleSiegeCard />
+            @if (!SharedHost)
+            {
+                <CastleSiegeCard />
+            }
             <SystemInfoCard />
-            <ConfigurationUpdatesCard />
+            @if (!SharedHost)
+            {
+                <ConfigurationUpdatesCard />
+            }
         </AuthorizeView>
     </div>
 </div>

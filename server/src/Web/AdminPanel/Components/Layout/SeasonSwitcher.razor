@@ -11,7 +11,7 @@
 <nav class="hn-season-switch" id="season-switcher" aria-label="@L("Season", "Mùa")">
     @foreach (var panel in this._panels)
     {
-        var name = NameOf(panel.Season);
+        var name = SeasonPanels.NameOf(panel.Season);
         if (panel.Url is null)
         {
             <span class="hn-season-switch__option is-off" id="season-switch-@panel.Season" aria-disabled="true"
@@ -42,15 +42,6 @@
         HnmoSeasonInstance.Classic => Resources.ClassicOff,
         HnmoSeasonInstance.SeasonSix => L("Off. Switch it on in Seasons settings.", "Đang tắt. Bật trong Các Season & Thế giới."),
         _ => Resources.SeasonNineOff,
-    };
-
-    private static string NameOf(string season) => season switch
-    {
-        HnmoSeasonInstance.SeasonNine => Resources.SeasonNineButton,
-        HnmoSeasonInstance.Arena => Resources.ArenaButton,
-        HnmoSeasonInstance.Classic => Resources.ClassicButton,
-        SeasonPanels.SharedHost => L("Shared Host", "Máy chủ dùng chung"),
-        _ => Resources.SeasonSixButton,
     };
 
     /// <inheritdoc />

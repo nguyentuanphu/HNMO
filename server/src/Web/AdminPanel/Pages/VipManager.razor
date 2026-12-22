@@ -12,9 +12,17 @@
 <PaymentsBetaNotice />
 <PageHelp Text="@Resources.VipManagerHelp" />
 <div class="alert alert-info py-2 mb-3" id="vip-scope-clarity" role="status">
+    @if (HNMO.Interfaces.HnmoSeasonInstance.IsStandaloneSharedHostEnabled())
+    {
+        @this.Name("Packages saved here apply to every season. ", "Các gói lưu ở đây áp dụng cho mọi mùa. ")
+    }
+    else
+    {
+        @this.Name("Packages saved here apply to this season's realm database. ", "Các gói lưu ở đây áp dụng cho cơ sở dữ liệu của mùa (season) hiện tại. ")
+    }
     @this.Name(
-        "Packages saved here apply to this season's realm database. Players buy VIP with coins (W Coin C, W Coin P, or Goblin Points) on the website Account page (/account.html#vip, offline) or in-game (Alt+U on Web). Buying the same level extends expiry; changing levels requires expiry or admin removal first. Classic 0.97d notes: in-game Web VIP starts hidden/disabled until saved & enabled here; native 0.97d Desktop clients purchase on /account.html#vip while offline; and daily free coins do not apply when the Cash Shop is turned off.",
-        "Các gói lưu ở đây áp dụng cho cơ sở dữ liệu của mùa (season) hiện tại. Người chơi mua VIP bằng coin (W Coin C, W Coin P hoặc Goblin Points) tại trang Tài khoản trên website (/account.html#vip, khi offline) hoặc trong game (Alt+U bản Web). Mua cùng hạng sẽ cộng dồn hạn sử dụng; đổi hạng cần hết hạn hoặc Admin gỡ trước. Lưu ý Classic 0.97d: VIP trong game bản Web mặc định ẩn/tắt cho tới khi lưu & bật tại đây; bản Desktop 0.97d mua tại /account.html#vip khi offline; và coin miễn phí hằng ngày không áp dụng khi tắt Cash Shop.")
+        "Players buy VIP with coins (W Coin C, W Coin P, or Goblin Points) on the website Account page (/account.html#vip, offline) or in-game (Alt+U on Web). Buying the same level extends expiry; changing levels requires expiry or admin removal first. Classic 0.97d notes: in-game Web VIP starts hidden/disabled until saved & enabled here; native 0.97d Desktop clients purchase on /account.html#vip while offline; and daily free coins do not apply when the Cash Shop is turned off.",
+        "Người chơi mua VIP bằng coin (W Coin C, W Coin P hoặc Goblin Points) tại trang Tài khoản trên website (/account.html#vip, khi offline) hoặc trong game (Alt+U bản Web). Mua cùng hạng sẽ cộng dồn hạn sử dụng; đổi hạng cần hết hạn hoặc Admin gỡ trước. Lưu ý Classic 0.97d: VIP trong game bản Web mặc định ẩn/tắt cho tới khi lưu & bật tại đây; bản Desktop 0.97d mua tại /account.html#vip khi offline; và coin miễn phí hằng ngày không áp dụng khi tắt Cash Shop.")
 </div>
 @if (this._message is { } message) { <p id="vip-status-message" class="alert @(this._messageIsWarning ? "alert-warning" : "alert-info")" role="status">@message</p> }
 @if (this._loading && this._snapshot is null)
@@ -76,6 +84,12 @@ else if (this._snapshot is { } snapshot)
     </fieldset>
     <hr />
 
+    @if (snapshot.IsPerSeason)
+    {
+        <SeasonPanelChoice Id="vip-accounts-in-seasons" Route="vip" Text="@this.Name("The levels above are the same for every season. The VIP of an account is kept by each season: open that season's page to see, grant or remove it:", "Các hạng ở trên dùng chung cho mọi mùa. VIP của tài khoản do từng mùa lưu riêng: hãy mở trang của mùa đó để xem, cấp hoặc gỡ:")" />
+    }
+    else
+    {
     <div class="row g-2 mb-3">
         <div class="col"><label for="vip-filter">@Resources.VipManagerFilter</label><input id="vip-filter" class="form-control" maxlength="10" title="@Resources.VipManagerFilterHint" @bind="this._filter" @bind:event="oninput" @bind:after="() => this.LoadAsync(false)" /></div>
         <div class="col-auto align-self-end"><button class="btn btn-secondary" title="@Resources.VipManagerReloadHint" disabled="@this._busy" @onclick="() => this.LoadAsync(false)">@Resources.VipManagerReload</button></div>
@@ -120,6 +134,7 @@ else if (this._snapshot is { } snapshot)
                 <button id="vip-retry" class="btn btn-primary" title="@Resources.VipManagerRetryHint" disabled="@this._busy" @onclick="this.RetryAsync">@Resources.VipManagerRetry</button>
             }
         </div>
+    }
     }
 
     <hr />

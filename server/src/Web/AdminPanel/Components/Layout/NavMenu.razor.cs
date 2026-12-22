@@ -434,9 +434,11 @@ public partial class NavMenu : IDisposable
             Interlocked.Exchange(ref this._isLoadingConfigInProgress, 0);
             await this.RenderIfAliveAsync(() =>
             {
-                this.GameConfigurationId = gameConfigurationId;
-                // The Shared Host never has a world of its own: its menu isn't waiting for a setup.
-                this._onlyShowSetup = gameConfigurationId is null && !HNMO.Interfaces.HnmoSeasonInstance.IsStandaloneSharedHostEnabled();
+                // The Shared Host never has a world of its own (its database can still hold the old copy of one): its
+                // menu isn't waiting for a setup and counts no updates of game data.
+                var sharedHost = HNMO.Interfaces.HnmoSeasonInstance.IsStandaloneSharedHostEnabled();
+                this.GameConfigurationId = sharedHost ? null : gameConfigurationId;
+                this._onlyShowSetup = gameConfigurationId is null && !sharedHost;
                 this._isLoadingConfig = false;
             }).ConfigureAwait(false);
         }

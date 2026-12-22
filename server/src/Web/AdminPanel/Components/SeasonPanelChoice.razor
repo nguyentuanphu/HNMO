@@ -1,0 +1,73 @@
+@* Leads from the Shared Host's panel, which has no world, to the same page of a season: one button for each season
+   that is on. Used where a whole page belongs to a season (MainLayout) and where only a part of a page does. *@
+@using System.Globalization
+@using HNMO.Web.AdminPanel.Services
+@inject IServiceProvider Services
+@inject NavigationManager Navigation
+
+<div class="alert alert-info" role="status" id="@this.Id">
+    @if (this.Title is { } title)
+    {
+        <h2 class="h5">@title</h2>
+    }
+    <p class="mb-2">@this.Text</p>
+    @if (this._panels.Count == 0)
+    {
+        <p class="mb-2">@L("No season is on.", "Chưa có mùa nào đang bật.")</p>
+        <a class="btn btn-primary btn-sm" href="seasons" title="@L("Switch a season on", "Bật một mùa")">@L("Seasons", "Các mùa")</a>
+    }
+    else
+    {
+        <div class="d-flex flex-wrap gap-2">
+            @foreach (var panel in this._panels)
+            {
+                var name = SeasonPanels.NameOf(panel.Season);
+                <a class="btn btn-primary btn-sm" id="@($"{this.Id}-{panel.Season}")" href="@(panel.Url + this.Address)" target="_top"
+                   title="@L($"Open this page in the {name} admin panel", $"Mở trang này trong trang quản trị {name}")">@name</a>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private IReadOnlyList<SeasonPanel> _panels = [];
+
+    /// <summary>
+    /// Gets the page's address in a season's panel. An account can have another id in each season's database, so its
+    /// editor leads to the account list.
+    /// </summary>
+    private string Address
+        => this.Route.TrimStart('/') is var route && route.StartsWith("edit-account/", StringComparison.OrdinalIgnoreCase) ? "accounts" : route;
+
+    /// <summary>Gets or sets the element id.</summary>
+    [Parameter]
+    [EditorRequired]
+    public string Id { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the page of the season's panel, relative to the panel's address, with its query.</summary>
+    [Parameter]
+    [EditorRequired]
+    public string Route { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the explanation.</summary>
+    [Parameter]
+    [EditorRequired]
+    public string Text { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the optional headline.</summary>
+    [Parameter]
+    public string? Title { get; set; }
+
+    /// <inheritdoc />
+    protected override void OnParametersSet()
+    {
+        // A page which only exists for some seasons (the Arena's, Season 9's) leads to those only.
+        var entry = AdminNavCatalog.FindByRoute(this.Route);
+        this._panels = SeasonPanels.ForServices(this.Services, this.Navigation.BaseUri, this.Navigation.Uri)
+            .Where(panel => panel is { Season: not SeasonPanels.SharedHost, Url: not null } && entry?.IsShownIn(panel.Season) is not false)
+            .ToList();
+    }
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+}

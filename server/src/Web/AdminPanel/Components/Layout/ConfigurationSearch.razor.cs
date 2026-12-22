@@ -294,7 +294,7 @@ public partial class ConfigurationSearch : IDisposable
     {
         try
         {
-            if (this.CanOpen("item-definitions") && this.ServiceProvider.GetService<IDataSource<GameConfiguration>>() is { } source)
+            if (this.CanOpen("item-definitions") && !AdminNavAccess.NeedsSeasonPanel("item-definitions") && this.ServiceProvider.GetService<IDataSource<GameConfiguration>>() is { } source)
             {
                 var config = await source.GetOwnerAsync(Guid.Empty, default).ConfigureAwait(true);
                 var itemTag = L("Item", "Vật phẩm");
@@ -323,8 +323,8 @@ public partial class ConfigurationSearch : IDisposable
                 && this.ServiceProvider.GetService<IPersistenceContextProvider>() is { } persistence
                 && this.ServiceProvider.GetService<IDataSource<GameConfiguration>>() is { } configSource)
             {
-                var config = await configSource.GetOwnerAsync(Guid.Empty, default).ConfigureAwait(true);
-                using var context = persistence.CreateNewPlayerContext(config);
+                var config = await configSource.GetOwnerUnlessSharedHostAsync().ConfigureAwait(true);
+                using var context = persistence.CreateNewPlayerContext(config!);
                 var playerTag = L("Account", "Tài khoản");
                 var accounts = await context.SearchAccountsAsync(query, 0, 3).ConfigureAwait(true);
                 foreach (var acc in accounts)

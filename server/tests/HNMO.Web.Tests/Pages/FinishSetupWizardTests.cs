@@ -436,7 +436,7 @@ public sealed class FinishSetupWizardTests : IDisposable
 
     /// <summary>
     /// Verifies paid plans never bypass Hub linking for multi-season admission and that
-    /// Arena is allowed with Classic 0.97d OR both Season 6.3 and Season 9 when Hub-linked (i306).
+    /// Arena is allowed with one other season (Season 6.3, Season 9 or Classic 0.97d) when Hub-linked (i301).
     /// </summary>
     [Test]
     public void Step3PaidPlanNeverBypassesHubLinkAndAllowsArenaWithClassicOrS6AndS9()

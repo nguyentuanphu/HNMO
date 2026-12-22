@@ -49,6 +49,29 @@ public static class AdminNavAccess
         "admin-guide",
         "db-log-retention",
         "setup",
+        "updates",
+    };
+
+    /// <summary>
+    /// The pages without a menu entry which work on the Shared Host: sign-in and error pages, old addresses which lead
+    /// to another page, and the parts of an account which every season shares.
+    /// </summary>
+    private static readonly HashSet<string> SharedHostPagesWithoutMenu = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "access-denied",
+        "accounts/{LoginName}/cash-shop",
+        "accounts/{LoginName}/links",
+        "config-updates",
+        "create-host-account",
+        "error",
+        "hnmo-update",
+        "host",
+        "licence",
+        "logfiles",
+        "login",
+        "not-found",
+        "server-log",
+        "stripe",
     };
 
     /// <summary>
@@ -63,6 +86,38 @@ public static class AdminNavAccess
         return entry.Scope == AdminNavScope.Shared
             || SharedHostExtraRoutes.Contains(entry.Route)
             || SeasonPanels.IsSharedHostSettingsRoute(entry.Route);
+    }
+
+    /// <summary>
+    /// Whether an address of this panel is a page of a season, on the Shared Host's panel which has no world. Such a
+    /// page isn't opened there: it would fail, or show the old copy of a world which has moved to its own database.
+    /// </summary>
+    /// <param name="url">The base-relative address.</param>
+    /// <returns><c>true</c> on the Shared Host for a page which only works in a season's panel.</returns>
+    public static bool NeedsSeasonPanel(string? url)
+        => HNMO.Interfaces.HnmoSeasonInstance.IsStandaloneSharedHostEnabled()
+            && FindTemplate(url) is { } template
+            && !WorksOnSharedHost(template);
+
+    private static bool WorksOnSharedHost(string template)
+        => AdminNavCatalog.FindByRoute(template) is { } entry
+            ? WorksOnSharedHost(entry)
+            : SharedHostPagesWithoutMenu.Contains(template);
+
+    private static string? FindTemplate(string? url)
+    {
+        var path = url ?? string.Empty;
+        var cut = path.IndexOfAny(['?', '#']);
+        var segments = (cut >= 0 ? path[..cut] : path).Split('/', StringSplitOptions.RemoveEmptyEntries);
+        foreach (var (template, _) in RouteTemplates.Value)
+        {
+            if (Matches(template, segments))
+            {
+                return string.Join('/', template);
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -236,6 +291,12 @@ public static class AdminNavAccess
 
     private static bool Matches(string[] template, string[] segments)
     {
+        if (template is [.., var last] && last.StartsWith("{*", StringComparison.Ordinal))
+        {
+            template = template[..^1];
+            segments = segments[..Math.Min(segments.Length, template.Length)];
+        }
+
         if (template.Length != segments.Length)
         {
             return false;

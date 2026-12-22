@@ -59,6 +59,13 @@ public sealed class BanAdminOperations(
     private static bool IsSharedKind(BanTargetKind kind)
         => kind is BanTargetKind.AccountBan or BanTargetKind.AccountMute or BanTargetKind.NetworkBan or BanTargetKind.DeviceBan;
 
+    /// <summary>
+    /// Bans and mutes of characters are kept by each season. What the Shared Host's database still holds of them is
+    /// the old copy of Season 6.3: changing it would do nothing.
+    /// </summary>
+    private static AdminOperationException CharactersAreInTheSeasons()
+        => new("Bans and mutes of characters are kept by each season. Open that season's admin panel.", AdminOperationErrorKind.InvalidInput);
+
     private BanManagerService ServiceFor(BanTargetKind kind)
         => this._injectedRows is null && IsSharedKind(kind) ? this.SharedService : this.Service;
 
@@ -133,11 +140,11 @@ public sealed class BanAdminOperations(
                         throw new AdminOperationException("Target login or character name is required.", AdminOperationErrorKind.InvalidInput);
                     }
 
-                    var cfg = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+                    var cfg = await configurations.GetOwnerUnlessSharedHostAsync(cancellationToken).ConfigureAwait(false);
                     if (kind is BanTargetKind.AccountBan or BanTargetKind.AccountMute)
                     {
                         var shared = this.SharedPersistence;
-                        using var context = shared.CreateNewPlayerContext(cfg);
+                        using var context = shared.CreateSharedPlayerContext(cfg);
                         var account = await context.GetAccountByLoginNameAsync(canonicalTarget, cancellationToken).ConfigureAwait(false)
                             ?? throw new AdminOperationException($"Account '{canonicalTarget}' not found.", AdminOperationErrorKind.InvalidInput);
                         canonicalTarget = account.LoginName;
@@ -177,6 +184,10 @@ public sealed class BanAdminOperations(
                                     },
                                     cancellationToken).ConfigureAwait(false);
                             }).ConfigureAwait(false);
+                    }
+                    else if (cfg is null)
+                    {
+                        throw CharactersAreInTheSeasons();
                     }
                     else
                     {
@@ -239,13 +250,18 @@ public sealed class BanAdminOperations(
             async actor =>
             {
                 AccountWriteOperations.ValidateReason(unbanReason);
+                if (HNMO.Interfaces.HnmoSeasonInstance.IsStandaloneSharedHostEnabled() && this.Service.Find(recordId) is { } record && !IsSharedKind(record.Kind))
+                {
+                    throw CharactersAreInTheSeasons();
+                }
+
                 var now = clock.GetUtcNow().UtcDateTime;
                 var updated = this.LiftRecord(recordId, actor.Id, unbanReason, now)
                     ?? throw new AdminOperationException("Moderation record not found.", AdminOperationErrorKind.InvalidInput);
 
                 if (updated.Kind is BanTargetKind.AccountBan or BanTargetKind.AccountMute or BanTargetKind.CharacterBan)
                 {
-                    var cfg = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+                    var cfg = await configurations.GetOwnerUnlessSharedHostAsync(cancellationToken).ConfigureAwait(false);
                     if (updated.Kind == BanTargetKind.AccountBan
                         && !this.ServiceFor(updated.Kind).HasOtherActiveAccountBan(updated.TargetDisplay, now))
                     {
@@ -256,7 +272,7 @@ public sealed class BanAdminOperations(
                             async () =>
                             {
                                 var shared = this.SharedPersistence;
-                                using var context = shared.CreateNewPlayerContext(cfg);
+                                using var context = shared.CreateSharedPlayerContext(cfg);
                                 if (await context.GetAccountByLoginNameAsync(updated.TargetDisplay, cancellationToken).ConfigureAwait(false) is { } account
                                     && account.State is AccountState.Banned or AccountState.TemporarilyBanned)
                                 {
@@ -286,7 +302,7 @@ public sealed class BanAdminOperations(
                             async () =>
                             {
                                 var shared = this.SharedPersistence;
-                                using var context = shared.CreateNewPlayerContext(cfg);
+                                using var context = shared.CreateSharedPlayerContext(cfg);
                                 if (await context.GetAccountByLoginNameAsync(updated.TargetDisplay, cancellationToken).ConfigureAwait(false) is { } mutedAccount)
                                 {
                                     mutedAccount.ChatBanUntil = null;
@@ -301,7 +317,7 @@ public sealed class BanAdminOperations(
                                 }
                             }).ConfigureAwait(false);
                     }
-                    else if (updated.Kind == BanTargetKind.CharacterBan)
+                    else if (updated.Kind == BanTargetKind.CharacterBan && cfg is not null)
                     {
                         using var context = persistence.CreateNewPlayerContext(cfg);
                         if (await context.GetAccountByCharacterNameAsync(updated.TargetDisplay, cancellationToken).ConfigureAwait(false) is { } owner
@@ -335,6 +351,12 @@ public sealed class BanAdminOperations(
         int offset,
         int limit)
     {
+        if (HNMO.Interfaces.HnmoSeasonInstance.IsStandaloneSharedHostEnabled())
+        {
+            var shared = this.SharedService.Search(query, kindFilter, activeOnly, nowUtc, 0, 200).Items.Where(r => IsSharedKind(r.Kind)).ToArray();
+            return (shared.Skip(Math.Max(0, offset)).Take(Math.Clamp(limit, 1, 200)).ToArray(), shared.Length);
+        }
+
         if (this._injectedRows is not null || ReferenceEquals(this.SharedRows, this.Rows))
         {
             return this.Service.Search(query, kindFilter, activeOnly, nowUtc, offset, limit);

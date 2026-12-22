@@ -206,6 +206,18 @@ public static class SeasonPanels
         return primary is null || primary.IsCurrent ? "accounts" : primary.Url + "accounts";
     }
 
+    /// <summary>The name of a panel as the season switcher shows it.</summary>
+    /// <param name="season">The season key or <see cref="SharedHost"/>.</param>
+    /// <returns>The name in the current language.</returns>
+    public static string NameOf(string season) => season switch
+    {
+        HnmoSeasonInstance.SeasonNine => Properties.Resources.SeasonNineButton,
+        HnmoSeasonInstance.Arena => Properties.Resources.ArenaButton,
+        HnmoSeasonInstance.Classic => Properties.Resources.ClassicButton,
+        SharedHost => System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi" ? "Máy chủ dùng chung" : "Shared Host",
+        _ => Properties.Resources.SeasonSixButton,
+    };
+
     private static readonly HashSet<string> SharedHostSettingRoutes = new(StringComparer.OrdinalIgnoreCase)
     {
         "accounts",

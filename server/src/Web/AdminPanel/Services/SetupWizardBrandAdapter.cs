@@ -148,7 +148,8 @@ public sealed class SetupWizardBrandAdapter : ISetupWizardBrandAdapter
             var json = holder.CustomConfiguration ?? "{}";
 
             var savedOk = false;
-            if ((!exists || this._pluginOperations is null) && this._configurations is not null)
+            if ((!exists || this._pluginOperations is null) && this._configurations is not null
+                && (this._pluginOperations is null || !HNMO.Interfaces.HnmoSeasonInstance.IsStandaloneSharedHostEnabled()))
             {
                 var gameConfigId = (await this._configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false)).GetId();
                 using var context = this._persistence.CreateNewContext();

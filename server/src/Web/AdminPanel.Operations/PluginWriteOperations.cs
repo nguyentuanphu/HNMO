@@ -156,6 +156,10 @@ public sealed class PluginWriteOperations(IPersistenceContextProvider persistenc
             {
                 configId = Guid.Empty;
             }
+            catch (OwnerNotFoundException) when (settings.HostMode == HnmoHostMode.Shared)
+            {
+                throw new AdminOperationException("Each season has its own settings of this plugin. Open that season's admin panel.", AdminOperationErrorKind.InvalidInput);
+            }
 
             if (hasGameConfig)
             {
@@ -201,6 +205,14 @@ public sealed class PluginWriteOperations(IPersistenceContextProvider persistenc
                 {
                     currentIsActive = item.IsActive;
                     currentConfiguration = item.CustomConfiguration;
+                }
+                else if (!hasGameConfig
+                    && await SharedPlugInSettingsAccess.ReadRawAsync(persistence, pluginId, effectiveStore, cancellationToken).ConfigureAwait(false) is { Exists: true } old)
+                {
+                    // The Shared Host's settings from before the seasons got databases of their own: they stay in use until
+                    // they are saved here for the first time, so that save has to start from them.
+                    currentIsActive = old.IsActive;
+                    currentConfiguration = old.CustomConfiguration;
                 }
             }
             else if (item is not null)

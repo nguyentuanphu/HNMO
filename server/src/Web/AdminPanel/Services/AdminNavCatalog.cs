@@ -233,6 +233,7 @@ public static class AdminNavCatalog
         ["db-log-retention"] = AdminNavScope.ThisSeason,
         ["topup-milestones"] = AdminNavScope.ThisSeason,
         ["vip"] = AdminNavScope.ThisSeason,
+        ["bug-reports"] = AdminNavScope.ThisSeason,
         ["coins-currencies"] = AdminNavScope.ThisSeason,
     };
 

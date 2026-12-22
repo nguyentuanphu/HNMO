@@ -427,6 +427,9 @@ public partial class Index : IDisposable
         return this._isLoadingStatistics ? "…" : Resources.DashboardNotAvailable;
     }
 
+    /// <summary>Gets a value indicating whether this panel is the Shared Host's, which has accounts but no world.</summary>
+    private static bool SharedHost => HnmoSeasonInstance.IsStandaloneSharedHostEnabled();
+
     private string GetGuildDetails()
     {
         var details = new List<string>(2);
@@ -454,6 +457,18 @@ public partial class Index : IDisposable
             this.Logger.LogWarning(ex, "Couldn't load the account statistics.");
         }
 
+        if (!SharedHost)
+        {
+            await this.LoadGuildStatisticsAsync().ConfigureAwait(true);
+        }
+
+        this._isLoadingStatistics = false;
+        this.LoadChecklist();
+        this.LoadTimeZone();
+    }
+
+    private async Task LoadGuildStatisticsAsync()
+    {
         try
         {
             this._guildStatistics = await this.ReadOperations.ReadGuildStatisticsAsync(default).ConfigureAwait(true);
@@ -462,10 +477,6 @@ public partial class Index : IDisposable
         {
             this.Logger.LogWarning(ex, "Couldn't load the guild statistics.");
         }
-
-        this._isLoadingStatistics = false;
-        this.LoadChecklist();
-        this.LoadTimeZone();
     }
 
     private void LoadTimeZone()

@@ -1150,7 +1150,9 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                 var referenceHandler = new ByDataSourceReferenceHandler(dataSource);
                 return referenceHandler;
             })
-            .AddSingleton<IDataSource<GameConfiguration>, GameConfigurationDataSource>();
+            .AddSingleton<IDataSource<GameConfiguration>>(provider => HostMode == HnmoHostMode.Shared
+                ? ActivatorUtilities.CreateInstance<SharedHostGameConfigurationSource>(provider)
+                : ActivatorUtilities.CreateInstance<GameConfigurationDataSource>(provider));
 
         RegisterHostedServerContainers(builder.Services)
             .AddNetworkObservation()
@@ -1436,8 +1438,10 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         using var context = persistenceContextProvider.CreateNewTypedContext(typeof(PlugInConfiguration), false);
 
         var configs = context.GetAsync<PlugInConfiguration>().AsTask().WaitAndUnwrapException().ToList();
-        if (HostMode == HnmoHostMode.Shared && configs.Count == 0)
+        if (HostMode == HnmoHostMode.Shared)
         {
+            // What is there belongs to the old copy of a world which has moved: it's used until the shared settings are
+            // saved for the first time, but never changed.
             return configs;
         }
 

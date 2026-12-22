@@ -1075,7 +1075,11 @@ app.MapGet("/data/{**path}", async (HttpContext context, string path) =>
 
     await gameFiles.ServeAsync(context, path).ConfigureAwait(false);
 });
-portalOptions.PlayableApiBaseUrlResolver = ResolvePrimaryAdminUrl;
+// The website's own requests need a world (accounts with their characters, market, guides): with a Shared Host they go to
+// the first season which is on, as without one. The web pages leave the season out for that one.
+portalOptions.PlayableApiBaseUrlResolver = HasArg("--Portal:ApiBaseUrl")
+    ? ResolvePrimaryAdminUrl
+    : BuildPlayableApiBaseUrlResolver(LoadLiveSettings, launcherOptions, ResolvePrimaryAdminUrl, portalOptions.ResolveSecondaryApiBaseUrl!);
 string? LiveSeasonSixUrl() => portalOptions.ResolveSecondaryApiBaseUrl!(HnmoSeasonInstance.SeasonSix);
 Website.Map(
     app,
@@ -1513,6 +1517,28 @@ internal partial class Program
                 HnmoSeasonInstance.Classic => classic ? adminAt(HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic), l?.AdminPort) : null,
                 _ => null,
             };
+        };
+
+    /// <summary>
+    /// Builds the resolver of the panel which answers the website's requests without a season. The Shared Host has no
+    /// world, so there it is the panel of the first season which is on; the host's own panel only when no season is on.
+    /// </summary>
+    internal static Func<string> BuildPlayableApiBaseUrlResolver(
+        Func<HostSettings?> loadLiveSettings,
+        LauncherOptions launcherOptions,
+        Func<string> resolveHostUrl,
+        Func<string, string?> resolveSeasonUrl)
+        => () =>
+        {
+            if (!(loadLiveSettings()?.StandaloneSharedHostMode ?? launcherOptions.StandaloneSharedHostMode))
+            {
+                return resolveHostUrl();
+            }
+
+            return resolveSeasonUrl(HnmoSeasonInstance.SeasonSix)
+                ?? resolveSeasonUrl(HnmoSeasonInstance.SeasonNine)
+                ?? resolveSeasonUrl(HnmoSeasonInstance.Classic)
+                ?? resolveHostUrl();
         };
 
     internal static void MapTopUpRoutes(

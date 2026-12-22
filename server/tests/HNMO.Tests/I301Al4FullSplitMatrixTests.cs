@@ -912,7 +912,7 @@ public class I301Al4FullSplitMatrixTests
 
     /// <summary>
     /// Verifies AN-3/AN-6 <see cref="SplitSeasonSixMigrator"/> predicates: <c>CashShopCoinGrant</c>
-    /// matches both <c>vipdaily:%</c> and <c>vip-daily:%</c>, shared-only tables are excluded,
+    /// matches all of Season 6.3's own daily VIP coins (<c>vipdaily:%</c>), shared-only tables are excluded,
     /// and <see cref="SplitSeasonSixMigrator.EvaluateSkipConditions"/> preserves idempotent skip branches.
     /// </summary>
     [Test]
@@ -925,7 +925,7 @@ public class I301Al4FullSplitMatrixTests
         {
             Assert.That(
                 coinFilter,
-                Is.EqualTo("""WHERE "AppliedAt" IS NULL AND ("Reference" LIKE 'vipdaily:%' OR "Reference" LIKE 'vip-daily:s6:%')"""));
+                Is.EqualTo("""WHERE "Reference" LIKE 'vipdaily:%'"""));
             Assert.That(pfsFilter, Does.StartWith("WHERE feature NOT IN ("));
             Assert.That(pfsFilter, Does.Contain("'accounts.softDelete'"));
 

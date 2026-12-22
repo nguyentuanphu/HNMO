@@ -187,6 +187,17 @@ public sealed class BanManagerService(IHnmoPlayerStateRowBackend backend)
         }
     }
 
+    /// <summary>Finds a moderation record.</summary>
+    /// <param name="recordId">The record identifier.</param>
+    /// <returns>The record, or <c>null</c> if not found.</returns>
+    public BanRecord? Find(string recordId)
+    {
+        lock (Gates.GetValue(backend, static _ => new()))
+        {
+            return this.LoadAllLocked().FirstOrDefault(r => r.Id == recordId);
+        }
+    }
+
     /// <summary>Lifts an active ban or mute record with a required reason.</summary>
     /// <param name="recordId">The record identifier.</param>
     /// <param name="liftedBy">The administrator lifting the penalty.</param>

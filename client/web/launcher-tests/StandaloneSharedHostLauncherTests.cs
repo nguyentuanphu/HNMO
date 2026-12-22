@@ -300,6 +300,42 @@ public class StandaloneSharedHostLauncherTests
         });
     }
 
+    /// <summary>
+    /// The website's requests without a season go to a panel with a world: the first season which is on, as the Shared
+    /// Host answers none of them. Without a Shared Host they stay at the host's panel.
+    /// </summary>
+    /// <param name="sharedHost">Whether the seasons run next to a Shared Host.</param>
+    /// <param name="seasonSix">Whether Season 6.3 is on.</param>
+    /// <param name="seasonNine">Whether Season 9 is on.</param>
+    /// <param name="classic">Whether Classic is on.</param>
+    /// <param name="expectedPort">The port of the expected panel.</param>
+    [TestCase(false, true, true, true, 8095)]
+    [TestCase(false, false, true, false, 8095)]
+    [TestCase(true, true, true, true, 8099)]
+    [TestCase(true, false, true, true, 8096)]
+    [TestCase(true, false, false, true, 8098)]
+    [TestCase(true, false, false, false, 8095)]
+    public void WebsiteWithoutASeasonAsksAPanelWithAWorld(bool sharedHost, bool seasonSix, bool seasonNine, bool classic, int expectedPort)
+    {
+        var settings = new HostSettings
+        {
+            StandaloneSharedHostMode = sharedHost,
+            AdminPort = 8095,
+            SeasonSixEnabled = seasonSix,
+            SeasonNineEnabled = seasonNine,
+            ClassicEnabled = classic,
+        };
+        var options = new LauncherOptions { AdminUrl = "http://127.0.0.1:8095", SeasonNineDataAvailable = true };
+        var seasons = Program.BuildSecondaryApiBaseUrlResolver(
+            () => settings,
+            options,
+            (offset, adminPort) => $"http://127.0.0.1:{(adminPort ?? 8095) + offset}");
+
+        var resolve = Program.BuildPlayableApiBaseUrlResolver(() => settings, options, () => "http://127.0.0.1:8095", seasons);
+
+        Assert.That(resolve(), Is.EqualTo($"http://127.0.0.1:{expectedPort}"));
+    }
+
     [Test]
     public void StandaloneLifecycleHelpersAndSecondarySnapshotsMatchSplitSemantics()
     {

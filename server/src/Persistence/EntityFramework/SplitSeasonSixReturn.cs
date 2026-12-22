@@ -221,6 +221,7 @@ public static class SplitSeasonSixReturn
         await MapAccountsAsync(db, tables).ConfigureAwait(false);
         await DeleteOldRowsAsync(db, tables).ConfigureAwait(false);
         var rows = await InsertRowsAsync(db, tables).ConfigureAwait(false);
+        await BringSharedSettingsBackAsync(db).ConfigureAwait(false);
         await DeleteLostAccountsAsync(db).ConfigureAwait(false);
         await CheckReferencesAsync(db).ConfigureAwait(false);
         await SplitSeasonSixMigrator.SyncSequencesAsync(
@@ -440,6 +441,31 @@ public static class SplitSeasonSixReturn
         }
 
         return rows;
+    }
+
+    /// <summary>
+    /// The settings of the whole server (name, website, news, VIP levels, bank transfers) are in a table of their own in the
+    /// new mode. The old mode reads them from the world's plug-in rows. The table is emptied, so that a later move starts with
+    /// what was set in between.
+    /// </summary>
+    private static async Task BringSharedSettingsBackAsync(Session db)
+    {
+        if (await db.CountAsync("SELECT count(*) FROM pg_tables WHERE schemaname = 'hnmo' AND tablename = 'shared_plugin_setting'").ConfigureAwait(false) == 0)
+        {
+            return;
+        }
+
+        await db.RunAsync("""
+            UPDATE config."PlugInConfiguration" p SET "IsActive" = s.is_active, "CustomConfiguration" = s.custom_configuration
+            FROM hnmo.shared_plugin_setting s WHERE p."TypeId" = s.type_id;
+            """).ConfigureAwait(false);
+        await db.RunAsync("""
+            INSERT INTO config."PlugInConfiguration" ("Id", "GameConfigurationId", "TypeId", "IsActive", "CustomConfiguration")
+            SELECT gen_random_uuid(), g."Id", s.type_id, s.is_active, s.custom_configuration
+            FROM hnmo.shared_plugin_setting s CROSS JOIN config."GameConfiguration" g
+            WHERE NOT EXISTS (SELECT 1 FROM config."PlugInConfiguration" p WHERE p."TypeId" = s.type_id);
+            """).ConfigureAwait(false);
+        await db.RunAsync("DELETE FROM hnmo.shared_plugin_setting;").ConfigureAwait(false);
     }
 
     /// <summary>An account which was deleted in the new mode doesn't come back, and neither do its characters.</summary>
