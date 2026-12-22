@@ -84,6 +84,7 @@ public sealed class SeasonAdmissionServiceTests
             var s9AndClassic = new HostSettings { SeasonSixEnabled = false, SeasonNineEnabled = true, ClassicEnabled = true };
             var arenaOnly = new HostSettings { SeasonSixEnabled = false, ArenaEnabled = true };
             var arenaWithS9Only = new HostSettings { SeasonSixEnabled = false, SeasonNineEnabled = true, ArenaEnabled = true };
+            var arenaWithS6Only = new HostSettings { SeasonSixEnabled = true, SeasonNineEnabled = false, ArenaEnabled = true };
 
             Assert.Multiple(() =>
             {
@@ -104,8 +105,16 @@ public sealed class SeasonAdmissionServiceTests
                 var rArena1 = service.EvaluateSave(arenaOnly, null);
                 Assert.That(rArena1.Allowed, Is.False);
                 Assert.That(rArena1.ReasonKey, Is.EqualTo("arenaRequiresBoth"));
+                Assert.That(rArena1.ReasonEn, Is.EqualTo("Arena needs one other season on: Season 6.3, Season 9 or Classic."));
+                Assert.That(rArena1.ReasonVi, Is.EqualTo("Đấu trường (Arena) cần bật thêm một season khác: Season 6.3, Season 9 hoặc Classic."));
 
-                Assert.That(service.EvaluateSave(arenaWithS9Only, null).ReasonKey, Is.EqualTo("arenaRequiresBoth"));
+                var rArenaS9Unlinked = service.EvaluateSave(arenaWithS9Only, null);
+                Assert.That(rArenaS9Unlinked.Allowed, Is.False);
+                Assert.That(rArenaS9Unlinked.ReasonKey, Is.EqualTo("hubLinkRequiredForMultiSeason"));
+
+                var rArenaS6Unlinked = service.EvaluateSave(arenaWithS6Only, null);
+                Assert.That(rArenaS6Unlinked.Allowed, Is.False);
+                Assert.That(rArenaS6Unlinked.ReasonKey, Is.EqualTo("hubLinkRequiredForMultiSeason"));
 
                 var arenaWithClassic = new HostSettings { SeasonSixEnabled = false, SeasonNineEnabled = false, ArenaEnabled = true, ClassicEnabled = true };
                 var rArenaClassicUnlinked = service.EvaluateSave(arenaWithClassic, null);
@@ -152,13 +161,24 @@ public sealed class SeasonAdmissionServiceTests
                 Assert.That(decision.MaxAllowed, Is.EqualTo(4));
                 Assert.That(linked.EvaluateStart(allFour, HnmoSeasonInstance.Classic).Allowed, Is.True);
 
-                var brokenArena = new HostSettings { SeasonSixEnabled = false, SeasonNineEnabled = true, ArenaEnabled = true };
-                Assert.That(linked.EvaluateSave(brokenArena, null).Allowed, Is.False);
-                Assert.That(linked.EvaluateSave(brokenArena, null).ReasonKey, Is.EqualTo("arenaRequiresBoth"));
+                var arenaAlone = new HostSettings { SeasonSixEnabled = false, SeasonNineEnabled = false, ArenaEnabled = true, ClassicEnabled = false };
+                var arenaAloneDecision = linked.EvaluateSave(arenaAlone, null);
+                Assert.That(arenaAloneDecision.Allowed, Is.False);
+                Assert.That(arenaAloneDecision.ReasonKey, Is.EqualTo("arenaRequiresBoth"));
+                Assert.That(arenaAloneDecision.ReasonEn, Is.EqualTo("Arena needs one other season on: Season 6.3, Season 9 or Classic."));
+                Assert.That(arenaAloneDecision.ReasonVi, Is.EqualTo("Đấu trường (Arena) cần bật thêm một season khác: Season 6.3, Season 9 hoặc Classic."));
+
+                var arenaWithS9Only = new HostSettings { SeasonSixEnabled = false, SeasonNineEnabled = true, ArenaEnabled = true, ClassicEnabled = false };
+                var arenaS9Decision = linked.EvaluateSave(arenaWithS9Only, null);
+                Assert.That(arenaS9Decision.Allowed, Is.True);
+                Assert.That(arenaS9Decision.EnabledCount, Is.EqualTo(2));
+                Assert.That(linked.EvaluateStart(arenaWithS9Only, HnmoSeasonInstance.Arena).Allowed, Is.True);
 
                 var arenaWithS6Only = new HostSettings { SeasonSixEnabled = true, SeasonNineEnabled = false, ArenaEnabled = true, ClassicEnabled = false };
-                Assert.That(linked.EvaluateSave(arenaWithS6Only, null).Allowed, Is.False);
-                Assert.That(linked.EvaluateSave(arenaWithS6Only, null).ReasonKey, Is.EqualTo("arenaRequiresBoth"));
+                var arenaS6Decision = linked.EvaluateSave(arenaWithS6Only, null);
+                Assert.That(arenaS6Decision.Allowed, Is.True);
+                Assert.That(arenaS6Decision.EnabledCount, Is.EqualTo(2));
+                Assert.That(linked.EvaluateStart(arenaWithS6Only, HnmoSeasonInstance.Arena).Allowed, Is.True);
 
                 var arenaWithClassic = new HostSettings { SeasonSixEnabled = false, SeasonNineEnabled = false, ArenaEnabled = true, ClassicEnabled = true };
                 var arenaClassicDecision = linked.EvaluateSave(arenaWithClassic, null);
@@ -349,8 +369,18 @@ public sealed class SeasonAdmissionServiceTests
             Assert.That(HnmoSeasonInstance.IsPlayableSeason(unlinkedMulti, HnmoSeasonInstance.Arena, isHubLinked: true), Is.True);
             Assert.That(HnmoSeasonInstance.IsPlayableSeason(unlinkedMulti, HnmoSeasonInstance.Classic, isHubLinked: true), Is.True);
 
-            var arenaMissingS9 = new HostSettings { SeasonSixEnabled = true, SeasonNineEnabled = false, ArenaEnabled = true };
-            Assert.That(HnmoSeasonInstance.IsPlayableSeason(arenaMissingS9, HnmoSeasonInstance.Arena, isHubLinked: true), Is.False);
+            var arenaAlone = new HostSettings { SeasonSixEnabled = false, SeasonNineEnabled = false, ArenaEnabled = true, ClassicEnabled = false };
+            Assert.That(HnmoSeasonInstance.IsPlayableSeason(arenaAlone, HnmoSeasonInstance.Arena, isHubLinked: true), Is.False);
+
+            var arenaWithS6 = new HostSettings { SeasonSixEnabled = true, SeasonNineEnabled = false, ArenaEnabled = true };
+            Assert.That(HnmoSeasonInstance.IsPlayableSeason(arenaWithS6, HnmoSeasonInstance.Arena, isHubLinked: true), Is.True);
+            Assert.That(HnmoSeasonInstance.IsPlayableSeason(arenaWithS6, HnmoSeasonInstance.SeasonSix, isHubLinked: true), Is.True);
+            Assert.That(HnmoSeasonInstance.IsPlayableSeason(arenaWithS6, HnmoSeasonInstance.Arena, isHubLinked: false), Is.False);
+
+            var arenaWithS9 = new HostSettings { SeasonSixEnabled = false, SeasonNineEnabled = true, ArenaEnabled = true };
+            Assert.That(HnmoSeasonInstance.IsPlayableSeason(arenaWithS9, HnmoSeasonInstance.Arena, isHubLinked: true), Is.True);
+            Assert.That(HnmoSeasonInstance.IsPlayableSeason(arenaWithS9, HnmoSeasonInstance.SeasonNine, isHubLinked: true), Is.True);
+            Assert.That(HnmoSeasonInstance.IsPlayableSeason(arenaWithS9, HnmoSeasonInstance.Arena, isHubLinked: false), Is.False);
 
             var arenaWithClassic = new HostSettings { SeasonSixEnabled = false, SeasonNineEnabled = false, ArenaEnabled = true, ClassicEnabled = true };
             Assert.That(HnmoSeasonInstance.IsPlayableSeason(arenaWithClassic, HnmoSeasonInstance.Arena, isHubLinked: true), Is.True);

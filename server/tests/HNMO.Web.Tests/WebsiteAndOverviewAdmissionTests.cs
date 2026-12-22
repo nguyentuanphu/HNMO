@@ -141,6 +141,41 @@ public sealed class WebsiteAndOverviewAdmissionTests
         });
     }
 
+    [Test]
+    public async Task LauncherInfoHidesSeasonNineAndArenaWhenDataS9IsMissingAsync()
+    {
+        var prevS9Data = Environment.GetEnvironmentVariable("HNMO_S9_DATA_AVAILABLE");
+        try
+        {
+            Environment.SetEnvironmentVariable("HNMO_S9_DATA_AVAILABLE", "0");
+            var settings = new FakeSettingsService(new HostSettings
+            {
+                SeasonSixEnabled = false,
+                SeasonNineEnabled = true,
+                ArenaEnabled = true,
+                ClassicEnabled = false,
+            });
+            var controller = new WebsiteController(
+                new Dictionary<int, IGameServer>(),
+                new WorldRegistryService(),
+                new InMemoryPersistenceContextProvider(),
+                settings)
+            {
+                ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+            };
+
+            var launcherResult = await controller.GetLauncherInfoAsync() as OkObjectResult;
+            Assert.That(launcherResult, Is.Not.Null);
+            var json = JsonSerializer.SerializeToElement(launcherResult!.Value, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            var seasonKeys = json.GetProperty("seasons").EnumerateArray().Select(s => s.GetProperty("id").GetString()).ToArray();
+            Assert.That(seasonKeys, Is.Empty, "Neither S9 nor Arena may be advertised when only S9 is on and Data_S9 is missing");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HNMO_S9_DATA_AVAILABLE", prevS9Data);
+        }
+    }
+
     private static HttpContextAccessor LocalHostRequest()
     {
         var context = new DefaultHttpContext();

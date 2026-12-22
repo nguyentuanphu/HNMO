@@ -93,7 +93,7 @@ public sealed record HostLatestVersion(bool Known, UpdateCheckResult? Latest);
 /// <param name="Version">This version.</param>
 /// <param name="LastBackup">The newest backup file, if any.</param>
 /// <param name="Problems">The problems.</param>
-/// <param name="ArenaDisabledByRuleNotice">Whether a legacy settings file had Arena enabled without both S6 and S9.</param>
+/// <param name="ArenaDisabledByRuleNotice">Whether a legacy settings file had Arena enabled without any other season (Season 6.3, Season 9, or Classic).</param>
 /// <param name="SharedAccountOutage">Active shared-account DB outage observed on fail-closed logins/writes, if any.</param>
 /// <param name="AccountLoginCaseConflicts">Pre-existing case-duplicate accounts delaying the lowercase unique index, if any.</param>
 /// <param name="NameDuplicates">Optional case-insensitive duplicate name issues blocking unique index creation.</param>
