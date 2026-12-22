@@ -121,6 +121,41 @@ public sealed class ContentActivationOperationsTests
     }
 
     /// <summary>
+    /// Restricting to 0.97d also switches the chosen content of an unknown version on in the Classic realm. In the other realms,
+    /// and for other content of an unknown version, it changes nothing.
+    /// </summary>
+    /// <param name="classic">If set to <c>true</c>, the realm is Classic.</param>
+    /// <param name="number">The number of the item.</param>
+    /// <param name="expected">Whether the item is on afterwards.</param>
+    [TestCase(true, (short)21, true)]
+    [TestCase(true, (short)43, false)]
+    [TestCase(false, (short)21, false)]
+    [NonParallelizable]
+    public async Task RestrictTo097dSwitchesChosenUnknownContentOnAsync(bool classic, short number, bool expected)
+    {
+        this._monster.Number = 78;
+        this._monster.IntroducedIn = GameVersion.Unknown;
+        this._monster.IsActive = false;
+        this._unknownItem.Group = 13;
+        this._unknownItem.Number = number;
+        this._unknownItem.IsActive = false;
+        ClassicRules.ActiveOverride = classic;
+        try
+        {
+            var operations = this.CreateOperations();
+            var preview = await operations.RestrictToGameVersionAsync(GameVersion.Version097d, false, null, default).ConfigureAwait(false);
+            await operations.RestrictToGameVersionAsync(GameVersion.Version097d, true, preview["confirmationToken"]!.GetValue<string>(), default).ConfigureAwait(false);
+        }
+        finally
+        {
+            ClassicRules.ActiveOverride = null;
+        }
+
+        Assert.That(this._monster.IsActive, Is.EqualTo(classic));
+        Assert.That(this._unknownItem.IsActive, Is.EqualTo(expected));
+    }
+
+    /// <summary>
     /// Explicit entries can be activated and deactivated, including content of an unknown version.
     /// </summary>
     [Test]

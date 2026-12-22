@@ -92,7 +92,9 @@ public sealed class ContentActivationOperations(IPersistenceContextProvider pers
         return this.ChangeAsync(
             "content_restrict_to_version",
             new { target = target.ToString() },
-            content => content.Entry.IntroducedIn == GameVersion.Unknown ? null : content.Entry.IntroducedIn <= target || (target == GameVersion.Version097d && BelongsToClassic(content.Entry)),
+            content => target == GameVersion.Version097d && BelongsToClassic(content.Entry) ? true
+                : content.Entry.IntroducedIn == GameVersion.Unknown ? null
+                : content.Entry.IntroducedIn <= target,
             null,
             apply,
             confirmationToken,
@@ -133,7 +135,7 @@ public sealed class ContentActivationOperations(IPersistenceContextProvider pers
             cancellationToken);
     }
 
-    /// <summary>Gets whether the entry came after 0.97d, but belongs to the Classic realm anyway, e.g. Marlon.</summary>
+    /// <summary>Gets whether the entry belongs to the Classic realm although it is not known as content of 0.97d, e.g. Marlon.</summary>
     private static bool BelongsToClassic(ContentActivationEntry entry) => ClassicRules.Active && entry.Type switch
     {
         ContentActivationType.Monsters => ClassicRules.LaterMonstersOfClassic.Any(number => entry.Key == $"{number}"),

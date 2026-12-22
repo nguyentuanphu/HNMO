@@ -15,6 +15,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.InvasionEvents;
 using HNMO.GameLogic.PlugIns.WanderingMerchants;
 using HNMO.Persistence.InMemory;
 using HNMO.Persistence.Initialization.Updates;
@@ -206,7 +207,7 @@ internal class ClassicOriginalContentGuardTests
         var configuration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
         if (existing)
         {
-            SetActiveOf097p(configuration, false);
+            SetActiveOfUpdate(configuration, false);
             await new EnableClassic097pContentUpdatePlugIn().ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
         }
 
@@ -284,6 +285,121 @@ internal class ClassicOriginalContentGuardTests
     }
 
     /// <summary>
+    /// The rings and pendants of an unknown version drop from monsters of Classic, for its classes, with the same kinds of options
+    /// as the ones of 0.97d. The Wizard's Ring only comes from the White Wizard invasion of 0.97r, so it has no monster here.
+    /// </summary>
+    [Test]
+    public async Task RingsAndPendantsOfUnknownVersionDropAsync()
+    {
+        using var context = (await CreateClassicAsync().ConfigureAwait(false)).CreateNewContext();
+        var configuration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+        var monsters = configuration.Maps.Where(map => map.IsActive).SelectMany(map => map.MonsterSpawns)
+            .Where(spawn => spawn is { SpawnTrigger: SpawnTrigger.Automatic, MonsterDefinition: { IsActive: true, ObjectKind: NpcObjectKind.Monster } })
+            .Select(spawn => spawn.MonsterDefinition!).Distinct().ToList();
+        var jewelery = configuration.Items.Where(item => item is { Group: 13, Number: >= 20 and <= 28 }).ToList();
+        var ringOfIce = configuration.Items.Single(item => item is { Group: 13, Number: 8 });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(jewelery, Has.Count.EqualTo(9));
+            foreach (var item in jewelery)
+            {
+                Assert.That(item is { IsActive: true, IntroducedIn: GameVersion.Unknown }, Is.True, item.Name.ToString());
+                Assert.That(ClassicRules.AllowedCharacterClassNumbers.All(number => item.QualifiedCharacters.Any(characterClass => characterClass.Number == number)), Is.True, item.Name.ToString());
+                Assert.That(
+                    item.PossibleItemOptions.SelectMany(option => option.PossibleOptions).Select(option => option.OptionType!.Name.ToString()).Distinct(),
+                    Is.SubsetOf(ringOfIce.PossibleItemOptions.SelectMany(option => option.PossibleOptions).Select(option => option.OptionType!.Name.ToString())),
+                    item.Name.ToString());
+                Assert.That(item.DropsFromMonsters, Is.EqualTo(item.Number != 20), item.Name.ToString());
+                Assert.That(
+                    !item.DropsFromMonsters || monsters.Any(monster => item.DropLevel <= monster[Stats.Level] && item.DropLevel > monster[Stats.Level] - 12),
+                    Is.True,
+                    item.Name.ToString());
+            }
+
+            // The ring and pendants are also part of ancient sets, like the Ring of Ice. Nothing on Classic drops ancient items.
+            Assert.That(
+                configuration.Monsters.Where(monster => monster.IsActive).SelectMany(monster => monster.DropItemGroups)
+                    .Concat(configuration.Maps.Where(map => map.IsActive).SelectMany(map => map.DropItemGroups))
+                    .Concat(configuration.Items.Where(item => item.IsActive).SelectMany(item => item.DropItems))
+                    .Where(group => group.ItemType == SpecialItemType.Ancient).Select(group => group.Description.ToString()),
+                Is.Empty);
+            Assert.That(
+                configuration.Monsters.Where(monster => monster.IsActive && monster.DropItemGroups.Any(group => group.PossibleItems.Any(item => item is { Group: 13, Number: 20 }))),
+                Is.Empty);
+            Assert.That(
+                configuration.CashShopConfiguration!.Packages.Where(package => package.IsForSale || package.Products.Any(product => !product.ItemDefinition!.IsActive)),
+                Is.Empty);
+        });
+    }
+
+    /// <summary>
+    /// Every Box of Kundun has a golden monster of the golden invasion on a map of Classic, and gives only content of Classic.
+    /// </summary>
+    [Test]
+    public async Task BoxesOfKundunComeFromGoldenMonstersAsync()
+    {
+        using var context = (await CreateClassicAsync().ConfigureAwait(false)).CreateNewContext();
+        var configuration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+        var invasion = configuration.PlugInConfigurations.Single(plugIn => plugIn.TypeId == typeof(GoldenInvasionPlugIn).GUID);
+        var spawns = InvasionConfigurationDefaults.Golden.Mobs
+            .Where(spawn => spawn.MapIds.All(mapId => configuration.Maps.Any(map => map.Number == mapId && map.IsActive)))
+            .Select(spawn => configuration.Monsters.Single(monster => monster.Number == spawn.MonsterId))
+            .Where(monster => monster.IsActive)
+            .ToList();
+        var box = configuration.Items.Single(item => item is { Group: 14, Number: 11 });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(invasion.IsActive, Is.True);
+            Assert.That(spawns.Select(monster => monster.Number), Is.EquivalentTo(new short[] { 43, 53, 54, 78, 79, 80, 81, 82, 83 }));
+            Assert.That(
+                spawns.SelectMany(monster => monster.DropItemGroups.Where(group => group.ItemLevel is not null && group.PossibleItems.Contains(box)).Select(group => ((int)monster.Number, (int)group.ItemLevel!))),
+                Is.EquivalentTo(new[] { (78, 8), (53, 9), (79, 10), (80, 11), (82, 12) }));
+            foreach (var group in box.DropItems.Where(group => group.SourceItemLevel is >= 8 and <= 12 && group.PossibleItems.Count > 0))
+            {
+                var given = group.PossibleItems.Where(item => item.IsActive).ToList();
+                Assert.That(given, Is.Not.Empty, group.Description.ToString());
+                Assert.That(given.Where(item => !ClassicRules.BelongsToClassic(item)), Is.Empty, group.Description.ToString());
+            }
+
+            // All other items of the Box of Kundun +5 came with 0.99G+ and the seasons.
+            Assert.That(
+                box.DropItems.Where(group => group.SourceItemLevel == 12).SelectMany(group => group.PossibleItems).Where(item => item.IsActive).Select(item => (item.Group, item.Number)),
+                Is.EqualTo(new[] { ((byte)0, (short)31) }),
+                "Rune Blade");
+        });
+    }
+
+    /// <summary>
+    /// Alex stands in Lorencia. Thompson has no place in the shipped data of any realm, so he only appears when a host spawns him.
+    /// Their shops sell content of Classic; the Armor of Guardsman of the castle siege, which the potion shops have, is off.
+    /// </summary>
+    [Test]
+    public async Task ShopsOfAlexAndThompsonAsync()
+    {
+        using var context = (await CreateClassicAsync().ConfigureAwait(false)).CreateNewContext();
+        var configuration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+        var alex = configuration.Monsters.Single(npc => npc.Number == 230);
+        var thompson = configuration.Monsters.Single(npc => npc.Number == 231);
+        var spawns = configuration.Maps.SelectMany(map => map.MonsterSpawns).ToList();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(alex.IsActive && thompson.IsActive, Is.True);
+            Assert.That(spawns.Where(spawn => spawn.MonsterDefinition == alex).Select(spawn => ((int)spawn.GameMap!.Number, (int)spawn.X1, (int)spawn.Y1)), Is.EqualTo(new[] { (0, 62, 130) }));
+            Assert.That(spawns.Where(spawn => spawn.MonsterDefinition == thompson), Is.Empty);
+            Assert.That(alex.MerchantStore!.Items.Where(item => !item.Definition!.IsActive), Is.Empty);
+            Assert.That(thompson.MerchantStore!.Items.Where(item => !item.Definition!.IsActive).Select(item => (item.Definition!.Group, item.Definition.Number)), Is.EqualTo(new[] { ((byte)13, (short)29) }));
+            foreach (var store in new[] { alex.MerchantStore, thompson.MerchantStore })
+            {
+                Assert.That(store.GetOfferedItems(), Is.Not.Empty);
+                Assert.That(store.GetOfferedItems().Where(item => !ClassicRules.BelongsToClassic(item.Definition!)), Is.Empty);
+            }
+        });
+    }
+
+    /// <summary>
     /// The update brings an existing Classic database to the state of a new one. It keeps what the host edited or switched off,
     /// a second run changes nothing, and when the host switches the content off afterwards, it is not offered again.
     /// </summary>
@@ -297,7 +413,7 @@ internal class ClassicOriginalContentGuardTests
         var update = new EnableClassic097pContentUpdatePlugIn();
         var entry = (await context.GetAsync<ConfigurationUpdate>().ConfigureAwait(false)).Single(installed => installed.Key == update.Key);
         await context.DeleteAsync(entry).ConfigureAwait(false);
-        SetActiveOf097p(configuration, false);
+        SetActiveOfUpdate(configuration, false);
 
         // What the host edited.
         var marlon = configuration.Monsters.Single(npc => npc.Number == 229);
@@ -334,7 +450,7 @@ internal class ClassicOriginalContentGuardTests
         await update.ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
         AssertState();
 
-        SetActiveOf097p(configuration, false);
+        SetActiveOfUpdate(configuration, false);
         await context.SaveChangesAsync().ConfigureAwait(false);
         Assert.That(await service.DetermineAvailableUpdatesAsync().ConfigureAwait(false), Is.Empty);
     }
@@ -385,10 +501,10 @@ internal class ClassicOriginalContentGuardTests
         return [classic, seasonNine];
     }
 
-    private static void SetActiveOf097p(GameConfiguration configuration, bool isActive)
+    private static void SetActiveOfUpdate(GameConfiguration configuration, bool isActive)
     {
-        configuration.Monsters.Single(npc => npc.Number == 229).IsActive = isActive;
-        configuration.Items.Where(item => item is { Group: 4, Number: 19 } or { Group: 15, Number: >= 16 and <= 18 }).ToList().ForEach(item => item.IsActive = isActive);
+        configuration.Monsters.Where(npc => npc.Number is 78 or (>= 80 and <= 83) or (>= 229 and <= 231)).ToList().ForEach(npc => npc.IsActive = isActive);
+        configuration.Items.Where(item => item is { Group: 4, Number: 19 } or { Group: 13, Number: >= 20 and <= 28 } or { Group: 15, Number: >= 16 and <= 18 }).ToList().ForEach(item => item.IsActive = isActive);
     }
 
     private static HashSet<string> ActiveStates(GameConfiguration configuration) =>

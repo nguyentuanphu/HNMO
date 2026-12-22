@@ -101,17 +101,27 @@ public static class ClassicRules
     ]);
 
     /// <summary>
-    /// The monsters and NPCs which came after 0.97d, but belong to Classic anyway: Marlon with his quests of 0.97p.
+    /// The monsters and NPCs which belong to Classic although they are not known as content of 0.97d.
     /// </summary>
-    public static IReadOnlySet<short> LaterMonstersOfClassic { get; } = new HashSet<short> { 229 };
+    public static IReadOnlySet<short> LaterMonstersOfClassic { get; } = new HashSet<short>
+    {
+        229, // Marlon with his quests of 0.97p
+
+        // Their first version is not known. The owner chose to have them on.
+        78, 80, 81, 82, 83, // Golden invasion: Golden Goblin, Lizard King, Vepar, Tantallos, Wheel
+        230, 231, // Alex, Thompson the Merchant
+    };
 
     /// <summary>
-    /// The items which came after 0.97d, but belong to Classic anyway: the Great Reign Crossbow and the scrolls of Decay, Ice Storm
-    /// and Nova of 0.97p.
+    /// The items which belong to Classic although they are not known as content of 0.97d.
     /// </summary>
     public static IReadOnlySet<(byte Group, short Number)> LaterItemsOfClassic { get; } = new HashSet<(byte Group, short Number)>
     {
-        (4, 19), (15, 16), (15, 17), (15, 18),
+        (4, 19), (15, 16), (15, 17), (15, 18), // 0.97p: Great Reign Crossbow, scrolls of Decay, Ice Storm and Nova
+
+        // Their first version is not known. The owner chose to have them on.
+        (13, 20), (13, 21), (13, 22), (13, 23), (13, 24), // Wizard's Ring, rings of Fire, Earth, Wind and Magic
+        (13, 25), (13, 26), (13, 27), (13, 28), // Pendants of Ice, Wind, Water and Ability
     };
 
     /// <summary>Gets or sets a test override for <see cref="Active"/> (<c>null</c> = read <see cref="HnmoSeasonInstance.IsClassic"/>).</summary>

@@ -63,8 +63,8 @@ internal class Version097dDataInitializationTests
 
     /// <summary>
     /// Unknown-version (<see cref="GameVersion.Unknown"/>) and post-0.97d items and monsters
-    /// must start inactive by default in <see cref="Version097d.DataInitialization"/> (C3), except the content of 0.97p
-    /// which belongs to Classic: Marlon, the Great Reign Crossbow and the scrolls of Decay, Ice Storm and Nova.
+    /// must start inactive by default in <see cref="Version097d.DataInitialization"/> (C3), except the content
+    /// which belongs to Classic anyway: some of 0.97p, and some of an unknown version which the owner chose.
     /// </summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
@@ -85,12 +85,22 @@ internal class Version097dDataInitializationTests
             .Where(m => m.IsActive && (m.IntroducedIn == GameVersion.Unknown || m.IntroducedIn > GameVersion.Version097d))
             .Select(m => $"{m.Number} {m.Designation} ({m.IntroducedIn})")
             .ToList();
-        var itemsOf097p = new[] { "4:19 Great Reign Crossbow (Version097p)", "15:16 Scroll of Decay (Version097p)", "15:17 Scroll of Ice Storm (Version097p)", "15:18 Scroll of Nova (Version097p)" };
+        var expectedItems = new[]
+        {
+            "4:19 Great Reign Crossbow (Version097p)", "15:16 Scroll of Decay (Version097p)", "15:17 Scroll of Ice Storm (Version097p)", "15:18 Scroll of Nova (Version097p)",
+            "13:20 Wizard's Ring (Unknown)", "13:21 Ring of Fire (Unknown)", "13:22 Ring of Earth (Unknown)", "13:23 Ring of Wind (Unknown)", "13:24 Ring of Magic (Unknown)",
+            "13:25 Pendant of Ice (Unknown)", "13:26 Pendant of Wind (Unknown)", "13:27 Pendant of Water (Unknown)", "13:28 Pendant of Ability (Unknown)",
+        };
+        var expectedMonsters = new[]
+        {
+            "229 Marlon (Version097p)", "230 Alex (Unknown)", "231 Thompson the Merchant (Unknown)",
+            "78 Golden Goblin (Unknown)", "80 Golden Lizard King (Unknown)", "81 Golden Vepar (Unknown)", "82 Golden Tantallos (Unknown)", "83 Golden Wheel (Unknown)",
+        };
 
         Assert.Multiple(() =>
         {
-            Assert.That(activeUnknownItems, Is.EquivalentTo(itemsOf097p), "Unknown or other post-0.97d items must start inactive: " + string.Join(", ", activeUnknownItems.Take(20)));
-            Assert.That(activeUnknownMonsters, Is.EquivalentTo(new[] { "229 Marlon (Version097p)" }), "Unknown or other post-0.97d monsters must start inactive: " + string.Join(", ", activeUnknownMonsters.Take(20)));
+            Assert.That(activeUnknownItems, Is.EquivalentTo(expectedItems), "Unknown or other post-0.97d items must start inactive: " + string.Join(", ", activeUnknownItems.Take(20)));
+            Assert.That(activeUnknownMonsters, Is.EquivalentTo(expectedMonsters), "Unknown or other post-0.97d monsters must start inactive: " + string.Join(", ", activeUnknownMonsters.Take(20)));
             Assert.That(config.Items.Any(i => i.IsActive && i.IntroducedIn > GameVersion.Unknown && i.IntroducedIn <= GameVersion.Version097d), Is.True, "Core 0.97d items must stay active.");
             Assert.That(config.Monsters.Any(m => m.IsActive && m.IntroducedIn > GameVersion.Unknown && m.IntroducedIn <= GameVersion.Version097d), Is.True, "Core 0.97d monsters must stay active.");
         });

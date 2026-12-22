@@ -14,6 +14,7 @@ using HNMO.GameLogic.PlayerActions.ItemConsumeActions;
 using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.PlayerActions.Quests;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.InvasionEvents;
 using HNMO.GameLogic.PlugIns.WanderingMerchants;
 using HNMO.Interfaces;
 using HNMO.Persistence.InMemory;
@@ -25,6 +26,7 @@ using Moq;
 /// <summary>
 /// Plays the content of 0.97p with the data of a new Classic database: the quests of Marlon with their dropped items, the skill
 /// combo of the Blade Knight, the Great Reign Crossbow and the scrolls of Decay, Ice Storm and Nova.
+/// Also the content of an unknown version: the golden monsters with their boxes, the rings and the pendants.
 /// </summary>
 [TestFixture]
 [NonParallelizable]
@@ -191,6 +193,81 @@ public sealed class ClassicMarlonQuestTests
             var isWorn = ReferenceEquals(player.Inventory.GetItem(0), crossbow);
             Assert.That(player.SkillList!.ContainsSkill(24), Is.EqualTo(isWorn));
             return isWorn;
+        }
+    }
+
+    /// <summary>
+    /// The golden invasion brings all golden monsters to the maps of Classic. The killed ones drop the boxes, and the boxes give
+    /// only content of Classic.
+    /// </summary>
+    [Test]
+    public async Task GoldenInvasionBringsTheBoxesAsync()
+    {
+        var configuration = InvasionConfigurationDefaults.Golden;
+        configuration.PreStartMessageDelay = TimeSpan.Zero;
+        configuration.TaskDuration = TimeSpan.Zero;
+        var invasion = new GoldenInvasionPlugIn { Configuration = configuration };
+        invasion.ForceStart();
+        await invasion.ExecuteTaskAsync(this._gameContext).ConfigureAwait(false); // prepared
+        await invasion.ExecuteTaskAsync(this._gameContext).ConfigureAwait(false); // started
+
+        var counts = new Dictionary<(int Map, int Monster), int>();
+        foreach (var mapId in new ushort[] { 0, 2, 3, 7, 8 })
+        {
+            var map = await this._gameContext.GetMapAsync(mapId).ConfigureAwait(false);
+            foreach (var group in map!.GetAttackablesInRange(new Pathfinding.Point(128, 128), 300).OfType<Monster>().Where(monster => monster.Definition.Number is >= 78 and <= 83).GroupBy(monster => monster.Definition.Number))
+            {
+                counts[(mapId, group.Key)] = group.Count();
+            }
+        }
+
+        await invasion.ExecuteTaskAsync(this._gameContext).ConfigureAwait(false); // finished
+        Assert.That(counts.Where(count => count.Key.Monster != 79).Select(count => (count.Key.Map, count.Key.Monster, count.Value)), Is.EquivalentTo(new[] { (3, 78, 20), (7, 80, 10), (7, 81, 20), (8, 82, 10), (8, 83, 20) }));
+
+        var player = await this.EnterAsync(BladeKnight, 250).ConfigureAwait(false);
+        player.SetCurrentMapSilently(await this._gameContext.GetMapAsync(8).ConfigureAwait(false));
+        foreach (var (number, boxLevel) in new[] { (78, 8), (80, 11), (82, 12) })
+        {
+            var (items, _) = await this._dropGenerator.GenerateItemDropsAsync(this._configuration.Monsters.Single(monster => monster.Number == number), 0, player).ConfigureAwait(false);
+            var box = items.Single(item => item.Definition is { Group: 14, Number: 11 });
+            Assert.That(box.Level, Is.EqualTo(boxLevel));
+
+            var given = Enumerable.Range(0, 2000)
+                .Select(_ => this._dropGenerator.GenerateItemDrop(box.Definition!.DropItems.Where(group => group.SourceItemLevel == boxLevel)).Item?.Definition)
+                .OfType<ItemDefinition>().Distinct().ToList();
+            Assert.That(given, Is.Not.Empty);
+            Assert.That(given.Where(item => !item.IsActive || !ClassicRules.BelongsToClassic(item)), Is.Empty);
+        }
+    }
+
+    /// <summary>All classes of Classic can wear the rings and pendants, and get their effect.</summary>
+    /// <param name="characterClass">The number of the character class.</param>
+    [TestCase((byte)0)]
+    [TestCase(SoulMaster)]
+    [TestCase((byte)4)]
+    [TestCase(BladeKnight)]
+    [TestCase(FairyElf)]
+    [TestCase(MuseElf)]
+    [TestCase((byte)12)]
+    public async Task RingsAndPendantsCanBeWornAsync(byte characterClass)
+    {
+        foreach (var (number, effect) in new[]
+                 {
+                     (20, Stats.AttackSpeedAny), (21, Stats.FireResistance), (22, Stats.EarthResistance), (23, Stats.WindResistance), (24, null),
+                     (25, Stats.IceResistance), (26, Stats.WindResistance), (27, Stats.WaterResistance), (28, null),
+                 })
+        {
+            var player = await this.EnterAsync(characterClass, 50).ConfigureAwait(false);
+            var before = effect is null ? 0 : player.Attributes![effect];
+            var item = player.PersistenceContext.CreateNew<Item>();
+            item.Definition = this._configuration.Items.Single(definition => definition.Group == 13 && definition.Number == number);
+            item.Durability = item.Definition.Durability;
+            var slot = (byte)(number < 25 ? 10 : 9);
+            await player.Inventory!.AddItemAsync(12, item).ConfigureAwait(false);
+            await new MoveItemAction().MoveItemAsync(player, 12, Storages.Inventory, slot, Storages.Inventory).ConfigureAwait(false);
+
+            Assert.That(player.Inventory.GetItem(slot), Is.SameAs(item), item.Definition.Name.ToString());
+            Assert.That(effect is null || player.Attributes![effect] > before, Is.True, item.Definition.Name.ToString());
         }
     }
 

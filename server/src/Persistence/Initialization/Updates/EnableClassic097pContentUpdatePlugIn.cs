@@ -12,8 +12,9 @@ using HNMO.PlugIns;
 
 /// <summary>
 /// Switches on the content of 0.97p which belongs to Classic on existing Classic databases: Marlon, who stands in the world
-/// and has the quests already, the Great Reign Crossbow, and the scrolls of Decay, Ice Storm and Nova.
-/// New databases have it from the start.
+/// and has the quests already, the Great Reign Crossbow, and the scrolls of Decay, Ice Storm and Nova. It does the same for
+/// the content of an unknown version which the owner chose to have on: the rings and pendants, the golden monsters, Alex and
+/// Thompson (see <see cref="ClassicRules"/>). New databases have it from the start.
 /// </summary>
 /// <remarks>
 /// It runs once and changes nothing but the active state, so the values which a host edited stay,
