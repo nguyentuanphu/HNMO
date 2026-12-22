@@ -45,7 +45,8 @@ public static class UserFile
 
     private static readonly ConcurrentDictionary<string, object> Locks = new(PathComparer);
 
-    private static readonly ConcurrentDictionary<string, bool> NotRead = new(PathComparer);
+    /// <summary>Files which could not be read, with the reason.</summary>
+    private static readonly ConcurrentDictionary<string, UserFileState> NotRead = new(PathComparer);
 
     /// <summary>Returns the full path, or null when it is relative or can't be a path.</summary>
     /// <param name="path">The path as given.</param>
@@ -203,7 +204,7 @@ public static class UserFile
 
         if (state is UserFileState.Damaged or UserFileState.Unavailable)
         {
-            NotRead[target] = true;
+            NotRead[target] = state;
         }
         else
         {
@@ -211,6 +212,24 @@ public static class UserFile
         }
 
         return state;
+    }
+
+    /// <summary>
+    /// Reads a JSON file again which was busy when it was read before. Use it before saving, so that what the file
+    /// holds is joined with the new content and not replaced by it.
+    /// </summary>
+    /// <typeparam name="T">The type of the content.</typeparam>
+    /// <param name="path">The file.</param>
+    /// <param name="options">The JSON options.</param>
+    /// <param name="value">The content, or null.</param>
+    /// <returns>True if the file was busy before and could be read now.</returns>
+    public static bool TryReadMissedJson<T>(string path, JsonSerializerOptions? options, out T? value)
+        where T : class
+    {
+        value = null;
+        return NotRead.TryGetValue(Path.GetFullPath(path), out var state)
+            && state == UserFileState.Unavailable
+            && ReadJson(path, options, out value) == UserFileState.Read;
     }
 
     /// <summary>Writes a JSON file in one step, after keeping a copy of a file which could not be read before.</summary>

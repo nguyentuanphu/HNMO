@@ -589,6 +589,61 @@ public sealed class AvaloniaUiLayoutTests
         }
     }
 
+    /// <summary>Read-only files of the player don't end the launcher: it goes on and says so in the player's language.</summary>
+    [Test]
+    public void MainWindow_GoesOnWhenServersAndSettingsAreReadOnly()
+    {
+        if (OperatingSystem.IsLinux() &&
+            string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY")) &&
+            string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")))
+        {
+            Assert.Ignore("Needs a display.");
+        }
+
+        EnsureAvaloniaInitialized();
+        var tempRoot = Path.Combine(Path.GetTempPath(), "hnmo-mac-readonly-" + Guid.NewGuid().ToString("N"));
+        var clientDir = Path.Combine(tempRoot, "client");
+        var userDir = Path.Combine(tempRoot, "user");
+        Directory.CreateDirectory(clientDir);
+        Directory.CreateDirectory(userDir);
+        var catalog = ServerCatalog.GetCatalogFilePath(userDir);
+        var settings = ClientSettings.GetDefaultFilePath(userDir);
+        ServerCatalog.Save([new SavedServerEntry { Name = "Old", Host = "127.0.0.1", Port = 44406 }], catalog);
+        ClientSettings.Save(new ClientSettings(), settings);
+        File.SetAttributes(catalog, FileAttributes.ReadOnly);
+        File.SetAttributes(settings, FileAttributes.ReadOnly);
+        try
+        {
+            var win = new MainWindow(
+                initialJoinUri: "hnmo://join?host=127.0.0.1&port=44706&season=classic",
+                overrideClientRoot: clientDir,
+                overrideUserDataDir: userDir,
+                autoRefreshOnOpen: false);
+            try
+            {
+                var feedback = win.FindControl<TextBlock>("StatusFeedbackText");
+                Assert.That(feedback!.Text, Is.EqualTo(LauncherLocalization.Get("ErrorSaveFailed", win.CurrentLanguage)));
+                win.SelectSeason("arena");
+                win.SwitchLanguage(LauncherLanguage.Vietnamese);
+                Assert.Multiple(() =>
+                {
+                    Assert.That(win.GetSelectedServer()!.SelectedSeason, Is.EqualTo("arena"));
+                    Assert.That(feedback.Text, Is.EqualTo(LauncherLocalization.Get("ErrorSaveFailed", LauncherLanguage.Vietnamese)));
+                });
+            }
+            finally
+            {
+                win.Close();
+            }
+        }
+        finally
+        {
+            File.SetAttributes(catalog, FileAttributes.Normal);
+            File.SetAttributes(settings, FileAttributes.Normal);
+            Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
     private static void EnsureAvaloniaInitialized()
     {
         if (_avaloniaInitialized || Application.Current is not null)

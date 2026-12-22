@@ -197,7 +197,7 @@ public sealed partial class MainWindow : Window
     {
         this._language = language;
         this._settings.Language = LauncherLocalization.ToLanguageTag(language);
-        ClientSettings.Save(this._settings, ClientSettings.GetDefaultFilePath(this._userDataDir));
+        this.TrySave(this.SaveSettings);
         this.RenderAllUi();
     }
 
@@ -843,7 +843,7 @@ public sealed partial class MainWindow : Window
             {
                 this._selectedServer = server;
                 this._settings.SelectedServerKey = server.GetStableKey();
-                ClientSettings.Save(this._settings, ClientSettings.GetDefaultFilePath(this._userDataDir));
+                this.TrySave(this.SaveSettings);
                 this.RenderAllUi();
                 if (this._isClosed)
                 {
@@ -961,8 +961,23 @@ public sealed partial class MainWindow : Window
 
     private void PersistCatalog()
     {
-        ServerCatalog.Save(this._servers, ServerCatalog.GetCatalogFilePath(this._userDataDir));
-        ClientSettings.Save(this._settings, ClientSettings.GetDefaultFilePath(this._userDataDir));
+        this.TrySave(() => ServerCatalog.Save(this._servers, ServerCatalog.GetCatalogFilePath(this._userDataDir)));
+        this.TrySave(this.SaveSettings);
+    }
+
+    private void SaveSettings() => ClientSettings.Save(this._settings, ClientSettings.GetDefaultFilePath(this._userDataDir));
+
+    /// <summary>Saves a file of the player. If that fails, the launcher goes on and says so.</summary>
+    private void TrySave(Action save)
+    {
+        try
+        {
+            save();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            this._lastErrorOrInfo = LauncherLocalization.Get("ErrorSaveFailed", this._language);
+        }
     }
 
     private async Task RefreshAllAsync(CancellationToken cancellationToken)

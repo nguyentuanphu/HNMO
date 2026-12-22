@@ -53,11 +53,35 @@ public static class ServerCatalog
     {
         var path = string.IsNullOrWhiteSpace(catalogPath) ? GetCatalogFilePath() : catalogPath;
         _ = UserFile.ReadJson<List<SavedServerEntry>>(path, JsonOptions, out var parsed);
-        if (parsed is null)
+        return parsed is null ? [] : KeepValid(parsed);
+    }
+
+    /// <summary>
+    /// Saves the server catalog in one step. A catalog which could not be read before is kept as a copy. If it was
+    /// only busy and can be read now, its servers are added to <paramref name="servers"/>, so that none is lost.
+    /// </summary>
+    /// <param name="servers">Servers to persist.</param>
+    /// <param name="catalogPath">Optional explicit JSON path.</param>
+    public static void Save(IList<SavedServerEntry> servers, string? catalogPath = null)
+    {
+        ArgumentNullException.ThrowIfNull(servers);
+        var path = string.IsNullOrWhiteSpace(catalogPath) ? GetCatalogFilePath() : catalogPath;
+        if (!servers.IsReadOnly && UserFile.TryReadMissedJson<List<SavedServerEntry>>(path, JsonOptions, out var missed))
         {
-            return new List<SavedServerEntry>();
+            foreach (var entry in KeepValid(missed!))
+            {
+                if (!servers.Any(s => string.Equals(s.GetStableKey(), entry.GetStableKey(), StringComparison.OrdinalIgnoreCase)))
+                {
+                    servers.Add(entry);
+                }
+            }
         }
 
+        UserFile.WriteJson(path, servers, JsonOptions);
+    }
+
+    private static List<SavedServerEntry> KeepValid(List<SavedServerEntry> parsed)
+    {
         var cleaned = new List<SavedServerEntry>();
         foreach (var item in parsed)
         {
@@ -74,18 +98,6 @@ public static class ServerCatalog
         }
 
         return cleaned;
-    }
-
-    /// <summary>
-    /// Saves the server catalog in one step. A catalog which could not be read before is kept as a copy.
-    /// </summary>
-    /// <param name="servers">Servers to persist.</param>
-    /// <param name="catalogPath">Optional explicit JSON path.</param>
-    public static void Save(IEnumerable<SavedServerEntry> servers, string? catalogPath = null)
-    {
-        ArgumentNullException.ThrowIfNull(servers);
-        var path = string.IsNullOrWhiteSpace(catalogPath) ? GetCatalogFilePath() : catalogPath;
-        UserFile.WriteJson(path, servers.ToList(), JsonOptions);
     }
 
     /// <summary>

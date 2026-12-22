@@ -106,9 +106,9 @@ public sealed class UserStoreTests
         Assert.That(this.Copies(path), Has.Length.EqualTo(1));
     }
 
-    /// <summary>A server list which was busy when it was read is not lost by the next save.</summary>
+    /// <summary>A server list which was busy when it was read is joined with the new one by the next saves.</summary>
     [Test]
-    public void BusyServerListIsKeptAside()
+    public void BusyServerListIsJoined()
     {
         var path = Path.Combine(this._root, "servers.json");
         ServerCatalog.Save([new SavedServerEntry { Name = "Old", Host = "old.example", Port = 44406 }], path);
@@ -117,8 +117,10 @@ public sealed class UserStoreTests
             Assert.That(ServerCatalog.Load(path), Is.Empty);
         }
 
-        ServerCatalog.Save([], path);
-        Assert.That(File.ReadAllText(this.Copies(path).Single()), Does.Contain("old.example"));
+        var servers = new List<SavedServerEntry> { new() { Name = "New", Host = "new.example", Port = 44406 } };
+        ServerCatalog.Save(servers, path);
+        ServerCatalog.Save(servers, path);
+        Assert.That(ServerCatalog.Load(path).Select(s => s.Host), Is.EquivalentTo(new[] { "old.example", "new.example" }));
     }
 
     /// <summary>The start information carries the realm in the environment, never on the command line.</summary>

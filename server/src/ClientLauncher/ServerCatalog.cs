@@ -234,10 +234,25 @@ public static class ServerCatalog
         return entries ?? new List<SavedServerEntry>();
     }
 
-    /// <summary>Saves the server list to <paramref name="path"/>. A list which could not be read before is kept as a copy.</summary>
-    public static void Save(IReadOnlyList<SavedServerEntry> entries, string? path = null)
+    /// <summary>
+    /// Saves the server list to <paramref name="path"/>. A list which could not be read before is kept as a copy. If it
+    /// was only busy and can be read now, its servers are added to <paramref name="entries"/>, so that none is lost.
+    /// </summary>
+    public static void Save(IList<SavedServerEntry> entries, string? path = null)
     {
-        UserFile.WriteJson(path ?? DefaultPath, entries, JsonOptions);
+        var file = path ?? DefaultPath;
+        if (!entries.IsReadOnly && UserFile.TryReadMissedJson<List<SavedServerEntry>>(file, JsonOptions, out var missed))
+        {
+            foreach (var entry in missed!)
+            {
+                if (!entries.Any(e => string.Equals(e.Host, entry.Host, StringComparison.OrdinalIgnoreCase) && e.Port == entry.Port))
+                {
+                    entries.Add(entry);
+                }
+            }
+        }
+
+        UserFile.WriteJson(file, entries, JsonOptions);
     }
 
     /// <summary>Inserts or updates a server from an <c>hnmo://join?...</c> link.</summary>

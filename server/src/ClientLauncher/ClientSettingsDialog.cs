@@ -133,11 +133,7 @@ internal partial class ClientSettingsDialog : Form
             config.Save();
         }
 
-        if (!this.SaveIniOverrides())
-        {
-            // Stay open, so the player can try again.
-            this.DialogResult = DialogResult.None;
-        }
+        this.SaveIniOverridesOrStayOpen();
     }
 
     /// <summary>Returns localized UI strings currently displayed by this dialog for tests.</summary>
@@ -277,7 +273,16 @@ internal partial class ClientSettingsDialog : Form
         var config = new ClientSettings();
         this.SetConfig(config);
         config.Save();
-        this.SaveIniOverrides();
+        this.SaveIniOverridesOrStayOpen();
+    }
+
+    private void SaveIniOverridesOrStayOpen()
+    {
+        if (!this.SaveIniOverrides())
+        {
+            // The player was told; keep the choices on screen, so another try is possible.
+            this.DialogResult = DialogResult.None;
+        }
     }
 
     private void ReadConfig(ClientSettings clientSettings)

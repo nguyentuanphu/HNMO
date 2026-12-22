@@ -8,6 +8,7 @@ using System.IO;
 using System.Runtime.Versioning;
 using System.Text.Json;
 using System.Threading;
+using System.Windows.Forms;
 
 /// <summary>
 /// Tests for per-user config ownership (<see cref="LauncherPaths"/>), the settings dialog
@@ -227,9 +228,60 @@ internal class LauncherPathsTests
         }
     }
 
-    /// <summary>A server list which was busy when it was read is not lost by the next save.</summary>
+    /// <summary>The settings window stays open when its OK button could not save.</summary>
+    /// <param name="busyAtOpen">True for a file which was busy when the window opened, false for a read-only one.</param>
     [Test]
-    public void ServerCatalog_KeepsBusyListAside()
+    [Apartment(ApartmentState.STA)]
+    [TestCase(true)]
+    [TestCase(false)]
+    public void ClientSettingsDialog_OkButtonStaysOpenWhenSavingFailed(bool busyAtOpen)
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"hnmo_dialog_ok_{Guid.NewGuid():N}");
+        var iniPath = Path.Combine(root, "client.ini");
+        try
+        {
+            Directory.CreateDirectory(root);
+            File.WriteAllText(iniPath, "[Window]\nWidth=3440\nHeight=1440\n");
+            ClientSettingsDialog dialog;
+            using (busyAtOpen ? new FileStream(iniPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None) : null)
+            {
+                dialog = new ClientSettingsDialog("en", iniPath);
+            }
+
+            if (!busyAtOpen)
+            {
+                File.SetAttributes(iniPath, FileAttributes.ReadOnly);
+            }
+
+            using (dialog)
+            {
+                var warnings = 0;
+                var afterClick = DialogResult.Abort;
+                dialog.WarningNotifier = (_, _) => warnings++;
+                dialog.Shown += (_, _) => dialog.BeginInvoke(() =>
+                {
+                    ((Button)dialog.AcceptButton!).PerformClick();
+                    afterClick = dialog.DialogResult;
+                    dialog.DialogResult = DialogResult.Cancel;
+                });
+                dialog.ShowDialog();
+                Assert.Multiple(() =>
+                {
+                    Assert.That(warnings, Is.EqualTo(1));
+                    Assert.That(afterClick, Is.EqualTo(DialogResult.None));
+                });
+            }
+        }
+        finally
+        {
+            File.SetAttributes(iniPath, FileAttributes.Normal);
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>A server list which was busy when it was read is joined with the new one by the next saves.</summary>
+    [Test]
+    public void ServerCatalog_JoinsListWhichWasBusy()
     {
         var root = Path.Combine(Path.GetTempPath(), $"hnmo_servers_busy_{Guid.NewGuid():N}");
         try
@@ -242,8 +294,10 @@ internal class LauncherPathsTests
                 Assert.That(ServerCatalog.Load(path), Is.Empty);
             }
 
-            ServerCatalog.Save([], path);
-            Assert.That(File.ReadAllText(Directory.GetFiles(root, "servers.json.*.bak").Single()), Does.Contain("old.example"));
+            var entries = new List<SavedServerEntry> { new() { Name = "New", Host = "new.example" } };
+            ServerCatalog.Save(entries, path);
+            ServerCatalog.Save(entries, path);
+            Assert.That(ServerCatalog.Load(path).Select(e => e.Host), Is.EquivalentTo(new[] { "old.example", "new.example" }));
         }
         finally
         {
