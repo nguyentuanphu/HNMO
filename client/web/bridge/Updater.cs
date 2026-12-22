@@ -341,7 +341,7 @@ internal sealed class HnmoUpdater
                 this.ReadLastResult();
             }
 
-            return new UpdateStatus(this.CurrentVersion, this._latest, this._notes, IsNewer(this._latest, this.CurrentVersion), this._state, this._percent, this._message, this._downloadBytes, this._changedFiles, PackageBuildInfo.Read(this._root), PackageBuildInfo.Running, this._latest is null ? null : this._availableBuild, this._offerProblem, this._latest is not null && this._signedOffer is not null, this._planned, this._downloadedBytes, this.LastCheck.Kind == "unreachable");
+            return new UpdateStatus(this.CurrentVersion, this._latest, this._notes, IsNewer(this._latest, this.CurrentVersion), this._state, this._percent, this._message, this._downloadBytes, this._changedFiles, PackageBuildInfo.Read(this._root), PackageBuildInfo.Running, this._latest is null ? null : this._availableBuild, this._offerProblem, this._latest is not null && this._signedOffer is not null, this._planned, this._downloadedBytes, this.LastCheck.Kind is "unreachable" or "refused" or "paused");
         }
     }
 
