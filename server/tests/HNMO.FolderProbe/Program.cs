@@ -4,8 +4,10 @@
 
 using System;
 using System.IO;
+using System.Text.Json;
 using System.Threading;
 using HNMO.GameLogic;
+using HNMO.GameLogic.PlugIns;
 using HNMO.Integrity;
 using HNMO.Interfaces;
 
@@ -17,6 +19,14 @@ using HNMO.Interfaces;
 //   seat-fallback <blockedDir> <machine> <folder> <stopPath> <barrierPath> [allowed]
 //       waits, then prints whether the folder has a seat ("1" or "0") although its seats can't be written, and holds it until
 //       the file <stopPath> is there. <allowed>: the folders of the plan (without it: no licence, so 1).
+// Commands of the state file tests (one program of the folder each):
+//   state-count <file> <ownSection> <rounds> <barrierPath>
+//       waits, then writes its own section and adds one to the section "shared", <rounds> times.
+//   state-run <file> <ownSection> <readSection> <barrierPath> <stopPath>
+//       removes the section "obsolete" and writes its own section until <stopPath> exists; prints the last number written,
+//       and then the other section as it sees it.
+//   state-lock <file> <barrierPath>
+//       holds the file's lock until the barrier is made.
 // Commands of the obfuscation tests (see JsonRoundTripProbe):
 //   json-discord <assembly> <sourceDir>
 //   json-client-update <assembly> <sourceDir> <workDir>
@@ -57,6 +67,38 @@ switch (command)
         while (!File.Exists(args[4]))
         {
             Thread.Sleep(20);
+        }
+
+        return 0;
+    case "state-count":
+        var counting = HnmoStateStore.OpenShared(args[1])!;
+        WaitFor(args[4]);
+        for (var number = 1; number <= int.Parse(args[3]); number++)
+        {
+            counting.WriteSection(args[2], number, JsonSerializerOptions.Default);
+            counting.UpdateSection<int>("shared", count => count + 1, JsonSerializerOptions.Default);
+            Thread.Sleep(1); // No real program saves without a pause, and the lock has no queue.
+        }
+
+        return 0;
+    case "state-run":
+        var running = HnmoStateStore.OpenShared(args[1])!;
+        WaitFor(args[4]);
+        running.RemoveSection("obsolete");
+        var written = 0;
+        while (!File.Exists(args[5]))
+        {
+            running.WriteSection(args[2], ++written, JsonSerializerOptions.Default);
+            Thread.Sleep(1);
+        }
+
+        Console.WriteLine(written);
+        Console.WriteLine(running.ReadSection<JsonElement>(args[3], JsonSerializerOptions.Default).GetRawText());
+        return 0;
+    case "state-lock":
+        using (SharedStateFile.Lock(args[1]) ?? throw new IOException("The lock is taken."))
+        {
+            WaitFor(args[2]);
         }
 
         return 0;

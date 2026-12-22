@@ -104,6 +104,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             .WriteTo.Providers(this._loggerProviders)
             .WriteTo.Sink(new ErrorCountingSink())
             .CreateLogger();
+        HNMO.GameLogic.PlugIns.HnmoStateStore.WarningLog = message => this._logger.Warning("{Message}", message);
     }
 
     /// <summary>

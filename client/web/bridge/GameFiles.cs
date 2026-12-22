@@ -70,11 +70,16 @@ internal sealed class GameFiles : IDisposable
         GameFiles? baseFiles,
         bool enumerateLoose,
         bool allowLooseFallback,
-        GameFiles? fallback = null)
+        GameFiles? fallback = null,
+        bool skipUnreadablePacks = false)
     {
         this._root = Path.GetFullPath(root);
         this._logger = logger;
-        this._packs = DataPackArchive.TryLoad(packsDirectory, baseFiles?._packs);
+        this._packs = DataPackArchive.TryLoad(
+            packsDirectory,
+            baseFiles?._packs,
+            skipUnreadablePacks: skipUnreadablePacks,
+            logger: logger);
         this._enumerateLoose = enumerateLoose;
         this._allowLooseFallback = allowLooseFallback;
         this._fallback = fallback;
@@ -86,12 +91,13 @@ internal sealed class GameFiles : IDisposable
         ILogger? logger = null,
         GameFiles? baseFiles = null,
         string? looseRoot = null,
-        GameFiles? fallback = null)
+        GameFiles? fallback = null,
+        bool skipUnreadablePacks = false)
     {
         var fullPacksPath = Path.GetFullPath(packsPath);
         var hasLooseRoot = !string.IsNullOrWhiteSpace(looseRoot);
         var root = hasLooseRoot ? Path.GetFullPath(looseRoot!) : fullPacksPath;
-        return new GameFiles(root, fullPacksPath, logger, baseFiles, enumerateLoose: hasLooseRoot, allowLooseFallback: hasLooseRoot, fallback: fallback);
+        return new GameFiles(root, fullPacksPath, logger, baseFiles, enumerateLoose: hasLooseRoot, allowLooseFallback: hasLooseRoot, fallback: fallback, skipUnreadablePacks: skipUnreadablePacks);
     }
 
     public string Root => this._root;
