@@ -13737,7 +13737,7 @@ namespace HNMO.Web.AdminPanel.Properties {
             }
         }
         
-        /// <summary>Looks up a localized string similar to Both seasons: accounts, coins, website, news, bans, admin users and host settings..</summary>
+        /// <summary>Looks up a localized string similar to All seasons: accounts, coins, website, news, bans, admin users and host settings..</summary>
         public static string SharedSettingsButtonHint {
             get {
                 return ResourceManager.GetString("SharedSettingsButtonHint", resourceCulture);

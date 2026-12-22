@@ -104,6 +104,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             .WriteTo.Providers(this._loggerProviders)
             .WriteTo.Sink(new ErrorCountingSink())
             .CreateLogger();
+        HNMO.GameLogic.PlugIns.HnmoStateStore.WarningLog = message => this._logger.Warning("{Message}", message);
     }
 
     /// <summary>
@@ -262,6 +263,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     /// <param name="exitCts">Optional cancellation source for process exit.</param>
     public async Task InitializeAsync(string[] args, CancellationTokenSource? exitCts = null)
     {
+        ThrowIfHostSettingsUnreadable();
         args = StartupDevPreset.NormalizeArgs(args);
         this._exitCts = exitCts;
         JsonConverterRegistry.RegisterConverter(new LocalizedStringJsonConverter());
@@ -729,6 +731,22 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     }
 
     /// <summary>
+    /// Stops the start when the host's settings file is there but can't be read: ports, seasons and limits would all be
+    /// wrong with default settings. A file which is only busy gets some time first.
+    /// </summary>
+    private static void ThrowIfHostSettingsUnreadable()
+    {
+        try
+        {
+            HostSettingsStore.ThrowIfUnreadable(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory), HostSettingsStore.StartBusyWait);
+        }
+        catch (HostSettingsUnreadableException ex)
+        {
+            throw new StartupCancelledException(ex.Message, HostSettingsStore.UnreadableSettingsExitCode);
+        }
+    }
+
+    /// <summary>
     /// Finds the <see cref="StartupCancelledException"/> in the given exception, which can be wrapped, e.g. when the
     /// context provider is created while the host resolves its services.
     /// </summary>
@@ -1103,6 +1121,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         if (!devPresetEnabled && !isDemo)
         {
             services.AddHostedService<DeveloperHubWeeklyService>();
+            services.AddHostedService<PublicServerListService>();
         }
     }
 
@@ -1499,6 +1518,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             await this.MoveSeasonNinePortsAsync().ConfigureAwait(false);
             await this.UseSharedAccountsAsync(loggerFactory, cancellationToken: CancellationToken.None).ConfigureAwait(false);
             await this.RecoverSharedCoinsAsync(contextProvider).ConfigureAwait(false);
+            await this.GiveMissedWelcomeCoinsAsync().ConfigureAwait(false);
         }
 
         await this.ReadSystemConfigurationAsync(contextProvider).ConfigureAwait(false);
@@ -1566,6 +1586,43 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         await sharedStore.EnsureSharedSchemaMigratedAsync(cancellationToken).ConfigureAwait(false);
         SharedAccountStore.Current = sharedStore;
         this._logger.Information("{Season}: accounts and coins are shared with Season 6.3 (database {Database}).", SeasonLabel, builder.Database);
+    }
+
+    /// <summary>
+    /// Once after the update to 1.0.8: the player accounts made since 11 December 2026 which got no welcome coins get
+    /// them now (i393). A failure never stops the server; the next start tries again.
+    /// </summary>
+    private async Task GiveMissedWelcomeCoinsAsync()
+    {
+        if (PersistenceContextProvider.ResolveConnectionString() is not { Length: > 0 } connectionString)
+        {
+            return;
+        }
+
+        if (HNMO.Web.AdminPanel.Services.WelcomeCoins.ReadOffer() is not { } offer)
+        {
+            this._logger.Warning("The host settings could not be read, so missed welcome coins wait for the next start.");
+            return;
+        }
+
+        try
+        {
+            var given = await PostgresMissedWelcomeCoins.GiveOnceAsync(
+                ConnectionConfigurator.SharedDatabaseConnectionString(connectionString, ConnectionConfigurator.HostSetsPoolSize<EntityDataContext>()),
+                offer.Amount,
+                offer.CoinType,
+                HNMO.Web.AdminPanel.Services.WelcomeCoins.GrantedBy,
+                HNMO.Web.AdminPanel.Services.WelcomeCoins.Reason,
+                HNMO.Persistence.Initialization.Updates.TestAccountsCleanup.SeededLoginNames.Concat(TestAccountRegistry.List())).ConfigureAwait(false);
+            if (given > 0)
+            {
+                this._logger.Information("{Count} accounts made since 11 December 2026 got the welcome coins they had missed ({Offer} each).", given, offer);
+            }
+        }
+        catch (Exception ex)
+        {
+            this._logger.Warning(ex, "Missed welcome coins could not be given; the next start tries again.");
+        }
     }
 
     private async Task RecoverSharedCoinsAsync(IPersistenceContextProvider contextProvider)

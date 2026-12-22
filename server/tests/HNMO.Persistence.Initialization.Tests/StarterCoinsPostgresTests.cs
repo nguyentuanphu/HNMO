@@ -64,6 +64,28 @@ internal class StarterCoinsPostgresTests
         await context.SaveChangesAsync().ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// i393: a database which was made anew (a first setup, or a restored backup file, which keeps the balances but not
+    /// who got coins) has nobody who missed the welcome coins: its accounts must not get them a second time.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task NewDatabaseHasNoMissedWelcomeCoinsAsync()
+    {
+        using var database = new EntityDataContext();
+        using (var context = this._provider.CreateNewPlayerContext(this._configuration))
+        {
+            var account = await context.GetAccountByLoginNameAsync(Login).ConfigureAwait(false);
+            account!.RegistrationDate = DateTime.UtcNow;
+            await context.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var given = await PostgresMissedWelcomeCoins.GiveOnceAsync(
+            Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.GetConnectionString(database.Database)!, 1000, CashShopCoinType.WCoinC, "server", "Welcome coins", []).ConfigureAwait(false);
+
+        Assert.That(given, Is.Null);
+    }
+
     /// <summary>Verifies <see cref="IContext.InReadSnapshotAsync{TResult}"/> sees a consistent snapshot across concurrent commits.</summary>
     /// <returns>A task.</returns>
     [Test]

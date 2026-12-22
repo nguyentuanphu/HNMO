@@ -45,6 +45,7 @@ public sealed class DatabaseSnapshotRoundTripPostgresTests
         "hnmo.player_feature_state",
         "hnmo.item_origin",
         "hnmo.item_trace_event",
+        "hnmo.one_time_job",
     ];
 
     private string? _previousKeyOverride;
@@ -502,6 +503,9 @@ public sealed class DatabaseSnapshotRoundTripPostgresTests
             INSERT INTO hnmo.item_origin (serial, source_kind, source_detail, created_at_utc, item_group, item_number, item_level, item_name)
             VALUES ('{{traceSerial}}', 'Drop', '{{marker}}', NOW(), 0, 1, 0, 'Kris');
 
+            CREATE SCHEMA IF NOT EXISTS hnmo;
+            CREATE TABLE IF NOT EXISTS hnmo.one_time_job (name text PRIMARY KEY, done_utc timestamp with time zone NOT NULL, changed_rows integer NOT NULL DEFAULT 0);
+            INSERT INTO hnmo.one_time_job (name, done_utc, changed_rows) VALUES ('job-{{marker}}', now(), 3);
             INSERT INTO hnmo.item_trace_event (id, serial, event_kind, occurred_at_utc)
             VALUES ('{{traceEventId}}', '{{traceSerial}}', 'Drop', NOW());
             """;

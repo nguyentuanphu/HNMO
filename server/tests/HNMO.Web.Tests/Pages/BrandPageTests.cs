@@ -437,6 +437,47 @@ public sealed class BrandPageTests
         Assert.That(brandState.Current?.EffectiveName, Is.EqualTo("Bridge External MU"));
     }
 
+    /// <summary>While the settings file can't be read, the page says that nothing was saved, and nothing is: no logo is taken away either.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task BrandPageSaysWhenTheSettingsFileCannotBeReadAsync()
+    {
+        var page = this._context.Render<Brand>();
+        page.WaitForState(() => page.FindAll("#brand-save").Count == 1, Timeout);
+        await File.WriteAllTextAsync(this._settingsPath, "{").ConfigureAwait(false);
+
+        page.Find("#brand-name").Input("Other MU");
+        page.Find("#brand-save").Click();
+
+        page.WaitForAssertion(() => Assert.That(page.Find("#brand-errors").TextContent, Does.Contain("hnmo-settings.json")), Timeout);
+        Assert.That(await File.ReadAllTextAsync(this._settingsPath).ConfigureAwait(false), Is.EqualTo("{"));
+    }
+
+    /// <summary>
+    /// Opening a page never saves: when the file is held at the look and free again a moment later, the look's stand-in
+    /// settings don't replace it.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task StandInSettingsAreNeverSavedAsync()
+    {
+        var service = new Mock<IHostSettingsService>();
+        service.SetupGet(s => s.SettingsFilePath).Returns(this._settingsPath);
+        service.Setup(s => s.Load()).Throws(new HostSettingsUnreadableException(null));
+        service.Setup(s => s.SaveAsync(It.IsAny<HostSettings>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Returns((HostSettings settings, string? _, CancellationToken _) =>
+            {
+                HostSettingsStore.Save(this._settingsPath, settings);
+                return Task.CompletedTask;
+            });
+        var before = await File.ReadAllTextAsync(this._settingsPath).ConfigureAwait(false);
+
+        await HostBrandResolver.LoadAsync(service.Object, this._provider).ConfigureAwait(false);
+        Assert.CatchAsync<HostSettingsUnreadableException>(() => HostBrandResolver.SaveAsync(service.Object, this._provider, null, new HostBrandSettings { Name = "Other MU" }, null, false));
+
+        Assert.That(await File.ReadAllTextAsync(this._settingsPath).ConfigureAwait(false), Is.EqualTo(before));
+    }
+
     /// <summary><c>/brand</c> rejects control/bidi characters on UI save, while <see cref="HostBrandResolver.SaveAsync"/> strips them.</summary>
     /// <returns>A task.</returns>
     [Test]
