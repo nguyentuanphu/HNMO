@@ -165,15 +165,20 @@ public static class UserFile
     /// <param name="path">The file.</param>
     /// <param name="options">The JSON options.</param>
     /// <param name="value">The content, or default.</param>
+    /// <param name="onlyLook">True for a reader which never saves the file: nothing is remembered for the next write.</param>
     /// <returns>What was found.</returns>
-    public static UserFileState ReadJson<T>(string path, JsonSerializerOptions? options, out T? value)
+    public static UserFileState ReadJson<T>(string path, JsonSerializerOptions? options, out T? value, bool onlyLook = false)
         where T : class
     {
         value = null;
         var target = Path.GetFullPath(path);
         if (!File.Exists(target))
         {
-            NotRead.TryRemove(target, out _);
+            if (!onlyLook)
+            {
+                NotRead.TryRemove(target, out _);
+            }
+
             return UserFileState.Missing;
         }
 
@@ -200,6 +205,11 @@ public static class UserFile
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             state = UserFileState.Unavailable;
+        }
+
+        if (onlyLook)
+        {
+            return state;
         }
 
         if (state is UserFileState.Damaged or UserFileState.Unavailable)

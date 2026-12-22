@@ -123,6 +123,88 @@ public sealed class UserStoreTests
         Assert.That(ServerCatalog.Load(path).Select(s => s.Host), Is.EquivalentTo(new[] { "old.example", "new.example" }));
     }
 
+    /// <summary>A server which is in the busy list and in the new one stays one card and keeps what was saved.</summary>
+    /// <param name="savedId">The id in the busy list.</param>
+    /// <param name="newId">The id of the new entry.</param>
+    /// <param name="newPort">The port of the new entry.</param>
+    [TestCase("srv1", "", 44406)]
+    [TestCase("", "srv1", 44406)]
+    [TestCase("srv1", "SRV1", 44506)]
+    public void BusyServerListKeepsTheDetailsOfTheSameServer(string savedId, string newId, int newPort)
+    {
+        var path = Path.Combine(this._root, "servers.json");
+        var saved = new SavedServerEntry
+        {
+            ServerId = savedId, Name = "Old", Host = "play.example", Port = 44406, LastUsername = "alice", ClientUpdatePublicKeyPem = "saved key",
+        };
+        ServerCatalog.Save([saved], path);
+        using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.That(ServerCatalog.Load(path), Is.Empty);
+        }
+
+        ServerCatalog.Save(
+            new List<SavedServerEntry>
+            {
+                new() { ServerId = newId, Name = "New", Host = "PLAY.example", Port = newPort, SelectedSeason = "s9", ClientUpdatePublicKeyPem = "new key" },
+            },
+            path);
+        var entry = ServerCatalog.Load(path).Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(entry.ServerId, Is.EqualTo("srv1").IgnoreCase);
+            Assert.That((entry.Name, entry.LastUsername, entry.SelectedSeason), Is.EqualTo(("New", "alice", "s9")));
+            Assert.That(entry.ClientUpdatePublicKeyPem, Is.EqualTo("saved key"));
+        });
+    }
+
+    /// <summary>Empty places in the list don't stop the launcher, and values of a newer launcher stay.</summary>
+    [Test]
+    public void ServerListSkipsEmptyEntriesAndKeepsUnknownValues()
+    {
+        var path = Path.Combine(this._root, "servers.json");
+        File.WriteAllText(path, """[null, {"host": null}, {"name": "A", "host": "a.example", "port": 44406, "later": {"x": 1}}]""");
+        var servers = ServerCatalog.Load(path);
+        Assert.That(servers.Select(s => s.Host), Is.EqualTo(new[] { "a.example" }));
+        ServerCatalog.Save(servers, path);
+        Assert.That(File.ReadAllText(path), Does.Contain("\"later\""));
+    }
+
+    /// <summary>Settings which were busy when they were read are not replaced by defaults.</summary>
+    [Test]
+    public void BusySettingsAreTakenOver()
+    {
+        var path = Path.Combine(this._root, "launcher-settings.json");
+        ClientSettings.Save(
+            new ClientSettings { Language = "vi", SelectedServerKey = "srv1", CustomClientDirectory = "/games", LastAudibleSoundVolume = 3 }, path);
+        ClientSettings settings;
+        using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            settings = ClientSettings.Load(path);
+        }
+
+        settings.LastAudibleMusicVolume = 4;
+        ClientSettings.Save(settings, path);
+        var saved = ClientSettings.Load(path);
+        Assert.That(
+            (saved.Language, saved.SelectedServerKey, saved.CustomClientDirectory, saved.LastAudibleSoundVolume, saved.LastAudibleMusicVolume),
+            Is.EqualTo(("vi", "srv1", "/games", 3, 4)));
+    }
+
+    /// <summary>A reader which only looks changes nothing for the next save.</summary>
+    [Test]
+    public void LookingAtABusyFileIsNotRemembered()
+    {
+        var path = Path.Combine(this._root, "look.json");
+        UserFile.WriteJson(path, new List<string> { "a" }, null);
+        using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.That(UserFile.ReadJson<List<string>>(path, null, out _, onlyLook: true), Is.EqualTo(UserFileState.Unavailable));
+        }
+
+        Assert.That(UserFile.TryReadMissedJson<List<string>>(path, null, out _), Is.False);
+    }
+
     /// <summary>The start information carries the realm in the environment, never on the command line.</summary>
     /// <param name="realm">The realm.</param>
     [TestCase("s6")]

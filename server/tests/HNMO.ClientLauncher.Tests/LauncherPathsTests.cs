@@ -258,6 +258,7 @@ internal class LauncherPathsTests
                 var warnings = 0;
                 var afterClick = DialogResult.Abort;
                 dialog.WarningNotifier = (_, _) => warnings++;
+                dialog.SavesRegistry = false;
                 dialog.Shown += (_, _) => dialog.BeginInvoke(() =>
                 {
                     ((Button)dialog.AcceptButton!).PerformClick();
@@ -302,6 +303,57 @@ internal class LauncherPathsTests
         finally
         {
             Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>A server which is in the busy list and in the new one stays one card and keeps what was saved.</summary>
+    /// <param name="newId">The id of the new entry.</param>
+    [TestCase("srv1")]
+    [TestCase("")]
+    public void ServerCatalog_KeepsDetailsOfTheSameServer(string newId)
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"hnmo_servers_same_{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(root);
+            var path = Path.Combine(root, "servers.json");
+            var saved = new SavedServerEntry
+            {
+                ServerId = "srv1", Host = "play.example", Port = 44606, LastPlayedSeason = "arena", LastPlayedUtc = DateTimeOffset.UnixEpoch,
+                Seasons = [new() { Id = "s6", Port = 44406 }, new() { Id = "arena", Port = 44606 }],
+            };
+            ServerCatalog.Save([saved], path);
+            using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                Assert.That(ServerCatalog.Load(path), Is.Empty);
+            }
+
+            ServerCatalog.Save(new List<SavedServerEntry> { new() { ServerId = newId, Name = "New", Host = "play.example" } }, path);
+            var entry = ServerCatalog.Load(path).Single();
+            Assert.That((entry.ServerId, entry.Name, entry.Port, entry.LastPlayedSeason), Is.EqualTo(("srv1", "New", 44406, "arena")));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>Empty places in the list don't stop the launcher, and values of a newer launcher stay.</summary>
+    [Test]
+    public void ServerCatalog_SkipsEmptyEntriesAndKeepsUnknownValues()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"hnmo_servers_null_{Guid.NewGuid():N}.json");
+        try
+        {
+            File.WriteAllText(path, """[null, {"Host": null}, {"Name": "A", "Host": "a.example", "later": {"x": 1}}]""");
+            var servers = ServerCatalog.Load(path);
+            Assert.That(servers.Select(s => s.Host), Is.EqualTo(new[] { "a.example" }));
+            ServerCatalog.Save(servers, path);
+            Assert.That(File.ReadAllText(path), Does.Contain("\"later\""));
+        }
+        finally
+        {
+            File.Delete(path);
         }
     }
 

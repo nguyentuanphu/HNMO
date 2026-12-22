@@ -6,6 +6,7 @@ namespace HNMO.ClientLauncher.Core;
 
 using System;
 using System.Collections.Generic;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 /// <summary>
@@ -107,6 +108,10 @@ public sealed class SavedServerEntry
     /// <summary>Gets or sets the timestamp when reachability/info was last checked.</summary>
     [JsonPropertyName("lastCheckedUtc")]
     public DateTimeOffset? LastCheckedUtc { get; set; }
+
+    /// <summary>Gets or sets values of a newer launcher, which are kept as they are.</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? MoreValues { get; set; }
 
     /// <summary>
     /// Computes the canonical unique key identifying this server card.

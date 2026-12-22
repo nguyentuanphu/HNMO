@@ -40,6 +40,9 @@ public sealed partial class MainWindow : Window
     private readonly ClientSettings _settings;
     private readonly List<SavedServerEntry> _servers = new();
 
+    /// <summary>The files whose last save failed.</summary>
+    private readonly HashSet<string> _unsaved = new(StringComparer.Ordinal);
+
     private LauncherLanguage _language;
     private SavedServerEntry? _selectedServer;
     private bool _isBusy;
@@ -197,7 +200,7 @@ public sealed partial class MainWindow : Window
     {
         this._language = language;
         this._settings.Language = LauncherLocalization.ToLanguageTag(language);
-        this.TrySave(this.SaveSettings);
+        this.TrySave("settings", this.SaveSettings);
         this.RenderAllUi();
     }
 
@@ -843,7 +846,7 @@ public sealed partial class MainWindow : Window
             {
                 this._selectedServer = server;
                 this._settings.SelectedServerKey = server.GetStableKey();
-                this.TrySave(this.SaveSettings);
+                this.TrySave("settings", this.SaveSettings);
                 this.RenderAllUi();
                 if (this._isClosed)
                 {
@@ -939,7 +942,13 @@ public sealed partial class MainWindow : Window
             }
             else
             {
-                this._statusFeedbackText.Text = $"v{this._installedVersion}";
+                this._statusFeedbackText.Text = this._unsaved.Count > 0 ? string.Empty : $"v{this._installedVersion}";
+            }
+
+            if (this._unsaved.Count > 0)
+            {
+                var notSaved = LauncherLocalization.Get("ErrorSaveFailed", this._language);
+                this._statusFeedbackText.Text = $"{this._statusFeedbackText.Text} {notSaved}".Trim();
             }
         }
 
@@ -961,22 +970,23 @@ public sealed partial class MainWindow : Window
 
     private void PersistCatalog()
     {
-        this.TrySave(() => ServerCatalog.Save(this._servers, ServerCatalog.GetCatalogFilePath(this._userDataDir)));
-        this.TrySave(this.SaveSettings);
+        this.TrySave("servers", () => ServerCatalog.Save(this._servers, ServerCatalog.GetCatalogFilePath(this._userDataDir)));
+        this.TrySave("settings", this.SaveSettings);
     }
 
     private void SaveSettings() => ClientSettings.Save(this._settings, ClientSettings.GetDefaultFilePath(this._userDataDir));
 
     /// <summary>Saves a file of the player. If that fails, the launcher goes on and says so.</summary>
-    private void TrySave(Action save)
+    private void TrySave(string file, Action save)
     {
         try
         {
             save();
+            this._unsaved.Remove(file);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            this._lastErrorOrInfo = LauncherLocalization.Get("ErrorSaveFailed", this._language);
+            this._unsaved.Add(file);
         }
     }
 

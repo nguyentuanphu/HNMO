@@ -70,7 +70,11 @@ public static class ServerCatalog
         {
             foreach (var entry in KeepValid(missed!))
             {
-                if (!servers.Any(s => string.Equals(s.GetStableKey(), entry.GetStableKey(), StringComparison.OrdinalIgnoreCase)))
+                if (servers.FirstOrDefault(s => IsSameServer(s, entry)) is { } current)
+                {
+                    TakeOver(current, entry);
+                }
+                else
                 {
                     servers.Add(entry);
                 }
@@ -80,11 +84,39 @@ public static class ServerCatalog
         UserFile.WriteJson(path, servers, JsonOptions);
     }
 
+    private static bool IsSameServer(SavedServerEntry a, SavedServerEntry b) =>
+        !string.IsNullOrWhiteSpace(a.ServerId) && !string.IsNullOrWhiteSpace(b.ServerId)
+            ? string.Equals(a.ServerId.Trim(), b.ServerId.Trim(), StringComparison.OrdinalIgnoreCase)
+            : string.Equals(a.Host, b.Host, StringComparison.OrdinalIgnoreCase) && a.Port == b.Port;
+
+    // The realm stays the one on the screen. A pinned update key which was saved counts more than a new one.
+    private static void TakeOver(SavedServerEntry current, SavedServerEntry saved)
+    {
+        current.ServerId = string.IsNullOrWhiteSpace(current.ServerId) ? saved.ServerId : current.ServerId;
+        current.LastUsername ??= saved.LastUsername;
+        current.WebsiteUrl ??= saved.WebsiteUrl;
+        current.WebPlayUrl ??= saved.WebPlayUrl;
+        current.ClientManifestUrl ??= saved.ClientManifestUrl;
+        current.PakManifestUrl ??= saved.PakManifestUrl;
+        current.ClientUpdatePublicKeyPem = string.IsNullOrWhiteSpace(saved.ClientUpdatePublicKeyPem)
+            ? current.ClientUpdatePublicKeyPem
+            : saved.ClientUpdatePublicKeyPem;
+        current.LogoUrl ??= saved.LogoUrl;
+        current.LogoHash ??= saved.LogoHash;
+        current.Tagline ??= saved.Tagline;
+        current.MoreValues ??= saved.MoreValues;
+    }
+
     private static List<SavedServerEntry> KeepValid(List<SavedServerEntry> parsed)
     {
         var cleaned = new List<SavedServerEntry>();
         foreach (var item in parsed)
         {
+            if (item is null)
+            {
+                continue;
+            }
+
             var validHost = GameLauncher.ValidateClientHost(item.Host);
             if (validHost is null || item.Port < 1 || item.Port > 65535)
             {

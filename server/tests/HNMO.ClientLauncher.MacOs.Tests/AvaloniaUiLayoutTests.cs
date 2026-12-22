@@ -630,6 +630,12 @@ public sealed class AvaloniaUiLayoutTests
                     Assert.That(win.GetSelectedServer()!.SelectedSeason, Is.EqualTo("arena"));
                     Assert.That(feedback.Text, Is.EqualTo(LauncherLocalization.Get("ErrorSaveFailed", LauncherLanguage.Vietnamese)));
                 });
+
+                // Once saving works again, the notice goes away.
+                File.SetAttributes(catalog, FileAttributes.Normal);
+                File.SetAttributes(settings, FileAttributes.Normal);
+                win.SelectSeason("s9");
+                Assert.That(feedback.Text, Does.Not.Contain(LauncherLocalization.Get("ErrorSaveFailed", LauncherLanguage.Vietnamese)));
             }
             finally
             {
@@ -649,7 +655,7 @@ public sealed class AvaloniaUiLayoutTests
                 }
                 catch (IOException) when (i < 20)
                 {
-                    Thread.Sleep(50); // the window still writes its log after it closed
+                    Thread.Sleep(50); // a save in the background may still be finishing
                 }
             }
         }

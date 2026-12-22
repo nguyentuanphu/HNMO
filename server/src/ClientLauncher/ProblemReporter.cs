@@ -685,7 +685,7 @@ public static class ProblemReporter
         var catalogPath = serversCatalogPath ?? (LauncherPaths.TryGetUserDataDirectory() is { } dir ? Path.Combine(dir, "servers.json") : null);
         if (!string.IsNullOrWhiteSpace(catalogPath) && File.Exists(catalogPath))
         {
-            var entries = ServerCatalog.Load(catalogPath);
+            var entries = ServerCatalog.Load(catalogPath, onlyLook: true);
             if (entries.Count > 0)
             {
                 var active = entries

@@ -70,7 +70,7 @@ public class ClientSettingsAndServersTests
 
         dialog.SoundVolumeValueForTests = 9;
         dialog.MusicVolumeValueForTests = 2;
-        dialog.SaveForTests(saveRegistry: false);
+        dialog.SaveAll(saveRegistry: false);
 
         var reloaded = ConfigIniSettingsStore.Load(iniPath);
         Assert.Multiple(() =>
@@ -95,7 +95,7 @@ public class ClientSettingsAndServersTests
 
         dialog.SoundVolumeValueForTests = 7;
         dialog.MusicVolumeValueForTests = 2;
-        dialog.SaveForTests(saveRegistry: false);
+        dialog.SaveAll(saveRegistry: false);
 
         var reloaded = ConfigIniSettingsStore.Load(iniPath);
         Assert.Multiple(() =>

@@ -66,6 +66,10 @@ internal partial class ClientSettingsDialog : Form
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal Action<string, string>? WarningNotifier { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether the OK button also writes the registry; tests turn it off.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal bool SavesRegistry { get; set; } = true;
+
     /// <summary>Gets the caption of the selected resolution (for tests).</summary>
     internal string? SelectedResolutionForTests => (this.clientResolutionComboBox.SelectedItem as ClientResolution)?.Caption;
 
@@ -123,8 +127,8 @@ internal partial class ClientSettingsDialog : Form
         set => this.musicActiveCheckBox.Checked = value;
     }
 
-    /// <summary>Persists settings to <c>config.ini</c> (and registry unless skipped) for tests.</summary>
-    internal void SaveForTests(bool saveRegistry = false)
+    /// <summary>Persists settings to <c>config.ini</c> (and the registry unless skipped).</summary>
+    internal void SaveAll(bool saveRegistry = false)
     {
         if (saveRegistry)
         {
@@ -270,10 +274,7 @@ internal partial class ClientSettingsDialog : Form
 
     private void SaveButtonClick(object? sender, EventArgs e)
     {
-        var config = new ClientSettings();
-        this.SetConfig(config);
-        config.Save();
-        this.SaveIniOverridesOrStayOpen();
+        this.SaveAll(this.SavesRegistry);
     }
 
     private void SaveIniOverridesOrStayOpen()
