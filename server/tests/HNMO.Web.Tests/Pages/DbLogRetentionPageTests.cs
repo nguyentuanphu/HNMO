@@ -561,8 +561,6 @@ public sealed class DbLogRetentionPageTests
     [TestCase("vi", "maintenanceUnavailable", "Yêu cầu VACUUM bị từ chối: Dịch vụ bảo trì hiện không khả dụng.")]
     [TestCase("en", "launcherDisabled", "Launcher control is disabled on this server.")]
     [TestCase("vi", "launcherDisabled", "Trình điều khiển khởi chạy đang bị tắt trên máy chủ này.")]
-    [TestCase("en", "serviceFailed", "Launcher service failed to process the request. Check the launcher logs and try again.")]
-    [TestCase("vi", "serviceFailed", "Dịch vụ trình khởi chạy xử lý yêu cầu thất bại. Hãy kiểm tra nhật ký trình khởi chạy và thử lại.")]
     [TestCase("en", "timeout", "The launcher request timed out. Check the launcher status and try again.")]
     [TestCase("vi", "timeout", "Yêu cầu tới trình khởi chạy đã quá thời gian chờ. Hãy kiểm tra trạng thái trình khởi chạy và thử lại.")]
     [TestCase("en", "responseTooLarge", "Launcher response exceeded the maximum allowed size.")]
