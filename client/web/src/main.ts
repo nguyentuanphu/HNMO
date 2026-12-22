@@ -1425,9 +1425,10 @@ let stageLoaded: Promise<boolean> | null = null;
 let stageLabelsClose: (() => void) | null = null;
 
 /**
- * Starts the 3D stage: world 74, the world of the server choice and of the character choice (the desktop draws its
- * login and character scenes over it). While it loads only the background and the loading bar show (body.stage-pending);
- * the plain lists show when it can't load (no WebGL) or with the plain screens option. One stage serves both choices: the world isn't loaded again between them.
+ * Starts the 3D stage of `season` (world 74; in a Season 9 realm that season's own scene): the world of the server
+ * choice and of the character choice (the desktop draws its login and character scenes over it). While it loads
+ * only the background and the loading bar show (body.stage-pending); the plain lists show when it can't load (no
+ * WebGL) or with the plain screens option. One stage serves both choices: the world isn't loaded again between them.
  */
 function startStage(season: SeasonKey = 's6'): CharacterStage {
   const normalizedSeason: SeasonKey = season === 's9' ? 's9' : 's6';

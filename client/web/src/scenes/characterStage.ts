@@ -1,5 +1,5 @@
 // The character choice as a 3D stage, as the desktop's CharacterScene draws it (PARITY.md section 1): world 74 (files of
-// World75/Object75), a fixed camera, up to five characters standing on the scene's five places in their stand pose,
+// World75/Object75; in a Season 9 realm that season's own scene, World94/Object94), a fixed camera, up to five characters standing on the scene's five places in their stand pose,
 // a click picks one (white light, two turning aurora rings on the ground, the click sound), a double click or Enter
 // enters the game. The values are the desktop's: CameraConfig.h ForCharacterScene and DefaultCamera::UpdateFrustum
 // (camera), WSclient.cpp ReceiveCharacterList (places), CharacterScene.cpp PlaceCharactersForDraw and
@@ -50,9 +50,9 @@ export const S9_STAGE_SLOTS: readonly { x: number; y: number; angle: number }[] 
 /** The characters' height in the scene (CharacterScene forces it every frame). */
 export const STAGE_HEIGHT = 163;
 
-/** Season 9 character select heights: 169.5 default, or 194.5 when riding a Dark Horse. */
+/** Season 9 character select heights: 169.5 default, or 194.5 for a rider of a Dinorant, so that its feet stand on the ground. */
 export const S9_STAGE_HEIGHT = 169.5;
-export const S9_STAGE_DARK_HORSE_HEIGHT = 194.5;
+export const S9_STAGE_DINORANT_HEIGHT = 194.5;
 
 /** The camera of the scene (CameraConfig.h ForCharacterScene): place, angles in degrees, horizontal FOV, planes, fog. */
 export const STAGE_CAMERA = {
@@ -76,15 +76,15 @@ export const S9_STAGE_CAMERA = {
   fogFar: 5125,
 };
 
-/** True when `equipment` has a Dark Horse equipped (`pet.group === 13 && pet.number === 4`). */
-export function isDarkHorseEquipment(equipment?: EquipmentAppearance): boolean {
-  return equipment?.pet?.group === 13 && equipment.pet.number === 4;
+/** Whether it rides a Dinorant (group 13, number 3), the mount whose feet hang below its own origin. */
+export function ridesDinorant(equipment?: EquipmentAppearance): boolean {
+  return equipment?.pet?.group === 13 && equipment.pet.number === 3;
 }
 
 /** Character Z height for the active stage season and equipment. */
 export function stageHeightFor(season: SeasonKey, equipment?: EquipmentAppearance): number {
   if (season === 's9') {
-    return isDarkHorseEquipment(equipment) ? S9_STAGE_DARK_HORSE_HEIGHT : S9_STAGE_HEIGHT;
+    return ridesDinorant(equipment) ? S9_STAGE_DINORANT_HEIGHT : S9_STAGE_HEIGHT;
   }
   return STAGE_HEIGHT;
 }
@@ -246,7 +246,7 @@ export class CharacterStage {
   get slots(): number[] { return this.entries.map((e) => e.slot); }
 
   /**
-   * Loads the scene's world and the rings' texture (world 74 first: the characters stand on it). `onStage` hears each
+   * Loads the scene's world and the rings' texture (the world first: the characters stand on it). `onStage` hears each
    * step as it starts (the world's data, its objects, the rings) and `onProgress` how far the objects are (0 to 1).
    */
   async load(onStage?: (step: 'data' | 'objects' | 'rings') => void, onProgress?: (fraction: number) => void): Promise<void> {

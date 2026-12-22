@@ -59,7 +59,7 @@ test('the picked character is lit, the rings glow between 0.2 and 0.8', { skip }
   }
 });
 
-test('Season 9 stage uses fixed yaws [115, 90, 75, 60, 35], World94 pedestals, and 169.5 / 194.5 Dark Horse height', { skip }, () => {
+test('Season 9 stage uses fixed yaws [115, 90, 75, 60, 35], World94 pedestals, and 169.5 / 194.5 for a Dinorant rider', { skip }, () => {
   const {
     cameraBasis,
     stageVerticalFov,
@@ -67,26 +67,29 @@ test('Season 9 stage uses fixed yaws [115, 90, 75, 60, 35], World94 pedestals, a
     S9_STAGE_SLOTS,
     S9_STAGE_CAMERA,
     S9_STAGE_HEIGHT,
-    S9_STAGE_DARK_HORSE_HEIGHT,
+    S9_STAGE_DINORANT_HEIGHT,
     stageHeightFor,
-    isDarkHorseEquipment,
+    ridesDinorant,
   } = mod;
   assert.equal(S9_STAGE_MAP, 93);
   assert.equal(S9_STAGE_SLOTS.length, 5);
   assert.deepEqual(S9_STAGE_SLOTS.map((s) => s.angle), [115, 90, 75, 60, 35]);
   assert.equal(S9_STAGE_HEIGHT, 169.5);
-  assert.equal(S9_STAGE_DARK_HORSE_HEIGHT, 194.5);
+  assert.equal(S9_STAGE_DINORANT_HEIGHT, 194.5);
 
+  const dinorantEquip = { pet: { group: 13, number: 3 } };
   const darkHorseEquip = { pet: { group: 13, number: 4 } };
   const fenrirEquip = { pet: { group: 13, number: 37 } };
-  assert.equal(isDarkHorseEquipment(darkHorseEquip), true);
-  assert.equal(isDarkHorseEquipment(fenrirEquip), false);
+  assert.equal(ridesDinorant(dinorantEquip), true);
+  assert.equal(ridesDinorant(darkHorseEquip), false);
+  assert.equal(ridesDinorant(fenrirEquip), false);
   assert.equal(stageHeightFor('s9'), 169.5);
   assert.equal(stageHeightFor('s9', fenrirEquip), 169.5);
-  assert.equal(stageHeightFor('s9', darkHorseEquip), 194.5);
+  assert.equal(stageHeightFor('s9', dinorantEquip), 194.5);
+  assert.equal(stageHeightFor('s9', darkHorseEquip), 169.5, 'a Dark Horse stands on the ground as it is');
   assert.equal(stageHeightFor('s6'), 163);
-  assert.equal(stageHeightFor('s6', darkHorseEquip), 163);
-  assert.equal(stageHeightFor('classic', darkHorseEquip), 163);
+  assert.equal(stageHeightFor('s6', dinorantEquip), 163);
+  assert.equal(stageHeightFor('classic', dinorantEquip), 163);
 
   const { forward } = cameraBasis(S9_STAGE_CAMERA.angle);
   const [cx, cy, cz] = S9_STAGE_CAMERA.position;

@@ -44,7 +44,8 @@ struct ScenePose
 
 // Where a character of the account stands in the Season 9 character select scene and which way it faces
 // (the game's Angle[2], degrees): the scene's five pedestals (objects 13 to 17 of EncTerrain94.obj), slot 0 on
-// the left of the view, with fixed yaws [115, 90, 75, 60, 35] and z = 169.5 (or 194.5 with a Dark Horse).
+// the left of the view. The angles and the heights are fixed values of the scene, not taken from the camera or the
+// ground: a rider of a Dinorant stands higher, because that mount's feet hang below its own origin.
 struct CharacterPlace
 {
     float x = 0.f;
@@ -53,12 +54,12 @@ struct CharacterPlace
 };
 inline constexpr std::array<float, 5> FixedCharacterYaws = {115.f, 90.f, 75.f, 60.f, 35.f};
 inline constexpr float CharacterBaseHeight = 169.5f;
-inline constexpr float CharacterDarkHorseHeight = 194.5f;
+inline constexpr float CharacterDinorantHeight = 194.5f;
 
-[[nodiscard]] CharacterPlace PlaceOfSlot(const ScenePose& scene, int slot);
-[[nodiscard]] constexpr float HeightOfSlot(bool darkHorse = false) noexcept
+[[nodiscard]] CharacterPlace PlaceOfSlot(int slot);
+[[nodiscard]] constexpr float HeightOfSlot(bool dinorant = false) noexcept
 {
-    return darkHorse ? CharacterDarkHorseHeight : CharacterBaseHeight;
+    return dinorant ? CharacterDinorantHeight : CharacterBaseHeight;
 }
 
 // Which scene the login screen shows. The Realm is known only once the server list's discovery answered (the

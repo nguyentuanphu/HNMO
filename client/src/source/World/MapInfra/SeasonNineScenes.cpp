@@ -10,7 +10,6 @@ namespace World::SeasonNineScenes
 {
 namespace
 {
-constexpr float Pi = 3.14159265358979323846f;
 
 std::string_view Trim(std::string_view text)
 {
@@ -130,9 +129,8 @@ std::optional<ScenePose> ReadCameraFile(std::span<const std::uint8_t> file)
     return ParseCameraFile(std::string_view(reinterpret_cast<const char*>(body->data()), body->size()));
 }
 
-CharacterPlace PlaceOfSlot(const ScenePose& scene, int slot)
+CharacterPlace PlaceOfSlot(int slot)
 {
-    (void)scene;
     // The five pedestals of the scene (EncTerrain94.obj, object types 13 to 17, each with its markers, types
     // 60 and 61, on it), from the left of the view to the right.
     constexpr std::array<std::array<float, 2>, 5> Pedestals = {{
