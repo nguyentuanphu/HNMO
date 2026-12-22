@@ -170,7 +170,7 @@ public sealed class GiftCodeStore
         data.Claims = new Dictionary<string, HashSet<string>>(data.Claims, StringComparer.Ordinal);
         if (m1 || m2 || m3)
         {
-            this._stateStore.WriteSection(
+            this._stateStore.WriteSectionAfterMove(
                 SectionKey,
                 new GiftCodeStoreData
                 {

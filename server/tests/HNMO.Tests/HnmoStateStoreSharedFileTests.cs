@@ -394,6 +394,31 @@ public class HnmoStateStoreSharedFileTests
         Assert.That(File.Exists(Path.Combine(this._directory, "old", "guilds.json")), Is.True);
     }
 
+    /// <summary>
+    /// Records which moved into the database are taken out of the file; when that can't be saved now, the program starts all
+    /// the same and the next save does it. Left in the file, they would be moved again once the database has none.
+    /// </summary>
+    [Test]
+    public void MovedRecordsLeaveTheFileWithTheNextSaveWhenItIsLocked()
+    {
+        var store = new HnmoStateStore(this._file) { LockWait = TimeSpan.FromMilliseconds(100) };
+        store.WriteSection("guilds", 1, Options);
+        store.WriteSection("missions", 1, Options);
+        using (SharedStateFile.Lock(this._file))
+        {
+            store.WriteSectionAfterMove("guilds", 2, Options);
+            store.RemoveSectionAfterMove("missions");
+            Assert.That(store.ReadSection<int>("guilds", Options), Is.EqualTo(2));
+            Assert.That(store.HasSection("missions"), Is.False);
+        }
+
+        new HnmoStateStore(this._file).WriteSection("phoneReach", 3, Options);
+        Assert.That(store.ReadSection<int>("guilds", Options), Is.EqualTo(2), "A save of another program doesn't bring it back.");
+
+        store.WriteSection("news", 4, Options);
+        this.AssertFile(("guilds", "2"), ("news", "4"), ("phoneReach", "3"));
+    }
+
     private static void AssertFinished(Process process)
     {
         var error = process.StandardError.ReadToEndAsync();

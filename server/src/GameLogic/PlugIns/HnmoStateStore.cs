@@ -494,6 +494,33 @@ public sealed class HnmoStateStore
         }
     }
 
+    /// <summary>
+    /// Writes a section whose records were just moved into the database. When the file can't be written now, the program
+    /// goes on (it may be starting) and the next save writes it: moved records which stay in the file would be moved again
+    /// once the database has none of them left.
+    /// </summary>
+    /// <typeparam name="T">The section type.</typeparam>
+    /// <param name="sectionKey">The section key.</param>
+    /// <param name="value">What stays in the file.</param>
+    /// <param name="options">The JSON serializer options.</param>
+    public void WriteSectionAfterMove<T>(string sectionKey, T value, JsonSerializerOptions options)
+    {
+        lock (this._lock)
+        {
+            this.SaveNowOrLater(sectionKey, () => this.WriteSection(sectionKey, value, options), () => this._sections[sectionKey] = JsonSerializer.SerializeToElement(value, options));
+        }
+    }
+
+    /// <summary>Removes a section whose records were just moved into the database, like <see cref="WriteSectionAfterMove{T}"/>.</summary>
+    /// <param name="sectionKey">The section key.</param>
+    public void RemoveSectionAfterMove(string sectionKey)
+    {
+        lock (this._lock)
+        {
+            this.SaveNowOrLater(sectionKey, () => this.RemoveSection(sectionKey), () => this._sections.Remove(sectionKey));
+        }
+    }
+
     private static T? ReadFrom<T>(Dictionary<string, JsonElement> sections, string sectionKey, JsonSerializerOptions options)
     {
         try
@@ -962,6 +989,20 @@ public sealed class HnmoStateStore
         if (change(sections))
         {
             this.WriteFile(sections, changedKeys);
+        }
+    }
+
+    private void SaveNowOrLater(string sectionKey, Action save, Action changeMemory)
+    {
+        try
+        {
+            save();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Warn($"HNMO state file {this._filePath}: section '{sectionKey}' is saved with the next change. {ex.Message}");
+            changeMemory();
+            this._notSavedYet[sectionKey] = true;
         }
     }
 
