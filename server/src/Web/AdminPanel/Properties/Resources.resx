@@ -5181,6 +5181,12 @@ On your account page, open Security and paste this code to confirm your new emai
   <data name="AccountCoinHistoryEscrow" xml:space="preserve">
     <value>Escrow contract ({0})</value>
   </data>
+  <data name="AccountCoinHistoryCashShopPurchase" xml:space="preserve">
+    <value>Cash shop purchase</value>
+  </data>
+  <data name="AccountCoinHistoryVipRefund" xml:space="preserve">
+    <value>VIP purchase refund</value>
+  </data>
   <data name="ArenaButton" xml:space="preserve">
     <value>Arena</value>
   </data>
@@ -5726,6 +5732,12 @@ On your account page, open Security and paste this code to confirm your new emai
   </data>
   <data name="GoogleSignInErrorAccountDisabled" xml:space="preserve">
     <value>This admin account is disabled.</value>
+  </data>
+  <data name="GoogleSignInErrorHubAccountDisabled" xml:space="preserve">
+    <value>This HNMO Hub / Google account is disabled. Contact HNMO support or use another account.</value>
+  </data>
+  <data name="GoogleSignInErrorMachineOwned" xml:space="preserve">
+    <value>This machine is already linked to a different HNMO Hub account. Sign in with that Google account or contact HNMO support.</value>
   </data>
   <data name="GoogleSignInErrorLockedOut" xml:space="preserve">
     <value>This admin account is temporarily locked. Try again later.</value>

@@ -371,13 +371,11 @@ public class CashShopActions
             }
 
             await player.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
-            var coins = account.GetCashShopCoins(package.CoinType);
-            if (coins < price)
+            if (!account.TrySubtractCashShopCoins(package.CoinType, price))
             {
                 return PurchaseResult.NotEnoughCoins;
             }
 
-            account.SetCashShopCoins(package.CoinType, coins - price);
             var storageItems = new List<CashShopStorageItem>(products.Count);
             foreach (var product in products)
             {
@@ -399,7 +397,24 @@ public class CashShopActions
                 return PurchaseResult.Success;
             }
 
-            account.SetCashShopCoins(package.CoinType, coins);
+            if (player.SavesDisabled)
+            {
+                return PurchaseResult.SaveFailed;
+            }
+
+            if (!CashShopCoinExtensions.TryRestoreOrQueueCashShopCoins(
+                    player.PersistenceContext,
+                    account,
+                    package.CoinType,
+                    price,
+                    CashShopBalanceReason.CashShopPurchase,
+                    "Cash shop",
+                    "cashshop-refund",
+                    giftRecipientName,
+                    player.Logger))
+            {
+                player.Logger.LogError("Cash shop: couldn't restore {price} {coinType} directly to {player}; queued as a pending grant.", price, package.CoinType, player);
+            }
             await player.PersistenceContext.DeleteAsync(receipt).ConfigureAwait(false);
             foreach (var storageItem in storageItems)
             {
@@ -466,7 +481,8 @@ public class CashShopActions
     }
 
     /// <summary>
-    /// Saves the progress of the player. A failed save throws, which is logged here.
+    /// Saves the progress of the player. Only a proven pre-commit <see cref="PersistenceConflictException"/> returns
+    /// <c>false</c>; unknown-outcome exceptions propagate without refunding coins or deleting receipts (H2 fail-safe).
     /// </summary>
     private static async ValueTask<bool> TrySaveAsync(Player player)
     {
@@ -474,9 +490,9 @@ public class CashShopActions
         {
             return await player.SaveProgressAsync().ConfigureAwait(false);
         }
-        catch (Exception ex)
+        catch (PersistenceConflictException ex)
         {
-            player.Logger.LogError(ex, "Couldn't save the cash shop purchase of player {player}.", player);
+            player.Logger.LogWarning(ex, "Persistence conflict saving the cash shop purchase of player {player}.", player);
             return false;
         }
     }

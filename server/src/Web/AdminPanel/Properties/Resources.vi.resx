@@ -5221,6 +5221,12 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="AccountCoinHistoryEscrow" xml:space="preserve">
     <value>Hợp đồng ký gửi ({0})</value>
   </data>
+  <data name="AccountCoinHistoryCashShopPurchase" xml:space="preserve">
+    <value>Mua hàng Cash Shop</value>
+  </data>
+  <data name="AccountCoinHistoryVipRefund" xml:space="preserve">
+    <value>Hoàn xu mua VIP</value>
+  </data>
   <data name="ArenaButton" xml:space="preserve">
     <value>Đấu trường</value>
   </data>
@@ -5766,6 +5772,12 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   </data>
   <data name="GoogleSignInErrorAccountDisabled" xml:space="preserve">
     <value>Tài khoản quản trị này đang bị khóa.</value>
+  </data>
+  <data name="GoogleSignInErrorHubAccountDisabled" xml:space="preserve">
+    <value>Tài khoản HNMO Hub / Google này đã bị vô hiệu hóa. Hãy liên hệ hỗ trợ HNMO hoặc dùng tài khoản khác.</value>
+  </data>
+  <data name="GoogleSignInErrorMachineOwned" xml:space="preserve">
+    <value>Máy này đã được liên kết với một tài khoản HNMO Hub khác. Hãy đăng nhập bằng đúng tài khoản Google đó hoặc liên hệ hỗ trợ HNMO.</value>
   </data>
   <data name="GoogleSignInErrorLockedOut" xml:space="preserve">
     <value>Tài khoản quản trị này tạm thời bị khóa. Vui lòng thử lại sau.</value>

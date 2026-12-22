@@ -46,6 +46,12 @@ public enum CashShopBalanceReason
     /// <summary>An escrow contract payment, seller security bond, or reservation service fee.</summary>
     Escrow,
 
+    /// <summary>A cash shop package purchase rollback refund.</summary>
+    CashShopPurchase,
+
+    /// <summary>A VIP purchase rollback refund.</summary>
+    VipRefund,
+
     /// <summary>The Goblin Points which come with a cash shop package.</summary>
     PackageBonus,
 }

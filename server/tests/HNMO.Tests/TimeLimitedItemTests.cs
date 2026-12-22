@@ -209,22 +209,43 @@ public class TimeLimitedItemTests
         Assert.That(left, Is.EqualTo(TimeSpan.FromDays(7)).Within(TimeSpan.FromMinutes(1)));
     }
 
-    /// <summary>A purchase of a time-limited product whose save fails takes no coins and leaves nothing to use.</summary>
-    [TestCase(TimedPetPrice)]
-    [TestCase(TimedSealPrice)]
-    public async Task FailedPurchaseLeavesNoItemAndNoBoostAsync(int priceSequence)
+    /// <summary>
+    /// A purchase of a time-limited product which surely wasn't saved takes no coins and leaves nothing to use. When it's
+    /// unknown whether it was saved, the coins stay taken and the product waits in the storage: never both, never none.
+    /// </summary>
+    [TestCase(TimedPetPrice, true)]
+    [TestCase(TimedSealPrice, true)]
+    [TestCase(TimedPetPrice, false)]
+    [TestCase(TimedSealPrice, false)]
+    public async Task FailedPurchaseLeavesNoItemAndNoBoostAsync(int priceSequence, bool surelyNotSaved)
     {
         var player = await this.CreateShopPlayerAsync().ConfigureAwait(false);
         player.Account!.WCoinC = 1000;
         var saveFails = true;
-        CashShopActionsTest.SaveFailingContext.Install(player, () => saveFails);
+        Exception error = new InvalidOperationException("The save failed.");
+        if (surelyNotSaved)
+        {
+            error = new PersistenceConflictException(error);
+        }
 
-        await this._actions.BuyAsync(player, priceSequence, priceSequence, CashShopCoinType.WCoinC).ConfigureAwait(false);
+        CoinConcurrencyD5BatchATests.SaveOutcomeProxy.Install(player, onSave: () => saveFails ? ValueTask.FromException<bool>(error) : null);
+
+        async Task BuyAsync() => await this._actions.BuyAsync(player, priceSequence, priceSequence, CashShopCoinType.WCoinC).ConfigureAwait(false);
+        if (surelyNotSaved)
+        {
+            await BuyAsync().ConfigureAwait(false);
+        }
+        else
+        {
+            Assert.ThrowsAsync<InvalidOperationException>(BuyAsync);
+        }
+
         saveFails = false;
         await player.SaveProgressAsync().ConfigureAwait(false);
-        await this._actions.UseStorageItemAsync(player, 0, priceSequence).ConfigureAwait(false);
 
-        Assert.That(player.Account.WCoinC, Is.EqualTo(1000));
+        var stored = await player.PersistenceContext.GetCashShopStorageItemsAsync(player.Account.GetId()).ConfigureAwait(false);
+        Assert.That(player.Account.WCoinC, surelyNotSaved ? Is.EqualTo(1000) : Is.LessThan(1000));
+        Assert.That(stored, Has.Count.EqualTo(surelyNotSaved ? 0 : 1));
         Assert.That(player.Inventory!.Items, Is.Empty);
         Assert.That(player.MagicEffectList.GetActiveEffectsSnapshot(), Is.Empty);
     }

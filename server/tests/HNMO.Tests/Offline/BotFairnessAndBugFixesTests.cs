@@ -1133,7 +1133,7 @@ public class BotFairnessAndBugFixesTests
                 var classicEntry = connectServer.RegisteredGameServers.Single();
                 var overviewOn = await readOperations.OverviewAsync(CancellationToken.None).ConfigureAwait(false);
                 var serverRowOn = overviewOn["servers"]!.AsArray().Single()!.AsObject();
-                var webOn = (OkObjectResult)websiteController.Get();
+                var webOn = (OkObjectResult)await websiteController.GetAsync().ConfigureAwait(false);
                 using (var webDoc = JsonDocument.Parse(JsonSerializer.Serialize(webOn.Value!, JsonSerializerOptions.Web)))
                 {
                     Assert.That(webDoc.RootElement.GetProperty("servers")[0].GetProperty("players").GetInt32(), Is.EqualTo(1));
@@ -1170,7 +1170,7 @@ public class BotFairnessAndBugFixesTests
 
                 var overviewOff = await readOperations.OverviewAsync(CancellationToken.None).ConfigureAwait(false);
                 var serverRowOff = overviewOff["servers"]!.AsArray().Single()!.AsObject();
-                var webOff = (OkObjectResult)websiteController.Get();
+                var webOff = (OkObjectResult)await websiteController.GetAsync().ConfigureAwait(false);
                 using (var webDocOff = JsonDocument.Parse(JsonSerializer.Serialize(webOff.Value!, JsonSerializerOptions.Web)))
                 {
                     Assert.That(webDocOff.RootElement.GetProperty("servers")[0].GetProperty("players").GetInt32(), Is.EqualTo(1));
