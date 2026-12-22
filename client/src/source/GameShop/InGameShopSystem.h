@@ -8,6 +8,7 @@
 
 #ifdef KJH_ADD_INGAMESHOP_UI_SYSTEM
 
+#include "GameShop/OpenRequest.h"
 #include "GameShop/ShopListManager/ShopListManager.h"
 #include "GameShop/ShopListManager/BannerListManager.h"
 
@@ -205,7 +206,7 @@ protected:
 
     bool m_bIsRequestEventPackage;
 
-    bool m_bIsRequestShopOpenning;
+    GameShop::OpenRequest m_OpenRequest;
 
     bool m_bSelectEventCategory;
     bool m_bAbleRequestEventPackage;

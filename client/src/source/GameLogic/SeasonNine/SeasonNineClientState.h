@@ -110,7 +110,8 @@ public:
 
     void Reset();
     void RequestAllOnce();
-    // Asks which features the host turned on (the cash shop, payments). Every realm answers.
+    // Asks which features the host turned on (the cash shop, payments). Season 6.3, Season 9 and Classic answer; the Arena,
+    // which has no cash shop, does not.
     void RequestFeatures();
     // The same, once per character that enters the game.
     void RequestFeaturesOnce();

@@ -205,7 +205,7 @@ private:
         bool giftMode = false;
         bool chargeShown = false;
         bool refreshLocked = false;
-        Rml::String bannerSrc;
+        Rml::String bannerSrc, bannerRect;
         bool bannerLinked = false;
         Rml::String scriptVersion, bannerVersion;
     };

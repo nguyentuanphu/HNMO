@@ -23,6 +23,27 @@ bool GameShop::HostWebsite::IsOwnPath(std::string_view path)
     return std::all_of(path.begin(), path.end(), IsPlainUrlCharacter);
 }
 
+namespace
+{
+// Whether the page's address already says which realm it is for: the host's choice stays.
+bool NamesSeason(std::string_view page)
+{
+    const size_t query = page.find('?');
+    if (query == std::string_view::npos)
+        return false;
+    for (std::string_view rest = page.substr(query + 1);;)
+    {
+        const size_t end = rest.find('&');
+        const std::string_view value = rest.substr(0, end);
+        if (value.substr(0, value.find('=')) == "season")
+            return true;
+        if (end == std::string_view::npos)
+            return false;
+        rest.remove_prefix(end + 1);
+    }
+}
+} // namespace
+
 std::string GameShop::HostWebsite::PageUrl(std::string_view baseUrl, std::string_view path, std::string_view season)
 {
     if (baseUrl.empty() || !IsOwnPath(path))
@@ -32,7 +53,7 @@ std::string GameShop::HostWebsite::PageUrl(std::string_view baseUrl, std::string
     const std::string_view fragment = path.substr(page.size());
     std::string url(baseUrl);
     url += page;
-    if (!season.empty())
+    if (!season.empty() && !NamesSeason(page))
     {
         url += page.find('?') == std::string_view::npos ? "?season=" : "&season=";
         url += season;

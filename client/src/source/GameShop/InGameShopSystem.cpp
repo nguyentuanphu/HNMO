@@ -81,7 +81,7 @@ void CInGameShopSystem::Initalize()
     m_iTotalEventPackage = 0;
     m_iCntSelectEventZone = 0;
     m_bSelectEventCategory = false;
-    m_bIsRequestShopOpenning = false;
+    m_OpenRequest.Answered();
     m_bAbleRequestEventPackage = true;
     InitZoneInfo();
 }
@@ -484,12 +484,15 @@ CShopPackage* CInGameShopSystem::GetDisplayPackage(int iIndex)
 
 void CInGameShopSystem::SetIsRequestShopOpenning(bool IsRequestShopOpenning)
 {
-    m_bIsRequestShopOpenning = IsRequestShopOpenning;
+    if (IsRequestShopOpenning)
+        m_OpenRequest.Ask(GameShop::OpenRequest::Clock::now());
+    else
+        m_OpenRequest.Answered();
 }
 
 bool CInGameShopSystem::GetIsRequestShopOpenning()
 {
-    return m_bIsRequestShopOpenning;
+    return m_OpenRequest.IsWaiting(GameShop::OpenRequest::Clock::now());
 }
 
 bool CInGameShopSystem::GetPackageInfo(int iPackageSeq, int iPackageAttrType, OUT int& iValue, OUT wchar_t* pszText)

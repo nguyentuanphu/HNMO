@@ -12,7 +12,7 @@ import { itemDefinition } from '../game/items.js';
 import type { Item } from '../game/inventory.js';
 import type { Connection } from '../net/connection.js';
 import { read } from '../net/packets.js';
-import { CashShopScript, GIFT_ENABLED, isTopUpLink, PACKAGES_PER_PAGE, convertGold, loadCashShopBanner, loadCashShopScript, loadHostCashShopBanner, loadTopUpEnabled, sanitizeHostBannerLink, scriptFolder } from '../game/cashShopScript.js';
+import { CashShopScript, GIFT_ENABLED, isTopUpLink, productLabel, PACKAGES_PER_PAGE, convertGold, loadCashShopBanner, loadCashShopScript, loadHostCashShopBanner, loadTopUpEnabled, sanitizeHostBannerLink, scriptFolder } from '../game/cashShopScript.js';
 import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
 import type { ShopCategory, ShopPackage } from '../game/cashShopScript.js';
 import { drawItem } from './itemIcons.js';
@@ -137,6 +137,7 @@ function wrapToWidth(text: string, width: number, px = nativeTextPx()): string[]
 
 /** The player's language for a text that goes on as a part of another one (a unit, an item's name). */
 const local = (text: string): string => translate(text) ?? text;
+const itemName = (item: StorageItem): string => productLabel(item.name, translate);
 
 /** The shop's own words get smaller than the native minimum before they are cut: on a phone the boxes are narrow. */
 const LABEL_MINIMUM_PX = 7;
@@ -205,7 +206,7 @@ interface ShopModel extends RmlModel {
   packages: { name: string; price: string; shown: boolean }[]; page: string; total_pages: string; storage_tabs: RadioList;
   storage_rows: { name: string; period: string; selected: boolean }[]; storage_page: string; storage_total_pages: string;
   buy_label: string; use_label: string; item_name_label: string; duration_label: string; gift_hint: string; charge_hint: string;
-  refresh_hint: string; close_hint: string; gift_mode: boolean; charge_shown: boolean; refresh_locked: boolean; banner_src: string; banner_linked: boolean; script_version: string; banner_version: string;
+  refresh_hint: string; close_hint: string; gift_mode: boolean; charge_shown: boolean; refresh_locked: boolean; banner_src: string; banner_rect: string; banner_linked: boolean; script_version: string; banner_version: string;
   igs_zone: (i: number) => void; igs_category: (i: number) => void; igs_storage_tab: (i: number) => void; igs_buy: (i: number) => void;
   igs_page: (d: number) => void; igs_storage_page: (d: number) => void; igs_gift: () => void; igs_charge: () => void; igs_refresh: () => void;
   igs_use: () => void; igs_close: () => void; igs_banner: () => void; igs_select_storage: (i: number) => void;
@@ -298,7 +299,7 @@ export class CashShop {
       page: '1', total_pages: '1', storage_tabs: radio([IGS_TEXT.storage, IGS_TEXT.giftInventory], 0), storage_rows: [],
       storage_page: '0', storage_total_pages: '0', buy_label: IGS_TEXT.buy, use_label: IGS_TEXT.use, item_name_label: IGS_TEXT.itemName,
       duration_label: IGS_TEXT.duration, gift_hint: IGS_TEXT.sendGift, charge_hint: IGS_TEXT.topUp, refresh_hint: IGS_TEXT.update,
-      close_hint: IGS_TEXT.close, gift_mode: false, charge_shown: false, refresh_locked: false, banner_src: '', banner_linked: false, script_version: '', banner_version: '',
+      close_hint: IGS_TEXT.close, gift_mode: false, charge_shown: false, refresh_locked: false, banner_src: '', banner_rect: '0 0 153 63', banner_linked: false, script_version: '', banner_version: '',
       igs_zone: (i) => this.selectZone(i), igs_category: (i) => this.selectCategory(i), igs_storage_tab: (i) => this.selectStorageBox(i),
       igs_buy: (i) => this.buyPackage(i), igs_page: (d) => this.turnPage(d > 0), igs_storage_page: (d) => this.turnStoragePage(d > 0),
       igs_gift: () => this.toggleGiftMode(), igs_charge: () => this.openTopUpPage(), igs_refresh: () => this.refreshBalance(),
@@ -634,10 +635,10 @@ export class CashShop {
     if (!item) return;
     // ShowIGSGiftStorageItemInfoDialog / ShowIGSStorageItemInfoDialog, then ShowIGSUseItemConfirmDialog.
     const gift = this.storageBox === 1;
-    const lines: DialogLine[] = [{ text: item.name, bold: true }, ...(gift ? [{ text: format(IGS_TEXT.giftFrom, item.sender) }] : []),
+    const lines: DialogLine[] = [{ text: itemName(item), bold: true }, ...(gift ? [{ text: format(IGS_TEXT.giftFrom, item.sender) }] : []),
       { text: format(IGS_TEXT.quantity, item.num) }, { text: format(IGS_TEXT.durationS, item.period) }, ...(gift ? [{ text: item.message }] : [])];
     if (!(await this.confirmWithItem(gift ? IGS_TEXT.giftInfo : IGS_TEXT.itemInfo, lines, item.itemCode))) return;
-    if (!(await this.confirmWithItem(IGS_TEXT.useConfirmation, [{ text: format(IGS_TEXT.wishToUse, item.name) }], -1))) return;
+    if (!(await this.confirmWithItem(IGS_TEXT.useConfirmation, [{ text: format(IGS_TEXT.wishToUse, itemName(item)) }], -1))) return;
     this.send('CashShopStorageItemConsumeRequest', { BaseItemCode: item.storageSeq, MainItemCode: item.storageItemSeq, ItemIndex: item.itemCode & 0xffff, ProductType: item.type.charCodeAt(0) });
     this.requestPoints();
   }
@@ -975,7 +976,7 @@ export class CashShop {
     m.total_pages = String(this.totalPages);
     m.storage_tabs = radio([this.wordFor(IGS_TEXT.storage, IGS_TEXT.storageShort, 42, false), this.wordFor(IGS_TEXT.giftInventory, IGS_TEXT.giftsShort, 42, false)], this.storageBox);
     m.duration_label = this.wordFor(IGS_TEXT.duration, IGS_TEXT.durationShort, 34, true);
-    m.storage_rows = this.storageItems.map((item, i) => ({ name: item.count > 1 ? `${item.name}(${item.count})` : item.name, period: item.period, selected: i === this.selectedRow }));
+    m.storage_rows = this.storageItems.map((item, i) => ({ name: item.count > 1 ? `${itemName(item)}(${item.count})` : itemName(item), period: item.period, selected: i === this.selectedRow }));
     m.storage_page = String(this.storagePage);
     m.storage_total_pages = String(this.storageTotalPages);
     m.__update?.();

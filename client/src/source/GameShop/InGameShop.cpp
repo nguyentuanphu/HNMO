@@ -203,6 +203,7 @@ void CInGameShop::BindRmlModel(Rml::DataModelConstructor& c, InGameShopRmlModel&
     c.Bind("item_name_label", &model.itemNameLabel);
     c.Bind("duration_label", &model.durationLabel);
     c.Bind("banner_src", &model.bannerSrc);
+    c.Bind("banner_rect", &model.bannerRect);
     c.Bind("banner_linked", &model.bannerLinked);
     c.Bind("script_version", &model.scriptVersion);
     c.Bind("banner_version", &model.bannerVersion);
@@ -345,6 +346,8 @@ void CInGameShop::SyncRmlModel()
     SyncField(binder, &InGameShopRmlModel::durationLabel, "duration_label", Narrow(I18N::Game::Duration));
     const bool hostBanner = !m_HostBannerImage.Source().empty();
     SyncField(binder, &InGameShopRmlModel::bannerSrc, "banner_src", hostBanner ? m_HostBannerImage.Source() : Rml::String(m_BuiltInBannerSource));
+    // The host's picture is 152 x 62; RenderImage() drew the built-in banner's top-left 153 x 63 texels.
+    SyncField(binder, &InGameShopRmlModel::bannerRect, "banner_rect", Rml::String(hostBanner ? "0 0 152 62" : "0 0 153 63"));
     SyncField(binder, &InGameShopRmlModel::bannerLinked, "banner_linked", hostBanner && !m_HostBanner.Link().empty());
 
 #ifdef FOR_WORK

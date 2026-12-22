@@ -9,10 +9,12 @@
 #include "GameShop/BalanceRefresh.h"
 #include "GameShop/GiftMode.h"
 #include "GameShop/HostWebsite.h"
+#include "GameShop/OpenRequest.h"
 
 using namespace std::chrono_literals;
 using GameShop::BalanceRefresh;
 using GameShop::GiftMode;
+using GameShop::OpenRequest;
 using GameShop::PackageAction;
 namespace HostWebsite = GameShop::HostWebsite;
 
@@ -33,6 +35,30 @@ TEST_CASE("the season goes before a fragment and after other values [ui][ingames
     CHECK(HostWebsite::PageUrl("https://h:443", "/news.html?id=3#top", "s9") == "https://h:443/news.html?id=3&season=s9#top");
     CHECK(HostWebsite::PageUrl("https://h:443", "/news.html#a?b", "s9") == "https://h:443/news.html?season=s9#a?b");
     CHECK(HostWebsite::PageUrl("https://h:443", "/", "") == "https://h:443/");
+}
+
+TEST_CASE("a season the host put into the link stays [ui][ingameshop]")
+{
+    CHECK(HostWebsite::PageUrl("https://h:443", "/news.html?season=arena", "s9") == "https://h:443/news.html?season=arena");
+    CHECK(HostWebsite::PageUrl("https://h:443", "/news.html?id=3&season=s6#top", "s9") ==
+          "https://h:443/news.html?id=3&season=s6#top");
+    CHECK(HostWebsite::PageUrl("https://h:443", "/news.html?preseason=1", "s9") ==
+          "https://h:443/news.html?preseason=1&season=s9");
+    CHECK(HostWebsite::PageUrl("https://h:443", "/news.html#season=s6", "s9") ==
+          "https://h:443/news.html?season=s9#season=s6");
+}
+
+TEST_CASE("a shop the server never opened can be asked for again [ui][ingameshop]")
+{
+    const OpenRequest::Clock::time_point start{1h};
+    OpenRequest request;
+    CHECK_FALSE(request.IsWaiting(start));
+    request.Ask(start);
+    CHECK(request.IsWaiting(start + 4999ms));
+    CHECK_FALSE(request.IsWaiting(start + OpenRequest::kAnswerWait));
+    request.Ask(start + 6s);
+    request.Answered();
+    CHECK_FALSE(request.IsWaiting(start + 6s));
 }
 
 TEST_CASE("nothing but a page of the host's own website opens [ui][ingameshop]")

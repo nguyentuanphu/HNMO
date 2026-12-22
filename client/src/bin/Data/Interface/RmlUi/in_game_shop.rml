@@ -67,8 +67,8 @@
 		<div id="igs_charge" class="igs-icon-btn" data-if="charge_shown" data-event-click="igs_charge" data-attr-data-hint="charge_hint"></div>
 		<div id="igs_refresh" class="igs-icon-btn" data-class-locked="refresh_locked" data-event-click="igs_refresh" data-attr-data-hint="refresh_hint"></div>
 
-		<!-- RenderImage() drew the banner's top-left 153 x 63 texels, not the whole texture. -->
-		<img id="igs_banner" data-if="banner_src != ''" data-attr-src="banner_src" rect="0 0 153 63"
+		<!-- banner_rect: the part of the texture that is the banner. -->
+		<img id="igs_banner" data-if="banner_src != ''" data-attr-src="banner_src" data-attr-rect="banner_rect"
 		     data-class-linked="banner_linked" data-event-click="igs_banner"/>
 
 		<!-- The storage and gift boxes: their tabs, the list, its pages and Use. -->

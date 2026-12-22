@@ -29,6 +29,22 @@ export interface ShopProduct {
   itemCode: number; propertySeq: number; productType: number; unitType: number;
 }
 
+/**
+ * A product's name in the player's language. The script file marks its products for the shop's keeper (Scroll of Wrath-P,
+ * Chaos Card  Mini_3, [[Gold Channel Ticket_30 Day]]): a name without its own text is said without those marks.
+ */
+export function productLabel(name: string, say: (text: string) => string | null): string {
+  const full = name.trim();
+  const known = say(full);
+  if (known !== null) return known;
+  const plain = full.replace(/\s+/g, ' ').replace(/^\[\[(.+)\]\]$/, '$1').replace(/^D-/, '').replace(/\*+$/, '')
+    .replace(/[_-](?:P|\d+|Stamp Event|Bonus\(\d+\))$/, '');
+  const timed = /^(.+?)(?:_| \()(\d+) Day\)?$/.exec(plain);
+  const said = say(timed?.[1] ?? plain);
+  if (said === null) return name;
+  return timed ? `${said} (${timed[2]} ${(say('Day') ?? 'Day').toLowerCase()})` : said;
+}
+
 /** INGAMESHOP_DISPLAY_ITEMLIST_SIZE: the packages on a page (3 x 3). */
 export const PACKAGES_PER_PAGE = 9;
 /** The GiftFlag of packages that may be sent as a gift. */
