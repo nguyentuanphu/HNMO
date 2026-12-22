@@ -225,6 +225,64 @@ public sealed class ServerControlTests
     }
 
     /// <summary>
+    /// The free disk number comes from the launcher's own report (<see cref="ControlOperations.GetDiskUsage"/>), as it is sent:
+    /// the page once read a name the launcher never sent and always showed 0 MB.
+    /// </summary>
+    /// <param name="culture">Target UI culture.</param>
+    /// <param name="expected">The start of the line.</param>
+    [TestCase("en", "Free disk: 24,576 MB")]
+    [TestCase("vi", "Dung lượng trống: 24.576 MB")]
+    public void FreeDiskShowsTheLaunchersReport(string culture, string expected)
+    {
+        var report = new DiskUsageReport("/", 107374182400L, 25769803776L, 0L, 0L, 0L, 0L, 2048, false);
+        using var client = CreateStatusClient(culture, report, ("s6", true, true));
+        using var context = CreateServerControlContext();
+        var cut = context.Render<ServerControl>(p => p.Add(c => c.Client, client));
+        cut.WaitForAssertion(() => Assert.That(cut.Find("#server-control-disk").TextContent, Does.Contain(expected)));
+    }
+
+    /// <summary>When the drive can't be read, the page says nothing about free space instead of "0 MB".</summary>
+    [Test]
+    public void UnknownFreeDiskIsNotShownAsZero()
+    {
+        var report = new DiskUsageReport("/", 0L, 0L, 0L, 0L, 0L, 0L, 2048, false);
+        using var client = CreateStatusClient("en", report, ("s6", true, true));
+        using var context = CreateServerControlContext();
+        var cut = context.Render<ServerControl>(p => p.Add(c => c.Client, client));
+        cut.WaitForAssertion(() => Assert.That(cut.Find("#server-control-disk").TextContent, Does.Contain("Backups size").And.Not.Contain("Free disk")));
+    }
+
+    /// <summary>
+    /// The launcher refuses to stop the only season that is on, so its button is off and names the button which stops the game.
+    /// The Arena doesn't count as another season. Once a second season is on, each of them can be stopped.
+    /// </summary>
+    /// <param name="culture">Target UI culture.</param>
+    /// <param name="hint">Part of the hint.</param>
+    [TestCase("en", "Stop game servers")]
+    [TestCase("vi", "Tắt máy chủ game")]
+    public void OnlySeasonCannotBeStoppedAloneAndSaysWhatToUse(string culture, string hint)
+    {
+        foreach (var only in new[] { "s6", "s9", "classic" })
+        {
+            using var client = CreateStatusClient(culture, null, (only, true, true), ("arena", true, true), (only == "s6" ? "s9" : "s6", false, false));
+            using var context = CreateServerControlContext();
+            var cut = context.Render<ServerControl>(p => p.Add(c => c.Client, client));
+            cut.WaitForAssertion(() => Assert.That(cut.FindAll($"#realm-stop-{only}"), Has.Count.EqualTo(1)));
+            Assert.That(cut.Find($"#realm-stop-{only}").HasAttribute("disabled"), Is.True, only);
+            Assert.That(cut.Find($"#realm-only-season-{only}").TextContent, Does.Contain(hint), only);
+            Assert.That(cut.Find($"#realm-restart-{only}").HasAttribute("disabled"), Is.False, only);
+            Assert.That(cut.Find("#realm-stop-arena").HasAttribute("disabled"), Is.False, only);
+            Assert.That(cut.Find("#services-stop-all").HasAttribute("disabled"), Is.False, only);
+        }
+
+        using var twoClient = CreateStatusClient(culture, null, ("s6", true, true), ("classic", true, false));
+        using var twoContext = CreateServerControlContext();
+        var two = twoContext.Render<ServerControl>(p => p.Add(c => c.Client, twoClient));
+        two.WaitForAssertion(() => Assert.That(two.Find("#realm-stop-s6").HasAttribute("disabled"), Is.False));
+        Assert.That(two.FindAll("#realm-only-season-s6"), Is.Empty);
+    }
+
+    /// <summary>
     /// Verifies that ServerControl disables starting a 2nd realm when unlinked, shows the Hub-link banner + CTA,
     /// translates the <c>hub-link-required</c> down reason, and enables multi-season start once Hub-linked.
     /// </summary>
@@ -464,6 +522,41 @@ public sealed class ServerControlTests
             Assert.That(cut.Find("#server-control-ports table").TextContent, Does.Contain("('HNMO.Startup.exe')").And.Not.Contain("Anh Tran").And.Not.Contain("HNMO\\server"));
             Assert.That(cut.FindAll("#realm-error-details-s6, #realm-down-details-s6, #realm-web-details-s6, #server-control-ports details"), Is.Empty);
         });
+    }
+
+    private static BunitContext CreateServerControlContext()
+    {
+        var context = new BunitContext();
+        context.Services.AddLogging();
+        context.Services.AddSingleton(Mock.Of<IToastService>());
+        context.ComponentFactories.AddStub<Breadcrumb>();
+        context.ComponentFactories.AddStub<StopHnmoPanel>();
+        context.AddAuthorization().SetAuthorized("admin").SetRoles("Administrator");
+        return context;
+    }
+
+    private static HttpClient CreateStatusClient(string culture, DiskUsageReport? disk, params (string Season, bool Enabled, bool Running)[] realms)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
+        ServerControl.LauncherUrlForTests = () => new UriBuilder(Uri.UriSchemeHttp, IPAddress.Loopback.ToString(), 18080).Uri.ToString().TrimEnd('/');
+        ServerControl.HostTokenForTests = () => "status-token";
+        var payload = JsonSerializer.Serialize(
+            new
+            {
+                webGame = true,
+                database = true,
+                gameServer = true,
+                launcherEnabled = true,
+                hubLinked = true,
+                maxConcurrentSeasons = 4,
+                backupTotalBytes = 0L,
+                backups = Array.Empty<object>(),
+                disk,
+                realmStatuses = realms.Select(r => new { season = r.Season, name = r.Season, enabled = r.Enabled, running = r.Running, webReady = r.Running, state = r.Running ? "ready" : r.Enabled ? "stopped" : "off" }),
+            },
+            new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        return new HttpClient(new StubLauncherHandler(req => req.RequestUri!.AbsolutePath == "/api/control/status" ? OkJson(payload) : new HttpResponseMessage(HttpStatusCode.NotFound)));
     }
 
     private static HttpResponseMessage OkJson(string json) => new(HttpStatusCode.OK)
