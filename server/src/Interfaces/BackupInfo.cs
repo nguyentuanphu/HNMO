@@ -39,10 +39,12 @@ public sealed record BackupInfo(
 /// <param name="Format">The entry's format: 1 (legacy, unhashed) or 2 (with per-entry SHA-256 checksums).</param>
 /// <param name="Databases">The databases, empty without a dump.</param>
 /// <param name="EntrySha256">Optional lowercase hex SHA-256 checksums keyed by archive entry full name (format 2).</param>
+/// <param name="Manual">Whether the backup was created manually; manual backups are never pruned by automatic retention.</param>
 public sealed record BackupContents(
     int Format,
     IReadOnlyList<string> Databases,
-    IReadOnlyDictionary<string, string>? EntrySha256 = null)
+    IReadOnlyDictionary<string, string>? EntrySha256 = null,
+    bool Manual = false)
 {
     /// <summary>Legacy backup manifest format without SHA-256 checksums.</summary>
     public const int LegacyFormatVersion = 1;

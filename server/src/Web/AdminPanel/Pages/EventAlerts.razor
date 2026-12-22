@@ -13,10 +13,6 @@
         <li>@L("EventAlertsPlugIn is OFF by default until you turn it ON and save.", "EventAlertsPlugIn mặc định TẮT cho tới khi bạn bật và lưu.")</li>
     </ul>
 </PageHelp>
-    <div class="btn-group btn-group-sm" role="group" aria-label="@L("Language", "Ngôn ngữ")">
-        <button type="button" class="btn @(!this._isVi ? "btn-primary" : "btn-outline-secondary")" @onclick="() => this.SetLanguage(false)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintLanguageEn">English</button>
-        <button type="button" class="btn @(this._isVi ? "btn-primary" : "btn-outline-secondary")" @onclick="() => this.SetLanguage(true)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintLanguageVi">Tiếng Việt</button>
-    </div>
 </div>
 
 @if (this._isLoading)
@@ -139,7 +135,7 @@ else if (this._configuration is { } cfg)
                         {
                             <tr>
                                 <td>@FormatSydney(log.SentAtUtc)</td>
-                                <td>@(this._isVi ? log.TitleVi : log.TitleEn)</td>
+                                <td>@(IsVi ? log.TitleVi : log.TitleEn)</td>
                                 <td>@log.PushSucceeded / @(log.PushSucceeded + log.PushFailed)</td>
                                 <td>@(log.DiscordPosted ? L("Sent", "Đã gửi") : "-")</td>
                             </tr>

@@ -16190,20 +16190,6 @@ namespace HNMO.Web.AdminPanel.Properties {
         }
 
         /// <summary>Looks up a localized string.</summary>
-        public static string PageHelpHintLanguageEn {
-            get {
-                return ResourceManager.GetString("PageHelpHintLanguageEn", resourceCulture);
-            }
-        }
-
-        /// <summary>Looks up a localized string.</summary>
-        public static string PageHelpHintLanguageVi {
-            get {
-                return ResourceManager.GetString("PageHelpHintLanguageVi", resourceCulture);
-            }
-        }
-
-        /// <summary>Looks up a localized string.</summary>
         public static string PageHelpHintAdd {
             get {
                 return ResourceManager.GetString("PageHelpHintAdd", resourceCulture);
@@ -16873,6 +16859,12 @@ namespace HNMO.Web.AdminPanel.Properties {
 
         /// <summary>Looks up a localized string.</summary>
         public static string GoogleSignInErrorAccountDisabled => ResourceManager.GetString("GoogleSignInErrorAccountDisabled", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleSignInErrorHubAccountDisabled => ResourceManager.GetString("GoogleSignInErrorHubAccountDisabled", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleSignInErrorMachineOwned => ResourceManager.GetString("GoogleSignInErrorMachineOwned", resourceCulture)!;
 
         /// <summary>Looks up a localized string.</summary>
         public static string GoogleSignInErrorLockedOut => ResourceManager.GetString("GoogleSignInErrorLockedOut", resourceCulture)!;

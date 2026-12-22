@@ -119,9 +119,10 @@ public static class ControlOperations
     /// <param name="saveDirectory">The <c>save/</c> directory.</param>
     /// <param name="databaseDumpSqlPath">Optional path to a <c>pg_dump</c> SQL file.</param>
     /// <param name="utcNow">Optional UTC timestamp override for tests.</param>
+    /// <param name="isManual">True for a manual backup so automatic retention never prunes it.</param>
     /// <returns>The created backup info.</returns>
-    public static BackupInfo CreateBackupZip(string saveDirectory, string? databaseDumpSqlPath = null, DateTimeOffset? utcNow = null) =>
-        CreateBackupZip(saveDirectory, databaseDumpSqlPath, utcNow, encrypt: true, encryptionKey: null);
+    public static BackupInfo CreateBackupZip(string saveDirectory, string? databaseDumpSqlPath = null, DateTimeOffset? utcNow = null, bool isManual = false) =>
+        CreateBackupZip(saveDirectory, databaseDumpSqlPath, utcNow, encrypt: true, encryptionKey: null, isManual: isManual);
 
     /// <summary>
     /// Creates a backup <c>.zip</c> in <c>save/backups</c> with format 2 SHA-256 checksums, redacted database
@@ -137,13 +138,15 @@ public static class ControlOperations
     /// <param name="utcNow">Optional UTC timestamp override for tests.</param>
     /// <param name="encrypt">When <see langword="true"/>, resolves or creates the external key via <see cref="BackupCrypto.ResolveOrCreateKey"/>. When <see langword="false"/> and <paramref name="encryptionKey"/> is <see langword="null"/>, explicitly writes an unencrypted archive.</param>
     /// <param name="encryptionKey">Optional explicit 32-byte AES-256 key (never written inside the archive).</param>
+    /// <param name="isManual">True for a manual backup so automatic retention never prunes it.</param>
     /// <returns>The created backup info.</returns>
     public static BackupInfo CreateBackupZip(
         string saveDirectory,
         string? databaseDumpSqlPath,
         DateTimeOffset? utcNow,
         bool encrypt,
-        byte[]? encryptionKey = null)
+        byte[]? encryptionKey = null,
+        bool isManual = false)
     {
         var effectiveKey = encryptionKey is not null
             ? (byte[])encryptionKey.Clone()
@@ -176,7 +179,7 @@ public static class ControlOperations
                 using var memory = new MemoryStream();
                 try
                 {
-                    WriteBackupArchive(memory, fullSaveDir, databaseDumpSqlPath, hasDatabaseDump, out databases, checksums);
+                    WriteBackupArchive(memory, fullSaveDir, databaseDumpSqlPath, hasDatabaseDump, isManual, out databases, checksums);
                     plaintext = memory.ToArray();
                     encrypted = BackupCrypto.Encrypt(plaintext, effectiveKey, BackupCrypto.BackupZipContext);
                     using var fs = new FileStream(tempZip, FileMode.Create, FileAccess.Write, FileShare.None);
@@ -197,7 +200,7 @@ public static class ControlOperations
             {
                 using (var fs = new FileStream(tempZip, FileMode.Create, FileAccess.Write, FileShare.None))
                 {
-                    WriteBackupArchive(fs, fullSaveDir, databaseDumpSqlPath, hasDatabaseDump, out databases, checksums);
+                    WriteBackupArchive(fs, fullSaveDir, databaseDumpSqlPath, hasDatabaseDump, isManual, out databases, checksums);
                     fs.Flush(flushToDisk: true);
                 }
             }
@@ -262,7 +265,7 @@ public static class ControlOperations
     /// <summary>
     /// Whether a file of the <c>save/</c> folder stays out of a backup (and is never written back by a restore): the
     /// backups themselves, the logs, the database files (the backup holds a dump instead), pre-restore crash snapshots
-    /// (<c>restore-snapshots/</c>), the updater's downloads and helper (<c>updates/</c>), the per-host client-update cache
+    /// (<c>restore-snapshots/</c>), the single-file bundle extraction cache (<c>bundle-extract/</c>), the updater's downloads and helper (<c>updates/</c>), the per-host client-update cache
     /// and unencrypted signing key (<c>client-update/</c>), the launcher's host secret, process ids, lock files (a restore
     /// over a held one stopped half-way) and unfinished files. The admin panel's key ring (<see cref="DataProtectionKeyFolder.RelativePath"/>) is
     /// backed up on purpose: without it a restore onto another folder couldn't read the values it protects. So a backup
@@ -290,6 +293,8 @@ public static class ControlOperations
             || rel.StartsWith("updates/", StringComparison.OrdinalIgnoreCase)
             || rel.StartsWith("client-update/", StringComparison.OrdinalIgnoreCase)
             || rel.StartsWith("restore-snapshots/", StringComparison.OrdinalIgnoreCase)
+            || rel.StartsWith("bundle-extract/", StringComparison.OrdinalIgnoreCase)
+            || rel.Equals("bundle-extract", StringComparison.OrdinalIgnoreCase)
             || rel.Equals(HostSetupTokenFileName, StringComparison.OrdinalIgnoreCase)
             || rel.EndsWith(".pid", StringComparison.OrdinalIgnoreCase)
             || rel.EndsWith(".lock", StringComparison.OrdinalIgnoreCase)
@@ -821,6 +826,11 @@ public static class ControlOperations
         foreach (var snapFile in Directory.EnumerateFiles(snapSaveDir, "*", SearchOption.AllDirectories))
         {
             var rel = Path.GetRelativePath(snapSaveDir, snapFile).Replace('\\', '/');
+            if (IsLeftOutOfBackup(rel, fullSaveDir))
+            {
+                continue;
+            }
+
             var dest = Path.Combine(fullSaveDir, rel);
             var destDir = Path.GetDirectoryName(dest);
             if (!string.IsNullOrEmpty(destDir))
@@ -1230,8 +1240,18 @@ public static class ControlOperations
     }
 
     /// <summary>
+    /// Returns whether <paramref name="zipPath"/> was created as a manual backup (<c>Manual: true</c> in
+    /// <see cref="BackupContentsEntryName"/>), plain or encrypted.
+    /// </summary>
+    /// <param name="zipPath">Full path to the backup archive.</param>
+    /// <returns><c>true</c> for a manual backup; <c>false</c> for another one, or when it can't be read.</returns>
+    public static bool IsManualBackup(string zipPath) => TryReadManualFlag(zipPath) ?? false;
+
+    /// <summary>
     /// Enforces daily/weekly/monthly retention across <c>save/backups/*.zip</c> (keeping the newest backup per
-    /// calendar day, ISO week, and month up to the configured limits) and returns the remaining total size.
+    /// calendar day, ISO week, and month up to the configured limits) while preserving all manual backups, and returns
+    /// the remaining total size. A backup which can't be opened now (its key isn't here, or the file is in use) may be a
+    /// manual one, so it's kept, too.
     /// </summary>
     /// <param name="saveDirectory">The <c>save/</c> directory.</param>
     /// <param name="keepDaily">Daily backups to keep (default 7).</param>
@@ -1270,6 +1290,12 @@ public static class ControlOperations
 
         foreach (var file in files)
         {
+            if (TryReadManualFlag(file.FullName) ?? true)
+            {
+                keep.Add(file.FullName);
+                continue;
+            }
+
             var local = TimeZoneInfo.ConvertTime(new DateTimeOffset(file.LastWriteTimeUtc, TimeSpan.Zero), tz).DateTime;
             var day = DateOnly.FromDateTime(local);
             var week = (System.Globalization.ISOWeek.GetYear(local), System.Globalization.ISOWeek.GetWeekOfYear(local));
@@ -1539,6 +1565,7 @@ public static class ControlOperations
         string fullSaveDir,
         string? databaseDumpSqlPath,
         bool hasDatabaseDump,
+        bool isManual,
         out IReadOnlyList<string> databases,
         Dictionary<string, string> checksums)
     {
@@ -1620,7 +1647,7 @@ public static class ControlOperations
         {
             JsonSerializer.Serialize(
                 stream,
-                new BackupContents(BackupContents.CurrentFormatVersion, databases, checksums));
+                new BackupContents(BackupContents.CurrentFormatVersion, databases, checksums, isManual));
         }
     }
 
@@ -1924,6 +1951,36 @@ public static class ControlOperations
         }
 
         return Convert.ToHexStringLower(hasher.GetHashAndReset());
+    }
+
+    /// <summary>
+    /// Whether a backup is a manual one; null when that can't be told now, because its key isn't here or the file is in use.
+    /// A plain file which is no readable backup counts as not manual.
+    /// </summary>
+    private static bool? TryReadManualFlag(string zipPath)
+    {
+        try
+        {
+            // Reading an encrypted backup decrypts all of it, so the answer is remembered until the file changes.
+            var file = new FileInfo(zipPath);
+            var stamp = (file.Length, file.LastWriteTimeUtc.Ticks);
+            if (ManualFlagCache.TryGetValue(file.FullName, out var cached) && cached.Stamp == stamp)
+            {
+                return cached.IsManual;
+            }
+
+            var isManual = ReadBackupContents(zipPath)?.Manual ?? false;
+            ManualFlagCache[file.FullName] = (stamp, isManual);
+            return isManual;
+        }
+        catch (Exception ex) when (ex is InvalidDataException or JsonException)
+        {
+            return BackupCrypto.IsEncryptedFile(zipPath) ? null : false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or CryptographicException)
+        {
+            return null;
+        }
     }
 
     private static BackupContents? ReadBackupContents(ZipArchive zip)
@@ -2323,4 +2380,6 @@ public static class ControlOperations
     private sealed record CachedBackupInfo(long Length, long LastWriteTicks, string KeyFingerprint, BackupInfo Info);
 
     private static readonly ConcurrentDictionary<string, CachedBackupInfo> BackupDumpCache = new(PathComparer);
+
+    private static readonly ConcurrentDictionary<string, ((long Length, long LastWriteTicks) Stamp, bool IsManual)> ManualFlagCache = new(PathComparer);
 }

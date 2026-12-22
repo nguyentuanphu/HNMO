@@ -191,4 +191,89 @@ public sealed class LogAndBackupRetentionTests
         Assert.That(doc.RootElement.GetProperty("chatLogs").GetArrayLength(), Is.EqualTo(1));
         Assert.That(doc.RootElement.GetProperty("auditEntries").GetArrayLength(), Is.EqualTo(1));
     }
+
+    /// <summary>
+    /// Verifies two manual backups on the same Sydney day (covering S6.3, S9, Arena, Classic) are BOTH preserved by
+    /// <see cref="ControlOperations.ApplyBackupRetention"/>, while older same-day automatic backups are still pruned.
+    /// </summary>
+    [Test]
+    public void PreservesSameDayManualBackupsWhileApplyingAutomaticRetention()
+    {
+        var dumpPath = Path.Combine(this._tempDir, "multi-realm.sql");
+        File.WriteAllText(
+            dumpPath,
+            "-- HNMO_DB_BEGIN hnmo\nSELECT 1;\n-- HNMO_DB_END hnmo\n"
+            + "-- HNMO_DB_BEGIN hnmo_s9\nSELECT 1;\n-- HNMO_DB_END hnmo_s9\n"
+            + "-- HNMO_DB_BEGIN hnmo_arena\nSELECT 1;\n-- HNMO_DB_END hnmo_arena\n"
+            + "-- HNMO_DB_BEGIN hnmo_classic\nSELECT 1;\n-- HNMO_DB_END hnmo_classic\n");
+
+        var dayBase = new DateTimeOffset(2026, 12, 22, 9, 0, 0, TimeSpan.FromHours(11));
+        var manual1 = ControlOperations.CreateBackupZip(this._saveDir, dumpPath, dayBase, isManual: true);
+        var manual2 = ControlOperations.CreateBackupZip(this._saveDir, dumpPath, dayBase.AddHours(2), isManual: true);
+        var autoOld = ControlOperations.CreateBackupZip(this._saveDir, dumpPath, dayBase.AddHours(1), isManual: false);
+        var autoNew = ControlOperations.CreateBackupZip(this._saveDir, dumpPath, dayBase.AddHours(3), isManual: false);
+
+        var backupsDir = Path.Combine(this._saveDir, "backups");
+        File.SetLastWriteTimeUtc(Path.Combine(backupsDir, manual1.FileName), dayBase.UtcDateTime);
+        File.SetLastWriteTimeUtc(Path.Combine(backupsDir, autoOld.FileName), dayBase.AddHours(1).UtcDateTime);
+        File.SetLastWriteTimeUtc(Path.Combine(backupsDir, manual2.FileName), dayBase.AddHours(2).UtcDateTime);
+        File.SetLastWriteTimeUtc(Path.Combine(backupsDir, autoNew.FileName), dayBase.AddHours(3).UtcDateTime);
+
+        var summary = ControlOperations.ApplyBackupRetention(this._saveDir, keepDaily: 7, keepWeekly: 4, keepMonthly: 3);
+
+        Assert.That(File.Exists(Path.Combine(backupsDir, manual1.FileName)), Is.True);
+        Assert.That(File.Exists(Path.Combine(backupsDir, manual2.FileName)), Is.True);
+        Assert.That(File.Exists(Path.Combine(backupsDir, autoNew.FileName)), Is.True);
+        Assert.That(File.Exists(Path.Combine(backupsDir, autoOld.FileName)), Is.False);
+        Assert.That(summary.RemovedCount, Is.EqualTo(1));
+        Assert.That(summary.TotalKept, Is.EqualTo(3));
+
+        Assert.That(ControlOperations.IsManualBackup(Path.Combine(backupsDir, manual1.FileName)), Is.True);
+        Assert.That(ControlOperations.IsManualBackup(Path.Combine(backupsDir, manual2.FileName)), Is.True);
+        Assert.That(ControlOperations.IsManualBackup(Path.Combine(backupsDir, autoNew.FileName)), Is.False);
+
+        var expectedRealms = new[] { "hnmo", "hnmo_s9", "hnmo_arena", "hnmo_classic" };
+        Assert.That(ControlOperations.ReadBackupDatabases(Path.Combine(backupsDir, manual1.FileName)), Is.EqualTo(expectedRealms));
+        Assert.That(ControlOperations.ReadBackupDatabases(Path.Combine(backupsDir, manual2.FileName)), Is.EqualTo(expectedRealms));
+    }
+
+    /// <summary>
+    /// Verifies that retention never deletes an encrypted manual backup: neither when it can be read, nor when its key
+    /// isn't available. An encrypted automatic backup of the same day is still pruned when it can be read.
+    /// </summary>
+    /// <param name="keyAvailable">Whether the key of the older backups is available during the retention.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public void EncryptedManualBackupSurvivesRetention(bool keyAvailable)
+    {
+        var backupsDir = Path.Combine(this._saveDir, "backups");
+        var dayBase = new DateTimeOffset(2026, 12, 22, 9, 0, 0, TimeSpan.FromHours(11));
+        var otherKey = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32);
+
+        string Create(int hour, bool isManual, byte[]? key)
+        {
+            var stamp = dayBase.AddHours(hour);
+            var info = ControlOperations.CreateBackupZip(this._saveDir, databaseDumpSqlPath: null, stamp, encrypt: true, encryptionKey: key, isManual: isManual);
+            var path = Path.Combine(backupsDir, info.FileName);
+            Assert.That(BackupCrypto.IsEncryptedFile(path), Is.True);
+            File.SetLastWriteTimeUtc(path, stamp.UtcDateTime);
+            return path;
+        }
+
+        var manual = Create(0, isManual: true, keyAvailable ? null : otherKey);
+        var autoOld = Create(1, isManual: false, null);
+        var autoNew = Create(2, isManual: false, null);
+
+        // The second run has to come to the same result as the first one.
+        for (var run = 0; run < 2; run++)
+        {
+            ControlOperations.ApplyBackupRetention(this._saveDir, keepDaily: 1, keepWeekly: 0, keepMonthly: 0);
+            Assert.That(File.Exists(manual), Is.True);
+            Assert.That(File.Exists(autoOld), Is.False);
+            Assert.That(File.Exists(autoNew), Is.True);
+        }
+
+        Assert.That(ControlOperations.IsManualBackup(manual), Is.EqualTo(keyAvailable));
+        Assert.That(ControlOperations.ReadBackupContents(manual, keyAvailable ? null : otherKey)!.Manual, Is.True);
+    }
 }

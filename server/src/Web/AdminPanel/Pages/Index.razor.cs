@@ -45,7 +45,13 @@ public partial class Index : IDisposable
 
     private string _selectedTimeZoneId = string.Empty;
 
-    private string? _timeZoneNotice;
+    private bool _timeZoneSaved;
+
+    private string? TimeZoneNotice => this._timeZoneSaved
+        ? CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+            ? "Đã lưu múi giờ. Hãy khởi động lại các máy chủ game để áp dụng lịch mới."
+            : "Timezone saved. Restart the game servers for schedule changes to take effect."
+        : null;
 
     private WeeklyAdminGiftReport? _weeklyAdminGifts;
     private string? _auditChainWarning;
@@ -504,9 +510,7 @@ public partial class Index : IDisposable
                 HostSettingsStore.Save(path, settings);
             }
 
-            this._timeZoneNotice = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
-                ? "Đã lưu múi giờ. Hãy khởi động lại các máy chủ game để áp dụng lịch mới."
-                : "Timezone saved. Restart the game servers for schedule changes to take effect.";
+            this._timeZoneSaved = true;
         }
         catch (Exception ex)
         {

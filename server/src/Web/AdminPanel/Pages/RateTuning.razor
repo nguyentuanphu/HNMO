@@ -18,10 +18,6 @@
         <li>@L("Per-class PvP and PvM damage percentages (100% = default) let you balance individual classes without editing skills.", "Tỉ lệ sát thương PvP và PvM theo từng hệ nhân vật (100% = mặc định) giúp cân bằng trực tiếp từng phái.")</li>
     </ul>
 </PageHelp>
-    <div class="btn-group btn-group-sm" role="group" aria-label="@L("Language", "Ngôn ngữ")">
-        <button type="button" class="btn @(!this._isVi ? "btn-primary" : "btn-outline-secondary")" @onclick="() => this.SetLanguage(false)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintLanguageEn">English</button>
-        <button type="button" class="btn @(this._isVi ? "btn-primary" : "btn-outline-secondary")" @onclick="() => this.SetLanguage(true)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintLanguageVi">Tiếng Việt</button>
-    </div>
 </div>
 
 @if (!string.IsNullOrWhiteSpace(this._statusMessage))
@@ -113,7 +109,7 @@ else
                     @foreach (var entry in this._configuration.ClassDamageRates)
                     {
                         <tr>
-                            <td>@(this._isVi ? entry.NameVi : entry.NameEn)</td>
+                            <td>@(IsVi ? entry.NameVi : entry.NameEn)</td>
                             <td>
                                 <input type="number" class="form-control form-control-sm" min="10" max="500"
                                        title="@L("Damage multiplier against other players (10..500%).", "Hệ số sát thương lên người chơi khác (10..500%).")"

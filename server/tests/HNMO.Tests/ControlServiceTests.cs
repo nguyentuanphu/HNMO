@@ -81,6 +81,93 @@ public class ControlServiceTests
     }
 
     /// <summary>
+    /// Verifies that <c>bundle-extract/</c> is excluded from backup creation, restore extraction,
+    /// pre-restore snapshots, and snapshot rollback (case-insensitive, forward and back slashes).
+    /// </summary>
+    [Test]
+    public void BundleExtractIsExcludedFromBackupRestoreSnapshotAndRollback()
+    {
+        Assert.That(ControlOperations.IsLeftOutOfBackup("bundle-extract/HNMO.Startup/lib.dll"), Is.True);
+        Assert.That(ControlOperations.IsLeftOutOfBackup(@"bundle-extract\HNMO.Startup\lib.dll"), Is.True);
+        Assert.That(ControlOperations.IsLeftOutOfBackup("BUNDLE-EXTRACT/nested/native.so"), Is.True);
+        Assert.That(ControlOperations.IsLeftOutOfBackup(@"Bundle-Extract\nested\native.dll"), Is.True);
+        Assert.That(ControlOperations.IsLeftOutOfBackup("bundle-extract/"), Is.True);
+        Assert.That(ControlOperations.IsLeftOutOfBackup("bundle-extract"), Is.True);
+        Assert.That(ControlOperations.IsLeftOutOfBackup("bundle-extract-notes.txt"), Is.False);
+
+        var saveDir = Path.Combine(this._tempDir, "save");
+        var extractSubDir = Path.Combine(saveDir, "bundle-extract", "HNMO.Startup");
+        Directory.CreateDirectory(extractSubDir);
+        var liveExtractedPath = Path.Combine(extractSubDir, "extracted.dll");
+        File.WriteAllText(liveExtractedPath, "live-extracted-v1");
+        var settingsPath = Path.Combine(saveDir, "hnmo-settings.json");
+        File.WriteAllText(settingsPath, """{"WebPort":8080}""");
+
+        // 1. Backup creation skips save/bundle-extract/**
+        var backup = ControlOperations.CreateBackupZip(saveDir, databaseDumpSqlPath: null, utcNow: null, encrypt: false);
+        var backupZipPath = Path.Combine(saveDir, "backups", backup.FileName);
+        using (var zip = System.IO.Compression.ZipFile.OpenRead(backupZipPath))
+        {
+            var entryNames = zip.Entries.Select(e => e.FullName).ToList();
+            Assert.That(entryNames, Does.Contain("save/hnmo-settings.json"));
+            Assert.That(entryNames.Any(n => n.StartsWith("save/bundle-extract/", StringComparison.OrdinalIgnoreCase)), Is.False);
+        }
+
+        // 2. Restore ignores save/bundle-extract/** entries without touching live files
+        using (var zip = System.IO.Compression.ZipFile.Open(backupZipPath, System.IO.Compression.ZipArchiveMode.Update))
+        {
+            // An older backup without checksums; one with checksums is refused already because of the added entries.
+            zip.GetEntry(ControlOperations.BackupContentsEntryName)!.Delete();
+            var overwriteEntry = zip.CreateEntry("save/bundle-extract/HNMO.Startup/extracted.dll");
+            using (var writer = new StreamWriter(overwriteEntry.Open()))
+            {
+                writer.Write("malicious-overwrite");
+            }
+
+            var upperEntry = zip.CreateEntry("save/BUNDLE-EXTRACT/injected.dll");
+            using (var writer = new StreamWriter(upperEntry.Open()))
+            {
+                writer.Write("injected-upper");
+            }
+
+            var backslashEntry = zip.CreateEntry(@"save/bundle-extract\backslash.dll");
+            using (var writer = new StreamWriter(backslashEntry.Open()))
+            {
+                writer.Write("injected-backslash");
+            }
+        }
+
+        File.WriteAllText(settingsPath, """{"WebPort":9999}""");
+        ControlOperations.RestoreBackupZip(saveDir, backup.FileName, InstallIdChoice.NotGiven, encryptionKey: null, allowLegacyUnverified: true);
+        Assert.That(File.ReadAllText(settingsPath), Does.Contain("8080"));
+        Assert.That(File.ReadAllText(liveExtractedPath), Is.EqualTo("live-extracted-v1"));
+        Assert.That(File.Exists(Path.Combine(saveDir, "bundle-extract", "injected.dll")), Is.False);
+        Assert.That(File.Exists(Path.Combine(saveDir, "bundle-extract", "backslash.dll")), Is.False);
+
+        // 3. Snapshot creation skips save/bundle-extract/** and rollback neither deletes nor overwrites live files
+        var runDir = ControlOperations.CreateRestoreSnapshotRunDirectory(saveDir, out _);
+        var snapCount = ControlOperations.SnapshotLiveSaveFiles(saveDir, runDir);
+        Assert.That(snapCount, Is.EqualTo(1));
+        Assert.That(Directory.Exists(Path.Combine(runDir, "save", "bundle-extract")), Is.False);
+
+        // Even if a snapshot contains bundle-extract/** entries, rollback must leave live files untouched.
+        var snapExtractDir = Path.Combine(runDir, "save", "bundle-extract", "HNMO.Startup");
+        Directory.CreateDirectory(snapExtractDir);
+        File.WriteAllText(Path.Combine(snapExtractDir, "extracted.dll"), "stale-snapshot-dll");
+        File.WriteAllText(Path.Combine(snapExtractDir, "extra.dll"), "stale-extra-dll");
+
+        var emptyBundleDir = Path.Combine(saveDir, "bundle-extract", "empty-sub");
+        Directory.CreateDirectory(emptyBundleDir);
+        File.WriteAllText(settingsPath, """{"WebPort":7777}""");
+
+        ControlOperations.RollbackLiveSaveFilesFromSnapshot(saveDir, runDir);
+        Assert.That(File.ReadAllText(settingsPath), Does.Contain("8080"));
+        Assert.That(File.ReadAllText(liveExtractedPath), Is.EqualTo("live-extracted-v1"));
+        Assert.That(File.Exists(Path.Combine(extractSubDir, "extra.dll")), Is.False);
+        Assert.That(Directory.Exists(emptyBundleDir), Is.True);
+    }
+
+    /// <summary>
     /// Verifies that the hub's release JSON is parsed with Sydney time and compared against local build stamp, and that
     /// no link is made up when the release has none.
     /// </summary>

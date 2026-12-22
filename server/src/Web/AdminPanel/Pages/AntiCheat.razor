@@ -18,10 +18,6 @@
         <li>@L("All violations are saved under save/hnmo-state.json (antiCheatAudit) with Sydney timestamps.", "Mọi vi phạm được lưu trong save/hnmo-state.json (mục antiCheatAudit) theo múi giờ Sydney.")</li>
     </ul>
 </PageHelp>
-    <div class="btn-group btn-group-sm" role="group" aria-label="@L("Language", "Ngôn ngữ")">
-        <button type="button" class="btn @(!this._isVi ? "btn-primary" : "btn-outline-secondary")" @onclick="() => this.SetLanguage(false)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintLanguageEn">English</button>
-        <button type="button" class="btn @(this._isVi ? "btn-primary" : "btn-outline-secondary")" @onclick="() => this.SetLanguage(true)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintLanguageVi">Tiếng Việt</button>
-    </div>
 </div>
 
 @if (!string.IsNullOrWhiteSpace(this._statusMessage))

@@ -4,8 +4,12 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <iterator>
+#include <map>
+#include <string>
 #include <string_view>
+#include <vector>
 
 struct TTF_Font;
 
@@ -43,6 +47,7 @@ public:
 private:
     using RoleFonts = std::array<TTF_Font*, kRoleCount>;
     using RoleSizes = std::array<float, kRoleCount>;
+    using FontBufferCache = std::map<std::string, std::vector<std::uint8_t>>;
 
     [[nodiscard]] bool Open(std::string_view configuredFamily, const RoleSizes& pointSizes);
     [[nodiscard]] bool OpenFallbacks(const BundledFont& fallbackFont, const char* const (&rolePaths)[kRoleCount],
@@ -50,6 +55,8 @@ private:
 
     RoleFonts m_primary{};
     std::array<RoleFonts, std::size(kBundledFallbackFonts)> m_fallbacks{};
+    // Backing buffers for fonts opened via SDL_IOFromConstMem; cleared only after closing all TTF_Font handles.
+    FontBufferCache m_fontBuffers;
 };
 // SDL property of each role font: how many pixels higher its text is drawn so
 // that it sits where DejaVu Sans text would. The layout was tuned for DejaVu

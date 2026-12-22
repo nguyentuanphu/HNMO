@@ -83,7 +83,9 @@ public sealed class CharacterToolsPageTests
             cut.WaitForState(() => cut.Markup.Contains("Unsafe edit refused", StringComparison.Ordinal) || cut.Markup.Contains("currently online", StringComparison.Ordinal), TimeSpan.FromSeconds(3));
             Assert.That(cut.FindAll("button").All(b => !string.IsNullOrWhiteSpace(b.GetAttribute("title"))), Is.True);
 
-            cut.FindAll("button").First(b => b.TextContent.Trim() == "VI").Click();
+            Assert.That(cut.FindAll("button").Any(b => b.TextContent.Trim() is "VI" or "Tiếng Việt"), Is.False);
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+            cut.Render();
             Assert.That(cut.Markup, Does.Contain("Công cụ nhân vật"));
         }
         finally

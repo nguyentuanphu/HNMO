@@ -27,7 +27,6 @@ public partial class EventAlerts : ComponentBase
     private bool _isLoading = true;
     private bool _isSaving;
     private bool _isSendingTest;
-    private bool _isVi;
     private int _subscriberCount;
     private IReadOnlyList<EventAlertSentLog> _logs = [];
     private bool _hasDiscordWebhook;
@@ -52,12 +51,11 @@ public partial class EventAlerts : ComponentBase
     [Inject]
     private IServiceProvider Services { get; set; } = null!;
 
+    private static bool IsVi =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
     /// <inheritdoc />
-    protected override Task OnInitializedAsync()
-    {
-        this._isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
-        return this.LoadAsync();
-    }
+    protected override Task OnInitializedAsync() => this.LoadAsync();
 
     internal static string ResolveTestDiscordWebhookUrl(
         string? newDiscordWebhookUrl,
@@ -94,9 +92,7 @@ public partial class EventAlerts : ComponentBase
         return false;
     }
 
-    private string L(string en, string vi) => this._isVi ? vi : en;
-
-    private void SetLanguage(bool vi) => this._isVi = vi;
+    private string L(string en, string vi) => IsVi ? vi : en;
 
     private async Task RegenerateVapidKeysAsync()
     {
