@@ -85,16 +85,16 @@ public sealed class Walker : IDisposable
     /// <returns>The ticket for the start; the default value if the walker is disposed.</returns>
     public WalkTicket Prepare(Point target, ReadOnlyMemory<WalkingStep> steps)
     {
-        if (steps.Length > MaximumSteps)
-        {
-            throw new ArgumentException($"A walk has at most {MaximumSteps} steps.", nameof(steps));
-        }
-
         lock (this._sync)
         {
             if (this._isDisposed)
             {
                 return default;
+            }
+
+            if (steps.Length > MaximumSteps)
+            {
+                throw new ArgumentException($"A walk has at most {MaximumSteps} steps.", nameof(steps));
             }
 
             this._walk?.Cancel();

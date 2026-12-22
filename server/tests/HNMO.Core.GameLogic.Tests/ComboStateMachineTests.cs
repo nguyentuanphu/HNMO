@@ -27,17 +27,17 @@ internal class ComboStateMachineTests
         Assert.That(combo.Stage, Is.EqualTo(ComboStage.Initial));
     }
 
-    [TestCase(41, 2, ComboStage.Initial, TestName = "The same skill again")]
-    [TestCase(50, 0, ComboStage.Initial, TestName = "A skill without a step")]
-    [TestCase(19, 1, ComboStage.Skill1Used, TestName = "A first skill again")]
-    public void WrongThirdSkillStartsOver(int skillNumber, int step, ComboStage expected)
+    [TestCase(41, 2, TestName = "The same skill again")]
+    [TestCase(50, 0, TestName = "A skill without a step")]
+    [TestCase(19, 1, TestName = "A first skill again")]
+    public void WrongThirdSkillEndsTheCombo(int skillNumber, int step)
     {
         var combo = new ComboStateMachine(new ManualClock());
         combo.RegisterSkill(19, 1);
         combo.RegisterSkill(41, 2);
 
         Assert.That(combo.RegisterSkill(skillNumber, step), Is.False);
-        Assert.That(combo.Stage, Is.EqualTo(expected));
+        Assert.That(combo.Stage, Is.EqualTo(ComboStage.Initial));
     }
 
     [Test]
@@ -65,16 +65,19 @@ internal class ComboStateMachineTests
         Assert.That(combo.Stage, Is.EqualTo(ComboStage.Initial));
     }
 
-    [Test]
-    public void FirstSkillAfterALongPauseStartsANewCombo()
+    [TestCase(19, 0)]
+    [TestCase(20, 0)]
+    [TestCase(20, 5000)]
+    public void SecondFirstSkillOnlyEndsTheComboAndTheThirdStartsANewOne(int skillNumber, int pause)
     {
         var clock = new ManualClock();
         var combo = new ComboStateMachine(clock);
         combo.RegisterSkill(19, 1);
-        combo.RegisterSkill(41, 2);
-        clock.Advance(5000);
+        clock.Advance(pause);
 
-        Assert.That(combo.RegisterSkill(20, 1), Is.False);
+        Assert.That(combo.RegisterSkill(skillNumber, 1), Is.False);
+        Assert.That(combo.Stage, Is.EqualTo(ComboStage.Initial));
+        Assert.That(combo.RegisterSkill(skillNumber, 1), Is.False);
         Assert.That(combo.Stage, Is.EqualTo(ComboStage.Skill1Used));
     }
 
@@ -91,26 +94,32 @@ internal class ComboStateMachineTests
         Assert.That(combo.RegisterSkill(42, 2), Is.False);
     }
 
-    /// <summary>Looks at the skills before each skill, instead of keeping a state.</summary>
+    /// <summary>Collects the skills which fit so far, and starts with an empty list after each one which doesn't.</summary>
     [Test]
-    public void RandomSkillsAreACombosExactlyWhenTheLastThreeFit()
+    public void RandomSkillsAreACombosExactlyWhenThreeInARowFit()
     {
         var input = new Random(12);
         var clock = new ManualClock();
         var combo = new ComboStateMachine(clock);
-        var history = new List<(int Skill, int Step, int Pause)>();
+        var fitting = new List<int>();
         var found = 0;
         for (var i = 0; i < 50_000; i++)
         {
             var step = input.Next(3);
-            var next = (Skill: (step * 10) + input.Next(3), Step: step, Pause: input.Next(3200));
-            history.Add(next);
-            clock.Advance(next.Pause);
-            var expected = history.Count >= 3
-                && history[^3].Step == 1 && history[^2].Step == 2 && next.Step == 2
-                && history[^2].Skill != next.Skill && history[^2].Pause <= 3000 && next.Pause <= 3000;
+            var skill = (step * 10) + input.Next(3);
+            var pause = input.Next(3200);
+            clock.Advance(pause);
+            var fits = fitting.Count == 0 ? step == 1 : step == 2 && pause <= 3000 && !fitting.Contains(skill);
+            fitting.Add(skill);
+            var expected = fits && fitting.Count == 3;
 
-            Assert.That(combo.RegisterSkill(next.Skill, next.Step), Is.EqualTo(expected));
+            Assert.That(combo.RegisterSkill(skill, step), Is.EqualTo(expected));
+            if (!fits || expected)
+            {
+                fitting.Clear();
+            }
+
+            Assert.That((int)combo.Stage, Is.EqualTo(fitting.Count));
             found += expected ? 1 : 0;
         }
 

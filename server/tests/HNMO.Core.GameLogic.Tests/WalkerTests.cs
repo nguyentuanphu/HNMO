@@ -466,6 +466,69 @@ internal class WalkerTests
         Assert.That(walker.TimeSinceLastStep, Is.EqualTo(TimeSpan.FromMilliseconds(150)));
     }
 
+    /// <summary>GL-LIFE-023.</summary>
+    [Test]
+    public void LateTimerAndEarlyNewWalkKeepTheDistanceOfSteps()
+    {
+        var (walker, subject, clock) = Create(isPaced: true);
+        Walk(walker, 10, 3);
+        Assert.That(subject.Taken, Has.Count.EqualTo(1));
+        clock.Advance(430);
+        clock.Advance(150);
+        Walk(walker, 30, 1);
+        Assert.That(clock.Delays, Is.EqualTo(new[] { 400, 370, 250 }));
+
+        (walker, subject, clock) = Create(isPaced: false);
+        Walk(walker, 10, 3);
+        clock.Advance(150);
+        Walk(walker, 30, 1);
+        Assert.That(subject.Position.X, Is.EqualTo(31));
+    }
+
+    /// <summary>GL-LIFE-024, with <see cref="TooManyStepsLeaveTheOldWalkAlone"/> and <see cref="DisposedWalkerStandsStill"/>.</summary>
+    [Test]
+    public void StepsOfTheWalkAreGoneAtItsEnd()
+    {
+        var (walker, _, clock) = Create(isPaced: false);
+        Walk(walker, 10, 2);
+        Assert.That((walker.IsWalking, walker.WalkTarget), Is.EqualTo((true, new Point(12, 10))));
+        Assert.That(walker.Steps.Select(step => step.To), Is.EqualTo(new Point[] { new(12, 10), new(11, 10) }));
+
+        clock.Advance(400);
+        clock.Advance(400);
+        Assert.That((walker.IsWalking, walker.WalkTarget), Is.EqualTo((false, new Point(0, 0))));
+    }
+
+    /// <summary>GL-LIFE-025.</summary>
+    [Test]
+    public void InactiveObjectAnnouncesNoStepAndKeepsTheTimeOfTheLastOne()
+    {
+        var (walker, subject, clock) = Create(isPaced: true);
+        var announced = 0;
+        subject.Performed = () => announced++;
+        Walk(walker, 10, 3);
+        subject.IsActive = false;
+        clock.Advance(400);
+        walker.Stop();
+
+        Assert.That((announced, walker.IsWalking), Is.EqualTo((1, false)));
+        Assert.That(walker.TimeSinceLastStep, Is.EqualTo(TimeSpan.FromMilliseconds(400)));
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void FailedStepCountsOnlyWhenThePositionHasChanged(bool failsBefore)
+    {
+        var (walker, subject, _) = Create(isPaced: true);
+        Action fail = () => throw new InvalidOperationException();
+        subject.Moving = failsBefore ? fail : null;
+        subject.Performed = failsBefore ? null : fail;
+        Walk(walker, 10, 2);
+
+        Assert.That(subject.Errors, Has.Count.EqualTo(1));
+        Assert.That(walker.TimeSinceLastStep, Is.EqualTo(failsBefore ? null : (TimeSpan?)TimeSpan.Zero));
+    }
+
     [Test]
     public void DisposedWalkerStandsStill()
     {
@@ -477,6 +540,7 @@ internal class WalkerTests
         walker.Start(ticket);
 
         Assert.That(ticket, Is.EqualTo(default(WalkTicket)));
+        Assert.That(walker.Prepare(new(67, 10), Path(50, 17)), Is.EqualTo(default(WalkTicket)), "Even with too many steps");
         Assert.That(walker.IsWalking, Is.False);
         Assert.That(subject.Taken, Has.Count.EqualTo(1));
     }

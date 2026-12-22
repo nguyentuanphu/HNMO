@@ -30,6 +30,7 @@ internal class GameMapTerrainTests
         Assert.That(tiles.Select(x => terrain.AIgrid[x, 0]), Is.EqualTo(new byte[] { 1, 129, 0, 0, 0, 0 }));
     }
 
+    /// <summary>GL-LIFE-026.</summary>
     [Test]
     public void NoDataOpensTheFirstHalfOfTheMap()
     {
@@ -44,6 +45,9 @@ internal class GameMapTerrainTests
         Assert.That(terrain.HasLineOfSight(new(3, 200), new(90, 255)), Is.True, "Uncovered tiles don't block sight");
     }
 
+    /// <summary>GL-LIFE-027, with <see cref="LoadingAgainReplacesEverything"/>.</summary>
+    /// <param name="length">The length of the data.</param>
+    /// <param name="expected">The expected number of walkable tiles.</param>
     [TestCase(3, 0)]
     [TestCase(10, 7)]
     public void OnlyCoveredTilesAreWalkable(int length, int expected)
@@ -162,6 +166,105 @@ internal class GameMapTerrainTests
 
         terrain.Set(90, 7, 1).Set(90, 5, 1).Set(91, 0, 1);
         Assert.That(terrain.Build().AnyWalkableCoordinate(), Is.EqualTo(new Point(90, 5)));
+    }
+
+    [Test]
+    public void FlagsOfEachTileAreKept()
+    {
+        var terrain = new GameMapTerrain([9, 9, 9, 0, 1, 4, 8, 16, 255]);
+
+        Assert.That(Enumerable.Range(0, 7).Select(x => terrain.AttributeMap[x, 0]), Is.EqualTo(new byte[] { 0, 1, 4, 8, 16, 255, 0 }));
+
+        terrain.LoadTerrainData([0, 0, 0]);
+        Assert.That(terrain.AttributeMap.Cast<byte>().Any(flags => flags != 0), Is.False);
+    }
+
+    [Test]
+    public void ChangingOneTileChangesWalkingAndSightButNotTheSafezone()
+    {
+        var terrain = TerrainBuilder.Filled(0).Set(20, 20, 1).Build();
+
+        terrain.ApplyTerrainAttribute(20, 20, 4, true);
+        terrain.ApplyTerrainAttribute(21, 20, 8, true);
+        Assert.That((terrain.AttributeMap[20, 20], terrain.AttributeMap[21, 20], terrain.AttributeMap[22, 20]), Is.EqualTo(((byte)5, (byte)8, (byte)0)));
+        Assert.That((terrain.WalkMap[20, 20], terrain.WalkMap[21, 20], terrain.WalkMap[22, 20]), Is.EqualTo((false, false, true)));
+        Assert.That((terrain.AIgrid[20, 20], terrain.AIgrid[21, 20], terrain.AIgrid[22, 20]), Is.EqualTo(((byte)128, (byte)0, (byte)1)));
+        Assert.That((terrain.SafezoneMap[20, 20], terrain.SafezoneMap[21, 20]), Is.EqualTo((true, false)));
+        Assert.That(terrain.HasLineOfSight(new(18, 20), new(24, 20)), Is.False);
+
+        terrain.ApplyTerrainAttribute(20, 20, 4, false);
+        Assert.That((terrain.AttributeMap[20, 20], terrain.AIgrid[20, 20]), Is.EqualTo(((byte)1, (byte)129)));
+        Assert.That(terrain.HasLineOfSight(new(18, 20), new(24, 20)), Is.True, "Missing ground doesn't block sight");
+
+        terrain.LoadTerrainData(new byte[HeaderLength + TileCount]);
+        AssertTiles(terrain, new byte[TileCount]);
+    }
+
+    [Test]
+    public void SafeFlagOfOneTileIsKeptButMakesNoSafezone()
+    {
+        var terrain = TerrainBuilder.Filled(0).Set(5, 6, 1).Build();
+
+        terrain.ApplyTerrainAttribute(4, 6, 1, true);
+        terrain.ApplyTerrainAttribute(5, 6, 1, false);
+
+        Assert.That((terrain.AttributeMap[4, 6], terrain.SafezoneMap[4, 6], terrain.AIgrid[4, 6]), Is.EqualTo(((byte)1, false, (byte)1)));
+        Assert.That((terrain.AttributeMap[5, 6], terrain.SafezoneMap[5, 6], terrain.AIgrid[5, 6]), Is.EqualTo(((byte)0, true, (byte)129)));
+    }
+
+    [TestCase(29, 8, false, 21, false)]
+    [TestCase(29, 8, true, 1, true)]
+    [TestCase(28, 8, true, 0, true)]
+    [TestCase(8, 8, false, 0, true)]
+    [TestCase(9, 8, false, 1, true)]
+    [TestCase(5, 8, false, 5, false)]
+    public void RemovingClearsOneFlagOrAllExceptTheSafeOne(byte flags, byte removed, bool openArea, byte expected, bool isWalkable)
+    {
+        var terrain = TerrainBuilder.Filled(4).Set(255, 0, flags).Build();
+
+        terrain.ApplyTerrainAttribute(255, 0, removed, false, openArea);
+
+        Assert.That((terrain.AttributeMap[255, 0], terrain.WalkMap[255, 0]), Is.EqualTo((expected, isWalkable)));
+        Assert.That(terrain.WalkMap[0, 255], Is.False, "Only this tile changes");
+    }
+
+    [Test]
+    public void FirstTileOfAnAreaIsSearchedByColumn()
+    {
+        var terrain = TerrainBuilder.Filled(4).Set(9, 9, 0).Set(12, 30, 1).Set(12, 40, 0).Set(13, 10, 0).Set(255, 255, 0).Build();
+
+        Assert.That(terrain.GetWalkableCoordinate(new TileArea(10, 10, 20, 40)), Is.EqualTo(new Point(12, 30)));
+        Assert.That(terrain.GetWalkableCoordinate(new TileArea(12, 31, 13, 40)), Is.EqualTo(new Point(12, 40)));
+        Assert.That(terrain.GetWalkableCoordinate(new TileArea(9, 9, 9, 9)), Is.EqualTo(new Point(9, 9)));
+        Assert.That(terrain.GetWalkableCoordinate(new TileArea(250, 250, 255, 255)), Is.EqualTo(new Point(255, 255)));
+        Assert.That(terrain.GetWalkableCoordinate(new TileArea(250, 250, 255, 254)), Is.Null);
+        Assert.That(terrain.GetWalkableCoordinate(new TileArea(13, 10, 12, 40)), Is.Null, "An area with swapped corners has no tiles");
+        Assert.That(terrain.GetWalkableCoordinate(null), Is.Null);
+    }
+
+    [TestCase(100, 50, 3, "int 97..104", "int 47..54", 97, 53)]
+    [TestCase(1, 0, 3, "int 0..5", "int 0..4", 4, 0)]
+    [TestCase(254, 255, 3, "int 251..255", "int 252..255", 254, 252)]
+    [TestCase(8, 9, 0, "int 8..9", "int 9..10", 8, 9)]
+    [TestCase(0, 200, 255, "int 0..255", "int 0..255", 0, 254)]
+    public void TileNearAPointDrawsBothCoordinatesFromTheMap(byte x, byte y, byte radius, string firstDraw, string secondDraw, int drawnX, int drawnY)
+    {
+        var random = new ScriptedRandomSource(drawnX, drawnY);
+
+        Assert.That(TerrainBuilder.Filled(1).Build().GetRandomCoordinate(new Point(x, y), radius, random), Is.EqualTo(new Point((byte)drawnX, (byte)drawnY)));
+        Assert.That(random.Draws, Is.EqualTo(new[] { firstDraw, secondDraw }));
+    }
+
+    [TestCase(21, 42, true)]
+    [TestCase(22, 42, false)]
+    public void TileNearAPointIsTriedTwentyOneTimes(int walkableAttempt, int expectedDraws, bool isFound)
+    {
+        var terrain = TerrainBuilder.Filled(4).Set(11, 12, 0).Build();
+        var script = Enumerable.Range(1, 21).SelectMany(attempt => attempt == walkableAttempt ? new double[] { 11, 12 } : [12, 11]);
+        var random = new ScriptedRandomSource(script.ToArray());
+
+        Assert.That(terrain.GetRandomCoordinate(new Point(10, 10), 2, random), Is.EqualTo(isFound ? new Point(11, 12) : new Point(10, 10)));
+        Assert.That(random.Draws, Has.Count.EqualTo(expectedDraws));
     }
 
     private static byte[] Covered(byte[] tiles) => [.. tiles, .. Enumerable.Repeat(Uncovered, TileCount - tiles.Length)];

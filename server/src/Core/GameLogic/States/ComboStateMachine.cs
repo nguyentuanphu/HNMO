@@ -34,24 +34,30 @@ public sealed class ComboStateMachine
     /// <summary>Registers a used skill.</summary>
     /// <param name="skillNumber">The number of the skill.</param>
     /// <param name="comboStepOrder">The step of the skill in combos: 1, 2, or 0 if it isn't part of any.</param>
-    /// <returns><c>true</c> if the skill completed a combo. The next one starts from the beginning.</returns>
+    /// <returns>
+    /// <c>true</c> if the skill completed a combo. After that, and after a skill which doesn't fit, the next combo starts from
+    /// the beginning. A skill of step 1 which doesn't fit only ends the combo; it doesn't start the next one.
+    /// </returns>
     public bool RegisterSkill(int skillNumber, int comboStepOrder)
     {
         var now = this._clock.GetTimestamp();
-        var stage = Stopwatch.GetElapsedTime(this._lastSkillAt, now) > MaximumPause ? ComboStage.Initial : this.Stage;
+        var isInTime = Stopwatch.GetElapsedTime(this._lastSkillAt, now) <= MaximumPause;
         this._lastSkillAt = now;
-        this.Stage = (stage, comboStepOrder) switch
+        switch (this.Stage)
         {
-            (_, 1) => ComboStage.Skill1Used,
-            (ComboStage.Skill1Used, 2) => ComboStage.Skill2Used,
-            _ => ComboStage.Initial,
-        };
-
-        if (this.Stage == ComboStage.Skill2Used)
-        {
-            this._secondSkillNumber = skillNumber;
+            case ComboStage.Initial when comboStepOrder == 1:
+                this.Stage = ComboStage.Skill1Used;
+                return false;
+            case ComboStage.Skill1Used when comboStepOrder == 2 && isInTime:
+                this.Stage = ComboStage.Skill2Used;
+                this._secondSkillNumber = skillNumber;
+                return false;
+            case ComboStage.Skill2Used when comboStepOrder == 2 && isInTime:
+                this.Stage = ComboStage.Initial;
+                return skillNumber != this._secondSkillNumber;
+            default:
+                this.Stage = ComboStage.Initial;
+                return false;
         }
-
-        return stage == ComboStage.Skill2Used && comboStepOrder == 2 && skillNumber != this._secondSkillNumber;
     }
 }

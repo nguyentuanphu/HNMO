@@ -18,11 +18,10 @@ public class GameMapTerrain
     private const int OpenTilesWithoutData = 32_767;
     private const byte SafezoneFlag = 0x01;
     private const byte WallFlag = 0x04;
-    private const byte UncoveredTile = 0x02;
     private const byte WalkableGridValue = 0x01;
     private const byte SafezoneGridValue = 0x80;
+    private const int AttemptsNearPoint = 21;
 
-    private readonly bool[,] _blocksSight = new bool[SideLength, SideLength];
     private Point[] _openTiles = [];
     private Point? _firstSafeTile;
 
@@ -34,6 +33,9 @@ public class GameMapTerrain
     {
         this.LoadTerrainData(terrainData);
     }
+
+    /// <summary>Gets the flags of the tiles, indexed by X and Y. A tile which the data doesn't cover has none.</summary>
+    public byte[,] AttributeMap { get; } = new byte[SideLength, SideLength];
 
     /// <summary>Gets the safezone tiles, indexed by X and Y.</summary>
     public bool[,] SafezoneMap { get; } = new bool[SideLength, SideLength];
@@ -56,11 +58,10 @@ public class GameMapTerrain
     public void LoadTerrainData(byte[]? terrainData)
     {
         var tiles = terrainData is null ? new byte[OpenTilesWithoutData] : terrainData.AsSpan(HeaderLength);
-        var flags = new byte[SideLength * SideLength];
-        Array.Fill(flags, UncoveredTile);
+        Array.Clear(this.AttributeMap);
         for (var i = 0; i < tiles.Length; i++)
         {
-            flags[i % flags.Length] = tiles[i];
+            this.AttributeMap[i % SideLength, (i / SideLength) % SideLength] = tiles[i];
         }
 
         var openTiles = new List<Point>();
@@ -69,18 +70,15 @@ public class GameMapTerrain
         {
             for (var y = 0; y < SideLength; y++)
             {
-                var tile = flags[(y * SideLength) + x];
-                var isSafe = tile == SafezoneFlag;
-                var isWalkable = (tile & ~SafezoneFlag) == 0;
+                var isCovered = (y * SideLength) + x < tiles.Length;
+                var isSafe = this.AttributeMap[x, y] == SafezoneFlag;
                 this.SafezoneMap[x, y] = isSafe;
-                this.WalkMap[x, y] = isWalkable;
-                this.AIgrid[x, y] = (byte)((isWalkable ? WalkableGridValue : 0) | (isSafe ? SafezoneGridValue : 0));
-                this._blocksSight[x, y] = (tile & WallFlag) != 0;
+                this.SetWalkable(x, y, isCovered && this.HasOnlyWalkableFlags(x, y));
                 if (isSafe)
                 {
                     this._firstSafeTile ??= new((byte)x, (byte)y);
                 }
-                else if (isWalkable)
+                else if (this.WalkMap[x, y])
                 {
                     openTiles.Add(new((byte)x, (byte)y));
                 }
@@ -105,6 +103,80 @@ public class GameMapTerrain
     public Point? AnyWalkableCoordinate()
     {
         return this._firstSafeTile ?? (this._openTiles.Length == 0 ? null : this._openTiles[0]);
+    }
+
+    /// <summary>Gets the first walkable tile of an area, ordered by X and then Y.</summary>
+    /// <param name="area">The area.</param>
+    /// <returns>The tile, or <c>null</c> when there is no area or none of its tiles is walkable.</returns>
+    public Point? GetWalkableCoordinate(TileArea? area)
+    {
+        if (area is not { } tiles)
+        {
+            return null;
+        }
+
+        for (int x = tiles.X1; x <= tiles.X2; x++)
+        {
+            for (int y = tiles.Y1; y <= tiles.Y2; y++)
+            {
+                if (this.WalkMap[x, y])
+                {
+                    return new((byte)x, (byte)y);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Selects a random walkable tile near a point. Each attempt draws X and then Y. The column and row 255 are never drawn,
+    /// unless they are the lower limit.
+    /// </summary>
+    /// <param name="point">The point.</param>
+    /// <param name="maximumRadius">The largest distance in each direction.</param>
+    /// <param name="randomizer">The random source; by default the static one.</param>
+    /// <returns>The tile, or the point itself when no attempt finds a walkable tile.</returns>
+    public Point GetRandomCoordinate(Point point, byte maximumRadius, IRandomizer? randomizer = null)
+    {
+        randomizer ??= Rand.GetRandomizer();
+        for (var attempt = 0; attempt < AttemptsNearPoint; attempt++)
+        {
+            var x = DrawNear(point.X);
+            var y = DrawNear(point.Y);
+            if (this.WalkMap[x, y])
+            {
+                return new((byte)x, (byte)y);
+            }
+        }
+
+        return point;
+
+        int DrawNear(byte center)
+        {
+            return randomizer.NextInt(Math.Max(0, center - maximumRadius), Math.Min(SideLength - 1, center + maximumRadius + 1));
+        }
+    }
+
+    /// <summary>
+    /// Changes one tile while the map runs. The safezone and the tiles of <see cref="RandomWalkableCoordinate"/> and
+    /// <see cref="AnyWalkableCoordinate"/> stay as they were loaded.
+    /// </summary>
+    /// <param name="x">The column.</param>
+    /// <param name="y">The row.</param>
+    /// <param name="flags">The flags to set or to remove.</param>
+    /// <param name="isSet">Whether the flags are set.</param>
+    /// <param name="opensTile">Whether a removal clears all flags except the one of the safezone.</param>
+    public void ApplyTerrainAttribute(byte x, byte y, byte flags, bool isSet, bool opensTile = false)
+    {
+        var current = this.AttributeMap[x, y];
+        this.AttributeMap[x, y] = (isSet, opensTile) switch
+        {
+            (true, _) => (byte)(current | flags),
+            (false, true) => (byte)(current & SafezoneFlag),
+            _ => (byte)(current & ~flags),
+        };
+        this.SetWalkable(x, y, this.HasOnlyWalkableFlags(x, y));
     }
 
     /// <summary>Determines whether walls block the straight line between two tiles.</summary>
@@ -142,7 +214,7 @@ public class GameMapTerrain
             }
 
             var isDiagonal = x != previousX && y != previousY;
-            if (isDiagonal && this._blocksSight[previousX, y] && this._blocksSight[x, previousY])
+            if (isDiagonal && this.BlocksSight(previousX, y) && this.BlocksSight(x, previousY))
             {
                 return false;
             }
@@ -152,10 +224,20 @@ public class GameMapTerrain
                 return true;
             }
 
-            if (this._blocksSight[x, y])
+            if (this.BlocksSight(x, y))
             {
                 return false;
             }
         }
+    }
+
+    private bool BlocksSight(int x, int y) => (this.AttributeMap[x, y] & WallFlag) != 0;
+
+    private bool HasOnlyWalkableFlags(int x, int y) => (this.AttributeMap[x, y] & ~SafezoneFlag) == 0;
+
+    private void SetWalkable(int x, int y, bool isWalkable)
+    {
+        this.WalkMap[x, y] = isWalkable;
+        this.AIgrid[x, y] = (byte)((isWalkable ? WalkableGridValue : 0) | (this.SafezoneMap[x, y] ? SafezoneGridValue : 0));
     }
 }
