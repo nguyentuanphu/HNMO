@@ -96,7 +96,12 @@ public static class LoginLimitsStore
     /// <summary>Loads login limit settings from disk or returns defaults.</summary>
     /// <param name="path">Settings file path.</param>
     /// <returns>Loaded or default <see cref="LoginLimitsSettings"/>.</returns>
-    public static LoginLimitsSettings Load(string path)
+    public static LoginLimitsSettings Load(string path) => TryLoad(path) ?? new LoginLimitsSettings();
+
+    /// <summary>Loads the saved login limit settings.</summary>
+    /// <param name="path">Settings file path.</param>
+    /// <returns>The saved settings; <see langword="null"/> when there are none or the file can't be read.</returns>
+    public static LoginLimitsSettings? TryLoad(string path)
     {
         try
         {
@@ -118,7 +123,7 @@ public static class LoginLimitsStore
         {
         }
 
-        return new LoginLimitsSettings();
+        return null;
     }
 
     /// <summary>Saves login limit settings atomically to disk.</summary>

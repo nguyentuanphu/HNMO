@@ -162,6 +162,7 @@ public sealed class AntiCheatAuditStore
                 entry.Id = Guid.NewGuid().ToString("N");
             }
 
+            RemoveOldPlayFlags(list, nowUtc);
             if (list.FirstOrDefault(x => IsSamePlayerAndSignal(x, entry)) is { } existing)
             {
                 list.Remove(existing);
@@ -171,7 +172,6 @@ public sealed class AntiCheatAuditStore
                 entry.Character = string.IsNullOrWhiteSpace(entry.Character) ? existing.Character : entry.Character;
             }
 
-            RemoveOldPlayFlags(list, nowUtc);
             list.Insert(0, entry);
             var cap = Math.Clamp(maxEntries, 10, 5000);
             if (list.Count > cap)

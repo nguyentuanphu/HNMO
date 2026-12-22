@@ -521,6 +521,18 @@ public class BotLikePlayFlagsTests
         Assert.That(saved.Select(f => f.Account), Is.EquivalentTo(flags.Skip(1).Select(f => f.Account)));
     }
 
+    /// <summary>A player who is flagged again after more than 90 days starts anew: the old flag doesn't come back.</summary>
+    [Test]
+    public void AnOldFlagDoesNotComeBackWithANewOne()
+    {
+        this.Store.RecordPlayFlag(CreateFlag("again", Start.UtcDateTime), 100);
+        this.Store.RecordPlayFlag(CreateFlag("again", Start.UtcDateTime.AddDays(200)), 100);
+
+        var flag = this.Store.ListPlayFlags().Single();
+        Assert.That(flag.HitCount, Is.EqualTo(1));
+        Assert.That(flag.FirstFlaggedAtUtc, Is.EqualTo(Start.UtcDateTime.AddDays(200)));
+    }
+
     /// <summary>A flag older than 90 days is gone from the list and the file, also when nobody was flagged since.</summary>
     [Test]
     public void OldFlagsAreGoneWithoutANewOne()

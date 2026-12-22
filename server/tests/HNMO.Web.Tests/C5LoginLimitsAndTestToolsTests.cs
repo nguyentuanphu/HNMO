@@ -218,6 +218,7 @@ public sealed class C5LoginLimitsAndTestToolsTests
     [TestCase("""{"MaxWindowsPerIp":3,"MaxWindowsPerPc":3,"OverLimitMode":"log"}""", false, "log")]
     [TestCase("""{"MaxWindowsPerIp":3,"MaxWindowsPerPc":3,"OverLimitMode":"block"}""", false, "block")]
     [TestCase(null, true, "block")]
+    [TestCase("""{"MaxWindowsPerIp":3,"MaxWin""", true, "block")]
     public async Task LoginLimitsPageShowsAndKeepsTheModePerIpAsync(string? savedJson, bool isBlockOnAntiCheat, string expected)
     {
         var tempFile = Path.Combine(Path.GetTempPath(), $"hnmo-i224-mode-{Guid.NewGuid():N}.json");
@@ -241,7 +242,7 @@ public sealed class C5LoginLimitsAndTestToolsTests
                 plugin.TypeId = typeof(HNMO.GameLogic.PlugIns.AntiCheat.AntiCheatPlugIn).GUID;
                 plugin.IsActive = true;
                 plugin.CustomConfiguration = System.Text.Json.JsonSerializer.Serialize(
-                    new HNMO.GameLogic.PlugIns.AntiCheat.AntiCheatConfiguration { IpLimitLogOnly = !isBlockOnAntiCheat });
+                    new HNMO.GameLogic.PlugIns.AntiCheat.AntiCheatConfiguration { Enabled = true, IpLimitLogOnly = !isBlockOnAntiCheat, MaxConnectionsPerIp = 10, ExemptLoopbackFromIpLimit = false });
                 config.PlugInConfigurations.Add(plugin);
                 await setup.SaveChangesAsync().ConfigureAwait(false);
             }
@@ -273,6 +274,16 @@ public sealed class C5LoginLimitsAndTestToolsTests
             page.WaitForAssertion(() => Assert.That(page.FindAll("#login-limits-anticheat-status"), Has.Count.EqualTo(1)), TimeSpan.FromSeconds(5));
             Assert.That(page.Find("#login-limits-mode").GetAttribute("value"), Is.EqualTo(expected));
 
+            // Without readable limits of this page, the number and the loopback choice of the Anti-Cheat page are shown and kept too.
+            var isFromAntiCheat = LoginLimitsStore.TryLoad(tempFile) is null;
+            Assert.That(page.Find("#login-limits-ip").GetAttribute("value"), Is.EqualTo(isFromAntiCheat ? "10" : "3"));
+            Assert.That(page.FindAll("#login-limits-warning"), Has.Count.EqualTo(isFromAntiCheat && savedJson is not null ? 1 : 0));
+
+            // The status tells what is in force, not what is chosen in the form.
+            page.Find("#login-limits-mode").Change(isBlock ? "log" : "block");
+            Assert.That(page.FindAll("#login-limits-only-marks"), Has.Count.EqualTo(isBlock ? 0 : 1));
+            page.Find("#login-limits-mode").Change(expected);
+
             page.Find("#login-limits-ip").Change("5");
             await page.Find("#login-limits-save").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
             page.WaitForAssertion(() => Assert.That(page.FindAll("#login-limits-saved"), Has.Count.EqualTo(1)), TimeSpan.FromSeconds(5));
@@ -280,13 +291,14 @@ public sealed class C5LoginLimitsAndTestToolsTests
             Assert.That(page.Find("#login-limits-mode").GetAttribute("value"), Is.EqualTo(expected));
             var settings = LoginLimitsStore.Load(tempFile);
             Assert.That((settings.MaxWindowsPerIp, settings.OverLimitMode), Is.EqualTo((5, expected)));
+            Assert.That(settings.ExemptHostPc, Is.EqualTo(!isFromAntiCheat));
             var (_, _, saved) = await HNMO.Web.AdminPanel.API.PlugInSettings
                 .ReadStoredAsync<HNMO.GameLogic.PlugIns.AntiCheat.AntiCheatConfiguration>(provider, typeof(HNMO.GameLogic.PlugIns.AntiCheat.AntiCheatPlugIn), default)
                 .ConfigureAwait(false);
             Assert.That(saved!.IpLimitLogOnly, Is.EqualTo(!isBlock));
 
             // The status says so too.
-            Assert.That(page.Find("#login-limits-anticheat-status").TextContent.Contains("nobody is blocked", StringComparison.Ordinal), Is.EqualTo(!isBlock));
+            Assert.That(page.FindAll("#login-limits-only-marks"), Has.Count.EqualTo(isBlock ? 0 : 1));
         }
         finally
         {

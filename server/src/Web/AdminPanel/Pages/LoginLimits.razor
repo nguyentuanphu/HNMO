@@ -28,10 +28,9 @@
             else if (enforcing)
             {
                 @L("Enforcement: Active (Anti-Cheat plug-in and rule enforcement are ON).", "Thực thi: Đang bật (Plug-in Anti-Cheat và kiểm tra giới hạn đăng nhập đang hoạt động).")
-                @if (this._settings.OverLimitMode == "log" && this._settings.PcOverLimitMode == "log")
+                @if (this._onlyMarks)
                 {
-                    <text> </text>
-                    @L("Players over a limit are only marked, nobody is blocked.", "Người chơi vượt giới hạn chỉ bị đánh dấu, không ai bị chặn.")
+                    <span class="ms-1" id="login-limits-only-marks">@L("Players over a limit are only marked, these limits block nobody.", "Người chơi vượt giới hạn chỉ bị đánh dấu, các giới hạn này không chặn ai.")</span>
                 }
             }
             else if (hasLimits)
@@ -46,6 +45,8 @@
         <a class="small" href="anti-cheat">@L("Open Anti-Cheat", "Mở Chống gian lận")</a>
     </div>
 }
+
+<p class="small mb-2" id="login-limits-all-seasons">@L("These limits count for all seasons of this HNMO folder. Once saved here, they replace what was chosen for the limit per IP on the Anti-Cheat page of each season.", "Các giới hạn này áp dụng cho mọi mùa của thư mục HNMO này. Sau khi lưu tại đây, chúng thay cho lựa chọn giới hạn mỗi IP trên trang Chống gian lận của từng mùa.")</p>
 
 <p class="small text-muted mb-3" id="login-limits-related">
     @L("Related security guards:", "Các lớp bảo vệ liên quan:")

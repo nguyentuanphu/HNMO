@@ -402,10 +402,9 @@ public sealed class AntiCheatPlugIn :
 
     private static LoginLimitsSettings LoadLoginLimitsOrDefault(AntiCheatConfiguration cfg)
     {
-        var limitsPath = LoginLimitsStore.ResolveDefaultPath(AppContext.BaseDirectory);
-        return System.IO.File.Exists(limitsPath)
-            ? LoginLimitsStore.Load(limitsPath)
-            : new LoginLimitsSettings
+        // Without that file, or when it can't be read, the values of this plug-in count: a host's "block" isn't dropped.
+        return LoginLimitsStore.TryLoad(LoginLimitsStore.ResolveDefaultPath(AppContext.BaseDirectory))
+            ?? new LoginLimitsSettings
             {
                 MaxWindowsPerIp = cfg.MaxConnectionsPerIp,
                 MaxWindowsPerPc = 0,
