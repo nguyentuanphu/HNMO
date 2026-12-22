@@ -43,12 +43,21 @@ public static class WelcomeCoins
     }
 
     /// <summary>Reads what a new account gets from the host's settings.</summary>
-    /// <returns>The offer; <c>null</c> when the settings can't be read, so nobody gets a wrong amount.</returns>
+    /// <returns>
+    /// The offer; <c>null</c> when the settings can't be read, or don't hold the amount yet which the host had set for the
+    /// website, so nobody gets a wrong amount.
+    /// </returns>
     public static Offer? ReadOffer()
     {
         try
         {
             var settings = AdminGiftAuthorityService.LoadHostSettings();
+            if (Environment.GetEnvironmentVariable(HostSettingsStore.WelcomeCoinsWaitVariableName) == "1"
+                && !HostSettingsStore.HoldsWelcomeCoins(AdminGiftAuthorityService.HostSettingsPathOverride ?? HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory)))
+            {
+                return null;
+            }
+
             return Enum.TryParse<CashShopCoinType>(settings.WelcomeCoinType, true, out var coinType) && Enum.IsDefined(coinType)
                 ? new Offer(Math.Clamp(settings.WelcomeCoins, 0, MaximumAmount), coinType)
                 : null;

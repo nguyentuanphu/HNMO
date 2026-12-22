@@ -139,6 +139,28 @@ public class WelcomeCoinsTests
     }
 
     /// <summary>
+    /// The launcher couldn't take over the amount which the host had set for the website: nobody gets the default amount
+    /// in its place. As soon as the settings hold an amount, that one counts.
+    /// </summary>
+    [Test]
+    public void OldAmountNotTakenOverGivesNothingYet()
+    {
+        File.WriteAllText(this.SettingsPath, "{}");
+        Assert.That(WelcomeCoins.ReadOffer()?.ToString(), Is.EqualTo("1000 WCoinC"));
+        Environment.SetEnvironmentVariable(HostSettingsStore.WelcomeCoinsWaitVariableName, "1");
+        try
+        {
+            Assert.That(WelcomeCoins.ReadOffer(), Is.Null);
+            this.Offer(250);
+            Assert.That(WelcomeCoins.ReadOffer()?.ToString(), Is.EqualTo("250 WCoinC"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(HostSettingsStore.WelcomeCoinsWaitVariableName, null);
+        }
+    }
+
+    /// <summary>
     /// An administrator renamed the account: signing up again gives nothing more, and a new player who takes the free name
     /// gets the coins too.
     /// </summary>
