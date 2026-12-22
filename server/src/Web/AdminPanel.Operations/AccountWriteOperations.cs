@@ -458,6 +458,24 @@ public sealed class AccountWriteOperations(
             },
             cancellationToken);
 
+    /// <summary>
+    /// Determines whether accounts can be deleted for good. With a database per season they can't: the characters are in
+    /// the databases of the seasons, and would stay there without an account.
+    /// </summary>
+    /// <returns><c>true</c>, if they can be deleted.</returns>
+    public static bool CanDeleteForGood()
+    {
+        try
+        {
+            EnsurePurgeAllowedInCurrentTopology();
+            return true;
+        }
+        catch (AdminOperationException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>Validates that permanent account purge is allowed in the current hosting topology.</summary>
     /// <param name="hostOverride">Optional host settings override (defaults to disk settings).</param>
     /// <param name="usesSeparateSharedDbOverride">Optional override for <see cref="HnmoSeasonInstance.UsesSeparateSharedDatabase"/>.</param>

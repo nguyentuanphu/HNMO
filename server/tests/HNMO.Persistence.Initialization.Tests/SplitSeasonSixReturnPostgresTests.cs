@@ -175,6 +175,31 @@ internal class SplitSeasonSixReturnPostgresTests
         Assert.That(await File.ReadAllTextAsync(Path.Combine(this._save, "s6", "hnmo-state.json")).ConfigureAwait(false), Does.Contain("\"count\": 2"));
     }
 
+    /// <summary>An account in the bin keeps its characters both ways, so the host can still restore it, and nobody can sign in with it.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AnAccountInTheBinKeepsItsCharactersAsync()
+    {
+        const int banned = (int)HNMO.DataModel.Entities.AccountState.Banned;
+        const string bin = "SELECT count(*) FROM hnmo.player_feature_state WHERE feature = 'accounts.softDelete' AND scope_id = 'legacy1'";
+        var state = $"""SELECT count(*) FROM data."Account" WHERE "Id" = '{Legacy}' AND "State" = {banned}""";
+        var hero = $"""SELECT count(*) FROM data."Character" WHERE "Name" = 'Hero' AND "AccountId" = '{Legacy}'""";
+        await RunAsync(
+            this._shared,
+            $$"""
+             UPDATE data."Account" SET "State" = {{banned}} WHERE "Id" = '{{Legacy}}';
+             INSERT INTO hnmo.player_feature_state (feature, scope_id, payload_json, updated_at_utc) VALUES ('accounts.softDelete', 'legacy1', '{}', now()) ON CONFLICT DO NOTHING;
+             """).ConfigureAwait(false);
+
+        await this.MoveAsync().ConfigureAwait(false);
+        var moved = (await CountAsync(this._realm, hero).ConfigureAwait(false), await CountAsync(this._shared, state).ConfigureAwait(false), await CountAsync(this._shared, bin).ConfigureAwait(false));
+        await SplitSeasonSixReturn.ReturnAsync(this._shared, this._realm, this._save).ConfigureAwait(false);
+        var back = (await CountAsync(this._shared, hero).ConfigureAwait(false), await CountAsync(this._shared, state).ConfigureAwait(false), await CountAsync(this._shared, bin).ConfigureAwait(false));
+
+        Assert.That(moved, Is.EqualTo((1, 1, 1)));
+        Assert.That(back, Is.EqualTo((1, 1, 1)));
+    }
+
     /// <summary>The way back changes nothing when it can't be completed.</summary>
     /// <returns>The task.</returns>
     [Test]

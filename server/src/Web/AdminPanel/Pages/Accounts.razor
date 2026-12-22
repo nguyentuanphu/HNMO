@@ -267,8 +267,27 @@
         }
     }
 
+    private bool TellWhenNothingIsDeletedForGood()
+    {
+        if (AccountWriteOperations.CanDeleteForGood())
+        {
+            return false;
+        }
+
+        this._confirmPermanentLogin = null;
+        this._toastService.ShowError(L(
+            "HNMO can't delete accounts for good while the seasons have their own databases. The account stays in the bin, and nobody can sign in with it.",
+            "Khi mỗi season có cơ sở dữ liệu riêng, HNMO chưa xoá hẳn tài khoản được. Tài khoản vẫn nằm trong thùng rác và không ai đăng nhập được."));
+        return true;
+    }
+
     private async Task PermanentDeleteAsync(string loginName)
     {
+        if (this.TellWhenNothingIsDeletedForGood())
+        {
+            return;
+        }
+
         this._busy = true;
         try
         {
@@ -308,6 +327,11 @@
 
     private async Task PurgeExpiredAsync()
     {
+        if (this.TellWhenNothingIsDeletedForGood())
+        {
+            return;
+        }
+
         this._busy = true;
         try
         {
