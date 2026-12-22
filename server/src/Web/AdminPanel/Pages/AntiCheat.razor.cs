@@ -22,6 +22,7 @@ public partial class AntiCheat : ComponentBase
 {
     private AntiCheatConfiguration? _configuration;
     private List<AntiCheatViolationEntry> _entries = [];
+    private List<AntiCheatPlayFlagEntry> _playFlags = [];
     private string _filter = string.Empty;
     private bool _isActive;
     private bool _isLoading = true;
@@ -65,7 +66,9 @@ public partial class AntiCheat : ComponentBase
     private void ReloadAudit()
     {
         var path = this._configuration?.FileName ?? ("../save/" + HNMO.GameLogic.PlugIns.HnmoStateStore.StateFileName);
-        this._entries = AntiCheatAuditStore.Open(path).ListRecent();
+        var store = AntiCheatAuditStore.Open(path);
+        this._entries = store.ListRecent();
+        this._playFlags = store.ListPlayFlags();
     }
 
     private void ClearAudit()
@@ -75,6 +78,25 @@ public partial class AntiCheat : ComponentBase
         this._entries = [];
         this._statusIsError = false;
         this._statusMessage = this.L("Audit log cleared.", "Đã xóa nhật ký vi phạm.");
+    }
+
+    private void DismissPlayFlag(string id)
+    {
+        var path = this._configuration?.FileName ?? ("../save/" + HNMO.GameLogic.PlugIns.HnmoStateStore.StateFileName);
+        if (AntiCheatAuditStore.Open(path).DismissPlayFlag(id))
+        {
+            this._playFlags.RemoveAll(f => string.Equals(f.Id, id, StringComparison.Ordinal));
+            this._statusIsError = false;
+            this._statusMessage = this.L("Play flag dismissed.", "Đã bỏ qua cảnh báo.");
+        }
+    }
+
+    private static string BuildBanLink(AntiCheatPlayFlagEntry flag)
+    {
+        var hasAccount = !string.IsNullOrWhiteSpace(flag.Account);
+        var target = hasAccount ? flag.Account : flag.Character;
+        var kind = hasAccount ? "AccountBan" : "CharacterBan";
+        return $"bans?target={Uri.EscapeDataString(target)}&kind={kind}";
     }
 
     private async Task LoadAsync()
@@ -125,6 +147,15 @@ public partial class AntiCheat : ComponentBase
             cfg.StrikesBeforeDisconnect = Math.Clamp(cfg.StrikesBeforeDisconnect, 0, 1000);
             cfg.StrikeWindowMinutes = Math.Clamp(cfg.StrikeWindowMinutes, 1, 1440);
             cfg.MaxAuditEntries = Math.Clamp(cfg.MaxAuditEntries, 50, 5000);
+            cfg.BotLikeSampleWindow = Math.Clamp(cfg.BotLikeSampleWindow, 4, 100);
+            cfg.BotLikeMaxJitterMs = Math.Clamp(cfg.BotLikeMaxJitterMs, 0.0, 100.0);
+            cfg.BotLikeCooldownMinutes = Math.Clamp(cfg.BotLikeCooldownMinutes, 1, 1440);
+            cfg.PacketFloodWindowSeconds = Math.Clamp(cfg.PacketFloodWindowSeconds, 1, 60);
+            cfg.PacketFloodMaxPacketsPerWindow = Math.Clamp(cfg.PacketFloodMaxPacketsPerWindow, 10, 2000);
+            cfg.PacketFloodSustainedWindows = Math.Clamp(cfg.PacketFloodSustainedWindows, 1, 20);
+            cfg.UnattendedLoopMinMinutes = Math.Clamp(cfg.UnattendedLoopMinMinutes, 5, 1440);
+            cfg.UnattendedLoopSampleWindow = Math.Clamp(cfg.UnattendedLoopSampleWindow, 10, 500);
+            cfg.UnattendedLoopMaxJitterMs = Math.Clamp(cfg.UnattendedLoopMaxJitterMs, 0.0, 200.0);
 
             var serialized = new PlugInConfiguration();
             serialized.SetConfiguration(cfg, null);

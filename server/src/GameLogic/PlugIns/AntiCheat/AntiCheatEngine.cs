@@ -212,4 +212,200 @@ public static class AntiCheatEngine
         var mean = sum / window;
         return (true, $"Robotic attack cadence: {window} consecutive attacks with {spread:0.0}ms spread (mean {mean:0.0}ms).");
     }
+
+    /// <summary>
+    /// Evaluates whether sustained client packet/action bursts exceed normal UI/combat cadence (flag-only, never disconnects).
+    /// </summary>
+    /// <param name="config">Active configuration.</param>
+    /// <param name="nowUtc">Current UTC timestamp.</param>
+    /// <param name="windowStartUtc">Mutable start timestamp of the current packet counting window.</param>
+    /// <param name="packetCountInWindow">Mutable packet counter in the current window.</param>
+    /// <param name="consecutiveOverLimitWindows">Mutable counter of consecutive windows exceeding the limit.</param>
+    /// <returns>Whether sustained packet flood is flagged and a human-readable reason.</returns>
+    public static (bool IsFlagged, string Reason) EvaluatePacketFlood(
+        AntiCheatConfiguration config,
+        DateTime nowUtc,
+        ref DateTime windowStartUtc,
+        ref int packetCountInWindow,
+        ref int consecutiveOverLimitWindows)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+
+        if (!config.Enabled || !config.DetectPacketFlood)
+        {
+            return (false, string.Empty);
+        }
+
+        var windowSeconds = Math.Clamp(config.PacketFloodWindowSeconds, 1, 60);
+        var maxPackets = Math.Clamp(config.PacketFloodMaxPacketsPerWindow, 10, 2000);
+        var sustainedWindows = Math.Clamp(config.PacketFloodSustainedWindows, 1, 20);
+
+        if (windowStartUtc == default)
+        {
+            windowStartUtc = nowUtc;
+            packetCountInWindow = 1;
+            consecutiveOverLimitWindows = 0;
+            return (false, string.Empty);
+        }
+
+        if ((nowUtc - windowStartUtc).TotalSeconds < windowSeconds)
+        {
+            packetCountInWindow++;
+            return (false, string.Empty);
+        }
+
+        var previousCount = packetCountInWindow;
+        if (previousCount > maxPackets)
+        {
+            consecutiveOverLimitWindows++;
+        }
+        else
+        {
+            consecutiveOverLimitWindows = 0;
+        }
+
+        windowStartUtc = nowUtc;
+        packetCountInWindow = 1;
+
+        if (consecutiveOverLimitWindows >= sustainedWindows)
+        {
+            var streak = consecutiveOverLimitWindows;
+            consecutiveOverLimitWindows = 0;
+            return (true, $"Sustained packet/action flood: {streak} consecutive {windowSeconds}s windows exceeded {maxPackets} packets (last window: {previousCount}).");
+        }
+
+        return (false, string.Empty);
+    }
+
+    /// <summary>
+    /// Returns whether <paramref name="player"/> is exempt from unattended loop detection
+    /// (MU Helper active, AutoPlay/Offline leveling, or server/template bot).
+    /// </summary>
+    /// <param name="player">The player to check.</param>
+    /// <returns><see langword="true"/> if exempt from unattended loop flags.</returns>
+    public static bool IsExemptFromUnattendedLoop(Player? player)
+        => player is null
+           || Bots.BotFairnessRules.IsBot(player)
+           || player is Bots.BotPlayer
+           || player is Offline.OfflinePlayer
+           || player.IsTemplatePlayer
+           || (player.Attributes?[Attributes.Stats.IsMuHelperActive] ?? 0) > 0;
+
+    /// <summary>
+    /// Evaluates whether a non-AutoPlay/non-MU-Helper player is running a repetitive unattended zero-variance loop
+    /// over a sustained duration (flag-only, never disconnects).
+    /// </summary>
+    /// <param name="config">Active configuration.</param>
+    /// <param name="isAutoPlayOrBot">Whether the player is using MU Helper, AutoPlay, or is a bot.</param>
+    /// <param name="nowUtc">Current UTC timestamp.</param>
+    /// <param name="loopStartUtc">Mutable start timestamp of the continuous zero-variance loop.</param>
+    /// <param name="recentIntervalsMs">Mutable list of recent inter-action intervals in milliseconds.</param>
+    /// <returns>Whether an unattended loop is flagged and a human-readable reason.</returns>
+    public static (bool IsFlagged, string Reason) EvaluateUnattendedLoop(
+        AntiCheatConfiguration config,
+        bool isAutoPlayOrBot,
+        DateTime nowUtc,
+        ref DateTime? loopStartUtc,
+        List<double> recentIntervalsMs)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        ArgumentNullException.ThrowIfNull(recentIntervalsMs);
+
+        if (!config.Enabled || !config.DetectUnattendedLoop || isAutoPlayOrBot)
+        {
+            loopStartUtc = null;
+            recentIntervalsMs.Clear();
+            return (false, string.Empty);
+        }
+
+        var window = Math.Clamp(config.UnattendedLoopSampleWindow, 10, 500);
+        if (recentIntervalsMs.Count < window)
+        {
+            loopStartUtc ??= nowUtc;
+            return (false, string.Empty);
+        }
+
+        var start = recentIntervalsMs.Count - window;
+        var min = double.MaxValue;
+        var max = double.MinValue;
+        for (var i = start; i < recentIntervalsMs.Count; i++)
+        {
+            var interval = recentIntervalsMs[i];
+            if (interval < 100.0 || interval > 10000.0)
+            {
+                loopStartUtc = nowUtc;
+                return (false, string.Empty);
+            }
+
+            if (interval < min)
+            {
+                min = interval;
+            }
+
+            if (interval > max)
+            {
+                max = interval;
+            }
+        }
+
+        var spread = max - min;
+        if (spread > Math.Max(0.0, config.UnattendedLoopMaxJitterMs))
+        {
+            loopStartUtc = nowUtc;
+            return (false, string.Empty);
+        }
+
+        loopStartUtc ??= nowUtc;
+        var minMinutes = Math.Clamp(config.UnattendedLoopMinMinutes, 5, 1440);
+        var elapsedMinutes = (nowUtc - loopStartUtc.Value).TotalMinutes;
+        if (elapsedMinutes < minMinutes)
+        {
+            return (false, string.Empty);
+        }
+
+        return (true, $"Unattended zero-variance loop for {elapsedMinutes:0.0} min ({window} samples, {spread:0.0}ms spread) without MU Helper/AutoPlay.");
+    }
+
+    /// <summary>
+    /// Evaluates per-computer multi-window correlation using <c>ClientMachineId</c> and <c>MaxWindowsPerPc</c> context
+    /// (flag-only, never disconnects).
+    /// </summary>
+    /// <param name="config">Active configuration.</param>
+    /// <param name="clientMachineId">Client machine identifier.</param>
+    /// <param name="samePcSessionCount">Total active sessions sharing <paramref name="clientMachineId"/> (including current player).</param>
+    /// <param name="maxWindowsPerPc">Configured <c>MaxWindowsPerPc</c> limit (0 = unlimited).</param>
+    /// <param name="flaggedPeersOnSamePc">Number of other active sessions on the same PC with recent bot-like flags.</param>
+    /// <returns>Whether multi-window correlation is flagged and a human-readable reason.</returns>
+    public static (bool IsFlagged, string Reason) EvaluateMultiWindowCorrelation(
+        AntiCheatConfiguration config,
+        string? clientMachineId,
+        int samePcSessionCount,
+        int maxWindowsPerPc,
+        int flaggedPeersOnSamePc)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+
+        if (!config.Enabled || !config.DetectMultiWindowCorrelation || string.IsNullOrWhiteSpace(clientMachineId))
+        {
+            return (false, string.Empty);
+        }
+
+        if (samePcSessionCount <= 1)
+        {
+            return (false, string.Empty);
+        }
+
+        if (maxWindowsPerPc > 0 && samePcSessionCount > maxWindowsPerPc)
+        {
+            return (true, $"Multi-window correlation on PC {clientMachineId}: {samePcSessionCount} active windows exceeded MaxWindowsPerPc ({maxWindowsPerPc}).");
+        }
+
+        if (flaggedPeersOnSamePc > 0)
+        {
+            var limitLabel = maxWindowsPerPc > 0 ? maxWindowsPerPc.ToString() : "unlimited";
+            return (true, $"Multi-window correlation on PC {clientMachineId}: {samePcSessionCount} active windows (MaxWindowsPerPc={limitLabel}) with {flaggedPeersOnSamePc} flagged peer(s).");
+        }
+
+        return (false, string.Empty);
+    }
 }

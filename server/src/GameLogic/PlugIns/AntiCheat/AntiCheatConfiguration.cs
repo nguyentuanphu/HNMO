@@ -89,4 +89,37 @@ public sealed class AntiCheatConfiguration
     /// <summary>Gets or sets the cooldown in minutes between bot-like play flags for the same player session.</summary>
     [Range(1, 1440)]
     public int BotLikeCooldownMinutes { get; set; } = 10;
+
+    /// <summary>Gets or sets a value indicating whether sustained client packet/action floods are flagged (flag-only, never disconnects).</summary>
+    public bool DetectPacketFlood { get; set; } = true;
+
+    /// <summary>Gets or sets the sliding window duration in seconds for packet/action flood detection.</summary>
+    [Range(1, 60)]
+    public int PacketFloodWindowSeconds { get; set; } = 5;
+
+    /// <summary>Gets or sets the maximum client packets/actions allowed per window before counting toward a sustained flood.</summary>
+    [Range(10, 2000)]
+    public int PacketFloodMaxPacketsPerWindow { get; set; } = 150;
+
+    /// <summary>Gets or sets the number of consecutive over-limit windows required to flag a sustained packet/action flood.</summary>
+    [Range(1, 20)]
+    public int PacketFloodSustainedWindows { get; set; } = 3;
+
+    /// <summary>Gets or sets a value indicating whether repetitive unattended zero-variance loops (outside MU Helper / AutoPlay / bots) are flagged.</summary>
+    public bool DetectUnattendedLoop { get; set; } = true;
+
+    /// <summary>Gets or sets the minimum continuous duration in minutes of a zero-variance loop before flagging.</summary>
+    [Range(5, 1440)]
+    public int UnattendedLoopMinMinutes { get; set; } = 120;
+
+    /// <summary>Gets or sets the sample window size for unattended loop jitter evaluation.</summary>
+    [Range(10, 500)]
+    public int UnattendedLoopSampleWindow { get; set; } = 24;
+
+    /// <summary>Gets or sets the maximum min-to-max spread in milliseconds for unattended loop detection.</summary>
+    [Range(0, 200)]
+    public double UnattendedLoopMaxJitterMs { get; set; } = 15.0;
+
+    /// <summary>Gets or sets a value indicating whether per-computer multi-window correlation (<c>ClientMachineId</c> + <c>MaxWindowsPerPc</c>) is flagged.</summary>
+    public bool DetectMultiWindowCorrelation { get; set; } = true;
 }

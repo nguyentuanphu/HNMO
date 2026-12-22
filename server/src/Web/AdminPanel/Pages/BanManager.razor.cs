@@ -35,7 +35,31 @@ public partial class BanManager
     [Inject]
     private BanAdminOperations Operations { get; set; } = null!;
 
+    /// <summary>Gets or sets optional pre-filled target from query string (e.g. from <c>/anti-cheat</c>).</summary>
+    [SupplyParameterFromQuery(Name = "target")]
+    public string? QueryTarget { get; set; }
+
+    /// <summary>Gets or sets optional pre-filled ban kind from query string.</summary>
+    [SupplyParameterFromQuery(Name = "kind")]
+    public string? QueryKind { get; set; }
+
     private bool IsVi => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
+    /// <inheritdoc />
+    protected override void OnInitialized()
+    {
+        if (!string.IsNullOrWhiteSpace(this.QueryTarget))
+        {
+            this._target = this.QueryTarget.Trim();
+            this._search = this._target;
+        }
+
+        if (!string.IsNullOrWhiteSpace(this.QueryKind)
+            && Enum.TryParse<BanTargetKind>(this.QueryKind, ignoreCase: true, out var parsedKind))
+        {
+            this._kind = parsedKind;
+        }
+    }
 
     /// <inheritdoc />
     protected override async Task OnAfterRenderAsync(bool firstRender)
