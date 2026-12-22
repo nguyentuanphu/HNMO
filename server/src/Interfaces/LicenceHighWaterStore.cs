@@ -5,6 +5,7 @@
 namespace HNMO.Interfaces;
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
@@ -30,11 +31,31 @@ public static class LicenceHighWaterStore
     private const string SecretEnvironmentVariable = "HNMO_LICENCE_HW_SECRET";
     private const string CredentialFileName = "hnmo-hw-secret";
     private const string SecretKeyFileName = ".hw.key";
+    private static readonly TimeSpan ReadCacheLifetime = TimeSpan.FromSeconds(15);
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     private static readonly Lock Sync = new();
+    private static readonly Dictionary<(string LicenceId, string MachineId), (long ReadAt, LicenceHighWaterReadResult Result)> ReadCache = [];
+
+    private enum RecordState
+    {
+        /// <summary>No record in this directory.</summary>
+        Missing,
+
+        /// <summary>A record that verified.</summary>
+        Valid,
+
+        /// <summary>A file that can't be read or isn't a whole record (disk error, permissions, power cut, lost secret).</summary>
+        Unreadable,
+
+        /// <summary>A whole record that isn't this program's or isn't this licence's.</summary>
+        Tampered,
+    }
 
     /// <summary>Gets or sets an isolated store directory override for unit tests.</summary>
     internal static string? StoreDirectoryOverrideForTests { get; set; }
+
+    /// <summary>Gets or sets the candidate directories for unit tests (first machine-wide, then per user).</summary>
+    internal static IReadOnlyList<string>? CandidateDirectoriesOverrideForTests { get; set; }
 
     /// <summary>Gets or sets a Unix secret override delegate for deterministic tests.</summary>
     internal static Func<byte[]?>? UnixSecretOverrideForTests { get; set; }
@@ -50,6 +71,7 @@ public static class LicenceHighWaterStore
     /// <param name="WithdrawnExtras"><c>true</c> when the Hub withdrew paid extras (server falls back to Free 10 + all features).</param>
     /// <param name="LegacyRetired"><c>true</c> when the Hub permanently retired this licence's legacy computer-name binding.</param>
     /// <param name="LastRevision">Highest verified licence/lease revision.</param>
+    /// <param name="LastLocalUtc">This computer's own time when <paramref name="LastHubUtc"/> was received; how wrong its clock is doesn't matter then.</param>
     public sealed record LicenceHighWaterRecord(
         int Version,
         string LicenceId,
@@ -57,12 +79,13 @@ public static class LicenceHighWaterStore
         DateTimeOffset LastHubUtc,
         bool WithdrawnExtras,
         bool LegacyRetired,
-        long LastRevision);
+        long LastRevision,
+        DateTimeOffset? LastLocalUtc = null);
 
     /// <summary>Outcome of reading a paid licence's high-water record.</summary>
     /// <param name="Exists">Whether a record file exists on disk.</param>
     /// <param name="IsValid">Whether the record verified cryptographically and matched the requested key.</param>
-    /// <param name="IsTampered">Whether a record exists but failed verification or integrity checks.</param>
+    /// <param name="IsTampered">Whether a whole record exists but failed verification. A file that can't be read at all is neither valid nor tampered.</param>
     /// <param name="Record">Verified record when <paramref name="IsValid"/> is <see langword="true"/>.</param>
     public sealed record LicenceHighWaterReadResult(
         bool Exists,
@@ -73,7 +96,7 @@ public static class LicenceHighWaterStore
     /// <summary>Reads and verifies the high-water record for a paid licence without creating keys or files.</summary>
     /// <param name="licenceId">Paid licence identifier.</param>
     /// <param name="machineId">Canonical machine identifier.</param>
-    /// <returns>Verification outcome (missing, valid, or tampered).</returns>
+    /// <returns>Verification outcome (missing, valid, unreadable or tampered).</returns>
     public static LicenceHighWaterReadResult Read(string licenceId, string machineId)
     {
         if (string.IsNullOrWhiteSpace(licenceId) || string.IsNullOrWhiteSpace(machineId))
@@ -81,49 +104,54 @@ public static class LicenceHighWaterStore
             return new LicenceHighWaterReadResult(false, false, false, null);
         }
 
-        var normalizedLicence = licenceId.Trim();
-        var normalizedMachine = machineId.Trim().ToLowerInvariant();
-        var storeDir = ResolveStoreDirectoryForRead(normalizedLicence, normalizedMachine);
-        if (storeDir is null)
+        lock (Sync)
+        {
+            return ReadCore(licenceId.Trim(), machineId.Trim().ToLowerInvariant());
+        }
+    }
+
+    /// <summary>
+    /// Like <see cref="Read"/>, but answers from memory for up to 15 seconds: the player limit is asked for at every login and by
+    /// every status page. A heartbeat of this program is seen at once, one of another program of the folder within that time.
+    /// </summary>
+    /// <param name="licenceId">Paid licence identifier.</param>
+    /// <param name="machineId">Canonical machine identifier.</param>
+    /// <returns>Verification outcome (missing, valid, unreadable or tampered).</returns>
+    public static LicenceHighWaterReadResult ReadCached(string licenceId, string machineId)
+    {
+        if (string.IsNullOrWhiteSpace(licenceId) || string.IsNullOrWhiteSpace(machineId))
         {
             return new LicenceHighWaterReadResult(false, false, false, null);
         }
 
-        var filePath = ResolveRecordPath(storeDir, normalizedLicence, normalizedMachine);
-        var useUnix = ForceUnixFormatForTests || !OperatingSystem.IsWindows();
-
+        var key = (licenceId.Trim(), machineId.Trim().ToLowerInvariant());
         lock (Sync)
         {
-            var isSymlink = UnixStatePathGuard.IsSymlink(filePath);
-            if (!isSymlink && !File.Exists(filePath))
+            var tick = Environment.TickCount64;
+            if (ReadCache.TryGetValue(key, out var cached) && tick - cached.ReadAt < ReadCacheLifetime.TotalMilliseconds)
             {
-                return new LicenceHighWaterReadResult(false, false, false, null);
+                return cached.Result;
             }
 
-            if (isSymlink)
-            {
-                return new LicenceHighWaterReadResult(true, false, true, null);
-            }
+            var result = ReadCore(key.Item1, key.Item2);
+            ReadCache[key] = (tick, result);
+            return result;
+        }
+    }
 
-            var entropy = TryBuildEntropy(storeDir, normalizedLicence, normalizedMachine, useUnix, allowCreateSecret: false);
-            if (entropy is null || !TryReadVerifiedRecord(filePath, entropy, useUnix, out var record) || record is null)
-            {
-                return new LicenceHighWaterReadResult(true, false, true, null);
-            }
-
-            if (!string.Equals(record.LicenceId, normalizedLicence, StringComparison.Ordinal)
-                || !string.Equals(record.MachineId, normalizedMachine, StringComparison.OrdinalIgnoreCase))
-            {
-                return new LicenceHighWaterReadResult(true, false, true, null);
-            }
-
-            return new LicenceHighWaterReadResult(true, true, false, record);
+    /// <summary>Makes the next <see cref="ReadCached"/> read the disk again.</summary>
+    public static void ClearReadCache()
+    {
+        lock (Sync)
+        {
+            ReadCache.Clear();
         }
     }
 
     /// <summary>
     /// Monotonically advances the stored Hub UTC high-water timestamp (and latches <paramref name="withdrawnExtras"/> /
-    /// <paramref name="legacyRetired"/> flags) strictly from a cryptographically verified Hub heartbeat lease.
+    /// <paramref name="legacyRetired"/> flags). Only for the values of a lease whose signature was verified: that is why a record
+    /// which can't be read any more is replaced instead of staying in the way for good.
     /// </summary>
     /// <param name="licenceId">Paid licence identifier.</param>
     /// <param name="machineId">Canonical machine identifier.</param>
@@ -131,6 +159,7 @@ public static class LicenceHighWaterStore
     /// <param name="withdrawnExtras">Verified <c>withdrawnExtras</c> claim.</param>
     /// <param name="legacyRetired">Verified <c>legacyRetired</c> claim.</param>
     /// <param name="revision">Verified monotonic revision.</param>
+    /// <param name="localUtc">This computer's time when the lease arrived.</param>
     /// <returns><see langword="true"/> if persisted cleanly; otherwise <see langword="false"/>.</returns>
     public static bool TryAdvance(
         string licenceId,
@@ -138,7 +167,8 @@ public static class LicenceHighWaterStore
         DateTimeOffset hubUtc,
         bool withdrawnExtras = false,
         bool legacyRetired = false,
-        long revision = 0)
+        long revision = 0,
+        DateTimeOffset? localUtc = null)
     {
         if (string.IsNullOrWhiteSpace(licenceId) || string.IsNullOrWhiteSpace(machineId))
         {
@@ -152,136 +182,184 @@ public static class LicenceHighWaterStore
 
         lock (Sync)
         {
-            var readDir = ResolveStoreDirectoryForRead(normalizedLicence, normalizedMachine);
-            string? storeDir = null;
-            if (readDir is not null)
-            {
-                var candidatePath = ResolveRecordPath(readDir, normalizedLicence, normalizedMachine);
-                if (UnixStatePathGuard.IsSymlink(candidatePath))
-                {
-                    return false;
-                }
-
-                if (File.Exists(candidatePath))
-                {
-                    storeDir = readDir;
-                }
-            }
-
-            storeDir ??= ResolveStoreDirectoryForWrite();
-            if (storeDir is null)
-            {
-                return false;
-            }
-
-            var filePath = ResolveRecordPath(storeDir, normalizedLicence, normalizedMachine);
-            if (UnixStatePathGuard.IsSymlink(filePath))
-            {
-                return false;
-            }
-
-            var existingExists = File.Exists(filePath);
-            var entropy = TryBuildEntropy(storeDir, normalizedLicence, normalizedMachine, useUnix, allowCreateSecret: !existingExists);
-            if (entropy is null)
-            {
-                return false;
-            }
-
-            LicenceHighWaterRecord? current = null;
-            if (existingExists && (!TryReadVerifiedRecord(filePath, entropy, useUnix, out current) || current is null))
-            {
-                // Do not let a corrupt/tampered record silently reset high-water time downwards.
-                return false;
-            }
-
-            var nextHubUtc = current is not null && current.LastHubUtc > utc ? current.LastHubUtc : utc;
-            var nextWithdrawn = current is null
-                ? withdrawnExtras
-                : withdrawnExtras
-                    ? true
-                    : current.WithdrawnExtras && !(revision > current.LastRevision && utc >= current.LastHubUtc.ToUniversalTime());
-            var nextLegacyRetired = (current?.LegacyRetired ?? false) || legacyRetired;
-            var nextRevision = current is not null && current.LastRevision > revision ? current.LastRevision : revision;
-
+            ReadCache.Clear();
+            var current = ReadCore(normalizedLicence, normalizedMachine).Record;
+            var isNewer = current is null || utc >= current.LastHubUtc.ToUniversalTime();
             var updated = new LicenceHighWaterRecord(
                 CurrentVersion,
                 normalizedLicence,
                 normalizedMachine,
-                nextHubUtc,
-                nextWithdrawn,
-                nextLegacyRetired,
-                nextRevision);
+                isNewer ? utc : current!.LastHubUtc,
+                withdrawnExtras || (current is { WithdrawnExtras: true } && !(revision > current.LastRevision && isNewer)),
+                (current?.LegacyRetired ?? false) || legacyRetired,
+                Math.Max(revision, current?.LastRevision ?? revision),
+                isNewer ? localUtc?.ToUniversalTime() : current!.LastLocalUtc);
 
-            return TryWriteRecord(storeDir, filePath, entropy, useUnix, updated);
+            foreach (var storeDir in ResolveStoreDirectories())
+            {
+                var filePath = ResolveRecordPath(storeDir, normalizedLicence, normalizedMachine);
+                if (UnixStatePathGuard.IsSymlink(filePath))
+                {
+                    continue;
+                }
+
+                var entropy = TryBuildEntropy(storeDir, normalizedLicence, normalizedMachine, useUnix, createSecret: true);
+                if (entropy is not null && TryWriteRecord(filePath, entropy, useUnix, updated))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
     }
 
     /// <summary>
-    /// Checks whether <paramref name="nowUtc"/> falls inside the allowed offline grace window anchored to
-    /// <see cref="LicenceHighWaterRecord.LastHubUtc"/> without excessive backward clock movement.
+    /// Checks whether <paramref name="nowUtc"/> falls inside the offline grace window since the last verified hub answer.
+    /// The time passed is measured on this computer's own clock (<see cref="LicenceHighWaterRecord.LastLocalUtc"/>), so a clock
+    /// that is simply wrong neither ends the grace early nor makes it longer. A clock that is behind the stored time counts as
+    /// no time passed.
     /// </summary>
     /// <param name="record">Verified high-water record.</param>
     /// <param name="nowUtc">Current UTC time.</param>
-    /// <param name="gracePeriod">Offline grace period (7 days).</param>
-    /// <param name="maxBackwardSkew">Maximum tolerated backward clock skew (5 minutes).</param>
-    /// <param name="reason">Short machine-readable reason when returning <see langword="false"/>.</param>
-    /// <returns><see langword="true"/> when within grace; <see langword="false"/> on rollback or expiry.</returns>
-    public static bool CheckWithinGrace(
-        LicenceHighWaterRecord record,
-        DateTimeOffset nowUtc,
-        TimeSpan gracePeriod,
-        TimeSpan maxBackwardSkew,
-        out string reason)
+    /// <param name="gracePeriod">Offline grace period.</param>
+    /// <returns><see langword="true"/> when within grace; <see langword="false"/> once it is over.</returns>
+    public static bool CheckWithinGrace(LicenceHighWaterRecord record, DateTimeOffset nowUtc, TimeSpan gracePeriod)
     {
         var now = nowUtc.ToUniversalTime();
-        var last = record.LastHubUtc.ToUniversalTime();
-        if (now + maxBackwardSkew < last)
-        {
-            reason = "clock-rollback";
-            return false;
-        }
-
-        if (now >= last + gracePeriod)
-        {
-            reason = "grace-expired";
-            return false;
-        }
-
-        reason = string.Empty;
-        return true;
+        var since = record.LastLocalUtc is { } local && now >= local.ToUniversalTime() ? local.ToUniversalTime() : record.LastHubUtc.ToUniversalTime();
+        return now - since < gracePeriod;
     }
 
-    private static string? ResolveStoreDirectoryForRead(string licenceId, string normalizedMachineId)
+    private static LicenceHighWaterReadResult ReadCore(string licenceId, string machineId)
     {
-        if (!string.IsNullOrWhiteSpace(StoreDirectoryOverrideForTests))
+        var useUnix = ForceUnixFormatForTests || !OperatingSystem.IsWindows();
+        var (exists, tampered) = (false, false);
+        LicenceHighWaterRecord? best = null;
+        foreach (var storeDir in ResolveStoreDirectories())
         {
-            return StoreDirectoryOverrideForTests;
+            var (state, record) = Inspect(storeDir, licenceId, machineId, useUnix);
+            exists |= state != RecordState.Missing;
+            tampered |= state == RecordState.Tampered;
+            if (record is not null
+                && (best is null
+                    || record.LastHubUtc > best.LastHubUtc
+                    || (record.LastHubUtc == best.LastHubUtc && record.LastRevision > best.LastRevision)))
+            {
+                best = record with { LegacyRetired = record.LegacyRetired || best?.LegacyRetired == true };
+            }
+            else if (record is { LegacyRetired: true } && best is not null)
+            {
+                best = best with { LegacyRetired = true };
+            }
         }
 
-        if (OperatingSystem.IsWindows())
-        {
-            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "HNMO", LeafDirectoryName);
-        }
-
-        return UnixStatePathGuard.ResolveStoreDirectoryForRead(
-            SystemStoreDirectory,
-            LeafDirectoryName,
-            dir => ResolveRecordPath(dir, licenceId, normalizedMachineId));
+        return best is not null
+            ? new LicenceHighWaterReadResult(true, true, false, best)
+            : new LicenceHighWaterReadResult(exists, false, tampered, null);
     }
 
-    private static string? ResolveStoreDirectoryForWrite()
+    private static (RecordState State, LicenceHighWaterRecord? Record) Inspect(string storeDir, string licenceId, string machineId, bool useUnix)
     {
-        if (!string.IsNullOrWhiteSpace(StoreDirectoryOverrideForTests))
+        var filePath = ResolveRecordPath(storeDir, licenceId, machineId);
+        if (UnixStatePathGuard.IsSymlink(filePath))
         {
-            return StoreDirectoryOverrideForTests;
+            return (RecordState.Tampered, null);
         }
 
-        if (OperatingSystem.IsWindows())
+        if (!File.Exists(filePath))
         {
-            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "HNMO", LeafDirectoryName);
+            return (RecordState.Missing, null);
         }
 
-        return UnixStatePathGuard.ResolveStoreDirectoryForWrite(SystemStoreDirectory, LeafDirectoryName);
+        byte[] raw;
+        try
+        {
+            raw = File.ReadAllBytes(filePath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return (RecordState.Unreadable, null);
+        }
+
+        if (TryBuildEntropy(storeDir, licenceId, machineId, useUnix, createSecret: false) is not { } entropy)
+        {
+            return (RecordState.Unreadable, null);
+        }
+
+        byte[] payload;
+        if (!useUnix && OperatingSystem.IsWindows())
+        {
+            // A protected blob starts with its version (1); a file emptied or zeroed by a power cut doesn't.
+            if (raw.Length < 20 || !raw.AsSpan(0, 4).SequenceEqual((ReadOnlySpan<byte>)[1, 0, 0, 0]))
+            {
+                return (RecordState.Unreadable, null);
+            }
+
+            try
+            {
+                payload = ProtectedData.Unprotect(raw, entropy, DataProtectionScope.LocalMachine);
+            }
+            catch (CryptographicException)
+            {
+                return (RecordState.Tampered, null);
+            }
+        }
+        else
+        {
+            byte[] providedMac;
+            try
+            {
+                var wrapper = JsonSerializer.Deserialize<UnixHighWaterWrapper>(raw, JsonOptions);
+                if (wrapper is null || string.IsNullOrWhiteSpace(wrapper.PayloadBase64) || string.IsNullOrWhiteSpace(wrapper.HmacHex))
+                {
+                    return (RecordState.Unreadable, null);
+                }
+
+                payload = Convert.FromBase64String(wrapper.PayloadBase64);
+                providedMac = Convert.FromHexString(wrapper.HmacHex);
+            }
+            catch (Exception ex) when (ex is JsonException or FormatException)
+            {
+                return (RecordState.Unreadable, null);
+            }
+
+            if (!CryptographicOperations.FixedTimeEquals(HMACSHA256.HashData(entropy, payload), providedMac))
+            {
+                return (RecordState.Tampered, null);
+            }
+        }
+
+        try
+        {
+            var record = JsonSerializer.Deserialize<LicenceHighWaterRecord>(payload, JsonOptions);
+            if (record is not { Version: CurrentVersion })
+            {
+                // Written by another HNMO version.
+                return (RecordState.Unreadable, null);
+            }
+
+            return string.Equals(record.LicenceId, licenceId, StringComparison.Ordinal)
+                && string.Equals(record.MachineId, machineId, StringComparison.OrdinalIgnoreCase)
+                    ? (RecordState.Valid, record)
+                    : (RecordState.Tampered, null);
+        }
+        catch (JsonException)
+        {
+            return (RecordState.Unreadable, null);
+        }
+    }
+
+    private static IReadOnlyList<string> ResolveStoreDirectories()
+    {
+        if (CandidateDirectoriesOverrideForTests is { } candidates)
+        {
+            return candidates;
+        }
+
+        return string.IsNullOrWhiteSpace(StoreDirectoryOverrideForTests)
+            ? UnixStatePathGuard.CandidateDirectories(SystemStoreDirectory, LeafDirectoryName)
+            : [StoreDirectoryOverrideForTests];
     }
 
     private static string ResolveRecordPath(string storeDir, string licenceId, string normalizedMachineId)
@@ -291,7 +369,7 @@ public static class LicenceHighWaterStore
         return Path.Combine(storeDir, $"{hash}{ext}");
     }
 
-    private static byte[]? TryBuildEntropy(string storeDir, string licenceId, string normalizedMachineId, bool useUnix, bool allowCreateSecret)
+    private static byte[]? TryBuildEntropy(string storeDir, string licenceId, string normalizedMachineId, bool useUnix, bool createSecret)
     {
         var prefix = Encoding.UTF8.GetBytes($"{Domain}|{normalizedMachineId}|{licenceId}");
         if (!useUnix)
@@ -301,7 +379,7 @@ public static class LicenceHighWaterStore
 
         var secret = UnixSecretOverrideForTests is not null
             ? UnixSecretOverrideForTests()
-            : GrandfatherSealStore.TryLoadOrCreateUnixSecret(storeDir, SecretEnvironmentVariable, CredentialFileName, SecretKeyFileName, allowCreateSecret);
+            : GrandfatherSealStore.TryLoadOrCreateUnixSecret(storeDir, SecretEnvironmentVariable, CredentialFileName, SecretKeyFileName, allowCreate: createSecret, replaceDamaged: createSecret);
         if (secret is null || secret.Length < MinSecretLength)
         {
             if (secret is { Length: > 0 })
@@ -333,112 +411,25 @@ public static class LicenceHighWaterStore
         }
     }
 
-    private static bool TryReadVerifiedRecord(string filePath, byte[] entropy, bool useUnix, out LicenceHighWaterRecord? record)
+    private static bool TryWriteRecord(string filePath, byte[] entropy, bool useUnix, LicenceHighWaterRecord record)
     {
-        record = null;
         try
         {
-            if (UnixStatePathGuard.IsSymlink(filePath))
-            {
-                return false;
-            }
-
-            if (!useUnix && OperatingSystem.IsWindows())
-            {
-                var protectedBytes = File.ReadAllBytes(filePath);
-                var plainBytes = ProtectedData.Unprotect(protectedBytes, entropy, DataProtectionScope.LocalMachine);
-                record = JsonSerializer.Deserialize<LicenceHighWaterRecord>(plainBytes, JsonOptions);
-                return record is { Version: CurrentVersion };
-            }
-
-            var wrapper = JsonSerializer.Deserialize<UnixHighWaterWrapper>(File.ReadAllText(filePath), JsonOptions);
-            if (wrapper is null || string.IsNullOrWhiteSpace(wrapper.PayloadBase64) || string.IsNullOrWhiteSpace(wrapper.HmacHex))
-            {
-                return false;
-            }
-
-            var payloadBytes = Convert.FromBase64String(wrapper.PayloadBase64);
-            var expectedMac = HMACSHA256.HashData(entropy, payloadBytes);
-            var providedMac = Convert.FromHexString(wrapper.HmacHex);
-            if (!CryptographicOperations.FixedTimeEquals(expectedMac, providedMac))
-            {
-                return false;
-            }
-
-            record = JsonSerializer.Deserialize<LicenceHighWaterRecord>(payloadBytes, JsonOptions);
-            return record is { Version: CurrentVersion };
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException or JsonException or FormatException)
-        {
-            return false;
-        }
-    }
-
-    private static bool TryWriteRecord(string storeDir, string filePath, byte[] entropy, bool useUnix, LicenceHighWaterRecord record)
-    {
-        var tmpPath = $"{filePath}.{Guid.NewGuid():N}.tmp";
-        var moved = false;
-        try
-        {
-            UnixStatePathGuard.EnsureDirectory0700(storeDir);
             var plainBytes = JsonSerializer.SerializeToUtf8Bytes(record, JsonOptions);
-
-            if (!useUnix && OperatingSystem.IsWindows())
-            {
-                var protectedBytes = ProtectedData.Protect(plainBytes, entropy, DataProtectionScope.LocalMachine);
-                using var fs = new FileStream(tmpPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-                fs.Write(protectedBytes);
-            }
-            else
-            {
-                var wrapper = new UnixHighWaterWrapper
-                {
-                    PayloadBase64 = Convert.ToBase64String(plainBytes),
-                    HmacHex = Convert.ToHexStringLower(HMACSHA256.HashData(entropy, plainBytes)),
-                };
-                var jsonBytes = JsonSerializer.SerializeToUtf8Bytes(wrapper, JsonOptions);
-                if (OperatingSystem.IsWindows())
-                {
-                    using var fs = new FileStream(tmpPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-                    fs.Write(jsonBytes);
-                }
-                else
-                {
-                    var opts = new FileStreamOptions
+            var content = !useUnix && OperatingSystem.IsWindows()
+                ? ProtectedData.Protect(plainBytes, entropy, DataProtectionScope.LocalMachine)
+                : JsonSerializer.SerializeToUtf8Bytes(
+                    new UnixHighWaterWrapper
                     {
-                        Mode = FileMode.CreateNew,
-                        Access = FileAccess.Write,
-                        Share = FileShare.None,
-                        UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
-                    };
-                    using var fs = new FileStream(tmpPath, opts);
-                    fs.Write(jsonBytes);
-                }
-            }
-
-            File.Move(tmpPath, filePath, overwrite: true);
-            moved = true;
-            return true;
+                        PayloadBase64 = Convert.ToBase64String(plainBytes),
+                        HmacHex = Convert.ToHexStringLower(HMACSHA256.HashData(entropy, plainBytes)),
+                    },
+                    JsonOptions);
+            return UnixStatePathGuard.TryWriteFile(filePath, content, overwrite: true);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException)
+        catch (CryptographicException)
         {
             return false;
-        }
-        finally
-        {
-            if (!moved)
-            {
-                try
-                {
-                    if (File.Exists(tmpPath))
-                    {
-                        File.Delete(tmpPath);
-                    }
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                }
-            }
         }
     }
 

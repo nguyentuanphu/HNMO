@@ -5,12 +5,13 @@
 namespace HNMO.Interfaces;
 
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 
 /// <summary>
 /// Shared Unix state-directory and secret-file safety checks (reject symlinks, reject relative or <c>/tmp</c>/<c>/var/tmp</c>
-/// <c>$XDG_STATE_HOME</c> values, enforce <c>0700</c> on newly created directories, verify secret files have no group/world bits,
-/// and probe writability before selecting <c>/var/lib/hnmo/*</c>).
+/// <c>$XDG_STATE_HOME</c> values, enforce <c>0700</c> on newly created directories, and verify secret files have no group/world bits).
 /// </summary>
 internal static class UnixStatePathGuard
 {
@@ -100,83 +101,86 @@ internal static class UnixStatePathGuard
         return null;
     }
 
-    /// <summary>Resolves a Unix state directory for reading without creating directories or probing writes.</summary>
-    /// <param name="systemDir">Primary system directory (e.g. <c>/var/lib/hnmo/licence-hw</c>).</param>
-    /// <param name="leafName">Leaf directory name under safe fallback.</param>
-    /// <param name="candidatePathInDir">Builds the target file path inside a candidate directory.</param>
-    /// <returns>Directory path to inspect, or <see langword="null"/> if unavailable.</returns>
-    public static string? ResolveStoreDirectoryForRead(string systemDir, string leafName, Func<string, string> candidatePathInDir)
+    /// <summary>
+    /// The machine-wide state directory of <paramref name="leafName"/> followed by the per-user one, in the order they are tried
+    /// (Windows: <c>%ProgramData%</c>, then <c>%LocalAppData%</c>; elsewhere <paramref name="systemDir"/>, then the safe XDG/HOME directory).
+    /// A program that may not write the first one keeps its state in the second.
+    /// </summary>
+    /// <param name="systemDir">Primary Unix system directory (e.g. <c>/var/lib/hnmo/licence-hw</c>).</param>
+    /// <param name="leafName">Leaf directory name.</param>
+    /// <returns>The directories, none of them created.</returns>
+    public static IReadOnlyList<string> CandidateDirectories(string systemDir, string leafName)
     {
-        if (!IsSymlink(systemDir) && Directory.Exists(systemDir))
+        if (OperatingSystem.IsWindows())
         {
-            var candidate = candidatePathInDir(systemDir);
-            if (File.Exists(candidate) || IsSymlink(candidate))
-            {
-                return systemDir;
-            }
+            return new[] { Environment.SpecialFolder.CommonApplicationData, Environment.SpecialFolder.LocalApplicationData }
+                .Select(Environment.GetFolderPath)
+                .Where(root => !string.IsNullOrWhiteSpace(root))
+                .Select(root => Path.Combine(root, "HNMO", leafName))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
         }
 
-        return ResolveSafeFallbackSubdir(leafName);
+        var candidates = new List<string>(2);
+        if (!IsSymlink(systemDir))
+        {
+            candidates.Add(systemDir);
+        }
+
+        if (ResolveSafeFallbackSubdir(leafName) is { } fallback && !candidates.Contains(fallback, StringComparer.Ordinal))
+        {
+            candidates.Add(fallback);
+        }
+
+        return candidates;
     }
 
-    /// <summary>Resolves a Unix state directory for writing by probing <paramref name="systemDir"/> before falling back to safe XDG/HOME.</summary>
-    /// <param name="systemDir">Primary system directory.</param>
-    /// <param name="leafName">Leaf directory name under safe fallback.</param>
-    /// <returns>Writable directory path, or <see langword="null"/> if unavailable.</returns>
-    public static string? ResolveStoreDirectoryForWrite(string systemDir, string leafName)
-        => TryEnsureWritableDirectory(systemDir) ? systemDir : ResolveSafeFallbackSubdir(leafName);
-
-    /// <summary>Ensures <paramref name="dir"/> exists, is not a symlink, gets mode <c>0700</c> if newly created on Unix, and accepts file creation.</summary>
-    /// <param name="dir">Directory path.</param>
-    /// <returns><see langword="true"/> when safe and writable; otherwise <see langword="false"/>.</returns>
-    public static bool TryEnsureWritableDirectory(string dir)
+    /// <summary>
+    /// Writes <paramref name="content"/> beside <paramref name="filePath"/>, flushes it to the disk and renames it into place
+    /// (mode <c>0600</c> on Unix), so a crash or a power cut leaves the old file or the new one, never half of one.
+    /// </summary>
+    /// <param name="filePath">The file; its directory is created (mode <c>0700</c>) when absent.</param>
+    /// <param name="content">The content.</param>
+    /// <param name="overwrite">Whether an existing file may be replaced.</param>
+    /// <returns><see langword="true"/> when the file was written; <see langword="false"/> when it exists already or can't be written.</returns>
+    public static bool TryWriteFile(string filePath, ReadOnlySpan<byte> content, bool overwrite)
     {
-        if (string.IsNullOrWhiteSpace(dir))
-        {
-            return false;
-        }
-
+        var tmpPath = $"{filePath}.{Guid.NewGuid():N}.tmp";
+        var moved = false;
         try
         {
-            EnsureDirectory0700(dir);
-            var probePath = Path.Combine(dir, $".write-probe-{Guid.NewGuid():N}");
-            try
+            EnsureDirectory0700(Path.GetDirectoryName(filePath)!);
+            var options = new FileStreamOptions
             {
-                if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
-                {
-                    var opts = new FileStreamOptions
-                    {
-                        Mode = FileMode.CreateNew,
-                        Access = FileAccess.Write,
-                        Share = FileShare.None,
-                        UnixCreateMode = FileMode0600,
-                    };
-                    using var fs = new FileStream(probePath, opts);
-                }
-                else
-                {
-                    using var fs = new FileStream(probePath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-                }
+                Mode = FileMode.CreateNew,
+                Access = FileAccess.Write,
+                Share = FileShare.None,
+            };
+            if (!OperatingSystem.IsWindows())
+            {
+                options.UnixCreateMode = FileMode0600;
+            }
 
-                return true;
-            }
-            finally
+            using (var stream = new FileStream(tmpPath, options))
             {
-                try
-                {
-                    if (File.Exists(probePath))
-                    {
-                        File.Delete(probePath);
-                    }
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                }
+                stream.Write(content);
+                stream.Flush(flushToDisk: true);
             }
+
+            File.Move(tmpPath, filePath, overwrite);
+            moved = true;
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return false;
+        }
+        finally
+        {
+            if (!moved)
+            {
+                TryDelete(tmpPath);
+            }
         }
     }
 
@@ -204,8 +208,9 @@ internal static class UnixStatePathGuard
 
     /// <summary>Verifies an existing secret/key file is not a symlink and has no group or world permission bits on Unix.</summary>
     /// <param name="filePath">Path to the existing secret or key file.</param>
+    /// <param name="allowGroupRead">Whether the group may read it: systemd shows its access entry for the service's user as the group's.</param>
     /// <returns><see langword="true"/> when safe to trust; otherwise <see langword="false"/>.</returns>
-    public static bool IsTrustedUnixSecretFile(string filePath)
+    public static bool IsTrustedUnixSecretFile(string filePath, bool allowGroupRead = false)
     {
         if (IsSymlink(filePath))
         {
@@ -217,7 +222,7 @@ internal static class UnixStatePathGuard
             try
             {
                 var mode = File.GetUnixFileMode(filePath);
-                if ((mode & ForbiddenSecretBits) != 0)
+                if ((mode & ForbiddenSecretBits & ~(allowGroupRead ? UnixFileMode.GroupRead : UnixFileMode.None)) != 0)
                 {
                     return false;
                 }
@@ -229,6 +234,47 @@ internal static class UnixStatePathGuard
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Takes the group and world permissions off a secret file of this program (a copied or restored folder often has them),
+    /// then verifies it like <see cref="IsTrustedUnixSecretFile"/>.
+    /// </summary>
+    /// <param name="filePath">Path to the existing secret or key file.</param>
+    /// <returns><see langword="true"/> when safe to use; otherwise <see langword="false"/>.</returns>
+    public static bool TryRestrictSecretFile(string filePath)
+    {
+        if (IsTrustedUnixSecretFile(filePath))
+        {
+            return true;
+        }
+
+        if (OperatingSystem.IsWindows() || IsSymlink(filePath))
+        {
+            return false;
+        }
+
+        try
+        {
+            File.SetUnixFileMode(filePath, FileMode0600);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+
+        return IsTrustedUnixSecretFile(filePath);
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
     }
 
     private static bool IsUnderForbiddenTempRoot(string fullNormalized)

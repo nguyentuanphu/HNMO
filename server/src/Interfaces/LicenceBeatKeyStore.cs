@@ -5,6 +5,7 @@
 namespace HNMO.Interfaces;
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
@@ -119,72 +120,65 @@ public static class LicenceBeatKeyStore
 
         lock (Sync)
         {
-            var readDir = ResolveStoreDirectoryForRead(normalizedMachineId);
-            if (readDir is not null)
+            var directories = ResolveStoreDirectories();
+            var damaged = new HashSet<string>();
+            foreach (var directory in directories)
             {
-                var existingPath = ResolveKeyPath(readDir, normalizedMachineId);
-                if (File.Exists(existingPath) || UnixStatePathGuard.IsSymlink(existingPath))
+                var path = ResolveKeyPath(directory, normalizedMachineId);
+                if (UnixStatePathGuard.IsSymlink(path) || !File.Exists(path))
                 {
-                    return TryReadSeed(existingPath, entropy);
+                    continue;
+                }
+
+                if (TryReadSeed(path, entropy, out var isDamaged, out var isBusy) is { } existing)
+                {
+                    return existing;
+                }
+
+                if (isBusy)
+                {
+                    // Held for a moment by another program: the key is there, so no other one is made; the next heartbeat asks again.
+                    return null;
+                }
+
+                if (isDamaged)
+                {
+                    damaged.Add(path);
                 }
             }
 
-            var writeDir = ResolveStoreDirectoryForWrite();
-            if (writeDir is null)
+            foreach (var directory in directories)
             {
-                return null;
+                var path = ResolveKeyPath(directory, normalizedMachineId);
+                if (UnixStatePathGuard.IsSymlink(path))
+                {
+                    continue;
+                }
+
+                var seed = new byte[SeedSize];
+                RandomNumberGenerator.Fill(seed);
+                if (TryWriteSeed(path, entropy, seed, overwrite: damaged.Contains(path)))
+                {
+                    return seed;
+                }
+
+                CryptographicOperations.ZeroMemory(seed);
+
+                // Another program of the folder may have made it first.
+                if (File.Exists(path) && TryReadSeed(path, entropy, out _, out _) is { } raced)
+                {
+                    return raced;
+                }
             }
 
-            var filePath = ResolveKeyPath(writeDir, normalizedMachineId);
-            if (File.Exists(filePath) || UnixStatePathGuard.IsSymlink(filePath))
-            {
-                return TryReadSeed(filePath, entropy);
-            }
-
-            var seed = new byte[SeedSize];
-            RandomNumberGenerator.Fill(seed);
-            if (TryWriteSeedOnce(writeDir, filePath, entropy, seed))
-            {
-                return seed;
-            }
-
-            CryptographicOperations.ZeroMemory(seed);
-            return File.Exists(filePath) || UnixStatePathGuard.IsSymlink(filePath) ? TryReadSeed(filePath, entropy) : null;
+            return null;
         }
     }
 
-    private static string? ResolveStoreDirectoryForRead(string normalizedMachineId)
-    {
-        if (!string.IsNullOrWhiteSpace(StoreDirectoryOverrideForTests))
-        {
-            return StoreDirectoryOverrideForTests;
-        }
-
-        if (OperatingSystem.IsWindows())
-        {
-            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "HNMO", LeafDirectoryName);
-        }
-
-        return UnixStatePathGuard.ResolveStoreDirectoryForRead(
-            SystemStoreDirectory,
-            LeafDirectoryName,
-            dir => ResolveKeyPath(dir, normalizedMachineId));
-    }
-
-    private static string? ResolveStoreDirectoryForWrite()
-    {
-        if (!string.IsNullOrWhiteSpace(StoreDirectoryOverrideForTests))
-        {
-            return StoreDirectoryOverrideForTests;
-        }
-
-        if (OperatingSystem.IsWindows())
-        {
-            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "HNMO", LeafDirectoryName);
-        }
-
-        return UnixStatePathGuard.ResolveStoreDirectoryForWrite(SystemStoreDirectory, LeafDirectoryName);
-    }
+    private static IReadOnlyList<string> ResolveStoreDirectories()
+        => string.IsNullOrWhiteSpace(StoreDirectoryOverrideForTests)
+            ? UnixStatePathGuard.CandidateDirectories(SystemStoreDirectory, LeafDirectoryName)
+            : [StoreDirectoryOverrideForTests];
 
     private static string ResolveKeyPath(string storeDir, string normalizedMachineId)
     {
@@ -196,91 +190,65 @@ public static class LicenceBeatKeyStore
     private static byte[] BuildEntropy(string normalizedMachineId)
         => SHA256.HashData(Encoding.UTF8.GetBytes($"{Domain}|{normalizedMachineId}"));
 
-    private static byte[]? TryReadSeed(string filePath, byte[] entropy)
+    private static byte[]? TryReadSeed(string filePath, byte[] entropy, out bool isDamaged, out bool isBusy)
     {
+        (isDamaged, isBusy) = (false, false);
+        byte[] raw;
         try
         {
-            if (!UnixStatePathGuard.IsTrustedUnixSecretFile(filePath))
+            if (!UnixStatePathGuard.TryRestrictSecretFile(filePath))
             {
                 return null;
             }
 
-            var raw = File.ReadAllBytes(filePath);
-            if (OperatingSystem.IsWindows())
-            {
-                var seed = ProtectedData.Unprotect(raw, entropy, DataProtectionScope.LocalMachine);
-                if (seed.Length == SeedSize)
-                {
-                    return seed;
-                }
-
-                CryptographicOperations.ZeroMemory(seed);
-                return null;
-            }
-
-            if (raw.Length == SeedSize)
-            {
-                return raw;
-            }
-
-            CryptographicOperations.ZeroMemory(raw);
-            return null;
+            raw = File.ReadAllBytes(filePath);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException)
+        catch (UnauthorizedAccessException)
         {
             return null;
         }
+        catch (IOException)
+        {
+            isBusy = true;
+            return null;
+        }
+
+        var seed = raw;
+        if (OperatingSystem.IsWindows())
+        {
+            try
+            {
+                seed = ProtectedData.Unprotect(raw, entropy, DataProtectionScope.LocalMachine);
+            }
+            catch (CryptographicException)
+            {
+                isDamaged = true;
+                return null;
+            }
+        }
+
+        if (seed.Length == SeedSize && seed.AsSpan().ContainsAnyExcept((byte)0))
+        {
+            return seed;
+        }
+
+        CryptographicOperations.ZeroMemory(seed);
+        isDamaged = true;
+        return null;
     }
 
-    private static bool TryWriteSeedOnce(string storeDir, string filePath, byte[] entropy, byte[] seed)
+    private static bool TryWriteSeed(string filePath, byte[] entropy, byte[] seed, bool overwrite)
     {
-        var tmpPath = $"{filePath}.{Guid.NewGuid():N}.tmp";
-        var moved = false;
         try
         {
-            UnixStatePathGuard.EnsureDirectory0700(storeDir);
-            if (OperatingSystem.IsWindows())
-            {
-                var protectedBytes = ProtectedData.Protect(seed, entropy, DataProtectionScope.LocalMachine);
-                using var fs = new FileStream(tmpPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-                fs.Write(protectedBytes);
-            }
-            else
-            {
-                var opts = new FileStreamOptions
-                {
-                    Mode = FileMode.CreateNew,
-                    Access = FileAccess.Write,
-                    Share = FileShare.None,
-                    UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
-                };
-                using var fs = new FileStream(tmpPath, opts);
-                fs.Write(seed);
-            }
-
-            File.Move(tmpPath, filePath, overwrite: false);
-            moved = true;
-            return true;
+            var content = OperatingSystem.IsWindows()
+                ? ProtectedData.Protect(seed, entropy, DataProtectionScope.LocalMachine)
+                : seed;
+            return UnixStatePathGuard.TryWriteFile(filePath, content, overwrite);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException)
+        catch (CryptographicException)
         {
             return false;
-        }
-        finally
-        {
-            if (!moved)
-            {
-                try
-                {
-                    if (File.Exists(tmpPath))
-                    {
-                        File.Delete(tmpPath);
-                    }
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                }
-            }
         }
     }
 }
