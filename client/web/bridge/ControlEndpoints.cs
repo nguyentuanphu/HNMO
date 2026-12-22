@@ -1049,7 +1049,7 @@ internal static class ControlEndpoints
                 }
             }
 
-            HostRecentEvents.Record(body.Enabled ? "Maintenance mode enabled." : "Maintenance mode disabled.", options.SettingsFilePath);
+            HostRecentEvents.Record(body.Enabled ? "Weekend boost (2x EXP) enabled." : "Weekend boost (2x EXP) disabled.", options.SettingsFilePath);
             return Results.Ok(new { ok = true, enabled = body.Enabled });
         });
 
@@ -1081,7 +1081,7 @@ internal static class ControlEndpoints
                 }
             }
 
-            HostRecentEvents.Record(body.Enabled ? "Maintenance mode enabled." : "Maintenance mode disabled.", options.SettingsFilePath);
+            HostRecentEvents.Record(body.Enabled ? "Weekend boost (2x EXP) enabled." : "Weekend boost (2x EXP) disabled.", options.SettingsFilePath);
             return Results.Ok(new { ok = true, enabled = body.Enabled });
         });
 
