@@ -64,7 +64,7 @@ private:
 
     struct OptionRow
     {
-        Rml::String name;
+        Rml::String name, detail;
         bool selected = false;
         bool operator==(const OptionRow&) const = default;
     };

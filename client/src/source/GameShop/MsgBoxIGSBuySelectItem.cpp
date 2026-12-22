@@ -124,6 +124,7 @@ void CMsgBoxIGSBuySelectItem::BindRmlModel(Rml::DataModelConstructor& c, BuySele
     c.Bind("text_px", &model.textPx);
     auto row = c.RegisterStruct<OptionRow>();
     row.RegisterMember("name", &OptionRow::name);
+    row.RegisterMember("detail", &OptionRow::detail);
     row.RegisterMember("selected", &OptionRow::selected);
     c.RegisterArray<std::vector<OptionRow>>();
     c.Bind("options", &model.options);
@@ -162,7 +163,8 @@ void CMsgBoxIGSBuySelectItem::SyncRmlModel()
     int index = 0;
     for (const GameShop::BuyOption& option : m_BuyOptions.Options())
     {
-        rows.push_back({StringUtils::WideToNarrow(option.m_szItemName), index == selected});
+        rows.push_back({StringUtils::WideToNarrow(option.m_szItemName),
+                        StringUtils::WideToNarrow(GameShop::BuyOptionDetail(option)), index == selected});
         ++index;
     }
     SyncField(binder, &BuySelectRmlModel::options, "options", std::move(rows));
@@ -284,6 +286,7 @@ void CMsgBoxIGSBuySelectItem::AddData(int iPackageSeq, int iDisplaySeq, int iPri
     mu_swprintf(Item.m_szItemPrice, L"%ls %ls", szText, pszPriceUnit);
 
     g_InGameShopSystem->GetProductInfoFromPriceSeq(iProductSeq, iPriceSeq, CInGameShopSystem::IGS_PRODUCT_ATT_TYPE_USE_LIMIT_PERIOD, iValue, szText);
+    Item.m_iPeriod = iValue;
     if (iValue > 0)
     {
         mu_swprintf(Item.m_szItemPeriod, L"%d %ls", iValue, szText);
@@ -294,6 +297,7 @@ void CMsgBoxIGSBuySelectItem::AddData(int iPackageSeq, int iDisplaySeq, int iPri
     }
 
     g_InGameShopSystem->GetProductInfoFromPriceSeq(iProductSeq, iPriceSeq, CInGameShopSystem::IGS_PRODUCT_ATT_TYPE_NUM, iValue, szText);
+    Item.m_iQuantity = iValue;
     if (iValue > 0)
     {
         mu_swprintf(Item.m_szAttribute, I18N::Game::QuantityDDurationS, iValue, Item.m_szItemPeriod);
