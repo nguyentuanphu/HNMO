@@ -108,19 +108,20 @@ public sealed class WebhookSecretProtectorTests
     public async Task DiscordConfigurationServiceProtectsSecretsAtRestAndReadsLegacyAsync()
     {
         var filePath = Path.Combine(this._tempDir, "appsettings.json");
-        await File.WriteAllTextAsync(filePath, """{"Discord":{"Language":"en","Webhooks":{"Events":"https://hooks.example/legacy"}}}""").ConfigureAwait(false);
+        await File.WriteAllTextAsync(filePath, """{"Discord":{"Language":"en","Webhooks":{"Events":"https://discord.com/api/webhooks/1/legacy"}}}""").ConfigureAwait(false);
 
         var config = new ConfigurationBuilder().AddJsonFile(filePath, optional: false, reloadOnChange: false).Build();
         var noProtectorService = new DiscordConfigurationService(filePath, config);
         var legacyLoaded = await noProtectorService.LoadAsync().ConfigureAwait(false);
-        Assert.That(legacyLoaded.Webhooks[DiscordChannelCategory.Events], Is.EqualTo("https://hooks.example/legacy"));
+        Assert.That(legacyLoaded.Webhooks[DiscordChannelCategory.Events], Is.EqualTo("https://discord.com/api/webhooks/1/legacy"));
 
         // Saving editable secrets without a protector must fail closed instead of storing plaintext.
         var previousCurrent = WebhookSecretProtection.Current;
         try
         {
             WebhookSecretProtection.Configure(null);
-            Assert.ThrowsAsync<InvalidOperationException>(async () => await noProtectorService.SaveAsync(legacyLoaded).ConfigureAwait(false));
+            var refused = Assert.ThrowsAsync<InvalidOperationException>(async () => await noProtectorService.SaveAsync(legacyLoaded).ConfigureAwait(false));
+            Assert.That(refused!.Message, Does.Contain("No webhook secret protector"));
         }
         finally
         {
@@ -130,7 +131,7 @@ public sealed class WebhookSecretProtectorTests
         var protector = new WebhookSecretProtector(new EphemeralDataProtectionProvider());
         var service = new DiscordConfigurationService(filePath, config, protector);
 
-        legacyLoaded.Webhooks[DiscordChannelCategory.Events] = "https://hooks.example/new-secret-webhook";
+        legacyLoaded.Webhooks[DiscordChannelCategory.Events] = "https://discord.com/api/webhooks/1/new-secret-webhook";
         legacyLoaded.Bot.Token = "synthetic-bot-token-value";
         await service.SaveAsync(legacyLoaded).ConfigureAwait(false);
 
@@ -140,7 +141,7 @@ public sealed class WebhookSecretProtectorTests
         Assert.That(diskJson, Does.Contain(WebhookSecretProtection.ProtectedPrefix));
 
         var reloaded = await service.LoadAsync().ConfigureAwait(false);
-        Assert.That(reloaded.Webhooks[DiscordChannelCategory.Events], Is.EqualTo("https://hooks.example/new-secret-webhook"));
+        Assert.That(reloaded.Webhooks[DiscordChannelCategory.Events], Is.EqualTo("https://discord.com/api/webhooks/1/new-secret-webhook"));
         Assert.That(reloaded.Bot.Token, Is.EqualTo("synthetic-bot-token-value"));
 
         // Key rotation / undecryptable ciphertext must be preserved across unrelated saves instead of wiped.
