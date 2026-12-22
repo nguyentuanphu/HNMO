@@ -460,7 +460,7 @@ public sealed class BridgeAuditFixesTests
             Environment.SetEnvironmentVariable("HNMO_CLOUDFLARED_PATH", exePath);
 
             using var svc = new CloudflaredTunnelService(root, NullLogger.Instance);
-            var (ok, _, error, _) = await svc.StartAsync(18080, "named", namedTunnelArg, "https://play.example.com", CancellationToken.None);
+            var (ok, _, error, _, _) = await svc.StartAsync(18080, "named", namedTunnelArg, "https://play.example.com", CancellationToken.None);
             Assert.That(ok, Is.True, error);
 
             var deadline = DateTime.UtcNow.AddSeconds(5);
