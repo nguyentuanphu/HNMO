@@ -1,0 +1,300 @@
+# The public types of HNMO.Interfaces, written from the specs, one member per line.
+# Sources: analyzer-interfaces-startup v1.1 (2.2, 3.5) and small-servers v1.1 (2.1), and the web specs for the base of IServerProvider. Where they differ, the type is marked with "!" and follows
+# the one which the data model spec supports. LocalizedString and its helpers have their own tests.
+# Not specified, so chosen here: most return types without a result, some names of parameters, class or record, sealed, messages of exceptions.
+# Left out: IGameServerAdministration (the specs don't have its signatures) and IGameServer.Context (other specs have it in an own interface).
+
+enum ServerType
+  Undefined = 0, GameServer = 1, ConnectServer = 2, ChatServer = 3, Discord = 4
+enum ServerState
+  Stopped = 0, Starting = 1, Started = 2, Stopping = 3, Timeout = 4
+enum MessageType
+  GoldenCenter = 0, BlueNormal = 1, GuildNotice = 2, SlideNotice = 3
+enum SpecialServerId : Byte
+  Invisible = 254, Offline = 255
+enum GuildPosition : Byte
+  Undefined = 0, NormalMember = 1, GuildMaster = 2, BattleMaster = 3, AssistantMaster = 4
+enum GuildRelationship
+  None = 0, Union = 1, Rival = 2
+enum AllianceCreationResult
+  Failed = 0, Success = 1, MasterGuildNotFound = 2, TargetGuildNotFound = 3, TargetGuildAlreadyInAlliance = 4, MaximumAllianceSizeReached = 5, GuildNotFoundInTargetContext = 6, Error = 7
+enum GameChatChannel
+  Guild = 0, Alliance = 1, World = 2
+
+interface IManageableServer : IHostedService, INotifyPropertyChanged
+  Int32 Id { get }
+  Guid ConfigurationId { get }
+  String Description { get }
+  ServerType Type { get }
+  ServerState ServerState { get }
+  Int32 MaximumConnections { get }
+  Int32 CurrentConnections { get }
+  ValueTask StartAsync()
+  ValueTask ShutdownAsync()
+interface IServerProvider : INotifyPropertyChanged
+  IList<IManageableServer> Servers { get }
+record ServerInfo
+  new(UInt16 Id, String Description, Int32 CurrentConnections, Int32 MaximumConnections)
+  UInt16 Id { get init }
+  String Description { get init }
+  Int32 CurrentConnections { get set }
+  Int32 MaximumConnections { get init }
+interface IGameClientVersion
+  String Description { get }
+  Byte Season { get }
+  Byte Episode { get }
+  Byte[] Version { get }
+  Byte[] Serial { get }
+interface IConnectServerSettings
+  Guid ConfigurationId { get }
+  Byte ServerId { get }
+  String Description { get }
+  Boolean DisconnectOnUnknownPacket { get }
+  Byte MaximumReceiveSize { get }
+  Int32 ClientListenerPort { get }
+  IGameClientVersion Client { get }
+  TimeSpan Timeout { get }
+  Byte[] CurrentPatchVersion { get }
+  String PatchAddress { get }
+  Int32 MaxConnectionsPerAddress { get }
+  Boolean CheckMaxConnectionsPerAddress { get }
+  Int32 MaxConnections { get }
+  Int32 ListenerBacklog { get }
+  Int32 MaxFtpRequests { get }
+  Int32 MaxIpRequests { get }
+  Int32 MaxServerListRequests { get }
+interface IGameServerStateObserver
+  Void RegisterGameServer(ServerInfo gameServer, IPEndPoint publicEndPoint)
+  Void UnregisterGameServer(UInt16 gameServerId)
+  Void CurrentConnectionsChanged(UInt16 serverId, Int32 currentConnections)
+interface IConnectServer : IGameServerStateObserver, IManageableServer
+! interface IConnectServerInstanceManager
+  ValueTask InitializeConnectServerAsync(Guid connectServerDefinitionId)
+  ValueTask RemoveConnectServerAsync(Guid connectServerDefinitionId)
+  Task RestartAllAsync(CancellationToken cancellationToken)
+class ChatServerAuthenticationInfo
+  new(Byte index, UInt16 roomId, String clientName, String hostAddress, String authenticationToken)
+  Byte Index { get }
+  UInt16 RoomId { get }
+  String ClientName { get }
+  String HostAddress { get }
+  String AuthenticationToken { get }
+  DateTime AuthenticationRequiredUntil { get }
+interface IChatServer : IManageableServer
+  ValueTask<ChatServerAuthenticationInfo> RegisterClientAsync(UInt16 roomId, String clientName)
+  ValueTask<UInt16> CreateChatRoomAsync()
+! interface IGameServer : IFriendSystemSubscriber, IManageableServer
+  ValueTask SendGlobalMessageAsync(String message, MessageType messageType)
+  ValueTask PlayerAlreadyLoggedInAsync(Byte serverId, String loginName)
+  ValueTask GuildChatMessageAsync(UInt32 guildId, String sender, String message)
+  ValueTask AllianceChatMessageAsync(UInt32 guildId, String sender, String message)
+  ValueTask WorldChatMessageAsync(String sender, String message)
+  ValueTask<Boolean> DisconnectPlayerAsync(String playerName)
+  ValueTask<Boolean> DisconnectAccountAsync(String accountName)
+  ValueTask<Boolean> DisconnectAccountAsync(String accountName, String reason, Int32 blockMinutes = 0)
+  ValueTask<Boolean> BanPlayerAsync(String playerName)
+  ValueTask AssignGuildToPlayerAsync(String characterName, GuildMemberStatus guildStatus)
+  ValueTask GuildPlayerKickedAsync(String playerName)
+  ValueTask GuildDeletedAsync(UInt32 guildId)
+  ValueTask AllianceCreatedAsync(UInt32 masterGuildId, UInt32 memberGuildId)
+  ValueTask AllianceDisbandedAsync(UInt32 masterGuildId, UInt32 memberGuildId)
+  ValueTask GuildHostilityChangedAsync(UInt32 guildIdA, IReadOnlyList<UInt32> allianceGuildIdsA, UInt32 guildIdB, IReadOnlyList<UInt32> allianceGuildIdsB, Boolean created)
+  ValueTask<Int32> SendHostUpdateNoticeAsync(Int32 minutesLeft)
+  ValueTask<Int32> SaveAllPlayersAsync()
+interface IGameServerInstanceManager
+  ValueTask InitializeGameServerAsync(Byte serverId)
+  ValueTask RemoveGameServerAsync(Byte serverId)
+  ValueTask RestartAllAsync(Boolean onDatabaseInit)
+class RestartInProgressException : InvalidOperationException
+  new()
+class GameServerRestartException : InvalidOperationException
+  new(Int32 failedCount, Int32 totalCount, IReadOnlyList<String> failedServers)
+  Int32 FailedCount { get }
+  Int32 TotalCount { get }
+  IReadOnlyList<String> FailedServers { get }
+interface IConfigurationChangePublisher
+  static IConfigurationChangePublisher None { get }
+  Task ConfigurationChangedAsync(Type type, Guid id, Object configuration)
+  Task ConfigurationAddedAsync(Type type, Guid id, Object configuration)
+  Task ConfigurationRemovedAsync(Type type, Guid id)
+interface ILoginServer
+  ValueTask<Boolean> TryReserveAccountAsync(String accountName, Int32 reservationId)
+  ValueTask ReleaseAccountReservationAsync(String accountName, Int32 reservationId)
+  Task<Boolean> TryLoginAsync(String accountName, Byte serverId)
+  ValueTask LogOffAsync(String accountName, Byte serverId)
+  ValueTask<Dictionary<String, Byte>> GetSnapshotAsync()
+interface IFriendServer
+  ValueTask ForwardLetterAsync(LetterHeader letter)
+  ValueTask FriendResponseAsync(String characterName, String friendName, Boolean accepted)
+  ValueTask PlayerEnteredGameAsync(Byte serverId, Guid characterId, String characterName)
+  ValueTask PlayerLeftGameAsync(Guid characterId, String characterName)
+  ValueTask SetPlayerVisibilityStateAsync(Byte serverId, Guid characterId, String characterName, Boolean isVisible)
+  ValueTask<Boolean> IsFriendAsync(String characterName, String friendName)
+  ValueTask<Boolean> FriendRequestAsync(String playerName, String friendName)
+  ValueTask DeleteFriendAsync(String name, String friendName)
+  ValueTask CreateChatRoomAsync(String playerName, String friendName)
+  ValueTask<Boolean> InviteFriendToChatRoomAsync(String selectedCharacterName, String friendName, UInt16 roomNumber)
+  ValueTask<Nullable<Byte>> GetOnlineServerIdAsync(String characterName)
+interface IFriendSystemSubscriber
+  ValueTask LetterReceivedAsync(LetterHeader letter)
+  ValueTask FriendRequestAsync(String requester, String receiver)
+  ValueTask FriendOnlineStateChangedAsync(String player, String friend, Int32 serverId)
+  ValueTask ChatRoomCreatedAsync(ChatServerAuthenticationInfo playerAuthenticationInfo, String friendName)
+  ValueTask InitializeMessengerAsync(MessengerInitializationData initializationData)
+record MessengerInitializationData
+  new(String PlayerName, IImmutableList<String> Friends, IImmutableList<String> OpenFriendRequests)
+  String PlayerName { get init }
+  IImmutableList<String> Friends { get init }
+  IImmutableList<String> OpenFriendRequests { get init }
+class Friend
+  new()
+  Guid Id { get set }
+  Guid CharacterId { get set }
+  Guid FriendId { get set }
+  Boolean Accepted { get set }
+  Boolean RequestOpen { get set }
+class FriendViewItem : Friend
+  new()
+  String CharacterName { get set }
+  String FriendName { get set }
+class LetterHeader
+  new()
+  Guid Id { get set }
+  String SenderName { get set }
+  String ReceiverName { get set }
+  String Subject { get set }
+  DateTime LetterDate { get set }
+  Boolean ReadFlag { get set }
+interface IGuildServer
+  ValueTask<Boolean> GuildExistsAsync(String guildName)
+  ValueTask<Guild> GetGuildAsync(UInt32 guildId)
+  ValueTask<UInt32> GetGuildIdAsync(Guid persistentGuildId)
+  ValueTask<Nullable<Guid>> GetPersistentGuildIdAsync(UInt32 guildId)
+  ValueTask<Nullable<Guid>> GetPersistentGuildIdByNameAsync(String guildName)
+  ValueTask<String> GetPersistentGuildNameAsync(Guid persistentGuildId)
+  ValueTask<IReadOnlyDictionary<Guid, String>> GetPersistentGuildNamesAsync(IReadOnlyCollection<Guid> persistentGuildIds)
+  ValueTask<Nullable<Guid>> GetPersistentAllianceMasterGuildIdAsync(UInt32 guildId)
+  ValueTask<UInt32> GetGuildIdByNameAsync(String guildName)
+  ValueTask<Boolean> CreateGuildAsync(String name, String masterName, Guid masterId, Byte[] logo, Byte serverId)
+  ValueTask CreateGuildMemberAsync(UInt32 guildId, Guid characterId, String characterName, GuildPosition role, Byte serverId)
+  ValueTask ChangeGuildMemberPositionAsync(UInt32 guildId, Guid characterId, GuildPosition role)
+  ValueTask<Boolean> ChangeGuildMemberPositionByNameAsync(UInt32 guildId, String characterName, GuildPosition role, Int32 masterTotalLevel)
+  ValueTask PlayerEnteredGameAsync(Guid characterId, String characterName, Byte serverId)
+  ValueTask GuildMemberLeftGameAsync(UInt32 guildId, Guid guildMemberId, Byte serverId)
+  ValueTask<IImmutableList<GuildListEntry>> GetGuildListAsync(UInt32 guildId)
+  ValueTask KickMemberAsync(UInt32 guildId, String playerName)
+  ValueTask<GuildPosition> GetGuildPositionAsync(Guid characterId)
+  ValueTask IncreaseGuildScoreAsync(UInt32 guildId, Int32 amount)
+  ValueTask<AllianceCreationResult> CreateAllianceAsync(UInt32 masterGuildId, UInt32 targetGuildId)
+  ValueTask<Boolean> RemoveAllianceAsync(UInt32 targetGuildId)
+  ValueTask<IImmutableList<AllianceGuildEntry>> GetAllianceGuildsAsync(UInt32 guildId)
+  ValueTask<Boolean> IsAllianceMasterAsync(UInt32 guildId)
+  ValueTask<Boolean> SetHostilityAsync(UInt32 guildIdA, UInt32 guildIdB, Boolean create)
+  ValueTask<GuildRelationship> GetGuildRelationshipAsync(UInt32 guild1, UInt32 guild2)
+class Guild
+  new()
+  String Name { get set }
+  Byte[] Logo { get set }
+  Int32 Score { get set }
+  String Notice { get set }
+  virtual Guild Hostility { get set }
+  virtual Guild AllianceGuild { get set }
+class GuildListEntry
+  new()
+  String PlayerName { get set }
+  Byte ServerId { get set }
+  GuildPosition PlayerPosition { get set }
+class GuildMemberStatus
+  new(UInt32 guildId, GuildPosition position)
+  UInt32 GuildId { get }
+  GuildPosition Position { get }
+class GuildPositionComparer : IComparer<GuildListEntry>, IComparer<GuildPosition>
+  static GuildPositionComparer Instance { get }
+  Int32 Compare(GuildPosition x, GuildPosition y)
+  Int32 Compare(GuildListEntry x, GuildListEntry y)
+static class GuildRoleLimits
+  const Int32 LevelsPerBattleMaster = 200
+  const Int32 BaseBattleMasterCount = 1
+  static Int32 MaxBattleMasterCount(Int32 masterTotalLevel)
+record AllianceGuildEntry
+  new(UInt32 Id, String GuildName, Int32 MemberCount, Memory<Byte> Logo)
+  UInt32 Id { get init }
+  String GuildName { get init }
+  Int32 MemberCount { get init }
+  Memory<Byte> Logo { get init }
+static class SpecialServerIds
+  const Int32 ConnectServer = 65536
+  const Int32 ChatServer = 131072
+
+interface IEventPublisher
+  ValueTask PlayerEnteredGameAsync(Byte serverId, Guid characterId, String characterName)
+  ValueTask PlayerLeftGameAsync(Byte serverId, Guid characterId, String characterName, UInt32 guildId = 0)
+  ValueTask GuildMessageAsync(UInt32 guildId, String sender, String message)
+  ValueTask AllianceMessageAsync(UInt32 guildId, String sender, String message)
+  ValueTask GameEventAsync(GameEvent gameEvent)
+  ValueTask WorldChatMessageAsync(String sender, String message)
+  ValueTask PlayerAlreadyLoggedInAsync(Byte serverId, String loginName)
+  ValueTask<Boolean> StopOfflineSessionAsync(Byte serverId, String loginName)
+interface IGameEventListener
+  ValueTask OnGameEventAsync(GameEvent gameEvent)
+abstract record GameEvent
+  new(Byte ServerId, DateTime TimestampUtc)
+  Byte ServerId { get init }
+  DateTime TimestampUtc { get init }
+
+record AdminPluginOperationInfo
+  new(Guid PlugInId, String Name, String Description, String MinimumRole, Boolean ReadOnly, Boolean Destructive, Boolean Idempotent, JsonObject InputSchema)
+interface IGameServerPluginOperations
+  ValueTask<IReadOnlyList<AdminPluginOperationInfo>> GetAdminOperationsAsync(CancellationToken cancellationToken)
+  ValueTask<JsonObject> ReadAdminOperationAsync(Guid plugInId, String name, String arguments, CancellationToken cancellationToken)
+  ValueTask<JsonObject> PreviewAdminOperationAsync(Guid plugInId, String name, String arguments, CancellationToken cancellationToken)
+  ValueTask<JsonObject> ExecuteAdminOperationAsync(Guid plugInId, String name, String arguments, JsonObject expectedPreview, CancellationToken cancellationToken)
+record GameServerAdminResult
+  new(Boolean Succeeded, String Error = default)
+  static GameServerAdminResult Success { get }
+record ItemSpecification
+  new(Byte Group, Int16 Number, Byte Level = 0, Boolean Skill = False, Boolean Luck = False, Byte OptionLevel = 0, Byte ExcellentOptions = 0, Byte AncientSet = 0, Byte AncientBonusLevel = 1)
+  String GrantedBy { get init }
+  String GrantReason { get init }
+  Nullable<Boolean> Bound { get init }
+record LivePlayerInfo
+  new(Guid CharacterId, String Account, String Character, Nullable<UInt16> Map, Byte X, Byte Y, Int32 Level, Int32 MasterLevel, Nullable<UInt32> GuildId, Boolean Privileged)
+record LivePlayerPage
+  new(IReadOnlyList<LivePlayerInfo> Items, Int32 Total)
+record LiveEventInfo
+  new(String Type, String Name, Boolean Enabled, Boolean Active, Nullable<TimeSpan> StartsIn, Int32 Participants = 0)
+
+record MiniGameEntranceOpenedEvent : GameEvent
+  new(Byte ServerId, DateTime TimestampUtc, String MiniGameTypeName, Int32 MinimumPlayerLevel, Int32 MaximumPlayerLevel, TimeSpan OpenDuration)
+record MiniGameStartedEvent : GameEvent
+  new(Byte ServerId, DateTime TimestampUtc, String MiniGameTypeName, Int32 PlayerCount)
+record MiniGameEndedEvent : GameEvent
+  new(Byte ServerId, DateTime TimestampUtc, String MiniGameTypeName, String WinnerName)
+record InvasionStartedEvent : GameEvent
+  new(Byte ServerId, DateTime TimestampUtc, String InvasionName, String MapName)
+record InvasionEndedEvent : GameEvent
+  new(Byte ServerId, DateTime TimestampUtc, String InvasionName)
+record CastleSiegeStateChangedEvent : GameEvent
+  new(Byte ServerId, DateTime TimestampUtc, String StateName, String DefendingAllianceName)
+record MonsterItemDroppedEvent : GameEvent
+  new(Byte ServerId, DateTime TimestampUtc, String ItemName, String MonsterName, String MapName, String KillerName)
+record GlobalNoticeEvent : GameEvent
+  new(Byte ServerId, DateTime TimestampUtc, String Message, MessageType MessageType)
+record BossKilledEvent : GameEvent
+  new(Byte ServerId, DateTime TimestampUtc, String KillerName, String MonsterName, String MapName)
+record CharacterLevelMilestoneEvent : GameEvent
+  new(Byte ServerId, DateTime TimestampUtc, String CharacterName, String CharacterClassName, Int32 Level, Boolean IsMasterLevel)
+record PlayerEnteredGameEvent : GameEvent
+  new(Byte ServerId, DateTime TimestampUtc, String CharacterName, String CharacterClassName, Int32 Level)
+record ChatMessageEvent : GameEvent
+  new(Byte ServerId, DateTime TimestampUtc, GameChatChannel Channel, String SenderName, String Message, String TargetName)
+record LetterReceivedEvent : GameEvent
+  new(Byte ServerId, DateTime TimestampUtc, Guid ReceiverCharacterId, String ReceiverName, String SenderName, String Subject)
+record AccountLoginBlockedEvent : GameEvent
+  new(Byte ServerId, DateTime TimestampUtc, Guid AccountId, String LoginName, String Reason)
+record AccountUnlinkedEvent : GameEvent
+  new(Byte ServerId, DateTime TimestampUtc, Guid AccountId, String LoginName, String ProviderName)
+record WorldBossAnnouncedEvent : GameEvent
+  new(Byte ServerId, DateTime TimestampUtc, String BossName, String MapName, Byte SpawnX, Byte SpawnY, Boolean Spawned, Nullable<DateTime> SpawnAtUtc)
+record CommunityHighlightEvent : GameEvent
+  new(Byte ServerId, DateTime TimestampUtc, String Category, String HeadlineEn, String HeadlineVi, String SubjectName, String Detail)
