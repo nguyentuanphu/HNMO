@@ -102,6 +102,11 @@ TEST_CASE("Season 9 scenes: the five character places use fixed yaws and the Din
     CHECK(Scenes::PlaceOfSlot(9).y == doctest::Approx(Scenes::PlaceOfSlot(4).y));
     CHECK(Scenes::PlaceOfSlot(9).angle == doctest::Approx(35.f));
 
+    // The Horn of Dinorant only: a Dark Horse (13/4), a Fenrir (13/37) and no mount stand on the ground.
+    CHECK(Scenes::RidesDinorant(0x1A03));
+    CHECK_FALSE(Scenes::RidesDinorant(0x1A04));
+    CHECK_FALSE(Scenes::RidesDinorant(13 * 512 + 37));
+    CHECK_FALSE(Scenes::RidesDinorant(-1));
     CHECK(Scenes::HeightOfSlot(false) == doctest::Approx(169.5f));
     CHECK(Scenes::HeightOfSlot(true) == doctest::Approx(194.5f));
 }

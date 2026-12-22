@@ -74,6 +74,7 @@ test('Season 9 stage uses fixed yaws [115, 90, 75, 60, 35], World94 pedestals, a
   assert.equal(S9_STAGE_MAP, 93);
   assert.equal(S9_STAGE_SLOTS.length, 5);
   assert.deepEqual(S9_STAGE_SLOTS.map((s) => s.angle), [115, 90, 75, 60, 35]);
+  assert.deepEqual(S9_STAGE_SLOTS.map((s) => [s.x, s.y]), [[13379, 11958], [13367, 12229], [13384, 12503], [13468, 12764], [13566, 13018]]);
   assert.equal(S9_STAGE_HEIGHT, 169.5);
   assert.equal(S9_STAGE_DINORANT_HEIGHT, 194.5);
 
