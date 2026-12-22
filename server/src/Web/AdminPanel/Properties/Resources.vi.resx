@@ -5984,7 +5984,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Nội dung Classic</value>
   </data>
   <data name="ContentActivationClassicDescription" xml:space="preserve">
-    <value>Nội dung chưa rõ phiên bản hoặc sau 0.97d được ẩn mặc định ở Classic 0.97d. Bật lại từng mục bên dưới khi cần.</value>
+    <value>Nội dung chưa rõ phiên bản hoặc sau 0.97d được ẩn mặc định ở Classic 0.97d, trừ Marlon và sách phép Decay, Ice Storm, Nova. Bật lại từng mục bên dưới khi cần.</value>
   </data>
   <data name="GiftCodesErrorInactiveItem" xml:space="preserve">
     <value>Vật phẩm {0}:{1} đang bị tắt ở máy chủ này.</value>

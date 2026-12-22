@@ -15,6 +15,7 @@ using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerActions.ItemConsumeActions;
 using HNMO.GameLogic.PlayerActions.Quests;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Views;
 using HNMO.Interfaces;
 using Moq;
 using BasicModel = HNMO.Persistence.BasicModel;
@@ -54,12 +55,13 @@ public sealed class ClassicLaterSeasonContentTests
         Assert.Multiple(() =>
         {
             Assert.That(ClassicRules.IsSkillAllowed(OriginalSkill), Is.True);
-            Assert.That(ClassicRules.IsQuestAllowed(0, 1), Is.True);
+            Assert.That(ClassicRules.IsSkillAllowed(40), Is.True, "Nova of 0.97p");
+            Assert.That(ClassicRules.IsQuestAllowed(CreateQuest(0, 1).Quest), Is.True, "Sevina");
+            Assert.That(ClassicRules.IsQuestAllowed(CreateQuest(0, 3).Quest), Is.True, "Marlon, 0.97p");
             Assert.That(ClassicRules.IsSkillAllowed(LaterSkill), Is.EqualTo(expected));
             Assert.That(ClassicRules.IsSkillAllowed(LaterMasterSkill), Is.EqualTo(expected));
-            Assert.That(ClassicRules.IsQuestAllowed(0, 2), Is.EqualTo(expected));
-            Assert.That(ClassicRules.IsQuestAllowed(18, 1), Is.EqualTo(expected));
-            Assert.That(ClassicRules.IsSkillComboAllowed, Is.EqualTo(expected));
+            Assert.That(ClassicRules.IsQuestAllowed(CreateQuest(0, 4).Quest), Is.EqualTo(expected), "Devin");
+            Assert.That(ClassicRules.IsQuestAllowed(CreateQuest(18, 1).Quest), Is.EqualTo(expected), "Elf Soldier");
         });
     }
 
@@ -88,9 +90,10 @@ public sealed class ClassicLaterSeasonContentTests
     /// <param name="classic">If set to <c>true</c>, the realm is Classic.</param>
     /// <param name="skillNumber">The number of the skill.</param>
     /// <param name="expected">If set to <c>true</c>, the skill is learned.</param>
-    [TestCase(true, (short)40, false)]
+    [TestCase(true, (short)232, false)]
+    [TestCase(true, (short)40, true)]
     [TestCase(true, OriginalSkill, true)]
-    [TestCase(false, (short)40, true)]
+    [TestCase(false, (short)232, true)]
     public async Task ScrollOfLaterSkillIsRefusedAndKeptAsync(bool classic, short skillNumber, bool expected)
     {
         ClassicRules.ActiveOverride = classic;
@@ -210,18 +213,19 @@ public sealed class ClassicLaterSeasonContentTests
     }
 
     /// <summary>
-    /// A later quest can't be found, started or completed on Classic, and its stored progress stays; the quests of Sevina work.
+    /// A later quest can't be found, started or completed on Classic, and its stored progress stays; the quests of Sevina and Marlon work.
     /// </summary>
     /// <param name="classic">If set to <c>true</c>, the realm is Classic.</param>
     /// <param name="group">The group of the quest.</param>
     /// <param name="number">The number of the quest.</param>
     /// <param name="expected">If set to <c>true</c>, the quest is available.</param>
     [TestCase(true, (short)0, (short)1, true)]
-    [TestCase(true, (short)0, (short)2, false)]
-    [TestCase(true, (short)0, (short)3, false)]
+    [TestCase(true, (short)0, (short)2, true)]
+    [TestCase(true, (short)0, (short)3, true)]
+    [TestCase(true, (short)0, (short)4, false)]
     [TestCase(true, (short)18, (short)1, false)]
     [TestCase(true, (short)40, (short)1, false)]
-    [TestCase(false, (short)0, (short)2, true)]
+    [TestCase(false, (short)0, (short)4, true)]
     [TestCase(false, (short)18, (short)1, true)]
     public async Task LaterQuestIsRefusedAndKeptAsync(bool classic, short group, short number, bool expected)
     {
@@ -255,22 +259,74 @@ public sealed class ClassicLaterSeasonContentTests
     }
 
     /// <summary>
-    /// The skill combo of the Blade Knight came with 0.97p: it never completes on Classic, but does in the other realms.
+    /// What a host makes works on Classic: a skill with a new number, and a quest which rewards it - also when the quest has
+    /// the group and number of a later one, because it is not the shipped quest.
+    /// </summary>
+    /// <param name="group">The group of the quest.</param>
+    /// <param name="number">The number of the quest.</param>
+    /// <param name="shipped">If set to <c>true</c>, it is the shipped quest of a later season instead.</param>
+    [TestCase((short)0, (short)20, false)]
+    [TestCase((short)99, (short)1, false)]
+    [TestCase((short)18, (short)1, false)]
+    [TestCase((short)18, (short)1, true)]
+    public async Task HostMadeSkillAndQuestWorkAsync(short group, short number, bool shipped)
+    {
+        const short hostSkill = 900;
+        ClassicRules.ActiveOverride = true;
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var skill = AddSkill(player, hostSkill);
+        var (quest, state) = CreateQuest(group, number);
+        quest.Id = shipped ? new Guid(0x700, group, number, new byte[8]) : Guid.NewGuid();
+        quest.Rewards.Add(new BasicModel.QuestReward { RewardType = QuestRewardType.Skill, Value = 1, SkillReward = skill });
+        var states = new List<CharacterQuestState>();
+        Mock.Get(player.SelectedCharacter!).Setup(c => c.QuestStates).Returns(states);
+        player.OpenedNpc = new NonPlayerCharacter(new BasicModel.MonsterSpawnArea(), quest.QuestGiver!, player.CurrentMap!);
+
+        await new QuestStartAction().StartQuestAsync(player, group, number).ConfigureAwait(false);
+        Assert.That(states.Any(s => s.ActiveQuest is not null), Is.Not.EqualTo(shipped));
+
+        states.Clear();
+        states.Add(state);
+        await new QuestCompletionAction().CompleteQuestAsync(player, group, number).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(state.LastFinishedQuest, shipped ? Is.Null : Is.SameAs(quest));
+            Assert.That(player.SkillList!.ContainsSkill((ushort)hostSkill), Is.Not.EqualTo(shipped));
+        });
+
+        await player.SkillList!.AddLearnedSkillAsync(skill).ConfigureAwait(false);
+        Assert.That(player.SkillList.ContainsSkill((ushort)hostSkill), Is.True, "the host can also give the skill in another way");
+    }
+
+    /// <summary>
+    /// A reward with a later skill is left out on Classic, without the message that it was learned, and the quest is completed
+    /// with its other rewards: the Muse Elf gets the points of Marlon's quest, but not the Infinity Arrow.
     /// </summary>
     /// <param name="classic">If set to <c>true</c>, the realm is Classic.</param>
     [TestCase(true)]
     [TestCase(false)]
-    public async Task SkillComboDoesNotCompleteOnClassicAsync(bool classic)
+    public async Task QuestIsCompletedWithoutItsLaterSkillAsync(bool classic)
     {
+        const short infinityArrow = 77;
         ClassicRules.ActiveOverride = classic;
-        var skills = Enumerable.Range(41, 2).Select(number => new BasicModel.Skill { Number = (short)number, Name = number.ToString() }).ToList();
-        var definition = new BasicModel.SkillComboDefinition { Id = Guid.NewGuid(), MaximumCompletionTime = TimeSpan.FromMinutes(1) };
-        definition.Steps.Add(new BasicModel.SkillComboStep { Order = 1, Skill = skills[0] });
-        definition.Steps.Add(new BasicModel.SkillComboStep { Order = 2, Skill = skills[1], IsFinalStep = true });
-        var combo = ComboStateMachine.Create(definition);
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var (quest, state) = CreateQuest(0, 2);
+        ((ICollection<QuestReward>)quest.Rewards).Clear();
+        quest.Rewards.Add(new BasicModel.QuestReward { RewardType = QuestRewardType.Skill, Value = 1, SkillReward = AddSkill(player, infinityArrow) });
+        quest.Rewards.Add(new BasicModel.QuestReward { RewardType = QuestRewardType.LevelUpPoints, Value = 10 });
+        Mock.Get(player.SelectedCharacter!).Setup(c => c.QuestStates).Returns(new List<CharacterQuestState> { state });
+        player.OpenedNpc = new NonPlayerCharacter(new BasicModel.MonsterSpawnArea(), quest.QuestGiver!, player.CurrentMap!);
+        var points = player.SelectedCharacter!.LevelUpPoints;
 
-        Assert.That(await combo.RegisterSkillAsync(skills[0]).ConfigureAwait(false), Is.False);
-        Assert.That(await combo.RegisterSkillAsync(skills[1]).ConfigureAwait(false), Is.Not.EqualTo(classic));
+        await new QuestCompletionAction().CompleteQuestAsync(player, 0, 2).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(state.LastFinishedQuest, Is.SameAs(quest));
+            Assert.That(player.SelectedCharacter.LevelUpPoints - points, Is.EqualTo(10));
+            Assert.That(player.SkillList!.ContainsSkill((ushort)infinityArrow), Is.Not.EqualTo(classic));
+            Assert.That(Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!).Invocations.Count, Is.EqualTo(classic ? 0 : 1));
+        });
     }
 
     private static async Task<Player> EnterAsync(IGameContext gameContext, Character character)

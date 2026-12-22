@@ -9,6 +9,7 @@ using System.Text.Json.Nodes;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Quests;
 using HNMO.GameLogic.PlugIns;
+using HNMO.Persistence;
 using HNMO.Persistence.InMemory;
 using HNMO.Web.AdminPanel.API;
 
@@ -43,6 +44,7 @@ public sealed class ClassicWebsiteGuideTests
         foreach (var (group, number) in new (short, short)[] { (0, 1), (18, 1) })
         {
             var quest = persistence.CreateNew<QuestDefinition>();
+            ((IIdentifiable)quest).Id = new Guid(0x700, group, number, new byte[8]); // as it is shipped
             quest.Group = group;
             quest.Number = number;
             npc.Quests.Add(quest);

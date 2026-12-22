@@ -430,6 +430,7 @@ public class CashShopCatalogPageTests
         Assert.That(CashShopCatalogCheck.IsClassic097dConfiguration(HnmoSeasonInstance.SeasonSix), Is.False);
         Assert.That(CashShopCatalogCheck.IsAllowedInClassic097d(bless), Is.True);
         Assert.That(CashShopCatalogCheck.IsAllowedInClassic097d(panda), Is.False);
+        Assert.That(CashShopCatalogCheck.IsAllowedInClassic097d(new HNMO.Persistence.BasicModel.ItemDefinition { Group = 15, Number = 18, IsActive = true, IntroducedIn = GameVersion.Version097p }), Is.True, "The scroll of Nova belongs to Classic.");
 
         var config = this._gameConfiguration.CashShopConfiguration!;
         var pandaPkg = CreatePackage(30, "Panda Pack", isForSale: true, panda, TimeSpan.Zero);

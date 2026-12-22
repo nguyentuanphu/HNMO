@@ -7,13 +7,18 @@ namespace HNMO.Persistence.Initialization.Tests;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic;
+using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.WanderingMerchants;
 using HNMO.Persistence.InMemory;
 using HNMO.Persistence.Initialization.Updates;
+using HNMO.Persistence.Initialization.Updates.SeasonNine;
 using HNMO.PlugIns;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -28,16 +33,33 @@ internal class ClassicOriginalContentGuardTests
     private const string SnapshotFileName = "Classic097dMonsters.snapshot";
 
     /// <summary>
-    /// The skills which players of the Classic classes could have by the shared data, but which came after 0.97d.
+    /// The shipped skills which work on Classic. A shipped skill which is not here has to be in <see cref="ClassicRules.LaterSkillNumbers"/>.
     /// </summary>
-    private static readonly short[] LaterSkillsOfClassicClasses =
+    private static readonly short[] SkillsOfClassic =
     [
-        38, 39, 40, 58, // 0.97p: Decay, Ice Storm, Nova
-        44, 45, 46, 57, 73, // 1.00: castle siege skills
-        67, 68, 69, 70, 71, 76, 77, // Season 1: castle siege skills of guild masters, Plasma Storm, Infinity Arrow
-        210, 211, 212, 213, // Illusion Temple
-        232, 233, 234, 235, 236, 237, // Season 4
-        700, 701, 702, 703, 704, 705, 706, 707, 708, 709, 710, 711, 712, 713, 714, 715, // HNMO's own skills
+        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 17, // Dark Wizard: Poison .. Inferno, Energy Ball
+        15, 16, // 0.95k: Teleport Ally, Soul Barrier
+        18, 19, 20, 21, 22, 23, // Skills of shields and melee weapons: Defense, Falling Slash, Lunge, Uppercut, Cyclone, Slash
+        24, 26, 27, 28, // Fairy Elf: Triple Shot, Heal, Greater Defense, Greater Damage
+        30, 31, 32, 33, 34, 35, 36, // Summons of the Fairy Elf: Goblin .. Soldier
+        38, 39, 40, 58, // 0.97p: Decay, Ice Storm, Nova and its start
+        41, 42, 43, 47, 48, // Dark Knight: Twisting Slash, Rageful Blow, Death Stab, Impale, Swell Life
+        49, // Fire Breath of the Dinorant
+        51, 52, // Fairy Elf: Ice Arrow, Penetration
+        55, // Magic Gladiator: Fire Slash
+        56, // Power Slash: its first version is not known, but the 0.96y Rune Blade has it, so it stays on.
+    ];
+
+    /// <summary>The shipped skills which only monsters of the time of Classic use.</summary>
+    private static readonly short[] MonsterSkillsOfClassic = [50, 150];
+
+    /// <summary>
+    /// The shipped quests which work on Classic. A shipped quest which is not here has to be in <see cref="ClassicRules.LaterQuests"/>.
+    /// </summary>
+    private static readonly (short Group, short Number)[] QuestsOfClassic =
+    [
+        (0, 0), (0, 1), // Sevina: Find the 'Scroll of Emperor', Treasures of MU
+        (0, 2), (0, 3), // Marlon (0.97p): Gain Hero Status, Secret of the 'Dark Stone'
     ];
 
     /// <summary>Resets the realm override.</summary>
@@ -99,78 +121,253 @@ internal class ClassicOriginalContentGuardTests
     }
 
     /// <summary>
-    /// Every skill of the data which a Classic class could have is either original or known as a later one, so a new skill
-    /// of a later season has to be decided here; and all skills which active Classic items give are allowed.
+    /// Every shipped skill - of the Classic, Season 6 and Season 9 data - either works on Classic or is known as a later one,
+    /// so a new skill can't get into Classic without a decision here.
     /// </summary>
     [Test]
-    public async Task LaterSkillsAreBlockedAndOriginalSkillsStayAsync()
+    public async Task EveryShippedLaterSkillIsBlockedAsync()
+    {
+        var skills = (await GetShippedConfigurationsAsync().ConfigureAwait(false)).SelectMany(configuration => configuration.Skills).ToList();
+        var later = skills.Select(skill => skill.Number).Except(SkillsOfClassic).Except(MonsterSkillsOfClassic).Distinct().Order().ToList();
+        ClassicRules.ActiveOverride = true;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(later.Except(ClassicRules.LaterSkillNumbers), Is.Empty, "These shipped skills are not decided. All later ones: " + string.Join(", ", later));
+            Assert.That(ClassicRules.LaterSkillNumbers.Except(later), Is.Empty, "These skills are not shipped as later ones.");
+            Assert.That(SkillsOfClassic.Except(skills.Select(skill => skill.Number)), Is.Empty);
+            Assert.That(SkillsOfClassic.All(ClassicRules.IsSkillAllowed), Is.True);
+            Assert.That(later.Any(ClassicRules.IsSkillAllowed), Is.False);
+            Assert.That(skills.Where(skill => skill.MasterDefinition is not null).Any(skill => ClassicRules.IsSkillAllowed(skill.Number)), Is.False);
+        });
+    }
+
+    /// <summary>
+    /// Every shipped quest - of the Classic, Season 6 and Season 9 data - either works on Classic or is known as a later one,
+    /// so a new quest can't get into Classic without a decision here. The later ones are blocked for the identifier which they
+    /// are shipped with, also when the host switches their NPC on.
+    /// </summary>
+    [Test]
+    public async Task EveryShippedLaterQuestIsBlockedAsync()
+    {
+        var quests = (await GetShippedConfigurationsAsync().ConfigureAwait(false))
+            .SelectMany(configuration => configuration.Monsters).SelectMany(npc => npc.Quests).ToList();
+        var later = quests.Select(quest => (quest.Group, quest.Number)).Except(QuestsOfClassic).Distinct().Order().ToList();
+        ClassicRules.ActiveOverride = true;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(later.Except(ClassicRules.LaterQuests), Is.Empty, "These shipped quests are not decided. All later ones: " + string.Join(", ", later));
+            Assert.That(ClassicRules.LaterQuests.Except(later), Is.Empty, "These quests are not shipped as later ones.");
+            Assert.That(
+                quests.Where(ClassicRules.IsQuestAllowed).Select(quest => (quest.Group, quest.Number)).Distinct(),
+                Is.EquivalentTo(QuestsOfClassic));
+            Assert.That(
+                quests.Where(ClassicRules.IsQuestAllowed).Select(quest => quest.QualifiedCharacter?.Number ?? byte.MaxValue).Distinct(),
+                Is.SubsetOf(ClassicRules.AllowedCharacterClassNumbers));
+        });
+    }
+
+    /// <summary>
+    /// On a new Classic database the quest givers of Classic are active and the ones of later quests are not,
+    /// and no active item gives a later skill.
+    /// </summary>
+    [Test]
+    public async Task ActiveContentOfClassicIsAllowedAsync()
     {
         var provider = await CreateClassicAsync().ConfigureAwait(false);
         using var context = provider.CreateNewContext();
         var configuration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
         ClassicRules.ActiveOverride = true;
 
-        var classSkills = configuration.Skills
-            .Where(skill => skill.QualifiedCharacters.Any(characterClass => characterClass.IsActive))
-            .ToList();
-        var itemSkills = configuration.Items.Where(item => item is { IsActive: true, Skill: not null }).Select(item => item.Skill!).Distinct().ToList();
+        var questGivers = configuration.Monsters.Where(npc => npc.Quests.Count > 0).ToList();
+        var itemSkills = configuration.Items.Where(item => item is { IsActive: true, Skill: not null }).Select(item => item.Skill!.Number).Distinct().ToList();
 
         Assert.Multiple(() =>
         {
-            Assert.That(classSkills.Where(skill => !ClassicRules.IsSkillAllowed(skill.Number)).Select(skill => skill.Number), Is.EquivalentTo(LaterSkillsOfClassicClasses));
-            Assert.That(classSkills.Where(skill => ClassicRules.IsSkillAllowed(skill.Number)).Select(skill => skill.Number), Is.EquivalentTo(ClassicRules.AllowedSkillNumbers));
-            Assert.That(itemSkills, Is.Not.Empty);
-            Assert.That(itemSkills.Where(skill => !ClassicRules.IsSkillAllowed(skill.Number)).Select(skill => skill.Name.ToString()), Is.Empty);
-            Assert.That(configuration.Skills.Where(skill => skill.MasterDefinition is not null).All(skill => !ClassicRules.IsSkillAllowed(skill.Number)), Is.True);
+            Assert.That(questGivers.Where(npc => npc.IsActive).Select(npc => npc.Number), Is.EquivalentTo(new short[] { 229, 235 }));
+            Assert.That(questGivers.Where(npc => !npc.IsActive).SelectMany(npc => npc.Quests).Any(ClassicRules.IsQuestAllowed), Is.False);
+            Assert.That(itemSkills, Is.SupersetOf(new short[] { 38, 39, 40, 56 }));
+            Assert.That(itemSkills.Where(number => !ClassicRules.IsSkillAllowed(number)), Is.Empty);
         });
     }
 
     /// <summary>
-    /// Classic has exactly the two class quests of Sevina; the quests of all other quest givers are blocked, also when the host
-    /// switches such an NPC on.
+    /// The content of 0.97p can be played, on a new Classic database and on an existing one which got the update: Marlon wanders
+    /// between four towns, monsters of Classic drop his quest items and the scrolls, and the classes of Classic can use them.
     /// </summary>
-    [Test]
-    public async Task OnlyTheQuestsOfSevinaAreAllowedAsync()
+    /// <param name="existing">If set to <c>true</c>, the database is an existing one.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ContentOf097pIsPlayableAsync(bool existing)
     {
-        const short sevina = 235;
         var provider = await CreateClassicAsync().ConfigureAwait(false);
         using var context = provider.CreateNewContext();
         var configuration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
-        ClassicRules.ActiveOverride = true;
+        if (existing)
+        {
+            SetActiveOf097p(configuration, false);
+            await new EnableClassic097pContentUpdatePlugIn().ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+        }
 
-        var quests = configuration.Monsters.SelectMany(npc => npc.Quests.Select(quest => (Npc: npc, Quest: quest))).ToList();
-        var allowed = quests.Where(entry => ClassicRules.IsQuestAllowed(entry.Quest.Group, entry.Quest.Number)).ToList();
+        ClassicRules.ActiveOverride = true;
+        var marlon = configuration.Monsters.Single(npc => npc.Number == 229);
+        var spawns = configuration.Maps.Where(map => map.IsActive).SelectMany(map => map.MonsterSpawns).ToList();
+        var monsters = spawns.Where(spawn => spawn is { SpawnTrigger: SpawnTrigger.Automatic, MonsterDefinition: { IsActive: true, ObjectKind: NpcObjectKind.Monster } })
+            .Select(spawn => spawn.MonsterDefinition!).Distinct().ToList();
+        var quests = marlon.Quests.Where(ClassicRules.IsQuestAllowed).ToList();
+        var requirements = quests.SelectMany(quest => quest.RequiredItems).ToList();
+        var wandering = configuration.PlugInConfigurations.Single(plugIn => plugIn.TypeId == typeof(WanderingMerchantsPlugIn).GUID);
+        var bladeKnight = configuration.CharacterClasses.Single(characterClass => characterClass.Number == 6);
+        var soulMaster = configuration.CharacterClasses.Single(characterClass => characterClass.Number == 2);
 
         Assert.Multiple(() =>
         {
-            Assert.That(quests.Count, Is.GreaterThan(allowed.Count));
-            Assert.That(allowed.Select(entry => entry.Npc.Number).Distinct(), Is.EqualTo(new[] { sevina }));
-            Assert.That(allowed.Count, Is.EqualTo(quests.Count(entry => entry.Npc.Number == sevina)));
-            Assert.That(configuration.Monsters.Single(npc => npc.Number == sevina).IsActive, Is.True);
-            Assert.That(quests.Except(allowed).Where(entry => entry.Npc.IsActive), Is.Empty);
+            Assert.That(marlon.IsActive, Is.True);
+            Assert.That(wandering.IsActive, Is.True);
+            Assert.That(
+                spawns.Where(spawn => spawn.MonsterDefinition == marlon).Select(spawn => (spawn.GameMap!.Number, spawn.SpawnTrigger)),
+                Is.EquivalentTo(new[] { (0, SpawnTrigger.Wandering), (2, SpawnTrigger.Wandering), (3, SpawnTrigger.Wandering), (7, SpawnTrigger.Wandering) }));
+            Assert.That(
+                quests.Select(quest => (quest.Number, quest.QualifiedCharacter!.Number)),
+                Is.EquivalentTo(new[] { (2, 2), (2, 6), (2, 10), (3, 6) }));
+            Assert.That(quests.All(quest => quest.QualifiedCharacter!.IsActive && quest.MinimumCharacterLevel <= ClassicRules.MaximumLevel), Is.True);
+            Assert.That(requirements, Has.Count.EqualTo(4));
+            Assert.That(requirements.Select(requirement => (requirement.Item!.IsActive, requirement.DropItemGroup!.ItemLevel)).Distinct(), Is.EqualTo(new[] { (true, (byte?)1) }));
+            Assert.That(requirements.All(requirement => requirement.DropItemGroup!.Chance > 0 && monsters.Count(monster => DefaultDropGenerator.IsGroupRelevant(monster, requirement.DropItemGroup)) > 10), Is.True);
+
+            Assert.That(
+                bladeKnight.ComboDefinition!.Steps.Where(step => ClassicRules.IsSkillAllowed(step.Skill!.Number) && step.Skill.QualifiedCharacters.Contains(bladeKnight)).Select(step => step.Order).Distinct(),
+                Is.EquivalentTo(new[] { 1, 2, 3 }));
+            Assert.That(bladeKnight.ComboDefinition.Steps.Where(step => step.Order == 3).All(step => step.IsFinalStep), Is.True);
+
+            foreach (var (scrollNumber, skillNumber) in new (short, short)[] { (16, 38), (17, 39), (18, 40) })
+            {
+                var scroll = configuration.Items.Single(item => item.Group == 15 && item.Number == scrollNumber);
+                Assert.That(scroll is { IsActive: true, DropsFromMonsters: true }, Is.True, scroll.Name.ToString());
+                Assert.That(scroll.Skill!.Number, Is.EqualTo(skillNumber));
+                Assert.That(scroll.QualifiedCharacters, Does.Contain(soulMaster));
+                Assert.That(scroll.Skill.QualifiedCharacters, Does.Contain(soulMaster));
+                Assert.That(monsters.Select(monster => monster[Stats.Level]).Any(level => scroll.DropLevel <= level && scroll.DropLevel > level - 12), Is.True, scroll.Name.ToString());
+
+                // 5 points per level: a Soul Master who only raises the energy has enough of it before level 220.
+                Assert.That(scroll.Requirements.All(requirement => requirement.Attribute == Stats.TotalEnergyRequirementValue && requirement.MinimumValue < 219 * 5), Is.True);
+            }
         });
     }
 
     /// <summary>
-    /// A new Season 6 database (which Season 9 and Arena share) has all its skills and quests: the rules of Classic do nothing there.
+    /// The update brings an existing Classic database to the state of a new one. It keeps what the host edited or switched off,
+    /// a second run changes nothing, and when the host switches the content off afterwards, it is not offered again.
+    /// </summary>
+    [Test]
+    public async Task UpdateEnables097pContentOnceAndKeepsEditsOfTheHostAsync()
+    {
+        var provider = await CreateClassicAsync().ConfigureAwait(false);
+        using var context = provider.CreateNewContext();
+        var configuration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+        var fresh = ActiveStates(configuration);
+        var update = new EnableClassic097pContentUpdatePlugIn();
+        var entry = (await context.GetAsync<ConfigurationUpdate>().ConfigureAwait(false)).Single(installed => installed.Key == update.Key);
+        await context.DeleteAsync(entry).ConfigureAwait(false);
+        SetActiveOf097p(configuration, false);
+
+        // What the host edited.
+        var marlon = configuration.Monsters.Single(npc => npc.Number == 229);
+        var nova = configuration.Items.Single(item => item is { Group: 15, Number: 18 });
+        var lorencia = configuration.Maps.Single(map => map.Number == 0);
+        var quest = marlon.Quests.Single(q => q.Number == 3);
+        nova.DropLevel = 77;
+        nova.DropsFromMonsters = false;
+        nova.Value = 12345;
+        quest.RequiredStartMoney = 5;
+        lorencia.MonsterSpawns.Remove(lorencia.MonsterSpawns.Single(spawn => spawn.MonsterDefinition == marlon));
+        var switchedOff = configuration.Items.First(item => item is { IsActive: true, Group: 0 });
+        switchedOff.IsActive = false;
+        await context.SaveChangesAsync().ConfigureAwait(false);
+
+        var manager = new PlugInManager(null, new NullLoggerFactory(), null, null);
+        manager.RegisterPlugInAtPlugInPoint<IConfigurationUpdatePlugIn>(update);
+        var service = new DataUpdateService(provider, manager);
+        var pending = (await service.DetermineAvailableUpdatesAsync().ConfigureAwait(false)).ToList();
+        Assert.That(pending.Select(available => available.Key), Is.EqualTo(new[] { update.Key }));
+        await service.ApplyUpdatesAsync(pending, new Progress<(Guid CurrentUpdatingKey, bool IsCompleted)>()).ConfigureAwait(false);
+
+        void AssertState()
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(ActiveStates(configuration).Except(fresh), Is.EqualTo(new[] { $"{switchedOff.Group}/{switchedOff.Number} False" }), "Only the item which the host switched off differs from a new database.");
+                Assert.That((nova.DropLevel, nova.DropsFromMonsters, nova.Value, quest.RequiredStartMoney), Is.EqualTo((77, false, 12345, 5)));
+                Assert.That(lorencia.MonsterSpawns.Any(spawn => spawn.MonsterDefinition == marlon), Is.False);
+            });
+        }
+
+        AssertState();
+        await update.ApplyUpdateAsync(context, configuration).ConfigureAwait(false);
+        AssertState();
+
+        SetActiveOf097p(configuration, false);
+        await context.SaveChangesAsync().ConfigureAwait(false);
+        Assert.That(await service.DetermineAvailableUpdatesAsync().ConfigureAwait(false), Is.Empty);
+    }
+
+    /// <summary>
+    /// A new Season 6 database (which Season 9 and Arena share) has all its skills and quests: the rules of Classic do nothing there,
+    /// and the update of Classic is not one of its updates.
     /// </summary>
     [Test]
     public async Task OtherRealmsKeepAllSkillsAndQuestsAsync()
     {
-        var provider = new InMemoryPersistenceContextProvider();
-        await new VersionSeasonSix.DataInitialization(provider, new NullLoggerFactory()).CreateInitialDataAsync(1, false).ConfigureAwait(false);
-        using var context = provider.CreateNewContext();
-        var configuration = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+        var (_, configuration) = await TestGameConfiguration.CreateSeason6Async().ConfigureAwait(false);
         ClassicRules.ActiveOverride = false;
 
         Assert.Multiple(() =>
         {
-            Assert.That(LaterSkillsOfClassicClasses, Is.SubsetOf(configuration.Skills.Select(skill => skill.Number)));
+            Assert.That(configuration.Skills.Select(skill => skill.Number).Intersect(ClassicRules.LaterSkillNumbers).Count(), Is.GreaterThan(100));
             Assert.That(configuration.Skills.All(skill => ClassicRules.IsSkillAllowed(skill.Number)), Is.True);
-            Assert.That(configuration.Monsters.SelectMany(npc => npc.Quests).All(quest => ClassicRules.IsQuestAllowed(quest.Group, quest.Number)), Is.True);
-            Assert.That(ClassicRules.IsSkillComboAllowed, Is.True);
+            Assert.That(configuration.Monsters.SelectMany(npc => npc.Quests).All(ClassicRules.IsQuestAllowed), Is.True);
+            Assert.That(new EnableClassic097pContentUpdatePlugIn().DataInitializationKey, Is.Not.EqualTo(VersionSeasonSix.DataInitialization.Id));
         });
     }
+
+    /// <summary>
+    /// The configurations of all realms with their shipped skills and quests: a new Classic database, and a new Season 6 database
+    /// with the updates of Season 9.
+    /// </summary>
+    private static async Task<IReadOnlyList<GameConfiguration>> GetShippedConfigurationsAsync()
+    {
+        using var classicContext = (await CreateClassicAsync().ConfigureAwait(false)).CreateNewContext();
+        var classic = (await classicContext.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+
+        var (context, seasonNine) = await TestGameConfiguration.CreateSeason6Async().ConfigureAwait(false);
+        var isSeasonNine = () => true;
+        var updates = typeof(SeasonNineUpdatePlugInBase).Assembly.GetTypes()
+            .Where(type => type is { IsAbstract: false, IsClass: true } && type.IsAssignableTo(typeof(SeasonNineUpdatePlugInBase)))
+            .Select(type => Activator.CreateInstance(type, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, [isSeasonNine], null))
+            .Cast<SeasonNineUpdatePlugInBase>()
+            .OrderBy(update => update.CreatedAt)
+            .ToList();
+        Assert.That(updates.OfType<SeasonNineSystemsUpdatePlugIn>().Count(), Is.EqualTo(1));
+        foreach (var update in updates)
+        {
+            await update.ApplyUpdateAsync(context, seasonNine).ConfigureAwait(false);
+        }
+
+        Assert.That(seasonNine.Skills.Any(skill => skill.Number == 618), Is.True, "The skills of Season 9 have to be part of this test.");
+        return [classic, seasonNine];
+    }
+
+    private static void SetActiveOf097p(GameConfiguration configuration, bool isActive)
+    {
+        configuration.Monsters.Single(npc => npc.Number == 229).IsActive = isActive;
+        configuration.Items.Where(item => item is { Group: 15, Number: >= 16 and <= 18 }).ToList().ForEach(item => item.IsActive = isActive);
+    }
+
+    private static HashSet<string> ActiveStates(GameConfiguration configuration) =>
+        configuration.Items.Select(item => $"{item.Group}/{item.Number} {item.IsActive}")
+            .Concat(configuration.Monsters.Select(monster => $"{monster.Number} {monster.IsActive}"))
+            .ToHashSet();
 
     private static async Task<InMemoryPersistenceContextProvider> CreateClassicAsync()
     {

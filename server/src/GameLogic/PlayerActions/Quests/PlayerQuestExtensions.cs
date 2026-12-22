@@ -71,13 +71,13 @@ public static class PlayerQuestExtensions
     }
 
     /// <summary>
-    /// Determines whether the quest exists in this realm: Classic 0.97d has only the quests of its time.
+    /// Determines whether the quest exists in this realm: Classic 0.97d doesn't have the quests of later seasons.
     /// Characters keep the stored state of other quests, but can't start, progress or complete them.
     /// </summary>
     /// <param name="quest">The quest.</param>
     /// <returns><see langword="true"/>, if the quest is available.</returns>
     public static bool IsAvailableInRealm(this QuestDefinition quest)
-        => PlugIns.ClassicRules.IsQuestAllowed(quest.Group, quest.Number);
+        => PlugIns.ClassicRules.IsQuestAllowed(quest);
 
     /// <summary>
     /// Determines whether the quest rewards the player with an evolution into the next

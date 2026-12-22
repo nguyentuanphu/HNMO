@@ -8,6 +8,7 @@ using System.Threading;
 using Moq;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
+using HNMO.GameLogic.PlugIns;
 using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Persistence.InMemory;
@@ -82,6 +83,37 @@ public sealed class ContentActivationOperationsTests
         Assert.That(entry.Operation, Is.EqualTo("content_restrict_to_version"));
         Assert.That(entry.Outcome, Is.EqualTo("Succeeded"));
         Assert.That(entry.ArgumentsJson, Does.Contain("Season2"));
+    }
+
+    /// <summary>
+    /// Restricting to 0.97d keeps Marlon and the scroll of Nova on in the Classic realm, but not in the other realms.
+    /// </summary>
+    /// <param name="classic">If set to <c>true</c>, the realm is Classic.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    [NonParallelizable]
+    public async Task RestrictTo097dKeepsMarlonOnlyOnClassicAsync(bool classic)
+    {
+        this._monster.Number = 229;
+        this._monster.IntroducedIn = GameVersion.Version097p;
+        this._unknownItem.Group = 15;
+        this._unknownItem.Number = 18;
+        this._unknownItem.IntroducedIn = GameVersion.Version097p;
+        ClassicRules.ActiveOverride = classic;
+        try
+        {
+            var operations = this.CreateOperations();
+            var preview = await operations.RestrictToGameVersionAsync(GameVersion.Version097d, false, null, default).ConfigureAwait(false);
+            await operations.RestrictToGameVersionAsync(GameVersion.Version097d, true, preview["confirmationToken"]!.GetValue<string>(), default).ConfigureAwait(false);
+        }
+        finally
+        {
+            ClassicRules.ActiveOverride = null;
+        }
+
+        Assert.That(this._monster.IsActive, Is.EqualTo(classic));
+        Assert.That(this._unknownItem.IsActive, Is.EqualTo(classic));
+        Assert.That(this._karutan.IsActive, Is.False);
     }
 
     /// <summary>

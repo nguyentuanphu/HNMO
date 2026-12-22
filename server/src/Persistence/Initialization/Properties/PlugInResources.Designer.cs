@@ -1255,6 +1255,13 @@ namespace HNMO.Persistence.Initialization.Properties {
 
         /// <summary>Gets the localized AddChaosCardMixesUpdatePlugIn_Description text.</summary>
         public static string AddChaosCardMixesUpdatePlugIn_Description => ResourceManager.GetString("AddChaosCardMixesUpdatePlugIn_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized EnableClassic097pContentUpdatePlugIn_Name text.</summary>
+        public static string EnableClassic097pContentUpdatePlugIn_Name => ResourceManager.GetString("EnableClassic097pContentUpdatePlugIn_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized EnableClassic097pContentUpdatePlugIn_Description text.</summary>
+        public static string EnableClassic097pContentUpdatePlugIn_Description => ResourceManager.GetString("EnableClassic097pContentUpdatePlugIn_Description", resourceCulture)!;
+
         /// <summary>Gets the localized EpisodeQuestsUpdatePlugIn_Name text.</summary>
         public static string EpisodeQuestsUpdatePlugIn_Name => ResourceManager.GetString("EpisodeQuestsUpdatePlugIn_Name", resourceCulture)!;
 

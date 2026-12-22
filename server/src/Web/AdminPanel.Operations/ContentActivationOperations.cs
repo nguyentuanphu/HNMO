@@ -8,6 +8,7 @@ using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using System.Threading;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.PlugIns;
 using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
 
@@ -91,7 +92,7 @@ public sealed class ContentActivationOperations(IPersistenceContextProvider pers
         return this.ChangeAsync(
             "content_restrict_to_version",
             new { target = target.ToString() },
-            content => content.Entry.IntroducedIn == GameVersion.Unknown ? null : content.Entry.IntroducedIn <= target,
+            content => content.Entry.IntroducedIn == GameVersion.Unknown ? null : content.Entry.IntroducedIn <= target || (target == GameVersion.Version097d && BelongsToClassic(content.Entry)),
             null,
             apply,
             confirmationToken,
@@ -131,6 +132,14 @@ public sealed class ContentActivationOperations(IPersistenceContextProvider pers
             confirmationToken,
             cancellationToken);
     }
+
+    /// <summary>Gets whether the entry came after 0.97d, but belongs to the Classic realm anyway, e.g. Marlon.</summary>
+    private static bool BelongsToClassic(ContentActivationEntry entry) => ClassicRules.Active && entry.Type switch
+    {
+        ContentActivationType.Monsters => ClassicRules.LaterMonstersOfClassic.Any(number => entry.Key == $"{number}"),
+        ContentActivationType.Items => ClassicRules.LaterItemsOfClassic.Any(item => entry.Key == $"{item.Group}/{item.Number}"),
+        _ => false,
+    };
 
     private static string Fingerprint(IEnumerable<string> values)
         => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', values))));

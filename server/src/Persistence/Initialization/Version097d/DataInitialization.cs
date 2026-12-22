@@ -204,8 +204,7 @@ public class DataInitialization : DataInitializationBase
 
         foreach (var monster in configuration.Monsters)
         {
-            if (monster.IntroducedIn == GameVersion.Unknown
-                || monster.IntroducedIn > GameVersion.Version097d
+            if (!ClassicRules.BelongsToClassic(monster)
                 || NonClassicNpcWindows.Contains(monster.NpcWindow))
             {
                 monster.IsActive = false;
@@ -214,7 +213,7 @@ public class DataInitialization : DataInitializationBase
 
         foreach (var item in configuration.Items)
         {
-            if (item.IntroducedIn == GameVersion.Unknown || item.IntroducedIn > GameVersion.Version097d)
+            if (!ClassicRules.BelongsToClassic(item))
             {
                 item.IsActive = false;
             }

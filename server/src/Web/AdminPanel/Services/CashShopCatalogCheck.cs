@@ -9,6 +9,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic;
 using HNMO.GameLogic.CashShop;
+using HNMO.GameLogic.PlugIns;
 using HNMO.Interfaces;
 using HNMO.Web.AdminPanel.Properties;
 
@@ -85,7 +86,7 @@ public static class CashShopCatalogCheck
     public static bool IsAllowedInClassic097d(ItemDefinition? item) =>
         item is not null
         && item.IsActive
-        && (item.IntroducedIn == GameVersion.Unknown || item.IntroducedIn <= GameVersion.Version097d);
+        && (item.IntroducedIn == GameVersion.Unknown || ClassicRules.BelongsToClassic(item));
 
     /// <summary>
     /// Determines whether a player can buy the package: it's for sale, and its products can be

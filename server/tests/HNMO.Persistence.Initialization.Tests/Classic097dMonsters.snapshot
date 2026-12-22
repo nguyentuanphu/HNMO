@@ -120,6 +120,7 @@ MONSTER 134 Destructible range=0/0/0 delay=0/0/0 attribute=0 drops=0 skill= | Ma
 MONSTER 150 Monster range=3/1/7 delay=400/1600/100000 attribute=2 drops=1 skill= | Attack Rate (PvM)=260; Base Defense=100; Defense Rate (PvM)=75; Fire Resistance=0.023529412; Ice Resistance=0.023529412; Level=52; Lightning Resistance=0.023529412; Maximum Health=5000; Maximum Physical Base Damage=170; Minimum Physical Base Damage=165; Poison Resistance=0.023529412
 MONSTER 151 Monster range=3/4/7 delay=400/1600/100000 attribute=2 drops=1 skill= | Attack Rate (PvM)=290; Base Defense=110; Defense Rate (PvM)=86; Fire Resistance=0.023529412; Ice Resistance=0.023529412; Level=58; Lightning Resistance=0.023529412; Maximum Health=4000; Maximum Physical Base Damage=180; Minimum Physical Base Damage=175; Poison Resistance=0.023529412
 MONSTER 200 SoccerBall range=0/0/0 delay=0/0/0 attribute=0 drops=0 skill= |
+MONSTER 229 PassiveNpc range=0/0/0 delay=0/0/0 attribute=0 drops=0 skill= |
 MONSTER 232 PassiveNpc range=0/0/0 delay=0/0/0 attribute=0 drops=0 skill= |
 MONSTER 233 PassiveNpc range=0/0/0 delay=0/0/0 attribute=0 drops=0 skill= |
 MONSTER 235 PassiveNpc range=0/0/0 delay=0/0/0 attribute=0 drops=0 skill= |
@@ -150,6 +151,7 @@ SPAWN map=0/0 monster=4 areas=1 quantity=45 places=8407DCE093248788
 SPAWN map=0/0 monster=6 areas=1 quantity=20 places=F2611BD4A28EF1D1
 SPAWN map=0/0 monster=7 areas=1 quantity=15 places=5E506698B78E0632
 SPAWN map=0/0 monster=14 areas=1 quantity=15 places=1386E8282A8E7645
+SPAWN map=0/0 monster=229 areas=1 quantity=1 places=9AE0448F9C18AFD4
 SPAWN map=0/0 monster=236 areas=1 quantity=1 places=34AABEE7D69132A2
 SPAWN map=0/0 monster=240 areas=2 quantity=2 places=3B5A129401EC7D4B
 SPAWN map=0/0 monster=247 areas=1 quantity=1 places=B9FF4EEAB3864C52
@@ -182,6 +184,7 @@ SPAWN map=2/0 monster=22 areas=1 quantity=40 places=641CE7C721AC2F8C
 SPAWN map=2/0 monster=23 areas=2 quantity=40 places=48FEAB244DE3B205
 SPAWN map=2/0 monster=24 areas=8 quantity=37 places=2F9BF2F64A3690BD
 SPAWN map=2/0 monster=25 areas=9 quantity=11 places=D8AA574CBBB6906A
+SPAWN map=2/0 monster=229 areas=1 quantity=1 places=375540E898500ED7
 SPAWN map=2/0 monster=233 areas=2 quantity=2 places=E2AC912A2E8C2926
 SPAWN map=2/0 monster=235 areas=1 quantity=1 places=A721B1F311F3666E
 SPAWN map=2/0 monster=240 areas=1 quantity=1 places=D3C92FAE9A3FB07D
@@ -199,6 +202,7 @@ SPAWN map=3/0 monster=30 areas=3 quantity=30 places=51F21580B786FDA0
 SPAWN map=3/0 monster=31 areas=3 quantity=60 places=0A5E0FEECCDE7181
 SPAWN map=3/0 monster=32 areas=1 quantity=40 places=D1E091C24A783CD6
 SPAWN map=3/0 monster=33 areas=2 quantity=40 places=303DEA4328BE36C4
+SPAWN map=3/0 monster=229 areas=1 quantity=1 places=3EE8C36AC7757C70
 SPAWN map=3/0 monster=237 areas=1 quantity=1 places=581640D9F02B120F
 SPAWN map=3/0 monster=238 areas=1 quantity=1 places=B4457F8E33A0BBB2
 SPAWN map=3/0 monster=240 areas=1 quantity=1 places=BA5D6BF4B5C08F87
@@ -226,6 +230,7 @@ SPAWN map=7/0 monster=48 areas=65 quantity=65 places=012375F4A3F4C77A
 SPAWN map=7/0 monster=49 areas=4 quantity=4 places=7BFC49C3D0791D1B
 SPAWN map=7/0 monster=51 areas=66 quantity=66 places=716084535447CA39
 SPAWN map=7/0 monster=52 areas=85 quantity=85 places=75FDBAA1A805B498
+SPAWN map=7/0 monster=229 areas=1 quantity=1 places=196BB7946E991F73
 SPAWN map=7/0 monster=240 areas=1 quantity=1 places=4CA46CA9D67C2D88
 SPAWN map=8/0 monster=57 areas=23 quantity=23 places=18D903068D1B0868
 SPAWN map=8/0 monster=58 areas=63 quantity=63 places=0C4E28FBE00BD3AD

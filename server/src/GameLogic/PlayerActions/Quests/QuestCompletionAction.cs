@@ -247,6 +247,13 @@ public class QuestCompletionAction
                     return;
                 }
 
+                if (!PlugIns.ClassicRules.IsSkillAllowed(skill.Number))
+                {
+                    // E.g. the Infinity Arrow of Marlon's quest on Classic. The other rewards are given.
+                    player.Logger.LogInformation("The skill {Skill} is not available in this realm, so this reward is left out.", skill.Number);
+                    break;
+                }
+
                 if (player.SkillList is not { } skillList)
                 {
                     player.Logger.LogError("Can't reward the skill; SkillList is null.");
