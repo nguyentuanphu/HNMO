@@ -205,6 +205,123 @@ public class HnmoStateStoreTests
         Assert.That(File.Exists(statePath + ".broken"), Is.True);
     }
 
+    /// <summary>
+    /// Verifies that two independent <see cref="HnmoStateStore"/> instances over the same file
+    /// do not clobber each other's sections when writing without re-opening.
+    /// </summary>
+    [Test]
+    public void IndependentStoresDoNotClobberEachOtherSections()
+    {
+        var statePath = Path.Combine(this._saveDir, HnmoStateStore.StateFileName);
+        var opts = new JsonSerializerOptions { WriteIndented = false };
+
+        var seed = new HnmoStateStore(statePath);
+        seed.WriteSection("seed", new SampleSection { Worker = 0, Counter = 1 }, opts);
+
+        var storeA = new HnmoStateStore(statePath);
+        var storeB = new HnmoStateStore(statePath);
+
+        storeA.WriteSection("sectionX", new SampleSection { Worker = 1, Counter = 10 }, opts);
+        storeB.WriteSection("sectionY", new SampleSection { Worker = 2, Counter = 20 }, opts);
+
+        Assert.That(storeB.HasSection("sectionX"), Is.True);
+        Assert.That(storeB.ReadSection<SampleSection>("sectionX", opts)?.Counter, Is.EqualTo(10));
+        Assert.That(storeA.HasSection("sectionY"), Is.True);
+        Assert.That(storeA.ReadSection<SampleSection>("sectionY", opts)?.Counter, Is.EqualTo(20));
+
+        var reloaded = new HnmoStateStore(statePath);
+        Assert.That(reloaded.ReadSection<SampleSection>("seed", opts)?.Counter, Is.EqualTo(1));
+        Assert.That(reloaded.ReadSection<SampleSection>("sectionX", opts)?.Counter, Is.EqualTo(10));
+        Assert.That(reloaded.ReadSection<SampleSection>("sectionY", opts)?.Counter, Is.EqualTo(20));
+    }
+
+    /// <summary>
+    /// Verifies that when one store removes a section and another independent store writes a different section,
+    /// the removed section stays removed.
+    /// </summary>
+    [Test]
+    public void IndependentStoreRemovalIsRespectedBySiblingStore()
+    {
+        var statePath = Path.Combine(this._saveDir, HnmoStateStore.StateFileName);
+        var opts = new JsonSerializerOptions { WriteIndented = false };
+
+        var seed = new HnmoStateStore(statePath);
+        seed.WriteSection("sectionY", new SampleSection { Worker = 1, Counter = 1 }, opts);
+        seed.WriteSection("sectionZ", new SampleSection { Worker = 2, Counter = 2 }, opts);
+
+        var storeA = new HnmoStateStore(statePath);
+        var storeB = new HnmoStateStore(statePath);
+
+        storeA.RemoveSection("sectionZ");
+        storeB.WriteSection("sectionY", new SampleSection { Worker = 2, Counter = 42 }, opts);
+
+        Assert.That(storeB.HasSection("sectionZ"), Is.False);
+        Assert.That(storeA.ReadSection<SampleSection>("sectionY", opts)?.Counter, Is.EqualTo(42));
+
+        var reloaded = new HnmoStateStore(statePath);
+        Assert.That(reloaded.HasSection("sectionZ"), Is.False);
+        Assert.That(reloaded.ReadSection<SampleSection>("sectionY", opts)?.Counter, Is.EqualTo(42));
+    }
+
+    /// <summary>
+    /// Verifies that a store can remove a section that was added by another independent store after construction.
+    /// </summary>
+    [Test]
+    public void IndependentStoreCanRemoveSectionAddedBySiblingStore()
+    {
+        var statePath = Path.Combine(this._saveDir, HnmoStateStore.StateFileName);
+        var opts = new JsonSerializerOptions { WriteIndented = false };
+
+        var storeA = new HnmoStateStore(statePath);
+        var storeB = new HnmoStateStore(statePath);
+
+        storeB.WriteSection("sectionZ", new SampleSection { Worker = 3, Counter = 99 }, opts);
+        storeA.RemoveSection("sectionZ");
+
+        Assert.That(storeB.HasSection("sectionZ"), Is.False);
+        var reloaded = new HnmoStateStore(statePath);
+        Assert.That(reloaded.HasSection("sectionZ"), Is.False);
+    }
+
+    /// <summary>
+    /// Verifies concurrent writes across multiple independent <see cref="HnmoStateStore"/> instances over the same file.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task ConcurrentMultiStoreStressTestPreservesAllSections()
+    {
+        var statePath = Path.Combine(this._saveDir, HnmoStateStore.StateFileName);
+        var opts = new JsonSerializerOptions { WriteIndented = false };
+
+        const int storeCount = 6;
+        const int iterations = 25;
+        var stores = Enumerable.Range(0, storeCount)
+            .Select(_ => new HnmoStateStore(statePath))
+            .ToArray();
+
+        var tasks = Enumerable.Range(0, storeCount).Select(worker => Task.Run(() =>
+        {
+            for (var i = 0; i < iterations; i++)
+            {
+                stores[worker].WriteSection($"worker-{worker}", new SampleSection { Worker = worker, Counter = i }, opts);
+            }
+        }));
+
+        await Task.WhenAll(tasks).ConfigureAwait(false);
+
+        Assert.That(File.Exists(statePath), Is.True);
+        Assert.That(File.Exists(statePath + ".bak"), Is.True);
+
+        var reloaded = new HnmoStateStore(statePath);
+        for (var worker = 0; worker < storeCount; worker++)
+        {
+            var section = reloaded.ReadSection<SampleSection>($"worker-{worker}", opts);
+            Assert.That(section, Is.Not.Null, $"Section worker-{worker} should not be clobbered.");
+            Assert.That(section!.Worker, Is.EqualTo(worker));
+            Assert.That(section.Counter, Is.EqualTo(iterations - 1));
+        }
+    }
+
     private sealed class SampleSection
     {
         public int Worker { get; set; }
