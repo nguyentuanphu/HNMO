@@ -251,6 +251,13 @@ public sealed class HostSettings
     public IReadOnlySet<string>? VerifiedGrandfatheredSeasons { get; internal set; }
 
     /// <summary>
+    /// Gets the one season which had characters before 1.0.8, when it was the only one. It gives no further season; it
+    /// is the one that runs when more seasons are on than the host may run.
+    /// </summary>
+    [JsonIgnore]
+    public string? OnlyOldSeason { get; internal set; }
+
+    /// <summary>
     /// Gets or sets unrecognized JSON extension properties so save/load round-trips preserve future flags.
     /// </summary>
     [JsonExtensionData]
@@ -494,6 +501,7 @@ public sealed class HostSettings
         VerifiedGrandfatheredSeasons = this.VerifiedGrandfatheredSeasons is { } vs
             ? new HashSet<string>(vs, StringComparer.OrdinalIgnoreCase)
             : null,
+        OnlyOldSeason = this.OnlyOldSeason,
     };
 
     /// <summary>Gets the active primary regular season key (<c>s6</c>, <c>s9</c>, or <c>classic</c>).</summary>

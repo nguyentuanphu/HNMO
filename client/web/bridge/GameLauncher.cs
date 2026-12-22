@@ -6312,6 +6312,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             // players can play, and a taken bridge port is bound again as soon as it is free), but it is said loudly
             // and /api/readiness, /api/control/status and the control page show which endpoint fails.
             var primarySeason = HnmoSeasonInstance.GetPrimaryPlayableSeason(liveSettings);
+            if (!bootPlan.PermittedSeasons.Contains(primarySeason)
+                && HnmoSeasonInstance.AllSeasons.Select(s => s.Key).FirstOrDefault(bootPlan.PermittedSeasons.Contains) is { } running)
+            {
+                primarySeason = running;
+            }
+
             if (this.WebReadiness is { } readiness)
             {
                 progress.SetPhase(LaunchPhase.WaitingPorts, "Checking that the web game can connect");

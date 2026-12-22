@@ -221,6 +221,47 @@ public sealed class Pre108UpgradeFirstBootAdmissionTests
         Assert.That(bootPlan.PermittedSeasons, Is.EquivalentTo(new[] { HnmoSeasonInstance.SeasonSix }));
     }
 
+    /// <summary>
+    /// A season without characters is on too: the old seasons run at the first and at the second start, the empty one
+    /// stays off with its reason, and each season's own program agrees with the launcher.
+    /// </summary>
+    /// <param name="old">The seasons with characters before 1.0.8.</param>
+    /// <param name="on">The seasons which are switched on.</param>
+    /// <param name="runs">The seasons which run.</param>
+    [TestCase("s6,s9", "s6,s9,arena", "s6,s9")]
+    [TestCase("s6,s9,arena", "s6,s9,arena,classic", "s6,s9,arena")]
+    [TestCase("classic", "s9,classic", "classic")]
+    [TestCase("s9", "s6,s9", "s9")]
+    [TestCase("", "s6,s9", "s6")]
+    public async Task RealPostgres_EmptySeasonStaysOffAndOldOnesRunAtTwoStartsAsync(string old, string on, string runs)
+    {
+        string[] seasons = ["s6", "s9", "arena", "classic"];
+        await using var env = await UpgradeTestEnv.CreateAsync(
+            PostgresBin(), on.Contains("s6"), on.Contains("s9"), on.Contains("arena"), on.Contains("classic")).ConfigureAwait(false);
+        await env.SeedPre108DatabasesAsync(
+            [.. on.Split(',').Append("s6").Distinct().Select(s => (s == "s6" ? "hnmo" : $"hnmo_{s}", old.Split(',').Contains(s)))]).ConfigureAwait(false);
+        env.StopPostgresImmediate();
+
+        for (var start = 1; start <= 2; start++)
+        {
+            var outcome = await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false);
+            Assert.That(outcome.State, Is.EqualTo(RealmOperationState.Done), $"start {start}: {outcome.MessageEn}");
+            var settings = HostSettingsStore.TryLoad(env.SettingsPath)!;
+            Assert.That(seasons.Where(s => HnmoSeasonInstance.IsPlayableSeason(settings, s)), Is.EquivalentTo(runs.Split(',')), $"start {start}, server program");
+            foreach (var season in seasons.Where(s => s != "s6"))
+            {
+                var open = await GameLauncher.IsPortOpenAsync(env.ConnectPortFor(season), CancellationToken.None).ConfigureAwait(false);
+                Assert.That(open, Is.EqualTo(runs.Split(',').Contains(season)), $"start {start}, {season}");
+            }
+
+            var reasons = env.Launcher.SecondaryStatusSnapshots()
+                .Count(s => s.GetType().GetProperty("downReason")?.GetValue(s)?.ToString() == SeasonAdmissionRules.HubLinkRequiredDownReason);
+            Assert.That(reasons, Is.EqualTo(on.Split(',').Except(runs.Split(',')).Count(s => s != "s6")), $"start {start}, reason of the empty season");
+            var stopped = await env.Launcher.StopGameOutcomeAsync().ConfigureAwait(false);
+            Assert.That(stopped.State, Is.EqualTo(RealmOperationState.Done), stopped.MessageEn);
+        }
+    }
+
     private static string PostgresBin()
     {
         var bin = Environment.GetEnvironmentVariable(PostgresBinVariable);

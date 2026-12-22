@@ -255,6 +255,62 @@ public class I312GrandfatherProtectionTests
         });
     }
 
+    /// <summary>A season which is on but was empty before 1.0.8 stays off; it never keeps an old one from running.</summary>
+    /// <param name="old">The seasons with characters before 1.0.8.</param>
+    /// <param name="on">The seasons which are switched on.</param>
+    /// <param name="runs">The seasons which run without a Hub link.</param>
+    [TestCase("s6,s9", "s6,s9,arena", "s6,s9")]
+    [TestCase("s6,s9,arena", "s6,s9,arena,classic", "s6,s9,arena")]
+    [TestCase("s9,arena", "s6,s9,arena", "s9,arena")]
+    [TestCase("s6,s9", "s9,classic", "s9")]
+    [TestCase("s6,s9", "classic,arena", "classic")]
+    [TestCase("classic", "s9,classic", "classic")]
+    [TestCase("s9", "s6,s9", "s9")]
+    [TestCase("s9", "s6,classic", "s6")]
+    [TestCase("arena", "s6,arena", "s6")]
+    [TestCase("", "s6,s9,arena,classic", "s6")]
+    public void EmptySeasonStaysOffAndOldOnesRun(string old, string on, string runs)
+    {
+        var (launcher, server) = this.SeasonsWhichRun(Keys(old), Keys(on), linked: false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(launcher, Is.EquivalentTo(Keys(runs)));
+            Assert.That(server, Is.EquivalentTo(Keys(runs)));
+        });
+    }
+
+    /// <summary>Launcher and server program agree in every combination, and nobody gets a season more.</summary>
+    /// <param name="linked">Whether the host has a Hub link.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void LauncherAndServerAgreeInEveryCombination(bool linked)
+    {
+        string[] all = [HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine, HnmoSeasonInstance.Arena, HnmoSeasonInstance.Classic];
+        string[] Pick(int mask) => all.Where((_, i) => (mask & (1 << i)) != 0).ToArray();
+        for (var oldMask = 0; oldMask < 16; oldMask++)
+        {
+            for (var onMask = 1; onMask < 16; onMask++)
+            {
+                string[] old = Pick(oldMask), on = Pick(onMask);
+                if (on is [HnmoSeasonInstance.Arena])
+                {
+                    continue;
+                }
+
+                var (launcher, server) = this.SeasonsWhichRun(old, on, linked);
+                var name = $"old {string.Join(',', old)}; on {string.Join(',', on)}";
+                Assert.That(server, Is.EquivalentTo(launcher), name);
+                Assert.That(launcher, linked ? Is.EquivalentTo(on) : Is.Not.Empty.And.SubsetOf(on), name);
+                Assert.That(linked || launcher.Length == 1 || launcher.All(old.Contains), Is.True, name);
+                Assert.That(linked || on.Length > 1 || launcher.SequenceEqual(on), Is.True, name);
+                if (!linked && old.Intersect(on).Any(s => s != HnmoSeasonInstance.Arena))
+                {
+                    Assert.That(launcher, Is.EquivalentTo(old.Intersect(on)), name);
+                }
+            }
+        }
+    }
+
     /// <summary>Verifies unlinked new hosts are limited to 1 playable season while linked hosts run all seasons.</summary>
     [Test]
     public void UnlinkedHostGetsOneSeasonAndLinkedHostGetsAll()
@@ -287,6 +343,30 @@ public class I312GrandfatherProtectionTests
             Assert.That(unlinked.MaxAllowed, Is.EqualTo(1));
             Assert.That(linked.Allowed, Is.True);
         });
+    }
+
+    private static string[] Keys(string list) => list.Split(',', StringSplitOptions.RemoveEmptyEntries);
+
+    /// <summary>Loads the settings as both programs do and asks the launcher's plan and each season's own check.</summary>
+    private (string[] Launcher, string[] Server) SeasonsWhichRun(string[] old, string[] on, bool linked)
+    {
+        var saveDir = Path.Combine(this._tempDir, $"case-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(saveDir);
+        var path = Path.Combine(saveDir, HostSettingsStore.FileName);
+        string Is(string season) => on.Contains(season) ? "true" : "false";
+        File.WriteAllText(
+            path,
+            $$"""{ "seasonSixEnabled": {{Is("s6")}}, "seasonNineEnabled": {{Is("s9")}}, "arenaEnabled": {{Is("arena")}}, "classicEnabled": {{Is("classic")}} }""");
+        GrandfatherSealStore.RegisterPre108DatabaseProbe(_ => old);
+        _ = HostSettingsStore.LoadOrMigrate(path, null, null);
+
+        // From here on only the record counts, as in the server program and at the second start.
+        GrandfatherSealStore.RegisterPre108DatabaseProbe(null);
+        var settings = HostSettingsStore.TryLoad(path)!;
+        var link = new HostHubLinkStatus(linked, null, null, [], null, "test");
+        return (
+            [.. SeasonAdmissionService.EvaluateUnattendedBoot(settings, link).PermittedSeasons],
+            [.. HnmoSeasonInstance.AllSeasons.Select(s => s.Key).Where(s => HnmoSeasonInstance.IsPlayableSeason(settings, s, linked))]);
     }
 
     /// <summary>

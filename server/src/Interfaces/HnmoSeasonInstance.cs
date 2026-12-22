@@ -336,6 +336,30 @@ public static class HnmoSeasonInstance
     }
 
     /// <summary>
+    /// The seasons which run without a Hub link. The launcher and the server programs both ask here, so that they always
+    /// agree: the old seasons which are on; without any, the one season which had characters before 1.0.8; otherwise the
+    /// primary one.
+    /// </summary>
+    /// <param name="settings">Host settings.</param>
+    /// <returns>The canonical season keys, never empty while a playable season is on.</returns>
+    public static IReadOnlyList<string> SeasonsWithoutHubLink(HostSettings settings)
+    {
+        var enabled = EnabledPlayableSeasons(settings);
+        if (enabled.Count <= SeasonAdmissionRules.UnlinkedMaxSeasons)
+        {
+            return enabled;
+        }
+
+        var old = enabled.Where(s => HostSettingsStore.IsGrandfatheredAllowedFor(settings, s)).ToList();
+        if (old.Exists(s => s != Arena))
+        {
+            return old;
+        }
+
+        return settings.OnlyOldSeason is { } only && enabled.Contains(only) ? [only] : [GetPrimaryPlayableSeason(settings)];
+    }
+
+    /// <summary>
     /// Returns whether <paramref name="season"/> should open its GameServer/ChatServer listeners and register playable
     /// game servers on ConnectServer, enforcing enabled switches, Arena requiring one other season (S6.3, S9, or Classic), and 1-season vs. Hub-linked/verified-grandfathered admission.
     /// </summary>
@@ -366,15 +390,7 @@ public static class HnmoSeasonInstance
             return false;
         }
 
-        var enabled = EnabledPlayableSeasons(settings);
-        if (enabled.Count <= SeasonAdmissionRules.UnlinkedMaxSeasons
-            || isHubLinked
-            || string.Equals(canonical, GetPrimaryPlayableSeason(settings), StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        return HostSettingsStore.IsGrandfatheredAllowedFor(settings, canonical);
+        return isHubLinked || SeasonsWithoutHubLink(settings).Contains(canonical);
     }
 
     /// <summary>
