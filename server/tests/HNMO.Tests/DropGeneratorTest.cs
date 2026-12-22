@@ -5,6 +5,7 @@
 namespace HNMO.Tests;
 
 using Moq;
+using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
@@ -140,6 +141,33 @@ public class DropGeneratorTest
         var (items, _) = await generator.GenerateItemDropsAsync(monster, 1, await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false)).ConfigureAwait(false);
 
         Assert.That(items.FirstOrDefault()?.Definition, Is.EqualTo(fittingItem));
+    }
+
+    /// <summary>
+    /// Tests that the bonus item drop rate of the player, e.g. by the Seal of Wealth, gives additional items but no additional zen.
+    /// </summary>
+    /// <param name="bonusItemDropRate">The bonus item drop rate of the player.</param>
+    /// <param name="expectedItems">The expected number of items.</param>
+    [TestCase(0f, 1)]
+    [TestCase(0.5f, 2)]
+    public async ValueTask TestBonusItemDropRateAsync(float bonusItemDropRate, int expectedItems)
+    {
+        var item = this.CreateItemDefinition(14, 13, 0);
+        var dropGroup = this.CreateDropItemGroup(item);
+        dropGroup.Chance = 1.0;
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        player.Attributes!.AddElement(new SimpleElement(bonusItemDropRate, AggregateType.AddRaw), Stats.BonusItemDropRate);
+        player.CurrentMap!.Definition.DropItemGroups.Add(dropGroup);
+
+        // The chance of an extra roll is always hit.
+        var randomizer = new Mock<IRandomizer>();
+        randomizer.Setup(r => r.NextRandomBool(0.5)).Returns(true);
+        randomizer.Setup(r => r.NextDouble()).Returns(1.0);
+        var generator = new DefaultDropGenerator(this.GetGameConfig(), randomizer.Object);
+        var (items, money) = await generator.GenerateItemDropsAsync(this.GetMonster(1, 10), 1, player).ConfigureAwait(false);
+
+        Assert.That(items.Count(), Is.EqualTo(expectedItems));
+        Assert.That(money, Is.Null);
     }
 
     /// <summary>

@@ -924,4 +924,12 @@
   <data name="EpisodeQuestsUpdatePlugIn_Description" xml:space="preserve"><value>Bổ sung các bước nhiệm vụ tân thủ Episode 1 và chuẩn bị Hỗn Nguyên Lâu Episode 2 tại NPC 257 còn thiếu, đồng thời đồng bộ phần thưởng Kinh nghiệm và Zen của toàn bộ 120 nhiệm vụ ngẫu nhiên Episode 19 theo gói Season 6.</value></data>
   <data name="EnableBannedWordsNameRulesUpdatePlugIn_Name" xml:space="preserve"><value>Bổ sung danh sách tên dành riêng 1.0.8 cho bộ lọc từ bị cấm</value></data>
   <data name="EnableBannedWordsNameRulesUpdatePlugIn_Description" xml:space="preserve"><value>Bổ sung một lần các từ khóa quản trị chỉ áp dụng cho tên theo chế độ WholeOrPrefix và Substring trên cơ sở dữ liệu hiện có mà không tự bật lại bộ lọc đã tắt.</value></data>
+  <data name="FlameOfCondorDropLevelUpdatePlugIn_Name" xml:space="preserve"><value>Ngọn lửa thần điêu rơi tại Doanh trại Balgass</value></data>
+  <data name="FlameOfCondorDropLevelUpdatePlugIn_Description" xml:space="preserve"><value>Cho phép Ngọn lửa thần điêu rơi từ quái ở Doanh trại Balgass. Trước đây cấp rơi của vật phẩm cao hơn cấp của quái nên không bao giờ rơi. Cấp rơi do bạn tự chỉnh được giữ nguyên.</value></data>
+  <data name="SealItemDropRateUpdatePlugIn_Name" xml:space="preserve"><value>Tỉ lệ rơi vật phẩm của Con dấu của cải và Dấu ấn thần thánh</value></data>
+  <data name="SealItemDropRateUpdatePlugIn_Description" xml:space="preserve"><value>Thêm 50 % tỉ lệ rơi vật phẩm, đúng như mô tả trong game, cho Con dấu của cải, Dấu ấn thần thánh và Con dấu của sự giàu có. Lượng Zen rơi ra không đổi.</value></data>
+  <data name="MasterSkillDisplayValuesUpdatePlugIn_Name" xml:space="preserve"><value>Sửa số hiển thị của kỹ năng Master</value></data>
+  <data name="MasterSkillDisplayValuesUpdatePlugIn_Description" xml:space="preserve"><value>Hiển thị đúng phần trăm trong mô tả của các kỹ năng tinh thông Chùy, Thương, Sách Lửa, Sách Gió, Sách Sét và Cường Hóa Quái Triệu Hồi. Trước đây hiện 0,09 thay vì 9. Hiệu quả của kỹ năng không đổi.</value></data>
+  <data name="AppleHealingUpdatePlugIn_Name" xml:space="preserve"><value>Táo hồi máu ở mọi cấp độ</value></data>
+  <data name="AppleHealingUpdatePlugIn_Description" xml:space="preserve"><value>Táo hồi 10 % máu tối đa như trong game gốc. Trước đây từ cấp 50 trở lên táo không hồi máu. Các thiết lập bạn đã chỉnh được giữ nguyên.</value></data>
 </root>
