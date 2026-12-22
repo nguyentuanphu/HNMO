@@ -5268,10 +5268,23 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     }
 
     /// <summary>
-    /// Returns whether the game server refused to start, because a newer version already moved the game data.
+    /// Returns why the game server refused to start, when starting it again ends the same way: a newer version already
+    /// moved the game data, or the host's settings file can't be read.
     /// </summary>
     /// <param name="exitCode">The exit code of the game server, if it ended.</param>
-    internal static bool RefusedNewerData(int? exitCode) => exitCode == HostSettingsStore.NewerDataExitCode;
+    internal static StartRefusal? RefusedStart(int? exitCode) => exitCode switch
+    {
+        HostSettingsStore.NewerDataExitCode => new("newerData", NewerDataText.En, NewerDataText.Vi, NewerDataText.Both),
+        HostSettingsStore.UnreadableSettingsExitCode => new("settingsUnreadable", HostSettingsUnreadableException.En, HostSettingsUnreadableException.Vi, HostSettingsUnreadableException.Both),
+        _ => null,
+    };
+
+    /// <summary>Why the game server refused to start.</summary>
+    /// <param name="Key">The key of the message.</param>
+    /// <param name="En">The English text.</param>
+    /// <param name="Vi">The Vietnamese text.</param>
+    /// <param name="Both">Both texts.</param>
+    internal sealed record StartRefusal(string Key, string En, string Vi, string Both);
 
     private static int? TryReadExitCode(Process process)
     {
@@ -6538,14 +6551,14 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     throw;
                 }
 
-                if (RefusedNewerData(startedExitCode))
+                if (RefusedStart(startedExitCode) is { } refusal)
                 {
                     this._downReason = "failed";
-                    this._lastPrimaryError = NewerDataText.Both;
-                    this.LastError = NewerDataText.Both;
+                    this._lastPrimaryError = refusal.Both;
+                    this.LastError = refusal.Both;
                     this.WebReadiness?.Reset(HnmoSeasonInstance.SeasonSix, "failed");
-                    logger.LogError("Season 6.3 doesn't start: {Message}", NewerDataText.Both);
-                    return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "newerData", NewerDataText.En, NewerDataText.Vi, NewerDataText.Both);
+                    logger.LogError("Season 6.3 doesn't start: {Message}", refusal.Both);
+                    return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, refusal.Key, refusal.En, refusal.Vi, refusal.Both);
                 }
 
                 var cancelledByStop = ex is OperationCanceledException;
@@ -6961,13 +6974,13 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     throw;
                 }
 
-                if (RefusedNewerData(spawnedExitCode))
+                if (RefusedStart(spawnedExitCode) is { } refusal)
                 {
                     secondary.DownReason = "failed";
-                    secondary.LastError = NewerDataText.Both;
+                    secondary.LastError = refusal.Both;
                     this.WebReadiness?.Reset(secondary.Season, "failed");
-                    logger.LogError("{Name} doesn't start: {Message}", secondary.Name, NewerDataText.Both);
-                    return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "newerData", NewerDataText.En, NewerDataText.Vi, NewerDataText.Both);
+                    logger.LogError("{Name} doesn't start: {Message}", secondary.Name, refusal.Both);
+                    return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, refusal.Key, refusal.En, refusal.Vi, refusal.Both);
                 }
 
                 var cancelledByStop = ex is OperationCanceledException;
@@ -7183,12 +7196,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 return;
             }
 
-            if (RefusedNewerData(exitCode))
+            if (RefusedStart(exitCode) is { } refusal)
             {
                 // Starting it again ends the same way: tell the host instead.
                 this._downReason = "failed";
-                this._lastPrimaryError = NewerDataText.Both;
-                this.LastError = NewerDataText.Both;
+                this._lastPrimaryError = refusal.Both;
+                this.LastError = refusal.Both;
                 return;
             }
 
@@ -7740,10 +7753,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 return;
             }
 
-            if (RefusedNewerData(exitCode))
+            if (RefusedStart(exitCode) is { } refusal)
             {
                 secondary.DownReason = "failed";
-                secondary.LastError = NewerDataText.Both;
+                secondary.LastError = refusal.Both;
                 return;
             }
 

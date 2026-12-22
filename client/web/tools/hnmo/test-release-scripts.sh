@@ -593,6 +593,27 @@ lacks "a start that runs: no update message" "$OUT" "could not go back"
 kill "$(cat "$tmp/srun/save/hnmo.pid" 2>/dev/null)" 2>/dev/null || true
 
 printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "%s"\n' "$tmp/osascript.log" > "$tmp/fake-osascript"; chmod +x "$tmp/fake-osascript"
+
+# A start that can't read the host's settings file (exit code 77) is told on this terminal or in a window.
+fake_folder "$tmp/s77" 'echo "HNMO can'"'"'t read the host settings file hnmo-settings.json" >&2; exit 77'
+rm "$tmp/s77/save/updates/1.0.7/verify.json"; echo '{' > "$tmp/s77/save/hnmo-settings.json"
+OUT="$(cd "$tmp/s77" && ./start-hnmo.sh 2>&1)"; RC=$?
+check "settings file unreadable: exit 77" "$RC" 77
+contains "settings file unreadable: the launcher's own reason" "$OUT" "can't read the host settings file hnmo-settings.json"
+lacks "settings file unreadable: not told as started" "$OUT" "starting in the background"
+check "settings file unreadable: no pid file left" "$(test -e "$tmp/s77/save/hnmo.pid" && echo left || echo gone)" gone
+check "settings file unreadable: the file is kept" "$(cat "$tmp/s77/save/hnmo-settings.json")" "{"
+: > "$tmp/osascript.log"
+OUT="$(cd "$tmp/s77" && HNMO_GUI=1 HNMO_OSASCRIPT="$tmp/fake-osascript" ./start-hnmo.sh 2>&1)"; RC=$?
+check "settings file unreadable, started by a double click: exit 77" "$RC" 77
+contains "settings file unreadable, started by a double click: a window names the file" "$(cat "$tmp/osascript.log")" "save/hnmo-settings.json"
+fake_folder "$tmp/s77ok" 'echo started; sleep 30'
+rm "$tmp/s77ok/save/updates/1.0.7/verify.json"; echo '{}' > "$tmp/s77ok/save/hnmo-settings.json"
+started_at=$SECONDS
+OUT="$(cd "$tmp/s77ok" && HNMO_TOKEN_WAIT_SECONDS=1 ./start-hnmo.sh 2>&1)"; RC=$?
+check "a settings file that can be read: exit 0" "$RC" 0
+check "a settings file that can be read: no waiting" "$(( SECONDS - started_at < 6 ))" 1
+kill "$(cat "$tmp/s77ok/save/hnmo.pid" 2>/dev/null)" 2>/dev/null || true
 cp "$here/Start HNMO.command" "$tmp/s75/Start HNMO.command"; chmod +x "$tmp/s75/Start HNMO.command"
 : > "$tmp/osascript.log"
 OUT="$(HNMO_OSASCRIPT="$tmp/fake-osascript" HNMO_START_WATCH_SECONDS=5 "$tmp/s75/Start HNMO.command" 2>&1)"; RC=$?
@@ -620,6 +641,9 @@ check "Start HNMO.app, start stopped by an update: exit 75" "$RC" 75
 contains "Start HNMO.app: the update alert names update.log" "$ALERT" "update.log"
 lacks "Start HNMO.app: not the install alert" "$ALERT" "official download"
 contains "Start HNMO.app: the update alert closes by itself" "$ALERT" "giving up after 60"
+app_start 77
+check "Start HNMO.app, settings file unreadable: exit 77" "$RC" 77
+lacks "Start HNMO.app, settings file unreadable: no second alert" "$ALERT" "official download"
 app_start 1
 check "Start HNMO.app, another failure: exit 1" "$RC" 1
 contains "Start HNMO.app, another failure: the install alert" "$ALERT" "official download"

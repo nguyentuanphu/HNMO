@@ -1970,7 +1970,7 @@ internal static class ControlEndpoints
         _ = launcher;
         var settingsPath = options.SettingsFilePath;
         var live = !string.IsNullOrWhiteSpace(settingsPath) && File.Exists(settingsPath)
-            ? HostSettingsStore.LoadOrMigrate(settingsPath, null, null)
+            ? HostSettingsStore.TryLoad(settingsPath)
             : null;
 
         var s6Enabled = live?.SeasonSixEnabled ?? options.SeasonSixEnabled;

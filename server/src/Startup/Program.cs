@@ -262,6 +262,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     /// <param name="exitCts">Optional cancellation source for process exit.</param>
     public async Task InitializeAsync(string[] args, CancellationTokenSource? exitCts = null)
     {
+        ThrowIfHostSettingsUnreadable();
         args = StartupDevPreset.NormalizeArgs(args);
         this._exitCts = exitCts;
         JsonConverterRegistry.RegisterConverter(new LocalizedStringJsonConverter());
@@ -725,6 +726,22 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             {
                 await exitCts.CancelAsync().ConfigureAwait(false);
             }
+        }
+    }
+
+    /// <summary>
+    /// Stops the start when the host's settings file is there but can't be read: ports, seasons and limits would all be
+    /// wrong with default settings. A file which is only busy gets some time first.
+    /// </summary>
+    private static void ThrowIfHostSettingsUnreadable()
+    {
+        try
+        {
+            HostSettingsStore.ThrowIfUnreadable(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory), HostSettingsStore.StartBusyWait);
+        }
+        catch (HostSettingsUnreadableException ex)
+        {
+            throw new StartupCancelledException(ex.Message, HostSettingsStore.UnreadableSettingsExitCode);
         }
     }
 
