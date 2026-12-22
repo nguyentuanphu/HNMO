@@ -143,7 +143,7 @@ class PackageClientMacOsTests(unittest.TestCase):
         self.assertTrue((game_app / "Contents" / "MacOS" / "Main").is_file())
         self.assertTrue((game_app / "Contents" / "MacOS" / "HNMO.Client.Library.dylib").is_file())
 
-        # Verify packed Data/hnmo.pak + manifest + licenses + shaders + config + version markers + README (no loose fonts/icons).
+        # Verify packed Data/hnmo.pak + manifest + licenses + shaders + version markers + README (no loose fonts/icons).
         res = app_dir / "Contents" / "Resources"
         self.assertTrue((res / "Data" / "hnmo.pak").is_file())
         self.assertTrue((res / "Data" / "hnmo.pak.manifest.json").is_file())
@@ -151,7 +151,7 @@ class PackageClientMacOsTests(unittest.TestCase):
         self.assertTrue((res / "licenses" / "DejaVuSans-LICENSE").is_file())
         self.assertTrue((res / "licenses" / "MuMapName-NOTICE").is_file())
         self.assertTrue((res / "shaders" / "sprite.frag.msl").is_file())
-        self.assertTrue((res / "config.ini").is_file())
+        self.assertEqual(list(app_dir.rglob("config.ini*")), [])  # settings are per user
         self.assertEqual((res / "version.txt").read_text(encoding="utf-8").strip(), "1.0.8")
         self.assertEqual((res / "release-version.txt").read_text(encoding="utf-8").strip(), "1.0.8")
         readme = (res / "README.txt").read_text(encoding="utf-8")

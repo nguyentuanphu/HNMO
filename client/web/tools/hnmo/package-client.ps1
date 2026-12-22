@@ -28,8 +28,9 @@ $gameDir = Join-Path $Out 'game'
 New-Item -ItemType Directory -Path $gameDir | Out-Null
 
 # Build by-products and developer tools stay out: symbols, the linker map, the static library, the Season 9 import tool,
-# and the list of Season 9 files that are the same as Season 6.3's (only the repository needs it).
-$leaveOut = @('*.pdb', '*.map', '*.lib', '*.exp', '*.ilk', 'hnmo_s9_import.exe', 'Data_S9.same-as-Data.txt', 'config.ini.template', 'HNMOIcon.png', 'HNMO.ico')
+# and the list of Season 9 files that are the same as Season 6.3's (only the repository needs it). So does config.ini:
+# every player's settings are in their own user folder, made by the launcher or the game at the first start.
+$leaveOut = @('*.pdb', '*.map', '*.lib', '*.exp', '*.ilk', 'hnmo_s9_import.exe', 'Data_S9.same-as-Data.txt', 'config.ini', 'config.ini.template', 'HNMOIcon.png', 'HNMO.ico')
 foreach ($item in Get-ChildItem -LiteralPath $BuildDir -Force) {
   $skip = $false
   foreach ($pattern in $leaveOut) { if ($item.Name -like $pattern) { $skip = $true; break } }
@@ -206,7 +207,9 @@ HNMO desktop client $Version (Windows 10/11, 64-bit)
      (for example https://play.example.com or http://192.168.1.10:8080), then select Play.
 3. Log in with the account you made on the server's website.
 
-Settings (window size, sound, language) are in the launcher's Options and in config.ini.
+Settings (window size, sound, language) are in the launcher's Options. They are kept in your Windows user folder
+(%LOCALAPPDATA%\HNMO) and stay there when you update or move this folder. Settings of an older HNMO folder are taken
+over when you extract this version over it.
 Errors are written to HNMO-error.log in this folder; attach it when you report a problem.
 
 You can also play in a web browser on the server's website, without installing anything.
@@ -214,7 +217,7 @@ You can also play in a web browser on the server's website, without installing a
 Set-Content -LiteralPath (Join-Path $Out 'README.txt') -Value $readme -Encoding utf8
 
 # What the client cannot start without.
-$required = @('game\HNMO-game.exe', 'HNMO.exe', 'Data\hnmo.pak', 'Data\hnmo.pak.manifest.json', 'config.ini', 'README.txt', 'version.txt')
+$required = @('game\HNMO-game.exe', 'HNMO.exe', 'Data\hnmo.pak', 'Data\hnmo.pak.manifest.json', 'README.txt', 'version.txt')
 foreach ($name in $required) {
   if (-not (Test-Path -LiteralPath (Join-Path $Out $name) -PathType Leaf)) { throw "Missing in the client folder: $name" }
 }
@@ -231,6 +234,7 @@ if ($forbiddenLoose.Count -gt 0) {
   throw "Forbidden loose font or icon files in client folder: $names"
 }
 if (Test-Path -LiteralPath (Join-Path $Out 'hnmo-server.json')) { throw 'The general client must not carry a server profile.' }
+if (@(Get-ChildItem -LiteralPath $Out -Recurse -Force -File -Filter 'config.ini').Count -gt 0) { throw 'The client must not carry a config.ini: settings are per user.' }
 
 $files = @(Get-ChildItem -LiteralPath $Out -Recurse -File)
 $bytes = ($files | Measure-Object -Property Length -Sum).Sum

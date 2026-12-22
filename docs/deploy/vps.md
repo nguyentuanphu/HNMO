@@ -164,7 +164,15 @@ Older guides served `/data/seasons.json` and `/website/data` on port 80 without 
 
 ## 6. Desktop clients
 
-`config.ini` next to `Main.exe`, section `[CONNECTION SETTINGS]` (`GameConfigConstants.h`):
+Settings belong to the player, not to the client folder. The launcher and the game share one `config.ini`:
+
+| System | File |
+|---|---|
+| Windows | `%LOCALAPPDATA%\HNMO\config.ini` |
+| macOS | `~/Library/Application Support/HNMO/config.ini` |
+| Linux | `$XDG_CONFIG_HOME/HNMO/config.ini`, or `~/.config/HNMO/config.ini` |
+
+The client package has no `config.ini`. The first start makes the file; when an older install has one next to the client, it is copied once and the old file stays. The launcher passes the server with `connect /u<host> /p<port>` and the path of the file and the realm in the environment (`HNMO_CONFIG_PATH`, `HNMO_REALM`). A game started by hand uses the same file, section `[CONNECTION SETTINGS]` (`GameConfigConstants.h`):
 
 ```ini
 [CONNECTION SETTINGS]
@@ -187,7 +195,7 @@ The realm list (`/data/seasons.json`, `/website/data*`) comes from the host in `
 |---|---|---|
 | `WebScheme` | `https` or `http`. `http` is accepted only for a server on this computer: `localhost`, `127.0.0.0/8`, `::1`. For any other host it is refused and nothing is requested. | `https` |
 | `WebPort` | 1-65535 | 443 for https, 8080 (the bridge) for http |
-| `LocalWebHttp` | `1`: when `WebScheme` is not set, plain http for a server on this computer; every other server stays https. The template `config.ini` has it, so a fresh install still plays with the bridge on the same computer. | off |
+| `LocalWebHttp` | `1`: when `WebScheme` is not set, plain http for a server on this computer; every other server stays https. `0`: https for this computer as well. | on |
 | `WebCaFile` | path to a PEM file of trusted certificate authorities, for a local or QA server with its own CA. It replaces the system trust store for these requests; chain and name checks stay on. A private CA has no revocation service, so with `WebCaFile` the revocation check is best effort (`CURLSSLOPT_REVOKE_BEST_EFFORT`, Windows Schannel): a certificate known to be revoked is still refused. | the system trust store, with the TLS library's normal revocation check |
 
 A value that is not valid (a typo in `WebScheme`, `WebPort=abc`, a port out of range, a `WebCaFile` that is not there, a host that is not a valid name or IP) is refused with a message in the server choice and the log, in English and Vietnamese. It is never replaced by a guess.
@@ -195,12 +203,12 @@ A value that is not valid (a typo in `WebScheme`, `WebPort=abc`, a port out of r
 **Migration from an older `config.ini`:**
 
 - A public server (VPS, router): delete `WebPort=80` or `WebPort=8080`, or set `WebPort=443`. Keep `ServerIP` the DNS name the certificate is for. Older clients wrote `WebPort=8080` into every `config.ini`; with HTTPS that port answers plain HTTP, so the request fails (the client sent only a TLS greeting, nothing in plain text).
-- A server on the same computer (`ServerIP=localhost` or `127.0.0.1`, the bridge on 8080): add `LocalWebHttp=1` (or `WebScheme=http`). Without it the client asks `https://localhost:8080`, which the bridge doesn't serve.
+- A server on the same computer (`ServerIP=localhost` or `127.0.0.1`, the bridge on 8080): nothing to do. With `LocalWebHttp=0` or `WebScheme=https` the client asks `https://localhost:8080`, which the bridge doesn't serve.
 - A public server reached by IP (`ServerIP=203.0.113.5`): the certificate must be valid for that IP, which public CAs rarely issue. Use a DNS name.
 
 **Development and QA without a public certificate.** Two explicit choices; neither falls back from HTTPS to HTTP:
 
-1. Plain http to this computer only: `LocalWebHttp=1` or `WebScheme=http`. Traffic never leaves the machine, and the client turns off any proxy for it.
+1. Plain http to this computer only: `LocalWebHttp=1` (the default) or `WebScheme=http`. Traffic never leaves the machine, and the client turns off any proxy for it.
 2. HTTPS with your own CA: put a reverse proxy with a certificate from a local CA (for example one made with mkcert or openssl) in front of the bridge, and set `WebCaFile=` to that CA's certificate. The name in `ServerIP` must be in the certificate.
 
 Why not a switch that turns verification off: a client with such a switch can be talked into using it, and the owner's rule is "no HTTP fallback". Both choices above keep certificate and name checks on for every host that isn't this computer.

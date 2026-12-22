@@ -404,15 +404,8 @@ rm -rf "$TARGET_GAME_APP/Contents/MacOS/Data" \
        "$TARGET_GAME_APP/Contents/MacOS/version.txt" \
        "$TARGET_GAME_APP/Contents/MacOS/release-version.txt" 2>/dev/null || true
 
-# 7. Write config.ini, version markers, and clean macOS README.txt into Contents/Resources/.
-if [ -f "$GAME_ASSET_ROOT/config.ini" ]; then
-  cp "$GAME_ASSET_ROOT/config.ini" "$RESOURCES_DIR/config.ini"
-elif [ -f "$BUILD_DIR/config.ini" ]; then
-  cp "$BUILD_DIR/config.ini" "$RESOURCES_DIR/config.ini"
-elif [ -f "$REPO_ROOT/client/src/bin/config.ini.template" ]; then
-  cp "$REPO_ROOT/client/src/bin/config.ini.template" "$RESOURCES_DIR/config.ini"
-fi
-
+# 7. Write version markers and the macOS README.txt into Contents/Resources/. No config.ini: every player's settings
+#    are in ~/Library/Application Support/HNMO, made by the launcher or the game at the first start.
 printf '%s\n' "$CLEAN_VERSION" > "$RESOURCES_DIR/version.txt"
 printf '%s\n' "$CLEAN_VERSION" > "$RESOURCES_DIR/release-version.txt"
 
@@ -440,6 +433,7 @@ If macOS displays an unidentified-developer prompt on first launch:
 Support & Maintenance
 ---------------------
 - Options: adjust resolution, windowed mode, graphics quality, sound/music volume, and language.
+  Your settings are kept in your user Library (Application Support/HNMO) and stay there when you update HNMO.app.
 - Support -> Verify & repair game files: re-hashes Data/hnmo.pak against its signed manifest.
 - Support -> Export problem report (.zip): creates a redacted diagnostic archive without passwords/tickets.
 TXT
@@ -455,6 +449,11 @@ find "$APP_DIR" -type d -name '*.dSYM' -exec rm -rf {} + 2>/dev/null || true
 
 if find "$APP_DIR" -iname 'hnmo-server.json' | grep -q .; then
   echo "ERROR: hnmo-server.json must not be embedded inside HNMO-client-macos package." >&2
+  exit 1
+fi
+
+if find "$APP_DIR" -iname 'config.ini' | grep -q .; then
+  echo "ERROR: config.ini must not be embedded inside HNMO-client-macos package: settings are per user." >&2
   exit 1
 fi
 
@@ -474,7 +473,7 @@ if [ ! -d "$RESOURCES_DIR/licenses" ] || [ -z "$(find "$RESOURCES_DIR/licenses" 
 fi
 
 # Reject Windows drive-letter or home-directory path leaks in text/config/plist artifacts.
-if grep -rnE '([CD]:[\\/]|/(Users|home)/[A-Za-z0-9._-]+)' "$RESOURCES_DIR/README.txt" "$RESOURCES_DIR/config.ini" "$CONTENTS_DIR/Info.plist" 2>/dev/null; then
+if grep -rnE '([CD]:[\\/]|/(Users|home)/[A-Za-z0-9._-]+)' "$RESOURCES_DIR/README.txt" "$CONTENTS_DIR/Info.plist" 2>/dev/null; then
   echo "ERROR: Local Windows path leak detected inside HNMO.app." >&2
   exit 1
 fi
