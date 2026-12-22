@@ -234,6 +234,19 @@ public partial class ServerControl : ComponentBase, IDisposable
         return activeCount >= SeasonAdmissionRules.UnlinkedMaxSeasons;
     }
 
+    /// <summary>
+    /// Whether the launcher refuses to stop this season alone, because no other season would stay on
+    /// (the Arena doesn't count: it can't run by itself). The host stops the game with "Stop game servers" then.
+    /// </summary>
+    /// <param name="realm">The season.</param>
+    /// <returns>True when it is the only season that is on.</returns>
+    private bool IsOnlySeason(RealmStatusDto realm) =>
+        !string.Equals(realm.Season, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase)
+        && !this.GetRealms().Any(other =>
+            (other.Enabled || other.Running)
+            && !string.Equals(other.Season, realm.Season, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(other.Season, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase));
+
     private static string FormatDownReason(string downReason) =>
         string.Equals(downReason, SeasonAdmissionRules.HubLinkRequiredDownReason, StringComparison.OrdinalIgnoreCase)
             ? Resources.SeasonsHubLimitToggleHint
@@ -798,7 +811,13 @@ public partial class ServerControl : ComponentBase, IDisposable
 
     private sealed record BackupDto(string FileName, long SizeBytes, IReadOnlyList<string>? Databases = null);
 
-    private sealed record DiskDto(long FreeMb);
+    /// <summary>The part of <see cref="DiskUsageReport"/> this page shows; the names are the ones the launcher sends.</summary>
+    private sealed record DiskDto(long TotalDriveBytes, long FreeDriveBytes)
+    {
+        public bool IsKnown => this.TotalDriveBytes > 0;
+
+        public long FreeMb => this.FreeDriveBytes / (1024 * 1024);
+    }
 
     private sealed record PortsSummaryDto(int Web, int Admin, int ConnectServer, int Database);
 

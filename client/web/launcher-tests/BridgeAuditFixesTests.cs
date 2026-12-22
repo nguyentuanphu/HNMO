@@ -1300,7 +1300,7 @@ public sealed class BridgeAuditFixesTests
 
                 // Admin UI renders EN/VI Roll back and Discard snapshot controls (/control UI removed in A4).
                 var repoDir = new DirectoryInfo(AppContext.BaseDirectory);
-                while (repoDir is not null && !File.Exists(Path.Combine(repoDir.FullName, "client", "web", "public", "control-recovery.html")))
+                while (repoDir is not null && !File.Exists(Path.Combine(repoDir.FullName, "client", "web", "public", "home.html")))
                 {
                     repoDir = repoDir.Parent;
                 }

@@ -252,6 +252,10 @@ else
                                     </div>
                                 }
                             </div>
+                            @{
+                                var onlySeason = this.IsOnlySeason(realm);
+                                var onlySeasonHint = L("No other season is on (the Arena can't run alone). To stop it, use \"Stop game servers\" below.", "Không có season nào khác đang bật (Arena không chạy một mình được). Để tắt, hãy dùng nút \"Tắt máy chủ game\" bên dưới.");
+                            }
                             <div class="d-flex flex-wrap gap-1 mt-3">
                                 <button type="button" class="btn btn-sm btn-outline-success" id="realm-start-@realm.Season"
                                         title="@(hubBlockTip ?? (this.IsRealmStartDisabledByHubLimit(realm) ? Resources.SeasonsHubLimitToggleHint : Resources.SeasonsEnableLabel))"
@@ -266,11 +270,16 @@ else
                                     @L("Restart", "Khởi động lại")
                                 </button>
                                 <button type="button" class="btn btn-sm btn-outline-danger" id="realm-stop-@realm.Season"
-                                        disabled="@(this._busy || !this._status.LauncherEnabled || realm.State is "stopped" or "off")"
+                                        title="@(onlySeason ? onlySeasonHint : null)"
+                                        disabled="@(this._busy || !this._status.LauncherEnabled || realm.State is "stopped" or "off" || onlySeason)"
                                         @onclick='() => this.RealmActionAsync(realm.Season, "stop")'>
                                     @L("Stop", "Tắt")
-                                    </button>
-                                </div>
+                                </button>
+                            </div>
+                            @if (onlySeason && realm.State is not ("stopped" or "off"))
+                            {
+                                <div class="small text-muted mt-2" id="realm-only-season-@realm.Season">@onlySeasonHint</div>
+                            }
                             </div>
                         </div>
                     }
@@ -333,9 +342,11 @@ else
         <div class="card-body">
             @if (this._status.Disk is { } disk)
             {
-                <p class="small text-muted mb-2">
-                    @L($"Free disk: {disk.FreeMb:N0} MB | Backups size: {this._status.BackupTotalBytes / (1024d * 1024d):0.0} MB",
-                       $"Dung lượng trống: {disk.FreeMb:N0} MB | Tổng sao lưu: {this._status.BackupTotalBytes / (1024d * 1024d):0.0} MB")
+                var backupsMb = this._status.BackupTotalBytes / (1024d * 1024d);
+                <p class="small text-muted mb-2" id="server-control-disk">
+                    @(disk.IsKnown
+                        ? L($"Free disk: {disk.FreeMb:N0} MB | Backups size: {backupsMb:0.0} MB", $"Dung lượng trống: {disk.FreeMb:N0} MB | Tổng sao lưu: {backupsMb:0.0} MB")
+                        : L($"Backups size: {backupsMb:0.0} MB", $"Tổng sao lưu: {backupsMb:0.0} MB"))
                 </p>
             }
             @if (this._confirmRestoreFile is not null)

@@ -9,27 +9,16 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const BRIDGE_DIR = path.resolve(__dirname, '../../bridge');
 const PUBLIC_DIR = path.resolve(__dirname, '../../public');
 
-async function expectControlRedirectOrRecovery(
+async function expectNoControlPage(
   getResp: () => Promise<import('@playwright/test').APIResponse>,
 ): Promise<void> {
   const resp = await getResp();
-  expect([200, 302]).toContain(resp.status());
-  if (resp.status() === 302) {
-    const location = resp.headers().location ?? '';
-    expect(location).toMatch(/\/(create-host-account|server-control)$/);
-    expect(location).not.toContain('#host=');
-  } else {
-    const html = await resp.text();
-    expect(html).toContain('id="hnmo-dev-credit"');
-    expect(html).not.toContain('id="hostSignIn"');
-    expect(html).not.toContain('id="cfgMaxLogDays"');
-    expect(html).not.toContain('id="websiteConnectionCard"');
-    expect(html).not.toContain('id="hostAccountCard"');
-  }
+  expect(resp.status()).toBe(404);
+  expect(resp.headers().location).toBeUndefined();
 }
 
-test.describe('/control removal, recovery fallback, and host-token API security', () => {
-  test('serves recovery page without legacy /control DOM and enforces host token and proxy rules', async ({ request }) => {
+test.describe('/control removal and host-token API security', () => {
+  test('has no control page and enforces host token and proxy rules', async ({ request }) => {
     const tmpSave = fs.mkdtempSync(path.join(os.tmpdir(), 'hnmo-control-e2e-'));
     fs.writeFileSync(path.join(tmpSave, 'hnmo-state.json'), '{"v":1,"sections":{"test":"before"}}', 'utf8');
     fs.writeFileSync(path.join(tmpSave, 'setup-complete.json'), '{"completedUtc":"2026-12-11T00:00:00Z"}', 'utf8');
@@ -100,8 +89,8 @@ test.describe('/control removal, recovery fallback, and host-token API security'
         expect([404, 405], `${removedEndpoint} should remain removed`).toContain(res.status);
       }
 
-      await expectControlRedirectOrRecovery(() => request.get(`${base}/control`, { maxRedirects: 0 }));
-      await expectControlRedirectOrRecovery(() => request.get(`${base}/control/console`, { maxRedirects: 0 }));
+      await expectNoControlPage(() => request.get(`${base}/control`, { maxRedirects: 0 }));
+      await expectNoControlPage(() => request.get(`${base}/control/console`, { maxRedirects: 0 }));
     } finally {
       child.kill();
       await new Promise((r) => setTimeout(r, 200));
@@ -110,11 +99,11 @@ test.describe('/control removal, recovery fallback, and host-token API security'
   });
 });
 
-test('launcher keeps static control files private, redirects or serves recovery on /control/*, and requires a valid host token for /api/control/*', async ({ request }) => {
+test('launcher has no control page and requires a valid host token for /api/control/*', async ({ request }) => {
   expect((await request.get('/control.html')).status()).toBe(404);
   expect((await request.get('/control-recovery.html')).status()).toBe(404);
-  await expectControlRedirectOrRecovery(() => request.get('/control', { maxRedirects: 0 }));
-  await expectControlRedirectOrRecovery(() => request.get('/control/console', { maxRedirects: 0 }));
+  await expectNoControlPage(() => request.get('/control', { maxRedirects: 0 }));
+  await expectNoControlPage(() => request.get('/control/console', { maxRedirects: 0 }));
 
   const tokenFile = path.resolve(BRIDGE_DIR, '../save/host-setup.token');
   const hostToken = (process.env.HNMO_HOST_SETUP_TOKEN ?? (fs.existsSync(tokenFile) ? fs.readFileSync(tokenFile, 'utf8') : '')).trim();
@@ -154,5 +143,5 @@ test('F1: website setup is removed from account.html and legacy /control UI is g
   await expect(page.locator('#setupPanel')).toHaveCount(0);
   await expect(page.locator('#setupForm')).toHaveCount(0);
 
-  await expectControlRedirectOrRecovery(() => request.get('/control', { maxRedirects: 0 }));
+  await expectNoControlPage(() => request.get('/control', { maxRedirects: 0 }));
 });
