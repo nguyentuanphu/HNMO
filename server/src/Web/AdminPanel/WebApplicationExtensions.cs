@@ -284,16 +284,7 @@ public static class WebApplicationExtensions
                     }
 
                     appended = true;
-                    context.Response.Cookies.Append(
-                        CookieRequestCultureProvider.DefaultCookieName,
-                        CookieRequestCultureProvider.MakeCookieValue(new RequestCulture(langCulture, langCulture)),
-                        new CookieOptions
-                        {
-                            SameSite = SameSiteMode.Lax,
-                            IsEssential = true,
-                            HttpOnly = true,
-                            Secure = AdminRequestOrigin.IsEffectiveHttps(context),
-                        });
+                    LanguageCookie.Append(context, langCulture);
                 }
 
                 context.Response.OnStarting(() =>

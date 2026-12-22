@@ -5,7 +5,6 @@
 namespace HNMO.Web.Shared.Services;
 
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 
@@ -52,11 +51,7 @@ public class CultureController : Controller
                 return this.BadRequest();
             }
 
-            var requestCulture = new RequestCulture(supported.Name, supported.Name);
-            var cookieName = CookieRequestCultureProvider.DefaultCookieName;
-            var cookieValue = CookieRequestCultureProvider.MakeCookieValue(requestCulture);
-
-            this.HttpContext.Response.Cookies.Append(cookieName, cookieValue);
+            LanguageCookie.Append(this.HttpContext, supported.Name);
         }
 
         return this.LocalRedirect(redirectUri);

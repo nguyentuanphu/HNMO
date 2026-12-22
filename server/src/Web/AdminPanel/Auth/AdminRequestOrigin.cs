@@ -7,6 +7,7 @@ namespace HNMO.Web.AdminPanel.Auth;
 using System.Globalization;
 using System.Net;
 using HNMO.Web.AdminPanel.Services;
+using HNMO.Web.Shared.Services;
 using Microsoft.AspNetCore.Http;
 
 /// <summary>
@@ -37,24 +38,7 @@ public static class AdminRequestOrigin
     /// <returns><see langword="true"/> when transport is effectively HTTPS.</returns>
     public static bool IsEffectiveHttps(HttpContext? context)
     {
-        if (context is null)
-        {
-            return false;
-        }
-
-        if (context.Request.IsHttps)
-        {
-            return true;
-        }
-
-        if (context.Connection.RemoteIpAddress is { } remote
-            && IPAddress.IsLoopback(remote)
-            && string.Equals(context.Request.Headers["X-Forwarded-Proto"].FirstOrDefault()?.Trim(), Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        return false;
+        return context is not null && LanguageCookie.IsEffectiveHttps(context);
     }
 
     /// <summary>
