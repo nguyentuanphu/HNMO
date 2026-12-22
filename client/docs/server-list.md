@@ -1,6 +1,6 @@
 # Server List
 
-The server groups on the login screen (Valhalla, Helheim, ...), their channels,
+The server groups on the login screen (World 1, World 2, ...), their channels,
 the VIP types of the channels (Gold, Silver, ...), the texts that name a
 channel and the colors of the channel buttons come from
 `Data/Local/ServerList.json`. It replaced the encrypted
