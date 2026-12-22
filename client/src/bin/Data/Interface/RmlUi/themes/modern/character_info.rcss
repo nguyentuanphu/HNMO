@@ -85,12 +85,12 @@
 .attr-label-ene, .attr-value-ene { top: 301px; }
 .attr-label-cmd, .attr-value-cmd { top: 356px; }
 
-.attr-lines { position: absolute; width: 160px; pointer-events: none; }
-.attr-lines span { display: block; line-height: 13px; font-size: 12px; font-family: "token(font-body)"; white-space: nowrap; }
-.attr-lines-str { left: 20px; top: 145px; }
-.attr-lines-agi { left: 20px; top: 212px; }
-.attr-lines-vit { left: 20px; top: 277px; }
-.attr-lines-ene { left: 18px; top: 319px; }
+.attr-lines { position: absolute; left: 16px; right: 12px; pointer-events: none; }
+.attr-lines span { display: block; line-height: 13px; font-size: 11px; font-family: "token(font-body)"; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.attr-lines-str { top: 145px; }
+.attr-lines-agi { top: 212px; }
+.attr-lines-vit { top: 277px; }
+.attr-lines-ene { top: 319px; }
 
 /* Flat "+" button -- a generic affordance, kept simple rather than a full forged-metal square
    (too small at 16x15 to carry that much chrome); recolored to this window's own metal/border
