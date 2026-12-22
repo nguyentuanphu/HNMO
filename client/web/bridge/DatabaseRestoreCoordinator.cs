@@ -328,7 +328,6 @@ internal static class DatabaseRestoreCoordinator
                     encryptionKey: null,
                     allowLegacyUnverified: allowLegacyUnverified).ConfigureAwait(false);
 
-                restoreSucceeded = true;
                 ControlOperations.WriteRestoreSnapshotManifest(
                     runDir,
                     new RestoreSnapshotManifest
@@ -343,6 +342,9 @@ internal static class DatabaseRestoreCoordinator
                         TargetDatabases = targets,
                     },
                     restrictFile);
+
+                // Only now: until the restore is fully recorded, the recovery snapshot has to be kept.
+                restoreSucceeded = true;
                 return dbRestored;
             }
             catch (Exception restoreEx)

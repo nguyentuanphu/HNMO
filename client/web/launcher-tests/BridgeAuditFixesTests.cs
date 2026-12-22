@@ -806,6 +806,143 @@ public sealed class BridgeAuditFixesTests
         }
     }
 
+    /// <summary>The restore itself works, but it can't be recorded as completed and the rollback fails too: the snapshot is the only copy left.</summary>
+    [Test]
+    public async Task RestoreNotRecordedAndRollbackFails_KeepsTheRecoverySnapshotAsync([Values] bool fromBackupArchive)
+    {
+        // The first call (the restore of hnmo) works, all later ones (its rollback) fail.
+        var env = await CreateStubPostgresEnvAsync(failDb: "hnmo", failAfterCalls: int.MaxValue, failFromCall: 2, psqlDelayMsOnRestore: 1500);
+        try
+        {
+            var error = await RestoreWhileCompletionCannotBeRecordedAsync(env, fromBackupArchive);
+
+            Assert.That(error, Is.InstanceOf<AggregateException>());
+            var snapshotsRoot = Path.Combine(env.SaveDir, "restore-snapshots");
+            var run = Directory.GetDirectories(snapshotsRoot).Single();
+            var dump = Path.Combine(run, "db", "hnmo.sql.gz");
+            Assert.That(File.Exists(dump), Is.True, "The dump of the database as it was before the restore must stay on disk");
+            await using (var gz = new GZipStream(File.OpenRead(dump), CompressionMode.Decompress))
+            using (var reader = new StreamReader(gz))
+            {
+                Assert.That(await reader.ReadToEndAsync(), Does.Contain("LIVE_BACKUP_SQL_hnmo"));
+            }
+
+            Assert.That(
+                ControlOperations.PruneAndListPendingRestoreSnapshots(env.SaveDir, activeRunId: null, pruneTempStreams: false).Select(s => s.Id),
+                Does.Contain(Path.GetFileName(run)),
+                "The kept snapshot must still be offered for a rollback");
+        }
+        finally
+        {
+            env.Dispose();
+        }
+    }
+
+    /// <summary>The restore can't be recorded as completed, but the rollback works: everything is as before.</summary>
+    [Test]
+    public async Task RestoreNotRecordedAndRollbackWorks_PutsTheOldStateBackAsync([Values] bool fromBackupArchive)
+    {
+        var env = await CreateStubPostgresEnvAsync(failDb: null, psqlDelayMsOnRestore: 1500);
+        try
+        {
+            var error = await RestoreWhileCompletionCannotBeRecordedAsync(env, fromBackupArchive);
+
+            Assert.That(error, Is.Not.Null.And.Not.InstanceOf<AggregateException>());
+            Assert.That(File.ReadAllText(Path.Combine(env.SaveDir, "hnmo-state.json")), Is.EqualTo("{\"state\":\"live\"}"));
+            var psqlLog = File.ReadAllText(env.PsqlLogPath);
+            var restored = psqlLog.IndexOf("RESTORED_HNMO", StringComparison.Ordinal);
+            Assert.That(restored, Is.GreaterThanOrEqualTo(0));
+            Assert.That(psqlLog.LastIndexOf("LIVE_BACKUP_SQL_hnmo", StringComparison.Ordinal), Is.GreaterThan(restored), "The old database must be loaded again after the restored one");
+        }
+        finally
+        {
+            env.Dispose();
+        }
+    }
+
+    /// <summary>A restore which is recorded as completed doesn't need its snapshot anymore.</summary>
+    [Test]
+    public async Task RestoreRecorded_RemovesTheRecoverySnapshotAsync([Values] bool fromBackupArchive)
+    {
+        var env = await CreateStubPostgresEnvAsync(failDb: null);
+        try
+        {
+            await StartRestoreOfHnmoAsync(env, fromBackupArchive);
+
+            Assert.That(
+                File.ReadAllText(Path.Combine(env.SaveDir, "hnmo-state.json")),
+                Is.EqualTo(fromBackupArchive ? "{\"state\":\"backup\"}" : "{\"state\":\"live\"}"));
+            Assert.That(File.ReadAllText(env.PsqlLogPath), Does.Contain("RESTORED_HNMO").And.Not.Contain("LIVE_BACKUP_SQL_hnmo"));
+            Assert.That(Directory.GetDirectories(Path.Combine(env.SaveDir, "restore-snapshots")), Is.Empty);
+        }
+        finally
+        {
+            env.Dispose();
+        }
+    }
+
+    /// <summary>Restores hnmo from a backup archive (with save files) or from a plain dump; the live save file says "live", the one of the backup "backup".</summary>
+    private static async Task StartRestoreOfHnmoAsync(StubPostgresEnv env, bool fromBackupArchive)
+    {
+        var state = Path.Combine(env.SaveDir, "hnmo-state.json");
+        var dumpFile = Path.Combine(env.TempWorkDir, "restore-hnmo.sql");
+        File.WriteAllText(dumpFile, "-- HNMO_DB_BEGIN hnmo\n-- RESTORED_HNMO\n-- HNMO_DB_END hnmo\n");
+        if (!fromBackupArchive)
+        {
+            File.WriteAllText(state, "{\"state\":\"live\"}");
+            await env.Launcher.RestoreDatabaseSqlAsync(dumpFile, CancellationToken.None);
+            return;
+        }
+
+        // Backups are encrypted; the key of this computer must not be used or created by a test.
+        var previousKey = BackupCrypto.EnvKeyOverrideForTests;
+        BackupCrypto.EnvKeyOverrideForTests = Convert.ToBase64String(RandomNumberGenerator.GetBytes(BackupCrypto.KeySizeBytes));
+        try
+        {
+            File.WriteAllText(state, "{\"state\":\"backup\"}");
+            var backup = ControlOperations.CreateBackupZip(env.SaveDir, dumpFile, utcNow: new DateTimeOffset(2026, 12, 22, 1, 0, 0, TimeSpan.Zero));
+            File.WriteAllText(state, "{\"state\":\"live\"}");
+            await env.Launcher.ExecuteBackupRestoreAsync(env.SaveDir, backup.FileName, InstallIdChoice.KeepThisFolder, allowDatabaseRestore: true, allowMissingRealms: true);
+        }
+        finally
+        {
+            BackupCrypto.EnvKeyOverrideForTests = previousKey;
+        }
+    }
+
+    /// <summary>Runs the restore and, while the database is loaded, blocks the file through which the manifest is replaced.</summary>
+    /// <returns>The error of the restore, or <c>null</c>.</returns>
+    private static async Task<Exception?> RestoreWhileCompletionCannotBeRecordedAsync(StubPostgresEnv env, bool fromBackupArchive)
+    {
+        var restore = StartRestoreOfHnmoAsync(env, fromBackupArchive);
+        var snapshotsRoot = Path.Combine(env.SaveDir, "restore-snapshots");
+        var blocked = false;
+        while (!blocked && !restore.IsCompleted)
+        {
+            var manifest = Directory.Exists(snapshotsRoot)
+                ? Directory.GetFiles(snapshotsRoot, "snapshot-manifest.json", SearchOption.AllDirectories).SingleOrDefault()
+                : null;
+            if (manifest is not null)
+            {
+                Directory.CreateDirectory(manifest + ".restoring.tmp");
+                blocked = true;
+            }
+
+            await Task.Delay(10);
+        }
+
+        Assert.That(blocked, Is.True, "The restore ended before the manifest could be blocked");
+        try
+        {
+            await restore;
+            return null;
+        }
+        catch (Exception ex)
+        {
+            return ex;
+        }
+    }
+
     [Test]
     public async Task B1_RestoreStreamsMultiSectionDumpWithoutBufferingWholeStreamInMemoryAsync()
     {
@@ -1614,6 +1751,7 @@ public sealed class BridgeAuditFixesTests
     private static async Task<StubPostgresEnv> CreateStubPostgresEnvAsync(
         string? failDb,
         int failAfterCalls = 0,
+        int failFromCall = 1,
         int psqlDelayMsOnRestore = 0,
         bool createDbVersion = true,
         string? failDumpFlagPath = null,
@@ -1797,7 +1935,7 @@ public sealed class BridgeAuditFixesTests
                         int count = File.Exists(counterPath) ? int.Parse(File.ReadAllText(counterPath)) : 0;
                         count++;
                         File.WriteAllText(counterPath, count.ToString());
-                        if (count <= {{Math.Max(1, failAfterCalls)}}) {
+                        if (count >= {{failFromCall}} && count <= {{Math.Max(1, failAfterCalls)}}) {
                             Console.Error.WriteLine("simulated restore failure on " + db);
                             return 1;
                         }

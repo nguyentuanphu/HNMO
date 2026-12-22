@@ -2943,7 +2943,6 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     createdNew,
                     cancellationToken).ConfigureAwait(false);
 
-                restoreSucceeded = true;
                 ControlOperations.WriteRestoreSnapshotManifest(
                     runDir,
                     new RestoreSnapshotManifest
@@ -2957,6 +2956,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                         TargetDatabases = targets,
                     },
                     p => OwnerOnlyPermissions.RestrictFile(p, logger));
+
+                // Only now: until the restore is fully recorded, the recovery snapshot has to be kept.
+                restoreSucceeded = true;
             }
             catch (Exception restoreEx)
             {

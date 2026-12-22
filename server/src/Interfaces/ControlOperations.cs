@@ -850,8 +850,9 @@ public static class ControlOperations
     {
         var manifestPath = Path.Combine(runDirectory, RestoreSnapshotManifestFileName);
         var bytes = System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(manifest));
-        WriteWhole(manifestPath, bytes);
-        restrictFile?.Invoke(manifestPath);
+
+        // The permissions are set before the rename: when anything fails here, the previous state stays recorded.
+        WriteWhole(manifestPath, bytes, restrictFile);
     }
 
     /// <summary>Reads <c>snapshot-manifest.json</c> from a snapshot directory if valid.</summary>
@@ -1518,7 +1519,7 @@ public static class ControlOperations
     }
 
     /// <summary>Writes a file whole: a temporary file beside it, flushed to the disk, then renamed over it.</summary>
-    private static void WriteWhole(string path, byte[] bytes)
+    private static void WriteWhole(string path, byte[] bytes, Action<string>? restrictFile = null)
     {
         var temporary = path + ".restoring.tmp";
         try
@@ -1529,6 +1530,7 @@ public static class ControlOperations
                 stream.Flush(flushToDisk: true);
             }
 
+            restrictFile?.Invoke(temporary);
             File.Move(temporary, path, overwrite: true);
         }
         finally
