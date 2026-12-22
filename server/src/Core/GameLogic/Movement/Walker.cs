@@ -162,18 +162,16 @@ public sealed class Walker : IDisposable
         {
             await this.WaitForFirstStepAsync(walk).ConfigureAwait(false);
             await this.TakeStepsAsync(walk).ConfigureAwait(false);
+            this.End(walk);
         }
-        catch (OperationCanceledException) when (walk.Cancellation.IsCancellationRequested)
+        catch (OperationCanceledException exception) when (exception.CancellationToken == walk.Cancellation)
         {
-            // The walk was replaced or stopped.
+            // The walk was replaced or stopped, so it has already ended.
         }
         catch (Exception exception)
         {
-            this._subject.OnWalkFailed(exception);
-        }
-        finally
-        {
             this.End(walk);
+            this._subject.OnWalkFailed(exception);
         }
     }
 
@@ -222,7 +220,8 @@ public sealed class Walker : IDisposable
         // The lock guarantees that no step follows after another walk or a stop.
         lock (this._sync)
         {
-            if (this._walk != walk || !this._subject.IsActive)
+            // The walk is compared last, because the subject may end it when it is asked.
+            if (!this._subject.IsActive || this._walk != walk)
             {
                 return false;
             }

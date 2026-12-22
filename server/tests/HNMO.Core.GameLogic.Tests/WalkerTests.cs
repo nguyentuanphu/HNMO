@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.Tests;
 
+using System.Threading;
 using HNMO.Pathfinding;
 
 /// <summary>
@@ -48,7 +49,7 @@ internal class WalkerTests
         Assert.That(clock.RunningDelays, Is.Zero);
     }
 
-    /// <summary>A walk to the default point can't be told apart from no walk, but its steps happen.</summary>
+    /// <summary>The default point stands for no walk, also when it is the target of one.</summary>
     [Test]
     public void WalkToTheDefaultPointDoesNotCountAsWalking()
     {
@@ -73,6 +74,17 @@ internal class WalkerTests
 
         Assert.That(subject.Taken, Has.Count.EqualTo(3));
         Assert.That(clock.Delays, Is.EqualTo(new[] { 400, 100, 100 }));
+    }
+
+    [Test]
+    public void SpeedChangeByAnObserverCountsFromTheNextStep()
+    {
+        var (walker, subject, clock) = Create(isPaced: false);
+        subject.Performed = () => subject.StepDelay = 100;
+        Walk(walker, 10, 2);
+        clock.Advance(400);
+
+        Assert.That(clock.Delays, Is.EqualTo(new[] { 400, 100 }));
     }
 
     /// <summary>A late timer shortens the next wait, or drops it; the wait after a shortened one is longer again.</summary>
@@ -102,6 +114,33 @@ internal class WalkerTests
     }
 
     [Test]
+    public void SlowMoveCountsAsPartOfTheDelay()
+    {
+        var (walker, subject, clock) = Create(isPaced: false);
+        subject.Moving = () => clock.Advance(50);
+        Walk(walker, 10, 2);
+        clock.Advance(400);
+
+        Assert.That(clock.Delays, Is.EqualTo(new[] { 400, 350 }));
+    }
+
+    [Test]
+    public void DelayBeginsWhenTheObserversAreDone()
+    {
+        var (walker, subject, clock) = Create(isPaced: false);
+        var observers = new TaskCompletionSource();
+        subject.Observers = observers.Task;
+        Walk(walker, 10, 2);
+        clock.Advance(1000);
+        Assert.That(clock.Delays, Is.Empty);
+        Assert.That(walker.IsWalking, Is.True);
+
+        observers.SetResult();
+        Assert.That(clock.Delays, Is.EqualTo(new[] { 400 }));
+        Assert.That(subject.Taken, Has.Count.EqualTo(1));
+    }
+
+    [Test]
     public void FirstStepOfAPacedWalkKeepsItsDistanceToTheLastStep()
     {
         var (walker, subject, clock) = Create(isPaced: true);
@@ -117,6 +156,21 @@ internal class WalkerTests
         Assert.That(subject.Taken, Has.Count.EqualTo(1));
         clock.Advance(1);
         Assert.That(subject.Position, Is.EqualTo(new Point(51, 10)));
+    }
+
+    [Test]
+    public void FirstStepOfAPacedWalkWaitsForItsOwnDelay()
+    {
+        var (walker, _, clock) = Create(isPaced: true);
+        Walk(walker, 10, 1);
+        walker.Stop();
+        var straight = new WalkingStep(new(20, 10), new(21, 10), Direction.SouthEast);
+        var diagonal = new WalkingStep(new(21, 10), new(22, 11), Direction.East);
+        walker.Start(walker.Prepare(diagonal.To, new[] { straight, diagonal }));
+        Assert.That(clock.Delays[^1], Is.EqualTo(400));
+
+        walker.Start(walker.Prepare(straight.To, new[] { diagonal, straight }));
+        Assert.That(clock.Delays[^1], Is.EqualTo(600));
     }
 
     [TestCase(true, 400, 2)]
@@ -139,8 +193,8 @@ internal class WalkerTests
     {
         var input = new Random(21);
         var (walker, subject, clock) = Create(isPaced: true);
-        var times = new List<DateTime>();
-        subject.Performed = () => times.Add(clock.UtcNow);
+        var steps = new List<(DateTime Time, bool IsFirst)>();
+        subject.Performed = () => steps.Add((clock.UtcNow, subject.Taken[^1].From.X == 10));
         for (var i = 0; i < 3000; i++)
         {
             clock.Advance(input.Next(0, 60));
@@ -155,9 +209,12 @@ internal class WalkerTests
             }
         }
 
-        // Within a walk a late timer is made up for; between walks nothing is.
-        Assert.That(times, Has.Count.GreaterThan(100));
-        Assert.That((times[^1] - times[0]).TotalMilliseconds, Is.GreaterThanOrEqualTo((times.Count - 1) * 340));
+        // Timers are up to 59 ms late here. Within a walk that is made up for; between walks it isn't.
+        Assert.That(steps, Has.Count.GreaterThan(100));
+        foreach (var (step, next) in steps.Zip(steps.Skip(1)))
+        {
+            Assert.That((next.Time - step.Time).TotalMilliseconds, Is.GreaterThanOrEqualTo(next.IsFirst ? 400 : 341));
+        }
     }
 
     [Test]
@@ -219,17 +276,22 @@ internal class WalkerTests
     }
 
     [Test]
-    public void StopEndsTheWaitForTheFirstStep()
+    public void WaitForTheFirstStepEndsAtOnce()
     {
-        var (walker, subject, clock) = Create(isPaced: true);
-        Walk(walker, 10, 1);
-        clock.Advance(100);
-        Walk(walker, 20, 1);
-        Assert.That(clock.RunningDelays, Is.EqualTo(2));
-        walker.Stop();
+        Action<Walker>[] endings = [walker => walker.Stop(), walker => walker.Dispose(), walker => walker.Prepare(new(31, 10), Path(30, 1))];
+        foreach (var end in endings)
+        {
+            var (walker, subject, clock) = Create(isPaced: true);
+            Walk(walker, 10, 1);
+            clock.Advance(100);
+            Walk(walker, 20, 1);
+            Assert.That(clock.RunningDelays, Is.EqualTo(2));
+            end(walker);
 
-        Assert.That(clock.RunningDelays, Is.EqualTo(1));
-        Assert.That(subject.Errors, Is.Empty);
+            Assert.That(clock.RunningDelays, Is.EqualTo(1), "Only the wait after the step before goes on");
+            Assert.That(subject.Taken, Has.Count.EqualTo(1));
+            Assert.That(subject.Errors, Is.Empty);
+        }
     }
 
     [Test]
@@ -270,11 +332,42 @@ internal class WalkerTests
     }
 
     [Test]
+    public void InactiveObjectDoesNotBeginToWalk()
+    {
+        var (walker, subject, _) = Create(isPaced: false);
+        subject.IsActive = false;
+        Walk(walker, 10, 3);
+
+        Assert.That(subject.Taken, Is.Empty);
+        Assert.That(walker.IsWalking, Is.False);
+    }
+
+    /// <summary>Whether the object is active is asked before each step. If the answer ends the walk, the step isn't taken.</summary>
+    [Test]
+    public void QuestionForActivityCanEndTheWalk()
+    {
+        var (walker, subject, clock) = Create(isPaced: false);
+        subject.Asked = walker.Stop;
+        Walk(walker, 10, 2);
+        Assert.That(subject.Taken, Is.Empty);
+
+        subject.Asked = () =>
+        {
+            subject.Asked = null;
+            Walk(walker, 50, 2);
+        };
+        Walk(walker, 10, 2);
+        clock.Advance(400);
+        Assert.That(subject.Taken, Is.EqualTo(Path(50, 2).ToArray()));
+    }
+
+    [Test]
     public void ErrorEndsTheWalkButKeepsThePosition()
     {
         var (walker, subject, clock) = Create(isPaced: true);
         var error = new InvalidOperationException();
         subject.Performed = () => throw error;
+        subject.Failed = () => Assert.That(walker.IsWalking, Is.False, "The walk ends before its error is reported");
         Walk(walker, 10, 3);
 
         Assert.That(subject.Errors, Is.EqualTo(new[] { error }));
@@ -282,6 +375,56 @@ internal class WalkerTests
         Assert.That(walker.IsWalking, Is.False);
         clock.Advance(100);
         Assert.That(walker.TimeSinceLastStep, Is.EqualTo(TimeSpan.FromMilliseconds(100)));
+    }
+
+    [Test]
+    public void LateErrorOfAnObserverIsReported()
+    {
+        var (walker, subject, _) = Create(isPaced: false);
+        var error = new InvalidOperationException();
+        var observers = new TaskCompletionSource();
+        subject.Observers = observers.Task;
+        Walk(walker, 10, 3);
+        observers.SetException(error);
+
+        Assert.That(subject.Errors, Is.EqualTo(new[] { error }));
+        Assert.That(walker.IsWalking, Is.False);
+    }
+
+    /// <summary>Only the end of the walk itself is no error.</summary>
+    /// <param name="stops">Whether the walk is stopped before.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void CancellationInsideOfAStepIsAnError(bool stops)
+    {
+        var (walker, subject, _) = Create(isPaced: false);
+        var error = new OperationCanceledException();
+        subject.Performed = () =>
+        {
+            if (stops)
+            {
+                walker.Stop();
+            }
+
+            throw error;
+        };
+        Walk(walker, 10, 3);
+
+        Assert.That(subject.Errors, Is.EqualTo(new[] { error }));
+    }
+
+    [Test]
+    public void ErrorOfTheErrorHandlerDoesNotReachTheCaller()
+    {
+        var (walker, subject, _) = Create(isPaced: false);
+        subject.Performed = () => throw new InvalidOperationException();
+        subject.Failed = () => throw new InvalidOperationException();
+        Assert.That(() => Walk(walker, 10, 3), Throws.Nothing);
+        Assert.That(walker.IsWalking, Is.False);
+
+        subject.Performed = null;
+        Walk(walker, 50, 1);
+        Assert.That(subject.Position, Is.EqualTo(new Point(51, 10)));
     }
 
     /// <summary>Observers of a step may start another walk. The old one must not end it.</summary>
@@ -312,6 +455,7 @@ internal class WalkerTests
     {
         var (walker, subject, clock) = Create(isPaced: false);
         Assert.That(walker.TimeSinceLastStep, Is.Null);
+        subject.Moving = () => clock.Advance(50);
         subject.Performed = () => Assert.That(walker.TimeSinceLastStep, Is.EqualTo(TimeSpan.Zero));
         Walk(walker, 10, 1);
         Assert.That(subject.Errors, Is.Empty);
@@ -342,20 +486,52 @@ internal class WalkerTests
     [Test]
     public async Task NoStepFollowsAStopAsync()
     {
-        for (var round = 0; round < 200; round++)
+        // Rounds in which the walk was over before the stop prove nothing, so they don't count.
+        var interrupted = 0;
+        for (var round = 0; round < 5000 && interrupted < 200; round++)
         {
-            var subject = new Subject { StepDelay = 0.2 };
+            var subject = new Subject { StepDelay = 2 };
             using var walker = new Walker(subject, isPaced: round % 2 == 0);
             var starts = Enumerable.Range(0, 4).Select(i => Task.Run(() => Walk(walker, i * 20, 16)));
             await Task.WhenAll(starts).ConfigureAwait(false);
+            var target = walker.WalkTarget;
             walker.Stop();
             var count = subject.Taken.Count;
-            await Task.Delay(2).ConfigureAwait(false);
+            interrupted += target != NoTarget && subject.Position != target ? 1 : 0;
+            await Task.Delay(5).ConfigureAwait(false);
 
             Assert.That(subject.Taken, Has.Count.EqualTo(count));
             Assert.That(subject.Errors, Is.Empty);
             Assert.That(walker.IsWalking, Is.False);
         }
+
+        Assert.That(interrupted, Is.EqualTo(200));
+    }
+
+    /// <summary>A stop from another thread returns after the running step, not in the middle of it.</summary>
+    /// <returns>The task of the test.</returns>
+    [Test]
+    public async Task StopWaitsForTheRunningStepAsync()
+    {
+        var (walker, subject, _) = Create(isPaced: false);
+        using var isMoving = new ManualResetEventSlim();
+        using var isStopped = new ManualResetEventSlim();
+        subject.Moving = () =>
+        {
+            isMoving.Set();
+            isStopped.Wait(300);
+        };
+        var stop = Task.Run(() =>
+        {
+            isMoving.Wait();
+            walker.Stop();
+            var count = subject.Taken.Count;
+            isStopped.Set();
+            return count;
+        });
+        Walk(walker, 10, 3);
+
+        Assert.That(await stop.ConfigureAwait(false), Is.EqualTo(1), "The step was done when the stop returned");
     }
 
     private static (Walker Walker, Subject Subject, ManualClock Clock) Create(bool isPaced)
@@ -377,8 +553,20 @@ internal class WalkerTests
 
     private sealed class Subject : IWalkerSubject
     {
-        public bool IsActive { get; set; } = true;
+        private bool _isActive = true;
 
+        public bool IsActive
+        {
+            get
+            {
+                this.Asked?.Invoke();
+                return this._isActive;
+            }
+
+            set => this._isActive = value;
+        }
+
+        /// <summary>Gets or sets the time of a straight step in milliseconds. A diagonal one takes half as much again.</summary>
         public double StepDelay { get; set; } = 400;
 
         public Point Position { get; private set; }
@@ -387,23 +575,40 @@ internal class WalkerTests
 
         public List<Exception> Errors { get; } = [];
 
+        public Action? Asked { get; set; }
+
+        public Action? Moving { get; set; }
+
         public Action? Performed { get; set; }
+
+        public Action? Failed { get; set; }
+
+        /// <summary>Gets or sets the task of the observers.</summary>
+        public Task Observers { get; set; } = Task.CompletedTask;
 
         public void TakeStep(WalkingStep step)
         {
+            this.Moving?.Invoke();
             this.Position = step.To;
             this.Taken.Add(step);
         }
 
-        public TimeSpan GetStepDelay(WalkingStep step) => TimeSpan.FromMilliseconds(this.StepDelay);
+        public TimeSpan GetStepDelay(WalkingStep step)
+        {
+            return TimeSpan.FromMilliseconds(step.From.X != step.To.X && step.From.Y != step.To.Y ? this.StepDelay * 1.5 : this.StepDelay);
+        }
 
         public ValueTask OnStepPerformedAsync(WalkingStep step, TimeSpan delay)
         {
             Assert.That(delay, Is.EqualTo(this.GetStepDelay(step)));
             this.Performed?.Invoke();
-            return ValueTask.CompletedTask;
+            return new ValueTask(this.Observers);
         }
 
-        public void OnWalkFailed(Exception exception) => this.Errors.Add(exception);
+        public void OnWalkFailed(Exception exception)
+        {
+            this.Errors.Add(exception);
+            this.Failed?.Invoke();
+        }
     }
 }

@@ -117,7 +117,7 @@ internal class PositionCorrectionsTests
         Assert.That(corrections.Forgiven, Is.EqualTo(2));
     }
 
-    /// <summary>However the corrections are spread, half of the walking speed plus the limit is never exceeded.</summary>
+    /// <summary>The forgiven distance stays within its limit for random corrections.</summary>
     [Test]
     public void ForgivenDistanceIsBounded()
     {

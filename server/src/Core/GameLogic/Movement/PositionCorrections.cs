@@ -8,8 +8,7 @@ using System.Diagnostics;
 using HNMO.Pathfinding;
 
 /// <summary>
-/// Forgives small differences between the position of a client and the server, so that they don't count as speeding.
-/// The forgiven distance is limited and recovers with half of the walking speed. It isn't thread-safe.
+/// Decides which corrections of a position count as a step. It isn't thread-safe.
 /// </summary>
 public sealed class PositionCorrections
 {
