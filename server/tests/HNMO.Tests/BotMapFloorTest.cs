@@ -7,6 +7,7 @@ namespace HNMO.Tests;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Threading;
+using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic;
@@ -22,7 +23,7 @@ using MonsterSpawnArea = HNMO.Persistence.BasicModel.MonsterSpawnArea;
 
 /// <summary>
 /// Tests how bots deal with maps whose parts cannot be walked between, like the floors of the
-/// Lost Tower: following a leader to his floor.
+/// Lost Tower: hunting there through the right warp entry, and following a leader to his floor.
 /// </summary>
 [TestFixture]
 public class BotMapFloorTest
@@ -117,6 +118,85 @@ public class BotMapFloorTest
     }
 
     /// <summary>
+    /// A bot picks its hunting ground on the floor it stands on. The stronger monsters of another floor
+    /// used to win the pick, the walk there failed, and the bot stood without a ground.
+    /// </summary>
+    [Test]
+    public async ValueTask HuntingGroundIsPickedOnTheOwnFloorAsync()
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var bot = await CreateHunterAsync(gameContext).ConfigureAwait(false);
+        var (floorMap, _, _) = AddTwoFloorMap(gameContext, 5);
+        var map = new GameMap(floorMap, TimeSpan.FromMinutes(1), 8);
+        bot.SetCurrentMapSilently(map);
+        bot.Position = new Point(10, 10);
+
+        await new BotNavigator(bot).PickGroundAndTravelAsync(map, CancellationToken.None).ConfigureAwait(false);
+
+        Assert.That(bot.HuntingSpot, Is.Not.Null);
+        Assert.That(bot.HuntingSpot!.Position.X, Is.InRange(10, 15));
+        Assert.That(bot.HuntingSpot.Position.Y, Is.InRange(10, 15));
+    }
+
+    /// <summary>
+    /// A bot enters a map through the entry which leads to the monsters it came for. It used to take the first
+    /// entry of the list, which leads to a floor without them, or to a long walk.
+    /// </summary>
+    /// <param name="isConnected">Whether the map can be walked through in one piece.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async ValueTask BotWarpsNextToTheMonstersItCameForAsync(bool isConnected)
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var bot = await CreateHunterAsync(gameContext).ConfigureAwait(false);
+        var target = isConnected ? AddCorridorMap(gameContext, 2) : AddTwoFloorMap(gameContext, 2);
+        target.Map.ExitGates.First().IsSpawnGate = true;
+        bot.SetCurrentMapSilently(CreateOpenMap(3));
+
+        Assert.That(await new BotNavigator(bot, new ManualTimeProvider(Start)).TryEscapeOrWarpAsync().ConfigureAwait(false), Is.True);
+
+        Assert.That(bot.SelectedCharacter!.PositionX, Is.InRange(200, 201));
+    }
+
+    /// <summary>
+    /// A bot on the lower floor of a map warps up to a floor of the same map with clearly better monsters.
+    /// </summary>
+    [Test]
+    public async ValueTask BotWarpsToABetterFloorOfItsOwnMapAsync()
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var bot = await CreateHunterAsync(gameContext).ConfigureAwait(false);
+        var (floorMap, _, _) = AddTwoFloorMap(gameContext, 4);
+        floorMap.ExitGates.First().IsSpawnGate = true;
+        bot.SetCurrentMapSilently(new GameMap(floorMap, TimeSpan.FromMinutes(1), 8));
+        bot.Position = new Point(12, 12);
+        bot.LastAttackUtc = DateTime.UtcNow;
+
+        Assert.That(await new BotNavigator(bot, new ManualTimeProvider(Start)).TryEscapeOrWarpAsync().ConfigureAwait(false), Is.True);
+
+        Assert.That(bot.SelectedCharacter!.PositionX, Is.InRange(200, 201));
+    }
+
+    /// <summary>
+    /// Creates a bot which can safely fight the monsters of these tests.
+    /// </summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <returns>The bot.</returns>
+    internal static async ValueTask<OfflinePlayer> CreateHunterAsync(IGameContext gameContext)
+    {
+        var bot = await PlayerTestHelper.CreateOfflineLevelingPlayerAsync(gameContext).ConfigureAwait(false);
+        await bot.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+        bot.IsAlive = true;
+        bot.Attributes![Stats.Level] = 100;
+        bot.Attributes[Stats.MaximumHealth] = 1000;
+        bot.Attributes[Stats.CurrentHealth] = 1000;
+        bot.Attributes.AddElement(new SimpleElement(200, AggregateType.AddRaw), Stats.MinimumPhysBaseDmg);
+        bot.Attributes.AddElement(new SimpleElement(200, AggregateType.AddRaw), Stats.MaximumPhysBaseDmg);
+        bot.Attributes.AddElement(new SimpleElement(200, AggregateType.AddRaw), Stats.DefensePvm);
+        return bot;
+    }
+
+    /// <summary>
     /// Adds a map with a lower floor around (10,10)-(15,15) and an upper floor around (200,200)-(205,205),
     /// each with its own warp entry and monsters, to the configuration.
     /// </summary>
@@ -136,6 +216,25 @@ public class BotMapFloorTest
         }
 
         return AddMap(gameContext, number, walkable, new Point(13, 13), new Point(203, 203), new Point(200, 200));
+    }
+
+    /// <summary>
+    /// Adds a map which is one corridor from (10,10) to (201,12), with a warp entry and monsters at each end.
+    /// </summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <param name="number">The map number.</param>
+    /// <returns>The map with its two warp entries.</returns>
+    internal static (GameMapDefinition Map, WarpInfo FirstWarp, WarpInfo SecondWarp) AddCorridorMap(IGameContext gameContext, byte number)
+    {
+        var walkable = new List<Point>();
+        for (var x = 10; x <= 201; x++)
+        {
+            walkable.Add(new Point((byte)x, 10));
+            walkable.Add(new Point((byte)x, 11));
+            walkable.Add(new Point((byte)x, 12));
+        }
+
+        return AddMap(gameContext, number, walkable, new Point(15, 10), new Point(195, 10), new Point(200, 10));
     }
 
     /// <summary>
