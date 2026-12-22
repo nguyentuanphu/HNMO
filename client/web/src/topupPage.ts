@@ -1,5 +1,6 @@
 import { loadGameName } from './gameName.js';
 import { buildVietQrPayload, renderVietQrSvgDataUrl } from './vietqr.js';
+import { appendRequestedSeason } from './launchSeason.js';
 
 interface BankInfo {
   code: string;
@@ -88,6 +89,8 @@ const TEXT: Record<'vi' | 'en', Record<string, string>> = {
     expired: 'Hết hạn (nếu đã chuyển, chủ server vẫn cộng được)',
     historyHead: 'Lệnh nạp của tôi trên thiết bị này',
     storeModeOff: 'Không mở nạp coin bên trong ứng dụng cửa hàng này.',
+    betaBadge: 'Thử nghiệm (Beta)',
+    betaNotice: 'Thanh toán đang ở giai đoạn thử nghiệm (Beta). Vui lòng kiểm tra kỹ trước khi giao dịch tiền thật; chủ máy chủ tự chịu trách nhiệm về mọi giao dịch, hoàn tiền và tuân thủ quy định.',
   },
   en: {
     storeModeOff: 'Coin top-up is unavailable inside this store app.',
@@ -105,6 +108,8 @@ const TEXT: Record<'vi' | 'en', Record<string, string>> = {
     minimum: 'Minimum',
     milestonesHead: 'Top-up milestone rewards',
     milestonesNote: 'Claimed once per step when cumulative confirmed top-ups pass each threshold (open U in the game or the account page).',
+    betaBadge: 'Beta',
+    betaNotice: 'Payments are in beta. Please test before using real money; the server host is responsible for all transactions, refunds, and compliance.',
   },
 };
 
@@ -177,7 +182,7 @@ async function createPending(): Promise<void> {
   button.textContent = t('creating');
   error.hidden = true;
   try {
-    const response = await fetch('/topup/pending', {
+    const response = await fetch(appendRequestedSeason('/topup/pending'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ account: currentAccount(), amount: currentAmount(), bin: bank.bin, number: bank.account, ticket: newTicket() }),
@@ -205,7 +210,7 @@ async function refreshHistory(): Promise<void> {
   const list = tickets();
   if (!list.length) return;
   try {
-    const response = await fetch('/topup/status?t=' + encodeURIComponent(list.join(',')), { cache: 'no-store' });
+    const response = await fetch(appendRequestedSeason('/topup/status?t=' + encodeURIComponent(list.join(','))), { cache: 'no-store' });
     const data: unknown = response.ok ? await response.json() : null;
     const items = data && typeof data === 'object' ? (data as { topUps?: unknown }).topUps : null;
     history = Array.isArray(items) ? items.filter(isPendingView) : history;
@@ -396,10 +401,12 @@ if (isStoreModeActive()) {
   document.documentElement.classList.add('hnmo-store-mode');
   byId('topup').hidden = true;
   byId('milestones').hidden = true;
+  const betaNotice = document.getElementById('paymentsBetaNotice');
+  if (betaNotice) betaNotice.hidden = true;
   const notice = document.getElementById('storeModeTopupNotice');
   if (notice) notice.hidden = false;
 } else {
-  void fetch('/topup/info', { cache: 'no-cache' })
+  void fetch(appendRequestedSeason('/topup/info'), { cache: 'no-cache' })
     .then((r) => (r.ok ? r.json() as Promise<TopUpInfo> : null))
     .then((data) => {
       if (!data || !data.enabled || !Array.isArray(data.banks) || !data.banks.length) {
@@ -435,7 +442,7 @@ if (isStoreModeActive()) {
     })
     .catch(() => { byId('off').hidden = false; });
 
-  void fetch('/website/topup-milestones', { cache: 'no-store' })
+  void fetch(appendRequestedSeason('/website/topup-milestones'), { cache: 'no-store' })
     .then((r) => (r.ok ? r.json() as Promise<PublicMilestones> : null))
     .then((data) => {
       milestones = data;

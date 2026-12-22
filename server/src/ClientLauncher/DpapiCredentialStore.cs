@@ -7,8 +7,8 @@ namespace HNMO.ClientLauncher;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
-using System.Text;
 using System.Text.Json;
+using HNMO.ClientLauncher.Core;
 
 /// <summary>
 /// Stores optional per-server "Remember me" credentials encrypted with Windows DPAPI (current user scope).
@@ -33,6 +33,7 @@ public sealed class DpapiCredentialStore
     /// <summary>
     /// Saves encrypted credentials for <paramref name="serverKey"/>.
     /// </summary>
+    /// <exception cref="IOException">The saved logins can't be read or written right now. They are left as they are.</exception>
     public void Save(string serverKey, string username, string password)
     {
         if (string.IsNullOrWhiteSpace(serverKey))
@@ -40,11 +41,13 @@ public sealed class DpapiCredentialStore
             return;
         }
 
-        var map = this.LoadMap();
         var payload = JsonSerializer.SerializeToUtf8Bytes(new CredentialPayload(username, password));
-        var protectedBytes = Protect(payload);
-        map[serverKey] = Convert.ToBase64String(protectedBytes);
-        this.SaveMap(map);
+        var encoded = Convert.ToBase64String(Protect(payload));
+        this.Change(map =>
+        {
+            map[serverKey] = encoded;
+            return true;
+        });
     }
 
     /// <summary>
@@ -59,7 +62,7 @@ public sealed class DpapiCredentialStore
             return false;
         }
 
-        var map = this.LoadMap();
+        _ = this.LoadMap(out var map);
         if (!map.TryGetValue(serverKey, out var encoded) || string.IsNullOrWhiteSpace(encoded))
         {
             return false;
@@ -88,6 +91,7 @@ public sealed class DpapiCredentialStore
     /// <summary>
     /// Removes saved credentials for <paramref name="serverKey"/>.
     /// </summary>
+    /// <exception cref="IOException">The saved logins can't be read or written right now.</exception>
     public void Clear(string serverKey)
     {
         if (string.IsNullOrWhiteSpace(serverKey))
@@ -95,11 +99,7 @@ public sealed class DpapiCredentialStore
             return;
         }
 
-        var map = this.LoadMap();
-        if (map.Remove(serverKey))
-        {
-            this.SaveMap(map);
-        }
+        this.Change(map => map.Remove(serverKey));
     }
 
     private static byte[] Protect(byte[] plain)
@@ -158,35 +158,35 @@ public sealed class DpapiCredentialStore
         }
     }
 
-    private Dictionary<string, string> LoadMap()
+    private UserFileState LoadMap(out Dictionary<string, string> map)
     {
-        try
+        var state = UserFile.ReadJson<Dictionary<string, string>>(this._filePath, options: null, out var stored);
+        map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, value) in stored ?? [])
         {
-            if (!File.Exists(this._filePath))
-            {
-                return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            }
+            map[key] = value;
+        }
 
-            var json = File.ReadAllText(this._filePath, Encoding.UTF8);
-            return JsonSerializer.Deserialize<Dictionary<string, string>>(json)
-                   ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        }
-        catch (Exception)
-        {
-            return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        }
+        return state;
     }
 
-    private void SaveMap(Dictionary<string, string> map)
+    // The other servers' logins must survive: a file which is only busy is never replaced. A damaged one is, without
+    // keeping a copy, so that no old login stays behind which the player wanted forgotten.
+    private void Change(Func<Dictionary<string, string>, bool> change)
     {
-        var dir = Path.GetDirectoryName(this._filePath);
-        if (!string.IsNullOrEmpty(dir))
+        lock (UserFile.LockFor(this._filePath))
         {
-            Directory.CreateDirectory(dir);
-        }
+            var state = this.LoadMap(out var map);
+            if (state == UserFileState.Unavailable)
+            {
+                throw new IOException("The saved logins are in use by another program.");
+            }
 
-        var json = JsonSerializer.Serialize(map);
-        File.WriteAllText(this._filePath, json, Encoding.UTF8);
+            if (change(map))
+            {
+                UserFile.WriteAtomically(this._filePath, JsonSerializer.SerializeToUtf8Bytes(map));
+            }
+        }
     }
 
     [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)]

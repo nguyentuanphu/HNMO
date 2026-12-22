@@ -76,7 +76,7 @@ public sealed class FeatureGateBridgeSwitchesTests
         using var tunnel = new CloudflaredTunnelService(this._tempDir!, NullLogger.Instance, () => allowed);
 
         // Disabled -> StartAsync refuses with HTTP 403 and GetStatus reports disabled error.
-        var (okOff, statusOff, errorOff, statusObjOff) = await tunnel.StartAsync(
+        var (okOff, statusOff, errorOff, statusObjOff, keyOff) = await tunnel.StartAsync(
             18080,
             "quick",
             token: null,
@@ -84,13 +84,16 @@ public sealed class FeatureGateBridgeSwitchesTests
             CancellationToken.None).ConfigureAwait(false);
         Assert.That(okOff, Is.False);
         Assert.That(statusOff, Is.EqualTo(StatusCodes.Status403Forbidden));
-        Assert.That(errorOff, Does.Contain("whitelabel-classic:auto-tunnel"));
+        Assert.That(keyOff, Is.EqualTo("autoTunnelDisabled"));
+        Assert.That(errorOff, Does.Contain("Auto-tunnel is paused"));
+        Assert.That(errorOff, Does.Not.Contain("whitelabel-classic").And.Not.Contain("Hub"), "user-facing text must not name internal feature ids");
         Assert.That(statusObjOff.Running, Is.False);
-        Assert.That(statusObjOff.Error, Does.Contain("whitelabel-classic:auto-tunnel"));
+        Assert.That(statusObjOff.ErrorKey, Is.EqualTo("autoTunnelDisabled"));
+        Assert.That(statusObjOff.Error, Does.Not.Contain("whitelabel-classic").And.Not.Contain("Hub"));
 
         // Re-enabled -> proceeds past feature gate cleanly (reaches binary/conflict check cleanly when cloudflared missing).
         allowed = true;
-        var (okOn, statusOn, errorOn, statusObjOn) = await tunnel.StartAsync(
+        var (okOn, statusOn, errorOn, statusObjOn, keyOn) = await tunnel.StartAsync(
             18080,
             "quick",
             token: null,
@@ -99,7 +102,9 @@ public sealed class FeatureGateBridgeSwitchesTests
         Assert.That(okOn, Is.False);
         Assert.That(statusOn, Is.EqualTo(StatusCodes.Status409Conflict));
         Assert.That(errorOn, Does.Contain("cloudflared"));
+        Assert.That(keyOn, Is.EqualTo("cloudflaredNotInstalled"));
         Assert.That(statusObjOn.Error, Is.Null);
+        Assert.That(statusObjOn.ErrorKey, Is.Null);
     }
 
     [Test]

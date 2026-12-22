@@ -83,6 +83,7 @@ test('mountSeasonChooser hides Season 6.3 column when S6 is disabled and has no 
     globalThis.document = prevDoc;
   }
 });
+
 test('mountSeasonChooser hides S6 & S9 columns in Classic-only mode and renders Classic servers cleanly', () => {
   const created = [];
   const prevDoc = globalThis.document;

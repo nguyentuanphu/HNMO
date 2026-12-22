@@ -1,4 +1,5 @@
 import { currentLanguage, onLanguageChange } from './i18n.js';
+import { appendRequestedSeason } from './launchSeason.js';
 
 type Locale = 'en' | 'vi';
 type LocalName = Record<Locale, string>;
@@ -165,7 +166,7 @@ function render(): void {
 }
 
 onLanguageChange(render);
-void fetch('/website/combat-guide', { cache: 'no-store' }).then(async response => {
+void fetch(appendRequestedSeason('/website/combat-guide'), { cache: 'no-store' }).then(async response => {
   if (!response.ok) throw new Error('Combat guide unavailable');
   guide = await response.json() as CombatGuide;
 }).catch(() => { failed = true; }).finally(render);

@@ -113,6 +113,12 @@ public class ItemChatCommandPlugIn : ChatCommandPlugInBase<ItemChatCommandArgs>
             return (false, null);
         }
 
+        if (!itemDefinition.IsActive)
+        {
+            await gameMaster.ShowBlueMessageAsync($"Item {arguments.Group}:{arguments.Number} is inactive in this realm and cannot be created.").ConfigureAwait(false);
+            return (false, null);
+        }
+
         if (arguments.Level > itemDefinition.MaximumItemLevel)
         {
             await gameMaster.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.ItemLevelExceeded), itemDefinition.MaximumItemLevel).ConfigureAwait(false);

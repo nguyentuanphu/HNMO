@@ -23,7 +23,7 @@ public class LogOutHandlerPlugIn : ISubPacketHandlerPlugIn
     private readonly LogoutAction _logoutAction = new();
 
     /// <inheritdoc/>
-    public bool IsEncryptionExpected => false;
+    public bool IsEncryptionExpected => true;
 
     /// <inheritdoc/>
     public byte Key => LogOut.SubCode;

@@ -9,15 +9,23 @@ name: HNMO package
 # uploads them with the release, a pull request only builds them.
 on:
   workflow_dispatch:
+  # PR fast lane (CI speed, 1.0.8): on a pull request these heavy packaging and install matrices run only when the PR
+  # carries the label "ready-to-merge" (when it is added, or on a new push while it is on). Without the label every
+  # job below is skipped; pushes to main and manual runs are unchanged. The fast gates (builds, unit tests, web-e2e,
+  # hygiene) still run on every PR push in their own workflows.
   pull_request:
-    paths: ['client/web/tools/hnmo/**', 'client/web/tools/package-hnmo.sh', 'client/web/bridge/GameLauncher.cs', 'server/src/ClientLauncher/**', '.github/workflows/hnmo-package.yml']
+    types: [opened, synchronize, reopened, labeled]
+    # Same paths as a push to main (audit #569, owner OK 21 Dec): a ready-to-merge PR that changes any packaged code
+    # gets the package run before merge, not only after it.
+    paths: ['server/**', 'client/web/**', 'client/src/**', 'client/CMakeLists.txt', 'client/CMakePresets.json', 'client/cmake/**', 'client/ClientLibrary/**', '.github/workflows/hnmo-package.yml', 'VERSION']
   push:
     branches: [main]
     paths: ['server/**', 'client/web/**', 'client/src/**', 'client/CMakeLists.txt', 'client/CMakePresets.json', 'client/cmake/**', 'client/ClientLibrary/**', '.github/workflows/hnmo-package.yml', 'VERSION']
 
-# Only the newest push builds; an older build still running is cancelled.
+# Only the newest push builds; an older build still running is cancelled. Adding any other label to a PR gets a
+# group of its own, so it never cancels a running ready-to-merge build (its jobs are all skipped anyway).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}${{ (github.event.action == 'labeled' && github.event.label.name != 'ready-to-merge') && format('-label-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Read-only by default; only the release job writes (the GitHub release page mirror).
@@ -31,6 +39,8 @@ env:
 
 jobs:
   changes:
+    # PR fast lane: on a pull request only with the ready-to-merge label (see on: above).
+    if: ${{ github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'ready-to-merge') && (github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -61,6 +71,8 @@ jobs:
   # AL-2a: check early whether VERSION is already published on R2 or Hub /api/latest, so pushes to main without a
   # VERSION bump skip signing and release cleanly with a notice instead of failing release on version_conflict.
   version-check:
+    # PR fast lane: on a pull request only with the ready-to-merge label (see on: above).
+    if: ${{ github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'ready-to-merge') && (github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -172,6 +184,8 @@ jobs:
           fi
 
   postgres:
+    # PR fast lane: on a pull request only with the ready-to-merge label (see on: above).
+    if: ${{ github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'ready-to-merge') && (github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -354,6 +368,8 @@ jobs:
   # a download of its own (HNMO-client.zip) next to HNMO.zip. A player build (preset windows-x64: no editor, no
   # control socket). Not part of the signed update folder: the client has no updater; the release stores its SHA-256.
   client:
+    # PR fast lane: on a pull request only with the ready-to-merge label (see on: above).
+    if: ${{ github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'ready-to-merge') && (github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge')) }}
     runs-on: windows-2022
     timeout-minutes: 150
     steps:
@@ -370,14 +386,20 @@ jobs:
         run: |
           call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" -arch=amd64 -host_arch=amd64
           cd client
-          cmake --preset windows-x64
+          set "OFFICIAL_CMAKE_ARG="
+          if "%GITHUB_EVENT_NAME%"=="push" if "%GITHUB_REF%"=="refs/heads/main" set "OFFICIAL_CMAKE_ARG=-DMU_OFFICIAL_RELEASE=ON"
+          cmake --preset windows-x64 %OFFICIAL_CMAKE_ARG%
           cmake --build --preset windows-x64-release
       - name: Build the launcher (one self-contained .exe)
-        run: >
-          dotnet publish server/src/ClientLauncher/HNMO.ClientLauncher.csproj -c Release -r win-x64 --self-contained
-          -p:PublishSingleFile=true
-          -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
-          -o launcher-out
+        shell: pwsh
+        run: |
+          # pwsh 7 splits a splatted "-p:Name=value" element at the colon (MSB1001 "Unknown switch: -"),
+          # so pass the flag as one plain token whose value is true only for main pushes.
+          $officialRelease = if ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF -eq 'refs/heads/main') { 'true' } else { 'false' }
+          dotnet publish server/src/ClientLauncher/HNMO.ClientLauncher.csproj -c Release -r win-x64 --self-contained `
+            -p:PublishSingleFile=true -p:HnmoPackagedBuild=true "-p:HnmoOfficialRelease=$officialRelease" `
+            -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true `
+            -o launcher-out
       - name: Assemble HNMO-client
         shell: pwsh
         run: |
@@ -488,10 +510,12 @@ jobs:
           if [ -f pak-sign-stage/HNMO-client/Data/hnmo.pak.manifest.json ]; then
             python3 client/web/tools/package-signing.py sign-pak --official --remote-signer --tag "$version" --manifest pak-sign-stage/HNMO-client/Data/hnmo.pak.manifest.json --sig pak-sign-stage/HNMO-client/Data/hnmo.pak.manifest.json.sig
             python3 client/web/tools/package-signing.py verify-pak --manifest pak-sign-stage/HNMO-client/Data/hnmo.pak.manifest.json --sig pak-sign-stage/HNMO-client/Data/hnmo.pak.manifest.json.sig
-            rm -f HNMO-client.zip
-            (cd pak-sign-stage && zip -9 -r -q ../HNMO-client.zip HNMO-client)
-            sha256sum HNMO-client.zip > HNMO-client.zip.sha256
           fi
+          python3 client/web/tools/package-signing.py sign-client-integrity --official --remote-signer --tag "$version" --client-dir pak-sign-stage/HNMO-client --version "$version" --commit "$GITHUB_SHA"
+          python3 client/web/tools/package-signing.py verify-client-integrity --client-dir pak-sign-stage/HNMO-client --version "$version"
+          rm -f HNMO-client.zip
+          (cd pak-sign-stage && zip -9 -r -q ../HNMO-client.zip HNMO-client)
+          sha256sum HNMO-client.zip > HNMO-client.zip.sha256
           rm -rf pak-sign-stage
           python3 client/web/tools/package-signing.py sign-client --official --remote-signer --tag "$version" --zip HNMO-client.zip --version "$version" --commit "$GITHUB_SHA" --manifest HNMO-client.manifest.json --sig HNMO-client.manifest.json.sig
           python3 client/web/tools/package-signing.py verify-client --zip HNMO-client.zip --manifest HNMO-client.manifest.json --sig HNMO-client.manifest.json.sig --version "$version"
@@ -1280,6 +1304,23 @@ jobs:
             done
             test -f "per-os/$target/HNMO/manifest.json.sig"
           done
+      - name: Verify production public key in release binaries
+        env:
+          HUB_URL: ${{ vars.HUB_URL || secrets.HUB_URL }}
+          HNMO_CLIENT_PUBLIC_KEY: ${{ vars.HNMO_CLIENT_PUBLIC_KEY || '' }}
+        run: |
+          rm -rf client-key-check
+          unzip -q HNMO-client.zip -d client-key-check
+          args=(--expected-pub client/web/tools/hnmo/integrity-pub.pem --server-folder tested/HNMO --client-dir client-key-check/HNMO-client)
+          if [ "${{ steps.per-os.outputs.use }}" = "1" ]; then
+            for target in win-x64 macos linux-x64 linux-arm64; do
+              if [ -d "per-os/$target/HNMO" ]; then
+                args+=(--server-folder "per-os/$target/HNMO")
+              fi
+            done
+          fi
+          python3 client/web/tools/hnmo/verify-release-keys.py "${args[@]}"
+          rm -rf client-key-check
       # The update storage on Cloudflare R2 (owner, 2026-11-21 and 2026-11-27: downloads come from Cloudflare, not
       # GitHub; the hub's /download?os=macos|linux sends there). Fails when the R2 secrets are missing, when a stored
       # object of this version has other bytes (version_conflict: raise VERSION), or when any upload fails.

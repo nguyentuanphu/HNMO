@@ -13,6 +13,7 @@
 #include "App/Control/DrawPurityCheck.h"
 #include "Core/Utilities/DrawSpawnCheck.h"
 #include "Core/Text/Utf8.h"
+#include "Core/Text/Utf8Path.h"
 #include "App/Platform/DiagnosticFrameCaptureSchedule.h"
 #include "App/Platform/DiagnosticFrameCaptureWriter.h"
 #include "Core/Platform/OneTimeLoginTicket.h"
@@ -30,6 +31,7 @@
 #include <cstring>
 #include <cwchar>
 #include <filesystem>
+#include <limits>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -78,6 +80,9 @@
 #include "Core/Platform/WindowTitle.h"
 #include "Core/Platform/sdl3/SDLWindowFlags.h"
 #include "Core/Platform/BundledFonts.h"
+#if defined(__linux__)
+#include "HnmoIconPngData.h"
+#endif
 #include "Engine/Pathing/ZzzPath.h"
 #include "App/Platform/Windows/Local.h"
 #include "GameLogic/Items/PersonalShopTitleImp.h"
@@ -1739,6 +1744,9 @@ FontSizes CalculateFontSizes()
 }
 
 #ifdef _WIN32
+// Handles returned by AddFontMemResourceEx for the bundled fonts; removed in UnregisterBundledFonts.
+std::vector<HANDLE> g_bundledFontHandles;
+
 // Absolute path of a bundled font file (relative to ./fonts) in the resolved client directory.
 // The curated names in kBundledFonts are ASCII, so the byte-wise widen is safe.
 std::wstring BundledFontFullPath(const char* relative)
@@ -1756,37 +1764,59 @@ std::wstring BundledFontFullPath(const char* relative)
 }
 #endif
 
-// Privately register the TTFs bundled in ./fonts so GDI resolves their face
-// names even when they are not installed system-wide — parity with the
-// non-Windows GdiText shim, which reads ./fonts directly. FR_PRIVATE scopes the
-// faces to this process, leaving the system font list untouched. No-op off Windows,
-// where bundled fonts are resolved by GdiText. Shares the kBundledFonts table.
+// Mirrors RegisterBundledFonts so the process leaves no private faces behind.
+void UnregisterBundledFonts()
+{
+#ifdef _WIN32
+    for (auto it = g_bundledFontHandles.rbegin(); it != g_bundledFontHandles.rend(); ++it)
+    {
+        RemoveFontMemResourceEx(*it);
+    }
+    g_bundledFontHandles.clear();
+#endif
+}
+
+// Privately register the bundled fonts in memory (from Data/hnmo.pak or loose ./fonts
+// in dev builds) so GDI resolves their face names without installing them system-wide
+// or writing temp files. No-op off Windows, where bundled fonts are resolved by GdiText.
 bool RegisterBundledFonts()
 {
 #ifdef _WIN32
-    std::vector<std::wstring> registeredPaths;
-    const auto rollback = [&registeredPaths]()
+    UnregisterBundledFonts();
+    const auto registerPath = [](const char* relativePath)
     {
-        for (auto it = registeredPaths.rbegin(); it != registeredPaths.rend(); ++it)
-            RemoveFontResourceExW(it->c_str(), FR_PRIVATE, nullptr);
-    };
-    const auto registerPath = [&registeredPaths, &rollback](const char* relativePath)
-    {
+        const std::wstring wideRelative = Core::Text::PathFromUtf8(relativePath).wstring();
         const std::wstring path = BundledFontFullPath(relativePath);
-        if (!std::filesystem::is_regular_file(path))
+        const std::wstring& readPath =
+            (Data::SeasonData::IsPakActive() && Data::SeasonData::PakContains(wideRelative)) ? wideRelative : path;
+        std::vector<uint8_t> bytes;
+        std::string readError;
+        if (!Data::SeasonData::ReadPakOrDiskBytes(readPath, bytes, &readError) || bytes.empty())
         {
-            mu::log::Get("render")->error("GDI -- bundled font missing path='{}'", WideToUtf8(path));
-            rollback();
+            mu::log::Get("render")->error("GDI -- bundled font missing path='{}' error='{}'", WideToUtf8(path),
+                                          readError.empty() ? "empty font data" : readError);
+            UnregisterBundledFonts();
             return false;
         }
-        if (AddFontResourceExW(path.c_str(), FR_PRIVATE, nullptr) == 0)
+        if (bytes.size() > static_cast<std::size_t>(std::numeric_limits<DWORD>::max()))
         {
-            mu::log::Get("render")->error("GDI -- AddFontResourceExW failed path='{}' error={}", WideToUtf8(path),
+            mu::log::Get("render")->error("GDI -- bundled font too large path='{}' size={}", WideToUtf8(path),
+                                          bytes.size());
+            UnregisterBundledFonts();
+            return false;
+        }
+        DWORD fontCount = 0;
+        HANDLE handle = AddFontMemResourceEx(bytes.data(), static_cast<DWORD>(bytes.size()), nullptr, &fontCount);
+        if (handle == nullptr || fontCount == 0)
+        {
+            if (handle != nullptr)
+                RemoveFontMemResourceEx(handle);
+            mu::log::Get("render")->error("GDI -- AddFontMemResourceEx failed path='{}' error={}", WideToUtf8(path),
                                           GetLastError());
-            rollback();
+            UnregisterBundledFonts();
             return false;
         }
-        registeredPaths.push_back(path);
+        g_bundledFontHandles.push_back(handle);
         return true;
     };
 
@@ -1799,19 +1829,6 @@ bool RegisterBundledFonts()
         return false;
 #endif
     return true;
-}
-
-// Mirrors RegisterBundledFonts so the process leaves no private faces behind.
-void UnregisterBundledFonts()
-{
-#ifdef _WIN32
-    for (const auto& font : kBundledFonts)
-    {
-        RemoveFontResourceExW(BundledFontFullPath(font.regular).c_str(), FR_PRIVATE, nullptr);
-        RemoveFontResourceExW(BundledFontFullPath(font.bold).c_str(), FR_PRIVATE, nullptr);
-    }
-    RemoveFontResourceExW(BundledFontFullPath(kBundledFixedFont.regular).c_str(), FR_PRIVATE, nullptr);
-#endif
 }
 
 HFONT CreateFontForFamily(int size, int weight, std::string_view family)
@@ -2264,7 +2281,9 @@ bool StartClient(char* szCmdLine)
     RefreshWindowContentScale();
 
 #if defined(__linux__)
-    SDL_Surface* applicationIcon = SDL_LoadPNG(Core::Platform::GameWindowIconFile);
+    SDL_IOStream* iconStream =
+        SDL_IOFromConstMem(Core::Platform::kGameWindowIconPng, Core::Platform::kGameWindowIconPngSize);
+    SDL_Surface* applicationIcon = iconStream ? SDL_LoadPNG_IO(iconStream, true) : nullptr;
     if (applicationIcon != nullptr)
     {
         SDL_SetWindowIcon(g_sdlWindow, applicationIcon);

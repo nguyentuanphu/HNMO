@@ -5,6 +5,8 @@
 namespace HNMO.Launcher.Tests;
 
 using System.Globalization;
+using System.Net.Http;
+using System.Text.Json;
 using HNMO.Tray;
 using NUnit.Framework;
 
@@ -39,8 +41,8 @@ public class TrayStateTests
     public void BuildsUrlsWithHostTokenAndSingleInstanceKey()
     {
         Assert.That(TrayState.GameUrl(8080), Is.EqualTo("http://localhost:8080/"));
-        Assert.That(TrayState.AdminUrl(8095), Is.EqualTo("http://localhost:8095/"));
-        Assert.That(TrayState.LogUrl(8095), Is.EqualTo("http://localhost:8095/server-log"));
+        Assert.That(TrayState.AdminUrl(8095), Is.EqualTo("http://127.0.0.1:8095/"));
+        Assert.That(TrayState.LogUrl(8095), Is.EqualTo("http://127.0.0.1:8095/server-log"));
         Assert.That(TrayState.ControlUrl(8080, null), Is.EqualTo("http://localhost:8080/control"));
         Assert.That(TrayState.ControlUrl(8080, "abc123"), Is.EqualTo("http://localhost:8080/control#host=abc123"));
 
@@ -69,6 +71,8 @@ public class TrayStateTests
         Assert.That(TrayState.RealmStateLabel("starting", 42, "vi"), Is.EqualTo("Đang khởi động (42s)"));
         Assert.That(TrayState.DeveloperCreditText("en"), Is.EqualTo("Powered by HNMO, developed by HenryN"));
         Assert.That(TrayState.DeveloperCreditText("vi"), Is.EqualTo("Vận hành bởi HNMO, phát triển bởi HenryN"));
+        Assert.That(TrayState.DeveloperCreditText(en), Is.EqualTo("Powered by HNMO, developed by HenryN"));
+        Assert.That(TrayState.DeveloperCreditText(vi), Is.EqualTo("Vận hành bởi HNMO, phát triển bởi HenryN"));
     }
 
     [Test]
@@ -110,6 +114,24 @@ public class TrayStateTests
     }
 
     [Test]
+    public void TrayState_ReadPorts_Resolves8098WhenClassicOnlyEnabled()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "hnmo-tray-classic-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(dir, "save"));
+        try
+        {
+            File.WriteAllText(
+                Path.Combine(dir, "save", "hnmo-settings.json"),
+                """{"WebPort":18081,"AdminPort":8095,"SeasonSixEnabled":false,"SeasonNineEnabled":false,"ArenaEnabled":false,"ClassicEnabled":true}""");
+            Assert.That(TrayState.ReadPorts(dir), Is.EqualTo((18081, 8098)));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Test]
     public void HostWindowV2HelpersFormatCountdownBackupDumpBadgeRestoreAndHostBadgeCorrectly()
     {
         Assert.That(TrayState.FormatCountdownClock(295), Is.EqualTo("4:55"));
@@ -134,6 +156,55 @@ public class TrayStateTests
         Assert.That(TrayState.RealmStateLabel("ready", null, "en"), Is.EqualTo("Running"));
         Assert.That(TrayState.RealmStateLabel("ready", null, "vi"), Is.EqualTo("Đang chạy"));
         Assert.That(TrayState.RealmStateLabel("off", null, "en"), Is.EqualTo("Off"));
+    }
+
+    [Test]
+    public void PidParsingAndOwnershipCheckRejectUnrelatedOrReusedProcesses()
+    {
+        Assert.That(TrayState.TryParseServerPidFile("4321 638700000000000000\n", out var pid, out var ticks), Is.True);
+        Assert.That(pid, Is.EqualTo(4321));
+        Assert.That(ticks, Is.EqualTo(638700000000000000L));
+
+        Assert.That(TrayState.TryParseServerPidFile("9876", out pid, out ticks), Is.True);
+        Assert.That(pid, Is.EqualTo(9876));
+        Assert.That(ticks, Is.Null);
+        Assert.That(TrayState.TryParseServerPidFile("not-a-pid", out _, out _), Is.False);
+
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-pid-root");
+        var ownedExe = Path.Combine(root, "server", "HNMO.Startup.exe");
+        var otherExe = Path.Combine(Path.GetTempPath(), "Windows", "notepad.exe");
+        var dotnetExe = Path.Combine(Path.GetTempPath(), "dotnet", "dotnet.exe");
+        var nowTicks = 638700000000000000L;
+
+        Assert.That(TrayState.IsOwnedServerProcess("notepad", otherExe, root, expectedStartUtcTicks: null, actualStartUtcTicks: null), Is.False);
+        Assert.That(TrayState.IsOwnedServerProcess("dotnet", dotnetExe, root, expectedStartUtcTicks: null, actualStartUtcTicks: null), Is.False);
+        Assert.That(TrayState.IsOwnedServerProcess("dotnet", dotnetExe, root, expectedStartUtcTicks: nowTicks, actualStartUtcTicks: nowTicks + TimeSpan.TicksPerSecond * 20), Is.False);
+        Assert.That(TrayState.IsOwnedServerProcess("dotnet", dotnetExe, root, expectedStartUtcTicks: nowTicks, actualStartUtcTicks: nowTicks + TimeSpan.TicksPerSecond), Is.True);
+        Assert.That(TrayState.IsOwnedServerProcess("HNMO.Startup", ownedExe, root, expectedStartUtcTicks: nowTicks, actualStartUtcTicks: nowTicks), Is.True);
+
+        using var conflictDoc = JsonDocument.Parse("""{"message":"Choose target install before restore","error":"conflict"}""");
+        Assert.That(TrayState.ExtractControlErrorMessage(conflictDoc.RootElement.Clone(), "en"), Is.EqualTo("Choose target install before restore"));
+
+        using var viDoc = JsonDocument.Parse("""{"en":"Failed","vi":"Thất bại"}""");
+        Assert.That(TrayState.ExtractControlErrorMessage(viDoc.RootElement.Clone(), "vi"), Is.EqualTo("Thất bại"));
+        Assert.That(TrayState.ExtractControlErrorMessage(null, "en"), Is.Null);
+    }
+
+    [Test]
+    public void OwnershipCheckRejectsForeignOpenMuProcessesAndKeepsHnmoOwnership()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-pid-root");
+        var ownedExe = Path.Combine(root, "server", "HNMO.Startup.exe");
+        var foreignOpenMuExe = Path.Combine(Path.GetTempPath(), "OtherApp", "OpenMU.Startup.exe");
+        var foreignOtherExe = Path.Combine(Path.GetTempPath(), "OtherApp", "app.exe");
+        var nowTicks = 638700000000000000L;
+
+        Assert.That(TrayState.IsOwnedServerProcess("OpenMU", foreignOpenMuExe, root, expectedStartUtcTicks: null, actualStartUtcTicks: null), Is.False);
+        Assert.That(TrayState.IsOwnedServerProcess("OpenMU.Startup", foreignOpenMuExe, root, expectedStartUtcTicks: null, actualStartUtcTicks: null), Is.False);
+        Assert.That(TrayState.IsOwnedServerProcess("OpenMU.Startup", foreignOpenMuExe, root, expectedStartUtcTicks: nowTicks, actualStartUtcTicks: nowTicks), Is.False);
+        Assert.That(TrayState.IsOwnedServerProcess("OpenMU.Startup", mainModuleFileName: null, root, expectedStartUtcTicks: nowTicks, actualStartUtcTicks: nowTicks), Is.False);
+        Assert.That(TrayState.IsOwnedServerProcess("HNMO.Startup", foreignOtherExe, root, expectedStartUtcTicks: null, actualStartUtcTicks: null), Is.True);
+        Assert.That(TrayState.IsOwnedServerProcess("HNMO.Startup", ownedExe, root, expectedStartUtcTicks: nowTicks, actualStartUtcTicks: nowTicks), Is.True);
     }
 
     [Test]
@@ -218,6 +289,116 @@ public class TrayStateTests
         finally
         {
             Directory.Delete(dir, recursive: true);
+        }
+    }
+    [Test]
+    public void SummaryErrorAndRequestFailureTexts_NameTheReasonInEnAndVi()
+    {
+        Assert.That(TrayState.SummaryErrorText("no answer within 10 s", "en"), Is.EqualTo("Could not read status: no answer within 10 s — retrying"));
+        Assert.That(TrayState.SummaryErrorText(null, "vi"), Does.StartWith("Không đọc được trạng thái:").And.EndWith("đang thử lại"));
+
+        Assert.That(TrayState.DescribeRequestFailure(0, new TaskCanceledException(), 10, "en"), Is.EqualTo("no answer within 10 s"));
+        Assert.That(TrayState.DescribeRequestFailure(0, new TaskCanceledException(), 10, "vi"), Is.EqualTo("không phản hồi sau 10 giây"));
+        Assert.That(TrayState.DescribeRequestFailure(0, new HttpRequestException("refused"), 10, "en"), Is.EqualTo("HNMO is not answering on this computer"));
+        Assert.That(TrayState.DescribeRequestFailure(0, new JsonException("bad"), 10, "en"), Is.EqualTo("the answer could not be read"));
+        Assert.That(TrayState.DescribeRequestFailure(403, null, 10, "en"), Does.Contain("host key was refused (HTTP 403)"));
+        Assert.That(TrayState.DescribeRequestFailure(500, null, 10, "en"), Is.EqualTo("HTTP 500"));
+    }
+
+    [Test]
+    public void ConfirmTexts_NamePlayersThatWillBeDisconnected()
+    {
+        Assert.That(TrayState.RealmActionConfirmText("stop", "Season 9", 3, "en"), Is.EqualTo("Stop Season 9? 3 player(s) online there will be saved and disconnected."));
+        Assert.That(TrayState.RealmActionConfirmText("restart", "Classic 0.97d", 0, "en"), Does.StartWith("Restart Classic 0.97d?").And.Contain("No players"));
+        Assert.That(TrayState.RealmActionConfirmText("stop", "Arena", 2, "vi"), Does.StartWith("Dừng Arena?").And.Contain("2 người chơi"));
+        Assert.That(TrayState.HnmoActionConfirmText("stop", 7, "en"), Is.EqualTo("Stop HNMO for everyone? 7 player(s) online will be saved and disconnected."));
+        Assert.That(TrayState.HnmoActionConfirmText("restart", null, "vi"), Does.StartWith("Khởi động lại HNMO?"));
+        Assert.That(TrayState.StoppingProgressText(12, "en"), Is.EqualTo("Stopping… saving players (12 s)"));
+        Assert.That(TrayState.StoppingProgressText(-1, "vi"), Is.EqualTo("Đang tắt… đang lưu người chơi (0 giây)"));
+    }
+
+    [Test]
+    public void FormatControlError_PrefersLocalizedMessageFields()
+    {
+        const string body = """{"ok":false,"message":"EN text / VI text","messageEn":"Arena needs Classic.","messageVi":"Arena cần Classic.","messageKey":"arenaRequiresBase"}""";
+        Assert.That(TrayState.FormatControlError(409, body, "en"), Is.EqualTo("Arena needs Classic."));
+        Assert.That(TrayState.FormatControlError(409, body, "vi"), Is.EqualTo("Arena cần Classic."));
+    }
+
+    [Test]
+    public void CreateHostAccountUrl_Uses127001AndCarriesTheHostKeyInTheFragment()
+    {
+        Assert.That(TrayState.CreateHostAccountUrl(8080, " abc123 "), Is.EqualTo("http://127.0.0.1:8080/control#host=abc123"));
+        Assert.That(TrayState.CreateHostAccountUrl(18081, null), Is.EqualTo("http://127.0.0.1:18081/control"));
+        Assert.That(new Uri(TrayState.CreateHostAccountUrl(8080, "k")).IsLoopback, Is.True);
+    }
+
+    /// <summary>#753 review (High 1-3): only a real stop counts as "stopped".</summary>
+    [Test]
+    public void ShutdownStoppedHnmo_CountsOnlyARealStop()
+    {
+        var refused = TrayState.TryParseLastShutdownJson("""{"ok":false,"state":"refused","error":"restore running"}""");
+        var ok = TrayState.TryParseLastShutdownJson("""{"ok":true,"state":"completed"}""");
+        Assert.That(refused, Is.Not.Null);
+        Assert.That(refused!.Ok, Is.False);
+
+        // The tray's own HNMO still runs after a refused shutdown: not stopped (no "stopped" header, no second copy).
+        Assert.That(TrayState.ShutdownStoppedHnmo(refused, ownProcessExited: false), Is.False);
+        Assert.That(TrayState.ShutdownStoppedHnmo(ok, ownProcessExited: false), Is.False, "Still running whatever it answered");
+
+        // Its own HNMO exited: stopped.
+        Assert.That(TrayState.ShutdownStoppedHnmo(refused, ownProcessExited: true), Is.True);
+        Assert.That(TrayState.ShutdownStoppedHnmo(null, ownProcessExited: true), Is.True);
+
+        // An HNMO the tray follows but did not start: stopped unless the shutdown refused.
+        Assert.That(TrayState.ShutdownStoppedHnmo(refused, ownProcessExited: null), Is.False);
+        Assert.That(TrayState.ShutdownStoppedHnmo(ok, ownProcessExited: null), Is.True);
+        Assert.That(TrayState.ShutdownStoppedHnmo(null, ownProcessExited: null), Is.True);
+
+        Assert.That(TrayState.ShutdownNotStoppedText("en"), Does.Contain("did not stop"));
+        Assert.That(TrayState.ShutdownNotStoppedText("vi"), Does.Contain("chưa tắt"));
+    }
+
+    /// <summary>#753 review: realm actions answered with HTTP 202 are followed through /api/control/operations/{id}.</summary>
+    [Test]
+    public void ParseControlOperation_ReadsAcceptedDoneAndFailed()
+    {
+        static JsonElement Json(string text)
+        {
+            using var doc = JsonDocument.Parse(text);
+            return doc.RootElement.Clone();
+        }
+
+        var accepted = TrayState.ParseControlOperation(Json("""{"operationId":"op-1","action":"start","season":"s9","state":"accepted","ok":false}"""));
+        Assert.That(accepted, Is.Not.Null);
+        Assert.That(accepted!.OperationId, Is.EqualTo("op-1"));
+        Assert.That(accepted.IsFinished, Is.False);
+
+        var done = TrayState.ParseControlOperation(Json("""{"operationId":"op-1","state":"done","ok":true}"""));
+        Assert.That(done!.IsFinished, Is.True);
+        Assert.That(done.Ok, Is.True);
+
+        var failed = TrayState.ParseControlOperation(Json("""{"operationId":"op-1","state":"failed","ok":false,"error":"boom","messageEn":"Season 9 could not start.","messageVi":"Season 9 không khởi động được."}"""));
+        Assert.That(failed!.IsFinished, Is.True);
+        Assert.That(TrayState.ControlOperationMessage(failed, "en"), Is.EqualTo("Season 9 could not start."));
+        Assert.That(TrayState.ControlOperationMessage(failed, "vi"), Is.EqualTo("Season 9 không khởi động được."));
+        Assert.That(TrayState.ControlOperationMessage(failed with { MessageEn = null, MessageVi = null }, "en"), Is.EqualTo("boom"));
+
+        Assert.That(TrayState.ParseControlOperation(null), Is.Null);
+        Assert.That(TrayState.ParseControlOperation(Json("""{"ok":true}""")), Is.Null);
+        Assert.That(TrayState.ParseControlOperation(Json("[]")), Is.Null);
+    }
+
+    /// <summary>#753 review: the realm question reads naturally with 0 players, in EN and VI, in every realm.</summary>
+    [Test]
+    public void RealmPlayersImpactText_ReadsNaturallyForZeroAndMore()
+    {
+        Assert.That(TrayState.RealmPlayersImpactText(0, "en"), Is.EqualTo("No players are online there."));
+        Assert.That(TrayState.RealmPlayersImpactText(0, "vi"), Is.EqualTo("Không có người chơi online ở đó."));
+        Assert.That(TrayState.RealmPlayersImpactText(3, "en"), Does.StartWith("3 player(s) online there"));
+        foreach (var realm in new[] { "Season 6.3", "Season 9", "Arena", "Classic 0.97d" })
+        {
+            Assert.That(TrayState.RealmActionConfirmText("stop", realm, 0, "en"), Is.EqualTo($"Stop {realm}? No players are online there."));
         }
     }
 }

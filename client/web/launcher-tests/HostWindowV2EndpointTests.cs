@@ -191,6 +191,18 @@ public class HostWindowV2EndpointTests
                 Assert.That(r.GetProperty("scheduledRestart").GetProperty("active").GetBoolean(), Is.True);
             }
 
+            // No admin panel answers in this test: the host account state is unknown, so the window must not lock.
+            using (var unknownDoc = JsonDocument.Parse(await (await host.GetAsync("/api/control/host-window/summary")).Content.ReadAsStringAsync()))
+            {
+                Assert.That(unknownDoc.RootElement.GetProperty("hostAccountReady").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            }
+
+            File.WriteAllText(Path.Combine(save, HostAccountEndpoints.HostAccountReadyFileName), "{}");
+            using (var readyDoc = JsonDocument.Parse(await (await host.GetAsync("/api/control/host-window/summary")).Content.ReadAsStringAsync()))
+            {
+                Assert.That(readyDoc.RootElement.GetProperty("hostAccountReady").GetBoolean(), Is.True);
+            }
+
             var cancelResp = await host.PostAsync("/api/control/host-window/restart-countdown/cancel", null);
             Assert.That(cancelResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             using (var cancelDoc = JsonDocument.Parse(await cancelResp.Content.ReadAsStringAsync()))

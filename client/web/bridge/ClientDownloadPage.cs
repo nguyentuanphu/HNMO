@@ -5,6 +5,7 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using HNMO.Interfaces;
 
 internal sealed record ClientDownloadSeason(string Id, string Name, int Port, bool Online = true);
 
@@ -120,6 +121,44 @@ internal static class ClientDownloadPage
         return AllowedThemes.Contains(normalized) ? normalized : null;
     }
 
+    public static IReadOnlyList<ClientDownloadSeason> BuildDownloadSeasons(
+        ClientDownloadMetadata metadata,
+        int basePort,
+        bool s6Enabled,
+        bool s6Online,
+        bool s9Enabled,
+        int s9Port,
+        bool s9Online,
+        bool arenaEnabled,
+        int arenaPort,
+        bool arenaOnline,
+        bool classicEnabled,
+        int classicPort,
+        bool classicOnline)
+    {
+        var list = metadata.Seasons.ToList();
+        if (s6Enabled && !list.Any(s => string.Equals(s.Id, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase)))
+        {
+            list.Insert(0, new ClientDownloadSeason(HnmoSeasonInstance.SeasonSix, "Season 6.3", basePort, s6Online));
+        }
+
+        if (s9Enabled && !list.Any(s => string.Equals(s.Id, HnmoSeasonInstance.SeasonNine, StringComparison.OrdinalIgnoreCase)))
+        {
+            list.Add(new ClientDownloadSeason(HnmoSeasonInstance.SeasonNine, "Season 9", s9Port, s9Online));
+        }
+
+        if (arenaEnabled && !list.Any(s => string.Equals(s.Id, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase)))
+        {
+            list.Add(new ClientDownloadSeason(HnmoSeasonInstance.Arena, "Arena", arenaPort, arenaOnline));
+        }
+
+        if (classicEnabled && !list.Any(s => string.Equals(s.Id, HnmoSeasonInstance.Classic, StringComparison.OrdinalIgnoreCase)))
+        {
+            list.Add(new ClientDownloadSeason(HnmoSeasonInstance.Classic, "Classic 0.97d", classicPort, classicOnline));
+        }
+
+        return list;
+    }
     public static ClientDownloadSeasonSelection ResolveSeason(
         string? rawSeason,
         int basePort,
@@ -763,6 +802,10 @@ internal static class ClientDownloadPage
     .brand-logo[hidden] { display: none; }
     h1 { margin: 0; font-size: 22px; color: var(--gold, #c9a24a); line-height: 1.25; }
     .subtitle { margin: 4px 0 0; color: var(--muted, #9aa3b2); font-size: 13px; }
+    .os-note { margin: 12px 0 0; color: var(--text, #eef1f7); font-size: 13px; background: var(--gold-soft, rgba(201,162,74,.10)); border: 1px solid var(--gold, #c9a24a); border-radius: 8px; padding: 8px 12px; }
+    .notice.paused { background: var(--gold-soft, rgba(201,162,74,.12)); border: 1px solid var(--gold, #c9a24a); border-radius: 8px; padding: 12px 14px; margin: 14px 0; font-size: 14px; }
+    .notice.paused p { margin: 0 0 6px; }
+    .notice.paused p:last-child { margin-bottom: 0; }
     .lang-toggle { display: inline-flex; gap: 4px; background: var(--panel-strong, rgba(255,255,255,.04)); border: 1px solid var(--line, rgba(255,255,255,.14)); border-radius: 999px; padding: 3px; }
     .lang-toggle button { appearance: none; border: 0; background: transparent; color: var(--muted, #9aa3b2); padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer; }
     .lang-toggle button[aria-pressed="true"] { background: var(--gold, #c9a24a); color: #191308; }
@@ -772,10 +815,6 @@ internal static class ClientDownloadPage
     .season-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; }
     .season-links a { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line, rgba(255,255,255,.14)); color: var(--muted, #9aa3b2); text-decoration: none; font-size: 12px; font-weight: 600; }
     .season-links a[aria-current="page"] { border-color: var(--gold, #c9a24a); color: var(--gold, #c9a24a); background: var(--gold-soft, rgba(201,162,74,.14)); }
-    .os-note { margin: 12px 0 0; color: var(--text, #eef1f7); font-size: 13px; background: var(--gold-soft, rgba(201,162,74,.10)); border: 1px solid var(--gold, #c9a24a); border-radius: 8px; padding: 8px 12px; }
-    .notice.paused { background: var(--gold-soft, rgba(201,162,74,.12)); border: 1px solid var(--gold, #c9a24a); border-radius: 8px; padding: 12px 14px; margin: 14px 0; font-size: 14px; }
-    .notice.paused p { margin: 0 0 6px; }
-    .notice.paused p:last-child { margin-bottom: 0; }
     .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0; }
     a.btn { display: inline-flex; align-items: center; justify-content: center; padding: 10px 16px; border-radius: 8px; text-decoration: none; font-weight: 600; border: 1px solid var(--gold, #c9a24a); }
     a.primary { background: var(--gold, #c9a24a); color: #191308; }
@@ -789,6 +828,20 @@ internal static class ClientDownloadPage
     .back { margin-top: 18px; display: inline-block; color: var(--muted, #9aa3b2); text-decoration: none; font-size: 13px; }
     .back:hover { color: var(--text, #eef1f7); }
     footer { margin-top: 14px; color: var(--muted, #9aa3b2); font-size: 12px; text-align: center; }
+    #hnmo-dev-credit,
+    .hnmo-dev-credit {
+      display: block !important;
+      visibility: visible !important;
+      opacity: 1 !important;
+      margin-top: 18px !important;
+      padding: 6px 10px !important;
+      font: 500 12px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif !important;
+      text-align: center !important;
+      color: #eef1f7 !important;
+      background: rgba(12, 16, 24, 0.88) !important;
+      border: 1px solid rgba(212, 166, 74, 0.35) !important;
+      border-radius: 6px !important;
+    }
   </style>
 </head>
 <body data-website-page="download">
@@ -828,9 +881,11 @@ internal static class ClientDownloadPage
     </div>
     <a id="backHomeLink" class="back" href="{{safeBackHref}}" data-i18n="backHome">← Back to home</a>
   </main>
-  <footer></footer>
+  <footer>
+    <small id="hnmo-dev-credit" class="hnmo-dev-credit website-powered-by" data-i18n="devCredit" style="display:block;visibility:visible;opacity:1;margin-top:18px;padding:6px 10px;font:500 12px/1.5 system-ui,-apple-system,&quot;Segoe UI&quot;,sans-serif;text-align:center;color:#eef1f7;background:rgba(12,16,24,0.88);border:1px solid rgba(212,166,74,0.35);border-radius:6px;">Powered by HNMO, developed by HenryN</small>
+  </footer>
   <script type="module" src="/js/websiteThemeEntry.js"></script>
-  <script>{{DownloadClientScript}}</script>
+  <script>{{BuildDownloadClientScript(clientEnabled)}}</script>
 </body>
 </html>
 """;
@@ -881,11 +936,11 @@ internal static class ClientDownloadPage
         return SafeSeasonIdPattern.IsMatch(normalized) ? normalized : null;
     }
 
-    private static int FallbackSeasonPort(string seasonId, int basePort) => seasonId switch
+    internal static int FallbackSeasonPort(string seasonId, int basePort) => seasonId switch
     {
-        "s9" => basePort + 100 <= 65535 ? basePort + 100 : 44506,
-        "arena" => basePort + 200 <= 65535 ? basePort + 200 : 44606,
-        "classic" => basePort + 300 <= 65535 ? basePort + 300 : 44706,
+        "s9" => basePort + HnmoSeasonInstance.SeasonNinePortOffset <= 65535 ? basePort + HnmoSeasonInstance.SeasonNinePortOffset : 44506,
+        "arena" => basePort + HnmoSeasonInstance.ArenaPortOffset <= 65535 ? basePort + HnmoSeasonInstance.ArenaPortOffset : 44606,
+        "classic" => basePort + HnmoSeasonInstance.ClassicPortOffset <= 65535 ? basePort + HnmoSeasonInstance.ClassicPortOffset : 44706,
         _ => basePort,
     };
 
@@ -947,7 +1002,18 @@ internal static class ClientDownloadPage
         }
     }
 
-    private const string DownloadClientScript = """
+    private static string BuildDownloadClientScript(bool clientEnabled)
+        => DownloadClientScriptTemplate
+            .Replace(
+                "      /*__BTN_DOWNLOAD_CLIENT_EN__*/",
+                clientEnabled ? "      btnDownloadClient: 'Download HNMO-client.zip'," : string.Empty,
+                StringComparison.Ordinal)
+            .Replace(
+                "      /*__BTN_DOWNLOAD_CLIENT_VI__*/",
+                clientEnabled ? "      btnDownloadClient: 'Tải HNMO-client.zip'," : string.Empty,
+                StringComparison.Ordinal);
+
+    private const string DownloadClientScriptTemplate = """
 (() => {
   const card = document.getElementById('downloadCard');
   if (!card) return;
@@ -956,7 +1022,7 @@ internal static class ClientDownloadPage
       docTitleSuffix: 'Desktop client',
       pageSubtitle: 'Desktop client (Windows x64)',
       serverLabel: 'Server',
-      btnDownloadClient: 'Download HNMO-client.zip',
+      /*__BTN_DOWNLOAD_CLIENT_EN__*/
       btnDownloadMacosClient: 'Download HNMO-client-macos.zip',
       btnDownloadProfile: 'Download hnmo-server.json',
       guideTitle: 'How to play',
@@ -964,13 +1030,14 @@ internal static class ClientDownloadPage
       step2: 'Open HNMO Launcher.exe and add this server using the hnmo://join link or server list (hnmo-server.json remains available for legacy imports).',
       step3: 'Pick your realm in the launcher and press Play.',
       backHome: '← Back to home',
+      devCredit: 'Powered by HNMO, developed by HenryN',
       seasonNote: 'ConnectServer profile targets {season} ({host}:{port}). Pick the matching world in the launcher.'
     },
     vi: {
       docTitleSuffix: 'Bản tải PC',
       pageSubtitle: 'Phiên bản máy tính (Windows x64)',
       serverLabel: 'Máy chủ',
-      btnDownloadClient: 'Tải HNMO-client.zip',
+      /*__BTN_DOWNLOAD_CLIENT_VI__*/
       btnDownloadMacosClient: 'Tải HNMO-client-macos.zip',
       btnDownloadProfile: 'Tải hnmo-server.json',
       guideTitle: 'Hướng dẫn cài đặt',
@@ -978,6 +1045,7 @@ internal static class ClientDownloadPage
       step2: 'Mở HNMO Launcher.exe và thêm máy chủ qua liên kết hnmo://join hoặc danh sách máy chủ (tệp hnmo-server.json vẫn hỗ trợ nhập kiểu cũ).',
       step3: 'Chọn cụm máy chủ trong launcher và bấm Play.',
       backHome: '← Quay lại trang chủ',
+      devCredit: 'Vận hành bởi HNMO, phát triển bởi HenryN',
       seasonNote: 'Hồ sơ ConnectServer chọn sẵn {season} ({host}:{port}). Hãy chọn đúng cụm máy chủ tương ứng trong launcher.'
     }
   };

@@ -4,6 +4,7 @@
 
 #include "UI/HUD/HotKey.h"
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
+#include "UI/Hnmo/HnmoGroup6And7Windows.h"
 #include "UI/Core/WindowSystem.h"
 #include "UI/Core/WindowCommon.h" // ShowSystemMenuDialog
 #include "UI/Dialogs/CommonMessageBox.h"
@@ -147,6 +148,7 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
             PlayBuffer(SOUND_CLICK01);
             return false;
         }
+
         // g_MessageBox->IsEmpty() only sees native CMessageBoxBase-family boxes -- the
         // RmlUi-based CGenericConfirmDialog/CGenericMenuDialog primitives live outside that
         // system entirely, so without these extra checks this would hijack Esc (to open the
@@ -296,7 +298,8 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
     else if (mu::ui::window::IsPress('A'))
     {
         // The Fist Master (CLASS_TEMPLENIGHT) has its master tree too (the window and its data cover it).
-        if (gCharacterManager.IsMasterLevel(Hero->Class) == true)
+        if (GameLogic::SeasonNine::ClientState().MasterLevelEnabled()
+            && gCharacterManager.IsMasterLevel(Hero->Class) == true)
         {
             g_pNewUISystem->Toggle(mu::ui::window::INTERFACE_MASTER_LEVEL);
         }
@@ -307,8 +310,11 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
     }
     else if (mu::ui::window::IsRepeat(VK_MENU) && !mu::ui::window::IsRepeat(VK_CONTROL) && mu::ui::window::IsPress('U'))
     {
-        mu::ui::hnmo::CHnmoVipWindow::Instance().Toggle();
-        PlayBuffer(SOUND_CLICK01);
+        if (GameLogic::SeasonNine::CanToggleVipHotkey(GameLogic::SeasonNine::ClientState()))
+        {
+            mu::ui::hnmo::CHnmoVipWindow::Instance().Toggle();
+            PlayBuffer(SOUND_CLICK01);
+        }
         return false;
     }
     else if (mu::ui::window::IsPress('U'))
@@ -366,6 +372,9 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
 #ifdef PBG_ADD_INGAMESHOP_UI_MAINFRAME
     else if (mu::ui::window::IsPress('X') == true)
     {
+        if (!GameLogic::SeasonNine::ClientState().CashShopEnabled())
+            return false;
+
         g_ConsoleDebug->Write(MCD_NORMAL, L"InGameShopStatue.Txt CallStack - CHotKey.UpdateKeyEvent()");
         if (g_pInGameShop->IsInGameShopOpen() == false)
             return false;
@@ -408,6 +417,9 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
 #endif // PBG_ADD_INGAMESHOP_UI_MAINFRAME
     else if (mu::ui::window::IsPress('B'))
     {
+        if (!GameLogic::SeasonNine::ClientState().GensEnabled())
+            return false;
+
         if (!g_pNewUIGensRanking->SetGensInfo())
             return false;
 
@@ -417,12 +429,18 @@ bool mu::ui::window::CHotKey::UpdateKeyEvent()
     }
     else if (mu::ui::window::IsPress(VK_HOME) && !g_pChatInputBox->HaveFocus())
     {
+        if (!GameLogic::SeasonNine::ClientState().MuHelperEnabled())
+            return false;
+
         MUHelper::g_MuHelper.Toggle();
         PlayBuffer(SOUND_CLICK01);
         return false;
     }
     else if (mu::ui::window::IsPress('Z'))
     {
+        if (!GameLogic::SeasonNine::ClientState().MuHelperEnabled())
+            return false;
+
         g_pNewUISystem->Toggle(mu::ui::window::INTERFACE_MUHELPER);
         PlayBuffer(SOUND_CLICK01);
         return false;

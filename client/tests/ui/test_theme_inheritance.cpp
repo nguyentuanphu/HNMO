@@ -358,7 +358,7 @@ TEST_CASE("UI and Render contain no un-vetted disk-only file or directory reads 
 
 TEST_CASE("Scenes, World, Camera, Audio, Engine, and Data contain no un-vetted disk-only reads [ui][rml-theme]")
 {
-    static constexpr std::array<AllowedDiskIo, 43> kAllowlist{{
+    static constexpr std::array<AllowedDiskIo, 45> kAllowlist{{
         {"Camera/CameraMove.cpp", "Core::Utilities::FileHandle fileHandle(_wfopen(filename.c_str(), L\"wb\"));", "write-only camera walk save"},
         {"Engine/Object/ZzzObject.cpp", "_wfopen(FileName, L\"wb\")", "write-only object save"},
         {"Engine/Object/ZzzObject.cpp", "_wfopen(FileName, L\"rb\")", "dev encrypt-in-place helper"},
@@ -397,14 +397,17 @@ TEST_CASE("Scenes, World, Camera, Audio, Engine, and Data contain no un-vetted d
         {"Data/GameData/MonsterData/MonsterModelValidation.cpp", "std::filesystem::is_regular_file(resolved, ignored)", "pak-guarded above via PakContains"},
         {"Data/SeasonData/HnmoPak.cpp", "std::filesystem::is_regular_file", "pak regular-file verification"},
         {"Data/SeasonData/HnmoPak.cpp", "std::ifstream ", "pak implementation"},
+        {"Data/SeasonData/HnmoPak.cpp", "std::ifstream& in", "pak reader helper"},
+        {"Data/SeasonData/HnmoPak.h", "std::ifstream stream;", "pak persistent stream"},
         {"Data/SeasonData/SeasonDataRoot.cpp", "std::filesystem::", "SeasonData implementation"},
         {"Data/SeasonData/SeasonDataRoot.cpp", "top->is_directory(typeError)", "SeasonData season-folder enumeration"},
         {"Data/SeasonData/SeasonDataRoot.cpp", "it->is_regular_file(fileError)", "SeasonData season-folder enumeration"},
         {"Data/SeasonData/SeasonDataRoot.cpp", "CreateFileW(", "SeasonData disk fallback"},
         {"Data/SeasonData/SeasonDataRoot.cpp", "_wfopen(", "SeasonData disk fallback"},
     }};
-    static constexpr std::array<AllowedDiskIo, 1> kMoreAllowlist{{
+    static constexpr std::array<AllowedDiskIo, 2> kMoreAllowlist{{
         {"Data/SeasonData/SeasonDataRoot.cpp", "std::fopen(", "SeasonData disk fallback"},
+        {"Data/SeasonData/SeasonDataRoot.cpp", "std::ifstream in(", "SeasonData client integrity manifest read"},
     }};
     std::vector<AllowedDiskIo> allAllowed(kAllowlist.begin(), kAllowlist.end());
     allAllowed.insert(allAllowed.end(), kMoreAllowlist.begin(), kMoreAllowlist.end());

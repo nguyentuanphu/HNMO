@@ -33,6 +33,10 @@ public class ClientDownloadPageTests
         Assert.That(html, Does.Contain("https://download.hnmo.au/releases/1.0.6/HNMO-client.zip"));
         Assert.That(html, Does.Contain("/download/hnmo-server.json"));
         Assert.That(html, Does.Contain("hnmo://join"));
+        Assert.That(html, Does.Contain("id=\"hnmo-dev-credit\""));
+        Assert.That(html, Does.Contain("Powered by HNMO, developed by HenryN"));
+        Assert.That(html, Does.Contain("Vận hành bởi HNMO, phát triển bởi HenryN"));
+        Assert.That(html, Does.Contain("!important"));
     }
 
     [Test]
@@ -532,6 +536,36 @@ public class ClientDownloadPageTests
             {
                 Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json"),
             });
+    }
+
+    [Test]
+    public void DownloadClientFallbackIncludesClassicWhenEnabledInSettingsAsync()
+    {
+        var metadata = ClientDownloadPage.ParseMetadata(null);
+        var seasons = ClientDownloadPage.BuildDownloadSeasons(
+            metadata,
+            44406,
+            s6Enabled: false,
+            s6Online: false,
+            s9Enabled: false,
+            s9Port: 44506,
+            s9Online: false,
+            arenaEnabled: false,
+            arenaPort: 44606,
+            arenaOnline: false,
+            classicEnabled: true,
+            classicPort: 44706,
+            classicOnline: true);
+
+        Assert.That(seasons.Select(s => s.Id), Is.EqualTo(new[] { "classic" }));
+        Assert.That(seasons[0].Port, Is.EqualTo(44706));
+
+        var json = ClientDownloadPage.BuildServerProfileJson("My MU", "play.example.com", 44706, "classic", seasons);
+        Assert.That(json, Does.Contain("44706"));
+        Assert.That(json, Does.Contain("\"season\": \"classic\""));
+
+        var classicHtml = ClientDownloadPage.RenderHtml("My MU", "play.example.com", 44706, "https://download.hnmo.au/HNMO-client.zip", "classic", seasons);
+        Assert.That(classicHtml, Does.Contain("/download/hnmo-server.json?season=classic"), "season-aware profile download link must be rendered cleanly");
     }
 
     private sealed class RoutingHandler(Func<HttpRequestMessage, HttpResponseMessage> handle) : HttpMessageHandler

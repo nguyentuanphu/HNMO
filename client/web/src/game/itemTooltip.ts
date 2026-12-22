@@ -19,6 +19,7 @@ import { hellasTooltipLines } from './kalima.js';
 import { pentagramTooltipFor } from './pentagram.js';
 import { currentLanguage } from '../i18n.js';
 import { SOCKET_EMPTY, socketBytes } from './socketBytes.js';
+import { realmFeatures } from './seasonNineClient.js';
 import { loadSkillData, skillInfo } from './skills.js';
 
 /** A row of the tooltip. */
@@ -951,7 +952,7 @@ function computeContext(item: Item, definition: TooltipDefinition | null, charac
   states.hasOptions = slots.length > 0;
   states.excellent = excellent;
   states.ancient = item.ancientSet > 0;
-  states.socketItem = isSocketItem(item);
+  states.socketItem = realmFeatures().sockets && isSocketItem(item);
   states.upperTierWings = definition?.wingTier === 'second' || definition?.wingTier === 'third';
   states.skillLuckOrOption = item.skill || item.luck
     || additionalOptionLevel(item, definition) > 0 || (type === 13 * ITEMS_PER_GROUP + 3 && item.optionLevel > 0);
@@ -1003,9 +1004,11 @@ function computeContext(item: Item, definition: TooltipDefinition | null, charac
   const harmony = harmonyBonus(item, 0);
   let strengthReduction = harmony.strength ?? 0;
   let dexterityReduction = harmony.dexterity ?? 0;
-  for (const socket of socketsOf(item)) {
-    if (socket?.seed === 38) strengthReduction += socketReduction(socket, character);
-    else if (socket?.seed === 39) dexterityReduction += socketReduction(socket, character);
+  if (realmFeatures().sockets) {
+    for (const socket of socketsOf(item)) {
+      if (socket?.seed === 38) strengthReduction += socketReduction(socket, character);
+      else if (socket?.seed === 39) dexterityReduction += socketReduction(socket, character);
+    }
   }
   const requirements: Record<string, Requirement> = {
     Level: requirement(stats.require.level, character?.level, 0),
@@ -1392,6 +1395,7 @@ function setLines(item: Item, lines: TooltipLine[]): void {
 }
 
 function socketLines(item: Item, character: TooltipCharacter | null, lines: TooltipLine[]): void {
+  if (!realmFeatures().sockets) return;
   const options = loaded().sockets;
   const list = socketsOf(item);
   if (list.length === 0 || !options) return;

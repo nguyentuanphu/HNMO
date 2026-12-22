@@ -175,7 +175,7 @@ public sealed class HnmoSaveFolder
     public string MarkerPath(string season) => Path.Combine(
         this.Directory,
         OldDirectoryName,
-        season is HnmoSeasonInstance.SeasonNine or HnmoSeasonInstance.Arena ? $"server-moved-{season}.json" : "server-moved.json");
+        HnmoSeasonInstance.Describe(season).IsSecondary ? $"server-moved-{HnmoSeasonInstance.Parse(season)}.json" : "server-moved.json");
 
     private static HnmoSaveFolder CreateDefault()
     {
@@ -264,7 +264,7 @@ public sealed class HnmoSaveFolder
 
     private IEnumerable<(string Source, string Relative, bool IsArchive)> FindOldFiles(string program, string season)
     {
-        var secondary = season is HnmoSeasonInstance.SeasonNine or HnmoSeasonInstance.Arena;
+        var secondary = HnmoSeasonInstance.Describe(season).IsSecondary;
         string[] programFolderFiles = secondary
             ? [Path.Combine(season, HnmoStateStore.StateFileName)]
             : [HnmoStateStore.StateFileName, WorldsFileName];

@@ -71,7 +71,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
             Assert.That(launcher.DatabaseMaxConnections, Is.EqualTo(DatabaseConnectionLimits.ServerMaxConnections));
             Assert.That(await QueryScalarAsync(bin, port, "postgres", "SHOW max_connections;").ConfigureAwait(false), Is.EqualTo("300"));
             Assert.That(await QueryScalarAsync(bin, port, "postgres", "SHOW max_prepared_transactions;").ConfigureAwait(false), Is.EqualTo("64"));
-            Assert.That(DatabaseConnectionLimits.AllProgramsConnectionsFor(launcher.DatabaseMaxConnections!.Value), Is.EqualTo(235));
+            Assert.That(DatabaseConnectionLimits.AllProgramsConnectionsFor(launcher.DatabaseMaxConnections!.Value), Is.EqualTo(216));
             Assert.That(
                 DatabaseConnectionLimits.AllProgramsConnectionsFor(launcher.DatabaseMaxConnections.Value),
                 Is.LessThanOrEqualTo(launcher.DatabaseMaxConnections.Value - DatabaseConnectionLimits.ReservedConnections - DatabaseConnectionLimits.MinimumHeadroom));
@@ -408,8 +408,10 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
         using var env = CreateStubMultiRealmEnv(s9DataAvailable: true);
         var prevWebReady = GameLauncher.WebReadyTimeout;
         var prevGraceful = GameLauncher.GracefulStopTimeout;
+        var prevGracefulSave = GameLauncher.GracefulSaveTimeout;
         GameLauncher.WebReadyTimeout = TimeSpan.FromSeconds(5);
         GameLauncher.GracefulStopTimeout = TimeSpan.FromSeconds(3);
+        GameLauncher.GracefulSaveTimeout = TimeSpan.FromSeconds(3);
         try
         {
             var readiness = CreateReadiness();
@@ -514,6 +516,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
         {
             GameLauncher.WebReadyTimeout = prevWebReady;
             GameLauncher.GracefulStopTimeout = prevGraceful;
+            GameLauncher.GracefulSaveTimeout = prevGracefulSave;
         }
     }
 
@@ -1612,7 +1615,10 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
                                 string respBody = "{\"ok\":true}";
                                 string status = "200 OK";
 
-                                if (firstLine.StartsWith("POST /api/host-setup/update-notice", StringComparison.OrdinalIgnoreCase)) {
+                                if (firstLine.StartsWith("POST /api/internal/save-players", StringComparison.OrdinalIgnoreCase)) {
+                                    status = "404 Not Found";
+                                    respBody = "{}";
+                                } else if (firstLine.StartsWith("POST /api/host-setup/update-notice", StringComparison.OrdinalIgnoreCase)) {
                                     string latestBehavior = File.Exists(behaviorPath) ? File.ReadAllText(behaviorPath) : "";
                                     if (latestBehavior.IndexOf(season + ":save-fail", StringComparison.OrdinalIgnoreCase) >= 0) {
                                         AppendEvent(eventsPath, "SAVE_FAIL:" + season + ":" + pid + ":" + pgState);

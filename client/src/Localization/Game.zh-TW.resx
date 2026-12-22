@@ -1460,13 +1460,13 @@
     <value>您想合併您的物品嗎？</value>
   </data>
   <data name="Valhalla" xml:space="preserve">
-    <value>瓦爾哈拉</value>
+    <value>世界 1</value>
   </data>
   <data name="Helheim" xml:space="preserve">
-    <value>赫爾海姆</value>
+    <value>世界 2</value>
   </data>
   <data name="Midgard" xml:space="preserve">
-    <value>米德加德</value>
+    <value>世界 3</value>
   </data>
   <data name="Kara" xml:space="preserve">
     <value>卡拉</value>
@@ -1526,7 +1526,7 @@
     <value>因此，可能會發生資料遺失。</value>
   </data>
   <data name="Since Helheim server" xml:space="preserve">
-    <value>自從赫爾海姆伺服器</value>
+    <value>由於 PvP 伺服器</value>
   </data>
   <data name="tends to be crowded" xml:space="preserve">
     <value>往往很擁擠</value>

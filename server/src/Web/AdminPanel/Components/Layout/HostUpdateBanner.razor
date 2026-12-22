@@ -99,11 +99,35 @@
     internal static string BannerText(View view) => view.Phase switch
     {
         "installing" => L($"Installing HNMO {view.Latest}: HNMO restarts and this page comes back in a minute or two.", $"Đang cài HNMO {view.Latest}: HNMO khởi động lại, trang này quay lại sau một hai phút."),
-        "refused" => L($"HNMO {view.Latest} is available, but the update check refused this server ({view.LastError}). HNMO stays on {view.Current} and doesn't try again by itself; check the Server plan page.", $"Đã có HNMO {view.Latest}, nhưng máy chủ cập nhật đã từ chối máy chủ này ({view.LastError}). HNMO giữ bản {view.Current} và không tự thử lại; hãy xem trang Gói máy chủ."),
-        "failed" => L($"The update to HNMO {view.Latest} failed {view.Attempts} times ({view.LastError}). HNMO stays on {view.Current}; update on the Updates page.", $"Cập nhật lên HNMO {view.Latest} đã thất bại {view.Attempts} lần ({view.LastError}). HNMO giữ bản {view.Current}; hãy cập nhật ở trang Cập nhật."),
+        "refused" => L($"HNMO {view.Latest} is available, but the update check refused this server ({FormatLastError(view.LastError)}). HNMO stays on {view.Current} and doesn't try again by itself; check the Server plan page.", $"Đã có HNMO {view.Latest}, nhưng máy chủ cập nhật đã từ chối máy chủ này ({FormatLastError(view.LastError)}). HNMO giữ bản {view.Current} và không tự thử lại; hãy xem trang Gói máy chủ."),
+        "failed" => L($"The update to HNMO {view.Latest} failed {view.Attempts} times ({FormatLastError(view.LastError)}). HNMO stays on {view.Current}; update on the Updates page.", $"Cập nhật lên HNMO {view.Latest} đã thất bại {view.Attempts} lần ({FormatLastError(view.LastError)}). HNMO giữ bản {view.Current}; hãy cập nhật ở trang Cập nhật."),
         "countdown" => L($"HNMO {view.Latest} installs at {view.ScheduledLocal} ({view.TimeZone}): the players are being told, HNMO then restarts.", $"HNMO {view.Latest} sẽ cài lúc {view.ScheduledLocal} ({view.TimeZone}): người chơi đang được báo, sau đó HNMO khởi động lại."),
         _ => L($"HNMO {view.Latest} is available (this server runs {view.Current}). It installs by itself at the quiet time, {view.ScheduledLocal} ({view.TimeZone}), at the latest {view.DeadlineLocal}. Players get 10, 5 and 1 minutes' notice and are saved first.", $"Đã có HNMO {view.Latest} (máy chủ này chạy bản {view.Current}). Bản mới tự cài vào giờ yên tĩnh, {view.ScheduledLocal} ({view.TimeZone}), chậm nhất {view.DeadlineLocal}. Người chơi được báo trước 10, 5 và 1 phút và được lưu trước."),
     };
+
+    private static string FormatLastError(string? lastError)
+    {
+        if (string.IsNullOrWhiteSpace(lastError))
+        {
+            return L("the update service did not allow this request", "dịch vụ cập nhật không cho phép yêu cầu này");
+        }
+
+        if (lastError.Contains("licence_withdrawn", StringComparison.OrdinalIgnoreCase))
+        {
+            return L(
+                "this server licence was withdrawn; check your host account or the Server plan page",
+                "giấy phép máy chủ này đã bị thu hồi; hãy kiểm tra tài khoản chủ máy chủ hoặc trang Gói máy chủ");
+        }
+
+        if (System.Text.RegularExpressions.Regex.IsMatch(lastError, @"\bHTTP\s+[45]\d{2}\b|\b(?:status|code|returned|answered|trả về|trả lời)\s+[45]\d{2}\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+        {
+            return L(
+                "the update service could not complete this request; try again, or reopen HNMO from the icon next to the clock",
+                "dịch vụ cập nhật không hoàn tất được yêu cầu; hãy thử lại hoặc mở lại HNMO từ biểu tượng cạnh đồng hồ");
+        }
+
+        return lastError;
+    }
 
     /// <inheritdoc />
     public void Dispose()

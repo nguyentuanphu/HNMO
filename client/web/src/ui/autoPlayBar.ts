@@ -25,6 +25,13 @@ export class AutoPlayBar {
   }
 
   private closed = false;
+  private enabled = true;
+
+  setEnabled(enabled: boolean): void {
+    this.enabled = enabled;
+    const panel = this.doc?.$('#panel');
+    if (panel) panel.style.display = enabled ? '' : 'none';
+  }
 
   async open(parent: HTMLElement = document.body): Promise<void> {
     this.closed = false;
@@ -33,7 +40,10 @@ export class AutoPlayBar {
     this.doc = doc;
     this.doc.host.style.zIndex = '25';
     const panel = this.doc.$('#panel');
-    if (panel) panel.style.pointerEvents = 'auto';
+    if (panel) {
+      panel.style.pointerEvents = 'auto';
+      panel.style.display = this.enabled ? '' : 'none';
+    }
     this.place();
     this.syncHints();
   }

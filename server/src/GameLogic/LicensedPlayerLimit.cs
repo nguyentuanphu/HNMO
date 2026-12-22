@@ -159,9 +159,8 @@ public static class LicensedPlayerLimit
             var inGame = Admitted.Keys.Union(elsewhere, StringComparer.OrdinalIgnoreCase).Count();
             var alreadyIn = Admitted.ContainsKey(loginName) || elsewhere.Contains(loginName, StringComparer.OrdinalIgnoreCase);
 
-            // Over the limit, a week of grace lets more play while the admin panel asks for a licence (owner, 2026-11-20).
-            // Tampered builds (modified/invalid manifest, signature, or build stamp) never receive over-limit grace.
-            if (!alreadyIn && inGame >= effectiveMaximum && (integrityTampered || !DeveloperHub.AllowOverLimit(DateTime.UtcNow)))
+            // Enforce player capacity immediately with no over-limit grace period.
+            if (!alreadyIn && inGame >= effectiveMaximum)
             {
                 return false;
             }
@@ -289,7 +288,7 @@ public static class LicensedPlayerLimit
 
     /// <summary>
     /// Independently re-derives the allowed player cap from build integrity, signed licence, withdrawal list,
-    /// and hub unreachability past <see cref="DeveloperHub.GraceDays"/>, clamping any tampered in-memory value.
+    /// and hub unreachability past <see cref="DeveloperHub.HubOfflineGraceDays"/>, clamping any tampered in-memory value.
     /// </summary>
     /// <param name="nowUtc">The current UTC time.</param>
     /// <returns>The effective player cap.</returns>

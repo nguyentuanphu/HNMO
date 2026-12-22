@@ -10,20 +10,6 @@
 
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
     <h1 class="mb-0">@this.L("GM Manager & Command Permissions", "Quản lý GM & Phân quyền Lệnh")</h1>
-    <div class="btn-group btn-group-sm" role="group" aria-label="Language">
-        <button type="button"
-                class="btn @(this._isVi ? "btn-outline-secondary" : "btn-primary")"
-                title="Switch interface to English"
-                @onclick="() => this.SetLanguage(false)">
-            EN
-        </button>
-        <button type="button"
-                class="btn @(this._isVi ? "btn-primary" : "btn-outline-secondary")"
-                title="Chuyển giao diện sang tiếng Việt"
-                @onclick="() => this.SetLanguage(true)">
-            VI
-        </button>
-    </div>
 </div>
 
 <div class="mb-3">
@@ -137,9 +123,9 @@ else
                                type="checkbox"
                                class="form-check-input"
                                checked="@this.HasPermission(perm)"
-                               title="@GmCommandPermissionCatalog.FormatLabel(perm, this._isVi)"
+                               title="@GmCommandPermissionCatalog.FormatLabel(perm, IsVi)"
                                @onchange="e => this.TogglePermission(perm, e.Value is true)" />
-                        <label class="form-check-label" for="@inputId">@GmCommandPermissionCatalog.FormatLabel(perm, this._isVi)</label>
+                        <label class="form-check-label" for="@inputId">@GmCommandPermissionCatalog.FormatLabel(perm, IsVi)</label>
                     </div>
                 </div>
             }
@@ -249,7 +235,7 @@ else
                             <td class="small">@FormatSydney(row.TimestampUtc)</td>
                             <td class="fw-semibold">@row.GmCharacter (@row.Account)</td>
                             <td class="small font-monospace">@row.CommandText</td>
-                            <td class="small">@GmCommandPermissionCatalog.FormatLabel(row.RequiredPermission, this._isVi)</td>
+                            <td class="small">@GmCommandPermissionCatalog.FormatLabel(row.RequiredPermission, IsVi)</td>
                             <td>
                                 <span class="badge @(row.Allowed ? "bg-success" : "bg-danger")">@row.Outcome</span>
                             </td>

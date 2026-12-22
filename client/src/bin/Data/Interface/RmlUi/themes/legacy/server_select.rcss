@@ -9,7 +9,7 @@
 /* No explicit position -- .center-both (base.rcss) supplies position:absolute plus centering,
    same as sys_menu.rcss/msg_win.rcss's own #panel. */
 #panel {
-	width: 420rem;
+	width: 470rem;
 	font-family: "token(font-body)";
 	font-size: 12rem;
 	color: token(text-primary);
@@ -36,7 +36,9 @@
 	align-items: center;
 	flex-shrink: 0;
 	gap: 6rem;
-	width: 140rem;
+	min-width: 140rem;
+	max-width: 220rem;
+	width: auto;
 	height: 300rem;
 	overflow: hidden auto;
 }
@@ -80,10 +82,15 @@
 /* Keep the original 108x26 group and 193x26 server frames at their native aspect
    ratios. The shared base styles provide sprites, state colors and label press offsets. */
 .group-btn {
-	width: 108rem;
-	height: 26rem;
+	min-width: 108rem;
+	max-width: 210rem;
+	width: auto;
+	min-height: 26rem;
+	height: auto;
+	padding: 5rem 12rem;
 	text-align: center;
-	line-height: 26rem;
+	line-height: 14rem;
+	box-sizing: border-box;
 }
 /* The original 193x26 frame (tiled, base.rcss), 10px taller so the channel's name and the load
    bar below it each have room, and wider when a text needs it: every row is as wide as the longest
@@ -224,6 +231,7 @@
 	display: flex;
 	flex-direction: row;
 	flex-wrap: wrap;
+	justify-content: center;
 	gap: 6rem;
 	margin-bottom: 6rem;
 }

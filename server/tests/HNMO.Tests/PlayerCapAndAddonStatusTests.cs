@@ -309,8 +309,8 @@ public sealed class PlayerCapAndAddonStatusTests
             Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, null);
             DeveloperHub.ChangeState(s =>
             {
-                s.FirstHubUnreachableUtc = DateTime.UtcNow.AddDays(-DeveloperHub.GraceDays - 1);
-                s.LastHubReachUtc = DateTime.UtcNow.AddDays(-DeveloperHub.GraceDays - 2);
+                s.FirstHubUnreachableUtc = DateTime.UtcNow.AddDays(-DeveloperHub.HubOfflineGraceDays - 1);
+                s.LastHubReachUtc = DateTime.UtcNow.AddDays(-DeveloperHub.HubOfflineGraceDays - 2);
             });
             var pastGrace = provider.Apply(licensePath);
             Assert.That(pastGrace.IsValid, Is.False);

@@ -79,30 +79,34 @@
                             <td>
                               @if (this._isEditable)
                               {
-                                string urlPrefix;
-                                if (typeof(TItem).IsConfigurationType())
+                                var isConfigType = typeof(TItem).IsConfigurationType();
+                                if (!isConfigType || (this.ShowRawEditorLinks && !this.IsReadOnly))
                                 {
-                                  urlPrefix = "edit-config";
-                                }
-                                else if (Regex.Match(this._navigationManager.Uri, @"\/edit-(.*)\/(.+)?\/(?:HNMO|M)") is { Success: true } match)
-                                {
-                                  urlPrefix = $"edit-{match.Groups[1]}/{match.Groups[2]}";
-                                }
-                                else if (Regex.Match(this._navigationManager.Uri, @"\/edit-(.*)?\/(?:HNMO|M)") is { Success: true } matchConfig)
-                                {
-                                  urlPrefix = $"edit-{matchConfig.Groups[1]}";
-                                }
-                                else
-                                {
-                                  urlPrefix = "edit-account";
-                                }
+                                  string urlPrefix;
+                                  if (isConfigType)
+                                  {
+                                    urlPrefix = "edit-config";
+                                  }
+                                  else if (Regex.Match(this._navigationManager.Uri, @"\/edit-(.*)\/(.+)?\/(?:HNMO|M)") is { Success: true } match)
+                                  {
+                                    urlPrefix = $"edit-{match.Groups[1]}/{match.Groups[2]}";
+                                  }
+                                  else if (Regex.Match(this._navigationManager.Uri, @"\/edit-(.*)?\/(?:HNMO|M)") is { Success: true } matchConfig)
+                                  {
+                                    urlPrefix = $"edit-{matchConfig.Groups[1]}";
+                                  }
+                                  else
+                                  {
+                                    urlPrefix = "edit-account";
+                                  }
 
-                                <a title="@HelpResources.PageHelpHintNavigate" href="@($"{urlPrefix}/{typeof(TItem).FullName}/{item.Id}")" class="btn btn-primary"><span class="oi oi-pencil" aria-hidden="true"></span> @Resources.Edit</a>
+                                  <a title="@HelpResources.PageHelpHintNavigate" href="@($"{urlPrefix}/{typeof(TItem).FullName}/{item.Id}")" class="btn btn-primary"><span class="oi oi-pencil" aria-hidden="true"></span> @Resources.Edit</a>
+                                }
                               }
                             </td>
                         }
                             <td>
-                                @if (this._isEditable)
+                                @if (this._isEditable && !this.IsReadOnly)
                                 {
                                     <button title="@HelpResources.PageHelpHintDelete" type="button" class="btn btn-danger" @onclick="@(() => OnRemoveClickAsync(item.Item))"><span class="oi oi-trash" aria-hidden="true"></span> @Resources.Remove</button>
                                 }
@@ -113,12 +117,12 @@
                     <tfoot>
                         <tr>
                             <td colspan="@(3 + AdditionalColumns.Length)" class="border-bottom-0">
-                                @if (this._isAddingSupported)
+                                @if (this._isAddingSupported && !this.IsReadOnly)
                                 {
                                     <button title="@HelpResources.PageHelpHintCreate" type="button" class="btn btn-primary" @onclick="@OnAddClickAsync">@Resources.Add</button>
                                 }
 
-                                @if (this._isCreatingSupported)
+                                @if (this._isCreatingSupported && !this.IsReadOnly)
                                 {
                                     <button title="@HelpResources.PageHelpHintCreate" type="button" class="btn btn-primary" @onclick="@OnCreateClickAsync">@Resources.Create</button>
                                 }

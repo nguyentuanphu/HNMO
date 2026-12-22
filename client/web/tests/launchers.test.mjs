@@ -101,7 +101,13 @@ test('starting page: EN/VI strings, polling URL, redirect, and the launcher open
   assert.match(page, /<script type="module" src="\/js\/startingPage\.js"><\/script>/);
   const script = fs.readFileSync(path.resolve(__dirname, '../src/startingPage.ts'), 'utf8');
   assert.match(script, /\/starting\/progress/);
-  assert.match(script, /window\.location\.replace\(safeNext\(info\.nextUrl\)\)/);
+  assert.match(script, /let pendingHostToken = claimHostFromHash\(\);/);
+  assert.match(script, /let target = safeNext\(info\.nextUrl\);/);
+  assert.match(
+    script,
+    /if \(info\.firstRun && isAllowedLoopbackAdminUrl\(target\) && target\.endsWith\('\/create-host-account'\) && pendingHostToken\) \{\s*target = `\$\{target\}#host=\$\{pendingHostToken\}`;\s*pendingHostToken = null;\s*\}/,
+  );
+  assert.match(script, /window\.location\.replace\(target\);/);
   for (const text of ['is starting', 'The first start can take several minutes', 'đang khởi động', 'Lần khởi động đầu có thể mất vài phút', 'Waiting for HNMO', 'Đang chờ HNMO']) {
     assert.ok(script.includes(text), text);
   }
@@ -128,24 +134,22 @@ test('U4: starting page formats configured host name as HNMO — {realm} is star
   const startingSource = fs.readFileSync(path.resolve(__dirname, '../src/startingPage.ts'), 'utf8');
   assert.match(startingSource, /HNMO — /);
 
-  const controlHtml = fs.readFileSync(path.resolve(__dirname, '../public/control.html'), 'utf8');
-  assert.match(controlHtml, /Powered by HNMO, developed by HenryN/);
-  const footerStart = controlHtml.indexOf('<footer');
-  assert.ok(footerStart >= 0, 'control.html must render footer');
-  const footerSlice = controlHtml.slice(footerStart);
-  assert.match(footerSlice, /Powered by HNMO, developed by HenryN/);
-  assert.match(footerSlice, /HNMO Developments/);
+  assert.equal(fs.existsSync(path.resolve(__dirname, '../public/control.html')), false);
+  const createHostRazor = fs.readFileSync(path.resolve(__dirname, '../../../server/src/Web/AdminPanel/Pages/CreateHostAccount.razor'), 'utf8');
+  assert.match(createHostRazor, /HNMO Developments/);
+  assert.match(createHostRazor, /LoginLayout/);
 
   const recoveryHtml = fs.readFileSync(path.resolve(__dirname, '../public/control-recovery.html'), 'utf8');
   assert.match(recoveryHtml, /Powered by HNMO, developed by HenryN/);
 
+  const retiredCredit = new RegExp('made ' + 'by HenryN');
   const themeEntry = fs.readFileSync(path.resolve(__dirname, '../src/websiteThemeEntry.ts'), 'utf8');
   assert.match(themeEntry, /Powered by HNMO, developed by HenryN/);
-  assert.doesNotMatch(themeEntry, /made by HenryN/);
+  assert.doesNotMatch(themeEntry, retiredCredit);
 
   const resx = fs.readFileSync(path.resolve(__dirname, '../../../server/src/Web/AdminPanel/Properties/Resources.resx'), 'utf8');
   assert.match(resx, /Powered by HNMO, developed by HenryN/);
-  assert.doesNotMatch(resx, /made by HenryN/);
+  assert.doesNotMatch(resx, retiredCredit);
 });
 
 function runStopHnmoScenario({

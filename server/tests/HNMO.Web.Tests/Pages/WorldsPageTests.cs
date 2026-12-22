@@ -38,9 +38,10 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 /// <summary>
-/// bUnit and API tests for the Admin Panel Worlds page (<c>/worlds</c>) and <see cref="WebsiteController.GetWorlds"/> (ROADMAP 15.7).
+/// bUnit and API tests for the Admin Panel Worlds page (<c>/worlds</c>) and <see cref="WebsiteController.GetWorldsAsync"/> (ROADMAP 15.7).
 /// </summary>
 [TestFixture]
+[NonParallelizable]
 public sealed class WorldsPageTests
 {
     private BunitContext _context = null!;
@@ -91,14 +92,17 @@ public sealed class WorldsPageTests
 
         Assert.That(cut.Find("details.page-help").TextContent, Does.Contain("Create world from template"));
 
-        cut.Find("button[title='Chuyển giao diện sang tiếng Việt']").Click();
+        Assert.That(cut.FindAll("button[title='Chuyển giao diện sang tiếng Việt']"), Is.Empty);
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+        cut.Render();
         Assert.That(cut.Markup, Does.Contain("Quản lý Thế giới"));
         Assert.That(cut.Find("details.page-help").TextContent, Does.Contain("Tạo thế giới từ mẫu"));
     }
 
-    /// <summary>Verifies <see cref="WebsiteController.GetWorlds"/> exposes grouped world snapshots.</summary>
+    /// <summary>Verifies <see cref="WebsiteController.GetWorldsAsync"/> exposes grouped world snapshots.</summary>
+    /// <returns>A task.</returns>
     [Test]
-    public void WebsiteControllerExposesGroupedWorlds()
+    public async Task WebsiteControllerExposesGroupedWorldsAsync()
     {
         var serverMock = new Mock<IGameServer>();
         serverMock.SetupGet(s => s.Id).Returns(0);
@@ -110,7 +114,7 @@ public sealed class WorldsPageTests
             new Dictionary<int, IGameServer> { [0] = serverMock.Object },
             this._registry);
 
-        var result = controller.GetWorlds() as OkObjectResult;
+        var result = await controller.GetWorldsAsync().ConfigureAwait(false) as OkObjectResult;
         Assert.That(result, Is.Not.Null);
         Assert.That(result!.StatusCode, Is.EqualTo(200));
     }
@@ -244,6 +248,21 @@ public sealed class WorldsPageTests
 
         Assert.That(byId["main"].CachedOnlinePlayers, Is.EqualTo(9));
         Assert.That(byId["unmatched"].CachedOnlinePlayers, Is.EqualTo(7), "negative control: unmatched world keeps prior cached count");
+    }
+
+    /// <summary>Verifies <see cref="Worlds"/> includes Classic 0.97d as an explicit selectable season in #editSeason and #tplSeason.</summary>
+    [Test]
+    public void WorldsModal_ContainsClassicSeasonOption()
+    {
+        var cut = this._context.Render<Worlds>();
+        cut.Find("button[title='Load this world into rate editor']").Click();
+        var tplOptions = cut.FindAll("#tplSeason option").Select(o => o.GetAttribute("value")).ToArray();
+        var editOptions = cut.FindAll("#editSeason option").Select(o => o.GetAttribute("value")).ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(tplOptions, Does.Contain(nameof(WorldSeason.Classic)));
+            Assert.That(editOptions, Does.Contain(nameof(WorldSeason.Classic)));
+        });
     }
 
     /// <summary>

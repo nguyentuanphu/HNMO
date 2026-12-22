@@ -15,6 +15,7 @@ using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.PlayerActions.Trade;
+using HNMO.GameLogic.PlugIns.Escrow;
 using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.GameLogic.Views.Trade;
 using HNMO.Interfaces;
@@ -374,6 +375,44 @@ public class ItemTraceK4GameTests
         Assert.That(origin?.SourceKind, Is.EqualTo(ItemOriginKinds.MonsterDrop));
         Assert.That(origin!.OwnerCharacter, Is.EqualTo(player.SelectedCharacter!.Name));
         Assert.That(await ItemTraceRegistry.GetTimelineAsync(potion.Serial!.Value).ConfigureAwait(false), Is.Empty, "a potion gets its origin only, no moves");
+    }
+
+    /// <summary>Escrow holding, seizing, and returning bound items writes ItemMoveKinds.Escrow moves into ItemTrace.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task EscrowBoundItemTraceRecordsHoldSeizeAndAdminReturnAsync()
+    {
+        var serial = Guid.NewGuid();
+        GiftItemRegistry.Register(new GiftItemTag(serial, IsGift: true, IsBound: true, Guid.NewGuid(), "GiftBox", "host", "Bound gift test", DateTimeOffset.UtcNow));
+        var boundItem = new HNMO.Persistence.BasicModel.Item
+        {
+            Definition = new HNMO.Persistence.BasicModel.ItemDefinition { Group = 0, Number = 0, Name = "Kris", Width = 1, Height = 2, Durability = 20, IsTradable = true, IsStorable = true },
+            Level = 0,
+            Serial = serial,
+        };
+        var snap = new EscrowItemSnapshot
+        {
+            Group = 0,
+            Number = 0,
+            Level = 0,
+            Serial = serial,
+            NameEn = "Kris",
+        };
+
+        EscrowContractsPlugIn.TraceEscrowItemMove(boundItem, snap, "seller", "SellerChar", "buyer", null, "Held in escrow contract C-TRACE1");
+        EscrowContractsPlugIn.TraceEscrowSnapshotMove(snap, "buyer", "BuyerChar", "seller", null, "Seized/frozen paid escrow C-TRACE1: bound item held for admin");
+        EscrowContractsPlugIn.TraceEscrowSnapshotMove(snap, "admin", null, "seller", null, "Admin returned frozen bound escrow item of D-1 (contract C-TRACE1) to holder");
+        await ItemTraceRegistry.FlushAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+
+        var timeline = await ItemTraceRegistry.GetTimelineAsync(serial).ConfigureAwait(false);
+        Assert.That(timeline, Has.Count.EqualTo(3));
+        Assert.That(timeline.Select(e => e.EventKind), Is.All.EqualTo(ItemMoveKinds.Escrow));
+        Assert.That(timeline.Select(e => e.Details), Is.EqualTo(new[]
+        {
+            "Held in escrow contract C-TRACE1",
+            "Seized/frozen paid escrow C-TRACE1: bound item held for admin",
+            "Admin returned frozen bound escrow item of D-1 (contract C-TRACE1) to holder",
+        }));
     }
 
     private static HNMO.Persistence.BasicModel.Item CreateJewel() => new()

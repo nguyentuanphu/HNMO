@@ -27,7 +27,7 @@ Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs 
 
 [Icons]
 Name: "{group}\HNMO"; Filename: "{app}\web\HNMO.exe"; WorkingDir: "{app}\web"
-Name: "{group}\HNMO Control"; Filename: "http://localhost:8080/control"
+Name: "{group}\HNMO Server Control"; Filename: "http://127.0.0.1:8095/server-control"
 Name: "{group}\Uninstall HNMO"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\HNMO"; Filename: "{app}\web\HNMO.exe"; WorkingDir: "{app}\web"; Tasks: desktopicon
 

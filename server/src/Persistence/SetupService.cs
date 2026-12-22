@@ -67,14 +67,7 @@ public class SetupService
     /// <summary>
     /// Gets a value indicating whether the data is installed.
     /// </summary>
-    public bool IsInstalled
-    {
-        get
-        {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-            return this._contextProvider.DatabaseExistsAsync(cts.Token).WaitAndUnwrapException();
-        }
-    }
+    public bool IsInstalled => this.IsInstalledWithTimeout(TimeSpan.FromSeconds(3));
 
     /// <summary>
     /// Gets a value indicating whether the database requires an update.
@@ -181,6 +174,28 @@ public class SetupService
             {
                 await subscriber.Invoke().ConfigureAwait(false);
             }
+        }
+    }
+
+    /// <summary>
+    /// Checks whether the data is installed using the specified timeout.
+    /// </summary>
+    /// <param name="timeout">The timeout applied to the database existence check.</param>
+    /// <returns><c>true</c> if the database exists; otherwise, <c>false</c> on absence, check failure, or timeout.</returns>
+    internal bool IsInstalledWithTimeout(TimeSpan timeout)
+    {
+        using var cts = new CancellationTokenSource(timeout);
+        try
+        {
+            return this._contextProvider.DatabaseExistsAsync(cts.Token).WaitAndUnwrapException();
+        }
+        catch (DatabaseCheckFailedException)
+        {
+            return false;
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            return false;
         }
     }
 }

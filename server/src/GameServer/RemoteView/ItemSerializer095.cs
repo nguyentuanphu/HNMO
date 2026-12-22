@@ -53,6 +53,7 @@ public class ItemSerializer095 : IItemSerializer
     public int SerializeItem(Span<byte> target, Item item)
     {
         item.ThrowNotInitializedProperty(item.Definition is null, nameof(item.Definition));
+        target[..this.NeededSpace].Clear();
 
         var itemType = (item.Definition.Number & 0x1F) | (item.Definition.Group << 5);
         target[0] = (byte)(itemType & 0xFF);

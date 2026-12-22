@@ -31,7 +31,10 @@ test.beforeAll(async () => {
       `--HNMO:DataPath=${DATA_DIR}`,
       '--Launcher:Enabled=false',
     ],
-    { cwd: BRIDGE_DIR },
+    {
+      cwd: BRIDGE_DIR,
+      env: { ...process.env, HNMO_DEVELOPER_HUB: 'off' },
+    },
   );
   for (let i = 0; i < 40; i++) {
     try {

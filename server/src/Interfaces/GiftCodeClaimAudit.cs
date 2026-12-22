@@ -16,6 +16,8 @@ using System.Threading;
 /// <param name="ItemCount">Items given.</param>
 /// <param name="CoinCount">Coins given.</param>
 /// <param name="AtUtc">When it was given.</param>
+/// <param name="CoinType">Cash shop coin type name (for coin claims).</param>
+/// <param name="Zen">Zen amount given (for item/Zen claims).</param>
 public sealed record GiftCodeClaim(
     string Reference,
     string Code,
@@ -25,7 +27,9 @@ public sealed record GiftCodeClaim(
     string? CharacterName,
     long ItemCount,
     long CoinCount,
-    DateTime AtUtc);
+    DateTime AtUtc,
+    string? CoinType = null,
+    long Zen = 0);
 
 /// <summary>
 /// Sends every delivered gift code claim to the admin audit (set by the admin panel host), so the weekly gift summary
@@ -45,7 +49,7 @@ public static class GiftCodeClaimAudit
     /// <param name="claim">The claim.</param>
     public static void Record(GiftCodeClaim claim)
     {
-        if (claim is null || (claim.ItemCount <= 0 && claim.CoinCount <= 0) || Sink is not { } sink)
+        if (claim is null || (claim.ItemCount <= 0 && claim.CoinCount <= 0 && claim.Zen <= 0) || Sink is not { } sink)
         {
             return;
         }

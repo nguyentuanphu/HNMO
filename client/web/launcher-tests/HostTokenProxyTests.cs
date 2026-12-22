@@ -23,20 +23,20 @@ public class HostTokenProxyTests
     {
         var webRoot = Path.Combine(Path.GetTempPath(), "hnmo-hosttoken-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(webRoot);
-        await File.WriteAllTextAsync(Path.Combine(webRoot, "control.html"), "<!doctype html><title>control</title>");
+        await File.WriteAllTextAsync(Path.Combine(webRoot, "control-recovery.html"), "<!doctype html><title>recovery</title>");
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Services.AddHttpClient();
         await using var app = builder.Build();
         using var http = new HttpClient();
-        var options = new LauncherOptions { HostSetupToken = Secret, SavePath = Path.Combine(webRoot, "save") };
+        var options = new LauncherOptions { HostSetupToken = Secret, AdminUrl = "http://127.0.0.1:1", SavePath = Path.Combine(webRoot, "save") };
         ControlEndpoints.Map(app, null, null, options, webRoot, webRoot, http, NullLogger.Instance);
         try
         {
             await app.StartAsync();
             var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
-            using var handler = new HttpClientHandler { CookieContainer = new CookieContainer(), UseCookies = true };
+            using var handler = new HttpClientHandler { CookieContainer = new CookieContainer(), UseCookies = true, AllowAutoRedirect = false };
             using var visitor = new HttpClient(handler) { BaseAddress = new Uri(address) };
 
             // The page loads (it is static), but no longer carries the secret.
@@ -44,15 +44,16 @@ public class HostTokenProxyTests
             Assert.That(page.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(page.Headers.TryGetValues("Set-Cookie", out var pageCookies) ? pageCookies : [], Is.Empty);
 
-            // Without the secret: no status/ports/settings/update/stop/logs/start.
-            foreach (var getPath in new[] { "/api/control/status", "/api/control/ports", "/api/control/update", "/api/control/updates", "/api/control/maintenance-settings", "/api/control/logs", "/api/control/logs/download" })
+            // Without the secret: no status/ports/settings/update/stop/logs/start/client-update/tunnel.
+            foreach (var getPath in new[] { "/api/control/status", "/api/control/ports", "/api/control/update", "/api/control/updates", "/api/control/maintenance-settings", "/api/control/client-update", "/api/control/tunnel/status", "/api/control/logs", "/api/control/logs/download" })
             {
                 Assert.That((await visitor.GetAsync(getPath)).StatusCode, Is.EqualTo(HttpStatusCode.Forbidden), getPath);
             }
 
-            foreach (var postPath in new[] { "/api/control/shutdown", "/api/control/start", "/api/control/stop", "/api/control/restart", "/api/control/backup", "/api/control/vacuum" })
+            foreach (var postPath in new[] { "/api/control/shutdown", "/api/control/start", "/api/control/stop", "/api/control/restart", "/api/control/backup", "/api/control/vacuum", "/api/control/maintenance-settings", "/api/control/client-update/publish", "/api/control/tunnel/start", "/api/control/tunnel/stop" })
             {
-                Assert.That((await visitor.PostAsync(postPath, null)).StatusCode, Is.EqualTo(HttpStatusCode.Forbidden), postPath);
+                using var body = new StringContent("{}", System.Text.Encoding.UTF8, "application/json");
+                Assert.That((await visitor.PostAsync(postPath, body)).StatusCode, Is.EqualTo(HttpStatusCode.Forbidden), postPath);
             }
 
             // A wrong or missing secret claims nothing.
@@ -86,6 +87,8 @@ public class HostTokenProxyTests
             Assert.That((await visitor.GetAsync("/api/control/status")).StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That((await visitor.GetAsync("/api/control/ports")).StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That((await visitor.GetAsync("/api/control/maintenance-settings")).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await visitor.GetAsync("/api/control/client-update")).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await visitor.GetAsync("/api/control/tunnel/status")).StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That((await visitor.GetAsync("/api/control/logs")).StatusCode, Is.Not.EqualTo(HttpStatusCode.Forbidden));
         }
         finally

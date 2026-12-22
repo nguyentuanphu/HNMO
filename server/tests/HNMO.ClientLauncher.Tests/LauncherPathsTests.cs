@@ -10,7 +10,7 @@ using System.Text.Json;
 using System.Threading;
 
 /// <summary>
-/// Tests for per-user config ownership (<see cref="LauncherPaths"/>), settings INI updates,
+/// Tests for per-user config ownership (<see cref="LauncherPaths"/>), the settings dialog
 /// and <see cref="ProblemReporter"/> user-path preference with legacy fallback.
 /// </summary>
 [TestFixture]
@@ -27,111 +27,6 @@ internal class LauncherPathsTests
         Assert.That(LauncherPaths.UserConfigPath, Is.EqualTo(Path.Combine(LauncherPaths.UserDataDirectory, "config.ini")));
         Assert.That(LauncherPaths.ServersCatalogPath, Is.EqualTo(Path.Combine(LauncherPaths.UserDataDirectory, "servers.json")));
         Assert.That(LauncherPaths.CredentialsPath, Is.EqualTo(Path.Combine(LauncherPaths.UserDataDirectory, "creds.json")));
-    }
-
-    /// <summary>
-    /// Verifies that seeding creates parent directories and defaults when no legacy config exists,
-    /// and never overwrites an existing target file.
-    /// </summary>
-    [Test]
-    public void EnsureUserConfigSeeded_CreatesDefaultsAndPreservesExisting()
-    {
-        var root = Path.Combine(Path.GetTempPath(), $"hnmo_paths_{Guid.NewGuid():N}");
-        try
-        {
-            var target = Path.Combine(root, "user", "HNMO", "config.ini");
-            var emptyLegacyDir = Path.Combine(root, "empty-client");
-            Directory.CreateDirectory(emptyLegacyDir);
-
-            var resolved = LauncherPaths.EnsureUserConfigSeeded(emptyLegacyDir, target);
-            Assert.That(resolved, Is.EqualTo(Path.GetFullPath(target)));
-            Assert.That(File.Exists(target), Is.True);
-
-            var seededText = File.ReadAllText(target);
-            Assert.That(seededText, Does.Contain("[Window]"));
-            Assert.That(seededText, Does.Contain("Width=1280"));
-            Assert.That(seededText, Does.Contain("Locale=en"));
-
-            File.WriteAllText(target, "[Window]\nWidth=1920\n");
-            LauncherPaths.EnsureUserConfigSeeded(emptyLegacyDir, target);
-            Assert.That(File.ReadAllText(target), Does.Contain("Width=1920"));
-        }
-        finally
-        {
-            if (Directory.Exists(root))
-            {
-                Directory.Delete(root, recursive: true);
-            }
-        }
-    }
-
-    /// <summary>
-    /// Verifies that seeding migrates a legacy <c>&lt;clientDir&gt;\config.ini</c> once when user config is missing.
-    /// </summary>
-    [Test]
-    public void EnsureUserConfigSeeded_MigratesLegacyConfigOnce()
-    {
-        var root = Path.Combine(Path.GetTempPath(), $"hnmo_mig_{Guid.NewGuid():N}");
-        try
-        {
-            var legacyDir = Path.Combine(root, "legacy-client");
-            Directory.CreateDirectory(legacyDir);
-            File.WriteAllText(Path.Combine(legacyDir, "config.ini"), "[Window]\nWidth=1600\n[UI]\nLocale=vi\n");
-
-            var target = Path.Combine(root, "user", "HNMO", "config.ini");
-            LauncherPaths.EnsureUserConfigSeeded(legacyDir, target);
-            Assert.That(File.ReadAllText(target), Does.Contain("Width=1600"));
-            Assert.That(File.ReadAllText(target), Does.Contain("Locale=vi"));
-
-            File.WriteAllText(Path.Combine(legacyDir, "config.ini"), "[Window]\nWidth=800\n");
-            LauncherPaths.EnsureUserConfigSeeded(legacyDir, target);
-            Assert.That(File.ReadAllText(target), Does.Contain("Width=1600"));
-        }
-        finally
-        {
-            if (Directory.Exists(root))
-            {
-                Directory.Delete(root, recursive: true);
-            }
-        }
-    }
-
-    /// <summary>
-    /// Verifies that <see cref="ClientSettingsDialog.ApplyIniUpdates"/> updates existing keys,
-    /// inserts missing keys into matching sections, creates missing sections, and keeps unrelated keys.
-    /// </summary>
-    [Test]
-    public void ApplyIniUpdates_CreatesAndUpdatesKeysWithoutDroppingUnrelatedSettings()
-    {
-        var root = Path.Combine(Path.GetTempPath(), $"hnmo_ini_{Guid.NewGuid():N}");
-        try
-        {
-            var iniPath = Path.Combine(root, "HNMO", "config.ini");
-            Directory.CreateDirectory(Path.GetDirectoryName(iniPath)!);
-            File.WriteAllText(iniPath, "[Window]\nWidth=1280\nCustomKeep=42\n");
-
-            var updates = new Dictionary<string, (string Section, string Value)>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["Width"] = ("Window", "1920"),
-                ["Windowed"] = ("Window", "0"),
-                ["Locale"] = ("UI", "vi"),
-            };
-
-            ClientSettingsDialog.ApplyIniUpdates(iniPath, updates);
-            var text = File.ReadAllText(iniPath);
-            Assert.That(text, Does.Contain("Width=1920"));
-            Assert.That(text, Does.Contain("Windowed=0"));
-            Assert.That(text, Does.Contain("CustomKeep=42"));
-            Assert.That(text, Does.Contain("[UI]"));
-            Assert.That(text, Does.Contain("Locale=vi"));
-        }
-        finally
-        {
-            if (Directory.Exists(root))
-            {
-                Directory.Delete(root, recursive: true);
-            }
-        }
     }
 
     /// <summary>
@@ -237,257 +132,6 @@ internal class LauncherPathsTests
     }
 
     /// <summary>
-    /// Verifies that blank legacy client directories seed default config values without leaving temp files.
-    /// </summary>
-    [Test]
-    public void EnsureUserConfigSeeded_BlankLegacyDirSeedsDefaultsAndLeavesNoTempFiles()
-    {
-        var root = Path.Combine(Path.GetTempPath(), $"hnmo_blank_leg_{Guid.NewGuid():N}");
-        try
-        {
-            var target = Path.Combine(root, "HNMO", "config.ini");
-            var resolved = LauncherPaths.EnsureUserConfigSeeded("   ", target);
-
-            Assert.That(resolved, Is.EqualTo(Path.GetFullPath(target)));
-            Assert.That(File.Exists(target), Is.True);
-            Assert.That(File.ReadAllText(target), Does.Contain("Width=1280"));
-            Assert.That(Directory.GetFiles(Path.GetDirectoryName(target)!, "*.tmp"), Is.Empty);
-        }
-        finally
-        {
-            if (Directory.Exists(root))
-            {
-                Directory.Delete(root, recursive: true);
-            }
-        }
-    }
-
-    /// <summary>
-    /// Verifies that concurrent <see cref="LauncherPaths.EnsureUserConfigSeeded"/> calls never overwrite
-    /// or corrupt the winning file and leave no temporary files behind.
-    /// </summary>
-    [Test]
-    public void EnsureUserConfigSeeded_ConcurrentCallsPreserveWinnerAndLeaveNoTempFiles()
-    {
-        var root = Path.Combine(Path.GetTempPath(), $"hnmo_race_{Guid.NewGuid():N}");
-        try
-        {
-            var legacyA = Path.Combine(root, "legacyA");
-            var legacyB = Path.Combine(root, "legacyB");
-            Directory.CreateDirectory(legacyA);
-            Directory.CreateDirectory(legacyB);
-
-            const string payloadA = "[Window]\nWidth=1600\nHeight=900\n";
-            const string payloadB = "[Window]\nWidth=1920\nHeight=1080\n";
-            File.WriteAllText(Path.Combine(legacyA, "config.ini"), payloadA);
-            File.WriteAllText(Path.Combine(legacyB, "config.ini"), payloadB);
-
-            var target = Path.Combine(root, "user", "HNMO", "config.ini");
-            const int workers = 8;
-            using var startGate = new Barrier(workers);
-            var tasks = Enumerable.Range(0, workers).Select(i => Task.Factory.StartNew(() =>
-            {
-                var sourceDir = (i % 3) switch
-                {
-                    0 => legacyA,
-                    1 => legacyB,
-                    _ => "   ",
-                };
-                startGate.SignalAndWait();
-                return LauncherPaths.EnsureUserConfigSeeded(sourceDir, target);
-            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToArray();
-
-            var results = Task.WhenAll(tasks).GetAwaiter().GetResult();
-            Assert.That(results, Has.All.EqualTo(Path.GetFullPath(target)));
-
-            var actual = File.ReadAllText(target);
-            var matchesExpected = actual == payloadA
-                || actual == payloadB
-                || (actual.Contains("Width=1280", StringComparison.Ordinal)
-                    && actual.Contains("Locale=en", StringComparison.Ordinal)
-                    && actual.Contains("PostProcessing=0", StringComparison.Ordinal));
-            Assert.That(matchesExpected, Is.True, $"Unexpected seeded content: {actual}");
-            Assert.That(Directory.GetFiles(Path.GetDirectoryName(target)!, "*.tmp"), Is.Empty);
-        }
-        finally
-        {
-            if (Directory.Exists(root))
-            {
-                Directory.Delete(root, recursive: true);
-            }
-        }
-    }
-
-    /// <summary>
-    /// Verifies that <see cref="ClientSettingsDialog.ApplyIniUpdates"/> respects INI sections and comments,
-    /// inserts missing keys inside the matching section, and replaces atomically without leaving temp files.
-    /// </summary>
-    [Test]
-    public void ApplyIniUpdates_RespectsSectionsCommentsAndLeavesNoTempFiles()
-    {
-        var root = Path.Combine(Path.GetTempPath(), $"hnmo_ini_sec_{Guid.NewGuid():N}");
-        try
-        {
-            var iniDir = Path.Combine(root, "HNMO");
-            var iniPath = Path.Combine(iniDir, "config.ini");
-            Directory.CreateDirectory(iniDir);
-            File.WriteAllLines(iniPath, new[]
-            {
-                "Width=500",
-                string.Empty,
-                "[Window]",
-                "; Width=777",
-                "# Windowed=1",
-                "Width=1280",
-                "CustomKeep=42",
-                string.Empty,
-                "[Audio]",
-                "Width=640",
-                "Locale=fr",
-                "SoundVolume=3",
-            });
-
-            var updates = new Dictionary<string, (string Section, string Value)>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["Width"] = ("Window", "1920"),
-                ["Windowed"] = ("Window", "0"),
-                ["Locale"] = ("UI", "vi"),
-            };
-
-            ClientSettingsDialog.ApplyIniUpdates(iniPath, updates);
-            var lines = File.ReadAllLines(iniPath).ToList();
-            var windowIdx = lines.IndexOf("[Window]");
-            var audioIdx = lines.IndexOf("[Audio]");
-            var uiIdx = lines.IndexOf("[UI]");
-
-            Assert.That(windowIdx, Is.GreaterThan(0));
-            Assert.That(audioIdx, Is.GreaterThan(windowIdx));
-            Assert.That(uiIdx, Is.GreaterThan(audioIdx));
-            Assert.That(lines.Take(windowIdx), Does.Contain("Width=500"));
-
-            var windowLines = lines.Skip(windowIdx + 1).Take(audioIdx - windowIdx - 1).ToList();
-            Assert.That(windowLines, Does.Contain("; Width=777"));
-            Assert.That(windowLines, Does.Contain("# Windowed=1"));
-            Assert.That(windowLines, Does.Contain("Width=1920"));
-            Assert.That(windowLines, Does.Contain("CustomKeep=42"));
-            Assert.That(windowLines, Does.Contain("Windowed=0"));
-
-            var audioLines = lines.Skip(audioIdx + 1).Take(uiIdx - audioIdx - 1).ToList();
-            Assert.That(audioLines, Does.Contain("Width=640"));
-            Assert.That(audioLines, Does.Contain("Locale=fr"));
-            Assert.That(audioLines, Does.Contain("SoundVolume=3"));
-
-            var uiLines = lines.Skip(uiIdx + 1).ToList();
-            Assert.That(uiLines, Does.Contain("Locale=vi"));
-            Assert.That(Directory.GetFiles(iniDir, "*.tmp"), Is.Empty);
-
-            var overrides = ClientSettingsDialog.ReadIniOverrides(iniPath);
-            Assert.That(overrides.Width, Is.EqualTo(1920));
-            Assert.That(overrides.Height, Is.Null);
-            Assert.That(overrides.Windowed, Is.False);
-            Assert.That(overrides.SoundVolume, Is.EqualTo(3));
-            Assert.That(overrides.MusicVolume, Is.Null);
-            Assert.That(overrides.Locale, Is.EqualTo("vi"));
-            Assert.That(overrides.EnhancedLighting, Is.Null);
-            Assert.That(overrides.DynamicLights, Is.Null);
-            Assert.That(overrides.PostProcessing, Is.Null);
-        }
-        finally
-        {
-            if (Directory.Exists(root))
-            {
-                Directory.Delete(root, recursive: true);
-            }
-        }
-    }
-
-    /// <summary>
-    /// Verifies that <see cref="ClientSettingsDialog.ReadIniOverrides"/> ignores matching keys in wrong
-    /// sections, sectionless entries, and comments, while matching valid sections case-insensitively.
-    /// </summary>
-    [Test]
-    public void ReadIniOverrides_IgnoresWrongSectionsAndComments()
-    {
-        var root = Path.Combine(Path.GetTempPath(), $"hnmo_ini_read_{Guid.NewGuid():N}");
-        try
-        {
-            Directory.CreateDirectory(root);
-            var wrongPath = Path.Combine(root, "wrong.ini");
-            File.WriteAllLines(wrongPath, new[]
-            {
-                "Locale=vi",
-                "[Other]",
-                "Width=1600",
-                "Height=900",
-                "Windowed=0",
-                "SoundVolume=2",
-                "MusicVolume=4",
-                "Locale=vi",
-                "EnhancedLighting=0",
-                "DynamicLights=0",
-                "PostProcessing=0",
-                "[Window]",
-                "; Width=800",
-                "# Windowed=1",
-                "SoundVolume=9",
-                "[Audio]",
-                "Width=1024",
-                "Locale=vi",
-                "[Render]",
-                "; EnhancedLighting=0",
-                "# PostProcessing=0",
-            });
-
-            var wrong = ClientSettingsDialog.ReadIniOverrides(wrongPath);
-            Assert.That(wrong.Width, Is.Null);
-            Assert.That(wrong.Height, Is.Null);
-            Assert.That(wrong.Windowed, Is.Null);
-            Assert.That(wrong.SoundVolume, Is.Null);
-            Assert.That(wrong.MusicVolume, Is.Null);
-            Assert.That(wrong.Locale, Is.Null);
-            Assert.That(wrong.EnhancedLighting, Is.Null);
-            Assert.That(wrong.DynamicLights, Is.Null);
-            Assert.That(wrong.PostProcessing, Is.Null);
-
-            var validPath = Path.Combine(root, "valid.ini");
-            File.WriteAllLines(validPath, new[]
-            {
-                "[window]",
-                "Width = 1920",
-                "Height = 1080",
-                "Windowed = true",
-                "[audio]",
-                "SoundVolume = 7",
-                "MusicVolume = 0",
-                "[ui]",
-                "Locale = vi",
-                "[render]",
-                "EnhancedLighting = 1",
-                "DynamicLights = 0",
-                "PostProcessing = 1",
-            });
-
-            var valid = ClientSettingsDialog.ReadIniOverrides(validPath);
-            Assert.That(valid.Width, Is.EqualTo(1920));
-            Assert.That(valid.Height, Is.EqualTo(1080));
-            Assert.That(valid.Windowed, Is.True);
-            Assert.That(valid.SoundVolume, Is.EqualTo(7));
-            Assert.That(valid.MusicVolume, Is.EqualTo(0));
-            Assert.That(valid.Locale, Is.EqualTo("vi"));
-            Assert.That(valid.EnhancedLighting, Is.True);
-            Assert.That(valid.DynamicLights, Is.False);
-            Assert.That(valid.PostProcessing, Is.True);
-        }
-        finally
-        {
-            if (Directory.Exists(root))
-            {
-                Directory.Delete(root, recursive: true);
-            }
-        }
-    }
-
-    /// <summary>
     /// Verifies that the seeded default <c>1280x720</c> resolution exists in
     /// <see cref="LauncherSettings.DefaultResolutions"/> (without shifting legacy indices 0..10)
     /// and that lookup uses exact caption matching.
@@ -509,126 +153,11 @@ internal class LauncherPathsTests
     }
 
     /// <summary>
-    /// Verifies that <see cref="LauncherPaths.EnsureUserConfigSeeded"/> falls back to defaults when
-    /// the legacy <c>config.ini</c> is locked or exceeds <see cref="LauncherPaths.MaxConfigCopyBytes"/>,
-    /// and rejects relative or control-character explicit target paths.
-    /// </summary>
-    [Test]
-    public void EnsureUserConfigSeeded_FallsBackOnLockedOrHugeLegacy_AndValidatesTargetPath()
-    {
-        var root = Path.Combine(Path.GetTempPath(), $"hnmo_seed_guard_{Guid.NewGuid():N}");
-        try
-        {
-            var hugeLegacyDir = Path.Combine(root, "huge");
-            Directory.CreateDirectory(hugeLegacyDir);
-            File.WriteAllBytes(Path.Combine(hugeLegacyDir, "config.ini"), new byte[LauncherPaths.MaxConfigCopyBytes + 1]);
-
-            var hugeTarget = Path.Combine(root, "out-huge", "config.ini");
-            LauncherPaths.EnsureUserConfigSeeded(hugeLegacyDir, hugeTarget);
-            Assert.That(File.ReadAllText(hugeTarget), Does.Contain("Width=1280"));
-
-            var lockedLegacyDir = Path.Combine(root, "locked");
-            Directory.CreateDirectory(lockedLegacyDir);
-            var lockedLegacyPath = Path.Combine(lockedLegacyDir, "config.ini");
-            File.WriteAllText(lockedLegacyPath, "[Window]\nWidth=1600\n");
-            var lockedTarget = Path.Combine(root, "out-locked", "config.ini");
-            using (var exclusive = new FileStream(lockedLegacyPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
-            {
-                LauncherPaths.EnsureUserConfigSeeded(lockedLegacyDir, lockedTarget);
-            }
-
-            Assert.That(File.ReadAllText(lockedTarget), Does.Contain("Width=1280"));
-            Assert.That(Directory.GetFiles(Path.GetDirectoryName(lockedTarget)!, "*.tmp"), Is.Empty);
-
-            Assert.That(
-                () => LauncherPaths.EnsureUserConfigSeeded(null, "relative/config.ini"),
-                Throws.InstanceOf<ArgumentException>());
-            Assert.That(
-                () => LauncherPaths.EnsureUserConfigSeeded(null, Path.Combine(root, "bad\0.ini")),
-                Throws.InstanceOf<ArgumentException>());
-        }
-        finally
-        {
-            if (Directory.Exists(root))
-            {
-                Directory.Delete(root, recursive: true);
-            }
-        }
-    }
-
-    /// <summary>
-    /// Verifies that <see cref="ClientSettingsDialog.ApplyIniUpdates"/> rejects injection characters
-    /// and serializes concurrent writes cleanly.
-    /// </summary>
-    [Test]
-    public void ApplyIniUpdates_RejectsInjectionChars_AndSerializesConcurrentWrites()
-    {
-        var root = Path.Combine(Path.GetTempPath(), $"hnmo_ini_sec_guard_{Guid.NewGuid():N}");
-        try
-        {
-            Directory.CreateDirectory(root);
-            var iniPath = Path.Combine(root, "config.ini");
-
-            Assert.That(
-                () => ClientSettingsDialog.ApplyIniUpdates(
-                    iniPath,
-                    new Dictionary<string, (string, string)> { ["Key"] = ("Window", "1\nInjected=1") }),
-                Throws.InstanceOf<ArgumentException>());
-            Assert.That(
-                () => ClientSettingsDialog.ApplyIniUpdates(
-                    iniPath,
-                    new Dictionary<string, (string, string)> { ["Bad=Key"] = ("Window", "1") }),
-                Throws.InstanceOf<ArgumentException>());
-            Assert.That(
-                () => ClientSettingsDialog.ApplyIniUpdates(
-                    iniPath,
-                    new Dictionary<string, (string, string)> { ["Key"] = ("Window]\r\n[Evil", "1") }),
-                Throws.InstanceOf<ArgumentException>());
-            Assert.That(
-                () => ClientSettingsDialog.ApplyIniUpdates(
-                    iniPath,
-                    new Dictionary<string, (string, string)> { ["Key\0"] = ("Window", "1") }),
-                Throws.InstanceOf<ArgumentException>());
-            Assert.That(
-                () => ClientSettingsDialog.ApplyIniUpdates(
-                    "relative/config.ini",
-                    new Dictionary<string, (string, string)> { ["Width"] = ("Window", "1280") }),
-                Throws.InstanceOf<ArgumentException>());
-
-            // Concurrent updates to distinct keys must all survive.
-            const int workers = 8;
-            using var gate = new Barrier(workers);
-            var tasks = Enumerable.Range(0, workers).Select(i => Task.Factory.StartNew(() =>
-            {
-                gate.SignalAndWait();
-                ClientSettingsDialog.ApplyIniUpdates(
-                    iniPath,
-                    new Dictionary<string, (string, string)> { [$"Key{i}"] = ("Custom", i.ToString()) });
-            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToArray();
-
-            Task.WhenAll(tasks).GetAwaiter().GetResult();
-            var content = File.ReadAllText(iniPath);
-            for (var i = 0; i < workers; i++)
-            {
-                Assert.That(content, Does.Contain($"Key{i}={i}"));
-            }
-
-            Assert.That(Directory.GetFiles(root, "*.tmp"), Is.Empty);
-        }
-        finally
-        {
-            if (Directory.Exists(root))
-            {
-                Directory.Delete(root, recursive: true);
-            }
-        }
-    }
-
-    /// <summary>
     /// Verifies that <see cref="ClientSettingsDialog.SaveIniOverrides"/> surfaces a localized EN/VI
     /// warning instead of silently swallowing write failures.
     /// </summary>
     [Test]
+    [Apartment(ApartmentState.STA)]
     public void ClientSettingsDialog_SaveIniOverrides_ShowsLocalizedWarningOnReadOnlyFile()
     {
         var root = Path.Combine(Path.GetTempPath(), $"hnmo_save_warn_{Guid.NewGuid():N}");
@@ -654,7 +183,6 @@ internal class LauncherPathsTests
                 Assert.That(saved, Is.False);
                 Assert.That(capturedTitle, Is.EqualTo(LauncherLocalization.Get("SettingsSaveWarningTitle", lang)));
                 Assert.That(capturedMessage, Is.Not.Null.And.Not.Empty);
-                Assert.That(dialog.LastSaveWarningForTests, Is.EqualTo(capturedMessage));
             }
         }
         finally
@@ -672,17 +200,112 @@ internal class LauncherPathsTests
     }
 
     /// <summary>
-    /// Verifies that <see cref="ClientSettingsDialog.ResolveMusicVolumeToSave"/> preserves loaded
-    /// music volume when only sound volume was set and never zeroes music unexpectedly.
+    /// The dialog takes over an older install's settings, and saving one change keeps the player's own resolution and
+    /// graphics switches, which no entry of the lists stands for.
     /// </summary>
     [Test]
-    public void ResolveMusicVolumeToSave_PreservesIndependentMusicVolume()
+    [Apartment(ApartmentState.STA)]
+    public void ClientSettingsDialog_TakesOldInstallOver_AndKeepsWhatWasNotChanged()
     {
-        Assert.That(ClientSettingsDialog.ResolveMusicVolumeToSave(false, 8, 7, false), Is.EqualTo(0));
-        Assert.That(ClientSettingsDialog.ResolveMusicVolumeToSave(true, 0, 7, false), Is.EqualTo(7));
-        Assert.That(ClientSettingsDialog.ResolveMusicVolumeToSave(true, 3, 8, false), Is.EqualTo(8));
-        Assert.That(ClientSettingsDialog.ResolveMusicVolumeToSave(true, 6, 8, true), Is.EqualTo(6));
-        Assert.That(ClientSettingsDialog.ResolveMusicVolumeToSave(true, 0, null, false), Is.EqualTo(5));
+        var root = Path.Combine(Path.GetTempPath(), $"hnmo_dialog_{Guid.NewGuid():N}");
+        var iniPath = Path.Combine(root, "user", "config.ini");
+        try
+        {
+            Directory.CreateDirectory(root);
+            File.WriteAllText(
+                Path.Combine(root, "config.ini"),
+                "[Window]\nWidth=3440\nHeight=1440\n[Audio]\nSoundVolume=6\nMusicVolume=2\n[Render]\nEnhancedLighting=1\nDynamicLights=0\nPostProcessing=1\n");
+
+            using var dialog = new ClientSettingsDialog("en", configPath: iniPath, legacyClientDir: root);
+            Assert.That(dialog.SelectedResolutionForTests, Is.EqualTo("3440x1440"));
+            dialog.SoundVolumeValueForTests = 9;
+            Assert.That(dialog.SaveIniOverrides(), Is.True);
+
+            var lines = File.ReadAllLines(iniPath);
+            Assert.That(lines, Is.SupersetOf(new[]
+            {
+                "Width=3440", "Height=1440", "SoundVolume=9", "MusicVolume=2", "EnhancedLighting=1", "DynamicLights=0", "PostProcessing=1",
+            }));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>While another program holds the old install's settings, the dialog says so instead of saving over them.</summary>
+    [Test]
+    [Apartment(ApartmentState.STA)]
+    public void ClientSettingsDialog_DoesNotReplaceBusyOldSettings()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"hnmo_dialog_busy_{Guid.NewGuid():N}");
+        var iniPath = Path.Combine(root, "user", "config.ini");
+        try
+        {
+            Directory.CreateDirectory(root);
+            var old = Path.Combine(root, "config.ini");
+            File.WriteAllText(old, "[Window]\nWidth=1600\nHeight=900\n");
+            foreach (var language in new[] { "en", "vi" })
+            {
+                using var busy = new FileStream(old, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                using var dialog = new ClientSettingsDialog(language, configPath: iniPath, legacyClientDir: root);
+                var warning = string.Empty;
+                dialog.WarningNotifier = (message, _) => warning = message;
+                Assert.That(dialog.SaveIniOverrides(), Is.False);
+                Assert.That(warning, Does.Contain(LauncherLocalization.Get("SettingsOldFileBusy", language)));
+                Assert.That(File.Exists(iniPath), Is.False);
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>A busy file with saved logins is never replaced: the other servers' logins are in it.</summary>
+    [Test]
+    public void DpapiCredentialStore_LeavesBusyFileAlone()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"hnmo_creds_busy_{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(root);
+            var path = Path.Combine(root, "creds.json");
+            var store = new DpapiCredentialStore(path);
+            store.Save("first", "alice", "Secret-1");
+            using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                Assert.That(() => store.Save("second", "bob", "Secret-2"), Throws.InstanceOf<IOException>());
+            }
+
+            store.Save("second", "bob", "Secret-2");
+            Assert.That(store.TryLoad("FIRST", out var user, out _), Is.True);
+            Assert.That(user, Is.EqualTo("alice"));
+            Assert.That(store.TryLoad("second", out _, out _), Is.True);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>Every message about starting the game and saving exists in English and Vietnamese.</summary>
+    /// <param name="key">The text.</param>
+    [TestCase("SettingsOldFileBusy")]
+    [TestCase("ServersSaveFailed")]
+    [TestCase("LoginSaveFailed")]
+    [TestCase("LaunchErrorTitle")]
+    [TestCase("LaunchNoHost")]
+    [TestCase("LaunchNoGame")]
+    [TestCase("LaunchBadHost")]
+    [TestCase("LaunchUnknownHost")]
+    public void NewTextsExistInBothLanguages(string key)
+    {
+        var english = LauncherLocalization.Get(key, "en");
+        var vietnamese = LauncherLocalization.Get(key, "vi");
+        Assert.That(english, Is.Not.EqualTo(key).And.Not.Empty);
+        Assert.That(vietnamese, Is.Not.EqualTo(english).And.Not.Empty);
+        Assert.That(vietnamese.Contains("{0}", StringComparison.Ordinal), Is.EqualTo(english.Contains("{0}", StringComparison.Ordinal)));
     }
 
     /// <summary>

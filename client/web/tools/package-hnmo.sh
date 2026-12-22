@@ -112,7 +112,16 @@ mkdir -p "$OUT"
 NET_MAJOR="$(sed -n 's#.*<TargetFramework>net\([0-9]*\)\..*#\1#p' "$WEB/bridge/HNMO.Web.csproj" | head -1)"
 NET_MAJOR="${NET_MAJOR:-10}"
 OBF_TARGETS="$WEB/tools/hnmo/HnmoObfuscar.targets"
+STARTUP_OBF_TARGETS="$WEB/tools/hnmo/HnmoStartupBundleObfuscar.targets"
 OBF_RUNNER="$WEB/tools/hnmo/run-obfuscar.mjs"
+HNMO_PACKAGED_PROPS=(-p:HnmoPackagedBuild=true)
+if [ "${HNMO_OFFICIAL_RELEASE:-0}" = 1 ]; then
+  HNMO_PACKAGED_PROPS+=(-p:HnmoOfficialRelease=true)
+fi
+_HNMO_TEST_KEY="${HNMO_TEST_INTEGRITY_PUBLIC_KEY_PATH:-${HNMO_TEST_KEY:-}}"
+if [ -n "$_HNMO_TEST_KEY" ]; then
+  HNMO_PACKAGED_PROPS+=("-p:HnmoTestIntegrityPublicKeyPath=$_HNMO_TEST_KEY")
+fi
 
 if [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; then
   # The newest installed runtime of the version HNMO is built for (net10.0 -> 10.x), not simply the
@@ -128,10 +137,12 @@ if [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; then
   dotnet publish "$SERVER_SOURCE/src/Startup/HNMO.Startup.csproj" -c Release --no-self-contained \
     -p:DebugType=none -p:DebugSymbols=false -p:GenerateDocumentationFile=false \
     -p:AllowedReferenceRelatedFileExtensions=.no-related-files \
+    "${HNMO_PACKAGED_PROPS[@]}" \
     -p:SatelliteResourceLanguages=en%3Bvi \
     -o "$OUT/server" -v quiet
   dotnet publish "$WEB/bridge/HNMO.Web.csproj" -c Release --no-self-contained -o "$OUT/web" -v quiet \
     -p:HnmoServerSource="$SERVER_SOURCE" -p:DebugType=none -p:DebugSymbols=false -p:GenerateDocumentationFile=false \
+    "${HNMO_PACKAGED_PROPS[@]}" \
     -p:AllowedReferenceRelatedFileExtensions=.no-related-files \
     -p:SatelliteResourceLanguages=en%3Bvi
   rm -f "$OUT/server/HNMO.Startup" "$OUT/server/HNMO.Startup.exe" "$OUT/web/HNMO" "$OUT/web/HNMO.exe"
@@ -152,14 +163,55 @@ if [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; then
     # The runtime's own licence texts stay with it (ThirdPartyNotices, LICENSE).
   done
 else
-  # Per-OS archive: publish server/ and web/ self-contained with native apphosts so 1.0.7 -> 1.0.8
+  # Per-OS archive: publish server/ and web/ self-contained single-file with native apphosts so 1.0.7 -> 1.0.8
   # upgrades, Run keys, services, shortcuts and the stripped-env updater runner all keep working without DOTNET_ROOT.
+  STARTUP_OBF_ARGS=()
+  STARTUP_OBF_STAMP=""
+  if [ "${HNMO_SKIP_OBFUSCAR:-0}" != 1 ]; then
+    STARTUP_OBF_CONFIG="$WEB/tools/hnmo/obfuscar.xml.in"
+    if [ ! -f "$STARTUP_OBF_TARGETS" ]; then
+      echo "ERROR: missing pre-bundle Obfuscar targets file: $STARTUP_OBF_TARGETS" >&2
+      exit 1
+    fi
+    if [ ! -f "$STARTUP_OBF_CONFIG" ]; then
+      echo "ERROR: missing Obfuscar config template: $STARTUP_OBF_CONFIG" >&2
+      exit 1
+    fi
+    if [ ! -f "$OBF_RUNNER" ]; then
+      echo "ERROR: missing Obfuscar runner: $OBF_RUNNER" >&2
+      exit 1
+    fi
+    STARTUP_OBF_STAMP="$BUILD_META_DIR/hnmo-startup-obf.stamp"
+    rm -f "$STARTUP_OBF_STAMP"
+    STARTUP_OBF_TARGETS_MSBUILD="$STARTUP_OBF_TARGETS"
+    STARTUP_OBF_CONFIG_MSBUILD="$STARTUP_OBF_CONFIG"
+    STARTUP_OBF_STAMP_MSBUILD="$STARTUP_OBF_STAMP"
+    if command -v cygpath >/dev/null 2>&1; then
+      STARTUP_OBF_TARGETS_MSBUILD="$(cygpath -m "$STARTUP_OBF_TARGETS")"
+      STARTUP_OBF_CONFIG_MSBUILD="$(cygpath -m "$STARTUP_OBF_CONFIG")"
+      STARTUP_OBF_STAMP_MSBUILD="$(cygpath -m "$STARTUP_OBF_STAMP")"
+    fi
+    STARTUP_OBF_ARGS=(
+      "-p:CustomAfterMicrosoftCommonTargets=$STARTUP_OBF_TARGETS_MSBUILD"
+      "-p:HnmoObfuscateStartupBundle=true"
+      "-p:HnmoObfuscarConfig=$STARTUP_OBF_CONFIG_MSBUILD"
+      "-p:HnmoObfuscarStampFile=$STARTUP_OBF_STAMP_MSBUILD"
+    )
+  fi
   dotnet publish "$SERVER_SOURCE/src/Startup/HNMO.Startup.csproj" -c Release -r "$RUNTIME" --self-contained \
-    -p:PublishSingleFile=false \
+    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
+    "${STARTUP_OBF_ARGS[@]}" \
     -p:DebugType=none -p:DebugSymbols=false -p:GenerateDocumentationFile=false \
     -p:AllowedReferenceRelatedFileExtensions=.no-related-files \
+    "${HNMO_PACKAGED_PROPS[@]}" \
     -p:SatelliteResourceLanguages=en%3Bvi \
     -o "$OUT/server" -v quiet
+  if [ "${HNMO_SKIP_OBFUSCAR:-0}" != 1 ]; then
+    if [ ! -s "$STARTUP_OBF_STAMP" ] || ! tr -d '\r' < "$STARTUP_OBF_STAMP" | grep -qxF 'HNMO.Startup.dll'; then
+      echo "ERROR: pre-bundle Obfuscar did not run for HNMO.Startup (missing or invalid stamp: $STARTUP_OBF_STAMP)." >&2
+      exit 1
+    fi
+  fi
   BRIDGE_OBF_ARGS=()
   if [ "${HNMO_SKIP_OBFUSCAR:-0}" != 1 ]; then
     BRIDGE_OBF_ARGS=(
@@ -172,6 +224,7 @@ else
   dotnet publish "$WEB/bridge/HNMO.Web.csproj" -c Release -r "$RUNTIME" --self-contained \
     -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
     "${BRIDGE_OBF_ARGS[@]}" \
+    "${HNMO_PACKAGED_PROPS[@]}" \
     -p:HnmoServerSource="$SERVER_SOURCE" -p:DebugType=none -p:DebugSymbols=false -p:GenerateDocumentationFile=false \
     -p:AllowedReferenceRelatedFileExtensions=.no-related-files \
     -p:SatelliteResourceLanguages=en%3Bvi -o "$OUT/web" -v quiet
@@ -240,14 +293,34 @@ elif [ -f "$NATIVE_PREBUILT" ]; then
   cp -f "$NATIVE_PREBUILT" "$OUT/server/$native_lib_name"
 fi
 
-# Layer 3 hardening: obfuscate server assemblies (and bridge/tray) cleanly via modular Obfuscar templates.
-if [ "${HNMO_SKIP_OBFUSCAR:-0}" != 1 ]; then
+# Layer 3 hardening: obfuscate loose server and bridge assemblies for portable/macos via modular Obfuscar templates.
+# Per-OS builds obfuscate HNMO.Startup and HNMO.Web assemblies pre-bundle via MSBuild targets above.
+assert_no_loose_server_artifacts() {
+  if [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; then
+    return 0
+  fi
+  local out_server="${OUT%/}/server"
+  local leaked=""
+  if [ -d "$out_server" ]; then
+    if [[ "$RUNTIME" == win-* ]]; then
+      leaked="$(find "$out_server" \( -type f -o -type l \) \( -iname '*.dll' -o -iname 'HNMO.Startup.deps.json' -o -iname 'HNMO.Startup.runtimeconfig.json' \) ! -path "$out_server/HNMO.Security.Native.dll" -print)"
+    else
+      leaked="$(find "$out_server" \( -type f -o -type l \) \( -iname '*.dll' -o -iname 'HNMO.Startup.deps.json' -o -iname 'HNMO.Startup.runtimeconfig.json' \) -print)"
+    fi
+  fi
+  if [ -n "$leaked" ]; then
+    echo "ERROR: loose server assembly or startup config leaked into single-file package ($RUNTIME) — refusing to ship:" >&2
+    echo "$leaked" >&2
+    exit 1
+  fi
+}
+if [ "${HNMO_SKIP_OBFUSCAR:-0}" != 1 ] && { [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; }; then
   echo "Obfuscating server assemblies (Obfuscar)"
   node "$OBF_RUNNER" --config "$WEB/tools/hnmo/obfuscar.xml.in" --in-dir "$OUT/server" --net-major "$NET_MAJOR"
-  if [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; then
-    echo "Obfuscating web bridge assembly (Obfuscar)"
-    node "$OBF_RUNNER" --config "$WEB/tools/hnmo/obfuscar-bridge.xml.in" --in-dir "$OUT/web" --net-major "$NET_MAJOR"
-  fi
+  echo "Obfuscating web bridge assembly (Obfuscar)"
+  node "$OBF_RUNNER" --config "$WEB/tools/hnmo/obfuscar-bridge.xml.in" --in-dir "$OUT/web" --net-major "$NET_MAJOR"
+else
+  assert_no_loose_server_artifacts
 fi
 
 # Strip any precompressed .br/.gz copies from server/wwwroot and pack ItemEditor icons into items.zip.
@@ -295,11 +368,23 @@ for page in "$OUT/web/wwwroot"/*.html; do
 done
 [ "$missing" = 0 ] || { echo "The packaged pages need scripts that aren't in the folder." >&2; exit 1; }
 
+# Drop PostgreSQL dev/translation assets not needed at runtime while keeping
+# timezone, timezonesets, tsearch_data, extension, and runtime libraries.
+trim_postgres_dir() {
+  local pg="$1"
+  [ -d "$pg" ] || return 0
+  rm -rf "$pg/share/locale" "$pg/lib/pkgconfig" "$pg/include"
+  if [ -d "$pg/lib" ]; then
+    find "$pg/lib" -type f -name '*.lib' -delete
+  fi
+}
+
 # The save game database: bundled, or one installed on the computer
 POSTGRES_BIN_IN_FOLDER="../postgres/bin"
 if [ -n "${POSTGRES_DIR:-}" ] && { [ "$RUNTIME" = portable ] || [ "$RUNTIME" = win-x64 ]; }; then
   mkdir -p "$OUT/postgres"
   for part in bin lib share; do cp -r "$POSTGRES_DIR/$part" "$OUT/postgres/$part"; done
+  trim_postgres_dir "$OUT/postgres"
 else
   POSTGRES_BIN_IN_FOLDER="${POSTGRES_BIN:-/usr/lib/postgresql/16/bin}"
 fi
@@ -316,6 +401,7 @@ if [ -n "${POSTGRES_UNIX_DIR:-}" ] && [ "$RUNTIME" != win-x64 ]; then
     if [ -d "$POSTGRES_UNIX_DIR/$rid" ]; then
       test -x "$POSTGRES_UNIX_DIR/$rid/bin/pg_ctl"
       cp -R "$POSTGRES_UNIX_DIR/$rid" "$OUT/postgres/"
+      trim_postgres_dir "$OUT/postgres/$rid"
     fi
   done
 fi
@@ -511,29 +597,66 @@ notice() { printf '=============================================================
   fi
 } > "$OUT/licenses/THIRD-PARTY-NOTICES.txt"
 cp "$WEB/tools/hnmo/README.txt" "$OUT/README.txt"
-cp "$WEB/tools/hnmo/start-hnmo.sh" "$WEB/tools/hnmo/stop-hnmo.sh" "$WEB/tools/hnmo/Start HNMO.command" "$WEB/tools/hnmo/Start HNMO.bat" "$OUT/"
-# Windows: HNMO without a console window, its icon next to the clock (launcher/hnmo-tray.ps1, started hidden by
-# launcher/start-hidden.vbs from "Start HNMO.bat"). Passing /window or setting ConsoleWindow=true shows the console.
-mkdir -p "$OUT/launcher"
-cp "$WEB/tools/hnmo/launcher/hnmo-tray.ps1" "$WEB/tools/hnmo/launcher/start-hidden.vbs" "$OUT/launcher/"
-if [ "$RUNTIME" = "win-x64" ] || [ "$RUNTIME" = "portable" ]; then
-  dotnet publish "$WEB/tray/HNMO.Tray.csproj" -c Release -r win-x64 --no-self-contained -o "$OUT/launcher/" -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false -p:SatelliteResourceLanguages=en%3Bvi
-  rm -f "$OUT/launcher/"*.pdb
-  if [ "${HNMO_SKIP_OBFUSCAR:-0}" != 1 ] && [ -f "$OUT/launcher/Start HNMO.dll" ]; then
-    echo "Obfuscating tray launcher (Obfuscar)"
-    TRAY_SEARCH_FILE="$BUILD_META_DIR/tray-search.txt"
-    (dotnet msbuild "$WEB/tray/HNMO.Tray.csproj" -p:Configuration=Release -p:RuntimeIdentifier=win-x64 -p:SelfContained=false -t:ResolveReferences -getItem:ReferencePath -v:q -nologo \
-      | python3 -c 'import json,os,sys; raw=sys.stdin.read(); i=raw.find("{"); data=json.loads(raw[i:]) if i>=0 else {}; items=data.get("Items",{}).get("ReferencePath",[]); print("\n".join(sorted({os.path.dirname(p["FullPath"]) for p in items if p.get("FullPath")})))' \
-      > "$TRAY_SEARCH_FILE") || : > "$TRAY_SEARCH_FILE"
-    node "$OBF_RUNNER" --config "$WEB/tools/hnmo/obfuscar-tray.xml.in" --in-dir "$OUT/launcher" --net-major "$NET_MAJOR" --desktop --search-file "$TRAY_SEARCH_FILE"
-    rm -f "$TRAY_SEARCH_FILE"
-  fi
-fi
+# Only ship launcher scripts that belong to the target OS (portable keeps all of them).
+case "$RUNTIME" in
+  portable)
+    cp "$WEB/tools/hnmo/start-hnmo.sh" "$WEB/tools/hnmo/stop-hnmo.sh" "$WEB/tools/hnmo/Start HNMO.command" "$WEB/tools/hnmo/Start HNMO.bat" "$OUT/"
+    ;;
+  win-*)
+    cp "$WEB/tools/hnmo/Start HNMO.bat" "$OUT/"
+    ;;
+  macos|osx-*)
+    cp "$WEB/tools/hnmo/start-hnmo.sh" "$WEB/tools/hnmo/stop-hnmo.sh" "$WEB/tools/hnmo/Start HNMO.command" "$OUT/"
+    ;;
+  linux-*)
+    cp "$WEB/tools/hnmo/start-hnmo.sh" "$WEB/tools/hnmo/stop-hnmo.sh" "$OUT/"
+    ;;
+  *)
+    echo "ERROR: unsupported runtime '$RUNTIME' for launcher scripts" >&2
+    exit 1
+    ;;
+esac
+case "$RUNTIME" in
+  portable|win-*)
+    # Windows: HNMO without a console window, its icon next to the clock (launcher/hnmo-tray.ps1, started hidden by
+    # launcher/start-hidden.vbs from "Start HNMO.bat"). Passing /window or setting ConsoleWindow=true shows the console.
+    mkdir -p "$OUT/launcher"
+    cp "$WEB/tools/hnmo/launcher/hnmo-tray.ps1" "$WEB/tools/hnmo/launcher/start-hidden.vbs" "$OUT/launcher/"
+    if [ "$RUNTIME" = "win-x64" ] || [ "$RUNTIME" = "portable" ]; then
+      dotnet publish "$WEB/tray/HNMO.Tray.csproj" -c Release -r win-x64 --no-self-contained -o "$OUT/launcher/" -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false "${HNMO_PACKAGED_PROPS[@]}" -p:SatelliteResourceLanguages=en%3Bvi
+      rm -f "$OUT/launcher/"*.pdb
+      if [ "${HNMO_SKIP_OBFUSCAR:-0}" != 1 ] && [ -f "$OUT/launcher/Start HNMO.dll" ]; then
+        echo "Obfuscating tray launcher (Obfuscar)"
+        TRAY_SEARCH_FILE="$BUILD_META_DIR/tray-search.txt"
+        (dotnet msbuild "$WEB/tray/HNMO.Tray.csproj" -p:Configuration=Release -p:RuntimeIdentifier=win-x64 -p:SelfContained=false -t:ResolveReferences -getItem:ReferencePath -v:q -nologo \
+          | python3 -c 'import json,os,sys; raw=sys.stdin.read(); i=raw.find("{"); data=json.loads(raw[i:]) if i>=0 else {}; items=data.get("Items",{}).get("ReferencePath",[]); print("\n".join(sorted({os.path.dirname(p["FullPath"]) for p in items if p.get("FullPath")})))' \
+          > "$TRAY_SEARCH_FILE") || : > "$TRAY_SEARCH_FILE"
+        node "$OBF_RUNNER" --config "$WEB/tools/hnmo/obfuscar-tray.xml.in" --in-dir "$OUT/launcher" --net-major "$NET_MAJOR" --desktop --search-file "$TRAY_SEARCH_FILE"
+        rm -f "$TRAY_SEARCH_FILE"
+      fi
+    fi
+    ;;
+esac
 strip_debug_artifacts "$OUT/server" "$OUT/web" "$OUT/launcher"
 # Windows reads batch files reliably only with Windows line endings (CRLF), whereas Unix/macOS scripts require LF.
-sed -i 's/\r*$/\r/' "$OUT/Start HNMO.bat" "$OUT/launcher/start-hidden.vbs" "$OUT/launcher/hnmo-tray.ps1"
-sed -i 's/\r$//' "$OUT/start-hnmo.sh" "$OUT/stop-hnmo.sh" "$OUT/Start HNMO.command"
-chmod +x "$OUT/start-hnmo.sh" "$OUT/stop-hnmo.sh" "$OUT/Start HNMO.command"
+case "$RUNTIME" in
+  portable)
+    sed -i 's/\r*$/\r/' "$OUT/Start HNMO.bat" "$OUT/launcher/start-hidden.vbs" "$OUT/launcher/hnmo-tray.ps1"
+    sed -i 's/\r$//' "$OUT/start-hnmo.sh" "$OUT/stop-hnmo.sh" "$OUT/Start HNMO.command"
+    chmod +x "$OUT/start-hnmo.sh" "$OUT/stop-hnmo.sh" "$OUT/Start HNMO.command"
+    ;;
+  win-*)
+    sed -i 's/\r*$/\r/' "$OUT/Start HNMO.bat" "$OUT/launcher/start-hidden.vbs" "$OUT/launcher/hnmo-tray.ps1"
+    ;;
+  macos|osx-*)
+    sed -i 's/\r$//' "$OUT/start-hnmo.sh" "$OUT/stop-hnmo.sh" "$OUT/Start HNMO.command"
+    chmod +x "$OUT/start-hnmo.sh" "$OUT/stop-hnmo.sh" "$OUT/Start HNMO.command"
+    ;;
+  linux-*)
+    sed -i 's/\r$//' "$OUT/start-hnmo.sh" "$OUT/stop-hnmo.sh"
+    chmod +x "$OUT/start-hnmo.sh" "$OUT/stop-hnmo.sh"
+    ;;
+esac
 
 # HNMO ownership watermark. The marker locations are documented in the (unshipped)
 # note client/web/tools/hnmo/WATERMARKS.private.md. See also PROTECTION.md.
@@ -561,12 +684,13 @@ if [ -n "$LEAKED" ]; then
   echo "$LEAKED" >&2
   exit 1
 fi
-LEAKED_ARTIFACTS="$(for d in "$OUT/server" "$OUT/web" "$OUT/launcher"; do [ -d "$d" ] && find "$d" -type f \( -name '*.pdb' -o -name '*.pdb.tmp' -o -name '*.js.map' -o -name '*.css.map' -o -name '*.mjs.map' -o -name '*.cjs.map' \) -print; done)"
+LEAKED_ARTIFACTS="$(for d in "$OUT/server" "$OUT/web" "$OUT/launcher"; do if [ -d "$d" ]; then find "$d" -type f \( -name '*.pdb' -o -name '*.pdb.tmp' -o -name '*.js.map' -o -name '*.css.map' -o -name '*.mjs.map' -o -name '*.cjs.map' \) -print; fi; done)"
 if [ -n "$LEAKED_ARTIFACTS" ]; then
   echo "ERROR: debug symbols or source maps leaked into the package — refusing to ship:" >&2
   echo "$LEAKED_ARTIFACTS" >&2
   exit 1
 fi
+assert_no_loose_server_artifacts
 # S9 leak guard and editor-junk check on the finished folder: loose files, zips (nested too) and the Data/packs/*.hpk indexes.
 # HNMO.zip and HNMO-macos.zip are made by the workflow, which should run this same script on them.
 python3 "$WEB/tools/hnmo/check-s9-leak.py" --reject-editor-files "$OUT"

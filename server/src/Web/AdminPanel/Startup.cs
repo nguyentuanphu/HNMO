@@ -56,7 +56,7 @@ public class Startup
     public void ConfigureServices(IServiceCollection services)
     {
         services.AddRazorComponents()
-            .AddInteractiveServerComponents();
+            .AddInteractiveServerComponents(AdminPanelEdgeProtection.ConfigureCircuitOptions);
 
         services.AddSignalR().AddJsonProtocol(o => o.PayloadSerializerOptions.Converters.Add(new TimeSpanConverter()));
 
@@ -85,12 +85,17 @@ public class Startup
         services.AddScoped<ChatCommandController>();
         services.AddScoped<IDataService<ChatCommandViewItem>>(serviceProvider => serviceProvider.GetService<ChatCommandController>()!);
         services.AddScoped<CreationPanelService>();
+        services.TryAddSingleton(_ => AdminUserUiPreferencesService.CreateDefault());
 
         services.AddScoped<IChangeNotificationService, ChangeNotificationService>();
         services.AddScoped<AdminUserManagementService>();
+        services.TryAddScoped<ISetupWizardHubLinkAdapter, SetupWizardHubLinkAdapter>();
+        services.TryAddScoped<ISetupWizardSeasonsAdapter, SetupWizardSeasonsAdapter>();
+        services.TryAddScoped<ISetupWizardService, SetupWizardService>();
         services.AddScoped<CastleSiegeManagementService>();
         services.TryAddSingleton<IHostSettingsService, HostSettingsService>();
         services.TryAddSingleton<IHostHubLinkService, HostHubLinkService>();
+        services.TryAddSingleton<IControlBridgeClient, ControlBridgeClient>();
         services.TryAddSingleton<ISeasonAdmissionService>(sp =>
         {
             var settings = sp.GetRequiredService<IHostSettingsService>();
@@ -100,6 +105,8 @@ public class Startup
         });
         services.TryAddSingleton<WorldEditorDataService>();
         services.TryAddSingleton<HostOverviewService>();
+        services.TryAddSingleton<HostBrandState>();
+        services.TryAddScoped<ISetupWizardBrandAdapter, BrandSetupWizardAdapter>();
         services.TryAddSingleton(_ => WebsiteThemePictures.Resolve());
     }
 

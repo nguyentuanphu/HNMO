@@ -13,15 +13,13 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc.ApplicationModels;
 
 /// <summary>
-/// Requires the <see cref="AdminRole.Operator"/> role for the json download of accounts, and the
-/// <see cref="AdminRole.Administrator"/> role for the one of the game configuration.
+/// Requires the <see cref="AdminRole.Administrator"/> role for the json download of accounts and of the game configuration.
 /// </summary>
 /// <remarks>
-/// The <see cref="JsonDownloadController{T,TSerializable}"/> itself only requires a login, which is enough
-/// for the game configuration. An account contains its password hash, its security code and its vault
-/// password, though, and only an operator may edit accounts. The game configuration contains the settings of
-/// all plug-ins, e.g. the keys of the bank webhooks, the VAPID private key and Discord webhook URLs, which only
-/// an administrator may read on the plug-in pages and edit on the configuration page the download link is on.
+/// The <see cref="JsonDownloadController{T,TSerializable}"/> itself only requires a login. An account contains
+/// sensitive player fields (its credentials are stripped from the export too) and exporting it is audited, while
+/// the game configuration contains the settings of all plug-ins, e.g. the keys of the bank webhooks, the VAPID
+/// private key and Discord webhook URLs, which only an administrator may read.
 /// </remarks>
 internal sealed class AccountDownloadAuthorizationConvention : IControllerModelConvention
 {
@@ -35,8 +33,9 @@ internal sealed class AccountDownloadAuthorizationConvention : IControllerModelC
         }
 
         var policy = type.GenericTypeArguments[0] == typeof(Account)
-            ? AdminPolicies.Operator
-            : type.GenericTypeArguments[0] == typeof(GameConfiguration) ? AdminPolicies.Administrator : null;
+            || type.GenericTypeArguments[0] == typeof(GameConfiguration)
+            ? AdminPolicies.Administrator
+            : null;
         if (policy is null)
         {
             return;

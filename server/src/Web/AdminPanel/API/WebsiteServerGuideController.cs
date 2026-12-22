@@ -104,7 +104,8 @@ public sealed class WebsiteServerGuideController(IDictionary<int, IGameServer> s
             context.FeaturePlugIns.GetPlugIn<MultiVaultPlugIn>()?.Configuration,
             context.FeaturePlugIns.GetPlugIn<RateTuningPlugIn>()?.Configuration,
             ShopEligibility(context),
-            context.PlugInManager.GetActivePlugInsOf<ICashShopProductDeliveryPlugIn>().OfType<InventoryExtensionDeliveryPlugIn>().FirstOrDefault()?.Configuration);
+            context.PlugInManager.GetActivePlugInsOf<ICashShopProductDeliveryPlugIn>().OfType<InventoryExtensionDeliveryPlugIn>().FirstOrDefault()?.Configuration,
+            CashShopFeaturePlugIn.GetSettings(context) is not null);
 
     private static object RealmRules(IGameContext context)
     {

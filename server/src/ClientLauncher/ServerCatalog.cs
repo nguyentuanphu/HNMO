@@ -8,27 +8,36 @@ using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Net.Sockets;
-using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using HNMO.ClientLauncher.Core;
 
 /// <summary>
 /// A season endpoint offered by an HNMO server.
 /// </summary>
 public sealed class ServerSeasonOption
 {
-    /// <summary>Gets or sets the season id (e.g. <c>s6</c> or <c>s9</c>).</summary>
+    /// <summary>Gets or sets the season id (e.g. <c>s6</c>, <c>s9</c>, or <c>classic</c>).</summary>
     public string Id { get; set; } = "s6";
 
     /// <summary>Gets or sets the display name.</summary>
     public string Name { get; set; } = "Season 6.3";
+
+    /// <summary>Gets or sets the short realm badge (e.g. <c>S6.3</c>, <c>S9</c>, <c>Arena</c>, <c>Classic</c>).</summary>
+    public string Badge { get; set; } = "S6.3";
 
     /// <summary>Gets or sets the connect server port.</summary>
     public int Port { get; set; } = 44406;
 
     /// <summary>Gets or sets a value indicating whether the realm is online.</summary>
     public bool Online { get; set; } = true;
+
+    /// <summary>Gets or sets the optional English realm summary.</summary>
+    public string DescriptionEn { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the optional Vietnamese realm summary.</summary>
+    public string DescriptionVi { get; set; } = string.Empty;
 }
 
 /// <summary>
@@ -122,6 +131,9 @@ public sealed class SavedServerEntry
 
     /// <summary>Gets or sets the server logo URL.</summary>
     public string? LogoUrl { get; set; }
+
+    /// <summary>Gets or sets the optional brand accent hex color (<c>#RRGGBB</c>).</summary>
+    public string? AccentColor { get; set; }
 
     /// <summary>Gets or sets the short server description.</summary>
     public string Description { get; set; } = string.Empty;
@@ -218,34 +230,14 @@ public static class ServerCatalog
     /// <summary>Loads saved servers from <paramref name="path"/>.</summary>
     public static List<SavedServerEntry> Load(string? path = null)
     {
-        var target = path ?? DefaultPath;
-        try
-        {
-            if (!File.Exists(target))
-            {
-                return new List<SavedServerEntry>();
-            }
-
-            var json = File.ReadAllText(target, Encoding.UTF8);
-            return JsonSerializer.Deserialize<List<SavedServerEntry>>(json, JsonOptions) ?? new List<SavedServerEntry>();
-        }
-        catch (Exception)
-        {
-            return new List<SavedServerEntry>();
-        }
+        _ = UserFile.ReadJson<List<SavedServerEntry>>(path ?? DefaultPath, JsonOptions, out var entries);
+        return entries ?? new List<SavedServerEntry>();
     }
 
-    /// <summary>Saves the server list to <paramref name="path"/>.</summary>
+    /// <summary>Saves the server list to <paramref name="path"/>. A list which could not be read before is kept as a copy.</summary>
     public static void Save(IReadOnlyList<SavedServerEntry> entries, string? path = null)
     {
-        var target = path ?? DefaultPath;
-        var dir = Path.GetDirectoryName(target);
-        if (!string.IsNullOrEmpty(dir))
-        {
-            Directory.CreateDirectory(dir);
-        }
-
-        File.WriteAllText(target, JsonSerializer.Serialize(entries, JsonOptions), Encoding.UTF8);
+        UserFile.WriteJson(path ?? DefaultPath, entries, JsonOptions);
     }
 
     /// <summary>Inserts or updates a server from an <c>hnmo://join?...</c> link.</summary>
@@ -337,11 +329,12 @@ public static class ServerCatalog
             Port = root.TryGetProperty("connectPort", out var cp) && cp.TryGetInt32(out var p) ? p : 44406,
             WebsiteUrl = baseUri.GetLeftPart(UriPartial.Authority),
             LogoUrl = ResolveLogoUrl(baseUri, root.TryGetProperty("logoUrl", out var l) ? l.GetString() : null),
+            AccentColor = root.TryGetProperty("accentColor", out var ac) && ac.ValueKind == JsonValueKind.String ? ac.GetString() : null,
             Description = root.TryGetProperty("description", out var d) ? d.GetString() ?? string.Empty : string.Empty,
             Status = root.TryGetProperty("status", out var st) ? st.GetString() ?? "online" : "online",
             MaintenanceNote = root.TryGetProperty("maintenanceNote", out var mn) ? mn.GetString() ?? string.Empty : string.Empty,
             PlayersOnline = root.TryGetProperty("playersOnline", out var po) && po.TryGetInt32(out var count) ? count : 0,
-            ServerVersion = root.TryGetProperty("version", out var v) ? v.GetString() : null,
+            ServerVersion = NormalizeVersionString(root.TryGetProperty("version", out var v) ? v.GetString() : null),
         };
 
         if (root.TryGetProperty("news", out var newsArr) && newsArr.ValueKind == JsonValueKind.Array)
@@ -407,12 +400,30 @@ public static class ServerCatalog
         {
             foreach (var item in seasonsArr.EnumerateArray())
             {
+                var id = item.TryGetProperty("id", out var idProp) ? idProp.GetString() ?? "s6" : "s6";
+                var normalizedId = id.Trim().ToLowerInvariant();
+                var defaultName = normalizedId switch
+                {
+                    "s6" => "Season 6.3",
+                    "s9" => "Season 9",
+                    "arena" => "Arena",
+                    "classic" => "Classic 0.97d",
+                    _ => id,
+                };
+                var defaultBadge = GetDefaultSeasonBadge(id);
+                var defaultPortOffset = GetDefaultSeasonPortOffset(id);
+                var defaultPort = entry.Port + defaultPortOffset <= 65535 ? entry.Port + defaultPortOffset : entry.Port;
+                var rawName = item.TryGetProperty("name", out var sn) ? sn.GetString() : null;
+                var rawBadge = item.TryGetProperty("badge", out var sb) ? sb.GetString() : null;
                 entry.Seasons.Add(new ServerSeasonOption
                 {
-                    Id = item.TryGetProperty("id", out var id) ? id.GetString() ?? "s6" : "s6",
-                    Name = item.TryGetProperty("name", out var sn) ? sn.GetString() ?? "Season 6.3" : "Season 6.3",
-                    Port = item.TryGetProperty("port", out var sp) && sp.TryGetInt32(out var sport) ? sport : entry.Port,
+                    Id = id,
+                    Name = string.IsNullOrWhiteSpace(rawName) ? defaultName : rawName,
+                    Badge = string.IsNullOrWhiteSpace(rawBadge) ? defaultBadge : rawBadge,
+                    Port = item.TryGetProperty("port", out var sp) && sp.TryGetInt32(out var sport) && sport is >= 1 and <= 65535 ? sport : defaultPort,
                     Online = item.TryGetProperty("online", out var on) && on.ValueKind == JsonValueKind.True,
+                    DescriptionEn = item.TryGetProperty("descriptionEn", out var de) ? de.GetString() ?? string.Empty : string.Empty,
+                    DescriptionVi = item.TryGetProperty("descriptionVi", out var dv) ? dv.GetString() ?? string.Empty : string.Empty,
                 });
             }
         }
@@ -563,6 +574,43 @@ public static class ServerCatalog
             return null;
         }
     }
+
+    /// <summary>Strips whitespace and repeated leading <c>v</c>/<c>V</c> prefixes from a version string.</summary>
+    internal static string? NormalizeVersionString(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        var stripped = raw.Trim().TrimStart('v', 'V');
+        return string.IsNullOrWhiteSpace(stripped) ? null : stripped;
+    }
+
+    /// <summary>Returns the default short badge label for a realm season id.</summary>
+    internal static string GetDefaultSeasonBadge(string? seasonId)
+    {
+        var raw = seasonId?.Trim() ?? string.Empty;
+        return raw.ToLowerInvariant() switch
+        {
+            "s6" => "S6.3",
+            "s9" => "S9",
+            "arena" => "Arena",
+            "classic" => "Classic",
+            "" => "S6.3",
+            _ => raw.ToUpperInvariant(),
+        };
+    }
+
+    /// <summary>Returns the standard ConnectServer port offset for a realm season id.</summary>
+    internal static int GetDefaultSeasonPortOffset(string? seasonId) =>
+        (seasonId?.Trim().ToLowerInvariant()) switch
+        {
+            "s9" => 100,
+            "arena" => 200,
+            "classic" => 300,
+            _ => 0,
+        };
 
     private static string SafeHttps(JsonElement obj, string prop)
     {

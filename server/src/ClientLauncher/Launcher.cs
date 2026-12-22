@@ -10,6 +10,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Runtime.Versioning;
 using System.Windows.Forms;
+using HNMO.ClientLauncher.Core;
 using Microsoft.Win32;
 
 /// <summary>
@@ -25,6 +26,16 @@ public class Launcher : ILauncher
     /// The longest host the client takes with <c>/u</c> (its buffer holds 255 characters; a DNS name has at most 253).
     /// </summary>
     public const int MaxClientHostLength = 255;
+
+    // The environment variables this launcher hands to the game.
+    private static readonly string[] OwnVariables =
+    [
+        "HNMO_LOGIN_USER",
+        "HNMO_LOGIN_TICKET",
+        "HNMO_HOST_NAME",
+        UserGameConfig.ConfigPathVariable,
+        UserGameConfig.RealmVariable,
+    ];
 
     /// <summary>
     /// Gets or sets the host ip.
@@ -63,10 +74,15 @@ public class Launcher : ILauncher
     public string? ConfigPath { get; set; }
 
     /// <summary>
-    /// Gets or sets the optional selected realm/season key (e.g. <c>s6</c>, <c>s9</c>, <c>arena</c>)
+    /// Gets or sets the optional selected realm/season key (<c>s6</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>)
     /// passed via <c>HNMO_REALM</c>.
     /// </summary>
     public string? Realm { get; set; }
+
+    /// <summary>
+    /// Gets or sets the language of the messages (<c>en</c> or <c>vi</c>).
+    /// </summary>
+    public string Language { get; set; } = "en";
 
     /// <summary>
     /// Gets or sets a value indicating whether a failed registry write is ignored.
@@ -149,18 +165,14 @@ public class Launcher : ILauncher
         var hasTicket = !string.IsNullOrWhiteSpace(loginTicket) && !string.IsNullOrWhiteSpace(loginUsername);
         var sanitizedHostName = NormalizeHostNameForEnvironment(hostName);
         var hasHostName = sanitizedHostName is not null;
-        var resolvedConfigPath = !string.IsNullOrWhiteSpace(configPath)
-            ? LauncherPaths.NormalizeExplicitConfigPath(configPath, nameof(configPath))
-            : (LauncherPaths.TryGetUserDataDirectory() is { } userDataDir
-                ? Path.Combine(userDataDir, "config.ini")
-                : null);
-        var hasConfigPath = resolvedConfigPath is not null;
-        var normalizedRealm = NormalizeRealmForEnvironment(realm);
-        var hasRealm = normalizedRealm is not null;
-        var hasInheritedHnmoEnv =
-            !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("HNMO_REALM"))
-            || !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("HNMO_CONFIG_PATH"));
-        var needsEnvironment = hasTicket || hasHostName || hasConfigPath || hasRealm || hasInheritedHnmoEnv;
+        var resolvedConfigPath = string.IsNullOrWhiteSpace(configPath)
+            ? (LauncherPaths.TryGetUserDataDirectory() is { } userDataDir ? Path.Combine(userDataDir, UserGameConfig.FileName) : null)
+            : UserGameConfig.Normalize(configPath, nameof(configPath));
+        var normalizedRealm = UserGameConfig.NormalizeRealm(realm);
+
+        // Values which the launcher itself inherited must not reach the game: a changed environment needs a direct start.
+        var needsEnvironment = hasTicket || hasHostName || resolvedConfigPath is not null || normalizedRealm is not null
+            || OwnVariables.Any(name => Environment.GetEnvironmentVariable(name) is not null);
         var startInfo = new ProcessStartInfo(fullPath)
         {
             WorkingDirectory = workingDir,
@@ -169,6 +181,14 @@ public class Launcher : ILauncher
         if (!needsEnvironment)
         {
             startInfo.Verb = "open";
+        }
+
+        if (needsEnvironment)
+        {
+            foreach (var name in OwnVariables)
+            {
+                startInfo.Environment.Remove(name);
+            }
         }
 
         if (hasTicket)
@@ -182,25 +202,14 @@ public class Launcher : ILauncher
             startInfo.Environment["HNMO_HOST_NAME"] = sanitizedHostName!;
         }
 
-        if (needsEnvironment)
+        if (resolvedConfigPath is not null)
         {
-            if (hasConfigPath)
-            {
-                startInfo.Environment["HNMO_CONFIG_PATH"] = resolvedConfigPath!;
-            }
-            else
-            {
-                startInfo.Environment.Remove("HNMO_CONFIG_PATH");
-            }
+            startInfo.Environment[UserGameConfig.ConfigPathVariable] = resolvedConfigPath;
+        }
 
-            if (hasRealm)
-            {
-                startInfo.Environment["HNMO_REALM"] = normalizedRealm!;
-            }
-            else
-            {
-                startInfo.Environment.Remove("HNMO_REALM");
-            }
+        if (normalizedRealm is not null)
+        {
+            startInfo.Environment[UserGameConfig.RealmVariable] = normalizedRealm;
         }
 
         foreach (var argument in BuildArguments(host, port))
@@ -223,19 +232,19 @@ public class Launcher : ILauncher
     {
         if (string.IsNullOrWhiteSpace(this.HostAddress))
         {
-            MessageBox.Show("Host address is not set.", "Error");
+            this.ShowError("LaunchNoHost");
             return;
         }
 
         if (string.IsNullOrWhiteSpace(this.MainExePath))
         {
-            MessageBox.Show("The path to HNMO-game.exe is not set.", "Error");
+            this.ShowError("LaunchNoGame");
             return;
         }
 
         if (ClientHost(this.HostAddress) is not { } clientHost)
         {
-            MessageBox.Show($"Address '{this.HostAddress}' can't be passed to the game client.", "Error");
+            this.ShowError("LaunchBadHost", this.HostAddress);
             return;
         }
 
@@ -243,7 +252,7 @@ public class Launcher : ILauncher
         // read. The client itself gets the host as written (see ClientHost).
         if (this.ResolveHost() is not { } ipAddress)
         {
-            MessageBox.Show($"Address '{this.HostAddress}' could not be resolved to an IPv4 address.", "Error");
+            this.ShowError("LaunchUnknownHost", this.HostAddress);
             return;
         }
 
@@ -290,33 +299,20 @@ public class Launcher : ILauncher
         }
     }
 
-    private static string? NormalizeRealmForEnvironment(string? rawRealm)
-    {
-        if (string.IsNullOrWhiteSpace(rawRealm))
-        {
-            return null;
-        }
-
-        var trimmed = rawRealm.Trim().ToLowerInvariant();
-        if (trimmed.Length is 0 or > 16)
-        {
-            return null;
-        }
-
-        foreach (var ch in trimmed)
-        {
-            if (ch is not ((>= 'a' and <= 'z') or (>= '0' and <= '9') or '_' or '-'))
-            {
-                return null;
-            }
-        }
-
-        return trimmed;
-    }
+    private void ShowError(string key, params object[] arguments) =>
+        MessageBox.Show(
+            string.Format(System.Globalization.CultureInfo.CurrentCulture, LauncherLocalization.Get(key, this.Language), arguments),
+            LauncherLocalization.Get("LaunchErrorTitle", this.Language),
+            MessageBoxButtons.OK,
+            MessageBoxIcon.Error);
 
     private static bool IsBidiFormatCodePoint(int codePoint) =>
-        (codePoint >= 0x202A && codePoint <= 0x202E)
-        || (codePoint >= 0x2066 && codePoint <= 0x2069);
+        codePoint == 0x061C
+        || (codePoint >= 0x200B && codePoint <= 0x200F)
+        || (codePoint >= 0x2028 && codePoint <= 0x2029)
+        || (codePoint >= 0x202A && codePoint <= 0x202E)
+        || (codePoint >= 0x2066 && codePoint <= 0x2069)
+        || codePoint == 0xFEFF;
 
     private static string? NormalizeHostNameForEnvironment(string? rawHostName)
     {

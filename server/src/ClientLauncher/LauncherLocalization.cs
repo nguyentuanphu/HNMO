@@ -11,7 +11,13 @@ public static class LauncherLocalization
 {
     private static readonly Dictionary<string, (string En, string Vi)> Strings = new(StringComparer.Ordinal)
     {
-        ["AppTitle"] = ("HNMO Launcher", "HNMO Launcher"),
+        ["AppTitle"] = ("HenryN Mu Online", "HenryN Mu Online"),
+        ["CreditAndDisclaimer"] = (
+            "Powered by HNMO, developed by HenryN · HNMO Developments only develops the software; this server is run by its host.",
+            "Vận hành bởi HNMO, phát triển bởi HenryN · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành."),
+        ["HostDisclaimerSuffix"] = (
+            " · HNMO Developments only develops the software; this server is run by its host.",
+            " · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành."),
         ["Servers"] = ("Servers", "Máy chủ"),
         ["FoundOnNetwork"] = ("Found on your network", "Tìm thấy trong mạng LAN"),
         ["AddServer"] = ("+ Add server by URL", "+ Thêm máy chủ bằng URL"),
@@ -87,6 +93,14 @@ public static class LauncherLocalization
         ["ServerListActionsTitle"] = ("Server list", "Danh sách máy chủ"),
         ["AddServerShort"] = ("Add server", "Thêm máy chủ"),
         ["AddServerDetail"] = ("Save a server web address", "Lưu địa chỉ máy chủ của bạn bè"),
+        ["EditServerShort"] = ("Edit server", "Sửa máy chủ"),
+        ["EditServerDetail"] = ("Change name or URL of {0}", "Đổi tên hoặc URL của {0}"),
+        ["RemoveServerShort"] = ("Remove server", "Xóa máy chủ"),
+        ["RemoveServerDetail"] = ("Remove {0} from saved servers", "Xóa {0} khỏi danh sách đã lưu"),
+        ["ServerNameLabel"] = ("Server name:", "Tên máy chủ:"),
+        ["ServerUrlLabel"] = ("Server website URL:", "URL trang web máy chủ:"),
+        ["InvalidServerUrlError"] = ("Please enter a valid http:// or https:// server URL.", "Vui lòng nhập URL máy chủ http:// hoặc https:// hợp lệ."),
+        ["RemoveServerConfirm"] = ("Remove \"{0}\" from saved servers?", "Xóa \"{0}\" khỏi danh sách máy chủ đã lưu?"),
         ["ScanLan"] = ("Scan LAN", "Dò mạng LAN"),
         ["RescanLan"] = ("Scan LAN again", "Dò lại mạng LAN"),
         ["ScanLanDetail"] = ("Find servers on your local network", "Tìm máy chủ cùng mạng nội bộ"),
@@ -107,7 +121,15 @@ public static class LauncherLocalization
         ["UpdateCancelled"] = ("Client update was cancelled. Previous files remain unchanged.", "Đã hủy cập nhật client. Các tệp cũ vẫn được giữ nguyên."),
         ["UpdateNoSource"] = ("No signed update server or hub URL is available for this server.", "Chưa có nguồn cập nhật có chữ ký hợp lệ cho máy chủ này."),
         ["SettingsSaveWarningTitle"] = ("Settings warning", "Cảnh báo cài đặt"),
-        ["SettingsSaveWarningBody"] = ("Could not save client settings to config.ini: {0}", "Không thể lưu cài đặt trò chơi vào config.ini: {0}"),
+        ["SettingsSaveWarningBody"] = ("Your game settings could not be saved. Please try again.\n{0}", "Không thể lưu cài đặt trò chơi. Vui lòng thử lại.\n{0}"),
+        ["SettingsOldFileBusy"] = ("The settings of your earlier installation are in use by another program. Close the game and try again.", "Cài đặt của bản đã cài trước đang được chương trình khác sử dụng. Hãy đóng game rồi thử lại."),
+        ["ServersSaveFailed"] = ("The server list could not be saved: {0}", "Không thể lưu danh sách máy chủ: {0}"),
+        ["LoginSaveFailed"] = ("Your login could not be saved. You can still play.\n{0}", "Không thể lưu thông tin đăng nhập. Bạn vẫn có thể vào game.\n{0}"),
+        ["LaunchErrorTitle"] = ("Can't start the game", "Không thể mở game"),
+        ["LaunchNoHost"] = ("The server has no address.", "Máy chủ chưa có địa chỉ."),
+        ["LaunchNoGame"] = ("The game file was not found. Run Repair files from Support.", "Không tìm thấy tệp game. Hãy chạy Sửa lỗi tệp game trong mục Hỗ trợ."),
+        ["LaunchBadHost"] = ("The game can't use the address \"{0}\".", "Game không thể dùng địa chỉ \"{0}\"."),
+        ["LaunchUnknownHost"] = ("The address \"{0}\" was not found. Check the address and your connection.", "Không tìm thấy địa chỉ \"{0}\". Hãy kiểm tra địa chỉ và kết nối mạng."),
     };
 
     /// <summary>Gets a localized string for <paramref name="key"/> in <paramref name="language"/> (<c>en</c> or <c>vi</c>).</summary>

@@ -130,6 +130,55 @@ public class RealmReadinessTests
         Assert.That(readiness.Get("s6").Reason, Does.Contain("20000").And.Contain("10000"));
     }
 
+    [Test]
+    public void GetChatServerPortReturnsNullWhenPrimaryStateIsNotBound()
+    {
+        var (readiness, _, catalog) = Create(44406, Chat("Bound"));
+        Assert.That(readiness.GetChatServerPort("s6"), Is.EqualTo(45980));
+
+        catalog.Set(RelayRoutingTests.Snapshot(
+            "s6",
+            10_000,
+            new RealmEndpointInfo("ChatServer", null, "6.3 English", "0.0.0.0", 45980, "Stopped", null, 45980, "127.0.0.1", 55980, "Stopped", "bind failed", 0, null, "bind failed")));
+        Assert.That(readiness.GetChatServerPort("s6"), Is.Null);
+
+        catalog.Set(RelayRoutingTests.Snapshot(
+            "s6",
+            10_000,
+            new RealmEndpointInfo("ChatServer", null, "6.3 English", "0.0.0.0", 45980, "Retrying", null, 45980, "127.0.0.1", 55980, "Bound", null, 0, null)));
+        Assert.That(readiness.GetChatServerPort("s6"), Is.Null);
+    }
+
+    [Test]
+    public async Task UnboundChatPrimaryAndMissingChatEntryMarkRealmNotReadyAsync()
+    {
+        await using var game0 = FakeGameServer.Start();
+        await using var connect = FakeConnectServer.Start(game0.Port);
+        var (readiness, _, catalog) = Create(connect.Port, Chat("Bound"));
+
+        catalog.Set(RelayRoutingTests.Snapshot(
+            "s6",
+            10_000,
+            new RealmEndpointInfo("ChatServer", null, "6.3 English", "0.0.0.0", 45980, "Stopped", null, 45980, "127.0.0.1", null, "Off", null, 0, null, "address already in use")));
+        await readiness.ProbeAllAsync(CancellationToken.None);
+        var unbound = readiness.Get("s6");
+        Assert.Multiple(() =>
+        {
+            Assert.That(unbound.WebReady, Is.False);
+            Assert.That(unbound.DesktopReady, Is.False);
+            Assert.That(unbound.Reason, Does.Contain("ChatServer").And.Contain("primary-bind").And.Contain("address already in use"));
+        });
+
+        catalog.Set(RelayRoutingTests.Snapshot(
+            "s6",
+            10_000,
+            RelayRoutingTests.Endpoint("ConnectServer", connect.Port, connect.Port, connect.Port + 10_000),
+            RelayRoutingTests.Endpoint("GameServer", game0.Port, game0.Port, game0.Port + 10_000)));
+        await readiness.ProbeAllAsync(CancellationToken.None);
+        var missingChat = readiness.Get("s6");
+        Assert.That(missingChat.DesktopReady, Is.False, "desktopReady must require ChatServer to be present and Bound.");
+    }
+
     private static RealmEndpointInfo Chat(string state, string? error = null) =>
         RelayRoutingTests.Endpoint("ChatServer", 55980 - 10_000, 55980 - 10_000, 55980, state, error);
 

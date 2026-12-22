@@ -185,6 +185,42 @@ internal sealed class RealmReadiness
     /// <summary>Whether a Realm may be offered to web players now.</summary>
     public bool IsWebReady(string realm) => this.Get(realm).WebReady;
 
+    /// <summary>Gets the live <c>ChatServer</c> port reported in a Realm's endpoint snapshot or readiness state.</summary>
+    internal int? GetChatServerPort(string realmKey)
+    {
+        if (string.IsNullOrWhiteSpace(realmKey))
+        {
+            return null;
+        }
+
+        var endpoints = this._catalog.Get(realmKey)?.Endpoints;
+        if (endpoints is null || endpoints.Count == 0)
+        {
+            endpoints = this.Get(realmKey).Endpoints;
+        }
+
+        foreach (var endpoint in endpoints)
+        {
+            if (!string.Equals(endpoint.Role, "ChatServer", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (!string.Equals(endpoint.PrimaryState, "Bound", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var port = endpoint.AdvertisedPort > 0 ? endpoint.AdvertisedPort : endpoint.PrimaryPort;
+            if (port is >= 1 and <= 65535)
+            {
+                return port;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Forgets a Realm's state (it is being stopped or started again): it isn't offered until a new probe passes.</summary>
     public void Reset(string realm, string reason)
     {
@@ -285,14 +321,29 @@ internal sealed class RealmReadiness
             }
         }
 
-        foreach (var chat in endpoints.Where(e => e.Role == "ChatServer"))
+        foreach (var chat in endpoints.Where(e => string.Equals(e.Role, "ChatServer", StringComparison.OrdinalIgnoreCase)))
         {
-            var ok = chat.BridgeState is "Bound" or "Off";
-            checks.Add(new EndpointCheck("ChatServer", null, "127.0.0.1", chat.AdvertisedPort, chat.BridgePort, "bridge-bind", ok, ok ? null : $"bridge {chat.BridgeState}: {chat.BridgeError}", 0));
+            var primaryOk = string.Equals(chat.PrimaryState, "Bound", StringComparison.Ordinal);
+            var bridgeOk = chat.BridgeState is "Bound" or "Off";
+            var ok = primaryOk && bridgeOk;
+            var step = primaryOk ? "bridge-bind" : "primary-bind";
+            var primaryError = chat.PrimaryError ?? chat.BridgeError;
+            var error = ok
+                ? null
+                : !primaryOk
+                    ? string.IsNullOrWhiteSpace(primaryError)
+                        ? $"primary {chat.PrimaryState ?? "unknown"}"
+                        : $"primary {chat.PrimaryState ?? "unknown"}: {primaryError}"
+                    : $"bridge {chat.BridgeState}: {chat.BridgeError}";
+            checks.Add(new EndpointCheck("ChatServer", null, "127.0.0.1", chat.AdvertisedPort, chat.BridgePort, step, ok, error, 0));
         }
 
         var webReady = checks.Count > 0 && checks.All(c => c.Ok) && serverIds.Count > 0;
-        bool? desktopReady = snapshot is null ? null : snapshot.Endpoints.All(e => e.PrimaryState == "Bound");
+        bool? desktopReady = snapshot is null
+            ? null
+            : snapshot.Endpoints.Count > 0
+              && snapshot.Endpoints.Any(e => string.Equals(e.Role, "ChatServer", StringComparison.OrdinalIgnoreCase))
+              && snapshot.Endpoints.All(e => e.PrimaryState == "Bound");
         var previous = this._states.TryGetValue(source.Realm, out var before) ? before : null;
         var sameStart = previous?.ProcessStartedUtc == snapshot?.ProcessStartedUtc;
         var wasReady = sameStart && previous?.ReadySinceUtc is not null;

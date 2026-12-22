@@ -102,7 +102,7 @@ public sealed partial class ActivityLogPlugIn
             PvpMode = ResolvePvpMode(killer, defeated),
             ServerId = (defeated.GameContext as IGameServerContext)?.Id,
             MapNumber = defeated.CurrentMap?.Definition.Number,
-            IsBot = Bots.BotFairnessRules.IsBot(killer) || Bots.BotFairnessRules.IsBot(defeated),
+            IsBot = IsBotTrader(killer) || IsBotTrader(defeated),
         });
     }
 
@@ -154,7 +154,7 @@ public sealed partial class ActivityLogPlugIn
             ServerId = (player.GameContext as IGameServerContext)?.Id,
             MapNumber = player.CurrentMap?.Definition.Number,
             Details = details,
-            IsBot = Bots.BotFairnessRules.IsBot(player),
+            IsBot = IsBotTrader(player),
         });
     }
 }

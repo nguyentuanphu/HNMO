@@ -14,13 +14,17 @@ using HNMO.Startup;
 [TestFixture]
 public class ConnectServerPortTests
 {
-    /// <summary>A non-default host port moves every season's web connect server: Season 6.3's, Season 9's (+100) and the Arena's (+200).</summary>
+    /// <summary>
+    /// A non-default host port moves every season's web connect server: Season 6.3's, Season 9's (+100), Arena's (+200),
+    /// and Classic 0.97d's (+300).
+    /// </summary>
     /// <param name="season">The season key.</param>
     /// <param name="stored">The definition's port in that season's database.</param>
     /// <param name="expected">The port the launcher waits for.</param>
     [TestCase(HnmoSeasonInstance.SeasonSix, 44406, 44436)]
     [TestCase(HnmoSeasonInstance.SeasonNine, 44506, 44536)]
     [TestCase(HnmoSeasonInstance.Arena, 44606, 44636)]
+    [TestCase(HnmoSeasonInstance.Classic, 44706, 44736)]
     public void ANonDefaultHostPortAppliesWithTheSeasonsOffset(string season, int stored, int expected)
     {
         var offset = HnmoSeasonInstance.PortOffsetFor(season);

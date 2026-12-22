@@ -22,7 +22,9 @@ using Microsoft.AspNetCore.Mvc;
 /// <param name="servers">The running game servers.</param>
 /// <param name="worldRegistry">Optional multi-world registry.</param>
 /// <param name="persistence">Optional persistence provider for host website metadata.</param>
-/// <param name="hostSettingsService">Optional host settings service for active season toggles and ports.</param>
+/// <param name="hostSettingsService">Optional host settings service for active season toggles, shared brand &amp; logo.</param>
+/// <param name="brandState">Optional shared brand cache.</param>
+/// <param name="featureGate">Optional Hub feature gate override (defaults to <see cref="HubFeatureGate.Default"/>).</param>
 [ApiController]
 [AllowAnonymous]
 [Route("api/website")]
@@ -30,8 +32,90 @@ public sealed class WebsiteController(
     IDictionary<int, IGameServer> servers,
     WorldRegistryService? worldRegistry = null,
     IPersistenceContextProvider? persistence = null,
-    IHostSettingsService? hostSettingsService = null) : ControllerBase
+    IHostSettingsService? hostSettingsService = null,
+    HostBrandState? brandState = null,
+    IHubFeatureGate? featureGate = null) : ControllerBase
 {
+    private static readonly HashSet<string> DefaultMainWorldNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "World 1 — Origin",
+        "Thế giới 1 — Khởi Nguyên",
+        "World 1",
+        "Thế giới 1",
+    };
+
+    private static bool IsUncustomizedMainWorldName(string? value) =>
+        string.IsNullOrWhiteSpace(value) || DefaultMainWorldNames.Contains(value.Trim());
+
+    private async ValueTask<string> ResolveEffectiveHostBrandNameAsync(HostSettings? hostSettings, CancellationToken cancellationToken)
+    {
+        if (!(featureGate ?? HubFeatureGate.Default).IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId))
+        {
+            return string.Empty;
+        }
+
+        if (hostSettingsService is null)
+        {
+            var envBrandName = HostBrandSettings.SanitizeName(hostSettings?.Brand?.Name);
+            if (!string.IsNullOrWhiteSpace(envBrandName))
+            {
+                return envBrandName;
+            }
+        }
+
+        var snapshot = await HostBrandResolver.LoadAsync(hostSettingsService, persistence, brandState, featureGate, cancellationToken).ConfigureAwait(false);
+        return HostBrandSettings.SanitizeName(snapshot.Brand.Name);
+    }
+
+    private static void ApplyHostBrandToDefaultMainWorld(IReadOnlyList<WorldPublicSummary> worlds, string configuredBrandName)
+    {
+        if (string.IsNullOrWhiteSpace(configuredBrandName))
+        {
+            return;
+        }
+
+        foreach (var world in worlds)
+        {
+            if (!string.Equals(world.WorldId, "main", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (IsUncustomizedMainWorldName(world.NameEn) && IsUncustomizedMainWorldName(world.NameVi))
+            {
+                world.NameEn = configuredBrandName;
+                world.NameVi = configuredBrandName;
+            }
+        }
+    }
+
+    /// <summary>Serves the uploaded host brand logo bytes with validated raster MIME type and nosniff header.</summary>
+    /// <returns>The sanitized logo image, or 404 when white-labeling is disabled or no uploaded logo exists.</returns>
+    [HttpGet("brand-logo")]
+    public IActionResult GetBrandLogo()
+    {
+        if (!(featureGate ?? HubFeatureGate.Default).IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId))
+        {
+            return this.NotFound();
+        }
+
+        var settingsPath = HostBrandResolver.ResolveSettingsPath(hostSettingsService);
+        var settings = HostSettingsStore.TryLoad(settingsPath);
+        var loaded = HostBrandLogoProcessor.TryLoadLogo(settingsPath, settings?.Brand?.LogoFileName);
+        if (loaded is null)
+        {
+            return this.NotFound();
+        }
+
+        if (this.Response is not null)
+        {
+            this.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            this.Response.Headers.CacheControl = "public, max-age=300";
+        }
+
+        return this.File(loaded.Value.Bytes, loaded.Value.ContentType);
+    }
+
     /// <summary>Determines whether a world summary currently represents an online world.</summary>
     /// <param name="world">The grouped world summary.</param>
     /// <returns><c>true</c> when the world is running and any matched in-process servers are started.</returns>
@@ -62,28 +146,27 @@ public sealed class WebsiteController(
             .Where(w => string.Equals(w.Season, season, StringComparison.OrdinalIgnoreCase))
             .ToArray();
 
-        if (matchingWorlds.Any(IsWorldOnline))
+        if (string.Equals(currentProcessSeason, season, StringComparison.OrdinalIgnoreCase))
         {
-            return true;
+            return startedServers.Count > 0 && (matchingWorlds.Length == 0 || matchingWorlds.Any(IsWorldOnline));
         }
 
-        return string.Equals(currentProcessSeason, season, StringComparison.OrdinalIgnoreCase)
-            && startedServers.Count > 0
-            && matchingWorlds.Length == 0;
+        return matchingWorlds.Any(IsWorldOnline);
     }
-
     /// <summary>Reads configured worlds grouped with their sub-servers and Sydney opening times.</summary>
     /// <returns>Grouped worlds list filtered to enabled playable seasons.</returns>
     [HttpGet("worlds")]
-    public IActionResult GetWorlds()
+    public async ValueTask<IActionResult> GetWorldsAsync()
     {
         var registry = worldRegistry ?? CreateDefaultWorldRegistry();
         var registered = servers.Values.OfType<IGameServer>().OrderBy(s => s.Id).ToArray();
         var hostSettings = this.LoadHostSettings();
+        var ct = this.HttpContext?.RequestAborted ?? CancellationToken.None;
         var worlds = registry.BuildGroupedSnapshot(registered, DateTimeOffset.UtcNow, GetPublicPlayerCount)
             .Where(w => HnmoSeasonInstance.TryParse(w.Season, out var canonical)
                 && HnmoSeasonInstance.IsEnabled(hostSettings, canonical))
             .ToArray();
+        ApplyHostBrandToDefaultMainWorld(worlds, await this.ResolveEffectiveHostBrandNameAsync(hostSettings, ct).ConfigureAwait(false));
         if (this.HttpContext is not null)
         {
             this.Response.Headers.CacheControl = "no-store";
@@ -119,25 +202,27 @@ public sealed class WebsiteController(
         var playersOnline = registered.Sum(GetPublicPlayerCount);
 
         WebsiteConfiguration? siteConfig = null;
-        GameNameConfiguration? gameConfig = null;
         NewsConfiguration? newsConfig = null;
         var ct = this.HttpContext?.RequestAborted ?? CancellationToken.None;
         if (persistence is not null)
         {
             siteConfig = await PlugInSettings.ReadActiveAsync(persistence, typeof(WebsitePlugIn), () => new WebsiteConfiguration(), ct).ConfigureAwait(false);
-            gameConfig = await PlugInSettings.ReadActiveAsync(persistence, typeof(GameNamePlugIn), () => new GameNameConfiguration(), ct).ConfigureAwait(false);
             newsConfig = await PlugInSettings.ReadActiveAsync(persistence, typeof(NewsPlugIn), () => new NewsConfiguration(), ct).ConfigureAwait(false);
         }
 
-        var name = !string.IsNullOrWhiteSpace(gameConfig?.Name)
-            ? gameConfig!.Name.Trim()
-            : started.FirstOrDefault()?.Description ?? registered.FirstOrDefault()?.Description ?? "HNMO Server";
-        var description = !string.IsNullOrWhiteSpace(gameConfig?.ShortDescription)
-            ? gameConfig!.ShortDescription.Trim()
-            : !string.IsNullOrWhiteSpace(siteConfig?.ContentAboutEn)
-                ? siteConfig!.ContentAboutEn!
-                : "MU Online Season 6.3 & Season 9";
-        var logoUrl = SafeLogoUrl(gameConfig?.LogoUrl);
+        var whiteLabelAllowed = (featureGate ?? HubFeatureGate.Default).IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId);
+        var snapshot = await HostBrandResolver.LoadAsync(hostSettingsService, persistence, brandState, featureGate, ct).ConfigureAwait(false);
+        var name = !whiteLabelAllowed
+            ? HostBrandSettings.DefaultName
+            : snapshot.EffectiveName;
+        var description = !whiteLabelAllowed
+            ? string.Empty
+            : (!string.IsNullOrWhiteSpace(snapshot.Brand.EffectiveShortDescription)
+                ? snapshot.Brand.EffectiveShortDescription
+                : !string.IsNullOrWhiteSpace(siteConfig?.ContentAboutEn)
+                    ? HostBrandSettings.SanitizeDescription(siteConfig!.ContentAboutEn!)
+                    : "MU Online Season 6.3 & Season 9");
+        var logoUrl = snapshot.WebsiteLogoUrl;
 
         string[] news = [];
         if (newsConfig is not null && (newsConfig.AllowWebsite || newsConfig.ShowLoginPanel))
@@ -163,17 +248,29 @@ public sealed class WebsiteController(
         var s9Port = OffsetPort(s6Port, HnmoSeasonInstance.SeasonNinePortOffset, 44506);
         var arenaPort = OffsetPort(s6Port, HnmoSeasonInstance.ArenaPortOffset, 44606);
         var classicPort = OffsetPort(s6Port, HnmoSeasonInstance.ClassicPortOffset, 44706);
-        var s6Enabled = effectiveSettings.SeasonSixEnabled;
-        var s9Enabled = effectiveSettings.SeasonNineEnabled;
-        var arenaEnabled = effectiveSettings.ArenaEnabled && s6Enabled && s9Enabled;
-        var classicEnabled = HnmoSeasonInstance.SupportsClassicStandalone && effectiveSettings.ClassicEnabled;
-        var connectPort = !s6Enabled && s9Enabled ? s9Port : (!s6Enabled && !s9Enabled && classicEnabled ? classicPort : s6Port);
+        var connectPort = HnmoSeasonInstance.GetPrimarySeason(effectiveSettings) switch
+        {
+            HnmoSeasonInstance.SeasonNine => s9Port,
+            HnmoSeasonInstance.Arena => arenaPort,
+            HnmoSeasonInstance.Classic => classicPort,
+            _ => s6Port,
+        };
         var serverId = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name))).ToLowerInvariant()[..16];
         var version = ReadAppVersion();
 
+        var s6Enabled = effectiveSettings.SeasonSixEnabled;
+        var s9Enabled = effectiveSettings.SeasonNineEnabled;
+        var classicEnabled = HnmoSeasonInstance.SupportsClassicStandalone && effectiveSettings.ClassicEnabled;
+        var arenaEnabled = effectiveSettings.ArenaEnabled && HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Enabled, classicEnabled);
         var currentSeason = HnmoSeasonInstance.Current;
-        var seasons = new List<object>(4);
         var includeAllDefaultCatalog = configuredHostSettings is null;
+        bool SeasonOnline(string key, bool enabled) =>
+            enabled
+            && (IsSeasonOnline(key, currentSeason, started, visibleWorlds)
+                || (registered.Length == 0 && visibleWorlds.Any(w => string.Equals(w.Season, key, StringComparison.OrdinalIgnoreCase) && IsWorldOnline(w)))
+                || (includeAllDefaultCatalog && key == HnmoSeasonInstance.SeasonSix && started.Length > 0 && visibleWorlds.Length == 0));
+
+        var seasons = new List<object>(4);
         if (includeAllDefaultCatalog || s6Enabled)
         {
             seasons.Add(new
@@ -182,8 +279,10 @@ public sealed class WebsiteController(
                 name = "Season 6.3",
                 badge = "S6.3",
                 port = s6Port,
-                online = IsSeasonOnline(HnmoSeasonInstance.SeasonSix, currentSeason, started, visibleWorlds)
-                    || (includeAllDefaultCatalog && started.Length > 0 && visibleWorlds.Length == 0),
+                enabled = s6Enabled,
+                online = SeasonOnline(HnmoSeasonInstance.SeasonSix, s6Enabled),
+                descriptionEn = "Season 6 Episode 3 with 6 classes and classic-modern progression.",
+                descriptionVi = "Season 6 Episode 3 với 6 lớp nhân vật và tiến trình cân bằng.",
             });
         }
 
@@ -195,7 +294,10 @@ public sealed class WebsiteController(
                 name = "Season 9",
                 badge = "S9",
                 port = s9Port,
-                online = IsSeasonOnline(HnmoSeasonInstance.SeasonNine, currentSeason, started, visibleWorlds),
+                enabled = s9Enabled,
+                online = SeasonOnline(HnmoSeasonInstance.SeasonNine, s9Enabled),
+                descriptionEn = "Extended endgame, Acheron, and Season 9 systems.",
+                descriptionVi = "Nội dung mở rộng, Acheron và hệ thống Season 9.",
             });
         }
 
@@ -207,7 +309,10 @@ public sealed class WebsiteController(
                 name = "Arena",
                 badge = "Arena",
                 port = arenaPort,
-                online = IsSeasonOnline(HnmoSeasonInstance.Arena, currentSeason, started, visibleWorlds),
+                enabled = arenaEnabled,
+                online = SeasonOnline(HnmoSeasonInstance.Arena, arenaEnabled),
+                descriptionEn = "Dedicated Arena battlegrounds.",
+                descriptionVi = "Đấu trường Arena chuyên biệt.",
             });
         }
 
@@ -219,7 +324,11 @@ public sealed class WebsiteController(
                 name = "Classic 0.97d",
                 badge = "0.97d",
                 port = classicPort,
-                online = IsSeasonOnline(HnmoSeasonInstance.Classic, currentSeason, started, visibleWorlds),
+                enabled = classicEnabled,
+                online = SeasonOnline(HnmoSeasonInstance.Classic, classicEnabled)
+                    || (classicEnabled && visibleWorlds.Any(w => string.Equals(w.WorldId, HnmoSeasonInstance.Classic, StringComparison.OrdinalIgnoreCase) && IsWorldOnline(w))),
+                descriptionEn = "Classic 0.97d realm: 4 classic classes (DW, DK, Elf, MG), Blood Castle & Devil Square.",
+                descriptionVi = "Máy chủ Cổ điển 0.97d: 4 lớp nhân vật (DW, DK, Elf, MG), Huyết Lâu & Quảng Trường Quỷ.",
             });
         }
 
@@ -230,6 +339,7 @@ public sealed class WebsiteController(
             description,
             news,
             logoUrl,
+            accentColor = snapshot.Brand.AccentColor,
             status = started.Length > 0 ? "online" : "offline",
             maintenanceNote = string.Empty,
             playersOnline,
@@ -263,38 +373,6 @@ public sealed class WebsiteController(
             : server.ServerState == ServerState.Started
                 ? server.CurrentConnections
                 : 0;
-
-    private static string SafeLogoUrl(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            return string.Empty;
-        }
-
-        var trimmed = raw.Trim();
-        if (trimmed.Length > 500
-            || trimmed.Any(c => char.IsWhiteSpace(c) || char.IsControl(c))
-            || trimmed.Contains('\\', StringComparison.Ordinal))
-        {
-            return string.Empty;
-        }
-
-        if (trimmed.StartsWith("/", StringComparison.Ordinal))
-        {
-            return !trimmed.StartsWith("//", StringComparison.Ordinal) ? trimmed : string.Empty;
-        }
-
-        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) || !string.IsNullOrEmpty(uri.UserInfo))
-        {
-            return string.Empty;
-        }
-
-        var isLocalHttp = uri.Scheme == Uri.UriSchemeHttp
-            && (uri.IsLoopback || string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase));
-        return uri.Scheme == Uri.UriSchemeHttps || isLocalHttp
-            ? uri.AbsoluteUri
-            : string.Empty;
-    }
 
     /// <summary>Resolves the application version from <c>VERSION</c> or <c>version.json</c> above <paramref name="baseDirectory"/>.</summary>
     /// <param name="baseDirectory">Optional starting directory; defaults to the application base directory.</param>
@@ -354,7 +432,7 @@ public sealed class WebsiteController(
     /// <summary>Reads current rates, maps, classes and event rules without account data.</summary>
     /// <returns>A fresh snapshot, or 503 while no game server is available.</returns>
     [HttpGet]
-    public IActionResult Get()
+    public async ValueTask<IActionResult> GetAsync()
     {
         var running = servers.Values.OfType<GameServer>().OrderBy(server => server.Context.Id).ToArray();
         if (running.Length == 0)
@@ -363,8 +441,14 @@ public sealed class WebsiteController(
         }
 
         var nowUtc = DateTimeOffset.UtcNow;
-        var registry = worldRegistry ?? new WorldRegistryService();
+        var ct = this.HttpContext?.RequestAborted ?? CancellationToken.None;
+        var configuredBrandName = await this.ResolveEffectiveHostBrandNameAsync(this.TryLoadHostSettings(), ct).ConfigureAwait(false);
+        var brandName = string.IsNullOrWhiteSpace(configuredBrandName) ? HostBrandSettings.DefaultName : configuredBrandName;
+        var fallbackWorldNameEn = string.IsNullOrWhiteSpace(configuredBrandName) ? "World 1" : configuredBrandName;
+        var fallbackWorldNameVi = string.IsNullOrWhiteSpace(configuredBrandName) ? "Thế giới 1" : configuredBrandName;
+        var registry = worldRegistry ?? CreateDefaultWorldRegistry();
         var worlds = registry.BuildGroupedSnapshot(running.Cast<IGameServer>(), nowUtc, GetPublicPlayerCount);
+        ApplyHostBrandToDefaultMainWorld(worlds, configuredBrandName);
         var worldByServerId = worlds
             .SelectMany(w => w.Servers.Select(s => (ServerId: s.Id, World: w)))
             .GroupBy(x => x.ServerId)
@@ -380,6 +464,7 @@ public sealed class WebsiteController(
         return this.Ok(new
         {
             updatedAt = nowUtc,
+            brandName,
             worlds,
             servers = running.Select(server =>
             {
@@ -394,8 +479,8 @@ public sealed class WebsiteController(
                     vipOnly = GameServerRateStore.IsVipOnly(context),
                     pvpEnabled = context.PvpEnabled,
                     worldId = ownerWorld?.WorldId ?? "main",
-                    worldNameEn = ownerWorld?.NameEn ?? "World 1",
-                    worldNameVi = ownerWorld?.NameVi ?? "Thế giới 1",
+                    worldNameEn = ownerWorld?.NameEn ?? fallbackWorldNameEn,
+                    worldNameVi = ownerWorld?.NameVi ?? fallbackWorldNameVi,
                     season = ownerWorld?.Season ?? defaultSeason.ToKey(),
                     seasonBadge = ownerWorld?.SeasonBadge ?? defaultSeason.ToBadge(),
                     isOpen = ownerWorld?.IsOpen ?? true,

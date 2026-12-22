@@ -113,6 +113,7 @@ class HnmoPak;
     const std::filesystem::path& dataDir = L"Data",
     bool requirePak = false);
 void SetPakForTests(HnmoPak pak);
+void SetPakRootForTests(const std::filesystem::path& clientRoot);
 void ResetPakForTests();
 [[nodiscard]] bool IsPakActive();
 [[nodiscard]] bool PakContains(std::wstring_view path);
@@ -126,6 +127,16 @@ void ResetPakForTests();
     const std::filesystem::path& directory,
     std::string_view extension = {});
 [[nodiscard]] std::vector<std::string> ListPakSubdirectories(const std::filesystem::path& directory);
+
+[[nodiscard]] std::string_view DefaultPublicKeyPem();
+[[nodiscard]] bool VerifyClientIntegrity(
+    std::string& errorOut,
+    const std::filesystem::path& rootDir = {},
+    std::string_view publicKeyPem = DefaultPublicKeyPem());
+[[nodiscard]] bool VerifyPreConnectCreditState(
+    std::string& errorOut,
+    const std::filesystem::path& rootDir = {},
+    std::string_view publicKeyPem = DefaultPublicKeyPem());
 
 // Resolves the working directory from the executable's directory: moves up one level when running from
 // a packaged `game/` subfolder beside `../Data/hnmo.pak` (or packaged parent root), keeping dev builds

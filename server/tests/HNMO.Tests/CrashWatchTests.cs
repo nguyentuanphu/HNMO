@@ -5,6 +5,7 @@
 namespace HNMO.Tests;
 
 using System.IO;
+using System.Text.Json;
 using HNMO.Interfaces;
 
 /// <summary>
@@ -85,14 +86,37 @@ public class CrashWatchTests
                 AutoRestartOnCrash = true,
                 MaxCrashRestartsPerHour = 8,
                 CrashRestartDelaySeconds = 5,
-                CrashDiscordWebhookUrl = "https://discord.com/api/webhooks/123/abc",
             });
 
             var loaded = MaintenanceSettings.Load(tempDir);
             Assert.That(loaded.AutoRestartOnCrash, Is.True);
             Assert.That(loaded.MaxCrashRestartsPerHour, Is.EqualTo(8));
             Assert.That(loaded.CrashRestartDelaySeconds, Is.EqualTo(5));
-            Assert.That(loaded.CrashDiscordWebhookUrl, Is.EqualTo("https://discord.com/api/webhooks/123/abc"));
+
+            // Existing saved host-settings.json files that still contain CrashDiscordWebhookUrl must remain harmless to load.
+            var legacyJson = """
+                {
+                  "Maintenance": {
+                    "AutoRestartOnCrash": false,
+                    "MaxCrashRestartsPerHour": 9,
+                    "CrashRestartDelaySeconds": 6,
+                    "CrashDiscordWebhookUrl": "https://discord.com/api/webhooks/123/abc"
+                  }
+                }
+                """;
+            File.WriteAllText(Path.Combine(tempDir, "host-settings.json"), legacyJson);
+            var legacyLoaded = MaintenanceSettings.Load(tempDir);
+            Assert.That(legacyLoaded.AutoRestartOnCrash, Is.False);
+            Assert.That(legacyLoaded.MaxCrashRestartsPerHour, Is.EqualTo(9));
+            Assert.That(legacyLoaded.CrashRestartDelaySeconds, Is.EqualTo(6));
+
+            var deserialized = JsonSerializer.Deserialize<MaintenanceSettings>("""{"AutoRestartOnCrash":true,"MaxCrashRestartsPerHour":7,"CrashRestartDelaySeconds":4,"CrashDiscordWebhookUrl":"https://discord.com/api/webhooks/123/abc"}""");
+            Assert.That(deserialized, Is.Not.Null);
+            Assert.That(deserialized!.MaxCrashRestartsPerHour, Is.EqualTo(7));
+            Assert.That(deserialized.CrashRestartDelaySeconds, Is.EqualTo(4));
+
+            MaintenanceSettings.Save(tempDir, legacyLoaded);
+            Assert.That(File.ReadAllText(Path.Combine(tempDir, "host-settings.json")), Does.Not.Contain("CrashDiscordWebhookUrl"));
 
             CrashWatchStore.RecordIncident(tempDir, new CrashIncident
             {

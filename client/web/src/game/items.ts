@@ -5,6 +5,7 @@
 import { loadItemLooks } from './itemLooks.js';
 import { currentLanguage } from '../i18n.js';
 import { currentSeason, onSeasonChange, type SeasonKey } from '../dataRoot.js';
+import { appendSeasonToUrl } from '../launchSeason.js';
 
 const GROUP_FILES = ['Group00_Sword', 'Group01_Axe', 'Group02_Mace', 'Group03_Spear', 'Group04_Bow', 'Group05_Staff',
   'Group06_Shield', 'Group07_Helm', 'Group08_Armor', 'Group09_Pants', 'Group10_Gloves', 'Group11_Boots', 'Group12_Wing',
@@ -277,7 +278,7 @@ async function buildItemCatalog(season: SeasonKey): Promise<{ built: ItemCatalog
     }
   }
   // The admin panel's overrides are the same for every season (one game configuration for all worlds): last, on top.
-  const overridesResponse = await fetch('/website/items').catch(() => null);
+  const overridesResponse = await fetch(appendSeasonToUrl('/website/items', season)).catch(() => null);
   if (overridesResponse?.ok) {
     const payload = await overridesResponse.json().catch(() => null) as { items?: WebsiteItemOverride[] } | null;
     if (Array.isArray(payload?.items) && payload.items.length > 0) {

@@ -11,6 +11,10 @@ a.season-button:focus-visible { outline: 3px solid var(--bs-primary); outline-of
 .season-s6 .season-button-name { color: #a87c22; }
 .season-s9 { border-color: #3b8bb0; }
 .season-s9 .season-button-name { color: #2a7fa6; }
+.season-classic { border-color: #b56c2a; }
+.season-classic .season-button-name { color: #9c5416; }
+.season-arena { border-color: #a34747; }
+.season-arena .season-button-name { color: #8f2d2d; }
 .season-shared { border-style: dashed; }
 .season-shared .season-button-name { font-size: 1.25rem; }
 .season-button.is-current { box-shadow: 0 0 0 4px var(--bs-secondary-bg); }
