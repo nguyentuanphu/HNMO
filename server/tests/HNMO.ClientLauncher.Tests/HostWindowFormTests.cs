@@ -287,10 +287,12 @@ public class HostWindowFormTests
             form.PerformLayout();
             Assert.That(form.NoHostAccount, Is.True);
             Assert.That(card.Visible, Is.True);
-            Assert.That(GetPrivateField<Label>(form, "_noAccountTitle").Text, Is.EqualTo(vi ? "Tạo tài khoản host trước" : "Create the host account first"));
-            Assert.That(form.ActionButtons["create-account"].Single().Text, Is.EqualTo(vi ? "Tạo tài khoản host" : "Create host account"));
+            Assert.That(GetPrivateField<Label>(form, "_noAccountTitle").Text, Is.EqualTo(vi ? "Đăng ký tài khoản host trước" : "Sign up as host first"));
+            Assert.That(form.ActionButtons["create-account"].Single().Text, Is.EqualTo(vi ? "Đăng ký" : "Sign up"));
             Assert.That(form.ActionButtons["create-account"].Single().Enabled, Is.True);
-            Assert.That(form.ActionButtons["admin-panel"].Single().Text, Is.EqualTo(vi ? "Tạo tài khoản host" : "Create host account"));
+            Assert.That(form.ActionButtons["create-account-offline"].Single().Text, Is.EqualTo(vi ? "Đăng ký tài khoản host ngoại tuyến" : "Offline host sign-up"));
+            Assert.That(form.ActionButtons["create-account-offline"].Single().Enabled, Is.True);
+            Assert.That(form.ActionButtons["admin-panel"].Single().Text, Is.EqualTo(vi ? "Đăng ký" : "Sign up"));
             foreach (var key in new[] { "start-hnmo", "restart-hnmo", "stop-hnmo", "web-game" })
             {
                 Assert.That(form.ActionButtons.ContainsKey(key), Is.True, key);
@@ -335,6 +337,7 @@ public class HostWindowFormTests
             Assert.That(form.LockHintTexts, Is.Empty);
             Assert.That(form.ActionButtons["admin-panel"].Single().Text, Is.EqualTo(vi ? "Trang quản trị" : "Admin panel"));
             Assert.That(form.ActionButtons["create-account"].Single().Enabled, Is.False);
+            Assert.That(form.ActionButtons["create-account-offline"].Single().Enabled, Is.False);
             Assert.That(form.ActionButtons["realm-stop:s6"].All(b => b.Enabled), Is.True);
             Assert.That(form.ActionButtons["copy-lan"].All(b => b.Enabled), Is.True);
             Assert.That(form.ActionButtons["backup-now"].All(b => b.Enabled), Is.True);
@@ -611,7 +614,7 @@ public class HostWindowFormTests
         Assert.That(hubStatus.UseMnemonic, Is.False);
         Assert.That(hubStatus.Text, Does.Contain("HNMO Hub (Google)"));
         Assert.That(hubStatus.Text, Does.Not.Contain("licence").IgnoreCase.And.Not.Contain("license").IgnoreCase);
-        Assert.That(hubLinkBtn.Text, Does.Contain(language == "vi" ? "Đăng nhập Google (HNMO Hub)" : "Sign in with Google (HNMO Hub)"));
+        Assert.That(hubLinkBtn.Text, Does.Contain(language == "vi" ? "Liên kết HNMO Hub bằng Google" : "Link HNMO Hub with Google"));
         Assert.That(hubLinkBtn.Visible, Is.True);
         Assert.That(hubUnlinkBtn.Visible, Is.False);
 
@@ -1039,6 +1042,103 @@ public class HostWindowFormTests
         }
     }
 
+    /// <summary>i349: Startup progress bar + 5-minute first-start notice live in HostWindowForm and hide when ready.</summary>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void StartupProgress_ShowsProgressBarAndFiveMinuteNotice_AndHidesWhenReady(string language)
+    {
+        using var form = CreateForm(language, out var tempDir);
+        try
+        {
+            var vi = language == "vi";
+            form.UpdateStatus(TrayStatus.Starting);
+            var card = GetPrivateField<Control>(form, "_startupProgressCard");
+            var bar = GetPrivateField<ProgressBar>(form, "_startupProgressBar");
+            var step = GetPrivateField<Label>(form, "_startupProgressStepLabel");
+            var notice = GetPrivateField<Label>(form, "_startupFirstRunNoticeLabel");
+
+            Assert.That(card.Visible, Is.True);
+            Assert.That(notice.Visible, Is.True);
+            Assert.That(notice.Text, Does.Contain(vi ? "5 phút" : "5 minutes"));
+
+            var startingSummary = JsonSerializer.SerializeToElement(new
+            {
+                gameName = "HNMO",
+                version = "1.0.8",
+                database = false,
+                webGame = false,
+                hostAccountReady = false,
+                startup = new
+                {
+                    stage = "starting",
+                    percent = 42,
+                    phase = "creatingDatabase",
+                    text = "Creating the save game database",
+                    firstRun = true,
+                    elapsedSeconds = 95,
+                },
+            });
+            form.ApplySummary(startingSummary);
+            Assert.That(card.Visible, Is.True);
+            Assert.That(bar.Style, Is.EqualTo(ProgressBarStyle.Continuous));
+            Assert.That(bar.Value, Is.EqualTo(42));
+            Assert.That(step.Text, Does.Contain("42%"));
+
+            form.UpdateStatus(TrayStatus.Ready);
+            form.ApplySummary(CreateSampleSummary(hostAccountReady: false));
+            Assert.That(card.Visible, Is.False);
+
+            // Should-fix #1: if /api/control/host-window/summary fails while Starting, IsStartupInProgress falls back to false.
+            form.UpdateStatus(TrayStatus.Starting);
+            Assert.That(form.IsStartupInProgress, Is.True);
+            form.ApplySummaryError("timed out");
+            Assert.That(form.IsStartupInProgress, Is.False);
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>i349: AdminPanel opens in browser ONLY when the host clicks Sign up / Đăng ký or Offline host sign-up, carrying #host=&lt;token&gt;.</summary>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void HostSignUp_OpensAdminPanelOnlyOnExplicitButtonClick(string language)
+    {
+        using var form = CreateForm(language, out var tempDir);
+        try
+        {
+            var saveDir = Path.Combine(tempDir, "save");
+            Directory.CreateDirectory(saveDir);
+            File.WriteAllText(Path.Combine(saveDir, "host-setup.token"), "host-secret-xyz");
+
+            var opened = new List<string>();
+            var tray = GetPrivateField<TrayAppContext>(form, "_tray");
+            tray.OpenUrlForTest = url => opened.Add(url);
+
+            form.UpdateStatus(TrayStatus.Ready);
+            form.ApplySummary(CreateSampleSummary(hostAccountReady: false));
+            Assert.That(opened, Is.Empty, "Applying summary or showing form must never auto-open browser");
+
+            form.ActionButtons["create-account"].Single().PerformClick();
+            Assert.That(opened, Is.EqualTo(new[] { $"http://127.0.0.1:8095/create-host-account?lang={language}#host=host-secret-xyz" }));
+
+            form.ActionButtons["create-account-offline"].Single().PerformClick();
+            Assert.That(opened, Is.EqualTo(new[]
+            {
+                $"http://127.0.0.1:8095/create-host-account?lang={language}#host=host-secret-xyz",
+                $"http://127.0.0.1:8095/create-host-account?offline=1&lang={language}#host=host-secret-xyz",
+            }));
+            Assert.That(
+                TrayLog.StripHostToken($"Opening http://127.0.0.1:8095/create-host-account?lang={language}#host=host-secret-xyz"),
+                Does.Not.Contain("#host=").And.Not.Contain("host-secret-xyz"));
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
     private static HostWindowForm CreateForm(string language, out string tempDir)
     {
         tempDir = Path.Combine(Path.GetTempPath(), "hnmo-host-form-test-" + Guid.NewGuid().ToString("N"));
@@ -1111,6 +1211,98 @@ public class HostWindowFormTests
         return false;
     }
 
+    /// <summary>1.0.8: before any summary succeeds, a status error does not show maintenance/boost as Off.</summary>
+    [Test]
+    public void SummaryError_BeforeAnyStatus_DoesNotShowTogglesAsOff()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        try
+        {
+            form.UpdateStatus(TrayStatus.Ready);
+            form.ApplySummaryError("HTTP 500");
+
+            Assert.That(form.ActionButtons["maintenance"][0].Text, Does.Contain("Unknown"));
+            Assert.That(form.ActionButtons["maintenance"][0].Text, Does.Not.Contain("Off"));
+            Assert.That(form.ActionButtons["maintenance"].All(b => !b.Enabled), Is.True);
+            Assert.That(form.ActionButtons["weekend-boost"][0].Text, Does.Contain("Unknown"));
+            Assert.That(form.ActionButtons["weekend-boost"][0].Text, Does.Not.Contain("Off"));
+            Assert.That(form.ActionButtons["weekend-boost"].All(b => !b.Enabled), Is.True);
+            Assert.That(GetPrivateField<Label>(form, "_maintenanceStateLabel").Text, Does.Not.Contain("off"));
+            Assert.That(GetPrivateField<Label>(form, "_boostStateLabel").Text, Does.Not.Contain("off"));
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>1.0.8: transient status errors and empty-snapshot summaries preserve last known toggle state; explicit toggle updates it.</summary>
+    [Test]
+    public void SummaryError_AndEmptySnapshots_PreserveLastKnownToggleState()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        try
+        {
+            form.UpdateStatus(TrayStatus.Ready);
+            form.ApplySummary(CreateSampleSummary(maintenanceMode: true, weekendBoost: true));
+
+            Assert.That(form.ActionButtons["maintenance"][0].Text, Does.Contain("ON — turn off"));
+            Assert.That(form.ActionButtons["weekend-boost"][0].Text, Does.Contain("ON — turn off"));
+
+            form.ApplySummaryError("HTTP 500");
+            Assert.That(form.ActionButtons["maintenance"][0].Text, Does.Contain("ON — turn off"));
+            Assert.That(form.ActionButtons["weekend-boost"][0].Text, Does.Contain("ON — turn off"));
+
+            using var emptySnapsDoc = JsonDocument.Parse("""{ "maintenanceMode": false, "weekendBoost": false, "snapshots": [] }""");
+            form.ApplySummary(emptySnapsDoc.RootElement);
+            Assert.That(form.ActionButtons["maintenance"][0].Text, Does.Contain("ON — turn off"));
+            Assert.That(form.ActionButtons["weekend-boost"][0].Text, Does.Contain("ON — turn off"));
+
+            form.ApplyToggleState("maintenance", false);
+            form.ApplyToggleState("weekend-boost", false);
+            Assert.That(form.ActionButtons["maintenance"][0].Text, Does.Contain("Off — turn on"));
+            Assert.That(form.ActionButtons["weekend-boost"][0].Text, Does.Contain("Off — turn on"));
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>D1/D6/D7: maintenance/boost are Overview-only, Hub button has Google link text, and Tailscale row hides when absent.</summary>
+    [Test]
+    public void OwnerDecisions_D1D6D7_LayoutAndLabelsAreApplied()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        try
+        {
+            form.UpdateStatus(TrayStatus.Ready);
+            form.ApplySummary(CreateSampleSummary());
+
+            var sections = GetPrivateField<Panel[]>(form, "_sections");
+            var overview = sections[HostWindowForm.SectionOverview];
+            var seasons = sections[HostWindowForm.SectionSeasons];
+
+            Assert.That(form.ActionButtons["maintenance"].All(b => IsInside(b, overview)), Is.True);
+            Assert.That(form.ActionButtons["weekend-boost"].All(b => IsInside(b, overview)), Is.True);
+            Assert.That(form.ActionButtons["maintenance"].Any(b => IsInside(b, seasons)), Is.False);
+            Assert.That(form.ActionButtons["weekend-boost"].Any(b => IsInside(b, seasons)), Is.False);
+
+            var hubBtn = GetPrivateField<Button>(form, "_hubLinkBtn");
+            Assert.That(hubBtn.Text, Is.EqualTo("Link HNMO Hub with Google"));
+
+            var tsLabel = GetPrivateField<Label>(form, "_tailscaleAddressLabel");
+            Assert.That(tsLabel.Parent!.Visible, Is.False);
+
+            form.SetLanguage("vi");
+            Assert.That(hubBtn.Text, Is.EqualTo("Liên kết HNMO Hub bằng Google"));
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
     private static void TryDeleteDir(string path)
     {
         try
@@ -1128,7 +1320,9 @@ public class HostWindowFormTests
         string? webGameReason = null,
         int? countdownSeconds = null,
         int? countdownMinutes = null,
-        bool? hostAccountReady = null)
+        bool? hostAccountReady = null,
+        bool maintenanceMode = false,
+        bool weekendBoost = false)
     {
         var countdownJson = countdownSeconds.HasValue
             ? $$"""{ "active": true, "remainingSeconds": {{countdownSeconds.Value}}, "minutes": {{countdownMinutes ?? 5}} }"""
@@ -1142,8 +1336,8 @@ public class HostWindowFormTests
           "webGame": {{(webGame ? "true" : "false")}},
           "desktopReady": {{(desktopReady ? "true" : "false")}},
           "webGameReason": {{(webGameReason is null ? "null" : $"\"{webGameReason}\"")}},
-          "maintenanceMode": false,
-          "weekendBoost": false,
+          "maintenanceMode": {{(maintenanceMode ? "true" : "false")}},
+          "weekendBoost": {{(weekendBoost ? "true" : "false")}},
           "realmStatuses": [
             { "season": "s6", "name": "Season 6.3", "state": "ready", "onlineCount": 4 },
             { "season": "s9", "name": "Season 9", "state": "starting", "elapsedSeconds": 42, "onlineCount": 1 },

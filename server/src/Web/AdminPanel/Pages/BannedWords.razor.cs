@@ -24,7 +24,6 @@ public partial class BannedWords : ComponentBase
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
-    private bool _isVi;
     private string _englishWordsText = string.Empty;
     private string _vietnameseWordsText = string.Empty;
     private string _reservedEnglishWordsText = string.Empty;
@@ -46,16 +45,13 @@ public partial class BannedWords : ComponentBase
     [Inject]
     private ILogger<BannedWords> Logger { get; set; } = null!;
 
+    private static bool IsVi =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
     /// <inheritdoc />
-    protected override Task OnInitializedAsync()
-    {
-        this._isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
-        return this.LoadAsync();
-    }
+    protected override Task OnInitializedAsync() => this.LoadAsync();
 
-    private string L(string en, string vi) => this._isVi ? vi : en;
-
-    private void SetLanguage(bool vi) => this._isVi = vi;
+    private string L(string en, string vi) => IsVi ? vi : en;
 
     private void ResetEnglishDefaults() => this.ResetWordList(v => this._englishWordsText = v, BannedWordsConfiguration.DefaultEnglishWords);
 

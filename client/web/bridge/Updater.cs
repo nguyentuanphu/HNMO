@@ -204,6 +204,9 @@ internal sealed class HnmoUpdater
         }
     }
 
+    /// <summary>Gets or sets a callback invoked after a newly verified Hub feature policy is persisted to disk.</summary>
+    internal Action? OnFeaturePolicyUpdated { get; set; }
+
     /// <summary>Gets a value indicating whether the hub's offer of a newer version is held (checked, ready to download).</summary>
     public bool HasOffer
     {
@@ -632,7 +635,7 @@ internal sealed class HnmoUpdater
         this.RememberFeaturePolicy(status, answer, trustedServerUtc);
     }
 
-    private void RememberFeaturePolicy(HttpStatusCode status, string answer, DateTimeOffset? trustedServerUtc = null)
+    internal void RememberFeaturePolicy(HttpStatusCode status, string answer, DateTimeOffset? trustedServerUtc = null)
     {
         if (string.IsNullOrWhiteSpace(answer)
             || !((int)status is >= 200 and < 300 || status is HttpStatusCode.Forbidden or HttpStatusCode.NotFound))
@@ -660,64 +663,94 @@ internal sealed class HnmoUpdater
         var stateFile = Path.Combine(this._saveDir, HubFolderLimits.StateFileName);
         var nowUtc = DateTimeOffset.UtcNow;
 
-        using var fileLock = SharedStateFile.Lock(stateFile);
-        JsonObject stateObj;
-        try
+        var policyAccepted = false;
+        var replaced = false;
+        using (SharedStateFile.Lock(stateFile))
         {
-            stateObj = File.Exists(stateFile)
-                ? (JsonNode.Parse(File.ReadAllText(stateFile)) as JsonObject ?? new JsonObject())
-                : new JsonObject();
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-        {
-            stateObj = new JsonObject();
+            JsonObject stateObj;
+            try
+            {
+                stateObj = File.Exists(stateFile)
+                    ? (JsonNode.Parse(File.ReadAllText(stateFile)) as JsonObject ?? new JsonObject())
+                    : new JsonObject();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Transient read/lock error: never overwrite existing host/account/policy state.
+                this._logger.LogWarning(ex, "Skipping feature policy persistence because {File} could not be read.", stateFile);
+                return;
+            }
+            catch (JsonException ex)
+            {
+                this._logger.LogWarning(ex, "Feature policy state file {File} is corrupted; only updating if a verified policy is accepted.", stateFile);
+                stateObj = new JsonObject();
+            }
+
+            // Keep PascalCase JSON property names aligned with HNMO.GameLogic.DeveloperHubState.
+            var revNode = stateObj["FeaturePolicyRevision"] ?? stateObj["featurePolicyRevision"];
+            var persistedRevision = revNode is JsonValue revVal && revVal.TryGetValue<long>(out var rev) ? rev : 0L;
+            var persistedIssuedAt = (stateObj["FeaturePolicyIssuedAtUtc"] ?? stateObj["featurePolicyIssuedAtUtc"])?.GetValue<string?>();
+            var persistedHw = (stateObj["FeaturePolicyClockHighWaterUtc"] ?? stateObj["featurePolicyClockHighWaterUtc"])?.GetValue<string?>();
+
+            policyAccepted = HNMO.Integrity.SignedFeaturePolicyEvaluator.TryProcessHubResponse(
+                    parsed,
+                    machineId,
+                    legacyMachineId,
+                    nowUtc,
+                    persistedRevision,
+                    persistedIssuedAt,
+                    persistedHw,
+                    out var acceptedPolicy,
+                    out var acceptedClaims,
+                    out var acceptedRevision,
+                    out var acceptedIssuedAtIso,
+                    out var nextClockHighWaterIso,
+                    out var acceptedReceivedIso,
+                    overridePublicKeyPem: null,
+                    trustedServerUtc: trustedServerUtc);
+            if (policyAccepted)
+            {
+                stateObj["FeaturePolicy"] = acceptedPolicy;
+                stateObj["FeaturePolicyRevision"] = acceptedRevision;
+                stateObj["FeaturePolicyIssuedAtUtc"] = acceptedIssuedAtIso;
+                stateObj["FeaturePolicyReceivedUtc"] = acceptedReceivedIso;
+                stateObj["LastVerifiedGlobalDisable"] = JsonSerializer.SerializeToNode(acceptedClaims?.GlobalDisable ?? []);
+                stateObj["LastVerifiedDisabledFeatures"] = JsonSerializer.SerializeToNode(acceptedClaims?.DisabledFeatures ?? []);
+                stateObj["LastVerifiedSeasonSwitches"] = JsonSerializer.SerializeToNode(acceptedClaims?.SeasonSwitches ?? []);
+                stateObj.Remove("featurePolicy");
+                stateObj.Remove("featurePolicyRevision");
+                stateObj.Remove("featurePolicyIssuedAtUtc");
+                stateObj.Remove("featurePolicyReceivedUtc");
+                stateObj.Remove("lastVerifiedGlobalDisable");
+                stateObj.Remove("lastVerifiedDisabledFeatures");
+                stateObj.Remove("lastVerifiedSeasonSwitches");
+            }
+
+            if (nextClockHighWaterIso is not null)
+            {
+                stateObj["FeaturePolicyClockHighWaterUtc"] = nextClockHighWaterIso;
+                stateObj.Remove("featurePolicyClockHighWaterUtc");
+            }
+
+            if (!policyAccepted && nextClockHighWaterIso is null)
+            {
+                return;
+            }
+
+            try
+            {
+                SharedStateFile.Replace(stateFile, stateObj.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+                replaced = true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Non-fatal: next Hub check retries.
+            }
         }
 
-        // Keep PascalCase JSON property names aligned with HNMO.GameLogic.DeveloperHubState.
-        var revNode = stateObj["FeaturePolicyRevision"] ?? stateObj["featurePolicyRevision"];
-        var persistedRevision = revNode is JsonValue revVal && revVal.TryGetValue<long>(out var rev) ? rev : 0L;
-        var persistedIssuedAt = (stateObj["FeaturePolicyIssuedAtUtc"] ?? stateObj["featurePolicyIssuedAtUtc"])?.GetValue<string?>();
-        var persistedHw = (stateObj["FeaturePolicyClockHighWaterUtc"] ?? stateObj["featurePolicyClockHighWaterUtc"])?.GetValue<string?>();
-
-        if (HNMO.Integrity.SignedFeaturePolicyEvaluator.TryProcessHubResponse(
-                parsed,
-                machineId,
-                legacyMachineId,
-                nowUtc,
-                persistedRevision,
-                persistedIssuedAt,
-                persistedHw,
-                out var acceptedPolicy,
-                out var acceptedRevision,
-                out var acceptedIssuedAtIso,
-                out var nextClockHighWaterIso,
-                out var acceptedReceivedIso,
-                overridePublicKeyPem: null,
-                trustedServerUtc: trustedServerUtc))
+        if (policyAccepted && replaced)
         {
-            stateObj["FeaturePolicy"] = acceptedPolicy;
-            stateObj["FeaturePolicyRevision"] = acceptedRevision;
-            stateObj["FeaturePolicyIssuedAtUtc"] = acceptedIssuedAtIso;
-            stateObj["FeaturePolicyReceivedUtc"] = acceptedReceivedIso;
-            stateObj.Remove("featurePolicy");
-            stateObj.Remove("featurePolicyRevision");
-            stateObj.Remove("featurePolicyIssuedAtUtc");
-            stateObj.Remove("featurePolicyReceivedUtc");
-        }
-
-        if (nextClockHighWaterIso is not null)
-        {
-            stateObj["FeaturePolicyClockHighWaterUtc"] = nextClockHighWaterIso;
-            stateObj.Remove("featurePolicyClockHighWaterUtc");
-        }
-
-        try
-        {
-            SharedStateFile.Replace(stateFile, stateObj.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // Non-fatal: next Hub check retries.
+            this.OnFeaturePolicyUpdated?.Invoke();
         }
     }
 
@@ -1227,7 +1260,7 @@ internal sealed class HnmoUpdater
                 this._message = "Installing: HNMO restarts in a moment";
             }
 
-            StartRunner(PrepareRunnerHost(runner, plan.Root, Environment.ProcessPath), runner, ["--apply-update", planFile], Environment.ProcessId)?.Dispose();
+            StartRunner(PrepareRunnerHost(runner, plan.Root, Environment.ProcessPath), runner, ["--apply-update", planFile], Environment.ProcessId, Path.Combine(plan.Root, "save"))?.Dispose();
             this._logger.LogInformation("HNMO update {To}: installing; HNMO stops and starts again.", plan.ToVersion);
             await stopHnmo().ConfigureAwait(false);
         }
@@ -1429,13 +1462,14 @@ internal sealed class HnmoUpdater
         return Path.Combine(copy, Path.GetFileName(host));
     }
 
-    internal static Process? StartRunner(string host, string runner, IReadOnlyList<string> arguments, int processId)
+    internal static Process? StartRunner(string host, string runner, IReadOnlyList<string> arguments, int processId, string? saveDirectory = null)
     {
         var isDotnetHost = Path.GetFileNameWithoutExtension(host).Equals("dotnet", StringComparison.OrdinalIgnoreCase);
         var start = isDotnetHost
             ? new ProcessStartInfo(host) { ArgumentList = { Path.Combine(runner, "HNMO.dll") } }
             : new ProcessStartInfo(Path.Combine(runner, Path.GetFileName(host)));
         RemoveRuntimeOverrides(start.Environment); // the installer's own runtime copy, not one named for HNMO
+        GameLauncher.ApplyBundleExtractDirectory(start.Environment, saveDirectory, onlyIfUnset: true);
         foreach (var argument in arguments)
         {
             start.ArgumentList.Add(argument);
@@ -1838,7 +1872,7 @@ internal static class UpdateApplier
 
             HnmoUpdater.CopyFolder(AppContext.BaseDirectory, runner);
             var host = HnmoUpdater.PrepareRunnerHost(runner, root, Environment.ProcessPath);
-            using var started = HnmoUpdater.StartRunner(host, runner, ["--roll-back", updateFolder], Environment.ProcessId);
+            using var started = HnmoUpdater.StartRunner(host, runner, ["--roll-back", updateFolder], Environment.ProcessId, Path.Combine(root, "save"));
 
             // Until it holds its lock, another start would not see it: this start holds the start lock that long. A slow
             // start (a cold disk, a virus scan) is waited for while the installer lives (N2); only one that ended failed.

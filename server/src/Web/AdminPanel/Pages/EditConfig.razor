@@ -9,9 +9,12 @@
     return;
 }
 
-<EditShell Model="@this.Model" ModelType="@this.Type" PersistenceContext="@this.PersistenceContext" IsOwningContext="@this.IsOwningContext" IsReadOnly="@(!this.CanWrite)" SaveContextAsync="@(this.CanWrite ? this.SaveFromChildAsync : null)" DownloadMarkup="@this.DownloadMarkup" EditorsMarkup="@this.GetEditorsMarkup()">
-    @if (this.AutoFormType is not null)
-    {
-        <DynamicComponent Type="@this.AutoFormType" Parameters="@this.AutoFormParameters" />
-    }
-</EditShell>
+<RawEditorBanner ModelType="@this.Type" EntityId="@this.Id" ShowWarning="true" />
+<CascadingValue TValue="bool" Name="ShowRawEditorLinks" Value="true" IsFixed="true">
+    <EditShell Model="@this.Model" ModelType="@this.Type" PersistenceContext="@this.PersistenceContext" IsOwningContext="@this.IsOwningContext" IsReadOnly="@(!this.CanWrite)" SaveContextAsync="@(this.CanWrite ? this.SaveFromChildAsync : null)" DownloadMarkup="@this.DownloadMarkup" EditorsMarkup="@this.GetEditorsMarkup()">
+        @if (this.AutoFormType is not null)
+        {
+            <DynamicComponent Type="@this.AutoFormType" Parameters="@this.AutoFormParameters" />
+        }
+    </EditShell>
+</CascadingValue>

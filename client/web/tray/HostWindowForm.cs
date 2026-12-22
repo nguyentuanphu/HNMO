@@ -135,7 +135,6 @@ internal sealed class HostWindowForm : Form
     private readonly Label _eventsLabel;
 
     // Settings
-    private readonly CheckBox _openGameCheck;
     private readonly CheckBox _keepRunningCheck;
     private readonly CheckBox _alertRealmCheck;
     private readonly CheckBox _alertBackupCheck;
@@ -167,8 +166,8 @@ internal sealed class HostWindowForm : Form
     private bool _webGameReady;
     private string? _webGameReason;
     private bool _databaseUp;
-    private bool _maintenanceMode;
-    private bool _weekendBoost;
+    private bool? _maintenanceMode;
+    private bool? _weekendBoost;
     private double? _ramUsedMb;
     private double? _freeDiskGb;
     private int? _totalOnline;
@@ -181,6 +180,18 @@ internal sealed class HostWindowForm : Form
     private bool _hasActionError;
     private bool _hubLinked;
     private bool? _hostAccountReady;
+    private string? _startupStage;
+    private int _startupPercent;
+    private string? _startupPhase;
+    private string? _startupText;
+    private bool _startupFirstRun;
+    private int _startupElapsedSeconds;
+    private string? _startupError;
+    private readonly CardPanel _startupProgressCard;
+    private readonly Label _startupProgressTitle;
+    private readonly ProgressBar _startupProgressBar;
+    private readonly Label _startupProgressStepLabel;
+    private readonly Label _startupFirstRunNoticeLabel;
     private readonly CardPanel _noAccountCard;
     private readonly Label _noAccountTitle;
     private readonly Label _noAccountWhy;
@@ -315,25 +326,51 @@ internal sealed class HostWindowForm : Form
             this._hasActionError = false;
             this.UpdateHeaderBadgeAndBanners();
         };
-        // Owner 21 Dec: no host account yet -> one big card first, with the only way forward.
+        // i349: Startup progress bar + "first start takes about 5 minutes" notice inside the host launcher window (never a browser /starting page).
+        this._startupProgressCard = new CardPanel(BgCard, BgDark) { Margin = new Padding(0, 4, 0, 10), Padding = new Padding(20, 14, 20, 14), Visible = true };
+        this._startupProgressTitle = NewText(string.Empty, 13f, TextLight, bold: true);
+        this.Loc(this._startupProgressTitle, "HNMO is starting...", "HNMO đang khởi động...");
+        this._startupProgressBar = new ProgressBar
+        {
+            Minimum = 0,
+            Maximum = 100,
+            Value = 0,
+            Style = ProgressBarStyle.Marquee,
+            Height = 16,
+            Margin = new Padding(0, 6, 0, 6),
+        };
+        this._startupProgressStepLabel = NewText(string.Empty, 9.5f, AmberAccent, bold: true);
+        this._startupFirstRunNoticeLabel = NewText(string.Empty, 9.5f, TextMuted);
+        this.Loc(
+            this._startupFirstRunNoticeLabel,
+            "First start creates the save game database and takes about 5 minutes (later starts take about a minute).",
+            "Lần khởi động đầu tạo cơ sở dữ liệu game và mất khoảng 5 phút (các lần sau mất khoảng 1 phút).");
+        this._startupProgressCard.AddRow(this._startupProgressTitle);
+        this._startupProgressCard.AddRow(this._startupProgressBar);
+        this._startupProgressCard.AddRow(this._startupProgressStepLabel);
+        this._startupProgressCard.AddRow(this._startupFirstRunNoticeLabel);
+
+        // Owner 21 Dec / i349: no host account yet -> force host sign-up in launcher (Google-first + offline link), opening AdminPanel only on click.
         this._noAccountCard = new CardPanel(GreenBadgeBg, BgDark) { Margin = new Padding(0, 4, 0, 10), Padding = new Padding(20, 14, 20, 14), Visible = false };
         this._noAccountTitle = NewText(string.Empty, 15f, TextLight, bold: true);
         this._noAccountWhy = NewText(string.Empty, 10f, TextLight);
-        this.Loc(this._noAccountTitle, "Create the host account first", "Tạo tài khoản host trước");
+        this.Loc(this._noAccountTitle, "Sign up as host first", "Đăng ký tài khoản host trước");
         this.Loc(
             this._noAccountWhy,
-            "You manage this server from the admin panel with the host account. Create it now; the other sections open as soon as it exists.",
-            "Bạn quản lý máy chủ này trong trang quản trị bằng tài khoản host. Hãy tạo ngay; các mục khác sẽ mở khi tài khoản đã có.");
+            "Sign up with Google (recommended) or use the offline host link in the admin panel. The other sections open as soon as your host account is ready.",
+            "Đăng ký bằng Google (khuyên dùng) hoặc dùng liên kết tạo tài khoản host ngoại tuyến trong trang quản trị. Các mục khác sẽ mở ngay khi tài khoản host sẵn sàng.");
         var createRow = NewFlow();
-        var createBtn = this.ActionButton("create-account", "Create host account", "Tạo tài khoản host", ButtonKind.Primary);
+        var createBtn = this.ActionButton("create-account", "Sign up", "Đăng ký", ButtonKind.Primary);
         createBtn.Font = UiFont(11f, FontStyle.Bold);
         createBtn.EnabledChanged += (_, _) => createBtn.Font = UiFont(11f, FontStyle.Bold);
-        createBtn.Click += (_, _) => this.OpenCreateHostAccount("create-account");
-        createRow.Controls.Add(createBtn);
+        createBtn.Click += (_, _) => this.OpenCreateHostAccount("create-account", offline: false);
+        var offlineCreateBtn = this.ActionButton("create-account-offline", "Offline host sign-up", "Đăng ký tài khoản host ngoại tuyến", ButtonKind.Normal);
+        offlineCreateBtn.Click += (_, _) => this.OpenCreateHostAccount("create-account-offline", offline: true);
+        createRow.Controls.AddRange([createBtn, offlineCreateBtn]);
         this._noAccountCard.AddRow(this._noAccountTitle);
         this._noAccountCard.AddRow(this._noAccountWhy);
         this._noAccountCard.AddRow(createRow);
-        this._bannersContainer.Controls.AddRange([this._noAccountCard, this._relayBannerPanel, this._countdownBannerPanel, this._actionErrorBannerPanel]);
+        this._bannersContainer.Controls.AddRange([this._startupProgressCard, this._noAccountCard, this._relayBannerPanel, this._countdownBannerPanel, this._actionErrorBannerPanel]);
         this._bannersContainer.SizeChanged += (_, _) =>
         {
             var w = this.BannerWidth();
@@ -448,6 +485,10 @@ internal sealed class HostWindowForm : Form
         settingsQuick.Click += (_, _) => this.SelectSection(SectionSettings);
         quick.Controls.AddRange([playersBtn, msgAllQuick, backupQuick, historyQuick, scheduleQuick, maintQuick, boostQuick, logsQuick, folderQuick, settingsQuick]);
         quickCard.AddRow(quick);
+        this._maintenanceStateLabel = NewText(string.Empty, 9f, TextMuted);
+        this._boostStateLabel = NewText(string.Empty, 9f, TextMuted);
+        quickCard.AddRow(this._maintenanceStateLabel);
+        quickCard.AddRow(this._boostStateLabel);
         AddRow(overview, quickCard);
 
         var recentCard = new CardPanel();
@@ -512,24 +553,6 @@ internal sealed class HostWindowForm : Form
         restartCard.AddRow(restartRow);
         AddRow(seasons, restartCard);
 
-        var modesCard = new CardPanel();
-        modesCard.AddRow(this.CardTitle("Maintenance and boost", "Bảo trì và tăng EXP"));
-        this._maintenanceStateLabel = NewText(string.Empty, 9f, TextMuted);
-        modesCard.AddRow(this._maintenanceStateLabel);
-        var maintRow = NewFlow();
-        var maintBtn = this.ActionButton("maintenance", "◇ Maintenance mode: Off", "◇ Chế độ bảo trì: Tắt", ButtonKind.Normal);
-        maintBtn.Click += async (_, _) => await this.ToggleMaintenanceWithConfirmAsync().ConfigureAwait(true);
-        maintRow.Controls.Add(maintBtn);
-        modesCard.AddRow(maintRow);
-        this._boostStateLabel = NewText(string.Empty, 9f, TextMuted);
-        modesCard.AddRow(this._boostStateLabel);
-        var boostRow = NewFlow();
-        var boostBtn = this.ActionButton("weekend-boost", "Weekend boost (2x EXP): Off", "Tăng EXP cuối tuần (x2): Tắt", ButtonKind.Normal);
-        boostBtn.Click += async (_, _) => await this.ToggleWeekendBoostAsync().ConfigureAwait(true);
-        boostRow.Controls.Add(boostBtn);
-        modesCard.AddRow(boostRow);
-        AddRow(seasons, modesCard);
-
         // ---------- Connection ----------
         var connection = this.NewStack(this._sections[SectionConnection]);
         var addrCard = new CardPanel();
@@ -584,7 +607,7 @@ internal sealed class HostWindowForm : Form
         eventsCard.AddRow(this._eventsLabel);
         var eventsBtns = NewFlow();
         var timetableBtn = this.ActionButton("event-timetable", "Change the event timetable (admin panel)", "Đổi lịch sự kiện (trang quản trị)", ButtonKind.Normal);
-        timetableBtn.Click += (_, _) => this.RunLocal("event-timetable", this.T("Opened the admin panel.", "Đã mở trang quản trị."), this._tray.OpenAdminPanel);
+        timetableBtn.Click += (_, _) => this.RunLocal("event-timetable", this.T("Opened the event timetable.", "Đã mở lịch sự kiện."), this._tray.OpenAdminTimetablePage);
         eventsBtns.Controls.Add(timetableBtn);
         eventsCard.AddRow(eventsBtns);
         AddRow(events, eventsCard);
@@ -593,7 +616,6 @@ internal sealed class HostWindowForm : Form
         var settings = this.NewStack(this._sections[SectionSettings]);
         var winCard = new CardPanel();
         winCard.AddRow(this.CardTitle("Window and alerts", "Cửa sổ và thông báo"));
-        this._openGameCheck = this.SettingCheck(winCard, "Open the game when HNMO starts", "Mở game khi HNMO khởi động", this._tray.Settings.OpenGameOnStart, v => this._tray.Settings.OpenGameOnStart = v);
         this._keepRunningCheck = this.SettingCheck(winCard, "Keep running when this window closes", "Tiếp tục chạy khi đóng cửa sổ này", this._tray.Settings.KeepRunningOnClose, v => this._tray.Settings.KeepRunningOnClose = v);
         this._alertRealmCheck = this.SettingCheck(winCard, "Windows alert: realm stopped or restarted", "Thông báo Windows: realm dừng hoặc khởi động lại", this._tray.Settings.AlertRealmStoppedOrRestarted, v => this._tray.Settings.AlertRealmStoppedOrRestarted = v);
         this._alertBackupCheck = this.SettingCheck(winCard, "Windows alert: backup failed", "Thông báo Windows: sao lưu thất bại", this._tray.Settings.AlertBackupFailed, v => this._tray.Settings.AlertBackupFailed = v);
@@ -640,8 +662,8 @@ internal sealed class HostWindowForm : Form
         this._hubLinkStatusLabel = NewText(this.T("HNMO Hub (Google): Not linked", "HNMO Hub (Google): Chưa liên kết"), 9f, TextMuted);
         hubCard.AddRow(this._hubLinkStatusLabel);
         var hubRow = NewFlow();
-        this._hubLinkBtn = this.ActionButton("hub-link", "Sign in with Google (HNMO Hub)", "Đăng nhập Google (HNMO Hub)", ButtonKind.Primary);
-        this._hubLinkBtn.Click += (_, _) => this.RunLocal("hub-link", this.T("Opened the admin sign-in page.", "Đã mở trang đăng nhập quản trị."), this._tray.OpenAdminLoginPage);
+        this._hubLinkBtn = this.ActionButton("hub-link", "Link HNMO Hub with Google", "Liên kết HNMO Hub bằng Google", ButtonKind.Primary);
+        this._hubLinkBtn.Click += (_, _) => this.RunLocal("hub-link", this.T("Opened HNMO Hub link page.", "Đã mở trang liên kết HNMO Hub."), this._tray.OpenAdminHubLinkPage);
         this._hubUnlinkBtn = this.ActionButton("hub-unlink", "Unlink HNMO Hub", "Hủy liên kết HNMO Hub", ButtonKind.Normal);
         this._hubUnlinkBtn.Visible = false;
         this._hubUnlinkBtn.Click += async (_, _) => await this.UnlinkHubAsync().ConfigureAwait(true);
@@ -928,12 +950,16 @@ internal sealed class HostWindowForm : Form
         this._players.Clear();
         var maint = summary.TryGetProperty("maintenanceMode", out var mmTop) && mmTop.ValueKind == JsonValueKind.True;
         var boost = summary.TryGetProperty("weekendBoost", out var wbTop) && wbTop.ValueKind == JsonValueKind.True;
+        var hasTopMaint = summary.TryGetProperty("maintenanceMode", out mmTop) && mmTop.ValueKind is JsonValueKind.True or JsonValueKind.False;
+        var hasTopBoost = summary.TryGetProperty("weekendBoost", out wbTop) && wbTop.ValueKind is JsonValueKind.True or JsonValueKind.False;
+        var hasSnapshots = false;
         var snapshotOnlineByRealm = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
         if (summary.TryGetProperty("snapshots", out var snaps) && snaps.ValueKind == JsonValueKind.Array)
         {
             foreach (var s in snaps.EnumerateArray())
             {
+                hasSnapshots = true;
                 var snapRealm = s.TryGetProperty("realm", out var rEl) && rEl.ValueKind == JsonValueKind.String ? rEl.GetString() ?? "s6" : "s6";
                 if (s.TryGetProperty("onlineCount", out var oc) && oc.ValueKind == JsonValueKind.Number && oc.TryGetInt32(out var cnt))
                 {
@@ -967,13 +993,35 @@ internal sealed class HostWindowForm : Form
         this._lastUptime = uptime;
         this._lastServerTime = serverTime;
         this._lastTimeZone = timeZone;
-        this._maintenanceMode = maint;
-        this._weekendBoost = boost;
+        if (hasSnapshots || maint || (this._maintenanceMode is null && hasTopMaint))
+        {
+            this._maintenanceMode = maint;
+        }
+
+        if (hasSnapshots || boost || (this._weekendBoost is null && hasTopBoost))
+        {
+            this._weekendBoost = boost;
+        }
         this._databaseUp = summary.TryGetProperty("database", out var dbEl) && dbEl.ValueKind == JsonValueKind.True;
         this._webGameReady = summary.TryGetProperty("webGame", out var wEl) && wEl.ValueKind == JsonValueKind.True;
         this._hostAccountReady = summary.TryGetProperty("hostAccountReady", out var harEl) && harEl.ValueKind is JsonValueKind.True or JsonValueKind.False
             ? harEl.GetBoolean()
             : null;
+        if (summary.TryGetProperty("startup", out var startupEl) && startupEl.ValueKind == JsonValueKind.Object)
+        {
+            this._startupStage = startupEl.TryGetProperty("stage", out var stEl) && stEl.ValueKind == JsonValueKind.String ? stEl.GetString() : null;
+            this._startupPercent = startupEl.TryGetProperty("percent", out var pcEl) && pcEl.ValueKind == JsonValueKind.Number ? pcEl.GetInt32() : 0;
+            this._startupPhase = startupEl.TryGetProperty("phase", out var phEl) && phEl.ValueKind == JsonValueKind.String ? phEl.GetString() : null;
+            this._startupText = startupEl.TryGetProperty("text", out var txEl) && txEl.ValueKind == JsonValueKind.String ? txEl.GetString() : null;
+            this._startupFirstRun = startupEl.TryGetProperty("firstRun", out var frEl) && frEl.ValueKind == JsonValueKind.True;
+            this._startupElapsedSeconds = startupEl.TryGetProperty("elapsedSeconds", out var elEl) && elEl.ValueKind == JsonValueKind.Number ? elEl.GetInt32() : 0;
+            this._startupError = startupEl.TryGetProperty("error", out var erEl) && erEl.ValueKind == JsonValueKind.String ? erEl.GetString() : null;
+        }
+        else
+        {
+            this._startupStage = null;
+            this._startupError = null;
+        }
         this._webGameReason = summary.TryGetProperty("webGameReason", out var wgrEl) && wgrEl.ValueKind == JsonValueKind.String ? wgrEl.GetString() : null;
         this._desktopReady = summary.TryGetProperty("desktopReady", out var drEl) && (drEl.ValueKind == JsonValueKind.True || drEl.ValueKind == JsonValueKind.False)
             ? drEl.GetBoolean()
@@ -1207,14 +1255,18 @@ internal sealed class HostWindowForm : Form
     /// </summary>
     internal bool NoHostAccount => this._hostAccountReady == false;
 
+    internal bool IsStartupInProgress =>
+        this._startupStage == "starting"
+        || (this._startupStage is null && this._currentStatus == TrayStatus.Starting && this._summaryError is null);
+
     /// <summary>
-    /// The only actions open while there is no host account (#753 review): the header (create the account, Web game,
+    /// The only actions open while there is no host account (#753 review): the header (sign up, Web game,
     /// Start / Restart / Stop HNMO), cancelling a scheduled restart, and reading the logs. Every other button, switch and
     /// the restart-minutes picker is locked.
     /// </summary>
     internal static readonly IReadOnlySet<string> AllowedWithoutHostAccount = new HashSet<string>(StringComparer.Ordinal)
     {
-        "create-account", "admin-panel", "web-game", "start-hnmo", "restart-hnmo", "stop-hnmo", "cancel-restart", "view-logs",
+        "create-account", "create-account-offline", "admin-panel", "web-game", "start-hnmo", "restart-hnmo", "stop-hnmo", "cancel-restart", "view-logs",
         "settings-language", // owner 21 Dec: EN / VI can be switched before the host account exists
     };
 
@@ -1223,17 +1275,17 @@ internal sealed class HostWindowForm : Form
 
     private static readonly int[] AccountLockedSections = [SectionPlayers, SectionConnection, SectionEvents, SectionSettings];
 
-    private void OpenCreateHostAccount(string key) =>
-        this.RunLocal(key, this.T("Opened the host account page.", "Đã mở trang tạo tài khoản host."), this._tray.OpenCreateHostAccountPage);
+    private void OpenCreateHostAccount(string key, bool offline = false) =>
+        this.RunLocal(key, this.T("Opened the host sign-up page.", "Đã mở trang đăng ký tài khoản host."), () => this._tray.OpenCreateHostAccountPage(offline));
 
     /// <summary>
-    /// No host account yet (owner 21 Dec): Admin panel becomes "Create host account", and Players, Connection, Events and
+    /// No host account yet (owner 21 Dec / i349): Admin panel becomes "Sign up" / "Đăng ký", and Players, Connection, Events and
     /// Settings are locked with a hint. Switches back as soon as the summary says the account exists.
     /// </summary>
     private void ApplyHostAccountState()
     {
         var locked = this.NoHostAccount;
-        this.SetActionText("admin-panel", locked ? "Create host account" : "Admin panel", locked ? "Tạo tài khoản host" : "Trang quản trị");
+        this.SetActionText("admin-panel", locked ? "Sign up" : "Admin panel", locked ? "Đăng ký" : "Trang quản trị");
         var hintsPresent = this._lockHints.Count > 0;
         foreach (var (page, stack) in this._stacks)
         {
@@ -1283,20 +1335,49 @@ internal sealed class HostWindowForm : Form
         this.ApplyHostAccountState();
         this.SetActionText(
             "maintenance",
-            this._maintenanceMode ? "◇ Maintenance mode: ON — turn off" : "◇ Maintenance mode: Off — turn on",
-            this._maintenanceMode ? "◇ Chế độ bảo trì: ĐANG BẬT — tắt" : "◇ Chế độ bảo trì: Tắt — bật");
+            this._maintenanceMode switch
+            {
+                true => "◇ Maintenance mode: ON — turn off",
+                false => "◇ Maintenance mode: Off — turn on",
+                null => "◇ Maintenance mode: Unknown",
+            },
+            this._maintenanceMode switch
+            {
+                true => "◇ Chế độ bảo trì: ĐANG BẬT — tắt",
+                false => "◇ Chế độ bảo trì: Tắt — bật",
+                null => "◇ Chế độ bảo trì: Chưa rõ",
+            });
         this.SetActionText(
             "weekend-boost",
-            this._weekendBoost ? "Weekend boost (2x EXP): ON — turn off" : "Weekend boost (2x EXP): Off — turn on",
-            this._weekendBoost ? "Tăng EXP cuối tuần (x2): ĐANG BẬT — tắt" : "Tăng EXP cuối tuần (x2): Tắt — bật");
+            this._weekendBoost switch
+            {
+                true => "Weekend boost (2x EXP): ON — turn off",
+                false => "Weekend boost (2x EXP): Off — turn on",
+                null => "Weekend boost (2x EXP): Unknown",
+            },
+            this._weekendBoost switch
+            {
+                true => "Tăng EXP cuối tuần (x2): ĐANG BẬT — tắt",
+                false => "Tăng EXP cuối tuần (x2): Tắt — bật",
+                null => "Tăng EXP cuối tuần (x2): Chưa rõ",
+            });
         var online = this._totalOnline ?? 0;
         this.SetActionText("online-players", $"☺ Online players ({online})", $"☺ Người chơi online ({online})");
-        this._maintenanceStateLabel.Text = this._maintenanceMode
-            ? this.T("Maintenance mode is ON: only admins can log in.", "Đang bảo trì: chỉ quản trị viên đăng nhập được.")
-            : this.T("Maintenance mode is off: players can log in.", "Không bảo trì: người chơi đăng nhập bình thường.");
-        this._boostStateLabel.Text = this._weekendBoost
-            ? this.T("Weekend boost is ON (double EXP).", "Đang tăng EXP cuối tuần (x2).")
-            : this.T("Weekend boost is off.", "Không tăng EXP cuối tuần.");
+        this._maintenanceStateLabel.Text = this._maintenanceMode switch
+        {
+            true => this.T("Maintenance mode is ON: only admins can log in.", "Đang bảo trì: chỉ quản trị viên đăng nhập được."),
+            false => this.T("Maintenance mode is off: players can log in.", "Không bảo trì: người chơi đăng nhập bình thường."),
+            null => this.T("Maintenance mode: status unavailable.", "Chế độ bảo trì: chưa đọc được trạng thái."),
+        };
+        this._boostStateLabel.Text = this._weekendBoost switch
+        {
+            true => this.T("Weekend boost is ON (double EXP).", "Đang tăng EXP cuối tuần (x2)."),
+            false => this.T("Weekend boost is off.", "Không tăng EXP cuối tuần."),
+            null => this.T("Weekend boost: status unavailable.", "Tăng EXP cuối tuần: chưa đọc được trạng thái."),
+        };
+
+        this.SetActionEnabledRule("maintenance", this._maintenanceMode.HasValue);
+        this.SetActionEnabledRule("weekend-boost", this._weekendBoost.HasValue);
 
         this._lanAddressLabel.Text = this.T($"Home network: {this._lanUrl}", $"Mạng gia đình: {this._lanUrl}");
         this._internetAddressLabel.Text = this.T(
@@ -1305,6 +1386,10 @@ internal sealed class HostWindowForm : Form
         this._tailscaleAddressLabel.Text = this.T(
             $"Tailscale: {(string.IsNullOrWhiteSpace(this._tailscaleUrl) ? "not found on this computer" : this._tailscaleUrl)}",
             $"Tailscale: {(string.IsNullOrWhiteSpace(this._tailscaleUrl) ? "không có trên máy này" : this._tailscaleUrl)}");
+        if (this._tailscaleAddressLabel.Parent is { } tailscaleRow)
+        {
+            tailscaleRow.Visible = !string.IsNullOrWhiteSpace(this._tailscaleUrl);
+        }
         this.SetActionEnabledRule("copy-internet", !string.IsNullOrWhiteSpace(this._internetUrl));
         this.SetActionEnabledRule("copy-tailscale", !string.IsNullOrWhiteSpace(this._tailscaleUrl));
 
@@ -1355,7 +1440,7 @@ internal sealed class HostWindowForm : Form
             this._currentStatus,
             this._desktopReady,
             this._webGameReady,
-            this._maintenanceMode,
+            this._maintenanceMode ?? false,
             this.CurrentLanguage);
 
         var (badgeBack, badgeFore) = ColorsForTone(tone);
@@ -1403,8 +1488,40 @@ internal sealed class HostWindowForm : Form
             this.UpdateCountdownBannerText();
         }
 
+        var showStartup = this.IsStartupInProgress || this._startupStage == "failed";
+        this._startupProgressCard.Visible = showStartup;
+        if (showStartup)
+        {
+            if (this._startupStage == "failed")
+            {
+                this._startupProgressBar.Style = ProgressBarStyle.Continuous;
+                this._startupProgressBar.Value = Math.Clamp(this._startupPercent, 0, 100);
+                this._startupProgressStepLabel.ForeColor = RedAccent;
+                this._startupProgressStepLabel.Text = string.IsNullOrWhiteSpace(this._startupError)
+                    ? this.T("Start failed. Check save/logs.", "Khởi động thất bại. Xem save/logs.")
+                    : this._startupError;
+            }
+            else if (this._startupStage == "starting")
+            {
+                this._startupProgressBar.Style = ProgressBarStyle.Continuous;
+                this._startupProgressBar.Value = Math.Clamp(this._startupPercent, 0, 100);
+                this._startupProgressStepLabel.ForeColor = AmberAccent;
+                var phaseLabel = TrayState.StartupPhaseText(this._startupPhase, this._startupText, this.CurrentLanguage);
+                var elapsed = TrayState.FormatDuration(this._startupElapsedSeconds);
+                this._startupProgressStepLabel.Text = $"{Math.Clamp(this._startupPercent, 0, 99)}%  ·  {phaseLabel} ({elapsed})";
+            }
+            else
+            {
+                this._startupProgressBar.Style = ProgressBarStyle.Marquee;
+                this._startupProgressStepLabel.ForeColor = AmberAccent;
+                this._startupProgressStepLabel.Text = this.T("Preparing HNMO...", "Đang chuẩn bị HNMO...");
+            }
+
+            this._startupFirstRunNoticeLabel.Visible = this._startupFirstRun || this._hostAccountReady != true;
+        }
+
         this._noAccountCard.Visible = this.NoHostAccount;
-        this._bannersContainer.Visible = relayWarning || this._countdownActive || this._hasActionError || this.NoHostAccount;
+        this._bannersContainer.Visible = showStartup || relayWarning || this._countdownActive || this._hasActionError || this.NoHostAccount;
         var bw = this.BannerWidth();
         foreach (Control banner in this._bannersContainer.Controls)
         {
@@ -1785,7 +1902,27 @@ internal sealed class HostWindowForm : Form
     private async Task<(bool Ok, string? Message)> PostAsync(string path, object body)
     {
         var res = await this._tray.PostJsonDetailedAsync(path, body).ConfigureAwait(true);
-        return (res.IsSuccess, res.IsSuccess ? null : res.ErrorMessage);
+        if (!res.IsSuccess)
+        {
+            return (false, res.ErrorMessage);
+        }
+
+        if (res.Body is { ValueKind: JsonValueKind.Object } obj)
+        {
+            var okFalse = obj.TryGetProperty("ok", out var okEl) && okEl.ValueKind == JsonValueKind.False;
+            var kickedFalse = obj.TryGetProperty("kicked", out var kickedEl) && kickedEl.ValueKind == JsonValueKind.False;
+            if (okFalse || kickedFalse)
+            {
+                var msg = obj.TryGetProperty("message", out var mEl) && mEl.ValueKind == JsonValueKind.String ? mEl.GetString()
+                    : obj.TryGetProperty("error", out var eEl) && eEl.ValueKind == JsonValueKind.String ? eEl.GetString()
+                    : null;
+                return (false, !string.IsNullOrWhiteSpace(msg)
+                    ? msg
+                    : this.T("The server did not complete that action.", "Máy chủ chưa thực hiện được thao tác này."));
+            }
+        }
+
+        return (true, null);
     }
 
     private async Task RefreshSummaryOnceAsync()
@@ -1812,7 +1949,7 @@ internal sealed class HostWindowForm : Form
 
     private async Task RestartHnmoAsync()
     {
-        if (MessageBox.Show(this, TrayState.HnmoActionConfirmText("restart", this._totalOnline, this.CurrentLanguage), "HNMO", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+        if (!this.ConfirmAction(TrayState.HnmoActionConfirmText("restart", this._totalOnline, this.CurrentLanguage), "HNMO"))
         {
             return;
         }
@@ -1830,7 +1967,7 @@ internal sealed class HostWindowForm : Form
 
     private async Task StopHnmoAsync()
     {
-        if (MessageBox.Show(this, TrayState.HnmoActionConfirmText("stop", this._totalOnline, this.CurrentLanguage), "HNMO", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+        if (!this.ConfirmAction(TrayState.HnmoActionConfirmText("stop", this._totalOnline, this.CurrentLanguage), "HNMO", warning: true))
         {
             return;
         }
@@ -1850,7 +1987,7 @@ internal sealed class HostWindowForm : Form
     {
         var online = this._realms.FirstOrDefault(r => string.Equals(r.Season, season, StringComparison.OrdinalIgnoreCase))?.OnlineCount ?? 0;
         if (action is "restart" or "stop"
-            && MessageBox.Show(this, TrayState.RealmActionConfirmText(action, name, online, this.CurrentLanguage), name, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+            && !this.ConfirmAction(TrayState.RealmActionConfirmText(action, name, online, this.CurrentLanguage), name, warning: true))
         {
             return;
         }
@@ -1949,7 +2086,7 @@ internal sealed class HostWindowForm : Form
         var question = wanted
             ? this.T($"Turn on {name}? It will start now and with every HNMO start.", $"Bật {name}? Realm sẽ chạy ngay và mỗi lần HNMO khởi động.")
             : TurnOffRealmQuestion(name, online, this.CurrentLanguage);
-        if (MessageBox.Show(this, question, name, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+        if (!this.ConfirmAction(question, name))
         {
             return;
         }
@@ -1980,18 +2117,26 @@ internal sealed class HostWindowForm : Form
         _ => season,
     };
 
+    internal int? TotalOnline => this._totalOnline;
+
     private async Task ScheduleRestartAsync()
     {
+        int? chosenMinutes;
         if (this._selectedSection != SectionSeasons)
         {
-            // From Overview: the minutes are picked in Seasons, where the scheduled restart lives.
-            this.SelectSection(SectionSeasons);
-            this._restartMinutesCombo.Focus();
-            return;
+            chosenMinutes = this.PromptRestartMinutes();
+            if (chosenMinutes is null)
+            {
+                return;
+            }
+        }
+        else
+        {
+            chosenMinutes = this._restartMinutesCombo.SelectedIndex switch { 1 => 10, 2 => 30, _ => 5 };
         }
 
-        var minutes = this._restartMinutesCombo.SelectedIndex switch { 1 => 10, 2 => 30, _ => 5 };
-        if (MessageBox.Show(this, TrayState.HnmoActionConfirmText("restart", this._totalOnline, this.CurrentLanguage) + Environment.NewLine + this.T($"Players get a {minutes}-minute countdown first.", $"Người chơi được báo đếm ngược {minutes} phút trước."), "HNMO", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+        var minutes = chosenMinutes.Value;
+        if (!this.ConfirmAction(TrayState.HnmoActionConfirmText("restart", this._totalOnline, this.CurrentLanguage) + Environment.NewLine + this.T($"Players get a {minutes}-minute countdown first.", $"Người chơi được báo đếm ngược {minutes} phút trước."), "HNMO"))
         {
             return;
         }
@@ -2046,7 +2191,7 @@ internal sealed class HostWindowForm : Form
             this.T("Backing up… this can take a few minutes", "Đang sao lưu… có thể mất vài phút"),
             async () =>
             {
-                var result = await this._tray.PostJsonDetailedAsync("/api/control/backup", new { }).ConfigureAwait(true);
+                var result = await this._tray.PostJsonDetailedAsync("/api/control/backup", new { manual = true }).ConfigureAwait(true);
                 if (!result.IsSuccess)
                 {
                     return (false, result.ErrorMessage);
@@ -2066,13 +2211,47 @@ internal sealed class HostWindowForm : Form
         await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
     }
 
+    /// <summary>Updates a toggle state from an explicit toggle response so transient summary errors do not revert it.</summary>
+    /// <param name="key">Toggle key (<c>maintenance</c> or <c>weekend-boost</c>).</param>
+    /// <param name="enabled">The confirmed toggle state.</param>
+    public void ApplyToggleState(string key, bool enabled)
+    {
+        if (this.IsDisposed)
+        {
+            return;
+        }
+
+        if (this.InvokeRequired)
+        {
+            this.BeginInvoke(() => this.ApplyToggleState(key, enabled));
+            return;
+        }
+
+        if (string.Equals(key, "maintenance", StringComparison.Ordinal))
+        {
+            this._maintenanceMode = enabled;
+        }
+        else if (string.Equals(key, "weekend-boost", StringComparison.Ordinal))
+        {
+            this._weekendBoost = enabled;
+        }
+
+        this.ApplyStateTexts();
+        this.UpdateHeaderBadgeAndBanners();
+    }
+
     private async Task ToggleMaintenanceWithConfirmAsync()
     {
-        var next = !this._maintenanceMode;
+        if (this._maintenanceMode is not { } currentMaint)
+        {
+            return;
+        }
+
+        var next = !currentMaint;
         var msg = next
             ? this.T("Turn on maintenance mode? New player logins are paused; only admins can log in.", "Bật chế độ bảo trì? Tạm đóng đăng nhập mới; chỉ quản trị viên đăng nhập được.")
             : this.T("Turn off maintenance mode and reopen player logins?", "Tắt bảo trì và mở lại đăng nhập cho người chơi?");
-        if (MessageBox.Show(this, msg, "HNMO", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+        if (!this.ConfirmAction(msg, "HNMO"))
         {
             return;
         }
@@ -2080,18 +2259,48 @@ internal sealed class HostWindowForm : Form
         await this.RunActionAsync(
             "maintenance",
             next ? this.T("Turning on maintenance mode…", "Đang bật bảo trì…") : this.T("Turning off maintenance mode…", "Đang tắt bảo trì…"),
-            () => this.PostAsync("/api/control/host-window/maintenance", new { enabled = next }),
+            async () =>
+            {
+                var res = await this.PostAsync("/api/control/host-window/maintenance", new { enabled = next }).ConfigureAwait(true);
+                if (res.Ok)
+                {
+                    this.ApplyToggleState("maintenance", next);
+                }
+
+                return res;
+            },
             next ? this.T("Maintenance mode is on.", "Đã bật bảo trì.") : this.T("Maintenance mode is off.", "Đã tắt bảo trì.")).ConfigureAwait(true);
         await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
     }
 
     private async Task ToggleWeekendBoostAsync()
     {
-        var next = !this._weekendBoost;
+        if (this._weekendBoost is not { } currentBoost)
+        {
+            return;
+        }
+
+        var next = !currentBoost;
+        var msg = next
+            ? this.T("Turn on weekend boost (2x EXP)? Players will earn double experience.", "Bật tăng EXP cuối tuần (x2)? Người chơi sẽ nhận gấp đôi kinh nghiệm.")
+            : this.T("Turn off weekend boost and return EXP to normal?", "Tắt tăng EXP cuối tuần và đưa EXP về bình thường?");
+        if (!this.ConfirmAction(msg, "HNMO"))
+        {
+            return;
+        }
         await this.RunActionAsync(
             "weekend-boost",
             next ? this.T("Turning on weekend boost…", "Đang bật tăng EXP cuối tuần…") : this.T("Turning off weekend boost…", "Đang tắt tăng EXP cuối tuần…"),
-            () => this.PostAsync("/api/control/host-window/weekend-boost", new { enabled = next }),
+            async () =>
+            {
+                var res = await this.PostAsync("/api/control/host-window/weekend-boost", new { enabled = next }).ConfigureAwait(true);
+                if (res.Ok)
+                {
+                    this.ApplyToggleState("weekend-boost", next);
+                }
+
+                return res;
+            },
             next ? this.T("Weekend boost is on (double EXP).", "Đã bật tăng EXP cuối tuần (x2).") : this.T("Weekend boost is off.", "Đã tắt tăng EXP cuối tuần.")).ConfigureAwait(true);
         await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
     }
@@ -2128,7 +2337,7 @@ internal sealed class HostWindowForm : Form
 
     private async Task KickPlayerAsync(string season, string name)
     {
-        if (MessageBox.Show(this, this.T($"Kick {name} from the game?", $"Đá {name} khỏi game?"), "HNMO", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+        if (!this.ConfirmAction(this.T($"Kick {name} from the game?", $"Đá {name} khỏi game?"), "HNMO", warning: true))
         {
             return;
         }
@@ -2195,6 +2404,7 @@ internal sealed class HostWindowForm : Form
     {
         if (string.IsNullOrWhiteSpace(url) || url == "—")
         {
+            this.ShowActionStatus(this.T("Nothing to copy yet.", "Chưa có địa chỉ để sao chép."), AmberAccent);
             return;
         }
 
@@ -2313,6 +2523,7 @@ internal sealed class HostWindowForm : Form
             case "cancel-restart":
                 return this.HnmoUp && this._countdownActive;
             case "create-account":
+            case "create-account-offline":
                 return this.HnmoUp && this.NoHostAccount;
             case "admin-panel":
             case "web-game":
@@ -2734,7 +2945,7 @@ internal sealed class HostWindowForm : Form
                     return;
                 }
 
-                MessageBox.Show(dlg, ok ? this.T("Log downloaded.", "Đã tải file nhật ký.") : this.T("Could not download log.", "Không thể tải file nhật ký."), "HNMO");
+                this.ShowNotice(dlg, ok ? this.T("Log downloaded.", "Đã tải file nhật ký.") : this.T("Could not download log.", "Không thể tải file nhật ký."), "HNMO");
             }
         };
         var closeBtn = CreateButton(this.T("Close", "Đóng"), BgButton, TextLight, BorderLine);
@@ -2751,6 +2962,80 @@ internal sealed class HostWindowForm : Form
         }
 
         dlg.ShowDialog(this);
+    }
+
+    private bool ConfirmAction(string message, string title, bool warning = false)
+    {
+        using var dlg = CreateModalDialog(title, 460, 175);
+        var layout = DialogLayout(dlg);
+        AddRow(layout, NewText(message, 9.5f, TextLight));
+        var buttons = NewFlow();
+        var yes = CreateButton(
+            this.T("Yes", "Có"),
+            warning ? RedAccent : GreenAccent,
+            warning ? TextLight : PrimaryBtnFore,
+            warning ? RedAccent : GreenAccent);
+        yes.DialogResult = DialogResult.Yes;
+        var no = CreateButton(this.T("No", "Không"), BgButton, TextLight, BorderLine);
+        no.DialogResult = DialogResult.No;
+        buttons.Controls.AddRange([yes, no]);
+        AddRow(layout, buttons);
+        dlg.AcceptButton = yes;
+        dlg.CancelButton = no;
+        return dlg.ShowDialog(this) == DialogResult.Yes;
+    }
+
+    private void ShowNotice(IWin32Window owner, string message, string title)
+    {
+        using var dlg = CreateModalDialog(title, 420, 155);
+        var layout = DialogLayout(dlg);
+        AddRow(layout, NewText(message, 9.5f, TextLight));
+        var buttons = NewFlow();
+        var ok = CreateButton(this.T("OK", "Đóng"), GreenAccent, PrimaryBtnFore, GreenAccent);
+        ok.DialogResult = DialogResult.OK;
+        buttons.Controls.Add(ok);
+        AddRow(layout, buttons);
+        dlg.AcceptButton = ok;
+        dlg.CancelButton = ok;
+        dlg.ShowDialog(owner);
+    }
+
+    private int? PromptRestartMinutes()
+    {
+        using var dlg = CreateModalDialog(this.T("Schedule restart", "Hẹn khởi động lại"), 420, 175);
+        var layout = DialogLayout(dlg);
+        AddRow(layout, NewText(this.T("Choose how long players have to finish up before HNMO restarts:", "Chọn thời gian đếm ngược trước khi HNMO khởi động lại:"), 9.5f, TextLight));
+        var combo = new ComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            BackColor = BgCardInner,
+            ForeColor = TextLight,
+            Width = 180,
+            Margin = new Padding(0, 4, 0, 8),
+        };
+        combo.Items.AddRange([
+            this.T("5 minutes", "5 phút"),
+            this.T("10 minutes", "10 phút"),
+            this.T("30 minutes", "30 phút"),
+        ]);
+        combo.SelectedIndex = this._restartMinutesCombo.SelectedIndex is >= 0 and <= 2 ? this._restartMinutesCombo.SelectedIndex : 0;
+        AddRow(layout, combo);
+        var buttons = NewFlow();
+        var ok = CreateButton(this.T("Continue", "Tiếp tục"), GreenAccent, PrimaryBtnFore, GreenAccent);
+        ok.DialogResult = DialogResult.OK;
+        var cancel = CreateButton(this.T("Cancel", "Hủy"), BgButton, TextLight, BorderLine);
+        cancel.DialogResult = DialogResult.Cancel;
+        buttons.Controls.AddRange([ok, cancel]);
+        AddRow(layout, buttons);
+        dlg.AcceptButton = ok;
+        dlg.CancelButton = cancel;
+        if (dlg.ShowDialog(this) != DialogResult.OK)
+        {
+            return null;
+        }
+
+        this._restartMinutesCombo.SelectedIndex = combo.SelectedIndex;
+        return combo.SelectedIndex switch { 1 => 10, 2 => 30, _ => 5 };
     }
 
     private string? PromptText(string title)

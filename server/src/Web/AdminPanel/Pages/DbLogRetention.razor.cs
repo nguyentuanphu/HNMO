@@ -10,6 +10,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using HNMO.GameLogic;
 using HNMO.Interfaces;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Services;
@@ -30,6 +31,7 @@ public partial class DbLogRetention : ComponentBase
     private MaintenanceSettings _settings = new();
     private IReadOnlyList<ArchiveFileSummary> _archives = [];
     private string? _lastMessage;
+    private string? _lastMessageDetail;
     private string? _lastAutoBackupSydney;
     private string? _lastVacuumSydney;
     private bool _bridgeOnline;
@@ -45,6 +47,10 @@ public partial class DbLogRetention : ComponentBase
 
     [Inject]
     private IToastService ToastService { get; set; } = null!;
+
+    private bool IsHostComputer =>
+        this.ServiceProvider.GetService<IHttpContextAccessor>()?.HttpContext is { } http
+        && HostComputerRequest.IsFromHostComputer(http);
 
     private IControlBridgeClient Bridge =>
         this.ServiceProvider.GetService<IControlBridgeClient>() ?? new ControlBridgeClient();
@@ -153,6 +159,16 @@ public partial class DbLogRetention : ComponentBase
             .ToArray();
     }
 
+    private void SetError(string rawMessage, string saveDir)
+    {
+        var scrubbed = FolderSeatStatus.ScrubPaths(rawMessage, saveDir, Path.Combine(saveDir, "archives"));
+        this._lastMessage = scrubbed;
+        this._lastMessageDetail = this.IsHostComputer && !string.Equals(scrubbed, rawMessage, StringComparison.Ordinal)
+            ? rawMessage
+            : null;
+        this.ToastService.ShowError(scrubbed);
+    }
+
     private async Task SaveSettingsAsync()
     {
         if (this._isBusy)
@@ -161,6 +177,8 @@ public partial class DbLogRetention : ComponentBase
         }
 
         this._isBusy = true;
+        this._lastMessageDetail = null;
+        var saveDir = this.ResolveSaveDir();
         try
         {
             if (!await this.EnsureAdministratorAsync().ConfigureAwait(true))
@@ -170,7 +188,6 @@ public partial class DbLogRetention : ComponentBase
                 return;
             }
 
-            var saveDir = this.ResolveSaveDir();
             var current = MaintenanceSettings.Load(saveDir);
             var bridgeReachable = this.Bridge.IsConfigured;
             if (bridgeReachable)
@@ -236,6 +253,10 @@ public partial class DbLogRetention : ComponentBase
                 "Đã lưu cài đặt cục bộ và áp dụng giữ bản sao lưu. Xoay vòng log ngay cần trình khởi chạy đang chạy (sẽ chạy ở chu kỳ bảo trì tiếp theo).");
             this.ToastService.ShowSuccess(this._lastMessage);
         }
+        catch (Exception ex)
+        {
+            this.SetError(ex.Message, saveDir);
+        }
         finally
         {
             this._isBusy = false;
@@ -250,6 +271,8 @@ public partial class DbLogRetention : ComponentBase
         }
 
         this._isBusy = true;
+        this._lastMessageDetail = null;
+        var saveDir = this.ResolveSaveDir();
         try
         {
             if (!await this.EnsureAdministratorAsync().ConfigureAwait(true))
@@ -258,8 +281,6 @@ public partial class DbLogRetention : ComponentBase
                 this.ToastService.ShowError(this._lastMessage);
                 return;
             }
-
-            var saveDir = this.ResolveSaveDir();
             var cutoff = DateTime.UtcNow.AddDays(-Math.Max(1, this._settings.DbLogRetentionDays));
             var exporter = DbLogRetentionRegistry.Current;
             if (exporter is null)
@@ -310,9 +331,13 @@ public partial class DbLogRetention : ComponentBase
             if (!result.Reachable)
             {
                 this._bridgeOnline = false;
-                this._lastMessage = L(
-                    "Launcher control service is unreachable; PostgreSQL VACUUM requires the launcher to be online.",
-                    "Không thể kết nối dịch vụ điều khiển của trình khởi chạy; PostgreSQL VACUUM cần trình khởi chạy đang chạy.");
+                this._lastMessage = string.Equals(result.MessageKey, "timeout", StringComparison.Ordinal)
+                    ? L(
+                        "PostgreSQL VACUUM via the launcher timed out. Check the launcher status before retrying.",
+                        "Yêu cầu PostgreSQL VACUUM qua trình khởi chạy đã quá thời gian chờ. Hãy kiểm tra trạng thái trình khởi chạy trước khi thử lại.")
+                    : L(
+                        "Launcher control service is unreachable; PostgreSQL VACUUM requires the launcher to be online.",
+                        "Không thể kết nối dịch vụ điều khiển của trình khởi chạy; PostgreSQL VACUUM cần trình khởi chạy đang chạy.");
                 return;
             }
 
@@ -354,16 +379,24 @@ public partial class DbLogRetention : ComponentBase
         }
     }
 
+    private static string? MapBridgeMessageKey(string? messageKey, string action) => messageKey switch
+    {
+        "responseTooLarge" => L("Launcher response exceeded the maximum allowed size.", "Phản hồi từ trình khởi chạy vượt quá dung lượng cho phép."),
+        "invalidResponse" => L("Launcher answered with an unreadable response.", "Trình khởi chạy trả về dữ liệu không hợp lệ."),
+        "timeout" => L("The launcher request timed out. Check the launcher status and try again.", "Yêu cầu tới trình khởi chạy đã quá thời gian chờ. Hãy kiểm tra trạng thái trình khởi chạy và thử lại."),
+        "launcherDisabled" => L("Launcher control is disabled on this server.", "Trình điều khiển khởi chạy đang bị tắt trên máy chủ này."),
+        "maintenanceUnavailable" => action == "vacuum"
+            ? L("VACUUM refused: Maintenance service is unavailable.", "Yêu cầu VACUUM bị từ chối: Dịch vụ bảo trì hiện không khả dụng.")
+            : L("Maintenance service is unavailable.", "Dịch vụ bảo trì hiện không khả dụng."),
+        "serviceFailed" => L("Launcher service failed to process the request. Check the launcher logs and try again.", "Dịch vụ trình khởi chạy xử lý yêu cầu thất bại. Hãy kiểm tra nhật ký trình khởi chạy và thử lại."),
+        _ => null,
+    };
+
     private string FormatBridgeFailure(int statusCode, string? error, string? messageKey, string action)
     {
-        if (string.Equals(messageKey, "responseTooLarge", StringComparison.Ordinal))
+        if (MapBridgeMessageKey(messageKey, action) is { } mapped)
         {
-            return L("Launcher response exceeded the maximum allowed size.", "Phản hồi từ trình khởi chạy vượt quá dung lượng cho phép.");
-        }
-
-        if (string.Equals(messageKey, "invalidResponse", StringComparison.Ordinal))
-        {
-            return L("Launcher answered with an unreadable response.", "Trình khởi chạy trả về dữ liệu không hợp lệ.");
+            return mapped;
         }
 
         if (statusCode is 401 or 403)

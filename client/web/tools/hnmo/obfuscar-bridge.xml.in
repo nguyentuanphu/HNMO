@@ -41,8 +41,6 @@ __SEARCH_PATHS__
     <SkipType name="*Endpoint*" skipMethods="true" skipProperties="true" skipFields="true" />
     <SkipType name="Website" skipMethods="true" skipProperties="true" skipFields="true" />
     <SkipType name="Website/*" skipMethods="true" skipProperties="true" skipFields="true" />
-    <SkipType name="StartingPage" skipMethods="true" skipProperties="true" skipFields="true" />
-    <SkipType name="StartingPage/*" skipMethods="true" skipProperties="true" skipFields="true" />
     <SkipType name="HostUpdateWiring" skipMethods="true" skipProperties="true" skipFields="true" />
     <SkipType name="HostUpdateWiring/*" skipMethods="true" skipProperties="true" skipFields="true" />
     <SkipType name="Portal" skipMethods="true" skipProperties="true" skipFields="true" />
@@ -55,5 +53,14 @@ __SEARCH_PATHS__
     <SkipType name="*Session" skipMethods="true" skipProperties="true" skipFields="true" />
     <SkipType name="*Release" skipMethods="true" skipProperties="true" skipFields="true" />
     <SkipType name="*Arguments" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Switch" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Event" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Report" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="ClientDownload*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="ClientUpdateService*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="RealmSource" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="StartupStage" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="BridgeJsonContext" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="BridgeJsonContext/*" skipMethods="true" skipProperties="true" skipFields="true" />
   </Module>
 </Obfuscator>

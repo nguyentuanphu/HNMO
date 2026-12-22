@@ -1,0 +1,229 @@
+@using System.Globalization
+@using HNMO.GameLogic
+
+@if (this._donate is not { ShowStrip: true } donate)
+{
+    return;
+}
+
+<section id="dashboard-donation-strip" class="alert alert-light border d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 mb-3 shadow-sm" role="region" aria-label="@donate.StripTitle.ForCulture()">
+    <div class="d-flex flex-wrap align-items-center gap-2" style="min-width:0;">
+        <span class="text-danger fs-5 lh-1" aria-hidden="true">&#9829;</span>
+        <strong id="donate-strip-title">@donate.StripTitle.ForCulture()</strong>
+        <span id="donate-strip-message" class="text-body-secondary small">@donate.StripMessage.ForCulture()</span>
+    </div>
+    <button type="button" class="btn btn-sm btn-danger" id="donate-strip-open" title="@donate.ButtonLabel.ForCulture()" @onclick="this.OpenScreen">
+        @donate.ButtonLabel.ForCulture()
+    </button>
+</section>
+
+@if (this._screenOpen)
+{
+    <div class="modal d-block bg-dark bg-opacity-50" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="donate-screen-title" id="donate-screen">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header py-2">
+                    <h2 class="modal-title h5 mb-0" id="donate-screen-title">
+                        <span class="text-danger me-1" aria-hidden="true">&#9829;</span>@donate.StripTitle.ForCulture()
+                    </h2>
+                    <button type="button" class="btn-close" id="donate-screen-close" aria-label="@L("Close", "Đóng")" title="@L("Close for now", "Đóng tạm")" @onclick="this.CloseScreen"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3" id="donate-amounts">
+                        <div class="small fw-semibold mb-2">@L("Choose an amount (VND)", "Chọn mức ủng hộ (VND)")</div>
+                        <div class="d-flex flex-wrap gap-2">
+                            @foreach (var amount in donate.Amounts)
+                            {
+                                var isSelected = !this._customSelected && this._selectedAmount == amount;
+                                <button type="button"
+                                        class="btn btn-sm @(isSelected ? "btn-primary" : "btn-outline-secondary")"
+                                        data-donate-amount="@amount"
+                                        title="@FormatVnd(amount)"
+                                        disabled="@this._busy"
+                                        @onclick="() => this.SelectAmount(amount)">
+                                    @FormatVnd(amount)
+                                </button>
+                            }
+                            <button type="button"
+                                    id="donate-amount-other"
+                                    class="btn btn-sm @(this._customSelected ? "btn-primary" : "btn-outline-secondary")"
+                                    title="@FormatOtherAmountTooltip()"
+                                    disabled="@this._busy"
+                                    @onclick="this.SelectCustom">
+                                @L("Other", "Khác")
+                            </button>
+                        </div>
+                        @if (this._customSelected)
+                        {
+                            <div class="mt-2">
+                                <label class="form-label small mb-1" for="donate-custom-amount">@FormatOtherAmountLabel()</label>
+                                <input id="donate-custom-amount"
+                                       type="number"
+                                       min="@DeveloperHub.MinimumDonateVnd"
+                                       max="@DeveloperHub.MaximumDonateVnd"
+                                       step="1000"
+                                       class="form-control form-control-sm"
+                                       disabled="@this._busy"
+                                       value="@this._customAmountText"
+                                       @oninput="this.OnCustomAmountChanged"
+                                       @onchange="this.OnCustomAmountChanged" />
+                            </div>
+                        }
+                    </div>
+
+                    <div class="row g-2 mb-2" id="donate-methods">
+                        @if (donate.Methods.Qr)
+                        {
+                            <div class="col">
+                                <button type="button"
+                                        id="donate-method-qr"
+                                        class="btn @(this._activeProvider == "payos" ? "btn-primary" : "btn-outline-primary") w-100 py-3 d-flex flex-column align-items-center gap-1"
+                                        title="@L("Donate via Bank QR (PayOS)", "Ủng hộ bằng mã QR ngân hàng (PayOS)")"
+                                        disabled="@this._busy"
+                                        @onclick='() => this.StartProviderAsync("payos")'>
+                                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                                        <rect x="3" y="3" width="7" height="7" /><rect x="14" y="3" width="7" height="7" /><rect x="3" y="14" width="7" height="7" />
+                                        <path d="M14 14h3v3h-3zM17 17h4v4h-4zM14 20h3" />
+                                    </svg>
+                                    <span class="fw-semibold">@L("Bank QR", "Quét QR ngân hàng")</span>
+                                    <small class="opacity-75">PayOS</small>
+                                </button>
+                            </div>
+                        }
+                        @if (donate.Methods.Transfer)
+                        {
+                            <div class="col">
+                                <button type="button"
+                                        id="donate-method-transfer"
+                                        class="btn @(this._activeProvider == "bank" ? "btn-primary" : "btn-outline-primary") w-100 py-3 d-flex flex-column align-items-center gap-1"
+                                        title="@L("Donate via Bank transfer", "Ủng hộ bằng chuyển khoản ngân hàng")"
+                                        disabled="@this._busy"
+                                        @onclick='() => this.StartProviderAsync("bank")'>
+                                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                                        <path d="M3 10h18M5 10v8M9 10v8M15 10v8M19 10v8M2 20h20M12 3l10 5H2z" />
+                                    </svg>
+                                    <span class="fw-semibold">@L("Bank transfer", "Chuyển khoản ngân hàng")</span>
+                                    <small class="opacity-75">@L("Account & reference", "Số tài khoản & nội dung")</small>
+                                </button>
+                            </div>
+                        }
+                    </div>
+
+                    @if (donate.Methods.Other)
+                    {
+                        <div class="text-center mb-3">
+                            <button type="button"
+                                    id="donate-method-other"
+                                    class="btn btn-link btn-sm p-0 text-decoration-underline"
+                                    title="@L("Open Stripe payment page for Apple Pay, Google Pay, or card", "Mở trang Stripe hỗ trợ Apple Pay, Google Pay hoặc thẻ")"
+                                    disabled="@(this._busy || this.IsStripeBelowMinimum)"
+                                    aria-describedby="@(this.IsStripeBelowMinimum ? "donate-card-min-note" : null)"
+                                    @onclick='() => this.StartProviderAsync("stripe")'>
+                                @L("Other: Apple Pay, Google Pay, card", "Khác: Apple Pay, Google Pay, thẻ")
+                            </button>
+                            @if (this.IsStripeBelowMinimum)
+                            {
+                                <div id="donate-card-min-note" class="small text-body-secondary mt-1">
+                                    @FormatCardMinimumNote(this.MinCardVnd)
+                                </div>
+                            }
+                            @if (this._activeProvider == "stripe")
+                            {
+                                <div id="donate-fee-note" class="small text-body-secondary mt-1">
+                                    @L("This method has a transaction fee", "Phương thức này có phí giao dịch")
+                                </div>
+                            }
+                        </div>
+                    }
+
+                    @if (!string.IsNullOrEmpty(this._errorMessage))
+                    {
+                        <div id="donate-error" class="alert alert-warning py-2 small mb-2" role="alert">@this._errorMessage</div>
+                    }
+
+                    @if (this._activeProvider == "payos" && this.HasRenderableCheckout)
+                    {
+                        <div id="donate-result-qr" class="border rounded p-3 text-center mb-2">
+                            @if (!string.IsNullOrEmpty(this._qrSvg))
+                            {
+                                <div id="donate-qr-code" class="mx-auto mb-2" style="width:220px;max-width:100%;">@((MarkupString)this._qrSvg)</div>
+                                <div id="donate-qr-amount" class="fw-bold fs-5 mb-1">@FormatVnd(this._activeAmount)</div>
+                                <div id="donate-qr-hint" class="small text-body-secondary">@L("Open your bank app → Scan", "Mở app ngân hàng → Quét")</div>
+                                @if (this._safeCheckoutUrl is { } payosUrl)
+                                {
+                                    <div class="mt-2">
+                                        <a id="donate-payos-link" href="@payosUrl" target="_blank" rel="noopener noreferrer" class="small">@L("Open PayOS page", "Mở trang PayOS")</a>
+                                    </div>
+                                }
+                            }
+                            else if (this._safeCheckoutUrl is { } payosOnlyUrl)
+                            {
+                                <div id="donate-qr-amount" class="fw-bold fs-5 mb-1">@FormatVnd(this._activeAmount)</div>
+                                <div id="donate-qr-hint" class="small text-body-secondary mb-2">@L("Open the PayOS payment page to scan the bank QR.", "Mở trang thanh toán PayOS để quét mã QR ngân hàng.")</div>
+                                <a id="donate-payos-link" href="@payosOnlyUrl" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-primary">@L("Open PayOS page", "Mở trang PayOS")</a>
+                            }
+                        </div>
+                    }
+                    else if (this._activeProvider == "bank" && this._checkout?.Bank is { } bank)
+                    {
+                        <div id="donate-result-transfer" class="border rounded p-3 mb-2">
+                            <div class="d-flex justify-content-between align-items-center py-1 border-bottom gap-2" id="donate-row-account">
+                                <div>
+                                    <div class="small text-body-secondary">@L("Account", "Số tài khoản")</div>
+                                    <code id="donate-transfer-account">@bank.Account</code>
+                                    @if (!string.IsNullOrWhiteSpace(bank.AccountName) || !string.IsNullOrWhiteSpace(bank.BankName))
+                                    {
+                                        <div class="small text-body-secondary">@string.Join(" · ", new[] { bank.BankName, bank.AccountName }.Where(x => !string.IsNullOrWhiteSpace(x)))</div>
+                                    }
+                                </div>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" id="donate-copy-account" title="@L("Copy account number", "Copy số tài khoản")" @onclick="() => this.CopyAsync(bank.Account)">@L("Copy", "Copy")</button>
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center py-1 border-bottom gap-2" id="donate-row-amount">
+                                <div>
+                                    <div class="small text-body-secondary">@L("Amount", "Số tiền")</div>
+                                    <strong id="donate-transfer-amount">@FormatVnd(bank.Amount)</strong>
+                                </div>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" id="donate-copy-amount" title="@L("Copy amount", "Copy số tiền")" @onclick="() => this.CopyAsync(bank.Amount.ToString(CultureInfo.InvariantCulture))">@L("Copy", "Copy")</button>
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center py-1 gap-2" id="donate-row-reference">
+                                <div>
+                                    <div class="small text-body-secondary">@L("Reference", "Nội dung chuyển khoản")</div>
+                                    <code id="donate-transfer-reference">@bank.Note</code>
+                                </div>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" id="donate-copy-reference" title="@L("Copy transfer reference", "Copy nội dung chuyển khoản")" @onclick="() => this.CopyAsync(bank.Note)">@L("Copy", "Copy")</button>
+                            </div>
+                        </div>
+                    }
+                    else if (this._activeProvider == "stripe" && this._safeCheckoutUrl is { } stripeUrl)
+                    {
+                        <div id="donate-result-other" class="border rounded p-3 text-center mb-2">
+                            <a id="donate-stripe-link" href="@stripeUrl" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-primary">
+                                @L("Open payment page", "Mở trang thanh toán")
+                            </a>
+                        </div>
+                    }
+
+                    @if (!string.IsNullOrEmpty(this._manualCopyText))
+                    {
+                        <div id="donate-copy-fallback" class="alert alert-secondary py-2 small mb-2" role="status">
+                            <label class="form-label mb-1" for="donate-copy-fallback-value">@L("Could not copy automatically. Select and copy this value:", "Không thể copy tự động. Hãy chọn và copy nội dung bên dưới:")</label>
+                            <input id="donate-copy-fallback-value" type="text" class="form-control form-control-sm font-monospace" readonly value="@this._manualCopyText" />
+                        </div>
+                    }
+
+                    @if (this.HasRenderableCheckout)
+                    {
+                        <div id="donate-thank-you" class="alert alert-success py-2 small mb-0" role="status">
+                            @donate.ThankYou.ForCulture()
+                        </div>
+                    }
+                </div>
+                <div class="modal-footer py-2">
+                    <button type="button" class="btn btn-sm btn-secondary" id="donate-screen-later" title="@L("Close for now (keeps strip visible)", "Đóng tạm (vẫn giữ thanh ủng hộ)")" @onclick="this.CloseScreen">
+                        @L("Later", "Để sau")
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
