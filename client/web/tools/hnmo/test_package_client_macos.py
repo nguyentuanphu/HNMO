@@ -57,6 +57,9 @@ class PackageClientMacOsTests(unittest.TestCase):
         (main_macos / "Data_S9" / "Gate.bmd").write_bytes(b"s9-gate")
         (main_macos / "Data_S9.same-as-Data.txt").write_text("marker\n", encoding="utf-8")
         (main_macos / "fonts" / "DejaVuSans.ttf").write_bytes(b"TTF-DUMMY")
+        (main_macos / "fonts" / "DejaVuSans-LICENSE").write_text("DejaVu license\n", encoding="utf-8")
+        (main_macos / "fonts" / "MuMapName-NOTICE").write_text("MapName notice\n", encoding="utf-8")
+        (main_macos / "HNMOIcon.png").write_bytes(b"PNG-DUMMY")
         (main_macos / "shaders" / "sprite.frag.msl").write_text("// metal\n", encoding="utf-8")
         # CMake POST_BUILD runs SeedConfigIfMissing.cmake beside Main; package-client-macos.sh drops only this single file.
         (main_macos / "config.ini").write_text("[Window]\nWidth=1280\nHeight=720\nWindowed=1\n", encoding="utf-8")
@@ -141,11 +144,17 @@ class PackageClientMacOsTests(unittest.TestCase):
         self.assertTrue((game_app / "Contents" / "MacOS" / "Main").is_file())
         self.assertTrue((game_app / "Contents" / "MacOS" / "HNMO.Client.Library.dylib").is_file())
 
+<<<<<<< HEAD
         # Verify packed Data/hnmo.pak + manifest + fonts + shaders + version markers + README (no loose config.ini).
+=======
+        # Verify packed Data/hnmo.pak + manifest + licenses + shaders + config + version markers + README (no loose fonts/icons).
+>>>>>>> origin/main
         res = app_dir / "Contents" / "Resources"
         self.assertTrue((res / "Data" / "hnmo.pak").is_file())
         self.assertTrue((res / "Data" / "hnmo.pak.manifest.json").is_file())
-        self.assertTrue((res / "fonts" / "DejaVuSans.ttf").is_file())
+        self.assertFalse((res / "fonts").exists())
+        self.assertTrue((res / "licenses" / "DejaVuSans-LICENSE").is_file())
+        self.assertTrue((res / "licenses" / "MuMapName-NOTICE").is_file())
         self.assertTrue((res / "shaders" / "sprite.frag.msl").is_file())
         self.assertFalse((res / "config.ini").exists())
         self.assertEqual((res / "version.txt").read_text(encoding="utf-8").strip(), "1.0.8")
@@ -153,13 +162,31 @@ class PackageClientMacOsTests(unittest.TestCase):
         readme = (res / "README.txt").read_text(encoding="utf-8")
         self.assertIn("Season 6.3, Season 9, Arena, or Classic 0.97d", readme)
 
-        # Verify zero hnmo-server.json and zero config.ini anywhere inside zip.
+        # Verify fonts/dejavusans.ttf IS inside hnmo.pak and licences are NOT.
+        import struct
+        pak_bytes = (res / "Data" / "hnmo.pak").read_bytes()
+        _magic, _ver, count, idx_off = struct.unpack_from("<8sIIQ", pak_bytes, 0)
+        entry_struct = struct.Struct("<BBHQQQ32s")
+        pos = idx_off
+        pak_keys = set()
+        for _ in range(count):
+            layer, _flags, plen, _off, _csz, _rsz, _sha = entry_struct.unpack_from(pak_bytes, pos)
+            pos += entry_struct.size
+            pak_keys.add((layer, pak_bytes[pos : pos + plen].decode("utf-8")))
+            pos += plen
+        self.assertIn((0, "fonts/dejavusans.ttf"), pak_keys)
+        self.assertFalse(any("license" in k or "notice" in k for _, k in pak_keys))
+
+        # Verify zero hnmo-server.json, config.ini, loose fonts, or loose icons anywhere inside zip.
         with zipfile.ZipFile(zip_path) as zf:
             names = [info.filename for info in zf.infolist()]
             self.assertFalse(any("hnmo-server.json" in n.lower() for n in names))
             self.assertFalse(any(n.lower().endswith("/config.ini") or n.lower() == "config.ini" for n in names))
+            self.assertFalse(any("/fonts/" in n.lower() or n.lower().endswith((".ttf", ".otf")) for n in names))
+            self.assertFalse(any(Path(n).name.lower() in ("hnmoicon.png", "hnmo.ico") for n in names))
             self.assertIn("HNMO.app/Contents/MacOS/HNMO", names)
             self.assertIn("HNMO.app/Contents/Resources/Data/hnmo.pak", names)
+            self.assertIn("HNMO.app/Contents/Resources/licenses/DejaVuSans-LICENSE", names)
 
             # Verify Unix executable attribute on Contents/MacOS binaries inside zip.
             for exe_name in (
@@ -236,6 +263,94 @@ class PackageClientMacOsTests(unittest.TestCase):
         self.assertNotEqual(proc.returncode, 0)
         self.assertIn("must not exist in Data/", proc.stderr)
         self.assertFalse((out_dir / "HNMO.app" / "Contents" / "Resources" / "Data" / "hnmo.pak").exists())
+
+    def test_refuses_missing_font_licenses(self) -> None:
+        fonts_dir = self.build_dir / "Main.app" / "Contents" / "MacOS" / "fonts"
+        (fonts_dir / "DejaVuSans-LICENSE").unlink()
+        (fonts_dir / "MuMapName-NOTICE").unlink()
+        proc = self._run_packager(self.root / "out-no-licenses")
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("licenses", proc.stderr.lower())
+
+    def test_refuses_missing_fonts_dir_without_repo_fallback(self) -> None:
+        # Stage the script outside the repo checkout so REPO_ROOT/client/src/bin/fonts does not mask missing FONT_SRC.
+        isolated_tools = self.root / "isolated" / "client" / "web" / "tools" / "hnmo"
+        isolated_tools.mkdir(parents=True)
+        shutil.copy2(SCRIPT, isolated_tools / SCRIPT.name)
+        shutil.copy2(TOOLS_DIR / "pack-client-data.py", isolated_tools / "pack-client-data.py")
+        shutil.rmtree(self.build_dir / "Main.app" / "Contents" / "MacOS" / "fonts")
+
+        env = os.environ.copy()
+        env["PYTHON_BIN"] = sys.executable
+        proc = subprocess.run(
+            [
+                self.bash,
+                str(isolated_tools / SCRIPT.name),
+                "-b", str(self.build_dir),
+                "-l", str(self.launcher_dir),
+                "-v", "1.0.8",
+                "-o", str(self.root / "out-no-fonts"),
+            ],
+            env=env,
+            text=True,
+            capture_output=True,
+        )
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("fonts/", proc.stderr)
+
+    def test_preserves_nested_license_paths_and_excludes_cjk_from_pyftsubset(self) -> None:
+        fonts_dir = self.build_dir / "Main.app" / "Contents" / "MacOS" / "fonts"
+        (fonts_dir / "subA").mkdir()
+        (fonts_dir / "subB").mkdir()
+        (fonts_dir / "subA" / "OFL.txt").write_text("license A\n", encoding="utf-8")
+        (fonts_dir / "subB" / "OFL.txt").write_text("license B\n", encoding="utf-8")
+        for cjk_font in (
+            "NanumGothic-Regular.ttf",
+            "NotoSansJP-Regular.otf",
+            "NotoSansSC-Regular.otf",
+            "NotoSansTC-Regular.otf",
+        ):
+            (fonts_dir / cjk_font).write_bytes(b"CJK-FONT")
+
+        subset_log = self.root / "pyftsubset.log"
+        shim = self.fake_bin / "pyftsubset"
+        shim.write_text(
+            "#!/usr/bin/env bash\n"
+            f"echo \"$1\" >> \"{subset_log.as_posix()}\"\n"
+            "for arg in \"$@\"; do\n"
+            "  case \"$arg\" in\n"
+            "    --output-file=*) cp \"$1\" \"${arg#--output-file=}\" ;;\n"
+            "  esac\n"
+            "done\n",
+            encoding="utf-8",
+        )
+        shim.chmod(0o755)
+        for tool in ("codesign", "xattr"):
+            tshim = self.fake_bin / tool
+            tshim.write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+            tshim.chmod(0o755)
+
+        out_dir = self.root / "out-licenses-cjk"
+        sep = ";" if os.name == "nt" else ":"
+        proc = self._run_packager(out_dir, env_extra={"PATH": f"{self.fake_bin}{sep}{os.environ.get('PATH', '')}"})
+        self.assertEqual(proc.returncode, 0, msg=f"STDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}")
+
+        res = out_dir / "HNMO.app" / "Contents" / "Resources"
+        self.assertEqual((res / "licenses" / "subA" / "OFL.txt").read_text(encoding="utf-8"), "license A\n")
+        self.assertEqual((res / "licenses" / "subB" / "OFL.txt").read_text(encoding="utf-8"), "license B\n")
+
+        if subset_log.is_file():
+            subset_calls = [Path(line.strip()).name for line in subset_log.read_text(encoding="utf-8").splitlines() if line.strip()]
+            self.assertIn("DejaVuSans.ttf", subset_calls)
+            for cjk_font in (
+                "NanumGothic-Regular.ttf",
+                "NotoSansJP-Regular.otf",
+                "NotoSansSC-Regular.otf",
+                "NotoSansTC-Regular.otf",
+            ):
+                self.assertNotIn(cjk_font, subset_calls)
+        else:
+            self.fail("Expected pyftsubset shim to be invoked for DejaVuSans.ttf")
 
     def test_no_banned_original_game_name_or_duplicate_icon_in_macos_launcher(self) -> None:
         repo_root = TOOLS_DIR.parents[3]

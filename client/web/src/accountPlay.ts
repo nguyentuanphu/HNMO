@@ -1,5 +1,6 @@
 import { resolveDesktopLaunchTarget, type LauncherInfoSummary } from './desktopLaunch.js';
 import { applyDesktopDownloadLinks } from './desktopLaunch.js';
+import { onLanguageChange } from './i18n.js';
 
 const PLAY_TEXT: Record<'en' | 'vi', Record<string, string>> = {
   en: {
@@ -164,6 +165,14 @@ for (const b of document.querySelectorAll<HTMLElement>('[data-play-lang]')) {
     applyPlayLanguage();
   });
 }
+
+onLanguageChange((next) => {
+  const normalized: 'en' | 'vi' = next === 'vi' ? 'vi' : 'en';
+  if (playLang !== normalized) {
+    playLang = normalized;
+    applyPlayLanguage();
+  }
+});
 
 function showSignedIn(loginName: string, showNotice: boolean): void {
   signedInAccount = loginName;

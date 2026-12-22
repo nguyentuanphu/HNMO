@@ -37,6 +37,7 @@ public sealed class ObfuscatedBridgeJsonTests
             typeof(HostWindowRealmSwitchDecision),
             typeof(ControlAutoStartRequest),
             typeof(ControlServiceRequest),
+            typeof(ControlBackupRequest),
             typeof(ControlRestoreRequest),
             typeof(ControlSnapshotActionRequest),
             typeof(ControlClientUpdatePublishRequest),

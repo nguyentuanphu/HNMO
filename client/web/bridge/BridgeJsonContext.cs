@@ -23,6 +23,7 @@ using HNMO.Interfaces;
 [JsonSerializable(typeof(HostWindowRealmSwitchDecision))]
 [JsonSerializable(typeof(ControlAutoStartRequest))]
 [JsonSerializable(typeof(ControlServiceRequest))]
+[JsonSerializable(typeof(ControlBackupRequest))]
 [JsonSerializable(typeof(ControlRestoreRequest))]
 [JsonSerializable(typeof(ControlSnapshotActionRequest))]
 [JsonSerializable(typeof(ControlClientUpdatePublishRequest))]
