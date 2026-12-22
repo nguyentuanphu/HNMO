@@ -305,6 +305,94 @@ public sealed class AdminGoogleUiTests
         Assert.That(refreshed!.SecurityStamp, Is.Not.EqualTo("stamp-1"));
     }
 
+    /// <summary>L3: <see cref="Login"/> renders distinct EN/VI messages for Hub <c>account-disabled</c> and <c>machine-owned</c> errors.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task LoginRendersHubAccountDisabledAndMachineOwnedMessagesInEnAndViAsync()
+    {
+        Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "https://hnmo.au");
+        var users = new InMemoryAdminUserRepository();
+        await users.AddAsync(new AdminUser { Id = Guid.NewGuid(), LoginName = "admin", NormalizedLoginName = "ADMIN", Roles = AdminRoles.Administrator, PasswordHash = "x", SecurityStamp = "s" }).ConfigureAwait(false);
+
+        var prevUi = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+            using (var disabledCtx = CreateLoginContext(users, AdminGoogleSignInMode.HubRelay, errorCode: "google-hub-account-disabled"))
+            {
+                var msg = disabledCtx.Render<Login>().Find("#google-login-error").TextContent;
+                Assert.That(msg, Does.Contain("This HNMO Hub / Google account is disabled"));
+                Assert.That(msg, Does.Not.Contain("google-hub-account-disabled"));
+            }
+
+            using (var ownedCtx = CreateLoginContext(users, AdminGoogleSignInMode.HubRelay, errorCode: "google-machine-owned"))
+            {
+                var msg = ownedCtx.Render<Login>().Find("#google-login-error").TextContent;
+                Assert.That(msg, Does.Contain("This machine is already linked to a different HNMO Hub account"));
+                Assert.That(msg, Does.Not.Contain("google-machine-owned"));
+            }
+
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+            using (var viDisabledCtx = CreateLoginContext(users, AdminGoogleSignInMode.HubRelay, errorCode: "google-hub-account-disabled"))
+            {
+                Assert.That(viDisabledCtx.Render<Login>().Find("#google-login-error").TextContent, Does.Contain("Tài khoản HNMO Hub / Google này đã bị vô hiệu hóa"));
+            }
+
+            using (var viOwnedCtx = CreateLoginContext(users, AdminGoogleSignInMode.HubRelay, errorCode: "google-machine-owned"))
+            {
+                Assert.That(viOwnedCtx.Render<Login>().Find("#google-login-error").TextContent, Does.Contain("Máy này đã được liên kết với một tài khoản HNMO Hub khác"));
+            }
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = prevUi;
+        }
+    }
+
+    /// <summary>Security review MEDIUM #2: <see cref="AccountSecurity"/> maps Hub refusal codes in EN and VI.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task AccountSecurityRendersHubRefusalMessagesInEnAndViAsync()
+    {
+        var users = new InMemoryAdminUserRepository();
+        var ext = new InMemoryAdminUserExternalLoginRepository(users);
+        var dp = new EphemeralDataProtectionProvider();
+        var hasher = new BCryptPasswordHasher();
+        var user = new AdminUser { Id = Guid.NewGuid(), LoginName = "linkhost", NormalizedLoginName = "LINKHOST", Roles = AdminRoles.Administrator, SecurityStamp = "s1" };
+        user.PasswordHash = hasher.HashPassword(user, "a-very-long-test-password");
+        await users.AddAsync(user).ConfigureAwait(false);
+
+        var prevUi = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+            using (var enCtx = new BunitContext())
+            {
+                enCtx.JSInterop.Mode = JSRuntimeMode.Loose;
+                enCtx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+                enCtx.ComponentFactories.AddStub<PageHelp>();
+                RegisterSecurityServices(enCtx, users, ext, dp, hasher, user);
+                enCtx.Services.GetRequiredService<NavigationManager>().NavigateTo("http://127.0.0.1/account/security?error=google-hub-account-disabled");
+                Assert.That(enCtx.Render<AccountSecurity>().Find("#google-security-error").TextContent, Does.Contain("This HNMO Hub / Google account is disabled"));
+            }
+
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+            using (var viCtx = new BunitContext())
+            {
+                viCtx.JSInterop.Mode = JSRuntimeMode.Loose;
+                viCtx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+                viCtx.ComponentFactories.AddStub<PageHelp>();
+                RegisterSecurityServices(viCtx, users, ext, dp, hasher, user);
+                viCtx.Services.GetRequiredService<NavigationManager>().NavigateTo("http://127.0.0.1/account/security?error=google-machine-owned");
+                Assert.That(viCtx.Render<AccountSecurity>().Find("#google-security-error").TextContent, Does.Contain("Máy này đã được liên kết với một tài khoản HNMO Hub khác"));
+            }
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = prevUi;
+        }
+    }
+
     /// <summary>A4: a passwordless Google-first user cannot unlink Google until a password is set.</summary>
     /// <returns>The test task.</returns>
     [Test]

@@ -94,9 +94,9 @@ public class HostSetupHeardFromTests
         }
     }
 
-    /// <summary>Verifies <c>CreateHostAccount.razor</c> has the optional <c>heardFrom</c> dropdown, EN/VI copy, and privacy note.</summary>
+    /// <summary>Verifies <c>CreateHostAccount.razor</c> and <c>createHostAccount.ts</c> ask only for the account (no long setup fields).</summary>
     [Test]
-    public void CreateHostAccountIncludesHeardFromDropdownAndPrivacyNote()
+    public void CreateHostAccountAsksOnlyForAccountWithoutLongSetupForm()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "server", "src", "Web", "AdminPanel", "Pages", "CreateHostAccount.razor")))
@@ -106,19 +106,26 @@ public class HostSetupHeardFromTests
 
         Assert.That(dir, Is.Not.Null, "Repo root not found from test base directory.");
         var razor = File.ReadAllText(Path.Combine(dir!.FullName, "server", "src", "Web", "AdminPanel", "Pages", "CreateHostAccount.razor"));
-        Assert.That(razor, Does.Contain("id=\"haHeardFrom\""));
-        Assert.That(razor, Does.Contain("value=\"fb\""));
-        Assert.That(razor, Does.Contain("value=\"yt\""));
-        Assert.That(razor, Does.Contain("value=\"google\""));
-        Assert.That(razor, Does.Contain("value=\"friend\""));
-        Assert.That(razor, Does.Contain("value=\"other\""));
-        Assert.That(razor, Does.Contain("id=\"haPrivacyNote\""));
-        Assert.That(razor, Does.Contain("How did you hear about HNMO?"));
+        Assert.That(razor, Does.Contain("id=\"haGoogleBtn\""));
+        Assert.That(razor, Does.Contain("id=\"haOfflineToggle\""));
+        Assert.That(razor, Does.Contain("id=\"haName\""));
+        Assert.That(razor, Does.Contain("id=\"haPassword\""));
+        Assert.That(razor, Does.Contain("id=\"haConfirm\""));
+        Assert.That(razor, Does.Not.Contain("id=\"haOptionalDetails\""));
+        Assert.That(razor, Does.Not.Contain("id=\"haEmail\""));
+        Assert.That(razor, Does.Not.Contain("id=\"haHostName\""));
+        Assert.That(razor, Does.Not.Contain("id=\"haHostContact\""));
+        Assert.That(razor, Does.Not.Contain("id=\"haHeardFrom\""));
+        Assert.That(razor, Does.Not.Contain("id=\"cfgSetupGameAddress\""));
+        Assert.That(razor, Does.Not.Contain("id=\"haBrandName\""));
+        Assert.That(razor, Does.Not.Contain("id=\"haPrivacyNote\""));
 
         var script = File.ReadAllText(Path.Combine(dir.FullName, "server", "src", "Web", "AdminPanel", "Scripts", "createHostAccount.ts"));
-        Assert.That(script, Does.Contain("heardFrom: byId<HTMLSelectElement>('haHeardFrom')?.value ?? ''"));
-        Assert.That(script, Does.Contain("How did you hear about HNMO?"));
-        Assert.That(script, Does.Contain("Bạn biết đến HNMO qua đâu?"));
+        Assert.That(script, Does.Not.Contain("haHeardFrom"));
+        Assert.That(script, Does.Not.Contain("haEmail"));
+        Assert.That(script, Does.Not.Contain("haHostContact"));
+        Assert.That(script, Does.Not.Contain("cfgSetupGameAddress"));
+        Assert.That(script, Does.Not.Contain("haBrandName"));
     }
 
     private sealed class StubHandler(Action<string> onBody) : HttpMessageHandler

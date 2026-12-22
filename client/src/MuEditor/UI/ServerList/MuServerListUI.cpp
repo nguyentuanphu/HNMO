@@ -1354,7 +1354,7 @@ void CMuServerListUI::RenderPreview()
     const ServerListData& list = m_edits.GetList();
     const std::vector<ServerGroup>& groups = list.groups;
     const bool hasGroup = m_selected >= 0 && m_selected < static_cast<int>(groups.size());
-    const std::string groupName = hasGroup ? groups[static_cast<size_t>(m_selected)].name : std::string("Valhalla");
+    const std::string groupName = hasGroup ? groups[static_cast<size_t>(m_selected)].name : std::string(Data::ServerList::DefaultServerGroupName);
     // A server that can be joined: {load} stays empty.
     Data::ServerList::ChannelNameValues values;
     values.name = groupName;

@@ -79,4 +79,55 @@ test('shared server/channel naming matches desktop FormatSharedChannelLabel acro
   assert.match(mainSrc, /DEFAULT_SERVER_GROUP_NAME/);
   assert.match(mainSrc, /websiteDataUrlForRealm/);
   assert.doesNotMatch(mainSrc, /key === 'arena' \? '' :/);
+  assert.match(mainSrc, /season: 'classic', worldSeason: 'classic'/);
+  assert.match(mainSrc, /serverName: activeServerName/);
+
+  assert.equal(mod.formatCharacterServerTitle({ groupName: 'Dragon MU', channel: 1, vip: true, pvp: false }), '[Dragon MU-1 (VIP Non-PvP)]');
+  assert.equal(mod.formatCharacterServerTitle({ groupName: '', channel: 2, pvp: true }), '[World 1-2 (PvP)]');
+  assert.equal(mod.formatCharacterServerTitle({ groupName: 'Dragon MU', channel: 1, description: 'Event Channel', pvp: true }), '[Event Channel (PvP)]');
+  assert.equal(mod.formatCharacterServerTitle({ groupName: 'Dragon MU', channel: 1, description: 'Server 0', pvp: true }), '[Dragon MU-1 (PvP)]');
+  assert.equal(mod.formatCharacterServerTitle({ groupName: '', channel: 2, pvp: false }, true), '[Thế giới 1-2 (không PvP)]');
+  assert.equal(mod.formatSharedChannelLabel({ groupName: 'Titan MU', channel: 1, description: 'Server 0', pvp: true, load: 20 }), 'Titan MU-1 (PvP) 20%');
+  assert.equal(mod.formatSharedChannelLabel({ groupName: 'Titan MU', channel: 1, description: 'VIP Non-PvP', pvp: false, load: 10 }), 'VIP Non-PvP (Non-PvP) 10%');
+  assert.equal(mod.formatSharedChannelLabel({ groupName: '', channel: 1, vip: true, pvp: false, load: 100 }, true), 'Thế giới 1-1 (VIP không PvP) (Đầy)');
+  assert.equal(mod.formatSharedChannelLabel({ groupName: '', channel: 1, pvp: true, load: 128 }, true), 'Thế giới 1-1 (PvP) Quá tải');
+  assert.match(mainSrc, /formatCharacterServerTitle\(\{[\s\S]*?description:\s*server\.meta\?\.description/);
+
+  const accountPlaySrc = fs.readFileSync(path.resolve(__dirname, '../src/accountPlay.ts'), 'utf8');
+  assert.doesNotMatch(accountPlaySrc, /'HNMO Server'/);
+  assert.match(accountPlaySrc, /!document\.title\.includes\('\{game\}'\)/);
+  assert.match(accountPlaySrc, /DEFAULT_GAME_NAME/);
+
+  const calcHtml = fs.readFileSync(path.resolve(__dirname, '../public/calculator.html'), 'utf8');
+  assert.match(calcHtml, /<title>\{game\} · Stats &amp; Build Calculator<\/title>/);
+  assert.match(calcHtml, /<span data-game-name><\/span>/);
+});
+
+test('all 4 desktop server_select.rcss themes fit 4 realm tabs on a single row', () => {
+  const themesDir = path.resolve(__dirname, '../../src/bin/Data/Interface/RmlUi/themes');
+  const parseNumeric = (block, prop) => {
+    const match = block.match(new RegExp(`${prop}\\s*:\\s*(?:calc\\()?([0-9.]+)`));
+    assert.ok(match, `missing ${prop} in ${block}`);
+    return Number(match[1]);
+  };
+  for (const theme of ['classic', 'legacy', 's9', 'modern']) {
+    const css = fs.readFileSync(path.join(themesDir, theme, 'server_select.rcss'), 'utf8');
+    const panelBlock = css.match(/#panel\s*\{([^}]*)\}/)?.[1];
+    const tabsBlock = css.match(/#realm_tabs\s*\{([^}]*)\}/)?.[1];
+    const btnBlock = css.match(/\.realm-tab-btn\s*\{([^}]*)\}/)?.[1];
+    assert.ok(panelBlock && tabsBlock && btnBlock, `missing realm tab selectors in ${theme}`);
+    const gap = parseNumeric(tabsBlock, 'gap');
+    const tabWidth = parseNumeric(btnBlock, 'width');
+    const totalRowWidth = 4 * tabWidth + 3 * gap;
+    if (theme === 'classic') {
+      assert.match(panelBlock, /width\s*:\s*100%/);
+      assert.ok(totalRowWidth <= 640, `${theme}: 4 tabs (${totalRowWidth}) exceed 640px virtual width`);
+    } else {
+      const panelWidth = parseNumeric(panelBlock, 'width');
+      const paddingMatch = panelBlock.match(/padding\s*:\s*([0-9.]+)/);
+      const padding = paddingMatch ? Number(paddingMatch[1]) : 0;
+      const innerWidth = panelWidth - 2 * padding;
+      assert.ok(totalRowWidth <= innerWidth, `${theme}: 4 tabs (${totalRowWidth}) exceed panel inner width (${innerWidth})`);
+    }
+  }
 });
