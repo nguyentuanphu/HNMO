@@ -109,12 +109,13 @@ internal class CaptionTests
     public void TextsAreInherited()
     {
         Assert.That(typeof(InheritedSample).GetTypeCaption(English), Is.EqualTo("Caption of the sample"));
+        Assert.That(typeof(InheritedSample).GetPluralizedTypeCaption(English), Is.EqualTo("Caption of the samples"));
         Assert.That(typeof(InheritedSample).GetPropertyCaption("Size", English), Is.EqualTo("Caption of the inherited size"));
         Assert.That(typeof(InheritedSample).GetPropertyDescription("Size", English), Is.EqualTo("Description of the size"));
         Assert.That(typeof(InheritedGate).GetTypeCaption(English), Is.EqualTo("Inherited Gate"));
     }
 
-    /// <summary>Without a plural text the words of the name are taken as they are, not the caption of the type.</summary>
+    /// <summary>Without a plural text the caption comes from the name, not from the caption of the type. It is not made plural.</summary>
     [Test]
     public void MissingPluralIsMadeFromTheName()
     {

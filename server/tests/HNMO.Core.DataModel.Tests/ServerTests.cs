@@ -22,21 +22,11 @@ internal class ServerTests
 
         server.InitializeDefaults();
 
-        Assert.That(server.DisconnectOnUnknownPacket, Is.True);
-        Assert.That(server.MaximumReceiveSize, Is.EqualTo(6));
-        Assert.That(server.Timeout, Is.EqualTo(TimeSpan.FromSeconds(60)));
-        Assert.That(server.CurrentPatchVersion, Is.EqualTo(new byte[] { 1, 3, 43 }));
-        Assert.That(server.PatchAddress, Is.EqualTo("localhost"));
-        Assert.That(server.MaxConnectionsPerAddress, Is.EqualTo(30));
-        Assert.That(server.CheckMaxConnectionsPerAddress, Is.True);
-        Assert.That(server.MaxConnections, Is.EqualTo(10000));
-        Assert.That(server.ListenerBacklog, Is.EqualTo(100));
-        Assert.That(server.MaxFtpRequests, Is.EqualTo(1));
-        Assert.That(server.MaxIpRequests, Is.EqualTo(5));
-        Assert.That(server.MaxServerListRequests, Is.EqualTo(20));
+        CheckDefaults(server);
         Assert.That((server.Id, server.ServerId, server.Description, server.Client, server.ClientListenerPort), Is.EqualTo((id, (byte)7, "Server A", client, 1234)));
     }
 
+    /// <summary>These servers have no client, on which no default depends.</summary>
     [Test]
     public void DefaultsReplaceOtherValuesAndAreNotShared()
     {
@@ -58,10 +48,9 @@ internal class ServerTests
         var second = new ConnectServerDefinition();
         first.InitializeDefaults();
         second.InitializeDefaults();
-        foreach (var property in typeof(ConnectServerDefinition).GetProperties())
-        {
-            Assert.That(property.GetValue(first), Is.EqualTo(property.GetValue(second)), property.Name);
-        }
+        CheckDefaults(first);
+        CheckDefaults(second);
+        Assert.That((first.Id, first.ServerId, first.Description, first.Client, first.ClientListenerPort), Is.EqualTo((second.Id, second.ServerId, second.Description, second.Client, second.ClientListenerPort)));
 
         first.CurrentPatchVersion![0] = 9;
         Assert.That(second.CurrentPatchVersion, Is.EqualTo(new byte[] { 1, 3, 43 }));
@@ -88,5 +77,21 @@ internal class ServerTests
         var key = new Guid("00000000-0000-0000-0000-000000000007");
         Assert.That(new ConfigurationUpdate { Name = "Update A||vi=Bản cập nhật A", Key = key, Version = 8 }.ToString(), Is.EqualTo($"Bản cập nhật A ({key})"));
         Assert.That(new ConfigurationUpdate().ToString(), Is.EqualTo($" ({Guid.Empty})"));
+    }
+
+    private static void CheckDefaults(ConnectServerDefinition server)
+    {
+        Assert.That(server.DisconnectOnUnknownPacket, Is.True);
+        Assert.That(server.MaximumReceiveSize, Is.EqualTo(6));
+        Assert.That(server.Timeout, Is.EqualTo(TimeSpan.FromSeconds(60)));
+        Assert.That(server.CurrentPatchVersion, Is.EqualTo(new byte[] { 1, 3, 43 }));
+        Assert.That(server.PatchAddress, Is.EqualTo("localhost"));
+        Assert.That(server.MaxConnectionsPerAddress, Is.EqualTo(30));
+        Assert.That(server.CheckMaxConnectionsPerAddress, Is.True);
+        Assert.That(server.MaxConnections, Is.EqualTo(10000));
+        Assert.That(server.ListenerBacklog, Is.EqualTo(100));
+        Assert.That(server.MaxFtpRequests, Is.EqualTo(1));
+        Assert.That(server.MaxIpRequests, Is.EqualTo(5));
+        Assert.That(server.MaxServerListRequests, Is.EqualTo(20));
     }
 }
