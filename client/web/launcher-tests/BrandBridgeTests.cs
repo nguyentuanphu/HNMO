@@ -421,6 +421,60 @@ public sealed class BrandBridgeTests
         }
     }
 
+    [TestCase(false, false, true, true, true, Description = "Classic + Arena satisfies Arena dependencies")]
+    [TestCase(true, true, false, true, true, Description = "S6.3 + S9 + Arena satisfies Arena dependencies")]
+    [TestCase(true, false, true, true, true, Description = "S6.3 + Classic + Arena satisfies Arena dependencies")]
+    [TestCase(true, false, false, true, false, Description = "S6.3 + Arena without S9 or Classic returns null")]
+    [TestCase(false, true, false, true, false, Description = "S9 + Arena without S6.3 or Classic returns null")]
+    [TestCase(false, false, false, true, false, Description = "Arena-only without Classic or S6.3+S9 returns null")]
+    [TestCase(false, false, true, false, false, Description = "Classic + Arena disabled returns null")]
+    public void ResolveArenaAdminUrl_MatchesHasArenaDependenciesAndSecondaryResolver(
+        bool s6Enabled,
+        bool s9Enabled,
+        bool classicEnabled,
+        bool arenaEnabled,
+        bool expectReachable)
+    {
+        var live = new HostSettings
+        {
+            AdminPort = 8095,
+            SeasonSixEnabled = s6Enabled,
+            SeasonNineEnabled = s9Enabled,
+            ClassicEnabled = classicEnabled,
+            ArenaEnabled = arenaEnabled,
+        };
+        var options = new LauncherOptions
+        {
+            AdminUrl = "http://127.0.0.1:8095",
+            SeasonSixEnabled = false,
+            SeasonNineEnabled = false,
+            ClassicEnabled = false,
+            ArenaEnabled = false,
+        };
+
+        var expectedUrl = expectReachable ? "http://127.0.0.1:8097" : null;
+        var actual = Program.ResolveArenaAdminUrl(() => live, options);
+        var secondary = Program.BuildSecondaryApiBaseUrlResolver(
+            () => live,
+            options,
+            (offset, port) => $"http://127.0.0.1:{(port ?? 8095) + offset}")(HnmoSeasonInstance.Arena);
+
+        Assert.That(actual, Is.EqualTo(expectedUrl));
+        Assert.That(secondary, Is.EqualTo(expectedUrl));
+
+        // When live settings are absent, fallback options govern reachability and ArenaAdminUrl.
+        var fallbackOptions = new LauncherOptions
+        {
+            AdminUrl = "http://127.0.0.1:8095",
+            SeasonSixEnabled = s6Enabled,
+            SeasonNineEnabled = s9Enabled,
+            ClassicEnabled = classicEnabled,
+            ArenaEnabled = arenaEnabled,
+        };
+        var fallbackActual = Program.ResolveArenaAdminUrl(() => null, fallbackOptions);
+        Assert.That(fallbackActual, Is.EqualTo(expectReachable ? fallbackOptions.ArenaAdminUrl : null));
+    }
+
     private static byte[] BuildMinimalPng()
     {
         using var ms = new MemoryStream();

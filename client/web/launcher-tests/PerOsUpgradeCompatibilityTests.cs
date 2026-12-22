@@ -106,9 +106,11 @@ public class PerOsUpgradeCompatibilityTests
         var unixDotnetDir = Path.GetDirectoryName(bundledUnixDotnet)!;
         var desktop = ControlEndpoints.BuildLinuxDesktopEntry(unixContentRoot, bundledUnixDotnet);
         Assert.That(desktop, Does.Contain($"DOTNET_ROOT={unixDotnetDir}"));
+        Assert.That(desktop, Does.Contain("DOTNET_BUNDLE_EXTRACT_BASE_DIR=/opt/hnmo/save/bundle-extract"));
         Assert.That(desktop, Does.Contain(unixDll));
         var systemdUnit = ControlEndpoints.BuildLinuxSystemdUnit(unixContentRoot, bundledUnixDotnet);
         Assert.That(systemdUnit, Does.Contain($"Environment=\"DOTNET_ROOT={unixDotnetDir}\""));
+        Assert.That(systemdUnit, Does.Contain("Environment=\"DOTNET_BUNDLE_EXTRACT_BASE_DIR=/opt/hnmo/save/bundle-extract\""));
         Assert.That(systemdUnit, Does.Contain($"\"{bundledUnixDotnet}\" \"{unixDll}\""));
 
         var macContentRoot = "/Applications/HNMO/web";
@@ -118,6 +120,64 @@ public class PerOsUpgradeCompatibilityTests
         var plist = ControlEndpoints.BuildMacOsLaunchAgentPlist(macContentRoot, bundledMacDotnet);
         Assert.That(plist, Does.Contain($"<string>{bundledMacDotnet}</string><string>{macDll}</string>"));
         Assert.That(plist, Does.Contain($"<key>DOTNET_ROOT</key><string>{macDotnetDir}</string>"));
+        Assert.That(plist, Does.Contain("<key>DOTNET_BUNDLE_EXTRACT_BASE_DIR</key><string>/Applications/HNMO/save/bundle-extract</string>"));
+    }
+
+    [Test]
+    public void BundleExtractBaseDir_ConfiguredForSystemdDesktopLaunchdStartScriptAndSpawner()
+    {
+        var linuxUnit = ControlEndpoints.BuildLinuxSystemdUnit("/opt/hnmo/web", "/opt/hnmo/web/HNMO");
+        Assert.That(linuxUnit, Does.Not.Contain("DOTNET_ROOT="));
+        Assert.That(linuxUnit, Does.Contain("Environment=\"DOTNET_BUNDLE_EXTRACT_BASE_DIR=/opt/hnmo/save/bundle-extract\""));
+
+        var escapedUnit = ControlEndpoints.BuildLinuxSystemdUnit("/opt/hnmo 100%/web/", "/opt/hnmo 100%/web/HNMO");
+        Assert.That(escapedUnit, Does.Contain("Environment=\"DOTNET_BUNDLE_EXTRACT_BASE_DIR=/opt/hnmo 100%%/save/bundle-extract\""));
+
+        var desktop = ControlEndpoints.BuildLinuxDesktopEntry("/opt/hnmo/web", "/opt/hnmo/web/HNMO");
+        Assert.That(desktop, Does.Contain("\"/usr/bin/env\" \"DOTNET_BUNDLE_EXTRACT_BASE_DIR=/opt/hnmo/save/bundle-extract\" \"/opt/hnmo/web/HNMO\""));
+
+        var specialContentRoot = """/opt/hnmo a\b"c$d`e%f/web""";
+        var specialExe = """/opt/hnmo a\b"c$d`e%f/web/HNMO""";
+        var specialDesktop = ControlEndpoints.BuildLinuxDesktopEntry(specialContentRoot, specialExe);
+        var expectedEnvArg = """DOTNET_BUNDLE_EXTRACT_BASE_DIR=/opt/hnmo a\\\\b\\"c\\$d\\`e%%f/save/bundle-extract""";
+        Assert.That(
+            specialDesktop,
+            Does.Contain($"\"{expectedEnvArg}\""),
+            "XDG Desktop Entry Exec requires double-quoted escaping followed by string-layer backslash escaping.");
+
+        var plist = ControlEndpoints.BuildMacOsLaunchAgentPlist("/Applications/HNMO/web", "/Applications/HNMO/web/HNMO");
+        Assert.That(plist, Does.Contain("<key>EnvironmentVariables</key><dict><key>DOTNET_BUNDLE_EXTRACT_BASE_DIR</key><string>/Applications/HNMO/save/bundle-extract</string></dict>"));
+
+        var expectedExtractDir = Path.Combine(this._save, "bundle-extract");
+        var env = new Dictionary<string, string?>();
+        Assert.That(GameLauncher.ApplyBundleExtractDirectory(env, this._save), Is.EqualTo(expectedExtractDir));
+        Assert.That(env[GameLauncher.BundleExtractBaseDirEnvironmentVariable], Is.EqualTo(expectedExtractDir));
+        Assert.That(Directory.Exists(expectedExtractDir), Is.True);
+
+        var presetEnv = new Dictionary<string, string?> { [GameLauncher.BundleExtractBaseDirEnvironmentVariable] = "/custom/extract" };
+        Assert.That(GameLauncher.ApplyBundleExtractDirectory(presetEnv, this._save, onlyIfUnset: true), Is.EqualTo("/custom/extract"));
+        Assert.That(presetEnv[GameLauncher.BundleExtractBaseDirEnvironmentVariable], Is.EqualTo("/custom/extract"));
+
+        var blankEnv = new Dictionary<string, string?> { [GameLauncher.BundleExtractBaseDirEnvironmentVariable] = "   " };
+        Assert.That(GameLauncher.ApplyBundleExtractDirectory(blankEnv, this._save, onlyIfUnset: true), Is.EqualTo(expectedExtractDir));
+        Assert.That(blankEnv[GameLauncher.BundleExtractBaseDirEnvironmentVariable], Is.EqualTo(expectedExtractDir));
+
+        var emptySaveEnv = new Dictionary<string, string?>();
+        Assert.That(GameLauncher.ApplyBundleExtractDirectory(emptySaveEnv, " "), Is.Null);
+        Assert.That(emptySaveEnv.ContainsKey(GameLauncher.BundleExtractBaseDirEnvironmentVariable), Is.False);
+
+        var repoRoot = FindRepoRoot();
+        var startScriptPath = Path.Combine(repoRoot, "client", "web", "tools", "hnmo", "start-hnmo.sh");
+        var startScript = File.ReadAllText(startScriptPath);
+        Assert.That(startScript, Does.Not.Contain("\r"), "start-hnmo.sh must keep pure LF line endings.");
+        var guardIdx = startScript.IndexOf("if [ -z \"${DOTNET_BUNDLE_EXTRACT_BASE_DIR:-}\" ]; then", StringComparison.Ordinal);
+        var mkdirIdx = startScript.IndexOf("mkdir -p \"$root_dir/save/bundle-extract\"", StringComparison.Ordinal);
+        var exportIdx = startScript.IndexOf("export DOTNET_BUNDLE_EXTRACT_BASE_DIR=\"$root_dir/save/bundle-extract\"", StringComparison.Ordinal);
+        var execIdx = startScript.IndexOf("\nexec ", StringComparison.Ordinal);
+        Assert.That(guardIdx, Is.GreaterThanOrEqualTo(0));
+        Assert.That(mkdirIdx, Is.GreaterThan(guardIdx));
+        Assert.That(exportIdx, Is.GreaterThan(mkdirIdx));
+        Assert.That(execIdx, Is.GreaterThan(exportIdx));
     }
 
     [Test]
@@ -159,11 +219,10 @@ public class PerOsUpgradeCompatibilityTests
         var serviceBinPath = ControlEndpoints.BuildWindowsServiceBinPath(Path.Combine(this._root, "web"), webExeFull);
         Assert.That(serviceBinPath, Does.Contain($"\\\"{webExeFull}\\\""));
 
-        // 1.0.8 per-OS layout derived directly from package-hnmo.sh's per-OS publish mode.
+        // 1.0.8 per-OS layout derived directly from package-hnmo.sh's per-OS publish mode (single-file HNMO.Startup, no loose server/HNMO.Startup.dll).
         var files108 = new Dictionary<string, byte[]>(StringComparer.Ordinal)
         {
             [serverExeRel] = Encoding.UTF8.GetBytes("1.0.8-startup"),
-            ["server/HNMO.Startup.dll"] = Encoding.UTF8.GetBytes("1.0.8-startup-dll"),
             [webExeRel] = Encoding.UTF8.GetBytes(isPerOsSelfContained ? "1.0.8-self-contained-web" : "1.0.8-framework-dependent-apphost"),
             ["start-hnmo.sh"] = Encoding.UTF8.GetBytes("#!/bin/sh\n"),
         };
@@ -209,6 +268,123 @@ public class PerOsUpgradeCompatibilityTests
         UpdateApplier.PutBack(moved);
         Assert.That(HnmoUpdater.ReadVersion(this._root), Is.EqualTo("1.0.7"));
         Assert.That(File.ReadAllText(webExeFull), Is.EqualTo("1.0.7-self-contained-web"));
+        Assert.That(File.ReadAllText(Path.Combine(this._root, "server", "HNMO.Startup.dll")), Is.EqualTo("1.0.7-startup-dll"));
+    }
+
+    [Test]
+    public async Task Upgrade_107To108_RemovesLooseServerAssembliesToBackupAndPreservesDataAsync()
+    {
+        var hostTarget = HnmoUpdater.CurrentHostTarget();
+        if (hostTarget is "portable" or "macos")
+        {
+            hostTarget = "win-x64";
+        }
+
+        var isWindows = hostTarget == "win-x64";
+        var webExeRel = isWindows ? "web/HNMO.exe" : "web/HNMO";
+        var serverExeRel = isWindows ? "server/HNMO.Startup.exe" : "server/HNMO.Startup";
+        var rid = hostTarget;
+        var key = TestKey.Create();
+
+        var looseServerFiles = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["server/HNMO.Startup.dll"] = "1.0.7-startup-dll",
+            ["server/HNMO.GameLogic.dll"] = "1.0.7-gamelogic-dll",
+            ["server/SomeDep.dll"] = "1.0.7-somedep-dll",
+            ["server/SomeDep.deps.json"] = "{\"targets\":{}}",
+        };
+
+        var files107 = new Dictionary<string, byte[]>(StringComparer.Ordinal)
+        {
+            [serverExeRel] = Encoding.UTF8.GetBytes("1.0.7-startup"),
+            [webExeRel] = Encoding.UTF8.GetBytes("1.0.7-web"),
+            ["start-hnmo.sh"] = Encoding.UTF8.GetBytes("#!/bin/sh\n"),
+            [$"runtime/{rid}/keep.txt"] = Encoding.UTF8.GetBytes("runtime-keep"),
+            ["server/appsettings.json"] = Encoding.UTF8.GetBytes("{\"keep\":true}"),
+        };
+        foreach (var (rel, content) in looseServerFiles)
+        {
+            files107[rel] = Encoding.UTF8.GetBytes(content);
+        }
+
+        var files108 = new Dictionary<string, byte[]>(StringComparer.Ordinal)
+        {
+            [serverExeRel] = Encoding.UTF8.GetBytes("1.0.8-singlefile-startup"),
+            [webExeRel] = Encoding.UTF8.GetBytes("1.0.8-singlefile-web"),
+            ["start-hnmo.sh"] = Encoding.UTF8.GetBytes("#!/bin/sh\n"),
+            [$"runtime/{rid}/keep.txt"] = Encoding.UTF8.GetBytes("runtime-keep"),
+            ["server/appsettings.json"] = Encoding.UTF8.GetBytes("{\"keep\":true}"),
+        };
+
+        var release107 = MakeSignedRelease("1.0.7", files107, key, hostTarget);
+        var release108 = MakeSignedRelease("1.0.8", files108, key, hostTarget);
+        InstallRelease(this._root, release107, key);
+
+        // Host-owned plugin config, untracked runtime marker, and save data must survive untouched.
+        var pluginConfigPath = Path.Combine(this._root, "server", "plugins", "custom.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(pluginConfigPath)!);
+        File.WriteAllText(pluginConfigPath, "{\"plugin\":true}");
+        var runtimeExtraPath = Path.Combine(this._root, "runtime", rid, "host-extra.txt");
+        File.WriteAllText(runtimeExtraPath, "runtime-extra");
+        var saveDataPath = Path.Combine(this._save, "user-data.txt");
+        File.WriteAllText(saveDataPath, "player-save");
+
+        var manifest107 = new UpdateManifest("1.0.7", "stamp", [.. release107.Contents.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => new UpdateFile(kv.Key, kv.Value.Length, Sha(kv.Value)))]);
+        var manifest108 = new UpdateManifest("1.0.8", "stamp", [.. release108.Contents.OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => new UpdateFile(kv.Key, kv.Value.Length, Sha(kv.Value)))]);
+        var (_, diffRemoves) = HnmoUpdater.Diff(manifest107, manifest108);
+        Assert.That(diffRemoves, Is.EquivalentTo(looseServerFiles.Keys));
+
+        var updater = new HnmoUpdater(
+            this._root,
+            this._save,
+            ReserveUnusedPort(),
+            ReserveUnusedPort(),
+            new StubFactory(release108),
+            NullLogger.Instance,
+            () => "aaaa1111bbbb2222",
+            () => "cccc3333dddd4444",
+            new UpdateTrust([key.PublicPem]));
+
+        var status = await updater.StatusAsync(true, CancellationToken.None);
+        Assert.That(status.Available, Is.True, status.OfferProblem);
+        var plan = (await updater.StageAuthorizedUpdateForTestAsync(CancellationToken.None))!;
+        Assert.That(plan.Removes, Is.EquivalentTo(looseServerFiles.Keys));
+
+        var moved = UpdateApplier.ApplyFiles(plan, new UpdateTrust([key.PublicPem]), _ => { });
+
+        Assert.That(HnmoUpdater.ReadVersion(this._root), Is.EqualTo("1.0.8"));
+        Assert.That(File.ReadAllText(Path.Combine(this._root, serverExeRel.Replace('/', Path.DirectorySeparatorChar))), Is.EqualTo("1.0.8-singlefile-startup"));
+
+        foreach (var (rel, content) in looseServerFiles)
+        {
+            var livePath = Path.Combine(this._root, rel.Replace('/', Path.DirectorySeparatorChar));
+            var backupPath = Path.Combine(this._save, "updates", "1.0.8", "backup", rel.Replace('/', Path.DirectorySeparatorChar));
+            Assert.That(File.Exists(livePath), Is.False, $"{rel} should be removed from server/ on single-file 1.0.8 upgrade.");
+            Assert.That(File.Exists(backupPath), Is.True, $"{rel} should be moved to backup for rollback.");
+            Assert.That(File.ReadAllText(backupPath), Is.EqualTo(content));
+        }
+
+        Assert.That(File.ReadAllText(Path.Combine(this._root, "runtime", rid, "keep.txt")), Is.EqualTo("runtime-keep"));
+        Assert.That(File.ReadAllText(runtimeExtraPath), Is.EqualTo("runtime-extra"));
+        Assert.That(File.ReadAllText(Path.Combine(this._root, "server", "appsettings.json")), Is.EqualTo("{\"keep\":true}"));
+        Assert.That(File.ReadAllText(pluginConfigPath), Is.EqualTo("{\"plugin\":true}"));
+        Assert.That(File.ReadAllText(saveDataPath), Is.EqualTo("player-save"));
+
+        UpdateApplier.PutBack(moved);
+        Assert.That(HnmoUpdater.ReadVersion(this._root), Is.EqualTo("1.0.7"));
+        Assert.That(File.ReadAllText(Path.Combine(this._root, serverExeRel.Replace('/', Path.DirectorySeparatorChar))), Is.EqualTo("1.0.7-startup"));
+        foreach (var (rel, content) in looseServerFiles)
+        {
+            var livePath = Path.Combine(this._root, rel.Replace('/', Path.DirectorySeparatorChar));
+            Assert.That(File.Exists(livePath), Is.True, $"{rel} should be restored on rollback.");
+            Assert.That(File.ReadAllText(livePath), Is.EqualTo(content));
+        }
+
+        Assert.That(File.ReadAllText(Path.Combine(this._root, "runtime", rid, "keep.txt")), Is.EqualTo("runtime-keep"));
+        Assert.That(File.ReadAllText(runtimeExtraPath), Is.EqualTo("runtime-extra"));
+        Assert.That(File.ReadAllText(Path.Combine(this._root, "server", "appsettings.json")), Is.EqualTo("{\"keep\":true}"));
+        Assert.That(File.ReadAllText(pluginConfigPath), Is.EqualTo("{\"plugin\":true}"));
+        Assert.That(File.ReadAllText(saveDataPath), Is.EqualTo("player-save"));
     }
 
     private static string ExtractPerOsPackageBlock(string scriptText)

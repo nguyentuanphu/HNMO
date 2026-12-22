@@ -2169,6 +2169,9 @@
   <data name="DiscordInvalidId" xml:space="preserve">
     <value>'{0}' ist keine gültige Kennung von Discord.</value>
   </data>
+  <data name="DiscordInvalidWebhookUrl" xml:space="preserve">
+    <value>Die Discord-Webhook-URL für {0} muss https:// auf discord.com, discordapp.com, ptb.discord.com oder canary.discord.com mit dem Pfad /api/webhooks/&lt;id&gt;/&lt;token&gt; verwenden.</value>
+  </data>
   <data name="DiscordDefinedElsewhere" xml:space="preserve">
     <value>Durch eine Umgebungsvariable oder eine andere Konfigurationsquelle festgelegt, die Vorrang vor dieser Seite hat.</value>
   </data>

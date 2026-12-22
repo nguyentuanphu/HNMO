@@ -94,6 +94,11 @@ public class ChatMessageCommandProcessor : IChatMessageProcessor
             }
         }
 
+        if (this._gmStore is not null && commandHandler is IGmPermissionStoreConsumer consumer)
+        {
+            consumer.GmStore = this._gmStore;
+        }
+
         await commandHandler.HandleCommandAsync(sender, content.Message).ConfigureAwait(false);
     }
 }

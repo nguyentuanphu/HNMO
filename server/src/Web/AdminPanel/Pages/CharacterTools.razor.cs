@@ -27,7 +27,6 @@ public partial class CharacterTools
     private string _selectedClassIdText = string.Empty;
     private CharacterEditRequest _edit = new();
     private CharacterToolSnapshot? _snapshot;
-    private bool _isVi;
     private bool _busy;
     private bool _isLoading = true;
     private bool _accessDenied;
@@ -39,11 +38,8 @@ public partial class CharacterTools
     [Inject]
     private CharacterToolsOperations Operations { get; set; } = null!;
 
-    /// <inheritdoc />
-    protected override void OnInitialized()
-    {
-        this._isVi = string.Equals(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
-    }
+    private static bool IsVi =>
+        string.Equals(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
 
     /// <inheritdoc />
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -116,9 +112,7 @@ public partial class CharacterTools
         }
     }
 
-    private string L(string en, string vi) => this._isVi ? vi : en;
-
-    private void SetLanguage(bool vi) => this._isVi = vi;
+    private string L(string en, string vi) => IsVi ? vi : en;
 
     private async Task LoadCharacterAsync()
     {

@@ -923,3 +923,137 @@ TEST_CASE("ResolveWorkingDirectory walks out of a macOS .app bundle to sibling D
     std::filesystem::create_directories(devMacOs);
     CHECK(SeasonData::ResolveWorkingDirectory(devMacOs) == devMacOs);
 }
+
+TEST_CASE("pak key resolution handles ancestor data/data_s9/shaders folders, nested paths, and rejects traversal [data][season_data]")
+{
+    struct ScopedPak
+    {
+        explicit ScopedPak(SeasonData::HnmoPak pak) { SeasonData::SetPakForTests(std::move(pak)); }
+        ~ScopedPak() { SeasonData::ResetPakForTests(); }
+    };
+
+    const ScopedPak scopedPak(SeasonData::HnmoPak::CreateFromEntriesForTests({
+        {"fonts/dejavusans.ttf", "top-level-font"},
+        {"fonts/sub/foo..bar.ttf", "double-dot-filename"},
+        {"data/fonts/nested.ttf", "nested-data-font"},
+        {"data/fonts/dejavusans.ttf", "nested-data-dejavu"},
+        {"data/interface/rmlui/themes/parent/fonts/body.ttf", "theme-font"},
+        {"data/item/sword.bmd", "s6-sword"},
+        {"shaders/basic.vert", "top-level-shader"},
+        {"data/shaders/inner.vert", "nested-data-shader"},
+    }));
+
+    const std::wstring winDrive = std::wstring(1, L'X') + L":\\";
+    const auto winPath = [&winDrive](std::wstring_view rel) { return winDrive + std::wstring(rel); };
+
+    // With known client roots whose ancestors contain data, data_s9, or shaders:
+    const std::vector<std::wstring> clientRoots = {
+        winPath(L"data\\HNMO-client"),
+        winPath(L"data_s9\\HNMO-client"),
+        winPath(L"shaders\\HNMO-client"),
+        winPath(L"data"),
+        L"/data/hnmo-client",
+        L"/data_s9/hnmo-client",
+        L"/shaders/hnmo-client",
+    };
+    for (const std::wstring& clientRoot : clientRoots)
+    {
+        CAPTURE(std::filesystem::path(clientRoot).generic_string());
+        SeasonData::SetPakRootForTests(clientRoot);
+
+        const std::filesystem::path root(clientRoot);
+        const std::filesystem::path fontPath = root / L"fonts" / L"DejaVuSans.ttf";
+        CHECK(SeasonData::PakContains(fontPath.wstring()));
+        std::vector<std::uint8_t> bytes;
+        REQUIRE(SeasonData::ReadPakOrDiskBytes(fontPath.wstring(), bytes));
+        CHECK(std::string(bytes.begin(), bytes.end()) == "top-level-font");
+
+        // Filenames containing ".." (not a traversal segment) stay valid.
+        CHECK(SeasonData::PakContains((root / L"fonts" / L"sub" / L"foo..bar.ttf").wstring()));
+
+        // Nested Data/fonts/... must resolve to data/fonts/..., NOT top-level fonts/...
+        const std::filesystem::path nestedFont = root / L"Data" / L"fonts" / L"DejaVuSans.ttf";
+        bytes.clear();
+        REQUIRE(SeasonData::ReadPakOrDiskBytes(nestedFont.wstring(), bytes));
+        CHECK(std::string(bytes.begin(), bytes.end()) == "nested-data-dejavu");
+        CHECK(SeasonData::PakContains((root / L"Data" / L"fonts" / L"nested.ttf").wstring()));
+
+        // Nested Data/Interface/RmlUi/themes/parent/fonts/body.ttf stays under data/...
+        const std::filesystem::path themeFont =
+            root / L"Data" / L"Interface" / L"RmlUi" / L"themes" / L"parent" / L"fonts" / L"body.ttf";
+        bytes.clear();
+        REQUIRE(SeasonData::ReadPakOrDiskBytes(themeFont.wstring(), bytes));
+        CHECK(std::string(bytes.begin(), bytes.end()) == "theme-font");
+
+        // Top-level shaders/... and nested Data/shaders/... stay distinct.
+        bytes.clear();
+        REQUIRE(SeasonData::ReadPakOrDiskBytes((root / L"shaders" / L"basic.vert").wstring(), bytes));
+        CHECK(std::string(bytes.begin(), bytes.end()) == "top-level-shader");
+        bytes.clear();
+        REQUIRE(SeasonData::ReadPakOrDiskBytes((root / L"Data" / L"shaders" / L"inner.vert").wstring(), bytes));
+        CHECK(std::string(bytes.begin(), bytes.end()) == "nested-data-shader");
+
+        // Strict ".." traversal rejection anywhere in the path.
+        CHECK_FALSE(SeasonData::PakContains((root / L"Data" / L".." / L"fonts" / L"DejaVuSans.ttf").wstring()));
+        CHECK_FALSE(SeasonData::PakContains((root / L"fonts" / L".." / L"Data" / L"Item" / L"sword.bmd").wstring()));
+        CHECK_FALSE(SeasonData::PakContains((root / L".." / L"HNMO-client" / L"fonts" / L"DejaVuSans.ttf").wstring()));
+        CHECK_FALSE(SeasonData::PakContains(L"Data_S9/../fonts/DejaVuSans.ttf"));
+        CHECK_FALSE(SeasonData::PakContains(L"fonts/../Data/Item/sword.bmd"));
+
+        // Unrelated absolute paths outside the active client root must not map into the pak.
+        CHECK_FALSE(SeasonData::PakContains(winPath(L"unrelated\\fonts\\DejaVuSans.ttf")));
+        CHECK_FALSE(SeasonData::PakContains(L"/unrelated/fonts/DejaVuSans.ttf"));
+    }
+
+    // Relative Data_S9 layer 1 vs layer 0 disambiguation with known client root:
+    {
+        auto layered = SeasonData::HnmoPak::CreateFromLayeredKeysForTests(
+            {"data/item/sword.bmd", "fonts/dejavusans.ttf", "shaders/basic.vert"},
+            {"data/item/sword.bmd", "data/world96/s9_only.bmd"});
+        SeasonData::SetPakForTests(std::move(layered));
+        SeasonData::SetPakRootForTests(winPath(L"data\\HNMO-client"));
+        CHECK(SeasonData::PakContains(winPath(L"data\\HNMO-client\\Data_S9\\World96\\s9_only.bmd")));
+        CHECK_FALSE(SeasonData::PakContains(winPath(L"data\\HNMO-client\\Data\\World96\\s9_only.bmd")));
+        CHECK(SeasonData::PakContains(winPath(L"data\\HNMO-client\\fonts\\DejaVuSans.ttf")));
+        CHECK(SeasonData::PakContains(winPath(L"data\\HNMO-client\\shaders\\basic.vert")));
+        CHECK_FALSE(SeasonData::PakContains(winPath(L"data\\HNMO-client\\Data_S9\\..\\fonts\\DejaVuSans.ttf")));
+        CHECK_FALSE(SeasonData::PakContains(winPath(L"data\\HNMO-client\\Data\\fonts\\DejaVuSans.ttf")));
+    }
+
+    // Fallback mode (no registered client root, e.g. SetPakForTests only):
+    {
+        SeasonData::SetPakForTests(SeasonData::HnmoPak::CreateFromEntriesForTests({
+            {"fonts/dejavusans.ttf", "top-level-font"},
+            {"data/fonts/dejavusans.ttf", "nested-data-dejavu"},
+            {"data/interface/rmlui/themes/parent/fonts/body.ttf", "theme-font"},
+            {"shaders/basic.vert", "top-level-shader"},
+        }));
+
+        const std::vector<std::wstring> fallbackFonts = {
+            winPath(L"data\\HNMO-client\\fonts\\DejaVuSans.ttf"),
+            winPath(L"data_s9\\HNMO-client\\fonts\\DejaVuSans.ttf"),
+            winPath(L"shaders\\HNMO-client\\fonts\\DejaVuSans.ttf"),
+            L"/data/hnmo-client/fonts/DejaVuSans.ttf",
+            L"/data_s9/hnmo-client/fonts/DejaVuSans.ttf",
+            L"/shaders/hnmo-client/fonts/DejaVuSans.ttf",
+        };
+        for (const std::wstring& fontPath : fallbackFonts)
+        {
+            CAPTURE(std::filesystem::path(fontPath).generic_string());
+            std::vector<std::uint8_t> bytes;
+            REQUIRE(SeasonData::ReadPakOrDiskBytes(fontPath, bytes));
+            CHECK(std::string(bytes.begin(), bytes.end()) == "top-level-font");
+        }
+
+        std::vector<std::uint8_t> bytes;
+        REQUIRE(SeasonData::ReadPakOrDiskBytes(winPath(L"data\\HNMO-client\\Data\\fonts\\DejaVuSans.ttf"), bytes));
+        CHECK(std::string(bytes.begin(), bytes.end()) == "nested-data-dejavu");
+        bytes.clear();
+        REQUIRE(SeasonData::ReadPakOrDiskBytes(
+            winPath(L"data\\HNMO-client\\Data\\Interface\\RmlUi\\themes\\parent\\fonts\\body.ttf"), bytes));
+        CHECK(std::string(bytes.begin(), bytes.end()) == "theme-font");
+        CHECK(SeasonData::PakContains(winPath(L"data\\HNMO-client\\shaders\\basic.vert")));
+        CHECK_FALSE(SeasonData::PakContains(winPath(L"data\\HNMO-client\\Data\\..\\fonts\\DejaVuSans.ttf")));
+        CHECK_FALSE(SeasonData::PakContains(L"Data_S9/../fonts/DejaVuSans.ttf"));
+    }
+}

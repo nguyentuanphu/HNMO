@@ -409,6 +409,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         return clean;
     }
 
+    private bool HasHostAccountReady() => File.Exists(Path.Combine(this.SaveFullPath, HostAccountEndpoints.HostAccountReadyFileName));
+
     /// <summary>Reads the start's progress for the starting page.</summary>
     /// <returns>The stage, the percentage, the step and the time spent (read together).</returns>
     internal StartupSnapshot GetStartupSnapshot()
@@ -1959,6 +1961,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 return DetailedLifecycleOutcome.Failure(StatusCodes.Status500InternalServerError, "gracefulStopFailed", secOutcome.FailureReason ?? $"{targetSecondary.Name} did not exit cleanly; keeping process handle and database running.", $"{targetSecondary.Name} chưa xác nhận lưu người chơi và thoát an toàn trước khi dừng.");
             }
 
+            targetSecondary.ExplicitlyStopped = true;
             return DetailedLifecycleOutcome.Success();
         }
         catch (OperationCanceledException)
@@ -3262,8 +3265,27 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             || string.Equals(env, "yes", StringComparison.OrdinalIgnoreCase);
     }
 
-    private bool HasHostAccountReady()
-        => File.Exists(Path.Combine(this.SaveFullPath, HostAccountEndpoints.HostAccountReadyFileName));
+    internal void OpenStartingPageOnce()
+    {
+        if (!this.ShouldOpenBrowserOnStart || Interlocked.Exchange(ref this._earlyOpenRequested, 1) != 0)
+        {
+            return;
+        }
+
+        var url = this.WithHostSecret($"http://localhost:{options.WebPort}{StartingPage.PagePath}");
+        this._earlyOpen = Task.Run(() => this.OpenBrowserForTest(url, logger));
+    }
+
+    // The pages this program opens itself carry the host secret after the # (i072): it never reaches a server or a log, and
+    // the page trades it for the host cookie (/api/control/claim), then removes it from the address and the history.
+    // Nothing else hands the secret out, so a reverse proxy on this computer gives a visitor no way into the control page.
+    private string? WithHostSecret(string? url)
+        => url is { Length: > 0 } && options.HostSetupToken.Length > 0 ? $"{url}#host={options.HostSetupToken}" : url;
+
+    internal async Task<bool> EarlyOpenSucceededAsync()
+    {
+        return this._earlyOpen is { } attempt && await attempt.ConfigureAwait(false);
+    }
 
     public async Task StartGameAsync(CancellationToken cancellationToken = default) =>
         await this.StartGameDetailedAsync(cancellationToken).ConfigureAwait(false);
@@ -5910,6 +5932,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             start.Environment["DOTNET_ROOT"] = bundledRuntimeDir;
         }
 
+        ApplyBundleExtractDirectory(start.Environment, this.SaveFullPath);
+
         start.Environment["ASPNETCORE_URLS"] = adminUrl;
         start.Environment[HostSettingsStore.LauncherWebPortVariableName] = options.WebPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
         if (this._databaseMaxConnections is { } maxConnections)
@@ -6103,6 +6127,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     RedirectStandardError = true,
                     CreateNoWindow = true,
                 };
+                ApplyBundleExtractDirectory(start.Environment, this.SaveFullPath);
                 start.Environment["ASPNETCORE_URLS"] = adminUrl;
                 start.Environment[HostSettingsStore.LauncherWebPortVariableName] = options.WebPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 if (this._databaseMaxConnections is { } maxConnections)
@@ -6138,6 +6163,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 secondary.ShutdownToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
                 start.Environment["HNMO_SHUTDOWN_TOKEN"] = secondary.ShutdownToken;
                 secondary.IntentionalStop = false;
+                secondary.ExplicitlyStopped = false;
                 secondary.DownReason = null;
                 secondary.LastError = null;
 
@@ -6335,6 +6361,39 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         return (apphostPath, arguments, bundledDotnet is null ? null : Path.GetDirectoryName(bundledDotnet));
     }
 
+    internal const string BundleExtractBaseDirEnvironmentVariable = "DOTNET_BUNDLE_EXTRACT_BASE_DIR";
+
+    internal static string? ApplyBundleExtractDirectory(
+        IDictionary<string, string?> environment,
+        string? saveDirectory,
+        bool onlyIfUnset = false)
+    {
+        if (string.IsNullOrWhiteSpace(saveDirectory))
+        {
+            return null;
+        }
+
+        if (onlyIfUnset
+            && environment.TryGetValue(BundleExtractBaseDirEnvironmentVariable, out var existing)
+            && !string.IsNullOrWhiteSpace(existing))
+        {
+            return existing;
+        }
+
+        var bundleExtractDir = Path.Combine(saveDirectory, "bundle-extract");
+        try
+        {
+            Directory.CreateDirectory(bundleExtractDir);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Hardened or read-only root: still pass the path so single-file hosts do not fall back to $HOME.
+        }
+
+        environment[BundleExtractBaseDirEnvironmentVariable] = bundleExtractDir;
+        return bundleExtractDir;
+    }
+
     private static string? FindBundledDotnet(string serverDirectory)
     {
         string rid;
@@ -6528,7 +6587,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                         }
 
                         var arenaToRestart = cascadeStoppedArena ? this.FindSecondary(HnmoSeasonInstance.Arena) : null;
-                        var plannedSecondaries = arenaToRestart is not null && arenaToRestart.Enabled() && arenaToRestart.Process is not { HasExited: false }
+                        var plannedSecondaries = arenaToRestart is not null && !arenaToRestart.ExplicitlyStopped && arenaToRestart.Enabled() && arenaToRestart.Process is not { HasExited: false }
                             ? new[] { arenaToRestart }
                             : Array.Empty<SecondaryProgram>();
 
@@ -6802,7 +6861,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
     private async Task RestartCascadeStoppedArenaIfReadyLockedAsync(SecondaryProgram arena)
     {
-        if (!arena.Enabled()
+        if (arena.ExplicitlyStopped
+            || this._intentionalStop
+            || Volatile.Read(ref this._stopped) != 0
+            || !arena.Enabled()
             || arena.Process is { HasExited: false }
             || !this.AreArenaDependenciesRunningUnlocked()
             || this.CheckStartBlockedError() is not null
@@ -6882,7 +6944,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 var arenaToRestart = cascadeStoppedArena && !string.Equals(secondary.Season, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase)
                     ? this.FindSecondary(HnmoSeasonInstance.Arena)
                     : null;
-                var plannedSecondaries = arenaToRestart is not null && arenaToRestart.Enabled() && arenaToRestart.Process is not { HasExited: false }
+                var plannedSecondaries = arenaToRestart is not null && !arenaToRestart.ExplicitlyStopped && arenaToRestart.Enabled() && arenaToRestart.Process is not { HasExited: false }
                     ? new[] { secondary, arenaToRestart }
                     : new[] { secondary };
 
@@ -7254,6 +7316,8 @@ internal sealed class SecondaryProgram(string season, string name, string logFil
     public RollingLogWriter? Log { get; set; }
 
     public volatile bool IntentionalStop;
+
+    public volatile bool ExplicitlyStopped;
 
     public volatile bool Restarting;
 

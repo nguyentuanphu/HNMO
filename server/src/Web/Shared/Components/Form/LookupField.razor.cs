@@ -49,6 +49,13 @@ public partial class LookupField<TObject>
     [Parameter]
     public Func<TObject, string> CaptionFactory { get; set; } = obj => obj.GetName();
 
+    /// <summary>
+    /// Gets or sets a value indicating whether selected configuration objects render direct raw-editor links.
+    /// Defaults to <see langword="false"/> so raw editor links stay hidden outside the gated advanced tools.
+    /// </summary>
+    [CascadingParameter(Name = "ShowRawEditorLinks")]
+    public bool ShowRawEditorLinks { get; set; }
+
     private ILookupController EffectiveLookupController => this.ExplicitLookupController ?? this.LookupController;
 
     /// <inheritdoc />

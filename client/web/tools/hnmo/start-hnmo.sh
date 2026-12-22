@@ -150,6 +150,10 @@ case "$platform-$machine" in
 esac
 web_dir="$(pwd -P)"
 root_dir="$(cd .. && pwd -P)"
+if [ -z "${DOTNET_BUNDLE_EXTRACT_BASE_DIR:-}" ]; then
+  mkdir -p "$root_dir/save/bundle-extract"
+  export DOTNET_BUNDLE_EXTRACT_BASE_DIR="$root_dir/save/bundle-extract"
+fi
 if [ -f HNMO.dll ]; then
   if [ -n "$rid" ] && [ -x "$root_dir/runtime/$rid/dotnet" ]; then
     export DOTNET_ROOT="$root_dir/runtime/$rid"

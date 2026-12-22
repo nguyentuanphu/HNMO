@@ -18,20 +18,6 @@
         <li>@this.L("All timestamps below are shown in Sydney time.", "Mọi mốc thời gian bên dưới hiển thị theo giờ Sydney.")</li>
     </ul>
 </PageHelp>
-    <div class="btn-group btn-group-sm" role="group" aria-label="Language">
-        <button type="button"
-                class="btn @(this._isVi ? "btn-outline-secondary" : "btn-primary")"
-                title="Switch interface to English"
-                @onclick="() => this.SetLanguage(false)">
-            EN
-        </button>
-        <button type="button"
-                class="btn @(this._isVi ? "btn-primary" : "btn-outline-secondary")"
-                title="Chuyển giao diện sang tiếng Việt"
-                @onclick="() => this.SetLanguage(true)">
-            VI
-        </button>
-    </div>
 </div>
 
 <p class="text-muted">

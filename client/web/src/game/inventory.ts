@@ -392,7 +392,7 @@ export class Inventory {
   }
 
   repair(slot: number, selfRepair: boolean): void {
-    this.connection.send('ClientToServer', 'RepairItemRequest', { ItemSlot: slot, IsSelfRepair: selfRepair });
+    this.connection.send('ClientToServer', 'ItemRepair', { InventoryItemSlot: slot, IsSelfRepair: selfRepair });
   }
 
   closeShop(): void {

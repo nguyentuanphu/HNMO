@@ -306,15 +306,33 @@ public class PlugInAuditBugTests
         var accountId = player.Account.GetId();
         var opA = Guid.NewGuid();
         var opB = Guid.NewGuid();
+        var gateDisconnect = false;
+        var noticeEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseDisconnect = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!)
+            .Setup(v => v.ShowMessageAsync(It.IsAny<string>(), It.IsAny<MessageType>()))
+            .Returns(async () =>
+            {
+                if (System.Threading.Volatile.Read(ref gateDisconnect))
+                {
+                    System.Threading.Volatile.Write(ref gateDisconnect, false);
+                    noticeEntered.TrySetResult();
+                    await releaseDisconnect.Task.ConfigureAwait(false);
+                }
+            });
+
         AssetOperationCommitter.SetUncertainForTests(accountId, opA, DateTime.UtcNow);
         try
         {
             await plugIn.ClearMasterSkillsAsync(player, fromPanel: true).ConfigureAwait(false);
 
             // Even if MarkOutcomeLost is invoked with a second operation ID while opA is active, opA stays protected.
+            // Gate DisconnectWithoutSave's ShowMessageAsync so SelectedCharacter stays attached until after SavesDisabled is tested.
+            System.Threading.Volatile.Write(ref gateDisconnect, true);
             AssetOperationCommitter.MarkOutcomeLost(
                 player,
                 new AssetOperationRequest(opB, accountId, "clear-master", AssetOperationCommitter.PayloadHash("b"), "jewel-bank", "test", []));
+            await noticeEntered.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
             AssetOperationCommitter.ClearUncertain(accountId, opB);
 
             var uncertainAfterClearB = AssetOperationCommitter.IsUncertain(accountId);
@@ -335,11 +353,20 @@ public class PlugInAuditBugTests
                 Assert.That(character.LearnedSkills.Count(s => s.Skill?.MasterDefinition is not null), Is.EqualTo(1));
             });
 
+            releaseDisconnect.TrySetResult();
+            if (player.DisconnectWithoutSaveTask is { } disconnectTask)
+            {
+                await disconnectTask.ConfigureAwait(false);
+            }
+
+            Assert.That(character.Inventory!.Money, Is.EqualTo(5000));
+
             using var verifyCtx = rawProvider.CreateNewContext();
             Assert.That(await verifyCtx.GetAsync<CashShopCoinGrant>().ConfigureAwait(false), Is.Empty);
         }
         finally
         {
+            releaseDisconnect.TrySetResult();
             if (player.DisconnectWithoutSaveTask is { } disconnectTask)
             {
                 await disconnectTask.ConfigureAwait(false);
