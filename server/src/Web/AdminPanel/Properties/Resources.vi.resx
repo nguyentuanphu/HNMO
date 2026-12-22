@@ -5188,12 +5188,6 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="PageHelpTextWorlds" xml:space="preserve">
     <value>Tạo và quản lý các máy chủ/cụm thế giới độc lập, mẫu cấu hình khởi đầu, đếm ngược giờ mở cửa theo giờ Sydney và chuyển nhân vật an toàn.</value>
   </data>
-  <data name="PageHelpHintLanguageEn" xml:space="preserve">
-    <value>Chuyển nhãn giao diện trang này sang tiếng Anh.</value>
-  </data>
-  <data name="PageHelpHintLanguageVi" xml:space="preserve">
-    <value>Chuyển nhãn giao diện trang này sang tiếng Việt.</value>
-  </data>
   <data name="PageHelpHintAdd" xml:space="preserve">
     <value>Thêm một mục hoặc vật phẩm mới vào danh sách.</value>
   </data>
@@ -5772,6 +5766,12 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   </data>
   <data name="GoogleSignInErrorAccountDisabled" xml:space="preserve">
     <value>Tài khoản quản trị này đang bị khóa.</value>
+  </data>
+  <data name="GoogleSignInErrorHubAccountDisabled" xml:space="preserve">
+    <value>Tài khoản HNMO Hub / Google này đã bị vô hiệu hóa. Hãy liên hệ hỗ trợ HNMO hoặc dùng tài khoản khác.</value>
+  </data>
+  <data name="GoogleSignInErrorMachineOwned" xml:space="preserve">
+    <value>Máy này đã được liên kết với một tài khoản HNMO Hub khác. Hãy đăng nhập bằng đúng tài khoản Google đó hoặc liên hệ hỗ trợ HNMO.</value>
   </data>
   <data name="GoogleSignInErrorLockedOut" xml:space="preserve">
     <value>Tài khoản quản trị này tạm thời bị khóa. Vui lòng thử lại sau.</value>

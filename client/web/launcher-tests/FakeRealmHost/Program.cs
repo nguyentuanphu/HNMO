@@ -220,7 +220,7 @@ var acceptAdminTask = adminListener is null ? Task.CompletedTask : Task.Run(asyn
             try
             {
                 using var stream = owned.GetStream();
-                using var reader = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
+                using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, bufferSize: 1024, leaveOpen: true);
                 var requestLine = await reader.ReadLineAsync().ConfigureAwait(false) ?? string.Empty;
                 var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 while (await reader.ReadLineAsync().ConfigureAwait(false) is { Length: > 0 } line)
@@ -232,9 +232,32 @@ var acceptAdminTask = adminListener is null ? Task.CompletedTask : Task.Run(asyn
                     }
                 }
 
+                var requestBody = string.Empty;
+                if (headers.TryGetValue("Content-Length", out var clText) && int.TryParse(clText, out var contentLength) && contentLength > 0)
+                {
+                    var sb = new StringBuilder(contentLength);
+                    var buf = new char[Math.Min(contentLength, 4096)];
+                    var totalBytes = 0;
+                    while (totalBytes < contentLength)
+                    {
+                        var remaining = contentLength - totalBytes;
+                        var read = await reader.ReadAsync(buf, 0, Math.Min(buf.Length, remaining)).ConfigureAwait(false);
+                        if (read <= 0)
+                        {
+                            break;
+                        }
+
+                        sb.Append(buf, 0, read);
+                        totalBytes += Encoding.UTF8.GetByteCount(buf, 0, read);
+                    }
+
+                    requestBody = sb.ToString();
+                }
+
                 string statusLine;
                 string body;
                 int? retryAfterSeconds = null;
+                var shouldCancelShutdown = false;
                 var savedPlayerCount = ReadIntDirective("saved-player-count", 2);
                 if (requestLine.StartsWith("POST /api/internal/shutdown", StringComparison.OrdinalIgnoreCase))
                 {
@@ -266,7 +289,7 @@ var acceptAdminTask = adminListener is null ? Task.CompletedTask : Task.Run(asyn
                                 exitCode = 9;
                                 statusLine = "HTTP/1.1 500 Internal Server Error";
                                 body = "{\"ok\":false}";
-                                shutdownCts.Cancel();
+                                shouldCancelShutdown = true;
                             }
                             else
                             {
@@ -278,7 +301,7 @@ var acceptAdminTask = adminListener is null ? Task.CompletedTask : Task.Run(asyn
                                 WriteTextAtomic(Path.Combine(stateDir, $"{season}.last-saved-pid"), Environment.ProcessId.ToString());
                                 statusLine = "HTTP/1.1 200 OK";
                                 body = JsonSerializer.Serialize(new { ok = true, saved = savedPlayerCount });
-                                shutdownCts.Cancel();
+                                shouldCancelShutdown = true;
                             }
                         }
                     }
@@ -287,6 +310,12 @@ var acceptAdminTask = adminListener is null ? Task.CompletedTask : Task.Run(asyn
                         statusLine = "HTTP/1.1 403 Forbidden";
                         body = "{\"ok\":false}";
                     }
+                }
+                else if (requestLine.StartsWith("POST /api/internal/host-window/message", StringComparison.OrdinalIgnoreCase))
+                {
+                    AppendLinesShared(Path.Combine(stateDir, $"{season}.events.log"), [$"NOTICE:{Environment.ProcessId}:{requestBody}"]);
+                    statusLine = "HTTP/1.1 200 OK";
+                    body = "{\"ok\":true}";
                 }
                 else if (requestLine.StartsWith("POST /api/internal/save-players", StringComparison.OrdinalIgnoreCase))
                 {
@@ -366,6 +395,7 @@ var acceptAdminTask = adminListener is null ? Task.CompletedTask : Task.Run(asyn
                             await Task.Delay(noticeDelay).ConfigureAwait(false);
                         }
 
+                        AppendLinesShared(Path.Combine(stateDir, $"{season}.events.log"), [$"SAVE_REQ:{Environment.ProcessId}:{requestBody}"]);
                         statusLine = "HTTP/1.1 200 OK";
                         body = JsonSerializer.Serialize(new { players = savedPlayerCount, saved = savedPlayerCount });
                     }
@@ -387,6 +417,18 @@ var acceptAdminTask = adminListener is null ? Task.CompletedTask : Task.Run(asyn
                 await stream.WriteAsync(headerBytes).ConfigureAwait(false);
                 await stream.WriteAsync(payload).ConfigureAwait(false);
                 await stream.FlushAsync().ConfigureAwait(false);
+                if (shouldCancelShutdown)
+                {
+                    try
+                    {
+                        owned.Client.Shutdown(SocketShutdown.Send);
+                    }
+                    catch
+                    {
+                    }
+
+                    shutdownCts.Cancel();
+                }
             }
             catch
             {

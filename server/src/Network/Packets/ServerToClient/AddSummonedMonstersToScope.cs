@@ -45,7 +45,7 @@ public readonly ref partial struct AddSummonedMonstersToScopeRef
     private int GetIndexOfMonster(int characterIndex, out int nextIndex)
     {
         const int monstersStartIndex = 5;
-        const int sizeWithoutEffects = 19;
+        const int sizeWithoutEffects = 20;
         var currentIndex = monstersStartIndex;
         nextIndex = currentIndex;
         for (int i = 0; i <= characterIndex; i++)

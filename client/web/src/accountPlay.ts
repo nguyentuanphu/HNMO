@@ -1,5 +1,7 @@
+import { DEFAULT_GAME_NAME } from './gameName.js';
 import { resolveDesktopLaunchTarget, type LauncherInfoSummary } from './desktopLaunch.js';
 import { applyDesktopDownloadLinks } from './desktopLaunch.js';
+import { onLanguageChange } from './i18n.js';
 
 const PLAY_TEXT: Record<'en' | 'vi', Record<string, string>> = {
   en: {
@@ -165,6 +167,14 @@ for (const b of document.querySelectorAll<HTMLElement>('[data-play-lang]')) {
   });
 }
 
+onLanguageChange((next) => {
+  const normalized: 'en' | 'vi' = next === 'vi' ? 'vi' : 'en';
+  if (playLang !== normalized) {
+    playLang = normalized;
+    applyPlayLanguage();
+  }
+});
+
 function showSignedIn(loginName: string, showNotice: boolean): void {
   signedInAccount = loginName;
   byId('playSignedName').textContent = loginName;
@@ -315,7 +325,8 @@ async function launchDesktopAsync(): Promise<void> {
     ? resolveDesktopLaunchTarget(`?season=${encodeURIComponent(selected)}`, info)
     : resolveDesktopLaunchTarget(location.search, info);
   applyDesktopDownloadLinks(document, season);
-  const name = info?.name || document.title || 'HNMO Server';
+  const title = document.title && !document.title.includes('{game}') ? document.title : '';
+  const name = info?.name || title || DEFAULT_GAME_NAME;
   const serverId = info?.serverId || '';
   const params = new URLSearchParams({ host, port: String(port), name, season, url: location.origin });
   if (serverId) params.set('serverId', serverId);

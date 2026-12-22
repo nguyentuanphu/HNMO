@@ -27,7 +27,6 @@ public partial class AntiCheat : ComponentBase
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
-    private bool _isVi;
     private string? _statusMessage;
     private bool _statusIsError;
 
@@ -52,16 +51,13 @@ public partial class AntiCheat : ComponentBase
             || e.ViolationType.Contains(this._filter, StringComparison.OrdinalIgnoreCase)
             || e.Details.Contains(this._filter, StringComparison.OrdinalIgnoreCase)).ToList();
 
+    private static bool IsVi =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
     /// <inheritdoc />
-    protected override Task OnInitializedAsync()
-    {
-        this._isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
-        return this.LoadAsync();
-    }
+    protected override Task OnInitializedAsync() => this.LoadAsync();
 
-    private string L(string en, string vi) => this._isVi ? vi : en;
-
-    private void SetLanguage(bool vi) => this._isVi = vi;
+    private string L(string en, string vi) => IsVi ? vi : en;
 
     private void ReloadAudit()
     {
