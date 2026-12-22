@@ -155,8 +155,25 @@ public class ClientSettingsAndServersTests
                 ServerId = "srv-1",
                 Name = "Alpha Server",
                 Host = "alpha.example.com",
-                Port = 44406,
+                Port = 44506,
                 WebsiteUrl = "https://alpha.example.com",
+                LogoUrl = "https://alpha.example.com/logo.png",
+                AccentColor = "#FFAA00",
+                Description = "Old description",
+                News = new List<string> { "Old news" },
+                Notices = new List<ServerNoticeItem> { new() { Title = "Old notice" } },
+                Theme = "modern",
+                Support = new ServerSupportLinks { WebsiteUrl = "https://alpha.example.com", DiscordUrl = "https://discord.gg/old" },
+                Status = "online",
+                MaintenanceNote = "Back soon",
+                PlayersOnline = 42,
+                PingMs = 15,
+                LastPlayedUtc = DateTimeOffset.UtcNow,
+                LastPlayedSeason = "s9",
+                SelectedSeason = "s9",
+                Seasons = new List<ServerSeasonOption> { new() { Id = "s9", Name = "Season 9", Port = 44506 } },
+                ServerVersion = "1.0.8",
+                IsLanDiscovered = true,
             };
             var s2 = new SavedServerEntry
             {
@@ -194,7 +211,19 @@ public class ClientSettingsAndServersTests
                 Assert.That(urlBox.Text, Is.EqualTo("https://alpha.example.com"));
             }
 
-            // Apply edit and verify persistence.
+            // Name-only edit preserves host-specific metadata.
+            var renamedOnly = form.ApplyEditServer(s1, "Alpha Name Only", "https://alpha.example.com", catalogPath);
+            Assert.That(renamedOnly, Is.True);
+            Assert.Multiple(() =>
+            {
+                Assert.That(s1.Name, Is.EqualTo("Alpha Name Only"));
+                Assert.That(s1.ServerId, Is.EqualTo("srv-1"));
+                Assert.That(s1.Port, Is.EqualTo(44506));
+                Assert.That(s1.LogoUrl, Is.EqualTo("https://alpha.example.com/logo.png"));
+                Assert.That(s1.Seasons, Has.Count.EqualTo(1));
+            });
+
+            // Apply URL/address edit and verify all host-specific metadata is cleared and persisted.
             var edited = form.ApplyEditServer(s1, "Alpha Renamed", "https://play.alpha.example.com:8443", catalogPath);
             Assert.That(edited, Is.True);
             Assert.Multiple(() =>
@@ -202,6 +231,25 @@ public class ClientSettingsAndServersTests
                 Assert.That(s1.Name, Is.EqualTo("Alpha Renamed"));
                 Assert.That(s1.Host, Is.EqualTo("play.alpha.example.com"));
                 Assert.That(s1.WebsiteUrl, Is.EqualTo("https://play.alpha.example.com:8443"));
+                Assert.That(s1.ServerId, Is.Empty);
+                Assert.That(s1.Port, Is.EqualTo(44406));
+                Assert.That(s1.LogoUrl, Is.Null);
+                Assert.That(s1.AccentColor, Is.Null);
+                Assert.That(s1.Description, Is.Empty);
+                Assert.That(s1.News, Is.Empty);
+                Assert.That(s1.Notices, Is.Empty);
+                Assert.That(s1.Theme, Is.EqualTo("classic"));
+                Assert.That(s1.Support.DiscordUrl, Is.Empty);
+                Assert.That(s1.Status, Is.EqualTo("offline"));
+                Assert.That(s1.MaintenanceNote, Is.Empty);
+                Assert.That(s1.PlayersOnline, Is.Zero);
+                Assert.That(s1.PingMs, Is.Null);
+                Assert.That(s1.LastPlayedUtc, Is.Null);
+                Assert.That(s1.LastPlayedSeason, Is.Null);
+                Assert.That(s1.SelectedSeason, Is.EqualTo("s6"));
+                Assert.That(s1.Seasons, Is.Empty);
+                Assert.That(s1.ServerVersion, Is.Null);
+                Assert.That(s1.IsLanDiscovered, Is.False);
             });
 
             var loadedAfterEdit = ServerCatalog.Load(catalogPath);
@@ -224,6 +272,119 @@ public class ClientSettingsAndServersTests
         {
             form.Close();
         }
+    }
+
+    /// <summary>Verifies Add and Edit server dialogs show localized EN/VI error on invalid URL while preserving typed name/input.</summary>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void MainForm_AddAndEditServerDialogs_ShowLocalizedErrorOnInvalidUrlAndPreserveInput(string language)
+    {
+        using var http = new HttpClient(new StubHttpMessageHandler());
+        using var form = new MainForm(null, http)
+        {
+            ShowInTaskbar = false,
+            StartPosition = FormStartPosition.Manual,
+            Location = new Point(-32000, -32000),
+            SuppressMessageBoxesForTests = true,
+            SkipCatalogSaveForTests = true,
+        };
+        form.Show();
+        try
+        {
+            form.SetLanguage(language);
+            var server = new SavedServerEntry
+            {
+                ServerId = "srv-1",
+                Name = "Alpha Server",
+                Host = "alpha.example.com",
+                Port = 44406,
+                WebsiteUrl = "https://alpha.example.com",
+            };
+            form.SetTestServers(new[] { server });
+            Application.DoEvents();
+
+            var expectedError = LauncherLocalization.Get("InvalidServerUrlError", language);
+
+            // Add server dialog: invalid URL sets localized error and keeps typed input.
+            using (var addDialog = form.CreateAddServerDialog(out var addUrlBox))
+            {
+                addDialog.ShowInTaskbar = false;
+                addDialog.StartPosition = FormStartPosition.Manual;
+                addDialog.Location = new Point(-32000, -32000);
+                addDialog.Show();
+                try
+                {
+                    addUrlBox.Text = "not a valid url";
+                    ((Button)addDialog.AcceptButton!).PerformClick();
+                    var errorLabel = FindControlByName<Label>(addDialog, "InvalidUrlErrorLabel");
+                    Assert.Multiple(() =>
+                    {
+                        Assert.That(errorLabel, Is.Not.Null);
+                        Assert.That(errorLabel!.Visible, Is.True);
+                        Assert.That(errorLabel.Text, Is.EqualTo(expectedError));
+                        Assert.That(addUrlBox.Text, Is.EqualTo("not a valid url"));
+                        Assert.That(addDialog.DialogResult, Is.EqualTo(DialogResult.None));
+                    });
+                }
+                finally
+                {
+                    addDialog.Close();
+                }
+            }
+
+            // Edit server dialog: invalid URL sets localized error and preserves typed name and URL.
+            using (var editDialog = form.CreateEditServerDialog(server, out var editNameBox, out var editUrlBox))
+            {
+                editDialog.ShowInTaskbar = false;
+                editDialog.StartPosition = FormStartPosition.Manual;
+                editDialog.Location = new Point(-32000, -32000);
+                editDialog.Show();
+                try
+                {
+                    editNameBox.Text = "My Custom Name";
+                    editUrlBox.Text = "ftp://invalid.example.com";
+                    ((Button)editDialog.AcceptButton!).PerformClick();
+                    var errorLabel = FindControlByName<Label>(editDialog, "InvalidUrlErrorLabel");
+                    Assert.Multiple(() =>
+                    {
+                        Assert.That(errorLabel, Is.Not.Null);
+                        Assert.That(errorLabel!.Visible, Is.True);
+                        Assert.That(errorLabel.Text, Is.EqualTo(expectedError));
+                        Assert.That(editNameBox.Text, Is.EqualTo("My Custom Name"));
+                        Assert.That(editUrlBox.Text, Is.EqualTo("ftp://invalid.example.com"));
+                        Assert.That(editDialog.DialogResult, Is.EqualTo(DialogResult.None));
+                    });
+                }
+                finally
+                {
+                    editDialog.Close();
+                }
+            }
+        }
+        finally
+        {
+            form.Close();
+        }
+    }
+
+    private static T? FindControlByName<T>(Control root, string name)
+        where T : Control
+    {
+        foreach (Control child in root.Controls)
+        {
+            if (child is T typed && string.Equals(child.Name, name, StringComparison.Ordinal))
+            {
+                return typed;
+            }
+
+            var nested = FindControlByName<T>(child, name);
+            if (nested is not null)
+            {
+                return nested;
+            }
+        }
+
+        return null;
     }
 
     private static string CollectControlTexts(Control root)

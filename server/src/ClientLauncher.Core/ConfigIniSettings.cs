@@ -18,9 +18,6 @@ public sealed class ConfigIniSettings
     /// <summary>Gets or sets a value indicating whether the game launches in windowed mode.</summary>
     public bool Windowed { get; set; } = true;
 
-    /// <summary>Gets or sets the color depth in bits per pixel (<c>16</c> or <c>32</c>).</summary>
-    public int ColorDepth { get; set; } = 32;
-
     /// <summary>Gets or sets sound effects volume (<c>0..10</c> matching C++ <c>SoundVolume</c>).</summary>
     public int SoundVolume { get; set; } = 10;
 

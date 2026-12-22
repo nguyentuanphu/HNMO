@@ -99,6 +99,7 @@ public static class LauncherLocalization
         ["RemoveServerDetail"] = ("Remove {0} from saved servers", "Xóa {0} khỏi danh sách đã lưu"),
         ["ServerNameLabel"] = ("Server name:", "Tên máy chủ:"),
         ["ServerUrlLabel"] = ("Server website URL:", "URL trang web máy chủ:"),
+        ["InvalidServerUrlError"] = ("Please enter a valid http:// or https:// server URL.", "Vui lòng nhập URL máy chủ http:// hoặc https:// hợp lệ."),
         ["RemoveServerConfirm"] = ("Remove \"{0}\" from saved servers?", "Xóa \"{0}\" khỏi danh sách máy chủ đã lưu?"),
         ["ScanLan"] = ("Scan LAN", "Dò mạng LAN"),
         ["RescanLan"] = ("Scan LAN again", "Dò lại mạng LAN"),

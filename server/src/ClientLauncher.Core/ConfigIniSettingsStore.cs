@@ -107,11 +107,6 @@ public static class ConfigIniSettingsStore
             settings.Windowed = windowed;
         }
 
-        if (TryGetInt(values, "Graphics", "ColorDepth", out var colorDepth))
-        {
-            settings.ColorDepth = colorDepth == 16 || colorDepth == 0 ? 16 : 32;
-        }
-
         if (TryGetInt(values, "Audio", "SoundVolume", out var sound))
         {
             settings.SoundVolume = Math.Clamp(sound, 0, 10);
@@ -176,7 +171,6 @@ public static class ConfigIniSettingsStore
             [("Window", "Width")] = Math.Max(640, settings.Width).ToString(CultureInfo.InvariantCulture),
             [("Window", "Height")] = Math.Max(480, settings.Height).ToString(CultureInfo.InvariantCulture),
             [("Window", "Windowed")] = settings.Windowed ? "1" : "0",
-            [("Graphics", "ColorDepth")] = settings.ColorDepth == 16 ? "16" : "32",
             [("Audio", "SoundVolume")] = Math.Clamp(settings.SoundVolume, 0, 10).ToString(CultureInfo.InvariantCulture),
             [("Audio", "MusicVolume")] = Math.Clamp(settings.MusicVolume, 0, 10).ToString(CultureInfo.InvariantCulture),
             [("UI", "Locale")] = isVi ? "vi" : "en",

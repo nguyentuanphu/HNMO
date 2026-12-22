@@ -2984,10 +2984,20 @@ public partial class MainForm : Form
         var box = new TextBox
         {
             Dock = DockStyle.Fill,
-            Margin = new Padding(0, 0, 0, 12),
+            Margin = new Padding(0, 0, 0, 6),
             BackColor = BgCard,
             ForeColor = TextLight,
             Text = "http://localhost:8080",
+        };
+        var errorLbl = new Label
+        {
+            Name = "InvalidUrlErrorLabel",
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            Visible = false,
+            Margin = new Padding(0, 0, 0, 8),
+            ForeColor = Color.FromArgb(248, 113, 113),
+            UseMnemonic = false,
         };
         var ok = new Button
         {
@@ -3008,15 +3018,52 @@ public partial class MainForm : Form
         };
         ok.FlatAppearance.BorderColor = Gold;
         ok.FlatAppearance.BorderSize = 1;
+        ok.Click += (_, _) =>
+        {
+            if (!TryNormalizeServerUrl(box.Text, out _))
+            {
+                errorLbl.Text = LauncherLocalization.Get("InvalidServerUrlError", this._language);
+                errorLbl.Visible = true;
+                prompt.DialogResult = DialogResult.None;
+                box.Focus();
+                box.SelectAll();
+            }
+            else
+            {
+                errorLbl.Visible = false;
+            }
+        };
 
         layout.Controls.Add(label, 0, 0);
         layout.Controls.Add(box, 0, 1);
-        layout.Controls.Add(ok, 0, 2);
+        layout.Controls.Add(errorLbl, 0, 2);
+        layout.Controls.Add(ok, 0, 3);
         prompt.Controls.Add(layout);
         prompt.AcceptButton = ok;
 
         urlBox = box;
         return this.ConfigureResponsiveModalDialog(prompt);
+    }
+
+    internal static bool TryNormalizeServerUrl(string? input, out Uri? parsedUri)
+    {
+        parsedUri = null;
+        var trimmed = input?.Trim() ?? string.Empty;
+        if (string.IsNullOrEmpty(trimmed) || trimmed.Any(char.IsWhiteSpace))
+        {
+            return false;
+        }
+
+        var normalized = trimmed.Contains("://", StringComparison.Ordinal) ? trimmed : "http://" + trimmed;
+        if (!Uri.TryCreate(normalized, UriKind.Absolute, out var candidate)
+            || string.IsNullOrWhiteSpace(candidate.Host)
+            || (candidate.Scheme != Uri.UriSchemeHttp && candidate.Scheme != Uri.UriSchemeHttps))
+        {
+            return false;
+        }
+
+        parsedUri = candidate;
+        return true;
     }
 
     private void ShowAddServerPrompt()
@@ -3087,12 +3134,22 @@ public partial class MainForm : Form
         var uBox = new TextBox
         {
             Dock = DockStyle.Fill,
-            Margin = new Padding(0, 0, 0, 12),
+            Margin = new Padding(0, 0, 0, 6),
             BackColor = BgCard,
             ForeColor = TextLight,
             Text = !string.IsNullOrWhiteSpace(server.WebsiteUrl)
                 ? server.WebsiteUrl
                 : (string.IsNullOrWhiteSpace(server.Host) ? string.Empty : $"http://{server.Host}"),
+        };
+        var errorLbl = new Label
+        {
+            Name = "InvalidUrlErrorLabel",
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            Visible = false,
+            Margin = new Padding(0, 0, 0, 8),
+            ForeColor = Color.FromArgb(248, 113, 113),
+            UseMnemonic = false,
         };
 
         var actionsRow = new FlowLayoutPanel
@@ -3139,6 +3196,21 @@ public partial class MainForm : Form
         };
         ok.FlatAppearance.BorderColor = Gold;
         ok.FlatAppearance.BorderSize = 1;
+        ok.Click += (_, _) =>
+        {
+            if (!TryNormalizeServerUrl(uBox.Text, out _))
+            {
+                errorLbl.Text = LauncherLocalization.Get("InvalidServerUrlError", this._language);
+                errorLbl.Visible = true;
+                prompt.DialogResult = DialogResult.None;
+                uBox.Focus();
+                uBox.SelectAll();
+            }
+            else
+            {
+                errorLbl.Visible = false;
+            }
+        };
 
         actionsRow.Controls.Add(cancel);
         actionsRow.Controls.Add(ok);
@@ -3146,7 +3218,8 @@ public partial class MainForm : Form
         layout.Controls.Add(nBox, 0, 1);
         layout.Controls.Add(urlLbl, 0, 2);
         layout.Controls.Add(uBox, 0, 3);
-        layout.Controls.Add(actionsRow, 0, 4);
+        layout.Controls.Add(errorLbl, 0, 4);
+        layout.Controls.Add(actionsRow, 0, 5);
         prompt.Controls.Add(layout);
         prompt.AcceptButton = ok;
         prompt.CancelButton = cancel;
@@ -3174,16 +3247,38 @@ public partial class MainForm : Form
         var urlChanged = false;
         if (!string.IsNullOrEmpty(trimmedUrl))
         {
-            var normalizedInput = trimmedUrl.Contains("://", StringComparison.Ordinal) ? trimmedUrl : "http://" + trimmedUrl;
-            if (!Uri.TryCreate(normalizedInput, UriKind.Absolute, out var parsedUri)
-                || string.IsNullOrWhiteSpace(parsedUri.Host)
-                || (parsedUri.Scheme != Uri.UriSchemeHttp && parsedUri.Scheme != Uri.UriSchemeHttps))
+            if (!TryNormalizeServerUrl(trimmedUrl, out var parsedUri) || parsedUri is null)
             {
                 return false;
             }
 
             var newWebsiteUrl = parsedUri.GetLeftPart(UriPartial.Authority);
-            urlChanged = !string.Equals(target.WebsiteUrl, newWebsiteUrl, StringComparison.OrdinalIgnoreCase);
+            urlChanged = !string.Equals(target.WebsiteUrl, newWebsiteUrl, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(target.Host, parsedUri.Host, StringComparison.OrdinalIgnoreCase);
+            if (urlChanged)
+            {
+                // Clear all host-specific metadata so stale server identity/ports/news/seasons never leak to the new host.
+                target.ServerId = string.Empty;
+                target.Port = 44406;
+                target.LogoUrl = null;
+                target.AccentColor = null;
+                target.Description = string.Empty;
+                target.News.Clear();
+                target.Notices.Clear();
+                target.Theme = "classic";
+                target.Support = new ServerSupportLinks();
+                target.Status = "offline";
+                target.MaintenanceNote = string.Empty;
+                target.PlayersOnline = 0;
+                target.PingMs = null;
+                target.LastPlayedUtc = null;
+                target.LastPlayedSeason = null;
+                target.SelectedSeason = "s6";
+                target.Seasons.Clear();
+                target.ServerVersion = null;
+                target.IsLanDiscovered = false;
+            }
+
             target.WebsiteUrl = newWebsiteUrl;
             target.Host = parsedUri.Host;
             if (target.Port <= 0)
@@ -3195,6 +3290,10 @@ public partial class MainForm : Form
         if (!string.IsNullOrEmpty(trimmedName))
         {
             target.Name = trimmedName;
+        }
+        else if (urlChanged)
+        {
+            target.Name = target.Host;
         }
 
         if (!this.SkipCatalogSaveForTests || catalogPath is not null)
