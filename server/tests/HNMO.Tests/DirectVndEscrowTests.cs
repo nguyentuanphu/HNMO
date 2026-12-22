@@ -74,7 +74,7 @@ public class DirectVndEscrowTests
             DirectVndServiceFeeCoins = 10,
             DirectVndFeePayer = EscrowFeePayer.Split,
         };
-        var engine = new EscrowDirectVndEngine(cfg, EscrowStore.Open(this._tempFile));
+        var engine = new EscrowDirectVndEngine(cfg, EscrowStore.Open(this._tempFile), new TestSecretProtector());
         var now = new DateTime(2026, 11, 18, 12, 0, 0, DateTimeKind.Utc);
 
         var created = engine.CreateDirectVndContract(
@@ -175,7 +175,7 @@ public class DirectVndEscrowTests
             DirectVndEnabled = true,
             DirectVndComplianceAcknowledged = true,
         };
-        var engine = new EscrowDirectVndEngine(cfg, EscrowStore.Open(this._tempFile));
+        var engine = new EscrowDirectVndEngine(cfg, EscrowStore.Open(this._tempFile), new TestSecretProtector());
         var now = new DateTime(2026, 11, 18, 12, 0, 0, DateTimeKind.Utc);
 
         var c = engine.CreateDirectVndContract(
@@ -306,5 +306,57 @@ public class DirectVndEscrowTests
         var core = new EscrowEngine(cfg, EscrowStore.Open(this._tempFile));
         Assert.That(core.Store.Read(d => d.FeeLedger.Any(f => f.ContractId == c.ContractId && f.FeeAmount == 20)), Is.True);
         Assert.That(core.GetCumulativeFeeTotals()["WCoinC"], Is.EqualTo(20));
+    }
+
+    private sealed class TestSecretProtector : HNMO.Interfaces.IWebhookSecretProtector
+    {
+        public bool IsProtected(string? storedValue) => HNMO.Interfaces.WebhookSecretProtection.IsProtected(storedValue);
+
+        public string Protect(string? plaintext, string context)
+        {
+            if (string.IsNullOrWhiteSpace(plaintext))
+            {
+                return string.Empty;
+            }
+
+            var data = System.Text.Encoding.UTF8.GetBytes($"{context}|{plaintext.Trim()}");
+            return HNMO.Interfaces.WebhookSecretProtection.ProtectedPrefix + Convert.ToBase64String(data);
+        }
+
+        public string Unprotect(string? storedValue, string context)
+        {
+            if (string.IsNullOrEmpty(storedValue))
+            {
+                return string.Empty;
+            }
+
+            if (!this.IsProtected(storedValue))
+            {
+                return storedValue;
+            }
+
+            var decoded = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(storedValue[HNMO.Interfaces.WebhookSecretProtection.ProtectedPrefix.Length..]));
+            var prefix = $"{context}|";
+            if (!decoded.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                throw new System.Security.Cryptography.CryptographicException("Context mismatch.");
+            }
+
+            return decoded[prefix.Length..];
+        }
+
+        public bool TryUnprotect(string? storedValue, string context, out string plaintext)
+        {
+            try
+            {
+                plaintext = this.Unprotect(storedValue, context);
+                return true;
+            }
+            catch
+            {
+                plaintext = string.Empty;
+                return false;
+            }
+        }
     }
 }

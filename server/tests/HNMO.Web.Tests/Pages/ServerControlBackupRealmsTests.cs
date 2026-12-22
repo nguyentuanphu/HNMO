@@ -87,6 +87,27 @@ public sealed class ServerControlBackupRealmsTests
         Assert.That(handler.RestoreBodies[1], Does.Contain("\"allowMissingRealms\":true").And.Contain("hnmo-backup-20261219-140000.zip"));
     }
 
+    /// <summary>Refused for an older unverified backup: the page offers a confirmation banner that sends allowLegacyUnverified.</summary>
+    [Test]
+    public void LegacyUnverifiedRestoreOffersConfirmBanner()
+    {
+        var handler = new LauncherStub { FirstRestoreKey = "legacyBackupUnverified" };
+        using var context = NewContext();
+        using var client = new HttpClient(handler);
+        var page = context.Render<ServerControl>(p => p.Add(c => c.Client, client));
+        page.WaitForAssertion(() => Assert.That(page.FindAll(".server-control-backup-realms"), Has.Count.EqualTo(2)), TimeSpan.FromSeconds(10));
+
+        page.FindAll("button").First(b => b.TextContent.Trim() == "Restore").Click();
+        page.Find("#server-control-restore-yes").Click();
+        page.WaitForAssertion(() => Assert.That(page.FindAll("#server-control-restore-legacy"), Is.Not.Empty), TimeSpan.FromSeconds(10));
+        Assert.That(page.Find("#server-control-restore-legacy").TextContent, Does.Contain("older backup, not checksum-verified"));
+        Assert.That(handler.RestoreBodies.Single(), Does.Not.Contain("allowLegacyUnverified"));
+
+        page.Find("#server-control-restore-legacy-yes").Click();
+        page.WaitForAssertion(() => Assert.That(handler.RestoreBodies, Has.Count.EqualTo(2)), TimeSpan.FromSeconds(10));
+        Assert.That(handler.RestoreBodies[1], Does.Contain("\"allowLegacyUnverified\":true").And.Contain("hnmo-backup-20261219-140000.zip"));
+    }
+
     private static BunitContext NewContext()
     {
         var context = new BunitContext();
@@ -98,6 +119,8 @@ public sealed class ServerControlBackupRealmsTests
 
     private sealed class LauncherStub : HttpMessageHandler
     {
+        public string FirstRestoreKey { get; init; } = "restoreMissingRealms";
+
         public List<string> RestoreBodies { get; } = [];
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -110,9 +133,9 @@ public sealed class ServerControlBackupRealmsTests
                     this.RestoreBodies.Add(body);
                 }
 
-                return body.Contains("allowMissingRealms\":true", StringComparison.Ordinal)
+                return body.Contains("allowMissingRealms\":true", StringComparison.Ordinal) || body.Contains("allowLegacyUnverified\":true", StringComparison.Ordinal)
                     ? Json(HttpStatusCode.OK, """{"ok":true,"dbRestored":true,"message":"Backup and database restored."}""")
-                    : Json(HttpStatusCode.Conflict, """{"ok":false,"messageKey":"restoreMissingRealms","message":"This backup has no copy of hnmo_s9.","missingDatabases":["hnmo_s9"]}""");
+                    : Json(HttpStatusCode.Conflict, $$"""{"ok":false,"messageKey":"{{this.FirstRestoreKey}}","message":"Confirmation required.","missingDatabases":["hnmo_s9"]}""");
             }
 
             return Json(HttpStatusCode.OK, Status);

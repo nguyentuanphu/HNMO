@@ -53,26 +53,26 @@ internal static class HostUpdateWiring
             var port = live?.AdminPort ?? (Uri.TryCreate(options.AdminUrl, UriKind.Absolute, out var u) ? u.Port : 8095);
             string At(int offset) => new UriBuilder(options.AdminUrl) { Port = port + offset }.Uri.ToString().TrimEnd('/');
             var urls = new List<string>();
-            if (live?.SeasonSixEnabled ?? options.SeasonSixEnabled)
+            var s6 = live?.SeasonSixEnabled ?? options.SeasonSixEnabled;
+            var s9 = (live?.SeasonNineEnabled ?? options.SeasonNineEnabled) && options.SeasonNineDataAvailable;
+            var classic = live?.ClassicEnabled ?? options.ClassicEnabled;
+            if (s6)
             {
                 urls.Add(At(0));
             }
 
-            if (live?.SeasonNineEnabled ?? options.SeasonNineEnabled)
+            if (s9)
             {
                 urls.Add(At(1));
             }
 
             if ((live?.ArenaEnabled ?? options.ArenaEnabled)
-                && HnmoSeasonInstance.HasArenaDependencies(
-                    live?.SeasonSixEnabled ?? options.SeasonSixEnabled,
-                    live?.SeasonNineEnabled ?? options.SeasonNineEnabled,
-                    live?.ClassicEnabled ?? options.ClassicEnabled))
+                && HnmoSeasonInstance.HasArenaDependencies(s6, s9, classic))
             {
                 urls.Add(At(2));
             }
 
-            if (live?.ClassicEnabled ?? options.ClassicEnabled)
+            if (classic)
             {
                 urls.Add(At(HNMO.Interfaces.HnmoSeasonInstance.AdminPortOffsetFor(HNMO.Interfaces.HnmoSeasonInstance.Classic)));
             }

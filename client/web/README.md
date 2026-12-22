@@ -139,7 +139,7 @@ or creates one with the name and password the player chooses. The game itself st
 the account name and password.
 
 **Admin panel through the website.** A new HNMO folder gets a random, hard-to-guess address
-(`https://your-site/admin-<16 letters>`), shown on the host's control page (`/control`); folders made
+(`https://your-site/admin-<16 letters>`), shown to the host in the admin panel (Server control); folders made
 before keep `/adminpanel`. Change the address in the same plug-in; the website follows
 within 30 seconds and the old address stops working. The admin panel always asks for an admin
 login there, and stays closed there until an admin user exists (create it on the host computer at
