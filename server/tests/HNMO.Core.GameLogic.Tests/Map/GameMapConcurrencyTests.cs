@@ -97,6 +97,7 @@ internal class GameMapConcurrencyTests
     public async Task BackgroundWorkOfAViewAsync()
     {
         var observer = await this.AddObserverAsync().ConfigureAwait(false);
+        var other = await this.AddObserverAsync().ConfigureAwait(false);
         var goOn = new TaskCompletionSource();
         Task? background = null;
         observer.BeforeView = () =>
@@ -105,7 +106,7 @@ internal class GameMapConcurrencyTests
             background = Task.Run(async () =>
             {
                 await goOn.Task.ConfigureAwait(false);
-                await observer.InvokeViewPlugInAsync<IObjectMovedPlugIn>(_ => throw new NotSupportedException()).ConfigureAwait(false);
+                await other.InvokeViewPlugInAsync<IObjectMovedPlugIn>(_ => throw new NotSupportedException()).ConfigureAwait(false);
             });
             return default;
         };
