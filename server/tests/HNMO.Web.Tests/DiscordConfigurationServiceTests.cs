@@ -6,6 +6,7 @@ namespace HNMO.Web.Tests;
 
 using System.IO;
 using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Configuration;
 using HNMO.Discord;
 using HNMO.Web.AdminPanel.Services;
@@ -35,6 +36,7 @@ public class DiscordConfigurationServiceTests
         """;
 
     private string _filePath = string.Empty;
+    private WebhookSecretProtector _protector = null!;
 
     /// <summary>
     /// Creates the configuration file.
@@ -44,6 +46,7 @@ public class DiscordConfigurationServiceTests
     {
         this._filePath = Path.GetTempFileName();
         File.WriteAllText(this._filePath, ConfigurationJson);
+        this._protector = new WebhookSecretProtector(new EphemeralDataProtectionProvider());
     }
 
     /// <summary>
@@ -116,7 +119,7 @@ public class DiscordConfigurationServiceTests
                 ["Discord:EventAnnouncingServerIds:0"] = "1",
             })
             .Build();
-        var service = new DiscordConfigurationService(this._filePath, configuration);
+        var service = new DiscordConfigurationService(this._filePath, configuration, this._protector);
 
         Assert.That(service.IsDefinedElsewhere("Bot:Token"), Is.True);
         Assert.That(service.IsDefinedElsewhere("Webhooks:Notices"), Is.True);
@@ -140,7 +143,7 @@ public class DiscordConfigurationServiceTests
                 ["Discord:Webhooks:Notices"] = "https://discord.com/api/webhooks/99/env-fake-secret",
                 ["Discord:Bot:ChatBridge:AllowedDiscordServerIds:0"] = "99",
             }).Build();
-        var service = new DiscordConfigurationService(this._filePath, configuration);
+        var service = new DiscordConfigurationService(this._filePath, configuration, this._protector);
         var editable = await service.LoadForEditingAsync().ConfigureAwait(false);
         Assert.That(editable.Language, Is.EqualTo("en"));
         Assert.That(editable.Bot.Token, Is.EqualTo("environment-secret"));
@@ -223,8 +226,35 @@ public class DiscordConfigurationServiceTests
         Assert.That(ex!.ToString(), Does.Not.Contain("format-leak-token"));
     }
 
+    /// <summary>
+    /// A stored webhook which can't be decrypted with the current keys is kept when other settings are saved, but the
+    /// validation can't be avoided by entering a value which only looks like an encrypted one.
+    /// </summary>
+    /// <returns>The async test task.</returns>
+    [Test]
+    public async Task SaveAsyncKeepsUnreadableStoredWebhookButValidatesEnteredOnesAsync()
+    {
+        var firstService = this.CreateService();
+        await firstService.SaveAsync(await firstService.LoadAsync().ConfigureAwait(false)).ConfigureAwait(false);
+        var stored = JsonNode.Parse(File.ReadAllText(this._filePath))!["Discord"]!["Webhooks"]!["Events"]!.ToString();
+        Assert.That(stored, Does.StartWith("dp:v1:"));
+
+        this._protector = new WebhookSecretProtector(new EphemeralDataProtectionProvider());
+        var service = this.CreateService();
+        var settings = await service.LoadAsync().ConfigureAwait(false);
+        settings.Language = "en";
+        await service.SaveAsync(settings).ConfigureAwait(false);
+
+        var saved = JsonNode.Parse(File.ReadAllText(this._filePath))!["Discord"]!;
+        Assert.That(saved["Language"]!.ToString(), Is.EqualTo("en"));
+        Assert.That(saved["Webhooks"]!["Events"]!.ToString(), Is.EqualTo(stored));
+
+        settings.Webhooks[DiscordChannelCategory.Notices] = "dp:v1:entered";
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await service.SaveAsync(settings).ConfigureAwait(false));
+    }
+
     private DiscordConfigurationService CreateService()
     {
-        return new DiscordConfigurationService(this._filePath, new ConfigurationBuilder().AddJsonFile(this._filePath).Build());
+        return new DiscordConfigurationService(this._filePath, new ConfigurationBuilder().AddJsonFile(this._filePath).Build(), this._protector);
     }
 }

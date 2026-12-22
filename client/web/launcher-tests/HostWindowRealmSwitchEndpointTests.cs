@@ -46,16 +46,19 @@ public class HostWindowRealmSwitchEndpointTests
     {
         await WithBridgeAsync(new HostSettings { SeasonSixEnabled = true, SeasonNineEnabled = false, ArenaEnabled = false, ClassicEnabled = false }, async (_, host, settingsPath) =>
         {
-            // Arena without its base realms.
+            // i324: Season 6.3 alone satisfies Arena's dependency rule, so Arena is no longer refused with
+            // "arenaRequiresBoth"; on a folder not linked to HNMO Hub it is refused as a second season instead.
             var arena = await host.PostAsJsonAsync("/api/control/host-window/realm-enabled", new { season = "arena", enabled = true });
             Assert.That(arena.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
             using (var doc = JsonDocument.Parse(await arena.Content.ReadAsStringAsync()))
             {
                 Assert.That(doc.RootElement.GetProperty("ok").GetBoolean(), Is.False);
-                Assert.That(doc.RootElement.GetProperty("messageKey").GetString(), Is.EqualTo("arenaRequiresBoth"));
-                Assert.That(doc.RootElement.GetProperty("messageEn").GetString(), Does.Contain("Arena"));
-                Assert.That(doc.RootElement.GetProperty("messageVi").GetString(), Does.Contain("Arena"));
+                Assert.That(doc.RootElement.GetProperty("messageKey").GetString(), Is.EqualTo(SeasonAdmissionRules.HubLinkRequiredErrorKey));
+                Assert.That(doc.RootElement.GetProperty("messageEn").GetString(), Is.Not.Empty);
+                Assert.That(doc.RootElement.GetProperty("messageVi").GetString(), Is.Not.Empty);
             }
+
+            Assert.That(HostSettingsStore.TryLoad(settingsPath)!.ArenaEnabled, Is.False);
 
             // A second season while this folder is not linked to HNMO Hub.
             var s9 = await host.PostAsJsonAsync("/api/control/host-window/realm-enabled", new { season = "s9", enabled = true });

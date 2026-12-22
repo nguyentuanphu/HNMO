@@ -138,13 +138,16 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
             HNMO.Interfaces.GiftItemRegistry.Configure(new PostgresGiftItemStore(connectionString));
             HNMO.Interfaces.GmCommandLogRegistry.Configure(new PostgresGmCommandLogStore(connectionString));
             NameDuplicateReportStore.ConfigurePersistentReader(() => PostgresBootstrap.GetDuplicateReportAsync(connectionString).GetAwaiter().GetResult());
+            StorageOverflowNoticeStore.ConfigurePersistentBackend(new PostgresHnmoPlayerStateRowBackend(connectionString));
         }
     }
 
     /// <summary>
     /// Applies all pending updates to the database schema.
     /// </summary>
-    public async Task ApplyAllPendingUpdatesAsync()
+    public Task ApplyAllPendingUpdatesAsync() => this.ApplyAllPendingUpdatesAsync(recoverInterruptedSwap: true);
+
+    private async Task ApplyAllPendingUpdatesAsync(bool recoverInterruptedSwap)
     {
         var connString = ResolveConnectionString();
         if (!string.IsNullOrWhiteSpace(connString))
@@ -160,7 +163,8 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
                     await adminContext.Database.MigrateAsync().ConfigureAwait(false);
                     await PostgresBootstrap.EnsureSharedSchemaUnlockedAsync(conn, connString, bootstrapLogger).ConfigureAwait(false);
                 },
-                bootstrapLogger).ConfigureAwait(false);
+                bootstrapLogger,
+                recoverInterruptedSwap: recoverInterruptedSwap).ConfigureAwait(false);
             await PostgresBootstrap.EnsureCaseInsensitiveNameIndexesAsync(
                 connString,
                 this._loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
@@ -503,7 +507,8 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
                 }
             }
 
-            await this.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
+            // After a deliberate drop, a leftover copy of an earlier snapshot restore must not come back as the new database.
+            await this.ApplyAllPendingUpdatesAsync(recoverInterruptedSwap: !dropExistingDatabase).ConfigureAwait(false);
 
             // We create a new repository provider so that the previously loaded data is not effective anymore.
             this.ResetCache();

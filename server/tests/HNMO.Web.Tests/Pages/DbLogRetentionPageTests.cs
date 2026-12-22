@@ -8,6 +8,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -201,8 +202,8 @@ public sealed class DbLogRetentionPageTests
         Directory.CreateDirectory(backupsDir);
         var older = Path.Combine(backupsDir, "hnmo-backup-20261201-040000.zip");
         var newer = Path.Combine(backupsDir, "hnmo-backup-20261202-040000.zip");
-        File.WriteAllBytes(older, [1]);
-        File.WriteAllBytes(newer, [2]);
+        WriteAutomaticBackup(older);
+        WriteAutomaticBackup(newer);
         File.SetLastWriteTimeUtc(older, new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc));
         File.SetLastWriteTimeUtc(newer, new DateTime(2026, 12, 2, 0, 0, 0, DateTimeKind.Utc));
 
@@ -225,6 +226,13 @@ public sealed class DbLogRetentionPageTests
         Assert.That(File.Exists(newer), Is.True);
         Assert.That(File.Exists(older), Is.False);
         Assert.That(cut.Find("#dbr-bridge-offline-note").TextContent, Does.Contain("next maintenance cycle"));
+    }
+
+    private static void WriteAutomaticBackup(string path)
+    {
+        using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
+        using var writer = new StreamWriter(archive.CreateEntry("backup-contents.json").Open());
+        writer.Write("{\"Format\":1,\"Databases\":[],\"Manual\":false}");
     }
 
     /// <summary>Executes PostgreSQL VACUUM via Bridge IPC and handles success, unavailability, and refusal without leaking tokens.</summary>

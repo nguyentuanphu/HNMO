@@ -38,8 +38,8 @@ public class HostWindowV2EndpointTests
         Directory.CreateDirectory(Path.Combine(save, "backups"));
         File.WriteAllText(Path.Combine(save, "hnmo-state.json"), "{\"ok\":true}");
 
-        var cfgOnly = ControlOperations.CreateBackupZip(save, utcNow: new DateTimeOffset(2026, 12, 15, 9, 0, 0, TimeSpan.Zero));
-        var withDb = ControlOperations.CreateBackupZip(save, utcNow: new DateTimeOffset(2026, 12, 16, 9, 0, 0, TimeSpan.Zero));
+        var cfgOnly = ControlOperations.CreateBackupZip(save, databaseDumpSqlPath: null, utcNow: new DateTimeOffset(2026, 12, 15, 9, 0, 0, TimeSpan.Zero), encrypt: false);
+        var withDb = ControlOperations.CreateBackupZip(save, databaseDumpSqlPath: null, utcNow: new DateTimeOffset(2026, 12, 16, 9, 0, 0, TimeSpan.Zero), encrypt: false);
         var withDbPath = Path.Combine(save, "backups", withDb.FileName);
         using (var zip = ZipFile.Open(withDbPath, ZipArchiveMode.Update))
         {
@@ -101,7 +101,7 @@ public class HostWindowV2EndpointTests
         Directory.CreateDirectory(serverDir);
         File.WriteAllText(Path.Combine(save, "setup-complete.json"), "{\"gameName\":\"HenryN Test Realm\"}");
         File.WriteAllText(Path.Combine(save, "hnmo-state.json"), "{\"ok\":true}");
-        var createdBackup = ControlOperations.CreateBackupZip(save, utcNow: new DateTimeOffset(2026, 12, 16, 10, 30, 0, TimeSpan.Zero));
+        var createdBackup = ControlOperations.CreateBackupZip(save, databaseDumpSqlPath: null, utcNow: new DateTimeOffset(2026, 12, 16, 10, 30, 0, TimeSpan.Zero), encrypt: false);
         using (var zip = ZipFile.Open(Path.Combine(save, "backups", createdBackup.FileName), ZipArchiveMode.Update))
         {
             var entry = zip.CreateEntry("database.sql");

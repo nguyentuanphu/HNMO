@@ -93,12 +93,13 @@ public sealed record HostLatestVersion(bool Known, UpdateCheckResult? Latest);
 /// <param name="Version">This version.</param>
 /// <param name="LastBackup">The newest backup file, if any.</param>
 /// <param name="Problems">The problems.</param>
-/// <param name="ArenaDisabledByRuleNotice">Whether a legacy settings file had Arena enabled without both S6 and S9.</param>
+/// <param name="ArenaDisabledByRuleNotice">Whether a legacy settings file had Arena enabled without any other season (Season 6.3, Season 9, or Classic).</param>
 /// <param name="SharedAccountOutage">Active shared-account DB outage observed on fail-closed logins/writes, if any.</param>
 /// <param name="AccountLoginCaseConflicts">Pre-existing case-duplicate accounts delaying the lowercase unique index, if any.</param>
 /// <param name="NameDuplicates">Optional case-insensitive duplicate name issues blocking unique index creation.</param>
 /// <param name="DatabaseCrashRecoveries">Optional startup crash recoveries from interrupted snapshot swaps.</param>
 /// <param name="PendingDatabaseCleanups">Optional leftover <c>_old_</c> database copies pending cleanup after restore.</param>
+/// <param name="StorageOverflows">Optional storage overflow notices emitted when loaded items did not fit.</param>
 /// <param name="DeveloperMachineExempt">Whether this computer holds a verified Hub-signed developer-machine exemption from the folder limit.</param>
 public sealed record HostOverview(
     bool DatabaseUp,
@@ -118,6 +119,7 @@ public sealed record HostOverview(
     IReadOnlyList<CaseInsensitiveNameDuplicateIssue>? NameDuplicates = null,
     IReadOnlyList<DatabaseCrashRecoveryNotice>? DatabaseCrashRecoveries = null,
     IReadOnlyList<PendingDatabaseCleanupNotice>? PendingDatabaseCleanups = null,
+    IReadOnlyList<StorageOverflowNotice>? StorageOverflows = null,
     bool DeveloperMachineExempt = false);
 
 /// <summary>
@@ -138,6 +140,7 @@ public sealed class HostOverviewService
     private readonly Func<DateTime> _clock;
     private readonly ILogger<HostOverviewService>? _logger;
     private readonly Func<IReadOnlyList<CaseInsensitiveNameDuplicateIssue>> _readNameDuplicates;
+    private readonly Func<IReadOnlyList<StorageOverflowNotice>> _readStorageOverflows;
     private readonly SemaphoreSlim _latestGate = new(1, 1);
     private HostLatestVersion _latest = new(false, null);
     private DateTime _latestUntil = DateTime.MinValue;
@@ -151,18 +154,21 @@ public sealed class HostOverviewService
     /// <param name="clock">The clock (tests).</param>
     /// <param name="logger">The optional logger.</param>
     /// <param name="readNameDuplicates">Optional seam returning bootstrap duplicate-name diagnostics.</param>
+    /// <param name="readStorageOverflows">Optional seam returning storage overflow notices.</param>
     public HostOverviewService(
         IHostSettingsService settings,
         IHttpClientFactory http,
         Func<DateTime>? clock = null,
         ILogger<HostOverviewService>? logger = null,
-        Func<IReadOnlyList<CaseInsensitiveNameDuplicateIssue>>? readNameDuplicates = null)
+        Func<IReadOnlyList<CaseInsensitiveNameDuplicateIssue>>? readNameDuplicates = null,
+        Func<IReadOnlyList<StorageOverflowNotice>>? readStorageOverflows = null)
     {
         this._settings = settings;
         this._http = http;
         this._clock = clock ?? (() => DateTime.UtcNow);
         this._logger = logger;
         this._readNameDuplicates = readNameDuplicates ?? NameDuplicateReportStore.GetCurrentIssues;
+        this._readStorageOverflows = readStorageOverflows ?? StorageOverflowNoticeStore.GetCurrentNotices;
     }
 
     /// <summary>
@@ -237,6 +243,7 @@ public sealed class HostOverviewService
             this._readNameDuplicates(),
             DatabaseRecoveryHealth.CurrentCrashRecoveries,
             DatabaseRecoveryHealth.CurrentPendingCleanups,
+            this._readStorageOverflows(),
             DeveloperHub.IsDeveloperMachineExempt(this._clock()));
         return result with { Problems = Problems(result, incidents) };
     }
@@ -356,6 +363,19 @@ public sealed class HostOverviewService
                     $"Khôi phục snapshot cho '{cleanup.TargetDatabase}' đã thành công, nhưng việc xóa bản sao cũ '{cleanup.BackupDatabase}' thất bại ({cleanup.Reason}) và sẽ được thử lại khi khởi động hoặc dọn dẹp lần sau.",
                     "setup"));
             }
+        }
+
+        if (overview.StorageOverflows is { Count: > 0 } storageOverflows)
+        {
+            var targets = string.Join(", ", storageOverflows
+                .Select(n => string.IsNullOrWhiteSpace(n.CharacterName) ? n.AccountLogin : $"{n.AccountLogin}/{n.CharacterName}")
+                .Where(t => !string.IsNullOrWhiteSpace(t))
+                .Distinct(StringComparer.Ordinal)
+                .Take(3));
+            problems.Add(new HostProblem(
+                $"{storageOverflows.Count} storage overflow notice(s) moved items safely ({targets}). Review details below.",
+                $"{storageOverflows.Count} cảnh báo tràn kho đồ đã chuyển vật phẩm an toàn ({targets}). Xem chi tiết bên dưới.",
+                "#host-storage-overflows"));
         }
 
         return problems;
