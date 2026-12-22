@@ -697,6 +697,8 @@ printf 's9 18096\n' > "$gui_dir/save/primary-season"
 TERM_OUT="$(cd "$gui_dir" && HNMO_GUI=0 HNMO_OSASCRIPT="$tmp/gui-osascript" HNMO_OPEN_BIN="$tmp/fake-open" ./start-hnmo.sh 2>&1)"
 contains "The link is on the panel of the season which runs" "$TERM_OUT" "http://127.0.0.1:18096/create-host-account#host=gui-secret-tok"
 rm -f "$gui_dir/save/primary-season"
+TERM_OUT="$(cd "$gui_dir" && HNMO_GUI=0 HNMO_OSASCRIPT="$tmp/gui-osascript" HNMO_OPEN_BIN="$tmp/fake-open" bash --posix ./start-hnmo.sh 2>&1)"
+contains "Without that file, also as sh: the panel from the settings" "$TERM_OUT" "http://127.0.0.1:18095/create-host-account#host=gui-secret-tok"
 
 # 5) Linux fallback notification (no zenity/kdialog, notify-send only): never leaks #host= or token
 printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "%s/notify.log"\n' "$tmp" > "$tmp/fake-notify"; chmod +x "$tmp/fake-notify"

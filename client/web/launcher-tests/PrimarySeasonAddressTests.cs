@@ -124,11 +124,36 @@ public sealed class PrimarySeasonAddressTests
     }
 
     /// <summary>
-    /// The host links the Hub while Season 9 runs and Season 6.3 is off: the addresses follow once Season 6.3 runs, in the
-    /// launcher and in the server program, which reads the launcher's file.
+    /// The host links the Hub while Season 9 runs and Season 6.3 is off: the addresses follow once Season 6.3 runs. Unlinked
+    /// again, a running Season 6.3 stays in the web game's list.
     /// </summary>
     [Test]
-    public async Task AfterLinkingTheHubTheRunningSeasonStaysPrimaryAsync()
+    public void TheAddressesFollowASeasonTheStartLeftOffOnceItRuns()
+    {
+        var options = this.CreateOptions("s9", "s6,s9", true);
+        var linked = false;
+        var launcher = new GameLauncher(options, this._folder, new StubLifetime(), NullLogger<GameLauncher>.Instance)
+        {
+            OverrideHubLinkReaderForTest = () => new HostHubLinkStatus(linked, null, null, [], null, "test"),
+        };
+        bool IsSeasonSixListed() => JsonSerializer.SerializeToElement(ControlEndpoints.BuildSeasonsPayload(options, launcher, null)).GetProperty("s6").GetBoolean();
+
+        launcher.ApplyUnpermittedBootDownReasons(launcher.EvaluateBootAdmission(HostSettingsStore.TryLoad(options.SettingsFilePath!)!));
+        launcher.MarkRealmRunningForTest("s9", true);
+        Assert.That(launcher.PrimarySeason, Is.EqualTo("s9"));
+        linked = true;
+        Assert.That(launcher.PrimarySeason, Is.EqualTo("s9"), "linked, Season 6.3 not started yet");
+        Assert.That(IsSeasonSixListed(), Is.False);
+        launcher.MarkRealmRunningForTest("s6", true);
+        Assert.That(launcher.PrimarySeason, Is.EqualTo("s6"));
+        Assert.That(IsSeasonSixListed(), Is.True);
+        linked = false;
+        Assert.That(IsSeasonSixListed(), Is.True, "unlinked while it runs");
+    }
+
+    /// <summary>A server program follows the launcher's file; the launcher keeps it up to date and takes it away.</summary>
+    [Test]
+    public async Task AServerProgramFollowsTheLaunchersFileAsync()
     {
         var options = this.CreateOptions("s9", "s6,s9", true);
         var save = Path.Combine(this._folder, "save");
@@ -142,7 +167,11 @@ public sealed class PrimarySeasonAddressTests
 
         using var stop = new CancellationTokenSource();
         var writer = PrimarySeasonWriter.RunAsync(save, () => "s9", () => AdminPort + 1, NullLogger.Instance, stop.Token);
-        await Task.Delay(500);
+        for (var i = 0; i < 100 && PrimarySeasonFile.Read(save) is null; i++)
+        {
+            await Task.Delay(100);
+        }
+
         Assert.That(PrimarySeasonFile.Read(save), Is.EqualTo(("s9", AdminPort + 1)));
         Assert.That(Server(), Is.EqualTo("s9"));
         PrimarySeasonFile.Write(save, "s6", AdminPort);

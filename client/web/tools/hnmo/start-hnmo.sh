@@ -39,9 +39,9 @@ fi
 # The admin panel's port: of the season which runs (HNMO writes "s9 8096" there), otherwise from the settings.
 read_admin_port() {
   local port
-  port="$(sed -n 's/^[a-z0-9]* \([0-9][0-9]*\)$/\1/p' save/primary-season 2>/dev/null | head -1)"
+  port="$(sed -n 's/^[a-z0-9]* \([0-9][0-9]*\)$/\1/p' save/primary-season 2>/dev/null | head -1 || true)"
   if [ -z "$port" ]; then
-    port="$(sed -n 's/.*"AdminPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1)"
+    port="$(sed -n 's/.*"AdminPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1 || true)"
   fi
   echo "${port:-8095}"
 }

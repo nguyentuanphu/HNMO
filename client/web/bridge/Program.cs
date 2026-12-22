@@ -459,6 +459,12 @@ builder.Services.ConfigureHttpJsonOptions(o =>
 });
 if (launcherOptions.Enabled)
 {
+    // One left by a crash names the season of that run; start-hnmo.sh reads it as soon as the secret below is new.
+    if (!isToolCommand && Path.GetDirectoryName(Path.GetFullPath(settingsPath)) is { } oldSeasonFolder)
+    {
+        PrimarySeasonFile.Delete(oldSeasonFolder);
+    }
+
     // The secret between this program and the admin panel it starts; the host's reset command reads it from the save folder.
     launcherOptions.HostSetupToken = HostSetupSecret.Create(Path.GetFullPath(Path.Combine(bridgeRoot, launcherOptions.SavePath)));
 
@@ -541,7 +547,6 @@ if (!isToolCommand)
     // The programs which only read files (the tray icon, start-hnmo.sh, the server programs) learn the primary season here.
     if (launcherOptions.Enabled && Path.GetDirectoryName(Path.GetFullPath(settingsPath)) is { } saveFolder)
     {
-        PrimarySeasonFile.Delete(saveFolder);
         app.Lifetime.ApplicationStarted.Register(() => _ = Task.Run(() => PrimarySeasonWriter.RunAsync(
             saveFolder,
             () => ResolvePrimarySeason(LoadLiveSettings()),

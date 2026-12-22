@@ -1900,8 +1900,9 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
     : await Promise.all([
       // Season 6.3 doesn't answer: a visitor still gets in where another season is open.
       fetchServerList(settings.relay, effectiveConnect).catch(async (error: unknown): Promise<Awaited<ReturnType<typeof fetchServerList>>> => {
-        if (!resume && !go) await whenSettled(discovery, 8_600);
-        if (resume || go || !hasOpenRealm(discovery)) throw error;
+        const mayGoOn = !resume && !go && preferredSeason !== 's6';
+        if (mayGoOn) await whenSettled(discovery, 8_600);
+        if (!mayGoOn || !hasOpenRealm(discovery)) throw error;
         return [];
       }),
       fetchServerMetadata(),

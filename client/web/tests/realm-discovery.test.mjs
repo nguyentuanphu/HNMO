@@ -537,5 +537,5 @@ test('Season 6.3 does not answer: the list goes on with another open season, and
   for (const key of ['s9', 'arena', 'classic']) assert.equal(hasOpenRealm(discovery(key)), true, key);
   assert.equal(hasOpenRealm(discovery('none')), false);
   const mainSrc = fs.readFileSync(path.resolve(__dirname, '../src/main.ts'), 'utf8');
-  assert.match(mainSrc, /if \(resume \|\| go \|\| !hasOpenRealm\(discovery\)\) throw error;/, 'a reconnect and a journey keep their error');
+  assert.match(mainSrc, /const mayGoOn = !resume && !go && preferredSeason !== 's6';[\s\S]*if \(!mayGoOn \|\| !hasOpenRealm\(discovery\)\) throw error;/, 'a reconnect and a journey keep their error');
 });

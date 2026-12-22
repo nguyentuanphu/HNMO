@@ -2053,6 +2053,7 @@ internal static class UpdateApplier
         Func<IReadOnlyList<int>>? resolveAllAdminPorts = null)
     {
         await using var installerPort = new InstallerAdminPort();
+        string? lastProblem = null;
         var delay = TimeSpan.FromSeconds(5);
         while (!cancellationToken.IsCancellationRequested)
         {
@@ -2066,19 +2067,23 @@ internal static class UpdateApplier
             var adminPort = resolveAdminPort();
             var (extraTcpPorts, extraAdminPorts) = ResolveExtraHostPorts(saveDir, adminPort);
             var (healthy, warnings) = await CheckHealthAsync(webPort, adminPort, extraAdminPorts, extraTcpPorts).ConfigureAwait(false);
+            string? portProblem;
             try
             {
                 // Its answer there means "the update is good": only when every season which should run answers.
                 var answer = healthy && IsRunnerInUse(root) && await DoAllAnswerAsync(resolveAllAdminPorts?.Invoke() ?? []).ConfigureAwait(false);
-                if (await installerPort.UpdateAsync(answer ? ReadPlannedAdminPort(folder) : 0, adminPort).ConfigureAwait(false) is { } problem)
-                {
-                    AppendUpdateLog(saveDir, problem);
-                }
+                portProblem = await installerPort.UpdateAsync(answer ? ReadPlannedAdminPort(folder) : 0, adminPort).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 // Never ends this loop: without it nothing confirms the update.
-                AppendUpdateLog(saveDir, $"Answering the installer failed ({ex.GetType().Name}: {ex.Message}); tried again.");
+                portProblem = $"Answering the installer failed ({ex.GetType().Name}: {ex.Message}); tried again.";
+            }
+
+            if (portProblem is not null && portProblem != lastProblem)
+            {
+                AppendUpdateLog(saveDir, portProblem);
+                lastProblem = portProblem;
             }
 
             if (healthy)

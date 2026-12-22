@@ -254,7 +254,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     /// <summary>
     /// Gets the season whose admin panel and game port HNMO shows: the first one which is on and may run. A season which
     /// the start left off (no Hub link, or its old characters couldn't be checked) isn't it while another one runs, also
-    /// when the host has linked the Hub since then and that season is still starting or doesn't start.
+    /// when the host has linked the Hub since then, until that season's program runs.
     /// </summary>
     internal string PrimarySeason
     {
@@ -281,16 +281,27 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
     }
 
+    /// <summary>Gets a value indicating whether Season 6.3's program runs.</summary>
+    internal bool IsSeasonSixRunning => this.IsRealmRunningUnlocked(HnmoSeasonInstance.SeasonSix);
+
     // The seasons the start left off which haven't run since.
     private readonly ConcurrentDictionary<string, bool> _leftOffSeasons = new(StringComparer.OrdinalIgnoreCase);
 
+    private string? DownReasonOf(string season) =>
+        season == HnmoSeasonInstance.SeasonSix ? this._downReason : this.FindSecondary(season)?.DownReason;
+
     private bool IsLeftOff(string season) =>
-        (season == HnmoSeasonInstance.SeasonSix ? this._downReason : this.FindSecondary(season)?.DownReason)
-            is SeasonAdmissionRules.HubLinkRequiredDownReason or SeasonAdmissionRules.GrandfatherProbeFailedDownReason;
+        this.DownReasonOf(season) is SeasonAdmissionRules.HubLinkRequiredDownReason or SeasonAdmissionRules.GrandfatherProbeFailedDownReason;
+
+    // The host, the Hub's switch or another program keeps the season off: the version before the update couldn't run it either.
+    private bool IsKeptFromRunning(string season) =>
+        this.IsLeftOff(season)
+        || this.DownReasonOf(season) is "stopped" or "port-in-use" or "missing-data" or "arena-requires-running-realms"
+        || this.CheckSeasonSwitchStartBlocked(season).Blocked;
 
     /// <summary>
-    /// Gets the admin panel ports of all seasons which should run now: they are on, the start permits them, and it didn't
-    /// leave them off. An update counts as good only when all of them answer.
+    /// Gets the admin panel ports of all seasons which should run now: they are on, the start permits them, and nothing
+    /// outside this version keeps them from running. An update counts as good only when all of them answer.
     /// </summary>
     /// <returns>The ports.</returns>
     internal IReadOnlyList<int> AdminPortsOfSeasonsWhichShouldRun()
@@ -298,7 +309,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         var settings = this.EffectiveHostSettings();
         var permitted = this.EvaluateBootAdmission(settings).PermittedSeasons;
         return [.. HnmoSeasonInstance.EnabledPlayableSeasons(settings)
-            .Where(s => permitted.Contains(s) && !this.IsLeftOff(s))
+            .Where(s => permitted.Contains(s) && !this.IsKeptFromRunning(s))
             .Select(s => new Uri(SecondaryAdminUrl(options, HnmoSeasonInstance.AdminPortOffsetFor(s))).Port)];
     }
 
@@ -892,7 +903,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "portInUse", portMsgEn, portMsgVi, portMsg);
     }
 
-    private void ApplyUnpermittedBootDownReasons(SeasonAdmissionBootPlan bootPlan)
+    internal void ApplyUnpermittedBootDownReasons(SeasonAdmissionBootPlan bootPlan)
     {
         var unknown = bootPlan.UnknownProbeSeasons;
         var hasHubLimit = !bootPlan.Decision.Allowed && bootPlan.Decision.ReasonKey == SeasonAdmissionRules.HubLinkRequiredErrorKey;

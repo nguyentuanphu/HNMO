@@ -1959,8 +1959,9 @@ internal static class ControlEndpoints
         var classicEnabled = live?.ClassicEnabled ?? options.ClassicEnabled;
 
         // Season 6.3 is on but stays off (no Hub link, empty): another season is the primary one. The game would call it
-        // first and never reach the season which runs.
-        if (s6Enabled && (s9Effective || classicEnabled))
+        // first and never reach the season which runs. While its program runs it stays in the list, also when the host has
+        // unlinked the Hub since its start.
+        if (s6Enabled && (s9Effective || classicEnabled) && launcher?.IsSeasonSixRunning != true)
         {
             s6Enabled = (launcher?.PrimarySeason ?? options.PrimarySeason(live)) == HnmoSeasonInstance.SeasonSix;
         }
