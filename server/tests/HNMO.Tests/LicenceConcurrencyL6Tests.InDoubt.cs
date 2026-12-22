@@ -154,7 +154,7 @@ public partial class LicenceConcurrencyL6Tests
         var licence = this.UsePlan("lic-old-pc");
         var now = DateTimeOffset.UtcNow;
         Assert.That(LicenceHighWaterStore.TryAdvance("lic-old-pc", RealMachine, now.AddDays(-40), localUtc: now.AddDays(-40)), Is.True);
-        for (var day = -40; day <= -20; day += 5)
+        for (var day = -40; day <= -5; day += 5)
         {
             LicenceHighWaterStore.MarkUnconfirmed("lic-old-pc", RealMachine, now.AddDays(day));
         }
@@ -241,6 +241,39 @@ public partial class LicenceConcurrencyL6Tests
         // Ended by the hub's own time.
         Assert.That(LicenceHighWaterStore.TryAdvance("lic-end", RealMachine, hub.AddDays(20), localUtc: behind.AddDays(1)), Is.True);
         Assert.That(LicensedPlayerLimit.ApplyLicence(licence, behind.AddDays(1).UtcDateTime), Is.EqualTo(10));
+    }
+
+    /// <summary>A clock that jumps ahead while the server runs, without any contact to the hub meanwhile, doesn't end a licence; the hub's time does.</summary>
+    [Test]
+    public void WrongClock_JumpsAheadWhileRunning_DoesNotEndALicence()
+    {
+        var now = DateTime.UtcNow;
+        var licence = this.UseLicence(this.SignLicenceJson($$"""{"id":"lic-jump","licensee":"Host","maxPlayers":50,"expires":"{{now.AddDays(30):yyyy-MM-dd}}","machine":"{{RealMachine}}"}"""));
+        Assert.That(LicenceHighWaterStore.TryAdvance("lic-jump", RealMachine, now, localUtc: now), Is.True);
+        DeveloperHub.BeginHubContact(now);
+        Assert.That(LicensedPlayerLimit.ApplyLicence(licence, now.AddYears(1)), Is.EqualTo(50));
+        Assert.That(LicenceHighWaterStore.TryAdvance("lic-jump", RealMachine, now.AddDays(40), localUtc: now), Is.True);
+        Assert.That(LicensedPlayerLimit.ApplyLicence(licence, now), Is.EqualTo(10), "ended by the hub's time");
+    }
+
+    /// <summary>A computer that sleeps for longer than the 14 days with a failed try noted wakes up with its plan, before any new try.</summary>
+    /// <param name="hasRecord">Whether the hub confirmed the plan on this computer before (the computer's record then has the note, too).</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task InDoubt_WakesFromSleepWithAFailedTryNoted_KeepsThePlanAsync(bool hasRecord)
+    {
+        var licence = this.UsePlan("lic-sleep");
+        var now = DateTime.UtcNow;
+        if (hasRecord)
+        {
+            await this.BeatAsync("lic-sleep", DateTimeOffset.UtcNow).ConfigureAwait(false);
+        }
+
+        DeveloperHub.BeginHubContact(now);
+        using var client = new HttpClient(new OfflineHandler());
+        await DeveloperHub.SendLicenceHeartbeatAsync(client, hasRealMachineIdOverride: true).ConfigureAwait(false);
+        Assert.That(DeveloperHub.ReadState().FirstHubUnreachableUtc, Is.Not.Null);
+        Assert.That(LicensedPlayerLimit.ApplyLicence(licence, now.AddDays(15)), Is.EqualTo(50));
     }
 
     /// <summary>A plan that can't be confirmed is one line in the log per reason, without the hub's address or its own text.</summary>

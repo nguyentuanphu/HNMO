@@ -476,7 +476,8 @@ public static class LicensedPlayerLimit
 
     /// <summary>
     /// A genuine licence bound to another computer id, in a folder whose plan the hub confirmed before: the system was reinstalled.
-    /// The plan stays on for <see cref="DeveloperHub.HubOfflineGraceDays"/> days, in which the host confirms this computer on the hub.
+    /// The plan stays on for <see cref="DeveloperHub.HubOfflineGraceDays"/> days, in which the host confirms this computer on the hub,
+    /// and after that for good, also while the replacement licence hasn't arrived.
     /// </summary>
     /// <param name="license">The result of the check for this computer.</param>
     /// <param name="licenceText">The licence file's text.</param>
@@ -493,7 +494,9 @@ public static class LicensedPlayerLimit
 
         var bytes = Encoding.UTF8.GetBytes(licenceText);
         var there = _boundLicenseEvaluator?.Invoke(bytes, today, boundTo) ?? PlayerLicense.CheckWithEmbeddedKeys(bytes, boundTo, today);
-        return there.IsValid ? (there, nowUtc - since >= TimeSpan.FromDays(DeveloperHub.HubOfflineGraceDays)) : null;
+        return there.IsValid
+            ? (there, nowUtc - since >= TimeSpan.FromDays(DeveloperHub.HubOfflineGraceDays) && !DeveloperHub.IsComputerConfirmed(licenceText))
+            : null;
     }
 
     /// <summary>For tests: how a licence is checked for the computer id it is bound to.</summary>

@@ -16,7 +16,11 @@ public static partial class DeveloperHub
     /// <summary>How long a program that just started waits for its own first try to reach the hub before older notes count.</summary>
     private static readonly TimeSpan FirstTryWait = TimeSpan.FromHours(2);
 
+    /// <summary>How long a first use on this computer that couldn't be noted waits for the next try.</summary>
+    private static readonly TimeSpan NewComputerNoteInterval = TimeSpan.FromMinutes(5);
+
     private static (DateTime Utc, long Tick)? _hubContactBegan;
+    private static NewComputerUse? _newComputerUse;
 
     /// <summary>
     /// Says that this program just started: what an earlier run (or a restored backup) noted about the hub being out of reach
@@ -32,7 +36,13 @@ public static partial class DeveloperHub
     public static DateTime? PlanUnconfirmedSince(string? licenceFile, DateTime nowUtc)
     {
         var state = NoteHubSwitchedOff(ReadState(), nowUtc);
-        var noted = state.FirstHubUnreachableUtc is { } first && first <= nowUtc ? first : (DateTime?)null;
+        var newHere = NewComputerNoted(licenceFile, nowUtc, state);
+
+        // Long without a try (the computer slept) or from before the plan was used on this computer: those days don't count.
+        var noted = state.FirstHubUnreachableUtc is { } first && first <= nowUtc && !(first < newHere)
+            && !(Url.Length > 0 && nowUtc - state.LastHubFailedUtc >= LicenceHighWaterStore.TryGap)
+                ? first
+                : (DateTime?)null;
         if (StoredRecordOf(licenceFile) is not { } record)
         {
             return noted;
@@ -52,7 +62,7 @@ public static partial class DeveloperHub
         var since = record.UnconfirmedSinceUtc?.UtcDateTime;
 
         // Either of the two places can come from an older backup: a later confirmation in the other one ends its note.
-        if (since > nowUtc
+        if (since > nowUtc || since < newHere || nowUtc - record.LastTriedUtc?.UtcDateTime >= LicenceHighWaterStore.TryGap
             || (string.Equals(state.HeartbeatLicenceId, record.LicenceId, StringComparison.Ordinal) && state.LastHeartbeatUtc is { } confirmed && confirmed > since && confirmed <= nowUtc))
         {
             since = null;
@@ -84,13 +94,21 @@ public static partial class DeveloperHub
 
     /// <summary>
     /// The day a licence's end is compared with. Where this computer's clock and the hub's signed time disagree, the one which
-    /// leaves the licence valid counts; a licence that ended by the hub's own time has ended.
+    /// leaves the licence valid counts; a licence that ended by the hub's own time has ended. A clock that jumps ahead while this
+    /// program runs doesn't end one either.
     /// </summary>
     /// <param name="licenceFile">The licence file's text.</param>
     /// <param name="nowUtc">The time now, by this computer's clock.</param>
     /// <returns>The day.</returns>
     public static DateOnly LicenceDay(string? licenceFile, DateTime nowUtc)
     {
+        if (_hubContactBegan is { } began
+            && began.Utc.AddMilliseconds(Environment.TickCount64 - began.Tick) is var steady
+            && nowUtc - steady > ClockTolerance)
+        {
+            nowUtc = steady;
+        }
+
         if (StoredRecordOf(licenceFile) is not { } record)
         {
             return DateOnly.FromDateTime(nowUtc);
@@ -116,43 +134,48 @@ public static partial class DeveloperHub
     /// <returns>The first use on this computer, or <c>null</c> when the plan was never confirmed in this folder.</returns>
     public static DateTime? NewComputerSince(string? licenceFile, DateTime nowUtc)
     {
-        if (Url.Length == 0 || LicenceIdOf(licenceFile)?.Trim() is not { Length: > 0 } id)
+        if (LicenceIdOf(licenceFile)?.Trim() is not { Length: > 0 } id)
         {
             return null;
         }
 
-        var state = ReadState();
-        if (state.LastHeartbeatHubUtc is null || !string.Equals(state.HeartbeatLicenceId, id, StringComparison.Ordinal))
+        var (state, machine) = (ReadState(), CurrentMachine);
+        var (inState, inStore, inMemory) = FirstUsesNoted(state, id, machine, nowUtc);
+
+        // This computer's own notes were only made for a folder with a confirmation: they stand for it when the state file is lost.
+        if (ConfirmedHubUtcOf(state, id) is null && !IsNotedInState(state, id, machine) && inStore is null && inMemory is null)
         {
             return null;
         }
 
-        var machine = CurrentMachine;
-        var inState = string.Equals(state.NewComputerLicenceId, id, StringComparison.Ordinal)
-            && string.Equals(state.NewComputerMachine, machine, StringComparison.OrdinalIgnoreCase)
-            && state.NewComputerSinceUtc <= nowUtc
-                ? state.NewComputerSinceUtc
-                : null;
-        var inStore = LicenceHighWaterStore.ReadCached(id, machine).Record?.NewComputerSinceUtc?.UtcDateTime;
-        inStore = inStore <= nowUtc ? inStore : null;
-        if (inState is not null)
+        var since = new[] { inState, inStore, inMemory }.Min() ?? nowUtc;
+        var isTriedLately = inMemory is not null && Environment.TickCount64 - _newComputerUse!.NotedTick < NewComputerNoteInterval.TotalMilliseconds;
+        if ((inState is not null && inStore is not null) || isTriedLately)
         {
-            return inStore < inState ? inStore : inState;
+            return since;
         }
 
-        var since = inStore ?? nowUtc;
-        if (inStore is null)
+        // Also kept in memory: where neither place can be written, the days still count.
+        var notBefore = NotBefore(state, id, machine);
+        if (inStore is null
+            && LicenceHighWaterStore.NoteNewComputer(id, machine, AsUtc(since), notBefore is { } day ? AsUtc(day) : null, StateFolderKey) is { } stored
+            && stored.UtcDateTime < since)
         {
-            LicenceHighWaterStore.NoteNewComputer(id, machine, new DateTimeOffset(DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc)));
+            // Another realm of the folder was first.
+            since = stored.UtcDateTime;
         }
 
-        try
+        _newComputerUse = new(id, machine, StateFile, since, Environment.TickCount64);
+        if (inState is null)
         {
-            ChangeState(s => (s.NewComputerLicenceId, s.NewComputerMachine, s.NewComputerSinceUtc) = (id, machine, since));
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // A save folder that can't be written now must not stop a login; the next check notes it.
+            try
+            {
+                ChangeState(s => (s.NewComputerLicenceId, s.NewComputerMachine, s.NewComputerSinceUtc) = (id, machine, since));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // A save folder that can't be written now must not stop a login; a later check notes it.
+            }
         }
 
         return since;
@@ -160,18 +183,78 @@ public static partial class DeveloperHub
 
     /// <summary>Like <see cref="NewComputerSince"/>, but only reads what was noted.</summary>
     /// <param name="licenceFile">The licence file's text.</param>
+    /// <param name="nowUtc">The time now.</param>
     /// <returns>The first use on this computer, or <c>null</c> when nothing was noted.</returns>
-    public static DateTime? NewComputerNoted(string? licenceFile)
-        => ReadState() is { NewComputerSinceUtc: { } since } state
-            && string.Equals(state.NewComputerLicenceId, LicenceIdOf(licenceFile)?.Trim(), StringComparison.Ordinal)
-            && string.Equals(state.NewComputerMachine, CurrentMachine, StringComparison.OrdinalIgnoreCase)
-                ? since
-                : null;
+    public static DateTime? NewComputerNoted(string? licenceFile, DateTime nowUtc) => NewComputerNoted(licenceFile, nowUtc, ReadState());
+
+    /// <summary>Whether the hub confirmed the plan for this computer; a licence file still bound to the former id is then as good as a new one.</summary>
+    /// <param name="licenceFile">The licence file's text.</param>
+    /// <returns><c>true</c>, if so.</returns>
+    public static bool IsComputerConfirmed(string? licenceFile)
+        => LicenceIdOf(licenceFile)?.Trim() is { Length: > 0 } id
+            && ((ReadState() is var state && ConfirmedHubUtcOf(state, id) is not null && string.Equals(state.PlanConfirmedMachine, CurrentMachine, StringComparison.OrdinalIgnoreCase))
+                || StoredRecordOf(licenceFile) is { ConfirmedHubUtc: not null });
+
+    /// <summary>Since when the plan is used on this computer without the host having confirmed the computer on the hub.</summary>
+    /// <param name="licenceFile">The licence file's text.</param>
+    /// <param name="nowUtc">The time now.</param>
+    /// <returns>The first use, or <c>null</c> when there is nothing to confirm.</returns>
+    public static DateTime? ComputerToConfirmSince(string? licenceFile, DateTime nowUtc)
+        => LicenceMachineOf(licenceFile) is not null && !IsBoundTo(licenceFile, CurrentMachine) && !IsBoundTo(licenceFile, LegacyMachineId) && !IsComputerConfirmed(licenceFile)
+            ? NewComputerNoted(licenceFile, nowUtc)
+            : null;
 
     /// <summary>Forgets when this program started; for tests.</summary>
     internal static void ResetHubContact() => _hubContactBegan = null;
 
+    /// <summary>Forgets the first use on this computer kept in memory, like a restart; for tests.</summary>
+    internal static void ResetNewComputerUse() => _newComputerUse = null;
+
     private static string CurrentMachine => MachineId.Length > 0 ? MachineId : HostMachineIdentity.MachineId;
+
+    /// <summary>This folder in the computer's records: no path, only whether it is the same one.</summary>
+    private static string? StateFolderKey
+        => StateFile is { } file && Path.GetDirectoryName(Path.GetFullPath(file)) is { } saveDir ? FolderIdentity.CodeOf(FolderIdentity.FolderOf(saveDir)) : null;
+
+    private static DateTimeOffset AsUtc(DateTime utc) => new(DateTime.SpecifyKind(utc, DateTimeKind.Utc));
+
+    private static DateTime? ConfirmedHubUtcOf(DeveloperHubState state, string id)
+        => string.Equals(state.HeartbeatLicenceId, id, StringComparison.Ordinal) ? state.PlanConfirmedHubUtc : null;
+
+    /// <summary>A first use here can't be earlier than the hub's last confirmation for the former computer: such a note was made with a wrong clock.</summary>
+    private static DateTime? NotBefore(DeveloperHubState state, string id, string machine)
+        => string.Equals(state.PlanConfirmedMachine, machine, StringComparison.OrdinalIgnoreCase) ? null : ConfirmedHubUtcOf(state, id);
+
+    private static bool IsNotedInState(DeveloperHubState state, string id, string machine)
+        => state.NewComputerSinceUtc is not null
+            && string.Equals(state.NewComputerLicenceId, id, StringComparison.Ordinal)
+            && string.Equals(state.NewComputerMachine, machine, StringComparison.OrdinalIgnoreCase);
+
+    private static DateTime? NewComputerNoted(string? licenceFile, DateTime nowUtc, DeveloperHubState state)
+    {
+        if (LicenceIdOf(licenceFile)?.Trim() is not { Length: > 0 } id)
+        {
+            return null;
+        }
+
+        var (inState, inStore, inMemory) = FirstUsesNoted(state, id, CurrentMachine, nowUtc);
+        return new[] { inState, inStore, inMemory }.Min();
+    }
+
+    /// <summary>The first use on this computer as the save folder, the computer and this run know it; only usable notes.</summary>
+    private static (DateTime? InState, DateTime? InStore, DateTime? InMemory) FirstUsesNoted(DeveloperHubState state, string id, string machine, DateTime nowUtc)
+    {
+        var notBefore = NotBefore(state, id, machine);
+        var isConfirmedInFolder = ConfirmedHubUtcOf(state, id) is not null || IsNotedInState(state, id, machine);
+        var record = LicenceHighWaterStore.ReadCached(id, machine).Record;
+        var isRecordUsable = isConfirmedInFolder || (record?.NewComputerFolder is { } folder && folder == StateFolderKey);
+        return (
+            IsNotedInState(state, id, machine) ? Usable(state.NewComputerSinceUtc) : null,
+            isRecordUsable ? Usable(record?.NewComputerSinceUtc?.UtcDateTime) : null,
+            _newComputerUse is { } use && use.Id == id && use.Machine == machine && use.StateFile == StateFile ? Usable(use.SinceUtc) : null);
+
+        DateTime? Usable(DateTime? since) => since <= nowUtc && !(since < notBefore && nowUtc >= notBefore) ? since : null;
+    }
 
     private static LicenceHighWaterStore.LicenceHighWaterRecord? StoredRecordOf(string? licenceFile)
         => LicenceIdOf(licenceFile)?.Trim() is { Length: > 0 } id ? LicenceHighWaterStore.ReadCached(id, CurrentMachine).Record : null;
@@ -214,4 +297,7 @@ public static partial class DeveloperHub
             return state;
         }
     }
+
+    /// <summary>A first use of a licence on this computer.</summary>
+    private sealed record NewComputerUse(string Id, string Machine, string? StateFile, DateTime SinceUtc, long NotedTick);
 }

@@ -1003,6 +1003,37 @@ public sealed class LicencePageTests
         }
     }
 
+    /// <summary>The notice and the button are there as soon as the plan is used on the reinstalled computer, before the hub said anything about it.</summary>
+    [Test]
+    public void ReinstalledComputer_BeforeTheHubAnswered_ShowsNoticeAndHubButton()
+    {
+        var previous = (DeveloperHub.LicenceFile, LicenceHighWaterStore.StoreDirectoryOverrideForTests);
+        var previousHub = Environment.GetEnvironmentVariable("HNMO_DEVELOPER_HUB");
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+            Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "https://hub.invalid");
+            LicenceHighWaterStore.StoreDirectoryOverrideForTests = Path.Combine(this._dir.FullName, "hw-new");
+            LicensedPlayerLimit.ConfigureBuildIntegrity(() => IntegrityStatus.Ok, (_, _) => new PlayerLicense(true, 50, "Test Host", DateOnly.MaxValue, "ok"));
+            LicensedPlayerLimit.ApplyLicence([1, 2, 3]);
+            var payload = Convert.ToBase64String(Encoding.UTF8.GetBytes("""{"id":"plan-first-day","machine":"0f0f0f0f0f0f0f0f"}"""));
+            DeveloperHub.LicenceFile = $$"""{"payload":"{{payload}}","signature":""}""";
+            DeveloperHub.ChangeState(s => (s.HeartbeatLicenceId, s.HeartbeatStatus, s.PlanConfirmedHubUtc, s.PlanConfirmedMachine) = ("plan-first-day", "active", DateTime.UtcNow.AddDays(-1), "0f0f0f0f0f0f0f0f"));
+            Assert.That(this._context.Render<Licence>().FindAll("#server-plan-confirm-computer"), Is.Empty);
+
+            Assert.That(DeveloperHub.NewComputerSince(DeveloperHub.LicenceFile, DateTime.UtcNow), Is.Not.Null);
+            var page = this._context.Render<Licence>();
+            Assert.That(page.Find("#server-plan-heartbeat-alert").TextContent, Does.Contain("The plan stays on until").And.Contain("Confirm this computer"));
+            Assert.That(page.Find("#server-plan-confirm-computer").GetAttribute("href"), Is.EqualTo("https://hub.invalid/account?confirm=computer"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", previousHub);
+            (DeveloperHub.LicenceFile, LicenceHighWaterStore.StoreDirectoryOverrideForTests) = previous;
+            LicensedPlayerLimit.ResetVerification();
+        }
+    }
+
     /// <summary>While the plan is in doubt it stays on and the host is told, in both languages; a short outage isn't mentioned.</summary>
     [Test]
     public void HostIsToldWhileThePlanIsInDoubt()
@@ -1034,7 +1065,7 @@ public sealed class LicencePageTests
             DeveloperHub.LicenceFile = $$"""{"payload":"{{payload}}","signature":""}""";
             Assert.That(LicenceHighWaterStore.TryAdvance("plan-doubt", DeveloperHub.MachineId, DateTimeOffset.UtcNow), Is.True);
             Assert.That(ServerPlanText.HeartbeatAlert(DeveloperHub.ReadState()), Is.Null);
-            File.WriteAllText(Directory.GetFiles(LicenceHighWaterStore.StoreDirectoryOverrideForTests).Single(f => !f.EndsWith(".key", StringComparison.Ordinal)), "{");
+            File.WriteAllText(Directory.GetFiles(LicenceHighWaterStore.StoreDirectoryOverrideForTests).Single(f => Path.GetExtension(f) is ".json" or ".bin"), "{");
             LicenceHighWaterStore.ClearReadCache();
             alert = ServerPlanText.HeartbeatAlert(DeveloperHub.ReadState());
             Assert.That(alert?.En, Does.Contain("The plan stays on"));

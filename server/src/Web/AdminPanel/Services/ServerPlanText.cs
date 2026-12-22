@@ -190,14 +190,17 @@ public static partial class ServerPlanText
     }
 
     /// <summary>
-    /// Gets whether the host has to confirm this computer on the hub, because the system was reinstalled or its id or key is new.
+    /// Gets whether the host has to confirm this computer on the hub, because the system was reinstalled or its id or key is new:
+    /// the hub said so, or the plan is used here since a reinstall and the hub hasn't confirmed this computer (it may not have answered).
     /// The notice then has the button which opens the hub (<see cref="ConfirmComputerUrl"/>).
     /// </summary>
     /// <param name="hub">Current persisted Hub state.</param>
     /// <returns><c>true</c>, if so.</returns>
     public static bool IsComputerToConfirm(DeveloperHubState? hub)
-        => hub is { HeartbeatStatus: DeveloperHub.ConfirmComputerStatus }
-            && string.Equals(hub.HeartbeatLicenceId, DeveloperHub.LicenceIdOf(DeveloperHub.LicenceFile)?.Trim(), StringComparison.Ordinal);
+        => (hub is { HeartbeatStatus: DeveloperHub.ConfirmComputerStatus }
+                && string.Equals(hub.HeartbeatLicenceId, DeveloperHub.LicenceIdOf(DeveloperHub.LicenceFile)?.Trim(), StringComparison.Ordinal))
+            || ((LicensedPlayerLimit.HasVerifiedEntitlement || LicensedPlayerLimit.IsWaitingForConfirmation)
+                && DeveloperHub.ComputerToConfirmSince(DeveloperHub.LicenceFile, DateTime.UtcNow) is not null);
 
     /// <summary>Gets the hub page on which the host confirms this computer; empty when the hub is switched off.</summary>
     public static string ConfirmComputerUrl => DeveloperHubAddress.ConfirmComputer;
@@ -205,21 +208,29 @@ public static partial class ServerPlanText
     private static (string En, string Vi, string AlertClass) ConfirmComputerNotice(DateTime nowUtc)
     {
         var free = LicensedPlayerLimit.DefaultMaximum;
-        const string HowEn = "Confirm this computer on the Hub: sign in with the Google account linked to the plan. You can do this yourself once in 90 days.";
-        const string HowVi = "Hãy xác nhận máy này trên Hub: đăng nhập bằng tài khoản Google đã liên kết với gói. Bạn tự làm được một lần trong 90 ngày.";
+        const string WhyEn = "This server plan is for another computer, or for this one from before a reinstall.";
+        const string WhyVi = "Gói máy chủ này dành cho máy khác hoặc cho máy này trước khi cài lại.";
+        var howEn = "Confirm this computer on the Hub: sign in with the Google account linked to the plan. You can do this yourself once in 90 days.";
+        var howVi = "Hãy xác nhận máy này trên Hub: đăng nhập bằng tài khoản Google đã liên kết với gói. Bạn tự làm được một lần trong 90 ngày.";
+        if (DeveloperHub.Url.Length == 0)
+        {
+            howEn = $"The connection to the Hub is switched off on this server. Switch it on (remove the setting {DeveloperHubAddress.EnvironmentVariableName}) and restart HNMO. {howEn}";
+            howVi = $"Kết nối tới Hub đang tắt trên máy chủ này. Hãy bật lại (bỏ thiết lập {DeveloperHubAddress.EnvironmentVariableName}) và khởi động lại HNMO. {howVi}";
+        }
+
         if (!LicensedPlayerLimit.HasVerifiedEntitlement)
         {
             return (
-                $"The Hub knows this server plan on another computer or from before a reinstall. The server continues with the Community plan's {free}-player limit and all features. {HowEn} The plan then comes back by itself.",
-                $"Hub ghi nhận gói máy chủ này ở máy khác hoặc trước khi cài lại máy. Máy chủ vẫn chạy ở giới hạn {free} người chơi của gói Cộng đồng với đầy đủ tính năng. {HowVi} Sau đó gói tự trở lại.",
+                $"{WhyEn} The server continues with the Community plan's {free}-player limit and all features. {howEn} The plan then comes back by itself.",
+                $"{WhyVi} Máy chủ vẫn chạy ở giới hạn {free} người chơi của gói Cộng đồng với đầy đủ tính năng. {howVi} Sau đó gói tự trở lại.",
                 "alert-warning");
         }
 
-        var starts = new[] { DeveloperHub.NewComputerNoted(DeveloperHub.LicenceFile), DeveloperHub.PlanUnconfirmedSince(DeveloperHub.LicenceFile, nowUtc) };
+        var starts = new[] { DeveloperHub.ComputerToConfirmSince(DeveloperHub.LicenceFile, nowUtc), DeveloperHub.PlanUnconfirmedSince(DeveloperHub.LicenceFile, nowUtc) };
         var until = (starts.Min() ?? nowUtc).AddDays(DeveloperHub.HubOfflineGraceDays).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         return (
-            $"The Hub knows this server plan on another computer or from before a reinstall. The plan stays on until {until}. {HowEn}",
-            $"Hub ghi nhận gói máy chủ này ở máy khác hoặc trước khi cài lại máy. Gói vẫn bật đến ngày {until}. {HowVi}",
+            $"{WhyEn} The plan stays on until {until}. {howEn}",
+            $"{WhyVi} Gói vẫn bật đến ngày {until}. {howVi}",
             "alert-warning");
     }
 

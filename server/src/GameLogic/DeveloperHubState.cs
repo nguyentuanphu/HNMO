@@ -81,6 +81,12 @@ public sealed class DeveloperHubState
     /// <summary>Gets or sets the highest verified heartbeat revision.</summary>
     public long HeartbeatRevision { get; set; }
 
+    /// <summary>Gets or sets the hub's time of the last answer that confirmed <see cref="HeartbeatLicenceId"/> for this folder (UTC).</summary>
+    public DateTime? PlanConfirmedHubUtc { get; set; }
+
+    /// <summary>Gets or sets the id of the computer <see cref="PlanConfirmedHubUtc"/> is about.</summary>
+    public string? PlanConfirmedMachine { get; set; }
+
     /// <summary>Gets or sets the licence, bound to another computer id, which this folder uses since <see cref="NewComputerSinceUtc"/>.</summary>
     public string? NewComputerLicenceId { get; set; }
 

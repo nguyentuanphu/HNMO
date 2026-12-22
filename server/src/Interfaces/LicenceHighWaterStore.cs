@@ -36,6 +36,7 @@ public static class LicenceHighWaterStore
 
     private static readonly TimeSpan TryNoteInterval = TimeSpan.FromHours(12);
     private static readonly TimeSpan ReadCacheLifetime = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan RecordLockWait = TimeSpan.FromSeconds(1);
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     private static readonly Lock Sync = new();
     private static readonly Dictionary<(string LicenceId, string MachineId), (long ReadAt, LicenceHighWaterReadResult Result)> ReadCache = [];
@@ -80,6 +81,8 @@ public static class LicenceHighWaterStore
     /// <param name="LastTriedUtc">This computer's own time of a recent failed try (renewed twice a day).</param>
     /// <param name="LegacyMovedHere"><c>true</c> when the licence moved from the old computer-name id to the real id of this very computer.</param>
     /// <param name="NewComputerSinceUtc">This computer's own time when the licence, bound to another computer id, was first used here.</param>
+    /// <param name="NewComputerFolder">The folder (a hash) in which it was first used here.</param>
+    /// <param name="ConfirmedHubUtc">The hub's time of the last answer that confirmed the licence for this computer.</param>
     public sealed record LicenceHighWaterRecord(
         int Version,
         string LicenceId,
@@ -92,7 +95,9 @@ public static class LicenceHighWaterStore
         DateTimeOffset? UnconfirmedSinceUtc = null,
         DateTimeOffset? LastTriedUtc = null,
         bool LegacyMovedHere = false,
-        DateTimeOffset? NewComputerSinceUtc = null)
+        DateTimeOffset? NewComputerSinceUtc = null,
+        string? NewComputerFolder = null,
+        DateTimeOffset? ConfirmedHubUtc = null)
     {
         /// <summary>Gets a value indicating whether the hub ever confirmed the licence on this computer.</summary>
         [System.Text.Json.Serialization.JsonIgnore]
@@ -179,6 +184,7 @@ public static class LicenceHighWaterStore
     /// <param name="localUtc">This computer's time when the lease arrived.</param>
     /// <param name="legacyMovedHere">Whether the replacement for this computer's real id was installed here.</param>
     /// <param name="replacesWithdrawal">Whether a stored withdrawal is older than what the hub said since (a restored computer).</param>
+    /// <param name="confirmsPlan">Whether the lease confirms the licence for this computer.</param>
     /// <returns><see langword="true"/> if persisted cleanly; otherwise <see langword="false"/>.</returns>
     public static bool TryAdvance(
         string licenceId,
@@ -189,7 +195,8 @@ public static class LicenceHighWaterStore
         long revision = 0,
         DateTimeOffset? localUtc = null,
         bool legacyMovedHere = false,
-        bool replacesWithdrawal = false)
+        bool replacesWithdrawal = false,
+        bool confirmsPlan = false)
     {
         if (string.IsNullOrWhiteSpace(licenceId) || string.IsNullOrWhiteSpace(machineId))
         {
@@ -203,6 +210,7 @@ public static class LicenceHighWaterStore
 
         lock (Sync)
         {
+            using var recordLock = LockRecord(normalizedLicence, normalizedMachine);
             ReadCache.Clear();
             var current = ReadCore(normalizedLicence, normalizedMachine).Record;
             var isNewer = current is null || utc >= current.LastHubUtc.ToUniversalTime();
@@ -218,7 +226,9 @@ public static class LicenceHighWaterStore
                 null,
                 null,
                 legacyMovedHere || current is { LegacyMovedHere: true },
-                current?.NewComputerSinceUtc);
+                current?.NewComputerSinceUtc,
+                current?.NewComputerFolder,
+                confirmsPlan ? utc : current?.ConfirmedHubUtc);
 
             return TryWrite(updated, useUnix);
         }
@@ -235,10 +245,16 @@ public static class LicenceHighWaterStore
             return;
         }
 
-        var now = localUtc.ToUniversalTime();
+        var (id, machine, now) = (licenceId.Trim(), machineId.Trim().ToLowerInvariant(), localUtc.ToUniversalTime());
         lock (Sync)
         {
-            if (ReadCore(licenceId.Trim(), machineId.Trim().ToLowerInvariant()).Record is { } current && IsNoteDue(current, now))
+            if (ReadCore(id, machine).Record is not { } seen || !IsNoteDue(seen, now))
+            {
+                return;
+            }
+
+            using var recordLock = LockRecord(id, machine);
+            if (ReadCore(id, machine).Record is { } current && IsNoteDue(current, now))
             {
                 ReadCache.Clear();
                 var isNew = current.UnconfirmedSinceUtc is not { } since || since > now || current.LastTriedUtc is not { } tried || now - tried >= TryGap;
@@ -249,13 +265,15 @@ public static class LicenceHighWaterStore
 
     /// <summary>
     /// Notes since when a licence bound to another computer id is used on this computer (a reinstalled system or a new disk). The
-    /// first time counts, also after the folder was copied again.
+    /// first time counts, also after the folder was copied again; only one noted while the clock was wrong is replaced.
     /// </summary>
     /// <param name="licenceId">Paid licence identifier.</param>
     /// <param name="machineId">This computer's identifier.</param>
     /// <param name="localUtc">This computer's time of the first use.</param>
+    /// <param name="notBeforeUtc">When the hub last confirmed the licence elsewhere: a first use here can't be earlier.</param>
+    /// <param name="folder">The folder (a hash) in which it is used.</param>
     /// <returns>The first use noted, or <c>null</c> when it can't be saved here.</returns>
-    public static DateTimeOffset? NoteNewComputer(string licenceId, string machineId, DateTimeOffset localUtc)
+    public static DateTimeOffset? NoteNewComputer(string licenceId, string machineId, DateTimeOffset localUtc, DateTimeOffset? notBeforeUtc = null, string? folder = null)
     {
         if (string.IsNullOrWhiteSpace(licenceId) || string.IsNullOrWhiteSpace(machineId))
         {
@@ -265,14 +283,16 @@ public static class LicenceHighWaterStore
         var (id, machine, now) = (licenceId.Trim(), machineId.Trim().ToLowerInvariant(), localUtc.ToUniversalTime());
         lock (Sync)
         {
+            // Two realms of the folder can note it at the same moment, or one while another saves the hub's answer.
+            using var recordLock = LockRecord(id, machine);
+            ReadCache.Clear();
             var current = ReadCore(id, machine).Record;
-            if (current?.NewComputerSinceUtc is { } since && since <= now)
+            if (current?.NewComputerSinceUtc is { } since && since <= now && !(since < notBeforeUtc && now >= notBeforeUtc))
             {
                 return since;
             }
 
-            ReadCache.Clear();
-            var updated = (current ?? new LicenceHighWaterRecord(CurrentVersion, id, machine, DateTimeOffset.UnixEpoch, false, false, 0)) with { NewComputerSinceUtc = now };
+            var updated = (current ?? new LicenceHighWaterRecord(CurrentVersion, id, machine, DateTimeOffset.UnixEpoch, false, false, 0)) with { NewComputerSinceUtc = now, NewComputerFolder = folder };
             return TryWrite(updated, ForceUnixFormatForTests || !OperatingSystem.IsWindows()) ? now : null;
         }
     }
@@ -286,6 +306,33 @@ public static class LicenceHighWaterStore
         ArgumentNullException.ThrowIfNull(record);
         return record.UnconfirmedSinceUtc is not { } since || since > nowUtc
             || record.LastTriedUtc is not { } tried || tried > nowUtc || nowUtc - tried >= TryNoteInterval;
+    }
+
+    /// <summary>
+    /// Takes the record's lock for a change (read, change, write), so the programs of a folder don't lose each other's. Always the
+    /// innermost lock: whoever holds it never takes the save folder's state lock. Without one the change is made all the same.
+    /// </summary>
+    private static IDisposable? LockRecord(string licenceId, string machineId)
+    {
+        foreach (var storeDir in ResolveStoreDirectories())
+        {
+            try
+            {
+                UnixStatePathGuard.EnsureDirectory0700(storeDir);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                continue;
+            }
+
+            var path = ResolveRecordPath(storeDir, licenceId, machineId);
+            if (!UnixStatePathGuard.IsSymlink(SharedStateFile.LockFileOf(path)) && SharedStateFile.Lock(path, RecordLockWait) is { } taken)
+            {
+                return taken;
+            }
+        }
+
+        return null;
     }
 
     private static bool TryWrite(LicenceHighWaterRecord record, bool useUnix)

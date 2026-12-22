@@ -371,6 +371,8 @@ public static partial class DeveloperHub
         state.HeartbeatNoticeEn = null;
         state.HeartbeatNoticeVi = null;
         state.LastHeartbeatHubUtc = null;
+        state.PlanConfirmedHubUtc = null;
+        state.PlanConfirmedMachine = null;
     }
 
     private static void RememberLegacyRetired(DeveloperHubState state, string licenceId)
@@ -390,6 +392,7 @@ public static partial class DeveloperHub
 
         // With a replacement licence in the answer, the old binding is retired once the replacement is installed (ConfirmLegacyMove).
         var retireNow = retireLegacy && string.IsNullOrWhiteSpace(claims.MigratedLicence);
+        var isConfirmation = !claims.WithdrawnExtras && claims.Status is "active" or "concurrent-flagged";
         var claimsHubUtc = claims.HubUtc.ToUniversalTime();
         var stored = existingHw.Record;
         var before = ReadState();
@@ -409,7 +412,8 @@ public static partial class DeveloperHub
             retireNow,
             claims.Revision,
             new DateTimeOffset(DateTime.SpecifyKind(now, DateTimeKind.Utc)),
-            replacesWithdrawal: givenBackSinceStored);
+            replacesWithdrawal: givenBackSinceStored,
+            confirmsPlan: isConfirmation);
         var storedAllowsClear = stored is not { WithdrawnExtras: true }
             || (hwAdvanced && (givenBackSinceStored || (claims.Revision > stored.LastRevision && claimsHubUtc >= stored.LastHubUtc.ToUniversalTime())));
         var isLaterThanState = before.LastHeartbeatHubUtc is not { } lastHubUtc || claimsHubUtc.UtcDateTime >= lastHubUtc;
@@ -468,6 +472,12 @@ public static partial class DeveloperHub
                 s.HeartbeatWithdrawnExtras = false;
                 s.HeartbeatNoticeEn = claims.NoticeEn;
                 s.HeartbeatNoticeVi = claims.NoticeVi;
+                if (isConfirmation)
+                {
+                    s.PlanConfirmedHubUtc = claims.HubUtc.UtcDateTime;
+                    s.PlanConfirmedMachine = claims.Machine;
+                }
+
                 if (canClearWithdrawn)
                 {
                     s.WithdrawnLicences.RemoveAll(id => string.Equals(id, claims.LicenceId, StringComparison.Ordinal));

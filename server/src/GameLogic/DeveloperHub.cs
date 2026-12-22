@@ -1095,6 +1095,7 @@ public static partial class DeveloperHub
             _memoryState = null;
             _lastGoodState = null;
             ResetHubContact();
+            ResetNewComputerUse();
             LastVerifiedKillsByStore.Clear();
             LastVerifiedPoliciesByStore.Clear();
             Volatile.Write(ref _testFeaturePolicyPublicKeyPem, null);
