@@ -1237,7 +1237,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         {
             var builder = new Npgsql.NpgsqlConnectionStringBuilder
             {
-                Host = settings.DatabaseHost,
+                Host = HNMO.Persistence.EntityFramework.DatabaseConnectionStringHelper.DialedHost(settings.DatabaseHost),
                 Port = settings.DatabasePort,
                 Database = settings.DatabaseName,
                 Username = settings.DatabaseUser,

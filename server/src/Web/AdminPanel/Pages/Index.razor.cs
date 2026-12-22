@@ -74,6 +74,10 @@ public partial class Index : IDisposable
 
     private bool _isDisposed;
 
+    private bool _isLoaded;
+
+    private IDisposable? _firstDraw;
+
     [CascadingParameter]
     private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
 
@@ -96,6 +100,7 @@ public partial class Index : IDisposable
     public void Dispose()
     {
         this._isDisposed = true;
+        this._firstDraw?.Dispose();
         if (this._uiPrefs is not null)
         {
             this._uiPrefs.Changed -= this.OnUiPreferencesChanged;
@@ -104,6 +109,8 @@ public partial class Index : IDisposable
         this.ServerProvider.PropertyChanged -= this.OnServerProviderPropertyChanged;
         this.UnsubscribeFromServers();
     }
+
+    private const string FirstDrawName = "dashboard";
 
     /// <summary>The address the old Host page (/host) now opens: its overview on the Dashboard (i045).</summary>
     internal const string HostOverviewAddress = "./#host-overview";
@@ -129,16 +136,30 @@ public partial class Index : IDisposable
             this._uiPrefs.Changed += this.OnUiPreferencesChanged;
         }
 
-        await this.RefreshAdvancedToolsPreferenceAsync().ConfigureAwait(true);
-
         // The game servers are only available in the all-in-one deployment.
         this._isGlobalMessageAvailable = this.ServiceProvider.GetService<IDictionary<int, IGameServer>>() is not null;
         this._hubLinkStatus = this.ServiceProvider.GetService<IHostHubLinkService>()?.GetOfflineStatus()
             ?? DeveloperHub.IsHostLinkedToHub();
 
         this.LoadChecklist();
+
+        // Before the first await: the live page then draws the same as the first draw, without empty cards in between.
+        this._firstDraw = FirstDraw.Keep(this.ServiceProvider, FirstDrawName, () => this._isLoaded ? this.CurrentDraw() : null);
+        var restored = FirstDraw.Take<DashboardDraw>(this.ServiceProvider, FirstDrawName);
+        if (restored is not null)
+        {
+            this.Restore(restored);
+        }
+
+        await this.RefreshAdvancedToolsPreferenceAsync().ConfigureAwait(true);
         if (await this.TryAutoOpenWizardAsync().ConfigureAwait(true))
         {
+            return;
+        }
+
+        if (restored is not null)
+        {
+            this._isLoaded = true;
             return;
         }
 
@@ -147,6 +168,38 @@ public partial class Index : IDisposable
         await this.CheckAuditChainAsync().ConfigureAwait(true);
         await this.LoadBannedWordsNoticeAsync().ConfigureAwait(true);
         await this.LoadStatisticsAsync().ConfigureAwait(true);
+        this._isLoaded = true;
+    }
+
+    private DashboardDraw CurrentDraw() => new(
+        this._accountStatistics,
+        this._guildStatistics,
+        this._checklist,
+        this._weeklyAdminGifts,
+        this._auditChainWarning,
+        this._auditChainUnknown,
+        this._testAccountReviewAccounts,
+        this._showBannedWordsMigrationNotice,
+        this._timeZones,
+        this._selectedTimeZoneId,
+        this._isAdministrator,
+        this._showAdvancedTools);
+
+    private void Restore(DashboardDraw draw)
+    {
+        this._accountStatistics = draw.AccountStatistics;
+        this._guildStatistics = draw.GuildStatistics;
+        this._isLoadingStatistics = false;
+        this._checklist = draw.Checklist;
+        this._weeklyAdminGifts = draw.WeeklyAdminGifts;
+        this._auditChainWarning = draw.AuditChainWarning;
+        this._auditChainUnknown = draw.AuditChainUnknown;
+        this._testAccountReviewAccounts = draw.TestAccountReviewAccounts;
+        this._showBannedWordsMigrationNotice = draw.ShowBannedWordsMigrationNotice;
+        this._timeZones = draw.TimeZones;
+        this._selectedTimeZoneId = draw.SelectedTimeZoneId;
+        this._isAdministrator = draw.IsAdministrator;
+        this._showAdvancedTools = draw.ShowAdvancedTools;
     }
 
     private static string L(string en, string vi)
@@ -758,4 +811,19 @@ public partial class Index : IDisposable
             server.PropertyChanged -= this.OnServerPropertyChanged;
         }
     }
+
+    /// <summary>What the first draw of the dashboard loaded, for the live page (<see cref="FirstDraw"/>).</summary>
+    private sealed record DashboardDraw(
+        AccountStatistics? AccountStatistics,
+        GuildStatistics? GuildStatistics,
+        SetupWizardChecklistState Checklist,
+        WeeklyAdminGiftReport? WeeklyAdminGifts,
+        string? AuditChainWarning,
+        string? AuditChainUnknown,
+        IReadOnlyCollection<string> TestAccountReviewAccounts,
+        bool ShowBannedWordsMigrationNotice,
+        IReadOnlyCollection<TimeZoneInfo> TimeZones,
+        string SelectedTimeZoneId,
+        bool IsAdministrator,
+        bool ShowAdvancedTools);
 }

@@ -105,6 +105,36 @@ public class IndexPageTests
         });
     }
 
+    /// <summary>
+    /// The live page starts with the numbers the first draw showed and doesn't load them again (owner, 23 Dec 2026: a
+    /// season change flickered).
+    /// </summary>
+    [Test]
+    public void TheLivePageStartsWithTheNumbersOfTheFirstDraw()
+    {
+        var store = new FirstDraw();
+        string? key;
+        using (var first = CreateContext(isAdministrator: false))
+        {
+            first.Services.AddSingleton(store);
+            var state = first.AddBunitPersistentComponentState();
+            var page = first.Render<Index>();
+            page.WaitForState(() => page.FindAll(".statistic-value").Any(v => v.TextContent.Trim() == 56.ToString("N0")));
+            state.TriggerOnPersisting();
+            Assert.That(state.TryTake("first-draw-dashboard", out key), Is.True);
+        }
+
+        using var live = CreateContext(isAdministrator: false);
+        live.Services.AddSingleton(store);
+        live.AddBunitPersistentComponentState().Persist("first-draw-dashboard", key);
+        var persistence = Mock.Get(live.Services.GetRequiredService<IPersistenceContextProvider>());
+        persistence.Setup(p => p.CreateNewPlayerContext(It.IsAny<GameConfiguration>())).Throws(new InvalidOperationException("Not asked again"));
+        persistence.Setup(p => p.CreateNewGuildContext()).Throws(new InvalidOperationException("Not asked again"));
+        var values = live.Render<Index>().FindAll(".statistic-value").Select(v => v.TextContent.Trim()).ToList();
+        Assert.That(values[2], Is.EqualTo(1234.ToString("N0")));
+        Assert.That(values[3], Is.EqualTo(56.ToString("N0")));
+    }
+
     /// <summary>The host section (the former Host page, i045) is on the Dashboard for administrators only.</summary>
     /// <param name="isAdministrator">Whether the person is an Administrator.</param>
     [TestCase(true)]
@@ -144,6 +174,24 @@ public class IndexPageTests
 
         Assert.That(checklistLinks, Does.Contain("host-profile"));
         Assert.That(checklistLinks, Does.Not.Contain("game-name"));
+    }
+
+    /// <summary>Owner 23 Dec: once the wizard is finished, the checklist is folded to its title line with "Done"; a click opens it.</summary>
+    /// <param name="isFinished">Whether the wizard is finished.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void FinishSetupChecklistIsFoldedOnceDone(bool isFinished)
+    {
+        var wizard = new Mock<ISetupWizardService>();
+        wizard.Setup(w => w.LoadChecklist()).Returns(new SetupWizardChecklistState { WizardCompleted = isFinished });
+        using var context = CreateContext(isAdministrator: true);
+        context.Services.AddSingleton(wizard.Object);
+
+        var checklist = context.Render<Index>().Find("#finish-setup-checklist");
+
+        Assert.That(checklist.LocalName, Is.EqualTo("details"));
+        Assert.That(checklist.HasAttribute("open"), Is.EqualTo(!isFinished));
+        Assert.That(checklist.QuerySelectorAll("summary #finish-setup-done"), Has.Length.EqualTo(isFinished ? 1 : 0));
     }
 
     /// <summary>Non-administrators cannot see the finish-setup checklist or toggle checklist items.</summary>
