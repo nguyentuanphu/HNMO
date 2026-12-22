@@ -35,7 +35,7 @@ else
                     id="wizard-step-tab-@step"
                     class="wizard-step-btn @(active ? "is-active" : done ? "is-done" : string.Empty)"
                     aria-current="@(active ? "step" : null)"
-                    title="@this.StepTitle(step)"
+                    title="@($"{step}. {this.StepTitle(step)}")"
                     @onclick="() => this.GoToStep(step)">
                 <span class="wizard-step-num">@step</span>
                 <span class="wizard-step-label">@this.StepTitle(step)</span>
@@ -187,7 +187,7 @@ else
                         }
                         else
                         {
-                            @L("Unlinked limit: 1 active season (paid plans never bypass Hub linking). Link your free Hub account above to unlock all 4 seasons together.", "Giới hạn khi chưa liên kết: 1 mùa giải hoạt động (gói trả phí không thay thế liên kết Hub). Hãy liên kết tài khoản Hub miễn phí ở trên để mở khóa cả 4 mùa giải cùng lúc.")
+                            @L("Unlinked limit: 1 active season. Link your free Hub account above to unlock all 4 seasons together.", "Giới hạn khi chưa liên kết: 1 mùa giải hoạt động. Hãy liên kết tài khoản Hub miễn phí ở trên để mở khóa cả 4 mùa giải cùng lúc.")
                         }
                     </div>
                 }
