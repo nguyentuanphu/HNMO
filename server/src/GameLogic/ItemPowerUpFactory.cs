@@ -58,7 +58,7 @@ public class ItemPowerUpFactory : IItemPowerUpFactory
         }
 
         if ((item.ItemSlot < InventoryConstants.FirstEquippableItemSlotIndex || item.ItemSlot > InventoryConstants.LastEquippableItemSlotIndex)
-            && !item.IsBagCharm())
+            && !(item.IsBagCharm() && item.ItemSlot < InventoryConstants.FirstStoreItemSlotIndex))
         {
             yield break;
         }
