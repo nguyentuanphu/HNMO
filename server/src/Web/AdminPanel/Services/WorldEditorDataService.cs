@@ -907,6 +907,8 @@ public sealed class WorldEditorDataService : IDisposable
         return null;
     }
 
+    internal (string? ServerDataDir, string? WebDataDir) GetResolvedDirectories() => this.ResolveDirectories();
+
     private (string? ServerDataDir, string? WebDataDir) ResolveDirectories()
     {
         if (this._explicitServerDataDir is not null || this._explicitWebDataDir is not null)

@@ -455,7 +455,10 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
             Assert.That(RelayRouting.Decide(IPAddress.Loopback, classicConnectPort, true, true, offset, catalog, NoRefuse).Realm, Is.EqualTo("classic"));
 
             var portsJson = await host.Client.GetStringAsync("/api/control/ports").ConfigureAwait(false);
-            Assert.That(portsJson, Does.Contain("\"classic\""));
+            Assert.That(portsJson, Does.Contain(env.ConnectPort.ToString()));
+            Assert.That(portsJson, Does.Contain(env.S9ConnectPort.ToString()));
+            Assert.That(portsJson, Does.Contain(env.ArenaConnectPort.ToString()));
+            Assert.That(portsJson, Does.Not.Contain("44405"));
 
             // Disabled canonical "classic" refuses cleanly (400 seasonDisabled), and unregistered unknown realm fails closed (400 unknownRealm), without affecting s6/s9/arena.
             using (var classicResp = await host.Client.PostAsync("/api/control/realms/classic/start", null).ConfigureAwait(false))

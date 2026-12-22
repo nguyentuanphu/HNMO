@@ -21,6 +21,7 @@ using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.Interfaces;
+using HNMO.Persistence;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -41,6 +42,7 @@ public sealed class MarketPlugIn :
     private readonly SemaphoreSlim _accessGate = new(1, 1);
     private (MarketConfiguration Config, MarketEngine Engine)? _engine;
     private DateTime _lastExpireUtc = DateTime.MinValue;
+    private int _reconciling;
 
     /// <inheritdoc />
     public MarketConfiguration? Configuration { get; set; }
@@ -119,17 +121,42 @@ public sealed class MarketPlugIn :
     }
 
     /// <inheritdoc />
-    public ValueTask ExecuteTaskAsync(GameContext gameContext)
+    public async ValueTask ExecuteTaskAsync(GameContext gameContext)
     {
         var utcNow = DateTime.UtcNow;
         if (utcNow - this._lastExpireUtc < TimeSpan.FromMinutes(1))
         {
-            return ValueTask.CompletedTask;
+            return;
         }
 
-        this._lastExpireUtc = utcNow;
-        this.GetEngine().ExpireDueListings(utcNow);
-        return ValueTask.CompletedTask;
+        if (Interlocked.Exchange(ref this._reconciling, 1) == 1)
+        {
+            return;
+        }
+
+        try
+        {
+            this._lastExpireUtc = utcNow;
+            var engine = this.GetEngine();
+            engine.ExpireDueListings(utcNow);
+            var logger = gameContext.LoggerFactory.CreateLogger<MarketPlugIn>();
+            await MarketReconciler.ReconcilePendingPurchasesAsync(
+                engine,
+                gameContext.PersistenceContextProvider,
+                null,
+                gameContext.Configuration,
+                logger,
+                MarketReconciler.DefaultMinAgeForRelease).ConfigureAwait(false);
+            await MarketReconciler.ReconcileCoinPayoutsInGameAsync(engine, gameContext, logger).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            gameContext.LoggerFactory.CreateLogger<MarketPlugIn>().LogWarning(ex, "Market: periodic reconciliation tick failed.");
+        }
+        finally
+        {
+            Interlocked.Exchange(ref this._reconciling, 0);
+        }
     }
 
     /// <inheritdoc />
@@ -137,6 +164,11 @@ public sealed class MarketPlugIn :
     {
         if (currentState == PlayerState.EnteredWorld && player.SelectedCharacter is not null)
         {
+            if (player.Account?.LoginName is { Length: > 0 } login)
+            {
+                await MarketReconciler.ReconcileCoinPayoutsInGameAsync(this.GetEngine(), player.GameContext, player.Logger, sellerLoginFilter: login).ConfigureAwait(false);
+            }
+
             await this.SendStateAsync(player, requested: false).ConfigureAwait(false);
         }
     }
@@ -185,7 +217,10 @@ public sealed class MarketPlugIn :
     /// <param name="currency">Requested currency.</param>
     /// <param name="price">Asking price.</param>
     /// <returns>A task representing the listing.</returns>
-    public async ValueTask ListItemAsync(Player player, byte slot, MarketCurrency currency, int price)
+    public ValueTask ListItemAsync(Player player, byte slot, MarketCurrency currency, int price)
+        => player.RunPersistenceExclusiveAsync(() => this.ListItemLockedAsync(player, slot, currency, price));
+
+    private async ValueTask ListItemLockedAsync(Player player, byte slot, MarketCurrency currency, int price)
     {
         var login = player.Account?.LoginName;
         var charName = player.SelectedCharacter?.Name;
@@ -266,59 +301,85 @@ public sealed class MarketPlugIn :
             return;
         }
 
-        snapshot.StorageId = held.Id;
-        snapshot.HeldByAccountId = player.Account is { } holder ? HNMO.Persistence.ObjectExtensions.GetId(holder) : Guid.Empty;
-        snapshot.HeldByLogin = login;
-        var listResult = engine.CreateListing(login, charName, snapshot, currency, price, DateTime.UtcNow, out var listing);
-        if (listResult != MarketListResult.Success || listing is null)
-        {
-            await HeldItems.ReleaseAsync(player, held).ConfigureAwait(false);
-            var (en, vi) = listResult switch
-            {
-                MarketListResult.ItemBanned => ($"{snapshot.NameEn} is banned from listing on the market.", $"{snapshot.NameVi} nằm trong danh sách cấm rao bán."),
-                MarketListResult.CurrencyDisabled => ("That currency is disabled on this server.", "Loại tiền tệ này hiện bị tắt."),
-                MarketListResult.InvalidPrice => ("Enter a price greater than 0.", "Giá bán phải lớn hơn 0."),
-                MarketListResult.ListingLimitReached => ("You reached the maximum active market listings.", "Bạn đã đạt số lượng tin đăng tối đa."),
-                _ => ("Cannot list this item.", "Không thể đăng bán vật phẩm này."),
-            };
-            await this.NotifyAsync(player, listResult.ToString(), en, vi).ConfigureAwait(false);
-            return;
-        }
-
+        MarketListing? listing = null;
         var feePaid = false;
-        if (fee > 0)
-        {
-            feePaid = player.TryRemoveMoney(fee);
-            if (!feePaid)
-            {
-                engine.WithdrawListing(listing.Id);
-                await HeldItems.ReleaseAsync(player, held).ConfigureAwait(false);
-                await this.NotifyAsync(player, "InsufficientFunds", $"Need {fee:N0} Zen listing fee.", $"Cần {fee:N0} Zen phí đăng bán.").ConfigureAwait(false);
-                return;
-            }
-        }
-        bool saved;
+        var saved = false;
+        var keepOnUncertain = false;
         try
         {
-            saved = await player.SaveProgressAsync().ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            player.Logger.LogError(ex, "Market: listing {ListingId} couldn't be saved.", listing.Id);
-            saved = false;
-        }
-
-        if (!saved)
-        {
-            engine.WithdrawListing(listing.Id);
-            await HeldItems.ReleaseAsync(player, held).ConfigureAwait(false);
-            if (feePaid)
+            snapshot.StorageId = held.Id;
+            snapshot.HeldByAccountId = player.Account is { } holder ? HNMO.Persistence.ObjectExtensions.GetId(holder) : Guid.Empty;
+            snapshot.HeldByLogin = login;
+            var listResult = engine.CreateListing(login, charName, snapshot, currency, price, DateTime.UtcNow, out listing);
+            if (listResult != MarketListResult.Success || listing is null)
             {
-                player.TryAddMoney(fee);
+                var (en, vi) = listResult switch
+                {
+                    MarketListResult.ItemBanned => ($"{snapshot.NameEn} is banned from listing on the market.", $"{snapshot.NameVi} nằm trong danh sách cấm rao bán."),
+                    MarketListResult.CurrencyDisabled => ("That currency is disabled on this server.", "Loại tiền tệ này hiện bị tắt."),
+                    MarketListResult.InvalidPrice => ("Enter a price greater than 0.", "Giá bán phải lớn hơn 0."),
+                    MarketListResult.ListingLimitReached => ("You reached the maximum active market listings.", "Bạn đã đạt số lượng tin đăng tối đa."),
+                    _ => ("Cannot list this item.", "Không thể đăng bán vật phẩm này."),
+                };
+                await this.NotifyAsync(player, listResult.ToString(), en, vi).ConfigureAwait(false);
+                return;
             }
 
-            await this.NotifyAsync(player, "ListFailed", "The item could not be listed; it stays in your bag.", "Không thể đăng bán; vật phẩm vẫn ở trong túi đồ.").ConfigureAwait(false);
-            return;
+            if (fee > 0)
+            {
+                feePaid = player.TryRemoveMoney(fee);
+                if (!feePaid)
+                {
+                    await this.NotifyAsync(player, "InsufficientFunds", $"Need {fee:N0} Zen listing fee.", $"Cần {fee:N0} Zen phí đăng bán.").ConfigureAwait(false);
+                    return;
+                }
+            }
+
+            // Default to fail-closed before calling SaveProgressAsync so any unknown-outcome exception keeps
+            // the listing, held item, and listing fee intact instead of risking a duplicate item.
+            keepOnUncertain = true;
+            try
+            {
+                saved = await player.SaveProgressAsync().ConfigureAwait(false);
+            }
+            catch (PersistenceConflictException ex)
+            {
+                player.Logger.LogWarning(ex, "Market: persistence conflict saving listing {ListingId}.", listing.Id);
+                saved = false;
+                keepOnUncertain = false;
+            }
+
+            if (!saved)
+            {
+                if (player.SavesDisabled)
+                {
+                    player.Logger.LogError("Market: save outcome lost for listing {ListingId} of {Login} (SavesDisabled); keeping listing and held item without rollback.", listing.Id, login);
+                    await this.NotifyAsync(player, "ListingPending", "Could not confirm saving your listing; please relog to check its status.", "Chưa xác nhận được lưu tin đăng; vui lòng đăng nhập lại để kiểm tra trạng thái.").ConfigureAwait(false);
+                    return;
+                }
+
+                keepOnUncertain = false;
+                await this.NotifyAsync(player, "ListFailed", "The item could not be listed; it stays in your bag.", "Không thể đăng bán; vật phẩm vẫn ở trong túi đồ.").ConfigureAwait(false);
+                return;
+            }
+
+            keepOnUncertain = false;
+        }
+        finally
+        {
+            if (!saved && !keepOnUncertain && !player.SavesDisabled)
+            {
+                if (listing is not null)
+                {
+                    engine.WithdrawListing(listing.Id);
+                }
+
+                await HeldItems.ReleaseAsync(player, held).ConfigureAwait(false);
+                if (feePaid)
+                {
+                    player.TryAddMoney(fee);
+                }
+            }
         }
 
         if (feePaid)
@@ -336,7 +397,7 @@ public sealed class MarketPlugIn :
             ItemSummary = snapshot.NameEn,
             ItemSerials = snapshot.Serial?.ToString("N") ?? string.Empty,
             ZenDelta = feePaid ? -fee : 0,
-            Details = $"Listed market {listing.Id} for {price:N0} {currency} (fee {fee:N0} Zen).",
+            Details = $"Listed market {listing!.Id} for {price:N0} {currency} (fee {fee:N0} Zen).",
         });
 
         await this.NotifyAsync(player, "Listed", $"Listed {snapshot.NameEn} for {price:N0} {currency}!", $"Đã đăng bán {snapshot.NameVi} với giá {price:N0} {currency}!").ConfigureAwait(false);
@@ -346,7 +407,10 @@ public sealed class MarketPlugIn :
     /// <param name="player">The buyer.</param>
     /// <param name="listingId">Listing identifier.</param>
     /// <returns>A task representing the purchase.</returns>
-    public async ValueTask BuyAsync(Player player, string listingId)
+    public ValueTask BuyAsync(Player player, string listingId)
+        => player.RunPersistenceExclusiveAsync(() => this.BuyLockedAsync(player, listingId));
+
+    private async ValueTask BuyLockedAsync(Player player, string listingId)
     {
         var login = player.Account?.LoginName;
         if (string.IsNullOrWhiteSpace(login) || player.Account is null)
@@ -377,101 +441,143 @@ public sealed class MarketPlugIn :
             return;
         }
 
-        var claim = engine.TryClaimForBuy(login, listingId, DateTime.UtcNow);
-        if (claim.Result != MarketClaimResult.Claimed || claim.Listing is null)
-        {
-            var (en, vi) = claim.Result == MarketClaimResult.CannotBuyOwnListing
-                ? ("You cannot buy your own listing.", "Bạn không thể mua đồ của chính mình.")
-                : ("That listing was already sold or removed.", "Vật phẩm đã có người mua hoặc bị hủy.");
-            await this.NotifyAsync(player, claim.Result.ToString(), en, vi).ConfigureAwait(false);
-            return;
-        }
-
-        var listing = claim.Listing;
-
-        // K3: an item bound while it was listed is not sold: checked before any payment. The listing is taken down and
-        // the item goes back to the seller's claim list.
-        if (await HeldItems.IsBoundNowAsync(player.PersistenceContext, listing.Item.StorageId, listing.Item.Serial).ConfigureAwait(false))
-        {
-            engine.RestoreClaimedListing(listing);
-            engine.CancelListing(listing.SellerLogin, listing.Id, isAdmin: true, "bound", DateTime.UtcNow);
-            player.Logger.LogWarning("Market: listing {ListingId} holds an item bound since it was listed; it is returned to {Seller}.", listing.Id, listing.SellerLogin);
-            await this.NotifyAsync(player, "ItemBound", "This item is bound now and can't be sold; it was returned to its seller.", "Vật phẩm này đã bị khóa nên không bán được; đã trả lại người bán.").ConfigureAwait(false);
-            return;
-        }
-
-        var paidOk = await TryPayBuyerAsync(player, listing.Currency, listing.Price).ConfigureAwait(false);
-        if (!paidOk)
-        {
-            engine.RestoreClaimedListing(listing);
-            await this.NotifyAsync(player, "InsufficientFunds", $"Not enough {listing.Currency} ({listing.Price:N0} needed).", $"Không đủ {listing.Currency} (cần {listing.Price:N0}).").ConfigureAwait(false);
-            return;
-        }
-
-        // Payout seller coins immediately via MissionCoinGranter (works online or offline); Zen via PendingZen.
-        if (listing.Currency != MarketCurrency.Zen && claim.NetAmount > 0)
-        {
-            var coinType = listing.Currency switch
-            {
-                MarketCurrency.WCoinC => CashShopCoinType.WCoinC,
-                MarketCurrency.WCoinP => CashShopCoinType.WCoinP,
-                _ => CashShopCoinType.GoblinPoints,
-            };
-            var granted = await MissionCoinGranter.GrantAsync(
-                player.GameContext,
-                new CoinGrant(listing.SellerLogin, coinType, claim.NetAmount, CashShopBalanceReceipt.Describe(CashShopBalanceReason.MarketSale), $"market:{listing.Id}"),
-                "HNMO Item Market").ConfigureAwait(false);
-            if (!granted)
-            {
-                // The buyer has paid and gets the item; the seller's coins are owed. The reference makes a later
-                // grant of the same sale count once.
-                player.Logger.LogError("Market: the seller {Seller} was not paid {Amount} {Coin} for listing {ListingId}; grant it by hand with the reference market:{ListingId}.", listing.SellerLogin, claim.NetAmount, coinType, listing.Id, listing.Id);
-            }
-        }
-
-        // Try immediate bag delivery; fall back to the market's claim list if the bag is full or the delivery fails,
-        // so the paid purchase is always recorded.
-        bool deliveredDirectly;
+        var attemptId = Guid.NewGuid();
+        MarketReconciler.BeginActiveAttempt(attemptId);
         try
         {
-            deliveredDirectly = await GiveItemAsync(player, listing.Item, listing.Id).ConfigureAwait(false);
+            var (claim, pending) = engine.TryClaimAndRecordPendingPurchase(attemptId, login, listingId, "game", DateTime.UtcNow);
+            if (claim.Result != MarketClaimResult.Claimed || claim.Listing is null || pending is null)
+            {
+                var (en, vi) = claim.Result == MarketClaimResult.CannotBuyOwnListing
+                    ? ("You cannot buy your own listing.", "Bạn không thể mua đồ của chính mình.")
+                    : ("That listing was already sold or removed.", "Vật phẩm đã có người mua hoặc bị hủy.");
+                await this.NotifyAsync(player, claim.Result.ToString(), en, vi).ConfigureAwait(false);
+                return;
+            }
+
+            var listing = claim.Listing;
+            var keepPendingForReconciliation = false;
+            var finalized = false;
+            try
+            {
+                // K3: an item bound while it was listed is not sold: checked before any payment. The listing is taken down and
+                // the item goes back to the seller's claim list.
+                if (await HeldItems.IsBoundNowAsync(player.PersistenceContext, listing.Item.StorageId, listing.Item.Serial).ConfigureAwait(false))
+                {
+                    engine.RestoreClaimedListing(listing);
+                    engine.CancelListing(listing.SellerLogin, listing.Id, isAdmin: true, "bound", DateTime.UtcNow);
+                    finalized = true;
+                    player.Logger.LogWarning("Market: listing {ListingId} holds an item bound since it was listed; it is returned to {Seller}.", listing.Id, listing.SellerLogin);
+                    await this.NotifyAsync(player, "ItemBound", "This item is bound now and can't be sold; it was returned to its seller.", "Vật phẩm này đã bị khóa nên không bán được; đã trả lại người bán.").ConfigureAwait(false);
+                    return;
+                }
+
+                // Keep PendingPurchase until TryPayBuyerAsync explicitly proves nothing was paid (returns false).
+                // On unknown-outcome exceptions, null returns, or post-debit failures, the listing must NOT be restored.
+                keepPendingForReconciliation = true;
+                var paidStatus = await this.TryPayBuyerAsync(player, listing.Currency, listing.Price, attemptId, pending.PaymentReference).ConfigureAwait(false);
+                if (paidStatus is null)
+                {
+                    // Uncertain commit outcome: keep PendingPurchase so startup/tick reconciliation resolves it by DB proof.
+                    await this.NotifyAsync(player, "PaymentPending", "Could not confirm payment outcome; it will reconcile automatically.", "Chưa xác nhận được giao dịch; hệ thống sẽ tự đối soát lại.").ConfigureAwait(false);
+                    return;
+                }
+
+                if (paidStatus == false)
+                {
+                    keepPendingForReconciliation = false;
+                    await this.NotifyAsync(player, "InsufficientFunds", $"Not enough {listing.Currency} ({listing.Price:N0} needed).", $"Không đủ {listing.Currency} (cần {listing.Price:N0}).").ConfigureAwait(false);
+                    return;
+                }
+
+                // Payout seller coins immediately via MissionCoinGranter; on any failure, persist a durable retryable coin payout.
+                if (listing.Currency != MarketCurrency.Zen && claim.NetAmount > 0)
+                {
+                    var coinType = listing.Currency switch
+                    {
+                        MarketCurrency.WCoinC => CashShopCoinType.WCoinC,
+                        MarketCurrency.WCoinP => CashShopCoinType.WCoinP,
+                        _ => CashShopCoinType.GoblinPoints,
+                    };
+                    Missions.CoinGrantResult grantResult;
+                    string? grantError = null;
+                    try
+                    {
+                        grantResult = await MissionCoinGranter.GrantOnceAsync(
+                            player.GameContext,
+                            new CoinGrant(listing.SellerLogin, coinType, claim.NetAmount, CashShopBalanceReceipt.Describe(CashShopBalanceReason.MarketSale), $"market:{listing.Id}"),
+                            "HNMO Item Market").ConfigureAwait(false);
+                    }
+                    catch (Exception ex)
+                    {
+                        grantResult = Missions.CoinGrantResult.Failed;
+                        grantError = ex.Message;
+                    }
+
+                    if (grantResult is not (Missions.CoinGrantResult.Granted or Missions.CoinGrantResult.AlreadyGranted))
+                    {
+                        engine.RecordPendingCoinPayout(listing.Id, listing.SellerLogin, coinType, claim.NetAmount, DateTime.UtcNow, grantError ?? grantResult.ToString());
+                        player.Logger.LogWarning("Market: immediate seller payout for {Seller} ({Amount} {Coin}, listing {ListingId}) returned {Result}; queued for automatic retry.", listing.SellerLogin, claim.NetAmount, coinType, listing.Id, grantResult);
+                    }
+                }
+
+                // Try immediate bag delivery; fall back to the market's claim list if the bag is full or the delivery fails,
+                // so the paid purchase is always recorded.
+                bool deliveredDirectly;
+                try
+                {
+                    deliveredDirectly = await GiveItemAsync(player, listing.Item, listing.Id).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    player.Logger.LogError(ex, "Market: listing {ListingId} bought, the item goes to the claim list.", listing.Id);
+                    deliveredDirectly = false;
+                }
+
+                engine.FinalizePurchase(
+                    login,
+                    claim,
+                    "game",
+                    DateTime.UtcNow,
+                    enqueueItemDelivery: !deliveredDirectly,
+                    enqueueZenPayout: listing.Currency == MarketCurrency.Zen);
+                finalized = true;
+
+                ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
+                {
+                    Id = $"mkt-buy-{Guid.NewGuid():N}",
+                    TimestampUtc = DateTime.UtcNow,
+                    Kind = ActivityKind.ItemMarket,
+                    Account = login,
+                    Character = player.SelectedCharacter?.Name ?? string.Empty,
+                    PartnerAccount = listing.SellerLogin,
+                    PartnerCharacter = listing.SellerCharacter,
+                    ItemSummary = listing.Item.NameEn,
+                    ItemSerials = listing.Item.Serial?.ToString("N") ?? string.Empty,
+                    ZenDelta = listing.Currency == MarketCurrency.Zen ? -listing.Price : 0,
+                    Details = $"Bought market {listing.Id} for {listing.Price:N0} {listing.Currency} (net {claim.NetAmount:N0}, fee {claim.FeeAmount:N0}).",
+                });
+
+                var enDone = deliveredDirectly
+                    ? $"Bought {listing.Item.NameEn} for {listing.Price:N0} {listing.Currency}!"
+                    : $"Bought {listing.Item.NameEn}! Bag was full; claim it in the Market window.";
+                var viDone = deliveredDirectly
+                    ? $"Đã mua {listing.Item.NameVi} giá {listing.Price:N0} {listing.Currency}!"
+                    : $"Đã mua {listing.Item.NameVi}! Túi đồ đầy, hãy nhận ở mục Kho chợ.";
+                await this.NotifyAsync(player, "Bought", enDone, viDone).ConfigureAwait(false);
+            }
+            finally
+            {
+                if (!finalized && !keepPendingForReconciliation)
+                {
+                    engine.RestoreClaimedListing(listing);
+                }
+            }
         }
-        catch (Exception ex)
+        finally
         {
-            player.Logger.LogError(ex, "Market: listing {ListingId} bought, the item goes to the claim list.", listing.Id);
-            deliveredDirectly = false;
+            MarketReconciler.EndActiveAttempt(attemptId);
         }
-
-        engine.FinalizePurchase(
-            login,
-            claim,
-            "game",
-            DateTime.UtcNow,
-            enqueueItemDelivery: !deliveredDirectly,
-            enqueueZenPayout: listing.Currency == MarketCurrency.Zen);
-
-        ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
-        {
-            Id = $"mkt-buy-{Guid.NewGuid():N}",
-            TimestampUtc = DateTime.UtcNow,
-            Kind = ActivityKind.ItemMarket,
-            Account = login,
-            Character = player.SelectedCharacter?.Name ?? string.Empty,
-            PartnerAccount = listing.SellerLogin,
-            PartnerCharacter = listing.SellerCharacter,
-            ItemSummary = listing.Item.NameEn,
-            ItemSerials = listing.Item.Serial?.ToString("N") ?? string.Empty,
-            ZenDelta = listing.Currency == MarketCurrency.Zen ? -listing.Price : 0,
-            Details = $"Bought market {listing.Id} for {listing.Price:N0} {listing.Currency} (net {claim.NetAmount:N0}, fee {claim.FeeAmount:N0}).",
-        });
-
-        var enDone = deliveredDirectly
-            ? $"Bought {listing.Item.NameEn} for {listing.Price:N0} {listing.Currency}!"
-            : $"Bought {listing.Item.NameEn}! Bag was full; claim it in the Market window.";
-        var viDone = deliveredDirectly
-            ? $"Đã mua {listing.Item.NameVi} giá {listing.Price:N0} {listing.Currency}!"
-            : $"Đã mua {listing.Item.NameVi}! Túi đồ đầy, hãy nhận ở mục Kho chợ.";
-        await this.NotifyAsync(player, "Bought", enDone, viDone).ConfigureAwait(false);
     }
 
     /// <summary>Cancels one of the seller's listings and places the item into escrow delivery.</summary>
@@ -515,7 +621,10 @@ public sealed class MarketPlugIn :
     /// <summary>Delivers pending escrowed items and pending Zen payouts to the online player.</summary>
     /// <param name="player">The player.</param>
     /// <returns>A task representing delivery.</returns>
-    public async ValueTask ClaimAsync(Player player)
+    public ValueTask ClaimAsync(Player player)
+        => player.RunPersistenceExclusiveAsync(() => this.ClaimLockedAsync(player));
+
+    private async ValueTask ClaimLockedAsync(Player player)
     {
         var login = player.Account?.LoginName;
         if (string.IsNullOrWhiteSpace(login) || !IsReadyForAccountFeatureAction(player, requireAlive: false))
@@ -705,7 +814,10 @@ public sealed class MarketPlugIn :
     /// <param name="player">The player.</param>
     /// <param name="seller"><c>true</c> for the seller access (selling and buying), <c>false</c> for buying only.</param>
     /// <returns>A task representing the payment.</returns>
-    public async ValueTask PayAccessAsync(Player player, bool seller = true)
+    public ValueTask PayAccessAsync(Player player, bool seller = true)
+        => player.RunPersistenceExclusiveAsync(() => this.PayAccessLockedAsync(player, seller));
+
+    private async ValueTask PayAccessLockedAsync(Player player, bool seller = true)
     {
         if (player.Account is not { LoginName: { Length: > 0 } login } account)
         {
@@ -730,20 +842,53 @@ public sealed class MarketPlugIn :
                 return;
             }
 
+            if (player.SavesDisabled)
+            {
+                await this.NotifyAsync(player, "AccessPending", "Could not confirm your previous save; please relog before purchasing access.", "Chưa xác nhận được lần lưu trước; vui lòng đăng nhập lại trước khi mở quyền.").ConfigureAwait(false);
+                return;
+            }
+
             await player.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
             var balance = account.GetCashShopCoins(cfg.AccessFeeCoinType);
-            if (balance < fee)
+            if (!account.TrySubtractCashShopCoins(cfg.AccessFeeCoinType, fee))
             {
                 await this.NotifyAsync(player, "AccessNotEnough", $"This costs {fee:N0} {cfg.AccessFeeCoinType}; you have {balance:N0}.", $"Cần {fee:N0} {cfg.AccessFeeCoinType}; bạn có {balance:N0}.").ConfigureAwait(false);
                 return;
             }
 
-            account.SetCashShopCoins(cfg.AccessFeeCoinType, balance - fee);
             var receipt = CashShopBalanceReceipt.Record(player.PersistenceContext, account, cfg.AccessFeeCoinType, -fee, CashShopBalanceReason.MarketAccess);
-            if (!await player.SaveProgressAsync().ConfigureAwait(false))
+            bool saved;
+            try
             {
-                // Nothing is bought when the payment couldn't be saved: the coins go back.
-                account.SetCashShopCoins(cfg.AccessFeeCoinType, account.GetCashShopCoins(cfg.AccessFeeCoinType) + fee);
+                saved = await player.SaveProgressAsync().ConfigureAwait(false);
+            }
+            catch (PersistenceConflictException ex)
+            {
+                player.Logger.LogWarning(ex, "Market: persistence conflict saving access fee payment for {Login}.", login);
+                saved = false;
+            }
+
+            if (!saved)
+            {
+                if (player.SavesDisabled)
+                {
+                    await this.NotifyAsync(player, "AccessPending", "Could not confirm payment outcome; please relog to check.", "Chưa xác nhận được giao dịch; vui lòng đăng nhập lại để kiểm tra.").ConfigureAwait(false);
+                    return;
+                }
+
+                // Nothing is bought when the payment couldn't be saved: only the exact debited fee goes back (or is queued if full).
+                if (!CashShopCoinExtensions.TryRestoreOrQueueCashShopCoins(
+                        player.PersistenceContext,
+                        account,
+                        cfg.AccessFeeCoinType,
+                        fee,
+                        CashShopBalanceReason.MarketAccess,
+                        "HNMO Item Market",
+                        "market-access-refund",
+                        logger: player.Logger))
+                {
+                    player.Logger.LogError("Market: couldn't restore {Amount} {CoinType} directly to {Login}; queued as a pending grant.", fee, cfg.AccessFeeCoinType, login);
+                }
                 await CashShopBalanceReceipt.RemoveAsync(player.PersistenceContext, receipt).ConfigureAwait(false);
                 await this.NotifyAsync(player, "AccessFailed", "The payment couldn't be saved; no coins were taken. Please try again.", "Không lưu được giao dịch, chưa trừ xu. Vui lòng thử lại.").ConfigureAwait(false);
                 return;
@@ -832,26 +977,49 @@ public sealed class MarketPlugIn :
         return list.OrderBy(x => x.Item1).ToList();
     }
 
-    private static async ValueTask<bool> TryPayBuyerAsync(Player player, MarketCurrency currency, int price)
+    private async ValueTask<bool?> TryPayBuyerAsync(Player player, MarketCurrency currency, int price, Guid attemptId, string paymentReference)
     {
         if (currency == MarketCurrency.Zen)
         {
-            if (!player.TryRemoveMoney(price))
+            if (player.SavesDisabled || !player.TryRemoveMoney(price))
             {
                 return false;
             }
 
-            if (!await player.SaveProgressAsync().ConfigureAwait(false))
+            var accountId = player.Account is { } acc ? HNMO.Persistence.ObjectExtensions.GetId(acc) : Guid.Empty;
+            var payload = $"market-buy-zen|{attemptId:N}|{price}";
+            var request = new HNMO.Persistence.AssetOperationRequest(
+                attemptId,
+                accountId,
+                "market-buy-zen",
+                AssetOperationCommitter.PayloadHash(payload),
+                "game",
+                payload,
+                []);
+            var status = this.CommitForTests is not null
+                ? await this.CommitForTests(player, request).ConfigureAwait(false)
+                : await AssetOperationCommitter.CommitAsync(player, request).ConfigureAwait(false);
+            if (status is HNMO.Persistence.AssetCommitStatus.Committed or HNMO.Persistence.AssetCommitStatus.AlreadyCommitted)
             {
-                player.TryAddMoney(price);
-                return false;
+                return true;
             }
 
-            return true;
+            if (status is null)
+            {
+                if (this.CommitForTests is not null)
+                {
+                    AssetOperationCommitter.MarkOutcomeLost(player, request);
+                }
+
+                return null;
+            }
+
+            player.TryAddMoney(price);
+            return false;
         }
 
         var account = player.Account;
-        if (account is null)
+        if (account is null || player.SavesDisabled)
         {
             return false;
         }
@@ -863,17 +1031,49 @@ public sealed class MarketPlugIn :
             MarketCurrency.WCoinP => CashShopCoinType.WCoinP,
             _ => CashShopCoinType.GoblinPoints,
         };
-        var balance = account.GetCashShopCoins(coinType);
-        if (balance < price)
+        if (!account.TrySubtractCashShopCoins(coinType, price))
         {
             return false;
         }
 
-        account.SetCashShopCoins(coinType, balance - price);
         var receipt = CashShopBalanceReceipt.Record(player.PersistenceContext, account, coinType, -price, CashShopBalanceReason.MarketPurchase);
-        if (!await player.SaveProgressAsync().ConfigureAwait(false))
+        if (receipt is not null && !string.IsNullOrWhiteSpace(paymentReference))
         {
-            account.SetCashShopCoins(coinType, balance);
+            receipt.Reference = paymentReference;
+        }
+
+        bool saved;
+        try
+        {
+            saved = await player.SaveProgressAsync().ConfigureAwait(false);
+        }
+        catch (PersistenceConflictException ex)
+        {
+            player.Logger.LogWarning(ex, "Market: persistence conflict saving coin payment for {Login}.", account.LoginName);
+            saved = false;
+        }
+
+        if (!saved)
+        {
+            if (player.SavesDisabled)
+            {
+                // Uncertain coordinated coin commit: leave PendingPurchase for DB-proof reconciliation.
+                return null;
+            }
+
+            // Roll back ONLY the exact debited price (or queue as a pending grant if full).
+            if (!CashShopCoinExtensions.TryRestoreOrQueueCashShopCoins(
+                    player.PersistenceContext,
+                    account,
+                    coinType,
+                    price,
+                    CashShopBalanceReason.MarketPurchase,
+                    "HNMO Item Market",
+                    "market-purchase-refund",
+                    logger: player.Logger))
+            {
+                player.Logger.LogError("Market: couldn't restore {Amount} {CoinType} directly to {Player}; queued as a pending grant.", price, coinType, player);
+            }
             await CashShopBalanceReceipt.RemoveAsync(player.PersistenceContext, receipt).ConfigureAwait(false);
             return false;
         }

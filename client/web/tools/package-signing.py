@@ -109,7 +109,6 @@ CREDIT_PUBLIC_HTML = (
     'web/wwwroot/pvp-history.html',
 )
 CREDIT_BRIDGE_HTML = (
-    'web/wwwroot/starting.html',
     'web/wwwroot/control-recovery.html',
 )
 CREDIT_WEB_CSS = (

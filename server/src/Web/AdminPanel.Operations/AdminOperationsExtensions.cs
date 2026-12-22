@@ -77,6 +77,7 @@ public static class AdminOperationsExtensions
         services.AddScoped<NewsAdminOperations>();
         services.AddHostedService<GmGiftAuthorityRegistration>();
         services.AddHostedService<GiftCodeClaimAuditRegistration>();
+        services.AddHostedService<MarketStartupReconciliationService>();
         return services;
     }
 

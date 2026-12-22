@@ -1133,24 +1133,50 @@ internal sealed class Portal(
 
         var whiteLabelAllowed = HNMO.Integrity.BridgeRuntimeFeaturePolicy.IsFeatureAllowed("whitelabel-classic:whitelabel-client", Path.GetDirectoryName(settingsPath));
         var brand = whiteLabelAllowed ? (hostSettings.Brand ?? new HNMO.Interfaces.HostBrandSettings()) : new HNMO.Interfaces.HostBrandSettings();
+        var s6Enabled = hostSettings.SeasonSixEnabled;
+        var s9Enabled = hostSettings.SeasonNineEnabled;
+        var classicEnabled = hostSettings.ClassicEnabled;
+        var arenaEnabled = hostSettings.ArenaEnabled
+            && HNMO.Interfaces.HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Enabled, classicEnabled);
         var connectPort = HNMO.Interfaces.HnmoSeasonInstance.ConnectPortFor(
             HNMO.Interfaces.HnmoSeasonInstance.SeasonSix,
             hostSettings.ConnectServerPort is >= 1 and <= 65535 ? hostSettings.ConnectServerPort : options.ConnectServerPort);
-        var s9Port = HNMO.Interfaces.HnmoSeasonInstance.ConnectPortFor(HNMO.Interfaces.HnmoSeasonInstance.SeasonNine, connectPort);
-        var seasons = new List<object>
+        var effectiveReadiness = this.WebReadiness ?? readiness;
+        var seasons = new List<object>();
+        var anyOnline = false;
+        foreach (var (id, defaultName, _) in CanonicalRealms)
         {
-            new { id = HNMO.Interfaces.HnmoSeasonInstance.SeasonSix, name = "Season 6.3", port = connectPort, online = false },
-            new { id = HNMO.Interfaces.HnmoSeasonInstance.SeasonNine, name = "Season 9", port = s9Port, online = false },
-        };
-        if (hostSettings.ClassicEnabled)
-        {
-            seasons.Add(new
+            var enabled = id switch
             {
-                id = HNMO.Interfaces.HnmoSeasonInstance.Classic,
-                name = "Classic 0.97d",
-                port = HNMO.Interfaces.HnmoSeasonInstance.ConnectPortFor(HNMO.Interfaces.HnmoSeasonInstance.Classic, connectPort),
-                online = false,
-            });
+                HNMO.Interfaces.HnmoSeasonInstance.SeasonSix => s6Enabled,
+                HNMO.Interfaces.HnmoSeasonInstance.SeasonNine => s9Enabled,
+                HNMO.Interfaces.HnmoSeasonInstance.Arena => arenaEnabled,
+                HNMO.Interfaces.HnmoSeasonInstance.Classic => classicEnabled,
+                _ => false,
+            };
+            if (!enabled)
+            {
+                continue;
+            }
+
+            var port = HNMO.Interfaces.HnmoSeasonInstance.ConnectPortFor(id, connectPort);
+            var online = false;
+            if (effectiveReadiness is not null)
+            {
+                var state = effectiveReadiness.Get(id);
+                if (state.ConnectServerPort is >= 1 and <= 65535)
+                {
+                    port = state.ConnectServerPort;
+                }
+
+                online = IsRealmReadyOnline(state);
+                if (online)
+                {
+                    anyOnline = true;
+                }
+            }
+
+            seasons.Add(new { id, name = defaultName, port, online });
         }
 
         context.Response.Headers.CacheControl = "no-store";
@@ -1162,10 +1188,10 @@ internal sealed class Portal(
             news = Array.Empty<string>(),
             logoUrl = brand.EffectiveWebsiteLogoUrl,
             accentColor = brand.AccentColor,
-            status = "offline",
+            status = anyOnline ? "online" : "offline",
             maintenanceNote = string.Empty,
             playersOnline = 0,
-            version = "1.0.8",
+            version = this.ResolveLauncherVersion(null),
             connectPort,
             seasons,
             webPlayUrl = "/account.html#play",
