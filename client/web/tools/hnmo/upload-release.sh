@@ -9,6 +9,8 @@
 #   HNMO_SKIP_MACOS=1 : publish portable, Windows, Linux, and desktop client without HNMO-macos.zip or per-os/macos.
 #   HNMO_MACOS_ONLY=1 : publish only HNMO-macos.zip, macOS files/<sha256>, and manifest-macos.json(.sig) to the same
 #                       version without touching portable manifest.json or Windows/Linux archives.
+#   HNMO_MACOS_CLIENT_ONLY=1 : publish only the macOS game client (HNMO-client-macos.zip, its manifest and signature) to
+#                       the same version. A run of its own, so a client problem never stops the macOS server release.
 #
 # The desktop game client (HNMO-client.zip, Windows) is stored with the archives when the downloads folder has it, under
 # the same write-once rule; HNMO_REQUIRE_CLIENT=1 (the release job) makes a missing one fail before anything is written.
@@ -58,9 +60,20 @@ macos_only=0
 case "$(printf '%s' "${HNMO_MACOS_ONLY:-0}" | tr '[:upper:]' '[:lower:]')" in
   1|true|yes) macos_only=1 ;;
 esac
+macos_client_only=0
+case "$(printf '%s' "${HNMO_MACOS_CLIENT_ONLY:-0}" | tr '[:upper:]' '[:lower:]')" in
+  1|true|yes) macos_client_only=1 ;;
+esac
 if [ "$skip_macos" = 1 ] && [ "$macos_only" = 1 ]; then
   echo "::error::HNMO_SKIP_MACOS=1 and HNMO_MACOS_ONLY=1 cannot be used together." >&2
   exit 2
+fi
+if [ "$macos_client_only" = 1 ]; then
+  if [ "$skip_macos" = 1 ] || [ "$macos_only" = 1 ]; then
+    echo "::error::HNMO_MACOS_CLIENT_ONLY=1 is used alone, without HNMO_SKIP_MACOS or HNMO_MACOS_ONLY." >&2
+    exit 2
+  fi
+  macos_only=1  # nothing of the portable, Windows or Linux release is touched either
 fi
 case "$(printf '%s' "${HNMO_REQUIRE_PER_OS:-0}" | tr '[:upper:]' '[:lower:]')" in
   1|true|yes) HNMO_REQUIRE_PER_OS=1 ;;
@@ -69,7 +82,14 @@ esac
 
 client_present=0
 per_os=()  # the per-OS packages of this release (I7), by target
-if [ "$macos_only" = 1 ]; then
+if [ "$macos_client_only" = 1 ]; then
+  archives=(HNMO-client-macos.manifest.json.sig HNMO-client-macos.manifest.json HNMO-client-macos.zip)
+  for name in "${archives[@]}"; do
+    if [ ! -s "$downloads/$name" ]; then
+      echo "::error::$name is missing or empty. Nothing was written."; exit 2
+    fi
+  done
+elif [ "$macos_only" = 1 ]; then
   archives=(HNMO-macos.zip)
   expected_per_os=(macos)
   if [ -f "$downloads/per-os/macos/HNMO/manifest.json" ]; then
@@ -180,7 +200,19 @@ for name in "${archives[@]}"; do [ -s "$downloads/$name" ] || fail "$downloads/$
 
 # 1b. The signature: verified when present, required when HNMO_REQUIRE_SIGNED_RELEASE=1.
 signed=0
-if [ "$macos_only" = 1 ]; then
+if [ "$macos_client_only" = 1 ]; then
+  verify_args=(verify-client --zip "$downloads/HNMO-client-macos.zip" --manifest "$downloads/HNMO-client-macos.manifest.json" --sig "$downloads/HNMO-client-macos.manifest.json.sig" --version "$version")
+  if [ -n "${HNMO_CLIENT_PUBLIC_KEY:-}" ]; then
+    verify_args+=(--public-key "$HNMO_CLIENT_PUBLIC_KEY")
+  fi
+  python3 "$(dirname "$0")/../package-signing.py" "${verify_args[@]}" || { echo "::error::The macOS game client signature does not verify. Nothing was written."; exit 5; }
+  python3 - "$downloads/HNMO-client-macos.manifest.json" <<'PY' || exit 5
+import json, sys
+doc = json.load(open(sys.argv[1], encoding='utf-8'))
+if (doc['file'], doc['platform']) != ('HNMO-client-macos.zip', 'macos'):
+    print(f"::error::The manifest is for {doc['file']} ({doc['platform']}), not for the macOS game client. Nothing was written."); sys.exit(1)
+PY
+elif [ "$macos_only" = 1 ]; then
   os_folder="$downloads/per-os/macos/HNMO"
   if [ -f "$os_folder/manifest.json.sig" ]; then
     python3 "$(dirname "$0")/../package-signing.py" verify --folder "$os_folder" --target macos || { echo "::error::The signature of the macos package does not verify. Nothing was written."; exit 5; }
@@ -299,6 +331,7 @@ for name in "${archives[@]}"; do
   fi
 done
 
+if [ "$macos_client_only" != 1 ]; then
 r2 s3 ls "s3://$bucket/files/" > "$work/have.txt" || fail "Could not list files/ on the storage."
 awk 'NF >= 4 {print $4 "\t" $3}' "$work/have.txt" | sort -u > "$work/have.tsv"
 python3 - "$work/files.tsv" "$work/have.tsv" "$work/upload.tsv" <<'PY'
@@ -330,6 +363,7 @@ bad = [l.split('\t')[2].strip() for l in open(sys.argv[1]) if got.get(l.split('\
 if bad:
     print(f"missing or wrong size: {len(bad)} (first: {bad[0]})"); sys.exit(1)
 PY
+fi
 
 # The per-OS manifests (each signature before its manifest), after every file and before the main manifest.json.
 for os_target in "${per_os[@]}"; do
@@ -387,7 +421,9 @@ for entry in "${per_os_objects[@]}"; do
   rc=0; head_object "releases/$version/$name" || rc=$?
   [ "$rc" = 0 ] || fail "releases/$version/$name is not on the storage after the upload."
 done
-if [ "$macos_only" = 1 ]; then
+if [ "$macos_client_only" = 1 ]; then
+  echo "HNMO $version macOS game client is on the update storage."
+elif [ "$macos_only" = 1 ]; then
   echo "HNMO $version macOS release is complete on the update storage (per-OS package: macos)."
 else
   echo "HNMO $version is complete on the update storage${per_os[*]:+ (per-OS packages: ${per_os[*]})}."

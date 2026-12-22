@@ -546,6 +546,40 @@ if command -v openssl > /dev/null; then
   upload_macos_only "$tmp/dmac_u" 1.0.9
   check "decoupled macOS-only unsigned with REQUIRE_SIGNED_RELEASE=1: exit 5" "$RC" 5
   check "decoupled macOS-only unsigned writes nothing" "$(ls "$FAKE_R2/bkt/releases/1.0.9" 2>/dev/null | wc -l | tr -d ' ')" 0
+
+  # HNMO_MACOS_CLIENT_ONLY=1 adds the macOS game client to the same release and touches nothing else.
+  upload_macos_client() { # <dir> <version> [env...]
+    local dir="$1" version="$2"; shift 2
+    : > "$FAKE_R2/_puts.log"
+    OUT="$(env FAKE_R2="$FAKE_R2" AWS_BIN="$tmp/aws" R2_ACCOUNT_ID=fake R2_BUCKET=bkt AWS_ACCESS_KEY_ID=id AWS_SECRET_ACCESS_KEY=secret-value-xyz \
+      HNMO_CLIENT_PUBLIC_KEY="$tmp/ck1.pub.pem" HNMO_MACOS_CLIENT_ONLY=1 "$@" "$UPLOADER" "$version" "$dir" "$dir" 2>&1)"; RC=$?
+  }
+  mac_client() { # <dir> <version> <text> [platform]
+    rm -rf "$1"; mkdir -p "$1"; printf '%s' "$3" > "$1/HNMO-client-macos.zip"
+    HNMO_SIGNING_KEY_FILE="$tmp/ck1.pem" python3 "$tools/package-signing.py" sign-client --platform "${4:-macos}" --arch arm64 --zip "$1/HNMO-client-macos.zip" --version "$2" --commit abc1234 --trusted-public-key "$tmp/ck1.pub.pem" > /dev/null
+  }
+  stored="$FAKE_R2/bkt/releases/1.0.8"
+  mac_client "$tmp/mc" 1.0.8 "mac client 1.0.8"
+  upload_macos_client "$tmp/mc" 1.0.8
+  check "macOS client: exit 0" "$RC" 0
+  check "macOS client: zip stored last, with its manifest and signature" "$(puts | tr '\n' ' ')" "releases/1.0.8/HNMO-client-macos.manifest.json.sig releases/1.0.8/HNMO-client-macos.manifest.json releases/1.0.8/HNMO-client-macos.zip "
+  check "macOS client: the server file is untouched" "$(cat "$stored/HNMO-macos.zip")" "macos app 1.0.8"
+  upload_macos_client "$tmp/mc" 1.0.8
+  check "macOS client rerun: exit 0, writes nothing" "$RC:$(puts | wc -l | tr -d ' ')" "0:0"
+  mac_client "$tmp/mc2" 1.0.8 "other mac client"
+  upload_macos_client "$tmp/mc2" 1.0.8
+  check "macOS client with other bytes: exit 3, writes nothing" "$RC:$(puts | wc -l | tr -d ' ')" "3:0"
+  printf 'tamper' >> "$tmp/mc/HNMO-client-macos.zip"
+  upload_macos_client "$tmp/mc" 1.0.8
+  check "macOS client changed after signing: exit 5, writes nothing" "$RC:$(puts | wc -l | tr -d ' ')" "5:0"
+  mac_client "$tmp/mc3" 1.0.8 "win client" windows
+  upload_macos_client "$tmp/mc3" 1.0.8
+  check "macOS client signed for another system: exit 5, writes nothing" "$RC:$(puts | wc -l | tr -d ' ')" "5:0"
+  rm -f "$tmp/mc2/HNMO-client-macos.manifest.json.sig"
+  upload_macos_client "$tmp/mc2" 1.0.8
+  check "macOS client without its signature: exit 2, writes nothing" "$RC:$(puts | wc -l | tr -d ' ')" "2:0"
+  upload_macos_client "$tmp/mc3" 1.0.8 HNMO_MACOS_ONLY=1
+  check "macOS client mode is used alone: exit 2" "$RC" 2
   unset PER_OS_TOOLS UPLOADER
 fi
 

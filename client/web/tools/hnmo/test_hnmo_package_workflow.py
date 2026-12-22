@@ -276,6 +276,14 @@ class WorkflowStructureTests(unittest.TestCase):
         rel_mac_closure = transitive_needs(needs_map, 'release-macos')
         self.assertTrue({'sign-macos', 'macos-package', 'macos-start'}.issubset(rel_mac_closure))
 
+        # The macOS game client: waited for, never required, uploaded after the server release, and its absence is said.
+        self.assertIn('sign-client-macos', needs_map['release-macos'])
+        rel_mac_if = re.search(r'^    if: (.*)$', rel_mac_raw, re.MULTILINE).group(1)  # type: ignore[union-attr]
+        self.assertNotIn('client-macos', rel_mac_if)
+        self.assertLess(rel_mac_raw.index('publish-latest-macos.sh'), rel_mac_raw.index('HNMO_MACOS_CLIENT_ONLY: "1"'))
+        self.assertLess(rel_mac_raw.index('mirror-macos-release.sh'), rel_mac_raw.index('HNMO_MACOS_CLIENT_ONLY: "1"'))
+        self.assertIn('::warning::HNMO-client-macos.zip is missing from this release', rel_mac_raw)
+
     def test_macos_client_build_follows_the_macos_rules_and_holds_no_secret(self) -> None:
         _, jobs = parse_workflow_jobs_stdlib(PACKAGE_WORKFLOW.read_text(encoding='utf-8'))
         raw = str(jobs['client-macos']['raw'])

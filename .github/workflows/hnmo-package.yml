@@ -1579,7 +1579,8 @@ jobs:
           fi
 
   release-macos:
-    needs: [version-check, release, package, package-macos-folder, sign-macos, macos-package, macos-start]
+    # sign-client-macos is waited for, but its success is not asked for: the server goes out without the game client.
+    needs: [version-check, release, package, package-macos-folder, sign-macos, macos-package, macos-start, sign-client-macos]
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && needs.version-check.result == 'success' && (github.event_name != 'push' || needs.version-check.outputs.already_published != 'true') && (github.event_name != 'workflow_dispatch' || needs.version-check.outputs.macos_already_published != 'true') && (needs.release.result == 'success' || (github.event_name == 'workflow_dispatch' && needs.release.result == 'skipped')) && needs.sign-macos.result == 'success' && needs.macos-package.result == 'success' && needs.macos-start.result == 'success' }}
     runs-on: ubuntu-latest
     environment: release-signing
@@ -1638,6 +1639,25 @@ jobs:
           HUB_ACCEPTED: ${{ steps.hub.outputs.hub_accepted }}
           ACCEPTED_MANIFEST_SHA256: ${{ steps.hub.outputs.accepted_manifest_sha256 }}
         run: client/web/tools/hnmo/mirror-macos-release.sh "${{ steps.hub.outputs.accepted_tag }}" "${{ steps.hub.outputs.accepted_sha }}" HNMO-macos.zip hnmo-latest "${{ steps.hub.outputs.accepted_manifest_sha256 }}"
+      # The game client comes last, after the server release is out: a problem with it turns this job red (and "Re-run
+      # failed jobs" tries again) but takes nothing back. The hub offers the file once it is on the storage.
+      - name: Download the signed macOS game client
+        if: ${{ !cancelled() && steps.upload.outcome == 'success' && needs.sign-client-macos.result == 'success' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: HNMO-client-macos-signed
+          path: client-macos
+      - name: Upload the macOS game client to R2
+        id: client
+        if: ${{ !cancelled() && steps.upload.outcome == 'success' && needs.sign-client-macos.result == 'success' }}
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          AWS_DEFAULT_REGION: auto
+          HNMO_MACOS_CLIENT_ONLY: "1"
+        run: client/web/tools/hnmo/upload-release.sh "$(tr -d '[:space:]' < VERSION)" "$PWD/client-macos" "$PWD/client-macos"
       - name: Report macOS release outcome
         if: ${{ !cancelled() }}
         run: |
@@ -1646,7 +1666,11 @@ jobs:
             echo "- Upload to R2: ${{ steps.upload.outcome }}"
             echo "- Hub publish-latest: ${{ steps.hub.outcome }} (accepted=${{ steps.hub.outputs.hub_accepted }})"
             echo "- GitHub release mirror: ${{ steps.mirror.outcome }}"
+            echo "- macOS game client (HNMO-client-macos.zip): ${{ steps.client.outcome == 'success' && 'uploaded' || 'MISSING' }}"
           } >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ steps.client.outcome }}" != success ]; then
+            echo "::warning::HNMO-client-macos.zip is missing from this release (signing job: ${{ needs.sign-client-macos.result }}, upload: ${{ steps.client.outcome }}). The macOS server release does not depend on it. If the cause was temporary, 'Re-run failed jobs' of this run adds the client."
+          fi
           if [ "${{ steps.hub.outputs.hub_accepted }}" != 'true' ]; then
             echo "::notice::The hnmo-latest macOS mirror was left unchanged: the hub did not accept macOS for this tag and build."
           fi
