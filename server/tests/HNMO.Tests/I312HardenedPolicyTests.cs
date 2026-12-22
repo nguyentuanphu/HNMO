@@ -123,7 +123,10 @@ public class I312HardenedPolicyTests
 
         Assert.That(DeveloperHub.IsHubUnreachablePastGrace(t0), Is.False);
         Assert.That(DeveloperHub.ReadState().FirstHubUnreachableUtc, Is.EqualTo(t0));
-        Assert.That(DeveloperHub.IsHubUnreachablePastGrace(t0.AddDays(DeveloperHub.GraceDays)), Is.True);
+        Assert.That(DeveloperHub.HubOfflineGraceDays, Is.EqualTo(14), "owner H1 (20 Dec): paid features survive 14 days without the hub");
+        Assert.That(DeveloperHub.IsHubUnreachablePastGrace(t0.AddDays(DeveloperHub.GraceDays)), Is.False, "7 days offline is still inside the 14-day hub grace");
+        Assert.That(DeveloperHub.IsHubUnreachablePastGrace(t0.AddDays(DeveloperHub.HubOfflineGraceDays).AddMinutes(-1)), Is.False);
+        Assert.That(DeveloperHub.IsHubUnreachablePastGrace(t0.AddDays(DeveloperHub.HubOfflineGraceDays)), Is.True);
         Assert.That(DeveloperHub.FolderLimitEnforced(t0), Is.True);
 
         // Even with an explicit recent { enforce: false }, Hub-off does not relax the folder limit.

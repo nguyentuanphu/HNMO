@@ -110,47 +110,12 @@ public sealed class BrandBridgeTests
             using var summaryJson = JsonDocument.Parse(await summaryResp.Content.ReadAsStringAsync());
             Assert.That(summaryJson.RootElement.GetProperty("gameName").GetString(), Is.EqualTo("Emerald MU"));
 
+            // Dead /api/control/setup endpoint was removed in A4.
             using var setupReq = new HttpRequestMessage(HttpMethod.Post, "/api/control/setup");
             setupReq.Headers.Add(HostSetupSecret.HeaderName, Secret);
-            setupReq.Content = JsonContent.Create(new
-            {
-                webPort = 8080,
-                adminPort = 8095,
-                connectServerPort = 44406,
-                databasePort = 5432,
-                publicAddress = "play.emerald.example",
-                gameName = "Wizard Updated MU",
-                shortDescription = "Configured from setup wizard.",
-                accentColor = "#3388ff",
-                language = "en",
-            });
+            setupReq.Content = JsonContent.Create(new { webPort = 8080, adminPort = 8095 });
             var setupResp = await client.SendAsync(setupReq);
-            Assert.That(setupResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-            var updated = HostSettingsStore.TryLoad(settingsPath)!;
-            Assert.That(updated.Brand.Name, Is.EqualTo("Wizard Updated MU"));
-            Assert.That(updated.Brand.ShortDescription, Is.EqualTo("Configured from setup wizard."));
-            Assert.That(updated.Brand.AccentColor, Is.EqualTo("#3388ff"));
-
-            // Must-Fix #1: Invalid brand characters in setup wizard must fail ValidateBrand cleanly and not overwrite settings.
-            foreach (var badPayload in new object[]
-            {
-                new { webPort = 8080, adminPort = 8095, connectServerPort = 44406, databasePort = 5432, publicAddress = "play.emerald.example", gameName = "<script>evil</script>", shortDescription = "Clean desc", accentColor = "#3388ff", language = "en" },
-                new { webPort = 8080, adminPort = 8095, connectServerPort = 44406, databasePort = 5432, publicAddress = "play.emerald.example", gameName = "Bad\\Name\u202E", shortDescription = "Clean desc", accentColor = "#3388ff", language = "en" },
-                new { webPort = 8080, adminPort = 8095, connectServerPort = 44406, databasePort = 5432, publicAddress = "play.emerald.example", gameName = "Valid MU", shortDescription = "<b>bad</b>", accentColor = "#3388ff", language = "en" },
-                new { webPort = 8080, adminPort = 8095, connectServerPort = 44406, databasePort = 5432, publicAddress = "play.emerald.example", gameName = "Valid MU", shortDescription = "Clean desc", accentColor = "gold", language = "en" },
-            })
-            {
-                using var badReq = new HttpRequestMessage(HttpMethod.Post, "/api/control/setup");
-                badReq.Headers.Add(HostSetupSecret.HeaderName, Secret);
-                badReq.Content = JsonContent.Create(badPayload);
-                var badResp = await client.SendAsync(badReq);
-                Assert.That(badResp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
-            }
-
-            var stillGood = HostSettingsStore.TryLoad(settingsPath)!;
-            Assert.That(stillGood.Brand.Name, Is.EqualTo("Wizard Updated MU"));
-            Assert.That(stillGood.Brand.ShortDescription, Is.EqualTo("Configured from setup wizard."));
-            Assert.That(stillGood.Brand.AccentColor, Is.EqualTo("#3388ff"));
+            Assert.That(setupResp.StatusCode, Is.EqualTo(HttpStatusCode.NotFound).Or.EqualTo(HttpStatusCode.MethodNotAllowed));
         }
         finally
         {
@@ -454,6 +419,60 @@ public sealed class BrandBridgeTests
                 Directory.Delete(webRoot, recursive: true);
             }
         }
+    }
+
+    [TestCase(false, false, true, true, true, Description = "Classic + Arena satisfies Arena dependencies")]
+    [TestCase(true, true, false, true, true, Description = "S6.3 + S9 + Arena satisfies Arena dependencies")]
+    [TestCase(true, false, true, true, true, Description = "S6.3 + Classic + Arena satisfies Arena dependencies")]
+    [TestCase(true, false, false, true, false, Description = "S6.3 + Arena without S9 or Classic returns null")]
+    [TestCase(false, true, false, true, false, Description = "S9 + Arena without S6.3 or Classic returns null")]
+    [TestCase(false, false, false, true, false, Description = "Arena-only without Classic or S6.3+S9 returns null")]
+    [TestCase(false, false, true, false, false, Description = "Classic + Arena disabled returns null")]
+    public void ResolveArenaAdminUrl_MatchesHasArenaDependenciesAndSecondaryResolver(
+        bool s6Enabled,
+        bool s9Enabled,
+        bool classicEnabled,
+        bool arenaEnabled,
+        bool expectReachable)
+    {
+        var live = new HostSettings
+        {
+            AdminPort = 8095,
+            SeasonSixEnabled = s6Enabled,
+            SeasonNineEnabled = s9Enabled,
+            ClassicEnabled = classicEnabled,
+            ArenaEnabled = arenaEnabled,
+        };
+        var options = new LauncherOptions
+        {
+            AdminUrl = "http://127.0.0.1:8095",
+            SeasonSixEnabled = false,
+            SeasonNineEnabled = false,
+            ClassicEnabled = false,
+            ArenaEnabled = false,
+        };
+
+        var expectedUrl = expectReachable ? "http://127.0.0.1:8097" : null;
+        var actual = Program.ResolveArenaAdminUrl(() => live, options);
+        var secondary = Program.BuildSecondaryApiBaseUrlResolver(
+            () => live,
+            options,
+            (offset, port) => $"http://127.0.0.1:{(port ?? 8095) + offset}")(HnmoSeasonInstance.Arena);
+
+        Assert.That(actual, Is.EqualTo(expectedUrl));
+        Assert.That(secondary, Is.EqualTo(expectedUrl));
+
+        // When live settings are absent, fallback options govern reachability and ArenaAdminUrl.
+        var fallbackOptions = new LauncherOptions
+        {
+            AdminUrl = "http://127.0.0.1:8095",
+            SeasonSixEnabled = s6Enabled,
+            SeasonNineEnabled = s9Enabled,
+            ClassicEnabled = classicEnabled,
+            ArenaEnabled = arenaEnabled,
+        };
+        var fallbackActual = Program.ResolveArenaAdminUrl(() => null, fallbackOptions);
+        Assert.That(fallbackActual, Is.EqualTo(expectReachable ? fallbackOptions.ArenaAdminUrl : null));
     }
 
     private static byte[] BuildMinimalPng()

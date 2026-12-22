@@ -161,7 +161,7 @@ public sealed class DiscordGameMasterCommands
             }
             catch (Exception ex)
             {
-                this._logger.LogError(ex, "Error when executing a game master command on game server {server}.", gameServer.Id);
+                this._logger.LogError("Error when executing a game master command on game server {server}: {error}", gameServer.Id, DiscordSecretRedactor.FormatException(ex));
             }
         }
 
@@ -177,7 +177,7 @@ public sealed class DiscordGameMasterCommands
         }
         catch (Exception ex)
         {
-            this._logger.LogError(ex, "Error when executing a game master command on game server {server}.", gameServer.Id);
+            this._logger.LogError("Error when executing a game master command on game server {server}: {error}", gameServer.Id, DiscordSecretRedactor.FormatException(ex));
             return false;
         }
     }

@@ -134,7 +134,7 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
         {
             HnmoPlayerStateRowStoreRegistry.ConfigurePostgresFactory(_ => new PostgresHnmoPlayerStateRowBackend(connectionString));
             ItemSerials.Configure(new PostgresItemSerialDatabase(connectionString));
-            HNMO.Interfaces.ItemTraceRegistry.Configure(new PostgresItemTraceStore(connectionString));
+            HNMO.Interfaces.ItemTraceRegistry.Configure(new PostgresItemTraceStore(connectionString), loadImmediately: false);
             HNMO.Interfaces.GiftItemRegistry.Configure(new PostgresGiftItemStore(connectionString));
             HNMO.Interfaces.GmCommandLogRegistry.Configure(new PostgresGmCommandLogStore(connectionString));
             NameDuplicateReportStore.ConfigurePersistentReader(() => PostgresBootstrap.GetDuplicateReportAsync(connectionString).GetAwaiter().GetResult());
@@ -149,6 +149,7 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
         var connString = ResolveConnectionString();
         if (!string.IsNullOrWhiteSpace(connString))
         {
+            var bootstrapLogger = this._loggerFactory.CreateLogger(typeof(PostgresBootstrap));
             await PostgresBootstrap.WithDatabaseBootstrapLockAsync(
                 connString,
                 async conn =>
@@ -157,8 +158,9 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
                     await installationContext.Database.MigrateAsync().ConfigureAwait(false);
                     await using var adminContext = new AdminAuth.AdminPanelContext();
                     await adminContext.Database.MigrateAsync().ConfigureAwait(false);
-                    await PostgresBootstrap.EnsureSharedSchemaUnlockedAsync(conn, connString, this._loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
-                }).ConfigureAwait(false);
+                    await PostgresBootstrap.EnsureSharedSchemaUnlockedAsync(conn, connString, bootstrapLogger).ConfigureAwait(false);
+                },
+                bootstrapLogger).ConfigureAwait(false);
             await PostgresBootstrap.EnsureCaseInsensitiveNameIndexesAsync(
                 connString,
                 this._loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);

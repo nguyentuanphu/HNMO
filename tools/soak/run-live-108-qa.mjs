@@ -210,14 +210,14 @@ export function buildLiveQaPlan(opts) {
       id: 'unit:typecheck',
       phase: 'unit',
       realm: 'all',
-      env: {},
+      env: { HNMO_DEVELOPER_HUB: 'off' },
       command: 'npm --prefix client/web run typecheck',
     });
     plan.push({
       id: 'unit:live-qa-helpers',
       phase: 'unit',
       realm: 'all',
-      env: {},
+      env: { HNMO_DEVELOPER_HUB: 'off' },
       command: 'node --test client/web/tests/live-qa-helpers.test.mjs',
     });
     if (opts.withDotnet) {
@@ -225,7 +225,7 @@ export function buildLiveQaPlan(opts) {
         id: 'unit:dotnet-tests',
         phase: 'unit',
         realm: 'all',
-        env: {},
+        env: { HNMO_DEVELOPER_HUB: 'off' },
         command: 'dotnet test server/tests/HNMO.Tests/HNMO.Tests.csproj --no-restore',
       });
     }
@@ -419,7 +419,7 @@ function runCli() {
       try {
         execSync(step.command, {
           stdio: 'inherit',
-          env: { ...process.env, ...step.env },
+          env: { ...process.env, HNMO_DEVELOPER_HUB: 'off', ...step.env },
         });
         stepResults.push({ ...step, status: 'pass', durationMs: Date.now() - stepStart });
       } catch (stepErr) {

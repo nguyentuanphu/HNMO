@@ -47,16 +47,19 @@ public class PlugInConfiguration : INotifyPropertyChanged
     /// <summary>
     /// Gets or sets the custom plug in source which will be compiled at run-time.
     /// </summary>
+    [Browsable(false)]
     public string? CustomPlugInSource { get; set; }
 
     /// <summary>
     /// Gets or sets the name of the external assembly which will be loaded at run-time.
     /// </summary>
+    [Browsable(false)]
     public string? ExternalAssemblyName { get; set; }
 
     /// <summary>
     /// Gets or sets a custom configuration.
     /// </summary>
+    [Secret]
     public string? CustomConfiguration
     {
         get => this._customConfiguration;

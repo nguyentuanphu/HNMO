@@ -25,7 +25,8 @@ public sealed class AdminOperationContext(IHttpContextAccessor http, Authenticat
     {
         var request = http.HttpContext;
         var isMcp = request?.Request.Path.StartsWithSegments("/mcp") == true;
-        var isApi = request?.Request.Path.StartsWithSegments("/api") == true;
+        var isDownload = request?.Request.Path.StartsWithSegments("/download/Account") == true;
+        var isApi = request?.Request.Path.StartsWithSegments("/api") == true || isDownload;
         var isPanel = !isMcp && !isApi && circuit.IsOpen;
         if (!isMcp && !isApi && !isPanel)
         {

@@ -605,24 +605,24 @@ public sealed class FinishSetupWizardTests : IDisposable
     }
 
     /// <summary>
-    /// Verifies owner rule K1 (11 Dec): first-run auto-sign-in and admin login always land on Dashboard (<c>/</c>)
-    /// even when the optional wizard checklist is incomplete, and verifies Dashboard <c>Index</c> links to <c>host-profile</c>.
+    /// Verifies A4: first-run auto-sign-in redirects to <c>/finish-setup</c>, password login keeps <c>returnUrl</c>
+    /// optional (never hard-coded to <c>finish-setup</c>), and Dashboard <c>Index</c> links to <c>host-profile</c>.
     /// </summary>
     [Test]
-    public void AutoSignInAndLoginAlwaysLandOnDashboardPerK1AndDashboardLinksToHostProfile()
+    public void AutoSignInRedirectsToFinishSetupAndDashboardLinksToHostProfile()
     {
         var host = this.CreateHarness();
-        Assert.That(HostSetupEndpoints.GetRedirectAfterAutoSignIn(host.WizardService), Is.EqualTo("/"));
+        Assert.That(HostSetupEndpoints.GetRedirectAfterAutoSignIn(host.WizardService), Is.EqualTo("/finish-setup"));
 
         host.WizardService.DismissWizard();
         Assert.That(HostSetupEndpoints.GetRedirectAfterAutoSignIn(host.WizardService), Is.EqualTo("/"));
 
         host.WizardService.ResumeWizard();
-        Assert.That(HostSetupEndpoints.GetRedirectAfterAutoSignIn(host.WizardService), Is.EqualTo("/"));
+        Assert.That(HostSetupEndpoints.GetRedirectAfterAutoSignIn(host.WizardService), Is.EqualTo("/finish-setup"));
 
         host.WizardService.CompleteWizard();
         Assert.That(HostSetupEndpoints.GetRedirectAfterAutoSignIn(host.WizardService), Is.EqualTo("/"));
-        Assert.That(HostSetupEndpoints.GetRedirectAfterAutoSignIn(null), Is.EqualTo("/"));
+        Assert.That(HostSetupEndpoints.GetRedirectAfterAutoSignIn(null), Is.EqualTo("/finish-setup"));
 
         // Verify Login.razor.cs never forces navigation to finish-setup after admin login.
         var dir = new DirectoryInfo(NUnit.Framework.TestContext.CurrentContext.TestDirectory);

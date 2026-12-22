@@ -1,5 +1,7 @@
+import { DEFAULT_GAME_NAME } from './gameName.js';
 import { resolveDesktopLaunchTarget, type LauncherInfoSummary } from './desktopLaunch.js';
 import { applyDesktopDownloadLinks } from './desktopLaunch.js';
+import { onLanguageChange } from './i18n.js';
 
 const PLAY_TEXT: Record<'en' | 'vi', Record<string, string>> = {
   en: {
@@ -21,7 +23,7 @@ const PLAY_TEXT: Record<'en' | 'vi', Record<string, string>> = {
     loginWrong: 'Wrong account name or password.',
     blocked: 'This account is blocked.',
     busy: 'Too many requests from your address. Wait a minute.',
-    setup: "The website isn't connected yet. On the host computer: open the admin panel (the private address on /control), API keys, create an Operator + CashShop key and paste it at localhost:8080/account.html.",
+    setup: "The website isn't connected yet. On the host computer: finish first-run setup or open the admin panel (http://127.0.0.1:8095/server-control) and use API keys to create an Operator + CashShop key.",
     server: "The game server didn't answer. Try again later.",
   },
   vi: {
@@ -43,7 +45,7 @@ const PLAY_TEXT: Record<'en' | 'vi', Record<string, string>> = {
     loginWrong: 'Sai tên tài khoản hoặc mật khẩu.',
     blocked: 'Tài khoản này đang bị khóa.',
     busy: 'Quá nhiều yêu cầu từ địa chỉ của bạn. Hãy đợi một phút.',
-    setup: 'Trang web chưa được kết nối. Trên máy chủ: mở trang quản trị (địa chỉ riêng trên /control), mục API keys, tạo khóa Administrator rồi dán tại localhost:8080/account.html.',
+    setup: 'Trang web chưa được kết nối. Trên máy chủ: hoàn tất thiết lập lần đầu hoặc mở trang quản trị (http://127.0.0.1:8095/server-control) và dùng mục API keys để tạo khóa Operator + CashShop.',
     server: 'Máy chủ game không trả lời. Hãy thử lại sau.',
   },
 };
@@ -164,6 +166,14 @@ for (const b of document.querySelectorAll<HTMLElement>('[data-play-lang]')) {
     applyPlayLanguage();
   });
 }
+
+onLanguageChange((next) => {
+  const normalized: 'en' | 'vi' = next === 'vi' ? 'vi' : 'en';
+  if (playLang !== normalized) {
+    playLang = normalized;
+    applyPlayLanguage();
+  }
+});
 
 function showSignedIn(loginName: string, showNotice: boolean): void {
   signedInAccount = loginName;
@@ -315,7 +325,8 @@ async function launchDesktopAsync(): Promise<void> {
     ? resolveDesktopLaunchTarget(`?season=${encodeURIComponent(selected)}`, info)
     : resolveDesktopLaunchTarget(location.search, info);
   applyDesktopDownloadLinks(document, season);
-  const name = info?.name || document.title || 'HNMO Server';
+  const title = document.title && !document.title.includes('{game}') ? document.title : '';
+  const name = info?.name || title || DEFAULT_GAME_NAME;
   const serverId = info?.serverId || '';
   const params = new URLSearchParams({ host, port: String(port), name, season, url: location.origin });
   if (serverId) params.set('serverId', serverId);

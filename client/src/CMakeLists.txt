@@ -327,6 +327,8 @@ target_include_directories(MuClient PRIVATE "${CMAKE_BINARY_DIR}/Generated")
 target_compile_features(MuClient PUBLIC cxx_std_20)
 option(MU_RELEASE_DEBUG_SYMBOLS
   "Emit debug info and linker maps in Release builds (use RelWithDebInfo for symbolized crash builds)" OFF)
+option(MU_RELEASE_SEPARATE_SYMBOLS
+  "Emit separate MSVC symbol artifacts (PDB/MAP) for Release crash symbolization without embedding full symbols or build paths (PE retains RSDS %_PDB% record)" OFF)
 
 if(MSVC)
   target_compile_options(MuClient PRIVATE /utf-8 /we4828)
@@ -539,12 +541,31 @@ if (MSVC)
   if (MU_RELEASE_DEBUG_SYMBOLS)
     # Pairs with MuClient's /Z7 above when Release symbols are explicitly requested;
     # /PDBALTPATH:%_PDB% keeps local build directory paths out of the PDB debug directory.
+    # /OPT:REF and /OPT:ICF keep dead-code elimination and COMDAT folding enabled when linking Release symbols;
+    # keep /DEBUG, /PDBALTPATH:%_PDB%, and /MAP in this order to satisfy test_release_symbol_hardening.cmake.
     target_link_options(Main PRIVATE
       $<$<CONFIG:Release>:/DEBUG>
       $<$<CONFIG:Release>:/PDBALTPATH:%_PDB%>
       $<$<CONFIG:Release>:/MAP:$<TARGET_FILE_DIR:Main>/Main.map>
+      $<$<CONFIG:Release>:/OPT:REF>
+      $<$<CONFIG:Release>:/OPT:ICF>
     )
   endif()
+endif()
+
+if (MSVC AND MU_RELEASE_SEPARATE_SYMBOLS AND NOT MU_RELEASE_DEBUG_SYMBOLS)
+  # MSVC-only opt-in: generate separate Main.pdb and Main.map for Release crash-dump symbolization
+  # without embedding full symbols in Main.exe or leaking local build paths (/PDBALTPATH:%_PDB%;
+  # note the PE image still retains an RSDS CodeView debug directory entry naming Main.pdb).
+  # ClientLibrary NativeAOT debug symbols remain controlled solely by MU_RELEASE_DEBUG_SYMBOLS.
+  target_compile_options(MuClient PRIVATE $<$<CONFIG:Release>:/Z7>)
+  target_link_options(Main PRIVATE
+    $<$<CONFIG:Release>:/DEBUG>
+    $<$<CONFIG:Release>:/PDBALTPATH:%_PDB%>
+    $<$<CONFIG:Release>:/MAP:$<TARGET_FILE_DIR:Main>/Main.map>
+    $<$<CONFIG:Release>:/OPT:REF>
+    $<$<CONFIG:Release>:/OPT:ICF>
+  )
 endif()
 
 # Dead-code evidence from the real build: /OPT:REF discards every COMDAT nothing
@@ -607,6 +628,29 @@ if (CMAKE_SYSTEM_NAME STREQUAL "Windows")
   target_sources(Main PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/source/App/Platform/Windows/resource.rc"
   )
+elseif (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  set(HNMO_ICON_PNG_PATH "${CMAKE_CURRENT_SOURCE_DIR}/bin/HNMOIcon.png")
+  set(HNMO_ICON_HEADER_DIR "${CMAKE_BINARY_DIR}/Generated")
+  set(HNMO_ICON_HEADER "${HNMO_ICON_HEADER_DIR}/HnmoIconPngData.h")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${HNMO_ICON_PNG_PATH}")
+  file(READ "${HNMO_ICON_PNG_PATH}" _hnmo_icon_hex HEX)
+  string(LENGTH "${_hnmo_icon_hex}" _hnmo_icon_hex_len)
+  math(EXPR _hnmo_icon_size "${_hnmo_icon_hex_len} / 2")
+  string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1, " _hnmo_icon_bytes "${_hnmo_icon_hex}")
+  string(REGEX REPLACE "(0x[0-9a-f][0-9a-f], 0x[0-9a-f][0-9a-f], 0x[0-9a-f][0-9a-f], 0x[0-9a-f][0-9a-f], 0x[0-9a-f][0-9a-f], 0x[0-9a-f][0-9a-f], 0x[0-9a-f][0-9a-f], 0x[0-9a-f][0-9a-f], )" "\\1\n  " _hnmo_icon_bytes "${_hnmo_icon_bytes}")
+  file(MAKE_DIRECTORY "${HNMO_ICON_HEADER_DIR}")
+  file(WRITE "${HNMO_ICON_HEADER}"
+    "#pragma once\n"
+    "#include <cstddef>\n"
+    "#include <cstdint>\n"
+    "namespace Core::Platform {\n"
+    "inline constexpr std::uint8_t kGameWindowIconPng[] = {\n"
+    "  ${_hnmo_icon_bytes}\n"
+    "};\n"
+    "inline constexpr std::size_t kGameWindowIconPngSize = ${_hnmo_icon_size};\n"
+    "} // namespace Core::Platform\n")
+  target_include_directories(MuClient PRIVATE "${HNMO_ICON_HEADER_DIR}")
+  target_include_directories(Main PRIVATE "${HNMO_ICON_HEADER_DIR}")
 endif()
 
 # Copy assets directory next to executable. Platform-agnostic: any build

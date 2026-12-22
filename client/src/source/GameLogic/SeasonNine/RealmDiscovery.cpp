@@ -332,7 +332,7 @@ SeasonsDiscoveryResult ParseSeasonsJson(std::string_view jsonText, uint16_t effe
             MarkAllUnknown(result, RealmFailureKind::BadSchema);
             return result;
         }
-        bool arenaEnabled = true;
+        bool arenaEnabled = false;
         if (const auto arenaIt = parsed.find("arena"); arenaIt != parsed.end())
         {
             if (!arenaIt->is_boolean())
@@ -461,6 +461,28 @@ SeasonsDiscoveryResult ParseSeasonsJson(std::string_view jsonText, uint16_t effe
             result.errorKind = RealmFailureKind::DuplicatePort;
             result.errorPath = "connect";
             return result;
+        }
+
+        if (const auto chatIt = parsed.find("chat"); chatIt != parsed.end() && chatIt->is_object())
+        {
+            const json& chat = *chatIt;
+            auto parseChatPort = [&](const char* key, RealmObservation& obs) {
+                const auto it = chat.find(key);
+                if (it == chat.end())
+                {
+                    return;
+                }
+                RealmFailureKind chatPortErr = RealmFailureKind::None;
+                const auto chatPort = ParseValidPort(*it, chatPortErr);
+                if (chatPortErr == RealmFailureKind::None && chatPort.has_value())
+                {
+                    obs.chatPort = *chatPort;
+                }
+            };
+            parseChatPort("s6", result.s6);
+            parseChatPort("s9", result.s9);
+            parseChatPort("classic", result.classic);
+            parseChatPort("arena", result.arena);
         }
 
         result.ok = true;
@@ -687,7 +709,8 @@ bool CanDialRealm(const SeasonsDiscoveryResult& discovery, RealmKey realm)
 
 bool IsRealmSupportedOnDesktop(RealmKey realm)
 {
-    return realm == RealmKey::SeasonSix || realm == RealmKey::SeasonNine || realm == RealmKey::Classic;
+    return realm == RealmKey::SeasonSix || realm == RealmKey::SeasonNine || realm == RealmKey::Classic ||
+           realm == RealmKey::Arena;
 }
 
 std::vector<RealmKey> RealmTabsToShow(const SeasonsDiscoveryResult& discovery)
@@ -697,7 +720,7 @@ std::vector<RealmKey> RealmTabsToShow(const SeasonsDiscoveryResult& discovery)
     {
         return tabs;
     }
-    for (const RealmKey realm : {RealmKey::SeasonSix, RealmKey::SeasonNine, RealmKey::Classic, RealmKey::Arena})
+    for (const RealmKey realm : {RealmKey::SeasonSix, RealmKey::SeasonNine, RealmKey::Arena, RealmKey::Classic})
     {
         if (!IsRealmSupportedOnDesktop(realm))
         {
@@ -707,12 +730,17 @@ std::vector<RealmKey> RealmTabsToShow(const SeasonsDiscoveryResult& discovery)
         {
             continue;
         }
-        if (realm == RealmKey::SeasonNine && discovery.s9.state == RealmState::Disabled && discovery.s6.state == RealmState::Disabled)
+        if (realm == RealmKey::SeasonNine && discovery.s9.state == RealmState::Disabled)
         {
             continue;
         }
         // Only advertise Classic when the host actually enabled it.
         if (realm == RealmKey::Classic && discovery.classic.state != RealmState::Active)
+        {
+            continue;
+        }
+        // Only advertise Arena when the host actually enabled it.
+        if (realm == RealmKey::Arena && discovery.arena.state != RealmState::Active)
         {
             continue;
         }
@@ -734,6 +762,10 @@ std::optional<RealmKey> PreferredDesktopRealm(const SeasonsDiscoveryResult& disc
     if (CanDialRealm(discovery, RealmKey::Classic))
     {
         return RealmKey::Classic;
+    }
+    if (CanDialRealm(discovery, RealmKey::Arena))
+    {
+        return RealmKey::Arena;
     }
     return std::nullopt;
 }
@@ -782,6 +814,24 @@ std::string_view SeasonKeyForRealm(RealmKey realm)
     default:
         return "s6";
     }
+}
+
+uint16_t DefaultChatPortForRealm(std::string_view realmKey)
+{
+    constexpr uint16_t kDefaultChatServerPortBase = 45980;
+    if (realmKey == "s9")
+    {
+        return static_cast<uint16_t>(kDefaultChatServerPortBase + 100);
+    }
+    if (realmKey == "arena")
+    {
+        return static_cast<uint16_t>(kDefaultChatServerPortBase + 200);
+    }
+    if (realmKey == "classic")
+    {
+        return static_cast<uint16_t>(kDefaultChatServerPortBase + 300);
+    }
+    return kDefaultChatServerPortBase;
 }
 
 std::string_view WebsiteDataPathForRealm(RealmKey realm)
@@ -891,8 +941,7 @@ bool RefreshRealmMetadataWithFetcher(const MetadataEndpoint& endpoint, RealmKey 
 
     if (!IsRealmSupportedOnDesktop(targetRealm))
     {
-        // Answered here, without a request: the desktop client has no Arena, so asking the web server would only fail
-        // (or offer a realm it can't enter). The cache and the active realm stay as they are.
+        // Defensive guard for unsupported realm values: no network request, cache stays intact.
         setErr(RealmFailureKind::Unsupported, "targetRealm");
         return false;
     }
@@ -1188,6 +1237,17 @@ uint16_t RealmSessionCache::ActiveConnectPort() const
     return m_activeConnectPort;
 }
 
+uint16_t RealmSessionCache::ActiveChatPort() const
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    const auto& obs = m_discovery.For(m_activeRealm);
+    if (obs.chatPort > 0)
+    {
+        return obs.chatPort;
+    }
+    return DefaultChatPortForRealm(SeasonKeyForRealm(m_activeRealm));
+}
+
 uint64_t RealmSessionCache::Generation() const
 {
     std::lock_guard<std::mutex> lock(m_mutex);
@@ -1292,9 +1352,7 @@ bool RealmSessionCache::CanDialGameServer(int serverId) const
     {
         return false;
     }
-    const std::string expected = (m_activeRealm == RealmKey::SeasonNine)
-        ? "s9"
-        : (m_activeRealm == RealmKey::Classic ? "classic" : "s6");
+    const std::string_view expected = SeasonKeyForRealm(m_activeRealm);
     return *season == expected;
 }
 
@@ -1323,9 +1381,7 @@ bool RealmSessionCache::BeginServerConnectRequest(int serverId)
         return false;
     }
     const auto season = FindWorldSeasonForServerId(snapIt->second, serverId);
-    const std::string expected = (m_activeRealm == RealmKey::SeasonNine)
-        ? "s9"
-        : (m_activeRealm == RealmKey::Classic ? "classic" : "s6");
+    const std::string_view expected = SeasonKeyForRealm(m_activeRealm);
     if (!season.has_value() || *season != expected)
     {
         m_pendingServerId = -1;
@@ -1372,9 +1428,7 @@ bool RealmSessionCache::ConsumeValidPendingServerChoice(int* serverIdOut)
         return false;
     }
     const auto season = FindWorldSeasonForServerId(snapIt->second, serverId);
-    const std::string expected = (m_activeRealm == RealmKey::SeasonNine)
-        ? "s9"
-        : (m_activeRealm == RealmKey::Classic ? "classic" : "s6");
+    const std::string_view expected = SeasonKeyForRealm(m_activeRealm);
     const bool valid = season.has_value() && *season == expected;
     if (valid && serverIdOut != nullptr)
     {

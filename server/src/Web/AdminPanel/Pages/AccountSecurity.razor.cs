@@ -115,9 +115,18 @@ public partial class AccountSecurity : IAsyncDisposable
         this._googleErrorMessage = this.ErrorQuery switch
         {
             "google-conflict" => Resources.GoogleSignInErrorConflict,
+            "google-hub-account-disabled" => Resources.GoogleSignInErrorHubAccountDisabled,
+            "google-machine-owned" => Resources.GoogleSignInErrorMachineOwned,
             "google-cancelled" => Resources.GoogleSignInErrorCancelled,
             "google-requires-https" => Resources.GoogleSignInErrorRequiresHttps,
             "google-unavailable" => Resources.GoogleSignInErrorUnavailable,
+            "google-cookie-missing" => Resources.GoogleSignInErrorCookieMissing,
+            "google-session-expired" => Resources.GoogleSignInErrorSessionExpired,
+            "google-state-mismatch" => Resources.GoogleSignInErrorStateMismatch,
+            "google-origin-mismatch" => Resources.GoogleSignInErrorOriginMismatch,
+            "google-missing-code" => Resources.GoogleSignInErrorMissingCode,
+            "google-exchange-failed" => Resources.GoogleSignInErrorExchangeFailed,
+            "google-account-disabled" => Resources.GoogleSignInErrorAccountDisabled,
             _ => null,
         };
         await this.LoadUserAsync().ConfigureAwait(true);
@@ -212,6 +221,20 @@ public partial class AccountSecurity : IAsyncDisposable
         this._googleStatusMessage = null;
         try
         {
+            var userManager = this.ServiceProvider.GetService<Microsoft.AspNetCore.Identity.UserManager<AdminUser>>();
+            var hasPassword = userManager is not null
+                ? await userManager.HasPasswordAsync(user).ConfigureAwait(true)
+                : !string.IsNullOrEmpty(user.PasswordHash);
+            if (!hasPassword)
+            {
+                this._confirmUnlinkGoogle = false;
+                this._googleReauthSecret = string.Empty;
+                this._googleErrorMessage = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+                    ? "Hãy đặt mật khẩu trước khi hủy liên kết Google để không bị mất quyền truy cập tài khoản."
+                    : "Set a password before unlinking Google so you do not lose access to your account.";
+                return;
+            }
+
             if (!await this.LoginService.VerifyUserSecretAsync(user, this._googleReauthSecret).ConfigureAwait(true))
             {
                 this._confirmUnlinkGoogle = false;

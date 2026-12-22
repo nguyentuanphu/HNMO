@@ -614,6 +614,7 @@ public sealed class BrandPageTests
 
         var blockedBrandPage = this._context.Render<Brand>();
         blockedBrandPage.WaitForState(() => blockedBrandPage.FindAll("#brand-feature-disabled").Count == 1, Timeout);
+        Assert.That(blockedBrandPage.Find("#brand-feature-disabled").TextContent, Does.Contain("Turned off by HNMO for safety.").And.Not.Contain("feature policy").And.Not.Contain("Paused by you"));
         Assert.That(blockedBrandPage.FindAll("#brand-save"), Is.Empty);
 
         // 2. Negative control: turning the gate back ON restores custom name, description, logo, colors, and /brand.
@@ -632,6 +633,353 @@ public sealed class BrandPageTests
         Assert.That(await AdminHostBranding.ResolveHostNameAsync(this._context.Services).ConfigureAwait(false), Is.EqualTo("Titan MU"));
         var restoredBrandPage = this._context.Render<Brand>();
         restoredBrandPage.WaitForState(() => restoredBrandPage.FindAll("#brand-save").Count == 1, Timeout);
+    }
+
+    /// <summary>
+    /// Verifies i263: <see cref="WebsiteController.GetAsync"/> emits <c>brandName</c> and applies <c>HostSettings.Brand.Name</c>
+    /// to the uncustomized default <c>"main"</c> world while preserving explicit per-realm overrides, and
+    /// <see cref="WebsiteController.GetLauncherInfoAsync"/> never falls back to <c>GameServerDefinition.Description</c> (<c>"Server 0"</c>).
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task WebsiteController_UnifiesDefaultMainWorldWithHostBrandAndStopsServerZeroFallbackAsync()
+    {
+        var gameConfig = new HNMO.Persistence.BasicModel.GameConfiguration();
+        var mapDef = new HNMO.Persistence.BasicModel.GameMapDefinition { Number = 0, Name = "Lorencia", TerrainData = new byte[ushort.MaxValue + 3] };
+        gameConfig.Maps.Add(mapDef);
+        var gameServerDef = new GameServerDefinition
+        {
+            ServerID = 0,
+            Description = "Server 0",
+            GameConfiguration = gameConfig,
+            ServerConfiguration = new HNMO.Persistence.BasicModel.GameServerConfiguration
+            {
+                MaximumPlayers = 100,
+                Maps = { mapDef },
+            },
+        };
+        var gameServer = new HNMO.GameServer.GameServer(
+            gameServerDef,
+            Mock.Of<IGuildServer>(),
+            Mock.Of<IEventPublisher>(),
+            Mock.Of<ILoginServer>(),
+            this._provider,
+            Mock.Of<IFriendServer>(),
+            NullLoggerFactory.Instance,
+            new PlugInManager([], NullLoggerFactory.Instance, null, null),
+            Mock.Of<IConfigurationChangeMediator>());
+
+        var registry = new WorldRegistryService();
+        registry.EnsureDefaultWorld([0]);
+
+        var settingsService = new HostSettingsService(this._tempDir);
+        var brandState = new HostBrandState();
+        var gate = new ToggleWhiteLabelGate();
+        var servers = new Dictionary<int, IGameServer> { [0] = gameServer };
+
+        var controller = new WebsiteController(servers, registry, this._provider, settingsService, brandState, gate)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+        };
+
+        // 1. Default "main" world resolves to HostSettings.Brand.Name ("Titan MU") on GetAsync() and GetWorldsAsync().
+        var getOk = await controller.GetAsync().ConfigureAwait(false) as OkObjectResult;
+        Assert.That(getOk, Is.Not.Null);
+        using (var getDoc = JsonDocument.Parse(JsonSerializer.Serialize(getOk!.Value, JsonSerializerOptions.Web)))
+        {
+            Assert.That(getDoc.RootElement.GetProperty("brandName").GetString(), Is.EqualTo("Titan MU"));
+            var mainWorld = getDoc.RootElement.GetProperty("worlds")[0];
+            Assert.That(mainWorld.GetProperty("nameEn").GetString(), Is.EqualTo("Titan MU"));
+            Assert.That(mainWorld.GetProperty("nameVi").GetString(), Is.EqualTo("Titan MU"));
+            var serverRow = getDoc.RootElement.GetProperty("servers")[0];
+            Assert.That(serverRow.GetProperty("worldNameEn").GetString(), Is.EqualTo("Titan MU"));
+            Assert.That(serverRow.GetProperty("worldNameVi").GetString(), Is.EqualTo("Titan MU"));
+        }
+
+        // 2. White-label gate OFF emits DefaultName and does NOT rewrite the default world name.
+        gate.SetAllowed(false);
+        var getOffOk = await controller.GetAsync().ConfigureAwait(false) as OkObjectResult;
+        Assert.That(getOffOk, Is.Not.Null);
+        using (var offDoc = JsonDocument.Parse(JsonSerializer.Serialize(getOffOk!.Value, JsonSerializerOptions.Web)))
+        {
+            Assert.That(offDoc.RootElement.GetProperty("brandName").GetString(), Is.EqualTo(HostBrandSettings.DefaultName));
+            var mainWorld = offDoc.RootElement.GetProperty("worlds")[0];
+            Assert.That(mainWorld.GetProperty("nameEn").GetString(), Is.EqualTo("World 1 — Origin"));
+            Assert.That(mainWorld.GetProperty("nameVi").GetString(), Is.EqualTo("Thế giới 1 — Khởi Nguyên"));
+        }
+
+        gate.SetAllowed(true);
+
+        // 3. Explicit per-realm override on "main" wins over HostSettings.Brand.Name.
+        registry.UpsertWorld(new WorldDefinition
+        {
+            WorldId = "main",
+            NameEn = "Custom Origin S6",
+            NameVi = "Khởi Nguyên Tùy Chỉnh",
+            Season = WorldSeason.Season6,
+            ServerIds = [0],
+            IsDefault = true,
+            IsRunning = true,
+        });
+        var customGetOk = await controller.GetAsync().ConfigureAwait(false) as OkObjectResult;
+        Assert.That(customGetOk, Is.Not.Null);
+        using (var customDoc = JsonDocument.Parse(JsonSerializer.Serialize(customGetOk!.Value, JsonSerializerOptions.Web)))
+        {
+            Assert.That(customDoc.RootElement.GetProperty("brandName").GetString(), Is.EqualTo("Titan MU"));
+            var mainWorld = customDoc.RootElement.GetProperty("worlds")[0];
+            Assert.That(mainWorld.GetProperty("nameEn").GetString(), Is.EqualTo("Custom Origin S6"));
+            Assert.That(mainWorld.GetProperty("nameVi").GetString(), Is.EqualTo("Khởi Nguyên Tùy Chỉnh"));
+        }
+
+        var customWorldsOk = await controller.GetWorldsAsync().ConfigureAwait(false) as OkObjectResult;
+        Assert.That(customWorldsOk, Is.Not.Null);
+        using (var worldsDoc = JsonDocument.Parse(JsonSerializer.Serialize(customWorldsOk!.Value, JsonSerializerOptions.Web)))
+        {
+            var mainWorld = worldsDoc.RootElement.GetProperty("worlds")[0];
+            Assert.That(mainWorld.GetProperty("nameEn").GetString(), Is.EqualTo("Custom Origin S6"));
+            Assert.That(mainWorld.GetProperty("nameVi").GetString(), Is.EqualTo("Khởi Nguyên Tùy Chỉnh"));
+        }
+
+        // 3b. Partial override (only NameEn customized) keeps the world untouched instead of mixing Brand.Name into NameVi.
+        registry.UpsertWorld(new WorldDefinition
+        {
+            WorldId = "main",
+            NameEn = "Dragon Realm",
+            NameVi = "Thế giới 1 — Khởi Nguyên",
+            Season = WorldSeason.Season6,
+            ServerIds = [0],
+            IsDefault = true,
+            IsRunning = true,
+        });
+        var partialWorldsOk = await controller.GetWorldsAsync().ConfigureAwait(false) as OkObjectResult;
+        Assert.That(partialWorldsOk, Is.Not.Null);
+        using (var partialDoc = JsonDocument.Parse(JsonSerializer.Serialize(partialWorldsOk!.Value, JsonSerializerOptions.Web)))
+        {
+            var mainWorld = partialDoc.RootElement.GetProperty("worlds")[0];
+            Assert.That(mainWorld.GetProperty("nameEn").GetString(), Is.EqualTo("Dragon Realm"));
+            Assert.That(mainWorld.GetProperty("nameVi").GetString(), Is.EqualTo("Thế giới 1 — Khởi Nguyên"));
+        }
+
+        // 4. When Brand.Name is empty and white-label is allowed, launcher-info falls back to DefaultName (never "Server 0").
+        var unsetSettings = new HostSettings
+        {
+            PublicAddress = this._storedSettings.PublicAddress,
+            ClassicEnabled = this._storedSettings.ClassicEnabled,
+            SeasonNineEnabled = this._storedSettings.SeasonNineEnabled,
+            ArenaEnabled = this._storedSettings.ArenaEnabled,
+            Brand = new HostBrandSettings
+            {
+                Name = string.Empty,
+                MigratedFromSeasonSix = true,
+            },
+        };
+        HostSettingsStore.Save(this._settingsPath, unsetSettings);
+        brandState.Invalidate();
+
+        var infoOk = await controller.GetLauncherInfoAsync().ConfigureAwait(false) as OkObjectResult;
+        Assert.That(infoOk, Is.Not.Null);
+        using (var infoDoc = JsonDocument.Parse(JsonSerializer.Serialize(infoOk!.Value, JsonSerializerOptions.Web)))
+        {
+            Assert.That(infoDoc.RootElement.GetProperty("name").GetString(), Is.EqualTo(HostBrandSettings.DefaultName));
+            Assert.That(infoDoc.RootElement.GetProperty("name").GetString(), Is.Not.EqualTo("Server 0"));
+        }
+    }
+
+    /// <summary>
+    /// Verifies <see cref="WebsiteController.GetAsync"/> and <see cref="WebsiteController.GetWorldsAsync"/>
+    /// match <see cref="HostBrandResolver"/>'s legacy <see cref="GameNameConfiguration"/> fallback when
+    /// <c>HostSettings.Brand.Name</c> is empty or <see cref="IHostSettingsService"/> is absent.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task WebsiteController_GetAndGetWorlds_FallBackToLegacyGameNameConfigurationAsync()
+    {
+        var legacyProvider = new InMemoryPersistenceContextProvider();
+        using (var setup = legacyProvider.CreateNewContext())
+        {
+            var configuration = setup.CreateNew<GameConfiguration>();
+            var plugin = setup.CreateNew<PlugInConfiguration>();
+            plugin.TypeId = typeof(GameNamePlugIn).GUID;
+            plugin.IsActive = true;
+            plugin.CustomConfiguration = JsonSerializer.Serialize(new GameNameConfiguration { Name = "Legacy Realms MU" });
+            configuration.PlugInConfigurations.Add(plugin);
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var gameConfig = new HNMO.Persistence.BasicModel.GameConfiguration();
+        var mapDef = new HNMO.Persistence.BasicModel.GameMapDefinition { Number = 0, Name = "Lorencia", TerrainData = new byte[ushort.MaxValue + 3] };
+        gameConfig.Maps.Add(mapDef);
+        var gameServerDef = new GameServerDefinition
+        {
+            ServerID = 0,
+            Description = "Server 0",
+            GameConfiguration = gameConfig,
+            ServerConfiguration = new HNMO.Persistence.BasicModel.GameServerConfiguration
+            {
+                MaximumPlayers = 100,
+                Maps = { mapDef },
+            },
+        };
+        var gameServer = new HNMO.GameServer.GameServer(
+            gameServerDef,
+            Mock.Of<IGuildServer>(),
+            Mock.Of<IEventPublisher>(),
+            Mock.Of<ILoginServer>(),
+            legacyProvider,
+            Mock.Of<IFriendServer>(),
+            NullLoggerFactory.Instance,
+            new PlugInManager([], NullLoggerFactory.Instance, null, null),
+            Mock.Of<IConfigurationChangeMediator>());
+
+        var servers = new Dictionary<int, IGameServer> { [0] = gameServer };
+        var registry = new WorldRegistryService();
+        registry.EnsureDefaultWorld([0]);
+
+        // Case A: upgraded host with empty Brand.Name and MigratedFromSeasonSix == false migrates from legacy plug-in.
+        var unmigratedSettings = new HostSettings
+        {
+            PublicAddress = this._storedSettings.PublicAddress,
+            Brand = new HostBrandSettings { Name = string.Empty, MigratedFromSeasonSix = false },
+        };
+        HostSettingsStore.Save(this._settingsPath, unmigratedSettings);
+        var settingsService = new HostSettingsService(this._tempDir);
+        var brandState = new HostBrandState();
+        var gate = new ToggleWhiteLabelGate();
+
+        var migratedController = new WebsiteController(servers, registry, legacyProvider, settingsService, brandState, gate)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+        };
+
+        var getOk = await migratedController.GetAsync().ConfigureAwait(false) as OkObjectResult;
+        Assert.That(getOk, Is.Not.Null);
+        using (var getDoc = JsonDocument.Parse(JsonSerializer.Serialize(getOk!.Value, JsonSerializerOptions.Web)))
+        {
+            Assert.That(getDoc.RootElement.GetProperty("brandName").GetString(), Is.EqualTo("Legacy Realms MU"));
+            var mainWorld = getDoc.RootElement.GetProperty("worlds")[0];
+            Assert.That(mainWorld.GetProperty("nameEn").GetString(), Is.EqualTo("Legacy Realms MU"));
+            Assert.That(mainWorld.GetProperty("nameVi").GetString(), Is.EqualTo("Legacy Realms MU"));
+            var serverRow = getDoc.RootElement.GetProperty("servers")[0];
+            Assert.That(serverRow.GetProperty("worldNameEn").GetString(), Is.EqualTo("Legacy Realms MU"));
+            Assert.That(serverRow.GetProperty("worldNameVi").GetString(), Is.EqualTo("Legacy Realms MU"));
+        }
+
+        var worldsOk = await migratedController.GetWorldsAsync().ConfigureAwait(false) as OkObjectResult;
+        Assert.That(worldsOk, Is.Not.Null);
+        using (var worldsDoc = JsonDocument.Parse(JsonSerializer.Serialize(worldsOk!.Value, JsonSerializerOptions.Web)))
+        {
+            var mainWorld = worldsDoc.RootElement.GetProperty("worlds")[0];
+            Assert.That(mainWorld.GetProperty("nameEn").GetString(), Is.EqualTo("Legacy Realms MU"));
+            Assert.That(mainWorld.GetProperty("nameVi").GetString(), Is.EqualTo("Legacy Realms MU"));
+            Assert.That(worldsDoc.RootElement.TryGetProperty("brandName", out _), Is.False);
+        }
+
+        // Case B: no IHostSettingsService at all still falls back to legacy GameNameConfiguration.
+        var prevEnv = Environment.GetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName);
+        try
+        {
+            Environment.SetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName, null);
+            var noSettingsController = new WebsiteController(servers, registry, legacyProvider, null, null, gate)
+            {
+                ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+            };
+
+            var getNoSettingsOk = await noSettingsController.GetAsync().ConfigureAwait(false) as OkObjectResult;
+            Assert.That(getNoSettingsOk, Is.Not.Null);
+            using (var doc = JsonDocument.Parse(JsonSerializer.Serialize(getNoSettingsOk!.Value, JsonSerializerOptions.Web)))
+            {
+                Assert.That(doc.RootElement.GetProperty("brandName").GetString(), Is.EqualTo("Legacy Realms MU"));
+                Assert.That(doc.RootElement.GetProperty("worlds")[0].GetProperty("nameEn").GetString(), Is.EqualTo("Legacy Realms MU"));
+            }
+
+            var worldsNoSettingsOk = await noSettingsController.GetWorldsAsync().ConfigureAwait(false) as OkObjectResult;
+            Assert.That(worldsNoSettingsOk, Is.Not.Null);
+            using (var doc = JsonDocument.Parse(JsonSerializer.Serialize(worldsNoSettingsOk!.Value, JsonSerializerOptions.Web)))
+            {
+                Assert.That(doc.RootElement.GetProperty("worlds")[0].GetProperty("nameVi").GetString(), Is.EqualTo("Legacy Realms MU"));
+            }
+
+            // Case C: white-label gate OFF blocks legacy fallback too.
+            gate.SetAllowed(false);
+            var getOffOk = await noSettingsController.GetAsync().ConfigureAwait(false) as OkObjectResult;
+            Assert.That(getOffOk, Is.Not.Null);
+            using (var doc = JsonDocument.Parse(JsonSerializer.Serialize(getOffOk!.Value, JsonSerializerOptions.Web)))
+            {
+                Assert.That(doc.RootElement.GetProperty("brandName").GetString(), Is.EqualTo(HostBrandSettings.DefaultName));
+                Assert.That(doc.RootElement.GetProperty("worlds")[0].GetProperty("nameEn").GetString(), Is.EqualTo("World 1 — Origin"));
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName, prevEnv);
+        }
+    }
+
+    /// <summary>Verifies <c>/brand</c> distinguishes local host pauses from Hub safety disables in EN and VI.</summary>
+    /// <param name="culture">en or vi.</param>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void BrandPage_DistinguishesLocalPauseFromHubDisable(string culture)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+        var vi = culture == "vi";
+        var pausedGate = new HubFeatureGate(
+            _ => new HNMO.Integrity.EffectiveFeaturePolicyState(
+                HNMO.Security.Core.FeaturePolicyStatus.Missing,
+                false,
+                false,
+                [],
+                [],
+                [],
+                0,
+                null,
+                null,
+                string.Empty),
+            () => null,
+            () => [HostBrandResolver.WhiteLabelFeatureId],
+            subscribeToDeveloperHub: false);
+        this._context.Services.AddSingleton<IHubFeatureGate>(pausedGate);
+
+        var pausedPage = this._context.Render<Brand>();
+        pausedPage.WaitForState(() => pausedPage.FindAll("#brand-feature-disabled").Count == 1, Timeout);
+        var pausedBanner = pausedPage.Find("#brand-feature-disabled");
+        Assert.That(pausedBanner.TextContent, Does.Contain(vi ? "Bạn đã tạm dừng (Cài đặt máy chủ)." : "Paused by you (Server settings)."));
+        Assert.That(pausedBanner.TextContent, Does.Not.Contain(vi ? "Đã tạm tắt bởi HNMO vì lý do an toàn." : "Turned off by HNMO for safety."));
+        Assert.That(pausedBanner.QuerySelector("a[href='host-settings#settings-paused-features']"), Is.Not.Null);
+
+        var hubGate = new HubFeatureGate(
+            _ => new HNMO.Integrity.EffectiveFeaturePolicyState(
+                HNMO.Security.Core.FeaturePolicyStatus.Valid,
+                true,
+                false,
+                [HostBrandResolver.WhiteLabelFeatureId],
+                [],
+                [],
+                1,
+                DateTimeOffset.UtcNow,
+                DateTimeOffset.UtcNow.AddDays(13),
+                string.Empty),
+            () => null,
+            () => [HostBrandResolver.WhiteLabelFeatureId],
+            subscribeToDeveloperHub: false);
+        using var hubCtx = new BunitContext();
+        hubCtx.JSInterop.Mode = JSRuntimeMode.Loose;
+        hubCtx.Services.AddLogging();
+        hubCtx.Services.AddDataProtection();
+        hubCtx.Services.AddSingleton<IPersistenceContextProvider>(this._provider);
+        hubCtx.Services.AddSingleton<IHostSettingsService>(new HostSettingsService(this._tempDir));
+        hubCtx.Services.AddSingleton<IHubFeatureGate>(hubGate);
+        hubCtx.Services.AddToasts();
+        var auth = hubCtx.AddAuthorization();
+        auth.SetAuthorized("henry");
+        auth.SetRoles(AdminRoles.Administrator);
+        auth.SetPolicies(AdminPolicies.Administrator);
+        hubCtx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+
+        var hubPage = hubCtx.Render<Brand>();
+        hubPage.WaitForState(() => hubPage.FindAll("#brand-feature-disabled").Count == 1, Timeout);
+        Assert.That(hubPage.Find("#brand-feature-disabled").TextContent, Does.Contain(vi ? "Đã tạm tắt bởi HNMO vì lý do an toàn." : "Turned off by HNMO for safety."));
+        Assert.That(hubPage.Find("#brand-feature-disabled").TextContent, Does.Not.Contain(vi ? "Bạn đã tạm dừng" : "Paused by you"));
     }
 
     private sealed class ToggleWhiteLabelGate : IHubFeatureGate

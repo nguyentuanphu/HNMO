@@ -283,6 +283,9 @@ public class EscrowTests
         partner.SelectedCharacter!.Name = "EscDupeP";
 
         // 1) Open P2P Trade between seller and partner -> snapshots BackupInventory with 10,000,000 Zen
+        var session = new TradeSession(seller, partner);
+        seller.TradeSession = session;
+        partner.TradeSession = session;
         seller.TradingPartner = partner;
         partner.TradingPartner = seller;
         await seller.PlayerState.TryAdvanceToAsync(PlayerState.TradeRequested).ConfigureAwait(false);

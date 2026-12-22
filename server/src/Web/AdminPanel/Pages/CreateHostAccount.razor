@@ -1,0 +1,159 @@
+@page "/create-host-account"
+@layout HNMO.Web.AdminPanel.Components.Layout.LoginLayout
+@attribute [AllowAnonymous]
+@using HNMO.Web.AdminPanel.Auth
+@using HNMO.Web.AdminPanel.Components.Layout
+
+<AdminPageTitle>@(IsVi ? "Tạo tài khoản chủ máy" : "Create the host account")</AdminPageTitle>
+<PageHelp Text="@(IsVi ? "Tạo tài khoản quản trị viên đầu tiên trên máy chủ bằng Google hoặc tên đăng nhập và mật khẩu cục bộ khi không có mạng. Các thiết lập máy chủ khác sẽ được hỏi trong trình hướng dẫn sau bước này." : "Create the first administrator account on the host computer with Google, or with a local username and password when offline. All other server details are configured in the setup wizard afterward.")" />
+
+@if (!this._redirecting)
+{
+<div class="card shadow-sm mx-auto" id="hostAccountCard" style="max-width: 560px;" data-open-offline="@(this._openOffline ? "true" : "false")" data-disclaimer-version="@HNMO.Interfaces.HostSettings.CurrentHostDisclaimerVersion">
+    <div class="card-body p-4">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <h2 class="h4 card-title mb-0" data-copy="haTitle">@(IsVi ? "Tạo tài khoản chủ máy" : "Create the host account")</h2>
+            <LanguageSwitch />
+        </div>
+
+        @if (this._isFromAfar)
+        {
+            <div class="alert alert-warning mb-0" id="haRemoteRefused" role="alert">
+                @(IsVi
+                    ? $"Tạo tài khoản chủ máy chỉ thực hiện được trên chính máy chủ. Hãy mở {this._localCreateUrl} trên máy chủ."
+                    : $"Creating the host account only works on the host computer. Open {this._localCreateUrl} on the host computer.")
+            </div>
+        }
+        else
+        {
+            <div id="haStatusMsg"
+                 class="alert @(this._initialStatusMessage is not null ? "alert-danger" : "d-none")"
+                 role="alert"
+                 data-error-code="@this._initialErrorCode"
+                 data-reason-code="@this._initialReasonCode">@this._initialStatusMessage</div>
+
+            <div id="haRefusedBox" class="alert alert-danger d-none" role="alert">
+                <strong data-copy="haRefusedTitle">@(IsVi ? "Cần xác minh từ máy chủ" : "Host verification required")</strong>
+                <p class="mb-0 mt-1 small" data-copy="haRefusedBody">
+                    @(IsVi
+                        ? "Mở HNMO từ biểu tượng HNMO cạnh đồng hồ → Mở trang quản trị."
+                        : "Open HNMO from the HNMO icon next to the clock → Open admin panel.")
+                </p>
+            </div>
+
+            <div id="haWaitBox" class="py-2 @(this._dbReady ? "d-none" : string.Empty)">
+                <p class="text-secondary small mb-2" id="haWaitText" data-copy="haWait">
+                    @(IsVi
+                        ? "Cơ sở dữ liệu đang khởi động. Lần đầu sẽ mất vài phút; biểu mẫu sẽ hiện ra khi sẵn sàng."
+                        : "The database is starting. This takes a few minutes the first time; the form appears when it is ready.")
+                </p>
+                <div class="progress" style="height: 6px;">
+                    <div class="progress-bar progress-bar-striped progress-bar-animated w-100"></div>
+                </div>
+            </div>
+
+            <div id="haGoogleSection" class="mt-2">
+                <div id="haDisclaimerBox" class="alert alert-info small mb-3" data-copy="haDisclaimer">
+                    @(IsVi
+                        ? "HNMO Developments chỉ phát triển phần mềm HNMO. Bạn, chủ máy chủ, là người vận hành máy chủ này. Mọi vấn đề về trò chơi – tài khoản, nhân vật, vật phẩm, nạp tiền, sự kiện, quy định, khiếu nại – người chơi phải liên hệ với bạn, không phải HNMO Developments."
+                        : "HNMO Developments only develops the HNMO software. You, the host, run this server. For anything about the game – accounts, characters, items, payments, events, rules, complaints or anything else – your players must contact you, not HNMO Developments. HNMO Developments does not manage accounts, take payments, or answer for how any server is run.")
+                </div>
+
+                @if (this._hubDisabled)
+                {
+                    <div id="haGoogleDisabledNotice" class="alert alert-secondary small mb-3" role="note" data-copy="haGoogleDisabled">
+                        @(IsVi
+                            ? "Đăng nhập Google đang tắt trên máy tính này."
+                            : "Google sign-in is turned off on this computer.")
+                    </div>
+                }
+                else
+                {
+                    <div class="form-check mb-3">
+                        <input id="haDisclaimerCheck" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" for="haDisclaimerCheck" data-copy="haDisclaimerCheck">
+                            @(IsVi ? "Tôi đã đọc và đồng ý với nội dung trên" : "I have read and accept this")
+                        </label>
+                    </div>
+
+                    <form id="haGoogleForm" method="post" action="/auth/google/first-host/start" autocomplete="off">
+                        <button type="submit"
+                                id="haGoogleBtn"
+                                class="btn btn-primary btn-lg w-100"
+                                title="@(IsVi ? "Tạo tài khoản chủ máy đầu tiên bằng Google qua HNMO Hub" : "Create the first host account using Google via HNMO Hub")"
+                                disabled
+                                data-copy="haGoogleBtn">
+                            @(IsVi ? "Tiếp tục với Google" : "Continue with Google")
+                        </button>
+                    </form>
+
+                    <div class="text-center mt-3">
+                        <button type="button"
+                                id="haOfflineToggle"
+                                class="btn btn-link btn-sm text-secondary"
+                                aria-expanded="@(this._openOffline ? "true" : "false")"
+                                aria-controls="haOfflineSection"
+                                title="@(IsVi ? "Mở biểu mẫu đăng ký bằng tên đăng nhập và mật khẩu cục bộ" : "Show the local username and password sign-up form")"
+                                data-copy="haOfflineToggle">
+                            @(IsVi ? "Không có mạng? Đăng ký tại đây" : "No internet? Sign up here")
+                        </button>
+                    </div>
+                }
+            </div>
+
+            <div id="haOfflineSection" class="mt-3 pt-3 border-top @(this._openOffline ? string.Empty : "d-none")" aria-hidden="@(this._openOffline ? "false" : "true")">
+                <div id="haPasswordSafeNotice" class="alert alert-warning small mb-3" role="note" data-copy="haPasswordSafeNotice">
+                    @(IsVi
+                        ? "Hãy giữ kỹ mật khẩu: bạn không thể khôi phục mật khẩu trực tuyến."
+                        : "Keep your password safe: it can't be recovered online.")
+                </div>
+
+                <form id="haForm" autocomplete="off">
+                    <p class="text-secondary small mb-3" data-copy="haHint">
+                        @(IsVi
+                            ? "Tài khoản này dùng để đăng nhập trang quản trị. Không có mật khẩu mặc định: hãy chọn tên đăng nhập và mật khẩu tối thiểu 12 ký tự."
+                            : "This account signs in to the admin panel. Nothing is made for you: choose a name and a password of 12 or more characters.")
+                    </p>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-12">
+                            <label class="form-label" for="haName" data-copy="haName">@(IsVi ? "Tên đăng nhập" : "Name")</label>
+                            <input id="haName" class="form-control" type="text" value="admin" minlength="3" maxlength="100" required autocomplete="username" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="haPassword" data-copy="haPassword">@(IsVi ? "Mật khẩu (tối thiểu 12 ký tự)" : "Password (12 or more characters)")</label>
+                            <input id="haPassword" class="form-control" type="password" minlength="12" maxlength="100" required autocomplete="new-password" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="haConfirm" data-copy="haConfirm">@(IsVi ? "Nhập lại mật khẩu" : "Password again")</label>
+                            <input id="haConfirm" class="form-control" type="password" minlength="12" maxlength="100" required autocomplete="new-password" />
+                        </div>
+                    </div>
+
+                    <div class="form-check mb-3">
+                        <input id="haOfflineDisclaimerCheck" class="form-check-input" type="checkbox" />
+                        <label class="form-check-label" for="haOfflineDisclaimerCheck" data-copy="haDisclaimerCheck">
+                            @(IsVi ? "Tôi đã đọc và đồng ý với nội dung trên" : "I have read and accept this")
+                        </label>
+                    </div>
+
+                    <button type="submit"
+                            id="haSubmit"
+                            class="btn btn-outline-primary w-100"
+                            title="@(IsVi ? "Tạo tài khoản cục bộ và tiếp tục thiết lập" : "Create the local host account and continue setup")"
+                            disabled
+                            data-copy="haSubmit">
+                        @(IsVi ? "Tạo tài khoản và tiếp tục thiết lập" : "Create account and continue setup")
+                    </button>
+                </form>
+            </div>
+        }
+    </div>
+</div>
+
+<p id="createHostDisclaimerFooter" class="text-center text-secondary small mt-3 mb-0" data-copy="haDisclaimerShort">
+    @(IsVi
+        ? "HNMO Developments chỉ phát triển phần mềm HNMO; máy chủ này do chủ máy chủ vận hành."
+        : "HNMO Developments only develops the HNMO software; this server is run by its host.")
+</p>
+}

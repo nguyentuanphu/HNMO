@@ -20,6 +20,7 @@ using HNMO.Security.Core;
 /// <param name="ExpiresAt">Verified policy expiration timestamp, if any.</param>
 /// <param name="Message">Diagnostic message.</param>
 /// <param name="FolderLimitEnforced">Optional signed folder-limit override (<see langword="null"/> when absent or unverified).</param>
+/// <param name="SeasonSwitches">Verified remote season switches preserved from signed policy (empty when none or unverified).</param>
 public sealed record EffectiveFeaturePolicyState(
     FeaturePolicyStatus Status,
     bool IsVerified,
@@ -31,8 +32,68 @@ public sealed record EffectiveFeaturePolicyState(
     DateTimeOffset? IssuedAt,
     DateTimeOffset? ExpiresAt,
     string Message,
-    bool? FolderLimitEnforced = null)
+    bool? FolderLimitEnforced = null,
+    IReadOnlyList<SeasonSwitchEntry>? SeasonSwitches = null)
 {
+    /// <summary>Returns active, machine-applicable remote season switches in canonical order.</summary>
+    /// <param name="nowUtc">Current UTC timestamp.</param>
+    /// <param name="machineId">Current machine ID (when omitted, only <c>global</c> switches match).</param>
+    /// <param name="legacyMachineId">Optional legacy machine ID.</param>
+    /// <returns>Ordered list of effective <see cref="SeasonSwitchEntry"/> entries.</returns>
+    public IReadOnlyList<SeasonSwitchEntry> GetEffectiveSeasonSwitches(
+        DateTimeOffset nowUtc,
+        string? machineId = null,
+        string? legacyMachineId = null)
+    {
+        var switches = this.SeasonSwitches;
+        if (switches is null || switches.Count == 0)
+        {
+            return [];
+        }
+
+        List<SeasonSwitchEntry>? active = null;
+        for (int i = 0; i < switches.Count; i++)
+        {
+            var entry = switches[i];
+            if (entry.IsEffectiveAt(nowUtc, machineId, legacyMachineId))
+            {
+                active ??= new List<SeasonSwitchEntry>(switches.Count);
+                active.Add(entry);
+            }
+        }
+
+        return active is null ? [] : active;
+    }
+
+    /// <summary>Returns the active, machine-applicable switch for <paramref name="season"/>, if any.</summary>
+    /// <param name="season">Canonical realm key (<c>s6</c>, <c>s9</c>, <c>arena</c>, or <c>classic</c>).</param>
+    /// <param name="nowUtc">Current UTC timestamp.</param>
+    /// <param name="machineId">Current machine ID.</param>
+    /// <param name="legacyMachineId">Optional legacy machine ID.</param>
+    /// <returns>Matching active <see cref="SeasonSwitchEntry"/> or <see langword="null"/>.</returns>
+    public SeasonSwitchEntry? GetActiveSeasonSwitch(
+        string? season,
+        DateTimeOffset nowUtc,
+        string? machineId = null,
+        string? legacyMachineId = null)
+    {
+        if (string.IsNullOrWhiteSpace(season) || this.SeasonSwitches is not { Count: > 0 } switches)
+        {
+            return null;
+        }
+
+        for (int i = 0; i < switches.Count; i++)
+        {
+            var entry = switches[i];
+            if (string.Equals(entry.Season, season.Trim(), StringComparison.OrdinalIgnoreCase)
+                && entry.IsEffectiveAt(nowUtc, machineId, legacyMachineId))
+            {
+                return entry;
+            }
+        }
+
+        return null;
+    }
     /// <summary>
     /// Checks whether a feature is permitted under the effective runtime state. Every non-<see cref="FeaturePolicyStatus.Valid"/>
     /// state keeps <c>EnforceFeatureGates == false</c> while preserving only verified kill-switches via

@@ -14,7 +14,8 @@ using Npgsql;
 /// <see cref="GrandfatherSealStore"/> using EF schema state instead of a fixed release date.
 /// Counts a playable realm (<c>s6</c>, <c>s9</c>, <c>classic</c>) only when the latest applied
 /// migration in <c>public."__EFMigrationsHistory"</c> is strictly before 1.0.8 AND at least one
-/// row exists in <c>data."Character"</c>.
+/// row exists in <c>data."Character"</c>, and includes <c>arena</c> only when at least two playable
+/// seasons already qualify and <c>arena</c> also has pre-1.0.8 evidence.
 /// Never creates, modifies, or deletes any database, table, or row.
 /// </summary>
 public static class Pre108RealmDatabaseProbe
@@ -71,13 +72,13 @@ public static class Pre108RealmDatabaseProbe
 
     /// <summary>
     /// Checks each playable realm database (<c>s6</c>, <c>s9</c>, <c>classic</c>) using read-only connections
-    /// with short timeouts. Returns empty for any missing or unreachable database.
+    /// with short timeouts, and probes <c>arena</c> only when at least two playable realms qualify.
+    /// Returns empty for any missing or unreachable database.
     /// </summary>
     /// <param name="ownerConnectionString">The configured owner PostgreSQL connection string.</param>
     /// <returns>Canonical season keys with verified pre-1.0.8 schema state and character rows.</returns>
     public static IReadOnlyList<string> Detect(string ownerConnectionString)
     {
-        var found = new List<string>();
         NpgsqlConnectionStringBuilder baseBuilder;
         try
         {
@@ -85,21 +86,43 @@ public static class Pre108RealmDatabaseProbe
         }
         catch (ArgumentException)
         {
-            return found;
+            return [];
         }
 
         var sharedDb = HnmoSeasonInstance.SharedDatabaseName(baseBuilder.Database ?? string.Empty);
-        if (string.IsNullOrWhiteSpace(sharedDb))
+        return DetectWithProbe(sharedDb, realmDb => HasPre108Evidence(baseBuilder, realmDb));
+    }
+
+    /// <summary>
+    /// Evaluates pre-1.0.8 realm databases using a caller-supplied probe delegate. Probes <c>arena</c>
+    /// only after at least two playable realms (<c>s6</c>, <c>s9</c>, <c>classic</c>) have evidence.
+    /// </summary>
+    /// <param name="sharedDatabaseName">Shared (Season 6.3) database name.</param>
+    /// <param name="hasPre108Evidence">Delegate returning <see langword="true"/> when a database has pre-1.0.8 evidence.</param>
+    /// <returns>Canonical season keys with verified pre-1.0.8 evidence.</returns>
+    internal static IReadOnlyList<string> DetectWithProbe(string sharedDatabaseName, Func<string, bool> hasPre108Evidence)
+    {
+        var found = new List<string>();
+        if (string.IsNullOrWhiteSpace(sharedDatabaseName) || hasPre108Evidence is null)
         {
             return found;
         }
 
         foreach (var season in PlayableSeasons)
         {
-            var realmDb = HnmoSeasonInstance.DatabaseNameFor(season, sharedDb);
-            if (HasPre108Evidence(baseBuilder, realmDb))
+            var realmDb = HnmoSeasonInstance.DatabaseNameFor(season, sharedDatabaseName);
+            if (hasPre108Evidence(realmDb))
             {
                 found.Add(season);
+            }
+        }
+
+        if (found.Count >= 2)
+        {
+            var arenaDb = HnmoSeasonInstance.DatabaseNameFor(HnmoSeasonInstance.Arena, sharedDatabaseName);
+            if (hasPre108Evidence(arenaDb))
+            {
+                found.Add(HnmoSeasonInstance.Arena);
             }
         }
 

@@ -35,8 +35,9 @@ internal class LetterSendHandlerPlugIn : IPacketHandlerPlugIn
         LetterSendRequest message = packet;
         if (packet.Length < 83)
         {
+            var letterId = packet.Length >= 8 ? message.LetterId : 0u;
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.LetterInvalid)).ConfigureAwait(false);
-            await player.InvokeViewPlugInAsync<ILetterSendResultPlugIn>(p => p.LetterSendResultAsync(LetterSendSuccess.TryAgain, message.LetterId)).ConfigureAwait(false);
+            await player.InvokeViewPlugInAsync<ILetterSendResultPlugIn>(p => p.LetterSendResultAsync(LetterSendSuccess.TryAgain, letterId)).ConfigureAwait(false);
             return;
         }
 

@@ -14,14 +14,16 @@ using Microsoft.AspNetCore.Components;
 /// </summary>
 public partial class ItemTrace : ComponentBase
 {
-    private readonly bool _isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
     private string _query = string.Empty;
     private string? _searchError;
     private List<TraceResult> _results = [];
     private bool _searching;
     private bool _scanning;
 
-    private string L(string en, string vi) => this._isVi ? vi : en;
+    private static bool IsVi =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
+    private string L(string en, string vi) => IsVi ? vi : en;
 
     private async Task SearchAsync()
     {

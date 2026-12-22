@@ -113,6 +113,7 @@ public sealed class AvaloniaUiLayoutTests
             Assert.That(capturedStartInfo!.ArgumentList, Is.EqualTo(new[] { "connect", "/urealm.hnmo.vn", "/p44406" }));
             Assert.That(capturedStartInfo.Environment["HNMO_LOGIN_USER"], Is.EqualTo("knight"));
             Assert.That(capturedStartInfo.Environment["HNMO_LOGIN_TICKET"], Is.EqualTo("tok42"));
+            Assert.That(capturedStartInfo.Environment["HNMO_HOST_NAME"], Is.EqualTo("Alpha"));
 
             win.Close();
         }
@@ -447,6 +448,87 @@ public sealed class AvaloniaUiLayoutTests
             finally
             {
                 reopened.Close();
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                try
+                {
+                    Directory.Delete(tempRoot, recursive: true);
+                }
+                catch (IOException)
+                {
+                }
+            }
+        }
+    }
+
+    [Test]
+    public void SeasonChipsAndSemVer_CoreAndLayout_DoNotClipOrMisrankPrereleases()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(ServerCatalog.NormalizeVersionString("vv1.2.3-rc.1+build.9"), Is.EqualTo("1.2.3-rc.1+build.9"));
+            Assert.That(ServerCatalog.NormalizeVersionString("  V1.0.8  "), Is.EqualTo("1.0.8"));
+            Assert.That(PakRepairAndUpdater.CompareVersions("1.0.0", "1.0.0-rc.1"), Is.GreaterThan(0));
+            Assert.That(PakRepairAndUpdater.CompareVersions("1.0.0-alpha.10", "1.0.0-alpha.2"), Is.GreaterThan(0));
+            Assert.That(PakRepairAndUpdater.CompareVersions("1.0.0+build.1", "1.0.0+build.2"), Is.EqualTo(0));
+            Assert.That(PakRepairAndUpdater.CompareVersions("vv1.0.10", "v1.0.2"), Is.GreaterThan(0));
+            Assert.That(PakRepairAndUpdater.CompareVersions("1.2", "1.2.0"), Is.EqualTo(0));
+        });
+
+        var macOsDir = FindMacOsLauncherProjectDir();
+        var axaml = File.ReadAllText(Path.Combine(macOsDir, "MainWindow.axaml"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(axaml, Does.Contain("ColumnDefinitions=\"*,396\""));
+            Assert.That(axaml, Does.Contain("x:Name=\"SeasonChipsGrid\" Columns=\"2\" ColumnSpacing=\"6\" RowSpacing=\"6\""));
+        });
+
+        if (OperatingSystem.IsLinux() &&
+            string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY")) &&
+            string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")))
+        {
+            return;
+        }
+
+        EnsureAvaloniaInitialized();
+        var tempRoot = Path.Combine(Path.GetTempPath(), "hnmo-mac-chipfit-" + Guid.NewGuid().ToString("N"));
+        var clientDir = Path.Combine(tempRoot, "client");
+        var userDir = Path.Combine(tempRoot, "user");
+        Directory.CreateDirectory(clientDir);
+        Directory.CreateDirectory(userDir);
+        try
+        {
+            var win = new MainWindow(
+                initialJoinUri: null,
+                overrideClientRoot: clientDir,
+                overrideUserDataDir: userDir,
+                autoRefreshOnOpen: false);
+            try
+            {
+                win.ApplyTemplate();
+                var rootContent = (Control)win.Content!;
+                rootContent.Measure(new Size(win.MinWidth, win.MinHeight));
+                rootContent.Arrange(new Rect(0, 0, win.MinWidth, win.MinHeight));
+
+                var chipsGrid = win.FindControl<UniformGrid>("SeasonChipsGrid")!;
+                Assert.That(chipsGrid.Columns, Is.EqualTo(2));
+                var buttons = chipsGrid.Children.OfType<Button>().ToArray();
+                Assert.That(buttons.Length, Is.EqualTo(4));
+                foreach (var btn in buttons)
+                {
+                    Assert.That(
+                        btn.Bounds.Width,
+                        Is.GreaterThanOrEqualTo(btn.DesiredSize.Width - 0.5),
+                        $"macOS realm chip '{btn.Content}' clipped ({btn.Bounds.Width} < {btn.DesiredSize.Width})");
+                }
+            }
+            finally
+            {
+                win.Close();
             }
         }
         finally

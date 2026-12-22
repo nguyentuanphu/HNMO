@@ -211,8 +211,8 @@ public sealed class DiscordServerProvisioner
         }
         catch (Exception ex)
         {
-            this._logger.LogWarning(ex, "{name} couldn't be created on the Discord server.", displayName);
-            result.Failed.Add((displayName, ex.Message));
+            this._logger.LogWarning("{name} couldn't be created on the Discord server: {error}", displayName, DiscordSecretRedactor.FormatException(ex));
+            result.Failed.Add((displayName, DiscordSecretRedactor.Redact(ex.Message)));
             return null;
         }
     }
@@ -231,8 +231,8 @@ public sealed class DiscordServerProvisioner
         }
         catch (Exception ex)
         {
-            this._logger.LogWarning(ex, "The permissions of {name} couldn't be set on the Discord server.", displayName);
-            result.Failed.Add((displayName, ex.Message));
+            this._logger.LogWarning("The permissions of {name} couldn't be set on the Discord server: {error}", displayName, DiscordSecretRedactor.FormatException(ex));
+            result.Failed.Add((displayName, DiscordSecretRedactor.Redact(ex.Message)));
             return false;
         }
     }

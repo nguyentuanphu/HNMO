@@ -145,7 +145,7 @@ import { currentSeason, parseSeason, seasonBadge, setSeason, type SeasonKey } fr
 import { groupBySeason, mountSeasonChooser, realmNote, seasonColumnTexts, type ColumnKey } from './ui/seasonColumns.js';
 import { mountRealmBar } from './ui/realmStatusBar.js';
 import { RealmServers } from './net/realmServers.js';
-import { DEFAULT_SERVER_GROUP_NAME, formatSharedChannelLabel, openServerSelect, type ServerSelectGroup, type ServerSelectWindow } from './ui/serverSelectWindow.js';
+import { DEFAULT_SERVER_GROUP_NAME, DEFAULT_SERVER_GROUP_NAME_VI, formatCharacterServerTitle, formatSharedChannelLabel, openServerSelect, type ServerSelectGroup, type ServerSelectWindow } from './ui/serverSelectWindow.js';
 import { showConfirm } from './ui/gameDialogs.js';
 import { type ServerListEntry, fetchServerList, fetchGameServerAddress, withProbeAbort, login, loginWithTicket, fetchCharacters, enterWorld, createCharacter, deleteCharacter, creatableClasses, lastUnlockFlags, sanitizeCharacterNameInput, validateCharacterName, CLASSES } from './net/session.js';
 import type { WorldData } from './world.js';
@@ -1252,7 +1252,7 @@ function withQuickPlay(container: HTMLElement, source: RealmServers<SeasonServer
       container.prepend(created);
       button = created;
     }
-    const groupName = server.meta?.worldLabel || DEFAULT_SERVER_GROUP_NAME;
+    const groupName = server.meta?.worldLabel || (vi ? DEFAULT_SERVER_GROUP_NAME_VI : DEFAULT_SERVER_GROUP_NAME);
     const label = formatSharedChannelLabel({
       groupName,
       channel: (server.id % 20) + 1,
@@ -1260,7 +1260,7 @@ function withQuickPlay(container: HTMLElement, source: RealmServers<SeasonServer
       vip: !!server.meta?.vipOnly,
       pvp: server.meta?.pvpEnabled,
       load: server.load,
-    });
+    }, vi);
     const html = `▶ ${vi ? 'Chơi ngay' : 'Play now'}<small>${escapeHtml(quick.character)} · ${escapeHtml(label)}</small>`;
     if (button.innerHTML !== html) button.innerHTML = html;
   };
@@ -1824,7 +1824,7 @@ async function loadRealmServers(settings: LoginSettings, key: RealmKey, route: {
       ...s,
       connect: route,
       season: 'classic',
-      meta: { ...(meta.get(s.id) ?? {}), season: 'classic' },
+      meta: { ...(meta.get(s.id) ?? {}), season: 'classic', worldSeason: 'classic' },
     }));
   }
 
@@ -2070,11 +2070,11 @@ function serverSelectGroups(source: RealmServers<SeasonServer>, vi: boolean): Se
     }
     for (const server of columns[key]) {
       const world = server.meta?.worldLabel ?? '';
-      const groupName = world || DEFAULT_SERVER_GROUP_NAME;
+      const groupName = world || (vi ? DEFAULT_SERVER_GROUP_NAME_VI : DEFAULT_SERVER_GROUP_NAME);
       let group = byWorld.get(world);
       if (!group) {
         const displaySeason = server.meta?.worldSeason ?? (key === 'arena' ? 'arena' : server.season);
-        const label = !world ? DEFAULT_SERVER_GROUP_NAME : manySeasons ? `${world} (${worldSeasonBadge(displaySeason)})` : world;
+        const label = !world ? (vi ? DEFAULT_SERVER_GROUP_NAME_VI : DEFAULT_SERVER_GROUP_NAME) : manySeasons ? `${world} (${worldSeasonBadge(displaySeason)})` : world;
         const rates: string[] = [];
         if (typeof server.meta?.experienceRate === 'number') rates.push(`EXP ${server.meta.experienceRate}×`);
         if (typeof server.meta?.dropRate === 'number' && server.meta.dropRate !== 1) rates.push(`Drop ${server.meta.dropRate}×`);
@@ -2343,7 +2343,11 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   const heightAt = (x: number, y: number) => (state.world ? sampleHeight(state.world.heights, x, y) : 0);
   void loadCombatEffectsData();
   const projectiles = new ProjectileLayer(root, { heightAt, characters: () => online.characters.values(), hero: () => online.hero });
-  const deaths = new DeathEffects(root, { heightAt, map: () => state.mapNumber ?? 0 });
+  const deaths = new DeathEffects(root, {
+    heightAt,
+    map: () => state.mapNumber ?? 0,
+    onDespawn: (id, character) => { online.removeDead(id, character); },
+  });
   state.projectiles = projectiles;
   state.deaths = deaths;
   // Skill effects (the desktop's effect system): played when anyone casts.
@@ -2678,8 +2682,16 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     syncHudDocking();
     if (itemWindows.bag.isOpen) petInfoWindow.close();
   };
+  const isVi = currentLanguage() === 'vi';
+  const activeServerName = formatCharacterServerTitle({
+    groupName: server.meta?.worldLabel || (isVi ? DEFAULT_SERVER_GROUP_NAME_VI : DEFAULT_SERVER_GROUP_NAME),
+    channel: (server.id % 20) + 1,
+    description: server.meta?.description,
+    vip: !!server.meta?.vipOnly,
+    pvp: server.meta?.pvpEnabled,
+  }, isVi);
   const characterWindow = new CharacterWindow({
-    connection, stats, inventory, classIndex: character.classIndex, name: character.name,
+    connection, stats, inventory, classIndex: character.classIndex, name: character.name, serverName: activeServerName,
     currentSkill: () => skills.skillAt(skills.current),
     pkLevel: () => stats.heroState,
     onQuest: () => quests.toggleMyQuest(),
@@ -4747,7 +4759,7 @@ export function seasonNineServerMeta(id: number, own: Map<number, WebsiteServerM
 }
 
 export function describeServerChoice(id: number, load: number, meta?: WebsiteServerMeta, vi = currentLanguage() === 'vi', inSeasonColumn = false): string {
-  const groupName = meta?.worldLabel || DEFAULT_SERVER_GROUP_NAME;
+  const groupName = meta?.worldLabel || (vi ? DEFAULT_SERVER_GROUP_NAME_VI : DEFAULT_SERVER_GROUP_NAME);
   const channel = (id % 20) + 1;
   const sharedLabel = formatSharedChannelLabel({
     groupName,
@@ -4756,7 +4768,7 @@ export function describeServerChoice(id: number, load: number, meta?: WebsiteSer
     vip: !!meta?.vipOnly,
     pvp: meta?.pvpEnabled,
     load,
-  });
+  }, vi);
   // The season badge comes with a world's name: without the website's data there is one world, Season 6.3.
   // In a season's column of the start screen the column says the season.
   const displaySeason = meta?.worldSeason ?? meta?.season ?? 's6';

@@ -85,6 +85,7 @@ public class Startup
         services.AddScoped<ChatCommandController>();
         services.AddScoped<IDataService<ChatCommandViewItem>>(serviceProvider => serviceProvider.GetService<ChatCommandController>()!);
         services.AddScoped<CreationPanelService>();
+        services.TryAddSingleton(_ => AdminUserUiPreferencesService.CreateDefault());
 
         services.AddScoped<IChangeNotificationService, ChangeNotificationService>();
         services.AddScoped<AdminUserManagementService>();
@@ -94,6 +95,7 @@ public class Startup
         services.AddScoped<CastleSiegeManagementService>();
         services.TryAddSingleton<IHostSettingsService, HostSettingsService>();
         services.TryAddSingleton<IHostHubLinkService, HostHubLinkService>();
+        services.TryAddSingleton<IControlBridgeClient, ControlBridgeClient>();
         services.TryAddSingleton<ISeasonAdmissionService>(sp =>
         {
             var settings = sp.GetRequiredService<IHostSettingsService>();

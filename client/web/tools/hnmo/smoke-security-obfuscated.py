@@ -197,6 +197,49 @@ def build_signed_feature_policy(openssl_bin: str, priv_pem: Path, machine_id: st
     }
 
 
+def build_signed_host_link_state(openssl_bin: str, priv_pem: Path, machine_id: str,
+                                 *, account_id: str = "smoke-host-1", revision: int = 1) -> dict:
+    now = _dt.datetime.now(_dt.timezone.utc)
+    issued = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    expires = (now + _dt.timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    claims = {
+        "v": 1,
+        "iss": "hnmo-hub",
+        "accountId": account_id,
+        "maskedEmail": "s***@example.test",
+        "authMethods": ["account"],
+        "unlimitedSeasons": True,
+        "machine": machine_id,
+        "rev": revision,
+        "issuedAtUtc": issued,
+        "expiresAtUtc": expires,
+        "purpose": "account",
+        "authMethod": "account",
+    }
+    payload_bytes = json.dumps(claims, separators=(",", ":")).encode("utf-8")
+    signing_input = b"HNMO-HOST-LINK-V1\n" + payload_bytes
+    sig_bytes = sign_ed25519(openssl_bin, priv_pem, signing_input)
+    link_state = {
+        "Payload": base64.b64encode(payload_bytes).decode("ascii"),
+        "Signature": base64.b64encode(sig_bytes).decode("ascii"),
+        "AccountId": account_id,
+        "MaskedEmail": claims["maskedEmail"],
+        "AuthMethods": claims["authMethods"],
+        "Machine": machine_id,
+        "AuthMethod": claims["authMethod"],
+        "Purpose": claims["purpose"],
+        "Revision": revision,
+        "IssuedAtUtc": issued,
+        "ExpiresAtUtc": expires,
+        "LinkedAtUtc": issued,
+        "ClockHighWaterUtc": issued,
+    }
+    return {
+        "HostAccountLink": link_state,
+        "HostAccountLinkMinRevision": revision,
+    }
+
+
 def license_grants_cap(log_txt: str, cap: int) -> bool:
     """Return True only when an ``HNMO license:`` log line grants ``cap`` players (ignoring timestamps)."""
     return bool(re.search(rf"HNMO license:[^\r\n]*\b{cap}\b", log_txt))
@@ -266,7 +309,7 @@ def copy_runtime_folder(src: Path, dst: Path) -> None:
 
 
 def build_isolated_integrity_dll(work_dir: Path, ref_dir: Path,
-                                 integrity_pub: Path, licence_pub: Path, hnmo_version: str,
+                                 integrity_pub: Path, licence_pub: Path, hub_link_pub: Path, hnmo_version: str,
                                  *, packaged_build: bool = False) -> Path:
     proj_dir = work_dir / "int-build"
     out_dir = work_dir / "int-out"
@@ -321,7 +364,7 @@ def build_isolated_integrity_dll(work_dir: Path, ref_dir: Path,
     <EmbeddedResource Include="{integrity_pub}" LogicalName="HNMO.Integrity.integrity-pub.pem" />
     <EmbeddedResource Include="{licence_pub}" LogicalName="HNMO.Integrity.licence-pub.pem" />
     <EmbeddedResource Include="{legacy_pub}" LogicalName="HNMO.Integrity.legacy-build-pub.pem" />
-    <EmbeddedResource Include="{HNMO_TOOLS_DIR / 'hub-link-pub.pem'}" LogicalName="HNMO.Integrity.hub-link-pub.pem" />
+    <EmbeddedResource Include="{hub_link_pub}" LogicalName="HNMO.Integrity.hub-link-pub.pem" />
     <EmbeddedResource Include="{HNMO_TOOLS_DIR / 'admin-auth-pub.pem'}" LogicalName="HNMO.Integrity.admin-auth-pub.pem" />
   </ItemGroup>
 </Project>
@@ -894,6 +937,7 @@ def run_smoke(args: argparse.Namespace) -> None:
             keys_dir.mkdir(parents=True, exist_ok=True)
             int_priv, int_pub = gen_ed25519_keypair(openssl_bin, keys_dir, "integrity")
             lic_priv, lic_pub = gen_ed25519_keypair(openssl_bin, keys_dir, "licence")
+            hub_priv, hub_pub = gen_ed25519_keypair(openssl_bin, keys_dir, "hub-link")
 
             copy_runtime_folder(server_src_bin, server_dir)
             copy_runtime_folder(web_src_bin, web_dir)
@@ -910,7 +954,7 @@ def run_smoke(args: argparse.Namespace) -> None:
             packaged_mode = os.environ.get("HNMO_SMOKE_PACKAGED", "1").strip() != "0"
             # Build isolated HNMO.Integrity.dll embedding disposable keys without touching repo outputs.
             custom_integrity = build_isolated_integrity_dll(
-                tmp_root, server_dir, int_pub, lic_pub, hnmo_version, packaged_build=packaged_mode,
+                tmp_root, server_dir, int_pub, lic_pub, hub_pub, hnmo_version, packaged_build=packaged_mode,
             )
             shutil.copy2(custom_integrity, server_dir / "HNMO.Integrity.dll")
             shutil.copy2(custom_integrity, web_dir / "HNMO.Integrity.dll")
@@ -948,11 +992,12 @@ def run_smoke(args: argparse.Namespace) -> None:
                 start_sh.write_text('#!/usr/bin/env bash\nDIR="$(cd "$(dirname "$0")" && pwd)"\nexec "$DIR/save/relaunch.sh"\n', encoding="utf-8")
                 os.chmod(start_sh, 0o755)
 
-            build_meta = build_package_metadata(target)
+            package_target = "portable"
+            build_meta = build_package_metadata(package_target)
             meta_path = tmp_root / "build-meta.json"
             meta_path.write_text(json.dumps(build_meta), encoding="utf-8")
 
-            sign_and_verify_folder(pkg_dir, target, hnmo_version, stamp, int_priv, int_pub, meta_path)
+            sign_and_verify_folder(pkg_dir, package_target, hnmo_version, stamp, int_priv, int_pub, meta_path)
             log(f"Package {hnmo_version} signed and verified (Ed25519).")
 
         # Build signed next-version artifacts in-place (avoid copying 150 DLLs), then restore base version.
@@ -968,7 +1013,7 @@ def run_smoke(args: argparse.Namespace) -> None:
                 saved_files[rel_str] = (pkg_dir / rel_str).read_bytes()
 
             (pkg_dir / main_js_rel).write_text(f'console.log("hnmo-smoke-{next_version}");\n', encoding="utf-8")
-            sign_and_verify_folder(pkg_dir, target, next_version, stamp, int_priv, int_pub, meta_path)
+            sign_and_verify_folder(pkg_dir, package_target, next_version, stamp, int_priv, int_pub, meta_path)
 
             manifest_109_bytes = (pkg_dir / "manifest.json").read_bytes()
             manifest_109 = json.loads(manifest_109_bytes.decode("utf-8"))
@@ -1034,6 +1079,8 @@ def run_smoke(args: argparse.Namespace) -> None:
         valid_license = build_signed_v2_license(openssl_bin, lic_priv, machine_id, ["s6", "s9", "arena"], max_players=120)
         license_path = save_dir / "license.hnmo"
         license_path.write_bytes(valid_license)
+        hub_link_state = build_signed_host_link_state(openssl_bin, hub_priv, machine_id)
+        (save_dir / "developer-hub.json").write_text(json.dumps(hub_link_state, indent=2), encoding="utf-8")
 
         with timed_phase(timings, "phase2-3realm-boot"):
             log("Phase 2: Booting obfuscated + signed 3-realm (S6 + S9 + Arena)...")
@@ -1123,6 +1170,8 @@ def run_smoke(args: argparse.Namespace) -> None:
             hub_state_file = json.loads(hub_json_path.read_text(encoding="utf-8"))
             assert hub_state_file.get("FeaturePolicyRevision") == 1, hub_state_file
             assert "scale-bots" in (hub_state_file.get("FeaturePolicy") or {}).get("globalDisable", []), hub_state_file
+            assert hub_state_file.get("HostAccountLinkMinRevision") == 1, hub_state_file
+            assert (hub_state_file.get("HostAccountLink") or {}).get("AccountId") == "smoke-host-1", hub_state_file
 
             hub_state.tamper_asset_path = "web/wwwroot/js/main.js"
             code, _, raw = http_json(f"http://127.0.0.1:{web_port}/api/control/update", method="POST", headers=host_headers)
@@ -1423,7 +1472,7 @@ def run_smoke(args: argparse.Namespace) -> None:
             apply_res = run_cmd(
                 runner_cmd + ["--apply-update", str(plan_file)],
                 cwd=runner_dir,
-                env={"HNMO_UPDATE_START_MINUTES": "2"},
+                env={"HNMO_UPDATE_START_MINUTES": "2", "HNMO_DEVELOPER_HUB": "off"},
                 capture=True,
                 check=False,
             )
@@ -1455,7 +1504,7 @@ def run_smoke(args: argparse.Namespace) -> None:
         with timed_phase(timings, "final-verify"):
             verify_res = run_cmd(
                 [sys.executable, str(TOOLS_DIR / "package-signing.py"), "verify",
-                 "--folder", str(pkg_dir), "--target", target, "--public-key", str(int_pub)],
+                 "--folder", str(pkg_dir), "--target", package_target, "--public-key", str(int_pub)],
                 capture=True,
                 check=False,
             )

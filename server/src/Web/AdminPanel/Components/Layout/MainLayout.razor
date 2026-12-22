@@ -23,6 +23,9 @@
 
     private bool _isTwoFactorSetupPending;
     private bool _isAdministrator;
+    private bool _showAdvancedTools;
+    private string? _currentUserKey;
+    private AdminUserUiPreferencesService? _uiPrefs;
     private IHubFeatureGate? _featureGate;
     private DeveloperHubState? _hubState;
     private bool _disposed;
@@ -44,7 +47,13 @@
         string.Equals(this.CurrentRouteKey, ServerPlanText.Route, StringComparison.OrdinalIgnoreCase)
         || string.Equals(this.CurrentRouteKey, "licence", StringComparison.OrdinalIgnoreCase);
 
-    private AdminNavEntry? CurrentNavEntry => AdminNavCatalog.FindByRoute(this.CurrentRouteKey);
+    private bool IsNetworkAnalyzerAvailable =>
+        this.ServiceProvider.GetService(typeof(HNMO.Network.Analyzer.IPacketCaptureService)) is not null;
+
+    private AdminNavEntry? CurrentNavEntry =>
+        AdminNavAccess.IsTestToolRouteAvailable(this.CurrentRouteKey)
+            ? AdminNavCatalog.FindByRoute(this.CurrentRouteKey)
+            : null;
 
     private bool IsDarkTheme => string.Equals(
         this.HttpContext?.Request.Cookies[ThemeController.CookieName],
@@ -59,6 +68,11 @@
         {
             this._featureGate.FeatureAvailabilityChanged -= this.OnFeatureAvailabilityChanged;
         }
+
+        if (this._uiPrefs is not null)
+        {
+            this._uiPrefs.Changed -= this.OnUiPreferencesChanged;
+        }
     }
 
     /// <inheritdoc />
@@ -66,6 +80,29 @@
     {
         base.OnInitialized();
         this.FeatureGate.FeatureAvailabilityChanged += this.OnFeatureAvailabilityChanged;
+        this._uiPrefs = this.ServiceProvider.GetService<AdminUserUiPreferencesService>();
+        if (this._uiPrefs is not null)
+        {
+            this._uiPrefs.Changed += this.OnUiPreferencesChanged;
+        }
+    }
+
+    private void OnUiPreferencesChanged(string userKey)
+    {
+        if (this._disposed || !string.Equals(userKey, this._currentUserKey, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        this._showAdvancedTools = this._isAdministrator && (this._uiPrefs?.GetShowAdvancedTools(userKey) ?? false);
+        try
+        {
+            _ = this.InvokeAsync(this.StateHasChanged);
+        }
+        catch (ObjectDisposedException)
+        {
+            // The circuit was closed before the callback ran.
+        }
     }
 
     private void OnFeatureAvailabilityChanged(object? sender, EventArgs e)
@@ -83,6 +120,7 @@
         this._isTwoFactorSetupPending = await this.IsTwoFactorSetupPendingAsync();
         this._isAdministrator = await this.IsAdministratorAsync();
         this._hubState = DeveloperHub.ReadState();
+        this._showAdvancedTools = this._isAdministrator && (this._uiPrefs?.GetShowAdvancedTools(this._currentUserKey) ?? false);
         try
         {
             this._featureGate ??= this.ServiceProvider.GetService<IHubFeatureGate>() ?? HubFeatureGate.Default;
@@ -107,6 +145,7 @@
         }
 
         var state = await this.AuthenticationStateTask;
+        this._currentUserKey = AdminUserUiPreferencesService.ResolveUserKey(state.User);
         return state.User.Identity?.IsAuthenticated is true
             && (await authService.AuthorizeAsync(state.User, null, AdminPolicies.Administrator)).Succeeded;
     }
@@ -224,20 +263,7 @@
                 </div>
             }
 
-            @{
-                var activeHeartbeatAlert = ServerPlanText.HeartbeatAlert(this._hubState);
-                var showWithdrawnExtrasAlert = activeHeartbeatAlert is not null
-                    && string.Equals(this._hubState?.HeartbeatStatus, "withdrawn-extras", StringComparison.Ordinal);
-                var showLayoutHeartbeatBanner = !this.IsServerPlanRoute && activeHeartbeatAlert is not null;
-            }
-            @if (!HNMO.GameLogic.LicensedPlayerLimit.HasVerifiedEntitlement && !showWithdrawnExtrasAlert)
-            {
-                <div class="alert alert-info" role="alert" id="licence-grace-banner">
-                    @L("Free plan: 10 players at once.", "Gói miễn phí: tối đa 10 người chơi cùng lúc.")
-                    <a class="btn btn-sm btn-light ms-2" href="server-plan">@L("Server plan", "Gói máy chủ")</a>
-                </div>
-            }
-            @if (showLayoutHeartbeatBanner && activeHeartbeatAlert is { } heartbeatBanner)
+            @if (this._isAdministrator && !this.IsServerPlanRoute && ServerPlanText.HeartbeatAlert(this._hubState) is { } heartbeatBanner)
             {
                 <div class="alert @heartbeatBanner.AlertClass" role="alert" id="licence-concurrency-banner">
                     @L(heartbeatBanner.En, heartbeatBanner.Vi)
@@ -254,19 +280,29 @@
             }
             else if (this.BlockedFeatureId is { } blockedFeature)
             {
+                var hostPaused = HubFeaturePolicySnapshot.FromGate(this.FeatureGate).IsHostPaused(blockedFeature);
                 <div class="alert alert-warning" role="alert" id="feature-gate-route-guard">
                     <h2 class="h5">@L("Feature currently unavailable", "Tính năng hiện không khả dụng")</h2>
                     <p class="mb-2">
-                        @L(
-                            $"Access to this page is disabled by your current Hub feature policy or local host pause ({blockedFeature}). Open Server Plan to review active features, add-ons, or pauses.",
-                            $"Trang này hiện bị tắt bởi chính sách tính năng Hub hoặc tạm ngưng cục bộ ({blockedFeature}). Mở trang Gói máy chủ để kiểm tra tính năng, gói thêm hoặc tạm ngưng.")
+                        @(hostPaused
+                            ? L("Paused by you (Server settings).", "Bạn đã tạm dừng (Cài đặt máy chủ).")
+                            : L("Turned off by HNMO for safety.", "Đã tạm tắt bởi HNMO vì lý do an toàn."))
                     </p>
-                    <a class="btn btn-primary btn-sm" href="server-plan">@L("Server plan", "Gói máy chủ")</a>
+                    @if (hostPaused)
+                    {
+                        <a class="btn btn-primary btn-sm" href="host-settings#settings-paused-features">@L("Server settings", "Cài đặt máy chủ")</a>
+                    }
+                    else
+                    {
+                        <a class="btn btn-primary btn-sm" href="server-plan">@L("Server plan", "Gói máy chủ")</a>
+                    }
                 </div>
             }
             else
             {
-                @Body
+                <CascadingValue TValue="bool" Name="ShowRawEditorLinks" Value="@(this._isAdministrator && this._showAdvancedTools)" IsFixed="false">
+                    @Body
+                </CascadingValue>
             }
 
             @if (this.CurrentNavEntry is { RelatedRoutes.Length: > 0 } currentEntry)
@@ -275,7 +311,9 @@
                     <span class="small fw-semibold text-body-secondary">@L("Related pages:", "Trang liên quan:")</span>
                     @foreach (var rel in currentEntry.RelatedRoutes)
                     {
-                        if (AdminNavCatalog.FindByRoute(rel) is { } relEntry && this.FeatureGate.IsRouteAllowed(relEntry.Route))
+                        if (AdminNavCatalog.FindByRoute(rel) is { } relEntry
+                            && this.FeatureGate.IsRouteAllowed(relEntry.Route)
+                            && AdminNavAccess.ExistsHere(relEntry.Route, this.IsNetworkAnalyzerAvailable))
                         {
                             <a class="btn btn-sm btn-outline-secondary"
                                href="@(string.IsNullOrEmpty(relEntry.Route) ? "" : relEntry.Route)"

@@ -68,7 +68,7 @@ else
                 <h2 class="h5" id="host-addresses-title">@L("Addresses", "Địa chỉ")</h2>
                 <dl class="mb-0">
                     <dt>@L("Play", "Chơi")</dt><dd><a href="@o.Addresses.PlayUrl" target="_blank" rel="noopener" id="host-play-url">@o.Addresses.PlayUrl</a></dd>
-                    <dt>@L("Control (this computer only)", "Điều khiển (chỉ trên máy này)")</dt><dd><a href="@o.Addresses.ControlUrl" target="_blank" rel="noopener" id="host-control-url">@o.Addresses.ControlUrl</a></dd>
+                    <dt>@L("Server control (this computer only)", "Điều khiển máy chủ (chỉ trên máy này)")</dt><dd><a href="@o.Addresses.ControlUrl" target="_blank" rel="noopener" id="host-control-url">@o.Addresses.ControlUrl</a></dd>
                     <dt>@L("Admin panel (this computer only)", "Trang quản trị (chỉ trên máy này)")</dt><dd><code id="host-admin-url">@o.Addresses.AdminUrl</code></dd>
                     <dt>@L("Public address", "Địa chỉ công khai")</dt><dd><code id="host-public-address">@o.Addresses.PublicAddress</code></dd>
                     <dt>@L("Game clients connect to", "Địa chỉ client game kết nối")</dt>
@@ -111,7 +111,7 @@ else
                 }
                 else
                 {
-                    <p class="mb-1">@L($"Current plan: Free (up to {HNMO.GameLogic.LicensedPlayerLimit.DefaultMaximum} players at once).", $"Gói hiện tại: Miễn phí (tối đa {HNMO.GameLogic.LicensedPlayerLimit.DefaultMaximum} người chơi cùng lúc).")</p>
+                    <p class="mb-1">@L($"Current plan: Community (up to {HNMO.GameLogic.LicensedPlayerLimit.DefaultMaximum} players at once).", $"Gói hiện tại: Cộng đồng (tối đa {HNMO.GameLogic.LicensedPlayerLimit.DefaultMaximum} người chơi cùng lúc).")</p>
                 }
 
                 @if (o.FolderSeat.Enforced)
@@ -119,7 +119,7 @@ else
                     <p class="mb-1" id="host-folders">@L("Folders", "Thư mục"): @(o.FolderSeat.OtherHolders.Count + (o.FolderSeat.HasSeat ? 1 : 0)) / @o.FolderSeat.Allowed</p>
                 }
 
-                <a href="server-plan" class="btn btn-sm btn-outline-primary" id="host-licence-link">@(o.Licence is { IsValid: true } ? L("Plan details", "Chi tiết gói") : L("See plans", "Xem các gói"))</a>
+                <a href="server-plan" class="btn btn-sm btn-outline-primary" id="host-licence-link">@L("Plan details", "Chi tiết gói")</a>
             </div></div>
         </section>
 

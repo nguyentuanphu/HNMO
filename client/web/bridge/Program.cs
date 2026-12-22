@@ -321,16 +321,33 @@ portalOptions.ResolveApiBaseUrl = ResolvePrimaryAdminUrl;
 portalOptions.ResolveSecondaryApiBaseUrl = BuildSecondaryApiBaseUrlResolver(LoadLiveSettings, launcherOptions, AdminAt);
 portalOptions.ResolveConnectServerPort = ResolvePrimaryConnectPort;
 
+var headlessNoBrowser = GameLauncher.ShouldSuppressBrowserHeadless(args, Environment.GetEnvironmentVariable("HNMO_NO_BROWSER"));
+var noBrowser = args.Any(arg => string.Equals(arg, "--no-browser", StringComparison.OrdinalIgnoreCase));
+var resolvedSaveDir = Path.GetFullPath(Path.Combine(bridgeRoot, launcherOptions.SavePath));
+var hostAccountReady = File.Exists(Path.Combine(resolvedSaveDir, HostAccountEndpoints.HostAccountReadyFileName));
+launcherOptions.HeadlessNoBrowser = headlessNoBrowser;
+launcherOptions.NoBrowser = noBrowser;
+if (headlessNoBrowser || noBrowser)
+{
+    launcherOptions.OpenBrowserUrl = null;
+}
+
 // Started again while this HNMO (or another) already runs: its web port is taken. An HNMO there answers /health:
 // open its control page instead of failing on the port (owner's report, 2026-11-21: a second start only failed).
 if (launcherOptions.Enabled && await GameLauncher.IsPortOpenAsync(launcherOptions.WebPort, CancellationToken.None).ConfigureAwait(false))
 {
-    var control = $"http://localhost:{launcherOptions.WebPort}/control";
+    var adminControl = $"{ResolvePrimaryAdminUrl().TrimEnd('/')}/server-control";
     if (await AlreadyRunningHnmoAsync(launcherOptions.WebPort).ConfigureAwait(false))
     {
-        Console.WriteLine($"HNMO is already running: {control} / HNMO đang chạy rồi: {control}");
-        GameLauncher.OpenBrowser(control);
-        Console.WriteLine($"Open {control}");
+        Console.WriteLine($"HNMO is already running: {adminControl} / HNMO đang chạy rồi: {adminControl}");
+        if (!headlessNoBrowser && (!noBrowser || !hostAccountReady))
+        {
+            var openUrl = !hostAccountReady
+                ? $"{ResolvePrimaryAdminUrl().TrimEnd('/')}/create-host-account"
+                : adminControl;
+            GameLauncher.OpenBrowser(openUrl);
+        }
+        Console.WriteLine($"Open {adminControl}");
         return;
     }
 
@@ -381,13 +398,19 @@ builder.Services.AddHostedService(services => services.GetRequiredService<GameLa
 builder.Services.AddSingleton(services => new ControlMaintenanceService(services.GetRequiredService<GameLauncher>(), launcherOptions, builder.Environment.ContentRootPath, services.GetRequiredService<ILogger<ControlMaintenanceService>>()));
 builder.Services.AddHostedService(services => services.GetRequiredService<ControlMaintenanceService>());
 builder.Host.UseWindowsService();
-if (args.Contains("--service", StringComparer.OrdinalIgnoreCase)
-    || args.Contains("--no-browser", StringComparer.OrdinalIgnoreCase))
+if (OperatingSystem.IsWindows() && Microsoft.Extensions.Hosting.WindowsServices.WindowsServiceHelpers.IsWindowsService())
 {
-    launcherOptions.OpenBrowserUrl = null;
+    builder.Host.ConfigureServices((_, services) =>
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            HNMO.Web.HnmoWindowsServiceLifetime.ReplaceHostLifetime(services);
+        }
+    });
 }
 
-builder.Host.ConfigureHostOptions(host => host.ShutdownTimeout = TimeSpan.FromSeconds(30));
+// Covers up to 60s save-players + 60s shutdown-and-save + 45s clean host exit + DB stop buffer (matches systemd TimeoutStopSec=200).
+builder.Host.ConfigureHostOptions(host => host.ShutdownTimeout = TimeSpan.FromSeconds(200));
 builder.Services.AddHttpClient();
 // Update downloads (Updater.cs) follow no redirect: the hub's download token is never sent to another address.
 builder.Services.AddHttpClient(HnmoUpdater.DownloadClientName)
@@ -397,6 +420,10 @@ builder.Services.AddHttpClient(HubLinkService.HttpClientName)
 builder.Services.AddHttpForwarder();
 // Request rates per visitor address / account for the website, relay upgrade, read and payment endpoints (VisitorLimits.cs covers active game connections).
 builder.Services.AddRateLimiter(BridgeRateLimiter.Configure);
+builder.Services.ConfigureHttpJsonOptions(o =>
+{
+    o.SerializerOptions.TypeInfoResolverChain.Insert(0, BridgeJsonContext.Default);
+});
 if (launcherOptions.Enabled)
 {
     // The secret between this program and the admin panel it starts; the host's reset command reads it from the save folder.
@@ -583,18 +610,7 @@ string? LiveSeasonAdminUrl(int offset, Func<HostSettings?, bool> enabledSelector
 }
 
 string? LiveSeasonNineAdminUrl() => LiveSeasonAdminUrl(1, s => s!.SeasonNineEnabled, launcherOptions.SeasonNineEnabled, launcherOptions.SeasonNineAdminUrl);
-string? LiveArenaAdminUrl()
-{
-    var live = LoadLiveSettings();
-    var s6 = live?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
-    var s9 = live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
-    if (!(s6 && s9))
-    {
-        return null;
-    }
-
-    return LiveSeasonAdminUrl(2, s => s!.ArenaEnabled, launcherOptions.ArenaEnabled, launcherOptions.ArenaAdminUrl);
-}
+string? LiveArenaAdminUrl() => Program.ResolveArenaAdminUrl(LoadLiveSettings, launcherOptions);
 string? LiveClassicAdminUrl() => LiveSeasonAdminUrl(3, s => s!.ClassicEnabled, launcherOptions.ClassicEnabled, launcherOptions.ClassicAdminUrl);
 portalOptions.SeasonNineApiBaseUrl = LiveSeasonNineAdminUrl;
 portalOptions.ArenaApiBaseUrl = LiveArenaAdminUrl;
@@ -706,7 +722,8 @@ StartingPage.Map(
     () => StartingPage.NormalizeRealmName(
         HNMO.Integrity.BridgeRuntimeFeaturePolicy.IsFeatureAllowed("whitelabel-classic:whitelabel-client", Path.GetDirectoryName(settingsPath))
             ? gameInfo.Item1
-            : HostBrandSettings.DefaultName));
+            : HostBrandSettings.DefaultName),
+    ResolvePrimaryAdminUrl);
 app.MapGet("/", (HttpContext context) =>
 {
     context.Response.Headers.CacheControl = "no-store";
@@ -1435,6 +1452,31 @@ static async ValueTask CloseQuietlyAsync(WebSocket socket, WebSocketCloseStatus 
 
 internal partial class Program
 {
+    internal static string? ResolveArenaAdminUrl(
+        Func<HostSettings?> loadLiveSettings,
+        LauncherOptions launcherOptions)
+    {
+        var live = loadLiveSettings();
+        var s6 = live?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
+        var s9 = live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
+        var classic = live?.ClassicEnabled ?? launcherOptions.ClassicEnabled;
+        var arena = live?.ArenaEnabled ?? launcherOptions.ArenaEnabled;
+        if (!arena || !HnmoSeasonInstance.HasArenaDependencies(s6, s9, classic))
+        {
+            return null;
+        }
+
+        if (live is { AdminPort: > 0 })
+        {
+            return new UriBuilder(launcherOptions.AdminUrl)
+            {
+                Port = live.AdminPort + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Arena),
+            }.Uri.ToString().TrimEnd('/');
+        }
+
+        return launcherOptions.ArenaAdminUrl;
+    }
+
     internal static Func<string, string?> BuildSecondaryApiBaseUrlResolver(
         Func<HostSettings?> loadLiveSettings,
         LauncherOptions launcherOptions,

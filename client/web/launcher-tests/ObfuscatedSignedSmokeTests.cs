@@ -222,6 +222,7 @@ public sealed class ObfuscatedSignedSmokeTests
         });
         psi.Environment["PATH"] = extraPath + Path.PathSeparator + (Environment.GetEnvironmentVariable("PATH") ?? string.Empty);
         psi.Environment["PYTHONUNBUFFERED"] = "1";
+        psi.Environment["HNMO_DEVELOPER_HUB"] = "off";
         psi.ArgumentList.Add(script);
         return psi;
     }

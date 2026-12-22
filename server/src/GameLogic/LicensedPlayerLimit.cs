@@ -288,7 +288,7 @@ public static class LicensedPlayerLimit
 
     /// <summary>
     /// Independently re-derives the allowed player cap from build integrity, signed licence, withdrawal list,
-    /// and hub unreachability past <see cref="DeveloperHub.GraceDays"/>, clamping any tampered in-memory value.
+    /// and hub unreachability past <see cref="DeveloperHub.HubOfflineGraceDays"/>, clamping any tampered in-memory value.
     /// </summary>
     /// <param name="nowUtc">The current UTC time.</param>
     /// <returns>The effective player cap.</returns>

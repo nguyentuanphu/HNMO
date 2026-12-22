@@ -27,7 +27,9 @@
 
 #include "Core/Platform/WinNls.h"      // WideCharToMultiByte / CP_UTF8
 #include "Core/Platform/BundledFonts.h" // curated font list shared with Windows
+#include "Core/Text/Utf8Path.h"
 #include "Core/Utilities/Log/MuLogger.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 
 namespace
 {
@@ -41,7 +43,7 @@ namespace
     // A loaded TTF face, shared by every font of the same weight class.
     struct MuGdiFace
     {
-        std::vector<unsigned char> data;
+        std::vector<uint8_t> data;
         stbtt_fontinfo info{};
         bool valid = false;
     };
@@ -126,14 +128,20 @@ namespace
     // name lets a chosen font work even when it is not installed system-wide, so
     // every option the UI offers is guaranteed present. Names match what the
     // options UI lists and what config stores.
-    std::string BundledFontPath(const std::string& family, bool bold)
+    const char* BundledFontRelativePath(const std::string& family, bool bold)
     {
         if (family == kBundledFixedFont.family)
-            return ResolveBundledFontPath(bold ? kBundledFixedFont.bold : kBundledFixedFont.regular).string();
+            return bold ? kBundledFixedFont.bold : kBundledFixedFont.regular;
         for (const auto& e : kBundledFonts)
             if (family == e.family)
-                return ResolveBundledFontPath(bold ? e.bold : e.regular).string();
-        return {};
+                return bold ? e.bold : e.regular;
+        return nullptr;
+    }
+
+    std::string BundledFontPath(const std::string& family, bool bold)
+    {
+        const char* rel = BundledFontRelativePath(family, bold);
+        return rel ? ResolveBundledFontPath(Core::Text::PathFromUtf8(rel)).string() : std::string{};
     }
 
     // Loads (and caches) the TTF face for a UI font family + weight. The cache is
@@ -156,10 +164,29 @@ namespace
         }
         MuGdiFace& face = s_cache[key];   // default-inserts the (empty) entry
 
+        const char* bundledRelative = BundledFontRelativePath(family, bold);
         const std::string bundledPath = BundledFontPath(family, bold);
-        std::vector<std::string> candidates;
         if (!bundledPath.empty())
-            candidates.push_back(bundledPath);
+        {
+            const std::wstring wideRelative =
+                bundledRelative ? Core::Text::PathFromUtf8(bundledRelative).wstring() : std::wstring{};
+            const std::wstring widePath = Core::Text::PathFromUtf8(bundledPath).wstring();
+            const std::wstring& readPath =
+                (!wideRelative.empty() && Data::SeasonData::IsPakActive() && Data::SeasonData::PakContains(wideRelative))
+                    ? wideRelative
+                    : widePath;
+            if (Data::SeasonData::ReadPakOrDiskBytes(readPath, face.data) &&
+                !face.data.empty() &&
+                stbtt_InitFont(&face.info, face.data.data(), stbtt_GetFontOffsetForIndex(face.data.data(), 0)))
+            {
+                face.valid = true;
+                RecordFontDiag((bold ? "bold:    " : "regular: ") + std::string("bundled ") + bundledPath);
+                return &face;
+            }
+            face.data.clear();
+        }
+
+        std::vector<std::string> candidates;
 #ifndef NDEBUG
         if (const char* envPath = std::getenv(bold ? "MU_FONT_BOLD" : "MU_FONT"))
             candidates.emplace_back(envPath);
@@ -201,8 +228,7 @@ namespace
             std::fclose(fp);
             if (face.valid)
             {
-                const char* source = path == bundledPath ? "bundled " : "NON-PARITY developer fallback ";
-                RecordFontDiag((bold ? "bold:    " : "regular: ") + std::string(source) + path);
+                RecordFontDiag((bold ? "bold:    " : "regular: ") + std::string("NON-PARITY developer fallback ") + path);
                 return &face;
             }
             face.data.clear();

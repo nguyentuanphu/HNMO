@@ -26,7 +26,27 @@ it has the download link and both ways to play.
 The server opens the game in your browser. The downloads include .NET and
 PostgreSQL. See the packaged `README.txt` for first launch and save locations.
 
-If you host for friends using the classic Windows client (`1.04.03`), open TCP port `44405` in your firewall in addition to the web game ports (`8090`, `44406`).
+### Host ports (EN / VI)
+
+When hosting for friends over the internet (VPS or router port-forwarding), open only the public TCP ports below (see [`docs/deploy/vps.md`](docs/deploy/vps.md) for reverse proxy and NAT setup; never open loopback-only admin, bridge, or database ports):
+
+- **Web:** `8080`, or `443` (with `80` → `443`) behind a reverse proxy or tunnel.
+- **Desktop (public TCP per enabled realm):**
+  - **Season 6.3 (`s6`, base):** Connect `44406`, Game `45901-45906`, Chat `45980`
+  - **Season 9 (`s9`, `+100`):** Connect `44506`, Game `46001-46006`, Chat `46080`
+  - **Arena (`arena`, `+200`):** Connect `44606`, Game `46101-46106`, Chat `46180`
+  - **Classic 0.97d (`classic`, `+300`):** Connect `44706`, Game `46201-46206`, Chat `46280`
+- **Optional:** Only if you use an external Classic Windows client (1.04.03 / 0.97d): TCP `44405` (`+100` S9 `44505` / `+200` Arena `44605` / `+300` Classic `44705`).
+
+**Cổng máy chủ (Tiếng Việt):** Khi mở máy chủ cho bạn bè qua internet (VPS hoặc mở cổng router), chỉ mở các cổng TCP công khai dưới đây (xem [`docs/deploy/vps.md`](docs/deploy/vps.md) để cấu hình reverse proxy và NAT; tuyệt đối không mở các cổng nội bộ chỉ chạy loopback như admin, bridge hay cơ sở dữ liệu):
+
+- **Web:** `8080`, hoặc `443` (kèm chuyển hướng `80` → `443`) sau reverse proxy hoặc tunnel.
+- **Desktop (TCP công khai theo từng cụm đang bật):**
+  - **Season 6.3 (`s6`, gốc):** Connect `44406`, Game `45901-45906`, Chat `45980`
+  - **Season 9 (`s9`, `+100`):** Connect `44506`, Game `46001-46006`, Chat `46080`
+  - **Arena (`arena`, `+200`):** Connect `44606`, Game `46101-46106`, Chat `46180`
+  - **Classic 0.97d (`classic`, `+300`):** Connect `44706`, Game `46201-46206`, Chat `46280`
+- **Tùy chọn:** Chỉ mở nếu dùng client Classic Windows bên ngoài (1.04.03 / 0.97d): TCP `44405` (`+100` S9 `44505` / `+200` Arena `44605` / `+300` Classic `44705`).
 
 ## Build
 

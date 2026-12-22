@@ -15,6 +15,37 @@ using System.Linq;
 /// </summary>
 public static class HostSettingsValidator
 {
+    private static readonly System.Threading.AsyncLocal<bool?> VietnameseOverride = new();
+
+    /// <summary>
+    /// Validates the given <see cref="HostSettings"/> with the messages in an explicit language (the host window asks for
+    /// English and Vietnamese; the launcher process runs with invariant globalization, so its UI culture is never "vi").
+    /// </summary>
+    /// <param name="settings">The settings to validate.</param>
+    /// <param name="checkPortAvailability">Whether to probe TCP port availability for changed ports.</param>
+    /// <param name="currentlyBoundPorts">Ports already bound by the running instance (skipped in availability checks).</param>
+    /// <param name="isHubLinked">Whether the host folder has a verified HNMO Hub account link.</param>
+    /// <param name="vietnamese"><c>true</c> for Vietnamese messages, <c>false</c> for English.</param>
+    /// <returns>A list of validation error messages; empty when valid.</returns>
+    public static IReadOnlyList<string> Validate(
+        HostSettings settings,
+        bool checkPortAvailability,
+        IReadOnlySet<int>? currentlyBoundPorts,
+        bool isHubLinked,
+        bool vietnamese)
+    {
+        var before = VietnameseOverride.Value;
+        VietnameseOverride.Value = vietnamese;
+        try
+        {
+            return Validate(settings, checkPortAvailability, currentlyBoundPorts, isHubLinked);
+        }
+        finally
+        {
+            VietnameseOverride.Value = before;
+        }
+    }
+
     /// <summary>
     /// Validates the given <see cref="HostSettings"/> instance.
     /// </summary>
@@ -537,7 +568,7 @@ public static class HostSettingsValidator
     /// <param name="vietnamese">The Vietnamese message.</param>
     /// <returns>The message in the UI language.</returns>
     private static string T(string english, string vietnamese) =>
-        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vietnamese : english;
+        (VietnameseOverride.Value ?? CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)) ? vietnamese : english;
 
     private static void ValidatePort(int port, string name, List<string> errors)
     {

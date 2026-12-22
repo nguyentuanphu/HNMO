@@ -40,6 +40,10 @@ To let others join *your* game:
 
 - **Home PC (Tailscale):** open the Tailscale admin page -> **Machines**, pick **only this game computer** -> **Share** (never use "Invite users" to add friends to your whole tailnet, where your other management devices live), and send them the invite link plus your `100.x.y.z` Tailscale address.
 - **VPS / public server:** give friends your public website address directly — they connect directly and need **no Tailscale at all**.
+  - **Host public TCP ports (EN / VI):** Web `8080` (or `443` with `80` → `443` behind a reverse proxy/tunnel); Desktop S6.3 (`s6`) `44406`, `45901-45906`, `45980`, plus `+100` for S9 (`44506`, `46001-46006`, `46080`), `+200` for Arena (`44606`, `46101-46106`, `46180`), and `+300` for Classic 0.97d (`44706`, `46201-46206`, `46280`) for each enabled realm. Never open loopback-only admin, bridge, or database ports.
+    - Only if you use an external Classic Windows client (1.04.03 / 0.97d): TCP `44405` (`+100` S9 `44505` / `+200` Arena `44605` / `+300` Classic `44705`).
+  - **Cổng TCP công khai cho máy chủ (VI):** Web `8080` (hoặc `443` kèm `80` → `443` sau reverse proxy/tunnel); Desktop S6.3 (`s6`) `44406`, `45901-45906`, `45980`, cộng `+100` cho S9 (`44506`, `46001-46006`, `46080`), `+200` cho Arena (`44606`, `46101-46106`, `46180`), và `+300` cho Classic 0.97d (`44706`, `46201-46206`, `46280`) theo từng cụm đang bật. Tuyệt đối không mở cổng nội bộ chỉ chạy loopback.
+    - Chỉ mở nếu dùng client Classic Windows bên ngoài (1.04.03 / 0.97d): TCP `44405` (`+100` S9 `44505` / `+200` Arena `44605` / `+300` Classic `44705`).
 
 The `README.txt` inside the `HNMO` folder explains more: accounts and coins, the
 admin panel, and the first-time setup of the account page.
@@ -56,5 +60,5 @@ admin panel, and the first-time setup of the account page.
 - **"Wrong password":** the account doesn't exist yet on that game; create it at
   `/account.html` first.
 - **The HNMO window says "HNMO couldn't start" or "HNMO stopped":** read the message in it. Usually HNMO is
-  already running, or another program uses one of its ports (8080, 44406, 55432);
+  already running, or another program uses one of its ports (8080, 44406, 45901-45906, 45980);
   close the other one and try again.

@@ -176,12 +176,16 @@ test('mobile HUD landscape geometry guards detect collisions, clipping, and cent
 });
 
 test('master 1.0.8 QA orchestrator builds phase plans for quick, standard, and soak modes and parses --summary-out', () => {
-  const quick = parseLiveQaArgs(['--dry-run', '--mode=quick', '--summary-out', 'docs/reference/qa-logs/quick.md'], {});
+  const quick = parseLiveQaArgs(['--dry-run', '--mode=quick', '--with-dotnet', '--summary-out', 'docs/reference/qa-logs/quick.md'], {});
   const quickPlan = buildLiveQaPlan(quick);
   assert.deepEqual(quick.phases, ['unit']);
   assert.equal(quick.summaryOut, 'docs/reference/qa-logs/quick.md');
   assert.equal(quickPlan.some((s) => s.id === 'unit:typecheck'), true);
+  assert.equal(quickPlan.some((s) => s.id === 'unit:dotnet-tests'), true);
   assert.equal(quickPlan.some((s) => s.phase === 'soak'), false);
+  for (const step of quickPlan) {
+    assert.equal(step.env.HNMO_DEVELOPER_HUB, 'off', `${step.id} must set HNMO_DEVELOPER_HUB=off`);
+  }
 
   const soak = parseLiveQaArgs(['--dry-run', '--mode=soak', '--realms=s6,arena,classic', '--duration-ms=1800000', '--summary-out=docs/reference/qa-logs/soak.json'], {});
   const soakPlan = buildLiveQaPlan(soak);
@@ -198,6 +202,9 @@ test('master 1.0.8 QA orchestrator builds phase plans for quick, standard, and s
   assert.equal(soakPlan.some((s) => s.id === 'parity:108-system'), true);
   const soakStep = soakPlan.find((s) => s.phase === 'soak');
   assert.ok(soakStep && soakStep.env.BOT_SOAK_DURATION_MS === '1800000');
+  for (const step of soakPlan) {
+    assert.equal(step.env.HNMO_DEVELOPER_HUB, 'off', `soak plan step ${step.id} must set HNMO_DEVELOPER_HUB=off`);
+  }
   assert.throws(() => parseLiveQaArgs(['--summary-out'], {}));
 });
 
@@ -384,6 +391,102 @@ test('live E2E and soak files use genuine server play (zero packet feed(), zero 
     assert.equal(/@ts-ignore|@ts-expect-error|eslint-disable/.test(src), false, `${entry.label} must avoid suppression directives`);
     if (entry.requireDemo) {
       assert.equal(src.includes('requireIsolatedDemo'), true, `${entry.label} must require an isolated demo server`);
+    }
+  }
+});
+
+function walkFiles(dir, out = []) {
+  if (!fs.existsSync(dir)) return out;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === 'bin' || entry.name === 'obj' || entry.name === 'node_modules' || entry.name === 'test-results') {
+      continue;
+    }
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      walkFiles(full, out);
+    } else if (entry.isFile()) {
+      out.push(full);
+    }
+  }
+  return out;
+}
+
+function hasHubOffOrLoopbackStub(src) {
+  return /HNMO_DEVELOPER_HUB[^\r\n]{0,80}(?:['"]off['"]|=\s*off\b|127\.0\.0\.1|localhost)/i.test(src)
+    || /HNMO_DEVELOPER_HUB\s*\?\?=\s*['"]off['"]/.test(src);
+}
+
+test('test, QA, soak, e2e, and throwaway smoke runners never report to the real developer hub', () => {
+  // 1. Explicit regression guard for every audited runner, Playwright config, smoke script, and process-spawning test.
+  const auditedTargets = [
+    'tools/soak/run-live-108-qa.mjs',
+    'tools/soak/run-4realm-soak.mjs',
+    'tools/local-checks/npc-sweep/playwright.npc-sweep.config.ts',
+    'client/web/playwright.config.ts',
+    'client/web/playwright.reconnect-real.config.ts',
+    'client/web/playwright.release.config.ts',
+    'client/web/tests/fixtures/server-config/playwright.config.ts',
+    'client/web/tests/e2e/control.spec.ts',
+    'client/web/tests/e2e/performance-mode.spec.ts',
+    'client/web/tests/reconnect-real/stack.sh',
+    'client/web/tests/reconnect-real/run-audit.sh',
+    'client/web/tests/reconnect-real/support.ts',
+    'client/web/tests/host-update-e2e.py',
+    'client/web/tools/hnmo/release-gate.mjs',
+    'client/web/tools/hnmo/smoke-unix-package.sh',
+    'client/web/tools/hnmo/smoke-windows-folder.ps1',
+    'client/web/tools/hnmo/verify-linux-container.sh',
+    'client/web/tools/hnmo/smoke-security-obfuscated.py',
+    'server/tests/asset-crash-harness/run.sh',
+    'client/web/launcher-tests/SeasonArenaRuleTests.cs',
+    'client/web/launcher-tests/BridgeAuditFixesTests.cs',
+    'client/web/launcher-tests/ShieldAndBridgeHardeningTests.cs',
+    'client/web/launcher-tests/ObfuscatedSignedSmokeTests.cs',
+    'server/tests/HNMO.Tests/SecondaryPostgresStartupTests.cs',
+    'server/tests/HNMO.Tests/FolderProcessTests.cs',
+  ];
+
+  for (const rel of auditedTargets) {
+    const full = path.join(repoRoot, rel);
+    assert.equal(fs.existsSync(full), true, `Missing audited target ${rel}`);
+    const src = fs.readFileSync(full, 'utf8');
+    assert.equal(hasHubOffOrLoopbackStub(src), true, `${rel} must set or enforce HNMO_DEVELOPER_HUB=off (or a loopback stub)`);
+    assert.equal(/HNMO_DEVELOPER_HUB[^\r\n]*hnmo\.au/i.test(src), false, `${rel} must never point HNMO_DEVELOPER_HUB to the real hub`);
+  }
+
+  // 2. Dynamic scan across soak tools, Playwright configs, and runtime-spawning scripts/tests.
+  const scanRoots = [
+    path.join(repoRoot, 'tools'),
+    path.join(repoRoot, 'client/web/tests'),
+    path.join(repoRoot, 'client/web/launcher-tests'),
+    path.join(repoRoot, 'server/tests'),
+  ];
+  const allScanned = [
+    ...walkFiles(path.join(repoRoot, 'client/web')).filter((f) => path.dirname(f) === path.join(repoRoot, 'client/web') && /^playwright.*\.config\.ts$/.test(path.basename(f))),
+    ...scanRoots.flatMap((root) => walkFiles(root)),
+  ];
+
+  for (const full of allScanned) {
+    const rel = path.relative(repoRoot, full).replace(/\\/g, '/');
+    const ext = path.extname(full).toLowerCase();
+    const src = fs.readFileSync(full, 'utf8');
+
+    if (/^playwright.*\.config\.ts$/.test(path.basename(full))) {
+      assert.equal(hasHubOffOrLoopbackStub(src), true, `${rel} must default HNMO_DEVELOPER_HUB=off`);
+    }
+
+    if (rel.startsWith('tools/soak/') && ['.mjs', '.js', '.ts', '.ps1', '.sh'].includes(ext)) {
+      assert.equal(hasHubOffOrLoopbackStub(src), true, `${rel} must set HNMO_DEVELOPER_HUB=off`);
+    }
+
+    // Any test/script spawning a live HNMO bridge or server binary must disable the hub or point to a loopback stub.
+    const spawnsRuntime =
+      (/(?:spawn|execFile|execSync|subprocess\.(?:Popen|run))\s*\([^)]*(?:bridgeDll|SERVER_DLL|BRIDGE_DLL|HNMO\.dll|HNMO\.Startup)/s.test(src))
+      || (/spawn\s*\(\s*['"]dotnet['"]\s*,\s*\[[^\]]*(?:dll|HNMO\.dll|HNMO\.Startup)/is.test(src) && /(?:HNMO\.dll|HNMO\.Startup)/.test(src))
+      || (/new\s+ProcessStartInfo\([^)]*(?:bridgeDll|startupDll|probe|python)/i.test(src) && /(?:HNMO\.dll|HNMO\.Startup\.dll|smoke-security-obfuscated\.py)/.test(src));
+
+    if (spawnsRuntime) {
+      assert.equal(hasHubOffOrLoopbackStub(src), true, `${rel} spawns HNMO runtime without HNMO_DEVELOPER_HUB=off or loopback stub`);
     }
   }
 });

@@ -10,6 +10,8 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
 using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Threading;
 using HNMO.Interfaces;
@@ -343,13 +345,23 @@ internal sealed class SecondaryPostgresStartupTests
         var connectPortWeb = FindFreeTcpPort();
         var chatPort = FindFreeTcpPort();
         var builder = new NpgsqlConnectionStringBuilder(this._baseConnString);
+        string? seededSealPath = null;
         if (seasonSixEnabled && seasonKey == HnmoSeasonInstance.SeasonNine)
         {
             // Under i312 H2, settings JSON shape alone never grants grandfathering. Seed the OS-protected
-            // once-only grandfather record for this isolated temp save directory so the child process admits S6+S9.
+            // once-only grandfather record for this isolated temp save directory so the child process admits S6+S9,
+            // and remove it in finally so tests never permanently leak seal files into ProgramData/var.
+            // (An in-process StoreDirectoryOverrideForTests cannot be used here because dotnet HNMO.Startup.dll
+            // runs as a separate child process that reads the OS default grandfather-seal directory.)
+            var candidateSealPath = ResolveDefaultGrandfatherSealPath(tempDir.FullName);
+            var sealExisted = File.Exists(candidateSealPath);
             _ = GrandfatherSealStore.EvaluateOrRecordFirstStart(
                 tempDir.FullName,
                 static _ => [HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine]);
+            if (!sealExisted && File.Exists(candidateSealPath))
+            {
+                seededSealPath = candidateSealPath;
+            }
         }
 
         HostSettingsStore.Save(settingsPath, new HostSettings
@@ -449,6 +461,7 @@ internal sealed class SecondaryPostgresStartupTests
         psi.Environment["HNMO_SHUTDOWN_TOKEN"] = shutdownToken;
         psi.Environment["DB_HOST"] = builder.Host ?? "127.0.0.1";
         psi.Environment["DB_ADMIN_PW"] = builder.Password ?? TestPassword;
+        psi.Environment["HNMO_DEVELOPER_HUB"] = "off";
 
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start HNMO.Startup.dll");
         var stdout = proc.StandardOutput.ReadToEndAsync();
@@ -520,6 +533,20 @@ internal sealed class SecondaryPostgresStartupTests
                 }
             }
 
+            if (seededSealPath is not null)
+            {
+                try
+                {
+                    if (File.Exists(seededSealPath))
+                    {
+                        File.Delete(seededSealPath);
+                    }
+                }
+                catch
+                {
+                }
+            }
+
             try
             {
                 tempDir.Delete(recursive: true);
@@ -528,6 +555,37 @@ internal sealed class SecondaryPostgresStartupTests
             {
             }
         }
+    }
+
+    private static string ResolveDefaultGrandfatherSealPath(string saveDirectory)
+    {
+        var normalizedSaveDir = Path.GetFullPath(saveDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        string storeDir;
+        if (OperatingSystem.IsWindows())
+        {
+            storeDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "HNMO", "grandfather-seal");
+        }
+        else
+        {
+            const string systemDir = "/var/lib/hnmo/grandfather-seal";
+            if (Directory.Exists(systemDir))
+            {
+                storeDir = systemDir;
+            }
+            else
+            {
+                var xdg = Environment.GetEnvironmentVariable("XDG_STATE_HOME");
+                var baseDir = !string.IsNullOrWhiteSpace(xdg)
+                    ? xdg
+                    : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "state");
+                storeDir = Path.Combine(baseDir, "hnmo", "grandfather-seal");
+            }
+        }
+
+        var pathBytes = Encoding.UTF8.GetBytes(OperatingSystem.IsWindows() ? normalizedSaveDir.ToLowerInvariant() : normalizedSaveDir);
+        var hash = Convert.ToHexStringLower(SHA256.HashData(pathBytes))[..24];
+        var ext = OperatingSystem.IsWindows() ? ".bin" : ".json";
+        return Path.Combine(storeDir, $"{hash}{ext}");
     }
 
     private string BuildDatabaseConnectionString(string databaseName)
