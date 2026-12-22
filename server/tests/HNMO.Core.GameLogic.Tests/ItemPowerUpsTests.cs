@@ -213,6 +213,15 @@ internal class ItemPowerUpsTests
             $"MaximumPhysBaseDmgByWeapon {ancient} AddRaw");
     }
 
+    /// <summary>Only a normal option without levels keeps its own effect above level 1.</summary>
+    /// <param name="kind">The kind of the option.</param>
+    /// <param name="expected">The expected values.</param>
+    [TestCase(Normal, "AttackSpeed 7 AddRaw")]
+    [TestCase(Excellent)]
+    [TestCase(Other)]
+    public void FixedOptions(PowerUpOptionKind kind, params string[] expected)
+        => Verify(new() { Options = [new(kind, 2, new(Stats.AttackSpeed, 7))] }, expected);
+
     /// <summary>Unconfirmed: an option without an effect at its level gives neither the increase nor the correction.</summary>
     /// <param name="level">The level of the option.</param>
     /// <param name="expected">The number of values for the increase.</param>
