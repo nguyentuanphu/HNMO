@@ -143,10 +143,12 @@ public abstract class BaseItemRegistrationStrategy : IItemRegistrationStrategy
                     var dropCoordinates = player.CurrentMap!.Terrain.GetRandomCoordinate(player.Position, 2);
                     BoundItemInheritance.BindResults(boundSource, [droppedItem], "NpcRegistration");
 
-                    // A bound reward on the ground is only for this player (DroppedItem refuses others).
-                    var dropped = boundSource is null
-                        ? new DroppedItem(droppedItem, dropCoordinates, player.CurrentMap, player)
-                        : new DroppedItem(droppedItem, dropCoordinates, player.CurrentMap, player, player.GetAsEnumerable());
+                    // A bound reward on the ground is only for this player (DroppedItem refuses others). Any other reward
+                    // has the pickup priority of the player and the party, as the drops of a monster.
+                    IEnumerable<object> owners = boundSource is null && player.Party is { } party
+                        ? party.PartyList.ToList<object>()
+                        : [player];
+                    var dropped = new DroppedItem(droppedItem, dropCoordinates, player.CurrentMap, player, owners);
                     await player.CurrentMap.AddAsync(dropped).ConfigureAwait(false);
                 }
             }
