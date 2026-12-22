@@ -161,9 +161,8 @@ bool CanDialRealm(const SeasonsDiscoveryResult& discovery, RealmKey realm);
 /// are supported on desktop; `Classic` and `Arena` are advertised only when the host enables them (`RealmState::Active`).
 bool IsRealmSupportedOnDesktop(RealmKey realm);
 
-/// The realm tabs of the server choice for a valid discovery: active realms supported on desktop (Season 6.3 is
-/// omitted when disabled; Season 9 is shown disabled when off alongside Season 6.3; Classic and Arena appear only
-/// when active). Empty without a valid discovery.
+/// The realm tabs of the server choice for a valid discovery: active realms supported on desktop (Season 6.3 and
+/// Season 9 are omitted when disabled; Classic and Arena appear only when active). Empty without a valid discovery.
 std::vector<RealmKey> RealmTabsToShow(const SeasonsDiscoveryResult& discovery);
 
 /// Returns the preferred active desktop realm (`SeasonSix` when active, otherwise `SeasonNine`, otherwise `Classic`).

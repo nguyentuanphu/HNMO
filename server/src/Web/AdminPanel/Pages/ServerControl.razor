@@ -21,7 +21,16 @@ else
 {
 @if (!string.IsNullOrEmpty(this._error))
 {
-    <div class="alert alert-warning" role="alert" id="server-control-error">@this._error</div>
+    <div class="alert alert-warning" role="alert" id="server-control-error">
+        <div>@this._error</div>
+        @if (this.IsHostComputer && !string.IsNullOrEmpty(this._errorDetail))
+        {
+            <details id="server-control-error-details" class="mt-1 small">
+                <summary>@L("Show details", "Hiện chi tiết")</summary>
+                <code>@this._errorDetail</code>
+            </details>
+        }
+    </div>
 }
 
 @if (!string.IsNullOrEmpty(this._message))
@@ -91,6 +100,30 @@ else
             </div>
         </div>
     }
+    @if (this._status.SeasonSwitches is { Count: > 0 } hubSwitches)
+    {
+        <div id="server-control-hub-season-switches" class="mb-3" role="alert">
+            @foreach (var sw in hubSwitches)
+            {
+                <div class="alert @(sw.EmergencyStop ? "alert-danger" : "alert-warning") py-2 px-3 mb-2"
+                     id="server-control-hub-switch-@sw.Season"
+                     data-source="hub"
+                     data-season="@sw.Season"
+                     data-mode="@sw.Mode">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <div>
+                            <span class="badge @(sw.EmergencyStop ? "bg-danger" : "bg-warning text-dark") me-2">@L("HNMO Hub Notice", "Thông báo từ Hub HNMO")</span>
+                            <span>@L(sw.MessageEn, sw.MessageVi)</span>
+                        </div>
+                        @if (sw.Until is { } until)
+                        {
+                            <span class="small text-muted">@L($"Until: {until.ToUniversalTime():yyyy-MM-dd HH:mm} UTC", $"Đến: {until.ToUniversalTime():yyyy-MM-dd HH:mm} UTC")</span>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    }
     <section class="card mb-3" id="server-control-realms">
         <div class="card-header d-flex justify-content-between align-items-center">
             <h2 class="h5 mb-0">@L("Realms", "Các cụm máy chủ")</h2>
@@ -123,6 +156,34 @@ else
                                         <strong>@realm.Name</strong>
                                         <span class="badge @RealmBadgeClass(realm.State)" id="realm-status-@realm.Season">@RealmStateLabel(realm.State)</span>
                                     </div>
+                                    @{
+                                        var hubSwitch = this.GetHubSeasonSwitch(realm.Season);
+                                        var hubArenaDepBlocked = this.IsArenaBlockedByHubDependency(realm);
+                                        var hubBlocked = hubSwitch is not null || hubArenaDepBlocked;
+                                        var hubBlockTip = hubSwitch is not null
+                                            ? L(hubSwitch.MessageEn, hubSwitch.MessageVi)
+                                            : hubArenaDepBlocked
+                                                ? L("Arena cannot start because HNMO turned off every other available season.", "Đấu trường (Arena) không thể khởi động vì HNMO đã tắt tất cả các season khác.")
+                                                : null;
+                                    }
+                                    @if (hubSwitch is not null)
+                                    {
+                                        <div class="small mt-1" id="realm-hub-switch-@realm.Season">
+                                            <span class="badge @(hubSwitch.EmergencyStop ? "bg-danger" : "bg-warning text-dark")">
+                                                @(hubSwitch.EmergencyStop
+                                                    ? L("Emergency stop by HNMO", "HNMO dừng khẩn cấp")
+                                                    : L("Turned off by HNMO", "HNMO đã tắt"))
+                                            </span>
+                                        </div>
+                                    }
+                                    else if (hubArenaDepBlocked)
+                                    {
+                                        <div class="small mt-1" id="realm-hub-switch-@realm.Season">
+                                            <span class="badge bg-warning text-dark">
+                                                @L("Blocked by HNMO dependency", "Bị chặn do phụ thuộc HNMO")
+                                            </span>
+                                        </div>
+                                    }
                                     @if (realm.ElapsedSeconds is { } elapsed && realm.State is "starting" or "restarting")
                                     {
                                         <div class="small text-muted">@L($"Elapsed: {elapsed}s", $"Đã chạy: {elapsed}s")</div>
@@ -133,26 +194,60 @@ else
                                     }
                                     @if (!string.IsNullOrWhiteSpace(realm.LastError))
                                     {
-                                        <div class="small text-danger mt-1">@SanitizeDisplayText(realm.LastError)</div>
+                                        var sanitizedLastError = SanitizeDisplayText(realm.LastError);
+                                        var scrubbedLastError = ScrubLauncherText(sanitizedLastError);
+                                        <div class="small text-danger mt-1" id="realm-error-@realm.Season">
+                                            <div>@scrubbedLastError</div>
+                                            @if (this.IsHostComputer && !string.Equals(scrubbedLastError, sanitizedLastError, StringComparison.Ordinal))
+                                            {
+                                                <details id="realm-error-details-@realm.Season" class="mt-1">
+                                                    <summary>@L("Show details", "Hiện chi tiết")</summary>
+                                                    <code>@sanitizedLastError</code>
+                                                </details>
+                                            }
+                                        </div>
                                     }
                                     @if (!string.IsNullOrWhiteSpace(realm.DownReason) && realm.LastError != realm.DownReason)
-                                {
-                                    <div class="small text-danger mt-1">@FormatDownReason(realm.DownReason)</div>
-                                }
+                                    {
+                                        var downReason = FormatDownReason(realm.DownReason);
+                                        var scrubbedDownReason = ScrubLauncherText(downReason);
+                                        <div class="small text-danger mt-1">
+                                            <div>@scrubbedDownReason</div>
+                                            @if (this.IsHostComputer && !string.Equals(scrubbedDownReason, downReason, StringComparison.Ordinal))
+                                            {
+                                                <details id="realm-down-details-@realm.Season" class="mt-1">
+                                                    <summary>@L("Show details", "Hiện chi tiết")</summary>
+                                                    <code>@downReason</code>
+                                                </details>
+                                            }
+                                        </div>
+                                    }
                                 @if (!string.IsNullOrWhiteSpace(realm.WebReason) && realm.State == "starting")
                                 {
-                                    <div class="small text-muted mt-1">@SanitizeDisplayText(realm.WebReason)</div>
+                                    var sanitizedWebReason = SanitizeDisplayText(realm.WebReason);
+                                    var scrubbedWebReason = ScrubLauncherText(sanitizedWebReason);
+                                    <div class="small text-muted mt-1" id="realm-web-reason-@realm.Season">
+                                        <div>@scrubbedWebReason</div>
+                                        @if (this.IsHostComputer && !string.Equals(scrubbedWebReason, sanitizedWebReason, StringComparison.Ordinal))
+                                        {
+                                            <details id="realm-web-details-@realm.Season" class="mt-1">
+                                                <summary>@L("Show details", "Hiện chi tiết")</summary>
+                                                <code>@sanitizedWebReason</code>
+                                            </details>
+                                        }
+                                    </div>
                                 }
                             </div>
                             <div class="d-flex flex-wrap gap-1 mt-3">
                                 <button type="button" class="btn btn-sm btn-outline-success" id="realm-start-@realm.Season"
-                                        title="@(this.IsRealmStartDisabledByHubLimit(realm) ? Resources.SeasonsHubLimitToggleHint : Resources.SeasonsEnableLabel)"
-                                        disabled="@(this._busy || !this._status.LauncherEnabled || realm.State is "ready" or "starting" or "restarting" || this.IsRealmStartDisabledByHubLimit(realm))"
+                                        title="@(hubBlockTip ?? (this.IsRealmStartDisabledByHubLimit(realm) ? Resources.SeasonsHubLimitToggleHint : Resources.SeasonsEnableLabel))"
+                                        disabled="@(this._busy || !this._status.LauncherEnabled || realm.State is "ready" or "starting" or "restarting" || hubBlocked || this.IsRealmStartDisabledByHubLimit(realm))"
                                         @onclick='() => this.RealmActionAsync(realm.Season, "start")'>
                                     @L("Start", "Bật")
                                 </button>
                                 <button type="button" class="btn btn-sm btn-outline-warning" id="realm-restart-@realm.Season"
-                                        disabled="@(this._busy || !this._status.LauncherEnabled || realm.State == "off")"
+                                        title="@hubBlockTip"
+                                        disabled="@(this._busy || !this._status.LauncherEnabled || realm.State == "off" || hubBlocked)"
                                         @onclick='() => this.RealmActionAsync(realm.Season, "restart")'>
                                     @L("Restart", "Khởi động lại")
                                 </button>
@@ -189,14 +284,17 @@ else
                     </span>
                 </span>
             </div>
+            @{ var allRealmsBlockedByHub = this.AreAllEnabledRealmsBlockedByHub(); }
             <div class="d-flex flex-wrap gap-2">
                 <button type="button" class="btn btn-sm btn-success" id="services-start-all"
-                        disabled="@(this._busy || !this._status.LauncherEnabled || this._status.IsLaunching)"
+                        title="@(allRealmsBlockedByHub ? L("All enabled seasons are currently turned off by HNMO.", "Tất cả các season đang bật hiện đã bị HNMO tắt.") : null)"
+                        disabled="@(this._busy || !this._status.LauncherEnabled || this._status.IsLaunching || allRealmsBlockedByHub)"
                         @onclick='() => this.PostActionAsync("/api/control/start", L("Starting services…", "Đang khởi động dịch vụ…"))'>
                     @L("Start all", "Bật tất cả")
                 </button>
                 <button type="button" class="btn btn-sm btn-warning" id="services-restart-all"
-                        disabled="@(this._busy || !this._status.LauncherEnabled || this._status.IsLaunching)"
+                        title="@(allRealmsBlockedByHub ? L("All enabled seasons are currently turned off by HNMO.", "Tất cả các season đang bật hiện đã bị HNMO tắt.") : null)"
+                        disabled="@(this._busy || !this._status.LauncherEnabled || this._status.IsLaunching || allRealmsBlockedByHub)"
                         @onclick='() => this.PostActionAsync("/api/control/restart", L("Restarting services…", "Đang khởi động lại dịch vụ…"))'>
                     @L("Restart all", "Khởi động lại tất cả")
                 </button>
@@ -360,7 +458,21 @@ else
                                 <tr>
                                     <td>@port.Service</td>
                                     <td>@port.Port</td>
-                                    <td>@(port.Listening ? L("Listening", "Đang mở") : L("Closed", "Đang đóng")) @(string.IsNullOrWhiteSpace(port.Owner) ? string.Empty : $"({port.Owner})")</td>
+                                    <td>
+                                        @(port.Listening ? L("Listening", "Đang mở") : L("Closed", "Đang đóng"))
+                                        @if (!string.IsNullOrWhiteSpace(port.Owner))
+                                        {
+                                            var scrubbedOwner = ScrubLauncherText(port.Owner);
+                                            <span> (@scrubbedOwner)</span>
+                                            @if (this.IsHostComputer && !string.Equals(scrubbedOwner, port.Owner, StringComparison.Ordinal))
+                                            {
+                                                <details class="small mt-1">
+                                                    <summary>@L("Show details", "Hiện chi tiết")</summary>
+                                                    <code>@port.Owner</code>
+                                                </details>
+                                            }
+                                        }
+                                    </td>
                                 </tr>
                             }
                         </tbody>

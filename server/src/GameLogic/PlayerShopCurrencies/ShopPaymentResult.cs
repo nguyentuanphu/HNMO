@@ -39,4 +39,10 @@ public enum ShopPaymentResult
     /// The payment failed for another reason, e.g. because the progress of the buyer couldn't be saved.
     /// </summary>
     Failed,
+
+    /// <summary>
+    /// The payment outcome couldn't be confirmed (e.g. buyer saves were disabled after an uncertain coordinated commit);
+    /// the debit and ledger records must remain untouched for reconciliation.
+    /// </summary>
+    Pending,
 }

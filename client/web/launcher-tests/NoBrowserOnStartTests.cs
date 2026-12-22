@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 
@@ -123,16 +124,16 @@ public class NoBrowserOnStartTests
         Assert.That(GameLauncher.ShouldSuppressBrowserHeadless(args, env), Is.EqualTo(expected));
     }
 
-    [TestCase(false, false, false, "http://localhost:8080/", true)]
+    [TestCase(false, false, false, "http://localhost:8080/", false)]
     [TestCase(false, false, false, null, false)]
     [TestCase(false, false, false, "", false)]
-    [TestCase(true, false, false, null, true)]
-    [TestCase(true, false, false, "http://localhost:8080/", true)]
+    [TestCase(true, false, false, null, false)]
+    [TestCase(true, false, false, "http://localhost:8080/", false)]
     [TestCase(true, false, true, "http://localhost:8080/", false)]
     [TestCase(true, false, true, null, false)]
     [TestCase(false, true, false, "http://localhost:8080/", false)]
     [TestCase(true, true, false, "http://localhost:8080/", false)]
-    public void ShouldOpenBrowserOnStart_HonorsTrayFirstRunAndHeadlessFlags(
+    public void ShouldOpenBrowserOnStart_IsAlwaysFalse_AcrossAllModes(
         bool noBrowser,
         bool headlessNoBrowser,
         bool hostAccountReady,
@@ -155,21 +156,22 @@ public class NoBrowserOnStartTests
     }
 
     [Test]
-    public async Task TrayFirstRun_WithoutHostAccountReady_OpensStartingPageWithHostSecretOnce()
+    public async Task FirstRun_WithoutHostAccountReady_NeverOpensBrowserOnStartOrFailure()
     {
         var (launcher, _, opened, tempDir) = CreateLauncher(
-            noBrowser: true,
-            openBrowserUrl: null,
+            noBrowser: false,
+            openBrowserUrl: "http://localhost:18080/",
             headlessNoBrowser: false,
             hostAccountReady: false,
-            setupComplete: true);
+            setupComplete: false,
+            createCorruptDbDir: true);
         try
         {
-            Assert.That(launcher.ShouldOpenBrowserOnStart, Is.True);
-            launcher.OpenStartingPageOnce();
-            launcher.OpenStartingPageOnce();
-            Assert.That(await launcher.EarlyOpenSucceededAsync().ConfigureAwait(false), Is.True);
-            Assert.That(opened, Is.EqualTo(new[] { "http://localhost:18080/starting#host=secret-token" }));
+            Assert.That(launcher.ShouldOpenBrowserOnStart, Is.False);
+            var outcome = await launcher.LaunchDetailedUnlockedAsync(CancellationToken.None, openControlOnFailure: true).ConfigureAwait(false);
+
+            Assert.That(outcome.Ok, Is.False);
+            Assert.That(opened, Is.Empty);
         }
         finally
         {
@@ -178,32 +180,7 @@ public class NoBrowserOnStartTests
     }
 
     [Test]
-    public async Task TrayFirstRun_ReadyPath_OpensControlWithHostSecretEvenWithoutOpenBrowserUrlOrWhenSetupCompleteExists()
-    {
-        var (launcher, _, opened, tempDir) = CreateLauncher(
-            noBrowser: true,
-            openBrowserUrl: null,
-            headlessNoBrowser: false,
-            hostAccountReady: false,
-            setupComplete: true);
-        try
-        {
-            var openedResult = await launcher.OpenReadyBrowserIfNeededAsync(
-                openControlOnFailure: true,
-                firstRun: false,
-                target: null).ConfigureAwait(false);
-
-            Assert.That(openedResult, Is.True);
-            Assert.That(opened, Is.EqualTo(new[] { "http://localhost:18080/control#host=secret-token" }));
-        }
-        finally
-        {
-            CleanupDir(tempDir);
-        }
-    }
-
-    [Test]
-    public async Task TrayFirstRun_OnFailure_OpensControlWithHostSecretOnce()
+    public async Task TrayFirstRun_WithoutHostAccountReady_NeverOpensBrowserOnFailure()
     {
         var (launcher, _, opened, tempDir) = CreateLauncher(
             noBrowser: true,
@@ -213,10 +190,11 @@ public class NoBrowserOnStartTests
             createCorruptDbDir: true);
         try
         {
+            Assert.That(launcher.ShouldOpenBrowserOnStart, Is.False);
             var outcome = await launcher.LaunchDetailedUnlockedAsync(CancellationToken.None, openControlOnFailure: true).ConfigureAwait(false);
 
             Assert.That(outcome.Ok, Is.False);
-            Assert.That(opened, Is.EqualTo(new[] { "http://localhost:18080/control#host=secret-token" }));
+            Assert.That(opened, Is.Empty);
         }
         finally
         {
@@ -235,19 +213,9 @@ public class NoBrowserOnStartTests
             createCorruptDbDir: true);
         try
         {
-            // Simulate runtime mutation of OpenBrowserUrl (e.g., ControlEndpoints.cs).
             options.OpenBrowserUrl = "http://localhost:18080/";
 
             Assert.That(launcher.ShouldOpenBrowserOnStart, Is.False);
-            launcher.OpenStartingPageOnce();
-            Assert.That(await launcher.EarlyOpenSucceededAsync().ConfigureAwait(false), Is.False);
-
-            var readyOpened = await launcher.OpenReadyBrowserIfNeededAsync(
-                openControlOnFailure: true,
-                firstRun: true,
-                target: "http://localhost:18080/control").ConfigureAwait(false);
-            Assert.That(readyOpened, Is.False);
-
             var outcome = await launcher.LaunchDetailedUnlockedAsync(CancellationToken.None, openControlOnFailure: true).ConfigureAwait(false);
             Assert.That(outcome.Ok, Is.False);
             Assert.That(opened, Is.Empty);
@@ -259,89 +227,52 @@ public class NoBrowserOnStartTests
     }
 
     [Test]
-    public async Task HeadlessFirstRun_WithoutHostAccountReady_OpensNothingOnStartReadyOrFailure()
+    public void ReadyLines_FirstRun_PrintsGoogleFirstSignUpUrl_WithNoHostToken()
     {
-        var (launcher, _, opened, tempDir) = CreateLauncher(
-            noBrowser: false,
-            openBrowserUrl: "http://localhost:18080/",
-            headlessNoBrowser: true,
-            hostAccountReady: false,
-            createCorruptDbDir: true);
-        try
-        {
-            Assert.That(launcher.ShouldOpenBrowserOnStart, Is.False);
-            launcher.OpenStartingPageOnce();
-            Assert.That(await launcher.EarlyOpenSucceededAsync().ConfigureAwait(false), Is.False);
+        var lines = GameLauncher.ReadyLines(
+            firstRun: true,
+            controlUrl: "http://127.0.0.1:8095/create-host-account",
+            playUrl: "http://localhost:8080/",
+            adminUrl: "http://127.0.0.1:8095",
+            browserOpened: false);
 
-            var readyOpened = await launcher.OpenReadyBrowserIfNeededAsync(
-                openControlOnFailure: true,
-                firstRun: true,
-                target: "http://localhost:18080/control").ConfigureAwait(false);
-            Assert.That(readyOpened, Is.False);
-
-            var outcome = await launcher.LaunchDetailedUnlockedAsync(CancellationToken.None, openControlOnFailure: true).ConfigureAwait(false);
-            Assert.That(outcome.Ok, Is.False);
-            Assert.That(opened, Is.Empty);
-        }
-        finally
-        {
-            CleanupDir(tempDir);
-        }
+        var joined = string.Join("\n", lines);
+        Assert.That(joined, Does.Contain("No browser opened by itself"));
+        Assert.That(joined, Does.Contain("http://127.0.0.1:8095/create-host-account"));
+        Assert.That(joined, Does.Contain("Google-first"));
+        Assert.That(joined, Does.Not.Contain("#host="));
     }
 
     [Test]
-    public async Task PlainWindowOrUnix_WithNullUrl_DoesNotOpenBrowser()
+    public void StripHostToken_RemovesHostFragmentsFromFileAndConsoleLogs()
     {
-        var (launcher, _, opened, tempDir) = CreateLauncher(noBrowser: false, openBrowserUrl: null);
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-log-hygiene-{Guid.NewGuid():N}");
+        var logsDir = Path.Combine(tempDir, "save", "logs");
+        Directory.CreateDirectory(logsDir);
         try
         {
-            launcher.OpenStartingPageOnce();
-            Assert.That(await launcher.EarlyOpenSucceededAsync().ConfigureAwait(false), Is.False);
+            using (var fileProvider = new LauncherFileLoggerProvider(logsDir))
+            {
+                var fileLogger = fileProvider.CreateLogger("GameLauncher");
+                fileLogger.LogInformation("Opening http://127.0.0.1:8080/control#host=top-secret-token-123 for host");
+                fileLogger.LogError(
+                    new InvalidOperationException("Failed on http://127.0.0.1:8095/create-host-account#host=another-secret"),
+                    "Error");
+            }
 
-            var readyOpened = await launcher.OpenReadyBrowserIfNeededAsync(
-                openControlOnFailure: true,
-                firstRun: true,
-                target: "http://localhost:18080/control").ConfigureAwait(false);
-            Assert.That(readyOpened, Is.False);
-            Assert.That(opened, Is.Empty);
-        }
-        finally
-        {
-            CleanupDir(tempDir);
-        }
-    }
+            var logText = File.ReadAllText(Path.Combine(logsDir, "launcher.log"));
+            Assert.That(logText, Does.Not.Contain("#host="));
+            Assert.That(logText, Does.Not.Contain("top-secret-token-123"));
+            Assert.That(logText, Does.Not.Contain("another-secret"));
+            Assert.That(logText, Does.Contain("http://127.0.0.1:8080/control"));
 
-    [Test]
-    public async Task PlainWindowOrUnix_WhenEnabled_OpensStartingPageExactlyOnce()
-    {
-        var (launcher, _, opened, tempDir) = CreateLauncher(noBrowser: false, openBrowserUrl: "http://localhost:18080/");
-        try
-        {
-            launcher.OpenStartingPageOnce();
-            launcher.OpenStartingPageOnce();
-            Assert.That(await launcher.EarlyOpenSucceededAsync().ConfigureAwait(false), Is.True);
-            Assert.That(opened, Has.Count.EqualTo(1));
-            Assert.That(opened[0], Is.EqualTo("http://localhost:18080/starting#host=secret-token"));
-        }
-        finally
-        {
-            CleanupDir(tempDir);
-        }
-    }
-
-    [Test]
-    public async Task PlainWindowOrUnix_OnFailure_OpensControlWithHostSecret()
-    {
-        var (launcher, _, opened, tempDir) = CreateLauncher(
-            noBrowser: false,
-            openBrowserUrl: "http://localhost:18080/",
-            createCorruptDbDir: true);
-        try
-        {
-            var outcome = await launcher.LaunchDetailedUnlockedAsync(CancellationToken.None, openControlOnFailure: true).ConfigureAwait(false);
-
-            Assert.That(outcome.Ok, Is.False);
-            Assert.That(opened, Is.EqualTo(new[] { "http://localhost:18080/control#host=secret-token" }));
+            using var sw = new StringWriter();
+            using var consoleProvider = new LauncherConsoleLoggerProvider(() => null, interactive: false, sw);
+            var consoleLogger = consoleProvider.CreateLogger("GameLauncher");
+            consoleLogger.LogInformation("Console url http://127.0.0.1:8080/starting#host=console-secret");
+            var consoleText = sw.ToString();
+            Assert.That(consoleText, Does.Not.Contain("#host="));
+            Assert.That(consoleText, Does.Not.Contain("console-secret"));
         }
         finally
         {

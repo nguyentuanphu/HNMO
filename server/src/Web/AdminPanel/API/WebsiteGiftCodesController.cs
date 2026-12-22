@@ -146,7 +146,7 @@ public sealed class WebsiteGiftCodesController(
             }
         }
 
-        if (await GiftCodeRewards.GrantCoinsAsync(persistence, configuration, coins, logger).ConfigureAwait(false) != GiftCodeCoinsResult.Failed)
+        if (await GiftCodeRewards.GrantCoinsAsync(persistence, configuration, coins, logger, sharedPersistence).ConfigureAwait(false) != GiftCodeCoinsResult.Failed)
         {
             engine.CoinsGiven(coins.Reference);
         }

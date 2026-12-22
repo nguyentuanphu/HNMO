@@ -165,6 +165,35 @@ public class ItemDurabilityRoundingTests
         Assert.That(loggerFactory.Messages, Has.None.Contains("Cheater"));
     }
 
+    /// <summary>
+    /// Verifies that the repair of an item above its maximum durability brings it back to the maximum and leaves the money as it is.
+    /// </summary>
+    /// <param name="repairAll">Whether all equipped items are repaired instead of the one item.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async ValueTask ItemAboveMaximumDurabilityIsRepairedWithoutMoneyAsync(bool repairAll)
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        player.Money = Money;
+        var item = CreateWearableItem();
+        item.Definition!.Value = 900_000;
+        item.Durability = MaximumDurability * 2;
+        await player.Inventory!.AddItemAsync(InventoryConstants.WingsSlot, item).ConfigureAwait(false);
+        Assert.That(new ItemPriceCalculator().CalculateRepairPrice(item, false), Is.LessThan(0), "The formula alone is below zero here.");
+
+        if (repairAll)
+        {
+            await new ItemRepairAction().RepairAllItemsAsync(player).ConfigureAwait(false);
+        }
+        else
+        {
+            await new ItemRepairAction().RepairItemAsync(player, InventoryConstants.WingsSlot).ConfigureAwait(false);
+        }
+
+        Assert.That(item.Durability, Is.EqualTo(MaximumDurability));
+        Assert.That(player.Money, Is.EqualTo(Money));
+    }
+
     private static Item CreateWearableItem()
     {
         var definitionMock = new Mock<ItemDefinition>();

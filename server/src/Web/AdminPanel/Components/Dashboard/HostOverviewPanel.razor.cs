@@ -91,7 +91,10 @@ public partial class HostOverviewPanel : ComponentBase, IDisposable
 
         try
         {
-            this._overview = await service.LoadAsync([.. serverProvider.Servers], adminPath, token).ConfigureAwait(true);
+            var isHostComputer = this.Services.GetService(typeof(Microsoft.AspNetCore.Http.IHttpContextAccessor)) is Microsoft.AspNetCore.Http.IHttpContextAccessor accessor
+                && accessor.HttpContext is { } http
+                && HostComputerRequest.IsFromHostComputer(http);
+            this._overview = await service.LoadAsync([.. serverProvider.Servers], adminPath, token, isHostComputer).ConfigureAwait(true);
             this._latest = await service.GetLatestAsync(false, token).ConfigureAwait(true);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)

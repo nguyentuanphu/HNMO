@@ -14,7 +14,8 @@ using System.Text.Json;
 /// <summary>
 /// Per-server credential storage backed by macOS Keychain via <c>/usr/bin/security -i</c>
 /// (so secrets never appear in process command-line arguments) on macOS, or an authenticated
-/// AES-256-GCM store with caller-scoped secret derivation for non-macOS CI/testing.
+/// AES-256-GCM store backed by injected secret hooks for non-macOS testing. Refuses to persist
+/// credentials when neither macOS Keychain nor injected secret hooks are available.
 /// </summary>
 public sealed class MacOsCredentialStore : ICredentialStore
 {
@@ -307,23 +308,9 @@ public sealed class MacOsCredentialStore : ICredentialStore
         }
         else
         {
-            // Headless / non-macOS test fallback: local vault master file with owner-only permissions.
-            var keyFile = Path.Combine(this._vaultDirectory, ".vault-key");
-            if (File.Exists(keyFile))
-            {
-                rawHex = File.ReadAllText(keyFile, Encoding.UTF8).Trim();
-            }
-            else if (createIfMissing)
-            {
-                Directory.CreateDirectory(this._vaultDirectory);
-                rawHex = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-                File.WriteAllText(keyFile, rawHex, Encoding.UTF8);
-                RestrictFilePermissions(keyFile);
-            }
-            else
-            {
-                rawHex = null;
-            }
+            // Never fall back to a plaintext .vault-key file on non-macOS hosts without
+            // an OS secret store or explicitly injected test hooks.
+            rawHex = null;
         }
 
         if (string.IsNullOrWhiteSpace(rawHex))

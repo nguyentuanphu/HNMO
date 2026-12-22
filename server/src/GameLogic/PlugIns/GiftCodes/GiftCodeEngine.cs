@@ -496,6 +496,36 @@ public sealed class GiftCodeEngine
     }
 
     /// <summary>
+    /// Removes a single owed reward for a character after its database delivery commit succeeded.
+    /// </summary>
+    /// <param name="characterId">The character's id.</param>
+    /// <param name="reference">The reward reference.</param>
+    /// <returns><c>true</c> if removed.</returns>
+    public bool CompleteOwed(string characterId, string reference)
+    {
+        lock (this.Store.Lock)
+        {
+            if (!this.Store.Data.Owed.TryGetValue(characterId, out var list))
+            {
+                return false;
+            }
+
+            var removed = list.RemoveAll(o => string.Equals(o.Reference, reference, StringComparison.Ordinal)) > 0;
+            if (list.Count == 0)
+            {
+                this.Store.Data.Owed.Remove(characterId);
+            }
+
+            if (removed)
+            {
+                this.Store.Changed();
+            }
+
+            return removed;
+        }
+    }
+
+    /// <summary>
     /// Gets the redemptions of an account or a character, newest first.
     /// </summary>
     /// <param name="login">The login name.</param>
