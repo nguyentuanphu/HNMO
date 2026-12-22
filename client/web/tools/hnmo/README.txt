@@ -109,6 +109,9 @@ ACCOUNTS AND COINS
        No browser on this computer? With HNMO running: ./start-hnmo.sh --create-admin --email you@example.com
        (Start HNMO.bat --create-admin --email ... on Windows); it asks for the password. A lost password:
        ./start-hnmo.sh --reset-admin-password (only works on this computer, as the user that started HNMO).
+       Going back to an HNMO older than 1.0.9? First, with HNMO running: ./start-hnmo.sh --move-world-data-back
+       ("Start HNMO.bat" --move-world-data-back on Windows). It puts the Season 6.3 data back where the older
+       version looks for it, with everything played since. The older version doesn't start without it.
     The website connection (the Administrator API key players' registration and sign-in need) is made
     together with the host account and saved in save/api-key.txt: nothing more to do. Only if
     setup says it could not be made, or you upgraded from a version which did not make it:

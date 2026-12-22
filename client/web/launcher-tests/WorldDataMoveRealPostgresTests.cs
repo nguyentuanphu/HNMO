@@ -57,6 +57,22 @@ public sealed class WorldDataMoveRealPostgresTests
                     return 0;
                 }
 
+                if (Array.IndexOf(args, "--move-world-data-back") >= 0) {
+                    string back = File.Exists("move.txt") ? File.ReadAllText("move.txt").Trim() : "ok";
+                    Event("BACK " + season);
+                    if (back == "crash") return 134;
+                    if (back != "ok") {
+                        Console.WriteLine("HNMO-MOVE {\"step\":null,\"done\":0,\"total\":0,\"result\":{\"ok\":false,\"reason\":\"" + back + "\"}}");
+                        return 1;
+                    }
+                    var undo = new ProcessStartInfo(cfg[1], "-h 127.0.0.1 -p " + cfg[2] + " -U postgres -d hnmo -v ON_ERROR_STOP=1 -q -c \"UPDATE hnmo.hnmo_split_migration SET status = 'rolled_back'\"");
+                    undo.UseShellExecute = false;
+                    undo.EnvironmentVariables["PGPASSWORD"] = Environment.GetEnvironmentVariable("DB_ADMIN_PW");
+                    using (var psql = Process.Start(undo)) { psql.WaitForExit(); if (psql.ExitCode != 0) return 2; }
+                    Console.WriteLine("HNMO-MOVE {\"step\":null,\"done\":0,\"total\":0,\"result\":{\"ok\":true,\"reason\":\"moved\"}}");
+                    return 0;
+                }
+
                 if (season == "shared" && File.Exists("shared-fails.txt")) { Event("SHARED-FAILS"); return 3; }
                 int connect = int.Parse(cfg[0]);
                 string urls = Environment.GetEnvironmentVariable("ASPNETCORE_URLS");
@@ -205,6 +221,84 @@ public sealed class WorldDataMoveRealPostgresTests
         {
             Assert.That(host.PlayersMovingData(), Is.Null);
             Assert.That(host.Launcher.DescribeWorldDataMove()?.TextEn, Does.Contain("Another program uses the database"));
+        });
+    }
+
+    /// <summary>
+    /// The host's command brings the data back while no program uses the database, and the games open in the old mode. HNMO
+    /// doesn't move it again by itself; "Try again" does.
+    /// </summary>
+    [Test]
+    public async Task TheHostCanBringTheDataBackAsync()
+    {
+        await using var host = await Host.CreateAsync(seasonSix: true).ConfigureAwait(false);
+        await host.StartAsync().ConfigureAwait(false);
+        Assert.That(host.Settings().StandaloneSharedHostMode, Is.True);
+
+        host.ClearEvents();
+        var outcome = await host.Launcher.BringWorldDataBackAsync(CancellationToken.None).ConfigureAwait(false);
+        var events = host.Events();
+        var back = Array.IndexOf(events, "BACK s6");
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome.Ok, Is.True, outcome.Error);
+            Assert.That(outcome.MessageEn, Does.Contain("install the older version now"));
+            Assert.That(events.Take(back), Is.EquivalentTo(new[] { "STOP s6", "STOP s9", "STOP shared" }), "every program has stopped before");
+            Assert.That(events.Skip(back + 1), Is.EquivalentTo(new[] { "START s6", "START s9" }));
+            Assert.That(host.Settings().StandaloneSharedHostMode, Is.False);
+            Assert.That(host.Launcher.DescribeWorldDataMove()?.CanTryAgain, Is.True);
+        });
+
+        await host.StopAsync().ConfigureAwait(false);
+        host.ClearEvents();
+        await host.StartAsync().ConfigureAwait(false);
+        Assert.That(host.Events(), Is.EquivalentTo(new[] { "START s6", "START s9" }), "it stays where the host wants it");
+        await host.StopAsync().ConfigureAwait(false);
+
+        Assert.That(host.Launcher.AllowWorldDataMoveAgain(), Is.True);
+        host.ClearEvents();
+        await host.StartAsync().ConfigureAwait(false);
+        Assert.That(host.Events().Take(2), Is.EqualTo(new[] { "START shared", "MOVE s6 1" }));
+    }
+
+    /// <summary>When the data can't be brought back, the games open in the new mode again, and the host gets the reason.</summary>
+    /// <param name="behavior">What the server program does.</param>
+    [TestCase("disk-full")]
+    [TestCase("crash")]
+    public async Task ARefusedWayBackChangesNothingAsync(string behavior)
+    {
+        await using var host = await Host.CreateAsync(seasonSix: true).ConfigureAwait(false);
+        await host.StartAsync().ConfigureAwait(false);
+        host.WriteServerFile("move.txt", behavior);
+        host.ClearEvents();
+        var outcome = await host.Launcher.BringWorldDataBackAsync(CancellationToken.None).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome.Ok, Is.False);
+            Assert.That(outcome.MessageEn, Does.Contain("couldn't be brought back").And.Contain("Don't install an older version yet"));
+            Assert.That(host.Events().TakeLast(3), Is.EquivalentTo(new[] { "START shared", "START s6", "START s9" }));
+            Assert.That(host.Settings().StandaloneSharedHostMode, Is.True);
+            Assert.That(WorldDataMoveState.Read(host.SaveDir)?.State, Is.EqualTo(WorldDataMoveState.Done));
+        });
+    }
+
+    /// <summary>HNMO ended while the data was brought back: the next starts go on with it, but not forever.</summary>
+    /// <param name="tries">The tries which HNMO began before.</param>
+    [TestCase(1)]
+    [TestCase(WorldDataMoveState.MaxTries)]
+    public async Task AnInterruptedWayBackGoesOnAsync(int tries)
+    {
+        await using var host = await Host.CreateAsync(seasonSix: true).ConfigureAwait(false);
+        await host.StartAsync().ConfigureAwait(false);
+        await host.StopAsync().ConfigureAwait(false);
+        new WorldDataMoveState(WorldDataMoveState.Returning, tries, null).Write(host.SaveDir);
+        host.ClearEvents();
+        await host.StartAsync().ConfigureAwait(false);
+        var goesOn = tries < WorldDataMoveState.MaxTries;
+        Assert.Multiple(() =>
+        {
+            Assert.That(host.Events(), goesOn ? Is.EqualTo(new[] { "BACK s6" }.Concat(host.Events().Skip(1))) : Has.None.EqualTo("BACK s6"));
+            Assert.That(host.Settings().StandaloneSharedHostMode, Is.EqualTo(!goesOn));
         });
     }
 

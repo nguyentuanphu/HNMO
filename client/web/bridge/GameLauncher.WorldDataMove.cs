@@ -27,11 +27,16 @@ internal sealed partial class GameLauncher
 
     private volatile bool _worldDataMoveClosesAllGames;
 
+    private volatile bool _bringsWorldDataBack;
+
     // The mode was changed during the start: the start begins again.
     private bool _startsInOtherMode;
 
     /// <summary>Gets or sets the run of the server program (tests).</summary>
     internal Func<IProgress<WorldDataMoveReport>, CancellationToken, Task<WorldDataMoveReportResult>>? MoveWorldDataForTests { get; set; }
+
+    /// <summary>Gets why the data couldn't be brought back, when the last try didn't work.</summary>
+    internal (string En, string Vi)? WorldDataNotReturned { get; private set; }
 
     /// <summary>Gets or sets whether the update is confirmed (tests).</summary>
     internal Func<bool>? IsUpdateConfirmedForTests { get; set; }
@@ -68,7 +73,7 @@ internal sealed partial class GameLauncher
         if (Volatile.Read(ref this._worldDataMovePercent) is >= 0 and var percent)
         {
             var allClosed = this._worldDataMoveClosesAllGames;
-            var (en, vi) = WorldDataMoveTexts.Moving(allClosed);
+            var (en, vi) = this._bringsWorldDataBack ? WorldDataMoveTexts.MovingBack : WorldDataMoveTexts.Moving(allClosed);
             return new WorldDataMoveView("moving", percent, allClosed, CanTryAgain: false, en, vi);
         }
 
@@ -92,6 +97,101 @@ internal sealed partial class GameLauncher
 
         (state with { Tries = 0 }).Write(this.SaveFullPath);
         return true;
+    }
+
+    /// <summary>
+    /// Brings the world data of Season 6.3 back into the shared database, with everything played since the move, so that an
+    /// older HNMO can be installed. All games stop for it and start again afterwards. Without success nothing changes.
+    /// </summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The outcome.</returns>
+    internal async Task<DetailedLifecycleOutcome> BringWorldDataBackAsync(CancellationToken cancellationToken)
+    {
+        if (!this.IsStandaloneSharedHostMode())
+        {
+            const string En = "The Season 6.3 data is in the shared database already.";
+            const string Vi = "Dữ liệu Season 6.3 vốn đang nằm trong cơ sở dữ liệu chung.";
+            return DetailedLifecycleOutcome.Success() with { MessageKey = "worldDataNotMoved", MessageEn = En, MessageVi = Vi };
+        }
+
+        // In the file, because the restart stops the database too: HNMO goes on with it when it ends in between.
+        var before = WorldDataMoveState.Read(this.SaveFullPath);
+        this.WorldDataNotReturned = null;
+        new WorldDataMoveState(WorldDataMoveState.Returning, 0, RunningVersion(this.HnmoRoot), AtUtc: DateTime.UtcNow).Write(this.SaveFullPath);
+        var outcome = await this.RestartGameCoreAsync(cancellationToken).ConfigureAwait(false);
+        if (!outcome.Ok)
+        {
+            if (before is not null && WorldDataMoveState.Read(this.SaveFullPath) is { State: WorldDataMoveState.Returning, Tries: 0 })
+            {
+                before.Write(this.SaveFullPath); // the restart was refused before it began
+            }
+
+            return outcome;
+        }
+
+        if (this.WorldDataNotReturned is { } reason)
+        {
+            return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "worldDataNotReturned", reason.En, reason.Vi);
+        }
+
+        var (en, vi) = WorldDataMoveTexts.Notice(new WorldDataMoveState(WorldDataMoveState.Failed, WorldDataMoveState.MaxTries, null, WorldDataMoveTexts.MovedBack));
+        return outcome with { MessageKey = "worldDataReturned", MessageEn = en, MessageVi = vi };
+    }
+
+    /// <summary>
+    /// After the database started and before any program of HNMO uses it: brings the data back when the host asked for it.
+    /// </summary>
+    /// <returns><c>true</c>, when it's back and the start begins again in the old mode.</returns>
+    private async Task<bool> BringWorldDataBackAtStartUnlockedAsync(LaunchProgressReporter progress, CancellationToken cancellationToken)
+    {
+        if (WorldDataMoveState.Read(this.SaveFullPath) is not { State: WorldDataMoveState.Returning } state)
+        {
+            return false;
+        }
+
+        WorldDataMoveReportResult result;
+        if (state.Tries >= WorldDataMoveState.MaxTries)
+        {
+            result = new WorldDataMoveReportResult(false, "failed", "HNMO ended during each try.");
+        }
+        else
+        {
+            (state with { Tries = state.Tries + 1 }).Write(this.SaveFullPath);
+            this._bringsWorldDataBack = true;
+            try
+            {
+                result = await this.RunWorldDataMoveAsync(progress, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                this._bringsWorldDataBack = false;
+            }
+        }
+
+        (string En, string Vi) text;
+        if (result.Ok)
+        {
+            this.SetSeparateMode(false);
+
+            // As if HNMO had given up: only the host's "Try again" moves the data again.
+            var returned = new WorldDataMoveState(WorldDataMoveState.Failed, WorldDataMoveState.MaxTries, state.Version, WorldDataMoveTexts.MovedBack, AtUtc: DateTime.UtcNow);
+            returned.Write(this.SaveFullPath);
+            text = WorldDataMoveTexts.Notice(returned);
+            this._startsInOtherMode = true;
+            logger.LogInformation("{Message}", text.En);
+        }
+        else
+        {
+            this.RememberWorldDataMove(WorldDataMoveState.Done, new WorldDataMoveReportResult(true, "already-done"));
+            text = WorldDataMoveTexts.NotReturned(result);
+            this.WorldDataNotReturned = text;
+            logger.LogWarning("{Message} ({Reason}: {Detail})", text.En, result.Reason, result.Detail);
+        }
+
+        Console.WriteLine(text.En);
+        Console.WriteLine(text.Vi);
+        HostRecentEvents.Record($"{text.En} / {text.Vi}", options.SettingsFilePath);
+        return result.Ok;
     }
 
     private void PrepareWorldDataMove()
@@ -200,7 +300,10 @@ internal sealed partial class GameLauncher
         }
         else
         {
-            result = await this.RunWorldDataMoveAsync(progress, cancellationToken).ConfigureAwait(false);
+            // Nothing to copy, but the record in the database would stop the old version too.
+            result = await this.WaitForConfirmedUpdateAsync(progress, cancellationToken).ConfigureAwait(false)
+                ? await this.RunWorldDataMoveAsync(progress, cancellationToken).ConfigureAwait(false)
+                : new WorldDataMoveReportResult(false, WorldDataMoveTexts.NotConfirmed);
         }
 
         if (result.Ok)
@@ -365,7 +468,7 @@ internal sealed partial class GameLauncher
     {
         var serverDirectory = this.Full(options.ServerPath);
         var (program, arguments, bundledRuntimeDirectory) = ResolveServerInvocation(serverDirectory, options.ServerProgram, gameAddress: null);
-        var start = new ProcessStartInfo(program, [.. arguments, "--move-world-data"])
+        var start = new ProcessStartInfo(program, [.. arguments, this._bringsWorldDataBack ? "--move-world-data-back" : "--move-world-data"])
         {
             WorkingDirectory = serverDirectory,
             UseShellExecute = false,

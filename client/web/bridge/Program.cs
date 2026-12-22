@@ -47,7 +47,7 @@ if (args.Length >= 2 && args[0] == "--roll-back")
 }
 
 var hnmoFolder = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ".."));
-var isToolCommand = HostAccountCliArguments.IsHostAccountCommand(args) || (args.Length > 0 && args[0].StartsWith("--pack", StringComparison.Ordinal));
+var isToolCommand = HostAccountCliArguments.IsHostAccountCommand(args) || WorldDataMoveBackCli.IsCommand(args) || (args.Length > 0 && args[0].StartsWith("--pack", StringComparison.Ordinal));
 
 // An update installed but never seen running, whose installer is gone (killed, or the computer restarted while it waited
 // for the new version): an installer copy puts the old version back once this process has ended (Updater.cs, SF1). The
@@ -116,6 +116,12 @@ if (!isToolCommand)
 if (HostAccountCliArguments.IsHostAccountCommand(args))
 {
     Environment.ExitCode = await HostAccountCli.RunAsync(args, Console.In, Console.Out, HostAccountCli.ReadHidden).ConfigureAwait(false);
+    return;
+}
+
+if (WorldDataMoveBackCli.IsCommand(args))
+{
+    Environment.ExitCode = await WorldDataMoveBackCli.RunAsync(args, Console.Out).ConfigureAwait(false);
     return;
 }
 

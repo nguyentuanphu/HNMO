@@ -9,7 +9,7 @@ using System.Text.Json;
 /// What the launcher remembers of moving the world data of Season 6.3 into its own database (<c>save/world-data-move.json</c>).
 /// Which database is the right one says only the record in the shared database; this file counts the tries and tells the host.
 /// </summary>
-/// <param name="State">One of <see cref="Pending"/>, <see cref="Failed"/> and <see cref="Done"/>.</param>
+/// <param name="State">One of <see cref="Pending"/>, <see cref="Failed"/>, <see cref="Done"/> and <see cref="Returning"/>.</param>
 /// <param name="Tries">The tries of <paramref name="Version"/> which didn't end well, the running one included.</param>
 /// <param name="Version">The HNMO version which tried it.</param>
 /// <param name="Reason">Why it didn't work; see <see cref="WorldDataMoveTexts"/>.</param>
@@ -38,6 +38,9 @@ internal sealed record WorldDataMoveState(
 
     /// <summary>The data was moved, or there was none.</summary>
     internal const string Done = "done";
+
+    /// <summary>The host wants the data back in the shared database, for an older HNMO; the next start brings it back.</summary>
+    internal const string Returning = "returning";
 
     /// <summary>So many tries are made without being asked, each at a start of HNMO.</summary>
     internal const int MaxTries = 3;
@@ -106,6 +109,9 @@ internal static class WorldDataMoveTexts
     /// <summary>The shared host didn't start.</summary>
     internal const string SharedHostFailed = "shared-host-failed";
 
+    /// <summary>The host brought the data back, so it stays there until the host wants something else.</summary>
+    internal const string MovedBack = "moved-back";
+
     /// <summary>The installer of the update didn't confirm it.</summary>
     internal const string NotConfirmed = "not-confirmed";
 
@@ -146,6 +152,12 @@ internal static class WorldDataMoveTexts
     /// <returns>The text in English and in Vietnamese.</returns>
     internal static (string En, string Vi) Notice(WorldDataMoveState state)
     {
+        if (state.Reason == MovedBack)
+        {
+            return ("The Season 6.3 data is back in the shared database, with everything played since. You can stop HNMO and install the older version now. To stay with this version, press \"Try again\" on the Seasons page.",
+                "Dữ liệu Season 6.3 đã về lại cơ sở dữ liệu chung, gồm cả những gì đã chơi từ đó đến nay. Anh/chị có thể tắt HNMO và cài bản cũ hơn. Nếu muốn ở lại bản này, hãy bấm \"Thử lại\" ở trang Seasons.");
+        }
+
         var (en, vi) = Explain(state);
         return state.GaveUp
             ? ($"The Season 6.3 data couldn't be moved into its own database. {en} Nothing was changed and all games run as before. When it's solved, press \"Try again\" on the Seasons page.",
@@ -153,6 +165,21 @@ internal static class WorldDataMoveTexts
             : ($"The Season 6.3 data couldn't be moved into its own database. {en} Nothing was changed and all games run as before. HNMO tries it again when you restart it.",
                 $"Chưa chuyển được dữ liệu Season 6.3 sang cơ sở dữ liệu riêng. {vi} Không có gì bị thay đổi, các game vẫn chạy như trước. HNMO sẽ thử lại khi anh/chị khởi động lại.");
     }
+
+    /// <summary>Says that the data couldn't be brought back.</summary>
+    /// <param name="result">Why.</param>
+    /// <returns>The text in English and in Vietnamese.</returns>
+    internal static (string En, string Vi) NotReturned(WorldDataMoveReportResult result)
+    {
+        var (en, vi) = Explain(new WorldDataMoveState(WorldDataMoveState.Failed, 1, null, result.Reason, result.Detail, result.NeededMegabytes, result.FreeMegabytes));
+        return ($"The Season 6.3 data couldn't be brought back into the shared database. {en} Nothing was changed and all games run as before. Don't install an older version yet.",
+            $"Chưa đưa được dữ liệu Season 6.3 về lại cơ sở dữ liệu chung. {vi} Không có gì bị thay đổi, các game vẫn chạy như trước. Khoan hãy cài bản cũ hơn.");
+    }
+
+    /// <summary>Gets the text for the pages while the data is brought back.</summary>
+    internal static (string En, string Vi) MovingBack { get; } = (
+        "The Season 6.3 data is being brought back into the shared database. All games stay closed until it's done.",
+        "Đang đưa dữ liệu Season 6.3 về lại cơ sở dữ liệu chung. Tất cả game tạm đóng cho đến khi xong.");
 
     /// <summary>Says that the data is being moved.</summary>
     /// <param name="allGamesClosed">Whether all games wait for it, not only Season 6.3.</param>

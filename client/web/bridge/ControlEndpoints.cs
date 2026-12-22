@@ -1400,6 +1400,23 @@ internal static class ControlEndpoints
         });
 
         // The Seasons page's "Try again" after HNMO gave up moving the Season 6.3 data: the move is part of a start.
+        // Only the command of WorldDataMoveBackCli.cs asks for this: there's no button for it.
+        app.MapPost("/api/control/world-data-move/back", async (HttpContext ctx) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            if (launcher is null)
+            {
+                return Results.BadRequest(new { message = "Launcher is disabled.", messageKey = "launcherDisabled" });
+            }
+
+            var op = await launcher.BeginControlOperationRichAsync("restart", null, ct => launcher.BringWorldDataBackAsync(ct), waitToken: hostStopping, operationToken: hostStopping, startOnThreadPool: true).ConfigureAwait(false);
+            return ToOperationHttpResult(op);
+        });
+
         app.MapPost("/api/control/world-data-move/try-again", async (HttpContext ctx) =>
         {
             if (!HasHostToken(ctx))

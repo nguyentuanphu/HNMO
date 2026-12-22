@@ -5729,6 +5729,11 @@ internal sealed partial class GameLauncher(LauncherOptions options, string conte
                 return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "cancelled", "Cancelled because a stop was requested.", "Đã hủy vì có yêu cầu dừng.");
             }
 
+            if (standalone && await this.BringWorldDataBackAtStartUnlockedAsync(progress, cancellationToken).ConfigureAwait(false))
+            {
+                return DetailedLifecycleOutcome.Success();
+            }
+
             if (!standalone && options.MovesWorldData && await this.IsWorldDataMovedAsync(this.SharedDatabaseName(), cancellationToken).ConfigureAwait(false) == true)
             {
                 // The settings file is older than the data (a restored file, HNMO ended at the last step of the move).
