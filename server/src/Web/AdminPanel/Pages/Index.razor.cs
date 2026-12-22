@@ -29,6 +29,8 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 public partial class Index : IDisposable
 {
+    private readonly HNMO.Web.Shared.Services.PageLanguage _language = new();
+
     private IList<IManageableServer> _servers = [];
 
     private AccountStatistics? _accountStatistics;
@@ -144,7 +146,7 @@ public partial class Index : IDisposable
         this.LoadChecklist();
 
         // Before the first await: the live page then draws the same as the first draw, without empty cards in between.
-        this._firstDraw = FirstDraw.Keep(this.ServiceProvider, FirstDrawName, () => this._isLoaded ? this.CurrentDraw() : null);
+        this._firstDraw = FirstDraw.Keep(this.ServiceProvider, FirstDrawName, () => this._isLoaded && this._accountStatistics is not null && this._guildStatistics is not null ? this.CurrentDraw() : null);
         var restored = FirstDraw.Take<DashboardDraw>(this.ServiceProvider, FirstDrawName);
         if (restored is not null)
         {
@@ -440,7 +442,7 @@ public partial class Index : IDisposable
         this._showAdvancedTools = this._isAdministrator && (this._uiPrefs?.GetShowAdvancedTools(userKey) ?? false);
         try
         {
-            _ = this.InvokeAsync(this.StateHasChanged);
+            _ = this._language.InvokeAsync(this.InvokeAsync, this.StateHasChanged);
         }
         catch (ObjectDisposedException)
         {
@@ -787,12 +789,12 @@ public partial class Index : IDisposable
 
         this.UnsubscribeFromServers();
         this.SubscribeToServers();
-        _ = this.InvokeAsync(this.StateHasChanged);
+        _ = this._language.InvokeAsync(this.InvokeAsync, this.StateHasChanged);
     }
 
     private void OnServerPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        _ = this.InvokeAsync(this.StateHasChanged);
+        _ = this._language.InvokeAsync(this.InvokeAsync, this.StateHasChanged);
     }
 
     private void SubscribeToServers()

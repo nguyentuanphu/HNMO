@@ -23,6 +23,8 @@
 }
 
 @code {
+    private readonly HNMO.Web.Shared.Services.PageLanguage _language = new();
+
     private readonly CancellationTokenSource _disposed = new();
     private IReadOnlyList<RealmPanelState> _comingUp = [];
     private bool _watching;
@@ -63,7 +65,7 @@
                 ? L($"starting ({seconds}s)", $"đang khởi động ({seconds}s)")
                 : L("starting", "đang khởi động");
 
-    private void OnSeasonsChanged() => _ = this.InvokeAsync(this.WatchAsync);
+    private void OnSeasonsChanged() => _ = this._language.InvokeAsync(this.InvokeAsync, this.WatchAsync);
 
     private async Task WatchAsync()
     {

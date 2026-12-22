@@ -135,6 +135,77 @@ public class IndexPageTests
         Assert.That(values[3], Is.EqualTo(56.ToString("N0")));
     }
 
+    /// <summary>A count that failed in the first draw isn't handed over: the live page asks again.</summary>
+    [Test]
+    public void AFailedCountOfTheFirstDrawIsNotHandedOver()
+    {
+        using var context = CreateContext(isAdministrator: false);
+        context.Services.AddSingleton(new FirstDraw());
+        var state = context.AddBunitPersistentComponentState();
+        Mock.Get(context.Services.GetRequiredService<IPersistenceContextProvider>())
+            .Setup(p => p.CreateNewPlayerContext(It.IsAny<GameConfiguration>())).Throws(new InvalidOperationException("Unavailable accounts"));
+        var page = context.Render<Index>();
+        page.WaitForState(() => page.FindAll(".statistic-value").Any(v => v.TextContent.Trim() == 56.ToString("N0")));
+        state.TriggerOnPersisting();
+        Assert.That(state.TryTake<string>("first-draw-dashboard", out _), Is.False);
+    }
+
+    /// <summary>
+    /// A game server that changes its state tells the page on a thread with the program's language; the page keeps its own.
+    /// </summary>
+    [Test]
+    public void KeepsItsLanguageWhenAServerChanges()
+    {
+        var (culture, uiCulture) = (CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture);
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+            using var context = CreateContext(isAdministrator: false);
+            var page = context.Render<Index>();
+            page.WaitForState(() => page.FindAll(".statistic-value").Any(v => v.TextContent.Trim() == 56.ToString("N0")));
+            Assert.That(page.Find("h1").TextContent, Is.EqualTo("Tổng quan"));
+            var draws = page.RenderCount;
+
+            CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+            var server = context.Services.GetRequiredService<IServerProvider>().Servers.First();
+            Mock.Get(server).Raise(s => s.PropertyChanged += null, new System.ComponentModel.PropertyChangedEventArgs(nameof(IManageableServer.ServerState)));
+
+            page.WaitForState(() => page.RenderCount > draws);
+            Assert.That(page.Find("h1").TextContent, Is.EqualTo("Tổng quan"));
+            Assert.That(CultureInfo.CurrentUICulture.Name, Is.EqualTo("en"), "the thread of the event keeps its own language");
+        }
+        finally
+        {
+            (CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture) = (culture, uiCulture);
+        }
+    }
+
+    /// <summary>The chart of the online players is drawn again every five minutes from the background; it keeps the page's language.</summary>
+    [Test]
+    public void TheOnlinePlayersChartKeepsItsLanguage()
+    {
+        var (culture, uiCulture) = (CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture);
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+            using var context = CreateContext(isAdministrator: false);
+            var chart = context.Render<HNMO.Web.AdminPanel.Components.Dashboard.OnlinePlayersChart>();
+            var title = chart.Find("h2").TextContent;
+            var draws = chart.RenderCount;
+
+            CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+            Assert.That(title, Is.Not.EqualTo(Resources.DashboardOnlineHistory));
+            context.Services.GetRequiredService<OnlinePlayerHistory>().TakeSample();
+
+            chart.WaitForState(() => chart.RenderCount > draws);
+            Assert.That(chart.Find("h2").TextContent, Is.EqualTo(title));
+        }
+        finally
+        {
+            (CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture) = (culture, uiCulture);
+        }
+    }
+
     /// <summary>The host section (the former Host page, i045) is on the Dashboard for administrators only.</summary>
     /// <param name="isAdministrator">Whether the person is an Administrator.</param>
     [TestCase(true)]

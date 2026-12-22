@@ -23,6 +23,8 @@ using Microsoft.Extensions.DependencyInjection;
 /// </summary>
 public partial class NavMenu : IDisposable
 {
+    private readonly PageLanguage _language = new();
+
     private const string FirstDrawName = "menu";
 
     /// <summary>How long the page waits for the menu's entries before it shows the short menu meanwhile.</summary>
@@ -109,7 +111,7 @@ public partial class NavMenu : IDisposable
     {
         if (!this._isDisposed)
         {
-            _ = this.InvokeAsync(this.StateHasChanged);
+            _ = this._language.InvokeAsync(this.InvokeAsync, this.StateHasChanged);
         }
     }
 
@@ -145,7 +147,7 @@ public partial class NavMenu : IDisposable
         this.RefreshShowAdvancedTools();
         try
         {
-            _ = this.InvokeAsync(this.StateHasChanged);
+            _ = this._language.InvokeAsync(this.InvokeAsync, this.StateHasChanged);
         }
         catch (ObjectDisposedException)
         {
@@ -393,7 +395,7 @@ public partial class NavMenu : IDisposable
             return;
         }
 
-        _ = this.InvokeAsync(async () =>
+        _ = this._language.InvokeAsync(this.InvokeAsync, async () =>
         {
             await this.RefreshHostBrandAsync().ConfigureAwait(true);
             this.StateHasChanged();
@@ -521,7 +523,7 @@ public partial class NavMenu : IDisposable
 
         try
         {
-            await this.InvokeAsync(() =>
+            await this._language.InvokeAsync(this.InvokeAsync, () =>
             {
                 if (this._isDisposed)
                 {
@@ -548,7 +550,7 @@ public partial class NavMenu : IDisposable
             return;
         }
 
-        _ = this.InvokeAsync(async () =>
+        _ = this._language.InvokeAsync(this.InvokeAsync, async () =>
         {
             if (this._isDisposed)
             {

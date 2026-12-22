@@ -67,6 +67,8 @@
 </section>
 
 @code {
+    private readonly HNMO.Web.Shared.Services.PageLanguage _language = new();
+
     private IReadOnlyList<SeasonPanel> _panels = [];
     private readonly CancellationTokenSource _disposed = new();
     private IReadOnlyDictionary<string, RealmPanelState>? _states;
@@ -149,7 +151,7 @@
             ? L($"{name} is starting. Click to see how far it is.", $"{name} đang khởi động. Bấm để xem tiến trình.")
             : L($"{name} is not running yet. Click to see its state.", $"{name} chưa chạy. Bấm để xem trạng thái.");
 
-    private void OnSeasonsChanged() => _ = this.InvokeAsync(() =>
+    private void OnSeasonsChanged() => _ = this._language.InvokeAsync(this.InvokeAsync, () =>
     {
         if (this._disposed.IsCancellationRequested)
         {

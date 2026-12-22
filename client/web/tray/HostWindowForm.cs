@@ -2192,6 +2192,13 @@ internal sealed class HostWindowForm : Form
                         "Bản cập nhật bị từ chối vì không phải bản HNMO có chữ ký hợp lệ. HNMO giữ phiên bản hiện tại."));
                 }
 
+                if (offer.CheckFailed && !offer.Available && !offer.IsRunning)
+                {
+                    return (false, this.T(
+                        "Couldn't check for a newer version. Try again later.",
+                        "Chưa kiểm tra được bản mới. Hãy thử lại sau."));
+                }
+
                 return (true, offer.IsRunning
                     ? this.T("An update is already running.", "Đang có một bản cập nhật chạy rồi.")
                     : offer.Available

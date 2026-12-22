@@ -1051,6 +1051,7 @@ public class HostWindowFormTests
     /// <param name="answer">The launcher's answer.</param>
     /// <param name="expected">What the window says.</param>
     [TestCase("""{"current":"1.0.8","latest":null,"available":false,"state":"idle"}""", "no newer version found")]
+    [TestCase("""{"current":"1.0.8","latest":null,"available":false,"state":"idle","checkFailed":true}""", "Couldn't check for a newer version")]
     [TestCase("""{"current":"1.0.8","latest":null,"available":false,"state":"idle","offerProblem":"no valid signature"}""", "not a valid signed HNMO release")]
     [TestCase("no json", "Could not check for updates")]
     public async Task UpdateButton_WithoutAnUpdate_StartsNothingAsync(string answer, string expected)
