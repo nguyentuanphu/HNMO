@@ -1077,6 +1077,84 @@ jobs:
           retention-days: 14
           compression-level: 0
 
+  # Official signing of the macOS game client, on main only, with the same hub signer, environment and three kinds as
+  # sign-client (pak-manifest, client-integrity, client-manifest). It needs a macOS runner: the two signature files are
+  # added inside HNMO.app, which breaks the app's ad-hoc seal, so codesign seals the app again before the zip is made.
+  # The seal is renewed without --deep: the game program inside keeps the bytes the signed file list names. Only
+  # package-signing.py (python3 and openssl) sees the secret; codesign and ditto run in a step without it.
+  sign-client-macos:
+    needs: [client-macos, version-check]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && needs.client-macos.result == 'success' && needs.version-check.result == 'success' && (github.event_name != 'push' || needs.version-check.outputs.already_published != 'true') && (github.event_name != 'workflow_dispatch' || needs.version-check.outputs.macos_already_published != 'true') }}
+    runs-on: macos-15
+    environment: release-signing
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: HNMO-client-macos
+      - name: Unpack HNMO.app
+        run: |
+          set -euo pipefail
+          shasum -a 256 -c HNMO-client-macos.zip.sha256
+          mkdir app && ditto -x -k HNMO-client-macos.zip app
+          rm -f HNMO-client-macos.zip HNMO-client-macos.zip.sha256
+          codesign --verify --strict --deep app/HNMO.app
+          # The openssl of macOS (LibreSSL) cannot sign or check Ed25519 files.
+          for formula in openssl@3 openssl; do
+            bin="$(brew --prefix "$formula" 2>/dev/null || true)/bin"
+            if [ -x "$bin/openssl" ]; then echo "$bin" >> "$GITHUB_PATH"; exit 0; fi
+          done
+          echo "::error::Homebrew's openssl is not on this runner."; exit 1
+      - name: Sign the game data and the file list through the hub
+        env:
+          HNMO_REMOTE_SIGNER: "1"
+          RELEASE_PUBLISH_KEY: ${{ secrets.RELEASE_PUBLISH_KEY }}
+          HUB_URL: ${{ vars.HUB_URL || secrets.HUB_URL }}
+          HNMO_OFFICIAL_RELEASE: "1"
+        run: |
+          set -euo pipefail
+          version="$(tr -d '[:space:]' < VERSION)"
+          root=app/HNMO.app/Contents/Resources
+          python3 client/web/tools/package-signing.py sign-pak --official --remote-signer --tag "$version" --manifest "$root/Data/hnmo.pak.manifest.json" --sig "$root/Data/hnmo.pak.manifest.json.sig"
+          python3 client/web/tools/package-signing.py sign-client-integrity --official --remote-signer --tag "$version" --platform macos --client-dir "$root" --version "$version" --commit "$GITHUB_SHA"
+      - name: Seal the app again, check it and pack it
+        run: |
+          set -euo pipefail
+          version="$(tr -d '[:space:]' < VERSION)"
+          root=app/HNMO.app/Contents/Resources
+          codesign --force --sign - app/HNMO.app
+          codesign --verify --strict --deep app/HNMO.app
+          python3 client/web/tools/package-signing.py verify-pak --manifest "$root/Data/hnmo.pak.manifest.json" --sig "$root/Data/hnmo.pak.manifest.json.sig"
+          python3 client/web/tools/package-signing.py verify-client-integrity --platform macos --client-dir "$root" --version "$version"
+          ditto -c -k --sequesterRsrc --keepParent app/HNMO.app HNMO-client-macos.zip
+          rm -rf app
+          shasum -a 256 HNMO-client-macos.zip > HNMO-client-macos.zip.sha256
+      - name: Sign HNMO-client-macos.zip through the hub and verify it
+        env:
+          HNMO_REMOTE_SIGNER: "1"
+          RELEASE_PUBLISH_KEY: ${{ secrets.RELEASE_PUBLISH_KEY }}
+          HUB_URL: ${{ vars.HUB_URL || secrets.HUB_URL }}
+          HNMO_OFFICIAL_RELEASE: "1"
+        run: |
+          set -euo pipefail
+          version="$(tr -d '[:space:]' < VERSION)"
+          python3 client/web/tools/package-signing.py sign-client --official --remote-signer --tag "$version" --platform macos --arch arm64 --zip HNMO-client-macos.zip --version "$version" --commit "$GITHUB_SHA" --manifest HNMO-client-macos.manifest.json --sig HNMO-client-macos.manifest.json.sig
+          python3 client/web/tools/package-signing.py verify-client --zip HNMO-client-macos.zip --manifest HNMO-client-macos.manifest.json --sig HNMO-client-macos.manifest.json.sig --version "$version"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HNMO-client-macos-signed
+          path: |
+            HNMO-client-macos.zip
+            HNMO-client-macos.zip.sha256
+            HNMO-client-macos.manifest.json
+            HNMO-client-macos.manifest.json.sig
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
   linux-start:
     needs: pack-per-os-archives
     if: ${{ !cancelled() && needs.pack-per-os-archives.result == 'success' }}

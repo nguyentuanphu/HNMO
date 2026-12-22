@@ -24,6 +24,7 @@ MACOS_JOBS = frozenset({
     'macos-package',
     'macos-start',
     'client-macos',
+    'sign-client-macos',
     'release-macos',
 })
 
@@ -214,7 +215,7 @@ class WorkflowStructureTests(unittest.TestCase):
         self.assertTrue(MACOS_JOBS.issubset(stdlib_jobs.keys()))
         self.assertEqual(
             find_macos_runner_jobs(stdlib_jobs),
-            {'postgres-macos', 'macos-package', 'macos-start', 'client-macos'},
+            {'postgres-macos', 'macos-package', 'macos-start', 'client-macos', 'sign-client-macos'},
         )
 
         for job_name in NON_MACOS_PIPELINE_JOBS:
@@ -299,6 +300,28 @@ class WorkflowStructureTests(unittest.TestCase):
         ):
             self.assertIn(step, raw)
 
+    def test_macos_client_is_signed_on_main_only_and_resealed_without_the_secret(self) -> None:
+        _, jobs = parse_workflow_jobs_stdlib(PACKAGE_WORKFLOW.read_text(encoding='utf-8'))
+        raw = str(jobs['sign-client-macos']['raw'])
+        self.assertEqual(jobs['sign-client-macos']['environment'], 'release-signing')
+        self.assertEqual(jobs['sign-client-macos']['needs'], ['client-macos', 'version-check'])
+        sign_macos_if = re.search(r'^    if: (.*)$', str(jobs['sign-macos']['raw']), re.MULTILINE).group(1)  # type: ignore[union-attr]
+        self.assertIn(
+            sign_macos_if.replace(
+                "needs.package.result == 'success' && needs.package-macos-folder.result", 'needs.client-macos.result'),
+            raw,
+        )
+        # The file list is signed before the app is sealed again, and the zip after it.
+        order = [raw.index(text) for text in (
+            'sign-pak --official', 'sign-client-integrity --official', 'codesign --force --sign - app/HNMO.app',
+            'verify-client-integrity --platform macos', 'ditto -c -k', 'sign-client --official', 'verify-client --zip',
+        )]
+        self.assertEqual(order, sorted(order))
+        self.assertNotIn('codesign --force --sign - --deep', raw)
+        for step in re.split(r'^      - ', raw, flags=re.MULTILINE)[1:]:
+            if 'secrets.' in step:
+                self.assertNotRegex(step, r'codesign|ditto|brew')
+
     def test_desktop_client_windows_job_does_not_need_macos(self) -> None:
         raw = DESKTOP_WORKFLOW.read_text(encoding='utf-8')
         _, stdlib_jobs = parse_workflow_jobs_stdlib(raw)
@@ -327,7 +350,7 @@ class WorkflowStructureTests(unittest.TestCase):
         self.assertIn('/api/latest', vc_raw)
         self.assertIn('::notice::', vc_raw)
 
-        for gated_job in ('sign-client', 'sign', 'sign-per-os', 'sign-macos', 'release', 'release-macos'):
+        for gated_job in ('sign-client', 'sign', 'sign-per-os', 'sign-macos', 'sign-client-macos', 'release', 'release-macos'):
             self.assertIn('version-check', needs_map[gated_job], f'{gated_job} must depend on version-check')
             self.assertIn(
                 "needs.version-check.result == 'success'",

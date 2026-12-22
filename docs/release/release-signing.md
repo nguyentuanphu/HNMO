@@ -272,3 +272,11 @@ version exists (no hub function call); the update itself still goes through the 
 - Signing uses kind `client-integrity` through `POST {HUB_URL}/api/release-sign`, over the domain-separated payload `HNMO-CLIENT-INTEGRITY-V1\n` + exact bytes of `Data/hnmo.client.integrity.json` (`CLIENT_INTEGRITY_SIGN_DOMAIN` in `package-signing.py`). The hub must accept `kind = "client-integrity"` and verify the prefix (matching how `latest` and `pak-manifest` were deployed) before a `main` release workflow run.
 - Both `HNMO.exe` (`PakRepairAndUpdater` / `MainForm`) and `HNMO-game.exe` (`VerifyClientIntegrity` / `VerifyPreConnectCreditState`) verify the detached signature with the embedded Ed25519 key; credit/theme/RML asset tampering refuses launch/connection even without a valid `.pak` mismatch.
 - The `release` job runs `client/web/tools/hnmo/verify-release-keys.py` against `HNMO-Integrity.dll`, `HNMO.exe`, and `HNMO-game.exe` to fail release if any built binary embeds a non-production public key (cross-checking `integrity-pub.pem`, `HNMO_CLIENT_PUBLIC_KEY`, and `GET {HUB_URL}/api/release-key`).
+
+## The macOS game client (`sign-client-macos`)
+
+- `sign-client-macos` in `.github/workflows/hnmo-package.yml` signs `HNMO-client-macos.zip` with the same hub signer, key and environment (`release-signing`) as `sign-client`, and the same three kinds: `pak-manifest`, `client-integrity` and `client-manifest` (`platform` = `macos`, `arch` = `arm64`). It runs on main only and holds no key.
+- The file list is `HNMO.app/Contents/Resources/Data/hnmo.client.integrity.json`, with paths relative to `Contents/Resources` (`package-signing.py ... --platform macos`). It must name `HNMO-game.app/Contents/MacOS/Main` and the three data pack files. The launcher (`Contents/MacOS/HNMO`) lies outside that folder; the signed manifest of the zip covers it.
+- The signature files are added inside the app, so `codesign` seals the app again (ad hoc, without `--deep`, so the listed game program keeps its bytes) before the zip is made and signed. The app is not registered with Apple.
+- The launcher updates from the host, not from this manifest: it checks the host's update manifest with the embedded release key, or the host key it pinned.
+- No Windows or Linux job waits for this one.

@@ -837,21 +837,24 @@ def verify_pak_manifest(manifest_path: str, sig_path: str, public_keys: list[byt
 
 CLIENT_MUTABLE_FILES = frozenset({'config.ini', 'hnmo-server.json'})
 CLIENT_MUTABLE_DIRS = frozenset({'save', 'logs'})
-CLIENT_CREDIT_FILES = frozenset({
-    'HNMO.exe',
-    'game/HNMO-game.exe',
-    'Data/hnmo.pak',
-    'Data/hnmo.pak.manifest.json',
-    'Data/hnmo.pak.manifest.json.sig',
-})
-CLIENT_REQUIRED_FILES = ('HNMO.exe', 'game/HNMO-game.exe', 'Data/hnmo.pak', 'Data/hnmo.pak.manifest.json', 'Data/hnmo.pak.manifest.json.sig')
+CLIENT_PAK_FILES = ('Data/hnmo.pak', 'Data/hnmo.pak.manifest.json', 'Data/hnmo.pak.manifest.json.sig')
+# The files each platform's list must name (they carry the role "credit"), relative to the client folder: the unpacked
+# HNMO-client on Windows, HNMO.app/Contents/Resources on macOS (the game is a bundle inside it; the launcher,
+# HNMO.app/Contents/MacOS/HNMO, lies outside and is covered by the signed manifest of the zip). The game requires the
+# same files before it connects (SeasonDataRoot.cpp, VerifyClientIntegrity).
+CLIENT_LAYOUTS = {
+    'windows': ('HNMO.exe', 'game/HNMO-game.exe', *CLIENT_PAK_FILES),
+    'macos': ('HNMO-game.app/Contents/MacOS/Main', *CLIENT_PAK_FILES),
+}
 
 
-def is_client_credit_file(rel: str) -> bool:
-    return rel.replace('\\', '/') in CLIENT_CREDIT_FILES
+def client_required_files(platform: str) -> tuple[str, ...]:
+    if platform not in CLIENT_LAYOUTS:
+        raise ValueError(f'unknown client platform {platform!r}')
+    return CLIENT_LAYOUTS[platform]
 
 
-def client_integrity_files(client_dir: str) -> list[str]:
+def client_integrity_files(client_dir: str, platform: str = 'windows') -> list[str]:
     """Lists all immutable shipped files inside an unpacked desktop client folder."""
     files: list[str] = []
     for root_dir, dirnames, filenames in os.walk(client_dir, followlinks=False):
@@ -870,17 +873,18 @@ def client_integrity_files(client_dir: str) -> list[str]:
                 continue
             files.append(norm)
     existing = set(files)
-    missing = [req for req in CLIENT_REQUIRED_FILES if req not in existing]
+    missing = [req for req in client_required_files(platform) if req not in existing]
     if missing:
         raise VerifyError(f'required desktop client files missing: {", ".join(missing)}')
     return check_unique(files)
 
 
-def client_integrity_bytes(client_dir: str, version: str, commit: str, files: list[str]) -> bytes:
+def client_integrity_bytes(client_dir: str, version: str, commit: str, files: list[str], platform: str = 'windows') -> bytes:
+    credit = client_required_files(platform)
     entries = []
     for rel in files:
         entry: dict[str, str] = {'path': rel, 'sha256': sha256_file(os.path.join(client_dir, rel))}
-        if is_client_credit_file(rel):
+        if rel in credit:
             entry['role'] = 'credit'
         entries.append(entry)
     doc = {
@@ -896,14 +900,15 @@ def client_integrity_bytes(client_dir: str, version: str, commit: str, files: li
 
 def sign_client_integrity(client_dir: str, version: str, commit: str, env: dict[str, str], official: bool,
                           trusted: str | None, remote: bool = False, tag: str | None = None,
-                          manifest_out: str | None = None, sig_out: str | None = None) -> dict:
+                          manifest_out: str | None = None, sig_out: str | None = None,
+                          platform: str = 'windows') -> dict:
     if not re.fullmatch(r'\d+\.\d+\.\d+', version or ''):
         raise ValueError(f'invalid client version {version!r}')
     manifest_out = manifest_out or os.path.join(client_dir, CLIENT_INTEGRITY_MANIFEST)
     sig_out = sig_out or (manifest_out + '.sig')
     os.makedirs(os.path.dirname(manifest_out), exist_ok=True)
-    files = client_integrity_files(client_dir)
-    manifest_bytes = client_integrity_bytes(client_dir, version, commit, files)
+    files = client_integrity_files(client_dir, platform)
+    manifest_bytes = client_integrity_bytes(client_dir, version, commit, files, platform)
     if remote:
         tag = (tag or version).strip()
         if tag != version:
@@ -922,12 +927,12 @@ def sign_client_integrity(client_dir: str, version: str, commit: str, env: dict[
     write_atomic(manifest_out, manifest_bytes)
     write_atomic(sig_out, signature_file_bytes(raw_sig, public))
     return verify_client_integrity(client_dir, [public], expected_version=version,
-                                   manifest_path=manifest_out, sig_path=sig_out)
+                                   manifest_path=manifest_out, sig_path=sig_out, platform=platform)
 
 
 def verify_client_integrity(client_dir: str, public_keys: list[bytes], revoked: set[str] | None = None,
                             expected_version: str | None = None, manifest_path: str | None = None,
-                            sig_path: str | None = None) -> dict:
+                            sig_path: str | None = None, platform: str = 'windows') -> dict:
     revoked = revoked or set()
     trusted = {key_id(k): k for k in public_keys}
     manifest_path = manifest_path or os.path.join(client_dir, CLIENT_INTEGRITY_MANIFEST)
@@ -973,7 +978,7 @@ def verify_client_integrity(client_dir: str, public_keys: list[bytes], revoked: 
         listed_paths.append(rel)
     check_unique(listed_paths)
     listed_set = set(listed_paths)
-    for req in CLIENT_REQUIRED_FILES:
+    for req in client_required_files(platform):
         if req not in listed_set:
             raise VerifyError(f'{os.path.basename(manifest_path)} does not list required file {req}')
     return {'version': doc.get('version'), 'keyId': kid, 'fileCount': len(listed_paths)}
@@ -1059,11 +1064,13 @@ def main(argv: list[str]) -> int:
     sci.add_argument('--official', action='store_true')
     sci.add_argument('--remote-signer', action='store_true')
     sci.add_argument('--tag')
+    sci.add_argument('--platform', default='windows', choices=sorted(CLIENT_LAYOUTS))
     vci = sub.add_parser('verify-client-integrity')
     vci.add_argument('--client-dir', required=True)
     vci.add_argument('--manifest')
     vci.add_argument('--sig')
     vci.add_argument('--version')
+    vci.add_argument('--platform', default='windows', choices=sorted(CLIENT_LAYOUTS))
     vci.add_argument('--public-key', action='append', default=[])
     vci.add_argument('--revoked-key-id', action='append', default=[])
     args = parser.parse_args(argv)
@@ -1125,7 +1132,8 @@ def main(argv: list[str]) -> int:
             if args.tag and not remote:
                 raise PolicyError('--tag is used with the remote signer only')
             result = sign_client_integrity(args.client_dir, args.version, args.commit, env, official,
-                                           args.trusted_public_key, remote, args.tag, args.manifest, args.sig)
+                                           args.trusted_public_key, remote, args.tag, args.manifest, args.sig,
+                                           args.platform)
             print(f"Signed client integrity ({result['fileCount']} file(s), key {result['keyId']}, version {result['version']})")
         elif args.command == 'verify-client-integrity':
             keys, revoked = default_trust()
@@ -1133,7 +1141,8 @@ def main(argv: list[str]) -> int:
                 keys = [open(p, 'rb').read() for p in args.public_key]
             result = verify_client_integrity(args.client_dir, keys,
                                              revoked | {k.lower() for k in args.revoked_key_id},
-                                             expected_version=args.version, manifest_path=args.manifest, sig_path=args.sig)
+                                             expected_version=args.version, manifest_path=args.manifest, sig_path=args.sig,
+                                             platform=args.platform)
             print(f"Verified client integrity ({result['fileCount']} file(s), key {result['keyId']}, version {result['version']})")
         elif args.command == 'integrity-files':
             print('\n'.join(integrity_files(args.folder, args.target)))

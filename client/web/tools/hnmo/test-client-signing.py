@@ -269,6 +269,32 @@ class ClientIntegrityManifestTests(unittest.TestCase):
         with self.assertRaises(ps.VerifyError):
             ps.verify_client_integrity(self.client_dir, [self.pub1], expected_version='1.0.8')
 
+    def test_macos_layout_names_the_game_bundle_and_not_the_windows_programs(self) -> None:
+        resources = os.path.join(self.tmp, 'HNMO.app', 'Contents', 'Resources')
+        shutil.copytree(os.path.join(self.client_dir, 'Data'), os.path.join(resources, 'Data'))
+        game = os.path.join(resources, 'HNMO-game.app', 'Contents', 'MacOS', 'Main')
+        # Without the game program there is nothing to sign.
+        with self.assertRaises(ps.VerifyError):
+            ps.sign_client_integrity(resources, '1.0.8', 'abc1234', self.env1, official=False,
+                                     trusted=self.pub1_path, platform='macos')
+        os.makedirs(os.path.dirname(game))
+        with open(game, 'wb') as f:
+            f.write(b'game-program')
+        ps.sign_client_integrity(resources, '1.0.8', 'abc1234', self.env1, official=False,
+                                 trusted=self.pub1_path, platform='macos')
+        with open(os.path.join(resources, 'Data', 'hnmo.client.integrity.json'), encoding='utf-8') as f:
+            by_path = {e['path']: e for e in json.load(f)['files']}
+        self.assertEqual(by_path['HNMO-game.app/Contents/MacOS/Main'].get('role'), 'credit')
+        self.assertFalse(any(path.endswith('.exe') for path in by_path))
+        ps.verify_client_integrity(resources, [self.pub1], expected_version='1.0.8', platform='macos')
+        # A macOS list is not a Windows list.
+        with self.assertRaises(ps.VerifyError):
+            ps.verify_client_integrity(resources, [self.pub1], expected_version='1.0.8')
+        with open(game, 'wb') as f:
+            f.write(b'changed-program')
+        with self.assertRaises(ps.VerifyError):
+            ps.verify_client_integrity(resources, [self.pub1], expected_version='1.0.8', platform='macos')
+
     def test_remote_signer_uses_client_integrity_kind_and_domain_prefix(self) -> None:
         from unittest.mock import patch
         seen: list[dict] = []
