@@ -648,21 +648,21 @@ public partial class LicenceConcurrencyL6Tests
         FolderSeat.FallbackDirectoryOverrideForTests = fallbackDir;
         FolderSeat.Configure(new FolderSeats(blocker, RealMachine, "folder-b", this._tempDir.FullName), null);
 
-        var slot0Path = Path.Combine(fallbackDir, $"{RealMachine}.slot-0.lock");
-        using (var heldSlot0 = new FileStream(slot0Path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
-        {
-            // With allowed=2 and slot-0 held by another folder, acquires slot-1.
-            var statusTwo = FolderSeat.Evaluate(DateTime.UtcNow);
-            Assert.That(statusTwo.HasSeat, Is.True);
+        var other = new FolderSeats(fallbackDir, RealMachine, "folder-a", this._tempDir.FullName, null, DateTime.UtcNow.AddHours(-1));
+        Assert.That(other.Refresh(1).HasSeat, Is.True);
 
-            // Shrink allowed to 1 while slot-0 is still held: must release slot-1 and fail closed.
-            LicensedPlayerLimit.ApplyLicence(licence1Folder, new DateTime(2026, 12, 20, 12, 0, 0, DateTimeKind.Utc));
-            var statusOneBlocked = FolderSeat.Evaluate(DateTime.UtcNow);
-            Assert.That(statusOneBlocked.HasSeat, Is.False);
-            Assert.That(statusOneBlocked.IsBlocked, Is.True);
-        }
+        // With allowed=2 and one seat held by another folder, there is a second one.
+        var statusTwo = FolderSeat.Evaluate(DateTime.UtcNow);
+        Assert.That(statusTwo.HasSeat, Is.True);
 
-        // Once slot-0 is released, folder acquires slot-0 cleanly.
+        // Shrink allowed to 1 while the other folder runs: must fail closed.
+        LicensedPlayerLimit.ApplyLicence(licence1Folder, new DateTime(2026, 12, 20, 12, 0, 0, DateTimeKind.Utc));
+        var statusOneBlocked = FolderSeat.Evaluate(DateTime.UtcNow);
+        Assert.That(statusOneBlocked.HasSeat, Is.False);
+        Assert.That(statusOneBlocked.IsBlocked, Is.True);
+
+        // Once the other folder is gone, this one gets the seat cleanly.
+        other.Release();
         var statusOneFree = FolderSeat.Evaluate(DateTime.UtcNow);
         Assert.That(statusOneFree.HasSeat, Is.True);
     }

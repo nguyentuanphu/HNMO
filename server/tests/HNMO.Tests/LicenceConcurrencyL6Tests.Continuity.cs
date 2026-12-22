@@ -272,14 +272,14 @@ public partial class LicenceConcurrencyL6Tests
         File.WriteAllText(blocker, "x");
         FolderSeat.Configure(new FolderSeats(blocker, machine, "folder-a", this._tempDir.FullName), null);
 
-        Assert.That(ComputerWideSlot.TryTake(FolderSeat.SlotNameOf(machine, 0), out var other), Is.EqualTo(ComputerWideSlot.Outcome.Taken));
+        Assert.That(ComputerWideSlot.TryTake(FolderSeat.SlotNameOf(machine, 0), "other", out var other), Is.EqualTo(ComputerWideSlot.Outcome.Taken));
         using (other)
         {
             Assert.That(FolderSeat.Evaluate(DateTime.UtcNow).IsBlocked, Is.True);
         }
 
         Assert.That(FolderSeat.Evaluate(DateTime.UtcNow).HasSeat, Is.True);
-        Assert.That(ComputerWideSlot.TryTake(FolderSeat.SlotNameOf(machine, 0), out _), Is.EqualTo(ComputerWideSlot.Outcome.HeldElsewhere));
+        Assert.That(ComputerWideSlot.TryTake(FolderSeat.SlotNameOf(machine, 0), "other", out _), Is.EqualTo(ComputerWideSlot.Outcome.HeldElsewhere));
     }
 
     /// <summary>When the replacement licence can't be installed, the licence in use keeps working.</summary>

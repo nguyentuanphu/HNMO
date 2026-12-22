@@ -650,9 +650,8 @@ public sealed class FolderSeatBannerTests
         this.SetCulture("en");
         var blockedPath = Path.Combine(this._dir.FullName, "not-a-directory");
         File.WriteAllText(blockedPath, "block");
-        Directory.CreateDirectory(FolderSeat.FallbackDirectoryOverrideForTests!);
-        var lockFile = Path.Combine(FolderSeat.FallbackDirectoryOverrideForTests!, "machbannertest.slot-0.lock");
-        using var held = new FileStream(lockFile, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        var other = new FolderSeats(FolderSeat.FallbackDirectoryOverrideForTests!, "mach-banner-test", "dddddddddddddddd", WinPath("Private", "OTHER"), null, DateTime.UtcNow.AddHours(-1));
+        Assert.That(other.Refresh(1).HasSeat, Is.True);
 
         FolderSeat.Configure(new FolderSeats(blockedPath, "mach-banner-test", "cccccccccccccccc", WinPath("Private", "SELF")), null);
         var status = FolderSeat.Evaluate(DateTime.UtcNow);

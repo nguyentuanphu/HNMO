@@ -13,6 +13,9 @@ using HNMO.Interfaces;
 //       waits until the given time, then prints the folder's install id (made if there is none).
 //   seats <dir> <machine> <folder> <allowed> <rounds> <goAtUtcTicks | barrierPath> [startedUtcTicks]
 //       waits, then beats <rounds> times as fast as it can; prints "round,holds,own-file-exists,since" per round.
+//   seat-fallback <blockedDir> <machine> <folder> <stopPath> <barrierPath>
+//       waits, then prints whether the folder has a seat ("1" or "0") although its seats can't be written, and holds it until
+//       the file <stopPath> is there.
 // Commands of the obfuscation tests (see JsonRoundTripProbe):
 //   json-discord <assembly> <sourceDir>
 //   json-client-update <assembly> <sourceDir> <workDir>
@@ -36,6 +39,16 @@ switch (command)
         {
             var result = seats.Refresh(allowed);
             Console.WriteLine($"{round},{(result.HasSeat ? 1 : 0)},{(File.Exists(seats.OwnFile) ? 1 : 0)}");
+        }
+
+        return 0;
+    case "seat-fallback":
+        FolderSeat.Configure(new FolderSeats(args[1], args[2], args[3], "/probe/" + args[3]), null);
+        WaitFor(args[5]);
+        Console.WriteLine(FolderSeat.Evaluate(DateTime.UtcNow).HasSeat ? "1" : "0");
+        while (!File.Exists(args[4]))
+        {
+            Thread.Sleep(20);
         }
 
         return 0;

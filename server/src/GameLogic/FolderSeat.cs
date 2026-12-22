@@ -18,6 +18,7 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 public static class FolderSeat
 {
+    private const int FallbackSlotAttempts = 5;
     private static readonly Lock Sync = new();
     private static FolderSeats? _seats;
     private static ILogger? _logger;
@@ -26,6 +27,7 @@ public static class FolderSeat
     private static bool _directoryFailed;
     private static IDisposable? _fallbackSlotLock;
     private static int _fallbackSlotIndex = -1;
+    private static FolderSeats? _fallbackSeats;
 
     /// <summary>Optional fallback lock directory override (tests only).</summary>
     internal static string? FallbackDirectoryOverrideForTests { get; set; }
@@ -100,9 +102,9 @@ public static class FolderSeat
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                // When the primary seats directory cannot be written, enforce exclusive fallback slot locks:
-                // the first folder acquires a slot and starts cleanly; additional folders fail closed.
-                var hasFallbackSeat = TryAcquireOrKeepFallbackSlot(seats.MachineId, allowed);
+                // When the primary seats directory cannot be written, a fallback slot decides: the first folder acquires it
+                // for all of its realms and starts cleanly; additional folders fail closed.
+                var hasFallbackSeat = TryAcquireOrKeepFallbackSlot(seats, allowed);
                 if (!_directoryFailed)
                 {
                     if (hasFallbackSeat)
@@ -144,7 +146,7 @@ public static class FolderSeat
     /// <returns>The name.</returns>
     internal static string SlotNameOf(string machineId, int index) => $"hnmo-seat-{machineId}-{index}";
 
-    private static bool TryAcquireOrKeepFallbackSlot(string machineId, int allowed)
+    private static bool TryAcquireOrKeepFallbackSlot(FolderSeats seats, int allowed)
     {
         var slots = Math.Max(1, allowed);
         if (_fallbackSlotLock is not null)
@@ -161,73 +163,72 @@ public static class FolderSeat
         if (FallbackDirectoryOverrideForTests is null)
         {
             // Asked of the system itself first: it needs no writable folder, so only another folder that really runs blocks this one.
-            var isAvailable = false;
-            for (var i = 0; i < slots; i++)
+            for (var attempt = 1; ; attempt++)
             {
-                var outcome = ComputerWideSlot.TryTake(SlotNameOf(machineId, i), out var slot);
+                var outcome = TrySlots(seats, slots);
                 if (outcome == ComputerWideSlot.Outcome.Taken)
                 {
-                    (_fallbackSlotLock, _fallbackSlotIndex) = (slot, i);
                     return true;
                 }
 
-                isAvailable |= outcome == ComputerWideSlot.Outcome.HeldElsewhere;
-            }
+                if (outcome == ComputerWideSlot.Outcome.Unavailable)
+                {
+                    break;
+                }
 
-            if (isAvailable)
-            {
-                return false;
+                if (attempt == FallbackSlotAttempts)
+                {
+                    return false;
+                }
+
+                // The realms of a folder start together: the one that is taking the slot right now may be this folder's.
+                Thread.Sleep(20);
             }
         }
 
         var dir = FallbackDirectoryOverrideForTests ?? ResolveFallbackDirectory();
-        if (string.IsNullOrWhiteSpace(dir))
+        if (string.IsNullOrWhiteSpace(dir) || !TryEnsureFallbackDirectory(dir))
         {
             return false;
         }
 
-        if (!TryEnsureFallbackDirectory(dir))
+        try
+        {
+            _fallbackSeats ??= new FolderSeats(dir, seats.MachineId, seats.FolderCode, seats.FolderPath, legacyFolderCode: seats.LegacyFolderCode);
+            return _fallbackSeats.Refresh(slots).HasSeat;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return false;
         }
+    }
 
+    /// <summary>Joins the slot this folder's other realms hold, or takes a free one.</summary>
+    private static ComputerWideSlot.Outcome TrySlots(FolderSeats seats, int slots)
+    {
         for (var i = 0; i < slots; i++)
         {
-            var path = Path.Combine(dir, $"{machineId}.slot-{i}.lock");
-            if (IsSymlink(path))
+            if (ComputerWideSlot.TryShare(SlotNameOf(seats.MachineId, i), seats.FolderCode, out var shared))
             {
-                return false;
-            }
-
-            try
-            {
-                if (OperatingSystem.IsWindows())
-                {
-                    _fallbackSlotLock = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-                }
-                else
-                {
-                    // Mode 0600 matches the single service user per install; multi-user installs share the primary seats directory.
-                    var opts = new FileStreamOptions
-                    {
-                        Mode = FileMode.OpenOrCreate,
-                        Access = FileAccess.ReadWrite,
-                        Share = FileShare.None,
-                        UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
-                    };
-                    _fallbackSlotLock = new FileStream(path, opts);
-                }
-
-                _fallbackSlotIndex = i;
-                return true;
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                // Slot already held by another folder (or inaccessible); try next slot up to allowed.
+                (_fallbackSlotLock, _fallbackSlotIndex) = (shared, i);
+                return ComputerWideSlot.Outcome.Taken;
             }
         }
 
-        return false;
+        var result = ComputerWideSlot.Outcome.Unavailable;
+        for (var i = 0; i < slots; i++)
+        {
+            var outcome = ComputerWideSlot.TryTake(SlotNameOf(seats.MachineId, i), seats.FolderCode, out var slot);
+            if (outcome == ComputerWideSlot.Outcome.Taken)
+            {
+                (_fallbackSlotLock, _fallbackSlotIndex) = (slot, i);
+                return outcome;
+            }
+
+            result = outcome == ComputerWideSlot.Outcome.HeldElsewhere ? outcome : result;
+        }
+
+        return result;
     }
 
     /// <summary>
@@ -335,6 +336,8 @@ public static class FolderSeat
         _fallbackSlotLock?.Dispose();
         _fallbackSlotLock = null;
         _fallbackSlotIndex = -1;
+        _fallbackSeats?.Release();
+        _fallbackSeats = null;
     }
 
     private static void Report(FolderSeatStatus previous, FolderSeatStatus now, FolderSeats seats)
