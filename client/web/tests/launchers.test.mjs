@@ -176,14 +176,15 @@ test('i349: start-hnmo.sh waits for fresh #host= token (ignoring stale token) an
   }
 });
 
-test('U4: CreateHostAccount and recovery pages keep Powered by HNMO credit + control disclaimer', () => {
+test('U4: CreateHostAccount page keeps Powered by HNMO credit + control disclaimer', () => {
   assert.equal(fs.existsSync(path.resolve(__dirname, '../public/control.html')), false);
   const createHostRazor = fs.readFileSync(path.resolve(__dirname, '../../../server/src/Web/AdminPanel/Pages/CreateHostAccount.razor'), 'utf8');
   assert.match(createHostRazor, /HNMO Developments/);
   assert.match(createHostRazor, /LoginLayout/);
 
-  const recoveryHtml = fs.readFileSync(path.resolve(__dirname, '../public/control-recovery.html'), 'utf8');
-  assert.match(recoveryHtml, /Powered by HNMO, developed by HenryN/);
+  for (const gone of ['../public/control-recovery.html', '../src/controlRecoveryPage.ts', '../src/hostClaim.ts']) {
+    assert.equal(fs.existsSync(path.resolve(__dirname, gone)), false, gone);
+  }
 
   const retiredCredit = new RegExp('made ' + 'by HenryN');
   const themeEntry = fs.readFileSync(path.resolve(__dirname, '../src/websiteThemeEntry.ts'), 'utf8');

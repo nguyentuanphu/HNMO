@@ -91,6 +91,20 @@ jobs:
             exit 1
           fi
 
+  launcher:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Run launcher tests
+        run: dotnet test client/web/launcher-tests/HNMO.Launcher.Tests.csproj -c Release -m:1 --logger "trx;LogFileName=launcher-ci-check.trx"
+      - name: Verify launcher test results (TRX gate)
+        shell: pwsh
+        run: ./.github/scripts/check-launcher-trx.ps1 -TrxPath client/web/launcher-tests/TestResults/launcher-ci-check.trx
+
   # Real PostgreSQL initdb / cluster lifecycle tests in HNMO.Launcher.Tests.
   # Installs or locates PostgreSQL binaries under /usr/lib/postgresql/*/bin, exports HNMO_TEST_POSTGRES_BIN,
   # verifies non-root execution (initdb refuses uid 0), and fails loudly if any real-PG test is skipped.

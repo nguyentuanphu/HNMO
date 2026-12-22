@@ -1280,16 +1280,27 @@ public sealed class BridgeAuditFixesTests
                 var snap2Dir = Path.Combine(snapshotsRoot, snap2);
                 Directory.CreateDirectory(snap2Dir);
                 File.WriteAllText(Path.Combine(snap2Dir, "snapshot-manifest.json"), JsonSerializer.Serialize(new { runId = snap2, state = "in-progress", createdUtc = DateTimeOffset.UtcNow }));
-                using var discardResp = await client.PostAsJsonAsync("/api/control/restore-snapshots/discard", new { snapshotId = snap2 });
+                // i369: the host window shows the interrupted restore, and the only copy of the data is never deleted by one click.
+                var summary = await client.GetFromJsonAsync<JsonElement>("/api/control/host-window/summary");
+                Assert.That(summary.GetProperty("interruptedRestoreId").GetString(), Is.EqualTo(snap2));
+                Assert.That(summary.GetProperty("interruptedRestoreTime").GetString(), Is.Not.Empty);
+                using var unconfirmed = await client.PostAsJsonAsync("/api/control/restore-snapshots/discard", new { snapshotId = snap2 });
+                Assert.That((int)unconfirmed.StatusCode, Is.EqualTo(409));
+                Assert.That((await unconfirmed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("messageKey").GetString(), Is.EqualTo("discardNeedsConfirm"));
+                Assert.That(Directory.Exists(snap2Dir), Is.True);
+
+                using var discardResp = await client.PostAsJsonAsync("/api/control/restore-snapshots/discard", new { snapshotId = snap2, confirm = true });
                 Assert.That((int)discardResp.StatusCode, Is.EqualTo(200));
                 Assert.That(Directory.Exists(snap2Dir), Is.False);
+                var summaryAfter = await client.GetFromJsonAsync<JsonElement>("/api/control/host-window/summary");
+                Assert.That(summaryAfter.GetProperty("interruptedRestoreId").ValueKind, Is.EqualTo(JsonValueKind.Null));
 
                 var statusAfter = await client.GetFromJsonAsync<JsonElement>("/api/control/status");
                 Assert.That(statusAfter.GetProperty("restoreSnapshots").GetArrayLength(), Is.EqualTo(0));
 
                 // Admin UI renders EN/VI Roll back and Discard snapshot controls (/control UI removed in A4).
                 var repoDir = new DirectoryInfo(AppContext.BaseDirectory);
-                while (repoDir is not null && !File.Exists(Path.Combine(repoDir.FullName, "client", "web", "public", "control-recovery.html")))
+                while (repoDir is not null && !File.Exists(Path.Combine(repoDir.FullName, "client", "web", "public", "home.html")))
                 {
                     repoDir = repoDir.Parent;
                 }
