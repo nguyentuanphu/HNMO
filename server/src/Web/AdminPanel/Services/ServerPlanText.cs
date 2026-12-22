@@ -117,7 +117,17 @@ public static partial class ServerPlanText
     /// <returns>Tuple of localized EN/VI text and Bootstrap alert CSS class, or <see langword="null"/>.</returns>
     public static (string En, string Vi, string AlertClass)? HeartbeatAlert(DeveloperHubState? hub)
     {
-        if (hub is null)
+        if (LicensedPlayerLimit.IsWaitingForConfirmation)
+        {
+            return (
+                $"This server plan could not be confirmed online for {DeveloperHub.HubOfflineGraceDays} days. Nothing has been stopped; your server continues with the Community plan's {LicensedPlayerLimit.DefaultMaximum}-player limit and all features. The plan comes back by itself once this computer is online again.",
+                $"Đã {DeveloperHub.HubOfflineGraceDays} ngày chưa xác nhận được gói máy chủ này qua mạng. Không có gì bị dừng; máy chủ vẫn chạy ở giới hạn {LicensedPlayerLimit.DefaultMaximum} người chơi của gói Cộng đồng với đầy đủ tính năng. Gói sẽ tự trở lại khi máy này có mạng.",
+                "alert-warning");
+        }
+
+        // A notice belongs to the plan it was sent for, not to a later one or to a server without a plan.
+        if (hub is null
+            || (hub.HeartbeatLicenceId is { } noticeFor && !string.Equals(noticeFor, DeveloperHub.LicenceIdOf(DeveloperHub.LicenceFile)?.Trim(), StringComparison.Ordinal)))
         {
             return null;
         }
@@ -145,14 +155,14 @@ public static partial class ServerPlanText
                 "This server plan appears to be running in more than one place at the same time. Nothing has been stopped; please stop extra copies or buy a Second-computer add-on.",
                 "Gói máy chủ này có vẻ đang chạy ở nhiều nơi cùng lúc. Không có gì bị dừng; vui lòng tắt bản dư hoặc mua thêm gói Máy thứ hai."),
             "withdrawn-extras" => (
-                "Paid extras on this server plan have been withdrawn. Your server continues running with the Free 10-player limit and all features.",
-                "Các quyền lợi trả phí của gói máy chủ này đã bị thu hồi. Máy chủ vẫn chạy bình thường ở giới hạn Miễn phí 10 người chơi với đầy đủ tính năng."),
+                "Paid extras on this server plan have been withdrawn. Your server continues running with the Community plan's 10-player limit and all features.",
+                "Các quyền lợi trả phí của gói máy chủ này đã bị thu hồi. Máy chủ vẫn chạy bình thường ở giới hạn 10 người chơi của gói Cộng đồng với đầy đủ tính năng."),
             "legacy-rejected" => (
                 "This server plan can no longer use the old computer-name id. Switch to this computer's real id or contact support to move it.",
                 "Gói máy chủ này không còn dùng được với mã tên máy cũ. Hãy chuyển sang mã máy thực tế hoặc liên hệ hỗ trợ để di chuyển."),
             "machine-mismatch" => (
-                "This server plan is bound to another computer. Nothing has been stopped; your server continues with the Free 10-player limit and all features.",
-                "Gói máy chủ này gắn với một máy tính khác. Không có gì bị dừng; máy chủ vẫn chạy ở giới hạn Miễn phí 10 người chơi với đầy đủ tính năng."),
+                "This server plan is bound to another computer. Nothing has been stopped; your server continues with the Community plan's 10-player limit and all features.",
+                "Gói máy chủ này gắn với một máy tính khác. Không có gì bị dừng; máy chủ vẫn chạy ở giới hạn 10 người chơi của gói Cộng đồng với đầy đủ tính năng."),
             _ => (string.Empty, string.Empty),
         };
 

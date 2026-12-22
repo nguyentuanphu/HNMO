@@ -127,7 +127,15 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
 
             if (DeveloperHub.IsHeartbeatDue(now))
             {
-                await this.SendLicenceHeartbeatAsync().ConfigureAwait(false);
+                try
+                {
+                    await this.SendLicenceHeartbeatAsync().ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    // The reports below don't depend on it; it is tried again in an hour.
+                    this._logger.LogWarning(ex, "HNMO developer hub: the server plan couldn't be confirmed this time.");
+                }
             }
 
             var state = DeveloperHub.ReadState();
@@ -171,7 +179,7 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
         var result = await DeveloperHub.SendLicenceHeartbeatAsync(client, hasRealMachineIdOverride).ConfigureAwait(false);
         if (result.Verified && !string.IsNullOrWhiteSpace(result.MigratedLicence))
         {
-            await HubLicenceInstaller.InstallAsync(result.MigratedLicence, this._licences, this._logger).ConfigureAwait(false);
+            await this.InstallMigratedLicenceAsync(result).ConfigureAwait(false);
         }
 
         if (result.Verified)
@@ -179,7 +187,7 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
             LicensedPlayerLimit.ReevaluateAndEnforce(DateTime.UtcNow);
             if (result.WithdrawnExtras)
             {
-                this._logger.LogWarning("HNMO developer hub: paid extras on this server's licence were withdrawn; running with the Free {Players}-player limit and all features.", LicensedPlayerLimit.DefaultMaximum);
+                this._logger.LogWarning("HNMO developer hub: paid extras on this server's licence were withdrawn; running with the Community plan's {Players}-player limit and all features.", LicensedPlayerLimit.DefaultMaximum);
             }
             else if (result.ConcurrentFlag)
             {
@@ -188,6 +196,24 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
         }
 
         return result;
+    }
+
+    /// <summary>Installs the replacement of a licence bound to the old computer-name id; only then the old binding ends.</summary>
+    private async Task InstallMigratedLicenceAsync(DeveloperHub.LicenceHeartbeatResult result)
+    {
+        var migrated = result.MigratedLicence!;
+        try
+        {
+            var installed = await HubLicenceInstaller.InstallAsync(migrated, this._licences, this._logger).ConfigureAwait(false);
+            if (installed is { IsValid: true } || !DeveloperHub.MayReplace(DeveloperHub.LicenceFile, migrated))
+            {
+                DeveloperHub.ConfirmLegacyMove(result);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            this._logger.LogWarning(ex, "HNMO developer hub: the replacement licence couldn't be saved; the current one stays in use.");
+        }
     }
 
     private async Task SendSetupAsync()

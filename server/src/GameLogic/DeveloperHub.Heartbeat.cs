@@ -29,6 +29,9 @@ public static partial class DeveloperHub
     /// <summary>Minimum interval between scheduled hourly paid-licence heartbeats (with slight slack for hourly ticks).</summary>
     public static readonly TimeSpan HeartbeatInterval = TimeSpan.FromMinutes(55);
 
+    /// <summary>The longest wait the hub can ask for (<c>retryAfterSeconds</c>).</summary>
+    private static readonly TimeSpan MaximumRetryWait = TimeSpan.FromDays(1);
+
     private static byte[]? _testHeartbeatPublicKeyPem;
     private static string? _bootIdOverrideForTests;
 
@@ -56,6 +59,8 @@ public static partial class DeveloperHub
     /// <param name="MigratedLicence">Optional signed replacement licence inside the verified lease claims.</param>
     /// <param name="HubUtc">Authoritative Hub UTC timestamp from the verified lease.</param>
     /// <param name="Error">Diagnostic error string when not verified.</param>
+    /// <param name="LicenceId">The licence the verified lease is for.</param>
+    /// <param name="Revision">The verified lease's revision.</param>
     public sealed record LicenceHeartbeatResult(
         bool Sent,
         bool Verified,
@@ -70,7 +75,9 @@ public static partial class DeveloperHub
         string? NoticeVi,
         string? MigratedLicence,
         DateTimeOffset? HubUtc,
-        string Error);
+        string Error,
+        string? LicenceId = null,
+        long Revision = 0);
 
     /// <summary>Overrides the Ed25519 public key PEM used to verify heartbeat leases in tests.</summary>
     /// <param name="publicKeyPem">SPKI PEM bytes, or <see langword="null"/> to restore embedded Hub key.</param>
@@ -88,13 +95,13 @@ public static partial class DeveloperHub
         }
 
         var state = ReadState();
-        if (state.HeartbeatNextUtc is { } next && nowUtc < next)
+        if (state.HeartbeatNextUtc is { } next && nowUtc < next && next - nowUtc <= MaximumRetryWait)
         {
             return false;
         }
 
-        var last = state.LastHeartbeatUtc;
-        return last is null || nowUtc - last.Value >= HeartbeatInterval;
+        // A last time in the future was written while this computer's clock was wrong: it must not hold the heartbeats back.
+        return state.LastHeartbeatUtc is not { } last || nowUtc < last || nowUtc - last >= HeartbeatInterval;
     }
 
     /// <summary>Returns whether a licence's legacy computer-name binding has been permanently retired.</summary>
@@ -114,8 +121,25 @@ public static partial class DeveloperHub
         }
 
         var machine = MachineId.Length > 0 ? MachineId : HostMachineIdentity.MachineId;
-        var hw = LicenceHighWaterStore.Read(id, machine);
+        var hw = LicenceHighWaterStore.ReadCached(id, machine);
         return hw.IsValid && hw.Record?.LegacyRetired == true;
+    }
+
+    /// <summary>
+    /// Retires a licence's legacy computer-name binding after its replacement (<see cref="LicenceHeartbeatResult.MigratedLicence"/>)
+    /// was installed. Not before: until then the old licence is the one this server runs on.
+    /// </summary>
+    /// <param name="result">The verified heartbeat which brought the replacement.</param>
+    public static void ConfirmLegacyMove(LicenceHeartbeatResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        if (!result.Verified || !result.LegacyRetired || result.HubUtc is not { } hubUtc || string.IsNullOrWhiteSpace(result.LicenceId) || MachineId.Length == 0)
+        {
+            return;
+        }
+
+        LicenceHighWaterStore.TryAdvance(result.LicenceId, MachineId, hubUtc, result.WithdrawnExtras, legacyRetired: true, result.Revision, DateTimeOffset.UtcNow);
+        ChangeState(s => RememberLegacyRetired(s, result.LicenceId));
     }
 
     /// <summary>
@@ -187,7 +211,7 @@ public static partial class DeveloperHub
             var rawJson = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
             var keys = ResolveHeartbeatKeys();
             var existingHw = LicenceHighWaterStore.Read(licenceId, machine);
-            var persistedHubUtc = existingHw.IsValid ? existingHw.Record?.LastHubUtc : null;
+            var persistedHubUtc = LatestKnownHubUtc(licenceId, existingHw);
 
             if (response.StatusCode == HttpStatusCode.Forbidden)
             {
@@ -200,7 +224,7 @@ public static partial class DeveloperHub
                     persistedHubUtc);
                 if (signedRejection.IsValid && signedRejection.Claims is { } rejectedClaims)
                 {
-                    return ApplyVerifiedHeartbeatLease(licenceText, existingHw, rejectedClaims, now);
+                    return ApplyVerifiedHeartbeatLease(existingHw, rejectedClaims, now);
                 }
 
                 var err = ExtractErrorString(rawJson);
@@ -211,9 +235,10 @@ public static partial class DeveloperHub
                     s.FirstHubUnreachableUtc ??= now;
                     if (localMismatch)
                     {
+                        BeginHeartbeatLicence(s, licenceId);
                         s.HeartbeatStatus = "machine-mismatch";
-                        s.HeartbeatNoticeEn = "This server plan is bound to another computer. Nothing has been stopped; the server continues with the Free 10-player limit and all features.";
-                        s.HeartbeatNoticeVi = "Gói máy chủ này được gắn với một máy tính khác. Không có gì bị dừng; máy chủ vẫn chạy ở giới hạn Miễn phí 10 người chơi với đầy đủ tính năng.";
+                        s.HeartbeatNoticeEn = null;
+                        s.HeartbeatNoticeVi = null;
                     }
                 });
                 return new LicenceHeartbeatResult(true, false, localMismatch ? "machine-mismatch" : null, false, 1, 0, false, false, false, null, null, null, null, err ?? "forbidden");
@@ -231,6 +256,12 @@ public static partial class DeveloperHub
                     }
                 });
                 return new LicenceHeartbeatResult(true, false, null, false, 1, 0, false, false, false, null, null, null, null, $"http-{(int)response.StatusCode}");
+            }
+
+            if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed or HttpStatusCode.NotImplemented)
+            {
+                // The hub is there but doesn't have this endpoint (yet): nothing to do with this host's connection, so no grace starts.
+                return new LicenceHeartbeatResult(true, false, null, false, 1, 0, false, false, false, null, null, null, null, "not-supported");
             }
 
             if (!response.IsSuccessStatusCode)
@@ -253,7 +284,7 @@ public static partial class DeveloperHub
                 return new LicenceHeartbeatResult(true, false, null, false, 1, 0, false, false, false, null, null, null, null, validation.Status.ToString());
             }
 
-            return ApplyVerifiedHeartbeatLease(licenceText, existingHw, claims, now);
+            return ApplyVerifiedHeartbeatLease(existingHw, claims, now);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
         {
@@ -263,24 +294,66 @@ public static partial class DeveloperHub
         }
     }
 
+    /// <summary>The latest hub time verified for this licence: an answer older than it is refused, also when the stored record is lost.</summary>
+    private static DateTimeOffset? LatestKnownHubUtc(string licenceId, LicenceHighWaterStore.LicenceHighWaterReadResult existingHw)
+    {
+        var stored = existingHw.IsValid ? existingHw.Record?.LastHubUtc : null;
+        var state = ReadState();
+        if (!string.Equals(state.HeartbeatLicenceId, licenceId, StringComparison.Ordinal) || state.LastHeartbeatHubUtc is not { } last)
+        {
+            return stored;
+        }
+
+        var remembered = new DateTimeOffset(DateTime.SpecifyKind(last, DateTimeKind.Utc));
+        return stored > remembered ? stored : remembered;
+    }
+
+    /// <summary>Clears the heartbeat values of another licence, so a new one is never judged by the old one's revision or notice.</summary>
+    private static void BeginHeartbeatLicence(DeveloperHubState state, string licenceId)
+    {
+        if (string.Equals(state.HeartbeatLicenceId, licenceId, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        state.HeartbeatLicenceId = licenceId;
+        state.HeartbeatRevision = 0;
+        state.HeartbeatStatus = null;
+        state.HeartbeatWithdrawnExtras = false;
+        state.HeartbeatConcurrentFlag = false;
+        state.HeartbeatNoticeEn = null;
+        state.HeartbeatNoticeVi = null;
+        state.LastHeartbeatHubUtc = null;
+    }
+
+    private static void RememberLegacyRetired(DeveloperHubState state, string licenceId)
+    {
+        if (!state.RetiredLegacyLicenceIds.Contains(licenceId))
+        {
+            state.RetiredLegacyLicenceIds.Add(licenceId);
+        }
+    }
+
     private static LicenceHeartbeatResult ApplyVerifiedHeartbeatLease(
-        string licenceText,
         LicenceHighWaterStore.LicenceHighWaterReadResult existingHw,
         LicenceHeartbeatClaims claims,
         DateTime now)
     {
-        _ = licenceText;
         var retireLegacy = claims.LegacyRetired || string.Equals(claims.Status, "legacy-rejected", StringComparison.Ordinal);
+
+        // With a replacement licence in the answer, the old binding is retired once the replacement is installed (ConfirmLegacyMove).
+        var retireNow = retireLegacy && string.IsNullOrWhiteSpace(claims.MigratedLicence);
         var claimsHubUtc = claims.HubUtc.ToUniversalTime();
         var hwAdvanced = LicenceHighWaterStore.TryAdvance(
             claims.LicenceId,
             claims.Machine,
             claims.HubUtc,
             claims.WithdrawnExtras,
-            retireLegacy,
-            claims.Revision);
+            retireNow,
+            claims.Revision,
+            new DateTimeOffset(DateTime.SpecifyKind(now, DateTimeKind.Utc)));
         var hwAllowsClear = !claims.WithdrawnExtras
-            && (!existingHw.Exists || (existingHw.IsValid
+            && (!existingHw.IsValid || (hwAdvanced
                 && existingHw.Record is { } prevHw
                 && claims.Revision > prevHw.LastRevision
                 && claimsHubUtc >= prevHw.LastHubUtc.ToUniversalTime()));
@@ -289,12 +362,12 @@ public static partial class DeveloperHub
 
         ChangeState(s =>
         {
+            BeginHeartbeatLicence(s, claims.LicenceId);
             var prevRevision = s.HeartbeatRevision;
             var prevHubUtc = s.LastHeartbeatHubUtc is { } lastHub
                 ? new DateTimeOffset(DateTime.SpecifyKind(lastHub, DateTimeKind.Utc), TimeSpan.Zero)
                 : (DateTimeOffset?)null;
-            var canClearWithdrawn = hwAdvanced
-                && hwAllowsClear
+            var canClearWithdrawn = hwAllowsClear
                 && claims.Revision > prevRevision
                 && (prevHubUtc is null || claimsHubUtc >= prevHubUtc.Value);
             var wasWithdrawn = s.WithdrawnLicences.Contains(claims.LicenceId)
@@ -347,9 +420,9 @@ public static partial class DeveloperHub
                 }
             }
 
-            if (retireLegacy && !s.RetiredLegacyLicenceIds.Contains(claims.LicenceId))
+            if (retireNow)
             {
-                s.RetiredLegacyLicenceIds.Add(claims.LicenceId);
+                RememberLegacyRetired(s, claims.LicenceId);
             }
         });
 
@@ -367,7 +440,9 @@ public static partial class DeveloperHub
             NoticeVi: claims.NoticeVi,
             MigratedLicence: claims.MigratedLicence,
             HubUtc: claims.HubUtc,
-            Error: string.Empty);
+            Error: string.Empty,
+            LicenceId: claims.LicenceId,
+            Revision: claims.Revision);
     }
 
     private static LicenceHeartbeatResult Skipped(string reason)

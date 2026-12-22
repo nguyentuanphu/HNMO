@@ -499,6 +499,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             license = PlayerLicense.Default("The HNMO developer withdrew this licence: up to 10 players at once.");
         }
 
+        LicensedPlayerLimit.ConfigureLicenceReader(() => candidates.FirstOrDefault(File.Exists) is { } path ? File.ReadAllBytes(path) : null);
         var enforced = LicensedPlayerLimit.ApplyLicence(fileBytes, DateTime.UtcNow);
         if (enforced > LicensedPlayerLimit.DefaultMaximum || !license.IsValid)
         {

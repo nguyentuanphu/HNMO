@@ -75,6 +75,9 @@ public sealed class DeveloperHubState
     /// <summary>Gets or sets the plain Vietnamese notice from the last verified heartbeat.</summary>
     public string? HeartbeatNoticeVi { get; set; }
 
+    /// <summary>Gets or sets the licence the heartbeat values below belong to; another licence starts with none of them.</summary>
+    public string? HeartbeatLicenceId { get; set; }
+
     /// <summary>Gets or sets the highest verified heartbeat revision.</summary>
     public long HeartbeatRevision { get; set; }
 

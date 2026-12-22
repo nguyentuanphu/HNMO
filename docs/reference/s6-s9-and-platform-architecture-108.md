@@ -71,7 +71,7 @@ Core server hosts (`server/src/Startup/Program.cs`, `server/src/Interfaces/HnmoS
 ## 4. Platform, Commercial Model, Setup & Client Parity
 
 ### 4.1 Free Player Cap & Capacity / Commercial Add-ons
-- **Online Cap & Grace (`server/src/GameLogic/LicensedPlayerLimit.cs`, `DeveloperHub.cs`):** Unlicensed / free deployments enforce `DefaultMaximum = 10` online players across all running realms synchronized via `ArenaShared.Current` (`PublishLicensed` 30s heartbeat), with `DeveloperHub.GraceDays = 7` offline license tolerance and folder concurrency accounting (`FolderSeat`, `DefaultFolders = 1`, `MaximumFolders = 50`, `FolderSeat.IsBlocked`).
+- **Online Cap & Grace (`server/src/GameLogic/LicensedPlayerLimit.cs`, `DeveloperHub.cs`):** Unlicensed / free deployments enforce `DefaultMaximum = 10` online players across all running realms synchronized via `ArenaShared.Current` (`PublishLicensed` 30s heartbeat), with `DeveloperHub.HubOfflineGraceDays = 14` days of hub-offline tolerance for paid plans and folder concurrency accounting (`FolderSeat`, `DefaultFolders = 1`, `MaximumFolders = 50`, `FolderSeat.IsBlocked`).
 - **Commercial Packages (`server/src/GameLogic/HubLicencePackage.cs`):** Represents `Kind` (`plan` | `trial` | `addon`), commercial add-on scopes (`players`, `upgrade`, `move`, `second-machine`, `folders`), feature toggle flags (`Features`, `HasDisabledFeature`, `HasKilledFeature`), and billing adapters (`Stripe`, `PayOs`, VietQR `Bank`).
 
 ### 4.2 `47`-ID `FeaturePolicyMap` & Dual-Layer Gating (`1.0.8` Feature-Gate Tracks)

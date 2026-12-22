@@ -264,7 +264,15 @@ public static partial class DeveloperHub
             // Treat "Hub off" identically to unreachable for Hub-dependent rules (does not affect free update checks).
             if (state.FirstHubUnreachableUtc is null)
             {
-                ChangeState(s => s.FirstHubUnreachableUtc ??= nowUtc);
+                try
+                {
+                    ChangeState(s => s.FirstHubUnreachableUtc ??= nowUtc);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // A save folder that can't be written now must not stop a login; the next check notes it.
+                }
+
                 return false;
             }
 
@@ -612,7 +620,7 @@ public static partial class DeveloperHub
         }
 
         var machine = MachineId.Length > 0 ? MachineId : HNMO.Interfaces.HostMachineIdentity.MachineId;
-        var hw = HNMO.Interfaces.LicenceHighWaterStore.Read(id, machine);
+        var hw = HNMO.Interfaces.LicenceHighWaterStore.ReadCached(id, machine);
         return hw.IsValid && hw.Record?.WithdrawnExtras == true;
     }
 
