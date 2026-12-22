@@ -44,6 +44,11 @@ public sealed class DefaultDropGenerator
         var items = new List<GeneratedItem>();
         var money = this.GenerateDrops(kill, guaranteed, byChance, items);
 
+        if (money > 0 && kill.ZenTable is { } table)
+        {
+            money = this.RollMoney(table, kill.Monster.Level);
+        }
+
         var zenRate = kill.Rates.TotalZen;
         if (money > 0 && Math.Abs(zenRate - 1.0) > RateTolerance)
         {
@@ -79,8 +84,8 @@ public sealed class DefaultDropGenerator
     /// <param name="groups">The groups, of which at most one is selected.</param>
     /// <returns>At most one item, or money.</returns>
     /// <remarks>
-    /// There is no monster level here, so groups which need one to find an item give nothing. An ancient group doesn't
-    /// need one: it always takes any ancient item. Only a <see cref="BoxDropItemGroup"/> can give money.
+    /// There is no monster level here, so groups which need one to find an item give nothing. An excellent group counts
+    /// it as 0, and an ancient one doesn't need it: it always takes any ancient item. Only a <see cref="BoxDropItemGroup"/> can give money.
     /// </remarks>
     public DropResult GenerateItemDrop(IEnumerable<DropItemGroup> groups)
     {
@@ -125,7 +130,7 @@ public sealed class DefaultDropGenerator
 
             if (group.ItemType == SpecialItemType.Money && group.PossibleItems.Count == 0)
             {
-                money += this.GenerateMoney(kill);
+                money += (uint)(kill.GainedExperience + 7);
             }
             else if (this.GenerateItem(kill.Monster, group) is { } item)
             {
@@ -157,15 +162,10 @@ public sealed class DefaultDropGenerator
         return null;
     }
 
-    private uint GenerateMoney(MonsterKill kill)
+    private uint RollMoney(ZenTableEntry table, int monsterLevel)
     {
-        if (kill.ZenTable is not { } table)
-        {
-            return (uint)(kill.GainedExperience + 7);
-        }
-
         var amount = (uint)this.Randomizer.NextInt(table.Minimum, table.Maximum + 1);
-        return this.Randomizer.NextRandomBool(table.LevelMultiplierChance / 10000.0) ? amount * (uint)Math.Max(1, kill.Monster.Level) : amount;
+        return this.Randomizer.NextRandomBool(table.LevelMultiplierChance / 10000.0) ? amount * (uint)Math.Max(1, monsterLevel) : amount;
     }
 
     private GeneratedItem? GenerateItem(DropMonster monster, DropItemGroup group)

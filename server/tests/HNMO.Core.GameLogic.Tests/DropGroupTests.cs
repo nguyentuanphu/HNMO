@@ -388,12 +388,58 @@ internal class DropGroupTests
     [Test]
     public void RepeatedDropsGiveNoMoreMoney()
     {
-        var random = new ScriptedRandomSource(100, 900);
+        var random = new ScriptedRandomSource(100);
 
         var result = Generator(random).GenerateItemDrops(MoneyKill(0, new DropRates { MapItems = 2 }, new ZenTableEntry(1, 1000)));
 
         Assert.That(result.Money, Is.EqualTo(100));
-        Assert.That(random.Draws, Is.EqualTo(new[] { "int 1..1001", "int 1..1001" }));
+        Assert.That(random.Draws, Is.EqualTo(new[] { "int 1..1001" }));
+    }
+
+    /// <summary>The table replaces the sum of all money groups. Unconfirmed: it is rolled after the drops, before the item rate.</summary>
+    [Test]
+    public void TheMoneyTableIsRolledOnceForAKill()
+    {
+        var money = new DropItemGroup { Chance = 1, ItemType = SpecialItemType.Money };
+        var random = new ScriptedRandomSource(0, 1500, 0.5, 0);
+        var kill = new MonsterKill
+        {
+            Monster = new DropMonster { MaximumItemDrops = 3, DropItemGroups = [money, money, GroupOf(1, 1)] },
+            Rates = new DropRates { MapItems = 1.5 },
+            ZenTable = new ZenTableEntry(1000, 2000),
+        };
+
+        var result = Generator(random).GenerateItemDrops(kill);
+
+        Assert.That(result.Money, Is.EqualTo(1500));
+        Assert.That(random.Draws, Is.EqualTo(new[] { "int 0..1", "int 1000..2001", "double", "int 0..1" }));
+    }
+
+    [Test]
+    public void WithoutMoneyTheTableIsNotRolled()
+    {
+        var random = new ScriptedRandomSource();
+        var kill = new MonsterKill { Monster = new DropMonster { Level = 50 }, ZenTable = new ZenTableEntry(1000, 2000) };
+
+        Assert.That(Generator(random).GenerateItemDrops(kill).Money, Is.Zero);
+        Assert.That(random.Draws, Is.Empty);
+    }
+
+    /// <summary>An excellent box counts as a monster of level 0, so only a small difference of levels lets it find an item.</summary>
+    /// <param name="delta">The difference between the levels of the monster and of an excellent item.</param>
+    /// <param name="expected">The number of items.</param>
+    [TestCase(25, 0)]
+    [TestCase(1, 0)]
+    [TestCase(0, 1)]
+    [TestCase(-5, 1)]
+    public void AnExcellentBoxWithoutOwnItemsHasTheLevelZero(int delta, int expected)
+    {
+        var configuration = new DropConfiguration { ExcellentItemDropLevelDelta = delta, Items = [new DropItemDefinition { Number = 1, DropLevel = 0 }] };
+        var generator = new DefaultDropGenerator(configuration, new ScriptedRandomSource(0, 0));
+
+        var result = generator.GenerateItemDrop([new DropItemGroup { Chance = 1, ItemType = SpecialItemType.Excellent }]);
+
+        Assert.That(result.Items, Has.Count.EqualTo(expected));
     }
 
     [Test]

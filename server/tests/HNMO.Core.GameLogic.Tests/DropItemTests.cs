@@ -451,7 +451,7 @@ internal class DropItemTests
         Assert.That(random.Draws, Is.EqualTo(new[] { "int 0..1" }));
     }
 
-    /// <summary>Unconfirmed: the chance is still drawn when no option is left.</summary>
+    /// <summary>The chance is still drawn when no option is left.</summary>
     [Test]
     public void AUsedUpPoolStillDrawsTheChanceUntilItSucceeds()
     {

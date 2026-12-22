@@ -110,7 +110,7 @@ internal sealed class DropItemFactory
             return items.Where(definition => definition.Sets.Any(set => set.IsAncient));
         }
 
-        if (monsterLevel is not { } level || type is not (SpecialItemType.RandomItem or SpecialItemType.Excellent or SpecialItemType.SocketItem))
+        if ((monsterLevel ?? (type == SpecialItemType.Excellent ? 0 : null)) is not { } level || type is not (SpecialItemType.RandomItem or SpecialItemType.Excellent or SpecialItemType.SocketItem))
         {
             return [];
         }
