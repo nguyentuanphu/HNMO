@@ -20,6 +20,8 @@ const BRIEF_FLIP_MAX_FRAMES = 15;
 /** A step never longer than this per second of movement (a run is about 300-450) and never judged below this length. */
 const MAX_STEP_SPEED = 450;
 const MIN_STEP_LIMIT = 18;
+/** Maximum visual re-add easing speed in world units/s (online.ts: READD_MAX_OFFSET / READD_BLEND_SECONDS = 300 / 0.35). */
+const MAX_READD_EASING_SPEED = Math.ceil(300 / 0.35);
 
 export interface CharacterMovementSample {
   id: number;
@@ -29,6 +31,9 @@ export interface CharacterMovementSample {
   y: number;
   rx?: number;
   ry?: number;
+  /** Active visual draw offset (Character.currentDrawOffset) in world units. */
+  ox?: number;
+  oy?: number;
   angle: number;
   action: number;
   animTime: number;
@@ -219,6 +224,7 @@ function isStopAction(kind: string, action: number): boolean {
 
 function sampleCharacter(c: Character, instance: number): CharacterMovementSample {
   const gp = (c as unknown as { group?: { position?: { x: number; y: number } } }).group?.position;
+  const drawOffset = (c as unknown as { currentDrawOffset?: { x: number; y: number } }).currentDrawOffset;
   const end = c.path.length > 0 ? c.path[c.path.length - 1] : null;
   return {
     id: c.id,
@@ -228,6 +234,8 @@ function sampleCharacter(c: Character, instance: number): CharacterMovementSampl
     y: Math.round(c.position.y * 100) / 100,
     rx: Math.round((gp?.x ?? c.position.x) * 100) / 100,
     ry: Math.round((gp?.y ?? c.position.y) * 100) / 100,
+    ox: drawOffset ? Math.round(drawOffset.x * 100) / 100 : 0,
+    oy: drawOffset ? Math.round(drawOffset.y * 100) / 100 : 0,
     angle: Math.round(c.angle * 10000) / 10000,
     action: c.action,
     animTime: Math.round(c.time * 1000) / 1000,
@@ -244,6 +252,8 @@ const sampleInstance = (s: CharacterMovementSample): number => s.instance ?? s.g
 const samplePlacements = (s: CharacterMovementSample): number => s.corrections ?? s.placements ?? 0;
 const sampleRx = (s: CharacterMovementSample): number => s.rx ?? s.x;
 const sampleRy = (s: CharacterMovementSample): number => s.ry ?? s.y;
+const sampleOx = (s: CharacterMovementSample): number => s.ox ?? 0;
+const sampleOy = (s: CharacterMovementSample): number => s.oy ?? 0;
 
 export class MovementRecorder {
   enabled = false;
@@ -435,9 +445,15 @@ export class MovementRecorder {
         const dx = rx - sampleRx(prev.sample);
         const dy = ry - sampleRy(prev.sample);
         const step = Math.hypot(dx, dy);
+        // Re-add visual easing (Character.drawOffset) shrinks toward 0 over dt at up to READD_MAX_OFFSET / READD_BLEND_SECONDS,
+        // independently of walking (budget = dt + walkCatchUp).
+        const easingStep = Math.hypot(sampleOx(sample) - sampleOx(prev.sample), sampleOy(sample) - sampleOy(prev.sample));
+        const easingAllowance = easingStep > 0
+          ? Math.min(easingStep + 0.05, MAX_READD_EASING_SPEED * Math.max(entry.dt, 0) + 0.05)
+          : 0;
         // The frame moved the walks on by dt plus the time the frame cap left out (main.ts walkCatchUp).
         const budget = entry.budget;
-        const allowed = Math.max(MIN_STEP_LIMIT, MAX_STEP_SPEED * Math.max(budget, 1 / 60));
+        const allowed = Math.max(MIN_STEP_LIMIT, MAX_STEP_SPEED * Math.max(budget, 1 / 60) + easingAllowance);
         const snap = step > allowed;
         const placed = samplePlacements(sample) !== samplePlacements(prev.sample);
         if (placed && entry.teleports !== prev.teleports) {

@@ -380,3 +380,74 @@ test('selectMonsterSnapJumps ignores a short non-snap reversal in < 1/60 s whose
   assert.match(movementSpecSrc, /selectMonsterSnapJumps\(/);
   assert.doesNotMatch(movementSpecSrc, /MONSTER_TURN_MAX_SPEED|j\.speed\s*>/);
 });
+
+test('re-add drawOffset visual easing on slow frames (dt >= 0.04s) is not flagged as a snap, while genuine snaps still are', () => {
+  const hero = character(1, 'player', 0, 0, 0);
+
+  for (const dt of [0.05, 0.1, 0.1667]) {
+    const recorder = new MovementRecorder();
+    recorder.start();
+    const blendTotal = 0.35;
+    let blendLeft = blendTotal;
+    const offsetStart = 300; // READD_MAX_OFFSET
+    const monster = {
+      ...character(7, 'monster', 3000, 6000, 1, 0),
+      currentDrawOffset: { x: offsetStart, y: 0 },
+      group: { position: { x: 3000 + offsetStart, y: 6000 } },
+    };
+    // Initial frame when re-added
+    recorder.recordFrame(1 / 60, hero, [monster]);
+    // Subsequent slow frames: monster walks -300 u/s while drawOffset eases from +300 to 0 over 0.35 s
+    for (let i = 0; i < 8; i++) {
+      blendLeft = Math.max(0, blendLeft - dt);
+      const ox = offsetStart * (blendLeft / blendTotal);
+      monster.position = { x: monster.position.x - 300 * dt, y: 6000 };
+      monster.currentDrawOffset = { x: ox, y: 0 };
+      monster.group.position = { x: monster.position.x + ox, y: 6000 };
+      recorder.recordFrame(dt, hero, [monster]);
+    }
+    const summary = recorder.stop();
+    assert.deepEqual(selectMonsterSnapJumps(summary.events.positionJumps), [], `dt=${dt} should not flag re-add easing as snap`);
+  }
+
+  // Genuine teleport/snap during active drawOffset on a slow frame (dt = 0.05s) MUST still be caught
+  {
+    const recorder = new MovementRecorder();
+    recorder.start();
+    const dt = 0.05;
+    const monster = {
+      ...character(7, 'monster', 3000, 6000, 1, 0),
+      currentDrawOffset: { x: 200, y: 0 },
+      group: { position: { x: 3200, y: 6000 } },
+    };
+    recorder.recordFrame(1 / 60, hero, [monster]);
+    // Eases drawOffset normally (200 -> 200 * 0.30/0.35 = 171.43), but position teleports +200 units!
+    const nextOx = 200 * (0.3 / 0.35);
+    monster.position = { x: 3200, y: 6000 };
+    monster.currentDrawOffset = { x: nextOx, y: 0 };
+    monster.group.position = { x: monster.position.x + nextOx, y: 6000 };
+    recorder.recordFrame(dt, hero, [monster]);
+    const snaps = selectMonsterSnapJumps(recorder.stop().events.positionJumps);
+    assert.equal(snaps.length, 1);
+    assert.equal(snaps[0].jumpKind, 'snap');
+  }
+
+  // Sudden drop of drawOffset (e.g. unexpected clearDrawOffset) on a slow frame MUST still be caught
+  {
+    const recorder = new MovementRecorder();
+    recorder.start();
+    const dt = 0.05;
+    const monster = {
+      ...character(7, 'monster', 3000, 6000, 1, 0),
+      currentDrawOffset: { x: 250, y: 0 },
+      group: { position: { x: 3250, y: 6000 } },
+    };
+    recorder.recordFrame(1 / 60, hero, [monster]);
+    monster.currentDrawOffset = { x: 0, y: 0 };
+    monster.group.position = { x: 3000, y: 6000 };
+    recorder.recordFrame(dt, hero, [monster]);
+    const snaps = selectMonsterSnapJumps(recorder.stop().events.positionJumps);
+    assert.equal(snaps.length, 1);
+    assert.equal(snaps[0].jumpKind, 'snap');
+  }
+});
