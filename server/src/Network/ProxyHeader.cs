@@ -109,8 +109,8 @@ public static class ProxyHeader
             return null;
         }
 
-        // Ports below 1024 are reserved for system services.
-        if (distance == DefaultBridgePortOffset && port + distance < 1024)
+        // The bridge ports stay above the ports other services commonly use.
+        if (distance == DefaultBridgePortOffset && port + distance <= LowPortBridgePortOffset)
         {
             distance = LowPortBridgePortOffset;
         }

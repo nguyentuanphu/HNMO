@@ -34,10 +34,20 @@ public class LocalPortProbeTests
         socket.Connect(IPAddress.Loopback, port);
         Assert.That(socket.Connected, Is.True, "the connection reached itself");
 
-        Assert.That(LocalPortProbe.ResetWhenConnectedToItself(socket), Is.True);
+        Assert.That(HNMO.Network.SelfConnection.Reset(socket), Is.True);
         using var server = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { ExclusiveAddressUse = true };
         Assert.DoesNotThrow(() => server.Bind(new IPEndPoint(IPAddress.Any, port)));
         Assert.DoesNotThrow(() => server.Listen());
+    }
+
+    /// <summary>A connection the other side has closed was no connection to itself, and asking doesn't throw.</summary>
+    [Test]
+    public void AClosedConnectionIsNoConnectionToItself()
+    {
+        var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        Assert.That(HNMO.Network.SelfConnection.Reset(socket), Is.False);
+        socket.Dispose();
+        Assert.That(HNMO.Network.SelfConnection.Reset(socket), Is.False);
     }
 
     /// <summary>Asks a closed port so often that the system picks the same port for the connection several times.</summary>

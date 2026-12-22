@@ -1315,7 +1315,7 @@ async Task RelayAsync(WebSocket socket, RelayDecision decision, bool encrypted, 
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(connectTimeout);
         pipe = await SocketConnection.ConnectAsync(target).WaitAsync(timeout.Token).ConfigureAwait(false);
-        if (LocalPortProbe.ResetWhenConnectedToItself(pipe.Socket))
+        if (SelfConnection.Reset(pipe.Socket))
         {
             pipe.Dispose();
             throw new System.Net.Sockets.SocketException((int)System.Net.Sockets.SocketError.ConnectionRefused);

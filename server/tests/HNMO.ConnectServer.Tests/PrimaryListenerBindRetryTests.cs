@@ -120,12 +120,12 @@ public class PrimaryListenerBindRetryTests
         }
     }
 
-    /// <summary>Default bind retry window covers at least 30 seconds for transient ephemeral port holds.</summary>
+    /// <summary>Default bind retry window is longer than the minute for which Linux keeps the port of a closed connection.</summary>
     [Test]
     public void DefaultBindRetryWindowCoversAtLeastThirtySeconds()
     {
         var total = this._savedDelays.Aggregate(TimeSpan.Zero, (acc, d) => acc + d);
-        Assert.That(total, Is.GreaterThanOrEqualTo(TimeSpan.FromSeconds(30)));
+        Assert.That(total, Is.GreaterThan(TimeSpan.FromSeconds(60)));
     }
 
     /// <summary>ConnectServer starts and stops 20 consecutive times on the same port without SocketException.</summary>

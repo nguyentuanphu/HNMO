@@ -90,7 +90,7 @@ public class ProxyHeaderTest
     }
 
     /// <summary>
-    /// The bridge port is the game port plus the offset; none for an offset of 0 or less, or beyond the last port.
+    /// The bridge port is the game port plus the offset; none for an offset of 0, or when the result is no port.
     /// </summary>
     [Test]
     public void BridgePortFor()
@@ -102,7 +102,7 @@ public class ProxyHeaderTest
         Assert.That(ProxyHeader.BridgePortFor(44405, -1), Is.EqualTo(44404));
         Assert.That(ProxyHeader.BridgePortFor(100, -100), Is.Null);
         Assert.That(ProxyHeader.BridgePortFor(0, 10_000), Is.Null);
-        Assert.That(ProxyHeader.DefaultBridgePortOffset, Is.EqualTo(10_000));
+        Assert.That(ProxyHeader.DefaultBridgePortOffset, Is.EqualTo(-14_000));
     }
 
     /// <summary>
@@ -130,8 +130,8 @@ public class ProxyHeaderTest
         var bridgePorts = ports.Select(p => ProxyHeader.BridgePortFor(p, ProxyHeader.DefaultBridgePortOffset)).ToList();
         Assert.That(bridgePorts, Has.All.InRange(1024, 32767));
         Assert.That(bridgePorts, Is.Unique);
-        Assert.That(ProxyHeader.BridgePortFor(15024, ProxyHeader.DefaultBridgePortOffset), Is.EqualTo(1024));
-        Assert.That(ProxyHeader.BridgePortFor(15023, ProxyHeader.DefaultBridgePortOffset), Is.EqualTo(25023));
+        Assert.That(ProxyHeader.BridgePortFor(24001, ProxyHeader.DefaultBridgePortOffset), Is.EqualTo(10001));
+        Assert.That(ProxyHeader.BridgePortFor(24000, ProxyHeader.DefaultBridgePortOffset), Is.EqualTo(34000));
         Assert.That(ProxyHeader.BridgePortFor(4405, ProxyHeader.DefaultBridgePortOffset), Is.EqualTo(14405));
     }
 
