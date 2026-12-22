@@ -68,6 +68,8 @@ internal class ShieldRecoveryCounterTests
     [TestCase(1u, CombatantKind.SummonedMonster, true)]
     [TestCase(1u, CombatantKind.Pet, false)]
     [TestCase(1u, CombatantKind.Monster, false)]
+    [TestCase(1u, CombatantKind.Trap, false)]
+    [TestCase(1u, CombatantKind.SiegeStructure, false)]
     [TestCase(0u, CombatantKind.Player, false)]
     [TestCase(0u, CombatantKind.SummonedMonster, false)]
     public void HitsOfOtherPlayersReset(uint shieldDamage, CombatantKind attacker, bool resets)

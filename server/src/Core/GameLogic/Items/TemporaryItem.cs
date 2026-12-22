@@ -8,7 +8,7 @@ using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 
 /// <summary>
-/// An item which isn't stored yet, like one which lies on the ground. A stored item can take over its values.
+/// An item which isn't stored yet. A stored item can take over its values.
 /// </summary>
 /// <remarks>Unconfirmed: the spec only gives the name.</remarks>
 public sealed class TemporaryItem : Item

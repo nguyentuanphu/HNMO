@@ -41,6 +41,28 @@ internal class ItemPowerUpFactoryTests
         this.Verify(Item(definition, level), (Stats.DefenseBase, expected, AggregateType.AddRaw));
     }
 
+    /// <summary>The built-in bonuses of excellent and ancient armor (defense 30, drop level 72).</summary>
+    [Test]
+    public void BuiltInBonusesOfArmor()
+    {
+        var definition = Definition(3);
+        (definition.DropLevel, definition.Durability) = (72, 200);
+        definition.BasePowerUpAttributes.Add(BaseValue(Stats.DefenseBase, 30));
+        var item = Item(definition, 0, (Option(ItemOptionTypes.Excellent), 0));
+        this.Verify(item, (Stats.DefenseBase, 30, AggregateType.AddRaw), (Stats.DefenseBase, 23, AggregateType.AddRaw));
+        item.ItemSetGroups.Add(Set([definition], Option(ItemOptionTypes.AncientOption)).Items.Single());
+        this.Verify(item, (Stats.DefenseBase, 30, AggregateType.AddRaw), (Stats.DefenseBase, 23, AggregateType.AddRaw), (Stats.DefenseBase, 6, AggregateType.AddRaw));
+    }
+
+    /// <summary>An item without a kind gives nothing, neither by itself nor for a set.</summary>
+    [Test]
+    public void ItemWithoutAKind()
+    {
+        var item = new Model.Item { Id = Guid.NewGuid(), Durability = 40 };
+        Assert.That(this._factory.GetPowerUps(item, Attributes()), Is.Empty);
+        Assert.That(this.GetSetValues(item), Is.Empty);
+    }
+
     /// <summary>How a base value is added is stored too.</summary>
     [Test]
     public void AggregateTypeOfBaseValues()
@@ -74,6 +96,45 @@ internal class ItemPowerUpFactoryTests
         withoutBoost.LevelDependentOptions.Single().PowerUpDefinition!.Boost = null;
         this.Verify(Item(Definition(3), 9, (tooHigh, 2), (withoutBoost, 2), (Option(ItemOptionTypes.Luck), 0)));
         this.Verify(Item(Definition(3), 10, (tooHigh, 2)), (Stats.DefenseFinal, 13, AggregateType.AddRaw));
+    }
+
+    /// <summary>A worn-out item weakens the additional option and the ancient bonus only.</summary>
+    /// <param name="type">The type of the option.</param>
+    /// <param name="isWeakened">If set to <c>true</c>, the option gets weaker.</param>
+    [TestCase(nameof(ItemOptionTypes.Option), true)]
+    [TestCase(nameof(ItemOptionTypes.AncientBonus), true)]
+    [TestCase(nameof(ItemOptionTypes.Luck), false)]
+    [TestCase(nameof(ItemOptionTypes.Excellent), false)]
+    [TestCase(nameof(ItemOptionTypes.Wing), false)]
+    [TestCase(nameof(ItemOptionTypes.HarmonyOption), false)]
+    [TestCase(nameof(ItemOptionTypes.SocketOption), false)]
+    [TestCase(nameof(ItemOptionTypes.GuardianOption), false)]
+    public void DurabilityOfOptions(string type, bool isWeakened)
+    {
+        var item = Item(Definition(3), 0, (Option(GetType(type), Stats.DefenseFinal, 100), 1));
+        item.Durability = 1;
+        Assert.That(this._factory.GetPowerUps(item, Attributes()).Single().Element.Value, isWeakened ? Is.LessThan(100) : Is.EqualTo(100));
+    }
+
+    /// <summary>Only the damage of an excellent pendant is added at the end.</summary>
+    /// <param name="type">The type of the option.</param>
+    /// <param name="expected">How the damage is added.</param>
+    [TestCase(nameof(ItemOptionTypes.Excellent), AggregateType.AddFinal)]
+    [TestCase(nameof(ItemOptionTypes.SocketOption), AggregateType.AddRaw)]
+    public void DamageOfAPendant(string type, AggregateType expected)
+    {
+        var item = Item(Definition(EquipmentSlots.PendantSlot), 0, (Option(GetType(type), Stats.PhysicalBaseDmg, 20), 1));
+        item.ItemSlot = EquipmentSlots.PendantSlot;
+        this.Verify(item, (Stats.PhysicalBaseDmg, 20, expected));
+    }
+
+    /// <summary>How the value of an option is added is stored too.</summary>
+    [Test]
+    public void AggregateTypeOfOptions()
+    {
+        var option = Option(ItemOptionTypes.Excellent);
+        option.PowerUpDefinition = PowerUp(Stats.MaximumHealth, 1.04f, AggregateType.Multiplicate);
+        this.Verify(Item(Definition(3), 0, (option, 0)), (Stats.MaximumHealth, 1.04f, AggregateType.Multiplicate));
     }
 
     /// <summary>A value which follows another attribute is kept.</summary>
@@ -207,6 +268,8 @@ internal class ItemPowerUpFactoryTests
     }
 
     private static Model.ItemOptionType Stored(ItemOptionType type) => new() { Id = type.Id };
+
+    private static ItemOptionType GetType(string name) => (ItemOptionType)typeof(ItemOptionTypes).GetProperty(name)!.GetValue(null)!;
 
     private static AttributeDefinition Stored(AttributeDefinition attribute) => ModelBuilder.Stored(attribute);
 

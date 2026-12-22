@@ -11,11 +11,12 @@ using System.Threading;
 /// </summary>
 internal sealed class ThreadSafeClock : IClock
 {
-    private long _ticks = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).Ticks;
+    private static readonly DateTime Beginning = new(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+    private long _ticks;
 
-    public DateTime UtcNow => new(this.GetTimestamp(), DateTimeKind.Utc);
+    public DateTime UtcNow => Beginning.AddTicks(Interlocked.Read(ref this._ticks));
 
-    public long GetTimestamp() => Interlocked.Read(ref this._ticks);
+    public long GetTimestamp() => Interlocked.Read(ref this._ticks) * (System.Diagnostics.Stopwatch.Frequency / TimeSpan.TicksPerSecond);
 
     public Task Delay(TimeSpan delay, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 

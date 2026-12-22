@@ -26,6 +26,7 @@ internal class ItemFactsTests
     /// <param name="expected">The expected kinds.</param>
     [TestCase(0, new[] { 0, 1 }, "either")]
     [TestCase(0, new[] { 0 }, "")]
+    [TestCase(0, new[] { 0, 7 }, "")]
     [TestCase(6, new[] { 1 }, "shield")]
     [TestCase(7, new[] { 2 }, "armor")]
     [TestCase(11, new[] { 6 }, "armor")]
@@ -33,6 +34,7 @@ internal class ItemFactsTests
     [TestCase(13, new[] { 8 }, "")]
     [TestCase(13, new[] { 9 }, "jewelry")]
     [TestCase(13, new[] { 10, 11 }, "jewelry")]
+    [TestCase(13, new[] { 11 }, "jewelry")]
     [TestCase(14, new int[0], "")]
     public void KindsAreFound(byte group, int[] slots, string expected)
     {
@@ -81,6 +83,20 @@ internal class ItemFactsTests
         Assert.That(Facts(Item(definition)).IsWing, Is.True);
     }
 
+    /// <summary>An item can change into another kind.</summary>
+    [Test]
+    public void KindOfTheItemCanChange()
+    {
+        var item = Item(Definition(3));
+        var facts = Facts(item);
+        var other = Definition();
+        (other.Group, other.Number, other.DropLevel) = (14, 28, 7);
+        item.Definition = other;
+        Assert.That((facts.Definition, facts.Group, facts.DropLevel, facts.IsArmorPart), Is.EqualTo(((ItemDefinition)other, 14, 7, false)));
+        item.Definition = null;
+        Assert.That(() => facts.Group, Throws.InvalidOperationException);
+    }
+
     /// <summary>The options decide about the price.</summary>
     [Test]
     public void OptionsAreCounted()
@@ -112,6 +128,20 @@ internal class ItemFactsTests
         option.PowerUpDefinition = hasOwnEffect ? option.PowerUpDefinition : null;
         Assert.That(Facts(Item(Definition(10, 11), 0, (option, 2))).HealthRecoveryOptionLevel, Is.EqualTo(2));
     }
+
+    /// <summary>The option for the recovery of health is also found by the attribute of a later level.</summary>
+    [Test]
+    public void HealthRecoveryOptionOfALaterLevel()
+    {
+        var option = Option(ItemOptionTypes.Option, Stats.HealthRecoveryMultiplier, 0.01f, (1, null), (2, 0.02f));
+        option.PowerUpDefinition = null;
+        Assert.That(Facts(Item(Definition(10, 11), 0, (option, 1))).HealthRecoveryOptionLevel, Is.EqualTo(1));
+    }
+
+    /// <summary>The option for the recovery of health doesn't need levels.</summary>
+    [Test]
+    public void HealthRecoveryOptionWithoutLevels()
+        => Assert.That(Facts(Item(Definition(10, 11), 0, (Option(ItemOptionTypes.Option, Stats.HealthRecoveryMultiplier, 0.01f), 1))).HealthRecoveryOptionLevel, Is.EqualTo(1));
 
     /// <summary>One skill doesn't raise the price.</summary>
     /// <param name="hasSkill">If set to <c>true</c>, the item has its skill.</param>

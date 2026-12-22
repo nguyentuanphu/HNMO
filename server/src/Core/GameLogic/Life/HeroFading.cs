@@ -8,6 +8,7 @@ using HNMO.DataModel.Entities;
 
 /// <summary>
 /// The way of the hero states back to <see cref="HeroState.Normal"/>. It is the same in all realms.
+/// It relies on the order of the states.
 /// </summary>
 public static class HeroFading
 {
