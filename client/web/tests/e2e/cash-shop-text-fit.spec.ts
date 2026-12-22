@@ -4,7 +4,7 @@ import path from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 
 interface Shop { toggle(): Promise<void>; selectZone(i: number): void; selectCategory(i: number): void; buyPackage(i: number): void; igs?: never;
-  zones: unknown[]; categories: unknown[]; displayPackages: { priceCount: number; giftFlag: number }[] }
+  zones: unknown[]; categories: unknown[]; displayPackages: { name: string; description: string; priceCount: number; giftFlag: number }[]; closeDialog(): void }
 type Win = Window & { __shop: Shop; __feed(name: string, values: Record<string, unknown>): void };
 interface Fault { what: string; text: string; by: string }
 
@@ -150,6 +150,50 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       });
       expect(cut).toEqual([]);
       expect(details[0]).toBe(language === 'vi' ? 'Thời gian: 1 Ngày' : 'Duration: 1 Day');
+    });
+
+    test(`${size}, ${language}: the one-price window of every package holds its texts`, async ({ page }) => {
+      test.setTimeout(120_000);
+      await openShop(page, language);
+      const { seen, found } = await page.evaluate(async () => {
+        const shop = (window as unknown as Win).__shop;
+        const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+        const drawn = (element: Element): DOMRect => { const range = document.createRange(); range.selectNodeContents(element); return range.getBoundingClientRect(); };
+        const seen = new Set<string>(), found: string[] = [];
+        for (let zone = 0; zone < shop.zones.length; zone++) {
+          shop.selectZone(zone);
+          for (let category = 0; category < shop.categories.length; category++) {
+            shop.selectCategory(category);
+            for (const [i, pack] of shop.displayPackages.entries()) {
+              if (pack.priceCount > 1 || seen.has(pack.name + pack.description)) continue;
+              seen.add(pack.name + pack.description);
+              shop.buyPackage(i);
+              let root: ShadowRoot | null = null;
+              for (let tries = 0; tries < 80 && !root?.querySelector('#igs_price'); tries++) { await wait(25); root = document.querySelector('.rml-igs_buy_package')?.shadowRoot ?? null; }
+              if (!root) { found.push(`${pack.name}: no window`); continue; }
+              await wait(30);
+              const area = root.querySelector('#igs_package_info')!, box = area.getBoundingClientRect(), panel = root.querySelector('#panel')!.getBoundingClientRect();
+              for (const line of root.querySelectorAll('.igs-line')) if (line.textContent && drawn(line).right > box.right) found.push(`${pack.name}: "${line.textContent}" leaves its box`);
+              area.scrollTop = area.scrollHeight; // what doesn't fit can be scrolled to
+              const last = [...root.querySelectorAll('.igs-line')].pop();
+              if (last && drawn(last).bottom > box.bottom + 2) found.push(`${pack.name}: the last line stays hidden`);
+              const long = root.querySelector('.igs-long-name');
+              if (long && (drawn(long).bottom > box.top + 1 || drawn(long).top < root.querySelector('#igs_item_box')!.getBoundingClientRect().bottom - 1)) found.push(`${pack.name}: the name's two lines need more room`);
+              for (const id of [long ? '.igs-long-name' : '#igs_name .sharp-text', '#igs_price']) {
+                const text = root.querySelector(id)!, rect = drawn(text);
+                if (text.textContent!.endsWith('..')) found.push(`${pack.name}: ${id} is cut: ${text.textContent}`);
+                if (rect.left < panel.left + 4 || rect.right > panel.right - 4) found.push(`${pack.name}: ${id} leaves the window`);
+              }
+              const price = drawn(root.querySelector('#igs_price')!), unit = panel.height / 291;
+              if (Math.abs((price.top + price.bottom) / 2 - (panel.top + 231.5 * unit)) > 1.5 * unit) found.push(`${pack.name}: the price isn't in the middle of its band`);
+              shop.closeDialog();
+            }
+          }
+        }
+        return { seen: seen.size, found };
+      });
+      expect(found).toEqual([]);
+      expect(seen).toBeGreaterThan(50);
     });
   }
   });

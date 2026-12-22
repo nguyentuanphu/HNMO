@@ -199,7 +199,8 @@ export function loadCashShopScript(folder: string): Promise<CashShopScript> {
   if (!scripts.has(folder)) {
     const text = (name: string) => fetchWithin(SCRIPT_ANSWER_MS, `/data/InGameShopScript/${folder}/${name}`, {}, async (response) => {
       if (!response.ok) throw new Error(`${name}: ${response.status}`);
-      return new TextDecoder('windows-1252').decode(await response.arrayBuffer());
+      // The files' own apostrophe is two bytes of another code page.
+      return new TextDecoder('windows-1252').decode(await response.arrayBuffer()).replaceAll('¡¯', '\'');
     });
     scripts.set(folder, Promise.all([text('IBSCategory.txt'), text('IBSPackage.txt'), text('IBSProduct.txt')])
       .then(([c, p, r]) => CashShopScript.parse(c, p, r)));

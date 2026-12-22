@@ -130,7 +130,10 @@ export function measureText(text: string, px: number, bold = false): number {
 export function nativeTextPxInBox(text: string, boxPx: number, bold = false, role: FontRole = 'normal', minimumPx = minimumTextPx(role)): number {
   const px = nativeTextPx(role);
   if (!text || boxPx <= 0) return px;
-  return fitTextPx(px, measureText(text, px, bold), boxPx, minimumPx);
+  let fitted = fitTextPx(px, measureText(text, px, bold), boxPx, minimumPx);
+  // Letters don't get narrower as evenly as their size: a hair too wide at the computed size is no reason to cut the text.
+  for (let tries = 0; tries < 10 && fitted > minimumPx && measureText(text, fitted, bold) > boxPx; tries++) fitted = Math.max(fitted * 0.99, minimumPx);
+  return fitted;
 }
 
 let fontsLoaded = false;

@@ -118,7 +118,9 @@ function fitDialogBoxes(root: ParentNode): void {
   const scale = fittedPanelScale(640, 480);
   for (const label of root.querySelectorAll<HTMLElement>('.igs-btn-label')) fitElementLine(label, 44 * scale, LABEL_MINIMUM_PX);
   const price = root.querySelector<HTMLElement>('#igs_price');
-  if (price) fitElementLine(price, 68 * scale, LABEL_MINIMUM_PX);
+  if (price) fitElementLine(price, 70 * scale, PRICE_MINIMUM_PX);
+  const name = root.querySelector<HTMLElement>('#igs_name .sharp-text');
+  if (name) fitElementLine(name, 184 * scale, NAME_MINIMUM_PX);
 }
 
 /** DivideStringByPixel: the text broken into lines no wider than `width` screen pixels at the native text size. */
@@ -139,6 +141,8 @@ const local = (text: string): string => translate(text) ?? text;
 /** The shop's own words get smaller than the native minimum before they are cut: on a phone the boxes are narrow. */
 const LABEL_MINIMUM_PX = 7;
 const NAME_MINIMUM_PX = 8;
+/** A price is never cut: the longest one in its box on a phone. */
+const PRICE_MINIMUM_PX = 6;
 /** The centred texts and the room their box's art leaves free on each side, in the panel's units. */
 const CENTRED_TEXTS: [selector: string, side: number, minimumPx: number][] = [
   ['.igs-zone-label', 8, LABEL_MINIMUM_PX], ['.igs-category-label', 7.5, LABEL_MINIMUM_PX], ['.igs-storage-tab-label', 3.5, LABEL_MINIMUM_PX],
@@ -146,32 +150,48 @@ const CENTRED_TEXTS: [selector: string, side: number, minimumPx: number][] = [
   ['.igs-package-name .sharp-text', 3.5, NAME_MINIMUM_PX], ['.igs-package-price .sharp-text', 3.5, LABEL_MINIMUM_PX],
 ];
 
-/** The description's place above the options, in units, and the farthest its lines stand apart. */
-const DESCRIPTION = { width: 186, height: 60, line: 11.5 };
+/** A description's place in units, the farthest its lines stand apart and its smallest letters (more lines than fit then scroll). */
+interface DescriptionBox { width: number; height: number; line: number; minimumPx: () => number }
+/** Above the options of a package with several prices. */
+const DESCRIPTION: DescriptionBox = { width: 186, height: 60, line: 11.5, minimumPx: () => NAME_MINIMUM_PX };
+/** The scrolling box of a package with one price: 160 units without its inset; it scrolls before its letters get tiny. */
+const PACKAGE_DESCRIPTION: DescriptionBox = { width: 154, height: 91, line: 13, minimumPx: () => Math.max(nativeTextPx() * 0.8, NAME_MINIMUM_PX) };
 /** A line of the theme's font is this much higher than its size. */
 const LINE_HEIGHT = 1.17;
 
-/** The several-price dialog's description: the largest letters whose lines all fit above the options. */
-function fitDescription(description: string): { lines: string[]; px: number } {
-  const scale = fittedPanelScale(640, 480);
-  const at = (px: number): string[] => description.split('#').flatMap((part) => wrapToWidth(local(part.trim()), DESCRIPTION.width * scale, px));
-  let px = nativeTextPx(), lines = at(px);
-  while (px > NAME_MINIMUM_PX && lines.length * px * LINE_HEIGHT > DESCRIPTION.height * scale) { px = Math.max(px - 0.5, NAME_MINIMUM_PX); lines = at(px); }
+/**
+ * A package's description ('#' breaks its lines) in the player's language: the largest letters whose lines all fit the
+ * box, first with its empty lines, then without them.
+ */
+function fitDescription(description: string, box: DescriptionBox): { lines: string[]; px: number } {
+  const scale = fittedPanelScale(640, 480), minimum = box.minimumPx();
+  const parts = description.split('#').map((part) => local(part.trim()).replace(/,(?=[^\s\d])/g, ', ')); // lists without spaces can break too
+  while (parts.length && !parts[parts.length - 1]) parts.pop();
+  while (parts.length && !parts[0]) parts.shift();
+  const at = (px: number, empty: boolean): string[] => parts.flatMap((part) => (part ? wrapToWidth(part, box.width * scale, px) : empty ? [''] : []));
+  const fits = (lines: string[], px: number): boolean => lines.length * px * LINE_HEIGHT <= box.height * scale;
+  let px = nativeTextPx(), lines = at(px, true);
+  if (!fits(lines, px)) lines = at(px, false);
+  while (px > minimum && !fits(lines, px)) { px = Math.max(px - 0.5, minimum); lines = at(px, false); }
   return { lines, px };
 }
 
-// '#' breaks a description's lines; long lines wrap (DivideStringByPixel at the box's width, about this many letters).
-function descriptionLines(text: string, width = 26): string[] {
-  const result: string[] = [];
-  for (const part of text.split('#')) {
-    let line = '';
-    for (const word of part.split(' ')) {
-      if (line && (line + ' ' + word).length > width) { result.push(line); line = word; } else line = line ? `${line} ${word}` : word;
-    }
-    result.push(line);
-  }
-  while (result.length && result[result.length - 1] === '') result.pop();
-  return result.filter((line, i) => line !== '' || i > 0);
+/** The one-price window's name: one too long for a line at the smallest letters takes two, between the picture and the box. */
+function placePackageName(dialog: RmlDocument, name: string, scale: number): void {
+  const line = dialog.$('#igs_name'), text = line?.querySelector<HTMLElement>('.sharp-text');
+  if (!line || !text) return;
+  const width = 184 * scale, full = local(name.trim());
+  line.querySelector('.igs-long-name')?.remove();
+  const long = measureText(full, NAME_MINIMUM_PX, true) > width;
+  text.style.visibility = long ? 'hidden' : '';
+  if (!long) return;
+  const lines = document.createElement('div');
+  lines.className = 'igs-long-name';
+  lines.dataset.noI18n = '';
+  lines.textContent = full;
+  Object.assign(lines.style, { position: 'absolute', left: '7px', width: '184px', top: '7px', transform: 'translateY(-50%)', textAlign: 'center', whiteSpace: 'normal',
+    fontSize: `${NAME_MINIMUM_PX / scale}px`, lineHeight: '1.12' });
+  line.append(lines);
 }
 
 interface RadioEntry { name: string; selected: boolean; last: boolean }
@@ -644,7 +664,7 @@ export class CashShop {
   private singleOption(pack: ShopPackage): BuyOption {
     const period = this.script!.infoByProduct(pack.productSeqs[0] ?? 0, 'period');
     return {
-      priceSeq: 0, cashType: pack.cashType, itemCode: pack.itemCode, name: pack.name, price: `${convertGold(pack.price)} ${pack.priceUnit}`,
+      priceSeq: 0, cashType: pack.cashType, itemCode: pack.itemCode, name: pack.name, price: `${convertGold(pack.price)} ${local(pack.priceUnit)}`,
       period: period && period.value > 0 ? `${period.value} ${local(period.text)}` : '-',
       detail: '',
     };
@@ -662,7 +682,7 @@ export class CashShop {
       return {
         priceSeq, cashType: pack.cashType, itemCode: script.infoByPrice(productSeq, priceSeq, 'itemCode')?.value ?? -1,
         name: script.infoByPrice(productSeq, priceSeq, 'name')?.text ?? '',
-        price: `${script.infoByPrice(productSeq, priceSeq, 'price')?.text ?? ''} ${pack.priceUnit}`,
+        price: `${script.infoByPrice(productSeq, priceSeq, 'price')?.text ?? ''} ${local(pack.priceUnit)}`,
         period, detail,
       };
     });
@@ -674,7 +694,7 @@ export class CashShop {
     const giftEnabled = pack.giftFlag === GIFT_ENABLED;
     let selected = options ? options.length - 1 : -1;
     const chosen = (): BuyOption | undefined => (options ? options[selected] : only);
-    const lines = options ? fitDescription(pack.description).lines : descriptionLines(pack.description);
+    const lines = fitDescription(pack.description, options ? DESCRIPTION : PACKAGE_DESCRIPTION).lines;
     const model: RmlModel = {
       text_px: this.model.text_px, title: give ? IGS_TEXT.sendGift : IGS_TEXT.shop, name: pack.name,
       price: chosen()?.price ?? '',
@@ -704,6 +724,7 @@ export class CashShop {
     if (!dialog) return;
     this.placeDialog();
     if (options) this.placeDescription(dialog, model, pack.description);
+    else this.placePackageDescription(dialog, model, pack);
     fitDialogLines(dialog, model);
     this.drawDialogItem(chosen()?.itemCode ?? pack.itemCode);
   }
@@ -712,7 +733,7 @@ export class CashShop {
   private placeDescription(dialog: RmlDocument, model: RmlModel, description: string): void {
     const update = dialog.update;
     model.__update = () => {
-      const { lines, px } = fitDescription(description);
+      const { lines, px } = fitDescription(description, DESCRIPTION);
       const count = lines.length;
       model.description_lines = lines;
       update();
@@ -723,6 +744,25 @@ export class CashShop {
         line.style.height = `${step}px`;
         line.style.setProperty('--igs-line-px', String(px));
       }
+    };
+    dialog.update = model.__update;
+  }
+
+  /** The one-price window's description: its lines end inside their box, on a phone too, and as many as possible are seen. */
+  private placePackageDescription(dialog: RmlDocument, model: RmlModel, { name, description }: ShopPackage): void {
+    const update = dialog.update;
+    model.__update = () => {
+      const { lines, px } = fitDescription(description, PACKAGE_DESCRIPTION);
+      model.description_lines = lines.map((text) => ({ text }));
+      update();
+      const scale = fittedPanelScale(640, 480), { height, line } = PACKAGE_DESCRIPTION;
+      const step = Math.max(Math.min(line, height / Math.max(lines.length, 1)) * scale, px * LINE_HEIGHT);
+      const area = dialog.$('#igs_package_info');
+      if (area) area.style.fontSize = `${px}px`;
+      placePackageName(dialog, name, scale);
+      const price = dialog.$('#igs_price');
+      if (price) { price.classList.add('sharp-middle'); price.style.top = '231.5px'; } // the middle of its art, at every letter size
+      for (const row of dialog.root.querySelectorAll<HTMLElement>('.igs-line')) Object.assign(row.style, { height: `${step}px`, lineHeight: `${step}px` });
     };
     dialog.update = model.__update;
   }
@@ -929,7 +969,7 @@ export class CashShop {
     const shown = this.displayPackages;
     m.packages = Array.from({ length: PACKAGES_PER_PAGE }, (_, i) => {
       const pack = shown[i];
-      return pack ? { name: pack.name, price: `${convertGold(pack.price)} ${pack.priceUnit}`, shown: true } : { name: '', price: '', shown: false };
+      return pack ? { name: pack.name, price: `${convertGold(pack.price)} ${local(pack.priceUnit)}`, shown: true } : { name: '', price: '', shown: false };
     });
     m.page = String(this.page);
     m.total_pages = String(this.totalPages);
