@@ -157,7 +157,10 @@ public sealed class RemoteSeasonSwitchLifecycleTests
         var restarted = await env.Launcher.StartRealmCoreAsync(targetSeason).ConfigureAwait(false);
         Assert.That(restarted.Ok, Is.True, restarted.Error);
         var resumedPid = await env.ReadCurrentPidAsync(targetSeason).ConfigureAwait(false);
-        Assert.That(resumedPid, Is.Not.EqualTo(initialPid));
+
+        // Not by comparing process ids: Windows may give the new process the id of the ended one.
+        var resumedEvents = await env.ReadEventsAsync(targetSeason).ConfigureAwait(false);
+        Assert.That(resumedEvents.Count(e => e.StartsWith("STARTED:", StringComparison.Ordinal)), Is.EqualTo(2));
 
         // Re-apply "turn-off" switch, then kill process to simulate crash -> zero crash loop!
         this.WritePersistedPolicy(

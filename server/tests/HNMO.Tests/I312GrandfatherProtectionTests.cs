@@ -213,27 +213,20 @@ public class I312GrandfatherProtectionTests
         });
     }
 
-    /// <summary>Verifies pre-1.0.8 arena alone (0 playable seasons) never probes or grants grandfathering.</summary>
+    /// <summary>Verifies pre-1.0.8 arena alone (0 playable seasons) is found but never grants grandfathering.</summary>
     [Test]
     public void Pre108ArenaOnlyWithoutPlayableSeasonGrantsNothing()
     {
-        var probed = new System.Collections.Generic.List<string>();
         var pre108Dbs = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "hnmo_arena" };
-        var detected = Pre108RealmDatabaseProbe.DetectWithProbe("hnmo", db =>
-        {
-            probed.Add(db);
-            return pre108Dbs.Contains(db);
-        });
+        var detected = Pre108RealmDatabaseProbe.DetectWithProbe("hnmo", pre108Dbs.Contains);
 
-        var sealedViaDirectList = GrandfatherSealStore.EvaluateOrRecordFirstStart(
-            this._saveDir,
-            _ => [HnmoSeasonInstance.Arena]);
+        var sealedSeasons = GrandfatherSealStore.EvaluateOrRecordFirstStart(this._saveDir, _ => detected);
 
         Assert.Multiple(() =>
         {
-            Assert.That(probed, Does.Not.Contain("hnmo_arena"));
-            Assert.That(detected, Is.Empty);
-            Assert.That(sealedViaDirectList, Is.Empty);
+            Assert.That(detected, Is.EquivalentTo(new[] { HnmoSeasonInstance.Arena }));
+            Assert.That(sealedSeasons, Is.Empty);
+            Assert.That(GrandfatherSealStore.IsChecked(this._saveDir), Is.True);
         });
     }
 
@@ -546,6 +539,45 @@ public class I312GrandfatherProtectionTests
             Assert.That(eval2.GrantedSeasons, Is.EquivalentTo(new[] { HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine }));
             Assert.That(boot2.Decision.Allowed, Is.True);
             Assert.That(boot2.PermittedSeasons, Is.EquivalentTo(new[] { HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine }));
+        });
+    }
+
+    /// <summary>
+    /// The first 1.0.8 start can't read only the arena database, and the playable realms are migrated by that start.
+    /// The next start must still look at the arena: the pending record knows the playable realms.
+    /// </summary>
+    /// <param name="playableDatabases">The databases of the playable realms with data from before 1.0.8.</param>
+    /// <param name="playableSeasons">Their season keys.</param>
+    [TestCase("hnmo", HnmoSeasonInstance.SeasonSix)]
+    [TestCase("hnmo_s9", HnmoSeasonInstance.SeasonNine)]
+    [TestCase("hnmo_classic", HnmoSeasonInstance.Classic)]
+    [TestCase("hnmo,hnmo_s9", HnmoSeasonInstance.SeasonSix + "," + HnmoSeasonInstance.SeasonNine)]
+    public void ArenaUnreadableOnFirstStart_IsStillGrantedAfterThePlayableRealmsAreMigrated(string playableDatabases, string playableSeasons)
+    {
+        var databases = playableDatabases.Split(',');
+        var firstStart = true;
+        Pre108ProbeResult Probe(string saveDirectory) => Pre108RealmDatabaseProbe.DetectWithProbeTriState("hnmo", db =>
+        {
+            if (string.Equals(db, "hnmo_arena", StringComparison.OrdinalIgnoreCase))
+            {
+                return firstStart ? Pre108DatabaseProbeState.NotKnown : Pre108DatabaseProbeState.OldDataFound;
+            }
+
+            return firstStart && databases.Contains(db, StringComparer.OrdinalIgnoreCase)
+                ? Pre108DatabaseProbeState.OldDataFound
+                : Pre108DatabaseProbeState.NoneFound;
+        });
+
+        var first = GrandfatherSealStore.EvaluateOrRecordFirstStartWithStatus(this._saveDir, pre108TriStateProbe: Probe);
+        firstStart = false;
+        var second = GrandfatherSealStore.EvaluateOrRecordFirstStartWithStatus(this._saveDir, pre108TriStateProbe: Probe);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(first.SealWritten, Is.False);
+            Assert.That(first.UnknownSeasons, Is.EquivalentTo(new[] { HnmoSeasonInstance.Arena }));
+            Assert.That(second.SealWritten, Is.True);
+            Assert.That(second.GrantedSeasons, Is.EquivalentTo(playableSeasons.Split(',').Append(HnmoSeasonInstance.Arena)));
         });
     }
 }
