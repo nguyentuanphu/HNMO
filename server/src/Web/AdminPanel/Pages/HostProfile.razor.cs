@@ -32,6 +32,8 @@ using QRCoder;
 /// </summary>
 public partial class HostProfile : ComponentBase, IDisposable
 {
+    private readonly HNMO.Web.Shared.Services.PageLanguage _language = new();
+
     private const string PhoneReachSection = "hostPhoneReach";
     private HostBrandSettings _brand = new();
     private string _brandName = HostBrandSettings.DefaultName;
@@ -202,7 +204,7 @@ public partial class HostProfile : ComponentBase, IDisposable
             return;
         }
 
-        _ = this.InvokeAsync(async () =>
+        _ = this._language.InvokeAsync(this.InvokeAsync, async () =>
         {
             if (this._disposed)
             {

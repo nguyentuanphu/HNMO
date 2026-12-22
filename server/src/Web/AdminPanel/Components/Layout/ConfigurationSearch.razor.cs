@@ -25,6 +25,8 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 public partial class ConfigurationSearch : IDisposable
 {
+    private readonly PageLanguage _language = new();
+
     private const int MinimumSearchLength = 2;
     private const int MaximumResults = 15;
 
@@ -232,7 +234,7 @@ public partial class ConfigurationSearch : IDisposable
     {
         this._searchEntries = Array.Empty<ConfigurationSearchEntry>();
         this._searchResults.Clear();
-        await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(false);
+        await this._language.InvokeAsync(this.InvokeAsync, this.StateHasChanged).ConfigureAwait(false);
     }
 
     private async Task UpdateSearchResultsAsync()
@@ -351,7 +353,7 @@ public partial class ConfigurationSearch : IDisposable
             return;
         }
 
-        _ = this.InvokeAsync(async () =>
+        _ = this._language.InvokeAsync(this.InvokeAsync, async () =>
         {
             if (this._disposed)
             {
@@ -373,7 +375,7 @@ public partial class ConfigurationSearch : IDisposable
         this._showAdvancedTools = this._uiPrefs?.GetShowAdvancedTools(userKey) ?? false;
         try
         {
-            _ = this.InvokeAsync(async () =>
+            _ = this._language.InvokeAsync(this.InvokeAsync, async () =>
             {
                 if (!this._disposed)
                 {

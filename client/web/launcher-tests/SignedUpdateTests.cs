@@ -2183,6 +2183,7 @@ public class SignedUpdateTests
         hub.AutoUpdatesPaused = true;
         var paused = await updater.StatusAsync(true, CancellationToken.None);
         Assert.That(paused.Available, Is.False);
+        Assert.That(paused.CheckFailed, Is.True, "nobody knows whether this is the latest version");
         Assert.That(paused.Latest, Is.Null);
         Assert.That(paused.Notes, Is.Null);
         Assert.That(paused.OfferProblem, Is.Null);
