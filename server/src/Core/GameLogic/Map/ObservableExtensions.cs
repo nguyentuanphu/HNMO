@@ -13,8 +13,8 @@ using Microsoft.Extensions.Logging;
 public static class ObservableExtensions
 {
     /// <summary>
-    /// Shows something to an observer, after everything which was shown before. Nothing happens if their client doesn't
-    /// know this view.
+    /// Shows something to an observer, after everything which was shown before. Inside of a view of the same observer, it
+    /// belongs to this view and is shown at once. Nothing happens if their client doesn't know this view.
     /// </summary>
     /// <remarks>
     /// An error of a client must not stop the game. It's logged if the observer has a log; otherwise the caller gets it.
@@ -22,11 +22,17 @@ public static class ObservableExtensions
     /// <typeparam name="TView">The view.</typeparam>
     /// <param name="observer">The observer.</param>
     /// <param name="action">Uses the view.</param>
-    /// <returns>A task which ends when it was shown. Inside of a view it doesn't wait for that.</returns>
+    /// <returns>A task which ends when it was shown. Inside of a view of somebody else it doesn't wait for that.</returns>
     public static async ValueTask InvokeViewPlugInAsync<TView>(this IWorldObserver observer, Func<TView, ValueTask> action)
         where TView : class, IViewPlugIn
     {
-        var queue = WorkQueue.For(observer);
+        var queue = MapPresence.Of(observer).Views;
+        if (queue.IsCaller)
+        {
+            await observer.ShowAsync(action).ConfigureAwait(false);
+            return;
+        }
+
         var done = queue.Add(() => observer.ShowAsync(action));
         queue.Start();
         await WorkQueue.WaitAsync(done).ConfigureAwait(false);
@@ -34,7 +40,8 @@ public static class ObservableExtensions
 
     /// <summary>
     /// Shows something to everybody who sees an object. It doesn't wait for their clients, so that one of them can't hold
-    /// up the others.
+    /// up the others. If the object is an observer and leaves the map, those who weren't told until then aren't told anymore,
+    /// because the object doesn't have its number anymore.
     /// </summary>
     /// <typeparam name="TView">The view.</typeparam>
     /// <param name="observable">The object.</param>
@@ -55,10 +62,11 @@ public static class ObservableExtensions
             observers.Add(self);
         }
 
+        var numbered = observable is ILocateable obj ? new NumberedObject(obj) : null;
         foreach (var observer in observers)
         {
-            var queue = WorkQueue.For(observer);
-            queue.Add(() => observer.ShowAsync(action));
+            var queue = MapPresence.Of(observer).Views;
+            queue.Add(() => numbered is null or { IsCurrent: true } ? observer.ShowAsync(action) : default);
             queue.Start();
         }
     }

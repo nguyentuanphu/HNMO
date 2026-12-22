@@ -5,7 +5,6 @@
 namespace HNMO.GameLogic;
 
 using System.Collections.Concurrent;
-using System.Threading;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Views.World;
@@ -21,13 +20,11 @@ using Microsoft.Extensions.Logging.Abstractions;
 /// <param name="logger">The log for errors which nobody else gets.</param>
 public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaOfInterest = null, ILogger? logger = null)
 {
-    private readonly Lock _lock = new();
-    private readonly WorkQueue _events = new();
     private readonly MapObjectNumbers _numbers = new();
     private readonly ConcurrentDictionary<ushort, ILocateable> _objects = new();
     private readonly IAreaOfInterestManager _areaOfInterest = areaOfInterest ?? new BucketAreaOfInterestManager();
 
-    /// <summary>Occurs after an object was added. The events of a map come one after the other.</summary>
+    /// <summary>Occurs after an object was added. The events of one object come one after the other.</summary>
     /// <remarks>Unconfirmed: whether it comes before or after the views.</remarks>
     public event AsyncEventHandler<BucketItemEventArgs<ILocateable>>? ObjectAdded;
 
@@ -59,24 +56,35 @@ public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaO
     /// <exception cref="InvalidOperationException">The object is already on a map, a drop was there before, or there is no free number.</exception>
     public async ValueTask AddAsync(ILocateable obj)
     {
+        var presence = MapPresence.Of(obj);
         AreaChange change;
         TaskCompletionSource told;
-        lock (this._lock)
+        lock (presence.Gate)
         {
-            if (this.GetObject(obj.Id) == obj || obj is MapDrop { IsNew: false })
+            if (presence.Map is not null)
             {
-                throw new InvalidOperationException("The object is already on the map, or it was there before.");
+                throw new InvalidOperationException("The object is already on a map.");
             }
 
-            change = this.Place(obj);
+            if (obj is MapDrop drop && (!drop.IsNew || drop.CurrentMap != this))
+            {
+                throw new InvalidOperationException("The drop was made for another map, or it was already on the ground.");
+            }
+
+            if (obj is ISupportIdUpdate numbered)
+            {
+                numbered.Id = obj is MapDrop ? this._numbers.TakeForDrop() : this._numbers.TakeForObject();
+                this._objects[numbered.Id] = obj;
+            }
+
+            presence.Map = this;
+            change = this._areaOfInterest.Add(obj);
             (obj as MapDrop)?.OnAdded();
             told = this.TellPlugIns(() => this.ObjectAdded, obj, change);
         }
 
         (obj as MapDrop)?.StartTime();
-        await change.ShowAsync().ConfigureAwait(false);
-        this._events.Start();
-        await WorkQueue.WaitAsync(told).ConfigureAwait(false);
+        await ShowAsync(change, presence.Events, told).ConfigureAwait(false);
     }
 
     /// <summary>Removes an object. Its number is free again at once.</summary>
@@ -84,16 +92,17 @@ public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaO
     /// <returns><c>false</c> if it isn't on the map.</returns>
     public async ValueTask<bool> RemoveAsync(ILocateable obj)
     {
-        AreaChange? change;
+        var presence = MapPresence.Of(obj);
+        AreaChange change;
         TaskCompletionSource told;
-        lock (this._lock)
+        lock (presence.Gate)
         {
-            change = this._areaOfInterest.Remove(obj);
-            if (change is null)
+            if (presence.Map != this || this._areaOfInterest.Remove(obj) is not { } removal)
             {
                 return false;
             }
 
+            change = removal;
             told = this.TellPlugIns(() => this.ObjectRemoved, obj, change);
             this._objects.TryRemove(new(obj.Id, obj));
             this._numbers.Release(obj.Id);
@@ -102,11 +111,11 @@ public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaO
             {
                 observer.Id = 0;
             }
+
+            presence.Map = null;
         }
 
-        await change.ShowAsync().ConfigureAwait(false);
-        this._events.Start();
-        await WorkQueue.WaitAsync(told).ConfigureAwait(false);
+        await ShowAsync(change, presence.Events, told).ConfigureAwait(false);
         return true;
     }
 
@@ -137,32 +146,34 @@ public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaO
         return true;
     }
 
-    private AreaChange Place(ILocateable obj)
+    private static async ValueTask ShowAsync(AreaChange change, WorkQueue events, TaskCompletionSource told)
     {
-        if (obj is not ISupportIdUpdate numbered)
-        {
-            return this._areaOfInterest.Add(obj);
-        }
-
-        var oldNumber = obj.Id;
-        numbered.Id = obj is MapDrop ? this._numbers.TakeForDrop() : this._numbers.TakeForObject();
         try
         {
-            var change = this._areaOfInterest.Add(obj);
-            this._objects[numbered.Id] = obj;
-            return change;
+            await change.ShowAsync().ConfigureAwait(false);
         }
-        catch
+        finally
         {
-            this._numbers.Release(numbered.Id);
-            numbered.Id = oldNumber;
-            throw;
+            events.Start();
+            await WorkQueue.WaitAsync(told).ConfigureAwait(false);
         }
     }
 
     private TaskCompletionSource TellPlugIns(Func<AsyncEventHandler<BucketItemEventArgs<ILocateable>>?> getEvent, ILocateable obj, AreaChange change)
     {
         var args = new BucketItemEventArgs<ILocateable>(obj, change.Bucket, obj.Id);
-        return this._events.Add(() => getEvent().SafeInvokeAsync(args));
+        return MapPresence.Of(obj).Events.Add(async () =>
+        {
+            try
+            {
+                await getEvent().SafeInvokeAsync(args).ConfigureAwait(false);
+            }
+            catch (Exception exception)
+            {
+                // The caller gets it too, but not everybody can wait for it.
+                this.Logger.LogError(exception, "A plug-in failed when object {Number} came to the map or left it.", args.Number);
+                throw;
+            }
+        });
     }
 }

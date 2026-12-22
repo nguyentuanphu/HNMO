@@ -105,12 +105,17 @@ public abstract class MapDrop : ObservableObject, ILocateable, ISupportIdUpdate
         try
         {
             await this._clock.Delay(this._duration, this._removed.Token).ConfigureAwait(false);
-            this._isTimeOver = true;
-            await this.ExpireAsync().ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (this._removed.IsCancellationRequested)
+        catch (OperationCanceledException)
         {
             // Somebody has taken it.
+            return;
+        }
+
+        try
+        {
+            this._isTimeOver = true;
+            await this.ExpireAsync().ConfigureAwait(false);
         }
         catch (Exception exception)
         {

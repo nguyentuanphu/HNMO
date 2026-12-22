@@ -4,29 +4,26 @@
 
 namespace HNMO.GameLogic;
 
-using System.Runtime.CompilerServices;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
 
 /// <summary>
 /// Does one thing after the other, in the order in which they were added.
 /// </summary>
 /// <remarks>
-/// Every observer has one queue for everything which is shown to them. A client which doesn't answer only stops its own
-/// queue. The queue has no limit, so the network has to disconnect such a client.
+/// A client which doesn't answer only stops its own queue. The queue has no limit, so the network has to disconnect such
+/// a client. The work begins on the thread of the caller and leaves it when it has to wait for something for the first time.
 /// </remarks>
 internal sealed class WorkQueue
 {
-    private static readonly ConditionalWeakTable<IWorldObserver, WorkQueue> Observers = [];
-    private static readonly AsyncLocal<bool> IsInsideOfWork = new();
+    private static readonly AsyncLocal<Entry?> CurrentEntry = new();
 
     private readonly Lock _lock = new();
-    private readonly Queue<(Func<ValueTask> Work, TaskCompletionSource Done)> _entries = [];
+    private readonly Queue<Entry> _entries = [];
     private bool _isRunning;
 
-    /// <summary>Gets the queue of an observer. It stays the same when they change the map.</summary>
-    /// <param name="observer">The observer.</param>
-    /// <returns>The queue.</returns>
-    public static WorkQueue For(IWorldObserver observer) => Observers.GetOrCreateValue(observer);
+    /// <summary>Gets a value indicating whether the caller is a part of what this queue is just doing.</summary>
+    public bool IsCaller => CurrentEntry.Value is { IsRunning: true } entry && entry.Queue == this;
 
     /// <summary>
     /// Waits until something is done. Inside of a queue it returns at once, because the work which is waited for may only
@@ -36,7 +33,7 @@ internal sealed class WorkQueue
     /// <returns>The task. It fails if the work failed.</returns>
     public static async ValueTask WaitAsync(TaskCompletionSource done)
     {
-        if (!IsInsideOfWork.Value)
+        if (CurrentEntry.Value is not { IsRunning: true })
         {
 #pragma warning disable VSTHRD003 // Another thread may be doing it. It never waits here, because it's inside of a queue.
             await done.Task.ConfigureAwait(false);
@@ -52,7 +49,7 @@ internal sealed class WorkQueue
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (this._lock)
         {
-            this._entries.Enqueue((work, done));
+            this._entries.Enqueue(new(this, work, done));
         }
 
         return done;
@@ -73,17 +70,19 @@ internal sealed class WorkQueue
             this._isRunning = true;
         }
 
-        // The value ends with this method, so that the caller doesn't get it.
-        IsInsideOfWork.Value = true;
         while (this.TryTake(out var entry))
         {
+            // The value ends with this method, so that the caller doesn't get it.
+            CurrentEntry.Value = entry;
             try
             {
                 await entry.Work().ConfigureAwait(false);
+                entry.IsRunning = false;
                 entry.Done.SetResult();
             }
             catch (Exception exception)
             {
+                entry.IsRunning = false;
                 entry.Done.SetException(exception);
 
                 // Often nobody waits for it, and that's fine.
@@ -92,12 +91,25 @@ internal sealed class WorkQueue
         }
     }
 
-    private bool TryTake(out (Func<ValueTask> Work, TaskCompletionSource Done) entry)
+    private bool TryTake([NotNullWhen(true)] out Entry? entry)
     {
         lock (this._lock)
         {
             this._isRunning = this._entries.TryDequeue(out entry);
             return this._isRunning;
         }
+    }
+
+    /// <summary>One piece of work.</summary>
+    private sealed class Entry(WorkQueue queue, Func<ValueTask> work, TaskCompletionSource done)
+    {
+        public WorkQueue Queue { get; } = queue;
+
+        public Func<ValueTask> Work { get; } = work;
+
+        public TaskCompletionSource Done { get; } = done;
+
+        /// <summary>Gets or sets a value indicating whether it hasn't ended yet. What it leaves in the background may live longer.</summary>
+        public bool IsRunning { get; set; } = true;
     }
 }

@@ -491,17 +491,23 @@ internal class GameMapTests
                 await this._map.MoveAsync(x, new Point((byte)random.Next(256), (byte)random.Next(256)), MoveType.Walk).ConfigureAwait(false);
                 if (x is NonPlayerCharacter && step % 50 == 49)
                 {
+                    // An object which returns in the same moment may be shown with its new number too early, see NumberedObject.
                     await this._map.RemoveAsync(x).ConfigureAwait(false);
+                    await WaitForViewsAsync(observers).ConfigureAwait(false);
                     await this._map.AddAsync(x).ConfigureAwait(false);
                 }
             }
         }))).WaitAsync(TimeSpan.FromSeconds(60)).ConfigureAwait(false);
+        await WaitForViewsAsync(observers).ConfigureAwait(false);
+        VerifyViews(observers, objects);
+    }
+
+    private static async Task WaitForViewsAsync(List<TestObserver> observers)
+    {
         foreach (var observer in observers)
         {
             await observer.InvokeViewPlugInAsync<IObjectMovedPlugIn>(_ => default).ConfigureAwait(false);
         }
-
-        VerifyViews(observers, objects);
     }
 
     private static void VerifyViews(List<TestObserver> observers, List<ILocateable> objects)

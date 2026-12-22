@@ -14,7 +14,7 @@ public interface IObservable
     /// <summary>Gets everybody who sees it. Use it only under the <see cref="ObserverLock"/>.</summary>
     ISet<IWorldObserver> Observers { get; }
 
-    /// <summary>Gets the lock for <see cref="Observers"/>.</summary>
+    /// <summary>Gets the lock for <see cref="Observers"/>. Nobody may show something or change the map while holding it.</summary>
     AsyncReaderWriterLock ObserverLock { get; }
 
     /// <summary>Adds somebody who sees it now.</summary>

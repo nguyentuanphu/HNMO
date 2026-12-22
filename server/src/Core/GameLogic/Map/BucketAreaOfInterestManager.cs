@@ -13,14 +13,13 @@ using HNMO.Pathfinding;
 /// </summary>
 /// <remarks>
 /// One lock covers everything which changes. Under it, the messages are put into the queues of the observers, so that
-/// each of them is told in the order in which things happened. The lists of observers of the objects have a queue of
+/// each of them is told in the order in which things happened. The lists of observers of the objects have queues of
 /// their own, because they must not depend on clients.
 /// Unconfirmed: that an observer always sees itself, and that whoever leaves the map isn't told what they don't see anymore.
 /// </remarks>
 public sealed class BucketAreaOfInterestManager : IAreaOfInterestManager
 {
     private readonly Lock _lock = new();
-    private readonly WorkQueue _links = new();
     private readonly BucketMap<ILocateable> _map = new();
     private readonly Dictionary<ILocateable, Entry> _entries = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<Bucket<ILocateable>, List<Entry>> _watchers = [];
@@ -31,11 +30,6 @@ public sealed class BucketAreaOfInterestManager : IAreaOfInterestManager
         var change = new Change();
         lock (this._lock)
         {
-            if (obj is IBucketMapObserver { ObservingBuckets.Count: > 0 })
-            {
-                throw new InvalidOperationException("The observer is still on another map.");
-            }
-
             var bucket = this._map[obj.Position];
             var entry = new Entry(obj, bucket);
             if (!this._entries.TryAdd(obj, entry))
@@ -55,7 +49,7 @@ public sealed class BucketAreaOfInterestManager : IAreaOfInterestManager
                 change.Appear(entry, seen, false);
             }
 
-            return change.Finish(bucket, this._links);
+            return change.Finish(bucket);
         }
     }
 
@@ -81,7 +75,7 @@ public sealed class BucketAreaOfInterestManager : IAreaOfInterestManager
                 change.Disappear(watcher, [obj]);
             }
 
-            return change.Finish(entry.Bucket, this._links);
+            return change.Finish(entry.Bucket);
         }
     }
 
@@ -123,7 +117,7 @@ public sealed class BucketAreaOfInterestManager : IAreaOfInterestManager
                 staying.ForEach(watcher => change.Show(watcher, x => moved.IsCurrent ? x.ShowAsync<IObjectMovedPlugIn>(view => view.ObjectMovedAsync(obj, moveType)) : default));
             }
 
-            return change.Finish(entry.Bucket, this._links);
+            return change.Finish(entry.Bucket);
         }
     }
 
@@ -209,12 +203,12 @@ public sealed class BucketAreaOfInterestManager : IAreaOfInterestManager
     private sealed class Change
     {
         private readonly List<WorkQueue> _queues = [];
-        private readonly List<Func<ValueTask>> _links = [];
+        private readonly List<(WorkQueue Queue, TaskCompletionSource Done)> _links = [];
 
         public void Appear(Entry watcher, List<ILocateable> objects, bool isNew)
         {
             NumberedObject[] numbered = [.. objects.Select(x => new NumberedObject(x))];
-            this._links.AddRange(objects.OfType<IObservable>().Select(x => new Func<ValueTask>(() => x.AddObserverAsync(watcher.Observer!))));
+            this.Link(objects, x => x.AddObserverAsync(watcher.Observer!));
             this.Show(watcher, x => ScopeViews.AppearAsync(x, numbered, watcher.NotShown, isNew));
         }
 
@@ -225,43 +219,41 @@ public sealed class BucketAreaOfInterestManager : IAreaOfInterestManager
             this.Show(watcher, x => ScopeViews.DisappearAsync(x, numbered, watcher.NotShown));
         }
 
-        public void Detach(IWorldObserver observer, List<ILocateable> objects)
-            => this._links.AddRange(objects.OfType<IObservable>().Select(x => new Func<ValueTask>(() => x.RemoveObserverAsync(observer))));
+        public void Detach(IWorldObserver observer, List<ILocateable> objects) => this.Link(objects, x => x.RemoveObserverAsync(observer));
 
         public void Show(Entry watcher, Func<IWorldObserver, ValueTask> show)
         {
-            var queue = WorkQueue.For(watcher.Observer!);
+            var queue = MapPresence.Of(watcher.Observer!).Views;
             queue.Add(() => show(watcher.Observer!));
             this._queues.Add(queue);
         }
 
-        public AreaChange Finish(Bucket<ILocateable> bucket, WorkQueue links)
-        {
-            var linked = this._links.Count == 0 ? null : links.Add(this.LinkAsync);
-            return new(bucket, () => this.ShowAsync(links, linked));
-        }
+        public AreaChange Finish(Bucket<ILocateable> bucket) => new(bucket, this.ShowAsync);
 
-        private async ValueTask LinkAsync()
+        private void Link(List<ILocateable> objects, Func<IObservable, ValueTask> change)
         {
-            foreach (var link in this._links)
+            foreach (var observable in objects.OfType<IObservable>())
             {
-                await link().ConfigureAwait(false);
+                var queue = MapPresence.Of(observable).Links;
+                this._links.Add((queue, queue.Add(() => change(observable))));
             }
         }
 
-        private async ValueTask ShowAsync(WorkQueue links, TaskCompletionSource? linked)
+        private async ValueTask ShowAsync()
         {
-            if (linked is not null)
+            this._links.ForEach(x => x.Queue.Start());
+            try
             {
-                links.Start();
-
-                // This also has to be waited for inside of a view. It's no problem, because it never depends on one.
+                // This also has to be waited for inside of a view. It's no problem as long as nobody keeps the observer
+                // lock of an object while showing something.
 #pragma warning disable VSTHRD003
-                await linked.Task.ConfigureAwait(false);
+                await Task.WhenAll(this._links.Select(x => x.Done.Task)).ConfigureAwait(false);
 #pragma warning restore VSTHRD003
             }
-
-            this._queues.ForEach(x => x.Start());
+            finally
+            {
+                this._queues.ForEach(x => x.Start());
+            }
         }
     }
 }

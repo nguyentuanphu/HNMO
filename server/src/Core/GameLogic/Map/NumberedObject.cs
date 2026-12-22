@@ -9,7 +9,9 @@ namespace HNMO.GameLogic;
 /// </summary>
 /// <remarks>
 /// Until an observer is told, the object may have left the map, and it may be back with another number.
-/// A view has to read the number of an object at once when it's called, not after waiting for something.
+/// A view has to read the number of an object at once when it's called, not after waiting for something. One gap remains:
+/// if the number changes between the check and the view, the view gets the new one. So an object should not return to a map
+/// in the same moment in which it leaves.
 /// </remarks>
 /// <param name="obj">The object.</param>
 internal sealed class NumberedObject(ILocateable obj) : IIdentifiable
