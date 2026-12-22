@@ -422,4 +422,35 @@ public class I312GrandfatherProtectionTests
             }));
         });
     }
+
+    /// <summary>Verifies a 1-season unlinked host still boots its single enabled season even if that season is in UnknownProbeSeasons.</summary>
+    [Test]
+    public void EvaluateBoot_SingleSeasonUnlinkedHost_AdmitsSingleSeasonEvenWhenInUnknownProbeSeasons()
+    {
+        var settingsPath = Path.Combine(this._saveDir, HostSettingsStore.FileName);
+        File.WriteAllText(
+            settingsPath,
+            """{ "seasonSixEnabled": true, "seasonNineEnabled": false, "arenaEnabled": false, "classicEnabled": false }""");
+
+        GrandfatherSealStore.RegisterPre108TriStateDatabaseProbe(_ =>
+            Pre108RealmDatabaseProbe.DetectWithProbeTriState("hnmo", db =>
+                string.Equals(db, "hnmo", StringComparison.OrdinalIgnoreCase)
+                    ? Pre108DatabaseProbeState.NotKnown
+                    : Pre108DatabaseProbeState.NoneFound));
+
+        var eval = GrandfatherSealStore.EvaluateOrRecordFirstStartWithStatus(this._saveDir);
+        var loaded = HostSettingsStore.LoadOrMigrate(settingsPath, null, null);
+        var admission = new SeasonAdmissionService(
+            this._saveDir,
+            linkStatusReader: () => new HostHubLinkStatus(false, null, null, [], null, "not-linked"));
+        var boot = admission.EvaluateBoot(loaded);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(eval.SealWritten, Is.False);
+            Assert.That(eval.UnknownSeasons, Is.EquivalentTo(new[] { HnmoSeasonInstance.SeasonSix }));
+            Assert.That(boot.Decision.Allowed, Is.True);
+            Assert.That(boot.PermittedSeasons, Is.EquivalentTo(new[] { HnmoSeasonInstance.SeasonSix }));
+        });
+    }
 }

@@ -345,8 +345,11 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
         var enabledSeasons = HnmoSeasonInstance.EnabledPlayableSeasons(settings);
         if (decision.Allowed)
         {
-            var permitted = new HashSet<string>(enabledSeasons.Where(s => !unknown.Contains(s)), StringComparer.OrdinalIgnoreCase);
-            if (permitted.Count < enabledSeasons.Count)
+            var excludeUnknown = !linkStatus.IsLinked && enabledSeasons.Count > UnlinkedMaxSeasons;
+            var permitted = excludeUnknown
+                ? new HashSet<string>(enabledSeasons.Where(s => !unknown.Contains(s)), StringComparer.OrdinalIgnoreCase)
+                : new HashSet<string>(enabledSeasons, StringComparer.OrdinalIgnoreCase);
+            if (excludeUnknown && permitted.Count < enabledSeasons.Count)
             {
                 decision = new SeasonAdmissionDecision(
                     false,
@@ -359,7 +362,7 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
                     LinkStatus: decision.LinkStatus);
             }
 
-            return new SeasonAdmissionBootPlan(decision, permitted, unknown);
+            return new SeasonAdmissionBootPlan(decision, permitted, excludeUnknown ? unknown : null);
         }
 
         if (string.Equals(decision.ReasonKey, SeasonAdmissionRules.HubLinkRequiredErrorKey, StringComparison.Ordinal))
