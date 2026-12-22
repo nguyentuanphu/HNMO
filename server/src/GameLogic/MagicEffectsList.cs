@@ -387,11 +387,12 @@ public class MagicEffectsList : AsyncDisposable
     private bool UpdateEffect(MagicEffect effect)
     {
         MagicEffect magicEffect = this._activeEffects[effect.Id];
-        if (magicEffect.IsDisposed || magicEffect.IsDisposing)
+        if (magicEffect.IsTimedOut || magicEffect.IsDisposed || magicEffect.IsDisposing)
         {
-            // Stale corpse entry from a publish race: drop it with its
-            // bookkeeping and track the fresh effect instead of calling
-            // ResetTimer() on a dead timer, which would throw.
+            // Stale corpse entry from a publish race, or an effect whose
+            // time is just over: drop it with its bookkeeping and track the
+            // fresh effect instead of calling ResetTimer() on a dead timer,
+            // which would throw.
             this._activeEffects.Remove(magicEffect.Id);
             this._contains[magicEffect.Id] = false;
             foreach (var powerUp in magicEffect.PowerUpElements)

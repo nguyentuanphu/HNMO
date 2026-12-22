@@ -208,11 +208,78 @@ public class MagicEffectTimerTests
         }
     }
 
+    /// <summary>
+    /// An effect which is renewed after its time was over, but before it was removed, stays active: the renewal replaces
+    /// it, and the late removal of the old effect doesn't take the new one away.
+    /// </summary>
+    /// <param name="renewedValue">The value of the renewing effect; the old one has 2. Even a weaker effect counts,
+    /// because nothing of the old one is left.</param>
+    [TestCase(2)]
+    [TestCase(1)]
+    public async Task EffectRenewedInTheMomentItEndsStaysActiveAsync(int renewedValue)
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var player = await PlayerTestHelper.CreateOfflineLevelingPlayerAsync(gameContext).ConfigureAwait(false);
+        var effects = player.MagicEffectList;
+        var definition = new MagicEffectDefinition { Number = 1 };
+        var before = player.Attributes![Stats.IsFrozen];
+        var ending = new PausedRemovalEffect(TimeSpan.FromMilliseconds(50), definition, CreatePowerUp(2));
+
+        try
+        {
+            await effects.AddEffectAsync(ending).ConfigureAwait(false);
+            await ending.RemovalBegun.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+
+            await effects.AddEffectAsync(new MagicEffect(TimeSpan.FromMinutes(10), definition, CreatePowerUp(renewedValue))).ConfigureAwait(false);
+            ending.ContinueRemoval();
+            await ending.Removed.WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+
+            Assert.That(effects.TryGetEffect(1, out var active), Is.True, "the renewed effect is still active");
+            Assert.That(active!.TimeLeft, Is.GreaterThan(TimeSpan.FromMinutes(9)));
+            Assert.That(player.Attributes[Stats.IsFrozen], Is.EqualTo(before + renewedValue), "its power-up counts exactly once");
+        }
+        finally
+        {
+            ending.ContinueRemoval();
+            await effects.ClearAllEffectsAsync().ConfigureAwait(false);
+        }
+
+        Assert.That(player.Attributes[Stats.IsFrozen], Is.EqualTo(before));
+    }
+
+    private static MagicEffect.ElementWithTarget CreatePowerUp(float value)
+        => new(new SimpleElement(value, AggregateType.AddRaw), Stats.IsFrozen);
+
     private static MagicEffect CreateEffect(short id, AttributeDefinition target)
     {
         return new MagicEffect(
             TimeSpan.FromMinutes(10),
             new MagicEffectDefinition { Number = id },
             new MagicEffect.ElementWithTarget(new SimpleElement(1, AggregateType.AddRaw), target));
+    }
+
+    /// <summary>
+    /// An effect which waits between the end of its time and its removal, like a timer thread which is paused there.
+    /// </summary>
+    private sealed class PausedRemovalEffect(TimeSpan duration, MagicEffectDefinition definition, params MagicEffect.ElementWithTarget[] powerUps)
+        : MagicEffect(duration, definition, powerUps)
+    {
+        private readonly TaskCompletionSource _removalBegun = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _continue = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _removed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task RemovalBegun => this._removalBegun.Task;
+
+        public Task Removed => this._removed.Task;
+
+        public void ContinueRemoval() => this._continue.TrySetResult();
+
+        protected override async ValueTask RemoveAfterTimeOutAsync()
+        {
+            this._removalBegun.TrySetResult();
+            await this._continue.Task.ConfigureAwait(false);
+            await base.RemoveAfterTimeOutAsync().ConfigureAwait(false);
+            this._removed.TrySetResult();
+        }
     }
 }

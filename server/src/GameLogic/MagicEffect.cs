@@ -19,6 +19,7 @@ public class MagicEffect : AsyncDisposable
     private readonly Lock _timerSync = new();
     private long _finishAtTimestamp;
     private bool _timerDisposed;
+    private volatile bool _isTimedOut;
 
     /// <summary>
     /// Gets or sets the longest period of the timer. A <see cref="System.Threading.Timer"/> period is at most
@@ -121,6 +122,12 @@ public class MagicEffect : AsyncDisposable
     public MagicEffectDefinition Definition { get; }
 
     /// <summary>
+    /// Gets a value indicating whether the time of the effect is over and its removal has begun. From then on it can't
+    /// be renewed anymore: who wants to renew it has to replace it by a new effect.
+    /// </summary>
+    internal bool IsTimedOut => this._isTimedOut;
+
+    /// <summary>
     /// Resets the timer.
     /// </summary>
     public void ResetTimer()
@@ -132,14 +139,14 @@ public class MagicEffect : AsyncDisposable
     }
 
     /// <summary>
-    /// Attempts to reset the timer if the effect has not been disposed or started disposing.
+    /// Attempts to reset the timer if the effect has not timed out, been disposed or started disposing.
     /// </summary>
     /// <returns><see langword="true"/> if the timer was reset; otherwise <see langword="false"/>.</returns>
     internal bool TryResetTimer()
     {
         lock (this._timerSync)
         {
-            if (this.IsDisposed || this.IsDisposing || this._timerDisposed)
+            if (this._isTimedOut || this.IsDisposed || this.IsDisposing || this._timerDisposed)
             {
                 return false;
             }
@@ -177,7 +184,7 @@ public class MagicEffect : AsyncDisposable
 
         lock (this._timerSync)
         {
-            if (this.IsDisposed || this.IsDisposing || this._timerDisposed)
+            if (this._isTimedOut || this.IsDisposed || this.IsDisposing || this._timerDisposed)
             {
                 return false;
             }
@@ -196,6 +203,11 @@ public class MagicEffect : AsyncDisposable
             return true;
         }
     }
+
+    /// <summary>
+    /// Removes the effect after its time is over.
+    /// </summary>
+    protected virtual ValueTask RemoveAfterTimeOutAsync() => this.DisposeAsync();
 
     /// <inheritdoc/>
     protected override async ValueTask DisposeAsyncCore()
@@ -247,9 +259,13 @@ public class MagicEffect : AsyncDisposable
                     this._finishTimer.Change(TimerPeriod(left), Timeout.Infinite);
                     return;
                 }
+
+                // Decided while holding the lock: a renewal either came before and is seen above, or finds the effect
+                // timed out and replaces it. It can't renew an effect which is removed right after.
+                this._isTimedOut = true;
             }
 
-            await this.DisposeAsync().ConfigureAwait(false);
+            await this.RemoveAfterTimeOutAsync().ConfigureAwait(false);
         }
         catch (Exception ex)
         {
