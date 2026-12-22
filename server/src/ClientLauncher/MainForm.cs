@@ -48,14 +48,21 @@ public partial class MainForm : Form
     private readonly List<SavedServerEntry> _lanServers = new();
     private readonly HostProfileResult _hostProfile;
     private readonly CancellationTokenSource _lifetimeCts = new();
+    private readonly Dictionary<(float Size, FontStyle Style), Font> _fontCache = new();
     private string _clientDir;
     private CancellationTokenSource? _activeLogoCts;
     private SavedServerEntry? _boundLogoServer;
     private string? _boundLogoUrl;
     private int _logoRequestGeneration;
+    private int _serverRefreshGeneration;
+    private bool _isRelayoutingShell;
+    private bool _isRelayoutingServerCards;
+    private bool _isPlayButtonHovered;
+    private bool _isPlayButtonPressed;
+    private bool _isResuming;
+    private bool _resourcesDisposed;
     private volatile bool _isClosingOrDisposed;
     private Icon? _ownedLauncherIcon;
-    private IntPtr _launcherIconHandle;
     private SavedServerEntry? _selectedServer;
     private string _language = "en";
     private string? _pendingTicketUser;
@@ -183,6 +190,46 @@ public partial class MainForm : Form
         this._heroActionsPanel.SizeChanged += (_, _) => this.LayoutHeroActionsRow();
         this._newsPreviewCard.SizeChanged += (_, _) => this.LayoutNewsHeaderRow();
         this._serverCardsPanel.SizeChanged += (_, _) => this.RelayoutServerCards();
+        this._playButton.MouseEnter += (_, _) =>
+        {
+            this._isPlayButtonHovered = true;
+            this._playButton.Invalidate();
+        };
+        this._playButton.MouseLeave += (_, _) =>
+        {
+            this._isPlayButtonHovered = false;
+            this._isPlayButtonPressed = false;
+            this._playButton.Invalidate();
+        };
+        this._playButton.MouseDown += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Left)
+            {
+                this._isPlayButtonPressed = true;
+                this._playButton.Invalidate();
+            }
+        };
+        this._playButton.MouseUp += (_, _) =>
+        {
+            this._isPlayButtonPressed = false;
+            this._playButton.Invalidate();
+        };
+        this._playButton.GotFocus += (_, _) => this._playButton.Invalidate();
+        this._playButton.LostFocus += (_, _) =>
+        {
+            this._isPlayButtonPressed = false;
+            this._playButton.Invalidate();
+        };
+        this._playButton.EnabledChanged += (_, _) =>
+        {
+            if (!this._playButton.Enabled)
+            {
+                this._isPlayButtonHovered = false;
+                this._isPlayButtonPressed = false;
+            }
+
+            this._playButton.Invalidate();
+        };
         this.RefreshServerList(selected ?? this._servers.FirstOrDefault());
         this.ApplyLocalization();
         this.RelayoutShellContent();
@@ -239,6 +286,10 @@ public partial class MainForm : Form
     /// <summary>Gets or sets a value indicating whether modal MessageBox popups are suppressed during tests.</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal bool SuppressMessageBoxesForTests { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether catalog refreshes skip writing user AppData during tests.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal bool SkipCatalogSaveForTests { get; set; }
 
     /// <summary>Gets or sets a value indicating whether update confirmation prompts auto-accept during tests.</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
@@ -335,6 +386,7 @@ public partial class MainForm : Form
     public void SetTransientProgress(string message)
     {
         this._progressLabel.Text = message;
+        this._progressLabel.Visible = !string.IsNullOrEmpty(message);
     }
 
     /// <summary>Clears any transient progress text and hides the progress bar.</summary>
@@ -343,6 +395,7 @@ public partial class MainForm : Form
         this._updateProgressBar.Visible = false;
         this._updateProgressBar.Value = 0;
         this._progressLabel.Text = string.Empty;
+        this._progressLabel.Visible = false;
     }
 
     /// <summary>Applies an <c>hnmo://join?...</c> request forwarded from another launcher invocation.</summary>
@@ -360,19 +413,27 @@ public partial class MainForm : Form
         _ = this.HandleJoinedServerAsync(selected);
     }
 
-    /// <summary>Builds the default offline season list including Classic 0.97d when live metadata is unavailable.</summary>
+    /// <summary>Builds the default offline season list including Arena and Classic 0.97d when live metadata is unavailable.</summary>
     /// <param name="basePort">Primary connect server port.</param>
-    /// <returns>The ordered list of fallback realms (<c>s6</c>, <c>s9</c>, <c>classic</c>).</returns>
+    /// <returns>The ordered list of fallback realms (<c>s6</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>).</returns>
     internal static IReadOnlyList<ServerSeasonOption> BuildOfflineFallbackSeasons(int basePort = 44406)
     {
         var effectiveBase = basePort is >= 1 and <= 65535 ? basePort : 44406;
-        var s9Port = effectiveBase + 100 <= 65535 ? effectiveBase + 100 : 44506;
-        var classicPort = effectiveBase + 300 <= 65535 ? effectiveBase + 300 : 44706;
+        var s9Port = effectiveBase + ServerCatalog.GetDefaultSeasonPortOffset("s9") <= 65535
+            ? effectiveBase + ServerCatalog.GetDefaultSeasonPortOffset("s9")
+            : 44506;
+        var arenaPort = effectiveBase + ServerCatalog.GetDefaultSeasonPortOffset("arena") <= 65535
+            ? effectiveBase + ServerCatalog.GetDefaultSeasonPortOffset("arena")
+            : 44606;
+        var classicPort = effectiveBase + ServerCatalog.GetDefaultSeasonPortOffset("classic") <= 65535
+            ? effectiveBase + ServerCatalog.GetDefaultSeasonPortOffset("classic")
+            : 44706;
         return new List<ServerSeasonOption>
         {
-            new() { Id = "s6", Name = "Season 6.3", Port = effectiveBase, Online = true },
-            new() { Id = "s9", Name = "Season 9", Port = s9Port, Online = true },
-            new() { Id = "classic", Name = "Classic 0.97d", Port = classicPort, Online = true },
+            new() { Id = "s6", Name = "Season 6.3", Badge = "S6.3", Port = effectiveBase, Online = true },
+            new() { Id = "s9", Name = "Season 9", Badge = "S9", Port = s9Port, Online = true },
+            new() { Id = "arena", Name = "Arena", Badge = "Arena", Port = arenaPort, Online = true },
+            new() { Id = "classic", Name = "Classic 0.97d", Badge = "Classic", Port = classicPort, Online = true },
         };
     }
 
@@ -388,13 +449,20 @@ public partial class MainForm : Form
 
     /// <summary>Selects a server entry and refreshes bindings (used by tests and card clicks).</summary>
     /// <param name="entry">The server to select.</param>
-    internal void SelectServer(SavedServerEntry entry)
+    internal void SelectServer(SavedServerEntry entry) =>
+        this.SelectServer(entry, refreshDetails: !this.SuppressMessageBoxesForTests);
+
+    /// <summary>Selects a server entry, updates bindings, and optionally refreshes metadata from <c>launcher-info</c>.</summary>
+    /// <param name="entry">The server to select.</param>
+    /// <param name="refreshDetails">Whether to trigger an asynchronous <c>launcher-info</c> refresh.</param>
+    internal void SelectServer(SavedServerEntry entry, bool refreshDetails)
     {
         if (this._isUpdating)
         {
             return;
         }
 
+        this._serverRefreshGeneration++;
         this.ClearTransientProgress();
         this._selectedServer = entry;
         this.RebuildServerCards();
@@ -405,6 +473,11 @@ public partial class MainForm : Form
             && !this._logoLoader.TryGetCached(sel.LogoUrl!, out _))
         {
             _ = this.LoadServerLogoAsync(sel);
+        }
+
+        if (refreshDetails && (!string.IsNullOrWhiteSpace(entry.WebsiteUrl) || entry.IsLanDiscovered))
+        {
+            _ = this.RefreshServerDetailsAsync(entry);
         }
     }
 
@@ -520,39 +593,68 @@ public partial class MainForm : Form
         this.ApplyResponsiveBounds(Screen.FromControl(this).WorkingArea, clampPosition: this.StartPosition != FormStartPosition.Manual);
     }
 
-    /// <summary>Re-clamps responsive bounds when moving to a display with a different DPI scale factor.</summary>
+    /// <summary>Rebuilds DPI-sensitive dynamic controls and clamps bounds when moving to a display with a different DPI scale factor.</summary>
+    protected override void OnDpiChanged(DpiChangedEventArgs e)
+    {
+        base.OnDpiChanged(e);
+        this.HandleDpiChanged();
+    }
+
+    /// <summary>Re-clamps responsive bounds when parent DPI changes.</summary>
     protected override void OnDpiChangedAfterParent(EventArgs e)
     {
         base.OnDpiChangedAfterParent(e);
+        this.HandleDpiChanged();
+    }
+
+    private void HandleDpiChanged()
+    {
+        if (this._isClosingOrDisposed || this.IsDisposed || this.Disposing)
+        {
+            return;
+        }
+
+        this.RebuildServerCards();
+        this.RebuildRealmChips(this._selectedServer);
         this.ApplyResponsiveBounds(Screen.FromControl(this).WorkingArea, clampPosition: false);
+        this.LayoutHeroActionsRow();
+        this.LayoutNewsHeaderRow();
     }
 
     /// <summary>Builds the Mock-up V2 Support modal content without blocking tests.</summary>
     internal Form CreateSupportDialog()
     {
-        var dialog = this.ConfigureResponsiveModalDialog(new Form
+        var dialog = new Form
         {
-            Width = 460,
-            Height = 420,
+            ClientSize = new Size(460, 400),
             BackColor = BgWindow,
             ForeColor = TextLight,
-            Font = new Font("Segoe UI", 9.5F),
+            Font = this.GetCachedFont(9.5F),
             Text = LauncherLocalization.Get("ClientSupportTitle", this._language),
             StartPosition = FormStartPosition.CenterParent,
             FormBorderStyle = FormBorderStyle.FixedDialog,
             MaximizeBox = false,
             MinimizeBox = false,
-        });
+        };
+        dialog.SuspendLayout();
 
-        var stack = new FlowLayoutPanel
+        var scrollHost = new Panel
         {
             Dock = DockStyle.Fill,
-            FlowDirection = FlowDirection.TopDown,
-            WrapContents = false,
             AutoScroll = true,
-            Padding = new Padding(18, 16, 18, 16),
             BackColor = BgWindow,
         };
+        var stack = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 1,
+            Padding = new Padding(18, 16, 18, 16),
+            Margin = Padding.Empty,
+            BackColor = BgWindow,
+        };
+        stack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
 
         stack.Controls.Add(this.BuildModalActionCard(
             LauncherLocalization.Get("RepairFiles", this._language),
@@ -600,19 +702,21 @@ public partial class MainForm : Form
             {
                 var linksHeader = new Label
                 {
-                    Width = 400,
-                    Height = 22,
+                    Dock = DockStyle.Fill,
+                    AutoSize = true,
                     Margin = new Padding(0, 8, 0, 4),
                     ForeColor = TextMuted,
-                    Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+                    Font = this.GetCachedFont(8.5F, FontStyle.Bold),
                     Text = LauncherLocalization.Get("CommunitySupportLinks", this._language),
+                    UseMnemonic = false,
                 };
                 stack.Controls.Add(linksHeader);
 
                 var linkFlow = new FlowLayoutPanel
                 {
-                    Width = 400,
+                    Dock = DockStyle.Fill,
                     AutoSize = true,
+                    AutoSizeMode = AutoSizeMode.GrowAndShrink,
                     WrapContents = true,
                     BackColor = BgWindow,
                     Margin = new Padding(0, 0, 0, 8),
@@ -623,13 +727,15 @@ public partial class MainForm : Form
                     var linkBtn = new Button
                     {
                         AutoSize = true,
-                        Height = 30,
-                        Padding = new Padding(10, 0, 10, 0),
+                        AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                        MinimumSize = new Size(0, 30),
+                        Padding = new Padding(10, 4, 10, 4),
                         Margin = new Padding(0, 0, 8, 6),
                         FlatStyle = FlatStyle.Flat,
                         BackColor = BgButton,
                         ForeColor = TextLight,
                         Text = $"{label} ›",
+                        UseMnemonic = false,
                         UseVisualStyleBackColor = false,
                         Cursor = Cursors.Hand,
                     };
@@ -646,41 +752,54 @@ public partial class MainForm : Form
         // Collapsible advanced password fallback backed by DPAPI
         var pwdToggleBtn = new Button
         {
-            Width = 400,
-            Height = 32,
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(0, 34),
             Margin = new Padding(0, 4, 0, 4),
             FlatStyle = FlatStyle.Flat,
             BackColor = BgCard,
             ForeColor = TextMuted,
             TextAlign = ContentAlignment.MiddleLeft,
-            Padding = new Padding(10, 0, 10, 0),
+            Padding = new Padding(10, 4, 10, 4),
             Text = LauncherLocalization.Get(this._passwordRowPanel.Visible ? "HidePasswordLogin" : "UsePasswordInstead", this._language),
+            UseMnemonic = false,
             UseVisualStyleBackColor = false,
             Cursor = Cursors.Hand,
         };
         pwdToggleBtn.FlatAppearance.BorderColor = BorderMuted;
         pwdToggleBtn.FlatAppearance.BorderSize = 1;
 
-        var pwdPanel = new Panel
+        var pwdPanel = new TableLayoutPanel
         {
-            Width = 400,
-            Height = 96,
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 2,
+            RowCount = 3,
             BackColor = BgInner,
             Padding = new Padding(10),
             Visible = this._passwordRowPanel.Visible,
             Margin = new Padding(0, 0, 0, 8),
         };
-        var userLbl = new Label { Left = 10, Top = 10, Width = 84, ForeColor = TextMuted, Text = LauncherLocalization.Get("Username", this._language) };
-        var userBox = new TextBox { Left = 100, Top = 8, Width = 170, BackColor = BgWindow, ForeColor = TextLight, Text = this._usernameTextBox.Text };
-        var passLbl = new Label { Left = 10, Top = 38, Width = 84, ForeColor = TextMuted, Text = LauncherLocalization.Get("Password", this._language) };
-        var passBox = new TextBox { Left = 100, Top = 36, Width = 170, BackColor = BgWindow, ForeColor = TextLight, UseSystemPasswordChar = true, Text = this._passwordTextBox.Text };
-        var remCheck = new CheckBox { Left = 100, Top = 66, Width = 180, ForeColor = TextLight, Text = LauncherLocalization.Get("RememberMe", this._language), Checked = this._rememberMeCheckBox.Checked };
+        pwdPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        pwdPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+
+        var userLbl = new Label { AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 4, 8, 4), ForeColor = TextMuted, Text = LauncherLocalization.Get("Username", this._language), UseMnemonic = false };
+        var userBox = new TextBox { Dock = DockStyle.Fill, Margin = new Padding(0, 2, 0, 6), BackColor = BgWindow, ForeColor = TextLight, Text = this._usernameTextBox.Text };
+        var passLbl = new Label { AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 4, 8, 4), ForeColor = TextMuted, Text = LauncherLocalization.Get("Password", this._language), UseMnemonic = false };
+        var passBox = new TextBox { Dock = DockStyle.Fill, Margin = new Padding(0, 2, 0, 6), BackColor = BgWindow, ForeColor = TextLight, UseSystemPasswordChar = true, Text = this._passwordTextBox.Text };
+        var remCheck = new CheckBox { AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 2, 0, 0), ForeColor = TextLight, Text = LauncherLocalization.Get("RememberMe", this._language), Checked = this._rememberMeCheckBox.Checked, UseMnemonic = false };
 
         userBox.TextChanged += (_, _) => this._usernameTextBox.Text = userBox.Text;
         passBox.TextChanged += (_, _) => this._passwordTextBox.Text = passBox.Text;
         remCheck.CheckedChanged += (_, _) => this._rememberMeCheckBox.Checked = remCheck.Checked;
 
-        pwdPanel.Controls.AddRange(new Control[] { userLbl, userBox, passLbl, passBox, remCheck });
+        pwdPanel.Controls.Add(userLbl, 0, 0);
+        pwdPanel.Controls.Add(userBox, 1, 0);
+        pwdPanel.Controls.Add(passLbl, 0, 1);
+        pwdPanel.Controls.Add(passBox, 1, 1);
+        pwdPanel.Controls.Add(remCheck, 1, 2);
         pwdToggleBtn.Click += (_, _) =>
         {
             this._passwordRowPanel.Visible = !this._passwordRowPanel.Visible;
@@ -695,50 +814,64 @@ public partial class MainForm : Form
 
         var closeBtn = new Button
         {
-            Width = 100,
-            Height = 32,
-            Margin = new Padding(300, 6, 0, 0),
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(100, 32),
+            Anchor = AnchorStyles.Right,
+            Margin = new Padding(0, 8, 0, 0),
+            Padding = new Padding(12, 4, 12, 4),
             FlatStyle = FlatStyle.Flat,
             BackColor = BgButton,
             ForeColor = TextLight,
             Text = LauncherLocalization.Get("Close", this._language),
             DialogResult = DialogResult.OK,
+            UseMnemonic = false,
             UseVisualStyleBackColor = false,
         };
         closeBtn.FlatAppearance.BorderColor = BorderMuted;
         closeBtn.FlatAppearance.BorderSize = 1;
         stack.Controls.Add(closeBtn);
 
-        dialog.Controls.Add(stack);
+        scrollHost.Controls.Add(stack);
+        dialog.Controls.Add(scrollHost);
         dialog.CancelButton = closeBtn;
-        return dialog;
+        return this.ConfigureResponsiveModalDialog(dialog);
     }
 
     /// <summary>Builds the Mock-up V2 <c>⋯</c> Server List Actions modal without blocking tests.</summary>
     internal Form CreateServerMenuDialog()
     {
-        var dialog = this.ConfigureResponsiveModalDialog(new Form
+        var dialog = new Form
         {
-            Width = 420,
-            Height = 250,
+            ClientSize = new Size(420, 250),
             BackColor = BgWindow,
             ForeColor = TextLight,
-            Font = new Font("Segoe UI", 9.5F),
+            Font = this.GetCachedFont(9.5F),
             Text = LauncherLocalization.Get("ServerListActionsTitle", this._language),
             StartPosition = FormStartPosition.CenterParent,
             FormBorderStyle = FormBorderStyle.FixedDialog,
             MaximizeBox = false,
             MinimizeBox = false,
-        });
+        };
+        dialog.SuspendLayout();
 
-        var stack = new FlowLayoutPanel
+        var scrollHost = new Panel
         {
             Dock = DockStyle.Fill,
-            FlowDirection = FlowDirection.TopDown,
-            WrapContents = false,
-            Padding = new Padding(18, 16, 18, 16),
+            AutoScroll = true,
             BackColor = BgWindow,
         };
+        var stack = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 1,
+            Padding = new Padding(18, 16, 18, 16),
+            Margin = Padding.Empty,
+            BackColor = BgWindow,
+        };
+        stack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
 
         stack.Controls.Add(this.BuildModalActionCard(
             LauncherLocalization.Get("AddServerShort", this._language),
@@ -758,68 +891,106 @@ public partial class MainForm : Form
                 _ = this.DiscoverLanServersAsync();
             }));
 
+        var selectedSaved = this._selectedServer is not null
+            ? this._servers.FirstOrDefault(s => ReferenceEquals(s, this._selectedServer) || AreSameServer(s, this._selectedServer))
+            : null;
+        if (selectedSaved is not null)
+        {
+            stack.Controls.Add(this.BuildModalActionCard(
+                LauncherLocalization.Get("EditServerShort", this._language),
+                string.Format(CultureInfo.CurrentCulture, LauncherLocalization.Get("EditServerDetail", this._language), selectedSaved.Name),
+                () =>
+                {
+                    dialog.Close();
+                    this.ShowEditServerPrompt(selectedSaved);
+                }));
+
+            stack.Controls.Add(this.BuildModalActionCard(
+                LauncherLocalization.Get("RemoveServerShort", this._language),
+                string.Format(CultureInfo.CurrentCulture, LauncherLocalization.Get("RemoveServerDetail", this._language), selectedSaved.Name),
+                () =>
+                {
+                    dialog.Close();
+                    this.PromptRemoveServer(selectedSaved);
+                }));
+        }
+
         var closeBtn = new Button
         {
-            Width = 100,
-            Height = 32,
-            Margin = new Padding(260, 8, 0, 0),
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(100, 32),
+            Anchor = AnchorStyles.Right,
+            Margin = new Padding(0, 8, 0, 0),
+            Padding = new Padding(12, 4, 12, 4),
             FlatStyle = FlatStyle.Flat,
             BackColor = BgButton,
             ForeColor = TextLight,
             Text = LauncherLocalization.Get("Close", this._language),
             DialogResult = DialogResult.Cancel,
+            UseMnemonic = false,
             UseVisualStyleBackColor = false,
         };
         closeBtn.FlatAppearance.BorderColor = BorderMuted;
         closeBtn.FlatAppearance.BorderSize = 1;
         stack.Controls.Add(closeBtn);
 
-        dialog.Controls.Add(stack);
+        scrollHost.Controls.Add(stack);
+        dialog.Controls.Add(scrollHost);
         dialog.CancelButton = closeBtn;
-        return dialog;
+        return this.ConfigureResponsiveModalDialog(dialog);
     }
 
     /// <summary>Builds the Mock-up V2 full News feed modal without blocking tests.</summary>
     internal Form CreateNewsModal(SavedServerEntry s)
     {
-        var dialog = this.ConfigureResponsiveModalDialog(new Form
+        var dialog = new Form
         {
-            Width = 540,
-            Height = 460,
+            ClientSize = new Size(540, 440),
             BackColor = BgWindow,
             ForeColor = TextLight,
-            Font = new Font("Segoe UI", 9.5F),
+            Font = this.GetCachedFont(9.5F),
             Text = $"{s.Name} — {LauncherLocalization.Get("ServerNews", this._language)}",
             StartPosition = FormStartPosition.CenterParent,
             FormBorderStyle = FormBorderStyle.FixedDialog,
             MaximizeBox = false,
             MinimizeBox = false,
-        });
+        };
+        dialog.SuspendLayout();
 
-        var stack = new FlowLayoutPanel
+        var scrollHost = new Panel
         {
             Dock = DockStyle.Fill,
-            FlowDirection = FlowDirection.TopDown,
-            WrapContents = false,
             AutoScroll = true,
-            Padding = new Padding(18, 16, 18, 16),
             BackColor = BgWindow,
         };
+        var stack = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 1,
+            Padding = new Padding(18, 16, 18, 16),
+            Margin = Padding.Empty,
+            BackColor = BgWindow,
+        };
+        stack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
 
         var notices = s.GetEffectiveNotices();
         if (string.Equals(s.Status, "offline", StringComparison.OrdinalIgnoreCase) && notices.Count > 0)
         {
             var offlineBanner = new Label
             {
-                Width = 480,
-                Height = 28,
+                Dock = DockStyle.Fill,
+                AutoSize = true,
                 BackColor = Color.FromArgb(42, 36, 22),
                 ForeColor = Gold,
-                Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+                Font = this.GetCachedFont(8.5F, FontStyle.Bold),
                 TextAlign = ContentAlignment.MiddleLeft,
-                Padding = new Padding(10, 0, 10, 0),
+                Padding = new Padding(10, 6, 10, 6),
                 Margin = new Padding(0, 0, 0, 10),
                 Text = LauncherLocalization.Get("SavedFromLastConnection", this._language),
+                UseMnemonic = false,
             };
             stack.Controls.Add(offlineBanner);
         }
@@ -828,87 +999,143 @@ public partial class MainForm : Form
         {
             stack.Controls.Add(new Label
             {
-                Width = 480,
-                Height = 40,
+                Dock = DockStyle.Fill,
+                AutoSize = true,
+                Padding = new Padding(0, 6, 0, 6),
                 ForeColor = TextMuted,
                 Text = LauncherLocalization.Get("NoNews", this._language),
+                UseMnemonic = false,
             });
         }
         else
         {
             foreach (var notice in notices)
             {
-                var card = new Panel
+                var card = new TableLayoutPanel
                 {
-                    Width = 480,
+                    Dock = DockStyle.Fill,
                     AutoSize = true,
-                    MinimumSize = new Size(480, 74),
+                    AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                    ColumnCount = 1,
+                    RowCount = 3,
                     BackColor = BgCard,
                     Padding = new Padding(14, 10, 14, 12),
                     Margin = new Padding(0, 0, 0, 10),
                 };
+                card.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
                 card.Paint += this.CardBorderPaint;
+                card.SizeChanged += (_, _) => card.Invalidate();
 
-                var timeText = FormatNoticeTime(notice.PublishedAt);
+                var headerRow = new TableLayoutPanel
+                {
+                    Dock = DockStyle.Fill,
+                    AutoSize = true,
+                    AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                    ColumnCount = 2,
+                    RowCount = 1,
+                    Margin = new Padding(0, 0, 0, 6),
+                    Padding = Padding.Empty,
+                    BackColor = BgCard,
+                };
+                headerRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+                headerRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+
                 var kindLbl = new Label
                 {
-                    Location = new Point(14, 10),
                     AutoSize = true,
-                    Padding = new Padding(6, 1, 6, 1),
+                    Anchor = AnchorStyles.Left,
+                    Margin = new Padding(0, 0, 8, 0),
+                    Padding = new Padding(6, 2, 6, 2),
                     BackColor = BgInner,
                     ForeColor = Gold,
-                    Font = new Font("Segoe UI", 7.5F, FontStyle.Bold),
+                    Font = this.GetCachedFont(7.5F, FontStyle.Bold),
                     Text = notice.GetKind(this._language),
+                    UseMnemonic = false,
                 };
 
                 var timeLbl = new Label
                 {
-                    Location = new Point(130, 11),
-                    Width = 336,
-                    Height = 16,
+                    Dock = DockStyle.Fill,
+                    AutoSize = true,
+                    Margin = Padding.Empty,
                     ForeColor = TextMuted,
-                    Font = new Font("Segoe UI", 8F),
+                    Font = this.GetCachedFont(8F),
                     TextAlign = ContentAlignment.MiddleRight,
-                    Text = timeText,
+                    Text = FormatNoticeTime(notice.PublishedAt),
+                    UseMnemonic = false,
                 };
+                headerRow.Controls.Add(kindLbl, 0, 0);
+                headerRow.Controls.Add(timeLbl, 1, 0);
 
                 var titleLbl = new Label
                 {
-                    Location = new Point(14, 34),
-                    Width = 452,
+                    Dock = DockStyle.Fill,
                     AutoSize = true,
-                    MaximumSize = new Size(452, 0),
+                    Margin = new Padding(0, 0, 0, 4),
                     ForeColor = TextLight,
-                    Font = new Font("Segoe UI", 10F, FontStyle.Bold),
+                    Font = this.GetCachedFont(10F, FontStyle.Bold),
                     Text = notice.GetTitle(this._language),
+                    UseMnemonic = false,
                 };
 
                 var summaryText = notice.GetSummary(this._language);
-                var summaryTop = string.IsNullOrWhiteSpace(summaryText) ? 58 : 60;
-                var summaryLbl = new Label
+                card.Controls.Add(headerRow, 0, 0);
+                card.Controls.Add(titleLbl, 0, 1);
+                if (!string.IsNullOrWhiteSpace(summaryText))
                 {
-                    Location = new Point(14, summaryTop),
-                    Width = 452,
-                    AutoSize = true,
-                    MaximumSize = new Size(452, 0),
-                    ForeColor = TextMuted,
-                    Font = new Font("Segoe UI", 8.5F),
-                    Text = summaryText,
-                };
+                    var summaryLbl = new Label
+                    {
+                        Dock = DockStyle.Fill,
+                        AutoSize = true,
+                        Margin = Padding.Empty,
+                        ForeColor = TextMuted,
+                        Font = this.GetCachedFont(8.5F),
+                        Text = summaryText,
+                        UseMnemonic = false,
+                    };
+                    card.Controls.Add(summaryLbl, 0, 2);
+                }
 
-                card.Controls.AddRange(new Control[] { kindLbl, timeLbl, titleLbl, summaryLbl });
                 stack.Controls.Add(card);
             }
         }
 
-        dialog.Controls.Add(stack);
-        return dialog;
+        var closeBtn = new Button
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(100, 32),
+            Anchor = AnchorStyles.Right,
+            Margin = new Padding(0, 8, 0, 0),
+            Padding = new Padding(12, 4, 12, 4),
+            FlatStyle = FlatStyle.Flat,
+            BackColor = BgButton,
+            ForeColor = TextLight,
+            Text = LauncherLocalization.Get("Close", this._language),
+            DialogResult = DialogResult.Cancel,
+            UseMnemonic = false,
+            UseVisualStyleBackColor = false,
+        };
+        closeBtn.FlatAppearance.BorderColor = BorderMuted;
+        closeBtn.FlatAppearance.BorderSize = 1;
+        stack.Controls.Add(closeBtn);
+
+        scrollHost.Controls.Add(stack);
+        dialog.Controls.Add(scrollHost);
+        dialog.CancelButton = closeBtn;
+        return this.ConfigureResponsiveModalDialog(dialog);
     }
 
     /// <inheritdoc />
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);
+        if (this._isClosingOrDisposed || this.IsDisposed || this.Disposing)
+        {
+            return;
+        }
+
+        this.RelayoutShellContent();
         if (this._hostProfile.Status == HostProfileStatus.Invalid)
         {
             this.ShowMessageBoxOrCapture(
@@ -927,7 +1154,16 @@ public partial class MainForm : Form
 
         if (this._pendingTicket is not null && this._selectedServer is { } joined)
         {
+            // Do not start a competing RefreshServerDetailsAsync that cancels HandleJoinedServerAsync's generation.
             _ = this.HandleJoinedServerAsync(joined);
+            _ = this.DiscoverLanServersAsync();
+            return;
+        }
+
+        if (this._isResuming)
+        {
+            _ = this.DiscoverLanServersAsync();
+            return;
         }
 
         _ = this.RefreshSelectedAndDiscoverLanAsync();
@@ -943,16 +1179,12 @@ public partial class MainForm : Form
     private void CleanupNativeAndAsyncResources(bool disposing)
     {
         this._isClosingOrDisposed = true;
-        if (this._launcherIconHandle != IntPtr.Zero)
-        {
-            DestroyIcon(this._launcherIconHandle);
-            this._launcherIconHandle = IntPtr.Zero;
-        }
-
-        if (!disposing)
+        if (!disposing || this._resourcesDisposed)
         {
             return;
         }
+
+        this._resourcesDisposed = true;
 
         try
         {
@@ -996,6 +1228,11 @@ public partial class MainForm : Form
             this._logoLoader.Dispose();
         }
 
+        if (!this.IsDisposed && this.IsHandleCreated)
+        {
+            this.Icon = null;
+        }
+
         this._ownedLauncherIcon?.Dispose();
         this._ownedLauncherIcon = null;
 
@@ -1005,6 +1242,50 @@ public partial class MainForm : Form
             this._downloadHttpClient.Dispose();
         }
     }
+
+    private void DisposeCachedFonts()
+    {
+        foreach (var font in this._fontCache.Values)
+        {
+            font.Dispose();
+        }
+
+        this._fontCache.Clear();
+    }
+
+    private Font GetCachedFont(float size, FontStyle style = FontStyle.Regular)
+    {
+        if (this._fontCache.TryGetValue((size, style), out var cached))
+        {
+            return cached;
+        }
+
+        var font = new Font("Segoe UI", size, style);
+        this._fontCache[(size, style)] = font;
+        return font;
+    }
+
+    private bool TryGetLifetimeToken(out CancellationToken token)
+    {
+        token = CancellationToken.None;
+        if (this._isClosingOrDisposed || this.IsDisposed || this.Disposing)
+        {
+            return false;
+        }
+
+        try
+        {
+            token = this._lifetimeCts.Token;
+            return !token.IsCancellationRequested;
+        }
+        catch (ObjectDisposedException)
+        {
+            return false;
+        }
+    }
+
+    private bool IsLifetimeAlive(CancellationToken token) =>
+        !this._isClosingOrDisposed && !this.IsDisposed && !this.Disposing && !token.IsCancellationRequested;
 
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -1074,48 +1355,56 @@ public partial class MainForm : Form
         return bmp;
     }
 
-    private Panel BuildModalActionCard(string title, string detail, Action onClick)
+    private Control BuildModalActionCard(string title, string detail, Action onClick)
     {
-        var width = 380;
-        var card = new Panel
+        var card = new TableLayoutPanel
         {
-            Width = width,
-            Height = 62,
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 2,
+            RowCount = 2,
             BackColor = BgCard,
+            Padding = new Padding(14, 10, 14, 10),
             Margin = new Padding(0, 0, 0, 10),
             Cursor = Cursors.Hand,
         };
+        card.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        card.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         card.Paint += this.CardBorderPaint;
+        card.SizeChanged += (_, _) => card.Invalidate();
 
         var titleLbl = new Label
         {
-            Location = new Point(14, 10),
-            Width = width - 48,
-            Height = 22,
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            Margin = new Padding(0, 0, 8, 2),
             ForeColor = TextLight,
-            Font = new Font("Segoe UI", 10F, FontStyle.Bold),
+            Font = this.GetCachedFont(10F, FontStyle.Bold),
             Text = title,
+            UseMnemonic = false,
             Cursor = Cursors.Hand,
         };
         var detailLbl = new Label
         {
-            Location = new Point(14, 34),
-            Width = width - 48,
-            Height = 18,
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            Margin = new Padding(0, 0, 8, 0),
             ForeColor = TextMuted,
-            Font = new Font("Segoe UI", 8.5F),
+            Font = this.GetCachedFont(8.5F),
             Text = detail,
-            AutoEllipsis = true,
+            UseMnemonic = false,
             Cursor = Cursors.Hand,
         };
         var chevronLbl = new Label
         {
-            Location = new Point(width - 28, 18),
-            Width = 18,
-            Height = 24,
+            AutoSize = true,
+            Anchor = AnchorStyles.Right,
+            Margin = Padding.Empty,
             ForeColor = TextMuted,
-            Font = new Font("Segoe UI", 12F, FontStyle.Bold),
+            Font = this.GetCachedFont(12F, FontStyle.Bold),
             Text = "›",
+            UseMnemonic = false,
             Cursor = Cursors.Hand,
         };
 
@@ -1125,7 +1414,10 @@ public partial class MainForm : Form
         detailLbl.Click += HandleClick;
         chevronLbl.Click += HandleClick;
 
-        card.Controls.AddRange(new Control[] { titleLbl, detailLbl, chevronLbl });
+        card.Controls.Add(titleLbl, 0, 0);
+        card.Controls.Add(detailLbl, 0, 1);
+        card.Controls.Add(chevronLbl, 1, 0);
+        card.SetRowSpan(chevronLbl, 2);
         return card;
     }
 
@@ -1145,8 +1437,13 @@ public partial class MainForm : Form
 
     private async Task HandleJoinedServerAsync(SavedServerEntry entry)
     {
-        await this.RefreshServerDetailsAsync(entry).ConfigureAwait(true);
-        if (this.IsDisposed || this._isClosingOrDisposed)
+        if (!this.TryGetLifetimeToken(out var ct))
+        {
+            return;
+        }
+
+        var refreshed = await this.RefreshServerDetailsAsync(entry).ConfigureAwait(true);
+        if (!refreshed || !this.IsLifetimeAlive(ct) || this._isUpdating || !ReferenceEquals(this._selectedServer, entry))
         {
             return;
         }
@@ -1158,12 +1455,22 @@ public partial class MainForm : Form
                 return;
             }
 
+            if (!this.IsLifetimeAlive(ct) || this._isUpdating || !ReferenceEquals(this._selectedServer, entry))
+            {
+                return;
+            }
+
             this._pendingTicket = null;
             this._pendingTicketUser = null;
             var launchTicket = ticket;
             if (!string.IsNullOrWhiteSpace(entry.WebsiteUrl))
             {
-                var (ok, gameTicket, errorMsg) = await this.RedeemDesktopTicketAsync(entry, user, ticket).ConfigureAwait(true);
+                var (ok, gameTicket, errorMsg) = await this.RedeemDesktopTicketAsync(entry, user, ticket, ct).ConfigureAwait(true);
+                if (!this.IsLifetimeAlive(ct) || this._isUpdating || !ReferenceEquals(this._selectedServer, entry))
+                {
+                    return;
+                }
+
                 if (!ok || string.IsNullOrWhiteSpace(gameTicket))
                 {
                     this.ShowMessageBoxOrCapture(
@@ -1183,7 +1490,8 @@ public partial class MainForm : Form
     private async Task<(bool Ok, string? GameTicket, string? ErrorMessage)> RedeemDesktopTicketAsync(
         SavedServerEntry entry,
         string loginName,
-        string ticket)
+        string ticket,
+        CancellationToken cancellationToken)
     {
         try
         {
@@ -1196,8 +1504,8 @@ public partial class MainForm : Form
                 season = string.IsNullOrWhiteSpace(entry.SelectedSeason) ? "s6" : entry.SelectedSeason,
             });
             using var content = new StringContent(payload, System.Text.Encoding.UTF8, "application/json");
-            using var response = await this._httpClient.PostAsync(redeemUri, content).ConfigureAwait(true);
-            var body = await response.Content.ReadAsStringAsync().ConfigureAwait(true);
+            using var response = await this._httpClient.PostAsync(redeemUri, content, cancellationToken).ConfigureAwait(true);
+            var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(true);
             using var doc = System.Text.Json.JsonDocument.Parse(body);
             var root = doc.RootElement;
             if (response.IsSuccessStatusCode && root.TryGetProperty("gameTicket", out var gt) && !string.IsNullOrWhiteSpace(gt.GetString()))
@@ -1208,6 +1516,10 @@ public partial class MainForm : Form
             var msgProp = string.Equals(this._language, "vi", StringComparison.OrdinalIgnoreCase) ? "messageVi" : "messageEn";
             var msg = root.TryGetProperty(msgProp, out var m) ? m.GetString() : null;
             return (false, null, msg);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return (false, null, null);
         }
         catch (Exception)
         {
@@ -1222,7 +1534,10 @@ public partial class MainForm : Form
             var icoPath = Path.Combine(HostProfileLoader.LauncherDirectory, "HNMO.ico");
             if (File.Exists(icoPath))
             {
-                this.Icon = new Icon(icoPath);
+                var loadedIcon = new Icon(icoPath);
+                this._ownedLauncherIcon?.Dispose();
+                this._ownedLauncherIcon = loadedIcon;
+                this.Icon = loadedIcon;
                 return;
             }
 
@@ -1230,9 +1545,19 @@ public partial class MainForm : Form
             if (File.Exists(pngPath))
             {
                 using var bmp = new Bitmap(pngPath);
-                this._launcherIconHandle = bmp.GetHicon();
-                this._ownedLauncherIcon = Icon.FromHandle(this._launcherIconHandle);
-                this.Icon = this._ownedLauncherIcon;
+                var hIcon = bmp.GetHicon();
+                try
+                {
+                    using var borrowed = Icon.FromHandle(hIcon);
+                    var cloned = (Icon)borrowed.Clone();
+                    this._ownedLauncherIcon?.Dispose();
+                    this._ownedLauncherIcon = cloned;
+                    this.Icon = cloned;
+                }
+                finally
+                {
+                    DestroyIcon(hIcon);
+                }
             }
         }
         catch (Exception)
@@ -1243,10 +1568,20 @@ public partial class MainForm : Form
 
     private async Task RefreshSelectedAndDiscoverLanAsync()
     {
+        if (!this.TryGetLifetimeToken(out var ct))
+        {
+            return;
+        }
+
         var lanTask = this.DiscoverLanServersAsync();
         if (this._selectedServer is { } current)
         {
             await this.RefreshServerDetailsAsync(current).ConfigureAwait(true);
+        }
+
+        if (!this.IsLifetimeAlive(ct))
+        {
+            return;
         }
 
         await lanTask.ConfigureAwait(true);
@@ -1254,39 +1589,64 @@ public partial class MainForm : Form
 
     private async Task DiscoverLanServersAsync()
     {
+        if (!this.TryGetLifetimeToken(out var ct))
+        {
+            return;
+        }
+
         try
         {
-            var found = await LanServerDiscovery.DiscoverAsync().ConfigureAwait(true);
+            var found = await LanServerDiscovery.DiscoverAsync(cancellationToken: ct).ConfigureAwait(true);
+            if (!this.IsLifetimeAlive(ct))
+            {
+                return;
+            }
+
             this._lanServers.Clear();
             this._lanServers.AddRange(found);
-            this.RebuildServerCards();
-            this.BindSelectedServer();
+            if (!this._isUpdating)
+            {
+                this.RebuildServerCards();
+                this.BindSelectedServer();
+            }
         }
         catch (Exception)
         {
-            // Ignore LAN discovery errors when socket is unavailable.
+            // Ignore LAN discovery errors when socket is unavailable or cancelled.
         }
     }
 
-    internal Task RefreshServerDetailsAsync(SavedServerEntry entry) =>
-        this.RefreshServerDetailsAsync(entry, saveCatalog: true);
+    internal Task<bool> RefreshServerDetailsAsync(SavedServerEntry entry, bool preserveStatusWhenInfoUnavailable = false) =>
+        this.RefreshServerDetailsAsync(entry, saveCatalog: true, preserveStatusWhenInfoUnavailable);
 
-    private async Task RefreshServerDetailsAsync(SavedServerEntry entry, bool saveCatalog)
+    private async Task<bool> RefreshServerDetailsAsync(SavedServerEntry entry, bool saveCatalog, bool preserveStatusWhenInfoUnavailable = false)
     {
+        if (!this.TryGetLifetimeToken(out var ct) || !ReferenceEquals(this._selectedServer, entry))
+        {
+            return false;
+        }
+
+        var generation = ++this._serverRefreshGeneration;
+        bool IsCurrentRefresh() =>
+            this.IsLifetimeAlive(ct)
+            && generation == this._serverRefreshGeneration
+            && ReferenceEquals(this._selectedServer, entry);
+
         ServerCatalog.SynchronizeSelectedSeasonPort(entry);
         var initialPort = entry.Port;
-        entry.PingMs = await ServerCatalog.MeasurePingAsync(entry.Host, entry.Port).ConfigureAwait(true);
+        var pingTask = ServerCatalog.MeasurePingAsync(entry.Host, entry.Port, ct);
+        SavedServerEntry? live = null;
         var fetchedLive = false;
         if (!string.IsNullOrWhiteSpace(entry.WebsiteUrl))
         {
             try
             {
-                var live = await ServerCatalog.FetchLauncherInfoAsync(this._httpClient, entry.WebsiteUrl!).ConfigureAwait(true);
-                if (live is not null)
-                {
-                    fetchedLive = true;
-                    ServerCatalog.ApplyLauncherInfo(entry, live);
-                }
+                live = await ServerCatalog.FetchLauncherInfoAsync(this._httpClient, entry.WebsiteUrl!, ct).ConfigureAwait(true);
+                fetchedLive = live is not null;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                return false;
             }
             catch (Exception)
             {
@@ -1294,49 +1654,101 @@ public partial class MainForm : Form
             }
         }
 
-        if (!fetchedLive)
+        int? pingMs = null;
+        try
         {
-            if (string.IsNullOrWhiteSpace(entry.WebsiteUrl))
-            {
-                entry.Status = entry.PingMs.HasValue ? "online" : "offline";
-            }
-            else if (!entry.PingMs.HasValue)
-            {
-                // Preserve cached news/notices while transitioning unreachable HTTP/TCP servers to offline.
-                entry.Status = "offline";
-            }
+            pingMs = await pingTask.ConfigureAwait(true);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            return false;
+        }
+
+        if (!IsCurrentRefresh())
+        {
+            return false;
+        }
+
+        entry.PingMs = pingMs;
+        if (fetchedLive && live is not null)
+        {
+            ServerCatalog.ApplyLauncherInfo(entry, live);
+        }
+        else if (string.IsNullOrWhiteSpace(entry.WebsiteUrl))
+        {
+            entry.Status = entry.PingMs.HasValue ? "online" : "offline";
+        }
+        else if (!entry.PingMs.HasValue && !preserveStatusWhenInfoUnavailable)
+        {
+            // Preserve cached news/notices while transitioning unreachable HTTP/TCP servers to offline.
+            entry.Status = "offline";
         }
 
         if (entry.Port != initialPort)
         {
-            entry.PingMs = await ServerCatalog.MeasurePingAsync(entry.Host, entry.Port).ConfigureAwait(true);
+            try
+            {
+                var updatedPing = await ServerCatalog.MeasurePingAsync(entry.Host, entry.Port, ct).ConfigureAwait(true);
+                if (!IsCurrentRefresh())
+                {
+                    return false;
+                }
+
+                entry.PingMs = updatedPing;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                return false;
+            }
         }
 
-        if (saveCatalog)
+        if (saveCatalog && !this.SkipCatalogSaveForTests)
         {
             ServerCatalog.Save(this._servers);
         }
 
         this.RebuildServerCards();
         this.BindSelectedServer();
+        this.LayoutNewsHeaderRow();
+        this.LayoutHeroActionsRow();
         if (!string.IsNullOrWhiteSpace(entry.LogoUrl))
         {
             _ = this.LoadServerLogoAsync(entry);
         }
+
+        return true;
     }
 
     private async Task RefreshServerPingAsync(SavedServerEntry entry)
     {
+        if (!this.TryGetLifetimeToken(out var ct))
+        {
+            return;
+        }
+
         var measuredPort = entry.Port;
-        var pingMs = await ServerCatalog.MeasurePingAsync(entry.Host, measuredPort).ConfigureAwait(true);
-        if (this.IsDisposed || entry.Port != measuredPort)
+        int? pingMs;
+        try
+        {
+            pingMs = await ServerCatalog.MeasurePingAsync(entry.Host, measuredPort, ct).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            return;
+        }
+
+        if (!this.IsLifetimeAlive(ct) || entry.Port != measuredPort)
         {
             return;
         }
 
         entry.PingMs = pingMs;
-        ServerCatalog.Save(this._servers);
-        if (this.SelectedServer == entry)
+        if (!this.SkipCatalogSaveForTests)
+        {
+            ServerCatalog.Save(this._servers);
+        }
+
+        if (ReferenceEquals(this.SelectedServer, entry))
         {
             this.BindSelectedServer();
         }
@@ -1479,11 +1891,44 @@ public partial class MainForm : Form
         }
     }
 
+    private void ClearAndDisposeControls(Control container)
+    {
+        if (container.Controls.Count == 0)
+        {
+            return;
+        }
+
+        var detached = new List<Control>(container.Controls.Count);
+        while (container.Controls.Count > 0)
+        {
+            var ctrl = container.Controls[0];
+            container.Controls.RemoveAt(0);
+            detached.Add(ctrl);
+        }
+
+        foreach (var ctrl in detached)
+        {
+            try
+            {
+                ctrl.Dispose();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+    }
+
     private void RebuildServerCards()
     {
-        this._serverCardsPanel.SuspendLayout();
-        this._serverCardsPanel.Controls.Clear();
+        if (this._isClosingOrDisposed || this.IsDisposed || this.Disposing)
+        {
+            return;
+        }
 
+        this._serverCardsPanel.SuspendLayout();
+        this.ClearAndDisposeControls(this._serverCardsPanel);
+
+        var scale = Math.Max(1F, this.DeviceDpi / 96F);
         var list = this.DisplayedServers;
         var cardWidth = this.ComputeServerCardWidth();
         if (list.Count == 0)
@@ -1491,10 +1936,12 @@ public partial class MainForm : Form
             var emptyLbl = new Label
             {
                 Width = cardWidth,
-                Height = 72,
+                AutoSize = true,
+                MaximumSize = new Size(cardWidth, 0),
                 ForeColor = TextMuted,
-                Font = new Font("Segoe UI", 8.5F),
+                Font = this.GetCachedFont(8.5F),
                 Text = LauncherLocalization.Get("NoServersYet", this._language),
+                UseMnemonic = false,
             };
             this._serverCardsPanel.Controls.Add(emptyLbl);
             this._serverCardsPanel.ResumeLayout(true);
@@ -1506,21 +1953,36 @@ public partial class MainForm : Form
             this._selectedServer = list[0];
         }
 
+        var padX = (int)Math.Round(10F * scale);
+        var padY = (int)Math.Round(8F * scale);
+        var minCardH = (int)Math.Round(56F * scale);
+        var cardGap = (int)Math.Round(8F * scale);
+
         foreach (var s in list)
         {
             var isSelected = ReferenceEquals(s, this._selectedServer) || AreSameServer(s, this._selectedServer);
             var isLan = !this._servers.Contains(s) && s.IsLanDiscovered;
 
-            var card = new Panel
+            var card = new TableLayoutPanel
             {
                 Width = cardWidth,
-                Height = 58,
-                Margin = new Padding(0, 0, 0, 8),
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                MinimumSize = new Size(cardWidth, minCardH),
+                MaximumSize = new Size(cardWidth, 0),
+                ColumnCount = 3,
+                RowCount = 2,
+                Padding = new Padding(padX, padY, padX, padY),
+                Margin = new Padding(0, 0, 0, cardGap),
                 BackColor = isSelected ? BgChipSelected : BgInner,
                 Cursor = Cursors.Hand,
                 Tag = isSelected,
             };
+            card.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            card.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            card.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             card.Paint += this.ServerCardPaint;
+            card.SizeChanged += (_, _) => card.Invalidate();
 
             var statusColor = s.Status switch
             {
@@ -1530,39 +1992,43 @@ public partial class MainForm : Form
             };
             var dotLbl = new Label
             {
-                Location = new Point(12, 10),
-                Size = new Size(14, 18),
+                AutoSize = true,
+                Anchor = AnchorStyles.Left,
+                Margin = new Padding(0, 0, (int)Math.Round(6F * scale), 0),
                 ForeColor = statusColor,
-                Font = new Font("Segoe UI", 9F, FontStyle.Bold),
+                Font = this.GetCachedFont(9F, FontStyle.Bold),
                 Text = "●",
+                UseMnemonic = false,
                 Cursor = Cursors.Hand,
             };
 
-            var badgeText = !string.IsNullOrWhiteSpace(s.ServerVersion)
-                ? s.ServerVersion!
-                : (isLan ? "LAN" : s.SelectedSeason.ToUpperInvariant());
+            var normalizedVersion = ServerCatalog.NormalizeVersionString(s.ServerVersion);
+            var badgeText = normalizedVersion is not null
+                ? normalizedVersion
+                : (isLan ? "LAN" : ServerCatalog.GetDefaultSeasonBadge(s.SelectedSeason));
             var badgeLbl = new Label
             {
-                Location = new Point(cardWidth - 88, 10),
-                Size = new Size(76, 18),
-                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                AutoSize = true,
+                Anchor = AnchorStyles.Right,
+                Margin = new Padding((int)Math.Round(8F * scale), 0, 0, 0),
                 ForeColor = isSelected ? Gold : TextMuted,
-                Font = new Font("Segoe UI", 8F, FontStyle.Bold),
+                Font = this.GetCachedFont(8F, FontStyle.Bold),
                 TextAlign = ContentAlignment.MiddleRight,
                 Text = badgeText,
-                AutoEllipsis = true,
+                UseMnemonic = false,
                 Cursor = Cursors.Hand,
             };
 
             var nameLbl = new Label
             {
-                Location = new Point(28, 9),
-                Size = new Size(Math.Max(120, cardWidth - 118), 20),
-                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                Dock = DockStyle.Fill,
+                AutoSize = true,
+                Margin = new Padding(0, 0, 0, (int)Math.Round(2F * scale)),
                 ForeColor = TextLight,
-                Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
+                Font = this.GetCachedFont(9.5F, FontStyle.Bold),
                 Text = string.IsNullOrWhiteSpace(s.Name) ? s.Host : s.Name,
                 AutoEllipsis = true,
+                UseMnemonic = false,
                 Cursor = Cursors.Hand,
             };
 
@@ -1576,13 +2042,14 @@ public partial class MainForm : Form
             var pingPart = s.PingMs.HasValue ? $" · {s.PingMs.Value} ms" : string.Empty;
             var subLbl = new Label
             {
-                Location = new Point(28, 32),
-                Size = new Size(Math.Max(140, cardWidth - 40), 18),
-                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                Dock = DockStyle.Fill,
+                AutoSize = true,
+                Margin = Padding.Empty,
                 ForeColor = TextMuted,
-                Font = new Font("Segoe UI", 8F),
+                Font = this.GetCachedFont(8F),
                 Text = $"{originTag} · {statusWord}{pingPart}",
                 AutoEllipsis = true,
+                UseMnemonic = false,
                 Cursor = Cursors.Hand,
             };
 
@@ -1594,11 +2061,16 @@ public partial class MainForm : Form
             badgeLbl.Click += ClickCard;
             subLbl.Click += ClickCard;
 
-            card.Controls.AddRange(new Control[] { dotLbl, badgeLbl, nameLbl, subLbl });
+            card.Controls.Add(dotLbl, 0, 0);
+            card.Controls.Add(nameLbl, 1, 0);
+            card.Controls.Add(badgeLbl, 2, 0);
+            card.Controls.Add(subLbl, 1, 1);
+            card.SetColumnSpan(subLbl, 2);
             this._serverCardsPanel.Controls.Add(card);
         }
 
         this._serverCardsPanel.ResumeLayout(true);
+        this.RelayoutServerCards();
     }
 
     private void OnServerCardClicked(SavedServerEntry clicked)
@@ -1609,27 +2081,62 @@ public partial class MainForm : Form
         }
 
         this.SelectServer(clicked);
-        if (!string.IsNullOrWhiteSpace(clicked.WebsiteUrl) || clicked.IsLanDiscovered)
-        {
-            _ = this.RefreshServerDetailsAsync(clicked);
-        }
     }
 
     private int ComputeServerCardWidth()
     {
-        var w = this._serverCardsPanel.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 6;
-        return Math.Max(220, w);
+        var w = this._serverCardsPanel.ClientSize.Width - 4;
+        return Math.Max(160, w);
     }
 
     private void RelayoutServerCards()
     {
-        var cardWidth = this.ComputeServerCardWidth();
-        foreach (Control ctrl in this._serverCardsPanel.Controls)
+        if (this._isRelayoutingServerCards || this._serverCardsPanel is null || this._serverCardsPanel.Controls.Count == 0)
         {
-            if (ctrl is Panel || ctrl is Label)
+            return;
+        }
+
+        this._isRelayoutingServerCards = true;
+        try
+        {
+            var scale = Math.Max(1F, this.DeviceDpi / 96F);
+            var minCardH = (int)Math.Round(56F * scale);
+            var cardWidth = this.ComputeServerCardWidth();
+            this._serverCardsPanel.SuspendLayout();
+            foreach (Control ctrl in this._serverCardsPanel.Controls)
             {
-                ctrl.Width = cardWidth;
+                if (ctrl is TableLayoutPanel card)
+                {
+                    card.MinimumSize = new Size(cardWidth, minCardH);
+                    card.MaximumSize = new Size(cardWidth, 0);
+                    card.Width = cardWidth;
+                    card.PerformLayout();
+                }
+                else if (ctrl is Label lbl)
+                {
+                    lbl.MaximumSize = new Size(cardWidth, 0);
+                    lbl.Width = cardWidth;
+                }
             }
+
+            this._serverCardsPanel.ResumeLayout(true);
+            if (this._serverCardsPanel.HorizontalScroll.Visible)
+            {
+                var scrollY = -this._serverCardsPanel.AutoScrollPosition.Y;
+                this._serverCardsPanel.HorizontalScroll.Maximum = 0;
+                this._serverCardsPanel.HorizontalScroll.Visible = false;
+                this._serverCardsPanel.AutoScroll = false;
+                this._serverCardsPanel.AutoScroll = true;
+                this._serverCardsPanel.PerformLayout();
+                if (scrollY > 0)
+                {
+                    this._serverCardsPanel.AutoScrollPosition = new Point(0, scrollY);
+                }
+            }
+        }
+        finally
+        {
+            this._isRelayoutingServerCards = false;
         }
     }
 
@@ -1699,7 +2206,8 @@ public partial class MainForm : Form
             CultureInfo.CurrentCulture,
             LauncherLocalization.Get("PlayersOnlineCount", this._language),
             s.PlayersOnline);
-        var verPart = string.IsNullOrWhiteSpace(s.ServerVersion) ? string.Empty : $"  ·  v{s.ServerVersion}";
+        var normalizedVer = ServerCatalog.NormalizeVersionString(s.ServerVersion);
+        var verPart = normalizedVer is null ? string.Empty : $"  ·  v{normalizedVer}";
         this._serverMetaLabel.Text = $"{statusLabel}  ·  {onlineCountText}  ·  {pingText}{verPart}";
         this._serverDescriptionLabel.Text = s.Description;
 
@@ -1767,9 +2275,10 @@ public partial class MainForm : Form
         }
         else if (needsUpdate)
         {
-            this._heroBadgeLabel.Text = string.IsNullOrWhiteSpace(s.ServerVersion)
+            var normalizedVer = ServerCatalog.NormalizeVersionString(s.ServerVersion);
+            this._heroBadgeLabel.Text = normalizedVer is null
                 ? $"● {LauncherLocalization.Get("UpdateAvailable", this._language)}"
-                : $"● {LauncherLocalization.Get("UpdateAvailable", this._language)} ({s.ServerVersion})";
+                : $"● {LauncherLocalization.Get("UpdateAvailable", this._language)} ({normalizedVer})";
             this._heroBadgeLabel.BackColor = Color.FromArgb(44, 36, 22);
             this._heroBadgeLabel.ForeColor = Gold;
             this._viewServerNewsButton.Enabled = true;
@@ -1928,7 +2437,7 @@ public partial class MainForm : Form
 
     private void ServerCardPaint(object? sender, PaintEventArgs e)
     {
-        if (sender is not Panel card)
+        if (sender is not Control card)
         {
             return;
         }
@@ -1946,27 +2455,80 @@ public partial class MainForm : Form
 
     private void PlayButtonPaint(object? sender, PaintEventArgs e)
     {
-        if (this._playButton.Enabled)
+        var bounds = this._playButton.ClientRectangle;
+        if (bounds.Width <= 0 || bounds.Height <= 0)
         {
             return;
         }
 
-        var bounds = this._playButton.ClientRectangle;
-        using var bgBrush = new SolidBrush(PlayButtonDisabledBackColor);
+        Color backColor;
+        Color foreColor;
+        Color borderColor;
+        if (!this._playButton.Enabled)
+        {
+            backColor = PlayButtonDisabledBackColor;
+            foreColor = PlayButtonDisabledForeColor;
+            borderColor = BorderMuted;
+        }
+        else
+        {
+            var baseBack = this._playButton.BackColor;
+            if (this._isPlayButtonPressed)
+            {
+                backColor = this._playButton.FlatAppearance.MouseDownBackColor != Color.Empty
+                    ? this._playButton.FlatAppearance.MouseDownBackColor
+                    : ControlPaint.Dark(baseBack, 0.12F);
+            }
+            else if (this._isPlayButtonHovered)
+            {
+                backColor = this._playButton.FlatAppearance.MouseOverBackColor != Color.Empty
+                    ? this._playButton.FlatAppearance.MouseOverBackColor
+                    : ControlPaint.Light(baseBack, 0.14F);
+            }
+            else
+            {
+                backColor = baseBack;
+            }
+
+            foreColor = this._playButton.ForeColor;
+            borderColor = this._playButton.FlatAppearance.BorderColor;
+        }
+
+        using var bgBrush = new SolidBrush(backColor);
         e.Graphics.FillRectangle(bgBrush, bounds);
-        ControlPaint.DrawBorder(e.Graphics, bounds, BorderMuted, ButtonBorderStyle.Solid);
+        ControlPaint.DrawBorder(e.Graphics, bounds, borderColor, ButtonBorderStyle.Solid);
+
+        if (this._playButton.Enabled && this._playButton.Focused && this.ShowFocusCues)
+        {
+            ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(bounds, -4, -4), foreColor, backColor);
+        }
+
+        var textBounds = Rectangle.Inflate(bounds, -6, -2);
         TextRenderer.DrawText(
             e.Graphics,
             this._playButton.Text,
             this._playButton.Font,
-            bounds,
-            PlayButtonDisabledForeColor,
-            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
+            textBounds,
+            foreColor,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
     }
 
     private void RebuildRealmChips(SavedServerEntry? s)
     {
-        this._realmChipsPanel.Controls.Clear();
+        if (this._isClosingOrDisposed || this.IsDisposed || this.Disposing)
+        {
+            return;
+        }
+
+        var scale = Math.Max(1F, this.DeviceDpi / 96F);
+        var minChipH = (int)Math.Round(30F * scale);
+        var chipPadX = (int)Math.Round(10F * scale);
+        var chipPadY = (int)Math.Round(3F * scale);
+        var chipGapX = (int)Math.Round(6F * scale);
+        var chipGapY = (int)Math.Round(3F * scale);
+
+        this._realmChipsPanel.SuspendLayout();
+        this.ClearAndDisposeControls(this._realmChipsPanel);
         var seasons = s is { Seasons.Count: > 0 }
             ? s.Seasons
             : BuildOfflineFallbackSeasons(s?.Port ?? 44406);
@@ -1975,21 +2537,26 @@ public partial class MainForm : Form
         foreach (var season in seasons)
         {
             var isSelected = string.Equals(season.Id, selectedId, StringComparison.OrdinalIgnoreCase);
-            var chipText = !string.IsNullOrWhiteSpace(season.Badge) && !season.Name.Contains(season.Badge, StringComparison.OrdinalIgnoreCase)
-                ? $"{season.Name} [{season.Badge}]"
+            var badge = string.IsNullOrWhiteSpace(season.Badge)
+                ? ServerCatalog.GetDefaultSeasonBadge(season.Id)
+                : season.Badge;
+            var chipText = !string.IsNullOrWhiteSpace(badge) && !season.Name.Contains(badge, StringComparison.OrdinalIgnoreCase)
+                ? $"{season.Name} [{badge}]"
                 : season.Name;
             var chip = new Button
             {
                 AutoSize = true,
-                Height = 30,
-                Padding = new Padding(10, 0, 10, 0),
-                Margin = new Padding(0, 2, 6, 2),
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                MinimumSize = new Size(0, minChipH),
+                Padding = new Padding(chipPadX, chipPadY, chipPadX, chipPadY),
+                Margin = new Padding(0, chipGapY, chipGapX, chipGapY),
                 FlatStyle = FlatStyle.Flat,
                 BackColor = isSelected ? BgChipSelected : BgInner,
                 ForeColor = isSelected ? Gold : TextLight,
-                Font = new Font("Segoe UI", 9F, isSelected ? FontStyle.Bold : FontStyle.Regular),
+                Font = this.GetCachedFont(9F, isSelected ? FontStyle.Bold : FontStyle.Regular),
                 Text = isSelected ? $"★ {chipText}" : chipText,
                 Tag = season,
+                UseMnemonic = false,
                 UseVisualStyleBackColor = false,
                 Cursor = Cursors.Hand,
             };
@@ -2005,6 +2572,9 @@ public partial class MainForm : Form
             chip.Click += this.RealmChipClick;
             this._realmChipsPanel.Controls.Add(chip);
         }
+
+        this._realmChipsPanel.ResumeLayout(true);
+        this._playBoxTable?.PerformLayout();
     }
 
     private void RealmChipClick(object? sender, EventArgs e)
@@ -2075,27 +2645,82 @@ public partial class MainForm : Form
 
     private void RelayoutShellContent()
     {
-        if (this._bodyScrollHost is null || this._shellTable is null)
+        if (this._isRelayoutingShell || this._bodyScrollHost is null || this._shellTable is null)
         {
             return;
         }
 
-        var scale = Math.Max(1F, this.DeviceDpi / 96F);
-        var minContentWidth = (int)Math.Round(740F * scale);
-        var minContentHeight = (int)Math.Round(590F * scale);
-        var viewW = this._bodyScrollHost.ClientSize.Width;
-        var viewH = this._bodyScrollHost.ClientSize.Height;
-        var targetH = Math.Max(viewH, minContentHeight);
-        var targetW = Math.Max(minContentWidth, viewW);
-        if (this._shellTable.Width != targetW || this._shellTable.Height != targetH)
+        this._isRelayoutingShell = true;
+        try
         {
-            this._shellTable.Size = new Size(targetW, targetH);
+            var scale = Math.Max(1F, this.DeviceDpi / 96F);
+            var secGap = (this._signInWebsiteButton?.Margin.Horizontal ?? 4) + (this._playInBrowserButton?.Margin.Horizontal ?? 4);
+            var requiredRightW = Math.Max(
+                this._playButton?.MinimumSize.Width ?? (int)Math.Round(280F * scale),
+                (this._signInWebsiteButton?.MinimumSize.Width ?? (int)Math.Round(140F * scale))
+                + (this._playInBrowserButton?.MinimumSize.Width ?? (int)Math.Round(140F * scale))
+                + secGap)
+                + (this._playBoxCard?.Padding.Horizontal ?? 0)
+                + (this._playBoxCard?.Margin.Horizontal ?? 0);
+            var dynamicMinW = (int)Math.Ceiling(requiredRightW / 0.48F) + this._shellTable.Padding.Horizontal;
+            var minContentWidth = Math.Max((int)Math.Round(720F * scale), dynamicMinW);
+
+            var minInnerNewsH = (int)Math.Round(94F * scale);
+            var newsBottomPad = (int)Math.Round(20F * scale);
+
+            for (var pass = 0; pass < 3; pass++)
+            {
+                var leftDesiredMinH = this._newsPreviewCard is not null && this._newsPreviewInnerPanel is not null
+                    ? this._newsPreviewCard.Top + this._newsPreviewInnerPanel.Top + minInnerNewsH + newsBottomPad + this._shellTable.Padding.Vertical
+                    : 0;
+                var minContentHeight = Math.Max((int)Math.Round(624F * scale), leftDesiredMinH);
+
+                var viewW = Math.Max(0, this._bodyScrollHost.ClientSize.Width);
+                var viewH = Math.Max(0, this._bodyScrollHost.ClientSize.Height);
+                var targetW = viewW >= minContentWidth ? viewW : minContentWidth;
+                var targetH = viewH >= minContentHeight ? viewH : minContentHeight;
+                if (this._shellTable.Location != Point.Empty)
+                {
+                    this._shellTable.Location = Point.Empty;
+                }
+
+                if (this._shellTable.Width != targetW || this._shellTable.Height != targetH)
+                {
+                    this._shellTable.Size = new Size(targetW, targetH);
+                }
+
+                this._shellTable.PerformLayout();
+                this.LayoutHeroActionsRow();
+                this.LayoutNewsHeaderRow();
+                this._bodyScrollHost.PerformLayout();
+
+                var updatedLeftMinH = this._newsPreviewCard is not null && this._newsPreviewInnerPanel is not null
+                    ? this._newsPreviewCard.Top + this._newsPreviewInnerPanel.Top + minInnerNewsH + newsBottomPad + this._shellTable.Padding.Vertical
+                    : 0;
+                var updatedMinH = Math.Max((int)Math.Round(624F * scale), updatedLeftMinH);
+                var expectedW = Math.Max(this._bodyScrollHost.ClientSize.Width, minContentWidth);
+                var expectedH = Math.Max(this._bodyScrollHost.ClientSize.Height, updatedMinH);
+                if (this._shellTable.Width == expectedW && this._shellTable.Height == expectedH)
+                {
+                    break;
+                }
+            }
+
+            this.RelayoutServerCards();
+        }
+        finally
+        {
+            this._isRelayoutingShell = false;
         }
     }
 
     private void LayoutHeroActionsRow()
     {
-        if (this._heroPanel is null || this._heroActionsPanel is null)
+        if (this._heroPanel is null
+            || this._heroActionsPanel is null
+            || this._heroBadgeLabel is null
+            || this._heroHeadlineLabel is null
+            || this._heroSubtitleLabel is null)
         {
             return;
         }
@@ -2103,25 +2728,121 @@ public partial class MainForm : Form
         var scale = Math.Max(1F, this.DeviceDpi / 96F);
         var sidePad = (int)Math.Round(24F * scale);
         var bottomPad = (int)Math.Round(22F * scale);
+        var gap6 = (int)Math.Round(6F * scale);
+        var gap10 = (int)Math.Round(10F * scale);
+        var gap12 = (int)Math.Round(12F * scale);
+        var cardGap = (int)Math.Round(14F * scale);
+        var baseHeroH = (int)Math.Round(310F * scale);
         var maxWidth = Math.Max(180, this._heroPanel.ClientSize.Width - (sidePad * 2));
-        this._heroActionsPanel.MaximumSize = new Size(maxWidth, 120);
+
+        this._heroHeadlineLabel.MaximumSize = new Size(maxWidth, 0);
+        this._heroHeadlineLabel.Location = new Point(sidePad - 2, this._heroBadgeLabel.Bottom + gap10);
+
+        this._heroSubtitleLabel.MaximumSize = new Size(maxWidth, 0);
+        this._heroSubtitleLabel.Location = new Point(sidePad, this._heroHeadlineLabel.Bottom + gap6);
+
+        this._heroActionsPanel.MaximumSize = new Size(maxWidth, 0);
+        var neededActionsTop = this._heroSubtitleLabel.Bottom + gap12;
+        var targetHeroH = Math.Max(baseHeroH, neededActionsTop + this._heroActionsPanel.Height + bottomPad);
+        if (this._heroPanel.Height != targetHeroH)
+        {
+            this._heroPanel.Height = targetHeroH;
+        }
+
         this._heroActionsPanel.Location = new Point(
             sidePad,
-            Math.Max(164, this._heroPanel.ClientSize.Height - bottomPad - this._heroActionsPanel.Height));
+            Math.Max(neededActionsTop, this._heroPanel.ClientSize.Height - bottomPad - this._heroActionsPanel.Height));
+
+        if (this._newsPreviewCard is not null && this._leftColumnPanel is not null)
+        {
+            var nextTop = this._heroPanel.Bottom + cardGap;
+            if (this._newsPreviewCard.Top != nextTop)
+            {
+                this._newsPreviewCard.Top = nextTop;
+            }
+
+            var minNewsH = (int)Math.Round(266F * scale);
+            var availableNewsH = Math.Max(minNewsH, this._leftColumnPanel.ClientSize.Height - this._newsPreviewCard.Top);
+            if (this._newsPreviewCard.Height != availableNewsH)
+            {
+                this._newsPreviewCard.Height = availableNewsH;
+            }
+        }
     }
 
     private void LayoutNewsHeaderRow()
     {
-        if (this._newsHeaderLabel is null || this._cachedNewsBadgeLabel is null || this._viewAllNewsButton is null)
+        if (this._newsPreviewCard is null
+            || this._newsHeaderLabel is null
+            || this._cachedNewsBadgeLabel is null
+            || this._viewAllNewsButton is null
+            || this._newsPreviewInnerPanel is null)
         {
             return;
         }
 
-        var gap = (int)Math.Round(8F * Math.Max(1F, this.DeviceDpi / 96F));
-        this._cachedNewsBadgeLabel.Left = this._newsHeaderLabel.Right + gap;
-        this._cachedNewsBadgeLabel.Top = this._newsHeaderLabel.Top;
-        var maxBadgeWidth = Math.Max(48, this._viewAllNewsButton.Left - this._cachedNewsBadgeLabel.Left - gap);
-        this._cachedNewsBadgeLabel.MaximumSize = new Size(maxBadgeWidth, Math.Max(22, this._newsHeaderLabel.Height + 6));
+        var scale = Math.Max(1F, this.DeviceDpi / 96F);
+        var gap = (int)Math.Round(8F * scale);
+        var smallGap = (int)Math.Round(4F * scale);
+        var padX = (int)Math.Round(18F * scale);
+        var bottomPad = (int)Math.Round(20F * scale);
+        var baseInnerTop = (int)Math.Round(152F * scale);
+        var minInnerH = (int)Math.Round(94F * scale);
+        var cardW = Math.Max(0, this._newsPreviewCard.ClientSize.Width);
+        var innerW = Math.Max(120, cardW - (padX * 2));
+
+        var maxViewAllLeft = Math.Max(padX, cardW - padX - this._viewAllNewsButton.Width);
+        if (this._newsHeaderLabel.Right + gap <= maxViewAllLeft)
+        {
+            this._viewAllNewsButton.Left = maxViewAllLeft;
+            this._viewAllNewsButton.Top = Math.Max(0, this._newsHeaderLabel.Top - (int)Math.Round(3F * scale));
+        }
+        else
+        {
+            this._viewAllNewsButton.Left = maxViewAllLeft;
+            this._viewAllNewsButton.Top = this._newsHeaderLabel.Bottom + smallGap;
+        }
+
+        var innerTop = Math.Max(baseInnerTop, this._viewAllNewsButton.Bottom + gap);
+        if (this._cachedNewsBadgeLabel.Visible)
+        {
+            var inlineMaxW = this._viewAllNewsButton.Left - (this._newsHeaderLabel.Right + (gap * 2));
+            this._cachedNewsBadgeLabel.MaximumSize = Size.Empty;
+            var pref = this._cachedNewsBadgeLabel.GetPreferredSize(Size.Empty);
+            if (this._viewAllNewsButton.Top < this._newsHeaderLabel.Bottom && inlineMaxW >= pref.Width)
+            {
+                this._cachedNewsBadgeLabel.MaximumSize = new Size(Math.Max(48, inlineMaxW), 0);
+                this._cachedNewsBadgeLabel.Location = new Point(this._newsHeaderLabel.Right + gap, this._newsHeaderLabel.Top);
+                innerTop = Math.Max(innerTop, this._cachedNewsBadgeLabel.Bottom + gap);
+            }
+            else
+            {
+                this._cachedNewsBadgeLabel.MaximumSize = new Size(innerW, 0);
+                this._cachedNewsBadgeLabel.Location = new Point(
+                    this._newsHeaderLabel.Left,
+                    Math.Max(this._newsHeaderLabel.Bottom, this._viewAllNewsButton.Bottom) + smallGap);
+                innerTop = Math.Max(innerTop, this._cachedNewsBadgeLabel.Bottom + gap);
+            }
+        }
+
+        if (this._newsPreviewInnerPanel.Top != innerTop)
+        {
+            this._newsPreviewInnerPanel.Top = innerTop;
+        }
+
+        var innerH = Math.Max(minInnerH, this._newsPreviewCard.ClientSize.Height - bottomPad - innerTop);
+        if (this._newsPreviewInnerPanel.Height != innerH)
+        {
+            this._newsPreviewInnerPanel.Height = innerH;
+        }
+
+        if (this._newsPreviewKindLabel is not null && this._newsPreviewTimeLabel is not null)
+        {
+            var innerPadX = (int)Math.Round(12F * scale);
+            var timeLeft = this._newsPreviewKindLabel.Right + gap;
+            this._newsPreviewTimeLabel.Left = timeLeft;
+            this._newsPreviewTimeLabel.Width = Math.Max(40, this._newsPreviewInnerPanel.ClientSize.Width - innerPadX - timeLeft);
+        }
     }
 
     private Form ConfigureResponsiveModalDialog(Form dialog)
@@ -2142,6 +2863,8 @@ public partial class MainForm : Form
                 dialog.Size = new Size(Math.Min(dialog.Width, wa.Width), Math.Min(dialog.Height, wa.Height));
             }
         };
+        dialog.ResumeLayout(false);
+        dialog.PerformLayout();
         return dialog;
     }
 
@@ -2170,40 +2893,182 @@ public partial class MainForm : Form
 
     private void ResumeButtonClick(object? sender, EventArgs e)
     {
-        if (this._isUpdating || this._resumeButton.Tag is not SavedServerEntry target)
+        if (this._isUpdating || this._isResuming || this._resumeButton.Tag is not SavedServerEntry target)
         {
             return;
         }
 
-        if (!string.IsNullOrWhiteSpace(target.LastPlayedSeason))
-        {
-            target.SelectedSeason = target.LastPlayedSeason!;
-        }
-
-        this.SelectServer(target);
-        _ = this.ExecutePrimaryCtaAsync(target);
+        _ = this.ResumeServerAsync(target);
     }
 
-    private void ShowAddServerPrompt()
+    internal async Task ResumeServerAsync(SavedServerEntry target)
     {
-        using var prompt = this.ConfigureResponsiveModalDialog(new Form
+        if (this._isUpdating || this._isResuming || !this.TryGetLifetimeToken(out var ct))
         {
-            Width = 440,
-            Height = 164,
+            return;
+        }
+
+        this._isResuming = true;
+        this._resumeButton.Enabled = false;
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(target.LastPlayedSeason))
+            {
+                target.SelectedSeason = target.LastPlayedSeason!;
+            }
+
+            this.SelectServer(target, refreshDetails: false);
+            var refreshed = await this.RefreshServerDetailsAsync(target).ConfigureAwait(true);
+            if (!refreshed
+                || !this.IsLifetimeAlive(ct)
+                || this._isUpdating
+                || !ReferenceEquals(this._selectedServer, target))
+            {
+                return;
+            }
+
+            if (this.CurrentPrimaryCta == PrimaryCtaAction.RetryConnection)
+            {
+                return;
+            }
+
+            await this.ExecutePrimaryCtaAsync(target).ConfigureAwait(true);
+        }
+        finally
+        {
+            this._isResuming = false;
+            if (!this._isClosingOrDisposed && !this.IsDisposed && !this.Disposing && !this._isUpdating)
+            {
+                this._resumeButton.Enabled = true;
+            }
+        }
+    }
+
+    internal Form CreateAddServerDialog(out TextBox urlBox)
+    {
+        var prompt = new Form
+        {
+            ClientSize = new Size(440, 152),
             BackColor = BgWindow,
             ForeColor = TextLight,
+            Font = this.GetCachedFont(9.5F),
             Text = LauncherLocalization.Get("AddServerShort", this._language),
             StartPosition = FormStartPosition.CenterParent,
             FormBorderStyle = FormBorderStyle.FixedDialog,
             MaximizeBox = false,
             MinimizeBox = false,
-        });
-        var label = new Label { Left = 14, Top = 14, Width = 400, Height = 34, ForeColor = TextLight, Text = LauncherLocalization.Get("EnterServerUrl", this._language) };
-        var box = new TextBox { Left = 14, Top = 52, Width = 400, BackColor = BgCard, ForeColor = TextLight, Text = "http://localhost:8080" };
-        var ok = new Button { Text = "OK", Left = 334, Width = 80, Top = 88, BackColor = Gold, ForeColor = DarkInk, FlatStyle = FlatStyle.Flat, DialogResult = DialogResult.OK, UseVisualStyleBackColor = false };
-        prompt.Controls.AddRange(new Control[] { label, box, ok });
+        };
+        prompt.SuspendLayout();
+
+        var layout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 1,
+            Padding = new Padding(16, 14, 16, 14),
+            Margin = Padding.Empty,
+            BackColor = BgWindow,
+        };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+
+        var label = new Label
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            Margin = new Padding(0, 0, 0, 8),
+            ForeColor = TextLight,
+            Text = LauncherLocalization.Get("EnterServerUrl", this._language),
+            UseMnemonic = false,
+        };
+        var box = new TextBox
+        {
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, 0, 6),
+            BackColor = BgCard,
+            ForeColor = TextLight,
+            Text = "http://localhost:8080",
+        };
+        var errorLbl = new Label
+        {
+            Name = "InvalidUrlErrorLabel",
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            Visible = false,
+            Margin = new Padding(0, 0, 0, 8),
+            ForeColor = Color.FromArgb(248, 113, 113),
+            UseMnemonic = false,
+        };
+        var ok = new Button
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(88, 32),
+            Padding = new Padding(14, 4, 14, 4),
+            Anchor = AnchorStyles.Right,
+            Margin = Padding.Empty,
+            BackColor = Gold,
+            ForeColor = DarkInk,
+            Font = this.GetCachedFont(9F, FontStyle.Bold),
+            FlatStyle = FlatStyle.Flat,
+            Text = "OK",
+            DialogResult = DialogResult.OK,
+            UseMnemonic = false,
+            UseVisualStyleBackColor = false,
+        };
+        ok.FlatAppearance.BorderColor = Gold;
+        ok.FlatAppearance.BorderSize = 1;
+        ok.Click += (_, _) =>
+        {
+            if (!TryNormalizeServerUrl(box.Text, out _))
+            {
+                errorLbl.Text = LauncherLocalization.Get("InvalidServerUrlError", this._language);
+                errorLbl.Visible = true;
+                prompt.DialogResult = DialogResult.None;
+                box.Focus();
+                box.SelectAll();
+            }
+            else
+            {
+                errorLbl.Visible = false;
+            }
+        };
+
+        layout.Controls.Add(label, 0, 0);
+        layout.Controls.Add(box, 0, 1);
+        layout.Controls.Add(errorLbl, 0, 2);
+        layout.Controls.Add(ok, 0, 3);
+        prompt.Controls.Add(layout);
         prompt.AcceptButton = ok;
 
+        urlBox = box;
+        return this.ConfigureResponsiveModalDialog(prompt);
+    }
+
+    internal static bool TryNormalizeServerUrl(string? input, out Uri? parsedUri)
+    {
+        parsedUri = null;
+        var trimmed = input?.Trim() ?? string.Empty;
+        if (string.IsNullOrEmpty(trimmed) || trimmed.Any(char.IsWhiteSpace))
+        {
+            return false;
+        }
+
+        var normalized = trimmed.Contains("://", StringComparison.Ordinal) ? trimmed : "http://" + trimmed;
+        if (!Uri.TryCreate(normalized, UriKind.Absolute, out var candidate)
+            || string.IsNullOrWhiteSpace(candidate.Host)
+            || (candidate.Scheme != Uri.UriSchemeHttp && candidate.Scheme != Uri.UriSchemeHttps))
+        {
+            return false;
+        }
+
+        parsedUri = candidate;
+        return true;
+    }
+
+    private void ShowAddServerPrompt()
+    {
+        using var prompt = this.CreateAddServerDialog(out var box);
         if (prompt.ShowDialog(this) != DialogResult.OK || string.IsNullOrWhiteSpace(box.Text))
         {
             return;
@@ -2212,16 +3077,312 @@ public partial class MainForm : Form
         _ = this.AddServerByUrlAsync(box.Text.Trim());
     }
 
+    internal Form CreateEditServerDialog(SavedServerEntry server, out TextBox nameBox, out TextBox urlBox)
+    {
+        var prompt = new Form
+        {
+            ClientSize = new Size(440, 212),
+            BackColor = BgWindow,
+            ForeColor = TextLight,
+            Font = this.GetCachedFont(9.5F),
+            Text = LauncherLocalization.Get("EditServerShort", this._language),
+            StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            MaximizeBox = false,
+            MinimizeBox = false,
+        };
+        prompt.SuspendLayout();
+
+        var layout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 1,
+            Padding = new Padding(16, 14, 16, 14),
+            Margin = Padding.Empty,
+            BackColor = BgWindow,
+        };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+
+        var nameLbl = new Label
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            Margin = new Padding(0, 0, 0, 6),
+            ForeColor = TextLight,
+            Text = LauncherLocalization.Get("ServerNameLabel", this._language),
+            UseMnemonic = false,
+        };
+        var nBox = new TextBox
+        {
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, 0, 10),
+            BackColor = BgCard,
+            ForeColor = TextLight,
+            Text = server.Name ?? string.Empty,
+        };
+        var urlLbl = new Label
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            Margin = new Padding(0, 0, 0, 6),
+            ForeColor = TextLight,
+            Text = LauncherLocalization.Get("ServerUrlLabel", this._language),
+            UseMnemonic = false,
+        };
+        var uBox = new TextBox
+        {
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, 0, 6),
+            BackColor = BgCard,
+            ForeColor = TextLight,
+            Text = !string.IsNullOrWhiteSpace(server.WebsiteUrl)
+                ? server.WebsiteUrl
+                : (string.IsNullOrWhiteSpace(server.Host) ? string.Empty : $"http://{server.Host}"),
+        };
+        var errorLbl = new Label
+        {
+            Name = "InvalidUrlErrorLabel",
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            Visible = false,
+            Margin = new Padding(0, 0, 0, 8),
+            ForeColor = Color.FromArgb(248, 113, 113),
+            UseMnemonic = false,
+        };
+
+        var actionsRow = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            FlowDirection = FlowDirection.RightToLeft,
+            Margin = Padding.Empty,
+            BackColor = BgWindow,
+        };
+        var cancel = new Button
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(88, 32),
+            Padding = new Padding(14, 4, 14, 4),
+            Margin = new Padding(8, 0, 0, 0),
+            BackColor = BgButton,
+            ForeColor = TextLight,
+            FlatStyle = FlatStyle.Flat,
+            Text = LauncherLocalization.Get("Cancel", this._language),
+            DialogResult = DialogResult.Cancel,
+            UseMnemonic = false,
+            UseVisualStyleBackColor = false,
+        };
+        cancel.FlatAppearance.BorderColor = BorderMuted;
+        cancel.FlatAppearance.BorderSize = 1;
+
+        var ok = new Button
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(88, 32),
+            Padding = new Padding(14, 4, 14, 4),
+            Margin = Padding.Empty,
+            BackColor = Gold,
+            ForeColor = DarkInk,
+            Font = this.GetCachedFont(9F, FontStyle.Bold),
+            FlatStyle = FlatStyle.Flat,
+            Text = LauncherLocalization.Get("Ok", this._language),
+            DialogResult = DialogResult.OK,
+            UseMnemonic = false,
+            UseVisualStyleBackColor = false,
+        };
+        ok.FlatAppearance.BorderColor = Gold;
+        ok.FlatAppearance.BorderSize = 1;
+        ok.Click += (_, _) =>
+        {
+            if (!TryNormalizeServerUrl(uBox.Text, out _))
+            {
+                errorLbl.Text = LauncherLocalization.Get("InvalidServerUrlError", this._language);
+                errorLbl.Visible = true;
+                prompt.DialogResult = DialogResult.None;
+                uBox.Focus();
+                uBox.SelectAll();
+            }
+            else
+            {
+                errorLbl.Visible = false;
+            }
+        };
+
+        actionsRow.Controls.Add(cancel);
+        actionsRow.Controls.Add(ok);
+        layout.Controls.Add(nameLbl, 0, 0);
+        layout.Controls.Add(nBox, 0, 1);
+        layout.Controls.Add(urlLbl, 0, 2);
+        layout.Controls.Add(uBox, 0, 3);
+        layout.Controls.Add(errorLbl, 0, 4);
+        layout.Controls.Add(actionsRow, 0, 5);
+        prompt.Controls.Add(layout);
+        prompt.AcceptButton = ok;
+        prompt.CancelButton = cancel;
+
+        nameBox = nBox;
+        urlBox = uBox;
+        return this.ConfigureResponsiveModalDialog(prompt);
+    }
+
+    internal bool ApplyEditServer(SavedServerEntry server, string? newName, string? newUrl, string? catalogPath = null)
+    {
+        var target = this._servers.FirstOrDefault(s => ReferenceEquals(s, server) || AreSameServer(s, server));
+        if (target is null)
+        {
+            return false;
+        }
+
+        var trimmedName = newName?.Trim() ?? string.Empty;
+        var trimmedUrl = newUrl?.Trim() ?? string.Empty;
+        if (string.IsNullOrEmpty(trimmedName) && string.IsNullOrEmpty(trimmedUrl))
+        {
+            return false;
+        }
+
+        var urlChanged = false;
+        if (!string.IsNullOrEmpty(trimmedUrl))
+        {
+            if (!TryNormalizeServerUrl(trimmedUrl, out var parsedUri) || parsedUri is null)
+            {
+                return false;
+            }
+
+            var newWebsiteUrl = parsedUri.GetLeftPart(UriPartial.Authority);
+            urlChanged = !string.Equals(target.WebsiteUrl, newWebsiteUrl, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(target.Host, parsedUri.Host, StringComparison.OrdinalIgnoreCase);
+            if (urlChanged)
+            {
+                // Clear all host-specific metadata so stale server identity/ports/news/seasons never leak to the new host.
+                target.ServerId = string.Empty;
+                target.Port = 44406;
+                target.LogoUrl = null;
+                target.AccentColor = null;
+                target.Description = string.Empty;
+                target.News.Clear();
+                target.Notices.Clear();
+                target.Theme = "classic";
+                target.Support = new ServerSupportLinks();
+                target.Status = "offline";
+                target.MaintenanceNote = string.Empty;
+                target.PlayersOnline = 0;
+                target.PingMs = null;
+                target.LastPlayedUtc = null;
+                target.LastPlayedSeason = null;
+                target.SelectedSeason = "s6";
+                target.Seasons.Clear();
+                target.ServerVersion = null;
+                target.IsLanDiscovered = false;
+            }
+
+            target.WebsiteUrl = newWebsiteUrl;
+            target.Host = parsedUri.Host;
+            if (target.Port <= 0)
+            {
+                target.Port = 44406;
+            }
+        }
+
+        if (!string.IsNullOrEmpty(trimmedName))
+        {
+            target.Name = trimmedName;
+        }
+        else if (urlChanged)
+        {
+            target.Name = target.Host;
+        }
+
+        if (!this.SkipCatalogSaveForTests || catalogPath is not null)
+        {
+            ServerCatalog.Save(this._servers, catalogPath);
+        }
+
+        this.RefreshServerList(target);
+        if (urlChanged && !this.SkipCatalogSaveForTests)
+        {
+            _ = this.RefreshServerDetailsAsync(target);
+        }
+
+        return true;
+    }
+
+    internal bool RemoveSavedServer(SavedServerEntry server, string? catalogPath = null)
+    {
+        var idx = this._servers.FindIndex(s => ReferenceEquals(s, server) || AreSameServer(s, server));
+        if (idx < 0)
+        {
+            return false;
+        }
+
+        var removed = this._servers[idx];
+        this._servers.RemoveAt(idx);
+        if (this._selectedServer is not null && (ReferenceEquals(this._selectedServer, removed) || AreSameServer(this._selectedServer, removed)))
+        {
+            this._selectedServer = null;
+        }
+
+        if (!this.SkipCatalogSaveForTests || catalogPath is not null)
+        {
+            ServerCatalog.Save(this._servers, catalogPath);
+        }
+
+        this.RefreshServerList(this.DisplayedServers.FirstOrDefault());
+        return true;
+    }
+
+    private void ShowEditServerPrompt(SavedServerEntry server)
+    {
+        using var prompt = this.CreateEditServerDialog(server, out var nameBox, out var urlBox);
+        if (prompt.ShowDialog(this) != DialogResult.OK)
+        {
+            return;
+        }
+
+        this.ApplyEditServer(server, nameBox.Text, urlBox.Text);
+    }
+
+    private void PromptRemoveServer(SavedServerEntry server)
+    {
+        var confirm = MessageBox.Show(
+            this,
+            string.Format(CultureInfo.CurrentCulture, LauncherLocalization.Get("RemoveServerConfirm", this._language), server.Name),
+            LauncherLocalization.Get("RemoveServerShort", this._language),
+            MessageBoxButtons.YesNo,
+            MessageBoxIcon.Question);
+        if (confirm == DialogResult.Yes)
+        {
+            this.RemoveSavedServer(server);
+        }
+    }
+
     private async Task AddServerByUrlAsync(string url)
     {
+        if (!this.TryGetLifetimeToken(out var ct))
+        {
+            return;
+        }
+
         SavedServerEntry? added = null;
         try
         {
-            added = await ServerCatalog.FetchLauncherInfoAsync(this._httpClient, url).ConfigureAwait(true);
+            added = await ServerCatalog.FetchLauncherInfoAsync(this._httpClient, url, ct).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            return;
         }
         catch (Exception)
         {
             added = null;
+        }
+
+        if (!this.IsLifetimeAlive(ct))
+        {
+            return;
         }
 
         if (added is null && Uri.TryCreate(url.Contains("://", StringComparison.Ordinal) ? url : "http://" + url, UriKind.Absolute, out var fallbackUri))
@@ -2249,7 +3410,11 @@ public partial class MainForm : Form
         }
 
         this._servers.Add(added);
-        ServerCatalog.Save(this._servers);
+        if (!this.SkipCatalogSaveForTests)
+        {
+            ServerCatalog.Save(this._servers);
+        }
+
         this.RefreshServerList(added);
         await this.RefreshServerDetailsAsync(added).ConfigureAwait(true);
     }
@@ -2378,6 +3543,12 @@ public partial class MainForm : Form
             return false;
         }
 
+        if (!this.TryGetLifetimeToken(out var lifetimeCt))
+        {
+            this.LaunchBlockedCountForTests++;
+            return false;
+        }
+
         this.RefreshRecoveryStateFromDisk();
         if (this._recoveryRequired)
         {
@@ -2400,7 +3571,7 @@ public partial class MainForm : Form
         {
             try
             {
-                using var checkCts = CancellationTokenSource.CreateLinkedTokenSource(this._lifetimeCts.Token);
+                using var checkCts = CancellationTokenSource.CreateLinkedTokenSource(lifetimeCt);
                 if (this._ownsHttpClient)
                 {
                     checkCts.CancelAfter(TimeSpan.FromSeconds(3));
@@ -2414,7 +3585,7 @@ public partial class MainForm : Form
                     this.TrustedPublicKeysPem,
                     checkCts.Token).ConfigureAwait(true);
             }
-            catch (OperationCanceledException) when (this._lifetimeCts.IsCancellationRequested)
+            catch (OperationCanceledException) when (lifetimeCt.IsCancellationRequested)
             {
                 this.LaunchBlockedCountForTests++;
                 return false;
@@ -2423,6 +3594,12 @@ public partial class MainForm : Form
             {
                 // Pre-launch manifest check timeout falls back to server-advertised version gate.
             }
+        }
+
+        if (!this.IsLifetimeAlive(lifetimeCt))
+        {
+            this.LaunchBlockedCountForTests++;
+            return false;
         }
 
         if (!serverNeedsUpdate && !manifestCheck.MandatoryRequired)
@@ -2440,14 +3617,14 @@ public partial class MainForm : Form
             return false;
         }
 
-        if (!this.ConfirmClientUpdate(s))
+        if (!this.ConfirmClientUpdate(s, manifestCheck.TargetVersion))
         {
             this.LaunchBlockedCountForTests++;
             return false;
         }
 
         var updated = await this.RunClientUpdateAsync(s).ConfigureAwait(true);
-        if (!updated)
+        if (!updated || !this.IsLifetimeAlive(lifetimeCt))
         {
             this.LaunchBlockedCountForTests++;
             return false;
@@ -2470,7 +3647,117 @@ public partial class MainForm : Form
         }
     }
 
-    private bool ConfirmClientUpdate(SavedServerEntry s)
+    private static string ResolveUpdateTargetVersion(SavedServerEntry s, string? manifestTargetVersion = null) =>
+        ServerCatalog.NormalizeVersionString(manifestTargetVersion)
+        ?? ServerCatalog.NormalizeVersionString(s.ServerVersion)
+        ?? "latest";
+
+    internal Form CreateConfirmUpdateDialog(SavedServerEntry s, string? manifestTargetVersion = null)
+    {
+        var localVersion = ClientHostUpdater.ReadLocalVersion(this._clientDir);
+        var targetVersion = ResolveUpdateTargetVersion(s, manifestTargetVersion);
+
+        var confirm = new Form
+        {
+            ClientSize = new Size(460, 176),
+            BackColor = BgWindow,
+            ForeColor = TextLight,
+            Font = this.GetCachedFont(9.5F),
+            Text = LauncherLocalization.Get("UpdateConfirmTitle", this._language),
+            StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            MaximizeBox = false,
+            MinimizeBox = false,
+        };
+        confirm.SuspendLayout();
+
+        var layout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 1,
+            RowCount = 2,
+            Padding = new Padding(18, 16, 18, 16),
+            Margin = Padding.Empty,
+            BackColor = BgWindow,
+        };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+
+        var bodyLbl = new Label
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            Margin = new Padding(0, 0, 0, 16),
+            ForeColor = TextLight,
+            Text = string.Format(
+                CultureInfo.CurrentCulture,
+                LauncherLocalization.Get("UpdateConfirmBody", this._language),
+                targetVersion,
+                localVersion),
+            UseMnemonic = false,
+        };
+
+        var buttonRow = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            FlowDirection = FlowDirection.RightToLeft,
+            WrapContents = true,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty,
+            BackColor = BgWindow,
+        };
+
+        var okBtn = new Button
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(106, 34),
+            Padding = new Padding(14, 6, 14, 6),
+            Margin = new Padding(8, 0, 0, 0),
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Gold,
+            ForeColor = DarkInk,
+            Font = this.GetCachedFont(9F, FontStyle.Bold),
+            Text = LauncherLocalization.Get("UpdateConfirmCta", this._language),
+            DialogResult = DialogResult.OK,
+            UseMnemonic = false,
+            UseVisualStyleBackColor = false,
+        };
+        okBtn.FlatAppearance.BorderColor = Gold;
+        okBtn.FlatAppearance.BorderSize = 1;
+
+        var cancelBtn = new Button
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(90, 34),
+            Padding = new Padding(14, 6, 14, 6),
+            Margin = Padding.Empty,
+            FlatStyle = FlatStyle.Flat,
+            BackColor = BgButton,
+            ForeColor = TextLight,
+            Text = LauncherLocalization.Get("Cancel", this._language),
+            DialogResult = DialogResult.Cancel,
+            UseMnemonic = false,
+            UseVisualStyleBackColor = false,
+        };
+        cancelBtn.FlatAppearance.BorderColor = BorderMuted;
+        cancelBtn.FlatAppearance.BorderSize = 1;
+
+        buttonRow.Controls.Add(okBtn);
+        buttonRow.Controls.Add(cancelBtn);
+        layout.Controls.Add(bodyLbl, 0, 0);
+        layout.Controls.Add(buttonRow, 0, 1);
+        confirm.Controls.Add(layout);
+        confirm.AcceptButton = okBtn;
+        confirm.CancelButton = cancelBtn;
+        return this.ConfigureResponsiveModalDialog(confirm);
+    }
+
+    private bool ConfirmClientUpdate(SavedServerEntry s, string? manifestTargetVersion = null)
     {
         if (this.ConfirmUpdateOverrideForTests is not null)
         {
@@ -2482,77 +3769,27 @@ public partial class MainForm : Form
             return true;
         }
 
+        var targetVersion = ResolveUpdateTargetVersion(s, manifestTargetVersion);
         if (this.SuppressMessageBoxesForTests)
         {
-            this.LastDialogMessageForTests = LauncherLocalization.Get("MandatoryUpdateRequired", this._language);
+            this.LastDialogMessageForTests = string.Format(
+                CultureInfo.CurrentCulture,
+                LauncherLocalization.Get("MandatoryUpdateRequired", this._language),
+                targetVersion);
             return false;
         }
 
-        var localVersion = ClientHostUpdater.ReadLocalVersion(this._clientDir);
-        var targetVersion = string.IsNullOrWhiteSpace(s.ServerVersion) ? "latest" : s.ServerVersion!;
-
-        using var confirm = this.ConfigureResponsiveModalDialog(new Form
-        {
-            Width = 440,
-            Height = 190,
-            BackColor = BgWindow,
-            ForeColor = TextLight,
-            Font = new Font("Segoe UI", 9.5F),
-            Text = LauncherLocalization.Get("UpdateConfirmTitle", this._language),
-            StartPosition = FormStartPosition.CenterParent,
-            FormBorderStyle = FormBorderStyle.FixedDialog,
-            MaximizeBox = false,
-            MinimizeBox = false,
-        });
-
-        var bodyLbl = new Label
-        {
-            Location = new Point(18, 18),
-            Size = new Size(390, 74),
-            ForeColor = TextLight,
-            Text = string.Format(
-                CultureInfo.CurrentCulture,
-                LauncherLocalization.Get("UpdateConfirmBody", this._language),
-                targetVersion,
-                localVersion),
-        };
-        var cancelBtn = new Button
-        {
-            Location = new Point(208, 108),
-            Size = new Size(90, 34),
-            FlatStyle = FlatStyle.Flat,
-            BackColor = BgButton,
-            ForeColor = TextLight,
-            Text = LauncherLocalization.Get("Cancel", this._language),
-            DialogResult = DialogResult.Cancel,
-            UseVisualStyleBackColor = false,
-        };
-        cancelBtn.FlatAppearance.BorderColor = BorderMuted;
-        cancelBtn.FlatAppearance.BorderSize = 1;
-
-        var okBtn = new Button
-        {
-            Location = new Point(306, 108),
-            Size = new Size(106, 34),
-            FlatStyle = FlatStyle.Flat,
-            BackColor = Gold,
-            ForeColor = DarkInk,
-            Font = new Font("Segoe UI", 9F, FontStyle.Bold),
-            Text = LauncherLocalization.Get("UpdateConfirmCta", this._language),
-            DialogResult = DialogResult.OK,
-            UseVisualStyleBackColor = false,
-        };
-        okBtn.FlatAppearance.BorderColor = Gold;
-        okBtn.FlatAppearance.BorderSize = 1;
-
-        confirm.Controls.AddRange(new Control[] { bodyLbl, cancelBtn, okBtn });
-        confirm.AcceptButton = okBtn;
-        confirm.CancelButton = cancelBtn;
+        using var confirm = this.CreateConfirmUpdateDialog(s, manifestTargetVersion);
         return confirm.ShowDialog(this) == DialogResult.OK;
     }
 
     private async Task<bool> RunClientUpdateAsync(SavedServerEntry s)
     {
+        if (!this.TryGetLifetimeToken(out var lifetimeCt))
+        {
+            return false;
+        }
+
         this._isUpdating = true;
         this._repairButton.Enabled = false;
         this._resumeButton.Enabled = false;
@@ -2560,9 +3797,22 @@ public partial class MainForm : Form
         this._updateProgressBar.Value = 5;
         this.ApplyPrimaryCtaState(s, true);
 
-        using var updateCts = CancellationTokenSource.CreateLinkedTokenSource(this._lifetimeCts.Token);
-        this._updateCts = updateCts;
+        CancellationTokenSource updateCts;
+        try
+        {
+            updateCts = CancellationTokenSource.CreateLinkedTokenSource(lifetimeCt);
+        }
+        catch (ObjectDisposedException)
+        {
+            this._isUpdating = false;
+            return false;
+        }
+
+        using var ownedUpdateCts = updateCts;
+        this._updateCts = ownedUpdateCts;
         var restartingForHandoff = false;
+        var shouldRefreshServer = false;
+        var updateSucceeded = false;
 
         try
         {
@@ -2580,7 +3830,12 @@ public partial class MainForm : Form
                 relaunchServerKey: s.Key,
                 relaunchSeason: relaunchSeason,
                 trustedPublicKeysPem: this.TrustedPublicKeysPem,
-                cancellationToken: updateCts.Token).ConfigureAwait(true);
+                cancellationToken: ownedUpdateCts.Token).ConfigureAwait(true);
+
+            if (!this.IsLifetimeAlive(lifetimeCt))
+            {
+                return false;
+            }
 
             if (result.RestartRequired)
             {
@@ -2594,14 +3849,16 @@ public partial class MainForm : Form
 
             if (result.Outcome is ClientUpdateOutcome.Updated or ClientUpdateOutcome.UpToDate)
             {
-                return true;
+                shouldRefreshServer = true;
+                updateSucceeded = true;
             }
-
-            this.ShowMessageBoxOrCapture(
-                result.Message,
-                LauncherLocalization.Get("UpdateConfirmTitle", this._language),
-                MessageBoxIcon.Warning);
-            return false;
+            else
+            {
+                this.ShowMessageBoxOrCapture(
+                    result.Message,
+                    LauncherLocalization.Get("UpdateConfirmTitle", this._language),
+                    MessageBoxIcon.Warning);
+            }
         }
         finally
         {
@@ -2612,14 +3869,25 @@ public partial class MainForm : Form
                 this.RefreshRecoveryStateFromDisk();
             }
 
-            if (!this.IsDisposed && !restartingForHandoff)
+            if (!this._isClosingOrDisposed && !this.IsDisposed && !this.Disposing && !restartingForHandoff)
             {
                 this._repairButton.Enabled = true;
-                this._resumeButton.Enabled = true;
+                this._resumeButton.Enabled = !this._isResuming;
                 this.ClearTransientProgress();
                 this.BindSelectedServer();
             }
         }
+
+        if (shouldRefreshServer
+            && !restartingForHandoff
+            && this.IsLifetimeAlive(lifetimeCt)
+            && ReferenceEquals(this._selectedServer, s)
+            && (!string.IsNullOrWhiteSpace(s.WebsiteUrl) || s.IsLanDiscovered))
+        {
+            await this.RefreshServerDetailsAsync(s, preserveStatusWhenInfoUnavailable: true).ConfigureAwait(true);
+        }
+
+        return updateSucceeded;
     }
 
     private void LaunchGameForServer(SavedServerEntry s, string? ticketUser, string? ticket)
@@ -2652,7 +3920,10 @@ public partial class MainForm : Form
         {
             this.LaunchBlockedCountForTests++;
             this.ShowMessageBoxOrCapture(
-                LauncherLocalization.Get("MandatoryUpdateRequired", this._language),
+                string.Format(
+                    CultureInfo.CurrentCulture,
+                    LauncherLocalization.Get("MandatoryUpdateRequired", this._language),
+                    ResolveUpdateTargetVersion(s)),
                 LauncherLocalization.Get("UpdateConfirmTitle", this._language),
                 MessageBoxIcon.Warning);
             return;
@@ -2806,6 +4077,11 @@ public partial class MainForm : Form
 
     private async Task RepairAsync()
     {
+        if (!this.TryGetLifetimeToken(out var lifetimeCt))
+        {
+            return;
+        }
+
         this._isUpdating = true;
         this._repairButton.Enabled = false;
         this._resumeButton.Enabled = false;
@@ -2814,9 +4090,21 @@ public partial class MainForm : Form
         this.SetTransientProgress(LauncherLocalization.Get("RepairingDownloading", this._language));
         this.BindSelectedServer();
 
-        using var updateCts = CancellationTokenSource.CreateLinkedTokenSource(this._lifetimeCts.Token);
-        this._updateCts = updateCts;
+        CancellationTokenSource updateCts;
+        try
+        {
+            updateCts = CancellationTokenSource.CreateLinkedTokenSource(lifetimeCt);
+        }
+        catch (ObjectDisposedException)
+        {
+            this._isUpdating = false;
+            return;
+        }
+
+        using var ownedUpdateCts = updateCts;
+        this._updateCts = ownedUpdateCts;
         var restartingForHandoff = false;
+        var shouldRefreshServer = false;
 
         try
         {
@@ -2830,7 +4118,12 @@ public partial class MainForm : Form
                 progress,
                 allowRunnerHandoff: true,
                 trustedPublicKeysPem: this.TrustedPublicKeysPem,
-                cancellationToken: updateCts.Token).ConfigureAwait(true);
+                cancellationToken: ownedUpdateCts.Token).ConfigureAwait(true);
+
+            if (!this.IsLifetimeAlive(lifetimeCt))
+            {
+                return;
+            }
 
             if (result.RestartRequired)
             {
@@ -2841,6 +4134,7 @@ public partial class MainForm : Form
             }
 
             this.RefreshRecoveryStateFromDisk();
+            shouldRefreshServer = result.IsValid || result.FilesRepaired > 0;
 
             this._updateProgressBar.Value = 100;
             this.SetTransientProgress(result.Message);
@@ -2858,20 +4152,29 @@ public partial class MainForm : Form
                 this.RefreshRecoveryStateFromDisk();
             }
 
-            if (!this.IsDisposed && !restartingForHandoff)
+            if (!this._isClosingOrDisposed && !this.IsDisposed && !this.Disposing && !restartingForHandoff)
             {
                 this._repairButton.Enabled = true;
-                this._resumeButton.Enabled = true;
+                this._resumeButton.Enabled = !this._isResuming;
                 this.ClearTransientProgress();
                 this.BindSelectedServer();
             }
+        }
+
+        if (shouldRefreshServer
+            && !restartingForHandoff
+            && this.IsLifetimeAlive(lifetimeCt)
+            && this._selectedServer is { } sel
+            && (!string.IsNullOrWhiteSpace(sel.WebsiteUrl) || sel.IsLanDiscovered))
+        {
+            await this.RefreshServerDetailsAsync(sel, preserveStatusWhenInfoUnavailable: true).ConfigureAwait(true);
         }
     }
 
     private Progress<ClientUpdateProgress> CreateUpdateProgressReporter() =>
         new(p =>
         {
-            if (this.IsDisposed)
+            if (this._isClosingOrDisposed || this.IsDisposed || this.Disposing)
             {
                 return;
             }

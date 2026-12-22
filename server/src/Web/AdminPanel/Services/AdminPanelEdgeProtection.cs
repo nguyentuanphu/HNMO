@@ -32,6 +32,21 @@ public static class AdminPanelEdgeProtection
     /// <summary>Property bag key tracking whether ASP.NET Core rate-limiter middleware has already been added.</summary>
     internal const string RateLimiterMiddlewareRegisteredKey = "HNMO.RateLimiterMiddlewareRegistered";
 
+    /// <summary>Environment variable carrying the per-launch launcher shutdown secret.</summary>
+    public const string ShutdownTokenVariableName = "HNMO_SHUTDOWN_TOKEN";
+
+    /// <summary>HTTP header carrying the per-launch launcher shutdown secret.</summary>
+    public const string ShutdownTokenHeaderName = "X-HNMO-Shutdown-Token";
+
+    /// <summary>Internal launcher route for graceful save and shutdown.</summary>
+    public const string ShutdownPath = "/api/internal/shutdown";
+
+    /// <summary>Internal launcher route for saving all online players without stopping the realm.</summary>
+    public const string SavePlayersPath = "/api/internal/save-players";
+
+    /// <summary>Internal launcher route for a dependency-free liveness probe.</summary>
+    public const string HealthPath = "/api/internal/health";
+
     private const string LoopbackApiKeyMiddlewareRegisteredKey = "HNMO.LoopbackApiKeyMiddlewareRegistered";
     private const string LoopbackValidApiKeyItemKey = "HNMO.LoopbackValidApiKey";
 
@@ -95,6 +110,11 @@ public static class AdminPanelEdgeProtection
                 options.HostSetupPermitsPerWindow = setup;
             }
 
+            if (int.TryParse(configuration["AdminPanel:RateLimits:HostTelemetryPermitsPerWindow"], NumberStyles.Integer, CultureInfo.InvariantCulture, out var telemetry) && telemetry > 0)
+            {
+                options.HostTelemetryPermitsPerWindow = telemetry;
+            }
+
             if (int.TryParse(configuration["AdminPanel:RateLimits:InteractivePermitsPerWindow"], NumberStyles.Integer, CultureInfo.InvariantCulture, out var interactive) && interactive > 0)
             {
                 options.InteractivePermitsPerWindow = interactive;
@@ -147,6 +167,13 @@ public static class AdminPanelEdgeProtection
             limiter.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
             {
                 var path = context.Request.Path;
+                if (IsLauncherInternalShutdownRoute(context.Request.Method, path)
+                    && IsAuthorizedLauncherShutdownCaller(context))
+                {
+                    // Authenticated local launcher stop/save/health calls must never be starved or blocked by rate limits.
+                    return RateLimitPartition.GetNoLimiter("launcher-internal");
+                }
+
                 if (path.StartsWithSegments("/mcp", StringComparison.OrdinalIgnoreCase))
                 {
                     // MCP enforces its own per-client API-key rate limiter.
@@ -164,6 +191,19 @@ public static class AdminPanelEdgeProtection
                         _ => new FixedWindowRateLimiterOptions
                         {
                             PermitLimit = rateOptions.AuthPermitsPerWindow,
+                            Window = rateOptions.Window,
+                            QueueLimit = 0,
+                        });
+                }
+
+                if (IsHostTelemetryRoute(context.Request.Method, path))
+                {
+                    // Isolate tray/catalog polling from /api/host-setup/* so telemetry never starves setup or shutdown calls.
+                    return RateLimitPartition.GetFixedWindowLimiter(
+                        $"host-telemetry:{clientKey}",
+                        _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = rateOptions.HostTelemetryPermitsPerWindow,
                             Window = rateOptions.Window,
                             QueueLimit = 0,
                         });
@@ -351,6 +391,53 @@ public static class AdminPanelEdgeProtection
             || path.StartsWithSegments(AdminAuthenticationDefaults.SignOutEndpointPath, StringComparison.OrdinalIgnoreCase)
             || path.StartsWithSegments(AdminAuthenticationDefaults.GoogleStartEndpointPath, StringComparison.OrdinalIgnoreCase)
             || path.StartsWithSegments(AdminAuthenticationDefaults.GoogleCallbackEndpointPath, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Returns <c>true</c> only when the request comes directly from the host computer (no proxy/forwarding headers,
+    /// not through the website prefix, no browser <c>Origin</c> or <c>Sec-Fetch-Site</c> headers) and presents a single
+    /// <see cref="ShutdownTokenHeaderName"/> matching the non-empty <see cref="ShutdownTokenVariableName"/> secret in constant time.
+    /// </summary>
+    /// <param name="context">The HTTP request context.</param>
+    /// <returns><c>true</c> when authorized as the local launcher shutdown caller.</returns>
+    public static bool IsAuthorizedLauncherShutdownCaller(HttpContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (!HostComputerRequest.IsFromHostComputer(context) || WebsitePrefixMiddleware.IsThroughWebsite(context.Request))
+        {
+            return false;
+        }
+
+        // A browser always adds these on cross-origin or fetch calls; the launcher never does.
+        if (context.Request.Headers.ContainsKey("Origin") || context.Request.Headers.ContainsKey("Sec-Fetch-Site"))
+        {
+            return false;
+        }
+
+        var expected = Environment.GetEnvironmentVariable(ShutdownTokenVariableName);
+        if (string.IsNullOrWhiteSpace(expected)
+            || !context.Request.Headers.TryGetValue(ShutdownTokenHeaderName, out var values)
+            || values.Count != 1
+            || string.IsNullOrEmpty(values[0]))
+        {
+            return false;
+        }
+
+        var expectedDigest = SHA256.HashData(Encoding.UTF8.GetBytes(expected));
+        var providedDigest = SHA256.HashData(Encoding.UTF8.GetBytes(values[0]!));
+        return CryptographicOperations.FixedTimeEquals(expectedDigest, providedDigest);
+    }
+
+    private static bool IsLauncherInternalShutdownRoute(string method, PathString path)
+        => (HttpMethods.IsPost(method)
+                && (path.Equals(ShutdownPath, StringComparison.OrdinalIgnoreCase)
+                    || path.Equals(SavePlayersPath, StringComparison.OrdinalIgnoreCase)))
+            || (HttpMethods.IsGet(method)
+                && path.Equals(HealthPath, StringComparison.OrdinalIgnoreCase));
+
+    private static bool IsHostTelemetryRoute(string method, PathString path)
+        => HttpMethods.IsGet(method)
+            && (path.Equals("/api/internal/host-window/snapshot", StringComparison.OrdinalIgnoreCase)
+                || path.Equals(HostSetupEndpoints.EndpointsPath, StringComparison.OrdinalIgnoreCase));
 
     private static bool IsHostSetupRoute(PathString path)
         => path.StartsWithSegments("/api/host-setup", StringComparison.OrdinalIgnoreCase)

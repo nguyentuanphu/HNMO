@@ -6019,4 +6019,22 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="SeasonsHubLimitArenaHint" xml:space="preserve">
     <value>Arena cần bật Classic hoặc cả Season 6.3 và Season 9. Hãy liên kết tài khoản HNMO Hub (Google) để mở khóa chạy nhiều season miễn phí.</value>
   </data>
+  <data name="RawEditorTypeNotAllowed" xml:space="preserve">
+    <value>Loại dữ liệu này không thể mở trong trình chỉnh sửa thô.</value>
+  </data>
+  <data name="EditAccountReadOnlyBanner" xml:space="preserve">
+    <value>Chế độ chỉ đọc. Chỉ Quản trị viên mới được lưu thay đổi.</value>
+  </data>
+  <data name="RawEditorWarningBanner" xml:space="preserve">
+    <value>Thao tác này sửa trực tiếp cơ sở dữ liệu. Hãy sao lưu trước; mọi thay đổi đều được ghi nhật ký.</value>
+  </data>
+  <data name="RawEditorUseInstead" xml:space="preserve">
+    <value>Hãy dùng {0} thay thế</value>
+  </data>
+  <data name="NavAdvancedRawData" xml:space="preserve">
+    <value>Nâng cao: dữ liệu thô</value>
+  </data>
+  <data name="NavShowAdvancedTools" xml:space="preserve">
+    <value>Hiện công cụ nâng cao</value>
+  </data>
 </root>

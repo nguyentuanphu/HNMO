@@ -23,6 +23,9 @@
 
     private bool _isTwoFactorSetupPending;
     private bool _isAdministrator;
+    private bool _showAdvancedTools;
+    private string? _currentUserKey;
+    private AdminUserUiPreferencesService? _uiPrefs;
     private IHubFeatureGate? _featureGate;
     private bool _disposed;
 
@@ -60,6 +63,11 @@
         {
             this._featureGate.FeatureAvailabilityChanged -= this.OnFeatureAvailabilityChanged;
         }
+
+        if (this._uiPrefs is not null)
+        {
+            this._uiPrefs.Changed -= this.OnUiPreferencesChanged;
+        }
     }
 
     /// <inheritdoc />
@@ -67,6 +75,29 @@
     {
         base.OnInitialized();
         this.FeatureGate.FeatureAvailabilityChanged += this.OnFeatureAvailabilityChanged;
+        this._uiPrefs = this.ServiceProvider.GetService<AdminUserUiPreferencesService>();
+        if (this._uiPrefs is not null)
+        {
+            this._uiPrefs.Changed += this.OnUiPreferencesChanged;
+        }
+    }
+
+    private void OnUiPreferencesChanged(string userKey)
+    {
+        if (this._disposed || !string.Equals(userKey, this._currentUserKey, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        this._showAdvancedTools = this._isAdministrator && (this._uiPrefs?.GetShowAdvancedTools(userKey) ?? false);
+        try
+        {
+            _ = this.InvokeAsync(this.StateHasChanged);
+        }
+        catch (ObjectDisposedException)
+        {
+            // The circuit was closed before the callback ran.
+        }
     }
 
     private void OnFeatureAvailabilityChanged(object? sender, EventArgs e)
@@ -83,6 +114,7 @@
         await base.OnParametersSetAsync();
         this._isTwoFactorSetupPending = await this.IsTwoFactorSetupPendingAsync();
         this._isAdministrator = await this.IsAdministratorAsync();
+        this._showAdvancedTools = this._isAdministrator && (this._uiPrefs?.GetShowAdvancedTools(this._currentUserKey) ?? false);
         try
         {
             this._featureGate ??= this.ServiceProvider.GetService<IHubFeatureGate>() ?? HubFeatureGate.Default;
@@ -107,6 +139,7 @@
         }
 
         var state = await this.AuthenticationStateTask;
+        this._currentUserKey = AdminUserUiPreferencesService.ResolveUserKey(state.User);
         return state.User.Identity?.IsAuthenticated is true
             && (await authService.AuthorizeAsync(state.User, null, AdminPolicies.Administrator)).Succeeded;
     }
@@ -223,14 +256,6 @@
                     @L($"No player can log in to this HNMO folder: the server plan lets {folderSeat.Allowed} HNMO folder(s) run at once on this computer, and these already run: {holders}. Stop one of them, or add folders to the plan (Server plan page); this folder then takes players again by itself within a minute. This computer's id: {folderSeat.MachineId}.", $"Không người chơi nào đăng nhập được vào thư mục HNMO này: gói máy chủ chỉ cho {folderSeat.Allowed} thư mục HNMO chạy cùng lúc trên máy này, và các thư mục sau đang chạy: {holders}. Hãy tắt một thư mục, hoặc thêm thư mục vào gói (trang Gói máy chủ); sau đó thư mục này tự nhận người chơi lại trong vòng một phút. Mã máy này: {folderSeat.MachineId}.")
                 </div>
             }
-
-            @if (!HNMO.GameLogic.LicensedPlayerLimit.HasVerifiedEntitlement)
-            {
-                <div class="alert alert-info" role="alert" id="licence-grace-banner">
-                    @L("Free plan: 10 players at once.", "Gói miễn phí: tối đa 10 người chơi cùng lúc.")
-                    <a class="btn btn-sm btn-light ms-2" href="server-plan">@L("Server plan", "Gói máy chủ")</a>
-                </div>
-            }
             @if (this._isTwoFactorSetupPending)
             {
                 <div class="alert alert-warning" role="alert">
@@ -241,19 +266,29 @@
             }
             else if (this.BlockedFeatureId is { } blockedFeature)
             {
+                var hostPaused = HubFeaturePolicySnapshot.FromGate(this.FeatureGate).IsHostPaused(blockedFeature);
                 <div class="alert alert-warning" role="alert" id="feature-gate-route-guard">
                     <h2 class="h5">@L("Feature currently unavailable", "Tính năng hiện không khả dụng")</h2>
                     <p class="mb-2">
-                        @L(
-                            $"Access to this page is disabled by your current Hub feature policy or local host pause ({blockedFeature}). Open Server Plan to review active features, add-ons, or pauses.",
-                            $"Trang này hiện bị tắt bởi chính sách tính năng Hub hoặc tạm ngưng cục bộ ({blockedFeature}). Mở trang Gói máy chủ để kiểm tra tính năng, gói thêm hoặc tạm ngưng.")
+                        @(hostPaused
+                            ? L("Paused by you (Server settings).", "Bạn đã tạm dừng (Cài đặt máy chủ).")
+                            : L("Turned off by HNMO for safety.", "Đã tạm tắt bởi HNMO vì lý do an toàn."))
                     </p>
-                    <a class="btn btn-primary btn-sm" href="server-plan">@L("Server plan", "Gói máy chủ")</a>
+                    @if (hostPaused)
+                    {
+                        <a class="btn btn-primary btn-sm" href="host-settings#settings-paused-features">@L("Server settings", "Cài đặt máy chủ")</a>
+                    }
+                    else
+                    {
+                        <a class="btn btn-primary btn-sm" href="server-plan">@L("Server plan", "Gói máy chủ")</a>
+                    }
                 </div>
             }
             else
             {
-                @Body
+                <CascadingValue TValue="bool" Name="ShowRawEditorLinks" Value="@(this._isAdministrator && this._showAdvancedTools)" IsFixed="false">
+                    @Body
+                </CascadingValue>
             }
 
             @if (this.CurrentNavEntry is { RelatedRoutes.Length: > 0 } currentEntry)

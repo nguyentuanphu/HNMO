@@ -28,21 +28,12 @@ internal partial class ClientSettingsDialog : Form
     /// Initializes a new instance of the <see cref="ClientSettingsDialog"/> class.
     /// </summary>
     /// <param name="language">UI language (<c>en</c> or <c>vi</c>).</param>
-    public ClientSettingsDialog(string language = "en")
-        : this(language, iniPathOverride: null)
-    {
-    }
-
-    /// <summary>
-    /// Initializes a new instance of the <see cref="ClientSettingsDialog"/> class using an explicit INI path for tests.
-    /// </summary>
-    /// <param name="language">UI language (<c>en</c> or <c>vi</c>).</param>
-    /// <param name="iniPathOverride">Optional explicit <c>client.ini</c> path (skips migration when provided).</param>
-    internal ClientSettingsDialog(string language, string? iniPathOverride)
+    /// <param name="iniPath">Optional override path to <c>client.ini</c> (skips migration when provided; used by tests).</param>
+    public ClientSettingsDialog(string language = "en", string? iniPath = null)
     {
         this._language = string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase) ? "vi" : "en";
-        this._iniPath = !string.IsNullOrWhiteSpace(iniPathOverride)
-            ? Path.GetFullPath(iniPathOverride)
+        this._iniPath = !string.IsNullOrWhiteSpace(iniPath)
+            ? Path.GetFullPath(iniPath)
             : ConfigIniSettingsStore.ResolveAndMigrateConfigIniPath(
                 HostProfileLoader.LauncherDirectory,
                 legacyExeDirectory: Path.Combine(HostProfileLoader.LauncherDirectory, "game"));
@@ -88,6 +79,66 @@ internal partial class ClientSettingsDialog : Form
 
     /// <summary>Gets a value indicating whether the native window icon handle is still live (for tests).</summary>
     internal bool HasLiveIconHandleForTests => this._iconHandle != IntPtr.Zero;
+
+    /// <summary>Gets or sets the sound volume slider value (0..10) for tests.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal int SoundVolumeValueForTests
+    {
+        get => this.soundVolumeTrackBar.Value;
+        set => this.soundVolumeTrackBar.Value = Math.Clamp(value, 0, 10);
+    }
+
+    /// <summary>Gets or sets the music volume slider value (0..10) for tests.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal int MusicVolumeValueForTests
+    {
+        get => this.musicVolumeTrackBar.Value;
+        set => this.musicVolumeTrackBar.Value = Math.Clamp(value, 0, 10);
+    }
+
+    /// <summary>Gets or sets whether sound effects are enabled for tests.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal bool IsSoundEnabledForTests
+    {
+        get => this.soundActiveCheckBox.Checked;
+        set => this.soundActiveCheckBox.Checked = value;
+    }
+
+    /// <summary>Gets or sets whether background music is enabled for tests.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal bool IsMusicEnabledForTests
+    {
+        get => this.musicActiveCheckBox.Checked;
+        set => this.musicActiveCheckBox.Checked = value;
+    }
+
+    /// <summary>Persists settings to <c>config.ini</c> (and registry unless skipped) for tests.</summary>
+    internal void SaveForTests(bool saveRegistry = false)
+    {
+        if (saveRegistry)
+        {
+            var config = new ClientSettings();
+            this.SetConfig(config);
+            config.Save();
+        }
+
+        this.SaveIniOverrides();
+    }
+
+    /// <summary>Returns localized UI strings currently displayed by this dialog for tests.</summary>
+    internal IReadOnlyDictionary<string, string> GetLocalizedTextsForTests() => new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["Title"] = this.Text,
+        ["Resolution"] = this.groupBox5.Text,
+        ["Graphics"] = this.groupBoxGraphics.Text,
+        ["Sound"] = this.groupBox3.Text,
+        ["SoundEffects"] = this.soundActiveCheckBox.Text,
+        ["BackgroundMusic"] = this.musicActiveCheckBox.Text,
+        ["Language"] = this.groupBox4.Text,
+        ["WindowMode"] = this.windowModeCheckBox.Text,
+        ["Save"] = this.saveButton.Text,
+        ["Cancel"] = this.closeButton.Text,
+    };
 
     /// <summary>Clamps dialog bounds to fit within the supplied screen working area while preserving AutoScroll reachability.</summary>
     internal void ApplyResponsiveBounds(Rectangle workingArea, bool clampPosition = false)
@@ -185,7 +236,6 @@ internal partial class ClientSettingsDialog : Form
     {
         this.Text = LauncherLocalization.Get("SettingsTitle", this._language);
         this.groupBox5.Text = LauncherLocalization.Get("Resolution", this._language);
-        this.groupBox1.Text = LauncherLocalization.Get("ColorDepth", this._language);
         this.groupBoxGraphics.Text = LauncherLocalization.Get("Graphics", this._language).TrimEnd(':');
         this.groupBox3.Text = LauncherLocalization.Get("Sound", this._language);
         this.soundActiveCheckBox.Text = LauncherLocalization.Get("SoundEffects", this._language);
@@ -201,6 +251,11 @@ internal partial class ClientSettingsDialog : Form
         this.volumeValueLabel.Text = $"{this.soundVolumeTrackBar.Value} / 10";
     }
 
+    private void MusicVolumeTrackBarValueChanged(object? sender, EventArgs e)
+    {
+        this.musicVolumeValueLabel.Text = $"{this.musicVolumeTrackBar.Value} / 10";
+    }
+
     private void SaveButtonClick(object? sender, EventArgs e)
     {
         var config = new ClientSettings();
@@ -211,11 +266,13 @@ internal partial class ClientSettingsDialog : Form
 
     private void ReadConfig(ClientSettings clientSettings)
     {
-        this.colorDepthComboBox.SelectedIndex = clientSettings.ClientColorDepth == 0 ? 1 : 1;
         this.musicActiveCheckBox.Checked = clientSettings.IsMusicEnabled;
         this.soundActiveCheckBox.Checked = clientSettings.IsSoundEnabled;
-        this.soundVolumeTrackBar.Value = Math.Clamp(clientSettings.VolumeLevel, 0, 10);
-        this.volumeValueLabel.Text = $"{this.soundVolumeTrackBar.Value} / 10";
+        var initialVol = Math.Clamp(clientSettings.VolumeLevel, 0, 10);
+        this.soundVolumeTrackBar.Value = initialVol;
+        this.volumeValueLabel.Text = $"{initialVol} / 10";
+        this.musicVolumeTrackBar.Value = initialVol;
+        this.musicVolumeValueLabel.Text = $"{initialVol} / 10";
         this.windowModeCheckBox.Checked = clientSettings.IsWindowModeActive;
         this.clientResolutionComboBox.SelectedIndex = Math.Clamp(clientSettings.ResolutionIndex, 0, Math.Max(0, this.clientResolutionComboBox.Items.Count - 1));
         this.clientLanguageComboBox.SelectedIndex = Math.Clamp((int)clientSettings.LangSelection, 0, this.clientLanguageComboBox.Items.Count - 1);
@@ -224,7 +281,6 @@ internal partial class ClientSettingsDialog : Form
 
     private void SetConfig(ClientSettings clientSettings)
     {
-        clientSettings.ClientColorDepth = (ClientColorDepth)Math.Max(0, this.colorDepthComboBox.SelectedIndex);
         clientSettings.IsMusicEnabled = this.musicActiveCheckBox.Checked;
         clientSettings.IsSoundEnabled = this.soundActiveCheckBox.Checked;
         clientSettings.VolumeLevel = this.soundVolumeTrackBar.Value;
@@ -242,18 +298,20 @@ internal partial class ClientSettingsDialog : Form
 
         try
         {
-            var settings = ConfigIniSettingsStore.Load(this._iniPath);
-            this.windowModeCheckBox.Checked = settings.Windowed;
-            this.soundActiveCheckBox.Checked = settings.SoundVolume > 0;
-            this.soundVolumeTrackBar.Value = Math.Clamp(settings.SoundVolume, 0, 10);
+            var ini = ConfigIniSettingsStore.Load(this._iniPath);
+            this.windowModeCheckBox.Checked = ini.Windowed;
+            this.soundActiveCheckBox.Checked = ini.SoundVolume > 0;
+            this.soundVolumeTrackBar.Value = Math.Clamp(ini.SoundVolume, 0, 10);
             this.volumeValueLabel.Text = $"{this.soundVolumeTrackBar.Value} / 10";
-            this.musicActiveCheckBox.Checked = settings.MusicVolume > 0;
-            this.clientLanguageComboBox.SelectedIndex = string.Equals(settings.Locale, "vi", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+            this.musicActiveCheckBox.Checked = ini.MusicVolume > 0;
+            this.musicVolumeTrackBar.Value = Math.Clamp(ini.MusicVolume, 0, 10);
+            this.musicVolumeValueLabel.Text = $"{this.musicVolumeTrackBar.Value} / 10";
+            this.clientLanguageComboBox.SelectedIndex = string.Equals(ini.Locale, "vi", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
 
             var idx = 0;
             foreach (var res in LauncherSettings.DefaultResolutions)
             {
-                if (res.Caption.Contains($"{settings.Width}x{settings.Height}", StringComparison.OrdinalIgnoreCase))
+                if (res.Caption.Contains($"{ini.Width}x{ini.Height}", StringComparison.OrdinalIgnoreCase))
                 {
                     this.clientResolutionComboBox.SelectedIndex = idx;
                     break;
@@ -262,12 +320,7 @@ internal partial class ClientSettingsDialog : Form
                 idx++;
             }
 
-            this.graphicsPresetComboBox.SelectedIndex = settings.GetQualityPreset() switch
-            {
-                GraphicsQualityPreset.Low => 0,
-                GraphicsQualityPreset.High => 2,
-                _ => 1,
-            };
+            this.graphicsPresetComboBox.SelectedIndex = (int)ini.GetQualityPreset();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -284,17 +337,15 @@ internal partial class ClientSettingsDialog : Form
 
         try
         {
-            var settings = ConfigIniSettingsStore.Load(this._iniPath);
-            settings.Windowed = this.windowModeCheckBox.Checked;
-            settings.SoundVolume = this.soundActiveCheckBox.Checked ? this.soundVolumeTrackBar.Value : 0;
-            settings.MusicVolume = this.musicActiveCheckBox.Checked ? this.soundVolumeTrackBar.Value : 0;
-            settings.Locale = this.clientLanguageComboBox.SelectedIndex == 1 ? "vi" : "en";
-            settings.ApplyQualityPreset(Math.Clamp(this.graphicsPresetComboBox.SelectedIndex, 0, 2) switch
-            {
-                0 => GraphicsQualityPreset.Low,
-                2 => GraphicsQualityPreset.High,
-                _ => GraphicsQualityPreset.Medium,
-            });
+            var ini = File.Exists(this._iniPath)
+                ? ConfigIniSettingsStore.Load(this._iniPath)
+                : new ConfigIniSettings();
+
+            ini.Windowed = this.windowModeCheckBox.Checked;
+            ini.SoundVolume = this.soundActiveCheckBox.Checked ? this.soundVolumeTrackBar.Value : 0;
+            ini.MusicVolume = this.musicActiveCheckBox.Checked ? this.musicVolumeTrackBar.Value : 0;
+            ini.Locale = this.clientLanguageComboBox.SelectedIndex == 1 ? "vi" : "en";
+            ini.ApplyQualityPreset((GraphicsQualityPreset)Math.Clamp(this.graphicsPresetComboBox.SelectedIndex, 0, 2));
 
             if (this.clientResolutionComboBox.SelectedItem is ClientResolution res)
             {
@@ -303,12 +354,12 @@ internal partial class ClientSettingsDialog : Form
                     int.TryParse(parts[0].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var w) &&
                     int.TryParse(parts[1].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var h))
                 {
-                    settings.Width = w;
-                    settings.Height = h;
+                    ini.Width = w;
+                    ini.Height = h;
                 }
             }
 
-            ConfigIniSettingsStore.Save(this._iniPath, settings);
+            ConfigIniSettingsStore.Save(this._iniPath, ini);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

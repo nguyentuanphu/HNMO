@@ -113,11 +113,11 @@ public sealed class HostHomePageTests
         }
 
         Assert.That(page.Find("#host-play-url").TextContent, Is.EqualTo("http://play.example.com:18080/"));
-        Assert.That(page.Find("#host-control-url").TextContent, Is.EqualTo("http://localhost:18080/control"));
+        Assert.That(page.Find("#host-control-url").TextContent, Is.EqualTo("http://127.0.0.1:18095/server-control"));
         Assert.That(page.Find("#host-admin-url").TextContent, Is.EqualTo("http://127.0.0.1:18095/"));
         Assert.That(page.Find("#host-admin-path-url").TextContent, Is.EqualTo("http://play.example.com:18080/admin-secret0123456789/"));
         Assert.That(page.Find("#host-admin-path-note").TextContent, Does.Contain("HTTPS"));
-        Assert.That(page.Find("#host-licence").TextContent, Does.Contain("Current plan: Free"));
+        Assert.That(page.Find("#host-licence").TextContent, Does.Contain("Current plan: Community"));
         Assert.That(page.Find("#host-version-unknown").TextContent, Does.Contain("off"));
         Assert.That(page.Find("#host-backup-none").TextContent, Does.Contain("No backup"));
         Assert.That(page.FindAll("#host-version-check"), Is.Empty, "no check while the hub is off");

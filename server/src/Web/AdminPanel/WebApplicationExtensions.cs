@@ -88,6 +88,7 @@ public static class WebApplicationExtensions
         services.AddScoped<ILookupController, PersistentObjectsLookupController>();
         services.AddScoped<CreationPanelService>();
         services.AddScoped<AdminNavigationPreferences>();
+        services.TryAddSingleton(_ => AdminUserUiPreferencesService.CreateDefault());
 
         services.AddAdminPanelAuth(builder.Configuration);
 
@@ -103,6 +104,7 @@ public static class WebApplicationExtensions
         services.TryAddSingleton<HostBrandState>();
         services.TryAddScoped<ISetupWizardBrandAdapter, BrandSetupWizardAdapter>();
         services.TryAddSingleton<IHostHubLinkService, HostHubLinkService>();
+        services.TryAddSingleton<IControlBridgeClient, ControlBridgeClient>();
         services.TryAddSingleton<ISeasonAdmissionService>(sp =>
         {
             var settings = sp.GetRequiredService<IHostSettingsService>();
@@ -274,6 +276,7 @@ public static class WebApplicationExtensions
         return services.AddControllers(options =>
             {
                 options.Filters.Add<HNMO.Web.AdminPanel.API.AdminOperationExceptionFilter>();
+                options.Filters.Add<HNMO.Web.AdminPanel.API.AccountDownloadAuditFilter>();
                 options.Conventions.Add(new HNMO.Web.AdminPanel.API.AccountDownloadAuthorizationConvention());
             })
             .ConfigureApplicationPartManager(setup =>
