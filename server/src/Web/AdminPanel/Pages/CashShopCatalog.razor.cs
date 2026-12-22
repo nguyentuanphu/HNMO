@@ -5,7 +5,9 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using System.IO;
 using System.Threading;
+using BlazorInputFile;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.CashShop;
@@ -57,6 +59,14 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
     private string? _confirmDeletePackageKey;
     private string? _confirmDeleteProductKey;
     private string? _saveValidationError;
+
+    private bool _hasStoredBanner;
+    private string _bannerLinkInput = string.Empty;
+    private string _bannerPreviewUrl = string.Empty;
+    private byte[]? _pendingBannerBytes;
+    private string? _bannerError;
+    private string? _bannerInfo;
+    private bool _bannerSaving;
 
     private ElementReference _rootElement;
     private DotNetObjectReference<CashShopCatalog>? _selfDotNetRef;
@@ -482,6 +492,7 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
             this._characterClasses = gameConfiguration.CharacterClasses.ToList();
             this._isClassic097d = CashShopCatalogCheck.IsClassic097dConfiguration(gameConfiguration);
             this._isCashShopEnabled = await this.ReadCashShopEnabledAsync(gameConfiguration, cancellationToken).ConfigureAwait(true);
+            this.LoadStoredBannerState();
         }
         catch (OperationCanceledException)
         {
@@ -879,5 +890,143 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
         this._selectedPackage = selectedSequence is { } sequence
             ? this._configuration?.Packages.FirstOrDefault(p => p.PackageSequence == sequence)
             : null;
+    }
+
+    private string ResolveBannerBaseDir()
+    {
+        var hostSettings = this.ServiceProvider.GetService<IHostSettingsService>();
+        return hostSettings?.SettingsPath is { Length: > 0 } path
+            ? path
+            : AppContext.BaseDirectory;
+    }
+
+    private void LoadStoredBannerState()
+    {
+        var baseDir = this.ResolveBannerBaseDir();
+        var meta = CashShopBannerProcessor.LoadMetadata(baseDir);
+        this._hasStoredBanner = meta is not null;
+        this._bannerLinkInput = meta?.LinkPath ?? string.Empty;
+        this._bannerPreviewUrl = meta is not null
+            ? $"api/website/cash-shop-banner/image?v={Uri.EscapeDataString(meta.Version)}"
+            : string.Empty;
+        this._pendingBannerBytes = null;
+        this._bannerError = null;
+        this._bannerInfo = null;
+    }
+
+    private async Task OnBannerSelectedAsync(IFileListEntry[] files)
+    {
+        this._bannerError = null;
+        this._bannerInfo = null;
+        var file = files.FirstOrDefault();
+        if (file is null)
+        {
+            return;
+        }
+
+        if (file.Size > CashShopBannerProcessor.MaxUploadBytes)
+        {
+            this._bannerError = L(
+                $"Banner image is too large ({file.Size / 1024} KB). Maximum upload size is {CashShopBannerProcessor.MaxUploadBytes / 1024} KB.",
+                $"Ảnh banner quá lớn ({file.Size / 1024} KB). Tối đa cho phép tải lên là {CashShopBannerProcessor.MaxUploadBytes / 1024} KB.");
+            return;
+        }
+
+        byte[] rawBytes;
+        try
+        {
+            using var ms = new MemoryStream();
+            await file.Data.CopyToAsync(ms).ConfigureAwait(true);
+            rawBytes = ms.ToArray();
+        }
+        catch (IOException)
+        {
+            this._bannerError = L("Could not read the selected image file.", "Không thể đọc tệp ảnh đã chọn.");
+            return;
+        }
+
+        var vi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+        var processed = CashShopBannerProcessor.ProcessUpload(rawBytes, file.Name, file.Type, vi);
+        if (!processed.Ok)
+        {
+            this._bannerError = processed.Error;
+            return;
+        }
+
+        this._pendingBannerBytes = processed.Data;
+        this._bannerPreviewUrl = $"data:image/jpeg;base64,{Convert.ToBase64String(processed.Data)}";
+        this._bannerInfo = L(
+            $"Ready: {processed.Width}×{processed.Height} JPEG ({Math.Max(1, processed.Data.Length / 1024)} KB) — click Save to publish.",
+            $"Sẵn sàng: JPEG {processed.Width}×{processed.Height} ({Math.Max(1, processed.Data.Length / 1024)} KB) — bấm Lưu để áp dụng.");
+    }
+
+    private Task SaveBannerAsync()
+    {
+        if (this._bannerSaving)
+        {
+            return Task.CompletedTask;
+        }
+
+        this._bannerSaving = true;
+        this._bannerError = null;
+        this._bannerInfo = null;
+        try
+        {
+            var vi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+            var publicAddress = this.ServiceProvider.GetService<IHostSettingsService>()?.Load().PublicAddress;
+            var linkResult = CashShopBannerProcessor.ValidateAndNormalizeLink(this._bannerLinkInput, publicAddress, vi);
+            if (!linkResult.Ok)
+            {
+                this._bannerError = linkResult.Error;
+                return Task.CompletedTask;
+            }
+
+            if (this._pendingBannerBytes is null && !this._hasStoredBanner)
+            {
+                this._bannerError = L("Please choose a PNG or JPG image first.", "Vui lòng chọn ảnh PNG hoặc JPG trước.");
+                return Task.CompletedTask;
+            }
+
+            var meta = CashShopBannerProcessor.SaveBanner(this.ResolveBannerBaseDir(), this._pendingBannerBytes, linkResult.LinkPath);
+            this._hasStoredBanner = true;
+            this._pendingBannerBytes = null;
+            this._bannerLinkInput = meta.LinkPath;
+            this._bannerPreviewUrl = $"api/website/cash-shop-banner/image?v={Uri.EscapeDataString(meta.Version)}";
+            this._bannerInfo = L("Cash Shop banner saved.", "Đã lưu banner Cash Shop.");
+            this.ToastService.ShowSuccess(this._bannerInfo);
+        }
+        finally
+        {
+            this._bannerSaving = false;
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private Task RemoveBannerAsync()
+    {
+        if (this._bannerSaving)
+        {
+            return Task.CompletedTask;
+        }
+
+        this._bannerSaving = true;
+        try
+        {
+            CashShopBannerProcessor.DeleteBanner(this.ResolveBannerBaseDir());
+            this._hasStoredBanner = false;
+            this._pendingBannerBytes = null;
+            this._bannerPreviewUrl = string.Empty;
+            this._bannerLinkInput = string.Empty;
+            this._bannerError = null;
+            this._bannerInfo = L("Custom banner removed.", "Đã xóa banner tùy chỉnh.");
+            this.ToastService.ShowSuccess(this._bannerInfo);
+        }
+        finally
+        {
+            this._bannerSaving = false;
+        }
+
+        return Task.CompletedTask;
     }
 }

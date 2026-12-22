@@ -7,11 +7,14 @@
 // to the inventory (seals and scrolls work at once).
 
 import { gameName } from '../gameName.js';
+import { currentLanguage } from '../i18n.js';
+import { appendRequestedSeason } from '../launchSeason.js';
 import { itemDefinition } from '../game/items.js';
 import type { Item } from '../game/inventory.js';
 import type { Connection } from '../net/connection.js';
 import { read } from '../net/packets.js';
-import { CashShopScript, GIFT_ENABLED, PACKAGES_PER_PAGE, convertGold, loadCashShopBanner, loadCashShopScript, scriptFolder } from '../game/cashShopScript.js';
+import { CashShopScript, GIFT_ENABLED, PACKAGES_PER_PAGE, convertGold, loadCashShopBanner, loadCashShopScript, loadHostCashShopBanner, sanitizeHostBannerLink, scriptFolder } from '../game/cashShopScript.js';
+import { realmFeatures } from '../game/seasonNineClient.js';
 import type { ShopCategory, ShopPackage } from '../game/cashShopScript.js';
 import { drawItem } from './itemIcons.js';
 import { openDocument, prepareDocument } from './rml.js';
@@ -127,7 +130,7 @@ interface ShopModel extends RmlModel {
   packages: { name: string; price: string; shown: boolean }[]; page: string; total_pages: string; storage_tabs: RadioList;
   storage_rows: { name: string; period: string; selected: boolean }[]; storage_page: string; storage_total_pages: string;
   buy_label: string; use_label: string; item_name_label: string; duration_label: string; gift_hint: string; charge_hint: string;
-  refresh_hint: string; close_hint: string; banner_src: string; banner_linked: boolean; script_version: string; banner_version: string;
+  refresh_hint: string; close_hint: string; charge_shown: boolean; refresh_locked: boolean; banner_src: string; banner_linked: boolean; script_version: string; banner_version: string;
   igs_zone: (i: number) => void; igs_category: (i: number) => void; igs_storage_tab: (i: number) => void; igs_buy: (i: number) => void;
   igs_page: (d: number) => void; igs_storage_page: (d: number) => void; igs_gift: () => void; igs_charge: () => void; igs_refresh: () => void;
   igs_use: () => void; igs_close: () => void; igs_banner: () => void; igs_select_storage: (i: number) => void;
@@ -191,6 +194,11 @@ export class CashShop {
   private selectedStorageIndex = 0;
   private requestCurrentPage = false;
   private requestingOpen = false;
+  private paymentsEnabled = false;
+  private refreshLockUntil = 0;
+  private refreshTimer: number | null = null;
+  private pendingRefreshNotice = false;
+  private bannerLinkUrl = '';
   private readonly canvases: HTMLCanvasElement[] = [];
 
   constructor(options: CashShopOptions) {
@@ -199,14 +207,15 @@ export class CashShop {
       text_px: 12, character_name: options.heroName, wallet: [], zones: radio([], 0), categories: radio([], 0), packages: [],
       page: '1', total_pages: '1', storage_tabs: radio([IGS_TEXT.storage, IGS_TEXT.giftInventory], 0), storage_rows: [],
       storage_page: '0', storage_total_pages: '0', buy_label: IGS_TEXT.buy, use_label: IGS_TEXT.use, item_name_label: IGS_TEXT.itemName,
-      duration_label: IGS_TEXT.duration, gift_hint: IGS_TEXT.sendWCoin, charge_hint: IGS_TEXT.recharge, refresh_hint: IGS_TEXT.update,
-      close_hint: IGS_TEXT.close, banner_src: '', banner_linked: false, script_version: '', banner_version: '',
+      duration_label: IGS_TEXT.duration, gift_hint: IGS_TEXT.sendGift, charge_hint: 'Top Up Coins', refresh_hint: IGS_TEXT.update,
+      close_hint: IGS_TEXT.close, charge_shown: false, refresh_locked: false, banner_src: '', banner_linked: false, script_version: '', banner_version: '',
       igs_zone: (i) => this.selectZone(i), igs_category: (i) => this.selectCategory(i), igs_storage_tab: (i) => this.selectStorageBox(i),
       igs_buy: (i) => this.buyPackage(i), igs_page: (d) => this.turnPage(d > 0), igs_storage_page: (d) => this.turnStoragePage(d > 0),
-      igs_gift: () => { void messageInGame(IGS_TEXT.restricted, IGS_TEXT.notSupported); },
-      igs_charge: () => { void messageInGame(IGS_TEXT.restricted, IGS_TEXT.notSupported); },
-      igs_refresh: () => this.send('CashShopPointInfoRequest'),
-      igs_use: () => { void this.useStorageItem(); }, igs_close: () => this.close(), igs_banner: () => undefined,
+      igs_gift: () => { void this.openPackageGiftFlow(); },
+      igs_charge: () => { this.openTopUpPage(); },
+      igs_refresh: () => { this.refreshBalance(); },
+      igs_use: () => { void this.useStorageItem(); }, igs_close: () => this.close(),
+      igs_banner: () => { this.openBannerLink(); },
       igs_select_storage: (i) => { if (i >= 0 && i < this.storageItems.length) { this.selectedRow = i; this.sync(); } },
     };
     options.connection.onPacket((bytes) => this.handle(bytes));
@@ -234,9 +243,8 @@ export class CashShop {
     // IsInGameShopOpen: not while walking, only in a safe zone, only once the server named the script.
     if (this.options.walking?.()) return;
     if (!this.options.safeZone()) { void messageInGame(IGS_TEXT.error, IGS_TEXT.safeZoneOnly); return; }
-    // No script version: this season's server has no cash shop (the host turned it off, classic play), and its buttons
-    // are hidden; nothing opens.
-    if (!this.scriptVersion) return;
+    // No script version or disabled by host: nothing opens.
+    if (!realmFeatures().cashShop || !this.scriptVersion) return;
     try {
       const v = this.scriptVersion;
       this.script = await loadCashShopScript(scriptFolder(v.zone, v.year, v.id));
@@ -244,9 +252,24 @@ export class CashShop {
       void messageInGame(IGS_TEXT.error, `${gameName()} Item Shop information download failed!\n\nPlease reconnect to the game.\n${String(error)}`);
       return;
     }
-    if (this.bannerVersion && !this.model.banner_src) {
+    const [payments, hostBanner] = await Promise.all([
+      fetch(appendRequestedSeason('/topup/info'), { cache: 'no-cache' })
+        .then((r) => (r.ok ? r.json() as Promise<{ enabled?: boolean }> : null))
+        .then((d) => Boolean(d?.enabled))
+        .catch(() => false),
+      loadHostCashShopBanner(appendRequestedSeason('/api/website/cash-shop-banner')),
+    ]);
+    this.paymentsEnabled = payments;
+    this.model.charge_shown = payments;
+    if (hostBanner) {
+      this.model.banner_src = hostBanner.imageUrl;
+      this.bannerLinkUrl = hostBanner.linkPath ? appendRequestedSeason(hostBanner.linkPath) : '';
+      this.model.banner_linked = Boolean(this.bannerLinkUrl);
+    } else if (this.bannerVersion && !this.model.banner_src) {
       const b = this.bannerVersion;
       this.model.banner_src = (await loadCashShopBanner(scriptFolder(b.zone, b.year, b.id)).catch(() => null)) ?? '';
+      this.bannerLinkUrl = '';
+      this.model.banner_linked = false;
     }
     if (this.requestingOpen) return;
     this.requestingOpen = true;
@@ -635,12 +658,66 @@ export class CashShop {
     id?.focus();
   }
 
+  private openTopUpPage(): void {
+    if (!this.paymentsEnabled) return;
+    window.open(appendRequestedSeason('/topup.html'), '_blank', 'noopener');
+  }
+
+  private async openPackageGiftFlow(): Promise<void> {
+    if (!this.script) return;
+    const pack = this.displayPackages.find((p) => p.giftFlag === GIFT_ENABLED);
+    if (!pack) {
+      void messageInGame(IGS_TEXT.error, IGS_TEXT.notGiftable);
+      return;
+    }
+
+    if (pack.priceCount === 1) {
+      const firstPeriod = this.script.infoByProduct(pack.productSeqs[0] ?? 0, 'period');
+      const period = firstPeriod && firstPeriod.value > 0 ? `${firstPeriod.value} ${firstPeriod.text}` : '-';
+      const price = `${convertGold(pack.price)} ${pack.priceUnit}`;
+      await this.sendGift(pack, 0, pack.itemCode, pack.cashType, pack.name, price, period);
+      return;
+    }
+
+    if (pack.priceCount > 1) {
+      await this.openBuyDialog(pack, this.buyOptions(pack));
+    }
+  }
+
+  private refreshBalance(): void {
+    const now = Date.now();
+    if (now < this.refreshLockUntil) return;
+    this.refreshLockUntil = now + 2000;
+    this.model.refresh_locked = true;
+    this.sync();
+    if (this.refreshTimer !== null) window.clearTimeout(this.refreshTimer);
+    this.refreshTimer = window.setTimeout(() => {
+      this.refreshTimer = null;
+      this.model.refresh_locked = false;
+      this.sync();
+    }, 2000);
+    this.pendingRefreshNotice = true;
+    this.send('CashShopPointInfoRequest');
+  }
+
+  private openBannerLink(): void {
+    if (!this.model.banner_linked || !this.bannerLinkUrl) return;
+    const safePath = sanitizeHostBannerLink(this.bannerLinkUrl);
+    if (!safePath) return;
+    window.open(safePath, '_blank', 'noopener');
+  }
+
   // ---------- the window's model ----------
 
   private sync(): void {
     if (!this.doc) return;
     const m = this.model;
+    const vi = currentLanguage() === 'vi';
     m.character_name = this.options.heroName;
+    m.gift_hint = vi ? 'Tặng vật phẩm' : IGS_TEXT.sendGift;
+    m.charge_hint = vi ? 'Nạp Coin' : 'Top Up Coins';
+    m.charge_shown = this.paymentsEnabled;
+    m.refresh_locked = Date.now() < this.refreshLockUntil;
     m.wallet = [
       { label: IGS_TEXT.myWCoin, value: convertGold(this.coins.wCoinC) },
       { label: IGS_TEXT.myWCoinP, value: convertGold(this.coins.wCoinP) },
@@ -709,6 +786,11 @@ export class CashShop {
       const p = read<{ WCoinC: number; WCoinP: number; GoblinPoints: number }>('ServerToClient', 'CashShopPointInfo', bytes);
       this.coins = { wCoinC: p.WCoinC, wCoinP: p.WCoinP, goblinPoints: p.GoblinPoints };
       this.sync();
+      if (this.pendingRefreshNotice) {
+        this.pendingRefreshNotice = false;
+        const vi = currentLanguage() === 'vi';
+        void messageInGame(vi ? 'Cập nhật thông tin' : IGS_TEXT.update, vi ? 'Đã cập nhật số dư.' : 'Balance updated.');
+      }
     } else if (sub === 0x03) {
       this.buyResult(u(bytes, 4));
     } else if (sub === 0x04) {

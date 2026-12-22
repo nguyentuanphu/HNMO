@@ -99,6 +99,7 @@ void SeasonNineClientState::Reset()
     m_isClassicRealm = false;
     m_minimapMarkers = true;
     m_cashShopEnabled = true;
+    m_paymentsEnabled = false;
     m_muHelperEnabled = true;
     m_masterLevelEnabled = true;
     m_sdShieldEnabled = true;
@@ -118,6 +119,11 @@ bool SeasonNineClientState::IsClassicRealm() const
 bool SeasonNineClientState::CashShopEnabled() const
 {
     return m_hasServerFeatures ? m_cashShopEnabled : !IsClassicRealm();
+}
+
+bool SeasonNineClientState::PaymentsEnabled() const
+{
+    return m_hasServerFeatures && m_paymentsEnabled;
 }
 
 bool SeasonNineClientState::MuHelperEnabled() const
@@ -259,6 +265,7 @@ void SeasonNineClientState::HandleClientSettingsJson(const std::string& jsonText
     m_isSeasonNineRealm = season.empty() ? !m_isClassicRealm : (season == "s9");
     m_minimapMarkers = parsed.value("minimap", !m_isClassicRealm);
     m_cashShopEnabled = parsed.value("cashShop", !m_isClassicRealm);
+    m_paymentsEnabled = parsed.value("payments", false);
     m_muHelperEnabled = parsed.value("muHelper", !m_isClassicRealm);
     m_masterLevelEnabled = parsed.value("masterLevel", !m_isClassicRealm);
     m_sdShieldEnabled = parsed.value("sdShield", !m_isClassicRealm);

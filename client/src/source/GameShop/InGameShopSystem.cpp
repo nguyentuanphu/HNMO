@@ -118,16 +118,9 @@ bool CInGameShopSystem::ScriptDownload()
     m_bFirstScriptDownloaded = true;
 
     wchar_t szScriptRemotePathforDMZ[MAX_TEXT_LENGTH];
-    wcscpy(m_szScriptIPAddress, L"image.webzen.com");
-    wcscpy(m_szScriptRemotePath, L"/Global/Payment/ProductTransfer");
-    wcscpy(szScriptRemotePathforDMZ, L"/Global/Payment/DevScriptGB/ProductTransfer");
-
-#ifdef FOR_WORK
-    if (std::filesystem::exists("dmz.ini"))
-    {
-        wcscpy(m_szScriptRemotePath, szScriptRemotePathforDMZ);
-    }
-#endif // FOR_WORK
+    m_szScriptIPAddress[0] = L'\0';
+    m_szScriptRemotePath[0] = L'\0';
+    (void)szScriptRemotePathforDMZ;
     m_ShopManager.SetListManagerInfo(HTTP, m_szScriptIPAddress, L"", L"", m_szScriptRemotePath,
                                      GetLocalShopFolder(kScriptFolder).c_str(), m_ScriptVerInfo, 10000);
 
@@ -170,16 +163,9 @@ bool CInGameShopSystem::BannerDownload()
 
     wchar_t szBannerRemotePathforDMZ[MAX_TEXT_LENGTH];
 
-    wcscpy(m_szBannerIPAddress, L"image.webzen.com");
-    wcscpy(m_szBannerRemotePath, L"/Global/Payment/BannerTransfer");
-    wcscpy(szBannerRemotePathforDMZ, L"/Global/Payment/DevScriptGB/BannerTransfer");
-
-#ifdef FOR_WORK
-    if (std::filesystem::exists("dmz.ini"))
-    {
-        wcscpy(m_szBannerRemotePath, szBannerRemotePathforDMZ);
-    }
-#endif // FOR_WORK
+    m_szBannerIPAddress[0] = L'\0';
+    m_szBannerRemotePath[0] = L'\0';
+    (void)szBannerRemotePathforDMZ;
 
 #ifdef KJH_MOD_SHOP_SCRIPT_DOWNLOAD
     m_BannerManager.SetListManagerInfo(HTTP, m_szBannerIPAddress, L"", L"", m_szBannerRemotePath,

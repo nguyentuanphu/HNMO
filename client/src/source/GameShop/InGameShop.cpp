@@ -10,8 +10,13 @@
 #include "InGameShop.h"
 #include "MsgBoxIGSBuyPackageItem.h"
 #include "MsgBoxIGSBuySelectItem.h"
+#include "MsgBoxIGSSendGift.h"
 #include "MsgBoxIGSStorageItemInfo.h"
 #include "MsgBoxIGSGiftStorageItemInfo.h"
+#include "Data/GameConfig/GameConfig.h"
+#include "GameLogic/SeasonNine/MetadataEndpoint.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
+#include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "World/MapInfra/MapManager.h"
 #include "Audio/DSPlaySound.h"
 #include "UI/Core/WindowCommon.h"
@@ -24,8 +29,11 @@
 #include <RmlUi/Core/Event.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cwctype>
 #include <filesystem>
+#include <fstream>
+#include <nlohmann/json.hpp>
 
 static_assert(GameShop::kStorageTextLength == MAX_TEXT_LENGTH);
 static_assert(GameShop::kStorageUserNameSize == MAX_USERNAME_SIZE);
@@ -60,6 +68,81 @@ std::string BannerSource(const wchar_t* path)
     if (folder == std::wstring::npos)
         return {};
     return "/Data" + StringUtils::WideToNarrow(generic.substr(folder).c_str());
+}
+
+bool IsVietnameseShopLocale()
+{
+    return _wcsicmp(GameConfig::GetInstance().GetUILocale().c_str(), L"vi") == 0;
+}
+
+const wchar_t* ShopText(const wchar_t* en, const wchar_t* vi)
+{
+    return IsVietnameseShopLocale() ? vi : en;
+}
+
+GameLogic::SeasonNine::MetadataEndpoint ResolveHostWebsiteEndpoint()
+{
+    const auto& config = GameConfig::GetInstance();
+    GameLogic::SeasonNine::MetadataEndpointSettings settings;
+    const wchar_t* rawHost = szServerIpAddress[0] != L'\0' ? szServerIpAddress : config.GetServerIP().c_str();
+    settings.host = StringUtils::WideToNarrow(rawHost);
+    settings.scheme = StringUtils::WideToNarrow(config.GetWebScheme().c_str());
+    settings.localWebHttp = config.GetLocalWebHttp();
+    settings.port = config.GetWebPort();
+    settings.caFile = StringUtils::WideToNarrow(config.GetWebCaFile().c_str());
+    return GameLogic::SeasonNine::ResolveMetadataEndpoint(settings);
+}
+
+std::string ActiveSeasonQueryValue()
+{
+    switch (GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm())
+    {
+    case GameLogic::SeasonNine::RealmKey::SeasonNine:
+        return "s9";
+    case GameLogic::SeasonNine::RealmKey::Arena:
+        return "arena";
+    case GameLogic::SeasonNine::RealmKey::Classic:
+        return "classic";
+    case GameLogic::SeasonNine::RealmKey::SeasonSix:
+    default:
+        return "s6";
+    }
+}
+
+bool IsSafeRelativeWebsitePath(std::string_view path)
+{
+    if (path.empty() || path[0] != '/')
+        return false;
+    if (path.size() >= 2 && path[1] == '/')
+        return false;
+    for (unsigned char ch : path)
+    {
+        if (ch < 0x20 || ch == '\\')
+            return false;
+    }
+    return true;
+}
+
+bool IsLoopbackHostName(std::string_view host)
+{
+    std::string lower(host);
+    std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return lower == "localhost" || lower == "127.0.0.1" || lower == "::1";
+}
+
+bool IsAllowedHostWebsiteUrl(std::string_view url, const GameLogic::SeasonNine::MetadataEndpoint& endpoint)
+{
+    if (!endpoint.ok || url.empty())
+        return false;
+    const std::string base = endpoint.BaseUrl();
+    if (url.size() < base.size())
+        return false;
+    for (size_t i = 0; i < base.size(); ++i)
+    {
+        if (std::tolower(static_cast<unsigned char>(url[i])) != std::tolower(static_cast<unsigned char>(base[i])))
+            return false;
+    }
+    return url.size() == base.size() || url[base.size()] == '/' || url[base.size()] == '?' || url[base.size()] == '#';
 }
 } // namespace
 
@@ -157,6 +240,8 @@ void CInGameShop::BindRmlModel(Rml::DataModelConstructor& c, InGameShopRmlModel&
     c.Bind("charge_hint", &model.chargeHint);
     c.Bind("refresh_hint", &model.refreshHint);
     c.Bind("close_hint", &model.closeHint);
+    c.Bind("charge_shown", &model.chargeShown);
+    c.Bind("refresh_locked", &model.refreshLocked);
     c.Bind("use_label", &model.useLabel);
     c.Bind("item_name_label", &model.itemNameLabel);
     c.Bind("duration_label", &model.durationLabel);
@@ -195,23 +280,19 @@ void CInGameShop::BindRmlModel(Rml::DataModelConstructor& c, InGameShopRmlModel&
                             queue([this, next] { next ? StorageNextPage() : StoragePrevPage(); });
                         });
     c.BindEventCallback("igs_gift",
-                        [queue](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
+                        [this, queue](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
                         {
-                            queue([] { CreateOkMessageBoxWithTitle(I18N::Game::RestrictedFunction, I18N::Game::ThisFunctionIsNotSupportedIn); });
+                            queue([this] { OpenPackageGiftFlow(); });
                         });
     c.BindEventCallback("igs_charge",
-                        [queue](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
+                        [this, queue](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
                         {
-                            queue([] { CreateOkMessageBoxWithTitle(I18N::Game::RestrictedFunction, I18N::Game::ThisFunctionIsNotSupportedIn); });
+                            queue([this] { OpenTopUpPage(); });
                         });
     c.BindEventCallback("igs_refresh",
                         [this, queue](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
                         {
-                            queue([this]
-                                  {
-                                      if (SendsRequests())
-                                          SocketClient->ToGameServer()->SendCashShopPointInfoRequest();
-                                  });
+                            queue([this] { RefreshBalance(); });
                         });
     c.BindEventCallback("igs_use",
                         [this, queue](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { queue([this] { UseStorageItem(); }); });
@@ -220,11 +301,7 @@ void CInGameShop::BindRmlModel(Rml::DataModelConstructor& c, InGameShopRmlModel&
     c.BindEventCallback("igs_banner",
                         [this, queue](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
                         {
-                            queue([this]
-                                  {
-                                      if (m_bBannerLink && !m_BannerSource.empty())
-                                          leaf::OpenExplorer(m_szBannerURL);
-                                  });
+                            queue([this] { OpenBannerLink(); });
                         });
     c.BindEventCallback("igs_select_storage",
                         [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args)
@@ -299,10 +376,12 @@ void CInGameShop::SyncRmlModel()
     SyncField(binder, &InGameShopRmlModel::storageTotalPages, "storage_total_pages", std::to_string(m_iStorageTotalPage));
 
     SyncField(binder, &InGameShopRmlModel::buyLabel, "buy_label", Narrow(I18N::Game::Buy1124));
-    SyncField(binder, &InGameShopRmlModel::giftHint, "gift_hint", Narrow(I18N::Game::SendWCoin));
-    SyncField(binder, &InGameShopRmlModel::chargeHint, "charge_hint", Narrow(I18N::Game::RechargeWCoin));
+    SyncField(binder, &InGameShopRmlModel::giftHint, "gift_hint", Narrow(ShopText(L"Send Gift Items", L"Tặng vật phẩm")));
+    SyncField(binder, &InGameShopRmlModel::chargeHint, "charge_hint", Narrow(ShopText(L"Top Up Coins", L"Nạp Coin")));
     SyncField(binder, &InGameShopRmlModel::refreshHint, "refresh_hint", Narrow(I18N::Game::UpdateInformation));
     SyncField(binder, &InGameShopRmlModel::closeHint, "close_hint", Narrow(I18N::Game::Close388));
+    SyncField(binder, &InGameShopRmlModel::chargeShown, "charge_shown", GameLogic::SeasonNine::ClientState().PaymentsEnabled());
+    SyncField(binder, &InGameShopRmlModel::refreshLocked, "refresh_locked", std::chrono::steady_clock::now() < m_RefreshLockUntil);
     SyncField(binder, &InGameShopRmlModel::useLabel, "use_label", Narrow(I18N::Game::Use));
     SyncField(binder, &InGameShopRmlModel::itemNameLabel, "item_name_label", Narrow(I18N::Game::ItemName));
     SyncField(binder, &InGameShopRmlModel::durationLabel, "duration_label", Narrow(I18N::Game::Duration));
@@ -461,6 +540,155 @@ void CInGameShop::Close()
     g_pNewUISystem->Hide(mu::ui::window::INTERFACE_INGAMESHOP);
 }
 
+void CInGameShop::OpenTopUpPage()
+{
+    if (!GameLogic::SeasonNine::ClientState().PaymentsEnabled())
+        return;
+
+    const auto endpoint = ResolveHostWebsiteEndpoint();
+    if (!endpoint.ok)
+    {
+        CreateOkMessageBoxWithTitle(I18N::Game::Error, ShopText(L"Host website is not available.", L"Không tìm thấy website của máy chủ."));
+        return;
+    }
+
+    const std::string url = endpoint.BaseUrl() + "/topup.html?season=" + ActiveSeasonQueryValue();
+    leaf::OpenExplorer(StringUtils::NarrowToWide(url.c_str()));
+}
+
+void CInGameShop::OpenPackageGiftFlow()
+{
+    constexpr int kGiftEnabledFlag = 184;
+    const int count = g_InGameShopSystem->GetSizePackageAsDisplayPackage();
+    for (int i = 0; i < count; ++i)
+    {
+        CShopPackage* pPackage = g_InGameShopSystem->GetDisplayPackage(i);
+        if (pPackage == nullptr || pPackage->GiftFlag != kGiftEnabledFlag)
+            continue;
+
+        if (pPackage->PriceCount == 1)
+        {
+            wchar_t szValue[MAX_TEXT_LENGTH] = {};
+            wchar_t szPrice[MAX_TEXT_LENGTH] = {};
+            wchar_t szPeriod[MAX_TEXT_LENGTH] = {};
+            wchar_t szUnit[MAX_TEXT_LENGTH] = {};
+            ConvertGold(pPackage->Price, szValue);
+            mu_swprintf(szPrice, L"%ls %ls", szValue, pPackage->PricUnitName);
+
+            int periodValue = 0;
+            if (pPackage->ProductAmount > 0 &&
+                g_InGameShopSystem->GetProductInfoFromProductSeq(pPackage->ProductSeq[0], CInGameShopSystem::IGS_PRODUCT_ATT_TYPE_USE_LIMIT_PERIOD, periodValue, szUnit) &&
+                periodValue > 0)
+            {
+                mu_swprintf(szPeriod, L"%d %ls", periodValue, szUnit);
+            }
+            else
+            {
+                wcscpy_s(szPeriod, L"-");
+            }
+
+            CMsgBoxIGSSendGift* pMsgBox = nullptr;
+            CreateMessageBox(MSGBOX_LAYOUT_CLASS(CMsgBoxIGSSendGiftLayout), &pMsgBox);
+            pMsgBox->Initialize(pPackage->PackageProductSeq, pPackage->DisplaySeq, 0, pPackage->ItemCode, pPackage->CashType,
+                                pPackage->PackageProductName, szPrice, szPeriod);
+            return;
+        }
+        if (pPackage->PriceCount > 1)
+        {
+            CMsgBoxIGSBuySelectItem* pMsgBox = nullptr;
+            CreateMessageBox(MSGBOX_LAYOUT_CLASS(CMsgBoxIGSBuySelectItemLayout), &pMsgBox);
+            pMsgBox->Initialize(pPackage);
+            return;
+        }
+    }
+
+    CreateOkMessageBoxWithTitle(I18N::Game::Error, I18N::Game::ThisItemCannotBeSentAsAGift);
+}
+
+void CInGameShop::RefreshBalance()
+{
+    const auto now = std::chrono::steady_clock::now();
+    if (now < m_RefreshLockUntil)
+        return;
+
+    m_RefreshLockUntil = now + std::chrono::seconds(2);
+    m_PendingRefreshNotice = true;
+    if (SendsRequests())
+    {
+        SocketClient->ToGameServer()->SendCashShopPointInfoRequest();
+    }
+    else
+    {
+        m_PendingRefreshNotice = false;
+        CreateOkMessageBoxWithTitle(I18N::Game::UpdateInformation, ShopText(L"Balance updated.", L"Đã cập nhật số dư."));
+    }
+}
+
+void CInGameShop::OnPointInfoReceived()
+{
+    if (!m_PendingRefreshNotice)
+        return;
+
+    m_PendingRefreshNotice = false;
+    CreateOkMessageBoxWithTitle(I18N::Game::UpdateInformation, ShopText(L"Balance updated.", L"Đã cập nhật số dư."));
+}
+
+void CInGameShop::OpenBannerLink()
+{
+    if (!m_bBannerLink || m_BannerSource.empty())
+        return;
+
+    const auto endpoint = ResolveHostWebsiteEndpoint();
+    const std::string url = StringUtils::WideToNarrow(m_szBannerURL);
+    if (!IsAllowedHostWebsiteUrl(url, endpoint))
+        return;
+
+    leaf::OpenExplorer(m_szBannerURL);
+}
+
+void CInGameShop::RefreshHostBanner()
+{
+    const auto endpoint = ResolveHostWebsiteEndpoint();
+    if (!endpoint.ok)
+        return;
+
+    const auto fetch = GameLogic::SeasonNine::MakeMetadataFetcher(endpoint, 256 * 1024);
+    const auto metaResp = fetch(endpoint.BaseUrl() + "/api/website/cash-shop-banner", 1500);
+    if (!metaResp.ok)
+        return;
+
+    const auto parsed = nlohmann::json::parse(metaResp.body, nullptr, false);
+    if (!parsed.is_object() || !parsed.value("hasCustomBanner", false))
+        return;
+
+    const std::string version = parsed.value("version", std::string{});
+    const std::string linkPath = parsed.value("linkPath", std::string{});
+    const std::string imageUrl = endpoint.BaseUrl() + "/api/website/cash-shop-banner/image" + (version.empty() ? "" : ("?v=" + version));
+    const auto imgResp = fetch(imageUrl, 2500);
+    if (!imgResp.ok || imgResp.body.empty() || imgResp.body.size() > 64 * 1024)
+        return;
+
+    std::error_code ec;
+    const std::filesystem::path bannerDir = std::filesystem::path("Data") / "InGameShopBanner";
+    std::filesystem::create_directories(bannerDir, ec);
+    const std::filesystem::path localJpg = bannerDir / "host-custom.jpg";
+    {
+        std::ofstream out(localJpg, std::ios::binary | std::ios::trunc);
+        if (!out)
+            return;
+        out.write(imgResp.body.data(), static_cast<std::streamsize>(imgResp.body.size()));
+    }
+
+    std::wstring widePath = localJpg.wstring();
+    std::wstring wideUrl;
+    if (IsSafeRelativeWebsitePath(linkPath))
+    {
+        wideUrl = StringUtils::NarrowToWide((endpoint.BaseUrl() + linkPath).c_str());
+    }
+
+    InitBanner(widePath.data(), wideUrl.empty() ? nullptr : wideUrl.data());
+}
+
 bool CInGameShop::Update()
 {
     // The document's clicks, in the order they came, where the native buttons ran.
@@ -513,6 +741,9 @@ bool CInGameShop::UpdateKeyEvent()
 bool CInGameShop::IsInGameShopOpen()
 {
     g_ConsoleDebug->Write(MCD_NORMAL, L"InGameShopStatue.Txt CallStack - CInGameShop::IsInGameShopOpen()");
+    if (!GameLogic::SeasonNine::ClientState().CashShopEnabled())
+        return false;
+
     if (Hero->Movement)
         return false;
 
@@ -548,15 +779,19 @@ void CInGameShop::InitBanner(wchar_t* pszFileName, wchar_t* pszBannerURL)
     if (pszFileName == NULL)
         return;
 
-    m_bBannerLink = pszBannerURL != NULL && pszBannerURL[0] != '#';
+    const auto endpoint = ResolveHostWebsiteEndpoint();
+    const std::string narrowUrl = pszBannerURL != NULL ? StringUtils::WideToNarrow(pszBannerURL) : std::string{};
+    m_bBannerLink = pszBannerURL != NULL && pszBannerURL[0] != '#' && IsAllowedHostWebsiteUrl(narrowUrl, endpoint);
 
     // The downloaded .jpg becomes the .OZJ the game's image loader reads.
     if (Bitmaps.Convert_Format(pszFileName) == false)
         return;
 
     m_BannerSource = BannerSource(pszFileName);
-    if (pszBannerURL != NULL)
+    if (m_bBannerLink && pszBannerURL != NULL)
         wcsncpy_s(m_szBannerURL, pszBannerURL, _TRUNCATE);
+    else
+        m_szBannerURL[0] = L'\0';
 }
 
 void CInGameShop::ReleaseBanner()
@@ -575,6 +810,7 @@ void CInGameShop::OpeningProcess()
     g_InGameShopSystem->SelectCategory(0);
     InitCategoryBtn();
     g_InGameShopSystem->SetRequestEventPackge();
+    RefreshHostBanner();
 }
 
 void CInGameShop::ClosingProcess()

@@ -114,6 +114,7 @@ public:
 
     bool MinimapMarkersEnabled() const { return m_minimapMarkers; }
     bool CashShopEnabled() const;
+    bool PaymentsEnabled() const;
     bool MuHelperEnabled() const;
     bool MasterLevelEnabled() const;
     bool SdShieldEnabled() const;
@@ -142,6 +143,7 @@ private:
     bool m_isClassicRealm = false;
     bool m_minimapMarkers = true;
     bool m_cashShopEnabled = true;
+    bool m_paymentsEnabled = false;
     bool m_muHelperEnabled = true;
     bool m_masterLevelEnabled = true;
     bool m_sdShieldEnabled = true;

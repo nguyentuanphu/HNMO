@@ -202,3 +202,45 @@ export async function loadCashShopBanner(folder: string): Promise<string | null>
   const file = url.slice(url.lastIndexOf('/') + 1).replace(/\.jpg$/i, '.OZJ');
   return file ? `/data/InGameShopBanner/${folder}/${file}` : null;
 }
+
+/** Validates that a Cash Shop banner link stays on the host's own website (relative path or same origin). */
+export function sanitizeHostBannerLink(rawUrl: string | null | undefined, currentOrigin = typeof location === 'undefined' ? '' : location.origin): string {
+  const trimmed = (rawUrl ?? '').trim();
+  if (!trimmed || trimmed === '#') return '';
+  if (/[\x00-\x1f\\]/.test(trimmed)) return '';
+  if (trimmed.startsWith('/')) {
+    return trimmed.startsWith('//') ? '' : trimmed;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if ((parsed.protocol === 'http:' || parsed.protocol === 'https:') && currentOrigin && parsed.origin === currentOrigin) {
+      return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    }
+  } catch {
+    // Ignore malformed URLs.
+  }
+  return '';
+}
+
+export interface HostCashShopBanner {
+  hasCustomBanner: boolean;
+  version: string;
+  linkPath: string;
+  imageUrl: string;
+}
+
+/** Loads the host-uploaded Cash Shop banner metadata, or null if none is set or unreachable. */
+export async function loadHostCashShopBanner(apiUrl = '/api/website/cash-shop-banner'): Promise<HostCashShopBanner | null> {
+  try {
+    const response = await fetch(apiUrl, { cache: 'no-cache' });
+    if (!response.ok) return null;
+    const data = (await response.json()) as { hasCustomBanner?: boolean; version?: string; linkPath?: string };
+    if (!data?.hasCustomBanner) return null;
+    const version = typeof data.version === 'string' ? data.version : '';
+    const linkPath = sanitizeHostBannerLink(data.linkPath);
+    const imageUrl = `/api/website/cash-shop-banner/image${version ? `?v=${encodeURIComponent(version)}` : ''}`;
+    return { hasCustomBanner: true, version, linkPath, imageUrl };
+  } catch {
+    return null;
+  }
+}

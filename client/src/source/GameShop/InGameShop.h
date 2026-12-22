@@ -18,6 +18,7 @@
 
 #include <RmlUi/Core/Types.h>
 
+#include <chrono>
 #include <functional>
 #include <string>
 #include <vector>
@@ -89,6 +90,7 @@ public:
 
     void InitBanner(wchar_t* pszFileName, wchar_t* pszBannerURL);
     void ReleaseBanner();
+    void OnPointInfoReceived();
 
 private:
     void Init();
@@ -100,6 +102,11 @@ private:
     void BuyPackage(int index);
     void UseStorageItem();
     void Close();
+    void OpenTopUpPage();
+    void OpenPackageGiftFlow();
+    void RefreshBalance();
+    void OpenBannerLink();
+    void RefreshHostBanner();
     // A previewed shop ($preview igs) sends nothing.
     bool SendsRequests() const;
 
@@ -127,6 +134,8 @@ private:
     GameShop::StorageItemSelection m_StorageItems;
 
     std::vector<std::function<void()>> m_PendingActions;
+    std::chrono::steady_clock::time_point m_RefreshLockUntil{};
+    bool m_PendingRefreshNotice = false;
 
     // The page's packages, live 3D, into #igs_items under the 2-degree camera the shop always drew
     // them with.
@@ -182,6 +191,8 @@ private:
         Rml::String storagePage, storageTotalPages;
         Rml::String buyLabel, useLabel, itemNameLabel, durationLabel;
         Rml::String giftHint, chargeHint, refreshHint, closeHint;
+        bool chargeShown = false;
+        bool refreshLocked = false;
         Rml::String bannerSrc;
         bool bannerLinked = false;
         Rml::String scriptVersion, bannerVersion;
