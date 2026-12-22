@@ -16,7 +16,7 @@ public static class AdminRoles
     /// <summary>Gets all roles which a role includes, the lowest one first.</summary>
     /// <param name="role">The name of one role. Only the letters of <see cref="CashShop"/> can be upper or lower case.</param>
     /// <returns>The names of the roles. Empty, if the role isn't known.</returns>
-    /// <remarks>Unconfirmed: the order, and that the number of a role isn't a name of it.</remarks>
+    /// <remarks>Unconfirmed: the order, and that the number of a role, several roles or spaces aren't a name.</remarks>
     public static IReadOnlyList<string> GetEffectiveRoles(string role)
     {
         if (string.Equals(role, CashShop, StringComparison.OrdinalIgnoreCase))

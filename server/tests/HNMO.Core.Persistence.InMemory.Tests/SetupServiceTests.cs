@@ -83,10 +83,92 @@ internal class SetupServiceTests
             return true;
         };
         Assert.That(this._service.IsInstalled, Is.False);
-        Assert.That(watch.Elapsed.TotalSeconds, Is.InRange(2.8, 20));
+        Assert.That(watch.Elapsed.TotalSeconds, Is.InRange(2.8, 4.8));
         Assert.That(() => this._service.CanConnectToDatabase, Throws.InstanceOf<OperationCanceledException>());
         Assert.That(() => this._service.IsUpdateRequired, Throws.InstanceOf<OperationCanceledException>());
     }
+
+    /// <summary>The limit also holds for a database which doesn't look at it.</summary>
+    [Test]
+    public void DatabaseCanNotIgnoreTheLimit()
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        this._provider.Check = async _ =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(12), CancellationToken.None).ConfigureAwait(false);
+            return true;
+        };
+        Assert.That(this._service.IsInstalled, Is.False);
+        Assert.That(watch.Elapsed.TotalSeconds, Is.InRange(2.8, 8));
+    }
+
+    /// <summary>The question gets its answer although the thread of the caller waits, and can't go on with something else.</summary>
+    [Test]
+    public void WaitingThreadDoesNotBlockTheAnswer()
+    {
+        this._provider.Check = async _ =>
+        {
+            await Task.Yield();
+            return true;
+        };
+        var before = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new BusyContext());
+        try
+        {
+            Assert.That(this._service.IsInstalled, Is.True);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(before);
+        }
+    }
+
+    /// <summary>Nobody has to listen.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task NobodyHasToListenAsync()
+    {
+        var service = new SetupService(this._provider);
+        await service.CreateDatabaseAsync(() => this.AddAsync("init")).ConfigureAwait(false);
+        await service.RestoreDatabaseAsync(() => this.AddAsync("restore")).ConfigureAwait(false);
+        Assert.That(this._log, Is.EqualTo(new[] { "recreate", "init", "free", "restore", "reset" }));
+    }
+
+    /// <summary>The error of a listener reaches the caller, and the ones after it aren't called.</summary>
+    /// <remarks>Unconfirmed.</remarks>
+    [Test]
+    public void ErrorOfAListenerIsHandedOn()
+    {
+        var service = new SetupService(this._provider);
+        service.DatabaseInitialized += () => throw new NotSupportedException();
+        service.DatabaseInitialized += () => this.AddAsync("second");
+        Assert.That(async () => await service.CreateDatabaseAsync(() => Task.CompletedTask).ConfigureAwait(false), Throws.TypeOf<NotSupportedException>());
+        Assert.That(this._log, Is.EqualTo(new[] { "recreate", "free" }));
+    }
+
+    /// <summary>A restore which failed is handed on at once.</summary>
+    /// <remarks>Unconfirmed: that the cache isn't emptied then.</remarks>
+    [Test]
+    public void FailedRestoreIsHandedOn()
+    {
+        Assert.That(async () => await this._service.RestoreDatabaseAsync(() => throw new NotSupportedException()).ConfigureAwait(false), Throws.TypeOf<NotSupportedException>());
+        Assert.That(this._log, Is.EqualTo(new[] { "initializing" }));
+    }
+
+    /// <summary>The state never throws, also when the caller doesn't wait any longer. The updates do.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task CallersCanStopWaitingAsync()
+    {
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync().ConfigureAwait(false);
+        Assert.That(await this._service.GetDataInitializationStateAsync(cancellation.Token).ConfigureAwait(false), Is.EqualTo(DataInitializationState.Unknown));
+        Assert.That(async () => await this._service.InstallUpdatesAsync(cancellation.Token).ConfigureAwait(false), Throws.InstanceOf<OperationCanceledException>());
+    }
+
+    /// <summary>The point for the first data has its fixed number.</summary>
+    [Test]
+    public void PlugInPointHasItsNumber() => Assert.That(typeof(IDataInitializationPlugIn).GUID, Is.EqualTo(new Guid("A8124680-8562-456C-9952-567E5A40F6D0")));
 
     /// <summary>Only the known error means that the server isn't installed.</summary>
     [Test]
@@ -113,6 +195,7 @@ internal class SetupServiceTests
         Assert.That(await this._service.GetDataInitializationStateAsync().ConfigureAwait(false), Is.EqualTo(DataInitializationState.Initialized));
         Assert.That(await this._service.IsDataInitializedAsync().ConfigureAwait(false), Is.True);
 
+        Assert.That(this._provider.OpenContexts, Is.Zero, "All contexts are closed.");
         this._provider.Error = new NotSupportedException();
         Assert.That(await this._service.GetDataInitializationStateAsync().ConfigureAwait(false), Is.EqualTo(DataInitializationState.Unknown));
         Assert.That(await this._service.IsDataInitializedAsync().ConfigureAwait(false), Is.False);
@@ -139,6 +222,8 @@ internal class SetupServiceTests
 
         public Exception? Error { get; set; }
 
+        public int OpenContexts { get; private set; }
+
         Task<bool> IMigratableDatabaseContextProvider.DatabaseExistsAsync(CancellationToken cancellationToken) => this.AskAsync("DatabaseExists", cancellationToken);
 
         Task<bool> IMigratableDatabaseContextProvider.IsDatabaseUpToDateAsync(CancellationToken cancellationToken) => this.AskAsync("IsDatabaseUpToDate", cancellationToken);
@@ -147,25 +232,57 @@ internal class SetupServiceTests
 
         Task IMigratableDatabaseContextProvider.ApplyAllPendingUpdatesAsync(CancellationToken cancellationToken)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             log.Add("update");
             return Task.CompletedTask;
         }
 
         Task<IDisposable> IMigratableDatabaseContextProvider.ReCreateDatabaseAsync(bool recreate)
         {
-            log.Add("recreate");
+            log.Add(recreate ? "recreate" : "create");
             return Task.FromResult<IDisposable>(new Handle(log));
         }
 
         void IMigratableDatabaseContextProvider.ResetCache() => log.Add("reset");
 
         IConfigurationContext IPersistenceContextProvider.CreateNewConfigurationContext()
-            => this.Error is { } error ? throw error : this.CreateNewConfigurationContext();
+            => this.Error is { } error ? throw error : new Context((InMemoryRepositoryProvider)this.RepositoryProvider, this);
 
         private Task<bool> AskAsync(string question, CancellationToken cancellationToken)
         {
             log.Add(question);
             return this.Check(cancellationToken);
+        }
+
+        private sealed class Context : ConfigurationInMemoryContext, IConfigurationContext
+        {
+            private readonly Provider _owner;
+
+            public Context(InMemoryRepositoryProvider provider, Provider owner)
+                : base(provider)
+            {
+                this._owner = owner;
+                owner.OpenContexts++;
+            }
+
+            async ValueTask<Guid?> IConfigurationContext.GetDefaultGameConfigurationIdAsync(CancellationToken cancellationToken)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                return await this.GetDefaultGameConfigurationIdAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                this._owner.OpenContexts--;
+                base.Dispose(disposing);
+            }
+        }
+    }
+
+    private sealed class BusyContext : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback d, object? state)
+        {
         }
     }
 

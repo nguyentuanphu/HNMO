@@ -5,7 +5,7 @@
 namespace HNMO.Persistence.AdminAuth;
 
 /// <summary>A user of the administration.</summary>
-/// <remarks>Unconfirmed: which class has which of the names in the contract, their types and defaults.</remarks>
+/// <remarks>Unconfirmed: which class has which of the names in the contract, their types, defaults and meaning. <see cref="Role"/> isn't among the names there.</remarks>
 public class AdminUser : IIdentifiable
 {
     /// <inheritdoc />

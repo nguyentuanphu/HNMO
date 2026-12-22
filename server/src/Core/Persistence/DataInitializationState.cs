@@ -8,7 +8,7 @@ namespace HNMO.Persistence;
 /// <remarks>Unconfirmed: the order of the values.</remarks>
 public enum DataInitializationState
 {
-    /// <summary>The database didn't answer.</summary>
+    /// <summary>It couldn't be found out.</summary>
     Unknown,
 
     /// <summary>There is no data yet.</summary>
