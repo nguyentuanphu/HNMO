@@ -32,4 +32,5 @@ public sealed record BackupInfo(
 /// <summary>The <c>backup-contents.json</c> entry of a backup (i273): which realm databases its dump holds.</summary>
 /// <param name="Format">The entry's format, 1.</param>
 /// <param name="Databases">The databases, empty without a dump.</param>
-public sealed record BackupContents(int Format, IReadOnlyList<string> Databases);
+/// <param name="Manual">Whether the backup was created manually; manual backups are never pruned by automatic retention.</param>
+public sealed record BackupContents(int Format, IReadOnlyList<string> Databases, bool Manual = false);

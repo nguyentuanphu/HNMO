@@ -34,7 +34,6 @@ public partial class ItemDefinitions : ComponentBase
     private bool _isNewItem;
     private bool _isLoading = true;
     private bool _isSaving;
-    private bool _isVi;
     private bool _onlyCustomized;
     private bool _autoSyncDataOnSave;
     private int _selectedGroupFilter = -1;
@@ -88,14 +87,13 @@ public partial class ItemDefinitions : ComponentBase
         }
     }
 
-    /// <inheritdoc />
-    protected override Task OnInitializedAsync()
-    {
-        this._isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
-        return this.LoadAsync();
-    }
+    private static bool IsVi =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
 
-    private string L(string en, string vi) => this._isVi ? vi : en;
+    /// <inheritdoc />
+    protected override Task OnInitializedAsync() => this.LoadAsync();
+
+    private string L(string en, string vi) => IsVi ? vi : en;
 
     private string SafeErrorMessage(Exception ex)
     {
@@ -105,8 +103,6 @@ public partial class ItemDefinitions : ComponentBase
             : null;
         return scrubbed;
     }
-
-    private void SetLanguage(bool vi) => this._isVi = vi;
 
     private bool HasOverride(byte group, short number) =>
         this._overrides.ContainsKey(ItemClientMetadata.FormatKey(group, number));

@@ -51,7 +51,6 @@ public partial class ImportServer : ComponentBase
     private LegacyImportPreview? _preview;
     private List<LegacyImportBackupSnapshot> _backups = [];
     private string _backupDirectory = string.Empty;
-    private bool _isVi;
     private bool _isBusy;
     private string? _statusMessage;
     private string? _statusDetail;
@@ -79,23 +78,22 @@ public partial class ImportServer : ComponentBase
         this.ServiceProvider.GetService<IHttpContextAccessor>()?.HttpContext is { } http
         && HostComputerRequest.IsFromHostComputer(http);
 
+    private static bool IsVi =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
     /// <inheritdoc />
     protected override void OnInitialized()
     {
-        this._isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
         if (!this.IsHostComputer)
         {
             return;
         }
-
         var savePath = this.HostSettingsService.Load().SavePath;
         this._backupDirectory = Path.GetFullPath(Path.Combine(string.IsNullOrWhiteSpace(savePath) ? "../save" : savePath, "import-backups"));
         this.RefreshBackups();
     }
 
-    private string L(string en, string vi) => this._isVi ? vi : en;
-
-    private void SetLanguage(bool vi) => this._isVi = vi;
+    private string L(string en, string vi) => IsVi ? vi : en;
 
     private void RefreshBackups()
     {

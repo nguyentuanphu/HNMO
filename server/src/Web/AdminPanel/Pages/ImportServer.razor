@@ -20,10 +20,6 @@
         <li>@L("Security: Account passwords from legacy databases are NEVER read or stored in plaintext. Accounts are created with a BCrypt-hashed random reset token or a BCrypt hash of your temporary migration passphrase.", "Bảo mật: Mật khẩu cũ KHÔNG BAO GIỜ được đọc hoặc lưu dạng rõ. Tài khoản mới luôn dùng mã băm BCrypt (token đặt lại ngẫu nhiên hoặc mật khẩu tạm thời).")</li>
     </ul>
 </PageHelp>
-    <div class="btn-group btn-group-sm" role="group" aria-label="@L("Language", "Ngôn ngữ")">
-        <button type="button" class="btn @(!this._isVi ? "btn-primary" : "btn-outline-secondary")" @onclick="() => this.SetLanguage(false)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintLanguageEn">English</button>
-        <button type="button" class="btn @(this._isVi ? "btn-primary" : "btn-outline-secondary")" @onclick="() => this.SetLanguage(true)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintLanguageVi">Tiếng Việt</button>
-    </div>
 </div>
 
 @if (!this.IsHostComputer)

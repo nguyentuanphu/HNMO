@@ -264,7 +264,7 @@ if [ -z "$GAME_ASSET_ROOT" ]; then
   fi
 fi
 
-# 4. Stage data tree to prepare Data/hnmo.pak (converting .wav -> .ogg when ffmpeg is present).
+# 4. Stage data and fonts to prepare Data/hnmo.pak (converting .wav -> .ogg when ffmpeg is present).
 PACK_STAGE="$STAGING_DIR/pack-stage"
 mkdir -p "$PACK_STAGE/Data"
 cp -R "$GAME_ASSET_ROOT/Data/." "$PACK_STAGE/Data/"
@@ -275,6 +275,74 @@ fi
 if [ -d "$GAME_ASSET_ROOT/shaders" ]; then
   mkdir -p "$PACK_STAGE/shaders"
   cp -R "$GAME_ASSET_ROOT/shaders/." "$PACK_STAGE/shaders/"
+fi
+
+# Stage fonts into PACK_STAGE/fonts (optional pyftsubset), copying licence/notice files to Contents/Resources/licenses/.
+FONT_SRC=""
+if [ -d "$GAME_ASSET_ROOT/fonts" ]; then
+  FONT_SRC="$GAME_ASSET_ROOT/fonts"
+elif [ -d "$BUILD_DIR/fonts" ]; then
+  FONT_SRC="$BUILD_DIR/fonts"
+elif [ -d "$REPO_ROOT/client/src/bin/fonts" ]; then
+  FONT_SRC="$REPO_ROOT/client/src/bin/fonts"
+fi
+
+if [ -z "$FONT_SRC" ]; then
+  echo "ERROR: Could not locate bundled fonts/ directory for Data/hnmo.pak." >&2
+  exit 1
+fi
+
+mkdir -p "$PACK_STAGE/fonts"
+cp -R "$FONT_SRC/." "$PACK_STAGE/fonts/"
+if command -v pyftsubset >/dev/null 2>&1; then
+  while IFS= read -r -d '' font_file; do
+    font_base_lc="$(basename "$font_file" | tr '[:upper:]' '[:lower:]')"
+    case "$font_base_lc" in
+      nanum*|notosanscjk*|notoserifcjk*|notosansjp*|notosanskr*|notosanssc*|notosanstc*|*cjk*|*hangul*|sourcehansans*|sourcehanserif*)
+        continue
+        ;;
+    esac
+    sub_tmp="${font_file}.subset.tmp"
+    if pyftsubset "$font_file" --unicodes="U+0020-007E,U+00A0-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF" --layout-features='*' --output-file="$sub_tmp" >/dev/null 2>&1 && [ -s "$sub_tmp" ]; then
+      mv "$sub_tmp" "$font_file"
+    else
+      rm -f "$sub_tmp"
+    fi
+  done < <(find "$PACK_STAGE/fonts" -type f \( -iname '*.ttf' -o -iname '*.otf' \) -print0)
+fi
+while IFS= read -r -d '' lic_file; do
+  rel_lic="${lic_file#"$PACK_STAGE/fonts/"}"
+  if [ "$rel_lic" = "$lic_file" ] || [ -z "$rel_lic" ]; then
+    echo "ERROR: Font license file escaped fonts staging directory: $lic_file" >&2
+    exit 1
+  fi
+  dest_lic="$RESOURCES_DIR/licenses/$rel_lic"
+  dest_dir="$(dirname "$dest_lic")"
+  dest_base_lc="$(basename "$dest_lic" | tr '[:upper:]' '[:lower:]')"
+  if [ -e "$dest_lic" ]; then
+    echo "ERROR: Duplicate font license destination path: $rel_lic" >&2
+    exit 1
+  fi
+  if [ -d "$dest_dir" ]; then
+    while IFS= read -r -d '' existing_lic; do
+      existing_base_lc="$(basename "$existing_lic" | tr '[:upper:]' '[:lower:]')"
+      if [ "$existing_base_lc" = "$dest_base_lc" ]; then
+        echo "ERROR: Duplicate font license destination path: $rel_lic" >&2
+        exit 1
+      fi
+    done < <(find "$dest_dir" -maxdepth 1 -type f -print0)
+  fi
+  mkdir -p "$dest_dir"
+  cp "$lic_file" "$dest_lic"
+done < <(find "$PACK_STAGE/fonts" -type f \( \
+  -iname 'ofl.txt' -o -iname 'license*' -o -iname 'notice*' -o \
+  -iname '*-license' -o -iname '*-license.txt' -o \
+  -iname '*-notice' -o -iname '*-notice.txt' \
+\) -print0)
+
+if [ ! -d "$RESOURCES_DIR/licenses" ] || [ -z "$(find "$RESOURCES_DIR/licenses" -type f -print -quit)" ]; then
+  echo "ERROR: Missing or empty Contents/Resources/licenses/ directory." >&2
+  exit 1
 fi
 
 if command -v ffmpeg >/dev/null 2>&1; then
@@ -315,31 +383,11 @@ elif [ -d "$BUILD_DIR/shaders" ]; then
   cp -R "$BUILD_DIR/shaders/." "$RESOURCES_DIR/shaders/"
 fi
 
-# 5. Stage fonts (with optional pyftsubset optimization if fonttools is installed).
-FONT_SRC=""
-if [ -d "$GAME_ASSET_ROOT/fonts" ]; then
-  FONT_SRC="$GAME_ASSET_ROOT/fonts"
-elif [ -d "$BUILD_DIR/fonts" ]; then
-  FONT_SRC="$BUILD_DIR/fonts"
-elif [ -d "$REPO_ROOT/client/src/bin/fonts" ]; then
-  FONT_SRC="$REPO_ROOT/client/src/bin/fonts"
-fi
-
-if [ -n "$FONT_SRC" ]; then
-  mkdir -p "$RESOURCES_DIR/fonts"
-  cp -R "$FONT_SRC/." "$RESOURCES_DIR/fonts/"
-  if command -v pyftsubset >/dev/null 2>&1; then
-    for font_file in "$RESOURCES_DIR/fonts"/*.ttf "$RESOURCES_DIR/fonts"/*.otf; do
-      [ -f "$font_file" ] || continue
-      sub_tmp="${font_file}.subset.tmp"
-      if pyftsubset "$font_file" --unicodes="U+0020-007E,U+00A0-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF" --layout-features='*' --output-file="$sub_tmp" >/dev/null 2>&1 && [ -s "$sub_tmp" ]; then
-        mv "$sub_tmp" "$font_file"
-      else
-        rm -f "$sub_tmp"
-      fi
-    done
-  fi
-fi
+# 5. Fonts are packed inside Data/hnmo.pak; strip any loose fonts or icon files copied from the build tree.
+rm -f "$TARGET_GAME_APP/Contents/MacOS/HNMOIcon.png" \
+      "$TARGET_GAME_APP/Contents/MacOS/HNMO.ico" \
+      "$TARGET_GAME_APP/Contents/Resources/HNMOIcon.png" \
+      "$TARGET_GAME_APP/Contents/Resources/HNMO.ico" 2>/dev/null || true
 
 # 6. Strip duplicated Data/Data_S9/fonts/shaders/config.ini from inner HNMO-game.app/Contents/MacOS
 #    so codesign --strict sees ONLY Mach-O binaries inside Contents/MacOS/.
@@ -412,6 +460,16 @@ fi
 
 if find "$APP_DIR" \( -iname 'main.exe' -o -iname 'muerror.log' -o -iname 'mumainicon*' -o -iname 'rocket_16x*' \) | grep -q .; then
   echo "ERROR: Forbidden legacy filenames found inside HNMO.app." >&2
+  exit 1
+fi
+
+if find "$APP_DIR" \( -type d -iname 'fonts' -o -type f \( -iname '*.ttf' -o -iname '*.otf' -o -iname 'hnmoicon.png' -o -iname 'hnmo.ico' \) \) | grep -q .; then
+  echo "ERROR: Loose fonts or icon files found inside HNMO.app." >&2
+  exit 1
+fi
+
+if [ ! -d "$RESOURCES_DIR/licenses" ] || [ -z "$(find "$RESOURCES_DIR/licenses" -type f -print -quit)" ]; then
+  echo "ERROR: Missing or empty Contents/Resources/licenses/ directory." >&2
   exit 1
 fi
 

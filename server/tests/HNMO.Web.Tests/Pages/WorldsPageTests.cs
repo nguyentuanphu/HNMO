@@ -41,6 +41,7 @@ using Moq;
 /// bUnit and API tests for the Admin Panel Worlds page (<c>/worlds</c>) and <see cref="WebsiteController.GetWorlds"/> (ROADMAP 15.7).
 /// </summary>
 [TestFixture]
+[NonParallelizable]
 public sealed class WorldsPageTests
 {
     private BunitContext _context = null!;
@@ -91,7 +92,9 @@ public sealed class WorldsPageTests
 
         Assert.That(cut.Find("details.page-help").TextContent, Does.Contain("Create world from template"));
 
-        cut.Find("button[title='Chuyển giao diện sang tiếng Việt']").Click();
+        Assert.That(cut.FindAll("button[title='Chuyển giao diện sang tiếng Việt']"), Is.Empty);
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+        cut.Render();
         Assert.That(cut.Markup, Does.Contain("Quản lý Thế giới"));
         Assert.That(cut.Find("details.page-help").TextContent, Does.Contain("Tạo thế giới từ mẫu"));
     }

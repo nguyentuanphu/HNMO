@@ -46,6 +46,7 @@ public class ItemSerializer : IItemSerializer
     public int SerializeItem(Span<byte> target, Item item)
     {
         item.ThrowNotInitializedProperty(item.Definition is null, nameof(item.Definition));
+        target[..this.NeededSpace].Clear();
         target[0] = (byte)item.Definition.Number;
 
         var itemLevel = item.IsTrainablePet() ? 0 : item.Level;

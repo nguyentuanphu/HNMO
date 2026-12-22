@@ -1886,6 +1886,9 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         var assumeExternallyProvisioned = !reinit
             && this._configuration.GetValue<bool>("Database:AssumeExternallyProvisioned");
         var databaseName = TryGetDatabaseName(resolvedConnectionString);
+        await PostgresBootstrap.RecoverInterruptedSwapIfMissingAsync(
+            resolvedConnectionString,
+            loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
         var createTestAccounts = ShouldCreateTestAccounts([], Environment.GetEnvironmentVariable(TestAccountsEnvVar));
         var decision = await PrepareDatabaseInitializationAsync(
             contextProvider.DatabaseExistsAsync,
