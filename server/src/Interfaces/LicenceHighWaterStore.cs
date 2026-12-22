@@ -79,6 +79,7 @@ public static class LicenceHighWaterStore
     /// <param name="UnconfirmedSinceUtc">This computer's own time of the first failed try since the hub last confirmed the licence; none: nothing failed since.</param>
     /// <param name="LastTriedUtc">This computer's own time of a recent failed try (renewed twice a day).</param>
     /// <param name="LegacyMovedHere"><c>true</c> when the licence moved from the old computer-name id to the real id of this very computer.</param>
+    /// <param name="NewComputerSinceUtc">This computer's own time when the licence, bound to another computer id, was first used here.</param>
     public sealed record LicenceHighWaterRecord(
         int Version,
         string LicenceId,
@@ -90,7 +91,13 @@ public static class LicenceHighWaterStore
         DateTimeOffset? LastLocalUtc = null,
         DateTimeOffset? UnconfirmedSinceUtc = null,
         DateTimeOffset? LastTriedUtc = null,
-        bool LegacyMovedHere = false);
+        bool LegacyMovedHere = false,
+        DateTimeOffset? NewComputerSinceUtc = null)
+    {
+        /// <summary>Gets a value indicating whether the hub ever confirmed the licence on this computer.</summary>
+        [System.Text.Json.Serialization.JsonIgnore]
+        public bool HasConfirmation => this.LastHubUtc > DateTimeOffset.UnixEpoch;
+    }
 
     /// <summary>Outcome of reading a paid licence's high-water record.</summary>
     /// <param name="Exists">Whether a record file exists on disk.</param>
@@ -210,7 +217,8 @@ public static class LicenceHighWaterStore
                 isNewer ? localUtc?.ToUniversalTime() : current!.LastLocalUtc,
                 null,
                 null,
-                legacyMovedHere || current is { LegacyMovedHere: true });
+                legacyMovedHere || current is { LegacyMovedHere: true },
+                current?.NewComputerSinceUtc);
 
             return TryWrite(updated, useUnix);
         }
@@ -236,6 +244,36 @@ public static class LicenceHighWaterStore
                 var isNew = current.UnconfirmedSinceUtc is not { } since || since > now || current.LastTriedUtc is not { } tried || now - tried >= TryGap;
                 TryWrite(current with { UnconfirmedSinceUtc = isNew ? now : current.UnconfirmedSinceUtc, LastTriedUtc = now }, ForceUnixFormatForTests || !OperatingSystem.IsWindows());
             }
+        }
+    }
+
+    /// <summary>
+    /// Notes since when a licence bound to another computer id is used on this computer (a reinstalled system or a new disk). The
+    /// first time counts, also after the folder was copied again.
+    /// </summary>
+    /// <param name="licenceId">Paid licence identifier.</param>
+    /// <param name="machineId">This computer's identifier.</param>
+    /// <param name="localUtc">This computer's time of the first use.</param>
+    /// <returns>The first use noted, or <c>null</c> when it can't be saved here.</returns>
+    public static DateTimeOffset? NoteNewComputer(string licenceId, string machineId, DateTimeOffset localUtc)
+    {
+        if (string.IsNullOrWhiteSpace(licenceId) || string.IsNullOrWhiteSpace(machineId))
+        {
+            return null;
+        }
+
+        var (id, machine, now) = (licenceId.Trim(), machineId.Trim().ToLowerInvariant(), localUtc.ToUniversalTime());
+        lock (Sync)
+        {
+            var current = ReadCore(id, machine).Record;
+            if (current?.NewComputerSinceUtc is { } since && since <= now)
+            {
+                return since;
+            }
+
+            ReadCache.Clear();
+            var updated = (current ?? new LicenceHighWaterRecord(CurrentVersion, id, machine, DateTimeOffset.UnixEpoch, false, false, 0)) with { NewComputerSinceUtc = now };
+            return TryWrite(updated, ForceUnixFormatForTests || !OperatingSystem.IsWindows()) ? now : null;
         }
     }
 

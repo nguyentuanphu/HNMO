@@ -964,6 +964,45 @@ public sealed class LicencePageTests
         }
     }
 
+    /// <summary>After a reinstalled system the page says what to do and has the button to the hub, while the plan is on and after the days.</summary>
+    /// <param name="language">en or vi.</param>
+    /// <param name="isPlanOn">Whether the 14 days still run.</param>
+    /// <param name="expected">Text the notice must have.</param>
+    [TestCase("en", true, "The plan stays on until")]
+    [TestCase("vi", true, "Gói vẫn bật đến ngày")]
+    [TestCase("en", false, "The plan then comes back by itself")]
+    [TestCase("vi", false, "Sau đó gói tự trở lại")]
+    public void ReinstalledComputer_ShowsNoticeAndHubButton(string language, bool isPlanOn, string expected)
+    {
+        var (previousFile, previousHub) = (DeveloperHub.LicenceFile, Environment.GetEnvironmentVariable("HNMO_DEVELOPER_HUB"));
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+
+            // No request is sent: the page only shows the address.
+            Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "https://hub.invalid");
+            LicensedPlayerLimit.ConfigureBuildIntegrity(() => IntegrityStatus.Ok, (_, _) => new PlayerLicense(isPlanOn, isPlanOn ? 50 : 10, "Test Host", DateOnly.MaxValue, "ok"));
+            LicensedPlayerLimit.ApplyLicence([1, 2, 3]);
+            var payload = Convert.ToBase64String(Encoding.UTF8.GetBytes("""{"id":"plan-moved"}"""));
+            DeveloperHub.LicenceFile = $$"""{"payload":"{{payload}}","signature":""}""";
+            DeveloperHub.ChangeState(s => (s.HeartbeatLicenceId, s.HeartbeatStatus) = ("plan-moved", DeveloperHub.ConfirmComputerStatus));
+
+            var page = this._context.Render<Licence>();
+            Assert.That(page.Find("#server-plan-heartbeat-alert").TextContent, Does.Contain(expected).And.Contain("Hub").And.Contain("Google").And.Contain("90"));
+            var button = page.Find("#server-plan-confirm-computer");
+            Assert.That(button.GetAttribute("href"), Is.EqualTo("https://hub.invalid/account?confirm=computer"));
+
+            DeveloperHub.ChangeState(s => s.HeartbeatStatus = "active");
+            Assert.That(this._context.Render<Licence>().FindAll("#server-plan-confirm-computer"), Is.Empty);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", previousHub);
+            DeveloperHub.LicenceFile = previousFile;
+            LicensedPlayerLimit.ResetVerification();
+        }
+    }
+
     /// <summary>While the plan is in doubt it stays on and the host is told, in both languages; a short outage isn't mentioned.</summary>
     [Test]
     public void HostIsToldWhileThePlanIsInDoubt()

@@ -37,6 +37,7 @@ public static class LicensedPlayerLimit
     private static volatile bool _wasLicenceUnreadable;
     private static Func<IntegrityStatus>? _integrityStatusProvider;
     private static Func<byte[]?, DateOnly, PlayerLicense>? _licenseEvaluator;
+    private static Func<byte[]?, DateOnly, string, PlayerLicense>? _boundLicenseEvaluator;
     private static bool _hasVerificationContext;
     private static IReadOnlyCollection<string> _elsewhere = [];
     private static DateTime _elsewhereReadUtc = DateTime.MinValue;
@@ -376,6 +377,7 @@ public static class LicensedPlayerLimit
         _licenceBytes = null;
         _integrityStatusProvider = null;
         _licenseEvaluator = null;
+        _boundLicenseEvaluator = null;
         _hasVerificationContext = false;
         ConfigureLicenceReader(null);
         LicenceHighWaterStore.ClearReadCache();
@@ -440,19 +442,25 @@ public static class LicensedPlayerLimit
             (bytes, license) = renewed;
         }
 
+        var licenceText = Encoding.UTF8.GetString(bytes);
+        var isNewComputerOverdue = false;
+        if (!license.IsValid && KeepOnNewComputer(license, licenceText, today, nowUtc) is { } kept)
+        {
+            (license, isNewComputerOverdue) = kept;
+        }
+
         if (!license.IsValid)
         {
             return (DefaultMaximum, null, free, false, false, false);
         }
 
-        var licenceText = Encoding.UTF8.GetString(bytes);
         if (DeveloperHub.IsWithdrawn(licenceText))
         {
             return (DefaultMaximum, null, free, false, false, false);
         }
 
         var hasEntitlement = license.MaximumPlayers > DefaultMaximum || license.HasCommercialAddonEntitlement;
-        if (DeveloperHub.IsPlanConfirmationOverdue(licenceText, nowUtc))
+        if (isNewComputerOverdue || DeveloperHub.IsPlanConfirmationOverdue(licenceText, nowUtc))
         {
             return (DefaultMaximum, null, free, false, false, hasEntitlement);
         }
@@ -465,6 +473,32 @@ public static class LicensedPlayerLimit
             hasEntitlement,
             false);
     }
+
+    /// <summary>
+    /// A genuine licence bound to another computer id, in a folder whose plan the hub confirmed before: the system was reinstalled.
+    /// The plan stays on for <see cref="DeveloperHub.HubOfflineGraceDays"/> days, in which the host confirms this computer on the hub.
+    /// </summary>
+    /// <param name="license">The result of the check for this computer.</param>
+    /// <param name="licenceText">The licence file's text.</param>
+    /// <param name="today">The day its end is compared with.</param>
+    /// <param name="nowUtc">The time now.</param>
+    /// <returns>The licence as on the computer it is bound to and whether the days are over; <c>null</c> when it isn't such a case.</returns>
+    public static (PlayerLicense License, bool IsOverdue)? KeepOnNewComputer(PlayerLicense license, string licenceText, DateOnly today, DateTime nowUtc)
+    {
+        ArgumentNullException.ThrowIfNull(license);
+        if (license.OtherMachine is not { Length: > 0 } boundTo || DeveloperHub.NewComputerSince(licenceText, nowUtc) is not { } since)
+        {
+            return null;
+        }
+
+        var bytes = Encoding.UTF8.GetBytes(licenceText);
+        var there = _boundLicenseEvaluator?.Invoke(bytes, today, boundTo) ?? PlayerLicense.CheckWithEmbeddedKeys(bytes, boundTo, today);
+        return there.IsValid ? (there, nowUtc - since >= TimeSpan.FromDays(DeveloperHub.HubOfflineGraceDays)) : null;
+    }
+
+    /// <summary>For tests: how a licence is checked for the computer id it is bound to.</summary>
+    /// <param name="evaluator">The check, or <c>null</c> for the embedded keys.</param>
+    internal static void SetBoundLicenseEvaluatorForTests(Func<byte[]?, DateOnly, string, PlayerLicense>? evaluator) => _boundLicenseEvaluator = evaluator;
 
     /// <summary>
     /// Reads the folder's licence file again (at most every 30 seconds) when the copy in memory no longer holds, and takes a newer

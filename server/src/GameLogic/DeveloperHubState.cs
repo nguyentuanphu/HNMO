@@ -81,6 +81,15 @@ public sealed class DeveloperHubState
     /// <summary>Gets or sets the highest verified heartbeat revision.</summary>
     public long HeartbeatRevision { get; set; }
 
+    /// <summary>Gets or sets the licence, bound to another computer id, which this folder uses since <see cref="NewComputerSinceUtc"/>.</summary>
+    public string? NewComputerLicenceId { get; set; }
+
+    /// <summary>Gets or sets the id of the computer <see cref="NewComputerSinceUtc"/> was noted on.</summary>
+    public string? NewComputerMachine { get; set; }
+
+    /// <summary>Gets or sets since when the folder uses its licence on a computer with another id (UTC).</summary>
+    public DateTime? NewComputerSinceUtc { get; set; }
+
     /// <summary>Gets or sets the ISO UTC expiry of the offline grace window from the last verified heartbeat.</summary>
     public string? HeartbeatGraceExpiresUtc { get; set; }
 

@@ -1242,6 +1242,15 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                     PlayerLicense.LegacyMachineId,
                     season: null,
                     legacyRetired: legacyRetired);
+
+            // The folder's own licence after a reinstalled system; a file that is only being checked never starts these days.
+            if (contentText is not null
+                && string.Equals(contentText, DeveloperHub.LicenceFile, StringComparison.Ordinal)
+                && LicensedPlayerLimit.KeepOnNewComputer(license, contentText, today, DateTime.UtcNow) is { IsOverdue: false } kept)
+            {
+                license = kept.License;
+            }
+
             if (license.IsValid && contentText is not null && DeveloperHub.IsWithdrawn(contentText))
             {
                 license = PlayerLicense.Default("The HNMO developer withdrew this licence: up to 10 players at once.");

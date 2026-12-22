@@ -20,6 +20,7 @@ namespace HNMO.Security.Core;
 /// <param name="LicenceId">Optional signed licence identifier.</param>
 /// <param name="Revision">Optional monotonic signed licence revision.</param>
 /// <param name="LegacyAllowed">Optional signed flag governing legacy computer-name machine-ID compatibility (<c>false</c> forbids legacy IDs).</param>
+/// <param name="OtherMachine">The computer id a genuine licence is bound to when it is not this computer's.</param>
 public sealed record LicenseValidationResult(
     LicenseValidationStatus Status,
     bool IsValid,
@@ -33,4 +34,5 @@ public sealed record LicenseValidationResult(
     bool FeatureAddonOnly = false,
     string? LicenceId = null,
     long? Revision = null,
-    bool? LegacyAllowed = null);
+    bool? LegacyAllowed = null,
+    string? OtherMachine = null);

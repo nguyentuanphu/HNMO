@@ -37,6 +37,9 @@ public static class DeveloperHubAddress
     /// <summary>Gets the address of the paid-only hourly licence concurrency heartbeat (<c>POST /api/licence-heartbeat</c>).</summary>
     public static string LicenceHeartbeat => Url.Length == 0 ? string.Empty : Url + "/api/licence-heartbeat";
 
+    /// <summary>Gets the address of the hub page on which a host confirms the plan for a reinstalled computer.</summary>
+    public static string ConfirmComputer => Url.Length == 0 ? string.Empty : Url + "/account?confirm=computer";
+
     /// <summary>Gets the hub address an <c>HNMO_DEVELOPER_HUB</c> value gives.</summary>
     /// <param name="value">The variable's value; <c>null</c> when it isn't set.</param>
     /// <returns>The address without a trailing slash, the default when unset, empty when off.</returns>

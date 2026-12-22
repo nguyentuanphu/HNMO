@@ -288,6 +288,10 @@
             {
                 <div class="alert @heartbeatBanner.AlertClass" role="alert" id="licence-concurrency-banner">
                     @L(heartbeatBanner.En, heartbeatBanner.Vi)
+                    @if (ServerPlanText.IsComputerToConfirm(this._hubState) && ServerPlanText.ConfirmComputerUrl is { Length: > 0 } confirmUrl)
+                    {
+                        <a class="btn btn-sm btn-primary ms-2" id="licence-confirm-computer" href="@confirmUrl" target="_blank" rel="noopener">@L("Confirm on the Hub", "Xác nhận trên Hub")</a>
+                    }
                     <a class="btn btn-sm btn-light ms-2" href="server-plan">@L("Server plan", "Gói máy chủ")</a>
                 </div>
             }

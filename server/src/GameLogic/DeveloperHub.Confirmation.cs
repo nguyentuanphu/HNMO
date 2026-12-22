@@ -107,6 +107,67 @@ public static partial class DeveloperHub
         return DateOnly.FromDateTime(day);
     }
 
+    /// <summary>
+    /// Since when this folder uses its plan on a computer with another id: after a reinstalled system the plan is bound to an id
+    /// that is gone. Only a folder in which the hub confirmed this plan before counts; the plan's file alone doesn't.
+    /// </summary>
+    /// <param name="licenceFile">The licence file's text; its signature was verified and it is bound to another computer id.</param>
+    /// <param name="nowUtc">The time now.</param>
+    /// <returns>The first use on this computer, or <c>null</c> when the plan was never confirmed in this folder.</returns>
+    public static DateTime? NewComputerSince(string? licenceFile, DateTime nowUtc)
+    {
+        if (Url.Length == 0 || LicenceIdOf(licenceFile)?.Trim() is not { Length: > 0 } id)
+        {
+            return null;
+        }
+
+        var state = ReadState();
+        if (state.LastHeartbeatHubUtc is null || !string.Equals(state.HeartbeatLicenceId, id, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var machine = CurrentMachine;
+        var inState = string.Equals(state.NewComputerLicenceId, id, StringComparison.Ordinal)
+            && string.Equals(state.NewComputerMachine, machine, StringComparison.OrdinalIgnoreCase)
+            && state.NewComputerSinceUtc <= nowUtc
+                ? state.NewComputerSinceUtc
+                : null;
+        var inStore = LicenceHighWaterStore.ReadCached(id, machine).Record?.NewComputerSinceUtc?.UtcDateTime;
+        inStore = inStore <= nowUtc ? inStore : null;
+        if (inState is not null)
+        {
+            return inStore < inState ? inStore : inState;
+        }
+
+        var since = inStore ?? nowUtc;
+        if (inStore is null)
+        {
+            LicenceHighWaterStore.NoteNewComputer(id, machine, new DateTimeOffset(DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc)));
+        }
+
+        try
+        {
+            ChangeState(s => (s.NewComputerLicenceId, s.NewComputerMachine, s.NewComputerSinceUtc) = (id, machine, since));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // A save folder that can't be written now must not stop a login; the next check notes it.
+        }
+
+        return since;
+    }
+
+    /// <summary>Like <see cref="NewComputerSince"/>, but only reads what was noted.</summary>
+    /// <param name="licenceFile">The licence file's text.</param>
+    /// <returns>The first use on this computer, or <c>null</c> when nothing was noted.</returns>
+    public static DateTime? NewComputerNoted(string? licenceFile)
+        => ReadState() is { NewComputerSinceUtc: { } since } state
+            && string.Equals(state.NewComputerLicenceId, LicenceIdOf(licenceFile)?.Trim(), StringComparison.Ordinal)
+            && string.Equals(state.NewComputerMachine, CurrentMachine, StringComparison.OrdinalIgnoreCase)
+                ? since
+                : null;
+
     /// <summary>Forgets when this program started; for tests.</summary>
     internal static void ResetHubContact() => _hubContactBegan = null;
 

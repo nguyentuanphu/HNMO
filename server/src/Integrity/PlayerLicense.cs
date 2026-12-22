@@ -19,7 +19,7 @@ using HNMO.Security.Core;
 /// A licence may add <c>"folders": 1..50</c> (signed like the rest; 1 when missing): how many HNMO folders may run at once
 /// on its computer while the HNMO developer's hub has the folder limit switched on.
 /// </remarks>
-public sealed record PlayerLicense(bool IsValid, int MaximumPlayers, string? Licensee, DateOnly? Expires, string Message, IReadOnlyList<string>? Seasons = null, int Folders = PlayerLicense.DefaultFolders, IReadOnlyList<string>? Features = null, bool FeatureAddonOnly = false)
+public sealed record PlayerLicense(bool IsValid, int MaximumPlayers, string? Licensee, DateOnly? Expires, string Message, IReadOnlyList<string>? Seasons = null, int Folders = PlayerLicense.DefaultFolders, IReadOnlyList<string>? Features = null, bool FeatureAddonOnly = false, string? OtherMachine = null)
 {
     /// <summary>The HNMO folders a licence lets run at once on its computer when it names none (older licences).</summary>
     public const int DefaultFolders = SecurityLicenseParser.DefaultFolders;
@@ -55,6 +55,9 @@ public sealed record PlayerLicense(bool IsValid, int MaximumPlayers, string? Lic
         this.FeatureAddonOnly
         || this.Features is { Count: > 0 }
         || this.Folders > DefaultFolders;
+
+    /// <summary>Gets the computer id a genuine licence is bound to when it isn't this computer's; otherwise <c>null</c>.</summary>
+    public string? OtherMachine { get; init; } = OtherMachine;
 
     /// <summary>The id made from a system id.</summary>
     /// <param name="systemId">The system's own id (MachineGuid, machine-id, IOPlatformUUID).</param>
@@ -157,7 +160,7 @@ public sealed record PlayerLicense(bool IsValid, int MaximumPlayers, string? Lic
             {
                 // Run managed parser cleanly to produce the exact contextual diagnostic message matching native status.
                 var detailedError = SecurityLicenseParser.Verify(fileBytes, publicKeyPem, machineId, today, legacyMachineId, resolvedSeason, legacyRetired);
-                return new PlayerLicense(false, DefaultMaximumPlayers, detailedError.Licensee, detailedError.Expires, detailedError.Message, detailedError.Seasons);
+                return new PlayerLicense(false, DefaultMaximumPlayers, detailedError.Licensee, detailedError.Expires, detailedError.Message, detailedError.Seasons, OtherMachine: detailedError.OtherMachine);
             }
         }
 
@@ -171,6 +174,7 @@ public sealed record PlayerLicense(bool IsValid, int MaximumPlayers, string? Lic
             parsed.Seasons,
             parsed.Folders,
             parsed.Features,
-            parsed.FeatureAddonOnly);
+            parsed.FeatureAddonOnly,
+            parsed.OtherMachine);
     }
 }

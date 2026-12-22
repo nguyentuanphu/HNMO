@@ -266,7 +266,8 @@ public static class SecurityLicenseParser
                     detail,
                     LicenceId: payload.Id,
                     Revision: payload.Revision,
-                    LegacyAllowed: payload.LegacyAllowed);
+                    LegacyAllowed: payload.LegacyAllowed,
+                    OtherMachine: matchedLegacy ? null : payload.Machine);
             }
         }
 

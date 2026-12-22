@@ -29,6 +29,9 @@ public static partial class DeveloperHub
     /// <summary>Minimum interval between scheduled hourly paid-licence heartbeats (with slight slack for hourly ticks).</summary>
     public static readonly TimeSpan HeartbeatInterval = TimeSpan.FromMinutes(55);
 
+    /// <summary>The status while the host has to confirm this computer on the hub (reinstalled system, new computer id or key).</summary>
+    public const string ConfirmComputerStatus = "confirm-computer";
+
     /// <summary>The longest wait the hub can ask for (<c>retryAfterSeconds</c>).</summary>
     private static readonly TimeSpan MaximumRetryWait = TimeSpan.FromDays(1);
 
@@ -217,20 +220,29 @@ public static partial class DeveloperHub
                 }
 
                 var err = ExtractErrorString(rawJson);
-                var localMismatch = string.Equals(err, "machine-mismatch", StringComparison.Ordinal)
-                    && LocalLicenceReportsMachineMismatch(licenceText, machine, legacyMachine, keys, now, licenceId);
+
+                // Not signed, so it ends nothing by itself: the hub knows this licence on another computer id, or with another key.
+                var status = err switch
+                {
+                    "proof-key-mismatch" => ConfirmComputerStatus,
+                    // Refused although the licence is this computer's own: not signed, so not believed.
+                    "machine-mismatch" when !LocalLicenceReportsMachineMismatch(licenceText, machine, legacyMachine, keys, now, licenceId) => null,
+                    "machine-mismatch" when NewComputerSince(licenceText, now) is not null => ConfirmComputerStatus,
+                    "machine-mismatch" => "machine-mismatch",
+                    _ => null,
+                };
                 ChangeState(s =>
                 {
                     NoteUnconfirmed(s);
-                    if (localMismatch)
+                    if (status is not null)
                     {
                         BeginHeartbeatLicence(s, licenceId);
-                        s.HeartbeatStatus = "machine-mismatch";
+                        s.HeartbeatStatus = status;
                         s.HeartbeatNoticeEn = null;
                         s.HeartbeatNoticeVi = null;
                     }
                 });
-                return new LicenceHeartbeatResult(true, false, localMismatch ? "machine-mismatch" : null, false, 1, 0, false, false, false, null, null, null, null, err ?? "forbidden");
+                return new LicenceHeartbeatResult(true, false, status, false, 1, 0, false, false, false, null, null, null, null, err ?? "forbidden");
             }
 
             if (response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable)
@@ -251,7 +263,7 @@ public static partial class DeveloperHub
             {
                 // The hub is there but doesn't have this endpoint (yet): nothing to do with this host's connection, so no grace starts.
                 // Once it confirmed this licence the endpoint exists, and a missing one is a failed try like any other.
-                if (existingHw.IsValid)
+                if (existingHw.Record is { HasConfirmation: true })
                 {
                     ChangeState(NoteUnconfirmed);
                 }
