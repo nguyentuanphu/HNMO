@@ -1,5 +1,6 @@
 // The test speed (i230) in the real game: the host's own test player picks x10 in the settings window, walks much faster,
 // and another player sees it arrive at the same place, so the server agrees with it.
+import { createHmac, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -51,16 +52,22 @@ const seenAt = (page: Page, name: string) => page.evaluate((name) => {
 }, name);
 const speed = (page: Page) => page.evaluate(() => (window as unknown as { __game: SpeedGame }).__game.debug.testSpeed.effectiveMultiplier());
 
-/** Makes the browser the host's own one, like the button "Open the game as host" of the test tools page. */
+/**
+ * Makes the browser the host's own one, like the button "Open the game as host" of the test tools page. That page needs the
+ * secret of the web client; without PLAY_AS_HOST_URL (its address) the test makes the code itself (HostPlayerLink.cs).
+ */
 async function openAsHost(page: Page): Promise<void> {
-  // The web client which runs here keeps it in its save folder.
+  await page.goto(process.env.PLAY_AS_HOST_URL ?? `/api/host-player?code=${hostCode()}`);
+  expect(new URL(page.url()).pathname, 'the game itself').toBe('/index.html');
+  const cookies = await page.context().cookies(page.url());
+  expect(cookies.map((cookie) => cookie.name)).toContain('hnmo_host_player');
+}
+
+function hostCode(): string {
   const file = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../save/host-setup.token');
-  const secret = (process.env.HNMO_HOST_SETUP_TOKEN ?? (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '')).trim();
-  expect(secret.length, 'the secret of the running web client').toBeGreaterThan(0);
-  const claimed = page.waitForResponse((response) => response.url().endsWith('/api/control/claim'));
-  await page.goto(`/#host=${secret}`);
-  expect((await claimed).status()).toBeLessThan(300);
-  expect(new URL(page.url()).hash).toBe('');
+  const secret = (process.env.HNMO_HOST_SETUP_TOKEN ?? fs.readFileSync(file, 'utf8')).trim();
+  const content = `${Math.floor(Date.now() / 1000) + 60}.${randomBytes(16).toString('hex')}`;
+  return `${content}.${createHmac('sha256', secret).update(`hnmo-host-player:code:${content}`).digest('hex')}`;
 }
 
 async function chooseSpeed(page: Page, label: string): Promise<void> {

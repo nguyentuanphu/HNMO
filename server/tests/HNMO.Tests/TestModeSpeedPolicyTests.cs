@@ -399,19 +399,29 @@ public sealed class TestModeSpeedPolicyTests
 
     /// <summary>Money from the speed-up isn't shared with a real member of the party, however it is paid.</summary>
     /// <param name="way">How the money comes: from an item box, as shares on the ground, or paid at once.</param>
+    /// <param name="multiplier">The speed; at 1 the money is shared as always.</param>
     /// <returns>The test task.</returns>
-    [TestCase("box")]
-    [TestCase("ground")]
-    [TestCase("direct")]
-    public async Task ARealPartyMemberGetsNoMoneyFromTheSpeedUpAsync(string way)
+    [TestCase("box", 50)]
+    [TestCase("ground", 50)]
+    [TestCase("direct", 50)]
+    [TestCase("box", 1)]
+    [TestCase("ground", 1)]
+    [TestCase("direct", 1)]
+    public async Task ARealPartyMemberGetsNoMoneyFromTheSpeedUpAsync(string way, int multiplier)
     {
         var context = GameContextTestHelper.CreateGameContext();
-        this.TurnOn(50);
+        context.Configuration.MaximumInventoryMoney = int.MaxValue;
+        this.TurnOn(multiplier);
         var testPlayer = await CreatePlayerAsync(context, "test1").ConfigureAwait(false);
-        Assert.That(TestModeGameSpeed.GetMultiplier(testPlayer), Is.EqualTo(50));
+        Assert.That(TestModeGameSpeed.GetMultiplier(testPlayer), Is.EqualTo(multiplier));
         var realPlayer = await CreatePlayerAsync(context, "alice").ConfigureAwait(false);
         realPlayer.Position = testPlayer.Position;
-        using var party = new Party(context.PartyManager, 5, NullLogger<Party>.Instance);
+        foreach (var member in new[] { testPlayer, realPlayer })
+        {
+            member.Attributes!.AddElement(new HNMO.AttributeSystem.SimpleElement(1, HNMO.AttributeSystem.AggregateType.AddRaw), Stats.MoneyAmountRate);
+        }
+
+        using var party = new Party(new PartyManager(5, NullLogger<Party>.Instance), 5, NullLogger<Party>.Instance);
         await party.AddAsync(testPlayer).ConfigureAwait(false);
         await party.AddAsync(realPlayer).ConfigureAwait(false);
         await testPlayer.AddObserverAsync(realPlayer).ConfigureAwait(false);
@@ -430,8 +440,8 @@ public sealed class TestModeSpeedPolicyTests
             Assert.That(await money.TryPickUpByAsync(testPlayer).ConfigureAwait(false), Is.True);
         }
 
-        Assert.That(realPlayer.Money, Is.EqualTo(realBefore));
-        Assert.That(testPlayer.Money, Is.GreaterThan(testBefore));
+        Assert.That(realPlayer.Money - realBefore, Is.EqualTo(multiplier == 1 ? 500 : 0));
+        Assert.That(testPlayer.Money - testBefore, Is.EqualTo(multiplier == 1 ? 500 : 1000));
     }
 
     /// <summary>What a party earns at normal speed belongs to its real members too, though a test account plays with them.</summary>
@@ -449,6 +459,37 @@ public sealed class TestModeSpeedPolicyTests
         var dropped = new DroppedItem(new BasicModel.Item { Definition = definition, Durability = 1 }, realPlayer.Position, realPlayer.CurrentMap!, null, [testPlayer, realPlayer]);
         Assert.That(dropped.IsFromTestSpeedUp, Is.False);
         Assert.That((await dropped.TryPickUpByAsync(realPlayer).ConfigureAwait(false)).Success, Is.True);
+    }
+
+    /// <summary>
+    /// A test account which plays fast on another map takes nothing from its party: neither what a real member earns nor
+    /// what this one puts on the ground.
+    /// </summary>
+    /// <param name="sameMap">Whether both are on the map where the item drops.</param>
+    /// <param name="ownItem">Whether the real player dropped an own item; otherwise a monster dropped it.</param>
+    /// <param name="mayTake">Whether the real player may pick it up.</param>
+    /// <returns>The test task.</returns>
+    [TestCase(false, false, true)]
+    [TestCase(false, true, true)]
+    [TestCase(true, true, true)]
+    [TestCase(true, false, false)]
+    public async Task AFastPartyMemberElsewhereTakesNothingAsync(bool sameMap, bool ownItem, bool mayTake)
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        this.TurnOn(50);
+        var testPlayer = await CreatePlayerAsync(context, "test1").ConfigureAwait(false);
+        Assert.That(TestModeGameSpeed.GetMultiplier(testPlayer), Is.EqualTo(50));
+        var realPlayer = await CreatePlayerAsync(context, "alice").ConfigureAwait(false);
+        var map = realPlayer.CurrentMap!;
+        if (!sameMap)
+        {
+            await map.RemoveAsync(testPlayer).ConfigureAwait(false);
+            testPlayer.CurrentMap = null;
+        }
+
+        var definition = new BasicModel.ItemDefinition { Group = 14, Number = 13, Name = "Jewel", Width = 1, Height = 1, Durability = 1 };
+        var dropped = new DroppedItem(new BasicModel.Item { Definition = definition, Durability = 1 }, realPlayer.Position, map, ownItem ? realPlayer : null, [testPlayer, realPlayer]);
+        Assert.That((await dropped.TryPickUpByAsync(realPlayer).ConfigureAwait(false)).Success, Is.EqualTo(mayTake));
     }
 
     /// <summary>Test accounts which stop being ones still can't give anything to real accounts.</summary>

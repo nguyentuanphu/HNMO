@@ -17,7 +17,7 @@ internal static class TestSpeedEndpoints
     private static async Task<IResult> GetAsync(HttpContext context, Portal portal)
     {
         context.Response.Headers.CacheControl = "no-store";
-        if (!HostOnly.HasHostToken(context))
+        if (!HostOnly.IsHostsBrowser(context))
         {
             return Results.Json(
                 new { available = false, eligible = false, speedMultiplier = 1, fastClickToMove = false, blockReason = "host_only" },
@@ -57,7 +57,7 @@ internal static class TestSpeedEndpoints
     private static async Task<IResult> UpdateAsync(HttpContext context, Portal portal)
     {
         context.Response.Headers.CacheControl = "no-store";
-        if (!HostOnly.HasHostToken(context) || !WebsiteSessions.IsSameOrigin(context))
+        if (!HostOnly.IsHostsBrowser(context) || !WebsiteSessions.IsSameOrigin(context))
         {
             return Results.Json(
                 new { available = false, eligible = false, speedMultiplier = 1, fastClickToMove = false, error = "host_only" },

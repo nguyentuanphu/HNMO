@@ -72,7 +72,9 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
         this._owners = owners;
         this._namedOwners = owners?.ToList();
         this._wasItemPersisted = wasItemPersisted;
-        this.IsFromTestSpeedUp = TestModeGameSpeed.IsFromSpeedUp([dropper]) || TestModeGameSpeed.IsEarnedAtSpeed(this._namedOwners);
+        this.IsFromTestSpeedUp = dropper is null
+            ? TestModeGameSpeed.IsEarnedAtSpeed(this._namedOwners?.OfType<Player>().Where(owner => owner.CurrentMap == map))
+            : TestModeGameSpeed.IsFromSpeedUp([dropper]);
         this._removeTimer = new Timer(this.DisposeAndDelete, null, (int)map.ItemDropDuration.TotalMilliseconds, Timeout.Infinite);
     }
 

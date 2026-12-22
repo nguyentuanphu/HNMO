@@ -746,8 +746,8 @@ public static class HostSetupEndpoints
     }
 
     /// <summary>
-    /// Sends the host's browser to the web game. The launcher's secret stands behind the '#', so it reaches no server and
-    /// no log; the game takes it out of the address and gets the host's cookie for it.
+    /// Sends the host's browser to the web game with a code which works once and only marks it as the host's own one, see
+    /// <see cref="HostPlayerLink"/>. The host name stays the same, so that both addresses belong to the same site.
     /// </summary>
     /// <param name="context">The HTTP request context.</param>
     /// <returns>The redirect; 403 for anyone who isn't at the host computer, and without Test mode.</returns>
@@ -763,7 +763,7 @@ public static class HostSetupEndpoints
         var port = int.TryParse(Environment.GetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName), out var given) && given is > 0 and <= 65535
             ? given
             : HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory))?.WebPort ?? 8080;
-        return Results.Redirect($"http://localhost:{port}/#host={secret}");
+        return Results.Redirect($"http://{context.Request.Host.Host}:{port}{HostPlayerLink.Path}?code={HostPlayerLink.CreateCode(secret, DateTimeOffset.UtcNow)}");
     }
 
     internal static async Task<IResult> HandleBrowserFirstAccountAsync(

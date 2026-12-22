@@ -219,6 +219,11 @@ public class GuildsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, IMi
                     continue;
                 }
 
+                if (await TestModeGameSpeed.HasUsedSpeedUpAsync(gameContext, line.Name).ConfigureAwait(false))
+                {
+                    continue;
+                }
+
                 var names = await guilds.GetPersistentGuildNamesAsync([membership.GuildId]).ConfigureAwait(false);
                 names.TryGetValue(membership.GuildId, out var guildName);
                 var key = new GuildKey(membership.GuildId, guildName ?? string.Empty);

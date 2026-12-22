@@ -169,9 +169,9 @@ public sealed class WebsiteTestSpeedTests
         Assert.Throws<InvalidOperationException>(() => service.SetTestSpeed(40, true, isHostCaller: false));
     }
 
-    /// <summary>Only the host's own browser is sent into the game with the launcher's secret, and only in Test mode.</summary>
+    /// <summary>Only the host's own browser is sent into the game with a good code, and only in Test mode.</summary>
     /// <param name="testMode">Whether the server runs in Test mode.</param>
-    /// <param name="address">The address of the browser.</param>
+    /// <param name="remoteAddress">The address of the browser.</param>
     /// <param name="host">The host name in the request.</param>
     /// <param name="header">A header of a proxy or a browser.</param>
     /// <param name="value">Its value.</param>
@@ -183,7 +183,7 @@ public sealed class WebsiteTestSpeedTests
     [TestCase(true, "127.0.0.1", "play.example.test", null, null, false)]
     [TestCase(true, "198.51.100.44", "127.0.0.1", null, null, false)]
     [TestCase(false, "127.0.0.1", "127.0.0.1", null, null, false)]
-    public async Task TheTestToolsPageOpensTheGameAsTheHostAsync(bool testMode, string address, string host, string? header, string? value, bool sent)
+    public async Task TheTestToolsPageOpensTheGameAsTheHostAsync(bool testMode, string remoteAddress, string host, string? header, string? value, bool sent)
     {
         var secret = new string('b', 64);
         var (previousSecret, previousPort) = (Environment.GetEnvironmentVariable(HostSetupEndpoints.TokenVariableName), Environment.GetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName));
@@ -194,7 +194,7 @@ public sealed class WebsiteTestSpeedTests
             AdminPanelEnvironment.AreTestToolsAvailable = testMode;
             await using var services = new ServiceCollection().AddLogging().BuildServiceProvider();
             var http = new DefaultHttpContext { RequestServices = services };
-            http.Connection.RemoteIpAddress = IPAddress.Parse(address);
+            http.Connection.RemoteIpAddress = IPAddress.Parse(remoteAddress);
             http.Request.Host = new HostString(host, 8095);
             if (header is not null)
             {
@@ -203,7 +203,11 @@ public sealed class WebsiteTestSpeedTests
 
             await HostSetupEndpoints.PlayAsHost(http).ExecuteAsync(http).ConfigureAwait(false);
             Assert.That(http.Response.StatusCode, Is.EqualTo(sent ? StatusCodes.Status302Found : StatusCodes.Status403Forbidden));
-            Assert.That(http.Response.Headers.Location.ToString(), Is.EqualTo(sent ? $"http://localhost:18080/#host={secret}" : string.Empty));
+            var address = http.Response.Headers.Location.ToString();
+            Assert.That(address, Does.Not.Contain(secret));
+            var start = $"http://127.0.0.1:18080{HostPlayerLink.Path}?code=";
+            Assert.That(address, sent ? Does.StartWith(start) : Is.Empty);
+            Assert.That(!sent || HostPlayerLink.TryUseCode(address[start.Length..], secret, DateTimeOffset.UtcNow), Is.True);
         }
         finally
         {

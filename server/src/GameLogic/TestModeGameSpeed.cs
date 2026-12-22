@@ -170,6 +170,23 @@ public static class TestModeGameSpeed
             || (controller.HasUsedSpeedUp(second) && !controller.IsEligibleTestAccount(first));
     }
 
+    /// <summary>Whether the account of a character used the speed-up.</summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <param name="characterName">The name of the character.</param>
+    /// <returns><c>true</c> when it did.</returns>
+    public static async ValueTask<bool> HasUsedSpeedUpAsync(IGameContext gameContext, string characterName)
+    {
+        var controller = TestModeSpeedController.Default;
+        if (!controller.IsTestModeEnabled)
+        {
+            return false;
+        }
+
+        using var players = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration);
+        var account = await players.GetAccountByCharacterNameAsync(characterName).ConfigureAwait(false);
+        return controller.HasUsedSpeedUp(account?.LoginName);
+    }
+
     /// <summary>
     /// Whether one of the players who dropped or earned something is a test account which used the speed-up.
     /// </summary>

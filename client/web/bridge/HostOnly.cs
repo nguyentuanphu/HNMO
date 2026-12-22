@@ -1,4 +1,5 @@
 using System.Net;
+using HNMO.Interfaces;
 using Microsoft.AspNetCore.Http;
 
 /// <summary>
@@ -63,6 +64,27 @@ internal static class HostOnly
         });
     }
 
+    /// <summary>
+    /// The end of the link of the test tools page (i230): marks the host's own browser when the code is good, and opens the
+    /// game in any case.
+    /// </summary>
+    public static IResult OpenGameAsHost(HttpContext context, string hostToken)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        if (IsHostRequest(context) && HostPlayerLink.TryUseCode(context.Request.Query["code"], hostToken, DateTimeOffset.UtcNow))
+        {
+            context.Response.Cookies.Append(HostPlayerLink.CookieName, HostPlayerLink.CookieValue(hostToken), new CookieOptions
+            {
+                HttpOnly = true,
+                SameSite = SameSiteMode.Strict,
+                Path = "/",
+                IsEssential = true,
+            });
+        }
+
+        return Results.Redirect("/index.html");
+    }
+
     public static bool IsHostRequest(HttpContext context)
     {
         if (context.Connection.RemoteIpAddress is { } remote && !IPAddress.IsLoopback(remote))
@@ -119,8 +141,16 @@ internal static class HostOnly
         }
 
         var mapped = address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
-        return new IPEndPoint(address, IPAddress.IsLoopback(mapped) && !HasHostToken(context, hostToken) ? 0 : context.Connection.RemotePort);
+        return new IPEndPoint(address, IPAddress.IsLoopback(mapped) && !IsHostsBrowser(context, hostToken) ? 0 : context.Connection.RemotePort);
     }
+
+    /// <summary>Whether this is the host's own browser: enough for the test speed (i230), not for the control page.</summary>
+    public static bool IsHostsBrowser(HttpContext context)
+        => IsHostsBrowser(context, Environment.GetEnvironmentVariable(HostSetupSecret.EnvironmentVariableName) ?? string.Empty);
+
+    public static bool IsHostsBrowser(HttpContext context, string hostToken)
+        => HasHostToken(context, hostToken)
+           || (IsHostRequest(context) && HostPlayerLink.IsHostCookie(context.Request.Cookies[HostPlayerLink.CookieName], hostToken));
 
     // The same-site iframe makes its own same-origin requests to the launcher. A remote gateway
     // or another local web page cannot host this frame.
