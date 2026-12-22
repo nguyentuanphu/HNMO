@@ -586,6 +586,12 @@ public partial class DiscordSetup : IDisposable
                 continue;
             }
 
+            if (WebhookSecretProtection.IsProtected(url))
+            {
+                // A stored webhook which can't be decrypted at the moment is kept; the service checks that it's the stored one.
+                continue;
+            }
+
             var trimmed = url.Trim();
             if (!this.ValidateWebhookUrl(category, trimmed))
             {
