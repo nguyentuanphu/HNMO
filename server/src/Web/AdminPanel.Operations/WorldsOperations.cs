@@ -148,7 +148,11 @@ public sealed class WorldsOperations(
             cancellationToken);
 
     /// <summary>Gets a value indicating whether characters can be moved or copied to another world.</summary>
-    public bool IsCharacterTransferAvailable => worldRegistry.IsCharacterTransferAvailable;
+    public bool IsCharacterTransferAvailable
+    {
+        [NotExposedToAgents("It only tells the page whether the choice is there; the operations refuse by themselves.")]
+        get => worldRegistry.IsCharacterTransferAvailable;
+    }
 
     /// <summary>Performs a one-off character transfer between two isolated world databases.</summary>
     /// <param name="sourceWorldId">Source world ID.</param>
