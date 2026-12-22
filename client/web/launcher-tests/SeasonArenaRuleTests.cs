@@ -849,7 +849,11 @@ public sealed class SeasonArenaRuleTests
                 ArenaEnabled = false,
                 ClassicEnabled = false,
             };
-            var launcher = new GameLauncher(options, tempDir, new StubLifetime(), NullLogger<GameLauncher>.Instance);
+            var launcher = new GameLauncher(options, tempDir, new StubLifetime(), NullLogger<GameLauncher>.Instance)
+            {
+                // Two seasons at once need a linked Hub account.
+                OverrideHubLinkReaderForTest = static () => new HostHubLinkStatus(true, "hub@example.test", "test-hub", ["google"], DateTimeOffset.UtcNow, "ok"),
+            };
             var handler = new RecordingHandler();
             using var httpClient = new HttpClient(handler);
 
