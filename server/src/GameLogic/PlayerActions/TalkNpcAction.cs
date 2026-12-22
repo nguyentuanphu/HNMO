@@ -119,7 +119,11 @@ public class TalkNpcAction
                 else if (!eventArgs.LeavesDialogOpen)
                 {
                     player.OpenedNpc = null;
-                    await player.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+                    if (player.PlayerState.CurrentState == PlayerState.NpcDialogOpened)
+                    {
+                        // Otherwise, the NPC warped the player, which enters the world when its client loaded the map.
+                        await player.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+                    }
                 }
                 else
                 {

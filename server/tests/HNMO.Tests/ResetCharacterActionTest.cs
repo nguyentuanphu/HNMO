@@ -223,6 +223,7 @@ public class ResetCharacterActionTest
     /// <param name="atNpc">If set to <c>true</c>, the reset is done by talking to the reset NPC.</param>
     /// <returns>The task.</returns>
     [TestCase(false)]
+    [TestCase(true)]
     public async Task MoveHomeWithoutLogoutWarpsToTheHomeMapAsync(bool atNpc)
     {
         var (player, homeGate) = await CreatePlayerWithHomeMapAsync().ConfigureAwait(false);
