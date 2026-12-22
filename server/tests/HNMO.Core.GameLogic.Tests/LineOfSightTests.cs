@@ -132,6 +132,16 @@ internal class LineOfSightTests
         Assert.That(FindCrossedTiles((14, 8)), Is.EqualTo(new[] { (11, 9), (12, 9), (13, 8) }));
     }
 
+    /// <summary>GL-LIFE-021.</summary>
+    [Test]
+    public void WallOnTheDiagonalStepBlocksBothWays()
+    {
+        var terrain = new TerrainBuilder().Set(11, 11, Wall).Build();
+
+        Assert.That(terrain.HasLineOfSight((10, 10), (12, 11)), Is.False);
+        Assert.That(terrain.HasLineOfSight((12, 11), (10, 10)), Is.False);
+    }
+
     private static List<(int X, int Y)> FindCrossedTiles((byte X, byte Y) target)
     {
         var tiles = Enumerable.Range(8, 8).SelectMany(x => Enumerable.Range(8, 8).Select(y => (x, y)));

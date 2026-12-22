@@ -50,6 +50,21 @@ internal class RandomSelectionTests
         Assert.That(random.Draws, Is.EqualTo(new[] { "int 0..0", "int 0..3" }));
     }
 
+    /// <summary>GL-COMBAT-033: lists which are empty or don't match select nothing and cost no draw.</summary>
+    /// <param name="elements">The number of elements.</param>
+    /// <param name="weights">The number of weights.</param>
+    [TestCase(0, 0)]
+    [TestCase(0, 2)]
+    [TestCase(3, 2)]
+    [TestCase(3, 4)]
+    public void SelectWeightedRandomNeedsOneWeightForEachElement(int elements, int weights)
+    {
+        var random = new ScriptedRandomSource();
+
+        Assert.That(Enumerable.Repeat("a", elements).SelectWeightedRandom(Enumerable.Repeat(1, weights), random), Is.Null);
+        Assert.That(random.Draws, Is.Empty);
+    }
+
     [Test]
     public void EachElementIsSelectedAsOftenAsItsWeight()
     {

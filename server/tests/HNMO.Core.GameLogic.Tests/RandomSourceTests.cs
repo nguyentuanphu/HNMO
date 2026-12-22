@@ -83,7 +83,7 @@ internal class RandomSourceTests
             var max = min + bounds.Next(1, 5);
             Assert.That(source.NextInt(min, max), Is.InRange(min, max - 1));
 
-            var unsignedMin = (uint)bounds.NextInt64(uint.MaxValue - 10L);
+            var unsignedMin = (uint)bounds.Next(int.MaxValue - 10);
             Assert.That(source.NextUInt(unsignedMin, unsignedMin + 3), Is.InRange(unsignedMin, unsignedMin + 2));
             Assert.That(source.NextInt(5u, 8u), Is.InRange(5, 7));
             Assert.That(source.NextDouble(), Is.GreaterThanOrEqualTo(0.0).And.LessThan(1.0));
@@ -98,6 +98,18 @@ internal class RandomSourceTests
         Assert.That(source.NextInt(7, 7), Is.EqualTo(7));
         Assert.That(source.NextInt(7u, 7u), Is.EqualTo(7));
         Assert.That(source.NextUInt(7, 7), Is.EqualTo(7u));
+    }
+
+    /// <summary>Unsigned bounds above the largest signed number turn negative, so that the range is upside down.</summary>
+    [Test]
+    public void UnsignedBoundsAreLimitedToTheSignedRange()
+    {
+        var source = new SystemRandomSource(new Random(1));
+
+        Assert.That(source.NextInt(2_147_483_646u, 2_147_483_647u), Is.EqualTo(2_147_483_646));
+        Assert.That(() => source.NextInt(0u, 2_147_483_648u), Throws.InstanceOf<ArgumentOutOfRangeException>());
+        Assert.That(() => source.NextUInt(0u, 2_147_483_648u), Throws.InstanceOf<ArgumentOutOfRangeException>());
+        Assert.That(source.NextInt(uint.MaxValue, 0u), Is.EqualTo(-1));
     }
 
     [Test]

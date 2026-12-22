@@ -24,8 +24,5 @@ public sealed class SystemRandomSource : RandomSourceBase
     public override int NextInt(int min, int max) => this._random.Next(min, max);
 
     /// <inheritdoc />
-    public override uint NextUInt(uint min, uint max) => (uint)this._random.NextInt64(min, max);
-
-    /// <inheritdoc />
     public override double NextDouble() => this._random.NextDouble();
 }

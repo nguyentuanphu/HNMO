@@ -43,13 +43,13 @@ public interface IRandomizer
     /// <returns>The drawn number.</returns>
     int NextInt(int min, int max);
 
-    /// <summary>Draws an integer from unsigned bounds.</summary>
+    /// <summary>Draws an integer from unsigned bounds. Bounds above <see cref="int.MaxValue"/> turn into negative ones.</summary>
     /// <param name="min">The inclusive lower bound.</param>
     /// <param name="max">The exclusive upper bound.</param>
     /// <returns>The drawn number.</returns>
     int NextInt(uint min, uint max);
 
-    /// <summary>Draws an unsigned integer.</summary>
+    /// <summary>Draws an unsigned integer. Bounds above <see cref="int.MaxValue"/> turn into negative ones.</summary>
     /// <param name="min">The inclusive lower bound.</param>
     /// <param name="max">The exclusive upper bound.</param>
     /// <returns>The drawn number.</returns>

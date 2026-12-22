@@ -30,10 +30,10 @@ public abstract class RandomSourceBase : IRandomSource
     public abstract int NextInt(int min, int max);
 
     /// <inheritdoc />
-    public int NextInt(uint min, uint max) => checked((int)this.NextUInt(min, max));
+    public int NextInt(uint min, uint max) => this.NextInt(unchecked((int)min), unchecked((int)max));
 
     /// <inheritdoc />
-    public abstract uint NextUInt(uint min, uint max);
+    public uint NextUInt(uint min, uint max) => unchecked((uint)this.NextInt(min, max));
 
     /// <inheritdoc />
     public abstract double NextDouble();
