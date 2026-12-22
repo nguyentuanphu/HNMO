@@ -147,6 +147,21 @@ public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaO
     public IReadOnlyList<IAttackable> GetAttackablesInRange(Point center, int range)
         => [.. this._areaOfInterest.GetObjectsAround(center, range).OfType<IAttackable>().Where(x => (int)center.EuclideanDistanceTo(x.Position) <= range)];
 
+    /// <summary>Shows something about an object to all others who see it. It doesn't wait for clients.</summary>
+    /// <param name="obj">The object.</param>
+    /// <param name="show">Shows it to one of them.</param>
+    /// <returns><c>false</c> if the object isn't on the map.</returns>
+    internal ValueTask<bool> NotifyAsync(ILocateable obj, Func<IWorldObserver, ValueTask> show)
+    {
+        AreaChange? change;
+        lock (MapPresence.Of(obj).Gate)
+        {
+            change = this.QueueNotice(obj, show);
+        }
+
+        return ShowAsync(change);
+    }
+
     /// <summary>Takes an object out of everybody's view and puts it back as new, with the same number. Plug-ins aren't told.</summary>
     /// <param name="obj">The object.</param>
     /// <param name="change">Changes the object, also its position, while nobody sees it. It must not use the map.</param>
@@ -172,6 +187,15 @@ public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaO
         await coming.ShowAsync().ConfigureAwait(false);
         return true;
     }
+
+    /// <summary>
+    /// Shows something about an object to all others who see it. Call it under the gate of the object, so that the order is right,
+    /// and show the result without the gate.
+    /// </summary>
+    /// <param name="obj">The object.</param>
+    /// <param name="show">Shows it to one of them.</param>
+    /// <returns>The change to show; <c>null</c> if the object isn't on the map.</returns>
+    internal AreaChange? QueueNotice(ILocateable obj, Func<IWorldObserver, ValueTask> show) => this._areaOfInterest.Notify(obj, show);
 
     private static async ValueTask<bool> ShowAsync(AreaChange? change)
     {

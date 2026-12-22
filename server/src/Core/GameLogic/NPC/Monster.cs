@@ -82,8 +82,15 @@ public class Monster : AttackableNpcBase, IAttacker, ISupportWalk, IMovable, IWa
     /// <inheritdoc />
     public override async ValueTask SpawnAsync()
     {
-        await base.SpawnAsync().ConfigureAwait(false);
-        this._heartbeat.Start(this.Definition.MoveDelay);
+        try
+        {
+            await base.SpawnAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            // Even if a plug-in fails, it can be on the map. Otherwise this ends by itself.
+            this._heartbeat.Start(this.Definition.MoveDelay);
+        }
     }
 
     /// <inheritdoc />

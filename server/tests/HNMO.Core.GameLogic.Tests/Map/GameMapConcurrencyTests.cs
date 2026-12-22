@@ -340,6 +340,8 @@ internal class GameMapConcurrencyTests
 
         public AreaChange? Remove(ILocateable obj) => this._area.Remove(obj);
 
+        public AreaChange? Notify(ILocateable obj, Func<IWorldObserver, ValueTask> show) => this._area.Notify(obj, show);
+
         public AreaChange? Move(ILocateable obj, Point? target, MoveType moveType, MoveNotice notice) => this._area.Move(obj, target, moveType, notice);
     }
 

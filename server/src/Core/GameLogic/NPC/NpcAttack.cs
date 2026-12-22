@@ -37,9 +37,10 @@ internal static class NpcAttack
         var skill = attacker.Definition.AttackSkill is { } definition ? new AttackSkill(definition.DamageType, definition.AttackDamage) : null;
         var attack = new Attack(realm, attacker, target, skill) { MapNumber = attacker.CurrentMap.Definition.Number };
         var hit = DamageCalculator.CalculateHit(attack, randomizer);
-        await attacker.ForEachWorldObserverAsync<IShowAnimationPlugIn>(
-            x => x.ShowMonsterAttackAnimationAsync(attacker, target, attacker.Rotation),
-            false).ConfigureAwait(false);
+        var direction = attacker.Rotation;
+        await attacker.CurrentMap.NotifyAsync(
+            attacker,
+            x => x.ShowAsync<IShowAnimationPlugIn>(view => view.ShowMonsterAttackAnimationAsync(attacker, target, direction))).ConfigureAwait(false);
         await target.TakeHitAsync(hit, attacker).ConfigureAwait(false);
     }
 }

@@ -320,6 +320,37 @@ internal class MonsterTests
         this._logger.Errors.Clear();
     }
 
+    /// <summary>An error of a plug-in at its arrival doesn't paralyze it.</summary>
+    [Test]
+    public async Task ErrorAtItsArrivalAsync()
+    {
+        var map = this.CreateMap();
+        var player = await AddAsync(map, new TestTarget(11, 10)).ConfigureAwait(false);
+        map.ObjectAdded += _ => throw new NotSupportedException();
+        var monster = this.Create(map);
+        Assert.That(async () => await monster.SpawnAsync().ConfigureAwait(false), Throws.InstanceOf<NotSupportedException>());
+        await this.PassAsync(400).ConfigureAwait(false);
+        Assert.That(player.Hits, Has.Count.EqualTo(1));
+        Assert.That(this._logger.Errors, Has.One.InstanceOf<NotSupportedException>());
+        this._logger.Errors.Clear();
+    }
+
+    /// <summary>A client which hangs doesn't stop the monsters around it.</summary>
+    [Test]
+    public async Task HangingClientAsync()
+    {
+        var map = this.CreateMap();
+        var player = await AddAsync(map, new TestTarget(11, 10)).ConfigureAwait(false);
+        var hanging = await AddAsync(map, new TestTarget(9, 9) { IsInvisible = true }).ConfigureAwait(false);
+        var end = new TaskCompletionSource();
+        _ = hanging.InvokeViewPlugInAsync<IObjectMovedPlugIn>(async _ => await end.Task.ConfigureAwait(false)).AsTask();
+        await this.SpawnAsync(map).ConfigureAwait(false);
+        await this.PassAsync(400).ConfigureAwait(false);
+        await this.PassAsync(1600).ConfigureAwait(false);
+        Assert.That(player.Hits, Has.Count.EqualTo(2));
+        end.SetResult();
+    }
+
     /// <summary>A pushed monster ends its walk and is shown at its new place.</summary>
     [Test]
     public async Task IsPushedAsync()

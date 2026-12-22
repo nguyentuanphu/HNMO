@@ -39,4 +39,10 @@ public interface IAreaOfInterestManager
     /// <param name="notice">Who is told about the move.</param>
     /// <returns>The change; <c>null</c> if the object isn't there. Its position stays then.</returns>
     AreaChange? Move(ILocateable obj, Point? target, MoveType moveType, MoveNotice notice);
+
+    /// <summary>Shows something about an object to all others who see it now, in order with its coming and going.</summary>
+    /// <param name="obj">The object.</param>
+    /// <param name="show">Shows it to one of them.</param>
+    /// <returns>The change to show; <c>null</c> if the object isn't in the area.</returns>
+    AreaChange? Notify(ILocateable obj, Func<IWorldObserver, ValueTask> show);
 }

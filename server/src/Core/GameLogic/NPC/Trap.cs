@@ -63,8 +63,15 @@ public class Trap : NonPlayerCharacter, IAttacker, IDisposable
     /// <returns>The task.</returns>
     public async ValueTask SpawnAsync()
     {
-        await this.CurrentMap.AddAsync(this).ConfigureAwait(false);
-        this._heartbeat.Start(this.Definition.AttackDelay);
+        try
+        {
+            await this.CurrentMap.AddAsync(this).ConfigureAwait(false);
+        }
+        finally
+        {
+            // Even if a plug-in fails, it can be on the map. Otherwise this ends by itself.
+            this._heartbeat.Start(this.Definition.AttackDelay);
+        }
     }
 
     /// <summary>Hits somebody.</summary>
