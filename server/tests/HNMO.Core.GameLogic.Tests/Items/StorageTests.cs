@@ -33,6 +33,7 @@ internal class StorageTests
         Assert.That(inventory.Items, Is.EqualTo(items.Take(3)));
         Assert.That(inventory.Extensions.SelectMany(x => x.Items), Is.EqualTo(new[] { items[3], items[4], items[8] }));
         Assert.That(shop.Items, Is.EqualTo(items[6..8]));
+        Assert.That(inventory.UnplacedItems.Concat(shop.UnplacedItems), Is.Empty);
         Assert.That(new byte[] { 0, 76, 236, 13, 108, 204 }.Select(inventory.GetItem), Is.EqualTo(new[] { items[0], items[3], items[8], null, null, null }));
         Assert.That(inventory.EquippedItems, Is.EqualTo(new[] { items[0], items[8] }));
     }
@@ -194,8 +195,12 @@ internal class StorageTests
         await inventory.RemoveItemAsync(bag).ConfigureAwait(false);
         await inventory.RemoveItemAsync(arrows).ConfigureAwait(false);
         Assert.That(inventory.EquippedAmmunitionItem, Is.Null);
+        await inventory.AddItemAsync(12, arrows).ConfigureAwait(false);
+        Assert.That(inventory.EquippedAmmunitionItem, Is.Null);
         inventory.Clear();
-        Assert.That(changes, Is.EqualTo(new[] { arrows, pentagram, arrows, pentagram }));
+        await inventory.AddItemAsync(1, arrows).ConfigureAwait(false);
+        await new Storage(StorageLayout.Temporary, new TemporaryItemStorage()).TryTakeAllAsync(inventory).ConfigureAwait(false);
+        Assert.That(changes, Is.EqualTo(new[] { arrows, pentagram, arrows, pentagram, arrows, arrows }));
     }
 
     /// <summary>A backup brings back the items, where they were, and the money.</summary>
@@ -226,7 +231,10 @@ internal class StorageTests
     {
         var item = this.Stored(12);
         var other = this.Stored(13);
-        var backup = new BackupItemStorage(new InventoryStorage(this._stored, 0));
+        var inventory = new InventoryStorage(this._stored, 0);
+        var backup = new BackupItemStorage(inventory);
+        await inventory.RemoveItemAsync(item).ConfigureAwait(false);
+        await inventory.AddItemAsync(40, item).ConfigureAwait(false);
         item.Definition!.Width = width;
         Assert.That(await backup.RestoreAsync().ConfigureAwait(false), Is.False);
         Assert.That(this._stored.Items, Is.EquivalentTo(new[] { item, other }));

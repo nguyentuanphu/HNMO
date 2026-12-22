@@ -37,7 +37,7 @@ public sealed class InventoryStorage : Storage, IInventoryStorage
 
     /// <inheritdoc />
     public Item? EquippedAmmunitionItem
-        => this.EquippedItems.FirstOrDefault(x => x.ItemSlot <= EquipmentSlots.RightHandSlot && x.Definition?.IsAmmunition is true);
+        => this.EquippedItems.FirstOrDefault(x => x.Definition?.IsAmmunition is true);
 
     /// <inheritdoc />
     private protected override bool IsAllowed(byte slot, StoredItem item)
