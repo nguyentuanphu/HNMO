@@ -93,7 +93,7 @@ public sealed record HostLatestVersion(bool Known, UpdateCheckResult? Latest);
 /// <param name="Version">This version.</param>
 /// <param name="LastBackup">The newest backup file, if any.</param>
 /// <param name="Problems">The problems.</param>
-/// <param name="ArenaDisabledByRuleNotice">Whether a legacy settings file had Arena enabled without both S6 and S9.</param>
+/// <param name="ArenaDisabledByRuleNotice">Whether a legacy settings file had Arena enabled without any other season (Season 6.3, Season 9, or Classic).</param>
 /// <param name="SharedAccountOutage">Active shared-account DB outage observed on fail-closed logins/writes, if any.</param>
 /// <param name="AccountLoginCaseConflicts">Pre-existing case-duplicate accounts delaying the lowercase unique index, if any.</param>
 /// <param name="NameDuplicates">Optional case-insensitive duplicate name issues blocking unique index creation.</param>
@@ -169,8 +169,9 @@ public sealed class HostOverviewService
     /// <param name="servers">The game servers of this season program.</param>
     /// <param name="adminPath">The Website plug-in's admin path (empty: off).</param>
     /// <param name="cancellationToken">The cancellation token.</param>
+    /// <param name="isHostComputer">When <see langword="false"/> (the default), strips parent directory segments from <see cref="FolderSeatStatus.OtherHolders"/>.</param>
     /// <returns>The overview.</returns>
-    public async Task<HostOverview> LoadAsync(IReadOnlyList<IManageableServer> servers, string? adminPath, CancellationToken cancellationToken = default)
+    public async Task<HostOverview> LoadAsync(IReadOnlyList<IManageableServer> servers, string? adminPath, CancellationToken cancellationToken = default, bool isHostComputer = false)
     {
         var settings = this._settings.Load();
         var saveDir = Path.GetDirectoryName(Path.GetFullPath(this._settings.SettingsFilePath)) ?? ".";
@@ -199,10 +200,16 @@ public sealed class HostOverviewService
         {
             seasons.Add(new HostSeasonState(descriptor.Key, enabled, await probe.ConfigureAwait(false)));
         }
-        var licence = this._settings.GetLicenseStatus(settings.LicenseFilePath);
+        var rawLicence = this._settings.GetLicenseStatus(settings.LicenseFilePath);
+        var licence = isHostComputer || string.IsNullOrEmpty(rawLicence.ResolvedPath)
+            ? rawLicence
+            : rawLicence with { ResolvedPath = FolderSeatStatus.DisplayNameOf(rawLicence.ResolvedPath) };
         var backup = Safe(() => ControlOperations.ListBackups(saveDir).FirstOrDefault());
         var incidents = Safe(() => CrashWatchStore.ListIncidents(saveDir)) ?? [];
-        var seat = FolderSeat.Status;
+        var rawSeat = FolderSeat.Status;
+        var seat = isHostComputer || rawSeat.OtherHolders.Count == 0
+            ? rawSeat
+            : rawSeat with { OtherHolders = rawSeat.OtherHolders.Select(FolderSeatStatus.DisplayNameOf).ToList() };
         var advertisedIp = HNMO.Network.EndpointRegistry.Snapshot()
             .OrderBy(e => e.Role == "GameServer" ? 0 : 1)
             .Select(e => e.AdvertisedHost)

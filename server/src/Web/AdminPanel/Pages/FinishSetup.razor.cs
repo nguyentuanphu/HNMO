@@ -81,7 +81,7 @@ public partial class FinishSetup : ComponentBase, IDisposable
         this._snapshot.Seasons.ArenaEnabled
         && !HnmoSeasonInstance.HasArenaDependencies(
             this._snapshot.Seasons.SeasonSixEnabled,
-            this._snapshot.Seasons.SeasonNineEnabled,
+            this._snapshot.Seasons.SeasonNineEnabled && this._snapshot.Seasons.SeasonNineDataAvailable,
             this._snapshot.Seasons.ClassicEnabled);
 
     private static bool IsSafeHttpUrl(string? url) =>

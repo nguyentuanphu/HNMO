@@ -35,7 +35,7 @@ internal static class PortOwner
         }
     }
 
-    /// <summary>Describes the program listening on a TCP port, e.g. <c>HNMO.Startup (PID 1234, &lt;install-dir&gt;/server/HNMO.Startup.exe)</c>.</summary>
+    /// <summary>Describes the program listening on a TCP port, e.g. <c>HNMO.Startup (PID 1234)</c>, without exposing full disk paths.</summary>
     /// <param name="port">The port.</param>
     /// <returns>The description; <c>null</c> when it can't be found out.</returns>
     public static string? Describe(int port)
@@ -48,11 +48,7 @@ internal static class PortOwner
             }
 
             using var process = Process.GetProcessById(id);
-            var path = TryGetExecutablePath(process, id);
-
-            return path is null
-                ? $"{process.ProcessName} (PID {id})"
-                : $"{process.ProcessName} (PID {id}, {path})";
+            return $"{process.ProcessName} (PID {id})";
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or ArgumentException or IOException)
         {

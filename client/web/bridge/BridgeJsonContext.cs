@@ -67,7 +67,7 @@ using HNMO.Interfaces;
 [JsonSerializable(typeof(RelayEndpoint))]
 [JsonSerializable(typeof(StartupStage))]
 [JsonSerializable(typeof(StartupSnapshot))]
-[JsonSerializable(typeof(StartingInfo))]
+[JsonSerializable(typeof(HostWindowStartupInfo))]
 [JsonSerializable(typeof(UpdateFile))]
 [JsonSerializable(typeof(UpdateManifest))]
 [JsonSerializable(typeof(UpdatePlan))]

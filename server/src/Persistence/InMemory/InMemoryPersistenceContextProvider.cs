@@ -30,6 +30,9 @@ public class InMemoryPersistenceContextProvider : IMigratableDatabaseContextProv
     /// <inheritdoc />
     public IRepositoryProvider RepositoryProvider => this._repositoryProvider;
 
+    /// <inheritdoc />
+    public bool IsInMemory => true;
+
     /// <summary>
     /// Gets or sets the publisher for configuration changes.
     /// </summary>

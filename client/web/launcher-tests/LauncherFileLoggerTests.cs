@@ -66,4 +66,51 @@ public class LauncherFileLoggerTests
         var parsed = UpdateApplier.BackupTimeUtc("hnmo-backup-20261218-145300.zip");
         Assert.That(parsed, Is.EqualTo(new DateTime(2026, 12, 18, 3, 53, 0, DateTimeKind.Utc)));
     }
+
+    [Test]
+    public void RepeatedIdenticalExceptions_AreThrottledAndEmitSuppressedCountSummary()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-logger-throttle-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var now = new DateTimeOffset(2026, 12, 22, 0, 0, 0, TimeSpan.Zero);
+        try
+        {
+            using (var provider = new LauncherFileLoggerProvider(
+                tempDir,
+                null,
+                exceptionThrottleWindow: TimeSpan.FromSeconds(60),
+                utcNow: () => now))
+            {
+                var logger = provider.CreateLogger("HNMO.Bridge.Loop");
+                var repeated = new InvalidOperationException("Database connection refused.");
+                var different = new TimeoutException("Upstream timed out.");
+
+                for (var i = 0; i < 10; i++)
+                {
+                    logger.LogError(repeated, "Poll failed.");
+                    now = now.AddSeconds(1.5);
+                }
+
+                // A different exception is logged immediately and not suppressed.
+                logger.LogError(different, "Different failure.");
+
+                // Advance past the 60s window and log the repeated exception again.
+                now = now.AddSeconds(60);
+                logger.LogError(repeated, "Poll failed.");
+            }
+
+            var text = File.ReadAllText(Path.Combine(tempDir, "launcher.log"));
+            var occurrences = text.Split("Database connection refused.", StringSplitOptions.None).Length - 1;
+            Assert.That(occurrences, Is.EqualTo(2), "Expected initial occurrence plus one after the 60s throttle window.");
+            Assert.That(text, Does.Contain("Suppressed 9 identical exception(s) in the last 60s."));
+            Assert.That(text, Does.Contain("Upstream timed out."));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
 }

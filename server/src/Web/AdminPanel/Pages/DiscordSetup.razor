@@ -23,15 +23,31 @@
 }
 
 <p class="text-muted">@UiText("DiscordOverview")</p>
-<details class="mb-3 small text-muted">
+<details class="mb-3 small text-muted" id="discord-config-source">
     <summary>@UiText("DiscordConfigurationSource")</summary>
-    <code>@this.ConfigurationService.FilePath</code>
+    <code id="discord-config-file-name">@this.DisplayConfigurationFileName</code>
     <p>@UiText("DiscordConfigurationSourcesHint")</p>
+    @if (this.IsHostComputer && this.HasFullConfigurationPath)
+    {
+        <details id="discord-config-path-details" class="mt-1">
+            <summary>@L("Show details", "Hiện chi tiết")</summary>
+            <code>@this.ConfigurationService.FilePath</code>
+        </details>
+    }
 </details>
 
 @if (this._loadError is { } loadError)
 {
-    <div class="alert alert-danger" role="alert">@string.Format(Resources.DiscordLoadError, this.ConfigurationService.FilePath, loadError)</div>
+    <div class="alert alert-danger" role="alert" id="discord-load-error">
+        @string.Format(Resources.DiscordLoadError, this.DisplayConfigurationFileName, loadError)
+        @if (this.IsHostComputer && this.HasFullConfigurationPath)
+        {
+            <details id="discord-load-error-details" class="mt-1 small">
+                <summary>@L("Show details", "Hiện chi tiết")</summary>
+                <code>@this.ConfigurationService.FilePath</code>
+            </details>
+        }
+    </div>
     <button title="@HelpResources.PageHelpHintRefresh" type="button" class="btn btn-secondary" @onclick="this.LoadAsync">
         <span class="oi oi-reload" aria-hidden="true"></span> @Resources.Reload
     </button>
@@ -634,6 +650,13 @@
         <div class="alert alert-warning py-2 mb-2" role="alert">@Resources.DiscordUnsavedChanges</div>
     }
     <p class="small mb-2" role="status" aria-live="polite">@this._applyStatus</p>
+    @if (this.IsHostComputer && !string.IsNullOrEmpty(this._applyErrorDetail))
+    {
+        <details id="discord-save-error-details" class="small mb-2">
+            <summary>@L("Show details", "Hiện chi tiết")</summary>
+            <code>@this._applyErrorDetail</code>
+        </details>
+    }
     @if (this.ConfirmDiscard)
     {
         <div class="alert alert-warning py-2" role="alertdialog" aria-label="@UiText("DiscordDiscardChanges")">

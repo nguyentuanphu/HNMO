@@ -304,8 +304,8 @@ public sealed class FinishSetupWizardTests : IDisposable
 
     /// <summary>
     /// Verifies paid plans never bypass Hub linking for multi-season admission and that the wizard's
-    /// Arena dependency rule matches <see cref="SeasonAdmissionService"/> (<c>Classic</c>, or both
-    /// <c>Season 6.3</c> and <c>Season 9</c>), showing the inline warning only while Arena is checked.
+    /// Arena dependency rule matches <see cref="SeasonAdmissionService"/> (any one other season on:
+    /// <c>Season 6.3</c>, <c>Season 9</c>, or <c>Classic</c>), showing the inline warning only while Arena is checked alone.
     /// </summary>
     [Test]
     public void Step1PaidPlanNeverBypassesHubLinkAndMatchesArenaDependencyRule()
@@ -342,28 +342,30 @@ public sealed class FinishSetupWizardTests : IDisposable
 
             // Arena alone -> inline warning shown and save refused.
             cut.Find("#wizard-season-arena").Change(true);
-            Assert.That(cut.Find("#wizard-arena-requires-both").TextContent, Does.Contain("Arena requires Classic or both Season 6.3 and Season 9"));
+            Assert.That(cut.Find("#wizard-arena-requires-both").TextContent, Does.Contain("one other season").And.Contain("Season 6.3").And.Contain("Season 9").And.Contain("Classic 0.97d"));
             cut.Find("#wizard-save-step-1").Click();
             cut.WaitForElement("#wizard-errors");
-            Assert.That(cut.Find("#wizard-errors").TextContent, Does.Contain("Arena requires Classic or both Season 6.3 and Season 9"));
+            Assert.That(cut.Find("#wizard-errors").TextContent, Does.Contain("one other season").And.Contain("Season 6.3").And.Contain("Season 9").And.Contain("Classic"));
             Assert.That(linkedHost.WizardService.LoadChecklist().Seasons, Is.False);
 
-            // Arena + Season 6.3 only -> refused (matches SeasonAdmissionService).
+            // Arena + Season 6.3 only -> allowed (matches SeasonAdmissionService).
             cut.Find("#wizard-season-s6").Change(true);
-            Assert.That(cut.Find("#wizard-arena-requires-both"), Is.Not.Null);
+            Assert.That(cut.FindAll("#wizard-arena-requires-both"), Is.Empty);
             cut.Find("#wizard-save-step-1").Click();
-            cut.WaitForElement("#wizard-errors");
-            Assert.That(cut.Find("#wizard-errors").TextContent, Does.Contain("Arena requires Classic or both Season 6.3 and Season 9"));
-            Assert.That(linkedHost.WizardService.LoadChecklist().Seasons, Is.False);
+            cut.WaitForElement("#wizard-status");
+            Assert.That(linkedHost.WizardService.LoadChecklist().Seasons, Is.True);
+            Assert.That(linkedHost.HostSettingsService.SavedSettings?.SeasonSixEnabled, Is.True);
+            Assert.That(linkedHost.HostSettingsService.SavedSettings?.ArenaEnabled, Is.True);
 
-            // Arena + Season 9 only -> refused (matches SeasonAdmissionService).
+            // Arena + Season 9 only -> allowed (matches SeasonAdmissionService).
             cut.Find("#wizard-season-s6").Change(false);
             cut.Find("#wizard-season-s9").Change(true);
-            Assert.That(cut.Find("#wizard-arena-requires-both"), Is.Not.Null);
+            Assert.That(cut.FindAll("#wizard-arena-requires-both"), Is.Empty);
             cut.Find("#wizard-save-step-1").Click();
-            cut.WaitForElement("#wizard-errors");
-            Assert.That(cut.Find("#wizard-errors").TextContent, Does.Contain("Arena requires Classic or both Season 6.3 and Season 9"));
-            Assert.That(linkedHost.WizardService.LoadChecklist().Seasons, Is.False);
+            cut.WaitForElement("#wizard-status");
+            Assert.That(linkedHost.WizardService.LoadChecklist().Seasons, Is.True);
+            Assert.That(linkedHost.HostSettingsService.SavedSettings?.SeasonNineEnabled, Is.True);
+            Assert.That(linkedHost.HostSettingsService.SavedSettings?.ArenaEnabled, Is.True);
 
             // Arena + Season 6.3 + Season 9 -> allowed.
             cut.Find("#wizard-season-s6").Change(true);
@@ -849,23 +851,30 @@ public sealed class FinishSetupWizardTests : IDisposable
         var poll = await wizard.PollHubLinkAsync("s1").ConfigureAwait(false);
         Assert.That(poll.Status, Is.EqualTo("linked"));
 
+        snapshot.Seasons.SeasonSixEnabled = false;
+        snapshot.Seasons.SeasonNineEnabled = false;
+        snapshot.Seasons.ArenaEnabled = true;
+        snapshot.Seasons.ClassicEnabled = false;
+        var arenaAloneErrors = await wizard.SaveStep3SeasonsAsync(snapshot.Seasons, poll.LinkStatus!, true, false).ConfigureAwait(false);
+        Assert.That(arenaAloneErrors, Is.Not.Empty);
+        Assert.That(arenaAloneErrors[0], Does.Contain("one other season"));
+        Assert.That(settingsService.Load().ArenaEnabled, Is.False);
+
         snapshot.Seasons.SeasonSixEnabled = true;
         snapshot.Seasons.SeasonNineEnabled = false;
         snapshot.Seasons.ArenaEnabled = true;
         snapshot.Seasons.ClassicEnabled = false;
         var arenaS6OnlyErrors = await wizard.SaveStep3SeasonsAsync(snapshot.Seasons, poll.LinkStatus!, true, false).ConfigureAwait(false);
-        Assert.That(arenaS6OnlyErrors, Is.Not.Empty);
-        Assert.That(arenaS6OnlyErrors[0], Does.Contain("Arena requires Classic or both Season 6.3 and Season 9"));
-        Assert.That(settingsService.Load().ArenaEnabled, Is.False);
+        Assert.That(arenaS6OnlyErrors, Is.Empty);
+        Assert.That(settingsService.Load().ArenaEnabled, Is.True);
 
         snapshot.Seasons.SeasonSixEnabled = false;
         snapshot.Seasons.SeasonNineEnabled = true;
         snapshot.Seasons.ArenaEnabled = true;
         snapshot.Seasons.ClassicEnabled = false;
         var arenaS9OnlyErrors = await wizard.SaveStep3SeasonsAsync(snapshot.Seasons, poll.LinkStatus!, true, false).ConfigureAwait(false);
-        Assert.That(arenaS9OnlyErrors, Is.Not.Empty);
-        Assert.That(arenaS9OnlyErrors[0], Does.Contain("Arena requires Classic or both Season 6.3 and Season 9"));
-        Assert.That(settingsService.Load().ArenaEnabled, Is.False);
+        Assert.That(arenaS9OnlyErrors, Is.Empty);
+        Assert.That(settingsService.Load().ArenaEnabled, Is.True);
 
         snapshot.Seasons.SeasonSixEnabled = false;
         snapshot.Seasons.SeasonNineEnabled = false;
