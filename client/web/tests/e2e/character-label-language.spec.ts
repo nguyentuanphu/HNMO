@@ -16,7 +16,7 @@ test('level and class of a character follow the language', async ({ page }) => {
   await page.evaluate(async () => {
     const labelPath = '/js/ui/characterLabel.js';
     const label = await import(labelPath) as LabelModule;
-    const [wizard, summoner, stage, preview] = [...document.querySelectorAll('p')] as [HTMLElement, HTMLElement, HTMLElement, HTMLElement];
+    const [wizard, summoner, stage, preview] = [0, 1, 2, 3].map((i) => document.querySelectorAll('p')[i]);
     wizard.innerHTML = label.levelAndClass(1, 'Dark Wizard');
     summoner.innerHTML = label.levelAndClass(400, 'Summoner');
     stage.append(...label.stageInfo(1, 'Dark Wizard'));
