@@ -19,6 +19,12 @@ public static class SeasonAdmissionRules
     /// <summary>Machine-readable error key returned when multi-season play requires linking an HNMO Hub account.</summary>
     public const string HubLinkRequiredErrorKey = "hubLinkRequiredForMultiSeason";
 
+    /// <summary>Down-reason tag assigned when a realm's pre-1.0.8 database probe failed and could not be checked.</summary>
+    public const string GrandfatherProbeFailedDownReason = "grandfather-probe-failed";
+
+    /// <summary>Machine-readable error key returned when a realm's pre-1.0.8 database probe failed.</summary>
+    public const string GrandfatherProbeFailedErrorKey = "grandfatherProbeFailed";
+
     /// <summary>Localized English denial/guidance text when unlinked hosts attempt to run multiple seasons.</summary>
     public const string HubLinkRequiredMessageEn =
         "Only 1 season can run without an HNMO Hub account link. Link your free HNMO Hub account to unlock all 4 seasons (Season 6.3, Season 9, Arena, Classic) for free.";
@@ -27,18 +33,61 @@ public static class SeasonAdmissionRules
     public const string HubLinkRequiredMessageVi =
         "Chưa liên kết tài khoản HNMO Hub chỉ chạy được tối đa 1 season. Hãy liên kết tài khoản HNMO Hub miễn phí để mở khóa cả 4 season (Season 6.3, Season 9, Arena, Classic).";
 
+    /// <summary>Localized English guidance when a realm's database could not be checked during startup.</summary>
+    public const string GrandfatherProbeFailedMessageEn =
+        "The database for this realm could not be checked. Restart HNMO to check again.";
+
+    /// <summary>Localized Vietnamese guidance when a realm's database could not be checked during startup.</summary>
+    public const string GrandfatherProbeFailedMessageVi =
+        "Không thể kiểm tra cơ sở dữ liệu của season này. Hãy khởi động lại HNMO để kiểm tra lại.";
+
     /// <summary>Gets the concurrent playable season cap for the supplied Hub link state.</summary>
     /// <param name="isHubLinked">Whether the host has a verified HNMO Hub link.</param>
     /// <returns><see cref="LinkedMaxSeasons"/> when linked; otherwise <see cref="UnlinkedMaxSeasons"/>.</returns>
     public static int MaxPlayableSeasons(bool isHubLinked) => isHubLinked ? LinkedMaxSeasons : UnlinkedMaxSeasons;
 }
 
+/// <summary>Tri-state outcome of probing a realm database for pre-1.0.8 evidence.</summary>
+public enum Pre108DatabaseProbeState
+{
+    /// <summary>The database was checked (or does not exist / lacks schema) and no pre-1.0.8 data was found.</summary>
+    NoneFound = 0,
+
+    /// <summary>Verified pre-1.0.8 schema state and character data were found.</summary>
+    OldDataFound = 1,
+
+    /// <summary>The database check failed (connection/query/configuration error), so its state is not known.</summary>
+    NotKnown = 2,
+}
+
+/// <summary>Tri-state pre-1.0.8 database probe result across all checked realms.</summary>
+/// <param name="FoundSeasons">Canonical season keys with verified pre-1.0.8 data.</param>
+/// <param name="UnknownSeasons">Canonical season keys whose database check failed (not known).</param>
+public sealed record Pre108ProbeResult(
+    IReadOnlyList<string> FoundSeasons,
+    IReadOnlyList<string> UnknownSeasons)
+{
+    /// <summary>Gets a value indicating whether any realm's database check failed.</summary>
+    public bool HasUnknown => this.UnknownSeasons.Count > 0;
+}
+
+/// <summary>Detailed result of evaluating or recording the once-only pre-1.0.8 grandfather check.</summary>
+/// <param name="GrantedSeasons">Canonical grandfathered seasons admitted for this start.</param>
+/// <param name="UnknownSeasons">Canonical seasons whose database check failed on this start.</param>
+/// <param name="SealWritten">Whether a permanent seal record now exists on disk.</param>
+public sealed record GrandfatherEvaluationResult(
+    string[] GrantedSeasons,
+    string[] UnknownSeasons,
+    bool SealWritten);
+
 /// <summary>Unattended boot admission plan indicating permitted playable realms.</summary>
 /// <param name="Decision">The admission decision (allowed or fallback warning reason).</param>
 /// <param name="PermittedSeasons">Canonical realm keys permitted to launch on this boot.</param>
+/// <param name="UnknownProbeSeasons">Optional canonical realm keys whose pre-1.0.8 database probe failed on this boot.</param>
 public sealed record SeasonAdmissionBootPlan(
     SeasonAdmissionDecision Decision,
-    IReadOnlySet<string> PermittedSeasons);
+    IReadOnlySet<string> PermittedSeasons,
+    IReadOnlySet<string>? UnknownProbeSeasons = null);
 
 /// <summary>Result of evaluating whether the host is allowed to save or start the configured playable seasons.</summary>
 /// <param name="Allowed">Whether the configuration or start request is admitted.</param>

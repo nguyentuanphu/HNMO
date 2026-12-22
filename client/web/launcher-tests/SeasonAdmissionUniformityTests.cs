@@ -1312,6 +1312,68 @@ public sealed class SeasonAdmissionUniformityTests
         }
     }
 
+    [TestCase("start", "s6")]
+    [TestCase("start", "s9")]
+    [TestCase("sync", "s6")]
+    [TestCase("sync", "s9")]
+    public async Task AddArena_PoolResizeSaveFailsOnRunningRealm_RestartsAllRunningRealmsAsync(string trigger, string failingRealm)
+    {
+        await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+            s6Enabled: true,
+            s9Enabled: true,
+            arenaEnabled: false,
+            hubLinked: true,
+            classicEnabled: true).ConfigureAwait(false);
+
+        Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+
+        var settingsPath = Path.Combine(env.SaveDir, HostSettingsStore.FileName);
+        var updated = HostSettingsStore.TryLoad(settingsPath)!;
+        updated.ArenaEnabled = true;
+        HostSettingsStore.Save(settingsPath, updated);
+
+        env.SetDirective(failingRealm, "fail-save-exit", string.Empty);
+
+        if (trigger == "start")
+        {
+            GetLauncherOptions(env.Launcher).ArenaEnabled = true;
+            var outcome = await env.Launcher.StartRealmCoreAsync(HnmoSeasonInstance.Arena).ConfigureAwait(false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(outcome.Ok, Is.False);
+                Assert.That(outcome.MessageKey, Is.EqualTo("gracefulStopFailed"));
+                Assert.That(outcome.MessageEn, Does.Contain("Season 6.3"));
+                if (failingRealm == "s9")
+                {
+                    Assert.That(outcome.MessageEn, Does.Contain("Season 9"));
+                }
+            });
+        }
+        else
+        {
+            using var syncResp = await env.Http.PostAsync("/api/control/seasons/sync", null).ConfigureAwait(false);
+            Assert.That(syncResp.StatusCode, Is.EqualTo(HttpStatusCode.InternalServerError));
+            var body = await syncResp.Content.ReadFromJsonAsync<JsonElement>().ConfigureAwait(false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(body.GetProperty("messageKey").GetString(), Is.EqualTo("gracefulStopFailed"));
+                Assert.That(body.GetProperty("messageEn").GetString(), Does.Contain("Season 6.3"));
+                if (failingRealm == "s9")
+                {
+                    Assert.That(body.GetProperty("messageEn").GetString(), Does.Contain("Season 9"));
+                }
+            });
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(env.Launcher.IsRealmRunningForTest(HnmoSeasonInstance.SeasonSix), Is.True, "S6.3 must be running");
+            Assert.That(env.Launcher.IsRealmRunningForTest(HnmoSeasonInstance.SeasonNine), Is.True, "S9 must be running");
+            Assert.That(env.Launcher.IsRealmRunningForTest(HnmoSeasonInstance.Classic), Is.True, "Classic must be running");
+            Assert.That(env.Launcher.IsRealmRunningForTest(HnmoSeasonInstance.Arena), Is.False, "Arena must not be running");
+        });
+    }
+
     [Test]
     public async Task SharedAdmissionRule_LinkedAndUnlinkedAcrossAllFourRealmsAsync()
     {

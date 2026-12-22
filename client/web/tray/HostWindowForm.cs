@@ -14,7 +14,7 @@ using System.Windows.Forms;
 
 internal sealed record HostBackupEntry(string FileName, long SizeBytes, string CreatedSydney, bool HasDatabaseDump);
 
-internal sealed record HostRealmRow(string Season, string Name, string State, int OnlineCount, int? ElapsedSeconds);
+internal sealed record HostRealmRow(string Season, string Name, string State, int OnlineCount, int? ElapsedSeconds, string? DownReason = null);
 
 /// <summary>One realm's "Starts with HNMO" switch, as the bridge evaluated it with the admin panel's rules.</summary>
 internal sealed record HostRealmSwitchRow(string Season, bool Enabled, bool CanToggle, string? ReasonEn, string? ReasonVi);
@@ -1093,7 +1093,8 @@ internal sealed class HostWindowForm : Form
                 var online = r.TryGetProperty("onlineCount", out var ocEl) && ocEl.ValueKind == JsonValueKind.Number
                     ? ocEl.GetInt32()
                     : snapshotOnlineByRealm.TryGetValue(season, out var snapCnt) ? snapCnt : 0;
-                this._realms.Add(new HostRealmRow(season, name, state, online, elapsed));
+                var downReason = r.TryGetProperty("downReason", out var downReasonEl) && downReasonEl.ValueKind == JsonValueKind.String ? downReasonEl.GetString() : null;
+                this._realms.Add(new HostRealmRow(season, name, state, online, elapsed, downReason));
             }
         }
 
@@ -1693,6 +1694,30 @@ internal sealed class HostWindowForm : Form
         _ => season,
     };
 
+    private string? FormatRealmDownReason(string? downReason)
+    {
+        if (string.IsNullOrWhiteSpace(downReason))
+        {
+            return null;
+        }
+
+        if (string.Equals(downReason, "grandfather-probe-failed", StringComparison.OrdinalIgnoreCase))
+        {
+            return this.T(
+                "The database for this realm could not be checked. Restart HNMO to check again.",
+                "Không thể kiểm tra cơ sở dữ liệu của season này. Hãy khởi động lại HNMO để kiểm tra lại.");
+        }
+
+        if (string.Equals(downReason, "hub-link-required", StringComparison.OrdinalIgnoreCase))
+        {
+            return this.T(
+                "Only 1 season can run without an HNMO Hub account link. Link your free HNMO Hub account to unlock all 4 seasons.",
+                "Chưa liên kết tài khoản HNMO Hub chỉ chạy được tối đa 1 season. Hãy liên kết tài khoản HNMO Hub miễn phí để mở khóa cả 4 season.");
+        }
+
+        return downReason;
+    }
+
     private Control BuildRealmRow(string season, string name, HostRealmRow? realm, bool includeSwitch)
     {
         var row = new CardPanel(BgCardInner, BgCard) { Padding = new Padding(12, 8, 12, 8) };
@@ -1761,6 +1786,12 @@ internal sealed class HostWindowForm : Form
         }
 
         row.AddRow(buttons);
+
+        var formattedDownReason = this.FormatRealmDownReason(realm?.DownReason);
+        if (!string.IsNullOrWhiteSpace(formattedDownReason))
+        {
+            row.AddRow(NewText(formattedDownReason, 8.75f, AmberAccent));
+        }
 
         if (includeSwitch && sw is { CanToggle: false })
         {
