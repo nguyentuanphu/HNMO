@@ -50,7 +50,7 @@ public class GuildKickPlayerAction
         var checkAsPassword = string.IsNullOrEmpty(player.Account!.SecurityCode);
         var securityCodeIsWrong = checkAsPassword
             ? !BCrypt.Net.BCrypt.Verify(securityCode, player.Account.PasswordHash)
-            : player.Account.SecurityCode != securityCode;
+            : !SecurityCodeComparer.FixedTimeEquals(securityCode, player.Account.SecurityCode);
         if (securityCodeIsWrong)
         {
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.WrongSecurityCode)).ConfigureAwait(false);

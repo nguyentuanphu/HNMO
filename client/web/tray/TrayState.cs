@@ -204,6 +204,51 @@ public static class TrayState
         return string.IsNullOrWhiteSpace(hostToken) ? baseUrl : $"{baseUrl}#host={hostToken.Trim()}";
     }
 
+    /// <summary>
+    /// Direct AdminPanel URL for host sign-up (Google-first by default, or <c>?offline=1</c> for the local offline fallback),
+    /// carrying the host setup key in the fragment (<c>#host=...</c>) when present so AdminPanel can claim the host cookie.
+    /// Opened only when the host explicitly clicks Sign up / Đăng ký or the offline host link.
+    /// </summary>
+    public static string CreateHostAccountAdminUrl(int adminPort, bool offline = false, string? language = null, string? hostToken = null)
+    {
+        var baseUrl = $"http://127.0.0.1:{adminPort}/create-host-account";
+        var query = new List<string>(2);
+        if (offline)
+        {
+            query.Add("offline=1");
+        }
+
+        if (string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase))
+        {
+            query.Add("lang=vi");
+        }
+        else if (string.Equals(language, "en", StringComparison.OrdinalIgnoreCase))
+        {
+            query.Add("lang=en");
+        }
+
+        var url = query.Count == 0 ? baseUrl : $"{baseUrl}?{string.Join("&", query)}";
+        return string.IsNullOrWhiteSpace(hostToken) ? url : $"{url}#host={hostToken.Trim()}";
+    }
+
+    public static string FirstStartNoticeText(string? language) =>
+        L(
+            "First start creates the save game database and takes about 5 minutes (later starts take about a minute).",
+            "Lần khởi động đầu tạo cơ sở dữ liệu game và mất khoảng 5 phút (các lần sau mất khoảng 1 phút).",
+            language);
+
+    public static string StartupPhaseText(string? phase, string? fallbackText, string? language) => phase switch
+    {
+        "preparing" => L("Preparing HNMO...", "Đang chuẩn bị HNMO...", language),
+        "creatingDatabase" => L("Creating the save game database...", "Đang tạo cơ sở dữ liệu game...", language),
+        "startingDatabase" => L("Starting the save game database...", "Đang khởi động cơ sở dữ liệu game...", language),
+        "startingServer" => L("Starting the game server...", "Đang khởi động máy chủ game...", language),
+        "waitingPorts" => L("Checking that the web game can connect...", "Đang kiểm tra kết nối game web...", language),
+        "ready" => L("HNMO is ready", "HNMO đã sẵn sàng", language),
+        "failed" => L("HNMO could not start", "HNMO không khởi động được", language),
+        _ => string.IsNullOrWhiteSpace(fallbackText) ? L("Starting HNMO...", "Đang khởi động HNMO...", language) : fallbackText!,
+    };
+
     public static string AdminUrl(int adminPort) => $"http://127.0.0.1:{adminPort}/";
 
     public static string LogUrl(int adminPort) => $"http://127.0.0.1:{adminPort}/server-log";
@@ -514,8 +559,8 @@ public static class TrayState
     {
         var sizeText = FormatBackupSize(sizeBytes);
         var scope = hasDatabaseDump
-            ? L("Target: Save configuration + PostgreSQL database (database.sql).", "Mục tiêu: Khôi phục cấu hình lưu + cơ sở dữ liệu PostgreSQL (database.sql).", language)
-            : L("Target: Save configuration files ONLY (this backup has no database.sql dump; player database will remain unchanged).", "Mục tiêu: CHỈ khôi phục tệp cấu hình (bản sao lưu này không có database.sql; dữ liệu người chơi trong CSDL giữ nguyên).", language);
+            ? L("Target: Save configuration + PostgreSQL database (database.sql). Connected players will be disconnected, current data will be replaced, and realms will restart automatically.", "Mục tiêu: Khôi phục cấu hình lưu + cơ sở dữ liệu PostgreSQL (database.sql). Người chơi đang trực tuyến sẽ bị ngắt kết nối, dữ liệu hiện tại sẽ bị thay thế và các cụm sẽ tự khởi động lại.", language)
+            : L("Target: Save configuration files ONLY (this backup has no database.sql dump; player database will remain unchanged). Connected players will be disconnected, current configuration files will be replaced, and realms will restart automatically.", "Mục tiêu: CHỈ khôi phục tệp cấu hình (bản sao lưu này không có database.sql; dữ liệu người chơi trong CSDL giữ nguyên). Người chơi đang trực tuyến sẽ bị ngắt kết nối, tệp cấu hình hiện tại sẽ bị thay thế và các cụm sẽ tự khởi động lại.", language);
         return $"{fileName}\n{L("Created", "Thời gian", language)}: {FormatOrDash(createdSydney)}  ·  {L("Size", "Dung lượng", language)}: {sizeText}\n\n{scope}";
     }
 
@@ -932,4 +977,118 @@ public static class TrayState
 
     public static string? FormatLastShutdownNotice(TrayLastShutdown? outcome, CultureInfo? culture) =>
         FormatLastShutdownNotice(outcome, culture?.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) == true ? "vi" : "en");
+
+    /// <summary>Result of a tray restore request, distinguishing user cancellation from server errors.</summary>
+    public readonly record struct TrayRestoreResponse(
+        bool IsSuccess,
+        int StatusCode,
+        JsonElement? Body,
+        string? ErrorMessage,
+        bool Cancelled = false);
+
+    public static string? ExtractControlMessageKey(JsonElement? body) =>
+        body is { ValueKind: JsonValueKind.Object } obj
+        && obj.TryGetProperty("messageKey", out var keyEl)
+        && keyEl.ValueKind == JsonValueKind.String
+            ? keyEl.GetString()
+            : null;
+
+    public static Dictionary<string, object> BuildRestoreRequestBody(
+        string fileName,
+        string? installId,
+        bool allowLegacyUnverified = false,
+        bool allowMissingRealms = false)
+    {
+        var body = new Dictionary<string, object>(4) { ["fileName"] = fileName };
+        if (!string.IsNullOrWhiteSpace(installId))
+        {
+            body["installId"] = installId;
+        }
+
+        if (allowLegacyUnverified)
+        {
+            body["allowLegacyUnverified"] = true;
+        }
+
+        if (allowMissingRealms)
+        {
+            body["allowMissingRealms"] = true;
+        }
+
+        return body;
+    }
+
+    public static string BuildLegacyUnverifiedRestorePrompt(string fileName, string? serverMessage, string? language = null)
+    {
+        var headline = L(
+            $"'{fileName}' is an older backup, not checksum-verified.\n\nRestore it anyway?",
+            $"'{fileName}' là bản sao lưu cũ, chưa được xác minh mã kiểm tra.\n\nVẫn khôi phục?",
+            language);
+        return string.IsNullOrWhiteSpace(serverMessage) ? headline : $"{headline}\n\n{serverMessage.Trim()}";
+    }
+
+    public static string BuildMissingRealmsRestorePrompt(string fileName, string? serverMessage, string? language = null)
+    {
+        var headline = L(
+            $"'{fileName}' lacks a realm database that this server has. The realms it lacks keep today's data.\n\nRestore it anyway?",
+            $"'{fileName}' thiếu một cơ sở dữ liệu cụm mà máy chủ này đang có. Các cụm thiếu sẽ giữ dữ liệu hiện tại.\n\nVẫn khôi phục?",
+            language);
+        return string.IsNullOrWhiteSpace(serverMessage) ? headline : $"{headline}\n\n{serverMessage.Trim()}";
+    }
+
+    /// <summary>
+    /// Posts <c>/api/control/restore</c>, prompting at most once for <c>legacyBackupUnverified</c> and at most once
+    /// for <c>restoreMissingRealms</c> (in either order) and chaining both flags when required.
+    /// </summary>
+    public static async Task<TrayRestoreResponse> PostRestoreWithConfirmationsAsync(
+        string fileName,
+        string? installId,
+        Func<Dictionary<string, object>, Task<TrayRestoreResponse>> postAsync,
+        Func<string?, bool> confirmLegacyUnverified,
+        Func<string?, bool> confirmMissingRealms,
+        string? language = null)
+    {
+        var allowLegacyUnverified = false;
+        var allowMissingRealms = false;
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            var body = BuildRestoreRequestBody(fileName, installId, allowLegacyUnverified, allowMissingRealms);
+            var res = await postAsync(body).ConfigureAwait(true);
+            if (res.IsSuccess || res.StatusCode != 409)
+            {
+                return res;
+            }
+
+            var messageKey = ExtractControlMessageKey(res.Body);
+            if (string.Equals(messageKey, "legacyBackupUnverified", StringComparison.Ordinal) && !allowLegacyUnverified)
+            {
+                if (!confirmLegacyUnverified(res.ErrorMessage))
+                {
+                    return new TrayRestoreResponse(false, res.StatusCode, res.Body, null, Cancelled: true);
+                }
+
+                allowLegacyUnverified = true;
+                continue;
+            }
+
+            if (string.Equals(messageKey, "restoreMissingRealms", StringComparison.Ordinal) && !allowMissingRealms)
+            {
+                if (!confirmMissingRealms(res.ErrorMessage))
+                {
+                    return new TrayRestoreResponse(false, res.StatusCode, res.Body, null, Cancelled: true);
+                }
+
+                allowMissingRealms = true;
+                continue;
+            }
+
+            return res;
+        }
+
+        return new TrayRestoreResponse(
+            false,
+            409,
+            null,
+            L("Restore confirmation limit reached.", "Đã đạt giới hạn xác nhận khôi phục.", language));
+    }
 }

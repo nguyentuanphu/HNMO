@@ -10,6 +10,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using HNMO.GameLogic;
 using HNMO.Interfaces;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Services;
@@ -30,6 +31,7 @@ public partial class DbLogRetention : ComponentBase
     private MaintenanceSettings _settings = new();
     private IReadOnlyList<ArchiveFileSummary> _archives = [];
     private string? _lastMessage;
+    private string? _lastMessageDetail;
     private string? _lastAutoBackupSydney;
     private string? _lastVacuumSydney;
     private bool _bridgeOnline;
@@ -45,6 +47,10 @@ public partial class DbLogRetention : ComponentBase
 
     [Inject]
     private IToastService ToastService { get; set; } = null!;
+
+    private bool IsHostComputer =>
+        this.ServiceProvider.GetService<IHttpContextAccessor>()?.HttpContext is { } http
+        && HostComputerRequest.IsFromHostComputer(http);
 
     private IControlBridgeClient Bridge =>
         this.ServiceProvider.GetService<IControlBridgeClient>() ?? new ControlBridgeClient();
@@ -153,6 +159,16 @@ public partial class DbLogRetention : ComponentBase
             .ToArray();
     }
 
+    private void SetError(string rawMessage, string saveDir)
+    {
+        var scrubbed = FolderSeatStatus.ScrubPaths(rawMessage, saveDir, Path.Combine(saveDir, "archives"));
+        this._lastMessage = scrubbed;
+        this._lastMessageDetail = this.IsHostComputer && !string.Equals(scrubbed, rawMessage, StringComparison.Ordinal)
+            ? rawMessage
+            : null;
+        this.ToastService.ShowError(scrubbed);
+    }
+
     private async Task SaveSettingsAsync()
     {
         if (this._isBusy)
@@ -161,6 +177,8 @@ public partial class DbLogRetention : ComponentBase
         }
 
         this._isBusy = true;
+        this._lastMessageDetail = null;
+        var saveDir = this.ResolveSaveDir();
         try
         {
             if (!await this.EnsureAdministratorAsync().ConfigureAwait(true))
@@ -170,7 +188,6 @@ public partial class DbLogRetention : ComponentBase
                 return;
             }
 
-            var saveDir = this.ResolveSaveDir();
             var current = MaintenanceSettings.Load(saveDir);
             var bridgeReachable = this.Bridge.IsConfigured;
             if (bridgeReachable)
@@ -236,6 +253,10 @@ public partial class DbLogRetention : ComponentBase
                 "Đã lưu cài đặt cục bộ và áp dụng giữ bản sao lưu. Xoay vòng log ngay cần trình khởi chạy đang chạy (sẽ chạy ở chu kỳ bảo trì tiếp theo).");
             this.ToastService.ShowSuccess(this._lastMessage);
         }
+        catch (Exception ex)
+        {
+            this.SetError(ex.Message, saveDir);
+        }
         finally
         {
             this._isBusy = false;
@@ -250,6 +271,8 @@ public partial class DbLogRetention : ComponentBase
         }
 
         this._isBusy = true;
+        this._lastMessageDetail = null;
+        var saveDir = this.ResolveSaveDir();
         try
         {
             if (!await this.EnsureAdministratorAsync().ConfigureAwait(true))
@@ -258,8 +281,6 @@ public partial class DbLogRetention : ComponentBase
                 this.ToastService.ShowError(this._lastMessage);
                 return;
             }
-
-            var saveDir = this.ResolveSaveDir();
             var cutoff = DateTime.UtcNow.AddDays(-Math.Max(1, this._settings.DbLogRetentionDays));
             var exporter = DbLogRetentionRegistry.Current;
             if (exporter is null)

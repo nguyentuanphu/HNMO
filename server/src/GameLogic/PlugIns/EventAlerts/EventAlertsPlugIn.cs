@@ -109,8 +109,12 @@ public sealed class EventAlertsPlugIn :
         }
 
         var discordOk = false;
-        if (!string.IsNullOrWhiteSpace(config.DiscordWebhookUrl)
-            && Uri.TryCreate(config.DiscordWebhookUrl.Trim(), UriKind.Absolute, out var webhookUri)
+        if (!HNMO.Interfaces.WebhookSecretProtection.TryUnprotect(config.DiscordWebhookUrl, HNMO.Interfaces.WebhookSecretProtection.EventAlertsWebhookContext, out var discordWebhookUrl))
+        {
+            logger?.LogWarning("Event alert Discord webhook URL could not be decrypted and was skipped.");
+        }
+        else if (!string.IsNullOrWhiteSpace(discordWebhookUrl)
+            && Uri.TryCreate(discordWebhookUrl.Trim(), UriKind.Absolute, out var webhookUri)
             && string.Equals(webhookUri.Scheme, "https", StringComparison.OrdinalIgnoreCase))
         {
             try

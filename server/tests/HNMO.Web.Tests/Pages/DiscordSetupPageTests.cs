@@ -10,12 +10,14 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using Bunit;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Moq;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns.GameEvents;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.Json;
 using HNMO.PlugIns;
@@ -39,6 +41,7 @@ public class DiscordSetupPageTests
     private string _filePath = string.Empty;
     private PlugInConfiguration _publisherConfiguration = null!;
     private GameConfiguration _gameConfiguration = null!;
+    private DiscordConfigurationService _configurationService = null!;
 
     /// <summary>
     /// Sets up the test context with a configuration file.
@@ -64,9 +67,13 @@ public class DiscordSetupPageTests
         dataContext.Setup(context => context.CreateNew<PlugInConfiguration>(It.IsAny<object?[]>())).Returns(() => new PlugInConfiguration());
         gameConfigurationSource.Setup(s => s.GetContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(dataContext.Object);
 
+        this._configurationService = new DiscordConfigurationService(
+            this._filePath,
+            new ConfigurationBuilder().AddJsonFile(this._filePath).Build(),
+            new WebhookSecretProtector(new EphemeralDataProtectionProvider()));
         this._toastService = new Mock<IToastService>();
         this._context = new BunitContext();
-        this._context.Services.AddSingleton(new DiscordConfigurationService(this._filePath, new ConfigurationBuilder().AddJsonFile(this._filePath).Build()));
+        this._context.Services.AddSingleton(this._configurationService);
         this._context.Services.AddSingleton(gameConfigurationSource.Object);
         this._context.Services.AddSingleton(this._toastService.Object);
         this._context.Services.AddSingleton(Mock.Of<ILogger<DiscordSetup>>());
@@ -106,11 +113,14 @@ public class DiscordSetupPageTests
 
         cut.WaitForAssertion(() => this._toastService.Verify(t => t.ShowSuccess(Resources.DiscordSaved, null)));
         var discord = JsonNode.Parse(File.ReadAllText(this._filePath))!["Discord"]!;
-        Assert.That(discord["Bot"]!["Token"]?.ToString(), Is.EqualTo("MTIzNDU2Nzg5MDEyMzQ1Njc4.abc.def"));
+        Assert.That(discord["Bot"]!["Token"]?.ToString(), Does.StartWith(WebhookSecretProtection.ProtectedPrefix));
+        Assert.That(discord["Webhooks"]!["Events"]?.ToString(), Does.StartWith(WebhookSecretProtection.ProtectedPrefix));
         Assert.That(discord["Bot"]!["GuildId"]?.ToString(), Is.EqualTo("987654321098765432"));
         Assert.That(discord["Bot"]!["Channels"]!["CastleSiege"]?.ToString(), Is.EqualTo("42"));
         Assert.That(discord["Bot"]!["ChatBridge"]!["ReadMessages"]?.GetValue<bool>(), Is.True);
-        Assert.That(discord["Webhooks"]!["Events"]?.ToString(), Is.EqualTo("https://discord.com/api/webhooks/1/fake-secret"));
+        var reloaded = this._configurationService.LoadAsync().AsTask().GetAwaiter().GetResult();
+        Assert.That(reloaded.Bot.Token, Is.EqualTo("MTIzNDU2Nzg5MDEyMzQ1Njc4.abc.def"));
+        Assert.That(reloaded.Webhooks[HNMO.Discord.DiscordChannelCategory.Events], Is.EqualTo("https://discord.com/api/webhooks/1/fake-secret"));
     }
 
     /// <summary>
@@ -364,7 +374,9 @@ public class DiscordSetupPageTests
         await cut.FindAll("button").First(button => button.TextContent.Contains(Resources.Save)).ClickAsync(new MouseEventArgs()).ConfigureAwait(false);
         this._toastService.Verify(service => service.ShowSuccess(Resources.DiscordSaved, null));
         var settings = JsonNode.Parse(File.ReadAllText(this._filePath))!["Discord"]!;
-        Assert.That(settings["Bot"]!["Token"]!.GetValue<string>(), Is.EqualTo("saved-token"));
+        Assert.That(settings["Bot"]!["Token"]!.GetValue<string>(), Does.StartWith(WebhookSecretProtection.ProtectedPrefix));
+        var reloaded = await this._configurationService.LoadAsync().ConfigureAwait(false);
+        Assert.That(reloaded.Bot.Token, Is.EqualTo("saved-token"));
         Assert.That(settings["UseBot"]!.GetValue<bool>(), Is.False);
     }
 
@@ -382,6 +394,133 @@ public class DiscordSetupPageTests
         Assert.That(cut.Find("#discordMode").GetAttribute("value"), Is.EqualTo("webhooks"));
         Assert.That(cut.FindAll("#discordToken"), Is.Empty);
         Assert.That(JsonNode.Parse(File.ReadAllText(this._filePath))!["Discord"]!["UseBot"]!.GetValue<bool>(), Is.False);
+    }
+
+    /// <summary>i326: remote admins see only the configuration file name (including load error), while host computer sees full path only in <c>&lt;details&gt;</c>.</summary>
+    /// <param name="isHost">Whether the request originates from the host computer.</param>
+    /// <param name="corruptFile">Whether to write invalid JSON to exercise <c>DiscordLoadError</c>.</param>
+    [TestCase(false, false)]
+    [TestCase(true, false)]
+    [TestCase(false, true)]
+    [TestCase(true, true)]
+    public void ConfigurationFilePathIsHiddenFromRemoteAdminsAndBehindDetailsOnHost(bool isHost, bool corruptFile)
+    {
+        var parentDir = Path.Combine(Path.GetTempPath(), $"hnmo-discord-secret-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(parentDir);
+        var configPath = Path.Combine(parentDir, "appsettings.discord.json");
+        File.WriteAllText(configPath, corruptFile ? "{ invalid" : """{ "Serilog": { }, "Discord": { } }""");
+        try
+        {
+            var gameConfigurationSource = new Mock<IDataSource<GameConfiguration>>();
+            var gameConfiguration = new Mock<GameConfiguration>();
+            gameConfiguration.SetupGet(c => c.PlugInConfigurations).Returns([]);
+            gameConfigurationSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(gameConfiguration.Object);
+
+            var http = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+            http.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
+            http.Request.Host = new Microsoft.AspNetCore.Http.HostString("localhost", 8095);
+            if (!isHost)
+            {
+                http.Request.Headers["X-Forwarded-For"] = "203.0.113.10";
+            }
+
+            using var ctx = new BunitContext();
+            ctx.Services.AddSingleton(new DiscordConfigurationService(configPath, new ConfigurationBuilder().Build()));
+            ctx.Services.AddSingleton(gameConfigurationSource.Object);
+            ctx.Services.AddSingleton(Mock.Of<IToastService>());
+            ctx.Services.AddSingleton(Mock.Of<ILogger<DiscordSetup>>());
+            ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(new Microsoft.AspNetCore.Http.HttpContextAccessor { HttpContext = http });
+            ctx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+            ctx.ComponentFactories.AddStub<Microsoft.AspNetCore.Components.Routing.NavigationLock>();
+
+            var cut = ctx.Render<DiscordSetup>();
+            if (corruptFile)
+            {
+                cut.WaitForState(() => cut.FindAll("#discord-load-error").Count > 0);
+            }
+            else
+            {
+                cut.WaitForState(() => cut.FindAll("#discord-config-file-name").Count > 0);
+            }
+
+            Assert.That(cut.Find("#discord-config-file-name").TextContent, Is.EqualTo("appsettings.discord.json"));
+            if (isHost)
+            {
+                var details = cut.Find("#discord-config-path-details");
+                Assert.That(details.QuerySelector("summary")!.TextContent, Is.EqualTo("Show details"));
+                Assert.That(details.QuerySelector("code")!.TextContent, Is.EqualTo(configPath));
+                if (corruptFile)
+                {
+                    var error = cut.Find("#discord-load-error");
+                    var errorDetails = cut.Find("#discord-load-error-details");
+                    var errorWithoutDetails = error.TextContent.Replace(errorDetails.TextContent, string.Empty, StringComparison.Ordinal);
+                    Assert.That(errorWithoutDetails, Does.Contain("appsettings.discord.json").And.Not.Contain(parentDir));
+                    Assert.That(errorDetails.QuerySelector("code")!.TextContent, Is.EqualTo(configPath));
+                }
+            }
+            else
+            {
+                Assert.Multiple(() =>
+                {
+                    Assert.That(cut.Markup, Does.Not.Contain(parentDir));
+                    Assert.That(cut.Markup, Does.Not.Contain(configPath));
+                    Assert.That(cut.FindAll("#discord-config-path-details"), Is.Empty);
+                    Assert.That(cut.FindAll("#discord-load-error-details"), Is.Empty);
+                });
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(parentDir))
+            {
+                Directory.Delete(parentDir, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>i326: remote admins do not see parent directory segments in <c>IOException</c>/<c>UnauthorizedAccessException</c> messages on load.</summary>
+    [Test]
+    public void RemoteLoadIoErrorScrubsFullPathFromAlert()
+    {
+        var parentDir = Path.Combine(Path.GetTempPath(), $"hnmo-discord-io-{Guid.NewGuid():N}");
+        var lockedPath = Path.Combine(parentDir, "appsettings.discord.json");
+        Directory.CreateDirectory(parentDir);
+        File.WriteAllText(lockedPath, """{ "Discord": { } }""");
+        try
+        {
+            using var fileLock = new FileStream(lockedPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            var gameConfigurationSource = new Mock<IDataSource<GameConfiguration>>();
+            var http = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+            http.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
+            http.Request.Host = new Microsoft.AspNetCore.Http.HostString("localhost", 8095);
+            http.Request.Headers["X-Forwarded-For"] = "203.0.113.10";
+
+            using var ctx = new BunitContext();
+            ctx.Services.AddSingleton(new DiscordConfigurationService(lockedPath, new ConfigurationBuilder().Build()));
+            ctx.Services.AddSingleton(gameConfigurationSource.Object);
+            ctx.Services.AddSingleton(Mock.Of<IToastService>());
+            ctx.Services.AddSingleton(Mock.Of<ILogger<DiscordSetup>>());
+            ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(new Microsoft.AspNetCore.Http.HttpContextAccessor { HttpContext = http });
+            ctx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+            ctx.ComponentFactories.AddStub<Microsoft.AspNetCore.Components.Routing.NavigationLock>();
+
+            var cut = ctx.Render<DiscordSetup>();
+            cut.WaitForState(() => cut.FindAll("#discord-load-error").Count > 0);
+            Assert.Multiple(() =>
+            {
+                Assert.That(cut.Find("#discord-load-error").TextContent, Does.Contain("appsettings.discord.json"));
+                Assert.That(cut.Markup, Does.Not.Contain(parentDir));
+                Assert.That(cut.Markup, Does.Not.Contain(lockedPath));
+                Assert.That(cut.FindAll("#discord-load-error-details"), Is.Empty);
+            });
+        }
+        finally
+        {
+            if (Directory.Exists(parentDir))
+            {
+                Directory.Delete(parentDir, recursive: true);
+            }
+        }
     }
 
     /// <summary>

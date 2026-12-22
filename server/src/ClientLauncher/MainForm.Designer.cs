@@ -60,9 +60,13 @@ partial class MainForm
     private TableLayoutPanel _secondaryWebTable = null!;
     private Button _signInWebsiteButton = null!;
     private Button _playInBrowserButton = null!;
+    private Button _usePasswordButton = null!;
 
-    // Hidden / modal-hosted controls preserved for DPAPI password fallback & support diagnostics.
+    // Inline collapsible password fallback & hidden support diagnostics triggers.
     private Panel _passwordRowPanel = null!;
+    private TableLayoutPanel _passwordTable = null!;
+    private Label _passwordUsernameLabel = null!;
+    private Label _passwordLabel = null!;
     private CheckBox _rememberMeCheckBox = null!;
     private TextBox _usernameTextBox = null!;
     private TextBox _passwordTextBox = null!;
@@ -596,6 +600,10 @@ partial class MainForm
         this._playBoxTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         this._playBoxTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         this._playBoxTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        this._playBoxTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        this._playBoxTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        this._playBoxTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        this._playBoxTable.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         this._serversHeaderTable = new TableLayoutPanel
         {
@@ -792,6 +800,102 @@ partial class MainForm
         this._secondaryWebTable.Controls.Add(this._signInWebsiteButton, 0, 0);
         this._secondaryWebTable.Controls.Add(this._playInBrowserButton, 1, 0);
 
+        this._usePasswordButton = new Button
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(0, 30),
+            Margin = new Padding(0, 6, 0, 0),
+            Padding = new Padding(10, 4, 10, 4),
+            FlatStyle = FlatStyle.Flat,
+            BackColor = innerBg,
+            ForeColor = textMuted,
+            Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
+            TextAlign = ContentAlignment.MiddleLeft,
+            Text = LauncherLocalization.Get("UsePasswordInstead", "en"),
+            UseMnemonic = false,
+            UseVisualStyleBackColor = false,
+            Cursor = Cursors.Hand,
+        };
+        this._usePasswordButton.FlatAppearance.BorderColor = borderMuted;
+        this._usePasswordButton.FlatAppearance.BorderSize = 1;
+        this._usePasswordButton.Click += this.UsePasswordButtonClick;
+
+        this._passwordRowPanel = new Panel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            BackColor = innerBg,
+            Padding = new Padding(10),
+            Margin = new Padding(0, 6, 0, 0),
+            Visible = false,
+        };
+        this._passwordTable = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 2,
+            RowCount = 3,
+            BackColor = innerBg,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty,
+        };
+        this._passwordTable.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        this._passwordTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        this._passwordUsernameLabel = new Label
+        {
+            AutoSize = true,
+            Anchor = AnchorStyles.Left,
+            Margin = new Padding(0, 4, 8, 4),
+            ForeColor = textMuted,
+            Text = LauncherLocalization.Get("Username", "en"),
+            UseMnemonic = false,
+        };
+        this._usernameTextBox = new TextBox
+        {
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 2, 0, 6),
+            BackColor = windowBg,
+            ForeColor = textLight,
+        };
+        this._passwordLabel = new Label
+        {
+            AutoSize = true,
+            Anchor = AnchorStyles.Left,
+            Margin = new Padding(0, 4, 8, 4),
+            ForeColor = textMuted,
+            Text = LauncherLocalization.Get("Password", "en"),
+            UseMnemonic = false,
+        };
+        this._passwordTextBox = new TextBox
+        {
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 2, 0, 6),
+            BackColor = windowBg,
+            ForeColor = textLight,
+            UseSystemPasswordChar = true,
+        };
+        this._rememberMeCheckBox = new CheckBox
+        {
+            AutoSize = true,
+            Anchor = AnchorStyles.Left,
+            Margin = new Padding(0, 2, 0, 0),
+            ForeColor = textLight,
+            Text = LauncherLocalization.Get("RememberMe", "en"),
+            Checked = false,
+            UseMnemonic = false,
+        };
+        this._rememberMeCheckBox.CheckedChanged += this.RememberMeCheckedChanged;
+        this._passwordTable.Controls.Add(this._passwordUsernameLabel, 0, 0);
+        this._passwordTable.Controls.Add(this._usernameTextBox, 1, 0);
+        this._passwordTable.Controls.Add(this._passwordLabel, 0, 1);
+        this._passwordTable.Controls.Add(this._passwordTextBox, 1, 1);
+        this._passwordTable.Controls.Add(this._rememberMeCheckBox, 1, 2);
+        this._passwordRowPanel.Controls.Add(this._passwordTable);
+
         this._playBoxTable.Controls.Add(this._serversHeaderTable, 0, 0);
         this._playBoxTable.Controls.Add(this._serverCardsPanel, 0, 1);
         this._playBoxTable.Controls.Add(this._seasonLabel, 0, 2);
@@ -801,18 +905,15 @@ partial class MainForm
         this._playBoxTable.Controls.Add(this._updateProgressBar, 0, 6);
         this._playBoxTable.Controls.Add(this._playButton, 0, 7);
         this._playBoxTable.Controls.Add(this._secondaryWebTable, 0, 8);
+        this._playBoxTable.Controls.Add(this._usePasswordButton, 0, 9);
+        this._playBoxTable.Controls.Add(this._passwordRowPanel, 0, 10);
 
         this._playBoxCard.Controls.Add(this._playBoxTable);
 
         this._shellTable.Controls.Add(this._leftColumnPanel, 0, 0);
         this._shellTable.Controls.Add(this._playBoxCard, 1, 0);
 
-        // Hidden auxiliary controls managed for password fallback & support diagnostics
-        this._passwordRowPanel = new Panel { Visible = false, Width = 360, Height = 90 };
-        this._rememberMeCheckBox = new CheckBox { Checked = false };
-        this._rememberMeCheckBox.CheckedChanged += this.RememberMeCheckedChanged;
-        this._usernameTextBox = new TextBox { Width = 240 };
-        this._passwordTextBox = new TextBox { Width = 240, UseSystemPasswordChar = true };
+        // Hidden auxiliary triggers for support diagnostics
         this._repairButton = new Button { Text = "Repair files" };
         this._repairButton.Click += this.RepairButtonClick;
         this._reportProblemButton = new Button { Text = "Report a problem" };

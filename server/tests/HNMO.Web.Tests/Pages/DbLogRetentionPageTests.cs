@@ -8,6 +8,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -16,6 +17,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Bunit;
+using Microsoft.AspNetCore.Http;
 using HNMO.Interfaces;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Web.AdminPanel.Auth;
@@ -200,8 +202,8 @@ public sealed class DbLogRetentionPageTests
         Directory.CreateDirectory(backupsDir);
         var older = Path.Combine(backupsDir, "hnmo-backup-20261201-040000.zip");
         var newer = Path.Combine(backupsDir, "hnmo-backup-20261202-040000.zip");
-        File.WriteAllBytes(older, [1]);
-        File.WriteAllBytes(newer, [2]);
+        WriteAutomaticBackup(older);
+        WriteAutomaticBackup(newer);
         File.SetLastWriteTimeUtc(older, new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc));
         File.SetLastWriteTimeUtc(newer, new DateTime(2026, 12, 2, 0, 0, 0, DateTimeKind.Utc));
 
@@ -224,6 +226,13 @@ public sealed class DbLogRetentionPageTests
         Assert.That(File.Exists(newer), Is.True);
         Assert.That(File.Exists(older), Is.False);
         Assert.That(cut.Find("#dbr-bridge-offline-note").TextContent, Does.Contain("next maintenance cycle"));
+    }
+
+    private static void WriteAutomaticBackup(string path)
+    {
+        using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
+        using var writer = new StreamWriter(archive.CreateEntry("backup-contents.json").Open());
+        writer.Write("{\"Format\":1,\"Databases\":[],\"Manual\":false}");
     }
 
     /// <summary>Executes PostgreSQL VACUUM via Bridge IPC and handles success, unavailability, and refusal without leaking tokens.</summary>
@@ -617,6 +626,57 @@ public sealed class DbLogRetentionPageTests
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
         var cut = this._context.Render<DbLogRetention>(p => p.Add(x => x.SaveDirectory, this._saveDir));
         Assert.That(cut.Find("h1").TextContent, Does.Contain(expectedHeading));
+    }
+
+    /// <summary>i326: remote admins see scrubbed error text without full paths; host computer sees raw detail only inside <c>&lt;details&gt;</c>.</summary>
+    /// <param name="isHost">Whether the request originates from the host computer.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void SaveErrorScrubsSaveDirectoryAndPlacesRawDetailInDetailsOnHost(bool isHost)
+    {
+        var blockedPath = Path.Combine(this._saveDir, "blocked-save");
+        File.WriteAllText(blockedPath, "not-a-directory");
+        var http = new DefaultHttpContext();
+        http.Connection.RemoteIpAddress = IPAddress.Loopback;
+        http.Request.Host = new HostString("localhost", 8095);
+        if (!isHost)
+        {
+            http.Request.Headers["X-Forwarded-For"] = "203.0.113.10";
+        }
+
+        using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        ctx.Services.AddSingleton(Mock.Of<IToastService>());
+        ctx.Services.AddSingleton<IHttpContextAccessor>(new HttpContextAccessor { HttpContext = http });
+        var auth = ctx.AddAuthorization();
+        auth.SetAuthorized("admin");
+        auth.SetRoles(AdminRoles.Administrator);
+        auth.SetPolicies(AdminPolicies.Administrator);
+        ctx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+
+        var cut = ctx.Render<DbLogRetention>(p => p.Add(x => x.SaveDirectory, blockedPath));
+        cut.Find("#dbr-save").Click();
+        cut.WaitForState(() => cut.FindAll("#dbr-msg").Count > 0);
+        var msg = cut.Find("#dbr-msg");
+
+        if (isHost)
+        {
+            var details = cut.Find("#dbr-msg-details");
+            var withoutDetails = msg.TextContent.Replace(details.TextContent, string.Empty, StringComparison.Ordinal);
+            Assert.Multiple(() =>
+            {
+                Assert.That(withoutDetails, Does.Not.Contain(this._saveDir));
+                Assert.That(details.QuerySelector("code")!.TextContent, Does.Contain(this._saveDir));
+            });
+        }
+        else
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(msg.TextContent, Does.Not.Contain(this._saveDir));
+                Assert.That(cut.FindAll("#dbr-msg-details"), Is.Empty);
+            });
+        }
     }
 
     private static HttpResponseMessage JsonResponse(HttpStatusCode status, object payload) => new(status)

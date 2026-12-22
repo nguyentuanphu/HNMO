@@ -131,6 +131,9 @@ public class ItemRepairAction
     {
         var priceCalculator = new ItemPriceCalculator();
         var price = priceCalculator.CalculateRepairPrice(item, player.OpenedNpc != null);
+
+        // An item can hold more than its maximum durability, e.g. after the host lowered it. A repair never pays money.
+        price = Math.Max(0, price);
         return player.TryRemoveMoney((int)price);
     }
 }
