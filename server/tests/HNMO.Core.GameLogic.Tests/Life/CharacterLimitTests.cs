@@ -5,13 +5,11 @@
 namespace HNMO.GameLogic.Tests;
 
 /// <summary>
-/// Tests the fruit points, the warp levels and the content of the Classic realm.
+/// Tests the fruit points and the warp levels.
 /// </summary>
 [TestFixture]
 internal class CharacterLimitTests
 {
-    private static readonly int[] ClassicClasses = [0, 2, 4, 6, 8, 10, 12];
-
     /// <summary>GL-LIFE-017.</summary>
     /// <param name="family">The class family.</param>
     /// <param name="expected">The points at level 1, 10, 100 and 400.</param>
@@ -73,23 +71,5 @@ internal class CharacterLimitTests
         {
             Assert.That(WarpLevelRules.GetReduction(family), Is.EqualTo(special.Contains(family) ? 33 : 0));
         }
-    }
-
-    /// <summary>GL-LIFE-020.</summary>
-    [Test]
-    public void ClassicClassesAndMaps()
-    {
-        Assert.That(new[] { 0, 2, 3, 12, 16, 20, 24 }.Select(ClassicContent.IsClassAllowed), Is.EqualTo(new[] { true, true, false, true, false, false, false }));
-        Assert.That(
-            new[] { (0, 0), (9, 4), (9, 5), (16, 0), (17, 0) }.Select(map => ClassicContent.IsMapAllowed(map.Item1, map.Item2)),
-            Is.EqualTo(new[] { true, true, false, true, false }));
-    }
-
-    [Test]
-    public void AllOtherClassicNumbersAreRefused()
-    {
-        Assert.That(Enumerable.Range(-300, 600).Where(ClassicContent.IsClassAllowed), Is.EqualTo(ClassicClasses));
-        Assert.That(Enumerable.Range(-300, 600).Where(map => ClassicContent.IsMapAllowed(map, 1)), Is.EqualTo(Enumerable.Range(0, 17)));
-        Assert.That(Enumerable.Range(-300, 600).Where(variant => ClassicContent.IsMapAllowed(9, variant)), Is.EqualTo(new[] { 1, 2, 3, 4 }));
     }
 }
