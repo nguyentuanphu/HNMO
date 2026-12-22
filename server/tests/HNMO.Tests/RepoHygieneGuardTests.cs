@@ -409,11 +409,10 @@ public partial class RepoHygieneGuardTests
     private static readonly FileSha256Entry[] RequiredSecretFileAllowEntries =
     [
         new("server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", "42c5b01ba0914fff37ce02ebfe8617841fcce56320c4d06a4c2ea618ff018f62"),
-        new("client/web/launcher-tests/BackupRestoreEndpointTests.cs", "290ca9c770203fb0c76177777481deaea22ccbfa947ba8913efda626829cc35e"),
-        new("client/web/launcher-tests/ControlEndpointsTests.cs", "d27290f2b7c3b233464e0f3fbf6dadb7c3b2b48840485a4ee5d7d1fba6c6333d"),
-        new("client/web/launcher-tests/HostAccountSetupMarkerTests.cs", "c5ad4c9310c532c15787ab9099a27be3eab1564aa654852dcef1d76288ad02d1"),
+        new("client/web/launcher-tests/ControlEndpointsTests.cs", "827d967846a8cdd7423337e463b4fd166f88570e5f7bf5d3c3a5b86c1b312df5"),
+        new("client/web/launcher-tests/HostAccountSetupMarkerTests.cs", "3a4e47549bd3bf990021eb791f4d74ffb79786a41b45e13a7c93533f5fb1fbe8"),
         new("client/web/launcher-tests/WebsiteKeyFileTests.cs", "c28a277dcd5e8e2c47ef8317df863c976d42b314187dd1153d1ed6d1eda3edeb"),
-        new("client/web/launcher-tests/HostTokenProxyTests.cs", "ecf08a2c3097562986087384bef4058dd944b58f5e022e9569468e275a28341a"),
+        new("client/web/launcher-tests/HostTokenProxyTests.cs", "753b664475195794082dbf62ba6a6d2892878020b996f70362d1b0c4173a337d"),
     ];
 
     private static readonly FileSha256Entry[] RequiredLegacyBinaryAllowEntries =
@@ -624,7 +623,6 @@ public partial class RepoHygieneGuardTests
         new("client/tests/test_windows_workflow_contract.py", string.Concat("C:", "/vcpkg/installed")),
         new("client/web/launcher-tests/PerOsUpgradeCompatibilityTests.cs", string.Concat("C:", "\\Games\\HNMO\\runtime\\win-x64\\dotnet.exe")),
         new("client/web/launcher-tests/SignedUpdateTests.cs", string.Concat("C:", "/Windows/win.ini")),
-        new("client/web/launcher-tests/StartingPageTests.cs", string.Concat("C:", "\\secret\\initdb.exe")),
         new("client/web/launcher-tests/TrayStateTests.cs", string.Concat("C:", "\\Games\\HNMO\\")),
         new("client/web/launcher-tests/TrayStateTests.cs", string.Concat("c:", "\\games\\hnmo")),
         new("client/web/tests/auto-errors.test.mjs", string.Concat("/home/", "private-name.js")),

@@ -144,9 +144,15 @@
                     <label class="form-check-label" for="season-six-enabled">@Resources.SeasonSixButton</label>
                 </div>
                 <div class="form-check">
-                    <input id="season-nine-enabled" type="checkbox" class="form-check-input" disabled="@this.IsSeasonSwitchDisabledByHubLimit(HNMO.Interfaces.HnmoSeasonInstance.SeasonNine)" title="@this.SeasonSwitchTitle(HNMO.Interfaces.HnmoSeasonInstance.SeasonNine)" @bind="this._settings.SeasonNineEnabled" />
+                    <input id="season-nine-enabled" type="checkbox" class="form-check-input" disabled="@((!this.SeasonNineDataAvailable && !this._settings.SeasonNineEnabled) || this.IsSeasonSwitchDisabledByHubLimit(HNMO.Interfaces.HnmoSeasonInstance.SeasonNine))" title="@this.SeasonSwitchTitle(HNMO.Interfaces.HnmoSeasonInstance.SeasonNine)" @bind="this._settings.SeasonNineEnabled" />
                     <label class="form-check-label" for="season-nine-enabled" title="@Resources.HostSettingsSeasonNineHint">@Resources.SeasonNineButton</label>
                 </div>
+                @if (!this.SeasonNineDataAvailable)
+                {
+                    <div id="host-settings-s9-missing-data" class="small text-warning-emphasis">
+                        @L("Season 9 data pack (Data_S9) is not included in this build.", "Chưa có gói dữ liệu Season 9 (Data_S9) trong thư mục cài đặt.")
+                    </div>
+                }
                 <div class="form-check">
                     <input id="arena-enabled" type="checkbox" class="form-check-input" disabled="@this.IsSeasonSwitchDisabledByHubLimit(HNMO.Interfaces.HnmoSeasonInstance.Arena)" title="@this.SeasonSwitchTitle(HNMO.Interfaces.HnmoSeasonInstance.Arena)" @bind="this._settings.ArenaEnabled" />
                     <label class="form-check-label" for="arena-enabled" title="@Resources.ArenaEnabledHint">@Resources.ArenaButton</label>

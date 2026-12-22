@@ -37,12 +37,14 @@ public class InventoryStorage : Storage, IInventoryStorage
             GetInventorySize(0),
             EquippableSlotsCount,
             0,
-            new ItemStorageAdapter(player.SelectedCharacter?.Inventory ?? throw Error.NotInitializedProperty(player, "SelectedCharacter.Inventory"), FirstEquippableItemSlotIndex, player.InventorySize))
+            new ItemStorageAdapter(player.SelectedCharacter?.Inventory ?? throw Error.NotInitializedProperty(player, "SelectedCharacter.Inventory"), FirstEquippableItemSlotIndex, player.InventorySize),
+            throwOnOverflow: false)
     {
         this._player = player;
         this.EquippedItemsChanged += async eventArgs => await this.UpdateItemsOnChangeAsync(eventArgs.Item, eventArgs.IsEquipped).ConfigureAwait(false);
         this._gameContext = context;
 
+        var combinedOverflow = new List<Item>(base.OverflowItems);
         if (player.SelectedCharacter.InventoryExtensions > 0)
         {
             var extensions = new List<Storage>(player.SelectedCharacter.InventoryExtensions);
@@ -51,15 +53,38 @@ public class InventoryStorage : Storage, IInventoryStorage
             for (int i = 0; i < player.SelectedCharacter.InventoryExtensions; i++)
             {
                 var offset = FirstExtensionItemSlotIndex + (i * sizePerExtension);
-                var extension = new Storage(sizePerExtension, 0, offset, this.ItemStorage);
+                var extension = new Storage(sizePerExtension, 0, offset, this.ItemStorage, throwOnOverflow: false);
                 extensions.Add(extension);
+                if (extension.OverflowItems.Count > 0)
+                {
+                    combinedOverflow.AddRange(extension.OverflowItems);
+                }
             }
 
             this.Extensions = extensions;
         }
 
+        if (combinedOverflow.Count > 0)
+        {
+            var unresolved = new List<Item>();
+            foreach (var item in combinedOverflow)
+            {
+                if (!this.TryPlaceExistingItemInAnyFreeSlot(item))
+                {
+                    unresolved.Add(item);
+                }
+            }
+
+            this.OverflowItems = unresolved.AsReadOnly();
+        }
+
         this.InitializePowerUps();
     }
+
+    /// <summary>
+    /// Gets the items that could not fit into the inventory or any of its extensions during initialization.
+    /// </summary>
+    public new IReadOnlyList<Item> OverflowItems { get; } = [];
 
     /// <inheritdoc/>
     public event AsyncEventHandler<ItemEventArgs>? EquippedItemsChanged;

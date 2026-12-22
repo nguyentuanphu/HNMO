@@ -78,7 +78,7 @@ public class DeleteCharacterAction
             return CharacterDeleteResult.WrongSecurityCode;
         }
 
-        if (!checkAsPassword && player.Account.SecurityCode != securityCode)
+        if (!checkAsPassword && !SecurityCodeComparer.FixedTimeEquals(securityCode, player.Account.SecurityCode))
         {
             return CharacterDeleteResult.WrongSecurityCode;
         }

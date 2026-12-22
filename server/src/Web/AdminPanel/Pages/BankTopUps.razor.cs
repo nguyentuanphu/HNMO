@@ -42,6 +42,12 @@ public partial class BankTopUps
     private int _previewIndex;
     private string? _previewSvg;
     private string _previewCaption = string.Empty;
+    private bool _hasCassoToken;
+    private bool _hasSepayKey;
+    private string _newCassoToken = string.Empty;
+    private string _newSepayKey = string.Empty;
+    private bool _removeCassoToken;
+    private bool _removeSepayKey;
 
     [Inject]
     private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;
@@ -64,6 +70,9 @@ public partial class BankTopUps
     [Inject]
     private ILogger<BankTopUps> Logger { get; set; } = null!;
 
+    [Inject]
+    private IServiceProvider Services { get; set; } = null!;
+
     private static string HelpText => L(
         "Add your bank account(s), the coin rate and the minimum, switch it on and save. Players then pick an amount on the top-up page and get a VietQR code with a transfer code. When the money arrives, press Received: the coins are added once (a second click or Casso/SePay reporting the same transfer adds nothing). Reject closes a top-up without coins. Times are Sydney time.",
         "Thêm tài khoản ngân hàng, tỉ giá coin và mức tối thiểu, bật lên rồi lưu. Người chơi chọn số tiền ở trang nạp và nhận mã VietQR kèm mã chuyển khoản. Khi tiền về, bấm Đã nhận: coin được cộng một lần (bấm lần nữa hay Casso/SePay báo cùng khoản chuyển cũng không cộng thêm). Từ chối đóng lệnh nạp mà không cộng coin. Giờ theo giờ Sydney.");
@@ -84,6 +93,14 @@ public partial class BankTopUps
         this._isAdministrator = await this.PolicyGuard.IsAuthorizedAsync(AdminPolicies.Administrator).ConfigureAwait(true);
         var (_, active, saved) = await PlugInSettings.ReadStoredAsync<BankTopUpConfiguration>(this.PersistenceContextProvider, typeof(BankTopUpPlugIn), default).ConfigureAwait(true);
         this._config = saved ?? new BankTopUpConfiguration();
+        this._hasCassoToken = !string.IsNullOrWhiteSpace(this._config.CassoSecureToken);
+        this._hasSepayKey = !string.IsNullOrWhiteSpace(this._config.SepayApiKey);
+        this._config.CassoSecureToken = string.Empty;
+        this._config.SepayApiKey = string.Empty;
+        this._newCassoToken = string.Empty;
+        this._newSepayKey = string.Empty;
+        this._removeCassoToken = false;
+        this._removeSepayKey = false;
         this._config.MigrateLegacyAccounts();
         this._active = active;
         this.UpdatePreview();
@@ -187,6 +204,18 @@ public partial class BankTopUps
         this._previewCaption = $"{VietnameseBanks.NameOf(account.Bin)} · {account.Number.Trim()} · {this._config.HolderOf(account)} · {code}";
     }
 
+    private void StageRemoveCassoToken()
+    {
+        this._removeCassoToken = true;
+        this._newCassoToken = string.Empty;
+    }
+
+    private void StageRemoveSepayKey()
+    {
+        this._removeSepayKey = true;
+        this._newSepayKey = string.Empty;
+    }
+
     private async Task SaveAsync()
     {
         if (this._config is null || !await this.PolicyGuard.IsAuthorizedAsync(AdminPolicies.Administrator).ConfigureAwait(true))
@@ -230,14 +259,34 @@ public partial class BankTopUps
         try
         {
             var id = typeof(BankTopUpPlugIn).GUID;
+            var protector = this.Services?.GetService(typeof(HNMO.Interfaces.IWebhookSecretProtector)) as HNMO.Interfaces.IWebhookSecretProtector;
+            var (_, _, existingSaved) = await PlugInSettings.ReadStoredAsync<BankTopUpConfiguration>(this.PersistenceContextProvider, typeof(BankTopUpPlugIn), default).ConfigureAwait(true);
+            var toStore = System.Text.Json.JsonSerializer.Deserialize<BankTopUpConfiguration>(System.Text.Json.JsonSerializer.Serialize(this._config)) ?? new BankTopUpConfiguration();
+            toStore.CassoSecureToken = !string.IsNullOrWhiteSpace(this._newCassoToken)
+                ? HNMO.Interfaces.WebhookSecretProtection.Protect(this._newCassoToken, HNMO.Interfaces.WebhookSecretProtection.BankTopUpCassoContext, protector)
+                : (this._removeCassoToken
+                    ? string.Empty
+                    : HNMO.Interfaces.WebhookSecretProtection.ProtectIfLegacyOrKeepStored(existingSaved?.CassoSecureToken, HNMO.Interfaces.WebhookSecretProtection.BankTopUpCassoContext, protector));
+            toStore.SepayApiKey = !string.IsNullOrWhiteSpace(this._newSepayKey)
+                ? HNMO.Interfaces.WebhookSecretProtection.Protect(this._newSepayKey, HNMO.Interfaces.WebhookSecretProtection.BankTopUpSepayContext, protector)
+                : (this._removeSepayKey
+                    ? string.Empty
+                    : HNMO.Interfaces.WebhookSecretProtection.ProtectIfLegacyOrKeepStored(existingSaved?.SepayApiKey, HNMO.Interfaces.WebhookSecretProtection.BankTopUpSepayContext, protector));
             var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(this._config, null);
+            serialized.SetConfiguration(toStore, null);
             var json = serialized.CustomConfiguration ?? "{}";
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, this._config, json, false, null, default).ConfigureAwait(true);
+            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, toStore, json, false, null, default).ConfigureAwait(true);
             if (preview["confirmationToken"]?.GetValue<string>() is { } token)
             {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, this._config, json, true, token, default).ConfigureAwait(true);
+                await this.PluginOperations.ReplaceFromPanelAsync(id, toStore, json, true, token, default).ConfigureAwait(true);
             }
+
+            this._hasCassoToken = !string.IsNullOrWhiteSpace(toStore.CassoSecureToken);
+            this._hasSepayKey = !string.IsNullOrWhiteSpace(toStore.SepayApiKey);
+            this._newCassoToken = string.Empty;
+            this._newSepayKey = string.Empty;
+            this._removeCassoToken = false;
+            this._removeSepayKey = false;
 
             var (_, active, _) = await PlugInSettings.ReadStoredAsync<BankTopUpConfiguration>(this.PersistenceContextProvider, typeof(BankTopUpPlugIn), default).ConfigureAwait(true);
             if (active != this._active)

@@ -119,10 +119,34 @@ public static class FolderIdentity
         }
     }
 
+    /// <summary>The code of a save folder when its install id already exists; never creates files or locks.</summary>
+    /// <param name="saveDirectory">The save folder.</param>
+    /// <returns>The code, or <c>null</c> when the folder has no install id yet.</returns>
+    public static string? TryReadCodeForSaveDirectory(string saveDirectory)
+        => TryReadInstallId(saveDirectory) is { } installId ? CodeOf(installId) : null;
+
+    /// <summary>The code and legacy code of a save folder when its install id already exists; never creates files or locks.</summary>
+    /// <param name="saveDirectory">The save folder.</param>
+    /// <returns>Both codes, or <c>null</c> when the folder has no install id yet.</returns>
+    public static (string Code, string LegacyCode)? TryReadCodesForSaveDirectory(string saveDirectory)
+    {
+        if (TryReadInstallId(saveDirectory) is not { } installId)
+        {
+            return null;
+        }
+
+        return (CodeOf(installId), LegacyCodeOf(installId, FolderOf(saveDirectory)));
+    }
+
     /// <summary>Reads the install id of a save folder without making one.</summary>
     /// <param name="saveDirectory">The save folder.</param>
     /// <returns>The install id; <c>null</c> when the folder has none (yet).</returns>
     public static string? ReadInstallId(string saveDirectory) => TryRead(Path.Combine(saveDirectory, InstallIdFileName));
+
+    /// <summary>Reads the install id of a save folder without creating directories, locks, or files.</summary>
+    /// <param name="saveDirectory">The save folder.</param>
+    /// <returns>The install id; <c>null</c> when the folder has none (yet).</returns>
+    public static string? TryReadInstallId(string saveDirectory) => ReadInstallId(saveDirectory);
 
     /// <summary>Whether a text (trimmed) is an install id: 16 to 64 hex digits.</summary>
     /// <param name="text">The text.</param>

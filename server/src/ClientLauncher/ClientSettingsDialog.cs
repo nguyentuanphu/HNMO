@@ -14,7 +14,7 @@ using System.Windows.Forms;
 using HNMO.ClientLauncher.Core;
 
 /// <summary>
-/// Dark-themed client settings dialog with graphics presets and <c>config.ini</c> sync.
+/// Dark-themed client settings dialog with graphics presets and <c>client.ini</c> sync.
 /// </summary>
 [SupportedOSPlatform("windows")]
 internal partial class ClientSettingsDialog : Form
@@ -28,13 +28,15 @@ internal partial class ClientSettingsDialog : Form
     /// Initializes a new instance of the <see cref="ClientSettingsDialog"/> class.
     /// </summary>
     /// <param name="language">UI language (<c>en</c> or <c>vi</c>).</param>
-    /// <param name="iniPath">Optional override path to <c>config.ini</c> (used by tests).</param>
+    /// <param name="iniPath">Optional override path to <c>client.ini</c> (skips migration when provided; used by tests).</param>
     public ClientSettingsDialog(string language = "en", string? iniPath = null)
     {
         this._language = string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase) ? "vi" : "en";
-        this._iniPath = string.IsNullOrWhiteSpace(iniPath)
-            ? ConfigIniSettingsStore.GetConfigIniPath(HostProfileLoader.LauncherDirectory)
-            : iniPath;
+        this._iniPath = !string.IsNullOrWhiteSpace(iniPath)
+            ? Path.GetFullPath(iniPath)
+            : ConfigIniSettingsStore.ResolveAndMigrateConfigIniPath(
+                HostProfileLoader.LauncherDirectory,
+                legacyExeDirectory: Path.Combine(HostProfileLoader.LauncherDirectory, "game"));
         this.InitializeComponent();
         this.clientResolutionComboBox.DisplayMember = nameof(ClientResolution.Caption);
         this.clientResolutionComboBox.ValueMember = nameof(ClientResolution.Index);
@@ -171,6 +173,34 @@ internal partial class ClientSettingsDialog : Form
         }
     }
 
+    /// <summary>Persists current dialog values to <c>client.ini</c> (exposed for deterministic unit tests).</summary>
+    internal void SaveIniOverridesForTests() => this.SaveIniOverrides();
+
+    /// <summary>Gets current dialog INI control values (exposed for deterministic unit tests).</summary>
+    internal (bool Windowed, string Locale, GraphicsQualityPreset Preset) GetIniControlValuesForTests() =>
+        (
+            this.windowModeCheckBox.Checked,
+            this.clientLanguageComboBox.SelectedIndex == 1 ? "vi" : "en",
+            this.graphicsPresetComboBox.SelectedIndex switch
+            {
+                0 => GraphicsQualityPreset.Low,
+                2 => GraphicsQualityPreset.High,
+                _ => GraphicsQualityPreset.Medium,
+            });
+
+    /// <summary>Updates dialog INI controls without touching registry state (exposed for deterministic unit tests).</summary>
+    internal void SetIniControlValuesForTests(bool windowed, string locale, GraphicsQualityPreset preset)
+    {
+        this.windowModeCheckBox.Checked = windowed;
+        this.clientLanguageComboBox.SelectedIndex = string.Equals(locale, "vi", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+        this.graphicsPresetComboBox.SelectedIndex = preset switch
+        {
+            GraphicsQualityPreset.Low => 0,
+            GraphicsQualityPreset.High => 2,
+            _ => 1,
+        };
+    }
+
     internal void ReleaseIconResources(bool disposing)
     {
         if (disposing)
@@ -292,14 +322,19 @@ internal partial class ClientSettingsDialog : Form
 
             this.graphicsPresetComboBox.SelectedIndex = (int)ini.GetQualityPreset();
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // Keep registry defaults if config.ini is unreadable.
+            // Keep registry defaults if client.ini is unreadable.
         }
     }
 
     private void SaveIniOverrides()
     {
+        if (string.IsNullOrWhiteSpace(this._iniPath))
+        {
+            return;
+        }
+
         try
         {
             var ini = File.Exists(this._iniPath)
@@ -315,7 +350,9 @@ internal partial class ClientSettingsDialog : Form
             if (this.clientResolutionComboBox.SelectedItem is ClientResolution res)
             {
                 var parts = res.Caption.Split('x');
-                if (parts.Length == 2 && int.TryParse(parts[0].Trim(), out var w) && int.TryParse(parts[1].Trim(), out var h))
+                if (parts.Length == 2 &&
+                    int.TryParse(parts[0].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var w) &&
+                    int.TryParse(parts[1].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var h))
                 {
                     ini.Width = w;
                     ini.Height = h;
@@ -324,9 +361,9 @@ internal partial class ClientSettingsDialog : Form
 
             ConfigIniSettingsStore.Save(this._iniPath, ini);
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // Non-fatal if config.ini is read-only.
+            // Non-fatal if client.ini is read-only.
         }
     }
 }

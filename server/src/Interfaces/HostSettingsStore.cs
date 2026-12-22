@@ -25,6 +25,12 @@ public static class HostSettingsStore
     public const int RestartExitCode = 75;
 
     /// <summary>
+    /// The exit code returned by the server process when it refuses to start, because a newer version already moved the
+    /// game data. Starting it again doesn't help.
+    /// </summary>
+    public const int NewerDataExitCode = 76;
+
+    /// <summary>
     /// The default settings file name inside the <c>save</c> directory.
     /// </summary>
     public const string FileName = "hnmo-settings.json";
@@ -87,14 +93,22 @@ public static class HostSettingsStore
     /// </summary>
     /// <param name="settingsPath">The path to <c>hnmo-settings.json</c>.</param>
     /// <returns>The loaded settings or <c>null</c>.</returns>
-    public static HostSettings? TryLoad(string settingsPath)
+    public static HostSettings? TryLoad(string settingsPath) => TryLoad(settingsPath, skipGrandfatherCheck: false);
+
+    /// <summary>
+    /// Loads <see cref="HostSettings"/> if the file already exists; otherwise returns <c>null</c>.
+    /// </summary>
+    /// <param name="settingsPath">The path to <c>hnmo-settings.json</c>.</param>
+    /// <param name="skipGrandfatherCheck">When <see langword="true"/>, skips consulting <see cref="GrandfatherSealStore"/> (used by <c>-demo</c>).</param>
+    /// <returns>The loaded settings or <c>null</c>.</returns>
+    public static HostSettings? TryLoad(string settingsPath, bool skipGrandfatherCheck)
     {
         if (!File.Exists(settingsPath))
         {
             return DefaultsWhenMissing?.Invoke();
         }
 
-        return TryLoadFile(settingsPath, out _);
+        return TryLoadFile(settingsPath, out _, skipGrandfatherCheck);
     }
 
     /// <summary>
@@ -126,7 +140,7 @@ public static class HostSettingsStore
     /// </summary>
     public static Func<HostSettings>? DefaultsWhenMissing { get; set; }
 
-    private static HostSettings? TryLoadFile(string settingsPath, out bool migrated)
+    private static HostSettings? TryLoadFile(string settingsPath, out bool migrated, bool skipGrandfatherCheck = false)
     {
         migrated = false;
         if (!File.Exists(settingsPath))
@@ -149,7 +163,14 @@ public static class HostSettingsStore
 
                 migrated = NormalizeLoadedSettings(loaded);
                 using var doc = JsonDocument.Parse(raw);
-                ApplyGrandfatherAdmissionState(loaded, settingsPath, doc.RootElement);
+                if (skipGrandfatherCheck || GrandfatherSealStore.DisableForDemo)
+                {
+                    ClearGrandfather(loaded);
+                }
+                else
+                {
+                    ApplyGrandfatherAdmissionState(loaded, settingsPath, doc.RootElement);
+                }
                 return loaded;
             }
             catch (Exception ex) when (attempt < 4 && ex is IOException or UnauthorizedAccessException)
@@ -167,7 +188,7 @@ public static class HostSettingsStore
 
     /// <summary>
     /// Returns <c>true</c> when the existing settings file on disk still holds a legacy 1.0.7 configuration
-    /// with <c>ArenaEnabled = true</c> while neither Classic nor both Season 6.3 and Season 9 are enabled, meaning <c>LoadOrMigrate</c>
+    /// with <c>ArenaEnabled = true</c> while no other season (Season 6.3, Season 9, or Classic) is enabled, meaning <c>LoadOrMigrate</c>
     /// is holding Arena off in memory without silently rewriting the file on disk.
     /// </summary>
     /// <param name="settingsPath">Path to <c>hnmo-settings.json</c>.</param>
@@ -198,7 +219,7 @@ public static class HostSettingsStore
             return false;
         }
 
-        // Legacy 1.0.7 configs could persist ArenaEnabled=true without Classic or both SeasonSixEnabled/SeasonNineEnabled enabled.
+        // Legacy 1.0.7 configs could persist ArenaEnabled=true without any other season (Season 6.3, Season 9, or Classic) enabled.
         if (settings.ArenaEnabled && !HnmoSeasonInstance.HasArenaDependencies(settings))
         {
             settings.ArenaEnabled = false;

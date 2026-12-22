@@ -280,7 +280,18 @@ public class MapInitializer : IMapInitializer
         else if (monsterDef.MerchantStore is not null)
         {
             this._logger.LogDebug("Creating merchant npc {spawn}", spawnArea);
-            npc = new MerchantNpc(spawnArea, monsterDef, createdMap);
+            var merchantNpc = new MerchantNpc(spawnArea, monsterDef, createdMap);
+            if (merchantNpc.MerchantStorage.OverflowItems.Count > 0)
+            {
+                this._logger.LogWarning(
+                    "Merchant NPC {Npc} (number {Number}) on map {Map} had {Count} item(s) that did not fit in MerchantStorage and were skipped.",
+                    monsterDef.Designation.ValueInNeutralLanguage ?? $"NPC#{monsterDef.Number}",
+                    monsterDef.Number,
+                    createdMap.Definition.Name.ValueInNeutralLanguage ?? $"Map#{createdMap.Definition.Number}",
+                    merchantNpc.MerchantStorage.OverflowItems.Count);
+            }
+
+            npc = merchantNpc;
         }
         else
         {

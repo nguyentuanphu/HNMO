@@ -11,12 +11,15 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic;
 using HNMO.Persistence;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components.TerrainEditor;
 using HNMO.Web.Shared.Components.Toast;
 using HNMO.Web.Shared.Services;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 
@@ -57,6 +60,7 @@ public partial class WorldEditor : IAsyncDisposable
     private string _activeTab = "spawns";
     private string _renderModeLabel = "Three.js";
     private string? _statusMessage;
+    private IReadOnlyList<string> _statusDetails = [];
 
     private int _brushRadius = 2;
     private int _cursorX;
@@ -97,6 +101,13 @@ public partial class WorldEditor : IAsyncDisposable
 
     [Inject]
     private ILogger<WorldEditor> Logger { get; set; } = null!;
+
+    [Inject]
+    private IServiceProvider ServiceProvider { get; set; } = null!;
+
+    private bool IsHostComputer =>
+        this.ServiceProvider.GetService<IHttpContextAccessor>()?.HttpContext is { } http
+        && HostComputerRequest.IsFromHostComputer(http);
 
     /// <summary>Receives cursor coordinates and tile flags from the Three.js viewport.</summary>
     /// <param name="x">Tile X (0-255).</param>
@@ -565,6 +576,7 @@ public partial class WorldEditor : IAsyncDisposable
 
         this._isSaving = true;
         this._statusMessage = null;
+        this._statusDetails = [];
         this._statusError = false;
         try
         {
@@ -586,7 +598,10 @@ public partial class WorldEditor : IAsyncDisposable
                 written.AddRange(this.DataService.WriteClientLightMap(this._selectedMap.Number, Convert.FromBase64String(lightJpgB64)));
             }
 
-            var targetSummary = written.Count > 0 ? string.Join(", ", written) : L("database only (data directory not present)", "chỉ cơ sở dữ liệu (chưa có thư mục Data)");
+            var targetSummary = written.Count > 0
+                ? string.Join(", ", written.Select(FolderSeatStatus.DisplayNameOf))
+                : L("database only (data directory not present)", "chỉ cơ sở dữ liệu (chưa có thư mục Data)");
+            this._statusDetails = this.IsHostComputer && written.Any(FolderSeatStatus.LooksLikeFullPath) ? written : [];
             this._statusMessage = L(
                 $"Saved terrain, objects, lights, spawns, and gates for {this._selectedMap.Name} ({targetSummary}).",
                 $"Đã lưu địa hình, vật thể 3D, ánh sáng, bãi quái và cổng cho {this._selectedMap.Name} ({targetSummary}).");
@@ -596,8 +611,10 @@ public partial class WorldEditor : IAsyncDisposable
         {
             this.Logger.LogError(ex, "Failed to save map {MapNumber} in WorldEditor", this._selectedMap.Number);
             this._statusError = true;
-            this._statusMessage = ex.Message;
-            this.ToastService.ShowError(ex.Message);
+            var safe = this.ScrubEditorError(ex.Message);
+            this._statusDetails = this.IsHostComputer && !string.Equals(safe, ex.Message, StringComparison.Ordinal) ? [ex.Message] : [];
+            this._statusMessage = safe;
+            this.ToastService.ShowError(safe);
         }
         finally
         {
@@ -717,6 +734,7 @@ public partial class WorldEditor : IAsyncDisposable
 
         this._isSaving = true;
         this._statusError = false;
+        this._statusDetails = [];
         try
         {
             var capture = await this._editorHandle.InvokeAsync<MinimapCaptureResult>("captureMinimapRgba", 256).ConfigureAwait(true);
@@ -724,17 +742,21 @@ public partial class WorldEditor : IAsyncDisposable
             var written = this.DataService.WriteClientMinimap(this._selectedMap.Number, rgba, capture.Width, capture.Height);
             this._minimapPreviewUrl = capture.PreviewDataUrl;
             this._activeTab = "lights";
+            this._statusDetails = this.IsHostComputer && written.Any(FolderSeatStatus.LooksLikeFullPath) ? written : [];
+            var names = string.Join(", ", written.Select(FolderSeatStatus.DisplayNameOf));
             this._statusMessage = L(
-                $"Regenerated minimap ({capture.Width}x{capture.Height}): {string.Join(", ", written)}",
-                $"Đã tạo lại minimap ({capture.Width}x{capture.Height}): {string.Join(", ", written)}");
+                $"Regenerated minimap ({capture.Width}x{capture.Height}): {names}",
+                $"Đã tạo lại minimap ({capture.Width}x{capture.Height}): {names}");
             this.ToastService.ShowSuccess(this._statusMessage);
         }
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Failed to regenerate minimap");
             this._statusError = true;
-            this._statusMessage = ex.Message;
-            this.ToastService.ShowError(ex.Message);
+            var safe = this.ScrubEditorError(ex.Message);
+            this._statusDetails = this.IsHostComputer && !string.Equals(safe, ex.Message, StringComparison.Ordinal) ? [ex.Message] : [];
+            this._statusMessage = safe;
+            this.ToastService.ShowError(safe);
         }
         finally
         {
@@ -751,24 +773,35 @@ public partial class WorldEditor : IAsyncDisposable
         }
 
         this._statusError = false;
+        this._statusDetails = [];
         try
         {
             var (packPath, entryCount) = this.DataService.RebuildWorldPack(this._selectedMap.Number);
+            var packName = FolderSeatStatus.DisplayNameOf(packPath);
+            this._statusDetails = this.IsHostComputer && FolderSeatStatus.LooksLikeFullPath(packPath) ? [packPath] : [];
             this._statusMessage = L(
-                $"Rebuilt .hpk map pack: {packPath} ({entryCount} entries).",
-                $"Đã đóng gói lại .hpk bản đồ: {packPath} ({entryCount} tệp).");
+                $"Rebuilt .hpk map pack: {packName} ({entryCount} entries).",
+                $"Đã đóng gói lại .hpk bản đồ: {packName} ({entryCount} tệp).");
             this.ToastService.ShowSuccess(this._statusMessage);
         }
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Failed to rebuild world pack");
             this._statusError = true;
-            this._statusMessage = ex.Message;
-            this.ToastService.ShowError(ex.Message);
+            var safe = this.ScrubEditorError(ex.Message);
+            this._statusDetails = this.IsHostComputer && !string.Equals(safe, ex.Message, StringComparison.Ordinal) ? [ex.Message] : [];
+            this._statusMessage = safe;
+            this.ToastService.ShowError(safe);
         }
 
         this.StateHasChanged();
         return Task.CompletedTask;
+    }
+
+    private string ScrubEditorError(string message)
+    {
+        var (serverDir, webDir) = this.DataService.GetResolvedDirectories();
+        return FolderSeatStatus.ScrubPaths(message, serverDir, webDir);
     }
 
     private sealed class ViewportLoadInfo

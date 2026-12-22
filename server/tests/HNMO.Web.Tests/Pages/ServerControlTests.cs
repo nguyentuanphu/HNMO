@@ -6,6 +6,7 @@ namespace HNMO.Web.Tests.Pages;
 
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Text;
@@ -224,6 +225,64 @@ public sealed class ServerControlTests
     }
 
     /// <summary>
+    /// The free disk number comes from the launcher's own report (<see cref="ControlOperations.GetDiskUsage"/>), as it is sent:
+    /// the page once read a name the launcher never sent and always showed 0 MB.
+    /// </summary>
+    /// <param name="culture">Target UI culture.</param>
+    /// <param name="expected">The start of the line.</param>
+    [TestCase("en", "Free disk: 24,576 MB")]
+    [TestCase("vi", "Dung lượng trống: 24.576 MB")]
+    public void FreeDiskShowsTheLaunchersReport(string culture, string expected)
+    {
+        var report = new DiskUsageReport("/", 107374182400L, 25769803776L, 0L, 0L, 0L, 0L, 2048, false);
+        using var client = CreateStatusClient(culture, report, ("s6", true, true));
+        using var context = CreateServerControlContext();
+        var cut = context.Render<ServerControl>(p => p.Add(c => c.Client, client));
+        cut.WaitForAssertion(() => Assert.That(cut.Find("#server-control-disk").TextContent, Does.Contain(expected)));
+    }
+
+    /// <summary>When the drive can't be read, the page says nothing about free space instead of "0 MB".</summary>
+    [Test]
+    public void UnknownFreeDiskIsNotShownAsZero()
+    {
+        var report = new DiskUsageReport("/", 0L, 0L, 0L, 0L, 0L, 0L, 2048, false);
+        using var client = CreateStatusClient("en", report, ("s6", true, true));
+        using var context = CreateServerControlContext();
+        var cut = context.Render<ServerControl>(p => p.Add(c => c.Client, client));
+        cut.WaitForAssertion(() => Assert.That(cut.Find("#server-control-disk").TextContent, Does.Contain("Backups size").And.Not.Contain("Free disk")));
+    }
+
+    /// <summary>
+    /// The launcher refuses to stop the only season that is on, so its button is off and names the button which stops the game.
+    /// The Arena doesn't count as another season. Once a second season is on, each of them can be stopped, also with the Arena on.
+    /// </summary>
+    /// <param name="culture">Target UI culture.</param>
+    /// <param name="hint">Part of the hint.</param>
+    [TestCase("en", "Stop game servers")]
+    [TestCase("vi", "Tắt máy chủ game")]
+    public void OnlySeasonCannotBeStoppedAloneAndSaysWhatToUse(string culture, string hint)
+    {
+        foreach (var only in new[] { "s6", "s9", "classic" })
+        {
+            using var client = CreateStatusClient(culture, null, (only, true, true), ("arena", true, true), (only == "s6" ? "s9" : "s6", false, false));
+            using var context = CreateServerControlContext();
+            var cut = context.Render<ServerControl>(p => p.Add(c => c.Client, client));
+            cut.WaitForAssertion(() => Assert.That(cut.FindAll($"#realm-stop-{only}"), Has.Count.EqualTo(1)));
+            Assert.That(cut.Find($"#realm-stop-{only}").HasAttribute("disabled"), Is.True, only);
+            Assert.That(cut.Find($"#realm-only-season-{only}").TextContent, Does.Contain(hint), only);
+            Assert.That(cut.Find($"#realm-restart-{only}").HasAttribute("disabled"), Is.False, only);
+            Assert.That(cut.Find("#realm-stop-arena").HasAttribute("disabled"), Is.False, only);
+            Assert.That(cut.Find("#services-stop-all").HasAttribute("disabled"), Is.False, only);
+        }
+
+        using var twoClient = CreateStatusClient(culture, null, ("s6", true, true), ("classic", true, false), ("arena", true, true));
+        using var twoContext = CreateServerControlContext();
+        var two = twoContext.Render<ServerControl>(p => p.Add(c => c.Client, twoClient));
+        two.WaitForAssertion(() => Assert.That(two.Find("#realm-stop-s6").HasAttribute("disabled"), Is.False));
+        Assert.That(two.FindAll("#realm-only-season-s6"), Is.Empty);
+    }
+
+    /// <summary>
     /// Verifies that ServerControl disables starting a 2nd realm when unlinked, shows the Hub-link banner + CTA,
     /// translates the <c>hub-link-required</c> down reason, and enables multi-season start once Hub-linked.
     /// </summary>
@@ -262,7 +321,8 @@ public sealed class ServerControlTests
                     {
                         new { season = "s6", name = "Season 6.3", enabled = true, running = true, webReady = true, state = "ready", downReason = (string?)null },
                         new { season = "s9", name = "Season 9", enabled = true, running = false, webReady = false, state = "stopped", downReason = hubLinked ? (string?)null : SeasonAdmissionRules.HubLinkRequiredDownReason },
-                        new { season = "classic", name = "Classic 0.97d", enabled = true, running = false, webReady = false, state = "stopped", downReason = hubLinked ? (string?)null : SeasonAdmissionRules.HubLinkRequiredDownReason },
+                        new { season = "arena", name = "Arena", enabled = true, running = false, webReady = false, state = "stopped", downReason = "arena-requires-running-realms" },
+                        new { season = "classic", name = "Classic 0.97d", enabled = true, running = false, webReady = false, state = "stopped", downReason = hubLinked ? "missing-data" : SeasonAdmissionRules.HubLinkRequiredDownReason },
                     },
                 };
                 return OkJson(JsonSerializer.Serialize(payload));
@@ -286,6 +346,9 @@ public sealed class ServerControlTests
             Assert.That(cut.Find("#realm-start-s9").HasAttribute("disabled"), Is.True);
             Assert.That(cut.Find("#realm-start-classic").HasAttribute("disabled"), Is.True);
             Assert.That(cut.Find("[data-realm='s9']").TextContent, Does.Not.Contain("hub-link-required").And.Contain("HNMO Hub"));
+            Assert.That(
+                cut.Find("[data-realm='arena']").TextContent,
+                Does.Not.Contain("arena-requires-running-realms").And.Contain(culture.StartsWith("vi", StringComparison.OrdinalIgnoreCase) ? "một season khác" : "one other season"));
         });
 
         hubLinked = true;
@@ -295,7 +358,212 @@ public sealed class ServerControlTests
             Assert.That(cut.FindAll("#server-control-hub-limit"), Is.Empty);
             Assert.That(cut.Find("#realm-start-s9").HasAttribute("disabled"), Is.False);
             Assert.That(cut.Find("#realm-start-classic").HasAttribute("disabled"), Is.False);
+            Assert.That(
+                cut.Find("[data-realm='classic']").TextContent,
+                Does.Not.Contain("missing-data").And.Contain(culture.StartsWith("vi", StringComparison.OrdinalIgnoreCase) ? "Thiếu gói dữ liệu Season 9 (Data_S9)" : "Season 9 data pack (Data_S9)"));
         });
+    }
+
+    /// <summary>i326: host clears stale <c>#server-control-error-details</c> on refresh/success, and scrubs <c>realm.WebReason</c> and <c>port.Owner</c>.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task ClearsStaleErrorDetailsAndScrubsWebReasonAndPortOwner()
+    {
+        ServerControl.LauncherUrlForTests = () => "http://127.0.0.1:19999";
+        ServerControl.HostTokenForTests = () => "tok";
+        var failAction = true;
+        var secretParent = Path.Combine("SecretRoot", "Nested");
+        var fullErrorPath = string.Join('\\', ["D" + ":", secretParent, "realm.log"]);
+        var webReason = $"Waiting for {fullErrorPath}";
+        var portOwner = $"hnmo ({fullErrorPath})";
+
+        using var client = new HttpClient(new StubLauncherHandler(req =>
+        {
+            var path = req.RequestUri?.AbsolutePath ?? string.Empty;
+            if (path == "/api/control/status")
+            {
+                var payload = new
+                {
+                    webGame = false,
+                    database = true,
+                    gameServer = true,
+                    launcherEnabled = true,
+                    isLaunching = false,
+                    autoStartEnabled = false,
+                    serviceInstalled = false,
+                    backupTotalBytes = 0L,
+                    backups = Array.Empty<object>(),
+                    realmStatuses = new object[]
+                    {
+                        new { season = "s6", name = "Season 6.3", enabled = true, running = false, webReady = false, state = "starting", webReason },
+                    },
+                };
+                return OkJson(JsonSerializer.Serialize(payload));
+            }
+
+            if (path == "/api/control/ports")
+            {
+                return OkJson(JsonSerializer.Serialize(new[]
+                {
+                    new { service = "Web", port = 8080, listening = true, owner = portOwner },
+                }));
+            }
+
+            if (path == "/api/control/start")
+            {
+                return failAction
+                    ? new HttpResponseMessage(HttpStatusCode.InternalServerError)
+                    {
+                        Content = new StringContent(JsonSerializer.Serialize(new { error = $"Failed opening {fullErrorPath}" }), Encoding.UTF8, "application/json"),
+                    }
+                    : OkJson(JsonSerializer.Serialize(new { state = "done", ok = true }));
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }));
+
+        var hostHttp = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        hostHttp.Connection.RemoteIpAddress = IPAddress.Loopback;
+        hostHttp.Request.Host = new Microsoft.AspNetCore.Http.HostString("localhost", 8095);
+
+        using var context = new BunitContext();
+        context.Services.AddLogging();
+        context.Services.AddSingleton(Mock.Of<IToastService>());
+        context.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(new Microsoft.AspNetCore.Http.HttpContextAccessor { HttpContext = hostHttp });
+        context.ComponentFactories.AddStub<Breadcrumb>();
+        context.ComponentFactories.AddStub<StopHnmoPanel>();
+        context.AddAuthorization().SetAuthorized("admin").SetRoles("Administrator");
+
+        var cut = context.Render<ServerControl>(p => p.Add(c => c.Client, client));
+        cut.WaitForState(() => cut.FindAll("#realm-web-reason-s6").Count > 0);
+        await cut.InvokeAsync(() => cut.Find("#server-control-ports-check").Click());
+        cut.WaitForState(() => cut.Find("#server-control-ports").TextContent.Contains("realm.log", StringComparison.Ordinal));
+
+        var webEl = cut.Find("#realm-web-reason-s6");
+        var webDetails = cut.Find("#realm-web-details-s6");
+        Assert.That(webEl.TextContent.Replace(webDetails.TextContent, string.Empty, StringComparison.Ordinal), Does.Contain("realm.log").And.Not.Contain("SecretRoot"));
+        Assert.That(cut.Find("#server-control-ports table").TextContent.Replace(cut.Find("#server-control-ports details").TextContent, string.Empty, StringComparison.Ordinal), Does.Contain("realm.log").And.Not.Contain("SecretRoot"));
+
+        await cut.InvokeAsync(() => cut.Find("#services-start-all").Click());
+        cut.WaitForState(() => cut.FindAll("#server-control-error-details").Count == 1);
+
+        failAction = false;
+        await cut.InvokeAsync(() => cut.Find("#services-start-all").Click());
+        cut.WaitForAssertion(() =>
+        {
+            Assert.That(cut.FindAll("#server-control-error"), Is.Empty);
+            Assert.That(cut.FindAll("#server-control-error-details"), Is.Empty);
+        });
+    }
+
+    /// <summary>i326: remote admins never see Windows usernames or folder layouts from quoted or unquoted paths with spaces in realm errors or port owners.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task RemoteAdminDoesNotSeeSpacedPathsInRealmErrorsOrPortOwner()
+    {
+        ServerControl.LauncherUrlForTests = () => "http://127.0.0.1:19998";
+        ServerControl.HostTokenForTests = () => "tok";
+        var spacedExe = string.Join('\\', ["C" + ":", "Users", "Anh Tran", "HNMO", "server", "HNMO.Startup.exe"]);
+        var lastError = $"Failed to start '{spacedExe}'";
+        var downReason = $"Missing \"{spacedExe}\": access denied";
+        var webReason = $"Waiting for {spacedExe} because port 44405 is busy";
+        var portOwner = $"hnmo ('{spacedExe}')";
+
+        using var client = new HttpClient(new StubLauncherHandler(req =>
+        {
+            var path = req.RequestUri?.AbsolutePath ?? string.Empty;
+            if (path == "/api/control/status")
+            {
+                var payload = new
+                {
+                    webGame = false,
+                    database = true,
+                    gameServer = false,
+                    launcherEnabled = true,
+                    isLaunching = false,
+                    autoStartEnabled = false,
+                    serviceInstalled = false,
+                    backupTotalBytes = 0L,
+                    backups = Array.Empty<object>(),
+                    realmStatuses = new object[]
+                    {
+                        new { season = "s6", name = "Season 6.3", enabled = true, running = false, webReady = false, state = "starting", lastError, downReason, webReason },
+                    },
+                };
+                return OkJson(JsonSerializer.Serialize(payload));
+            }
+
+            if (path == "/api/control/ports")
+            {
+                return OkJson(JsonSerializer.Serialize(new[]
+                {
+                    new { service = "Web", port = 8080, listening = true, owner = portOwner },
+                }));
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }));
+
+        var remoteHttp = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        remoteHttp.Connection.RemoteIpAddress = IPAddress.Parse("203.0.113.10");
+        remoteHttp.Request.Host = new Microsoft.AspNetCore.Http.HostString("localhost", 8095);
+
+        using var context = new BunitContext();
+        context.Services.AddLogging();
+        context.Services.AddSingleton(Mock.Of<IToastService>());
+        context.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(new Microsoft.AspNetCore.Http.HttpContextAccessor { HttpContext = remoteHttp });
+        context.ComponentFactories.AddStub<Breadcrumb>();
+        context.ComponentFactories.AddStub<StopHnmoPanel>();
+        context.AddAuthorization().SetAuthorized("admin").SetRoles("Administrator");
+
+        var cut = context.Render<ServerControl>(p => p.Add(c => c.Client, client));
+        cut.WaitForState(() => cut.FindAll("#realm-web-reason-s6").Count > 0);
+        await cut.InvokeAsync(() => cut.Find("#server-control-ports-check").Click());
+        cut.WaitForState(() => cut.Find("#server-control-ports").TextContent.Contains("HNMO.Startup.exe", StringComparison.Ordinal));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("#realm-error-s6").TextContent, Does.Contain("'HNMO.Startup.exe'").And.Not.Contain("Anh Tran").And.Not.Contain("HNMO\\server"));
+            Assert.That(cut.Find("[data-realm='s6']").TextContent, Does.Contain("\"HNMO.Startup.exe\": access denied").And.Not.Contain("Anh Tran").And.Not.Contain("HNMO\\server"));
+            Assert.That(cut.Find("#realm-web-reason-s6").TextContent, Does.Contain("Waiting for HNMO.Startup.exe because port 44405 is busy").And.Not.Contain("Anh Tran").And.Not.Contain("HNMO\\server"));
+            Assert.That(cut.Find("#server-control-ports table").TextContent, Does.Contain("('HNMO.Startup.exe')").And.Not.Contain("Anh Tran").And.Not.Contain("HNMO\\server"));
+            Assert.That(cut.FindAll("#realm-error-details-s6, #realm-down-details-s6, #realm-web-details-s6, #server-control-ports details"), Is.Empty);
+        });
+    }
+
+    private static BunitContext CreateServerControlContext()
+    {
+        var context = new BunitContext();
+        context.Services.AddLogging();
+        context.Services.AddSingleton(Mock.Of<IToastService>());
+        context.ComponentFactories.AddStub<Breadcrumb>();
+        context.ComponentFactories.AddStub<StopHnmoPanel>();
+        context.AddAuthorization().SetAuthorized("admin").SetRoles("Administrator");
+        return context;
+    }
+
+    private static HttpClient CreateStatusClient(string culture, DiskUsageReport? disk, params (string Season, bool Enabled, bool Running)[] realms)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
+        ServerControl.LauncherUrlForTests = () => new UriBuilder(Uri.UriSchemeHttp, IPAddress.Loopback.ToString(), 18080).Uri.ToString().TrimEnd('/');
+        ServerControl.HostTokenForTests = () => "status-token";
+        var payload = JsonSerializer.Serialize(
+            new
+            {
+                webGame = true,
+                database = true,
+                gameServer = true,
+                launcherEnabled = true,
+                hubLinked = true,
+                maxConcurrentSeasons = 4,
+                backupTotalBytes = 0L,
+                backups = Array.Empty<object>(),
+                disk,
+                realmStatuses = realms.Select(r => new { season = r.Season, name = r.Season, enabled = r.Enabled, running = r.Running, webReady = r.Running, state = r.Running ? "ready" : r.Enabled ? "stopped" : "off" }),
+            },
+            new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        return new HttpClient(new StubLauncherHandler(req => req.RequestUri!.AbsolutePath == "/api/control/status" ? OkJson(payload) : new HttpResponseMessage(HttpStatusCode.NotFound)));
     }
 
     private static HttpResponseMessage OkJson(string json) => new(HttpStatusCode.OK)

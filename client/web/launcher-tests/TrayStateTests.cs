@@ -43,8 +43,6 @@ public class TrayStateTests
         Assert.That(TrayState.GameUrl(8080), Is.EqualTo("http://localhost:8080/"));
         Assert.That(TrayState.AdminUrl(8095), Is.EqualTo("http://127.0.0.1:8095/"));
         Assert.That(TrayState.LogUrl(8095), Is.EqualTo("http://127.0.0.1:8095/server-log"));
-        Assert.That(TrayState.ControlUrl(8080, null), Is.EqualTo("http://localhost:8080/control"));
-        Assert.That(TrayState.ControlUrl(8080, "abc123"), Is.EqualTo("http://localhost:8080/control#host=abc123"));
 
         var key1 = TrayState.SingleInstanceKey(@"C:\Games\HNMO\");
         var key2 = TrayState.SingleInstanceKey(@"c:\games\hnmo");
@@ -291,6 +289,133 @@ public class TrayStateTests
             Directory.Delete(dir, recursive: true);
         }
     }
+
+    [Test]
+    public async Task PostRestoreWithConfirmationsChainsLegacyAndMissingRealmsAndCancelsCleanlyAsync()
+    {
+        // Prompt strings localize cleanly in EN and VI.
+        Assert.That(TrayState.BuildLegacyUnverifiedRestorePrompt("old.zip", null, "en"), Does.Contain("older backup, not checksum-verified"));
+        Assert.That(TrayState.BuildLegacyUnverifiedRestorePrompt("old.zip", null, "vi"), Does.Contain("bản sao lưu cũ"));
+        Assert.That(TrayState.BuildMissingRealmsRestorePrompt("old.zip", null, "vi"), Does.Contain("thiếu một cơ sở dữ liệu cụm"));
+
+        // Chaining legacyBackupUnverified -> restoreMissingRealms -> 200 OK sends both flags and preserves installId.
+        var sentBodies = new List<string>();
+        var legacyPrompts = 0;
+        var missingPrompts = 0;
+        using var legacyDoc = JsonDocument.Parse("""{"ok":false,"messageKey":"legacyBackupUnverified","message":"older backup"}""");
+        using var missingDoc = JsonDocument.Parse("""{"ok":false,"messageKey":"restoreMissingRealms","message":"missing hnmo_s9"}""");
+        using var okDoc = JsonDocument.Parse("""{"ok":true,"dbRestored":true,"message":"restored"}""");
+        var chained = await TrayState.PostRestoreWithConfirmationsAsync(
+            "hnmo-107.zip",
+            "keepThisFolder",
+            body =>
+            {
+                sentBodies.Add(JsonSerializer.Serialize(body));
+                return sentBodies.Count switch
+                {
+                    1 => Task.FromResult(new TrayState.TrayRestoreResponse(false, 409, legacyDoc.RootElement.Clone(), "older backup")),
+                    2 => Task.FromResult(new TrayState.TrayRestoreResponse(false, 409, missingDoc.RootElement.Clone(), "missing hnmo_s9")),
+                    _ => Task.FromResult(new TrayState.TrayRestoreResponse(true, 200, okDoc.RootElement.Clone(), null)),
+                };
+            },
+            _ =>
+            {
+                legacyPrompts++;
+                return true;
+            },
+            _ =>
+            {
+                missingPrompts++;
+                return true;
+            });
+
+        Assert.That(chained.IsSuccess, Is.True);
+        Assert.That(chained.Cancelled, Is.False);
+        Assert.That(legacyPrompts, Is.EqualTo(1));
+        Assert.That(missingPrompts, Is.EqualTo(1));
+        Assert.That(sentBodies, Has.Count.EqualTo(3));
+        Assert.That(sentBodies[0], Does.Not.Contain("allowLegacyUnverified").And.Not.Contain("allowMissingRealms").And.Contain("keepThisFolder"));
+        Assert.That(sentBodies[1], Does.Contain("\"allowLegacyUnverified\":true").And.Not.Contain("allowMissingRealms"));
+        Assert.That(sentBodies[2], Does.Contain("\"allowLegacyUnverified\":true").And.Contain("\"allowMissingRealms\":true").And.Contain("keepThisFolder"));
+
+        // Declining the legacy prompt cancels quietly without retrying.
+        var cancelCalls = 0;
+        var cancelled = await TrayState.PostRestoreWithConfirmationsAsync(
+            "hnmo-107.zip",
+            string.Empty,
+            _ =>
+            {
+                cancelCalls++;
+                return Task.FromResult(new TrayState.TrayRestoreResponse(false, 409, legacyDoc.RootElement.Clone(), "older backup"));
+            },
+            _ => false,
+            _ => true);
+        Assert.That(cancelled.Cancelled, Is.True);
+        Assert.That(cancelled.IsSuccess, Is.False);
+        Assert.That(cancelCalls, Is.EqualTo(1));
+
+        // Non-confirmable 400 error returns immediately without prompting.
+        using var failDoc = JsonDocument.Parse("""{"ok":false,"messageKey":"restoreFailed","message":"tampered"}""");
+        var promptedOn400 = false;
+        var failed = await TrayState.PostRestoreWithConfirmationsAsync(
+            "bad.zip",
+            null,
+            _ => Task.FromResult(new TrayState.TrayRestoreResponse(false, 400, failDoc.RootElement.Clone(), "tampered")),
+            _ =>
+            {
+                promptedOn400 = true;
+                return true;
+            },
+            _ =>
+            {
+                promptedOn400 = true;
+                return true;
+            });
+        Assert.That(failed.IsSuccess, Is.False);
+        Assert.That(failed.StatusCode, Is.EqualTo(400));
+        Assert.That(promptedOn400, Is.False);
+
+        // Reverse chaining order: restoreMissingRealms -> legacyBackupUnverified -> 200 OK.
+        var reverseBodies = new List<string>();
+        var reverse = await TrayState.PostRestoreWithConfirmationsAsync(
+            "hnmo-107.zip",
+            "takeBackup",
+            body =>
+            {
+                reverseBodies.Add(JsonSerializer.Serialize(body));
+                return reverseBodies.Count switch
+                {
+                    1 => Task.FromResult(new TrayState.TrayRestoreResponse(false, 409, missingDoc.RootElement.Clone(), "missing hnmo_s9")),
+                    2 => Task.FromResult(new TrayState.TrayRestoreResponse(false, 409, legacyDoc.RootElement.Clone(), "older backup")),
+                    _ => Task.FromResult(new TrayState.TrayRestoreResponse(true, 200, okDoc.RootElement.Clone(), null)),
+                };
+            },
+            _ => true,
+            _ => true,
+            "vi");
+        Assert.That(reverse.IsSuccess, Is.True);
+        Assert.That(reverseBodies[1], Does.Contain("\"allowMissingRealms\":true").And.Not.Contain("allowLegacyUnverified"));
+        Assert.That(reverseBodies[2], Does.Contain("\"allowMissingRealms\":true").And.Contain("\"allowLegacyUnverified\":true").And.Contain("takeBackup"));
+
+        // Repeated legacyBackupUnverified after user already confirmed returns the 409 error without looping or re-prompting.
+        var repeatedPrompts = 0;
+        var repeated = await TrayState.PostRestoreWithConfirmationsAsync(
+            "loop.zip",
+            null,
+            _ => Task.FromResult(new TrayState.TrayRestoreResponse(false, 409, legacyDoc.RootElement.Clone(), "older")),
+            _ =>
+            {
+                repeatedPrompts++;
+                return true;
+            },
+            _ => true,
+            "vi");
+        Assert.That(repeated.IsSuccess, Is.False);
+        Assert.That(repeated.StatusCode, Is.EqualTo(409));
+        Assert.That(repeated.ErrorMessage, Is.EqualTo("older"));
+        Assert.That(repeatedPrompts, Is.EqualTo(1));
+    }
+
     [Test]
     public void SummaryErrorAndRequestFailureTexts_NameTheReasonInEnAndVi()
     {
@@ -326,11 +451,13 @@ public class TrayStateTests
     }
 
     [Test]
-    public void CreateHostAccountUrl_Uses127001AndCarriesTheHostKeyInTheFragment()
+    public void CreateHostAccountAdminUrl_SupportsGoogleFirstAndOffline_WithHostTokenFragment()
     {
-        Assert.That(TrayState.CreateHostAccountUrl(8080, " abc123 "), Is.EqualTo("http://127.0.0.1:8080/control#host=abc123"));
-        Assert.That(TrayState.CreateHostAccountUrl(18081, null), Is.EqualTo("http://127.0.0.1:18081/control"));
-        Assert.That(new Uri(TrayState.CreateHostAccountUrl(8080, "k")).IsLoopback, Is.True);
+        Assert.That(TrayState.CreateHostAccountAdminUrl(8095), Is.EqualTo("http://127.0.0.1:8095/create-host-account"));
+        Assert.That(TrayState.CreateHostAccountAdminUrl(8095, offline: false, language: "vi", hostToken: " tok-1 "), Is.EqualTo("http://127.0.0.1:8095/create-host-account?lang=vi#host=tok-1"));
+        Assert.That(TrayState.CreateHostAccountAdminUrl(8095, offline: true, language: "en", hostToken: "tok-2"), Is.EqualTo("http://127.0.0.1:8095/create-host-account?offline=1&lang=en#host=tok-2"));
+        Assert.That(TrayState.FirstStartNoticeText("en"), Does.Contain("5 minutes"));
+        Assert.That(TrayState.FirstStartNoticeText("vi"), Does.Contain("5 phút"));
     }
 
     /// <summary>#753 review (High 1-3): only a real stop counts as "stopped".</summary>
