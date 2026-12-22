@@ -24,6 +24,8 @@
     <ProjectReference Include="..\AttributeSystem\HNMO.Core.AttributeSystem.csproj" />
     <ProjectReference Include="..\DataModel\HNMO.Core.DataModel.csproj" />
     <ProjectReference Include="..\Interfaces\HNMO.Core.Interfaces.csproj" />
+    <ProjectReference Include="..\Persistence.Generators\HNMO.Core.Persistence.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\PlugIns\HNMO.Core.PlugIns.csproj" />
   </ItemGroup>
 
 </Project>
