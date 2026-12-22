@@ -268,7 +268,7 @@ public sealed class ClassicU1ToU6AndNavTests
         Assert.That(captions, Has.Some.Contains("Kris Classic"));
         Assert.That(captions, Has.None.Contains("||").And.None.Contains("@src="));
 
-        // Verify WebsiteController.Get() emits clean localized strings (never raw .Value containing || / @src=).
+        // Verify WebsiteController.GetAsync() emits clean localized strings (never raw .Value containing || / @src=).
         var gsDef = configContext.CreateNew<GameServerDefinition>();
         gsDef.ServerID = 0;
         gsDef.Description = "Classic Server";
@@ -294,7 +294,7 @@ public sealed class ClassicU1ToU6AndNavTests
         var controller = new WebsiteController(
             new Dictionary<int, IGameServer> { [0] = gameServer },
             persistence: persistence);
-        var ok = controller.Get() as OkObjectResult;
+        var ok = await controller.GetAsync().ConfigureAwait(false) as OkObjectResult;
         Assert.That(ok, Is.Not.Null);
         var payloadJson = JsonSerializer.Serialize(ok!.Value);
         Assert.That(payloadJson, Does.Contain("Lorencia"));

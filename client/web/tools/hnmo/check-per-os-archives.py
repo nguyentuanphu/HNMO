@@ -109,6 +109,7 @@ def _check_pg_trim(raw_name: str, norm: str, source: str, bad: list[str]) -> boo
     return False
 
 
+
 def _check_name(target: str, raw_name: str, source: str, bad: list[str]) -> None:
     raw_norm = raw_name.replace("\\", "/")
     if not raw_norm or raw_norm.endswith("/"):

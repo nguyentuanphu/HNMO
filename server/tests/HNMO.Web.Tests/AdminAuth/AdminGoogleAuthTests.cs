@@ -972,6 +972,54 @@ public sealed class AdminGoogleAuthTests
     }
 
     /// <summary>
+    /// Verifies the live Hub-relay claim shape (<c>nonce == nonceHash</c>) passes validation while any mismatch
+    /// in <c>nonce</c> or <c>nonceHash</c> fails closed with <c>hub_claim_nonce_mismatch</c> mapped to <c>nonce</c>.
+    /// </summary>
+    [Test]
+    public async Task HubRelayNonceClaimMatchesLiveContractAndFailsClosedOnMismatchAsync()
+    {
+        await using var harness = await TestHarness.StartAsync(
+            useDirectModelB: false,
+            modeOverride: nameof(AdminGoogleSignInMode.HubRelay),
+            configureDirectClientId: string.Empty,
+            configureDirectClientSecret: string.Empty).ConfigureAwait(false);
+        var admin = await harness.CreateUserAsync("livehubhost", AdminRoles.Administrator).ConfigureAwait(false);
+        await harness.ExternalLogins.BindDirectAsync(admin.Id, ExternalLoginProviders.Google, "sub-live-hub", "owner@example.com", admin.Id).ConfigureAwait(false);
+        harness.MockUpstream.NextIdentity = new MockGoogleIdentity("sub-live-hub", "owner@example.com", EmailVerified: true);
+
+        // Live Hub shape: { nonce: <nonceHash>, nonceHash: <nonceHash> } succeeds.
+        harness.MockUpstream.EmitLiveNonceAsHash = true;
+        harness.MockUpstream.OverrideRelayNonce = null;
+        harness.MockUpstream.OverrideRelayNonceHash = null;
+        var (okRes, _) = await harness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false);
+        Assert.That(okRes.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+        Assert.That(okRes.Headers.Location?.ToString(), Is.EqualTo("/"));
+
+        // Negative 1: wrong nonce with valid nonceHash fails closed.
+        harness.MockUpstream.OverrideRelayNonce = "wrong-nonce";
+        harness.MockUpstream.OverrideRelayNonceHash = null;
+        var (badNonceRes, _) = await harness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false);
+        AssertRedirectError(badNonceRes, "google-exchange-failed");
+        Assert.That(harness.Logs.Any(l => l.Contains("hub_claim_nonce_mismatch", StringComparison.Ordinal)), Is.True);
+
+        // Negative 2: wrong nonceHash with valid nonce fails closed.
+        harness.MockUpstream.OverrideRelayNonce = null;
+        harness.MockUpstream.OverrideRelayNonceHash = "wrong-nonce-hash";
+        var (badHashRes, _) = await harness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false);
+        AssertRedirectError(badHashRes, "google-exchange-failed");
+
+        // Negative 3: both nonce and nonceHash wrong fails closed.
+        harness.MockUpstream.OverrideRelayNonce = "wrong-nonce";
+        harness.MockUpstream.OverrideRelayNonceHash = "wrong-nonce-hash";
+        var (bothBadRes, _) = await harness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false);
+        AssertRedirectError(bothBadRes, "google-exchange-failed");
+
+        Assert.That(AdminGoogleAuthService.MapVerificationFailureReasonCode("hub_claim_nonce_mismatch"), Is.EqualTo("nonce"));
+        Assert.That(AdminGoogleAuthService.NormalizeVerifyReasonCode("nonce"), Is.EqualTo("nonce"));
+        Assert.That(AdminGoogleAuthService.NormalizeVerifyReasonCode("raw-internal-exception"), Is.EqualTo("claims"));
+    }
+
+    /// <summary>
     /// Should-Fix 5: Invites carry 24h <c>ExpiresUtc</c> &amp; one-time consumption, ALWAYS require actor re-auth
     /// (even for non-Administrator targets), and set <c>AdminUser.ExternalLoginNotice</c> for target users.
     /// </summary>
@@ -1111,6 +1159,54 @@ public sealed class AdminGoogleAuthTests
         Assert.That(stateStore.TryTakeLoginCircuitHandoff(createdIds[30], out _), Is.True, "Entry right inside bounded window must remain.");
         Assert.That(stateStore.TryTakeLoginCircuitHandoff(createdIds[^1], out var newest), Is.True, "Newest entry must remain retrievable.");
         Assert.That(newest, Is.Not.Null);
+    }
+
+    /// <summary>
+    /// L3: verifies HubRelay <c>/api/admin-auth/exchange</c> refusal codes <c>account-disabled</c> and
+    /// <c>machine-owned</c> redirect cleanly to <c>/login</c> with distinct error codes and zero auth cookies.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task HubRelayExchangeRefusalsMapAccountDisabledAndMachineOwnedAsync()
+    {
+        await using var harness = await TestHarness.StartAsync(
+            useDirectModelB: false,
+            modeOverride: nameof(AdminGoogleSignInMode.HubRelay),
+            configureDirectClientId: string.Empty,
+            configureDirectClientSecret: string.Empty).ConfigureAwait(false);
+
+        harness.MockUpstream.OverrideExchangeErrorCode = "account-disabled";
+        var (disabledRes, disabledCookies) = await harness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false);
+        Assert.That(disabledRes.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+        Assert.That(disabledRes.Headers.Location?.ToString(), Does.Contain("/login?error=google-hub-account-disabled"));
+        Assert.That(disabledCookies.Any(c => c.Name == AdminAuthenticationDefaults.CookieName), Is.False);
+
+        harness.MockUpstream.OverrideExchangeErrorCode = "machine-owned";
+        var (ownedRes, ownedCookies) = await harness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false);
+        Assert.That(ownedRes.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+        Assert.That(ownedRes.Headers.Location?.ToString(), Does.Contain("/login?error=google-machine-owned"));
+        Assert.That(ownedCookies.Any(c => c.Name == AdminAuthenticationDefaults.CookieName), Is.False);
+
+        // Security review MEDIUM #2: flow=link refusal redirects to /account/security and audits PrincipalName="link".
+        var linkUser = await harness.CreateUserAsync("linkaudit", AdminRoles.Administrator).ConfigureAwait(false);
+        var stateStore = harness.Services.GetRequiredService<AdminGoogleAuthStateStore>();
+        var (linkTx, linkCookie) = stateStore.CreateOAuthTransaction(
+            AdminGoogleSignInMode.HubRelay,
+            $"{harness.Client.BaseAddress!.ToString().TrimEnd('/')}{AdminAuthenticationDefaults.GoogleCallbackEndpointPath}",
+            string.Empty,
+            AdminGoogleFlowKind.Link,
+            linkUser.Id);
+        harness.MockUpstream.OverrideExchangeErrorCode = "account-disabled";
+        using var linkReq = harness.CreateCallbackRequest(
+            "link-code",
+            linkTx.State,
+            new CookieHeaderValue(AdminAuthenticationDefaults.OAuthStateCookieName, linkCookie, false, true, "/"),
+            fromAfar: false);
+        using var linkRes = await harness.Client.SendAsync(linkReq).ConfigureAwait(false);
+        Assert.That(linkRes.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+        Assert.That(linkRes.Headers.Location?.ToString(), Does.Contain("/account/security?error=google-hub-account-disabled"));
+        var audits = await harness.ReadAuditAsync().ConfigureAwait(false);
+        Assert.That(audits.Any(a => a.Operation == "admin_auth_google_failed" && a.PrincipalName == "link"), Is.True);
     }
 
     /// <summary>
@@ -1955,6 +2051,8 @@ public sealed class AdminGoogleAuthTests
 
         public bool CorruptPkceCheck { get; set; }
 
+        public string? OverrideExchangeErrorCode { get; set; }
+
         public string? OverrideNonce { get; set; }
 
         public string? FixedJti { get; set; }
@@ -1982,6 +2080,12 @@ public sealed class AdminGoogleAuthTests
         public bool UseUnsignedAlgNoneJwt { get; set; }
 
         public bool UseRawAdminAuthSignature { get; set; }
+
+        public bool EmitLiveNonceAsHash { get; set; }
+
+        public string? OverrideRelayNonce { get; set; }
+
+        public string? OverrideRelayNonceHash { get; set; }
 
         public byte[] HostLinkPublicKeyBytes => Encoding.UTF8.GetBytes(this._hostLinkPem);
 
@@ -2053,6 +2157,14 @@ public sealed class AdminGoogleAuthTests
                     return new HttpResponseMessage(HttpStatusCode.BadRequest);
                 }
 
+                if (!string.IsNullOrEmpty(this.OverrideExchangeErrorCode))
+                {
+                    return new HttpResponseMessage(this.OverrideExchangeErrorCode == "machine-owned" ? HttpStatusCode.Conflict : HttpStatusCode.Forbidden)
+                    {
+                        Content = JsonContent.Create(new { error = this.OverrideExchangeErrorCode }),
+                    };
+                }
+
                 var now = DateTimeOffset.UtcNow;
                 var nowSec = now.ToUnixTimeSeconds();
                 var exp = this.ExpiredSeconds > 0 ? nowSec - this.ExpiredSeconds : nowSec + 300;
@@ -2067,7 +2179,7 @@ public sealed class AdminGoogleAuthTests
                     ["jti"] = this.FixedJti ?? Guid.NewGuid().ToString("N"),
                     ["iat"] = nowSec,
                     ["exp"] = exp,
-                    ["nonceHash"] = this.OverrideNonce ?? this._lastRelayNonceHash ?? string.Empty,
+                    ["nonceHash"] = this.OverrideRelayNonceHash ?? this.OverrideNonce ?? this._lastRelayNonceHash ?? string.Empty,
                     ["machine"] = this._lastRelayMachine ?? HostMachineIdentity.MachineId,
                     ["legacyMachine"] = this._lastRelayLegacyMachine,
                     ["folder"] = this._lastRelayFolder,
@@ -2076,6 +2188,10 @@ public sealed class AdminGoogleAuthTests
                     ["email"] = this.NextIdentity.Email,
                     ["emailVerified"] = this.NextIdentity.EmailVerified,
                 };
+                if (this.EmitLiveNonceAsHash || this.OverrideRelayNonce is not null)
+                {
+                    assertionClaims["nonce"] = this.OverrideRelayNonce ?? this._lastRelayNonceHash ?? string.Empty;
+                }
 
                 var assertionBytes = Encoding.UTF8.GetBytes(assertionClaims.ToJsonString());
                 var adminAuthPrefix = this.UseRawAdminAuthSignature ? [] : Encoding.UTF8.GetBytes("HNMO-ADMIN-AUTH-V1\n");
