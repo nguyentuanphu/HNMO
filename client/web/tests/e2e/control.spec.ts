@@ -140,11 +140,12 @@ test('launcher keeps static control files private, redirects or serves recovery 
   const ports = await request.get('/api/control/ports', { headers: { 'X-HNMO-Host-Token': hostToken } });
   expect(ports.status()).toBe(200);
   const services = (await ports.json() as { service: string }[]).map(row => row.service);
-  // The five host ports first, then each running Realm's effective endpoints (bridge readiness, 68642d928):
+  // The four core host ports first, optional enabled realm connect ports, then each running Realm's effective endpoints (bridge readiness, 68642d928):
   // "<realm> <ConnectServer|GameServer|ChatServer>[ <id>][ bridge]".
-  expect(services.slice(0, 5)).toEqual(['web', 'admin', 'game', 'classic', 'database']);
-  for (const service of services.slice(5)) expect(service).toMatch(/^(s6|s9|arena) (ConnectServer|GameServer|ChatServer)( \d+)?( bridge)?$/);
-  expect(services.slice(5).some(service => service.endsWith(' bridge')), 'the Realm endpoints include their bridge listeners').toBe(true);
+  expect(services.slice(0, 4)).toEqual(['web', 'admin', 'game', 'database']);
+  const realmServices = services.slice(4).filter(service => !['s6', 's9', 'arena', 'classic'].includes(service));
+  for (const service of realmServices) expect(service).toMatch(/^(s6|s9|arena|classic) (ConnectServer|GameServer|ChatServer)( \d+)?( bridge)?$/);
+  expect(realmServices.some(service => service.endsWith(' bridge')), 'the Realm endpoints include their bridge listeners').toBe(true);
 });
 
 test('F1: website setup is removed from account.html and legacy /control UI is gone', async ({ page, request }) => {
