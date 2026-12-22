@@ -10,12 +10,14 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using Bunit;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Moq;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns.GameEvents;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.Json;
 using HNMO.PlugIns;
@@ -39,6 +41,7 @@ public class DiscordSetupPageTests
     private string _filePath = string.Empty;
     private PlugInConfiguration _publisherConfiguration = null!;
     private GameConfiguration _gameConfiguration = null!;
+    private DiscordConfigurationService _configurationService = null!;
 
     /// <summary>
     /// Sets up the test context with a configuration file.
@@ -64,9 +67,13 @@ public class DiscordSetupPageTests
         dataContext.Setup(context => context.CreateNew<PlugInConfiguration>(It.IsAny<object?[]>())).Returns(() => new PlugInConfiguration());
         gameConfigurationSource.Setup(s => s.GetContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(dataContext.Object);
 
+        this._configurationService = new DiscordConfigurationService(
+            this._filePath,
+            new ConfigurationBuilder().AddJsonFile(this._filePath).Build(),
+            new WebhookSecretProtector(new EphemeralDataProtectionProvider()));
         this._toastService = new Mock<IToastService>();
         this._context = new BunitContext();
-        this._context.Services.AddSingleton(new DiscordConfigurationService(this._filePath, new ConfigurationBuilder().AddJsonFile(this._filePath).Build()));
+        this._context.Services.AddSingleton(this._configurationService);
         this._context.Services.AddSingleton(gameConfigurationSource.Object);
         this._context.Services.AddSingleton(this._toastService.Object);
         this._context.Services.AddSingleton(Mock.Of<ILogger<DiscordSetup>>());
@@ -106,11 +113,14 @@ public class DiscordSetupPageTests
 
         cut.WaitForAssertion(() => this._toastService.Verify(t => t.ShowSuccess(Resources.DiscordSaved, null)));
         var discord = JsonNode.Parse(File.ReadAllText(this._filePath))!["Discord"]!;
-        Assert.That(discord["Bot"]!["Token"]?.ToString(), Is.EqualTo("MTIzNDU2Nzg5MDEyMzQ1Njc4.abc.def"));
+        Assert.That(discord["Bot"]!["Token"]?.ToString(), Does.StartWith(WebhookSecretProtection.ProtectedPrefix));
+        Assert.That(discord["Webhooks"]!["Events"]?.ToString(), Does.StartWith(WebhookSecretProtection.ProtectedPrefix));
         Assert.That(discord["Bot"]!["GuildId"]?.ToString(), Is.EqualTo("987654321098765432"));
         Assert.That(discord["Bot"]!["Channels"]!["CastleSiege"]?.ToString(), Is.EqualTo("42"));
         Assert.That(discord["Bot"]!["ChatBridge"]!["ReadMessages"]?.GetValue<bool>(), Is.True);
-        Assert.That(discord["Webhooks"]!["Events"]?.ToString(), Is.EqualTo("https://discord.com/api/webhooks/1/fake-secret"));
+        var reloaded = this._configurationService.LoadAsync().AsTask().GetAwaiter().GetResult();
+        Assert.That(reloaded.Bot.Token, Is.EqualTo("MTIzNDU2Nzg5MDEyMzQ1Njc4.abc.def"));
+        Assert.That(reloaded.Webhooks[HNMO.Discord.DiscordChannelCategory.Events], Is.EqualTo("https://discord.com/api/webhooks/1/fake-secret"));
     }
 
     /// <summary>
@@ -364,7 +374,9 @@ public class DiscordSetupPageTests
         await cut.FindAll("button").First(button => button.TextContent.Contains(Resources.Save)).ClickAsync(new MouseEventArgs()).ConfigureAwait(false);
         this._toastService.Verify(service => service.ShowSuccess(Resources.DiscordSaved, null));
         var settings = JsonNode.Parse(File.ReadAllText(this._filePath))!["Discord"]!;
-        Assert.That(settings["Bot"]!["Token"]!.GetValue<string>(), Is.EqualTo("saved-token"));
+        Assert.That(settings["Bot"]!["Token"]!.GetValue<string>(), Does.StartWith(WebhookSecretProtection.ProtectedPrefix));
+        var reloaded = await this._configurationService.LoadAsync().ConfigureAwait(false);
+        Assert.That(reloaded.Bot.Token, Is.EqualTo("saved-token"));
         Assert.That(settings["UseBot"]!.GetValue<bool>(), Is.False);
     }
 
