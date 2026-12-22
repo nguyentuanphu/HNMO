@@ -5132,6 +5132,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
     }
 
+    /// <summary>
+    /// Returns whether the game server refused to start, because a newer version already moved the game data.
+    /// </summary>
+    /// <param name="exitCode">The exit code of the game server, if it ended.</param>
+    internal static bool RefusedNewerData(int? exitCode) => exitCode == HostSettingsStore.NewerDataExitCode;
+
     private static int? TryReadExitCode(Process process)
     {
         try
@@ -6383,6 +6389,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             }
             catch (Exception ex) when (ex is OperationCanceledException or InvalidOperationException or TimeoutException or IOException or System.ComponentModel.Win32Exception)
             {
+                var startedExitCode = startedProc is null ? null : TryReadExitCode(startedProc);
                 if (generation != 0)
                 {
                     this.CleanupAbortedPrimaryStart(startedProc, generation);
@@ -6391,6 +6398,16 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 if (ex is OperationCanceledException && cancellationToken.IsCancellationRequested)
                 {
                     throw;
+                }
+
+                if (RefusedNewerData(startedExitCode))
+                {
+                    this._downReason = "failed";
+                    this._lastPrimaryError = NewerDataText.Both;
+                    this.LastError = NewerDataText.Both;
+                    this.WebReadiness?.Reset(HnmoSeasonInstance.SeasonSix, "failed");
+                    logger.LogError("Season 6.3 doesn't start: {Message}", NewerDataText.Both);
+                    return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "newerData", NewerDataText.En, NewerDataText.Vi, NewerDataText.Both);
                 }
 
                 var cancelledByStop = ex is OperationCanceledException;
@@ -6798,10 +6815,20 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             }
             catch (Exception ex) when (ex is OperationCanceledException or InvalidOperationException or TimeoutException or IOException or System.ComponentModel.Win32Exception)
             {
+                var spawnedExitCode = spawnedProcess is null ? null : TryReadExitCode(spawnedProcess);
                 this.CleanupAbortedSecondaryStart(secondary, spawnedProcess, generation);
                 if (ex is OperationCanceledException && cancellationToken.IsCancellationRequested)
                 {
                     throw;
+                }
+
+                if (RefusedNewerData(spawnedExitCode))
+                {
+                    secondary.DownReason = "failed";
+                    secondary.LastError = NewerDataText.Both;
+                    this.WebReadiness?.Reset(secondary.Season, "failed");
+                    logger.LogError("{Name} doesn't start: {Message}", secondary.Name, NewerDataText.Both);
+                    return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "newerData", NewerDataText.En, NewerDataText.Vi, NewerDataText.Both);
                 }
 
                 var cancelledByStop = ex is OperationCanceledException;
@@ -7014,6 +7041,15 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         {
             if (Volatile.Read(ref this._serverGeneration) != generation || !ReferenceEquals(this._server, exitedProcess))
             {
+                return;
+            }
+
+            if (RefusedNewerData(exitCode))
+            {
+                // Starting it again ends the same way: tell the host instead.
+                this._downReason = "failed";
+                this._lastPrimaryError = NewerDataText.Both;
+                this.LastError = NewerDataText.Both;
                 return;
             }
 
@@ -7570,6 +7606,13 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         {
             if (Interlocked.Read(ref secondary.Generation) != generation || !ReferenceEquals(secondary.Process, exitedProcess))
             {
+                return;
+            }
+
+            if (RefusedNewerData(exitCode))
+            {
+                secondary.DownReason = "failed";
+                secondary.LastError = NewerDataText.Both;
                 return;
             }
 
