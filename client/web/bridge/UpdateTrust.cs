@@ -351,17 +351,26 @@ internal static class UpdatePaths
     /// <returns><c>true</c> when the path goes through a link.</returns>
     public static bool GoesThroughLink(string root, string full)
     {
-        var rootFull = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar);
-        var current = Path.GetFullPath(full);
-        while (current.Length > rootFull.Length && current.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase))
+        var rootFull = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var current = Path.GetFullPath(full).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        while (current.Length > rootFull.Length
+            && current.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase)
+            && (current[rootFull.Length] == Path.DirectorySeparatorChar || current[rootFull.Length] == Path.AltDirectorySeparatorChar))
         {
             FileSystemInfo info = Directory.Exists(current) ? new DirectoryInfo(current) : new FileInfo(current);
-            if (info.Exists && (info.LinkTarget is not null || info.Attributes.HasFlag(FileAttributes.ReparsePoint)))
+            var attrs = info.Attributes;
+            if (info.LinkTarget is not null || (attrs != (FileAttributes)(-1) && attrs.HasFlag(FileAttributes.ReparsePoint)))
             {
                 return true;
             }
 
-            current = Path.GetDirectoryName(current) ?? rootFull;
+            var parent = Path.GetDirectoryName(current);
+            if (parent is null || string.Equals(parent, current, StringComparison.OrdinalIgnoreCase))
+            {
+                break;
+            }
+
+            current = parent.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         }
 
         return false;

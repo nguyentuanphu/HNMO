@@ -90,6 +90,9 @@ FORBIDDEN_ALWAYS: tuple[str, ...] = (
     "control.html",
     "controlpage.js",
     "controlpage.min.js",
+    "control-recovery.html",
+    "controlrecoverypage.js",
+    "controlrecoverypage.min.js",
 )
 
 
@@ -109,6 +112,7 @@ def _check_pg_trim(raw_name: str, norm: str, source: str, bad: list[str]) -> boo
     return False
 
 
+FORBIDDEN_LEGACY_DATA_S9 = "data_s9/"
 
 def _check_name(target: str, raw_name: str, source: str, bad: list[str]) -> None:
     raw_norm = raw_name.replace("\\", "/")
@@ -139,6 +143,10 @@ def _check_name(target: str, raw_name: str, source: str, bad: list[str]) -> None
     if not rel_orig or rel_orig == ".":
         return
     norm = rel_orig.lower()
+
+    if norm.startswith(FORBIDDEN_LEGACY_DATA_S9):
+        bad.append(f"{source}: {raw_name} (forbidden legacy {FORBIDDEN_LEGACY_DATA_S9} directory; use Data/packs/s9/)")
+        return
 
     for rule in FORBIDDEN_BY_TARGET[target]:
         if rule.startswith("."):

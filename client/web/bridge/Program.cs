@@ -47,7 +47,7 @@ if (args.Length >= 2 && args[0] == "--roll-back")
 }
 
 var hnmoFolder = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ".."));
-var isToolCommand = HostAccountCliArguments.IsHostAccountCommand(args) || (args.Length > 0 && args[0].StartsWith("--pack", StringComparison.Ordinal));
+var isToolCommand = HostAccountCliArguments.IsHostAccountCommand(args) || RescueCli.IsRescueCommand(args) || (args.Length > 0 && args[0].StartsWith("--pack", StringComparison.Ordinal));
 
 // An update installed but never seen running, whose installer is gone (killed, or the computer restarted while it waited
 // for the new version): an installer copy puts the old version back once this process has ended (Updater.cs, SF1). The
@@ -80,7 +80,7 @@ if (!isToolCommand && Directory.Exists(Path.Combine(hnmoFolder, "save", "updates
         case UpdateApplier.PendingKind.RestoreNeeded:
             // S-D: the old files are back; HNMO starts with its game server held until the save game from before is restored.
             var restoreNeeded = $"HNMO {pendingMarker!.FromVersion} is back from the update to {pendingMarker.ToVersion}, but the save game from before the update couldn't be restored by itself. "
-                + $"The game server waits: restore {UpdateApplier.IsSaveRestorePending(hnmoFolder) ?? "the backup from before the update"} (save/backups) on the control page, then press Start.";
+                + $"The game server waits: restore {UpdateApplier.IsSaveRestorePending(hnmoFolder) ?? "the backup from before the update"} (save/backups) {RescueText.RestoreEn()}.";
             UpdateApplier.ReportStartStopped(hnmoFolder, restoreNeeded);
             Console.Error.WriteLine(restoreNeeded);
             break;
@@ -89,7 +89,7 @@ if (!isToolCommand && Directory.Exists(Path.Combine(hnmoFolder, "save", "updates
             return;
         case UpdateApplier.PendingKind.RollBack:
         case UpdateApplier.PendingKind.GaveUp:
-            // M2: no loop. The tray shows its message for this exit code; the logs and the control page say what to do.
+            // M2: no loop. The tray shows its message for this exit code; the logs say what to do.
             var gaveUp = pendingKind == UpdateApplier.PendingKind.GaveUp
                 ? UpdateApplier.GaveUpMessage(hnmoFolder, pendingFolder!, pendingMarker)
                 : "An update was never confirmed running and the installer that goes back couldn't be started; start HNMO again to retry.";
@@ -110,6 +110,13 @@ if (!isToolCommand)
     {
         _ = Task.Run(() => UpdateApplier.CleanUpRunnerRuntimeAfterInstallerAsync(hnmoFolder));
     }
+}
+
+// Gets the game data back on a computer without the HNMO window (start-hnmo.sh --rescue).
+if (RescueCli.IsRescueCommand(args))
+{
+    Environment.ExitCode = await RescueCli.RunAsync(args, Console.In, Console.Out).ConfigureAwait(false);
+    return;
 }
 
 // The host account commands for a computer without a browser (start-hnmo.sh --create-admin / --reset-admin-password).
@@ -508,20 +515,32 @@ if (!isToolCommand)
 var contentRoot = app.Environment.ContentRootPath;
 var webRoot = Path.GetFullPath(Path.Combine(contentRoot, (HasArg("--HNMO:WebRoot") ? app.Configuration["HNMO:WebRoot"] : hostSettings?.WebRoot) ?? app.Configuration["HNMO:WebRoot"] ?? "../public"));
 var dataPath = Path.Combine(contentRoot, (HasArg("--HNMO:DataPath") ? app.Configuration["HNMO:DataPath"] : hostSettings?.DataPath) ?? app.Configuration["HNMO:DataPath"] ?? "../../src/bin/Data");
+var fullDataPath = Path.GetFullPath(dataPath);
 var configuredS9Data = app.Configuration["HNMO:S9DataPath"];
-var siblingS9Data = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(dataPath)) ?? contentRoot, "Data_S9");
-var s9DataPath = !string.IsNullOrWhiteSpace(configuredS9Data)
-    ? Path.Combine(contentRoot, configuredS9Data)
-    : siblingS9Data;
+if (!isToolCommand
+    && string.IsNullOrWhiteSpace(configuredS9Data)
+    && string.Equals(fullDataPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), Path.Combine(hnmoFolder, "Data"), StringComparison.OrdinalIgnoreCase))
+{
+    // Acquires UpdateApplier.HoldStartLock internally so migration cannot race another start or update confirmation.
+    // On the first unconfirmed boot after a 1.0.7 -> 1.0.8 self-update, journal.jsonl/verify.json defer migration until the next start;
+    // once confirmed, packs move to Data/packs/s9 and custom loose files move to Data/s9 (preserving Data_S9 on PartialConflict).
+    try
+    {
+        DataLayoutMigration.TryMigrate(hnmoFolder, app.Logger);
+    }
+    catch (Exception ex)
+    {
+        app.Logger.LogWarning(ex, "Data_S9 migration failed unexpectedly during startup; continuing with existing layout.");
+    }
+}
 // Each season has its own data root: /data/... is the base game (Season 6.3) for everyone, /data/s9/... is
-// the Season 9 pack first and the base game for whatever the pack doesn't have. The web game asks under
-// the root of the world the player picked, so a Season 9 pack never changes what a Season 6 world shows.
-var gameFiles = new GameFiles(dataPath, app.Logger);
+// the Season 9 pack (Data/packs/s9/*.hpk, plus any migrated loose files in Data/s9) first — falling back to
+// sibling Data_S9 only when neither new-layout folder has files (such as a source checkout) — and the base game
+// for whatever the pack doesn't have. The web game asks under the root of the world the player picked, so a
+// Season 9 pack never changes what a Season 6 world shows.
+var gameFiles = new GameFiles(fullDataPath, app.Logger);
 app.Lifetime.ApplicationStopping.Register(gameFiles.Dispose);
-var s9Root = Path.GetFullPath(s9DataPath);
-var s9Files = !string.Equals(s9Root, gameFiles.Root, StringComparison.OrdinalIgnoreCase) && Directory.Exists(s9Root)
-    ? new GameFiles(s9Root, app.Logger, gameFiles)
-    : null;
+var s9Files = DataLayoutMigration.OpenSeasonNineFiles(fullDataPath, configuredS9Data, contentRoot, gameFiles, app.Logger);
 launcherOptions.SeasonNineDataAvailable = s9Files is not null;
 if (s9Files is not null)
 {

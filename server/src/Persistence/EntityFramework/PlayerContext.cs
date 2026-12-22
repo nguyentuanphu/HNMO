@@ -595,6 +595,63 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
             : status;
     }
 
+    /// <inheritdoc />
+    public bool SupportsTransactionalFeatureStateWrites => true;
+
+    /// <inheritdoc />
+    public async ValueTask<bool> SaveChangesWithFeatureStatesAsync(
+        IReadOnlyList<HnmoFeatureRow> upserts,
+        IReadOnlyList<(string Feature, string ScopeId)> deletes,
+        CancellationToken cancellationToken = default)
+    {
+        if (upserts.Count == 0 && deletes.Count == 0)
+        {
+            return await this.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (PersistenceContextProvider.ResolveConnectionString() is { } connStr)
+        {
+            new PostgresHnmoPlayerStateRowBackend(connStr).EnsureSchema();
+        }
+
+        async ValueTask<bool> WriteFeatureStatesAsync(EntityDataContext context, CancellationToken token)
+        {
+            foreach (var row in upserts)
+            {
+                await UpsertFeatureStateInTransactionAsync(
+                    context,
+                    new FeatureStateWrite(row.Feature, row.ScopeId, row.PayloadJson, row.UpdatedAtUtc, ExpiresAtUtc: row.ExpiresAtUtc),
+                    token).ConfigureAwait(false);
+            }
+
+            foreach (var (feature, scopeId) in deletes)
+            {
+                await DeleteFeatureStateInTransactionAsync(context, feature, scopeId, token).ConfigureAwait(false);
+            }
+
+            return true;
+        }
+
+        return await this.SaveChangesInTransactionAsync(WriteFeatureStatesAsync, [], cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async ValueTask DeleteFeatureStateInTransactionAsync(EntityDataContext context, string feature, string scopeId, CancellationToken token)
+    {
+        var conn = context.Database.GetDbConnection();
+        await using var cmd = conn.CreateCommand();
+        cmd.Transaction = context.Database.CurrentTransaction?.GetDbTransaction();
+        cmd.CommandText = "DELETE FROM hnmo.player_feature_state WHERE feature = @f AND scope_id = @s";
+        var pF = cmd.CreateParameter();
+        pF.ParameterName = "@f";
+        pF.Value = feature;
+        cmd.Parameters.Add(pF);
+        var pS = cmd.CreateParameter();
+        pS.ParameterName = "@s";
+        pS.Value = scopeId;
+        cmd.Parameters.Add(pS);
+        await cmd.ExecuteNonQueryAsync(token).ConfigureAwait(false);
+    }
+
     internal const string UpsertFeatureStateSql = """
         INSERT INTO hnmo.player_feature_state (feature, scope_id, payload_json, updated_at_utc, expires_at_utc, version)
         VALUES (@f, @s, @p::jsonb, @u, @e, 1)

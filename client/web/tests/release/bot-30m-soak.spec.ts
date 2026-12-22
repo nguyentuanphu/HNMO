@@ -11,7 +11,9 @@ import {
   moveAndSettle,
   restoreBagExtras,
   walkOutLorenciaEastGate,
+  walkTowardCell,
   type BagSnapshotItem,
+  type LiveCell,
   type LiveGameWindow,
 } from '../e2e/liveHelpers.js';
 import { openAdmin, requireIsolatedDemo, test, withAdminPage } from '../e2e/server-config-fixture.js';
@@ -97,7 +99,6 @@ test('i242: BotFeaturePlugIn bots + human clients soak with bounded RSS, zero pu
   await configureBotsForTest(browser, serverConfig, {
     accounts: BOT_ACCOUNTS,
     charsPerAccount: 2,
-    hideBotsFromPublicListings: true,
     includeBotsInLoadIndicators: false,
   });
 
@@ -136,15 +137,40 @@ test('i242: BotFeaturePlugIn bots + human clients soak with bounded RSS, zero pu
       return { exp: g.stats?.experience ?? 0, level: g.stats?.level ?? 0, name: g.online.hero.name };
     });
 
-    // Walk human players to Lorencia East Gate hunting ground and start valid AutoPlayConfig.
+    // Walk human players to Lorencia East Gate hunting ground, position near a live monster, and start AutoPlay.
     await walkOutLorenciaEastGate(pageA);
+    await walkOutLorenciaEastGate(pageB);
+
+    const huntWaypoints: readonly LiveCell[] = [
+      { x: 192, y: 129 },
+      { x: 202, y: 138 },
+      { x: 196, y: 155 },
+      { x: 208, y: 118 },
+      { x: 189, y: 105 },
+    ];
+    let targetMonsterCell: LiveCell | null = null;
+    for (const wp of huntWaypoints) {
+      await walkTowardCell(pageA, wp, 4, 30_000);
+      targetMonsterCell = await pageA.evaluate(() => {
+        const g = (window as unknown as LiveGameWindow).__game;
+        const hero = g.online.hero.cell;
+        const monsters = [...g.online.characters.values()]
+          .filter((c) => !c.dead && c.kind === 'monster')
+          .sort((a, b) => Math.hypot(a.cell.x - hero.x, a.cell.y - hero.y) - Math.hypot(b.cell.x - hero.x, b.cell.y - hero.y));
+        return monsters[0] ? { x: monsters[0].cell.x, y: monsters[0].cell.y } : null;
+      });
+      if (targetMonsterCell) break;
+    }
+    if (targetMonsterCell) {
+      await walkTowardCell(pageA, targetMonsterCell, 4, 30_000);
+    }
     await walkIntoView(pageA, pageB);
 
     for (const p of [pageA, pageB]) {
       await p.evaluate(() => {
         const g = (window as unknown as SoakAutoPlayWindow).__game;
         g.autoPlay?.setConfig({
-          huntingRange: 6,
+          huntingRange: 12,
           longRangeCounterAttack: true,
           returnToOriginalPosition: true,
           maxSecondsAway: 10,
@@ -187,6 +213,8 @@ test('i242: BotFeaturePlugIn bots + human clients soak with bounded RSS, zero pu
 
     await expect.poll(() => pageA.evaluate(() => Boolean((window as unknown as SoakAutoPlayWindow).__game.autoPlay?.active)), { timeout: 45_000 })
       .toBe(true);
+    await expect.poll(() => pageB.evaluate(() => Boolean((window as unknown as SoakAutoPlayWindow).__game.autoPlay?.active)), { timeout: 45_000 })
+      .toBe(true);
 
     // 3. Collect spawned bot character names once more from AdminPanel to verify 0 leaks in public endpoints.
     const trackedBotNames = await withAdminPage(browser, async (admin) => {
@@ -203,7 +231,7 @@ test('i242: BotFeaturePlugIn bots + human clients soak with bounded RSS, zero pu
       const ready = await pageA.request.get('/api/readiness');
       expect(ready.ok(), '/api/readiness must stay healthy during bot soak').toBe(true);
 
-      // Verify IncludeBotsInLoadIndicators=false and HideBotsFromPublicListings=true leak zero bots.
+      // Verify IncludeBotsInLoadIndicators=false and always-on bot privacy leak zero bots.
       const siteDataRes = await pageA.request.get('/website/data');
       expect(siteDataRes.ok()).toBe(true);
       const siteData = (await siteDataRes.json()) as { servers?: { players?: number }[] };

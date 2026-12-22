@@ -114,7 +114,11 @@ else
                     <p class="mb-1">@L($"Current plan: Community (up to {HNMO.GameLogic.LicensedPlayerLimit.DefaultMaximum} players at once).", $"Gói hiện tại: Cộng đồng (tối đa {HNMO.GameLogic.LicensedPlayerLimit.DefaultMaximum} người chơi cùng lúc).")</p>
                 }
 
-                @if (o.FolderSeat.Enforced)
+                @if (o.DeveloperMachineExempt)
+                {
+                    <p class="mb-1" id="host-folders">@L("Developer machine: no folder limit", "Máy phát triển: không giới hạn thư mục")</p>
+                }
+                else if (o.FolderSeat.Enforced)
                 {
                     <p class="mb-1" id="host-folders">@L("Folders", "Thư mục"): @(o.FolderSeat.OtherHolders.Count + (o.FolderSeat.HasSeat ? 1 : 0)) / @o.FolderSeat.Allowed</p>
                 }
@@ -168,7 +172,7 @@ else
                     <p class="mb-1 text-warning-emphasis" id="host-backup-none">@L("No backup found yet.", "Chưa có bản sao lưu nào.")</p>
                 }
 
-                <a href="server-control" class="btn btn-sm btn-outline-primary">@L("Back up now (control page)", "Sao lưu ngay (trang điều khiển)")</a>
+                <a href="server-control" class="btn btn-sm btn-outline-primary">@L("Back up now", "Sao lưu ngay")</a>
                 <a href="state-retention" class="btn btn-sm btn-outline-secondary">@L("Schedule and recovery", "Lịch và khôi phục")</a>
             </div></div>
         </section>
@@ -210,6 +214,26 @@ else
                                 {
                                     <span>— @string.Join("; ", issue.Samples.Select(s => $"{s.LoweredName}: {string.Join("/", s.Variants)}"))</span>
                                 }
+                            </li>
+                        }
+                    </ul>
+                </div></div>
+            </section>
+        }
+
+        @if (o.StorageOverflows is { Count: > 0 } storageOverflows)
+        {
+            <section class="col-12" id="host-storage-overflows" aria-labelledby="host-storage-overflows-title">
+                <div class="card border-warning"><div class="card-body">
+                    <h2 class="h5 text-warning-emphasis" id="host-storage-overflows-title">@L("Storage overflow recovery notices", "Thông báo xử lý tràn kho đồ")</h2>
+                    <p class="mb-2">@L("Items that no longer fit into a character inventory, vault, or merchant grid were moved or skipped safely without blocking login or map startup.", "Các vật phẩm không còn vừa túi đồ, rương đồ hoặc cửa hàng NPC đã được chuyển hoặc bỏ qua an toàn mà không chặn đăng nhập hay tải bản đồ.")</p>
+                    <ul class="mb-0" id="host-storage-overflows-list">
+                        @foreach (var notice in storageOverflows)
+                        {
+                            <li>
+                                <strong>[@notice.Realm]</strong>
+                                <code>@notice.AccountLogin</code>@if (!string.IsNullOrWhiteSpace(notice.CharacterName)) { <span> / <code>@notice.CharacterName</code></span> }
+                                — @LocalizeStorageToken(notice.SourceStorage) &rarr; <strong>@LocalizeStorageToken(notice.Destination)</strong> (@notice.ItemCount @L("item(s)", "vật phẩm")): @notice.ItemSummary
                             </li>
                         }
                     </ul>

@@ -178,10 +178,13 @@ public sealed class DemoModeGuardTests
         {
             Assert.That(demoHosted, Does.Not.Contain(typeof(LicencePickupService)));
             Assert.That(demoHosted, Does.Not.Contain(typeof(DeveloperHubWeeklyService)));
+            Assert.That(demoHosted, Does.Not.Contain(typeof(PublicServerListService)));
             Assert.That(normalHosted, Does.Contain(typeof(LicencePickupService)));
             Assert.That(normalHosted, Does.Contain(typeof(DeveloperHubWeeklyService)));
+            Assert.That(normalHosted, Does.Contain(typeof(PublicServerListService)));
             Assert.That(devPresetHosted, Does.Contain(typeof(LicencePickupService)));
             Assert.That(devPresetHosted, Does.Not.Contain(typeof(DeveloperHubWeeklyService)));
+            Assert.That(devPresetHosted, Does.Not.Contain(typeof(PublicServerListService)));
         });
     }
 

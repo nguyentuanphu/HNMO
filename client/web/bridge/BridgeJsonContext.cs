@@ -29,7 +29,6 @@ using HNMO.Interfaces;
 [JsonSerializable(typeof(ControlRestoreRequest))]
 [JsonSerializable(typeof(ControlSnapshotActionRequest))]
 [JsonSerializable(typeof(ControlClientUpdatePublishRequest))]
-[JsonSerializable(typeof(ControlRouteDecision))]
 [JsonSerializable(typeof(CloudflaredTunnelStatus))]
 [JsonSerializable(typeof(CloudflaredStartRequest))]
 [JsonSerializable(typeof(ClientDownloadSeason))]
@@ -91,6 +90,8 @@ using HNMO.Interfaces;
 [JsonSerializable(typeof(List<JsonElement>))]
 [JsonSerializable(typeof(List<object>))]
 [JsonSerializable(typeof(IReadOnlyList<object>))]
+[JsonSerializable(typeof(DataLayoutMigration.CachedFilePair))]
+[JsonSerializable(typeof(DataLayoutMigration.ConflictCacheFile))]
 [JsonSerializable(typeof(JsonElement))]
 internal partial class BridgeJsonContext : JsonSerializerContext
 {
