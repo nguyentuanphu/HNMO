@@ -81,3 +81,11 @@ Entities.CharacterStatus : int
     Normal=0 Banned=1 GameMaster=32
 Entities.CharacterPose : byte
     Standing=0 Sitting=2 Leaning=3 Hanging=4
+Entities.AccountState : int
+    Normal=0 Spectator=1 GameMaster=2 GameMasterInvisible=3 Banned=4 TemporarilyBanned=5
+Entities.AccountNotificationTypes : int [Flags]
+    None=0 LoginAttempt=1 LetterReceived=2 FriendOnline=4
+Entities.GensType : int
+    None=0 Duprian=1 Vanert=2
+Entities.GuildChatScope : int
+    Guild=0 Alliance=1

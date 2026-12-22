@@ -10,7 +10,9 @@ using System.Text.RegularExpressions;
 using HNMO.Annotations;
 using HNMO.DataModel.Composition;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
+using HNMO.Interfaces;
 
 /// <summary>
 /// Compares every public type with the catalog files, on which databases and generated code depend.
@@ -19,8 +21,6 @@ using HNMO.DataModel.Entities;
 internal class ContractTests
 {
     private const string MissingMark = "  << ";
-
-    private const string LaterSlice = "later slice";
 
     private static readonly IReadOnlyDictionary<string, string[]> Types = ReadCatalog("types.contract");
 
@@ -34,7 +34,6 @@ internal class ContractTests
         .SelectMany(x => x)
         .Where(x => x.Contains(MissingMark))
         .SelectMany(x => x[(x.IndexOf(MissingMark, StringComparison.Ordinal) + MissingMark.Length)..].Split(", "))
-        .Where(x => x != LaterSlice)
         .Distinct();
 
     [Test]
@@ -46,7 +45,7 @@ internal class ContractTests
         Assert.That(types.Where(x => x.IsEnum).Select(EnumHeader), Is.EquivalentTo(Enums.Keys));
     }
 
-    /// <summary>DM-059 for the attributes and the slot numbers; the other parts of the vector wait for missing members.</summary>
+    /// <summary>DM-059 for the attributes and the slot numbers. The marks of the secret properties wait for their attribute.</summary>
     /// <param name="header">The first line of the type in the catalog.</param>
     [TestCaseSource(nameof(TypeHeaders))]
     public void MembersMatchTheCatalog(string header)
@@ -61,12 +60,13 @@ internal class ContractTests
     {
         Assert.That(AwaitedTypes, Is.EquivalentTo(new[]
         {
-            "CultureHelper", "LetterHeader", "ModelResourceProvider", "PlugInConfiguration", "Properties.Resources",
+            "ClientLanguage", "GuildPosition", "IConnectServerSettings", "IGameClientVersion", "Interfaces.Guild", "IpResolverType",
+            "LetterHeader", "PlugInConfiguration", "Properties.ModelResources", "Properties.Resources", "SecretAttribute",
         }));
     }
 
     /// <summary>When this fails, the members which waited for the type can be added and their marks removed.</summary>
-    /// <param name="awaited">The end of the full name of the type.</param>
+    /// <param name="awaited">The end of the full name of the type or of the texts.</param>
     [TestCaseSource(nameof(AwaitedTypes))]
     public void AwaitedTypeIsStillMissing(string awaited)
     {
@@ -79,19 +79,7 @@ internal class ContractTests
 
         Assert.That(types, Does.Contain(typeof(Item)));
         Assert.That(types.Where(x => x.FullName!.EndsWith("." + awaited, StringComparison.Ordinal)), Is.Empty);
-    }
-
-    /// <summary>These marks name no type which could appear, so they may only stay while their type also waits for others.</summary>
-    [Test]
-    public void OnlyTheGameConfigurationWaitsForALaterSlice()
-    {
-        var waiting = Types.Where(x => x.Value.Any(y => y.EndsWith(MissingMark + LaterSlice, StringComparison.Ordinal))).ToList();
-        Assert.That(waiting.Select(x => x.Key), Is.EqualTo(new[] { "Configuration.GameConfiguration" }));
-
-        var marked = waiting[0].Value.Where(x => x.Contains(MissingMark)).ToLookup(x => x.EndsWith(MissingMark + LaterSlice, StringComparison.Ordinal));
-        Assert.That(marked[false], Is.Not.Empty);
-        Assert.That(marked[true].Count(), Is.EqualTo(31));
-        Assert.That(marked[true], Does.Contain("[Cloneable]" + MissingMark + LaterSlice));
+        Assert.That(typeof(Item).Assembly.GetManifestResourceNames().Where(x => x.EndsWith($".{awaited}.resources", StringComparison.Ordinal)), Is.Empty);
     }
 
     [Test]
@@ -108,6 +96,9 @@ internal class ContractTests
     {
         Assert.That(typeof(TestConfiguration).IsDefined(typeof(AggregateRootAttribute), true), Is.True);
         Assert.That(typeof(TestMonster).IsDefined(typeof(AggregateRootAttribute), true), Is.False);
+
+        var roots = typeof(Item).Assembly.GetExportedTypes().Where(x => x.IsDefined(typeof(AggregateRootAttribute), false)).Select(x => x.Namespace!.Split('.')[^1]);
+        Assert.That((roots.Count(x => x == "Configuration"), roots.Count(x => x == "Entities")), Is.EqualTo((7, 15)));
     }
 
     [TestCaseSource(nameof(EnumHeaders))]
@@ -118,12 +109,13 @@ internal class ContractTests
         Assert.That(actual, Is.EqualTo(Enums[header].SelectMany(x => x.Split(' '))));
     }
 
+    /// <summary>Only the base class of the endpoints cannot be created. Its constructor is in the catalog.</summary>
     [Test]
     public void ModelClassesCanBeInheritedAndCreated()
     {
-        var types = typeof(Item).Assembly.GetExportedTypes().Where(x => x.IsClass && !typeof(Attribute).IsAssignableFrom(x) && !(x.IsAbstract && x.IsSealed) && !ContractText.IsRecord(x)).ToList();
+        var types = typeof(Item).Assembly.GetExportedTypes().Where(x => x.IsClass && !typeof(Attribute).IsAssignableFrom(x) && !(x.IsAbstract && x.IsSealed) && !ContractText.IsRecord(x) && x != typeof(ServerEndpoint)).ToList();
 
-        Assert.That(types, Has.Count.EqualTo(87));
+        Assert.That(types, Has.Count.EqualTo(111));
         Assert.That(types.Where(x => x.IsSealed || x.IsAbstract || x.GetConstructor(Type.EmptyTypes) is null), Is.Empty);
     }
 
@@ -149,11 +141,38 @@ internal class ContractTests
         Assert.That((int)GameVersion.Version097d, Is.EqualTo(9704));
         Assert.That((int)GameVersion.Season6Episode3, Is.EqualTo(603000));
         Assert.That(Enum.GetValues<GameVersion>().Max(), Is.EqualTo(GameVersion.Season6Episode3));
-        Assert.That(InventoryConstants.PentagramSlot, Is.EqualTo(236));
+        Assert.That((InventoryConstants.FirstStoreItemSlotIndex, InventoryConstants.PentagramSlot), Is.EqualTo((204, 236)));
         var arena = new TestConfiguration { DuelConfiguration = new() };
         arena.Maps.Add(new() { BattleZone = new() });
+        Assert.That(new GameServerDefinition { PvpEnabled = false }.PvpEnabled, Is.False);
         Assert.That(new object?[] { arena.DuelConfiguration, arena.Maps.Single().BattleZone }, Has.None.Null);
         Assert.That(new Item(), Has.Property(nameof(Item.PentagramElement)).EqualTo(0).And.Property(nameof(Item.PentagramErrtels)).Null);
+    }
+
+    /// <summary>
+    /// DM-060 for the filter of the versions. The model has no filter of its own, but these types need both values for it.
+    /// </summary>
+    /// <param name="ceiling">The highest version of the realm.</param>
+    /// <param name="expected">The expected names.</param>
+    [TestCase(GameVersion.Season6Episode3, "No version, Classic, After classic, Last")]
+    [TestCase(GameVersion.Version097d, "No version, Classic")]
+    public void RealmsFilterByVersionAndActivity(GameVersion ceiling, string expected)
+    {
+        (string Name, GameVersion Version, bool IsActive)[] rows =
+        [
+            ("No version", GameVersion.Unknown, true), ("Classic", GameVersion.Version097d, true), ("Inactive", GameVersion.Version097d, false),
+            ("After classic", GameVersion.Version097p, true), ("Last", GameVersion.Season6Episode3, true),
+        ];
+        Check(rows.Select(x => new CharacterClass { Name = x.Name, IntroducedIn = x.Version, IsActive = x.IsActive }), x => x.IntroducedIn, x => x.IsActive, x => x.Name);
+        Check(rows.Select(x => new GameMapDefinition { Name = x.Name, IntroducedIn = x.Version, IsActive = x.IsActive }), x => x.IntroducedIn, x => x.IsActive, x => x.Name);
+        Check(rows.Select(x => new ItemDefinition { Name = x.Name, IntroducedIn = x.Version, IsActive = x.IsActive }), x => x.IntroducedIn, x => x.IsActive, x => x.Name);
+        Check(rows.Select(x => new MonsterDefinition { Designation = x.Name, IntroducedIn = x.Version, IsActive = x.IsActive }), x => x.IntroducedIn, x => x.IsActive, x => x.Designation);
+        Check(rows.Select(x => new MiniGameDefinition { Name = x.Name, IntroducedIn = x.Version, IsActive = x.IsActive }), x => x.IntroducedIn, x => x.IsActive, x => x.Name);
+
+        void Check<T>(IEnumerable<T> all, Func<T, GameVersion> version, Func<T, bool> isActive, Func<T, LocalizedString> name)
+        {
+            Assert.That(string.Join(", ", all.Where(x => isActive(x) && version(x) <= ceiling).Select(x => name(x).Value)), Is.EqualTo(expected));
+        }
     }
 
     private static Type FindType(string header)

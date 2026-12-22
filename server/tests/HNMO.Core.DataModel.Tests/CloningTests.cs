@@ -28,7 +28,7 @@ internal class CloningTests
     [Test]
     public void AllConfigurationTypesCanBeCloned()
     {
-        Assert.That(CloneableTypes.Count(), Is.EqualTo(73));
+        Assert.That(CloneableTypes.Count(), Is.EqualTo(82));
     }
 
     /// <summary>
@@ -120,7 +120,8 @@ internal class CloningTests
     /// Clones lose objects which they own, even within the same configuration.
     /// For the simple settings of a crafting, the area settings and the master definition of a skill, the ground and the goals
     /// of a battle zone, the item of a reward and the areas of the castle siege in which players appear again, this is always so,
-    /// because the configuration has no list of their types.
+    /// because the configuration has no list of their types. For the same reason the clone of a configuration loses its duels,
+    /// its castle siege and its cash shop, and the definitions of servers and endpoints lose the client and the configuration of the server.
     /// The effect of a buff is lost if it belongs only to the buff, because only the effects of the configuration are listed.
     /// The text gives the rule and the list of types, but does not name this result, so it is unconfirmed.
     /// </summary>
@@ -140,6 +141,9 @@ internal class CloningTests
         {
             "BattleZoneDefinition.Ground", "BattleZoneDefinition.LeftGoal", "BattleZoneDefinition.RightGoal",
             "CastleSiegeConfiguration.AttackRespawnArea", "CastleSiegeConfiguration.DefenseRespawnArea",
+            "ConnectServerDefinition.Client", "GameConfiguration.CashShopConfiguration", "GameConfiguration.CastleSiegeConfiguration",
+            "GameConfiguration.DuelConfiguration", "GameServerDefinition.ServerConfiguration",
+            "ServerEndpoint.Client",
             "ItemCrafting.SimpleCraftingSettings", "QuestReward.ItemReward", "Skill.AreaSkillSettings", "Skill.MasterDefinition",
         }));
     }
@@ -204,6 +208,69 @@ internal class CloningTests
         Assert.That((newNpc.MonsterDefinition, newNpc.InstanceId), Is.EqualTo((monster, (byte)8)));
         Assert.That(newSiege.AttackMachineZones.Single(), Is.Not.SameAs(siege.AttackMachineZones.Single()).And.Property("X1").EqualTo(9));
         Assert.That(newSiege.DefenseMachineZones, Is.Empty);
+    }
+
+    /// <summary>
+    /// DM-053. A clone of an endpoint would be of the base type, so the endpoint of a chat server stays the same object.
+    /// </summary>
+    [Test]
+    public void OnlyEndpointsOfGameServersAreCloned()
+    {
+        var gameServer = (GameServerDefinition)RandomModel.CreateEmpty(typeof(GameServerDefinition));
+        gameServer.Endpoints.Add(new() { NetworkPort = 1234, AlternativePublishedPort = 2345 });
+        var newGameServer = (GameServerDefinition)RandomModel.CreateEmpty(typeof(GameServerDefinition));
+        newGameServer.AssignValuesOf(gameServer, new TestConfiguration());
+        Assert.That(newGameServer.Endpoints.Single(), Is.Not.SameAs(gameServer.Endpoints.Single()).And.TypeOf<GameServerEndpoint>());
+        Assert.That((newGameServer.Endpoints.Single().NetworkPort, newGameServer.Endpoints.Single().AlternativePublishedPort), Is.EqualTo((1234, 2345)));
+
+        var chatServer = (ChatServerDefinition)RandomModel.CreateEmpty(typeof(ChatServerDefinition));
+        chatServer.Endpoints.Add(new() { NetworkPort = 3456 });
+        var newChatServer = (ChatServerDefinition)RandomModel.CreateEmpty(typeof(ChatServerDefinition));
+        newChatServer.AssignValuesOf(chatServer, new TestConfiguration());
+        Assert.That(newChatServer.Endpoints.Single(), Is.SameAs(chatServer.Endpoints.Single()));
+        Assert.That(chatServer.Endpoints.Single().Clone(new TestConfiguration()), Is.TypeOf<ServerEndpoint>().And.Property("NetworkPort").EqualTo(3456));
+    }
+
+    /// <summary>A configuration finds itself, so a game server which belongs to it still does so after cloning.</summary>
+    [Test]
+    public void GameServerKeepsItsConfiguration()
+    {
+        var configuration = new TestConfiguration();
+        var server = (GameServerDefinition)RandomModel.CreateEmpty(typeof(GameServerDefinition));
+        (server.GameConfiguration, server.ServerConfiguration) = (configuration, new());
+        var copy = (GameServerDefinition)RandomModel.CreateEmpty(typeof(GameServerDefinition));
+
+        copy.AssignValuesOf(server, configuration);
+        Assert.That((copy.GameConfiguration, copy.ServerConfiguration), Is.EqualTo((configuration, (GameServerConfiguration?)null)));
+
+        copy.AssignValuesOf(server, new TestConfiguration());
+        Assert.That(copy.GameConfiguration, Is.Null);
+    }
+
+    /// <summary>
+    /// Clones a whole configuration of inherited classes, which can clone themselves. For the same configuration the clone shares
+    /// the listed objects. For an empty one it gets new objects without references, because nothing is found there.
+    /// The text gives the rule, but does not name this result, so it is unconfirmed.
+    /// </summary>
+    /// <param name="seed">The seed.</param>
+    [Test]
+    public void WholeConfigurationIsCloned([Range(0u, 5u)] uint seed)
+    {
+        var graph = new RandomModel(seed, InheritedTypes.Create);
+        var source = graph.Configuration;
+        var properties = typeof(GameConfiguration).GetProperties();
+
+        var shared = source.Clone(source);
+        Assert.That(shared, Is.Not.SameAs(source).And.TypeOf(source.GetType()));
+        CheckProperties(source, shared, graph, properties, []);
+        Assert.That(shared.Items, Is.EqualTo(source.Items));
+        Assert.That((shared.DuelConfiguration, shared.CastleSiegeConfiguration, shared.CashShopConfiguration), Is.EqualTo(((DuelConfiguration?)null, (CastleSiegeConfiguration?)null, (CashShopConfiguration?)null)));
+
+        graph.Forget();
+        var copy = source.Clone(new TestConfiguration());
+        CheckProperties(source, copy, graph, properties, []);
+        Assert.That(copy.Items, Has.Count.EqualTo(2).And.None.SameAs(source.Items.First()));
+        Assert.That(copy.Items.Select(x => x.Name.Value), Is.EqualTo(source.Items.Select(x => x.Name.Value)));
     }
 
     /// <summary>Clones refer to the objects of the new configuration, not to those of the old one.</summary>
@@ -671,7 +738,7 @@ internal class CloningTests
 
     private static void CheckElements(List<object> expected, List<object> actual, RandomModel graph, Type element)
     {
-        Assert.That(expected, Is.Not.Empty);
+        Assert.That(expected, graph.IsEmpty ? Is.Not.Null : Is.Not.Empty);
         Assert.That(actual, Has.Count.EqualTo(expected.Count));
         foreach (var (before, after) in expected.Zip(actual))
         {
@@ -765,8 +832,12 @@ internal class CloningTests
 
         private bool _withoutNull;
 
-        public RandomModel(uint seed)
+        private readonly Func<Type, object> _createEmpty;
+
+        public RandomModel(uint seed, Func<Type, object>? createEmpty = null)
         {
+            this._createEmpty = createEmpty ?? CreateEmpty;
+
             // Neighbouring seeds give similar numbers, so they are spread first.
             var spread = (seed + 1) * 0x9E3779B97F4A7C15;
             this._input = new((int)(((spread ^ (spread >> 30)) * 0xBF58476D1CE4E5B9) >> 33));
@@ -786,7 +857,7 @@ internal class CloningTests
                 : type == typeof(IncreasableItemOption) ? new TestOption()
                 : type == typeof(ItemCraftingRequiredItem) ? new TestRequiredItem()
                 : type == typeof(CashShopPackage) ? new TestPackage()
-                : Activator.CreateInstance(type)!;
+                : Activator.CreateInstance(type, true)!;
             foreach (var property in type.GetProperties())
             {
                 if (ElementOf(property) is { } element)
@@ -803,7 +874,12 @@ internal class CloningTests
             return KnownNullability.GetOrAdd(property, x => new NullabilityInfoContext().Create(x).WriteState == NullabilityState.Nullable);
         }
 
+        public bool IsEmpty => this._known.Count == 0;
+
         public bool IsInConfiguration(object? value) => value is not null && this._known.Contains(value);
+
+        /// <summary>From now on no object counts as part of the configuration, as if there was an empty one.</summary>
+        public void Forget() => this._known.Clear();
 
         /// <summary>Creates an object without <c>null</c>.</summary>
         /// <param name="type">The type.</param>
@@ -818,7 +894,7 @@ internal class CloningTests
 
         public object Create(Type type)
         {
-            var result = CreateEmpty(type);
+            var result = this._createEmpty(type);
             foreach (var property in type.GetProperties().Where(x => x.SetMethod is not null && x.GetIndexParameters().Length == 0))
             {
                 if (ElementOf(property) is { } element)
@@ -910,7 +986,7 @@ internal class CloningTests
 
             // Types which are not found in the configuration may refer to each other in circles.
             this._depth++;
-            var result = this._depth > 5 || (hasCollections && !isElement) ? CreateEmpty(type) : this.Create(type);
+            var result = this._depth > 5 || (hasCollections && !isElement) ? this._createEmpty(type) : this.Create(type);
             this._depth--;
             return result;
         }

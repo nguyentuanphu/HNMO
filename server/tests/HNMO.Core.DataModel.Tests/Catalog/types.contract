@@ -4,7 +4,8 @@
 # "<<" marks a member which is still missing, and names the types it waits for. As soon as one of them exists, a test fails until its name is removed here.
 # When a marked member is added, the test fails until its mark is removed here.
 # A marked ": Interface" goes into the first line of its type when it is added.
-# "<< later slice" waits for no type. It has to go together with the last other mark of its type.
+# A marked line with only a name and an attribute names an attribute which an existing member still lacks.
+# "Properties.ModelResources" is no type but the texts in the assembly.
 
 Attributes.PowerUpDefinition
     [Cloneable]
@@ -25,6 +26,10 @@ Attributes.PowerUpDefinitionValue
 Composition.AggregateRootAttribute : Attribute
     [AttributeUsage(Class)]
     public AggregateRootAttribute()
+
+Composition.HiddenAtCreationAttribute : Attribute
+    [AttributeUsage(Property)]
+    public HiddenAtCreationAttribute()
 
 Composition.MemberOfAggregateAttribute : Attribute
     [AttributeUsage(Property)]
@@ -53,7 +58,7 @@ Configuration.AreaSkillSettings
     HitChancePerDistanceMultiplier float
     ProjectileCount int
     EffectRange int
-    public override string ToString()  << ModelResourceProvider
+    public override string ToString()  << Properties.ModelResources
 
 Configuration.BattleZoneDefinition
     [Cloneable]
@@ -66,7 +71,7 @@ Configuration.BattleZoneDefinition
     Ground Rectangle? virtual [MemberOfAggregate]
     LeftGoal Rectangle? virtual [MemberOfAggregate]
     RightGoal Rectangle? virtual [MemberOfAggregate]
-    public override string ToString()  << Properties.Resources, ModelResourceProvider
+    public override string ToString()  << Properties.Resources, Properties.ModelResources
 
 Configuration.Buff
     [Cloneable]
@@ -143,7 +148,7 @@ Configuration.CastleSiegeConfiguration
     DefenseMachineZones ICollection<CastleSiegeZoneDefinition> virtual protected-set [MemberOfAggregate]
     DefenseRespawnArea CastleSiegeZoneDefinition? virtual [MemberOfAggregate]
     AttackRespawnArea CastleSiegeZoneDefinition? virtual [MemberOfAggregate]
-    public override string ToString()  << ModelResourceProvider
+    public override string ToString()  << Properties.ModelResources
 
 Configuration.CastleSiegeNpcDefinition
     [Cloneable]
@@ -164,7 +169,7 @@ Configuration.CastleSiegeStateScheduleEntry
     DayOfWeek DayOfWeek
     Hour byte
     Minute byte
-    public override string ToString()  << Properties.Resources, ModelResourceProvider, CultureHelper
+    public override string ToString()  << Properties.Resources, Properties.ModelResources
 
 Configuration.CastleSiegeUpgradeDefinition
     [Cloneable]
@@ -204,6 +209,63 @@ Configuration.CharacterClass
     HomeMap GameMapDefinition? virtual
     ComboDefinition SkillComboDefinition? virtual [MemberOfAggregate]
     public StatAttributeDefinition? GetStatAttribute(AttributeDefinition attributeDefinition)
+    public override string ToString()
+
+Configuration.ChatServerDefinition
+    [AggregateRoot]
+    [Cloneable]
+    public ChatServerDefinition()
+    ServerId byte
+    Description string = ""
+    MaximumConnections int = 2147483647
+    ClientTimeout TimeSpan = 00:01:00
+    ClientCleanUpInterval TimeSpan = 00:01:00
+    RoomCleanUpInterval TimeSpan = 00:00:05
+    Endpoints ICollection<ChatServerEndpoint> virtual protected-set [MemberOfAggregate]
+    public override string ToString()  << Properties.Resources
+
+Configuration.ChatServerEndpoint : ServerEndpoint
+    public ChatServerEndpoint()
+
+Configuration.ConfigurationUpdate
+    public ConfigurationUpdate()
+    Key Guid
+    Version int = 1
+    Name LocalizedString
+    Description LocalizedString
+    CreatedAt DateTime?
+    UpdatedAt DateTime?
+    InstalledAt DateTime?
+    public override string ToString()
+
+Configuration.ConfigurationUpdateState
+    public ConfigurationUpdateState()
+    InitializationKey string?
+
+Configuration.ConnectServerDefinition
+    [AggregateRoot]
+    [Cloneable]
+    : IConnectServerSettings  << IConnectServerSettings
+    public ConnectServerDefinition()
+    Id Guid
+    ConfigurationId Guid readonly
+    ServerId byte
+    Description string = ""
+    Client GameClientDefinition? virtual [Required]
+    DisconnectOnUnknownPacket bool
+    MaximumReceiveSize byte
+    ClientListenerPort int
+    Timeout TimeSpan
+    CurrentPatchVersion byte[]?
+    PatchAddress string = ""
+    MaxConnectionsPerAddress int
+    CheckMaxConnectionsPerAddress bool
+    MaxConnections int
+    ListenerBacklog int
+    MaxFtpRequests int
+    MaxIpRequests int
+    MaxServerListRequests int
+    public void InitializeDefaults()
     public override string ToString()
 
 Configuration.DropItemGroup
@@ -257,40 +319,53 @@ Configuration.ExitGate : Gate
     IsSpawnGate bool
     public override string ToString()
 
+Configuration.GameClientDefinition
+    [AggregateRoot]
+    [Cloneable]
+    : IGameClientVersion  << IGameClientVersion
+    public GameClientDefinition()
+    Season byte
+    Episode byte
+    Language ClientLanguage  << ClientLanguage
+    Version byte[]?
+    Serial byte[]?
+    Description string = ""
+    public override string ToString()
+
 Configuration.GameConfiguration
     [AggregateRoot]
-    [Cloneable]  << later slice
+    [Cloneable]
     public GameConfiguration()
-    MaximumLevel short  << later slice
-    MaximumMasterLevel short  << later slice
-    ExperienceRate float  << later slice
-    MasterExperienceRate float = 1  << later slice
-    PreventExperienceOverflow bool  << later slice
-    MinimumMonsterLevelForMasterExperience byte  << later slice
-    InfoRange byte  << later slice
-    AreaSkillHitsPlayer bool  << later slice
-    MaximumInventoryMoney int  << later slice
-    MaximumVaultMoney int  << later slice
-    ClampMoneyOnPickup bool  << later slice
-    ExcellentItemDropLevelDelta byte  << later slice
-    ExcellentDropLevelBonus byte = 25  << later slice
-    AncientDropLevelBonus byte = 30  << later slice
-    ExperienceFormula string?  << later slice
-    MasterExperienceFormula string?  << later slice
-    RecoveryInterval int  << later slice
-    MaximumLetters int  << later slice
-    LetterSendPrice int  << later slice
-    MaximumCharactersPerAccount byte  << later slice
-    CharacterNameRegex string?  << later slice
-    MaximumPasswordLength int  << later slice
-    MaximumPartySize byte  << later slice
-    ShouldDropMoney bool  << later slice
-    ItemDropDuration TimeSpan  << later slice
-    MoneyDropDuration TimeSpan  << later slice
-    MaximumItemOptionLevelDrop byte  << later slice
-    DamagePerOneItemDurability double  << later slice
-    DamagePerOnePetDurability double  << later slice
-    HitsPerOneItemDurability double  << later slice
+    MaximumLevel short
+    MaximumMasterLevel short
+    ExperienceRate float
+    MasterExperienceRate float = 1
+    PreventExperienceOverflow bool
+    MinimumMonsterLevelForMasterExperience byte
+    InfoRange byte
+    AreaSkillHitsPlayer bool
+    MaximumInventoryMoney int
+    MaximumVaultMoney int
+    ClampMoneyOnPickup bool
+    ExcellentItemDropLevelDelta byte
+    ExcellentDropLevelBonus byte = 25
+    AncientDropLevelBonus byte = 30
+    ExperienceFormula string?
+    MasterExperienceFormula string?
+    RecoveryInterval int
+    MaximumLetters int
+    LetterSendPrice int
+    MaximumCharactersPerAccount byte
+    CharacterNameRegex string?
+    MaximumPasswordLength int
+    MaximumPartySize byte
+    ShouldDropMoney bool
+    ItemDropDuration TimeSpan
+    MoneyDropDuration TimeSpan
+    MaximumItemOptionLevelDrop byte
+    DamagePerOneItemDurability double
+    DamagePerOnePetDurability double
+    HitsPerOneItemDurability double
     DuelConfiguration DuelConfiguration? virtual [MemberOfAggregate]
     JewelMixes ICollection<JewelMix> virtual protected-set [MemberOfAggregate]
     WarpList ICollection<WarpInfo> virtual protected-set [MemberOfAggregate]
@@ -317,7 +392,7 @@ Configuration.GameConfiguration
     MiniGameDefinitions ICollection<MiniGameDefinition> virtual protected-set [MemberOfAggregate]
     CastleSiegeConfiguration CastleSiegeConfiguration? virtual [MemberOfAggregate]
     CashShopConfiguration CashShopConfiguration? virtual [MemberOfAggregate]
-    public override string ToString()  << ModelResourceProvider
+    public override string ToString()  << Properties.ModelResources
 
 Configuration.GameMapDefinition
     [Cloneable]
@@ -347,6 +422,33 @@ Configuration.GameMapTerrainVariant
     Description string = ""
     TerrainData byte[]?
     public override string ToString()
+
+Configuration.GameServerConfiguration
+    [AggregateRoot]
+    [Cloneable]
+    public GameServerConfiguration()
+    MaximumPlayers short
+    Maps ICollection<GameMapDefinition> virtual protected-set
+    public override string ToString()  << Properties.Resources
+
+Configuration.GameServerDefinition
+    [AggregateRoot]
+    [Cloneable]
+    public GameServerDefinition()
+    ServerID byte
+    Description string = ""
+    ExperienceRate float
+    PvpEnabled bool = true
+    ServerConfiguration GameServerConfiguration? virtual [Required]
+    GameConfiguration GameConfiguration? virtual [Required]
+    Endpoints ICollection<GameServerEndpoint> virtual protected-set [MemberOfAggregate]
+    JoinRequirements ICollection<AttributeRequirement> virtual protected-set [MemberOfAggregate]
+    public override string ToString()
+
+Configuration.GameServerEndpoint : ServerEndpoint
+    [Cloneable]
+    public GameServerEndpoint()
+    AlternativePublishedPort int
 
 Configuration.Gate : IMapArea
     [Cloneable]
@@ -726,7 +828,7 @@ Configuration.MasterSkillDefinition
     PassivePowerUps ICollection<PowerUpDefinition> virtual protected-set [MemberOfAggregate]
     ReplacedSkill Skill? virtual
     ExtendsDuration bool
-    public override string ToString()  << ModelResourceProvider
+    public override string ToString()  << Properties.ModelResources
 
 Configuration.MasterSkillRoot
     [Cloneable]
@@ -814,7 +916,7 @@ Configuration.MiniGameTerrainChange
     StartY byte
     EndX byte
     EndY byte
-    public override string ToString()  << Properties.Resources, ModelResourceProvider
+    public override string ToString()  << Properties.Resources, Properties.ModelResources
 
 Configuration.MonsterAttribute
     [Cloneable]
@@ -930,7 +1032,7 @@ Configuration.Quests.QuestReward
     ItemReward Item? virtual [MemberOfAggregate]
     AttributeReward AttributeDefinition? virtual
     SkillReward Skill? virtual
-    public override string ToString()  << Properties.Resources, ModelResourceProvider
+    public override string ToString()  << Properties.Resources, Properties.ModelResources
 
 Configuration.Rectangle
     [Cloneable]
@@ -939,6 +1041,13 @@ Configuration.Rectangle
     Y1 byte
     X2 byte
     Y2 byte
+    public override string ToString()  << Properties.Resources
+
+Configuration.ServerEndpoint
+    [Cloneable]
+    protected ServerEndpoint()
+    NetworkPort int
+    Client GameClientDefinition? virtual [Required]
     public override string ToString()  << Properties.Resources
 
 Configuration.Skill
@@ -992,6 +1101,34 @@ Configuration.StatAttributeDefinition
     IncreasableByPlayer bool
     public override string ToString()
 
+Configuration.SystemConfiguration
+    [AggregateRoot]
+    [Cloneable]
+    [Display]  << Properties.Resources
+    public SystemConfiguration()
+    IpResolver IpResolverType [Display(Order = 1)]  << IpResolverType, Properties.Resources
+    IpResolverParameter string?
+    IpResolverParameter [Display(Order = 2)]  << Properties.Resources
+    AutoStart bool
+    AutoStart [Display(Order = 3)]  << Properties.Resources
+    AutoUpdateSchema bool
+    AutoUpdateSchema [Display(Order = 4)]  << Properties.Resources
+    ReadConsoleInput bool
+    ReadConsoleInput [Display(Order = 5)]  << Properties.Resources
+    TimeZoneId string?
+    TimeZoneId [Display(Order = 6)]  << Properties.Resources
+    NetworkAnalyzerLiveBufferSize int = 5000
+    NetworkAnalyzerLiveBufferSize [Display(Order = 7)]  << Properties.Resources
+    NetworkObservationArchivePath string? = "captures"
+    NetworkObservationArchivePath [Display(Order = 8)]  << Properties.Resources
+    NetworkObservationMaxSessionSizeMb int = 50
+    NetworkObservationMaxSessionSizeMb [Display(Order = 9)]  << Properties.Resources
+    NetworkObservationMaxTotalSizeMb int = 1000
+    NetworkObservationMaxTotalSizeMb [Display(Order = 10)]  << Properties.Resources
+    NetworkObservationRetentionDays int = 30
+    NetworkObservationRetentionDays [Display(Order = 11)]  << Properties.Resources
+    public override string ToString()  << Properties.Resources
+
 Configuration.WarpInfo
     [Cloneable]
     public WarpInfo()
@@ -1001,6 +1138,80 @@ Configuration.WarpInfo
     LevelRequirement int
     Gate ExitGate? virtual [Required]
     public override string? ToString()
+
+Entities.Account
+    [AggregateRoot]
+    public Account()
+    LoginName string = "" [Required]
+    PasswordHash string = ""
+    PasswordHash [Secret]  << SecretAttribute
+    SecurityCode string = ""
+    SecurityCode [Secret]  << SecretAttribute
+    EMail string = ""
+    LanguageIsoCode string = "en" [DefaultValue("en")]
+    ChatBanUntil DateTime?
+    UnlockedCharacterClasses ICollection<CharacterClass> virtual protected-set [HiddenAtCreation]
+    RegistrationDate DateTime = <now, UTC>
+    State AccountState
+    TimeZone short
+    VaultPassword string = "" [HiddenAtCreation]
+    VaultPassword [Secret]  << SecretAttribute
+    Vault ItemStorage? virtual [MemberOfAggregate] [HiddenAtCreation]
+    IsVaultExtended bool
+    WCoinC int [Browsable(false)]
+    WCoinP int [Browsable(false)]
+    GoblinPoints int [Browsable(false)]
+    IsTemplate bool [Browsable(false)] [HiddenAtCreation]
+    IsBot bool
+    IsNetworkObservationActive bool
+    Characters ICollection<Character> virtual protected-set [MemberOfAggregate] [HiddenAtCreation]
+    Attributes ICollection<StatAttribute> virtual protected-set [MemberOfAggregate]
+    AttributeGrants ICollection<AccountAttributeGrant> virtual protected-set [MemberOfAggregate]
+    public override string ToString()
+
+Entities.AccountAttributeGrant
+    public AccountAttributeGrant()
+    Attribute AttributeDefinition? virtual [Required]
+    Value float
+    ValidUntil DateTime?
+    public bool IsValidAt(DateTime utcNow)
+    public override string ToString()
+
+Entities.AccountExternalLink
+    [AggregateRoot]
+    public AccountExternalLink()
+    Id Guid
+    AccountId Guid
+    Provider string = ""
+    ExternalUserId string?
+    ExternalUserName string?
+    CharacterName string?
+    LinkedAt DateTime?
+    Notifications AccountNotificationTypes
+    CodeHash string?
+    CodeExpiresAt DateTime?
+
+Entities.AppearanceData : IAppearanceData
+    event EventHandler? AppearanceChanged
+    public AppearanceData()
+    CharacterClass CharacterClass? virtual
+    CharacterStatus CharacterStatus
+    Pose CharacterPose
+    FullAncientSetEquipped bool
+    EquippedItems ICollection<ItemAppearance> virtual protected-set [MemberOfAggregate]
+
+Entities.AssetOperation
+    [AggregateRoot]
+    public AssetOperation()
+    Id Guid
+    AccountId Guid
+    Kind string = ""
+    PayloadHash string = ""
+    Detail string?
+    PendingKey string?
+    PendingCount int
+    Source string = ""
+    CreatedAt DateTime
 
 Entities.CashShopCoinGrant
     [AggregateRoot]
@@ -1130,6 +1341,73 @@ Entities.CharacterTimedEffect
     Value float
     public override string ToString()
 
+Entities.CrywolfData
+    [AggregateRoot]
+    public CrywolfData()
+    Id Guid
+    IsOccupied bool
+    IsWarRunning bool
+    WarStart DateTime?
+    LastBattleEnd DateTime?
+
+Entities.GensAbuse
+    [AggregateRoot]
+    public GensAbuse()
+    Id Guid
+    KillerId Guid
+    VictimId Guid
+    KillCount int
+    LastKillAt DateTime
+
+Entities.GensMember
+    [AggregateRoot]
+    public GensMember()
+    Id Guid
+    CharacterId Guid
+    Gens GensType
+    Contribution int
+    Rank byte
+    RankingPosition int
+    JoinedAt DateTime?
+    LeftAt DateTime?
+    RewardClaimedAt DateTime?
+
+Entities.Guild
+    [AggregateRoot]
+    : Guild  << Interfaces.Guild
+    public Guild()
+    Id Guid
+    Members ICollection<GuildMember> virtual protected-set
+    public override string ToString()  << Interfaces.Guild
+
+Entities.GuildChatBinding
+    [AggregateRoot]
+    public GuildChatBinding()
+    Id Guid
+    GuildId Guid
+    Scope GuildChatScope
+    Provider string = ""
+    ExternalServerId string = ""
+    ExternalChannelId string = ""
+    IsHosted bool
+    BoundBy string?
+    BoundAt DateTime
+
+Entities.GuildMember
+    public GuildMember()
+    public GuildMember(Guid id)
+    Id Guid
+    GuildId Guid
+    Status GuildPosition  << GuildPosition
+
+interface Entities.IAppearanceData
+    event EventHandler? AppearanceChanged
+    CharacterClass CharacterClass? readonly
+    CharacterStatus CharacterStatus readonly
+    Pose CharacterPose readonly
+    FullAncientSetEquipped bool readonly
+    EquippedItems IEnumerable<ItemAppearance> readonly
+
 Entities.Item
     [Cloneable]
     public Item()
@@ -1154,6 +1432,13 @@ Entities.Item
     public string ToString(CultureInfo culture)  << Properties.Resources
     protected virtual ItemOptionLink CloneItemOptionLink(ItemOptionLink link)
 
+Entities.ItemAppearance
+    public ItemAppearance()
+    ItemSlot byte
+    Definition ItemDefinition? virtual
+    Level byte
+    VisibleOptions ICollection<ItemOptionType> virtual protected-set
+
 Entities.ItemOptionLink
     [Cloneable]
     public ItemOptionLink()
@@ -1170,6 +1455,25 @@ Entities.ItemStorage
     Items ICollection<Item> virtual protected-set [MemberOfAggregate]
     Money int virtual
     public override string ToString()  << Properties.Resources
+
+Entities.JewelBankBalance
+    [AggregateRoot]
+    public JewelBankBalance()
+    Id Guid
+    AccountId Guid
+    JewelKey string = ""
+    Count int
+
+Entities.LetterBody
+    [AggregateRoot]
+    public LetterBody()
+    Id Guid
+    Header LetterHeader? virtual [Required]  << LetterHeader
+    Message string = ""
+    Rotation byte
+    Animation byte
+    SenderAppearance AppearanceData? virtual [MemberOfAggregate]
+    public override string ToString()  << LetterHeader
 
 Entities.QuestMonsterKillRequirementState
     public QuestMonsterKillRequirementState()

@@ -8,11 +8,102 @@ using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration.Items;
 
 /// <summary>
-/// The configuration of the game. So far it only has the members whose types are already written.
+/// The configuration of the game. Its plug-in configurations are still missing.
 /// </summary>
 [AggregateRoot]
+[Cloneable]
 public partial class GameConfiguration
 {
+    /// <summary>Gets or sets the maximum level.</summary>
+    public short MaximumLevel { get; set; }
+
+    /// <summary>Gets or sets the maximum master level.</summary>
+    public short MaximumMasterLevel { get; set; }
+
+    /// <summary>Gets or sets the experience rate.</summary>
+    public float ExperienceRate { get; set; }
+
+    /// <summary>Gets or sets the rate of master experience.</summary>
+    public float MasterExperienceRate { get; set; } = 1;
+
+    /// <summary>Gets or sets a value indicating whether an overflow of experience is prevented.</summary>
+    public bool PreventExperienceOverflow { get; set; }
+
+    /// <summary>Gets or sets the minimum level of monsters for master experience.</summary>
+    public byte MinimumMonsterLevelForMasterExperience { get; set; }
+
+    /// <summary>Gets or sets the range of information.</summary>
+    public byte InfoRange { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether area skills hit players.</summary>
+    public bool AreaSkillHitsPlayer { get; set; }
+
+    /// <summary>Gets or sets the maximum money of an inventory.</summary>
+    public int MaximumInventoryMoney { get; set; }
+
+    /// <summary>Gets or sets the maximum money of a vault.</summary>
+    public int MaximumVaultMoney { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether money is limited when it is picked up.</summary>
+    public bool ClampMoneyOnPickup { get; set; }
+
+    /// <summary>Gets or sets the level difference for drops of excellent items.</summary>
+    public byte ExcellentItemDropLevelDelta { get; set; }
+
+    /// <summary>Gets or sets the level bonus for excellent drops.</summary>
+    public byte ExcellentDropLevelBonus { get; set; } = 25;
+
+    /// <summary>Gets or sets the level bonus for ancient drops.</summary>
+    public byte AncientDropLevelBonus { get; set; } = 30;
+
+    /// <summary>Gets or sets the formula of experience.</summary>
+    public string? ExperienceFormula { get; set; }
+
+    /// <summary>Gets or sets the formula of master experience.</summary>
+    public string? MasterExperienceFormula { get; set; }
+
+    /// <summary>Gets or sets the interval of recovery.</summary>
+    public int RecoveryInterval { get; set; }
+
+    /// <summary>Gets or sets the maximum number of letters.</summary>
+    public int MaximumLetters { get; set; }
+
+    /// <summary>Gets or sets the price for sending a letter.</summary>
+    public int LetterSendPrice { get; set; }
+
+    /// <summary>Gets or sets the maximum number of characters per account.</summary>
+    public byte MaximumCharactersPerAccount { get; set; }
+
+    /// <summary>Gets or sets the regular expression for character names.</summary>
+    public string? CharacterNameRegex { get; set; }
+
+    /// <summary>Gets or sets the maximum length of passwords.</summary>
+    public int MaximumPasswordLength { get; set; }
+
+    /// <summary>Gets or sets the maximum size of a party.</summary>
+    public byte MaximumPartySize { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether money should be dropped.</summary>
+    public bool ShouldDropMoney { get; set; }
+
+    /// <summary>Gets or sets the duration of dropped items.</summary>
+    public TimeSpan ItemDropDuration { get; set; }
+
+    /// <summary>Gets or sets the duration of dropped money.</summary>
+    public TimeSpan MoneyDropDuration { get; set; }
+
+    /// <summary>Gets or sets the maximum level of dropped item options.</summary>
+    public byte MaximumItemOptionLevelDrop { get; set; }
+
+    /// <summary>Gets or sets the damage per one durability of an item.</summary>
+    public double DamagePerOneItemDurability { get; set; }
+
+    /// <summary>Gets or sets the damage per one durability of a pet.</summary>
+    public double DamagePerOnePetDurability { get; set; }
+
+    /// <summary>Gets or sets the hits per one durability of an item.</summary>
+    public double HitsPerOneItemDurability { get; set; }
+
     /// <summary>Gets or sets the configuration of duels.</summary>
     [MemberOfAggregate]
     public virtual DuelConfiguration? DuelConfiguration { get; set; }

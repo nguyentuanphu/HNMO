@@ -142,6 +142,13 @@ internal static class ContractText
         return attribute.AttributeType.Namespace != "System.Runtime.CompilerServices" && attribute.AttributeType != typeof(DefaultMemberAttribute);
     }
 
+    /// <summary>The compiler evaluates these attributes where a method is called.</summary>
+    private static bool IsForCallers(CustomAttributeData attribute)
+    {
+        return attribute.AttributeType == typeof(System.Runtime.CompilerServices.CallerMemberNameAttribute)
+            || attribute.AttributeType.Namespace == "System.Diagnostics.CodeAnalysis";
+    }
+
     private static string Describe(CustomAttributeData attribute)
     {
         var arguments = attribute.ConstructorArguments.Select(x => x.ArgumentType.IsEnum ? Enum.ToObject(x.ArgumentType, x.Value!).ToString()! : Literal(x.Value))
@@ -209,7 +216,8 @@ internal static class ContractText
             _ => method.Name,
         };
         var typeParameters = method.IsGenericMethod ? $"<{string.Join(", ", method.GetGenericArguments().Select(x => x.Name))}>" : string.Empty;
-        return $"{modifiers}{Name(Nullability.Create(method.ReturnParameter))} {name}{typeParameters}({Parameters(method)}){Constraints(method.GetGenericArguments())}";
+        return $"{modifiers}{Name(Nullability.Create(method.ReturnParameter))} {name}{typeParameters}({Parameters(method)}){Constraints(method.GetGenericArguments())}"
+            + string.Concat(method.GetCustomAttributesData().Where(IsForCallers).Select(x => $" [{Describe(x)}]"));
     }
 
     private static string Parameters(MethodBase method)
@@ -217,6 +225,7 @@ internal static class ContractText
         var isExtension = method.IsDefined(typeof(System.Runtime.CompilerServices.ExtensionAttribute), false);
         return string.Join(", ", method.GetParameters().Select(x =>
             (isExtension && x.Position == 0 ? "this " : string.Empty)
+            + string.Concat(x.GetCustomAttributesData().Where(IsForCallers).Select(a => $"[{Describe(a)}] "))
             + $"{Name(Nullability.Create(x))} {x.Name}"
             + (x.HasDefaultValue ? " = " + Literal(x.DefaultValue) : string.Empty)));
     }
