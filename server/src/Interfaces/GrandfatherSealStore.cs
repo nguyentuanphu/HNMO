@@ -37,6 +37,9 @@ public static class GrandfatherSealStore
     private static readonly object Sync = new();
     private static Func<string, IReadOnlyList<string>>? _registeredDatabaseProbe;
 
+    /// <summary>Gets or sets a value indicating whether seal reads/writes are disabled (set in <c>-demo</c> mode).</summary>
+    public static bool DisableForDemo { get; set; }
+
     /// <summary>Gets or sets an isolated store directory override for unit tests.</summary>
     internal static string? StoreDirectoryOverrideForTests { get; set; }
 
@@ -76,7 +79,7 @@ public static class GrandfatherSealStore
         string saveDirectory,
         Func<string, IReadOnlyList<string>>? pre108RealmsProbe = null)
     {
-        if (string.IsNullOrWhiteSpace(saveDirectory))
+        if (DisableForDemo || string.IsNullOrWhiteSpace(saveDirectory))
         {
             return [];
         }
@@ -142,7 +145,7 @@ public static class GrandfatherSealStore
     /// <returns><see langword="true"/> when a verified record with <c>checked = true</c> exists.</returns>
     public static bool IsChecked(string saveDirectory)
     {
-        if (string.IsNullOrWhiteSpace(saveDirectory))
+        if (DisableForDemo || string.IsNullOrWhiteSpace(saveDirectory))
         {
             return false;
         }

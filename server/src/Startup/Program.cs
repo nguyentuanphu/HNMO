@@ -130,14 +130,17 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     /// </summary>
     /// <param name="settings">Optional host settings override; defaults to live <c>save/hnmo-settings.json</c>.</param>
     /// <param name="season">Optional canonical season key override; defaults to <see cref="HnmoSeasonInstance.Current"/>.</param>
+    /// <param name="isHubLinked">Optional Hub-link override.</param>
+    /// <param name="isDemo">When <see langword="true"/>, skips consulting <see cref="GrandfatherSealStore"/> and only reads folder-local Hub link state if <c>developer-hub.json</c> already exists.</param>
     /// <returns><c>true</c> if game servers should bind and register; <c>false</c> in S6 background mode.</returns>
     public static bool ShouldStartGameServersForCurrentSeason(
         HNMO.Interfaces.HostSettings? settings = null,
         string? season = null,
-        bool? isHubLinked = null)
+        bool? isHubLinked = null,
+        bool isDemo = false)
     {
         var settingsPath = HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
-        var live = settings ?? HNMO.Interfaces.HostSettingsStore.TryLoad(settingsPath);
+        var live = settings ?? HNMO.Interfaces.HostSettingsStore.TryLoad(settingsPath, skipGrandfatherCheck: isDemo);
         bool linked;
         if (isHubLinked.HasValue)
         {
@@ -146,7 +149,9 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         else if (settings is null)
         {
             var saveDir = Path.GetDirectoryName(Path.GetFullPath(settingsPath)) ?? ".";
-            linked = new HNMO.Integrity.SeasonAdmissionService(saveDir).GetLinkStatus().IsLinked;
+            linked = !isDemo || File.Exists(Path.Combine(saveDir, "developer-hub.json"))
+                ? new HNMO.Integrity.SeasonAdmissionService(saveDir).GetLinkStatus().IsLinked
+                : false;
         }
         else
         {
@@ -262,9 +267,18 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         JsonConverterRegistry.RegisterConverter(new LocalizedStringJsonConverter());
         JsonConverterRegistry.RegisterConverter(new BinaryAsHexJsonConverter());
 
+        var isDemo = IsDemoMode(args);
         this.VerifyBuildIntegrity();
-        this.MoveOldStateFiles();
-        this.ApplyPlayerLicense();
+        if (isDemo)
+        {
+            GrandfatherSealStore.DisableForDemo = true;
+        }
+        else
+        {
+            this.MoveOldStateFiles();
+        }
+
+        this.ApplyPlayerLicense(isDemo);
 
         await this.StartStartingAdminHostAsync(args).ConfigureAwait(false);
 
@@ -275,7 +289,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                         || args.Contains("-autostart")
                         || !this.IsAdminPanelEnabled(args);
 
-        if (HnmoSeasonInstance.IsSecondary && !ShouldStartGameServersForCurrentSeason())
+        if (HnmoSeasonInstance.IsSecondary && !ShouldStartGameServersForCurrentSeason(isDemo: isDemo))
         {
             throw new StartupCancelledException(
                 $"Season '{HnmoSeasonInstance.Current}' is not admitted to run under the current host settings and HNMO Hub link status.");
@@ -284,7 +298,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         if (autoStart)
         {
             await Task.WhenAll(this._servers.OfType<IConnectServer>().Select(c => c.StartAsync().AsTask())).ConfigureAwait(false);
-            if (ShouldStartGameServersForCurrentSeason())
+            if (ShouldStartGameServersForCurrentSeason(isDemo: isDemo))
             {
                 await Task.WhenAll(this._gameServers.Values.Select(g => g.StartAsync().AsTask())).ConfigureAwait(false);
             }
@@ -454,35 +468,66 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     }
 
     /// <summary>
+    /// Returns <see langword="true"/> when the server was launched with <c>-demo</c>.
+    /// </summary>
+    /// <param name="args">The command line args.</param>
+    /// <returns><see langword="true"/> if <c>-demo</c> is present.</returns>
+    internal static bool IsDemoMode(string[] args) => args.Contains("-demo");
+
+    /// <summary>
+    /// Registers the pre-1.0.8 PostgreSQL realm probe and evaluates the first-start grandfather seal unless running in
+    /// <c>-demo</c> mode or without a configured database connection string.
+    /// </summary>
+    /// <param name="isDemo">Whether the server is running in <c>-demo</c> mode.</param>
+    /// <param name="connectionString">The configured database connection string, if any.</param>
+    /// <param name="baseDirectory">The server base directory used to locate <c>save/</c>.</param>
+    /// <returns><see langword="true"/> when the probe was registered; otherwise <see langword="false"/>.</returns>
+    internal static bool TryRegisterPre108GrandfatherProbe(bool isDemo, string? connectionString, string baseDirectory)
+    {
+        if (isDemo || string.IsNullOrEmpty(connectionString))
+        {
+            return false;
+        }
+
+        Pre108RealmDatabaseProbe.Register(connectionString);
+        var pre108SaveDir = Path.GetDirectoryName(Path.GetFullPath(HostSettingsStore.ResolveDefaultPath(baseDirectory))) ?? baseDirectory;
+        _ = GrandfatherSealStore.EvaluateOrRecordFirstStart(pre108SaveDir);
+        return true;
+    }
+
+    /// <summary>
     /// Sets the players allowed at once from the folder's license (license.hnmo, signed with the owner's key):
     /// 10 without one. The license may name an expiry date and a computer (its id is logged here).
     /// </summary>
-    private void ApplyPlayerLicense()
+    /// <param name="isDemo">When <see langword="true"/>, keeps licence checks in memory without writing seat or hub state files.</param>
+    internal void ApplyPlayerLicense(bool isDemo = false)
     {
         var serverDir = AppContext.BaseDirectory;
         var folder = Path.GetFullPath(Path.Combine(serverDir, ".."));
-        var hostSettings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(serverDir));
+        var hostSettings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(serverDir), skipGrandfatherCheck: isDemo);
         var configured = hostSettings?.LicenseFilePath;
         var candidates = new List<string>();
         if (!string.IsNullOrWhiteSpace(configured))
         {
             if (Path.IsPathRooted(configured))
             {
-                candidates.Add(configured);
+                candidates.Add(Path.GetFullPath(configured));
             }
             else
             {
-                candidates.Add(Path.Combine(folder, configured));
-                candidates.Add(Path.Combine(serverDir, configured));
+                candidates.Add(Path.GetFullPath(Path.Combine(folder, configured)));
+                candidates.Add(Path.GetFullPath(Path.Combine(serverDir, configured)));
             }
         }
 
-        candidates.Add(Path.Combine(folder, PlayerLicense.FileName));
-        candidates.Add(Path.Combine(serverDir, PlayerLicense.FileName));
+        candidates.Add(Path.GetFullPath(Path.Combine(folder, PlayerLicense.FileName)));
+        candidates.Add(Path.GetFullPath(Path.Combine(serverDir, PlayerLicense.FileName)));
         var file = candidates.FirstOrDefault(File.Exists);
         var fileBytes = file is null ? null : File.ReadAllBytes(file);
         var licenseText = fileBytes is null ? null : System.Text.Encoding.UTF8.GetString(fileBytes);
-        DeveloperHub.StateFile = Path.Combine(Path.GetDirectoryName(HostSettingsStore.ResolveDefaultPath(serverDir)) ?? serverDir, "developer-hub.json");
+        DeveloperHub.StateFile = isDemo
+            ? null
+            : Path.Combine(Path.GetDirectoryName(HostSettingsStore.ResolveDefaultPath(serverDir)) ?? serverDir, "developer-hub.json");
         DeveloperHub.MachineId = PlayerLicense.MachineId;
         DeveloperHub.LegacyMachineId = PlayerLicense.LegacyMachineId;
         DeveloperHub.LicenceFile = licenseText;
@@ -507,7 +552,30 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             this._logger.Information("HNMO license: {Message} (this computer's id: {MachineId}, security core: {Backend})", license.Message, PlayerLicense.MachineId, securityBackend);
         }
 
-        this.StartFolderSeat();
+        if (!isDemo)
+        {
+            this.StartFolderSeat();
+        }
+    }
+
+    /// <summary>
+    /// Returns <see langword="true"/> only in <c>DEBUG</c> builds when <c>HNMO_DEV_SKIP_FOLDER_SEAT</c> is set to
+    /// <c>1</c>, <c>true</c>, or <c>yes</c> (case-insensitive). Always returns <see langword="false"/> in Release builds.
+    /// </summary>
+    /// <param name="envValue">The <c>HNMO_DEV_SKIP_FOLDER_SEAT</c> environment variable value.</param>
+    /// <returns><see langword="true"/> when <see cref="StartFolderSeat"/> should be skipped for local DEBUG development.</returns>
+    internal static bool ShouldSkipFolderSeatForDebugDev(string? envValue)
+    {
+#if DEBUG
+        var trimmed = envValue?.Trim();
+        return trimmed is not null
+            && (trimmed.Equals("1", StringComparison.Ordinal)
+                || trimmed.Equals("true", StringComparison.OrdinalIgnoreCase)
+                || trimmed.Equals("yes", StringComparison.OrdinalIgnoreCase));
+#else
+        _ = envValue;
+        return false;
+#endif
     }
 
     /// <summary>
@@ -516,6 +584,13 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     /// </summary>
     private void StartFolderSeat()
     {
+#if DEBUG
+        if (ShouldSkipFolderSeatForDebugDev(Environment.GetEnvironmentVariable("HNMO_DEV_SKIP_FOLDER_SEAT")))
+        {
+            this._logger.Warning("DEBUG build: skipping FolderSeat because HNMO_DEV_SKIP_FOLDER_SEAT is set.");
+            return;
+        }
+#endif
         if (Path.GetDirectoryName(DeveloperHub.StateFile) is not { Length: > 0 } saveDir)
         {
             return;
@@ -839,17 +914,13 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         _ = DataInitialization.Id;
         _ = HNMO.GameServer.ClientVersionResolver.DefaultVersion;
 
+        var isDemo = IsDemoMode(args);
         var addAdminPanel = this.IsAdminPanelEnabled(args);
         await new ConfigFileDatabaseConnectionStringProvider().InitializeAsync(default).ConfigureAwait(false);
-        if (PersistenceContextProvider.ResolveConnectionString() is { Length: > 0 } pre108Conn)
+        if (!isDemo)
         {
-            Pre108RealmDatabaseProbe.Register(pre108Conn);
-            var pre108SaveDir = Path.GetDirectoryName(Path.GetFullPath(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory))) ?? AppContext.BaseDirectory;
-            _ = GrandfatherSealStore.EvaluateOrRecordFirstStart(pre108SaveDir);
-        }
+            _ = TryRegisterPre108GrandfatherProbe(isDemo, PersistenceContextProvider.ResolveConnectionString(), AppContext.BaseDirectory);
 
-        if (!args.Contains("-demo"))
-        {
             // Without the launcher's value (a host's own PostgreSQL), read the connection limit before anything connects,
             // so that the pools fit it (DatabaseConnectionLimits).
             using var detectionLoggerFactory = new Serilog.Extensions.Logging.SerilogLoggerFactory(this._logger);
@@ -929,14 +1000,10 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             .AddSingleton<IHostLicenseProvider, HostLicenseProvider>()
             .AddHostedService<HNMO.Interfaces.ItemTraceFlushService>(); // first, so it stops last (after the game servers' saves)
 
-        if (!StartupDevPreset.IsEnabled(args))
-        {
-            builder.Services.AddHostedService<DeveloperHubWeeklyService>();
-        }
+        RegisterDemoAwareHostedServices(builder.Services, isDemo, StartupDevPreset.IsEnabled(args));
 
         builder.Services
             .AddHostedService<AdvertisedAddressRefreshService>()
-            .AddHostedService<LicencePickupService>()
             .AddHostedService<ItemTraceScanService>()
             .AddHostedService<ActivityLogRetentionService>()
             .AddSingleton<IDatabasePasswordUpdater, PostgresPasswordUpdater>()
@@ -1054,6 +1121,26 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Registers background Hub/licence hosted services when not running in <c>-demo</c> mode (and skips the weekly
+    /// Hub reporter when the dev preset is enabled).
+    /// </summary>
+    /// <param name="services">The service collection.</param>
+    /// <param name="isDemo">Whether the server is running with <c>-demo</c>.</param>
+    /// <param name="devPresetEnabled">Whether the development preset is enabled.</param>
+    internal static void RegisterDemoAwareHostedServices(IServiceCollection services, bool isDemo, bool devPresetEnabled)
+    {
+        if (!isDemo)
+        {
+            services.AddHostedService<LicencePickupService>();
+        }
+
+        if (!devPresetEnabled && !isDemo)
+        {
+            services.AddHostedService<DeveloperHubWeeklyService>();
+        }
+    }
+
     internal sealed class HostLicenseProvider : IHostLicenseProvider
     {
         private readonly Func<byte[]?, DateOnly, PlayerLicense>? _licenseEvaluator;
@@ -1117,17 +1204,17 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             {
                 if (Path.IsPathRooted(configuredPath))
                 {
-                    candidates.Add(configuredPath);
+                    candidates.Add(Path.GetFullPath(configuredPath));
                 }
                 else
                 {
-                    candidates.Add(Path.Combine(folder, configuredPath));
-                    candidates.Add(Path.Combine(serverDir, configuredPath));
+                    candidates.Add(Path.GetFullPath(Path.Combine(folder, configuredPath)));
+                    candidates.Add(Path.GetFullPath(Path.Combine(serverDir, configuredPath)));
                 }
             }
 
-            candidates.Add(Path.Combine(folder, PlayerLicense.FileName));
-            candidates.Add(Path.Combine(serverDir, PlayerLicense.FileName));
+            candidates.Add(Path.GetFullPath(Path.Combine(folder, PlayerLicense.FileName)));
+            candidates.Add(Path.GetFullPath(Path.Combine(serverDir, PlayerLicense.FileName)));
             return candidates.FirstOrDefault(File.Exists) ?? candidates[0];
         }
 
