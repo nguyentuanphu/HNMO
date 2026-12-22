@@ -1,4 +1,4 @@
-// <copyright file="ManualClock.cs" company="HNMO">
+// <copyright file="ThreadSafeClock.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
@@ -9,7 +9,7 @@ using System.Threading;
 /// <summary>
 /// A clock which only moves when a test tells it to. Several threads may read it while one of them moves it.
 /// </summary>
-internal sealed class ManualClock : IClock
+internal sealed class ThreadSafeClock : IClock
 {
     private long _ticks = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).Ticks;
 

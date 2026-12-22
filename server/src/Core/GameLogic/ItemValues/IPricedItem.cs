@@ -10,7 +10,7 @@ namespace HNMO.GameLogic;
 public interface IPricedItem : IDurableItem
 {
     /// <summary>Gets the price settings, if this kind of item has some.</summary>
-    ItemPriceDefinition? PriceDefinition { get; }
+    ItemPriceRule? PriceDefinition { get; }
 
     /// <summary>Gets the current durability, which can be a fraction.</summary>
     double Durability { get; }

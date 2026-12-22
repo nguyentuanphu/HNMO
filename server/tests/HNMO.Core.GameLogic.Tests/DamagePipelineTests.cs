@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic.Tests;
 
+using HNMO.DataModel.Configuration;
+
 /// <summary>
 /// Tests the steps of the damage calculation one by one.
 /// </summary>

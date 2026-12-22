@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic;
 
+using HNMO.DataModel.Configuration.Items;
+
 /// <summary>
 /// Calculates what merchants ask and pay for items, and what a repair costs.
 /// </summary>
@@ -33,7 +35,7 @@ public sealed class ItemPriceCalculator
     /// <exception cref="InvalidOperationException">The item has a price formula, but nothing evaluates it.</exception>
     public long CalculateBasePrice(IPricedItem item)
     {
-        var definition = item.PriceDefinition ?? ItemPriceDefinition.Default;
+        var definition = item.PriceDefinition ?? ItemPriceRule.Default;
         if (definition.PricePerLevel.TryGetValue(item.Level, out var fixedPrice))
         {
             return ToPrice(fixedPrice);
@@ -65,7 +67,7 @@ public sealed class ItemPriceCalculator
     /// <returns>The price.</returns>
     public long CalculateBuyingPrice(IPricedItem item)
     {
-        var modifiers = (item.PriceDefinition ?? ItemPriceDefinition.Default).Modifiers;
+        var modifiers = (item.PriceDefinition ?? ItemPriceRule.Default).Modifiers;
         var price = ScaleByQuantity(this.CalculateBasePrice(item), item);
         if (item.HasSkill && modifiers.HasFlag(ItemPriceModifiers.Skill))
         {
@@ -82,7 +84,7 @@ public sealed class ItemPriceCalculator
             price = Raise(price, item.OptionLevel == 1 ? 0.6 : 0.7 * Math.Pow(2, item.OptionLevel - 1));
         }
 
-        for (var i = 0; i < item.WingOptionCount && modifiers.HasFlag(ItemPriceModifiers.Wing); i++)
+        for (var i = 0; i < item.WingOptionCount && modifiers.HasFlag(ItemPriceModifiers.WingOption); i++)
         {
             price = Raise(price, 0.25);
         }

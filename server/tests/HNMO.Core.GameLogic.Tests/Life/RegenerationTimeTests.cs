@@ -13,7 +13,7 @@ internal class RegenerationTimeTests
     [Test]
     public async Task TimeOfTheRegenerationItselfIsLostAsync()
     {
-        var clock = new ManualClock();
+        var clock = new ThreadSafeClock();
         var timer = new RegenerationTimer(clock);
         var elapsed = new List<double>();
 
@@ -35,7 +35,7 @@ internal class RegenerationTimeTests
     [Test]
     public async Task ErrorUsesUpTheTimeAsync()
     {
-        var clock = new ManualClock();
+        var clock = new ThreadSafeClock();
         var timer = new RegenerationTimer(clock);
         clock.Advance(3);
 

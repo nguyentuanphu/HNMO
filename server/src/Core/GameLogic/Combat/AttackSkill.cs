@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic;
 
+using HNMO.DataModel.Configuration;
+
 /// <summary>
 /// The data of a skill which attacks.
 /// </summary>

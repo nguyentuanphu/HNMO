@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic;
 
+using HNMO.DataModel.Configuration;
+
 /// <summary>
 /// Generates the drops of monsters, boxes and events. Number, order and range of the draws are fixed.
 /// </summary>
@@ -87,7 +89,7 @@ public sealed class DefaultDropGenerator
     /// There is no monster level here, so groups which need one to find an item give nothing. An excellent group counts
     /// it as 0, and an ancient one doesn't need it: it always takes any ancient item. Only a <see cref="BoxDropItemGroup"/> can give money.
     /// </remarks>
-    public DropResult GenerateItemDrop(IEnumerable<DropItemGroup> groups)
+    public DropResult GenerateItemDrop(IEnumerable<DropGroupRule> groups)
     {
         var selected = this.SelectGroup(groups.OrderBy(group => group.Chance).ToList(), group => group.Chance, 1.0);
         var box = selected as BoxDropItemGroup;
@@ -101,7 +103,7 @@ public sealed class DefaultDropGenerator
         return new DropResult(item is null ? [] : [item], 0, box?.DropEffect);
     }
 
-    private static List<DropItemGroup> CollectGroups(MonsterKill kill)
+    private static List<DropGroupRule> CollectGroups(MonsterKill kill)
     {
         var groups = kill.Monster.DropItemGroups.ToList();
         if (!kill.Monster.IsDestructible)
@@ -112,9 +114,9 @@ public sealed class DefaultDropGenerator
         return groups;
     }
 
-    private uint GenerateDrops(MonsterKill kill, List<DropItemGroup> guaranteed, List<DropItemGroup> byChance, List<GeneratedItem> items)
+    private uint GenerateDrops(MonsterKill kill, List<DropGroupRule> guaranteed, List<DropGroupRule> byChance, List<GeneratedItem> items)
     {
-        double GetChance(DropItemGroup group) => group.Chance + (group.IsCommonExcellentGroup ? kill.Rates.ExcellentBonus : 0);
+        double GetChance(DropGroupRule group) => group.Chance + (group.IsCommonExcellentGroup ? kill.Rates.ExcellentBonus : 0);
 
         var money = 0u;
         var totalChance = byChance.Sum(GetChance);
@@ -145,7 +147,7 @@ public sealed class DefaultDropGenerator
         return money;
     }
 
-    private DropItemGroup? SelectGroup(List<DropItemGroup> groups, Func<DropItemGroup, double> getChance, double totalChance)
+    private DropGroupRule? SelectGroup(List<DropGroupRule> groups, Func<DropGroupRule, double> getChance, double totalChance)
     {
         var remaining = this.Randomizer.NextDouble() * Math.Max(1.0, totalChance);
         foreach (var group in groups)
@@ -168,7 +170,7 @@ public sealed class DefaultDropGenerator
         return this.Randomizer.NextRandomBool(table.LevelMultiplierChance / 10000.0) ? amount * (uint)Math.Max(1, monsterLevel) : amount;
     }
 
-    private GeneratedItem? GenerateItem(DropMonster monster, DropItemGroup group)
+    private GeneratedItem? GenerateItem(DropMonster monster, DropGroupRule group)
     {
         var ownItems = monster.DropItemGroups.Contains(group)
             ? group.PossibleItems
@@ -178,6 +180,6 @@ public sealed class DefaultDropGenerator
             : this.CreateItem(group, ownItems, monster.Level);
     }
 
-    private GeneratedItem? CreateItem(DropItemGroup group, IReadOnlyList<DropItemDefinition> ownItems, int? monsterLevel)
+    private GeneratedItem? CreateItem(DropGroupRule group, IReadOnlyList<DropItemDefinition> ownItems, int? monsterLevel)
         => this._items.Create(group, ownItems, monsterLevel, this.Randomizer, this.LevelRandomizer);
 }

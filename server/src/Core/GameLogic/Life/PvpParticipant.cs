@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic;
 
+using HNMO.DataModel.Entities;
+
 /// <summary>
 /// What the rules for fights between players need to know about one of the two players.
 /// </summary>

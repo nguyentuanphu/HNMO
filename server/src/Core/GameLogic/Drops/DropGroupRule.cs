@@ -1,13 +1,15 @@
-// <copyright file="DropItemGroup.cs" company="HNMO">
+// <copyright file="DropGroupRule.cs" company="HNMO">
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
 namespace HNMO.GameLogic;
 
+using HNMO.DataModel.Configuration;
+
 /// <summary>
 /// Something which can drop with a certain chance. Groups are told apart by reference.
 /// </summary>
-public class DropItemGroup
+public class DropGroupRule
 {
     /// <summary>Gets the chance. With 1 or more, the group of a monster is guaranteed.</summary>
     public double Chance { get; init; }

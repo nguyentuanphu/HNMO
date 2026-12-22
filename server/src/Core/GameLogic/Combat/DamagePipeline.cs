@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic;
 
+using HNMO.DataModel.Configuration;
+
 /// <summary>
 /// Calculates the damage of one attack which hits, step by step.
 /// </summary>

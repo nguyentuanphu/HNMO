@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic.Tests;
 
+using HNMO.DataModel.Configuration;
+
 /// <summary>
 /// Tests the time of steps and the limits which follow from it.
 /// </summary>

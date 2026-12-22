@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic.Tests;
 
+using HNMO.DataModel.Entities;
+
 /// <summary>
 /// Tests which fights have no penalty and which give no right of self-defense.
 /// </summary>

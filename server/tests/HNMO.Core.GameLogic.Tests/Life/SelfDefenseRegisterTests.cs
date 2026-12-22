@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.Tests;
 
 using System.Threading;
+using HNMO.DataModel.Entities;
 
 /// <summary>
 /// Tests who may defend against whom, and for how long. The rules are the same in all realms.
@@ -14,13 +15,13 @@ internal class SelfDefenseRegisterTests
 {
     private static readonly PvpSituation OpenField = new(new PvpParticipant(), new PvpParticipant());
 
-    private ManualClock _clock = null!;
+    private ThreadSafeClock _clock = null!;
     private SelfDefenseRegister<string> _register = null!;
 
     [SetUp]
     public void SetUp()
     {
-        this._clock = new ManualClock();
+        this._clock = new ThreadSafeClock();
         this._register = new SelfDefenseRegister<string>(this._clock);
     }
 
@@ -92,11 +93,11 @@ internal class SelfDefenseRegisterTests
 
     [TestCase(CombatantKind.Player, CombatantKind.Player, true)]
     [TestCase(CombatantKind.SummonedMonster, CombatantKind.Player, true)]
-    [TestCase(CombatantKind.DarkRaven, CombatantKind.Player, true)]
-    [TestCase(CombatantKind.Other, CombatantKind.Player, false)]
+    [TestCase(CombatantKind.Pet, CombatantKind.Player, true)]
+    [TestCase(CombatantKind.Monster, CombatantKind.Player, false)]
     [TestCase(CombatantKind.Player, CombatantKind.SummonedMonster, true)]
-    [TestCase(CombatantKind.Player, CombatantKind.DarkRaven, false)]
-    [TestCase(CombatantKind.Player, CombatantKind.Other, false)]
+    [TestCase(CombatantKind.Player, CombatantKind.Pet, false)]
+    [TestCase(CombatantKind.Player, CombatantKind.Monster, false)]
     [TestCase(CombatantKind.SummonedMonster, CombatantKind.SummonedMonster, true)]
     public void OwnersTakePart(CombatantKind attacker, CombatantKind target, bool starts)
     {

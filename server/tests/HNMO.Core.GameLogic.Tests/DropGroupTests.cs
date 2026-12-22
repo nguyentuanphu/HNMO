@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic.Tests;
 
+using HNMO.DataModel.Configuration;
+
 /// <summary>
 /// Tests which drop groups are selected, the money and the multipliers.
 /// </summary>
@@ -195,7 +197,7 @@ internal class DropGroupTests
     {
         var random = new ScriptedRandomSource();
 
-        var result = Generator(random).GenerateItemDrops(Kill(new DropItemGroup { Chance = 1 }, GroupOf(1, 0.5)));
+        var result = Generator(random).GenerateItemDrops(Kill(new DropGroupRule { Chance = 1 }, GroupOf(1, 0.5)));
 
         Assert.That((result.Items.Count, result.Money, random.Draws.Count), Is.EqualTo((0, 0u, 0)));
     }
@@ -206,7 +208,7 @@ internal class DropGroupTests
     {
         var random = new ScriptedRandomSource();
 
-        var result = Generator(random, Item(1)).GenerateItemDrops(Kill(new DropItemGroup { Chance = 1, ItemType = type }));
+        var result = Generator(random, Item(1)).GenerateItemDrops(Kill(new DropGroupRule { Chance = 1, ItemType = type }));
 
         Assert.That((result.Items.Count, result.Money, random.Draws.Count), Is.EqualTo((0, 0u, 0)));
     }
@@ -230,7 +232,7 @@ internal class DropGroupTests
     [TestCase(null, 49, false)]
     public void OnlyGroupsOfOthersAreFilteredByTheMonsterLevel(int? minimum, int? maximum, bool isRelevant)
     {
-        var group = new DropItemGroup { Chance = 1, PossibleItems = [Item(1)], MinimumMonsterLevel = minimum, MaximumMonsterLevel = maximum };
+        var group = new DropGroupRule { Chance = 1, PossibleItems = [Item(1)], MinimumMonsterLevel = minimum, MaximumMonsterLevel = maximum };
         var other = new DropMonster { Level = 50 };
 
         Assert.That(IsDropped(new MonsterKill { Monster = other, CharacterGroups = [group] }), Is.EqualTo(isRelevant));
@@ -243,7 +245,7 @@ internal class DropGroupTests
     public void AGroupCanBelongToOneMonster()
     {
         var monster = new DropMonster { Level = 50 };
-        var group = new DropItemGroup { Chance = 1, PossibleItems = [Item(1)], Monster = monster };
+        var group = new DropGroupRule { Chance = 1, PossibleItems = [Item(1)], Monster = monster };
 
         Assert.That(IsDropped(new MonsterKill { Monster = monster, QuestGroups = [group] }), Is.True);
         Assert.That(IsDropped(new MonsterKill { Monster = new DropMonster { Level = 50 }, QuestGroups = [group] }), Is.False);
@@ -262,7 +264,7 @@ internal class DropGroupTests
     {
         var item = new DropItemDefinition { Number = 1, DropLevel = type == SpecialItemType.Excellent ? 25 : 50 };
         var monster = new DropMonster { Level = 50 };
-        var group = new DropItemGroup { Chance = 0.1, ItemType = type, PossibleItems = hasOwnItems ? [item] : [], Monster = hasMonster ? monster : null };
+        var group = new DropGroupRule { Chance = 0.1, ItemType = type, PossibleItems = hasOwnItems ? [item] : [], Monster = hasMonster ? monster : null };
         var random = new ScriptedRandomSource(0.5, 0);
 
         var result = Generator(random, item).GenerateItemDrops(
@@ -276,7 +278,7 @@ internal class DropGroupTests
     [Test]
     public void TheHappyHourCanLiftTheSumOfTheChancesAboveOne()
     {
-        var excellent = new DropItemGroup { Chance = 0.25, ItemType = SpecialItemType.Excellent };
+        var excellent = new DropGroupRule { Chance = 0.25, ItemType = SpecialItemType.Excellent };
         var kill = new MonsterKill
         {
             Monster = new DropMonster { Level = 50 },
@@ -340,7 +342,7 @@ internal class DropGroupTests
     [Test]
     public void TheMoneyOfSeveralGroupsIsAdded()
     {
-        var group = new DropItemGroup { Chance = 1, ItemType = SpecialItemType.Money };
+        var group = new DropGroupRule { Chance = 1, ItemType = SpecialItemType.Money };
         var monster = new DropMonster { MaximumItemDrops = 3, DropItemGroups = [group, group] };
 
         var result = Generator(new ScriptedRandomSource()).GenerateItemDrops(new MonsterKill { Monster = monster, GainedExperience = 3 });
@@ -400,7 +402,7 @@ internal class DropGroupTests
     [Test]
     public void TheMoneyTableIsRolledOnceForAKill()
     {
-        var money = new DropItemGroup { Chance = 1, ItemType = SpecialItemType.Money };
+        var money = new DropGroupRule { Chance = 1, ItemType = SpecialItemType.Money };
         var random = new ScriptedRandomSource(0, 1500, 0.5, 0);
         var kill = new MonsterKill
         {
@@ -437,7 +439,7 @@ internal class DropGroupTests
         var configuration = new DropConfiguration { ExcellentItemDropLevelDelta = delta, Items = [new DropItemDefinition { Number = 1, DropLevel = 0 }] };
         var generator = new DefaultDropGenerator(configuration, new ScriptedRandomSource(0, 0));
 
-        var result = generator.GenerateItemDrop([new DropItemGroup { Chance = 1, ItemType = SpecialItemType.Excellent }]);
+        var result = generator.GenerateItemDrop([new DropGroupRule { Chance = 1, ItemType = SpecialItemType.Excellent }]);
 
         Assert.That(result.Items, Has.Count.EqualTo(expected));
     }
@@ -492,17 +494,17 @@ internal class DropGroupTests
 
     private static DropItemDefinition Item(int number) => new() { Number = number };
 
-    private static DropItemGroup GroupOf(int number, double chance, SpecialItemType type = SpecialItemType.None)
+    private static DropGroupRule GroupOf(int number, double chance, SpecialItemType type = SpecialItemType.None)
         => new() { Chance = chance, ItemType = type, PossibleItems = [Item(number)] };
 
-    private static MonsterKill Kill(params DropItemGroup[] groups) => Kill(1, groups);
+    private static MonsterKill Kill(params DropGroupRule[] groups) => Kill(1, groups);
 
-    private static MonsterKill Kill(int limit, params DropItemGroup[] groups)
+    private static MonsterKill Kill(int limit, params DropGroupRule[] groups)
         => new() { Monster = new DropMonster { Level = 50, MaximumItemDrops = limit, DropItemGroups = groups } };
 
     private static MonsterKill MoneyKill(double experience, DropRates rates, ZenTableEntry? table = null, int level = 50)
     {
-        var group = new DropItemGroup { Chance = 1, ItemType = SpecialItemType.Money };
+        var group = new DropGroupRule { Chance = 1, ItemType = SpecialItemType.Money };
         return new() { Monster = new DropMonster { Level = level }, GainedExperience = experience, MapGroups = [group], Rates = rates, ZenTable = table };
     }
 

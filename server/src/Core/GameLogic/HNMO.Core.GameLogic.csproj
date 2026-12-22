@@ -18,6 +18,10 @@
 
   <ItemGroup>
     <ProjectReference Include="..\AttributeSystem\HNMO.Core.AttributeSystem.csproj" />
+    <ProjectReference Include="..\DataModel\HNMO.Core.DataModel.csproj" />
+    <ProjectReference Include="..\Interfaces\HNMO.Core.Interfaces.csproj" />
+    <ProjectReference Include="..\Persistence\HNMO.Core.Persistence.csproj" />
+    <ProjectReference Include="..\PlugIns\HNMO.Core.PlugIns.csproj" />
     <ProjectReference Include="..\Pathfinding\HNMO.Core.Pathfinding.csproj" />
   </ItemGroup>
 

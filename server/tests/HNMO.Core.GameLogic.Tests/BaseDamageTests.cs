@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic.Tests;
 
+using HNMO.DataModel.Configuration;
+
 /// <summary>
 /// Tests the range of the damage before it is rolled.
 /// </summary>

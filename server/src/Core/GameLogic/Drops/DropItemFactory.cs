@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic;
 
+using HNMO.DataModel.Configuration;
+
 /// <summary>
 /// Creates the item of a selected drop group.
 /// </summary>
@@ -33,7 +35,7 @@ internal sealed class DropItemFactory
     /// <param name="random">The random source.</param>
     /// <param name="levelRandom">The random source for the level of options and ancient bonuses.</param>
     /// <returns>The item, or <c>null</c> when no item fits.</returns>
-    public GeneratedItem? Create(DropItemGroup group, IReadOnlyList<DropItemDefinition> ownItems, int? monsterLevel, IRandomizer random, IRandomizer levelRandom)
+    public GeneratedItem? Create(DropGroupRule group, IReadOnlyList<DropItemDefinition> ownItems, int? monsterLevel, IRandomizer random, IRandomizer levelRandom)
     {
         var hasOwnItems = ownItems.Count > 0;
         var candidates = (hasOwnItems ? ownItems : this.FindGeneralItems(group.ItemType, monsterLevel))
@@ -63,7 +65,7 @@ internal sealed class DropItemFactory
         return item;
     }
 
-    private static void AddExcellentOptions(GeneratedItem item, DropItemGroup group, IRandomizer random)
+    private static void AddExcellentOptions(GeneratedItem item, DropGroupRule group, IRandomizer random)
     {
         if (item.Definition.OptionPools.FirstOrDefault(pool => pool.Contains(ItemOptionKind.Excellent)) is not { } excellent)
         {
@@ -125,7 +127,7 @@ internal sealed class DropItemFactory
             && (definition.MaximumSockets > 0) == (type == SpecialItemType.SocketItem));
     }
 
-    private void AddOptions(GeneratedItem item, DropItemGroup group, IRandomizer random, IRandomizer levelRandom)
+    private void AddOptions(GeneratedItem item, DropGroupRule group, IRandomizer random, IRandomizer levelRandom)
     {
         this.AddRandomOptions(item, random, levelRandom);
         if (item.Definition.MaximumSockets > 0)

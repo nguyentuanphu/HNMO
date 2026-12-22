@@ -14,7 +14,7 @@ public readonly record struct Combatant<TPlayer>(CombatantKind Kind, TPlayer? Pl
     where TPlayer : class
 {
     /// <summary>Gets the player who is responsible for an attack of this participant.</summary>
-    internal TPlayer? Aggressor => this.Kind == CombatantKind.Other ? null : this.Player;
+    internal TPlayer? Aggressor => this.Kind is CombatantKind.Player or CombatantKind.SummonedMonster or CombatantKind.Pet ? this.Player : null;
 
     /// <summary>Gets the player who may defend against an attack on this participant.</summary>
     internal TPlayer? Victim => this.Kind is CombatantKind.Player or CombatantKind.SummonedMonster ? this.Player : null;

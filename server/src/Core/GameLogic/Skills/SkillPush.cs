@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.Skills;
 
+using HNMO.DataModel.Configuration;
 using HNMO.Pathfinding;
 
 /// <summary>The rule of skills which push their target away from the attacker.</summary>

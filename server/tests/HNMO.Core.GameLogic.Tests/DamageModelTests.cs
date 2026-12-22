@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.Tests;
 
+using HNMO.DataModel.Configuration;
 using static HNMO.GameLogic.CombatAttribute;
 
 /// <summary>

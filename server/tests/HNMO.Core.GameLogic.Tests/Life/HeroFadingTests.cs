@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic.Tests;
 
+using HNMO.DataModel.Entities;
+
 /// <summary>
 /// Tests how the hero states end. There is no realm switch.
 /// </summary>

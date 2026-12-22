@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic.Tests;
 
+using HNMO.DataModel.Configuration;
+
 /// <summary>
 /// Tests which items drop and what they are like.
 /// </summary>
@@ -125,7 +127,7 @@ internal class DropItemTests
             var random = new ScriptedRandomSource(0, 0.5, 0, roll);
             var configuration = new DropConfiguration { Items = [definition], MaximumItemOptionLevelDrop = limit };
 
-            var item = Generate(random, configuration, new DropItemGroup { Chance = 1, ItemType = SpecialItemType.RandomItem }, 0)!;
+            var item = Generate(random, configuration, new DropGroupRule { Chance = 1, ItemType = SpecialItemType.RandomItem }, 0)!;
 
             Assert.That(item.Options.Single().Level, Is.EqualTo(expected[roll]));
             Assert.That(random.Draws[^1], Is.EqualTo($"int 0..{expected.Length}"));
@@ -266,7 +268,7 @@ internal class DropItemTests
         var definition = new DropItemDefinition { Durability = 40, MaximumItemLevel = 11 };
         var random = new ScriptedRandomSource(0);
 
-        var item = Generate(random, new DropConfiguration(), new DropItemGroup { Chance = 1, PossibleItems = [definition], ItemLevel = level }, 100)!;
+        var item = Generate(random, new DropConfiguration(), new DropGroupRule { Chance = 1, PossibleItems = [definition], ItemLevel = level }, 100)!;
 
         Assert.That((item.Level, item.Durability, random.Draws.Count), Is.EqualTo((expected, 40, 1)));
     }
@@ -275,7 +277,7 @@ internal class DropItemTests
     public void AGroupDoesNotSetTheLevelOfGeneralItems()
     {
         var definition = new DropItemDefinition { DropLevel = 50, Durability = 40, MaximumItemLevel = 11 };
-        var group = new DropItemGroup { Chance = 1, ItemType = SpecialItemType.RandomItem, ItemLevel = 9 };
+        var group = new DropGroupRule { Chance = 1, ItemType = SpecialItemType.RandomItem, ItemLevel = 9 };
 
         var item = Generate(new ScriptedRandomSource(0), new DropConfiguration { Items = [definition] }, group, 53)!;
 
@@ -287,7 +289,7 @@ internal class DropItemTests
     public void AMonsterAlwaysDropsItsOwnItems()
     {
         DropItemDefinition[] items = [new() { DropLevel = 51 }, new() { MaximumDropLevel = 49 }, new() { IsActive = false }, new() { DropLevel = 1, MaximumDropLevel = 50 }];
-        var group = new DropItemGroup { Chance = 1, ItemType = SpecialItemType.Excellent, PossibleItems = items };
+        var group = new DropGroupRule { Chance = 1, ItemType = SpecialItemType.Excellent, PossibleItems = items };
         var own = new ScriptedRandomSource(0);
         var others = new ScriptedRandomSource(0);
 
@@ -303,7 +305,7 @@ internal class DropItemTests
     [Test]
     public void AGroupCountsAsTheMonstersOwnWhereverItComesFrom()
     {
-        var group = new DropItemGroup { Chance = 1, PossibleItems = [new() { DropLevel = 99 }] };
+        var group = new DropGroupRule { Chance = 1, PossibleItems = [new() { DropLevel = 99 }] };
         var monster = new DropMonster { Level = 50, MaximumItemDrops = 2, DropItemGroups = [group] };
 
         var result = new DefaultDropGenerator(new DropConfiguration(), new ScriptedRandomSource(0, 0))
@@ -322,7 +324,7 @@ internal class DropItemTests
     public void AGroupCanChangeTheExcellentOptions(int? maximum, float? chance, int expected, int rolls)
     {
         var definition = new DropItemDefinition { Durability = 10, OptionPools = [ExcellentPool] };
-        var group = new DropItemGroup
+        var group = new DropGroupRule
         {
             Chance = 1,
             ItemType = SpecialItemType.Excellent,
@@ -349,7 +351,7 @@ internal class DropItemTests
         var definition = new DropItemDefinition { MaximumSockets = 5 };
         var random = new ScriptedRandomSource(0, 3);
 
-        var item = Generate(random, new DropConfiguration(), new DropItemGroup { Chance = 1, ItemType = type, PossibleItems = [definition] }, 1)!;
+        var item = Generate(random, new DropConfiguration(), new DropGroupRule { Chance = 1, ItemType = type, PossibleItems = [definition] }, 1)!;
 
         Assert.That(item.SocketCount, Is.EqualTo(3));
         Assert.That(random.Draws, Is.EqualTo(new[] { "int 0..1", "int 1..6" }));
@@ -359,13 +361,13 @@ internal class DropItemTests
     public void ExcellentItemsNeverHaveSockets()
     {
         DropItemDefinition[] items = [new() { MaximumSockets = 5 }, new()];
-        var group = new DropItemGroup { Chance = 1, ItemType = SpecialItemType.Excellent, PossibleItems = items };
+        var group = new DropGroupRule { Chance = 1, ItemType = SpecialItemType.Excellent, PossibleItems = items };
         var random = new ScriptedRandomSource(0);
         Assert.That(Generate(random, new DropConfiguration(), group, 1)!.Definition, Is.SameAs(items[1]));
         Assert.That(random.Draws, Is.EqualTo(new[] { "int 0..1" }));
 
         // The general items don't fill in for a list without a fitting item.
-        group = new DropItemGroup { Chance = 1, ItemType = SpecialItemType.Excellent, PossibleItems = [items[0]] };
+        group = new DropGroupRule { Chance = 1, ItemType = SpecialItemType.Excellent, PossibleItems = [items[0]] };
         random = new ScriptedRandomSource();
         Assert.That(Generate(random, new DropConfiguration { Items = [new()] }, group, 25), Is.Null);
         Assert.That(random.Draws, Is.Empty);
@@ -376,7 +378,7 @@ internal class DropItemTests
     public void OptionLevelsHaveTheirOwnRandomSource()
     {
         var (random, levels) = (new ScriptedRandomSource(0, 0.1, 0, 0.2, 0, 10, 0), new ScriptedRandomSource(0, 1, 1));
-        var group = new DropItemGroup { Chance = 1, ItemType = SpecialItemType.Ancient };
+        var group = new DropGroupRule { Chance = 1, ItemType = SpecialItemType.Ancient };
         var kill = new MonsterKill { Monster = new DropMonster { DropItemGroups = [group] } };
 
         var item = new DefaultDropGenerator(new DropConfiguration { Items = [Kris] }, random, levels).GenerateItemDrops(kill).Items.Single();
@@ -406,7 +408,7 @@ internal class DropItemTests
         var definition = new DropItemDefinition { CanHaveSkill = true };
         var random = new ScriptedRandomSource(0, 90);
 
-        var item = Generate(random, new DropConfiguration(), new DropItemGroup { Chance = 1, ItemType = type, PossibleItems = [definition] }, 1)!;
+        var item = Generate(random, new DropConfiguration(), new DropGroupRule { Chance = 1, ItemType = type, PossibleItems = [definition] }, 1)!;
 
         Assert.That(item.HasSkill, Is.EqualTo(expected));
         Assert.That(random.Draws, Is.EqualTo(new[] { "int 0..1", "int 0..100" }));
@@ -445,7 +447,7 @@ internal class DropItemTests
         var definition = new DropItemDefinition { Durability = 40, Sets = [new ItemSetMembership(false)] };
         var random = new ScriptedRandomSource(0);
 
-        var item = Generate(random, new DropConfiguration(), new DropItemGroup { Chance = 1, ItemType = SpecialItemType.Ancient, PossibleItems = [definition] }, 1)!;
+        var item = Generate(random, new DropConfiguration(), new DropGroupRule { Chance = 1, ItemType = SpecialItemType.Ancient, PossibleItems = [definition] }, 1)!;
 
         Assert.That((item.IsAncient, item.Durability, item.Options.Count), Is.EqualTo((false, 40, 0)));
         Assert.That(random.Draws, Is.EqualTo(new[] { "int 0..1" }));
@@ -470,7 +472,7 @@ internal class DropItemTests
     public void TheLevelDeltaOfExcellentItemsCanBeSet(int delta, int lowest, int highest)
     {
         var configuration = new DropConfiguration { Items = [new() { DropLevel = 50 }], ExcellentItemDropLevelDelta = delta };
-        var group = new DropItemGroup { Chance = 1, ItemType = SpecialItemType.Excellent };
+        var group = new DropGroupRule { Chance = 1, ItemType = SpecialItemType.Excellent };
 
         var levels = Enumerable.Range(0, 150).Where(level => Generate(new ScriptedRandomSource(0), configuration, group, level) is not null);
 
@@ -492,7 +494,7 @@ internal class DropItemTests
             var level = input.Next(0, 80);
             var random = new SeededRandomSource(round);
 
-            var item = Generate(random, new DropConfiguration { Items = items }, new DropItemGroup { Chance = 1, ItemType = type }, level);
+            var item = Generate(random, new DropConfiguration { Items = items }, new DropGroupRule { Chance = 1, ItemType = type }, level);
 
             var candidates = items.Where(definition => IsCandidate(definition, type, level)).ToArray();
             if (item is null)
@@ -555,9 +557,9 @@ internal class DropItemTests
     }
 
     private static GeneratedItem? Generate(IRandomizer random, SpecialItemType type, int monsterLevel, params DropItemDefinition[] items)
-        => Generate(random, new DropConfiguration { Items = items }, new DropItemGroup { Chance = 1, ItemType = type }, monsterLevel);
+        => Generate(random, new DropConfiguration { Items = items }, new DropGroupRule { Chance = 1, ItemType = type }, monsterLevel);
 
-    private static GeneratedItem? Generate(IRandomizer random, DropConfiguration configuration, DropItemGroup group, int monsterLevel)
+    private static GeneratedItem? Generate(IRandomizer random, DropConfiguration configuration, DropGroupRule group, int monsterLevel)
     {
         var kill = new MonsterKill { Monster = new DropMonster { Level = monsterLevel, DropItemGroups = [group] } };
         return new DefaultDropGenerator(configuration, random, random).GenerateItemDrops(kill).Items.SingleOrDefault();

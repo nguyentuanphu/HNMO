@@ -7,7 +7,7 @@ namespace HNMO.GameLogic;
 /// <summary>
 /// A drop group of a box or an event: it draws the item level from a range and can give a fixed amount of money.
 /// </summary>
-public sealed class BoxDropItemGroup : DropItemGroup
+public sealed class BoxDropItemGroup : DropGroupRule
 {
     /// <summary>Gets the lowest item level.</summary>
     public int MinimumLevel { get; init; }

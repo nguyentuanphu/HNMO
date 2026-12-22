@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic.Tests;
 
+using HNMO.DataModel.Configuration.Items;
+
 /// <summary>
 /// Tests the prices of items.
 /// </summary>
@@ -96,7 +98,7 @@ internal class ItemPriceCalculatorTests
             OptionLevel = 2,
             OptionCount = 5,
             HealthRecoveryOptionLevel = 3,
-            PriceDefinition = new ItemPriceDefinition { BasePriceFormula = "a formula" },
+            PriceDefinition = new ItemPriceRule { BasePriceFormula = "a formula" },
         };
 
         Assert.That(new ItemPriceCalculator(formulas).CalculateBasePrice(item), Is.EqualTo(1234));
@@ -108,13 +110,13 @@ internal class ItemPriceCalculatorTests
     {
         var formulas = new Formulas(-7_000_000_000);
         var calculator = new ItemPriceCalculator(formulas);
-        var both = new ItemPriceDefinition { PricePerLevel = new Dictionary<int, long> { [2] = 500, [3] = 7_000_000_000 }, BasePriceFormula = "x" };
+        var both = new ItemPriceRule { PricePerLevel = new Dictionary<int, long> { [2] = 500, [3] = 7_000_000_000 }, BasePriceFormula = "x" };
 
         Assert.That(calculator.CalculateBasePrice(new PricedItem { Level = 2, PriceDefinition = both }), Is.EqualTo(500));
         Assert.That(calculator.CalculateBasePrice(new PricedItem { Level = 3, PriceDefinition = both }), Is.EqualTo(Limit));
         Assert.That(formulas.Calls, Is.Empty);
         Assert.That(calculator.CalculateBasePrice(new PricedItem { Level = 1, PriceDefinition = both }), Is.EqualTo(-Limit));
-        Assert.That(calculator.CalculateBasePrice(new PricedItem { DropLevel = 10, PriceDefinition = new ItemPriceDefinition { BasePriceFormula = " " } }), Is.EqualTo(725));
+        Assert.That(calculator.CalculateBasePrice(new PricedItem { DropLevel = 10, PriceDefinition = new ItemPriceRule { BasePriceFormula = " " } }), Is.EqualTo(725));
         Assert.That(() => new ItemPriceCalculator().CalculateBasePrice(new PricedItem { PriceDefinition = both }), Throws.InvalidOperationException);
     }
 
@@ -159,7 +161,7 @@ internal class ItemPriceCalculatorTests
     [TestCase(ItemPriceModifiers.Skill, 2527)]
     [TestCase(ItemPriceModifiers.Luck, 1263)]
     [TestCase(ItemPriceModifiers.Option, 2426)]
-    [TestCase(ItemPriceModifiers.Wing, 1578)]
+    [TestCase(ItemPriceModifiers.WingOption, 1578)]
     [TestCase(ItemPriceModifiers.Excellent, 8088)]
     [TestCase(ItemPriceModifiers.None, 1011)]
     public void EachModifierCanBeEnabled(ItemPriceModifiers modifiers, long expected)
@@ -236,7 +238,7 @@ internal class ItemPriceCalculatorTests
             BaseDurability = 100,
             IsTrainablePet = isPet,
             IsWearable = isWearable,
-            PriceDefinition = new ItemPriceDefinition { PricePerLevel = new Dictionary<int, long> { [0] = 300_000 }, SellingPriceRounding = rounding },
+            PriceDefinition = new ItemPriceRule { PricePerLevel = new Dictionary<int, long> { [0] = 300_000 }, SellingPriceRounding = rounding },
         };
 
         Assert.That(new ItemPriceCalculator().CalculateSellingPrice(item), Is.EqualTo(expected));
@@ -266,7 +268,7 @@ internal class ItemPriceCalculatorTests
         var item = new PricedItem
         {
             IsWearable = false,
-            PriceDefinition = new ItemPriceDefinition { PricePerLevel = new Dictionary<int, long> { [0] = 11_398 }, SellingPriceRounding = rounding },
+            PriceDefinition = new ItemPriceRule { PricePerLevel = new Dictionary<int, long> { [0] = 11_398 }, SellingPriceRounding = rounding },
         };
 
         Assert.That(new ItemPriceCalculator().CalculateSellingPrice(item), Is.EqualTo(expected));
@@ -377,7 +379,7 @@ internal class ItemPriceCalculatorTests
     private static PricedItem Priced(long price, ItemPriceModifiers modifiers = ItemPriceModifiers.All, ItemPriceQuantity quantity = ItemPriceQuantity.None, int level = 0)
     {
         var prices = new Dictionary<int, long> { [level] = price };
-        return new PricedItem { PriceDefinition = new ItemPriceDefinition { PricePerLevel = prices, Modifiers = modifiers, Quantity = quantity } };
+        return new PricedItem { PriceDefinition = new ItemPriceRule { PricePerLevel = prices, Modifiers = modifiers, Quantity = quantity } };
     }
 
     private sealed class Formulas(long result) : IItemPriceFormulaEvaluator

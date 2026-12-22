@@ -9,7 +9,7 @@ namespace HNMO.GameLogic.Tests;
 /// </summary>
 internal sealed record PricedItem : IPricedItem
 {
-    public ItemPriceDefinition? PriceDefinition { get; init; }
+    public ItemPriceRule? PriceDefinition { get; init; }
 
     public double Durability { get; init; }
 

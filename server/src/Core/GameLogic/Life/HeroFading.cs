@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic;
 
+using HNMO.DataModel.Entities;
+
 /// <summary>
 /// The way of the hero states back to <see cref="HeroState.Normal"/>. It is the same in all realms.
 /// </summary>

@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic;
 
+using HNMO.DataModel.Entities;
+
 /// <summary>
 /// The circumstances of a fight between two players.
 /// </summary>

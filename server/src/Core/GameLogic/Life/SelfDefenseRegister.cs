@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic;
 
+using HNMO.DataModel.Entities;
+
 /// <summary>
 /// Knows which players may defend themselves against which aggressors. It is safe for use by several threads.
 /// </summary>

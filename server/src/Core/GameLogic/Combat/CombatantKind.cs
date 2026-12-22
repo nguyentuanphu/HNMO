@@ -15,7 +15,10 @@ public enum CombatantKind
     /// <summary>A pet which attacks for its owner, such as the dark raven.</summary>
     Pet,
 
-    /// <summary>A monster.</summary>
+    /// <summary>A monster which a player summoned.</summary>
+    SummonedMonster,
+
+    /// <summary>Any other monster.</summary>
     Monster,
 
     /// <summary>A trap.</summary>

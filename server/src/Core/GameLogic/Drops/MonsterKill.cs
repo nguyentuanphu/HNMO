@@ -16,13 +16,13 @@ public sealed class MonsterKill
     public double GainedExperience { get; init; }
 
     /// <summary>Gets the drop groups of the character.</summary>
-    public IReadOnlyList<DropItemGroup> CharacterGroups { get; init; } = [];
+    public IReadOnlyList<DropGroupRule> CharacterGroups { get; init; } = [];
 
     /// <summary>Gets the drop groups of the map.</summary>
-    public IReadOnlyList<DropItemGroup> MapGroups { get; init; } = [];
+    public IReadOnlyList<DropGroupRule> MapGroups { get; init; } = [];
 
     /// <summary>Gets the quest drop groups of the party or the character.</summary>
-    public IReadOnlyList<DropItemGroup> QuestGroups { get; init; } = [];
+    public IReadOnlyList<DropGroupRule> QuestGroups { get; init; } = [];
 
     /// <summary>Gets the money table entry of the map, if there is one.</summary>
     public ZenTableEntry? ZenTable { get; init; }

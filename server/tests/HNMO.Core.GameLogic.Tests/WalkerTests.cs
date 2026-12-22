@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.Tests;
 
 using System.Threading;
+using HNMO.DataModel.Configuration;
 using HNMO.Pathfinding;
 
 /// <summary>

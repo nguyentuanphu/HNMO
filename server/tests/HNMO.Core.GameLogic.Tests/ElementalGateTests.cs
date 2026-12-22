@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.Tests;
 
+using HNMO.DataModel.Configuration;
 using HNMO.Pathfinding;
 
 /// <summary>

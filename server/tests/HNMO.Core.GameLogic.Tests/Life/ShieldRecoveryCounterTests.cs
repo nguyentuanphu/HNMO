@@ -23,7 +23,7 @@ internal class ShieldRecoveryCounterTests
     [TestCase(30.0, true, 3f)]
     public void ShieldRecoversSomeTimeAfterAHit(double seconds, bool recovers, float ramp)
     {
-        var clock = new ManualClock();
+        var clock = new ThreadSafeClock();
         var counter = new ShieldRecoveryCounter(clock, 100);
         clock.Advance(60);
         counter.Update();
@@ -40,7 +40,7 @@ internal class ShieldRecoveryCounterTests
     [Test]
     public void TimeCountsFromEnteringTheWorld()
     {
-        var clock = new ManualClock();
+        var clock = new ThreadSafeClock();
         var counter = new ShieldRecoveryCounter(clock, 1);
         Assert.That(counter.Hiatus, Is.Zero);
 
@@ -56,7 +56,7 @@ internal class ShieldRecoveryCounterTests
     [Test]
     public void NothingCountsWithoutAShield()
     {
-        var clock = new ManualClock();
+        var clock = new ThreadSafeClock();
         var counter = new ShieldRecoveryCounter(clock, 0);
         clock.Advance(100);
         counter.Update();
@@ -66,8 +66,8 @@ internal class ShieldRecoveryCounterTests
 
     [TestCase(1u, CombatantKind.Player, true)]
     [TestCase(1u, CombatantKind.SummonedMonster, true)]
-    [TestCase(1u, CombatantKind.DarkRaven, false)]
-    [TestCase(1u, CombatantKind.Other, false)]
+    [TestCase(1u, CombatantKind.Pet, false)]
+    [TestCase(1u, CombatantKind.Monster, false)]
     [TestCase(0u, CombatantKind.Player, false)]
     [TestCase(0u, CombatantKind.SummonedMonster, false)]
     public void HitsOfOtherPlayersReset(uint shieldDamage, CombatantKind attacker, bool resets)
@@ -96,7 +96,7 @@ internal class ShieldRecoveryCounterTests
     [Test]
     public void TickAfterAResetAddsItsWholeSecond()
     {
-        var clock = new ManualClock();
+        var clock = new ThreadSafeClock();
         var counter = new ShieldRecoveryCounter(clock, 100);
         clock.Advance(0.75);
         counter.OnHit(5, CombatantKind.Player);
@@ -117,7 +117,7 @@ internal class ShieldRecoveryCounterTests
     {
         const int Rounds = 10_000;
         var timeLimit = TimeSpan.FromSeconds(2);
-        var clock = new ManualClock();
+        var clock = new ThreadSafeClock();
         var counter = new ShieldRecoveryCounter(clock, 100);
         var updates = 0L;
         var isDone = false;
@@ -167,7 +167,7 @@ internal class ShieldRecoveryCounterTests
 
     private static ShieldRecoveryCounter CreateAfter(double seconds)
     {
-        var clock = new ManualClock();
+        var clock = new ThreadSafeClock();
         var counter = new ShieldRecoveryCounter(clock, 100);
         clock.Advance(seconds);
         counter.Update();

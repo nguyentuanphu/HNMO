@@ -19,5 +19,5 @@ public sealed class DropMonster
     public int MaximumItemDrops { get; init; } = 1;
 
     /// <summary>Gets the monster's own drop groups.</summary>
-    public IReadOnlyList<DropItemGroup> DropItemGroups { get; init; } = [];
+    public IReadOnlyList<DropGroupRule> DropItemGroups { get; init; } = [];
 }
