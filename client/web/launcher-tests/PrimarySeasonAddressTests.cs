@@ -1,0 +1,149 @@
+// <copyright file="PrimarySeasonAddressTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Launcher.Tests;
+
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text.Json;
+using HNMO.Interfaces;
+using HNMO.Web;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using NUnit.Framework;
+
+/// <summary>
+/// A host without a Hub link whose only old season isn't the first one which is on, as after an update from 1.0.7
+/// (which had no switch for Season 6.3): every address HNMO shows belongs to the season which runs.
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public sealed class PrimarySeasonAddressTests
+{
+    private const int AdminPort = 28095;
+    private const int GamePort = 24406;
+
+    private string _folder = null!;
+
+    [SetUp]
+    public void SetUp()
+    {
+        this._folder = Path.Combine(Path.GetTempPath(), $"hnmo-primary-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(Path.Combine(this._folder, "save"));
+        GrandfatherSealStore.StoreDirectoryOverrideForTests = Path.Combine(this._folder, "seal");
+        GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = null;
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        GrandfatherSealStore.StoreDirectoryOverrideForTests = null;
+        GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = null;
+        Directory.Delete(this._folder, recursive: true);
+    }
+
+    [TestCase("s9", "s6,s9", true, "s9")]
+    [TestCase("classic", "s9,classic", true, "classic")]
+    [TestCase("classic", "s6,s9,arena,classic", true, "classic")]
+    [TestCase("s9", "s6,s9", false, "s6")]
+    [TestCase("", "s6,s9", true, "s6")]
+    [TestCase("", "s9,classic", false, "classic")]
+    public async Task EveryAddressBelongsToTheSeasonWhichRunsAsync(string old, string on, bool hasSeasonNineData, string runs)
+    {
+        var options = this.CreateOptions(old, on, hasSeasonNineData);
+        var launcher = new GameLauncher(options, this._folder, new StubLifetime(), NullLogger<GameLauncher>.Instance);
+        var admin = AdminPort + HnmoSeasonInstance.AdminPortOffsetFor(runs);
+        var game = GamePort + HnmoSeasonInstance.PortOffsetFor(runs);
+        Assert.Multiple(() =>
+        {
+            Assert.That(launcher.PrimarySeason, Is.EqualTo(runs));
+            Assert.That(new Uri(launcher.PrimaryAdminUrl).Port, Is.EqualTo(admin));
+            Assert.That(launcher.PrimaryConnectServerPort, Is.EqualTo(game));
+            Assert.That(options.PrimarySeason(), Is.EqualTo(runs));
+            Assert.That(new Uri(options.PrimaryAdminUrl).Port, Is.EqualTo(admin));
+            Assert.That(options.PrimaryConnectServerPort, Is.EqualTo(game));
+            Assert.That(ControlEndpoints.ResolvePrimaryConnectServerPort(launcher, options), Is.EqualTo(game));
+            Assert.That(ControlEndpoints.ResolvePrimaryConnectServerPort(null, options, HostSettingsStore.TryLoad(options.SettingsFilePath!)), Is.EqualTo(game));
+        });
+
+        foreach (var withLauncher in new[] { true, false })
+        {
+            var builder = WebApplication.CreateBuilder();
+            builder.Logging.ClearProviders();
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            builder.Services.AddHttpClient();
+            await using var app = builder.Build();
+            using var http = new HttpClient();
+            ControlEndpoints.Map(app, withLauncher ? launcher : null, null, options, this._folder, this._folder, http, NullLogger.Instance);
+            await app.StartAsync();
+            var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+            using var client = new HttpClient { BaseAddress = new Uri(address) };
+            client.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, options.HostSetupToken);
+
+            var status = await client.GetFromJsonAsync<JsonElement>("/api/control/status");
+            var ports = await client.GetFromJsonAsync<JsonElement>("/api/control/ports");
+            int Port(string service) => ports.EnumerateArray().Single(p => p.GetProperty("service").GetString() == service).GetProperty("port").GetInt32();
+            Assert.Multiple(() =>
+            {
+                Assert.That(new Uri(status.GetProperty("adminUrl").GetString()!).Port, Is.EqualTo(admin));
+                Assert.That(status.GetProperty("ports").GetProperty("admin").GetInt32(), Is.EqualTo(admin));
+                Assert.That(status.GetProperty("ports").GetProperty("connectServer").GetInt32(), Is.EqualTo(game));
+                Assert.That(Port("admin"), Is.EqualTo(admin));
+                Assert.That(Port("game"), Is.EqualTo(game));
+            });
+            await app.StopAsync();
+        }
+    }
+
+    private LauncherOptions CreateOptions(string old, string on, bool hasSeasonNineData)
+    {
+        var seasons = on.Split(',');
+        var save = Path.Combine(this._folder, "save");
+        var settingsPath = Path.Combine(save, HostSettingsStore.FileName);
+        HostSettingsStore.Save(settingsPath, new HostSettings
+        {
+            AdminPort = AdminPort,
+            ConnectServerPort = GamePort,
+            SeasonSixEnabled = seasons.Contains("s6"),
+            SeasonNineEnabled = seasons.Contains("s9"),
+            ArenaEnabled = seasons.Contains("arena"),
+            ClassicEnabled = seasons.Contains("classic"),
+        });
+
+        // The check of the old databases at the first start of 1.0.8; afterwards only its record counts.
+        GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = _ => old.Split(',', StringSplitOptions.RemoveEmptyEntries);
+        GrandfatherSealStore.EvaluateOrRecordFirstStart(save);
+        GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = null;
+        return new LauncherOptions
+        {
+            Enabled = true,
+            SavePath = save,
+            SettingsFilePath = settingsPath,
+            AdminUrl = $"http://127.0.0.1:{AdminPort}",
+            ConnectServerPort = GamePort,
+            DatabasePort = 25432,
+            SeasonNineDataAvailable = hasSeasonNineData,
+            HostSetupToken = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32)),
+        };
+    }
+
+    private sealed class StubLifetime : IHostApplicationLifetime
+    {
+        public CancellationToken ApplicationStarted => CancellationToken.None;
+
+        public CancellationToken ApplicationStopping => CancellationToken.None;
+
+        public CancellationToken ApplicationStopped => CancellationToken.None;
+
+        public void StopApplication()
+        {
+        }
+    }
+}

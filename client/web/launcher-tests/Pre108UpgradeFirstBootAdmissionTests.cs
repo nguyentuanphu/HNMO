@@ -33,6 +33,7 @@ public sealed class Pre108UpgradeFirstBootAdmissionTests
     private TimeSpan _savedGracefulShutdownTimeout;
     private TimeSpan _savedProcessKillWaitTimeout;
     private TimeSpan _savedEndpointWaitWindow;
+    private TimeSpan _savedSyncWaitTimeout;
 
     [SetUp]
     public void SetUp()
@@ -44,6 +45,10 @@ public sealed class Pre108UpgradeFirstBootAdmissionTests
         GameLauncher.GracefulShutdownTimeout = TimeSpan.FromSeconds(5);
         GameLauncher.ProcessKillWaitTimeout = TimeSpan.FromSeconds(2);
         GameLauncher.EndpointWaitWindow = TimeSpan.FromSeconds(30);
+
+        // A slow computer needs longer than 15 seconds for some starts; the answer would then be "accepted", not "done".
+        this._savedSyncWaitTimeout = GameLauncher.ControlSyncWaitTimeout;
+        GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromSeconds(60);
     }
 
     [TearDown]
@@ -53,6 +58,7 @@ public sealed class Pre108UpgradeFirstBootAdmissionTests
         GameLauncher.GracefulShutdownTimeout = this._savedGracefulShutdownTimeout;
         GameLauncher.ProcessKillWaitTimeout = this._savedProcessKillWaitTimeout;
         GameLauncher.EndpointWaitWindow = this._savedEndpointWaitWindow;
+        GameLauncher.ControlSyncWaitTimeout = this._savedSyncWaitTimeout;
     }
 
     [Test]
@@ -257,6 +263,16 @@ public sealed class Pre108UpgradeFirstBootAdmissionTests
             var reasons = env.Launcher.SecondaryStatusSnapshots()
                 .Count(s => s.GetType().GetProperty("downReason")?.GetValue(s)?.ToString() == SeasonAdmissionRules.HubLinkRequiredDownReason);
             Assert.That(reasons, Is.EqualTo(on.Split(',').Except(runs.Split(',')).Count(s => s != "s6")), $"start {start}, reason of the empty season");
+            Assert.That(
+                env.Launcher.DownReason,
+                on.Contains("s6") && !runs.Contains("s6") ? Is.EqualTo(SeasonAdmissionRules.HubLinkRequiredDownReason) : Is.Null,
+                $"start {start}, reason of Season 6.3");
+
+            var primary = new[] { "s6", "s9", "classic" }.First(runs.Split(',').Contains);
+            var adminUrl = $"http://127.0.0.1:{settings.AdminPort + HnmoSeasonInstance.AdminPortOffsetFor(primary)}";
+            Assert.That(env.Launcher.PrimaryAdminUrl.TrimEnd('/'), Is.EqualTo(adminUrl), $"start {start}, admin panel");
+            Assert.That(env.Launcher.PrimaryConnectServerPort, Is.EqualTo(env.ConnectPortFor(primary)), $"start {start}, game port");
+            Assert.That(env.Logger.Messages.Last(m => m.StartsWith("HNMO is ready.", StringComparison.Ordinal)), Does.Contain(adminUrl + "/server-control"), $"start {start}, log");
             var stopped = await env.Launcher.StopGameOutcomeAsync().ConfigureAwait(false);
             Assert.That(stopped.State, Is.EqualTo(RealmOperationState.Done), stopped.MessageEn);
         }

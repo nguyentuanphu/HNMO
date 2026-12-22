@@ -293,6 +293,7 @@ public static class HostSettingsStore
     {
         var loaded = JsonSerializer.Deserialize<HostSettings>(raw, JsonOptions)!;
         migrated = NormalizeLoadedSettings(loaded);
+        loaded.IsSeasonNineDataMissing = Environment.GetEnvironmentVariable("HNMO_S9_DATA_AVAILABLE") == "0"; // the launcher tells its programs
         using var doc = JsonDocument.Parse(raw);
         if (skipGrandfatherCheck || GrandfatherSealStore.DisableForDemo)
         {
@@ -704,6 +705,12 @@ public static class HostSettingsStore
         return HnmoSeasonInstance.EnabledPlayableSeasons(settings).All(verified.Contains);
     }
 
+    /// <summary>
+    /// Gets or sets how the settings learn whether a save folder has a verified Hub link. The launcher and the server
+    /// programs set it at their start; the check itself is in another library.
+    /// </summary>
+    public static Func<string, bool>? HubLinkReader { get; set; }
+
     private static void ApplyGrandfatherAdmissionState(HostSettings loaded, string settingsPath, JsonElement root)
     {
         _ = root;
@@ -716,6 +723,7 @@ public static class HostSettingsStore
 
         var verifiedSeasons = GrandfatherSealStore.EvaluateOrRecordFirstStart(dir);
         loaded.OnlyOldSeason = GrandfatherSealStore.GetOnlyOldSeason(dir);
+        loaded.HubLinkCheck = HubLinkReader is { } reader ? () => reader(dir) : null;
         if (verifiedSeasons.Length > 1)
         {
             loaded.GrandfatheredMultiSeason = true;

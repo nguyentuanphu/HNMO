@@ -340,10 +340,18 @@ public static class HnmoSeasonInstance
     /// agree: the old seasons which are on; without any, the one season which had characters before 1.0.8; otherwise the
     /// primary one.
     /// </summary>
+    /// <remarks>Season 9 without its data pack can't run, so it doesn't count and never keeps another season off.</remarks>
     /// <param name="settings">Host settings.</param>
-    /// <returns>The canonical season keys, never empty while a playable season is on.</returns>
+    /// <returns>The canonical season keys, never empty while a season is on which can run.</returns>
     public static IReadOnlyList<string> SeasonsWithoutHubLink(HostSettings settings)
     {
+        ArgumentNullException.ThrowIfNull(settings);
+        if (settings is { IsSeasonNineDataMissing: true, SeasonNineEnabled: true })
+        {
+            settings = settings.CloneAdmissionSnapshot();
+            settings.SeasonNineEnabled = false;
+        }
+
         var enabled = EnabledPlayableSeasons(settings);
         if (enabled.Count <= SeasonAdmissionRules.UnlinkedMaxSeasons)
         {

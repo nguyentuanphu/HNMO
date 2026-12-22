@@ -319,6 +319,7 @@ if (launcherOptions.Enabled || File.Exists(settingsPath))
 portalOptions.SettingsFilePath = launcherOptions.SettingsFilePath;
 portalOptions.ConnectServerPort = launcherOptions.PrimaryConnectServerPort;
 
+HostSettingsStore.HubLinkReader = saveDir => new HNMO.Integrity.SeasonAdmissionService(saveDir).GetLinkStatus().IsLinked;
 HostSettings? LoadLiveSettings() => File.Exists(settingsPath) ? HostSettingsStore.TryLoad(settingsPath) : null;
 
 string AdminAt(int offset, int? overridePort = null)
@@ -326,6 +327,10 @@ string AdminAt(int offset, int? overridePort = null)
     var adminPort = overridePort ?? (Uri.TryCreate(launcherOptions.AdminUrl, UriKind.Absolute, out var adminAddress) ? adminAddress.Port : 8095);
     return new UriBuilder(launcherOptions.AdminUrl) { Port = adminPort + offset }.Uri.ToString().TrimEnd('/');
 }
+
+// The launcher knows which season it left off; without it, the settings tell which one may run.
+GameLauncher? launcherOfAddresses = null;
+string ResolvePrimarySeason(HostSettings? live) => launcherOfAddresses?.PrimarySeason ?? launcherOptions.PrimarySeason(live);
 
 string ResolvePrimaryAdminUrl()
 {
@@ -335,22 +340,14 @@ string ResolvePrimaryAdminUrl()
     }
 
     var live = LoadLiveSettings();
-    var s6 = live?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
-    var s9 = live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
-    var classic = live?.ClassicEnabled ?? launcherOptions.ClassicEnabled;
-    var primary = HnmoSeasonInstance.GetPrimarySeason(s6, s9, classic);
-    return AdminAt(HnmoSeasonInstance.AdminPortOffsetFor(primary), live?.AdminPort);
+    return AdminAt(HnmoSeasonInstance.AdminPortOffsetFor(ResolvePrimarySeason(live)), live?.AdminPort);
 }
 
 int ResolvePrimaryConnectPort()
 {
     var live = LoadLiveSettings();
-    var s6 = live?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
-    var s9 = live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
-    var classic = live?.ClassicEnabled ?? launcherOptions.ClassicEnabled;
     var connectPort = live?.ConnectServerPort ?? launcherOptions.ConnectServerPort;
-    var primary = HnmoSeasonInstance.GetPrimarySeason(s6, s9, classic);
-    return connectPort + HnmoSeasonInstance.PortOffsetFor(primary);
+    return connectPort + HnmoSeasonInstance.PortOffsetFor(ResolvePrimarySeason(live));
 }
 
 portalOptions.ResolveApiBaseUrl = ResolvePrimaryAdminUrl;
@@ -520,6 +517,7 @@ bool IsRefusedRelayPort(int port) =>
     RelayPorts.IsRefused(port, launcherOptions.DatabasePort, Uri.TryCreate(launcherOptions.AdminUrl, UriKind.Absolute, out var admin) ? admin.Port : 8095, launcherOptions.WebPort);
 
 var app = builder.Build();
+launcherOfAddresses = launcherOptions.Enabled ? app.Services.GetService<GameLauncher>() : null;
 var realmReadiness = app.Services.GetRequiredService<RealmReadiness>();
 app.Lifetime.ApplicationStarted.Register(() =>
 {
