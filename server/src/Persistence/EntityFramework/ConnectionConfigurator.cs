@@ -525,6 +525,18 @@ public static class ConnectionConfigurator
             return;
         }
 
+        if (context is AdminAuth.AdminPanelContext { ConnectionStringOverride: { Length: > 0 } adminConnectionOverride })
+        {
+            optionsBuilder.UseNpgsql(
+                adminConnectionOverride,
+                options => options.MigrationsHistoryTable(
+                    Microsoft.EntityFrameworkCore.Migrations.HistoryRepository.DefaultTableName,
+                    SchemaNames.AdminPanel));
+            optionsBuilder.ReplaceService<IMigrationsSqlGenerator, MyNpgsqlMigrationsSqlGenerator>();
+            optionsBuilder.ReplaceService<IModelCacheKeyFactory, MyModelCacheKeyFactory>();
+            return;
+        }
+
         // The subclasses of the TypedContext, which just exist to have a compiled model, use its connection settings.
         var type = context is TypedContext ? typeof(TypedContext) : context.GetType();
         if (type.IsGenericType)

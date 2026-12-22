@@ -52,6 +52,7 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
     /// <returns>The task.</returns>
     public async Task EnsureSharedSchemaMigratedAsync(CancellationToken cancellationToken = default)
     {
+        var bootstrapLogger = this._loggerFactory.CreateLogger(typeof(PostgresBootstrap));
         await PostgresBootstrap.WithDatabaseBootstrapLockAsync(
             connectionString,
             async conn =>
@@ -62,8 +63,9 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
                     await migrationContext.Database.MigrateAsync(cancellationToken).ConfigureAwait(false);
                 }
 
-                await PostgresBootstrap.EnsureSharedSchemaUnlockedAsync(conn, connectionString, this._loggerFactory.CreateLogger(typeof(PostgresBootstrap)), cancellationToken).ConfigureAwait(false);
+                await PostgresBootstrap.EnsureSharedSchemaUnlockedAsync(conn, connectionString, bootstrapLogger, cancellationToken).ConfigureAwait(false);
             },
+            bootstrapLogger,
             cancellationToken).ConfigureAwait(false);
     }
 

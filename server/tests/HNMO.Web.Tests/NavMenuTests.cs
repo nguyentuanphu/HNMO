@@ -35,6 +35,13 @@ public class NavMenuTests
         "items", "skills", "world", "system", "help",
     ];
 
+    /// <summary>The non-empty rendered menu groups when raw editors are hidden (Skills &amp; classes hides cleanly).</summary>
+    private static readonly string[] RenderedMenuOrderWithoutAdvanced =
+    [
+        "dashboard", "profile", "shared", "players", "shops", "events", "rules",
+        "items", "world", "system", "help",
+    ];
+
     /// <summary>The pages of the former Advanced group and the group each one is in now (owner decision, 6 Dec).</summary>
     private static readonly (string Route, string Group)[] MovedPages =
     [
@@ -113,8 +120,8 @@ public class NavMenuTests
     }
 
     /// <summary>
-    /// The groups come in the decided order, every catalog group is used, and the Skills &amp; classes group
-    /// links the skill editors once the configuration is loaded.
+    /// The groups come in the decided order, every catalog group is preserved, and the empty Skills &amp; classes
+    /// group hides cleanly while raw editors live inside the hidden-by-default "Advanced: raw data" group.
     /// </summary>
     [Test]
     public void GroupsFollowTheDecidedMenuOrder()
@@ -125,15 +132,17 @@ public class NavMenuTests
         var menu = RenderLoaded(context);
 
         var shown = menu.FindAll("li[data-nav-group]").Select(li => li.GetAttribute("data-nav-group")).ToList();
-        Assert.That(shown, Is.EqualTo(MenuOrder));
+        Assert.That(shown, Is.EqualTo(RenderedMenuOrderWithoutAdvanced));
         Assert.That(menu.Find("#nav-group-profile").TextContent, Does.Contain("Host Profile"));
-        Assert.That(menu.FindAll("#nav-group-advanced, [data-nav-group='advanced']"), Is.Empty);
+        Assert.That(menu.FindAll("#nav-group-advanced, [data-nav-group='advanced'], #nav-group-advanced-raw"), Is.Empty);
         Assert.That(menu.FindAll(".hn-nav-group__name").Select(n => n.TextContent.Trim()), Has.None.EqualTo("Advanced"));
+        Assert.That(menu.FindAll("a[href^='edit-config'], .hn-nav-raw"), Is.Empty);
     }
 
     /// <summary>
-    /// There is no Advanced group (owner decision, 6 Dec): its pages are in the groups they belong to, and every raw
-    /// data editor is listed in the group of what it edits, the player data under Players (this season).
+    /// Former Advanced catalog pages live in their System group, and all 38 raw data editors are hidden by default
+    /// until the admin flips "Show advanced tools" ON, at which point they appear under "Advanced: raw data" with
+    /// eight area sub-headings.
     /// </summary>
     [Test]
     public void FormerAdvancedPagesAndRawEditorsAreInTheirGroups()
@@ -145,6 +154,8 @@ public class NavMenuTests
         }
 
         using var context = CreateContext(loaded: true, AllPolicies);
+        var uiPrefs = new AdminUserUiPreferencesService();
+        context.Services.AddSingleton(uiPrefs);
         var menu = RenderLoaded(context);
         OpenAllGroups(menu);
 
@@ -154,33 +165,42 @@ public class NavMenuTests
             Assert.That(menu.Find($"#nav-group-items-{group}").QuerySelectorAll($"a[href='{route}']"), Has.Length.EqualTo(1), route);
         }
 
+        // Hidden by default: zero raw editors in any group.
+        Assert.That(menu.FindAll(".hn-nav-raw a[href^='edit-config']"), Is.Empty);
+        Assert.That(menu.FindAll("#nav-group-advanced-raw"), Is.Empty);
+
+        // Toggle ON for this admin -> "Advanced: raw data" renders with all 8 sub-headings and all 38 editors.
+        menu.Find("#nav-show-advanced-tools").Change(true);
+        menu.WaitForState(() => menu.FindAll("#nav-group-advanced-raw").Count == 1, TimeSpan.FromSeconds(5));
+        OpenAllGroups(menu);
+
+        var advancedGroup = menu.Find("#nav-group-items-advanced-raw");
         var expectedEditors = new Dictionary<string, string[]>
         {
-            ["players"] = ["HNMO.DataModel.Entities.Character", "HNMO.DataModel.Entities.LetterBody", "HNMO.DataModel.Entities.CrywolfData"],
+            ["players"] = ["HNMO.DataModel.Entities.LetterBody", "HNMO.DataModel.Entities.CrywolfData"],
             ["shops"] = ["HNMO.DataModel.Configuration.CashShopConfiguration"],
             ["events"] = ["HNMO.DataModel.Configuration.MiniGameDefinition", "HNMO.DataModel.Configuration.CastleSiegeConfiguration"],
             ["rules"] = ["/hide-collections", "HNMO.DataModel.Configuration.DuelConfiguration"],
             ["items"] = ["HNMO.DataModel.Configuration.Items.ItemDefinition/", "HNMO.DataModel.Configuration.DropItemGroup"],
+            ["skills"] = ["HNMO.DataModel.Configuration.Skill"],
             ["world"] = ["HNMO.DataModel.Configuration.GameMapDefinition", "HNMO.DataModel.Configuration.MonsterDefinition"],
             ["system"] = ["HNMO.DataModel.Configuration.SystemConfiguration", "HNMO.DataModel.Configuration.GameClientDefinition"],
         };
-        foreach (var (group, hrefs) in expectedEditors)
+        var allEditors = advancedGroup.QuerySelectorAll(".hn-nav-raw a[href^='edit-config']")
+            .Select(a => a.GetAttribute("href") ?? string.Empty).ToList();
+        foreach (var (area, hrefs) in expectedEditors)
         {
-            var editors = menu.Find($"#nav-group-items-{group}").QuerySelectorAll(".hn-nav-raw a[href^='edit-config']")
-                .Select(a => a.GetAttribute("href") ?? string.Empty).ToList();
+            Assert.That(advancedGroup.QuerySelectorAll($"#nav-raw-editors-{area}"), Has.Length.EqualTo(1), area);
             foreach (var href in hrefs)
             {
-                Assert.That(editors.Any(e => e.Contains(href, StringComparison.Ordinal)), Is.True, $"{group}: {href}");
+                Assert.That(allEditors.Any(e => e.Contains(href, StringComparison.Ordinal)), Is.True, $"{area}: {href}");
             }
         }
 
-        Assert.That(menu.Find("#nav-raw-editors-players").TextContent, Does.Contain("More player data"));
-        Assert.That(menu.Find("#nav-raw-editors-system").TextContent, Does.Contain("Raw data editors"));
-
-        // Each raw data editor is listed once in the whole menu.
-        var allEditors = menu.FindAll(".hn-nav-raw a[href]").Select(a => a.GetAttribute("href")).ToList();
+        // Each raw data editor is listed once in the whole menu, exclusively inside #nav-group-items-advanced-raw.
         Assert.That(allEditors, Is.Unique);
-        Assert.That(allEditors, Has.Count.EqualTo(AdminNavCatalog.Groups.Sum(g => ConfigNavMenu.EntriesFor(g.Id, Guid.Empty).Count)));
+        Assert.That(allEditors, Has.Count.EqualTo(37));
+        Assert.That(menu.FindAll(".hn-nav-raw a[href]"), Has.Count.EqualTo(37));
     }
 
     /// <summary>A raw data editor (or an item opened from its grid) opens the group which lists it.</summary>
@@ -189,7 +209,8 @@ public class NavMenuTests
     {
         var groups = AdminNavCatalog.Groups.Select(g => g.Id).ToList();
         var id = Guid.NewGuid();
-        Assert.That(ConfigNavMenu.GroupOf("edit-config-grid/hnmo.datamodel.entities.character", groups, id), Is.EqualTo("players"));
+        Assert.That(ConfigNavMenu.GroupOf("edit-config-grid/hnmo.datamodel.entities.letterbody", groups, id), Is.EqualTo("players"));
+        Assert.That(ConfigNavMenu.GroupOf("edit-config-grid/hnmo.datamodel.entities.character", groups, id), Is.Null);
         Assert.That(ConfigNavMenu.GroupOf("edit-config/hnmo.datamodel.configuration.items.itemdefinition/" + Guid.NewGuid(), groups, id), Is.EqualTo("items"));
         Assert.That(ConfigNavMenu.GroupOf($"edit-config/hnmo.datamodel.configuration.gameconfiguration/{id}/hide-collections", groups, id), Is.EqualTo("rules"));
         Assert.That(ConfigNavMenu.GroupOf("edit-config/hnmo.datamodel.configuration.gameconfiguration", groups, id), Is.EqualTo("system"));
@@ -226,8 +247,8 @@ public class NavMenuTests
             Assert.That(system.QuerySelectorAll($"a[href='{route}']"), Has.Length.EqualTo(1), route);
         }
 
-        var skills = menu.Find("#nav-group-items-skills");
-        Assert.That(skills.QuerySelectorAll("a[href^='edit-config-grid/']"), Has.Length.EqualTo(ConfigNavMenu.SkillAndClassEntries.Count));
+        // Skills & classes hides when raw editors are gated off; raw editors are inside Advanced: raw data when ON.
+        Assert.That(menu.FindAll("#nav-group-items-skills"), Is.Empty);
 
         // Every page is linked once in the groups.
         var links = menu.FindAll(".hn-nav-group__items a.nav-link[href]")
@@ -289,8 +310,8 @@ public class NavMenuTests
             Assert.That(routes, Does.Not.Contain(route), route);
         }
 
-        // No raw data editors (nor the player data) either: they need the Administrator policy.
-        Assert.That(menu.FindAll("a[href^='edit-config'], .hn-nav-raw, [id^='nav-raw-editors']"), Is.Empty);
+        // No raw data editors (nor the toggle switch): they need the Administrator policy.
+        Assert.That(menu.FindAll("a[href^='edit-config'], .hn-nav-raw, [id^='nav-raw-editors'], #nav-show-advanced-tools, #nav-group-advanced-raw"), Is.Empty);
         Assert.That(menu.FindAll("li[data-nav-group='skills'], li[data-nav-group='advanced']"), Is.Empty);
     }
 

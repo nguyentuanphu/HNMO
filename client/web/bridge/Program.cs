@@ -335,7 +335,6 @@ if (launcherOptions.Enabled && await GameLauncher.IsPortOpenAsync(launcherOption
                 : adminControl;
             GameLauncher.OpenBrowser(openUrl);
         }
-
         Console.WriteLine($"Open {adminControl}");
         return;
     }
@@ -409,6 +408,10 @@ builder.Services.AddHttpClient(HubLinkService.HttpClientName)
 builder.Services.AddHttpForwarder();
 // Request rates per visitor address / account for the website, relay upgrade, read and payment endpoints (VisitorLimits.cs covers active game connections).
 builder.Services.AddRateLimiter(BridgeRateLimiter.Configure);
+builder.Services.ConfigureHttpJsonOptions(o =>
+{
+    o.SerializerOptions.TypeInfoResolverChain.Insert(0, BridgeJsonContext.Default);
+});
 if (launcherOptions.Enabled)
 {
     // The secret between this program and the admin panel it starts; the host's reset command reads it from the save folder.
@@ -581,19 +584,7 @@ string? LiveSeasonAdminUrl(int offset, Func<HostSettings?, bool> enabledSelector
 }
 
 string? LiveSeasonNineAdminUrl() => LiveSeasonAdminUrl(1, s => s!.SeasonNineEnabled, launcherOptions.SeasonNineEnabled, launcherOptions.SeasonNineAdminUrl);
-string? LiveArenaAdminUrl()
-{
-    var live = LoadLiveSettings();
-    var s6 = live?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
-    var s9 = live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
-    var classic = live?.ClassicEnabled ?? launcherOptions.ClassicEnabled;
-    if (!HnmoSeasonInstance.HasArenaDependencies(s6, s9, classic))
-    {
-        return null;
-    }
-
-    return LiveSeasonAdminUrl(2, s => s!.ArenaEnabled, launcherOptions.ArenaEnabled, launcherOptions.ArenaAdminUrl);
-}
+string? LiveArenaAdminUrl() => Program.ResolveArenaAdminUrl(LoadLiveSettings, launcherOptions);
 string? LiveClassicAdminUrl() => LiveSeasonAdminUrl(3, s => s!.ClassicEnabled, launcherOptions.ClassicEnabled, launcherOptions.ClassicAdminUrl);
 portalOptions.SeasonNineApiBaseUrl = LiveSeasonNineAdminUrl;
 portalOptions.ArenaApiBaseUrl = LiveArenaAdminUrl;
@@ -1472,6 +1463,31 @@ internal partial class Program
         live?.StandaloneSharedHostMode ?? launcherOptions.StandaloneSharedHostMode
             ? new RealmSource(RealmEndpointCatalog.SharedHostKey, adminAt(0, live?.AdminPort), true, live?.ConnectServerPort ?? launcherOptions.ConnectServerPort)
             : null;
+
+    internal static string? ResolveArenaAdminUrl(
+        Func<HostSettings?> loadLiveSettings,
+        LauncherOptions launcherOptions)
+    {
+        var live = loadLiveSettings();
+        var s6 = live?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
+        var s9 = live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
+        var classic = live?.ClassicEnabled ?? launcherOptions.ClassicEnabled;
+        var arena = live?.ArenaEnabled ?? launcherOptions.ArenaEnabled;
+        if (!arena || !HnmoSeasonInstance.HasArenaDependencies(s6, s9, classic))
+        {
+            return null;
+        }
+
+        if (live is { AdminPort: > 0 })
+        {
+            return new UriBuilder(launcherOptions.AdminUrl)
+            {
+                Port = live.AdminPort + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Arena),
+            }.Uri.ToString().TrimEnd('/');
+        }
+
+        return launcherOptions.ArenaAdminUrl;
+    }
 
     internal static Func<string, string?> BuildSecondaryApiBaseUrlResolver(
         Func<HostSettings?> loadLiveSettings,

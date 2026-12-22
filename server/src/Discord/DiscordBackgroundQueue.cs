@@ -92,7 +92,7 @@ internal sealed class DiscordBackgroundQueue : IAsyncDisposable
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
                 {
-                    this._logger.LogWarning(ex, "A Discord background notification failed.");
+                    this._logger.LogWarning("A Discord background notification failed: {error}", DiscordSecretRedactor.FormatException(ex));
                 }
             }
         }

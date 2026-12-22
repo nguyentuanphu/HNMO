@@ -74,7 +74,7 @@ public sealed class DiscordAccountCommands
         }
         catch (Exception ex)
         {
-            this._logger.LogError(ex, "Error when executing the Discord command {command}.", commandName);
+            this._logger.LogError("Error when executing the Discord command {command}: {error}", commandName, DiscordSecretRedactor.FormatException(ex));
             return this.Answer(nameof(Resources.Command_Failed));
         }
     }
@@ -117,7 +117,7 @@ public sealed class DiscordAccountCommands
         }
         catch (Exception ex)
         {
-            this._logger.LogError(ex, "Error when changing the direct messages of the Discord user {userId}.", userId);
+            this._logger.LogError("Error when changing the direct messages of the Discord user {userId}: {error}", userId, DiscordSecretRedactor.FormatException(ex));
             return this.Answer(nameof(Resources.Command_Failed)).Embed;
         }
     }

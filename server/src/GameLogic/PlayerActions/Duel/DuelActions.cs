@@ -8,6 +8,7 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic.GuildWar;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.Views.Duel;
+using HNMO.GameLogic.Views.Inventory;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
@@ -89,53 +90,72 @@ public class DuelActions
             return;
         }
 
-        if (duelRoom.State != DuelState.DuelRequested || duelRoom.Opponent != player)
+        DuelArea? duelArea;
+        using (await duelRoom.Lock.LockAsync().ConfigureAwait(false))
         {
-            // Only the requested player answers, and only once: a repeated answer would take the entrance
-            // fees again and start the duel a second time, or cancel the running duel.
-            player.Logger.LogWarning("Player {player} answered a duel which isn't waiting for its answer (state {state}).", player.Name, duelRoom.State);
-            return;
+            if (duelRoom.State != DuelState.DuelRequested || duelRoom.Opponent != player)
+            {
+                // Only the requested player answers, and only once: a repeated answer would take the entrance
+                // fees again and start the duel a second time, or cancel the running duel.
+                player.Logger.LogWarning("Player {player} answered a duel which isn't waiting for its answer (state {state}).", player.Name, duelRoom.State);
+                return;
+            }
+
+            if (!await CheckIfDuelCanBeStartedAsync(player, target).ConfigureAwait(false))
+            {
+                await duelRoom.ResetAndDisposeAsync(DuelStartResult.FailedByError).ConfigureAwait(false);
+                return;
+            }
+
+            if (!accepted)
+            {
+                await duelRoom.ResetAndDisposeAsync(DuelStartResult.Refused).ConfigureAwait(false);
+                return;
+            }
+
+            var duelConfig = player.GameContext.Configuration.DuelConfiguration;
+            if (duelConfig is null)
+            {
+                player.Logger.LogError("Duel configuration is not set.");
+                await duelRoom.ResetAndDisposeAsync(DuelStartResult.FailedByError).ConfigureAwait(false);
+                return;
+            }
+
+            duelArea = duelConfig.DuelAreas.FirstOrDefault(area => area.Index == duelRoom.Index);
+            if (duelArea is null)
+            {
+                player.Logger.LogError("Duel area with index {index} was not found.", duelRoom.Index);
+                await duelRoom.ResetAndDisposeAsync(DuelStartResult.FailedByError).ConfigureAwait(false);
+                return;
+            }
+
+            if (duelArea.FirstPlayerGate is null || duelArea.SecondPlayerGate is null)
+            {
+                player.Logger.LogError("Duel area with index {index} has missing exit gates.", duelRoom.Index);
+                await duelRoom.ResetAndDisposeAsync(DuelStartResult.FailedByError).ConfigureAwait(false);
+                return;
+            }
+
+            if (!player.TryRemoveMoney(duelConfig.EntranceFee))
+            {
+                await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.NotEnoughMoney)).ConfigureAwait(false);
+                await duelRoom.ResetAndDisposeAsync(DuelStartResult.FailedByError).ConfigureAwait(false);
+                return;
+            }
+
+            if (!target.TryRemoveMoney(duelConfig.EntranceFee))
+            {
+                player.TryAddMoney(duelConfig.EntranceFee);
+                await target.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.NotEnoughMoney)).ConfigureAwait(false);
+                await duelRoom.ResetAndDisposeAsync(DuelStartResult.FailedByError).ConfigureAwait(false);
+                return;
+            }
+
+            duelRoom.State = DuelState.DuelAccepted;
         }
 
-        if (!await CheckIfDuelCanBeStartedAsync(player, target).ConfigureAwait(false))
-        {
-            await duelRoom.ResetAndDisposeAsync(DuelStartResult.FailedByError).ConfigureAwait(false);
-            return;
-        }
-
-        if (!accepted)
-        {
-            await duelRoom.ResetAndDisposeAsync(DuelStartResult.Refused).ConfigureAwait(false);
-            return;
-        }
-
-        var duelConfig = player.GameContext.Configuration.DuelConfiguration;
-        if (duelConfig is null)
-        {
-            player.Logger.LogError("Duel configuration is not set.");
-            await duelRoom.ResetAndDisposeAsync(DuelStartResult.FailedByError).ConfigureAwait(false);
-            return;
-        }
-
-        if (duelConfig.DuelAreas.FirstOrDefault(area => area.Index == duelRoom.Index) is not { } duelArea)
-        {
-            player.Logger.LogError("Duel area with index {index} was not found.", duelRoom.Index);
-            await duelRoom.ResetAndDisposeAsync(DuelStartResult.FailedByError).ConfigureAwait(false);
-            return;
-        }
-
-        if (duelArea.FirstPlayerGate is null || duelArea.SecondPlayerGate is null)
-        {
-            player.Logger.LogError("Duel area with index {index} has missing exit gates.", duelRoom.Index);
-            await duelRoom.ResetAndDisposeAsync(DuelStartResult.FailedByError).ConfigureAwait(false);
-            return;
-        }
-
-        // we risk that the money is not sufficient anymore,
-        // but we don't care anymore if it fails.
-        player.TryRemoveMoney(duelConfig.EntranceFee);
-        target.TryRemoveMoney(duelConfig.EntranceFee);
-        duelRoom.State = DuelState.DuelAccepted;
+        await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
+        await target.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
 
         await duelRoom.Requester.WarpToAsync(duelArea.FirstPlayerGate).ConfigureAwait(false);
         await duelRoom.Opponent.WarpToAsync(duelArea.SecondPlayerGate).ConfigureAwait(false);

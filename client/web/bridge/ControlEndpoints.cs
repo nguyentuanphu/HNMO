@@ -13,6 +13,8 @@ internal sealed record HostWindowToggleDto(bool Enabled);
 
 internal sealed record HostWindowCountdownDto(int Minutes);
 
+internal sealed record ControlBackupRequest(bool? Manual = null);
+
 internal sealed record HostRecentEvent(string Time, string Message);
 
 internal static class HostRecentEvents
@@ -443,6 +445,7 @@ internal static class ControlEndpoints
             var tailscaleQrSvg = tailscaleUrl is null ? null : HNMO.Web.TailscaleHelper.BuildQrSvg(tailscaleUrl);
             var hubLinked = launcher?.IsHubAccountLinked()
                 ?? new HNMO.Integrity.SeasonAdmissionService(saveDir).GetLinkStatus().IsLinked;
+            var seasonSwitches = ResolveSeasonSwitchBanners(launcher, saveDir);
             return Results.Ok(new
             {
                 webGame = s6Readiness?.WebReady ?? true,
@@ -451,6 +454,8 @@ internal static class ControlEndpoints
                 desktopReady = s6Readiness?.DesktopReady,
                 hubLinked,
                 maxConcurrentSeasons = SeasonAdmissionRules.MaxPlayableSeasons(hubLinked),
+                hubSeasonSwitchActive = seasonSwitches.Count > 0,
+                seasonSwitches,
                 realms = readiness?.All() ?? [],
                 realmStatuses = launcher?.RealmStatusSnapshots() ?? [],
                 tailscaleUrl,
@@ -853,6 +858,7 @@ internal static class ControlEndpoints
                         ? legacyName
                         : hostBrand.EffectiveName);
 
+            var seasonSwitches = ResolveSeasonSwitchBanners(launcher, saveDir);
             return Results.Ok(new
             {
                 gameName,
@@ -870,6 +876,8 @@ internal static class ControlEndpoints
                 disk,
                 ramUsedMb = workingSetMb,
                 realmStatuses,
+                hubSeasonSwitchActive = seasonSwitches.Count > 0,
+                seasonSwitches,
                 snapshots,
                 backups,
                 lastBackup = backups.FirstOrDefault(),
@@ -1075,7 +1083,7 @@ internal static class ControlEndpoints
                 }
             }
 
-            HostRecentEvents.Record(body.Enabled ? "Maintenance mode enabled." : "Maintenance mode disabled.", options.SettingsFilePath);
+            HostRecentEvents.Record(body.Enabled ? "Weekend boost (2x EXP) enabled." : "Weekend boost (2x EXP) disabled.", options.SettingsFilePath);
             return Results.Ok(new { ok = true, enabled = body.Enabled });
         });
 
@@ -1256,6 +1264,20 @@ internal static class ControlEndpoints
         if (launcher is not null)
         {
             launcher.IsUpdateInProgress = () => updater.IsBusy;
+            updater.OnFeaturePolicyUpdated = () => _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await launcher.ApplyActiveSeasonSwitchesAsync(hostStopping).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (hostStopping.IsCancellationRequested)
+                {
+                }
+                catch (Exception ex)
+                {
+                    logger.LogWarning(ex, "Applying active Hub season switches failed.");
+                }
+            });
         }
 
         // The host update flow (owner, 12 Dec 2026; HostUpdateService.cs): a weekly look at the latest file, the banners and
@@ -1485,6 +1507,7 @@ internal static class ControlEndpoints
                 return Forbidden();
             }
 
+            var isManual = await ReadManualBackupFlagAsync(ctx).ConfigureAwait(false);
             Directory.CreateDirectory(saveDir);
             var dumpPath = Path.Combine(saveDir, "backup-db.sql.tmp");
             try
@@ -1504,9 +1527,10 @@ internal static class ControlEndpoints
 
                 var cfg = MaintenanceSettings.Load(saveDir);
                 var databaseDump = dumped && File.Exists(dumpPath); // the updater starts no update without it (SF1)
-                var backup = ControlOperations.CreateBackupZip(saveDir, databaseDump ? dumpPath : null);
+                var backup = ControlOperations.CreateBackupZip(saveDir, databaseDump ? dumpPath : null, isManual: isManual);
                 var summary = ControlOperations.ApplyBackupRetention(saveDir, cfg.BackupKeepDaily, cfg.BackupKeepWeekly, cfg.BackupKeepMonthly);
-                HostRecentEvents.Record(databaseDump ? $"Manual backup completed ({backup.FileName}, DB dump included)." : $"Manual backup completed ({backup.FileName}, config only).", options.SettingsFilePath);
+                var backupKind = isManual ? "Manual backup" : "Backup";
+                HostRecentEvents.Record(databaseDump ? $"{backupKind} completed ({backup.FileName}, DB dump included)." : $"{backupKind} completed ({backup.FileName}, config only).", options.SettingsFilePath);
                 return Results.Ok(new { backup, summary, databaseDump });
             }
             catch (Exception ex)
@@ -2149,6 +2173,29 @@ internal static class ControlEndpoints
         return HostSettingsStore.TryLoad(path);
     }
 
+    private static IReadOnlyList<HNMO.Integrity.SeasonSwitchBanner> ResolveSeasonSwitchBanners(GameLauncher? launcher, string saveDir)
+    {
+        if (launcher is not null)
+        {
+            return launcher.GetSeasonSwitchBanners();
+        }
+
+        var machineId = HostMachineIdentity.MachineId;
+        var legacyMachineId = HostMachineIdentity.LegacyMachineId;
+        var nowUtc = DateTimeOffset.UtcNow;
+        var policy = HNMO.Integrity.BridgeRuntimeFeaturePolicy.EvaluatePersistedPolicy(
+            Path.Combine(saveDir, HubFolderLimits.StateFileName),
+            nowUtc,
+            machineId,
+            legacyMachineId);
+        return HNMO.Integrity.SeasonSwitchEvaluator.BuildBanners(
+            policy,
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+            nowUtc,
+            machineId,
+            legacyMachineId);
+    }
+
     internal static string RealmAdminUrl(LauncherOptions options, HostSettings? live, string season)
     {
         var basePort = live?.AdminPort is > 0 and <= 65535
@@ -2436,6 +2483,44 @@ internal static class ControlEndpoints
             ? dir
             : null;
 
+    private static string GetBundleExtractDir(string contentRoot)
+    {
+        var trimmed = contentRoot.TrimEnd('/', '\\');
+        if ((contentRoot.Contains('/') && !contentRoot.Contains('\\'))
+            || (contentRoot.StartsWith('/') && !contentRoot.StartsWith("//", StringComparison.Ordinal)))
+        {
+            var sepIndex = trimmed.LastIndexOf('/');
+            var parentDir = sepIndex > 0 ? trimmed[..sepIndex] : sepIndex == 0 ? string.Empty : trimmed;
+            return $"{parentDir}/save/bundle-extract";
+        }
+
+        var osParent = Path.GetDirectoryName(trimmed);
+        if (string.IsNullOrEmpty(osParent))
+        {
+            osParent = trimmed;
+        }
+
+        return Path.Combine(osParent, "save", "bundle-extract");
+    }
+
+    private static string EscapeSystemdEnvValue(string value) =>
+        value
+            .Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("\"", "\\\"", StringComparison.Ordinal)
+            .Replace("%", "%%", StringComparison.Ordinal);
+
+    private static string EscapeDesktopExecArg(string value)
+    {
+        // XDG Desktop Entry Exec requires double-quoted escaping plus string-layer backslash escaping.
+        var execEscaped = value
+            .Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("\"", "\\\"", StringComparison.Ordinal)
+            .Replace("$", "\\$", StringComparison.Ordinal)
+            .Replace("`", "\\`", StringComparison.Ordinal)
+            .Replace("%", "%%", StringComparison.Ordinal);
+        return execEscaped.Replace("\\", "\\\\", StringComparison.Ordinal);
+    }
+
     /// <summary>Builds the command string written to the Windows HKCU Run registry value.</summary>
     internal static string BuildWindowsRunValue(string contentRoot, string? processPath = null)
     {
@@ -2450,11 +2535,18 @@ internal static class ControlEndpoints
     {
         var (exe, argsPrefix) = BuildLaunchTarget(contentRoot, processPath);
         var dotnetRoot = GetBundledDotnetRoot(exe);
-        var execLine = string.IsNullOrEmpty(argsPrefix)
+        var bundleExtractDir = GetBundleExtractDir(contentRoot);
+        var envArgs = new List<string>();
+        if (dotnetRoot is not null)
+        {
+            envArgs.Add($"\"DOTNET_ROOT={dotnetRoot}\"");
+        }
+
+        envArgs.Add($"\"{EscapeDesktopExecArg($"DOTNET_BUNDLE_EXTRACT_BASE_DIR={bundleExtractDir}")}\"");
+        var target = string.IsNullOrEmpty(argsPrefix)
             ? $"\"{exe}\""
-            : dotnetRoot is not null
-                ? $"\"/usr/bin/env\" \"DOTNET_ROOT={dotnetRoot}\" \"{exe}\" {argsPrefix.TrimEnd()}"
-                : $"\"{exe}\" {argsPrefix.TrimEnd()}";
+            : $"\"{exe}\" {argsPrefix.TrimEnd()}";
+        var execLine = $"\"/usr/bin/env\" {string.Join(' ', envArgs)} {target}";
         return $"[Desktop Entry]\nType=Application\nName=HNMO\nExec={execLine}\nPath={contentRoot}\nTerminal=false\n";
     }
 
@@ -2470,9 +2562,15 @@ internal static class ControlEndpoints
 
         var argsXml = string.Concat(args.Select(a => $"<string>{System.Security.SecurityElement.Escape(a)}</string>"));
         var dotnetRoot = GetBundledDotnetRoot(exe);
-        var envXml = dotnetRoot is not null
-            ? $"<key>EnvironmentVariables</key><dict><key>DOTNET_ROOT</key><string>{System.Security.SecurityElement.Escape(dotnetRoot)}</string></dict>"
-            : string.Empty;
+        var bundleExtractDir = GetBundleExtractDir(contentRoot);
+        var envVars = new System.Text.StringBuilder();
+        if (dotnetRoot is not null)
+        {
+            envVars.Append($"<key>DOTNET_ROOT</key><string>{System.Security.SecurityElement.Escape(dotnetRoot)}</string>");
+        }
+
+        envVars.Append($"<key>DOTNET_BUNDLE_EXTRACT_BASE_DIR</key><string>{System.Security.SecurityElement.Escape(bundleExtractDir)}</string>");
+        var envXml = $"<key>EnvironmentVariables</key><dict>{envVars}</dict>";
         return $"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict><key>Label</key><string>com.hnmo.launcher</string><key>ProgramArguments</key><array>{argsXml}</array>{envXml}<key>WorkingDirectory</key><string>{System.Security.SecurityElement.Escape(contentRoot)}</string><key>RunAtLoad</key><true/></dict></plist>\n";
     }
 
@@ -2481,8 +2579,15 @@ internal static class ControlEndpoints
     {
         var (exe, argsPrefix) = BuildLaunchTarget(contentRoot, processPath);
         var dotnetRoot = GetBundledDotnetRoot(exe);
-        var envLine = dotnetRoot is not null ? $"Environment=\"DOTNET_ROOT={dotnetRoot}\"\n" : string.Empty;
-        return $"[Unit]\nDescription=HNMO Game Server & Web Bridge\nAfter=network.target\n\n[Service]\nWorkingDirectory={contentRoot}\n{envLine}ExecStart=\"{exe}\" {argsPrefix}--contentRoot \"{contentRoot}\" --service\nRestart=on-failure\nTimeoutStopSec=200\nKillMode=mixed\n\n[Install]\nWantedBy=default.target\n";
+        var bundleExtractDir = GetBundleExtractDir(contentRoot);
+        var envLines = new System.Text.StringBuilder();
+        if (dotnetRoot is not null)
+        {
+            envLines.Append($"Environment=\"DOTNET_ROOT={dotnetRoot}\"\n");
+        }
+
+        envLines.Append($"Environment=\"DOTNET_BUNDLE_EXTRACT_BASE_DIR={EscapeSystemdEnvValue(bundleExtractDir)}\"\n");
+        return $"[Unit]\nDescription=HNMO Game Server & Web Bridge\nAfter=network.target\n\n[Service]\nWorkingDirectory={contentRoot}\n{envLines}ExecStart=\"{exe}\" {argsPrefix}--contentRoot \"{contentRoot}\" --service\nRestart=on-failure\nTimeoutStopSec=200\nKillMode=mixed\n\n[Install]\nWantedBy=default.target\n";
     }
 
     internal static string BuildWindowsServiceBinPath(string contentRoot, string? processPath = null)
@@ -2553,6 +2658,31 @@ internal static class ControlEndpoints
         {
             throw new InvalidOperationException("Administrator permission prompt was cancelled.", ex);
         }
+    }
+
+    private static async Task<bool> ReadManualBackupFlagAsync(HttpContext ctx)
+    {
+        if (bool.TryParse(ctx.Request.Query["manual"].FirstOrDefault(), out var queryManual))
+        {
+            return queryManual;
+        }
+
+        if (ctx.Request.HasJsonContentType() && ctx.Request.ContentLength is null or > 0)
+        {
+            try
+            {
+                var body = await ctx.Request.ReadFromJsonAsync<ControlBackupRequest>(ctx.RequestAborted).ConfigureAwait(false);
+                if (body?.Manual is { } bodyManual)
+                {
+                    return bodyManual;
+                }
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+            {
+            }
+        }
+
+        return false;
     }
 
     private static void RunSystemTool(string fileName, string arguments)

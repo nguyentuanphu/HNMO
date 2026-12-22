@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""C3 packer: packs Data/, Data_S9/, and shaders/ into a single Data/hnmo.pak with S9 overlay + SHA-256 index."""
+"""C3 packer: packs Data/, Data_S9/, shaders/, and fonts/ into a single Data/hnmo.pak with S9 overlay + SHA-256 index."""
 from __future__ import annotations
 
 import argparse
@@ -27,9 +27,24 @@ def is_excluded_editor_file(rel: str) -> bool:
     return name in EXCLUDED_FILENAMES or name.endswith(EXCLUDED_EXTENSIONS)
 
 
+def is_font_license_file(rel: str) -> bool:
+    lower = rel.replace("\\", "/").lower()
+    name = lower.rsplit("/", 1)[-1]
+    return (
+        name == "ofl.txt"
+        or name.startswith(("license", "notice"))
+        or name.endswith(("-license", "-license.txt", "-notice", "-notice.txt"))
+    )
+
+
 def collect_entries(client_dir: Path) -> list[tuple[int, str, Path]]:
     entries: list[tuple[int, str, Path]] = []
-    for folder_name, layer, prefix in (("Data", 0, "data"), ("shaders", 0, "shaders"), ("Data_S9", 1, "data")):
+    for folder_name, layer, prefix in (
+        ("Data", 0, "data"),
+        ("shaders", 0, "shaders"),
+        ("fonts", 0, "fonts"),
+        ("Data_S9", 1, "data"),
+    ):
         root = client_dir / folder_name
         if not root.is_dir():
             continue
@@ -40,6 +55,8 @@ def collect_entries(client_dir: Path) -> list[tuple[int, str, Path]]:
             if rel in ("hnmo.pak", "hnmo.pak.manifest.json", "hnmo.pak.manifest.json.sig"):
                 continue
             if is_excluded_editor_file(rel):
+                continue
+            if folder_name == "fonts" and is_font_license_file(rel):
                 continue
             entries.append((layer, f"{prefix}/{rel}", file_path))
     entries.sort(key=lambda item: (item[0], item[1]))

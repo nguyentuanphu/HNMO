@@ -24,7 +24,7 @@ internal class BuyNpcItemHandlerPlugIn : IPacketHandlerPlugIn
     private readonly BuyNpcItemAction _buyAction = new();
 
     /// <inheritdoc/>
-    public bool IsEncryptionExpected => false;
+    public bool IsEncryptionExpected => true;
 
     /// <inheritdoc/>
     public byte Key => BuyItemFromNpcRequest.Code;

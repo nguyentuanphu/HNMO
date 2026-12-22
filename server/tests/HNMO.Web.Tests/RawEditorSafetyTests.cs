@@ -97,8 +97,8 @@ public sealed class RawEditorSafetyTests
             }
         }
 
-        Assert.That(navTypes, Has.Count.EqualTo(37), "Expected 37 unique types from ConfigNavMenu.");
-        navTypes.Remove(typeof(Character));
+        Assert.That(navTypes, Has.Count.EqualTo(36), "Expected 36 unique allow-listed types from ConfigNavMenu.");
+        Assert.That(navTypes, Does.Not.Contain(typeof(Character)));
         navTypes.Add(typeof(HNMO.DataModel.Entities.Guild));
         navTypes.Add(typeof(GameServerDefinition));
         navTypes.Add(typeof(ChatServerDefinition));

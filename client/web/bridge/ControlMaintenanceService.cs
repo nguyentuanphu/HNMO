@@ -33,12 +33,22 @@ internal sealed class ControlMaintenanceService(
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        var nextMaintenanceUtc = DateTimeOffset.UtcNow.AddMinutes(15);
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
-                await Task.Delay(TimeSpan.FromMinutes(15), stoppingToken).ConfigureAwait(false);
-                await this.RunMaintenanceCycleAsync(forceBackup: false, forceVacuum: false, stoppingToken).ConfigureAwait(false);
+                await Task.Delay(TimeSpan.FromSeconds(30), stoppingToken).ConfigureAwait(false);
+                if (launcher is not null)
+                {
+                    await launcher.ApplyActiveSeasonSwitchesAsync(stoppingToken).ConfigureAwait(false);
+                }
+
+                if (DateTimeOffset.UtcNow >= nextMaintenanceUtc)
+                {
+                    nextMaintenanceUtc = DateTimeOffset.UtcNow.AddMinutes(15);
+                    await this.RunMaintenanceCycleAsync(forceBackup: false, forceVacuum: false, stoppingToken).ConfigureAwait(false);
+                }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

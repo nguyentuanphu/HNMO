@@ -10,6 +10,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -178,9 +179,22 @@ public static class PostgresBootstrap
     /// <param name="action">The bootstrap action to run under the lock.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>A task representing the asynchronous operation.</returns>
-    public static async Task WithDatabaseBootstrapLockAsync(
+    public static Task WithDatabaseBootstrapLockAsync(
         string connectionString,
         Func<NpgsqlConnection, Task> action,
+        CancellationToken cancellationToken = default)
+        => WithDatabaseBootstrapLockAsync(connectionString, action, logger: null, cancellationToken);
+
+    /// <summary>Executes <paramref name="action"/> while holding the database-level bootstrap advisory lock.</summary>
+    /// <param name="connectionString">The Npgsql connection string.</param>
+    /// <param name="action">The bootstrap action to run under the lock.</param>
+    /// <param name="logger">Optional logger used for crash-recovery and leftover snapshot cleanup diagnostics.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A task representing the asynchronous operation.</returns>
+    internal static async Task WithDatabaseBootstrapLockAsync(
+        string connectionString,
+        Func<NpgsqlConnection, Task> action,
+        ILogger? logger,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
@@ -193,7 +207,7 @@ public static class PostgresBootstrap
             await using var conn = await OpenCreatingDatabaseAsync(
                 connectionString,
                 static (c, ct) => c.OpenAsync(ct),
-                CreateDatabaseAsync,
+                (cs, ct) => CreateDatabaseAsync(cs, logger, ct),
                 cancellationToken).ConfigureAwait(false);
             await using (var lockCmd = conn.CreateCommand())
             {
@@ -204,6 +218,7 @@ public static class PostgresBootstrap
 
             try
             {
+                await CleanupStaleSnapshotDatabasesForConnectionStringAsync(connectionString, logger, cancellationToken).ConfigureAwait(false);
                 await action(conn).ConfigureAwait(false);
             }
             finally
@@ -271,7 +286,18 @@ public static class PostgresBootstrap
         await WithDatabaseBootstrapLockAsync(
             connectionString,
             conn => EnsureSharedSchemaUnlockedAsync(conn, connectionString, logger, cancellationToken),
+            logger,
             cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Clears the in-process shared-schema cache entry for <paramref name="connectionString"/> (e.g. after database recreation).</summary>
+    /// <param name="connectionString">The Npgsql connection string.</param>
+    internal static void InvalidateSharedSchemaCache(string connectionString)
+    {
+        if (!string.IsNullOrWhiteSpace(connectionString))
+        {
+            EnsuredSharedSchema.TryRemove(NormalizeCacheKey(connectionString), out _);
+        }
     }
 
     /// <summary>
@@ -349,7 +375,7 @@ public static class PostgresBootstrap
             await open(conn, cancellationToken).ConfigureAwait(false);
             return conn;
         }
-        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InvalidCatalogName)
+        catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.InvalidCatalogName or PostgresErrorCodes.ObjectNotInPrerequisiteState)
         {
             await conn.DisposeAsync().ConfigureAwait(false);
         }
@@ -375,13 +401,31 @@ public static class PostgresBootstrap
 
     /// <summary>
     /// Creates the target database of <paramref name="connectionString"/> through the maintenance database
-    /// (<c>postgres</c>) with the same credentials. A database which another process created meanwhile counts as success.
+    /// (<c>postgres</c>) with the same credentials, or recovers an interrupted snapshot swap (<c>_old_</c> -> live)
+    /// before creating an empty database. A database which another process created meanwhile counts as success.
     /// </summary>
     /// <param name="connectionString">The Npgsql connection string of the target database.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>A task representing the asynchronous operation.</returns>
-    internal static async Task CreateDatabaseAsync(string connectionString, CancellationToken cancellationToken)
+    internal static Task CreateDatabaseAsync(string connectionString, CancellationToken cancellationToken)
+        => CreateDatabaseAsync(connectionString, logger: null, cancellationToken);
+
+    /// <summary>
+    /// Creates the target database of <paramref name="connectionString"/> through the maintenance database
+    /// (<c>postgres</c>) with the same credentials, or recovers an interrupted snapshot swap (<c>_old_</c> -> live)
+    /// before creating an empty database. A database which another process created meanwhile counts as success.
+    /// </summary>
+    /// <param name="connectionString">The Npgsql connection string of the target database.</param>
+    /// <param name="logger">Optional logger for crash-recovery diagnostics.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A task representing the asynchronous operation.</returns>
+    internal static async Task CreateDatabaseAsync(string connectionString, ILogger? logger, CancellationToken cancellationToken)
     {
+        if (await RecoverInterruptedSwapIfMissingAsync(connectionString, logger, cancellationToken).ConfigureAwait(false))
+        {
+            return;
+        }
+
         var (maintenanceConnectionString, sql) = BuildCreateDatabaseCommand(connectionString);
         await using var conn = new NpgsqlConnection(maintenanceConnectionString);
         await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
@@ -394,6 +438,237 @@ public static class PostgresBootstrap
         catch (PostgresException ex) when (IsDatabaseCreatedElsewhere(ex.SqlState))
         {
             // Another process (Season 9 and the Arena start together) created it first.
+        }
+    }
+
+    /// <summary>
+    /// Computes the deterministic, collision-resistant snapshot database prefix used for <c>_old_</c> and
+    /// <c>_rst_</c> copies (<c>{short}_{hash8}</c>, max 26 ASCII bytes so <c>{prefix}_old_{32hex}</c> and
+    /// <c>{prefix}_rst_{32hex}</c> always stay within PostgreSQL's 63-byte identifier limit).
+    /// </summary>
+    /// <param name="targetDatabase">The target live database name.</param>
+    /// <returns>The prefix used for temporary snapshot databases.</returns>
+    internal static string GetSnapshotPrefix(string targetDatabase)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(targetDatabase);
+
+        var hashBytes = SHA256.HashData(Encoding.UTF8.GetBytes(targetDatabase));
+        var hash8 = Convert.ToHexString(hashBytes.AsSpan(0, 4)).ToLowerInvariant();
+
+        Span<char> sanitized = stackalloc char[17];
+        var len = 0;
+        foreach (var ch in targetDatabase)
+        {
+            if (len >= sanitized.Length)
+            {
+                break;
+            }
+
+            sanitized[len++] = char.IsAsciiLetterOrDigit(ch) || ch == '_' ? ch : '_';
+        }
+
+        var shortName = len > 0 ? new string(sanitized[..len]) : "db";
+        return $"{shortName}_{hash8}";
+    }
+
+    /// <summary>Returns whether <paramref name="candidateDatabase"/> is an <c>_old_</c> backup copy belonging to <paramref name="targetDatabase"/>.</summary>
+    /// <param name="candidateDatabase">The candidate database name.</param>
+    /// <param name="targetDatabase">The target live database name.</param>
+    /// <returns><c>true</c> if the candidate matches <c>{prefix}_old_{32-hex}</c>; otherwise <c>false</c>.</returns>
+    internal static bool IsOldSnapshotDatabaseForTarget(string candidateDatabase, string targetDatabase)
+        => MatchesSnapshotPattern(candidateDatabase, targetDatabase, "old");
+
+    /// <summary>Returns whether <paramref name="candidateDatabase"/> is a <c>_rst_</c> staging copy belonging to <paramref name="targetDatabase"/>.</summary>
+    /// <param name="candidateDatabase">The candidate database name.</param>
+    /// <param name="targetDatabase">The target live database name.</param>
+    /// <returns><c>true</c> if the candidate matches <c>{prefix}_rst_{32-hex}</c>; otherwise <c>false</c>.</returns>
+    internal static bool IsStagingSnapshotDatabaseForTarget(string candidateDatabase, string targetDatabase)
+        => MatchesSnapshotPattern(candidateDatabase, targetDatabase, "rst");
+
+    private static bool MatchesSnapshotPattern(string candidateDatabase, string targetDatabase, string kind)
+    {
+        var hashedPrefix = GetSnapshotPrefix(targetDatabase);
+        return Regex.IsMatch(candidateDatabase, $"^{Regex.Escape(hashedPrefix)}_{kind}_[0-9a-f]{{32}}$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+    }
+
+    /// <summary>
+    /// Checks whether the target live database is missing while an <c>_old_</c> backup copy exists (from a crash
+    /// between the two renames in <see cref="DatabaseSnapshotService"/>), and if so renames <c>_old_</c> back to
+    /// the target live name before bootstrap creates an empty database.
+    /// </summary>
+    /// <param name="connectionString">The target database connection string.</param>
+    /// <param name="logger">Optional logger.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns><c>true</c> if the target database was recovered from an <c>_old_</c> copy (or already existed after a concurrent recovery); otherwise <c>false</c>.</returns>
+    public static async Task<bool> RecoverInterruptedSwapIfMissingAsync(
+        string? connectionString,
+        ILogger? logger = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            return false;
+        }
+
+        var builder = new NpgsqlConnectionStringBuilder(connectionString);
+        var targetDatabase = builder.Database;
+        if (string.IsNullOrWhiteSpace(targetDatabase) || string.Equals(targetDatabase, MaintenanceDatabase, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var maintenanceConnectionString = new NpgsqlConnectionStringBuilder(connectionString)
+        {
+            Database = MaintenanceDatabase,
+            Pooling = false,
+        }.ConnectionString;
+
+        await using var conn = new NpgsqlConnection(maintenanceConnectionString);
+        await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
+
+        if (await MaintenanceDatabaseExistsAsync(conn, targetDatabase, cancellationToken).ConfigureAwait(false))
+        {
+            return await EnsureDatabaseAllowsConnectionsAsync(conn, targetDatabase, logger, cancellationToken).ConfigureAwait(false);
+        }
+
+        var candidates = await FindMatchingSnapshotDatabasesAsync(conn, targetDatabase, cancellationToken).ConfigureAwait(false);
+        var oldDatabases = candidates.Where(name => IsOldSnapshotDatabaseForTarget(name, targetDatabase)).ToList();
+        if (oldDatabases.Count == 0)
+        {
+            return false;
+        }
+
+        var backupToRestore = oldDatabases[0];
+        NpgsqlConnection.ClearAllPools();
+
+        try
+        {
+            await TerminateMaintenanceConnectionsAsync(conn, backupToRestore, cancellationToken).ConfigureAwait(false);
+            await ExecuteNonQueryAsync(
+                conn,
+                $"ALTER DATABASE {QuoteIdentifier(backupToRestore)} RENAME TO {QuoteIdentifier(targetDatabase)};",
+                cancellationToken).ConfigureAwait(false);
+            await EnsureDatabaseAllowsConnectionsAsync(conn, targetDatabase, logger: null, cancellationToken).ConfigureAwait(false);
+        }
+        catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.DuplicateDatabase or PostgresErrorCodes.InvalidCatalogName)
+        {
+            // Another process racing at startup already recovered or created the target database.
+            if (await MaintenanceDatabaseExistsAsync(conn, targetDatabase, cancellationToken).ConfigureAwait(false))
+            {
+                await EnsureDatabaseAllowsConnectionsAsync(conn, targetDatabase, logger, cancellationToken).ConfigureAwait(false);
+                return true;
+            }
+
+            return false;
+        }
+
+        InvalidateSharedSchemaCache(connectionString);
+        DatabaseRecoveryHealth.RecordCrashRecovery(targetDatabase, backupToRestore);
+        logger?.LogWarning(
+            "Recovered database '{TargetDatabase}' from backup copy '{BackupDatabase}' after an interrupted snapshot restore; original data was preserved. (Đã khôi phục cơ sở dữ liệu '{TargetDatabaseVi}' từ bản sao '{BackupDatabaseVi}' sau khi quá trình khôi phục snapshot bị gián đoạn; dữ liệu gốc đã được giữ nguyên.)",
+            targetDatabase,
+            backupToRestore,
+            targetDatabase,
+            backupToRestore);
+
+        // Now that the live target database exists, clean up any leftover staging (_rst_) or extra (_old_) copies.
+        await CleanupStaleSnapshotDatabasesAsync(maintenanceConnectionString, targetDatabase, logger, excludeDatabase: null, cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <summary>
+    /// Best-effort cleanup of leftover <c>_old_</c> and stale <c>_rst_</c> snapshot databases for
+    /// <paramref name="targetDatabase"/> when safe (never runs if <paramref name="targetDatabase"/> is missing,
+    /// and never drops <c>_rst_</c> databases with active connections).
+    /// </summary>
+    /// <param name="maintenanceConnectionString">The maintenance (<c>postgres</c>) connection string.</param>
+    /// <param name="targetDatabase">The live target database name.</param>
+    /// <param name="logger">Optional logger.</param>
+    /// <param name="excludeDatabase">Optional database name to skip (e.g. one that just failed to drop).</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A task representing the asynchronous operation.</returns>
+    internal static async Task CleanupStaleSnapshotDatabasesAsync(
+        string maintenanceConnectionString,
+        string targetDatabase,
+        ILogger? logger = null,
+        string? excludeDatabase = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(maintenanceConnectionString) || string.IsNullOrWhiteSpace(targetDatabase))
+        {
+            return;
+        }
+
+        try
+        {
+            var unpooledMaint = new NpgsqlConnectionStringBuilder(maintenanceConnectionString)
+            {
+                Database = MaintenanceDatabase,
+                Pooling = false,
+            }.ConnectionString;
+
+            await using var conn = new NpgsqlConnection(unpooledMaint);
+            await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
+
+            // Safety invariant: never drop _old_ unless the live target database exists!
+            if (!await MaintenanceDatabaseExistsAsync(conn, targetDatabase, cancellationToken).ConfigureAwait(false))
+            {
+                return;
+            }
+
+            var candidates = await FindMatchingSnapshotDatabasesAsync(conn, targetDatabase, cancellationToken).ConfigureAwait(false);
+            foreach (var candidate in candidates)
+            {
+                if (!string.IsNullOrEmpty(excludeDatabase)
+                    && string.Equals(candidate, excludeDatabase, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var isOld = IsOldSnapshotDatabaseForTarget(candidate, targetDatabase);
+                var isStaging = !isOld && IsStagingSnapshotDatabaseForTarget(candidate, targetDatabase);
+                if (!isOld && !isStaging)
+                {
+                    continue;
+                }
+
+                if (isStaging && await HasActiveConnectionsAsync(conn, candidate, cancellationToken).ConfigureAwait(false))
+                {
+                    // Another restore may be actively populating this staging database.
+                    continue;
+                }
+
+                try
+                {
+                    await TerminateMaintenanceConnectionsAsync(conn, candidate, cancellationToken).ConfigureAwait(false);
+                    await ExecuteNonQueryAsync(
+                        conn,
+                        $"DROP DATABASE IF EXISTS {QuoteIdentifier(candidate)};",
+                        cancellationToken).ConfigureAwait(false);
+
+                    if (isOld)
+                    {
+                        DatabaseRecoveryHealth.ClearPendingOldDatabaseCleanup(candidate);
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+                {
+                    logger?.LogWarning(
+                        ex,
+                        "Could not clean up leftover snapshot database '{CandidateDatabase}' for '{TargetDatabase}'; will retry later. (Chưa thể dọn dẹp bản sao snapshot thừa '{CandidateDatabaseVi}' của '{TargetDatabaseVi}'; sẽ thử lại sau.)",
+                        candidate,
+                        targetDatabase,
+                        candidate,
+                        targetDatabase);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            logger?.LogWarning(
+                ex,
+                "Best-effort cleanup of leftover snapshot databases for '{TargetDatabase}' failed.",
+                targetDatabase);
         }
     }
 
@@ -498,7 +773,127 @@ public static class PostgresBootstrap
         EnsuredSharedSchema.Clear();
         SharedAccountHealth.ClearAllLoginCaseConflicts();
         NameDuplicateReportStore.ClearAll();
+        DatabaseRecoveryHealth.ClearAll();
     }
+
+    private static async Task CleanupStaleSnapshotDatabasesForConnectionStringAsync(
+        string connectionString,
+        ILogger? logger,
+        CancellationToken cancellationToken)
+    {
+        var builder = new NpgsqlConnectionStringBuilder(connectionString);
+        var targetDatabase = builder.Database;
+        if (string.IsNullOrWhiteSpace(targetDatabase) || string.Equals(targetDatabase, MaintenanceDatabase, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var maintenanceConnectionString = new NpgsqlConnectionStringBuilder(connectionString)
+        {
+            Database = MaintenanceDatabase,
+            Pooling = false,
+        }.ConnectionString;
+
+        await CleanupStaleSnapshotDatabasesAsync(maintenanceConnectionString, targetDatabase, logger, excludeDatabase: null, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<bool> MaintenanceDatabaseExistsAsync(NpgsqlConnection conn, string databaseName, CancellationToken cancellationToken)
+    {
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT 1 FROM pg_database WHERE datname = @name;";
+        cmd.Parameters.AddWithValue("name", databaseName);
+        return await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not null;
+    }
+
+    private static async Task<bool> EnsureDatabaseAllowsConnectionsAsync(
+        NpgsqlConnection conn,
+        string databaseName,
+        ILogger? logger,
+        CancellationToken cancellationToken)
+    {
+        await using var checkCmd = conn.CreateCommand();
+        checkCmd.CommandText = "SELECT datallowconn FROM pg_database WHERE datname = @name;";
+        checkCmd.Parameters.AddWithValue("name", databaseName);
+        var result = await checkCmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+        if (result is not bool allowConn || allowConn)
+        {
+            return false;
+        }
+
+        await ExecuteNonQueryAsync(
+            conn,
+            $"ALTER DATABASE {QuoteIdentifier(databaseName)} WITH ALLOW_CONNECTIONS true;",
+            cancellationToken).ConfigureAwait(false);
+        logger?.LogWarning(
+            "Re-enabled connections on database '{TargetDatabase}' after an interrupted snapshot swap. (Đã bật lại kết nối cho cơ sở dữ liệu '{TargetDatabaseVi}' sau khi quá trình hoán đổi snapshot bị gián đoạn.)",
+            databaseName,
+            databaseName);
+        return true;
+    }
+
+    private static async Task<List<string>> FindMatchingSnapshotDatabasesAsync(
+        NpgsqlConnection conn,
+        string targetDatabase,
+        CancellationToken cancellationToken)
+    {
+        static string EscapeLike(string value)
+            => value
+                .Replace("\\", "\\\\", StringComparison.Ordinal)
+                .Replace("%", "\\%", StringComparison.Ordinal)
+                .Replace("_", "\\_", StringComparison.Ordinal);
+
+        var hashedPattern = EscapeLike(GetSnapshotPrefix(targetDatabase)) + "\\_%";
+
+        var result = new List<string>();
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT datname
+            FROM pg_database
+            WHERE datname LIKE @hashedPattern ESCAPE '\'
+              AND datname <> @target
+            ORDER BY oid DESC;
+            """;
+        cmd.Parameters.AddWithValue("hashedPattern", hashedPattern);
+        cmd.Parameters.AddWithValue("target", targetDatabase);
+
+        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            var name = reader.GetString(0);
+            if (IsOldSnapshotDatabaseForTarget(name, targetDatabase) || IsStagingSnapshotDatabaseForTarget(name, targetDatabase))
+            {
+                result.Add(name);
+            }
+        }
+
+        return result;
+    }
+
+    private static async Task<bool> HasActiveConnectionsAsync(NpgsqlConnection conn, string databaseName, CancellationToken cancellationToken)
+    {
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT EXISTS (
+                SELECT 1
+                FROM pg_stat_activity
+                WHERE datname = @name
+                  AND pid <> pg_backend_pid()
+            );
+            """;
+        cmd.Parameters.AddWithValue("name", databaseName);
+        return await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true;
+    }
+
+    private static async Task TerminateMaintenanceConnectionsAsync(NpgsqlConnection conn, string databaseName, CancellationToken cancellationToken)
+    {
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = @name AND pid <> pg_backend_pid();";
+        cmd.Parameters.AddWithValue("name", databaseName);
+        await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static string QuoteIdentifier(string identifier)
+        => $"\"{identifier.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
 
     private static async Task<CaseInsensitiveNameDuplicateReport> EnsureCaseInsensitiveNameIndexesLockedAsync(
         string connectionString,

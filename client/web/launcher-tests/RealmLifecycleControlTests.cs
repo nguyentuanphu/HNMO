@@ -1134,7 +1134,7 @@ public sealed class RealmLifecycleControlTests
             System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
         return (Task<StopOutcome>)method.Invoke(
             launcher,
-            [process, name, adminUrl, shutdownToken, (Action)(() => { }), CancellationToken.None])!;
+            [process, name, adminUrl, shutdownToken, (Action)(() => { }), CancellationToken.None, true, null, true])!;
     }
 
     private sealed class CapturingLogger<T> : Microsoft.Extensions.Logging.ILogger<T>
@@ -1270,6 +1270,7 @@ public sealed class RealmLifecycleControlTests
             "s9" => this._baseAdminPort + 1,
             "arena" => this._baseAdminPort + 2,
             "classic" => this._baseAdminPort + 3,
+            "s6" when this._options.StandaloneSharedHostMode => this._baseAdminPort + HnmoSeasonInstance.SplitSeasonSixAdminPortOffset,
             _ => this._baseAdminPort,
         };
 
@@ -1467,6 +1468,7 @@ public sealed class RealmLifecycleControlTests
             bool hubLinked = true,
             bool classicEnabled = false,
             string hostSetupToken = "test-host-token",
+            bool sharedHost = false,
             Microsoft.Extensions.Logging.ILogger<GameLauncher>? logger = null)
         {
             var rootDir = Path.Combine(Path.GetTempPath(), $"hnmo-i264-{Guid.NewGuid():N}");
@@ -1490,7 +1492,7 @@ public sealed class RealmLifecycleControlTests
             }
 
             var baseConnectPort = ReserveFreePortBlock([0, 100, 200, 300]);
-            var baseAdminPort = ReserveFreePortBlock([0, 1, 2, 3]);
+            var baseAdminPort = ReserveFreePortBlock([0, 1, 2, 3, 4]);
             var dbPort = ReserveFreePortBlock([0]);
             var settingsPath = Path.Combine(saveDir, HostSettingsStore.FileName);
             HostSettingsStore.Save(settingsPath, new HostSettings
@@ -1499,6 +1501,7 @@ public sealed class RealmLifecycleControlTests
                 ConnectServerPort = baseConnectPort,
                 AdminPort = baseAdminPort,
                 DatabasePort = dbPort,
+                StandaloneSharedHostMode = sharedHost,
                 SeasonSixEnabled = s6Enabled,
                 SeasonNineEnabled = s9Enabled,
                 ArenaEnabled = arenaEnabled,
@@ -1518,6 +1521,7 @@ public sealed class RealmLifecycleControlTests
                 HostSetupToken = hostSetupToken,
                 AdminUrl = $"http://127.0.0.1:{baseAdminPort}",
                 ConnectServerPort = baseConnectPort,
+                StandaloneSharedHostMode = sharedHost,
                 SeasonSixEnabled = s6Enabled,
                 SeasonNineEnabled = s9Enabled,
                 ArenaEnabled = arenaEnabled,

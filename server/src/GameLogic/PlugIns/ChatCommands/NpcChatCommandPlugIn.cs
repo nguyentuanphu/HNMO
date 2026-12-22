@@ -54,6 +54,11 @@ public class NpcChatCommandPlugIn : ChatCommandPlugInBase<NpcChatCommandPlugIn.A
 
         if (player.SelectedCharacter?.CharacterStatus >= CharacterStatus.GameMaster && arguments?.NpcId is { } npcIdStr)
         {
+            if (!await this.AuthorizeGmCommandBranchAsync(player).ConfigureAwait(false))
+            {
+                return;
+            }
+
             if (int.TryParse(npcIdStr, out var npcId) && player.GameContext.Configuration.Monsters.FirstOrDefault(m => m.Number == npcId) is { } definition)
             {
                 npcDefinition = definition;

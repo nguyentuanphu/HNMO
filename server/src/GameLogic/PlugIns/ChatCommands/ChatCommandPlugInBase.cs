@@ -6,15 +6,29 @@ namespace HNMO.GameLogic.PlugIns.ChatCommands;
 
 using HNMO.AttributeSystem;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.PlugIns.GmManager;
 using HNMO.Pathfinding;
+
+/// <summary>
+/// Internal hook allowing <see cref="PlayerActions.Chat.ChatMessageCommandProcessor"/> to inject an isolated <see cref="GmPermissionStore"/> for tests.
+/// </summary>
+internal interface IGmPermissionStoreConsumer
+{
+    /// <summary>Gets or sets the GM permission store.</summary>
+    GmPermissionStore? GmStore { get; set; }
+}
 
 /// <summary>
 /// The base of every chat command plug in.
 /// </summary>
 /// <typeparam name="T">The type of arguments base.</typeparam>
-public abstract class ChatCommandPlugInBase<T> : IChatCommandPlugIn
+public abstract class ChatCommandPlugInBase<T> : IChatCommandPlugIn, IGmPermissionStoreConsumer
     where T : ArgumentsBase, new()
 {
+    private readonly System.Threading.AsyncLocal<string?> _currentCommandText = new();
+
+    /// <inheritdoc/>
+    GmPermissionStore? IGmPermissionStoreConsumer.GmStore { get; set; }
     /// <inheritdoc/>
     public abstract string Key { get; }
 
@@ -24,6 +38,8 @@ public abstract class ChatCommandPlugInBase<T> : IChatCommandPlugIn
     /// <inheritdoc/>
     public virtual async ValueTask HandleCommandAsync(Player player, string command)
     {
+        var previousCommand = this._currentCommandText.Value;
+        this._currentCommandText.Value = command;
         try
         {
             var arguments = await command.TryParseArgumentsAsync<T>(player).ConfigureAwait(false);
@@ -36,6 +52,10 @@ public abstract class ChatCommandPlugInBase<T> : IChatCommandPlugIn
         {
             player.Logger.LogError(ex, $"Unexpected error handling the chat command '{this.Key}'.", command);
         }
+        finally
+        {
+            this._currentCommandText.Value = previousCommand;
+        }
     }
 
     /// <summary>
@@ -44,6 +64,34 @@ public abstract class ChatCommandPlugInBase<T> : IChatCommandPlugIn
     /// <param name="player">The player.</param>
     /// <param name="arguments">The arguments.</param>
     protected abstract ValueTask DoHandleCommandAsync(Player player, T arguments);
+
+    /// <summary>
+    /// Authorizes and audits a GM-privileged branch inside a command whose <see cref="MinCharacterStatusRequirement"/>
+    /// is below <see cref="CharacterStatus.GameMaster"/>.
+    /// </summary>
+    /// <param name="player">The invoking player.</param>
+    /// <returns><c>true</c> if authorized; otherwise <c>false</c> after sending a localized denial message.</returns>
+    protected async ValueTask<bool> AuthorizeGmCommandBranchAsync(Player player)
+    {
+        var store = ((IGmPermissionStoreConsumer)this).GmStore ?? GmPermissionStore.Default;
+        var fullCommandText = this._currentCommandText.Value ?? this.Key;
+        var (allowed, required) = store.AuthorizeAndAudit(
+            player.SelectedCharacter?.Name ?? player.Name,
+            player.Account?.LoginName ?? string.Empty,
+            this.Key,
+            fullCommandText);
+        if (!allowed)
+        {
+            var isVi = string.Equals(player.Culture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
+            var label = GmCommandPermissionCatalog.FormatLabel(required, isVi);
+            await player.ShowBlueMessageAsync(isVi
+                ? $"Từ chối lệnh GM '{this.Key}': thiếu quyền '{label}'."
+                : $"GM command '{this.Key}' denied: missing permission '{label}'.").ConfigureAwait(false);
+            return false;
+        }
+
+        return true;
+    }
 
     /// <summary>
     /// Gets a player by his character name.

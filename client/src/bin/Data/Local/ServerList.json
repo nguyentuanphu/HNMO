@@ -75,17 +75,17 @@
   "groups": [
     {
       "id": 0,
-      "name": "Valhalla",
+      "name": "World 1",
       "channels": {"1": {"vip": "gold", "pvp": false}, "2": {"vip": "gold", "pvp": false}, "3": {"vip": "gold", "pvp": false}, "4": {"vip": "gold", "pvp": false}, "5": {"vip": "gold"}, "6": {"pvp": false}, "7": {"pvp": false}, "8": {"pvp": false}}
     },
     {
       "id": 1,
-      "name": "Helheim",
+      "name": "World 2",
       "channels": {"1": {"vip": "gold", "pvp": false}, "2": {"vip": "gold", "pvp": false}, "3": {"vip": "gold", "pvp": false}, "4": {"vip": "gold", "pvp": false}, "5": {"vip": "gold"}, "6": {"pvp": false}, "7": {"pvp": false}, "8": {"pvp": false}}
     },
     {
       "id": 2,
-      "name": "Midgard",
+      "name": "World 3",
       "channels": {"1": {"vip": "gold", "pvp": false}, "2": {"vip": "gold", "pvp": false}, "3": {"vip": "gold", "pvp": false}, "4": {"vip": "gold", "pvp": false}, "5": {"vip": "gold"}, "6": {"pvp": false}, "7": {"pvp": false}, "8": {"pvp": false}}
     }
   ]
