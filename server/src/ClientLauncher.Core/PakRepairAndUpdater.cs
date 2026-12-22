@@ -512,7 +512,16 @@ public static class PakRepairAndUpdater
 
         if (mismatches.Count > 0)
         {
-            return new PakVerificationResult(false, 0, UsedCachedHash: false, mismatches, "Client data files are missing.");
+            var missingList = string.Join(", ", mismatches);
+            var unsignedNote = requireManifestSignature && !File.Exists(sigPath)
+                ? " (unsigned test build)"
+                : string.Empty;
+            return new PakVerificationResult(
+                false,
+                0,
+                UsedCachedHash: false,
+                mismatches,
+                $"Missing {mismatches.Count} required file(s): {missingList}{unsignedNote}.");
         }
 
         byte[] manifestBytes;
