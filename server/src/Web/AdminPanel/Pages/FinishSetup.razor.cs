@@ -151,11 +151,11 @@ public partial class FinishSetup : ComponentBase, IDisposable
 
     private string StepTitle(int step) => step switch
     {
-        1 => L("1. Seasons & Hub", "1. Mùa giải & Hub"),
-        2 => L("2. Brand", "2. Thương hiệu"),
-        3 => L("3. Address & Email", "3. Địa chỉ & Email"),
-        4 => L("4. Google", "4. Google"),
-        _ => L("5. Safety & Done", "5. An toàn & Xong"),
+        1 => L("Seasons & Hub", "Mùa giải & Hub"),
+        2 => L("Brand", "Thương hiệu"),
+        3 => L("Address & Email", "Địa chỉ & Email"),
+        4 => "Google",
+        _ => L("Safety & Done", "An toàn & Xong"),
     };
 
     private bool IsStepDone(int step) => step switch

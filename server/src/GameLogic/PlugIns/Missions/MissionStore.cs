@@ -148,7 +148,7 @@ public sealed class MissionStore
         var migratedAccs = this._accountSync.LoadOrMigrate(this._rowBackend, FeatureAccounts, data.Accounts, JsonOptions);
         if (migratedChars || migratedAccs)
         {
-            this._stateStore.RemoveSection(SectionKey);
+            this._stateStore.RemoveSectionAfterMove(SectionKey);
         }
 
         return data;

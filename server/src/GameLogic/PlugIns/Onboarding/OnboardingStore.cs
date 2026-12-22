@@ -226,7 +226,7 @@ public sealed class OnboardingStore
         var m3 = this._owedSync.LoadOrMigrate(this._rowBackend, FeatureOwed, data.Owed, JsonOptions);
         if (m1 || m2 || m3)
         {
-            this._stateStore.WriteSection(SectionKey, new OnboardingStoreData { ActivatedAtUtc = data.ActivatedAtUtc }, JsonOptions);
+            this._stateStore.WriteSectionAfterMove(SectionKey, new OnboardingStoreData { ActivatedAtUtc = data.ActivatedAtUtc }, JsonOptions);
         }
 
         return data;

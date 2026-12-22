@@ -13737,7 +13737,7 @@ namespace HNMO.Web.AdminPanel.Properties {
             }
         }
         
-        /// <summary>Looks up a localized string similar to Both seasons: accounts, coins, website, news, bans, admin users and host settings..</summary>
+        /// <summary>Looks up a localized string similar to All seasons: accounts, coins, website, news, bans, admin users and host settings..</summary>
         public static string SharedSettingsButtonHint {
             get {
                 return ResourceManager.GetString("SharedSettingsButtonHint", resourceCulture);
@@ -17127,6 +17127,9 @@ namespace HNMO.Web.AdminPanel.Properties {
 
         /// <summary>Looks up a localized string.</summary>
         public static string SeasonsHubLimitArenaHint => ResourceManager.GetString("SeasonsHubLimitArenaHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SeasonsGrandfatherProbeFailedHint => ResourceManager.GetString("SeasonsGrandfatherProbeFailedHint", resourceCulture)!;
 
         /// <summary>Looks up a localized string.</summary>
         public static string RawEditorTypeNotAllowed => ResourceManager.GetString("RawEditorTypeNotAllowed", resourceCulture)!;

@@ -397,7 +397,7 @@ public class HnmoStateStoreTests
     /// <summary>
     /// Verifies that when <c>hnmo-state.json</c> on disk is damaged during a save:
     /// (a) with a valid <c>.bak</c>, <c>.bak</c> is not overwritten with corrupt JSON and the damaged file is preserved as <c>.broken</c>;
-    /// (b) without a valid <c>.bak</c>, the save fails closed without clobbering the damaged primary file.
+    /// (b) without a valid <c>.bak</c>, the running program writes its own memory, which nothing has emptied, and the damaged file is preserved.
     /// </summary>
     [Test]
     public void DamagedPrimaryOnDiskDuringSaveDoesNotOverwriteBackupOrClobber()
@@ -421,14 +421,14 @@ public class HnmoStateStoreTests
         Assert.That(reloaded.ReadSection<SampleSection>("sectionA", opts)?.Counter, Is.EqualTo(10));
         Assert.That(reloaded.ReadSection<SampleSection>("sectionC", opts)?.Counter, Is.EqualTo(30));
 
-        // (b) No valid .bak exists: fail closed without overwriting the damaged primary file.
+        // (b) No valid .bak exists: the running program still knows every section, so none is lost.
         File.Delete(statePath + ".bak");
+        File.Delete(statePath + ".broken");
         File.WriteAllText(statePath, corruptJson);
 
-        Assert.Throws<InvalidDataException>(() =>
-            store.WriteSection("sectionD", new SampleSection { Worker = 4, Counter = 40 }, opts));
-        Assert.That(File.ReadAllText(statePath), Is.EqualTo(corruptJson));
-        Assert.That(store.HasSection("sectionD"), Is.False);
+        store.WriteSection("sectionD", new SampleSection { Worker = 4, Counter = 40 }, opts);
+        Assert.That(File.ReadAllText(statePath + ".broken"), Is.EqualTo(corruptJson));
+        Assert.That(HnmoStateStore.TryReadSections(statePath)?.Keys, Is.EquivalentTo(new[] { "sectionA", "sectionB", "sectionC", "sectionD" }));
     }
 
     /// <summary>
@@ -447,8 +447,10 @@ public class HnmoStateStoreTests
         using (var externalLock = SharedStateFile.Lock(statePath))
         {
             Assert.That(externalLock, Is.Not.Null);
-            Assert.Throws<TimeoutException>(() =>
-                store.WriteSection("sectionB", new SampleSection { Worker = 2, Counter = 20 }, opts));
+            Assert.That(
+                () => store.WriteSection("sectionB", new SampleSection { Worker = 2, Counter = 20 }, opts),
+                Throws.InstanceOf<IOException>(),
+                "The callers and the start of the server handle an IOException, not a TimeoutException.");
         }
 
         Assert.That(store.HasSection("sectionB"), Is.False);

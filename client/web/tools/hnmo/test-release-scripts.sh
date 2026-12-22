@@ -586,13 +586,34 @@ lacks "no update waiting: no update message" "$OUT" "could not go back"
 
 fake_folder "$tmp/srun" 'sleep 30'
 started_at=$SECONDS
-OUT="$(cd "$tmp/srun" && HNMO_START_WATCH_SECONDS=1 ./start-hnmo.sh 2>&1)"; RC=$?
+OUT="$(cd "$tmp/srun" && HNMO_START_WATCH_SECONDS=1 HNMO_TOKEN_WAIT_SECONDS=1 ./start-hnmo.sh 2>&1)"; RC=$?
 check "a start that runs: exit 0" "$RC" 0
 check "a start that runs: watched about a second only" "$(( SECONDS - started_at < 6 ))" 1
 lacks "a start that runs: no update message" "$OUT" "could not go back"
 kill "$(cat "$tmp/srun/save/hnmo.pid" 2>/dev/null)" 2>/dev/null || true
 
 printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "%s"\n' "$tmp/osascript.log" > "$tmp/fake-osascript"; chmod +x "$tmp/fake-osascript"
+
+# A start that can't read the host's settings file (exit code 77) is told on this terminal or in a window.
+fake_folder "$tmp/s77" 'echo "HNMO: .NET is getting ready"; sleep 2; echo "HNMO can'"'"'t read the host settings file hnmo-settings.json" >&2; exit 77'
+rm "$tmp/s77/save/updates/1.0.7/verify.json"; echo '{' > "$tmp/s77/save/hnmo-settings.json"
+OUT="$(cd "$tmp/s77" && ./start-hnmo.sh 2>&1)"; RC=$?
+check "settings file unreadable: exit 77" "$RC" 77
+contains "settings file unreadable: the launcher's own reason" "$OUT" "can't read the host settings file hnmo-settings.json"
+lacks "settings file unreadable: not told as started" "$OUT" "starting in the background"
+check "settings file unreadable: no pid file left" "$(test -e "$tmp/s77/save/hnmo.pid" && echo left || echo gone)" gone
+check "settings file unreadable: the file is kept" "$(cat "$tmp/s77/save/hnmo-settings.json")" "{"
+: > "$tmp/osascript.log"
+OUT="$(cd "$tmp/s77" && HNMO_GUI=1 HNMO_OSASCRIPT="$tmp/fake-osascript" ./start-hnmo.sh 2>&1)"; RC=$?
+check "settings file unreadable, started by a double click: exit 77" "$RC" 77
+contains "settings file unreadable, started by a double click: a window names the file" "$(cat "$tmp/osascript.log")" "save/hnmo-settings.json"
+fake_folder "$tmp/s77ok" 'echo "HNMO: settings read"; sleep 30'
+rm "$tmp/s77ok/save/updates/1.0.7/verify.json"; echo '{}' > "$tmp/s77ok/save/hnmo-settings.json"
+started_at=$SECONDS
+OUT="$(cd "$tmp/s77ok" && HNMO_TOKEN_WAIT_SECONDS=1 ./start-hnmo.sh 2>&1)"; RC=$?
+check "a settings file that can be read: exit 0" "$RC" 0
+check "a settings file that can be read: no waiting" "$(( SECONDS - started_at < 6 ))" 1
+kill "$(cat "$tmp/s77ok/save/hnmo.pid" 2>/dev/null)" 2>/dev/null || true
 cp "$here/Start HNMO.command" "$tmp/s75/Start HNMO.command"; chmod +x "$tmp/s75/Start HNMO.command"
 : > "$tmp/osascript.log"
 OUT="$(HNMO_OSASCRIPT="$tmp/fake-osascript" HNMO_START_WATCH_SECONDS=5 "$tmp/s75/Start HNMO.command" 2>&1)"; RC=$?
@@ -620,6 +641,9 @@ check "Start HNMO.app, start stopped by an update: exit 75" "$RC" 75
 contains "Start HNMO.app: the update alert names update.log" "$ALERT" "update.log"
 lacks "Start HNMO.app: not the install alert" "$ALERT" "official download"
 contains "Start HNMO.app: the update alert closes by itself" "$ALERT" "giving up after 60"
+app_start 77
+check "Start HNMO.app, settings file unreadable: exit 77" "$RC" 77
+lacks "Start HNMO.app, settings file unreadable: no second alert" "$ALERT" "official download"
 app_start 1
 check "Start HNMO.app, another failure: exit 1" "$RC" 1
 contains "Start HNMO.app, another failure: the install alert" "$ALERT" "official download"
@@ -632,6 +656,97 @@ check "Start HNMO.app, the alert fails: still exit 1" "$RC" 1
 mv "$tmp/fake-osascript.saved" "$tmp/fake-osascript"; rm -f "$tmp/fake-osascript.ok"
 app_start 0
 check "Start HNMO.app, a start: exit 0 and no alert" "$RC:$ALERT" "0:"
+
+# ---------------------------------------------------------------- i349 macOS/Linux GUI dialog (fake osascript/zenity/notify-send)
+echo "== i349 macOS/Linux GUI dialogs"
+gui_dir="$tmp/gui-test"; fake_folder "$gui_dir" 'echo "HNMO: settings read"; sleep 30'
+cp "$here/start-hnmo.sh" "$gui_dir/start-hnmo.sh"; chmod +x "$gui_dir/start-hnmo.sh"
+printf 'gui-secret-tok\n' > "$gui_dir/save/host-setup.token"
+printf '{"AdminPort": 18095}\n' > "$gui_dir/save/hnmo-settings.json"
+# Start dummy HNMO once so save/hnmo.pid is live
+(cd "$gui_dir" && HNMO_GUI=0 HNMO_TOKEN_WAIT_SECONDS=1 ./start-hnmo.sh > /dev/null 2>&1)
+
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "%s/open.log"\n' "$tmp" > "$tmp/fake-open"; chmod +x "$tmp/fake-open"
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "%s/gui-osascript.log"\nprintf "%%s\\n" "${FAKE_OSASCRIPT_CHOICE:-Later}"\n' "$tmp" > "$tmp/gui-osascript"; chmod +x "$tmp/gui-osascript"
+
+# 1) macOS no-terminal, no account, click "Later" -> nothing opened, no #host= in osascript args
+: > "$tmp/open.log"; : > "$tmp/gui-osascript.log"
+(cd "$gui_dir" && HNMO_GUI=1 HNMO_OSASCRIPT="$tmp/gui-osascript" HNMO_OPEN_BIN="$tmp/fake-open" FAKE_OSASCRIPT_CHOICE="Later" ./start-hnmo.sh > /dev/null 2>&1)
+check "macOS GUI Later opens nothing" "$(cat "$tmp/open.log")" ""
+contains "macOS GUI offers Sign up as host" "$(cat "$tmp/gui-osascript.log")" "Sign up as host"
+lacks "macOS GUI osascript never receives #host=" "$(cat "$tmp/gui-osascript.log")" "#host="
+
+# 2) macOS no-terminal, no account, click "Sign up as host" -> opens /create-host-account#host=gui-secret-tok
+: > "$tmp/open.log"; : > "$tmp/gui-osascript.log"
+(cd "$gui_dir" && HNMO_GUI=1 HNMO_OSASCRIPT="$tmp/gui-osascript" HNMO_OPEN_BIN="$tmp/fake-open" FAKE_OSASCRIPT_CHOICE="Sign up as host" ./start-hnmo.sh > /dev/null 2>&1)
+contains "macOS GUI Sign up opens create-host-account with token" "$(cat "$tmp/open.log")" "http://127.0.0.1:18095/create-host-account#host=gui-secret-tok"
+
+# 3) macOS no-terminal, VI locale, click "Đăng ký làm host" -> opens /create-host-account#host=gui-secret-tok
+: > "$tmp/open.log"; : > "$tmp/gui-osascript.log"
+(cd "$gui_dir" && LANG=vi_VN.UTF-8 HNMO_GUI=1 HNMO_OSASCRIPT="$tmp/gui-osascript" HNMO_OPEN_BIN="$tmp/fake-open" FAKE_OSASCRIPT_CHOICE="Đăng ký làm host" ./start-hnmo.sh > /dev/null 2>&1)
+contains "macOS GUI VI offers Dang ky lam host" "$(cat "$tmp/gui-osascript.log")" "Đăng ký làm host"
+contains "macOS GUI VI opens create-host-account with token" "$(cat "$tmp/open.log")" "http://127.0.0.1:18095/create-host-account#host=gui-secret-tok"
+
+# 4) Terminal mode (HNMO_GUI=0): no osascript/open called, #host= printed to stdout
+: > "$tmp/open.log"; : > "$tmp/gui-osascript.log"
+TERM_OUT="$(cd "$gui_dir" && HNMO_GUI=0 HNMO_OSASCRIPT="$tmp/gui-osascript" HNMO_OPEN_BIN="$tmp/fake-open" ./start-hnmo.sh 2>&1)"
+check "Terminal mode does not call osascript" "$(cat "$tmp/gui-osascript.log")" ""
+check "Terminal mode does not call open" "$(cat "$tmp/open.log")" ""
+contains "Terminal mode prints #host= URL" "$TERM_OUT" "http://127.0.0.1:18095/create-host-account#host=gui-secret-tok"
+
+# 5) Linux fallback notification (no zenity/kdialog, notify-send only): never leaks #host= or token
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "%s/notify.log"\n' "$tmp" > "$tmp/fake-notify"; chmod +x "$tmp/fake-notify"
+: > "$tmp/notify.log"; : > "$tmp/open.log"
+(cd "$gui_dir" && PATH="/bin:/usr/bin" HNMO_GUI=1 HNMO_OSASCRIPT="" HNMO_ZENITY="/nonexistent-zenity" HNMO_KDIALOG="/nonexistent-kdialog" HNMO_NOTIFY_SEND="$tmp/fake-notify" HNMO_XDG_OPEN="$tmp/fake-open" ./start-hnmo.sh > /dev/null 2>&1)
+contains "Linux fallback notify-send runs" "$(cat "$tmp/notify.log")" "HNMO"
+lacks "Linux fallback notify-send never includes #host=" "$(cat "$tmp/notify.log")" "#host="
+lacks "Linux fallback notify-send never includes token" "$(cat "$tmp/notify.log")" "gui-secret-tok"
+
+# 6) Linux zenity dialog: opens URL only when zenity returns 0
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "%s/zenity.log"\nexit "${FAKE_ZENITY_RC:-0}"\n' "$tmp" > "$tmp/fake-zenity"; chmod +x "$tmp/fake-zenity"
+: > "$tmp/zenity.log"; : > "$tmp/open.log"
+(cd "$gui_dir" && HNMO_GUI=1 HNMO_OSASCRIPT="" HNMO_ZENITY="$tmp/fake-zenity" HNMO_XDG_OPEN="$tmp/fake-open" FAKE_ZENITY_RC=0 ./start-hnmo.sh > /dev/null 2>&1)
+contains "Linux zenity OK opens create-host-account with token" "$(cat "$tmp/open.log")" "http://127.0.0.1:18095/create-host-account#host=gui-secret-tok"
+lacks "Linux zenity never receives #host=" "$(cat "$tmp/zenity.log")" "#host="
+
+# 7) Account exists: offers "Open admin panel" and opens /server-control on click
+printf '{}\n' > "$gui_dir/save/host-account-ready.json"
+: > "$tmp/open.log"; : > "$tmp/gui-osascript.log"
+(cd "$gui_dir" && HNMO_GUI=1 HNMO_OSASCRIPT="$tmp/gui-osascript" HNMO_OPEN_BIN="$tmp/fake-open" FAKE_OSASCRIPT_CHOICE="Open admin panel" ./start-hnmo.sh > /dev/null 2>&1)
+contains "Account exists offers Open admin panel" "$(cat "$tmp/gui-osascript.log")" "Open admin panel"
+contains "Account exists opens /server-control" "$(cat "$tmp/open.log")" "http://127.0.0.1:18095/server-control"
+
+kill "$(cat "$gui_dir/save/hnmo.pid" 2>/dev/null)" 2>/dev/null || true
+
+# 8) No curl (wget fallback) + unset HNMO_GUI in server env
+nocurl_dir="$tmp/gui-nocurl"; fake_folder "$nocurl_dir" 'echo "HNMO: settings read"; env > ../save/server-env.txt; sleep 60'
+printf 'nocurl-tok\n' > "$nocurl_dir/save/host-setup.token"
+printf '{"AdminPort": 18096}\n' > "$nocurl_dir/save/hnmo-settings.json"
+mkdir -p "$tmp/nocurl-bin"
+printf '#!/usr/bin/env bash\ncount_file="%s/wget.count"\nc=0; [ -f "$count_file" ] && c="$(cat "$count_file")"\nc=$((c+1)); echo "$c" > "$count_file"\n[ "$c" -ge 2 ]\n' "$tmp" > "$tmp/nocurl-bin/wget"
+chmod +x "$tmp/nocurl-bin/wget"
+: > "$tmp/open.log"; : > "$tmp/gui-osascript.log"; rm -f "$tmp/wget.count"
+(cd "$nocurl_dir" && HNMO_START_WATCH_SECONDS=1 HNMO_CURL="/nonexistent-curl" HNMO_WGET="$tmp/nocurl-bin/wget" HNMO_GUI=1 HNMO_GUI_WAIT_SECONDS=5 HNMO_TOKEN_WAIT_SECONDS=1 HNMO_OSASCRIPT="$tmp/gui-osascript" HNMO_OPEN_BIN="$tmp/fake-open" FAKE_OSASCRIPT_CHOICE="Later" ./start-hnmo.sh > /dev/null 2>&1)
+contains "No-curl wget fallback waits and shows Sign up as host" "$(cat "$tmp/gui-osascript.log")" "Sign up as host"
+check "No-curl wget fallback polled at least twice" "$([ "$(cat "$tmp/wget.count" 2>/dev/null || echo 0)" -ge 2 ] && echo 1 || echo 0)" "1"
+lacks "Server process env never inherits HNMO_GUI" "$(cat "$nocurl_dir/save/server-env.txt")" "HNMO_GUI="
+kill "$(cat "$nocurl_dir/save/hnmo.pid" 2>/dev/null)" 2>/dev/null || true
+
+# 9) Wait timeout or early exit shows error dialog naming save/logs/console.log (never Sign up / Open admin panel)
+timeout_dir="$tmp/gui-timeout"; fake_folder "$timeout_dir" 'echo "HNMO: settings read"; exit 1'
+printf 'timeout-tok\n' > "$timeout_dir/save/host-setup.token"
+printf '{"AdminPort": 18097}\n' > "$timeout_dir/save/hnmo-settings.json"
+: > "$tmp/open.log"; : > "$tmp/gui-osascript.log"
+(cd "$timeout_dir" && HNMO_GUI=1 HNMO_GUI_WAIT_SECONDS=1 HNMO_TOKEN_WAIT_SECONDS=1 HNMO_OSASCRIPT="$tmp/gui-osascript" HNMO_OPEN_BIN="$tmp/fake-open" ./start-hnmo.sh > /dev/null 2>&1)
+contains "Early exit / timeout shows console.log error dialog" "$(cat "$tmp/gui-osascript.log")" "save/logs/console.log"
+lacks "Early exit / timeout never offers Sign up as host" "$(cat "$tmp/gui-osascript.log")" "Sign up as host"
+lacks "Early exit / timeout never offers Open admin panel" "$(cat "$tmp/gui-osascript.log")" "Open admin panel"
+check "Early exit / timeout opens nothing" "$(cat "$tmp/open.log")" ""
+
+# 10) Desktop & macOS app copy no longer claim browser auto-open
+lacks "Start HNMO.desktop EN has no browser claim" "$(cat "$here/Start HNMO.desktop")" "open HNMO in your browser"
+lacks "Start HNMO.desktop VI has no browser claim" "$(cat "$here/Start HNMO.desktop")" "mở HNMO trong trình duyệt"
+lacks "Start HNMO.app has no browser claim" "$(cat "$here/Start HNMO.app/Contents/MacOS/start")" "wait for the browser to open"
 
 # ---------------------------------------------------------------- verify-linux-container.sh (--dry-run matrix validation)
 echo "== verify-linux-container.sh"

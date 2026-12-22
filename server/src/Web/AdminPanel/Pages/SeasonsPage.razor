@@ -150,8 +150,8 @@
                     {
                         <div class="alert alert-warning py-1 px-2 small mb-2" id="season-s9-missing-data">
                             @(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi"
-                                ? "Chưa có gói dữ liệu Season 9 (Data_S9) trong thư mục cài đặt."
-                                : "Season 9 data pack (Data_S9) is not included in this build.")
+                                ? "Chưa có gói dữ liệu Season 9 (Data/packs/s9) trong thư mục cài đặt."
+                                : "Season 9 data pack (Data/packs/s9) is not included in this build.")
                         </div>
                     }
                     @if (this._realmStatuses.TryGetValue(HnmoSeasonInstance.SeasonNine, out var s9Status) && !string.IsNullOrWhiteSpace(s9Status.DownReason))

@@ -3,6 +3,9 @@
 set -uo pipefail
 cd "$(dirname "$0")"
 status=0
+if [ ! -t 1 ] && [ -z "${HNMO_GUI:-}" ]; then
+  export HNMO_GUI=1
+fi
 ./start-hnmo.sh "$@" || status=$?
 # Exit code 75: an update HNMO can't go back from by itself (start-hnmo.sh printed why); Finder shows no Terminal output.
 if [ "$status" -eq 75 ]; then

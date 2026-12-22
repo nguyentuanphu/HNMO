@@ -235,6 +235,7 @@
         <ToastContainer />
 
         <article class="content px-4 py-3">
+            <HostSettingsUnreadableBanner Page="@this.NavigationManager.Uri" />
             <HostUpdateBanner />
             <GoogleNoticeBanner />
             @if (this._isAdministrator && this.ServiceProvider.GetService<DataProtectionKeyStorageStatus>() is { MigrationIncomplete: true } dpStatus)
@@ -276,6 +277,10 @@
                         </details>
                     }
                 </div>
+            }
+            else if (HNMO.GameLogic.DeveloperHub.IsDeveloperMachineExempt())
+            {
+                <div class="alert alert-info" role="status" id="developer-machine-banner">@L("Developer machine: no folder limit", "Máy phát triển: không giới hạn thư mục")</div>
             }
             @if (this._isTwoFactorSetupPending)
             {

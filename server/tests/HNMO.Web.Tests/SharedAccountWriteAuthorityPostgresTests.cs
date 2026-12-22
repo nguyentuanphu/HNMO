@@ -207,7 +207,7 @@ internal sealed class SharedAccountWriteAuthorityPostgresTests
         var regResult = await classicAccounts.RegisterAsync(
             new AccountRegistration { LoginName = "clauser", Password = "initial-pw-1", EMail = "cla@example.test" },
             CancellationToken.None).ConfigureAwait(false);
-        Assert.That(((StatusCodeResult)regResult).StatusCode, Is.EqualTo(StatusCodes.Status201Created));
+        Assert.That(((Microsoft.AspNetCore.Mvc.Infrastructure.IStatusCodeActionResult)regResult).StatusCode, Is.EqualTo(StatusCodes.Status201Created));
 
         // Canonical hnmo owns clauser; hnmo_classic does not yet hold a shadow row.
         var canonicalAfterReg = await sharedStore.FindAsync("clauser").ConfigureAwait(false);
@@ -269,8 +269,8 @@ internal sealed class SharedAccountWriteAuthorityPostgresTests
         NpgsqlConnection.ClearAllPools();
         var applied1 = await sharedStore.ApplyPendingGrantsAsync("clauser", DateTime.UtcNow).ConfigureAwait(false);
         var applied2 = await sharedStore.ApplyPendingGrantsAsync("clauser", DateTime.UtcNow).ConfigureAwait(false);
-        Assert.That(applied1?.Balances.WCoinC, Is.EqualTo(600));
-        Assert.That((await sharedStore.FindAsync("clauser").ConfigureAwait(false))!.Coins.WCoinC, Is.EqualTo(600), "Repeated restart grant application must not double-credit synthetic ref.");
+        Assert.That(applied1?.Balances.WCoinC, Is.EqualTo(1600), "The top-up and the 1000 welcome coins of the registration.");
+        Assert.That((await sharedStore.FindAsync("clauser").ConfigureAwait(false))!.Coins.WCoinC, Is.EqualTo(1600), "Repeated restart grant application must not double-credit synthetic ref.");
 
         // 4. Account ban via Classic persists in shared hnmo and blocks both password AND ticket endpoints across S9/Classic.
         await classicWriteOps.SetStateAsync("clauser", AccountState.Banned, "Policy violation", CancellationToken.None).ConfigureAwait(false);
@@ -325,7 +325,7 @@ internal sealed class SharedAccountWriteAuthorityPostgresTests
             return result switch
             {
                 ConflictResult => StatusCodes.Status409Conflict,
-                StatusCodeResult sc => sc.StatusCode,
+                Microsoft.AspNetCore.Mvc.Infrastructure.IStatusCodeActionResult { StatusCode: { } status } => status,
                 _ => 500,
             };
         })).ToArray();
@@ -391,6 +391,153 @@ internal sealed class SharedAccountWriteAuthorityPostgresTests
             "nobody").ConfigureAwait(false);
         Assert.That(SharedAccountHealth.CurrentOutage, Is.Null);
         Assert.That(HostOverviewService.Problems(overview with { SharedAccountOutage = SharedAccountHealth.CurrentOutage }, []), Is.Empty);
+    }
+
+    /// <summary>
+    /// i393: every season's program saves a new account and its welcome coins together in the shared database, and the
+    /// coins reach the balance once.
+    /// </summary>
+    /// <param name="season">The season whose program makes the account.</param>
+    [TestCase("s6")]
+    [TestCase("s9")]
+    [TestCase("arena")]
+    [TestCase("classic")]
+    public async Task NewAccountAndItsWelcomeCoinsAreSavedTogetherAsync(string season)
+    {
+        var (connection, config) = await this.CreateSingleDatabaseAsync("wc_" + season).ConfigureAwait(false);
+        var store = new PostgresSharedAccountStore(connection, NullLoggerFactory.Instance);
+        var controller = CreateControllerWithShared(store, config, Mock.Of<ILoginServer>(), AdminOperationTestServices.CreateExecutor("api"));
+        controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
+
+        var answers = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => controller.RegisterAsync(
+            new AccountRegistration { LoginName = "Newbie", Password = "secret1" }, CancellationToken.None))).ConfigureAwait(false);
+
+        Assert.That(answers.Count(a => a is ObjectResult { StatusCode: StatusCodes.Status201Created, Value: HNMO.Web.AdminPanel.Services.WelcomeCoinResult { Coins: "1000 WCoinC", CoinsFailed: false } }), Is.EqualTo(1));
+        Assert.That(await ExecuteScalarAsync(connection, "SELECT count(*) FROM data.\"CashShopCoinGrant\" WHERE \"Reference\" = 'welcome-newbie' AND \"Amount\" = 1000").ConfigureAwait(false), Is.EqualTo(1));
+        await store.ApplyPendingGrantsAsync("Newbie", DateTime.UtcNow).ConfigureAwait(false);
+        await store.ApplyPendingGrantsAsync("Newbie", DateTime.UtcNow).ConfigureAwait(false);
+        Assert.That(await ExecuteScalarAsync(connection, "SELECT \"WCoinC\" FROM data.\"Account\" WHERE \"LoginName\" = 'Newbie'").ConfigureAwait(false), Is.EqualTo(1000));
+    }
+
+    /// <summary>
+    /// i393: coins which the database refuses don't keep a player out: the account is made without them, the answer says
+    /// so, and the second try (the player's password again) gives them once.
+    /// </summary>
+    [Test]
+    public async Task AccountIsMadeWhenItsWelcomeCoinsCannotBeSavedAsync()
+    {
+        var (connection, config) = await this.CreateSingleDatabaseAsync("wcfail").ConfigureAwait(false);
+        await ExecuteScalarAsync(
+            connection,
+            """
+            CREATE FUNCTION data.refuse_grant() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$;
+            CREATE TRIGGER refuse_grant BEFORE INSERT ON data."CashShopCoinGrant" FOR EACH ROW EXECUTE FUNCTION data.refuse_grant();
+            SELECT 1::bigint;
+            """).ConfigureAwait(false);
+        var store = new PostgresSharedAccountStore(connection, NullLoggerFactory.Instance);
+        var controller = CreateControllerWithShared(store, config, Mock.Of<ILoginServer>(), AdminOperationTestServices.CreateExecutor("api"));
+        controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
+
+        var answer = await controller.RegisterAsync(new AccountRegistration { LoginName = "Newbie", Password = "secret1" }, CancellationToken.None).ConfigureAwait(false);
+
+        Assert.That(answer, Is.InstanceOf<ObjectResult>());
+        Assert.That(((ObjectResult)answer).StatusCode, Is.EqualTo(StatusCodes.Status201Created));
+        Assert.That(((ObjectResult)answer).Value, Is.EqualTo(new HNMO.Web.AdminPanel.Services.WelcomeCoinResult(string.Empty, true)));
+        Assert.That(await CountAccountsAsync(connection, "Newbie").ConfigureAwait(false), Is.EqualTo(1));
+
+        async Task<HNMO.Web.AdminPanel.Services.WelcomeCoinResult> AskAgainAsync()
+        {
+            using var context = store.CreateNewPlayerContext(config);
+            var account = await context.GetAccountByLoginNameAsync("Newbie", "secret1").ConfigureAwait(false);
+            return await HNMO.Web.AdminPanel.Services.WelcomeCoins.GiveMissedAsync(context, account!, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        Assert.That(await AskAgainAsync().ConfigureAwait(false), Is.EqualTo(new HNMO.Web.AdminPanel.Services.WelcomeCoinResult(string.Empty, true)), "a second try which fails says so");
+        await ExecuteScalarAsync(connection, "DROP TRIGGER refuse_grant ON data.\"CashShopCoinGrant\"; SELECT 1::bigint;").ConfigureAwait(false);
+        var together = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => Task.Run(AskAgainAsync))).ConfigureAwait(false);
+        Assert.That(together, Is.All.EqualTo(new HNMO.Web.AdminPanel.Services.WelcomeCoinResult("1000 WCoinC", false)), "second tries at the same time all see the coins");
+        Assert.That(await ExecuteScalarAsync(connection, "SELECT count(*) FROM data.\"CashShopCoinGrant\"").ConfigureAwait(false), Is.EqualTo(1));
+    }
+
+    /// <summary>
+    /// i393: after the update, player accounts since 11 December which got none receive the coins once; nobody else does,
+    /// and nobody twice, also when four programs start side by side and again later.
+    /// </summary>
+    [Test]
+    public async Task MissedWelcomeCoinsAreGivenOnceAsync()
+    {
+        var (connection, _) = await this.CreateSingleDatabaseAsync("wcmiss").ConfigureAwait(false);
+        async Task AddAsync(string login, string date = "2026-12-15T00:00:00Z", string state = "Normal", bool bot = false, bool template = false, string? grant = null)
+        {
+            using var context = new PostgresSharedAccountStore(connection, NullLoggerFactory.Instance).CreateNewPlayerContext(new GameConfiguration());
+            var account = context.CreateNew<Account>();
+            account.LoginName = login;
+            account.PasswordHash = "x";
+            account.RegistrationDate = DateTime.Parse(date, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal);
+            account.State = Enum.Parse<AccountState>(state);
+            account.IsBot = bot;
+            account.IsTemplate = template;
+            if (grant is not null)
+            {
+                var given = context.CreateNew<CashShopCoinGrant>();
+                given.AccountId = account.GetId();
+                given.Amount = 1000;
+                given.Reference = grant;
+                given.CreatedAt = DateTime.UtcNow;
+            }
+
+            Assert.That(await context.SaveChangesAsync().ConfigureAwait(false), Is.True);
+        }
+
+        await AddAsync("Missed").ConfigureAwait(false);
+        await AddAsync("firstday", "2026-12-10T13:00:00Z").ConfigureAwait(false);
+        await AddAsync("banned", state: "TemporarilyBanned").ConfigureAwait(false);
+        await AddAsync("hadother", grant: "topup-1").ConfigureAwait(false);
+        await AddAsync("before", "2026-12-10T12:59:59Z").ConfigureAwait(false);
+        await AddAsync("gotthem", grant: "welcome-gotthem").ConfigureAwait(false);
+        await AddAsync("renamed", grant: "welcome-oldname").ConfigureAwait(false);
+        await AddAsync("robot", bot: true).ConfigureAwait(false);
+        await AddAsync("template", template: true).ConfigureAwait(false);
+        await AddAsync("master", state: "GameMaster").ConfigureAwait(false);
+        await AddAsync("Test300").ConfigureAwait(false);
+
+        Task<int?> GiveAsync(int amount) => PostgresMissedWelcomeCoins.GiveOnceAsync(connection, amount, CashShopCoinType.WCoinP, "server", "Welcome coins", ["test300"]);
+        var results = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => GiveAsync(500))).ConfigureAwait(false);
+        Assert.That(results.Where(r => r is not null), Is.EqualTo(new int?[] { 4 }));
+        await AddAsync("later").ConfigureAwait(false);
+        Assert.That(await GiveAsync(500).ConfigureAwait(false), Is.Null);
+
+        var got = new List<string>();
+        await using var db = new NpgsqlConnection(connection);
+        await db.OpenAsync().ConfigureAwait(false);
+        await using var read = new NpgsqlCommand("""
+            SELECT a."LoginName" || ':' || g."Reference" FROM data."CashShopCoinGrant" g JOIN data."Account" a ON a."Id" = g."AccountId"
+            WHERE g."Amount" = 500 AND g."CoinType" = 1 AND g."AppliedAt" IS NULL ORDER BY 1
+            """, db);
+        await using var rows = await read.ExecuteReaderAsync().ConfigureAwait(false);
+        while (await rows.ReadAsync().ConfigureAwait(false))
+        {
+            got.Add(rows.GetString(0));
+        }
+
+        Assert.That(got, Is.EquivalentTo(new[] { "Missed:welcome-missed", "firstday:welcome-firstday", "banned:welcome-banned", "hadother:welcome-hadother" }));
+    }
+
+    /// <summary>i393: an amount of 0 gives nothing, and the accounts don't get coins later when the host sets an amount.</summary>
+    [Test]
+    public async Task NoMissedWelcomeCoinsForAnAmountOfZeroAsync()
+    {
+        var (connection, _) = await this.CreateSingleDatabaseAsync("wczero").ConfigureAwait(false);
+        await ExecuteScalarAsync(connection, "SELECT 1").ConfigureAwait(false);
+        Assert.That(await PostgresMissedWelcomeCoins.GiveOnceAsync(connection, 0, CashShopCoinType.WCoinC, "server", "Welcome coins", []).ConfigureAwait(false), Is.Zero);
+        Assert.That(await PostgresMissedWelcomeCoins.GiveOnceAsync(connection, 1000, CashShopCoinType.WCoinC, "server", "Welcome coins", []).ConfigureAwait(false), Is.Null);
+    }
+
+    private async Task<(string Connection, GameConfiguration Config)> CreateSingleDatabaseAsync(string prefix)
+    {
+        var name = $"hnmo_{prefix}_{Guid.NewGuid().ToString("N")[..10]}";
+        this._createdDatabases.Add(name);
+        return await this.CreateMigratedDatabaseAsync(name).ConfigureAwait(false);
     }
 
     private static IPersistenceContextProvider CreateRealmProvider(string realmConn)

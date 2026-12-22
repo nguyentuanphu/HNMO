@@ -344,7 +344,7 @@ public sealed class ClassicContentRestrictionTests
             Assert.That(player.Inventory!.Items, Is.Empty);
         });
 
-        var tempFile = Path.GetTempFileName();
+        var tempFile = Path.Combine(Path.GetTempPath(), $"hnmo-settings-{Guid.NewGuid():N}.json");
         var previousPath = ItemChatCommandPlugIn.HostSettingsPathOverride;
         try
         {

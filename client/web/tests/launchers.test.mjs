@@ -112,12 +112,16 @@ test('i349: StartingPage is removed and no launcher or start-hnmo.sh auto-opens 
   assert.doesNotMatch(program, /GameLauncher\.OpenBrowser/);
 
   const sh = fs.readFileSync(path.join(HNMO_DIR, 'start-hnmo.sh'), 'utf8');
-  assert.doesNotMatch(sh, /\bxdg-open\b/);
   assert.doesNotMatch(sh, /\bcommand -v open\b/);
+  assert.match(sh, /show_gui_ready_dialog/);
   assert.match(sh, /#host=\$token/);
   assert.match(sh, /\?offline=1\$\{frag\}/);
   assert.match(sh, /\/create-host-account/);
   assert.match(sh, /no browser opens automatically/i);
+
+  const desktop = fs.readFileSync(path.join(HNMO_DIR, 'Start HNMO.desktop'), 'utf8');
+  assert.doesNotMatch(desktop, /open HNMO in your browser/i);
+  assert.doesNotMatch(desktop, /mở HNMO trong trình duyệt/i);
 
   const bat = fs.readFileSync(path.join(HNMO_DIR, 'Start HNMO.bat'), 'utf8');
   assert.doesNotMatch(bat, /opens in your browser/i);
@@ -146,18 +150,18 @@ test('i349: start-hnmo.sh waits for fresh #host= token (ignoring stale token) an
     const dummyBin = path.join(tmpDir, 'web', 'HNMO');
     fs.writeFileSync(
       dummyBin,
-      '#!/usr/bin/env bash\nsleep 0.6\nprintf "fresh-new-token-99\\n" > ../save/host-setup.token\necho "Ready without token"\nsleep 1.0\n',
+      '#!/usr/bin/env bash\necho "HNMO: settings read"\nsleep 0.6\nprintf "fresh-new-token-99\\n" > ../save/host-setup.token\necho "Ready without token"\nsleep 1.0\n',
     );
     fs.chmodSync(dummyBin, 0o755);
 
     // 1) Background start: ignores stale-old-token-00, waits for fresh-new-token-99, prints both #host= URLs to stdout.
-    const startRes = await execFileAsync(bash, [path.join(tmpDir, 'start-hnmo.sh')], { cwd: tmpDir });
+    const startRes = await execFileAsync(bash, [path.join(tmpDir, 'start-hnmo.sh')], { cwd: tmpDir, env: { ...process.env, HNMO_GUI: '0' } });
     assert.match(startRes.stdout, /http:\/\/127\.0\.0\.1:18095\/create-host-account#host=fresh-new-token-99/);
     assert.match(startRes.stdout, /http:\/\/127\.0\.0\.1:18095\/create-host-account\?offline=1#host=fresh-new-token-99/);
     assert.doesNotMatch(startRes.stdout, /stale-old-token-00/);
 
     // 2) Already running: prints both fresh #host= URLs to stdout.
-    const alreadyRes = await execFileAsync(bash, [path.join(tmpDir, 'start-hnmo.sh')], { cwd: tmpDir });
+    const alreadyRes = await execFileAsync(bash, [path.join(tmpDir, 'start-hnmo.sh')], { cwd: tmpDir, env: { ...process.env, HNMO_GUI: '0' } });
     assert.match(alreadyRes.stdout, /http:\/\/127\.0\.0\.1:18095\/create-host-account#host=fresh-new-token-99/);
     assert.match(alreadyRes.stdout, /http:\/\/127\.0\.0\.1:18095\/create-host-account\?offline=1#host=fresh-new-token-99/);
     assert.doesNotMatch(alreadyRes.stdout, /stale-old-token-00/);

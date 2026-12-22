@@ -282,7 +282,7 @@ public sealed class NewsStore
             ?? new Dictionary<string, NewsPost>(StringComparer.Ordinal);
         if (this._postSync.LoadOrMigrate(this._rowBackend, FeaturePosts, dict, JsonOptions))
         {
-            this._stateStore?.WriteSection(SectionKey, dict, JsonOptions);
+            this._stateStore?.WriteSectionAfterMove(SectionKey, dict, JsonOptions);
         }
 
         return dict;

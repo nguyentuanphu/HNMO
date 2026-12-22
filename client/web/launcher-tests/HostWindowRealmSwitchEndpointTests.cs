@@ -251,7 +251,7 @@ public class HostWindowRealmSwitchEndpointTests
         });
     }
 
-    /// <summary>#753 review: Season 9 cannot be switched on when Data_S9 is not in the install (EN and VI reason).</summary>
+    /// <summary>#753 review: Season 9 cannot be switched on when its data pack is not in the install (EN and VI reason).</summary>
     [Test]
     public void Evaluate_SeasonNineDataMissing_IsRefusedWithEnAndVi()
     {
@@ -264,8 +264,8 @@ public class HostWindowRealmSwitchEndpointTests
             var decision = HostWindowSupport.Evaluate(current, proposed, new HNMO.Integrity.SeasonAdmissionService(root), new HashSet<string>(), seasonNineDataAvailable: false, isHubLinked: true, currentlyBoundPorts: null, checkPorts: false);
             Assert.That(decision.Allowed, Is.False);
             Assert.That(decision.ReasonKey, Is.EqualTo("seasonNineDataMissing"));
-            Assert.That(decision.ReasonEn, Does.Contain("Data_S9"));
-            Assert.That(decision.ReasonVi, Does.Contain("Data_S9").And.Contain("không thể bật Season 9"));
+            Assert.That(decision.ReasonEn, Does.Contain("Data/packs/s9"));
+            Assert.That(decision.ReasonVi, Does.Contain("Data/packs/s9").And.Contain("không thể bật Season 9"));
         }
         finally
         {
@@ -309,6 +309,42 @@ public class HostWindowRealmSwitchEndpointTests
             Assert.That(saved.SeasonSixEnabled, Is.False);
             Assert.That(saved.ClassicEnabled, Is.True);
         });
+    }
+
+    /// <summary>When a realm's pre-1.0.8 database probe failed (NotKnown), EvaluateSwitches returns the probe-failed EN/VI message instead of the Hub limit.</summary>
+    [Test]
+    public void EvaluateSwitches_WithUnknownProbeSeasons_ReturnsProbeFailedEnViInsteadOfHubLimit()
+    {
+        var current = new HostSettings { SeasonSixEnabled = true, SeasonNineEnabled = false, ArenaEnabled = false, ClassicEnabled = false };
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-switch-unknown-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var admission = new HNMO.Integrity.SeasonAdmissionService(
+                root,
+                linkStatusReader: () => new HostHubLinkStatus(false, null, null, [], null, "not-linked"));
+            var unknown = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { HnmoSeasonInstance.SeasonNine };
+
+            var switches = HostWindowSupport.EvaluateSwitches(current, admission, new HashSet<string>(), seasonNineDataAvailable: true, unknownProbeSeasons: unknown);
+            var s9 = switches.Single(s => s.Season == HnmoSeasonInstance.SeasonNine);
+            var classic = switches.Single(s => s.Season == HnmoSeasonInstance.Classic);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(s9.CanToggle, Is.False);
+                Assert.That(s9.ReasonKey, Is.EqualTo(SeasonAdmissionRules.GrandfatherProbeFailedErrorKey));
+                Assert.That(s9.ReasonEn, Is.EqualTo(SeasonAdmissionRules.GrandfatherProbeFailedMessageEn));
+                Assert.That(s9.ReasonVi, Is.EqualTo(SeasonAdmissionRules.GrandfatherProbeFailedMessageVi));
+                Assert.That(s9.ReasonEn, Does.Not.Contain("Only 1 season"));
+
+                Assert.That(classic.CanToggle, Is.False);
+                Assert.That(classic.ReasonKey, Is.EqualTo(SeasonAdmissionRules.HubLinkRequiredErrorKey));
+            });
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
     }
 
     /// <summary>#753 review: the summary's hostAccountReady is <c>false</c> when the admin panel still needs its first account.</summary>

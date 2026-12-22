@@ -5206,7 +5206,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="SeasonYouAreHere" xml:space="preserve"><value>Bạn đang ở đây</value></data>
   <data name="SeasonNineOff" xml:space="preserve"><value>Đang tắt. Bật trong trang Các Season, rồi khởi động lại HNMO.</value></data>
   <data name="SharedSettingsButton" xml:space="preserve"><value>Cài đặt chung</value></data>
-  <data name="SharedSettingsButtonHint" xml:space="preserve"><value>Cả hai season: tài khoản, xu, trang web, tin tức, cấm, người quản trị và cài đặt máy chủ.</value></data>
+  <data name="SharedSettingsButtonHint" xml:space="preserve"><value>Tất cả season: tài khoản, xu, trang web, tin tức, cấm, người quản trị và cài đặt máy chủ.</value></data>
   <data name="SeasonBadgeTitle" xml:space="preserve"><value>Trang quản trị này cài đặt {0}</value></data>
   <data name="HostSettingsHostOnly" xml:space="preserve"><value>Chỉ đổi được cài đặt máy chủ trên chính máy chủ: mở trang quản trị ở đó (http://127.0.0.1:8095). Phần này đổi cổng, thư mục, mật khẩu cơ sở dữ liệu và gói máy chủ.</value></data>
   <data name="AccountCoinHistoryStackUnlock" xml:space="preserve">
@@ -6027,6 +6027,9 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   </data>
   <data name="SeasonsHubLimitArenaHint" xml:space="preserve">
     <value>Đấu trường (Arena) cần bật thêm một season khác: Season 6.3, Season 9 hoặc Classic. Hãy liên kết tài khoản HNMO Hub (Google) để mở khóa chạy nhiều season miễn phí.</value>
+  </data>
+  <data name="SeasonsGrandfatherProbeFailedHint" xml:space="preserve">
+    <value>Không thể kiểm tra cơ sở dữ liệu của season này. Hãy khởi động lại HNMO để kiểm tra lại.</value>
   </data>
   <data name="RawEditorTypeNotAllowed" xml:space="preserve">
     <value>Loại dữ liệu này không thể mở trong trình chỉnh sửa thô.</value>

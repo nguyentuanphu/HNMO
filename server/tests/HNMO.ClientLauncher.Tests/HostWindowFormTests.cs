@@ -239,7 +239,7 @@ public class HostWindowFormTests
 
             var seasonRows = GetPrivateField<Control>(form, "_seasonRowsPanel");
             var texts = string.Join(" | ", DescendantsOf<Label>(seasonRows).Select(l => l.Text));
-            Assert.That(texts, Does.Contain(language == "vi" ? "yêu cầu bật Classic hoặc cả Season 6.3 và Season 9" : "Arena requires Classic or both Season 6.3 and Season 9"));
+            Assert.That(texts, Does.Contain(language == "vi" ? "cần bật thêm một season khác" : "Arena needs one other season on"));
 
             AssertNoClippedLabels(seasonRows, $"{language} 100%");
             form.Scale(new SizeF(1.5F, 1.5F));
@@ -1670,7 +1670,7 @@ public class HostWindowFormTests
           "realmSwitches": [
             { "season": "s6", "enabled": true, "canToggle": true },
             { "season": "s9", "enabled": false, "canToggle": true },
-            { "season": "arena", "enabled": false, "canToggle": false, "reasonEn": "Arena requires Classic or both Season 6.3 and Season 9 to be enabled.", "reasonVi": "Đấu trường (Arena) yêu cầu bật Classic hoặc cả Season 6.3 và Season 9." }
+            { "season": "arena", "enabled": false, "canToggle": false, "reasonEn": "Arena needs one other season on: Season 6.3, Season 9 or Classic.", "reasonVi": "Đấu trường (Arena) cần bật thêm một season khác: Season 6.3, Season 9 hoặc Classic." }
           ],
           "scheduledRestart": {{countdownJson}}
         }
@@ -1697,6 +1697,48 @@ public class HostWindowFormTests
 
             var confirmConfigOnly = TrayState.BuildRestoreConfirmationMessage("backup.zip", "2026-12-22 10:00", 1024, false, language);
             Assert.That(confirmConfigOnly, Does.Contain(expectedDisconnectText).And.Contain(expectedReplaceText));
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    [TestCase("en", "could not be checked", "Only 1 season")]
+    [TestCase("vi", "Không thể kiểm tra cơ sở dữ liệu", "tối đa 1 season")]
+    public void RealmRow_RendersFormattedProbeFailedAndHubLimitDownReasons(
+        string language,
+        string expectedProbeFailedFragment,
+        string expectedHubLimitFragment)
+    {
+        using var form = CreateForm(language, out var tempDir);
+        try
+        {
+            var json = """
+            {
+              "running": true,
+              "realmStatuses": [
+                { "season": "s6", "name": "Season 6.3", "state": "ready", "onlineCount": 0 },
+                { "season": "s9", "name": "Season 9", "state": "stopped", "onlineCount": 0, "downReason": "grandfather-probe-failed" },
+                { "season": "classic", "name": "Classic 0.97d", "state": "stopped", "onlineCount": 0, "downReason": "hub-link-required" }
+              ],
+              "realmSwitches": [
+                { "season": "s6", "enabled": true, "canToggle": true },
+                { "season": "s9", "enabled": true, "canToggle": true },
+                { "season": "classic", "enabled": false, "canToggle": false, "reasonEn": "Only 1 season can run without an HNMO Hub account link.", "reasonVi": "Chưa liên kết tài khoản HNMO Hub chỉ chạy được tối đa 1 season." }
+              ]
+            }
+            """;
+            using var doc = JsonDocument.Parse(json);
+            form.UpdateStatus(TrayStatus.Ready);
+            form.ApplySummary(doc.RootElement.Clone());
+            form.PerformLayout();
+
+            var labels = DescendantsOf<Label>(form).Select(l => l.Text).ToList();
+            Assert.That(labels.Any(t => t.Contains(expectedProbeFailedFragment, StringComparison.Ordinal)), Is.True);
+            Assert.That(labels.Any(t => t.Contains(expectedHubLimitFragment, StringComparison.Ordinal)), Is.True);
+            Assert.That(labels.Any(t => t.Contains("grandfather-probe-failed", StringComparison.Ordinal)), Is.False);
+            Assert.That(labels.Any(t => t.Contains("hub-link-required", StringComparison.Ordinal)), Is.False);
         }
         finally
         {

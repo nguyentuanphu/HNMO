@@ -7,6 +7,7 @@ namespace HNMO.Web.AdminPanel.Pages;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Security.Claims;
 using System.Threading.Tasks;
@@ -125,7 +126,17 @@ public partial class HostSettingsPage
 
         var keys = this._pausedFeaturesText
             .Split([',', ';', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        HubFeaturePolicyAdapter.SaveHostPauses(this.ResolvePauseStatePath(), keys);
+        try
+        {
+            HubFeaturePolicyAdapter.SaveHostPauses(this.ResolvePauseStatePath(), keys);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            this._pausedFeaturesIsWarning = true;
+            this._pausedFeaturesMessage = L("The paused features couldn't be saved because the save file is in use. Please try again.", "Không lưu được danh sách tính năng tạm dừng vì tệp lưu đang được dùng. Vui lòng thử lại.");
+            return;
+        }
+
         this.LoadPausedFeatures();
         if (keys.Length > 0 && this._pausedFeatures.Count == 0)
         {
@@ -172,8 +183,8 @@ public partial class HostSettingsPage
     private string SeasonSwitchTitle(string season) =>
         season == HnmoSeasonInstance.SeasonNine && !this.SeasonNineDataAvailable
             ? L(
-                "The Season 9 data pack (Data_S9) is not included in this installation, so Season 9 cannot be enabled.",
-                "Gói dữ liệu Season 9 (Data_S9) chưa có trong bản cài đặt này nên không thể bật Season 9.")
+                "The Season 9 data pack (Data/packs/s9) is not included in this installation, so Season 9 cannot be enabled.",
+                "Gói dữ liệu Season 9 (Data/packs/s9) chưa có trong bản cài đặt này nên không thể bật Season 9.")
             : !this.IsSeasonSwitchDisabledByHubLimit(season)
                 ? Resources.SeasonsEnableLabel
                 : season == HnmoSeasonInstance.Arena
@@ -236,6 +247,13 @@ public partial class HostSettingsPage
         return errors;
     }
 
+    /// <summary>The welcome coins have their own card: an amount set there while this page was open stays.</summary>
+    private void KeepWelcomeCoins()
+    {
+        var saved = this.SettingsService.Load();
+        this._settings!.WelcomeCoins = saved.WelcomeCoins;
+        this._settings.WelcomeCoinType = saved.WelcomeCoinType;
+    }
 
     private async Task SaveAsync()
     {
@@ -251,8 +269,8 @@ public partial class HostSettingsPage
         if (this._settings.SeasonNineEnabled && !this.SeasonNineDataAvailable)
         {
             this._errors.Add(L(
-                "The Season 9 data pack (Data_S9) is not included in this installation, so Season 9 cannot be enabled.",
-                "Gói dữ liệu Season 9 (Data_S9) chưa có trong bản cài đặt này nên không thể bật Season 9."));
+                "The Season 9 data pack (Data/packs/s9) is not included in this installation, so Season 9 cannot be enabled.",
+                "Gói dữ liệu Season 9 (Data/packs/s9) chưa có trong bản cài đặt này nên không thể bật Season 9."));
             return;
         }
         this._settings.TimeZoneId = this._settings.TimeZoneId?.Trim() ?? string.Empty;
@@ -308,6 +326,7 @@ public partial class HostSettingsPage
             var savedTimeZoneId = this._settings.TimeZoneId;
             var savedGameAddress = this._settings.GameAddress;
             var savedGameAddressRefreshSeconds = this._settings.GameAddressRefreshSeconds;
+            this.KeepWelcomeCoins();
             await this.SettingsService.SaveAsync(this._settings, this._newDatabasePassword).ConfigureAwait(true);
             AdminHostBranding.Invalidate();
             this._settings.ArenaAutoDisabledOnLoad = false;
@@ -392,6 +411,7 @@ public partial class HostSettingsPage
 
         try
         {
+            this.KeepWelcomeCoins();
             await this.SettingsService.SaveAsync(this._settings, this._newDatabasePassword).ConfigureAwait(true);
             if (this.ServiceProvider.GetService<IAdminAuditRepository>() is { } audit)
             {

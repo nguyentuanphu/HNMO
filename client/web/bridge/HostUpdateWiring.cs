@@ -52,10 +52,10 @@ internal static class HostUpdateWiring
             var live = HostSettingsStore.TryLoad(settingsPath);
             var port = live?.AdminPort ?? (Uri.TryCreate(options.AdminUrl, UriKind.Absolute, out var u) ? u.Port : 8095);
             string At(int offset) => new UriBuilder(options.AdminUrl) { Port = port + offset }.Uri.ToString().TrimEnd('/');
-            var urls = new List<string>();
             var s6 = live?.SeasonSixEnabled ?? options.SeasonSixEnabled;
             var s9 = (live?.SeasonNineEnabled ?? options.SeasonNineEnabled) && options.SeasonNineDataAvailable;
             var classic = live?.ClassicEnabled ?? options.ClassicEnabled;
+            var urls = new List<string>();
             if (s6)
             {
                 urls.Add(At(0));
