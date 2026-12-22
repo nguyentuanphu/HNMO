@@ -144,7 +144,6 @@ internal class LocalizedStringTests
         Assert.That(new LocalizedString(value).GetTranslation(new(culture)), Is.EqualTo(expected));
     }
 
-    /// <summary>On some systems, the parents of a culture do not lead to its language.</summary>
     /// <summary>LOC-01 of the analyzer-interfaces-startup spec.</summary>
     /// <param name="culture">The requested culture.</param>
     /// <param name="expected">The expected translation.</param>
@@ -157,6 +156,7 @@ internal class LocalizedStringTests
         Assert.That(new LocalizedString("Blood Castle||vi-VN=Huyet Lau||@src:13ea458c").GetTranslation(new(culture)), Is.EqualTo(expected));
     }
 
+    /// <summary>On some systems, the parents of a culture do not lead to its language.</summary>
     [Test]
     public void LanguageIsFoundWithoutParents()
     {

@@ -1,6 +1,10 @@
 # The public types of HNMO.Interfaces, written from the specs, one member per line.
-# Sources: analyzer-interfaces-startup v1.0 (2.2, 3.5, 5.4) and small-servers v1.1 (2.1). Where they differ, the type is marked with "!" and follows
+# Sources: analyzer-interfaces-startup v1.0 (2.2, 3.5, 5.4) and small-servers v1.1 (2.1), and the web specs for the base of IServerProvider. Where they differ, the type is marked with "!" and follows
 # the one which the data model spec supports. LocalizedString and its helpers have their own tests.
+# Not specified, so chosen here: most return types without a result, some names of parameters, class or record, sealed, messages of exceptions.
+# Left out: IGameServerAdministration (the specs don't have its signatures) and IGameServer.Context (other specs have it in an own interface).
+# There are 17 events in the table of 3.5, but the text of 2.2.3 says 18.
+# LOC-02 and LOC-03 aren't tested: they need another format of the metadata than the data model spec v1.2 has.
 
 enum ServerType
   Undefined = 0, GameServer = 1, ConnectServer = 2, ChatServer = 3, Discord = 4

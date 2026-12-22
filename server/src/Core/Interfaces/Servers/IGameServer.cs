@@ -7,6 +7,10 @@ namespace HNMO.Interfaces;
 using System.Threading;
 
 /// <summary>A server on which players play.</summary>
+/// <remarks>
+/// Unconfirmed: one spec also has the context of the game here, but others give it by an own interface. The return types of the callbacks
+/// aren't specified.
+/// </remarks>
 public interface IGameServer : IManageableServer, IFriendSystemSubscriber
 {
     /// <summary>Sends a message to all players.</summary>

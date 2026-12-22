@@ -5,6 +5,7 @@
 namespace HNMO.Interfaces;
 
 /// <summary>The version of a game client.</summary>
+/// <remarks>Unconfirmed: one spec also has a language as a number here. The data model has it only in its own class and with another type.</remarks>
 public interface IGameClientVersion
 {
     /// <summary>Gets the description.</summary>

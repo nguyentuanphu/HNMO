@@ -64,7 +64,7 @@ internal class ContractTests
     {
         var context = new NullabilityInfoContext();
         var actual = typeof(LocalizedString).Assembly.GetExportedTypes().Except(Texts)
-            .SelectMany(type => type.GetProperties(Declared).Where(property => !property.PropertyType.IsValueType && context.Create(property).ReadState == NullabilityState.Nullable))
+            .SelectMany(type => type.GetProperties(Declared).Where(property => IsOptional(context.Create(property))))
             .Select(property => $"{property.DeclaringType!.Name}.{property.Name}");
         Assert.That(
             actual,
@@ -77,15 +77,19 @@ internal class ContractTests
             }));
 
         var results = typeof(LocalizedString).Assembly.GetExportedTypes().Except(Texts)
-            .SelectMany(type => type.GetMethods(Declared).Where(method => type.IsInterface && context.Create(method.ReturnParameter).GenericTypeArguments.Any(argument => !argument.Type.IsValueType && argument.ReadState == NullabilityState.Nullable)))
+            .SelectMany(type => type.GetMethods(Declared).Where(method => type.IsInterface && IsOptional(context.Create(method.ReturnParameter))))
             .Select(method => method.Name);
         Assert.That(results, Is.EquivalentTo(new[] { "RegisterClientAsync", "GetGuildAsync", "GetPersistentGuildNameAsync", "ExecutePluginOperationAsync" }));
         var parameters = typeof(LocalizedString).Assembly.GetExportedTypes().Where(type => type.IsInterface)
             .SelectMany(type => type.GetMethods(Declared)).SelectMany(method => method.GetParameters())
-            .Where(parameter => !parameter.ParameterType.IsValueType && context.Create(parameter).ReadState == NullabilityState.Nullable)
+            .Where(parameter => IsOptional(context.Create(parameter)))
             .Select(parameter => $"{parameter.Member.Name} {parameter.Name}");
         Assert.That(parameters, Is.EquivalentTo(new[] { "DisconnectAccountAsync reason", "ExecutePluginOperationAsync arguments" }));
     }
+
+    /// <summary>Gets whether a reference may be missing, also inside of a generic type.</summary>
+    private static bool IsOptional(NullabilityInfo info)
+        => (!info.Type.IsValueType && info.ReadState == NullabilityState.Nullable) || info.GenericTypeArguments.Any(IsOptional);
 
     private static IEnumerable<string> Headers() => Expected.Keys;
 

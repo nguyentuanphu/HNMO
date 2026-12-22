@@ -5,6 +5,7 @@
 namespace HNMO.Interfaces;
 
 /// <summary>A server for private chats.</summary>
+/// <remarks>Unconfirmed: only one spec has <see cref="GetIpAddressAsync"/>, and only the other one says that a registration can have no result.</remarks>
 public interface IChatServer : IManageableServer
 {
     /// <summary>Registers a client for a room.</summary>

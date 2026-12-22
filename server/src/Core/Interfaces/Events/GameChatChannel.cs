@@ -7,7 +7,7 @@ namespace HNMO.Interfaces;
 /// <summary>The channel of a chat message.</summary>
 public enum GameChatChannel
 {
-    /// <summary>To everybody nearby.</summary>
+    /// <summary>The public chat.</summary>
     Public = 0,
 
     /// <summary>To one player.</summary>

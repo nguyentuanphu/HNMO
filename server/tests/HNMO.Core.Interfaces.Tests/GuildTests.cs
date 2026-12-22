@@ -39,6 +39,8 @@ internal class GuildTests
         Assert.That(comparer.Compare(null, (GuildListEntry?)null), Is.Zero);
         Assert.That(comparer.Compare(entry, entry), Is.Zero);
         Assert.That(comparer.Compare(Entry("a", GuildPosition.GuildMaster), Entry("A", GuildPosition.GuildMaster)), Is.Zero);
+        Assert.That(comparer.Compare(Entry("a_", GuildPosition.GuildMaster), Entry("ab", GuildPosition.GuildMaster)), Is.Positive, "The characters are compared by their numbers and not by a language.");
+        Assert.That(new FriendViewItem(), Has.Property("CharacterName").Empty.And.Property("FriendName").Empty);
     }
 
     /// <summary>The first cases are GLD-02. The division cuts towards zero.</summary>

@@ -9,7 +9,7 @@ namespace HNMO.Interfaces;
 /// <param name="Description">The description.</param>
 /// <param name="CurrentConnections">The current number of connections.</param>
 /// <param name="MaximumConnections">The maximum number of connections.</param>
-/// <remarks>Unconfirmed: the two specs differ. This is the version of the small servers.</remarks>
+/// <remarks>Unconfirmed: the two specs differ. This is the version of the small-servers spec, which fits to <see cref="IGameServerStateObserver"/>.</remarks>
 public record ServerInfo(ushort Id, string Description, int CurrentConnections, int MaximumConnections)
 {
     /// <summary>Gets or sets the current number of connections. It isn't synchronized.</summary>
