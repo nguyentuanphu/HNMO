@@ -110,6 +110,19 @@ internal class GameMapTerrainTests
     }
 
     [Test]
+    public void LoadingAgainReplacesTheSelectableTiles()
+    {
+        var terrain = TerrainBuilder.Filled(4).Set(7, 9, 1).Set(8, 9, 0).Build();
+        terrain.LoadTerrainData([0, 0, 0, 4, 0]);
+        Assert.That(terrain.AnyWalkableCoordinate(), Is.EqualTo(((byte)1, (byte)0)));
+        Assert.That(terrain.RandomWalkableCoordinate(), Is.EqualTo(((byte)1, (byte)0)));
+
+        terrain.LoadTerrainData(new byte[3]);
+        Assert.That(terrain.AnyWalkableCoordinate(), Is.Null);
+        Assert.That(terrain.RandomWalkableCoordinate(), Is.Null);
+    }
+
+    [Test]
     public void RejectedDataLeavesTheMapAsItWas()
     {
         var terrain = TerrainBuilder.Filled(4).Set(7, 9, 1).Set(8, 9, 0).Build();

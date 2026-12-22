@@ -122,8 +122,10 @@ internal class RandomSourceTests
     }
 
     /// <summary>Long-lived objects keep the static source, and any thread may call them.</summary>
-    [Test]
-    public void StoredStaticSourceCanBeUsedByManyThreadsAtOnce()
+    /// <param name="drawsIntegers">Whether each value is made of two integers.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void StoredStaticSourceCanBeUsedByManyThreadsAtOnce(bool drawsIntegers)
     {
         const int threadCount = 8;
         const int drawCount = 500_000;
@@ -140,7 +142,9 @@ internal class RandomSourceTests
                     start.SignalAndWait();
                 }
 
-                draws[(number * drawCount) + i] = stored.NextDouble();
+                draws[(number * drawCount) + i] = drawsIntegers
+                    ? (stored.NextInt(0, int.MaxValue) + (stored.NextInt(0, int.MaxValue) / (double)int.MaxValue)) / int.MaxValue
+                    : stored.NextDouble();
             }
         })).ToList();
         threads.ForEach(thread => thread.Start());

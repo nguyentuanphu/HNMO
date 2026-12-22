@@ -32,7 +32,7 @@ public sealed record StorageLayout(int FirstSlot, int SlotCount, int SingleSlotC
     /// <summary>Gets the layout of the extended vault, which is one single grid.</summary>
     public static StorageLayout ExtendedVault { get; } = new(0, 240);
 
-    /// <summary>Gets the layout of the trade window and the chaos machine.</summary>
+    /// <summary>Gets the layout of the temporary storage for trades and the chaos machine.</summary>
     public static StorageLayout Temporary { get; } = new(0, 32);
 
     /// <summary>Gets the number of rows of the grid.</summary>
