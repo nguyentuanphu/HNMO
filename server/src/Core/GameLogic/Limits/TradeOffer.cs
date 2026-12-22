@@ -1,0 +1,21 @@
+// <copyright file="TradeOffer.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic.Limits;
+
+/// <summary>The money of a player during a trade.</summary>
+/// <param name="Money">The money which the player keeps.</param>
+/// <param name="TradingMoney">The money which the player offers.</param>
+public readonly record struct TradeOffer(int Money, int TradingMoney)
+{
+    /// <summary>Changes the offered money.</summary>
+    /// <param name="amount">The new offer.</param>
+    /// <param name="maximum">The most money which a player can have.</param>
+    /// <returns>The new amounts, or <c>null</c>, if the offer isn't possible.</returns>
+    public TradeOffer? Change(uint amount, int maximum)
+    {
+        var available = (long)this.Money + this.TradingMoney;
+        return amount > available || amount > maximum ? null : new((int)(available - amount), (int)amount);
+    }
+}
