@@ -277,6 +277,10 @@ public partial class Brand : ComponentBase
                 "Unified brand saved and included in backups across all surfaces and realms.",
                 "Đã lưu thương hiệu thống nhất và gộp vào bản sao lưu cho mọi giao diện và cụm máy chủ."));
         }
+        catch (HostSettingsUnreadableException ex)
+        {
+            this._errors.Add(ex.Message);
+        }
         finally
         {
             this._saving = false;

@@ -172,7 +172,7 @@ public sealed class OfflineWhisperStore
             JsonOptions,
             (_, l) => l.Count > 0 ? l.Max(w => w.SentUtc) + this.MaximumAge : null))
         {
-            this._stateStore.RemoveSection(SectionKey);
+            this._stateStore.RemoveSectionAfterMove(SectionKey);
         }
     }
 

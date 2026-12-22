@@ -116,7 +116,7 @@ public sealed class TopRaceStore
 
         if (m1 || m2 || m3)
         {
-            this._stateStore.WriteSection(SectionKey, new TopRaceStoreData { History = data.History }, JsonOptions);
+            this._stateStore.WriteSectionAfterMove(SectionKey, new TopRaceStoreData { History = data.History }, JsonOptions);
         }
 
         return data;

@@ -369,6 +369,10 @@ public partial class HostProfile : ComponentBase, IDisposable
             this.RefreshQrSvg();
             this.ToastService.ShowSuccess(L("Phone-reach & directory settings saved.", "Đã lưu cài đặt điện thoại & danh bạ."));
         }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            this._phoneReachError = L("The settings couldn't be saved because the save file is in use. Please try again.", "Không lưu được cài đặt vì tệp lưu đang được dùng. Vui lòng thử lại.");
+        }
         finally
         {
             this._saving = false;

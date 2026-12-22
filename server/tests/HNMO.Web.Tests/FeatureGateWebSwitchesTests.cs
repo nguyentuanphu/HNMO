@@ -487,7 +487,7 @@ public sealed class FeatureGateWebSwitchesTests
         Assert.That(blockedCtx.Response.StatusCode, Is.EqualTo(StatusCodes.Status429TooManyRequests));
     }
 
-    private static EffectiveFeaturePolicyState AllowAllFree() => new(
+    internal static EffectiveFeaturePolicyState AllowAllFree() => new(
         FeaturePolicyStatus.Missing,
         false,
         false,
@@ -499,7 +499,7 @@ public sealed class FeatureGateWebSwitchesTests
         null,
         string.Empty);
 
-    private static BunitContext CreateHostProfileContext(IHubFeatureGate gate)
+    internal static BunitContext CreateHostProfileContext(IHubFeatureGate gate)
     {
         var provider = new InMemoryPersistenceContextProvider();
         GameConfiguration config;

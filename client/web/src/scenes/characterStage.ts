@@ -13,6 +13,7 @@ import { loadTexture } from '../bmd.js';
 import { sampleHeight } from '../terrain.js';
 import { loadItemCatalog, type EquipmentAppearance } from '../game/items.js';
 import { loadGlowColors } from '../game/itemGlow.js';
+import { stageInfo } from '../ui/characterLabel.js';
 
 /** The world the scene loads (WD_74NEW_CHARACTER_SCENE; its files are World75 and Object75). */
 export const STAGE_MAP = 74;
@@ -245,7 +246,7 @@ export class CharacterStage {
       if (!wanted.has(`${entry.slot}:${entry.name}`)) this.removeEntry(entry);
     }
     await Promise.all(list.filter((c) => !this.entries.some((e) => e.slot === c.slot && e.name === c.name)).map(async (c) => {
-      const entry = await this.standOn(c.slot, c.name, c.classIndex, c.equipment, [c.level !== undefined ? `Lv ${c.level}` : '', c.className ?? ''].filter(Boolean).join(' · '));
+      const entry = await this.standOn(c.slot, c.name, c.classIndex, c.equipment, stageInfo(c.level, c.className));
       if (!entry) return;
       entry.label?.setAttribute('data-slot', String(c.slot));
       this.entries.push(entry);
@@ -264,7 +265,7 @@ export class CharacterStage {
     if (classIndex === null) return;
     const slot = STAGE_SLOTS.findIndex((_, index) => !this.entries.some((e) => e.slot === index));
     if (slot < 0) return;
-    const entry = await this.standOn(slot, 'new', classIndex, undefined, className);
+    const entry = await this.standOn(slot, 'new', classIndex, undefined, stageInfo(undefined, className));
     if (!entry) return;
     if (request !== this.previewRequest) { this.removeEntry(entry); return; }
     entry.character.bodyTint?.setScalar(1);
@@ -279,7 +280,7 @@ export class CharacterStage {
   get previewClass(): number | null { return this.preview?.character.classIndex ?? null; }
 
   /** A character on a place of the scene, with its label (not yet in the list). */
-  private async standOn(slot: number, name: string, classIndex: number, equipment: EquipmentAppearance | undefined, info: string): Promise<StageEntry | null> {
+  private async standOn(slot: number, name: string, classIndex: number, equipment: EquipmentAppearance | undefined, info: Text[]): Promise<StageEntry | null> {
     const place = STAGE_SLOTS[slot];
     if (!place) return null;
     const character = await createPlayerCharacter({ id: 0x7f00 + slot, name, bodySet: classIndex + 1, equipment });
@@ -301,7 +302,7 @@ export class CharacterStage {
       const nameLine = document.createElement('b');
       nameLine.textContent = name;
       const infoLine = document.createElement('small');
-      infoLine.textContent = info;
+      infoLine.append(...info);
       label.append(nameLine, infoLine);
       label.style.visibility = 'hidden';
       this.options.labelParent.append(label);

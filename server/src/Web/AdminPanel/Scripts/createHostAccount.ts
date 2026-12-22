@@ -107,8 +107,8 @@ const COPY: Record<string, [string, string]> = {
     'Đã tạo tài khoản. Đã giữ nguyên save/api-key.txt hiện có. Đang chuyển sang bước thiết lập…',
   ],
   haWebsiteManual: [
-    'The account was created, but the website connection key could not be created automatically. Open Server control or API keys in the admin panel to create an Operator + CashShop key.',
-    'Đã tạo tài khoản nhưng chưa tự tạo được khóa kết nối trang web. Hãy mở Server control hoặc mục API keys trong trang quản trị để tạo khóa Operator + CashShop.',
+    'The account was created, but the website connection key could not be created automatically. Open Server control or API keys in the admin panel to create an Operator key.',
+    'Đã tạo tài khoản nhưng chưa tự tạo được khóa kết nối trang web. Hãy mở Server control hoặc mục API keys trong trang quản trị để tạo khóa Operator.',
   ],
   haNetworkFailed: ['Could not reach the admin panel.', 'Không kết nối được tới trang quản trị.'],
   haFailed: ['Could not create the account. Check the admin panel log.', 'Không tạo được tài khoản. Hãy xem nhật ký trang quản trị.'],

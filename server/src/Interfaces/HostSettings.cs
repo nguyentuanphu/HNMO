@@ -264,6 +264,13 @@ public sealed class HostSettings
     public bool ArenaAutoDisabledOnLoad { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether these settings were not read from the file, because it couldn't be read:
+    /// they are a copy from memory, or defaults in its place. They may be shown and used, but never saved.
+    /// </summary>
+    [JsonIgnore]
+    public bool IsOldCopy { get; set; }
+
+    /// <summary>
     /// Gets a value indicating whether at least one runnable playable game realm is enabled
     /// (Season 6.3, Season 9, or Classic when <see cref="HnmoSeasonInstance.SupportsClassicStandalone"/> is true).
     /// </summary>
@@ -327,6 +334,16 @@ public sealed class HostSettings
     /// Gets or sets a value indicating whether admin-created/gift items are bound by default (K3).
     /// </summary>
     public bool GiftBoundByDefault { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets the coins a new player account gets once when it is made; 0 gives nothing.
+    /// </summary>
+    public int WelcomeCoins { get; set; } = 1000;
+
+    /// <summary>
+    /// Gets or sets the coin type of <see cref="WelcomeCoins"/>: <c>WCoinC</c>, <c>WCoinP</c> or <c>GoblinPoints</c>.
+    /// </summary>
+    public string WelcomeCoinType { get; set; } = "WCoinC";
 
     /// <summary>
     /// Gets or sets after how many days from the gift a bound gift item becomes tradable (K3). It keeps its gift trace.
