@@ -296,6 +296,7 @@ public partial class LicenceConcurrencyL6Tests
         File.WriteAllText(blocker, "x");
         var plan = new PlayerLicense(true, 50, "Host", null, "ok", Folders: 2);
         DeveloperHub.LicenceFile = "plan";
+        EntitlementAuthority.AnswerForTests = null; // the plan is made up
         LicensedPlayerLimit.ConfigureBuildIntegrity(() => IntegrityStatus.Ok, (_, _) => plan);
         FolderSeat.Configure(new FolderSeats(blocker, machine, "aaaa", this._tempDir.FullName), null);
         var (lower, higher) = (FolderSeat.SlotNameOf(machine, 0), FolderSeat.SlotNameOf(machine, 1));

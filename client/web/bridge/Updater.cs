@@ -187,7 +187,7 @@ internal sealed class HnmoUpdater
 
     /// <summary>
     /// Gets how the last update check ended (the host update flow, HostUpdateService.cs, tells a refusal from an offline
-    /// hub): "offered", "refused" (the hub answered 403 or 404: a withdrawn or unknown licence, no release for it),
+    /// hub): "offered", "refused" (the hub answered 403 or 404, also to the question without a licence),
     /// "invalid" (the offer was refused here), "unreachable", or <c>null</c> before the first check; and the detail.
     /// </summary>
     public (string? Kind, string? Detail) LastCheck { get; private set; }
@@ -764,13 +764,21 @@ internal sealed class HnmoUpdater
             return;
         }
 
-        // Without a licence file the folder asks as a free host (owner, 2026-11-27: the free build updates itself too);
-        // the hub still refuses a licence that is broken, another computer's or withdrawn.
+        // Without a licence file the folder asks as a free host (owner, 2026-11-27: the free build updates itself too).
+        // The hub refuses a licence that is broken, another computer's or withdrawn: such a server runs as a free one,
+        // and gets its updates as one too. Without them it could never get the version that repairs it.
         var licenceText = this.ReadLicenceText();
         var hasLicence = !string.IsNullOrWhiteSpace(licenceText);
         var machineId = (this._machineIdProvider ?? (() => HostMachineIdentity.MachineId))();
         var legacyMachineId = (this._legacyMachineIdProvider ?? (() => HostMachineIdentity.LegacyMachineId))();
         var target = CurrentHostTarget();
+        var freeRequest = new
+        {
+            machineId,
+            legacyMachineId,
+            buildStamp = this.ReadBuildStamp(),
+            target,
+        };
         object requestBody = hasLicence
             ? new
             {
@@ -781,25 +789,31 @@ internal sealed class HnmoUpdater
                 target,
                 licence = Convert.ToBase64String(Encoding.UTF8.GetBytes(licenceText!)),
             }
-            : new
-            {
-                machineId,
-                legacyMachineId,
-                buildStamp = this.ReadBuildStamp(),
-                target,
-            };
+            : freeRequest;
 
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(10));
-            using var response = await this._clients.CreateClient().PostAsJsonAsync(url, requestBody, timeout.Token).ConfigureAwait(false);
-            var answer = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
-            this.RememberFolderLimits(response.StatusCode, answer, response.Headers.Date);
+            using var firstResponse = await this._clients.CreateClient().PostAsJsonAsync(url, requestBody, timeout.Token).ConfigureAwait(false);
+            var answer = await firstResponse.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
+
+            // What the hub says about folders and features belongs to the licence, not to the second question.
+            this.RememberFolderLimits(firstResponse.StatusCode, answer, firstResponse.Headers.Date);
+            var refusal = firstResponse.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound ? HubRefusal(firstResponse.StatusCode, answer) : null;
+            using var secondResponse = refusal is not null && hasLicence
+                ? await this._clients.CreateClient().PostAsJsonAsync(url, freeRequest, timeout.Token).ConfigureAwait(false)
+                : null;
+            var response = secondResponse ?? firstResponse;
+            if (secondResponse is not null)
+            {
+                answer = await secondResponse.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
+            }
+
             if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
             {
                 this.ClearAuthorizedOffer();
-                this.LastCheck = ("refused", HubRefusal(response.StatusCode, answer));
+                this.LastCheck = ("refused", refusal ?? HubRefusal(response.StatusCode, answer));
                 return;
             }
 

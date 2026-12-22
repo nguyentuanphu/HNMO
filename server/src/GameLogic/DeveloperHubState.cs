@@ -42,6 +42,9 @@ public sealed class DeveloperHubState
     /// <summary>Gets or sets the ids of licences the developer withdrew.</summary>
     public List<string> WithdrawnLicences { get; set; } = [];
 
+    /// <summary>Gets or sets the hub's signed list of withdrawn licences, as it came.</summary>
+    public string? WithdrawalList { get; set; }
+
     /// <summary>Gets or sets the ids of licences whose legacy computer-name binding was permanently retired by the Hub.</summary>
     public List<string> RetiredLegacyLicenceIds { get; set; } = [];
 

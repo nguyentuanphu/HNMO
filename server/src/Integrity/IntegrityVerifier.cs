@@ -320,6 +320,27 @@ public static class IntegrityVerifier
         }
     }
 
+    /// <summary>
+    /// Looks for the native library again, after it was missing at the start. The bridge in use isn't ended: another thread may
+    /// be asking it right now.
+    /// </summary>
+    /// <returns>Whether the library of this release is there now.</returns>
+    internal static bool TryFindNativeLibraryAgain()
+    {
+        var next = CreateDefaultBridge();
+        if (!next.HasEntitlementRules)
+        {
+            return false;
+        }
+
+        lock (BridgeSync)
+        {
+            _securityBridge = next;
+        }
+
+        return true;
+    }
+
     private static NativeSecurityBridge CreateDefaultBridge()
         => NativeSecurityBridge.Create(null, requireNative: false);
 

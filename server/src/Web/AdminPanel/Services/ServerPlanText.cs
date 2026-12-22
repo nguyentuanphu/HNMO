@@ -8,6 +8,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using HNMO.GameLogic;
 using HNMO.Interfaces;
+using HNMO.Security.Core;
 
 /// <summary>
 /// The words the admin panel uses for the host's player limit (owner decision 6 Dec 2026): it is the "Server plan" /
@@ -120,6 +121,11 @@ public static partial class ServerPlanText
     /// <returns>Tuple of localized EN/VI text and Bootstrap alert CSS class, or <see langword="null"/>.</returns>
     public static (string En, string Vi, string AlertClass)? HeartbeatAlert(DeveloperHubState? hub)
     {
+        if (ProgramFilesAlert() is { } files)
+        {
+            return files;
+        }
+
         if (IsComputerToConfirm(hub))
         {
             return ConfirmComputerNotice(DateTime.UtcNow);
@@ -187,6 +193,30 @@ public static partial class ServerPlanText
         var en = !string.IsNullOrWhiteSpace(hub.HeartbeatNoticeEn) ? hub.HeartbeatNoticeEn : fallbackEn;
         var vi = !string.IsNullOrWhiteSpace(hub.HeartbeatNoticeVi) ? hub.HeartbeatNoticeVi : fallbackVi;
         return (en, vi, "alert-warning");
+    }
+
+    /// <summary>
+    /// What the host has to know about the program files: they were changed, or the security library is gone. Nothing is stopped.
+    /// </summary>
+    /// <returns>The text and the alert's CSS class; <c>null</c> when the files are in order.</returns>
+    public static (string En, string Vi, string AlertClass)? ProgramFilesAlert()
+    {
+        var free = LicensedPlayerLimit.DefaultMaximum;
+        var hasPlan = DeveloperHub.LicenceFile is { Length: > 0 };
+        var backEn = hasPlan ? " The plan then comes back by itself." : string.Empty;
+        var backVi = hasPlan ? " Sau đó gói tự trở lại." : string.Empty;
+        return LicensedPlayerLimit.Reason switch
+        {
+            EntitlementReason.LibraryMissing => (
+                $"HNMO's security library is missing or can't be loaded; a virus scanner may have removed it. The server goes on with up to {free} players at once and all features. Allow HNMO in the virus scanner, then install the same version again into this folder; your save stays.{backEn}",
+                $"Thư viện bảo mật của HNMO bị thiếu hoặc không nạp được; có thể phần mềm diệt virus đã xóa nó. Máy chủ vẫn chạy với tối đa {free} người chơi cùng lúc và đầy đủ tính năng. Hãy cho phép HNMO trong phần mềm diệt virus, rồi cài lại đúng phiên bản này vào thư mục này; dữ liệu của bạn vẫn giữ nguyên.{backVi}",
+                "alert-warning"),
+            EntitlementReason.PackageChanged => (
+                $"Some of HNMO's program files were changed or are missing. The server goes on with up to {free} players at once and all features. Install the same version again into this folder; your save stays.{backEn}",
+                $"Một số tệp chương trình của HNMO đã bị thay đổi hoặc bị thiếu. Máy chủ vẫn chạy với tối đa {free} người chơi cùng lúc và đầy đủ tính năng. Hãy cài lại đúng phiên bản này vào thư mục này; dữ liệu của bạn vẫn giữ nguyên.{backVi}",
+                "alert-warning"),
+            _ => null,
+        };
     }
 
     /// <summary>

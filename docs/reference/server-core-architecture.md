@@ -23,7 +23,7 @@
 1. **JSON & Build Integrity (`VerifyBuildIntegrity` -> `StartupIntegrityGate.Evaluate`):**
    - Registers `LocalizedStringJsonConverter` and `BinaryAsHexJsonConverter`.
    - Routes cryptographic checks through `IntegrityVerifier` -> `HNMO.Security.Core.NativeSecurityBridge` (loading optional `HNMO.Security.Native` NativeAOT C-ABI shared library, or falling back cleanly to pure managed `Ed25519Verifier`).
-   - Validates `HnmoBuildStamp` and package manifest: tampered manifests/signatures or invalid build stamps fail closed at startup; `IntegrityStatus.FileMismatch` stays online capped at `10` players with an admin warning; `Integrity:RequireSigned` / `HNMO_REQUIRE_SIGNED` refuses unsigned builds.
+   - Validates `HnmoBuildStamp` and package manifest: a build with changed files, a wrong signature or a wrong stamp runs as the free server (`10` players) with an admin warning; only changed credit files refuse the start; `Integrity:RequireSigned` / `HNMO_REQUIRE_SIGNED` refuses builds without a genuine signature.
 2. **State Migration & License Enforcement (`MoveOldStateFiles`, `ApplyPlayerLicense`):**
    - Migrates legacy state files from `server/` into `save/` via `HnmoSaveFolder`.
    - Evaluates `PlayerLicense` (`license.hnmo`), `DeveloperHub.IsWithdrawn`, `LicensedPlayerLimit.ApplyLicence` (`10`-player default cap without valid host license), and `StartFolderSeat()` (`FolderIdentity`).
