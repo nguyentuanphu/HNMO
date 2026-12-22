@@ -66,14 +66,38 @@ public static class ResetApplier
     /// <returns><c>true</c>, if they were taken.</returns>
     public static bool TryTakeCoins(Account account, ResetPlan plan)
     {
-        if (plan.Coins.Any(c => account.GetCashShopCoins(c.CoinType) < c.Amount))
-        {
-            return false;
-        }
-
+        var totals = new Dictionary<CashShopCoinType, long>();
         foreach (var coin in plan.Coins)
         {
-            account.SetCashShopCoins(coin.CoinType, account.GetCashShopCoins(coin.CoinType) - coin.Amount);
+            if (coin.Amount < 0 || !Enum.IsDefined(coin.CoinType))
+            {
+                return false;
+            }
+
+            var currentTotal = totals.GetValueOrDefault(coin.CoinType);
+            var nextTotal = currentTotal + coin.Amount;
+            if (nextTotal > int.MaxValue)
+            {
+                return false;
+            }
+
+            totals[coin.CoinType] = nextTotal;
+        }
+
+        foreach (var (coinType, total) in totals)
+        {
+            if (account.GetCashShopCoins(coinType) < total)
+            {
+                return false;
+            }
+        }
+
+        foreach (var (coinType, total) in totals)
+        {
+            if (!account.TrySubtractCashShopCoins(coinType, (int)total))
+            {
+                return false;
+            }
         }
 
         return true;
