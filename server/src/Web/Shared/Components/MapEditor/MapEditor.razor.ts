@@ -9,11 +9,7 @@ export interface MapEditorDotNetRef {
     invokeMethodAsync(methodName: "OnPointerUp"): Promise<unknown>;
     invokeMethodAsync(methodName: "OnResizingEnd"): Promise<unknown>;
     invokeMethodAsync(methodName: "OnDeleteKeyPressed"): Promise<unknown>;
-}
-
-export interface WheelZoomResult {
-    zoomLevel: number;
-    handled: boolean;
+    invokeMethodAsync(methodName: "OnZoomChangedAsync", zoomLevel: number): Promise<unknown>;
 }
 
 interface MapTileCoords {
@@ -25,6 +21,10 @@ const BASE_SIZE = 768;
 const MIN_ZOOM = 1.0;
 const MAX_ZOOM = 4.0;
 const ELEMENT_NODE_TYPE = 1;
+const WHEEL_SENSITIVITY = 0.001;
+const WHEEL_LINE_HEIGHT_PX = 16;
+const WHEEL_PAGE_HEIGHT_PX = 400;
+const ZOOM_NOTIFY_DELAY_MS = 150;
 
 let _element: HTMLElement | null = null;
 let _dotNetRef: MapEditorDotNetRef | null = null;
@@ -37,6 +37,11 @@ let _isResizing = false;
 let _hasMoved = false;
 let _lastClientX = 0;
 let _lastClientY = 0;
+let _wheelFactor = 1;
+let _wheelClientX = 0;
+let _wheelClientY = 0;
+let _wheelFrame = 0;
+let _zoomNotifyTimer: ReturnType<typeof setTimeout> | undefined;
 
 function _isElementWithClass(node: Node, className: string): node is Element {
     return node.nodeType === ELEMENT_NODE_TYPE && (node as Element).classList?.contains(className) === true;
@@ -85,27 +90,21 @@ function _updateZoomDisplay(): void {
     }
 }
 
+/**
+ * Applies the zoom by setting the "--map-scale" CSS variable (pixels per tile). The sizes of the map, the grid and all
+ * map objects are calculated from it by CSS, so one change moves everything in the same frame.
+ */
 function _applyZoom(zoom: number): void {
     if (!_element) {
         return;
     }
 
     const content = _element.querySelector<HTMLElement>(".map-content");
-    const img = _element.querySelector<HTMLElement>(".map-content img");
-
     if (!content) {
         return;
     }
 
-    const size = Math.round(BASE_SIZE * zoom);
-    content.style.width = size + "px";
-    content.style.height = size + "px";
-
-    if (img) {
-        img.style.width = size + "px";
-        img.style.height = size + "px";
-    }
-
+    content.style.setProperty("--map-scale", (_baseScale * zoom) + "px");
     _updateZoomDisplay();
 }
 
@@ -253,12 +252,14 @@ function _onDocumentMouseMove(e: MouseEvent): void {
     _applyMouseMoveAction(e, x, y);
 }
 
-function _onDocumentMouseUp(): void {
+function _onDocumentMouseUp(e: MouseEvent): void {
     if (!_element) {
         return;
     }
 
     if (_isPanning) {
+        // On Linux the end of a middle click pastes the selected text into the field with the focus.
+        e.preventDefault();
         _handlePanEnd();
         return;
     }
@@ -309,17 +310,73 @@ function _applyAnchoredZoom(element: HTMLElement, newZoom: number, anchorX: numb
 }
 
 /**
+ * Tells the page about the zoom level after the user stopped zooming for a moment, for its label and buttons.
+ */
+function _scheduleZoomNotification(): void {
+    clearTimeout(_zoomNotifyTimer);
+    _zoomNotifyTimer = setTimeout(() => {
+        void _dotNetRef?.invokeMethodAsync("OnZoomChangedAsync", _zoomLevel);
+    }, ZOOM_NOTIFY_DELAY_MS);
+}
+
+function _flushWheelZoom(): void {
+    _wheelFrame = 0;
+    const factor = _wheelFactor;
+    _wheelFactor = 1;
+    if (!_element) {
+        return;
+    }
+
+    const oldZoom = _zoomLevel;
+    const rect = _element.getBoundingClientRect();
+    _applyAnchoredZoom(_element, oldZoom * factor, _wheelClientX - rect.left, _wheelClientY - rect.top);
+    if (_zoomLevel !== oldZoom) {
+        _scheduleZoomNotification();
+    }
+}
+
+function _getWheelDeltaY(e: WheelEvent): number {
+    if (e.deltaMode === 1) {
+        return e.deltaY * WHEEL_LINE_HEIGHT_PX;
+    }
+
+    return e.deltaMode === 2 ? e.deltaY * WHEEL_PAGE_HEIGHT_PX : e.deltaY;
+}
+
+/**
+ * Zooms with the mouse wheel in the browser, without asking the server for every step. The events are applied at most
+ * once per frame, so a fast wheel or a touchpad doesn't flood the page.
+ */
+function _onDocumentWheel(e: WheelEvent): void {
+    const host = _closestByClass(e.target, "map-host");
+    if (!host || !host.querySelector(".map-content")) {
+        return;
+    }
+
+    e.preventDefault();
+    _element = host;
+    _wheelFactor *= Math.max(0.5, Math.min(2, 1 - (_getWheelDeltaY(e) * WHEEL_SENSITIVITY)));
+    _wheelClientX = e.clientX;
+    _wheelClientY = e.clientY;
+    if (_wheelFrame === 0) {
+        _wheelFrame = requestAnimationFrame(_flushWheelZoom);
+    }
+}
+
+/**
  * Initializes the map editor for the given host element.
  * @param element - The map host element.
  * @param dotNetRef - JSInvokable reference to the Blazor component.
  * @param initialZoom - The initial zoom level to apply.
  * @param baseScale - The base pixel scale factor for the map.
+ * @param applyInitialZoom - Whether the zoom starts at the initial level; false keeps the current one, after the page replaced the element.
  */
 export function initialize(
     element: HTMLElement | null | undefined,
     dotNetRef: MapEditorDotNetRef | null,
     initialZoom: number,
     baseScale: number,
+    applyInitialZoom = true,
 ): void {
     if (!element) {
         return;
@@ -328,14 +385,19 @@ export function initialize(
     _element = element;
     _dotNetRef = dotNetRef;
     _baseScale = baseScale || _baseScale;
-    _defaultZoom = initialZoom;
-    _zoomLevel = _defaultZoom;
+    if (applyInitialZoom) {
+        _defaultZoom = initialZoom;
+        _zoomLevel = _defaultZoom;
+    }
+
     _applyZoom(_zoomLevel);
 
     document.removeEventListener("mousedown", _onDocumentMouseDown);
     document.removeEventListener("mousemove", _onDocumentMouseMove);
     document.removeEventListener("mouseup", _onDocumentMouseUp);
     document.removeEventListener("keydown", _onDocumentKeyDown);
+    document.removeEventListener("wheel", _onDocumentWheel);
+    document.addEventListener("wheel", _onDocumentWheel, { passive: false });
     document.addEventListener("mousedown", _onDocumentMouseDown);
     document.addEventListener("mousemove", _onDocumentMouseMove);
     document.addEventListener("mouseup", _onDocumentMouseUp);
@@ -407,37 +469,6 @@ export function centerOn(element: HTMLElement | null | undefined, mapX: number, 
         top: Math.max(0, Math.min(pixelY - (element.clientHeight / 2), maxScrollTop)),
         behavior: "smooth",
     });
-}
-
-/**
- * Handles a mouse wheel event to zoom in or out centered on the cursor position.
- * @param element - The map host element.
- * @param deltaY - The vertical scroll delta from the wheel event.
- * @param clientX - The client X position of the cursor.
- * @param clientY - The client Y position of the cursor.
- */
-export function handleWheel(
-    element: HTMLElement | null | undefined,
-    deltaY: number,
-    clientX: number,
-    clientY: number,
-): WheelZoomResult {
-    if (!element) {
-        return {
-            zoomLevel: _defaultZoom,
-            handled: false,
-        };
-    }
-
-    const sensitivity = 0.001;
-    const zoomDelta = -deltaY * sensitivity;
-    const rect = element.getBoundingClientRect();
-    const zoomLevel = _applyAnchoredZoom(element, _zoomLevel * (1.0 + zoomDelta), clientX - rect.left, clientY - rect.top);
-
-    return {
-        zoomLevel,
-        handled: true,
-    };
 }
 
 /**
@@ -521,6 +552,14 @@ export function downloadFile(fileName: string, base64: string): void {
  * Called when the Blazor component is disposed.
  */
 export function dispose(): void {
+    clearTimeout(_zoomNotifyTimer);
+    if (_wheelFrame !== 0) {
+        cancelAnimationFrame(_wheelFrame);
+        _wheelFrame = 0;
+    }
+
+    _wheelFactor = 1;
+    document.removeEventListener("wheel", _onDocumentWheel);
     document.removeEventListener("mousedown", _onDocumentMouseDown);
     document.removeEventListener("mousemove", _onDocumentMouseMove);
     document.removeEventListener("mouseup", _onDocumentMouseUp);

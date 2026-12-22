@@ -448,30 +448,57 @@ test('ItemStorageField.razor.js, MapEditor.razor.js, and TerrainEditor.razor.js 
     },
   );
 
+  const mapDoc = createEventTargetStub({ getElementById: () => null });
+  const frames = [];
   await withMockGlobals(
     {
-      document: createEventTargetStub({ getElementById: () => null }),
+      document: mapDoc,
+      requestAnimationFrame: (callback) => frames.push(callback),
+      cancelAnimationFrame: () => {},
     },
     async () => {
       const mapEditor = await importServerJs('server/src/Web/Shared/Components/MapEditor/MapEditor.razor.js');
       const zoomLabel = { textContent: '' };
-      const content = { style: { width: '', height: '' } };
+      const scale = { value: '' };
+      const content = { style: { setProperty: (name, value) => { if (name === '--map-scale') scale.value = value; } } };
       const host = {
+        nodeType: 1,
+        classList: { contains: (name) => name === 'map-host' },
+        parentNode: null,
         scrollLeft: 0,
         scrollTop: 0,
         getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, height: 400 }),
         querySelector: (sel) => (sel === '.map-content' ? content : null),
         closest: () => ({ querySelector: (sel) => (sel === '.zoom-label' ? zoomLabel : null) }),
       };
-      mapEditor.initialize(host, null, 1.0, 3);
+      const calls = [];
+      const dotNet = { invokeMethodAsync: async (...args) => { calls.push(args); } };
+      mapEditor.initialize(host, dotNet, 1.0, 3);
+      assert.equal(scale.value, '3px');
       assert.equal(zoomLabel.textContent, '100%');
       assert.equal(mapEditor.zoomTo(host, 10), 4.0);
       assert.equal(zoomLabel.textContent, '400%');
-      const wheel = mapEditor.handleWheel(host, 500, 100, 100);
-      assert.equal(wheel.handled, true);
-      assert.equal(wheel.zoomLevel >= 1.0 && wheel.zoomLevel <= 4.0, true);
+
+      // The wheel zooms in the browser: several events in one frame are one step, and the page hears of it once, afterwards.
       assert.equal(mapEditor.resetZoom(host), 1.0);
+      let prevented = 0;
+      for (let i = 0; i < 3; i++) {
+        mapDoc.dispatchEvent({ type: 'wheel', target: host, deltaY: -100, deltaMode: 0, clientX: 100, clientY: 100, preventDefault: () => { prevented++; } });
+      }
+      assert.equal(prevented, 3);
+      assert.equal(frames.length, 1);
+      frames.shift()();
+      assert.equal(zoomLabel.textContent, '133%');
+      assert.equal(calls.length, 0);
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      assert.deepEqual(calls.map((call) => call[0]), ['OnZoomChangedAsync']);
+      assert.ok(Math.abs(calls[0][1] - 1.331) < 0.001);
+
+      // The page replaced the element: the zoom stays.
+      mapEditor.initialize(host, dotNet, 1.0, 3, false);
+      assert.equal(zoomLabel.textContent, '133%');
       mapEditor.dispose();
+      assert.equal(mapDoc.listenerCount('wheel'), 0);
     },
   );
 
