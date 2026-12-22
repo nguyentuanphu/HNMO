@@ -14,8 +14,9 @@ public:
     void Load();
     void Save();
 
-    // Per-user config.ini (or HNMO_CONFIG_PATH / MU_CONFIG_PATH when set, falling back to the one
-    // beside the executable). Its [EnhancedTuning] section is read and written on its own
+    // Per-user client.ini (%APPDATA%\HNMO\client.ini on Windows, ~/Library/Application Support/HNMO/client.ini
+    // on macOS, $XDG_CONFIG_HOME/HNMO/client.ini or ~/.config/HNMO/client.ini on Linux; or MU_CONFIG_PATH in
+    // developer builds). Its [EnhancedTuning] section is read and written on its own
     // (Data/GameConfig/PersonalTuning.h); Save() leaves it as it is.
     const std::filesystem::path& GetConfigPath() const
     {
@@ -81,11 +82,6 @@ public:
     void SetServerIP(const std::wstring& ip);
     void SetServerPort(int port);
     void SetWebPort(int port);
-
-    // When true, Save() leaves ServerIP/ServerPort untouched so a CLI /u + /p launch never
-    // overwrites the player's saved server in config.ini.
-    bool IsServerOverrideFromCli() const { return m_serverOverrideFromCli; }
-    void SetServerOverrideFromCli(bool overridden);
 
     // UI — I18N locale code ("en", "de", ...) for the typed translation
     // accessors. Distinct from GetLanguageSelection above, which is the
@@ -253,10 +249,10 @@ private:
     int m_webPort;
     std::wstring m_webScheme;
     std::wstring m_webCaFile;
-    bool m_localWebHttp = false;
+    bool m_localWebHttp = true;
+    bool m_localWebHttpExplicit = false;
     std::wstring m_serverRole;
     std::wstring m_lastRealm;
-    bool m_serverOverrideFromCli = false;
 
     std::wstring m_uiLocale;
     bool m_translateItemNames;
@@ -287,8 +283,8 @@ private:
     std::wstring m_texturePack;
     bool m_useS6PlayerModels;
 
+    void EnsureConfigDirectory() const;
     int ReadInt(const wchar_t* section, const wchar_t* key, int defaultValue) const;
-    void EnsureConfigParentDirectory() const;
     void WriteInt(const wchar_t* section, const wchar_t* key, int value);
 
     bool ReadBool(const wchar_t* section, const wchar_t* key, bool defaultValue) const;

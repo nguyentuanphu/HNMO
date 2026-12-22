@@ -24,88 +24,8 @@ internal class LauncherPathsTests
     public void DefaultPathsLiveUnderLocalAppDataHnmo()
     {
         Assert.That(Path.GetFileName(LauncherPaths.UserDataDirectory), Is.EqualTo("HNMO"));
-        Assert.That(LauncherPaths.UserConfigPath, Is.EqualTo(Path.Combine(LauncherPaths.UserDataDirectory, "config.ini")));
         Assert.That(LauncherPaths.ServersCatalogPath, Is.EqualTo(Path.Combine(LauncherPaths.UserDataDirectory, "servers.json")));
         Assert.That(LauncherPaths.CredentialsPath, Is.EqualTo(Path.Combine(LauncherPaths.UserDataDirectory, "creds.json")));
-    }
-
-    /// <summary>
-    /// Verifies that <see cref="ProblemReporter"/> prefers per-user <c>config.ini</c> and <c>ServerCatalog</c>,
-    /// and falls back cleanly to legacy client-folder files when per-user files are absent.
-    /// </summary>
-    [Test]
-    public void ProblemReporter_PrefersUserConfigAndCatalog_WithLegacyFallback()
-    {
-        var root = Path.Combine(Path.GetTempPath(), $"hnmo_rep_paths_{Guid.NewGuid():N}");
-        try
-        {
-            var clientDir = Path.Combine(root, "client");
-            var userDir = Path.Combine(root, "user");
-            Directory.CreateDirectory(clientDir);
-            Directory.CreateDirectory(userDir);
-
-            File.WriteAllText(Path.Combine(clientDir, "config.ini"), "[UI]\nLocale=en\n[Window]\nWindowed=1\n");
-            File.WriteAllText(
-                Path.Combine(clientDir, HostProfile.FileName),
-                """{"schemaVersion":1,"displayName":"Legacy Server","host":"legacy.example","port":44406,"season":"s6"}""");
-
-            var missingUserIni = Path.Combine(userDir, "missing-config.ini");
-            var missingCatalog = Path.Combine(userDir, "missing-servers.json");
-
-            // Fallback to legacy client directory files.
-            Assert.That(ProblemReporter.ResolveConfigIniPath(clientDir, missingUserIni), Is.EqualTo(Path.Combine(clientDir, "config.ini")));
-            using (var fallbackDoc = JsonDocument.Parse(ProblemReporter.BuildSafeConfigJson(clientDir, missingUserIni, missingCatalog)))
-            {
-                Assert.That(fallbackDoc.RootElement.GetProperty("language").GetString(), Is.EqualTo("en"));
-                Assert.That(fallbackDoc.RootElement.GetProperty("windowMode").GetString(), Is.EqualTo("windowed"));
-                Assert.That(fallbackDoc.RootElement.GetProperty("serverName").GetString(), Is.EqualTo("Legacy Server"));
-                Assert.That(fallbackDoc.RootElement.GetProperty("season").GetString(), Is.EqualTo("s6"));
-            }
-
-            // Prefer per-user config.ini and ServerCatalog when present.
-            var userIni = Path.Combine(userDir, "config.ini");
-            var catalogPath = Path.Combine(userDir, "servers.json");
-            File.WriteAllText(userIni, "[UI]\nLocale=vi\n[Window]\nWindowed=0\n");
-            ServerCatalog.Save(
-                new[]
-                {
-                    new SavedServerEntry
-                    {
-                        ServerId = "srv-old",
-                        Name = "Old Realm",
-                        Host = "old.example",
-                        SelectedSeason = "s6",
-                        LastPlayedSeason = "s6",
-                        LastPlayedUtc = DateTimeOffset.UtcNow.AddDays(-2),
-                    },
-                    new SavedServerEntry
-                    {
-                        ServerId = "srv-new",
-                        Name = "Active S9 Realm",
-                        Host = "new.example",
-                        SelectedSeason = "s9",
-                        LastPlayedSeason = "s9",
-                        LastPlayedUtc = DateTimeOffset.UtcNow,
-                    },
-                },
-                catalogPath);
-
-            Assert.That(ProblemReporter.ResolveConfigIniPath(clientDir, userIni), Is.EqualTo(userIni));
-            using (var userDoc = JsonDocument.Parse(ProblemReporter.BuildSafeConfigJson(clientDir, userIni, catalogPath)))
-            {
-                Assert.That(userDoc.RootElement.GetProperty("language").GetString(), Is.EqualTo("vi"));
-                Assert.That(userDoc.RootElement.GetProperty("windowMode").GetString(), Is.EqualTo("fullscreen"));
-                Assert.That(userDoc.RootElement.GetProperty("serverName").GetString(), Is.EqualTo("Active S9 Realm"));
-                Assert.That(userDoc.RootElement.GetProperty("season").GetString(), Is.EqualTo("s9"));
-            }
-        }
-        finally
-        {
-            if (Directory.Exists(root))
-            {
-                Directory.Delete(root, recursive: true);
-            }
-        }
     }
 
     /// <summary>
@@ -132,28 +52,7 @@ internal class LauncherPathsTests
     }
 
     /// <summary>
-    /// Verifies that the seeded default <c>1280x720</c> resolution exists in
-    /// <see cref="LauncherSettings.DefaultResolutions"/> (without shifting legacy indices 0..10)
-    /// and that lookup uses exact caption matching.
-    /// </summary>
-    [Test]
-    public void DefaultResolutions_Includes1280x720_AndUsesExactMatch()
-    {
-        Assert.That(LauncherSettings.DefaultResolutions[0].Caption, Is.EqualTo("640x480"));
-        Assert.That(LauncherSettings.DefaultResolutions[9].Caption, Is.EqualTo("1920x1080"));
-        Assert.That(LauncherSettings.DefaultResolutions[10].Caption, Is.EqualTo("2560x1440"));
-        var idx1280x720 = ClientSettingsDialog.FindResolutionIndex(1280, 720);
-        Assert.That(idx1280x720, Is.EqualTo(11));
-        Assert.That(LauncherSettings.DefaultResolutions[idx1280x720].Caption, Is.EqualTo("1280x720"));
-
-        // Substring collisions must NOT match.
-        Assert.That(ClientSettingsDialog.FindResolutionIndex(600, 900), Is.EqualTo(-1));
-        Assert.That(ClientSettingsDialog.FindResolutionIndex(1600, 120), Is.EqualTo(-1));
-        Assert.That(ClientSettingsDialog.FindResolutionIndex(800, 60), Is.EqualTo(-1));
-    }
-
-    /// <summary>
-    /// Verifies that <see cref="ClientSettingsDialog.SaveIniOverrides"/> surfaces a localized EN/VI
+    /// Verifies that <see cref="ClientSettingsDialog"/> surfaces a localized EN/VI
     /// warning instead of silently swallowing write failures.
     /// </summary>
     [Test]
@@ -161,7 +60,7 @@ internal class LauncherPathsTests
     public void ClientSettingsDialog_SaveIniOverrides_ShowsLocalizedWarningOnReadOnlyFile()
     {
         var root = Path.Combine(Path.GetTempPath(), $"hnmo_save_warn_{Guid.NewGuid():N}");
-        var iniPath = Path.Combine(root, "config.ini");
+        var iniPath = Path.Combine(root, "client.ini");
         try
         {
             Directory.CreateDirectory(root);
@@ -170,7 +69,7 @@ internal class LauncherPathsTests
 
             foreach (var lang in new[] { "en", "vi" })
             {
-                using var dialog = new ClientSettingsDialog(lang, configPath: iniPath, legacyClientDir: root);
+                using var dialog = new ClientSettingsDialog(lang, iniPath);
                 string? capturedTitle = null;
                 string? capturedMessage = null;
                 dialog.WarningNotifier = (msg, title) =>
@@ -179,7 +78,7 @@ internal class LauncherPathsTests
                     capturedTitle = title;
                 };
 
-                var saved = dialog.SaveIniOverrides();
+                var saved = dialog.SaveIniOverridesForTests();
                 Assert.That(saved, Is.False);
                 Assert.That(capturedTitle, Is.EqualTo(LauncherLocalization.Get("SettingsSaveWarningTitle", lang)));
                 Assert.That(capturedMessage, Is.Not.Null.And.Not.Empty);
@@ -200,26 +99,25 @@ internal class LauncherPathsTests
     }
 
     /// <summary>
-    /// The dialog takes over an older install's settings, and saving one change keeps the player's own resolution and
-    /// graphics switches, which no entry of the lists stands for.
+    /// Saving one change keeps the player's own resolution and graphics switches, which no entry of the lists stands for.
     /// </summary>
     [Test]
     [Apartment(ApartmentState.STA)]
-    public void ClientSettingsDialog_TakesOldInstallOver_AndKeepsWhatWasNotChanged()
+    public void ClientSettingsDialog_KeepsWhatWasNotChanged()
     {
         var root = Path.Combine(Path.GetTempPath(), $"hnmo_dialog_{Guid.NewGuid():N}");
-        var iniPath = Path.Combine(root, "user", "config.ini");
+        var iniPath = Path.Combine(root, "client.ini");
         try
         {
             Directory.CreateDirectory(root);
             File.WriteAllText(
-                Path.Combine(root, "config.ini"),
+                iniPath,
                 "[Window]\nWidth=3440\nHeight=1440\n[Audio]\nSoundVolume=6\nMusicVolume=2\n[Render]\nEnhancedLighting=1\nDynamicLights=0\nPostProcessing=1\n");
 
-            using var dialog = new ClientSettingsDialog("en", configPath: iniPath, legacyClientDir: root);
+            using var dialog = new ClientSettingsDialog("en", iniPath);
             Assert.That(dialog.SelectedResolutionForTests, Is.EqualTo("3440x1440"));
             dialog.SoundVolumeValueForTests = 9;
-            Assert.That(dialog.SaveIniOverrides(), Is.True);
+            Assert.That(dialog.SaveIniOverridesForTests(), Is.True);
 
             var lines = File.ReadAllLines(iniPath);
             Assert.That(lines, Is.SupersetOf(new[]
@@ -233,27 +131,41 @@ internal class LauncherPathsTests
         }
     }
 
-    /// <summary>While another program holds the old install's settings, the dialog says so instead of saving over them.</summary>
+    /// <summary>
+    /// Settings which could not be read when the window opened are not replaced by the defaults it shows then. The
+    /// first try to save shows the player's settings, the second one saves.
+    /// </summary>
     [Test]
     [Apartment(ApartmentState.STA)]
-    public void ClientSettingsDialog_DoesNotReplaceBusyOldSettings()
+    public void ClientSettingsDialog_KeepsSettingsWhichWereBusyWhenItOpened()
     {
         var root = Path.Combine(Path.GetTempPath(), $"hnmo_dialog_busy_{Guid.NewGuid():N}");
-        var iniPath = Path.Combine(root, "user", "config.ini");
+        var iniPath = Path.Combine(root, "client.ini");
+        const string settings = "[Window]\nWidth=3440\nHeight=1440\n[Audio]\nSoundVolume=6\nMusicVolume=2\n";
         try
         {
             Directory.CreateDirectory(root);
-            var old = Path.Combine(root, "config.ini");
-            File.WriteAllText(old, "[Window]\nWidth=1600\nHeight=900\n");
-            foreach (var language in new[] { "en", "vi" })
+            File.WriteAllText(iniPath, settings);
+
+            ClientSettingsDialog dialog;
+            using (new FileStream(iniPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             {
-                using var busy = new FileStream(old, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-                using var dialog = new ClientSettingsDialog(language, configPath: iniPath, legacyClientDir: root);
-                var warning = string.Empty;
-                dialog.WarningNotifier = (message, _) => warning = message;
-                Assert.That(dialog.SaveIniOverrides(), Is.False);
-                Assert.That(warning, Does.Contain(LauncherLocalization.Get("SettingsOldFileBusy", language)));
-                Assert.That(File.Exists(iniPath), Is.False);
+                dialog = new ClientSettingsDialog("en", iniPath);
+            }
+
+            using (dialog)
+            {
+                var warnings = 0;
+                dialog.WarningNotifier = (_, _) => warnings++;
+                Assert.That(dialog.SaveIniOverridesForTests(), Is.False);
+                Assert.That(warnings, Is.EqualTo(1));
+                Assert.That(File.ReadAllText(iniPath), Is.EqualTo(settings));
+                Assert.That(dialog.SelectedResolutionForTests, Is.EqualTo("3440x1440"));
+
+                Assert.That(dialog.SaveIniOverridesForTests(), Is.True);
+                Assert.That(
+                    File.ReadAllLines(iniPath),
+                    Is.SupersetOf(new[] { "Width=3440", "Height=1440", "SoundVolume=6", "MusicVolume=2" }));
             }
         }
         finally
@@ -289,9 +201,60 @@ internal class LauncherPathsTests
         }
     }
 
+    /// <summary>A damaged file with saved logins is kept as a copy when a login is saved; forgetting a login changes nothing.</summary>
+    [Test]
+    public void DpapiCredentialStore_KeepsDamagedFileAside()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"hnmo_creds_damaged_{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(root);
+            var path = Path.Combine(root, "creds.json");
+            const string damaged = "{\"first\":\"AQAAANCM";
+            File.WriteAllText(path, damaged);
+
+            var store = new DpapiCredentialStore(path);
+            store.Clear("first");
+            Assert.That(File.ReadAllText(path), Is.EqualTo(damaged));
+
+            store.Save("second", "bob", "Secret-2");
+            Assert.That(store.TryLoad("second", out _, out _), Is.True);
+            Assert.That(File.ReadAllText(Directory.GetFiles(root, "creds.json.*.bak").Single()), Is.EqualTo(damaged));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>A server list which was busy when it was read is not lost by the next save.</summary>
+    [Test]
+    public void ServerCatalog_KeepsBusyListAside()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"hnmo_servers_busy_{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(root);
+            var path = Path.Combine(root, "servers.json");
+            ServerCatalog.Save([new SavedServerEntry { Name = "Old", Host = "old.example" }], path);
+            using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                Assert.That(ServerCatalog.Load(path), Is.Empty);
+            }
+
+            ServerCatalog.Save([], path);
+            Assert.That(File.ReadAllText(Directory.GetFiles(root, "servers.json.*.bak").Single()), Does.Contain("old.example"));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     /// <summary>Every message about starting the game and saving exists in English and Vietnamese.</summary>
     /// <param name="key">The text.</param>
-    [TestCase("SettingsOldFileBusy")]
+    [TestCase("SettingsSaveWarningTitle")]
+    [TestCase("SettingsSaveWarningBody")]
     [TestCase("ServersSaveFailed")]
     [TestCase("LoginSaveFailed")]
     [TestCase("LaunchErrorTitle")]

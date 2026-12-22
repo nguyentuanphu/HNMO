@@ -47,35 +47,4 @@ std::string NormalizeDesktopUiLocaleUtf8(std::string_view locale);
 // config.ini beside the executable, or `overridePath` when it is set and not empty (developer
 // builds pass MU_CONFIG_PATH here, so a scripted client can run with settings of its own).
 std::filesystem::path ResolveConfigPath(const std::filesystem::path& executableDirectory, const char* overridePath);
-
-// Per-user config.ini path matching MuLogger's OS conventions:
-// Windows: %LOCALAPPDATA%\HNMO\config.ini
-// macOS:   ~/Library/Application Support/HNMO/config.ini
-// Linux:   $XDG_CONFIG_HOME/HNMO/config.ini (or ~/.config/HNMO/config.ini)
-// Returns empty when no suitable user directory environment variable is set.
-std::filesystem::path ResolveUserConfigPath();
-
-// Resolves the player config.ini path with precedence:
-// 1. `hnmoOverridePath` (HNMO_CONFIG_PATH), when absolute, control-char-free, and ending in `.ini`
-// 2. `muOverridePath` (MU_CONFIG_PATH), when absolute, control-char-free, and ending in `.ini`
-// 3. `userConfigPath`, when non-empty
-// 4. `executableDirectory / "config.ini"` fallback
-std::filesystem::path ResolvePlayerConfigPath(const std::filesystem::path& executableDirectory,
-                                              const std::filesystem::path& hnmoOverridePath,
-                                              const std::filesystem::path& muOverridePath,
-                                              const std::filesystem::path& userConfigPath);
-std::filesystem::path ResolvePlayerConfigPath(const std::filesystem::path& executableDirectory,
-                                              const char* hnmoOverridePath, const char* muOverridePath,
-                                              const std::filesystem::path& userConfigPath);
-
-// Copies legacy `<dir>/config.ini` to `userPath` once when `userPath` does not yet exist.
-// Refuses symlinks/reparse points and files larger than 256 KiB, writes to a unique sibling
-// temp file, and publishes atomically without overwriting an existing file or link.
-// Returns true if the legacy file was copied.
-bool MigrateLegacyConfigIfNeeded(const std::filesystem::path& legacyPath, const std::filesystem::path& userPath);
-
-// Migrates (see above) and returns the file to use for this run: `userPath`, or `legacyPath` when the player's settings
-// are still only there because the copy failed (the file was busy, or the user folder can't be written). Starting with
-// defaults instead would save them to `userPath` and hide the player's settings for good.
-std::filesystem::path PreparePlayerConfig(const std::filesystem::path& legacyPath, const std::filesystem::path& userPath);
 }

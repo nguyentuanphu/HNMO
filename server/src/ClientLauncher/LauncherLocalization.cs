@@ -122,7 +122,6 @@ public static class LauncherLocalization
         ["UpdateNoSource"] = ("No signed update server or hub URL is available for this server.", "Chưa có nguồn cập nhật có chữ ký hợp lệ cho máy chủ này."),
         ["SettingsSaveWarningTitle"] = ("Settings warning", "Cảnh báo cài đặt"),
         ["SettingsSaveWarningBody"] = ("Your game settings could not be saved. Please try again.\n{0}", "Không thể lưu cài đặt trò chơi. Vui lòng thử lại.\n{0}"),
-        ["SettingsOldFileBusy"] = ("The settings of your earlier installation are in use by another program. Close the game and try again.", "Cài đặt của bản đã cài trước đang được chương trình khác sử dụng. Hãy đóng game rồi thử lại."),
         ["ServersSaveFailed"] = ("The server list could not be saved: {0}", "Không thể lưu danh sách máy chủ: {0}"),
         ["LoginSaveFailed"] = ("Your login could not be saved. You can still play.\n{0}", "Không thể lưu thông tin đăng nhập. Bạn vẫn có thể vào game.\n{0}"),
         ["LaunchErrorTitle"] = ("Can't start the game", "Không thể mở game"),

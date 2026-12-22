@@ -41,8 +41,6 @@ __SEARCH_PATHS__
     <SkipType name="*Endpoint*" skipMethods="true" skipProperties="true" skipFields="true" />
     <SkipType name="Website" skipMethods="true" skipProperties="true" skipFields="true" />
     <SkipType name="Website/*" skipMethods="true" skipProperties="true" skipFields="true" />
-    <SkipType name="StartingPage" skipMethods="true" skipProperties="true" skipFields="true" />
-    <SkipType name="StartingPage/*" skipMethods="true" skipProperties="true" skipFields="true" />
     <SkipType name="HostUpdateWiring" skipMethods="true" skipProperties="true" skipFields="true" />
     <SkipType name="HostUpdateWiring/*" skipMethods="true" skipProperties="true" skipFields="true" />
     <SkipType name="Portal" skipMethods="true" skipProperties="true" skipFields="true" />

@@ -161,7 +161,7 @@ public class TopUpController : Controller
             }
 
             var res = await this._topUps.CreditAsync(transfer, config, this.HttpContext.RequestAborted).ConfigureAwait(false);
-            if (res is not (BankTopUpResult.Credited or BankTopUpResult.AlreadyCredited or BankTopUpResult.BelowMinimum))
+            if (!IsHandledOrParked(res))
             {
                 anyFailed = true;
             }
@@ -202,7 +202,7 @@ public class TopUpController : Controller
             if (!await this.TryHandleHostEscrowAsync(transfer, this.HttpContext.RequestAborted).ConfigureAwait(false))
             {
                 var res = await this._topUps.CreditAsync(transfer, config, this.HttpContext.RequestAborted).ConfigureAwait(false);
-                if (res is not (BankTopUpResult.Credited or BankTopUpResult.AlreadyCredited or BankTopUpResult.BelowMinimum))
+                if (!IsHandledOrParked(res))
                 {
                     return this.StatusCode(StatusCodes.Status422UnprocessableEntity, new { success = false });
                 }
@@ -211,6 +211,17 @@ public class TopUpController : Controller
 
         return this.StatusCode(StatusCodes.Status201Created, new { success = true });
     }
+
+    private static bool IsHandledOrParked(BankTopUpResult result) =>
+        result is BankTopUpResult.Credited
+            or BankTopUpResult.AlreadyCredited
+            or BankTopUpResult.BelowMinimum
+            or BankTopUpResult.BelowRequested
+            or BankTopUpResult.AccountNotFound
+            or BankTopUpResult.NoAccountInMessage
+            or BankTopUpResult.WrongRecipientOrCurrency
+            or BankTopUpResult.MissingTransferId
+            or BankTopUpResult.ReferenceConflict;
 
     private static object Describe(BankTopUpPending p, BankTopUpConfiguration config)
     {

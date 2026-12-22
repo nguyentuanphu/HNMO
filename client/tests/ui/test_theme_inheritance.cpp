@@ -358,7 +358,7 @@ TEST_CASE("UI and Render contain no un-vetted disk-only file or directory reads 
 
 TEST_CASE("Scenes, World, Camera, Audio, Engine, and Data contain no un-vetted disk-only reads [ui][rml-theme]")
 {
-    static constexpr std::array<AllowedDiskIo, 45> kAllowlist{{
+    static constexpr std::array<AllowedDiskIo, 43> kAllowlist{{
         {"Camera/CameraMove.cpp", "Core::Utilities::FileHandle fileHandle(_wfopen(filename.c_str(), L\"wb\"));", "write-only camera walk save"},
         {"Engine/Object/ZzzObject.cpp", "_wfopen(FileName, L\"wb\")", "write-only object save"},
         {"Engine/Object/ZzzObject.cpp", "_wfopen(FileName, L\"rb\")", "dev encrypt-in-place helper"},
@@ -379,11 +379,9 @@ TEST_CASE("Scenes, World, Camera, Audio, Engine, and Data contain no un-vetted d
         {"Data/DataHandler/TextFile.cpp", "!std::filesystem::is_regular_file(path, error)", "pak-guarded above via PakContains"},
         {"Data/DataHandler/TextFile.cpp", "std::ifstream file(path, std::ios::binary);", "pak-guarded above via PakContains"},
         {"Data/DataHandler/TextFile.cpp", "std::ofstream stream(temporaryPath, std::ios::binary | std::ios::trunc);", "write-only atomic save"},
-        {"Data/GameConfig/GameConfig.cpp", "GetPrivateProfileStringW(", "reads user config.ini beside client"},
-        {"Data/GameConfig/GameConfig.cpp", "GetPrivateProfileIntW(", "reads user config.ini beside client"},
-        {"Data/GameConfig/GameConfig.cpp", "WritePrivateProfileStringW(", "writes user config.ini beside client"},
-        {"Data/GameConfig/GameConfigValidation.cpp", "::CreateFileW(legacyPath.c_str(),", "opens legacy config.ini without following reparse points"},
-        {"Data/GameConfig/GameConfigValidation.cpp", "::CreateFileW(tempPath.c_str(),", "creates unique sibling temp file for atomic config migration"},
+        {"Data/GameConfig/GameConfig.cpp", "GetPrivateProfileStringW(", "reads user client.ini"},
+        {"Data/GameConfig/GameConfig.cpp", "GetPrivateProfileIntW(", "reads user client.ini"},
+        {"Data/GameConfig/GameConfig.cpp", "WritePrivateProfileStringW(", "writes user client.ini"},
         {"Data/GameConfig/PersonalTuning.cpp", "std::ifstream stream(file, std::ios::binary);", "reads user config file"},
         {"Data/GameConfig/PersonalTuning.cpp", "std::ofstream stream(file, std::ios::binary | std::ios::trunc);", "write-only user config"},
         {"Data/GameConfig/PersonalTuning.cpp", "std::filesystem::exists(file, error)", "checks user config file"},
@@ -405,7 +403,12 @@ TEST_CASE("Scenes, World, Camera, Audio, Engine, and Data contain no un-vetted d
         {"Data/SeasonData/SeasonDataRoot.cpp", "CreateFileW(", "SeasonData disk fallback"},
         {"Data/SeasonData/SeasonDataRoot.cpp", "_wfopen(", "SeasonData disk fallback"},
     }};
-    static constexpr std::array<AllowedDiskIo, 2> kMoreAllowlist{{
+    static constexpr std::array<AllowedDiskIo, 7> kMoreAllowlist{{
+        {"Data/GameConfig/ClientConfigPath.cpp", "std::ifstream in(file, std::ios::binary);", "reads legacy config.ini / verifies client.ini migration"},
+        {"Data/GameConfig/ClientConfigPath.cpp", "CreateFileW", "writes unique exclusive temp file for client.ini migration"},
+        {"Data/GameConfig/ClientConfigPath.cpp", "std::filesystem::is_regular_file(", "checks legacy config.ini beside client"},
+        {"Data/GameConfig/ClientConfigPath.cpp", "std::filesystem::exists(targetPath, existsError)", "checks user client.ini before migration"},
+        {"Data/GameConfig/ClientConfigPath.cpp", "std::filesystem::exists(quarantinePath, qExistsError)", "avoids overwriting existing file when quarantining corrupt client.ini"},
         {"Data/SeasonData/SeasonDataRoot.cpp", "std::fopen(", "SeasonData disk fallback"},
         {"Data/SeasonData/SeasonDataRoot.cpp", "std::ifstream in(", "SeasonData client integrity manifest read"},
     }};

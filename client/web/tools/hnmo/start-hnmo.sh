@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Starts HNMO: the save game database, the game server with its admin panel, and the
-# game, which opens in your browser.
+# Starts HNMO: the save game database, the game server with its admin panel, and the web game.
+# No browser is opened automatically (console-only progress and sign-up / control addresses).
 # Silent background mode by default (owner's choice: no Terminal window stays open); stop with
 # ./stop-hnmo.sh or "Stop HNMO" in the admin panel / control page.
 # Visible console mode: pass --foreground (or --window / --console) or set "ConsoleWindow": true
@@ -31,26 +31,43 @@ if [ -z "$foreground" ] && [ -f save/hnmo-settings.json ] && grep -qiE '"Console
   foreground=1
 fi
 
+print_host_signup_urls() {
+  local admin_port token frag admin_url
+  admin_port="$(sed -n 's/.*"AdminPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1)"
+  admin_port="${admin_port:-8095}"
+  admin_url="http://127.0.0.1:$admin_port/create-host-account"
+  token=""
+  if [ -r save/host-setup.token ]; then
+    token="$(tr -d '[:space:]' < save/host-setup.token 2>/dev/null || true)"
+  fi
+  frag=""
+  if [ -n "$token" ]; then
+    frag="#host=$token"
+  fi
+  echo "Sign up as host (Google-first, or offline host link on the page): ${admin_url}${frag}"
+  echo "Offline host sign-up: ${admin_url}?offline=1${frag}"
+}
+
 if [ -z "$foreground" ]; then
   mkdir -p save/logs
   if [ -f save/hnmo.pid ]; then
     existing_pid="$(tr -d '[:space:]' < save/hnmo.pid 2>/dev/null || true)"
     if [ -n "$existing_pid" ] && kill -0 "$existing_pid" 2>/dev/null; then
-      echo "HNMO is already running (PID $existing_pid). Opening browser or run ./stop-hnmo.sh to stop it."
+      echo "HNMO is already running (PID $existing_pid). Run ./stop-hnmo.sh to stop it."
       echo "HNMO đang chạy sẵn (PID $existing_pid). Dùng ./stop-hnmo.sh nếu muốn tắt."
-      admin_port="$(sed -n 's/.*"AdminPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1)"
-      admin_port="${admin_port:-8095}"
       if [ -f save/host-account-ready.json ]; then
-        admin_url="http://127.0.0.1:$admin_port/server-control"
+        admin_port="$(sed -n 's/.*"AdminPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1)"
+        admin_port="${admin_port:-8095}"
+        echo "Admin panel: http://127.0.0.1:$admin_port/server-control"
       else
-        # First run: pass the host secret after the # (never sent to a server or a log); AdminPanel strips it in <head>.
-        admin_url="http://127.0.0.1:$admin_port/create-host-account"
-        if [ -r save/host-setup.token ]; then admin_url="$admin_url#host=$(tr -d '[:space:]' < save/host-setup.token 2>/dev/null || true)"; fi
+        print_host_signup_urls
       fi
-      if command -v open >/dev/null 2>&1; then open "$admin_url" >/dev/null 2>&1 || true
-      elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$admin_url" >/dev/null 2>&1 || true; fi
       exit 0
     fi
+  fi
+  prev_token=""
+  if [ -r save/host-setup.token ]; then
+    prev_token="$(tr -d '[:space:]' < save/host-setup.token 2>/dev/null || true)"
   fi
   HNMO_FOREGROUND=1 nohup "$0" --foreground > save/logs/console.log 2>&1 &
   child=$!
@@ -76,9 +93,32 @@ if [ -z "$foreground" ]; then
       fi
     fi
   fi
-  echo "HNMO is starting in the background; the game opens in your browser."
+  if [ ! -f save/host-account-ready.json ]; then
+    wait_secs="${HNMO_TOKEN_WAIT_SECONDS:-15}"
+    case "$wait_secs" in ''|*[!0-9]*) wait_secs=15 ;; esac
+    wait_ticks=$(( wait_secs * 2 ))
+    token_ready=""
+    while [ "$wait_ticks" -gt 0 ] && kill -0 "$child" 2>/dev/null; do
+      if [ -r save/host-setup.token ]; then
+        cur_token="$(tr -d '[:space:]' < save/host-setup.token 2>/dev/null || true)"
+        if [ -n "$cur_token" ] && { [ -z "$prev_token" ] || [ "$cur_token" != "$prev_token" ] || [ save/host-setup.token -nt save/hnmo.pid ]; }; then
+          token_ready=1
+          break
+        fi
+      fi
+      sleep 0.5
+      wait_ticks=$((wait_ticks - 1))
+    done
+    if [ -n "$token_ready" ]; then
+      print_host_signup_urls
+    else
+      echo "Sign-up link is not ready yet; run ./start-hnmo.sh again in a few seconds to print it."
+      echo "Liên kết đăng ký chưa sẵn sàng; hãy chạy lại ./start-hnmo.sh sau vài giây để hiển thị."
+    fi
+  fi
+  echo "HNMO is starting in the background (no browser opens automatically). Check save/logs/console.log for progress and the sign-up / admin address."
   echo "Log: the admin panel's \"Server log\" (or save/logs). Stop: \"Stop HNMO\" there, or ./stop-hnmo.sh."
-  echo "HNMO đang khởi động chạy nền; game sẽ mở trong trình duyệt. Tắt: \"Tắt HNMO\" trong admin panel, hoặc ./stop-hnmo.sh."
+  echo "HNMO đang khởi động chạy nền (không tự mở trình duyệt). Xem tiến trình và địa chỉ đăng ký trong save/logs/console.log. Tắt: \"Tắt HNMO\" trong admin panel, hoặc ./stop-hnmo.sh."
   exit 0
 fi
 
@@ -86,7 +126,10 @@ if [ -z "$cli" ]; then
 echo "HNMO is starting. Please wait: the first start creates the save game database and can take"
 echo "several minutes (later starts take about a minute). Each step is shown here; keep this window open."
 echo "A bar with a percentage shows how far the start is. When it says \"HNMO is ready\", the last lines"
-echo "name the address to open (the game opens in your browser by itself; if not, type that address there)."
+echo "name the address to open (no browser opens automatically; copy that address into your browser)."
+if [ ! -f save/host-account-ready.json ]; then
+  echo "Run ./start-hnmo.sh in another terminal once started to print the sign-up URL with the host token."
+fi
 echo
 fi
 cd web

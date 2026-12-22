@@ -36,14 +36,32 @@ public static partial class ProblemReporter
         }
 
         var lines = rawText.Split('\n');
+        var inLoginSection = false;
         for (var i = 0; i < lines.Length; i++)
         {
             var line = lines[i].TrimEnd('\r');
-            var eq = line.IndexOf('=');
-            if (eq > 0 && SecretKeyRegex.IsMatch(line[..eq]))
+            var parseLine = (i == 0 && line.StartsWith('\uFEFF')) ? line[1..] : line;
+            var trimmed = parseLine.Trim();
+            if (ConfigIniSettingsStore.TryParseSectionHeader(trimmed.AsSpan(), out var sectionName))
             {
-                lines[i] = line[..(eq + 1)] + "[REDACTED]";
+                inLoginSection = string.Equals(sectionName, "LOGIN", StringComparison.OrdinalIgnoreCase);
+                lines[i] = line;
                 continue;
+            }
+
+            var eq = parseLine.IndexOf('=');
+            if (eq > 0)
+            {
+                var key = parseLine[..eq].Trim();
+                var isLegacyLoginKey = inLoginSection &&
+                    (string.Equals(key, "id", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(key, "pw", StringComparison.OrdinalIgnoreCase));
+                if (isLegacyLoginKey || SecretKeyRegex.IsMatch(parseLine[..eq]))
+                {
+                    var bomPrefixLen = line.Length - parseLine.Length;
+                    lines[i] = line[..(bomPrefixLen + eq + 1)] + "[REDACTED]";
+                    continue;
+                }
             }
 
             lines[i] = InlineSecretRegex.Replace(line, "$1=[REDACTED]");
@@ -55,18 +73,18 @@ public static partial class ProblemReporter
     /// <summary>
     /// Creates a diagnostic ZIP archive in <paramref name="outputDirectory"/> and returns its full path.
     /// </summary>
-    /// <param name="clientRoot">Resolved client folder containing logs.</param>
+    /// <param name="clientRoot">Resolved client folder containing logs (and legacy <c>config.ini</c> fallback).</param>
     /// <param name="outputDirectory">Destination directory for <c>HNMO-report-*.zip</c>.</param>
     /// <param name="servers">Saved servers (passwords/tickets stripped).</param>
     /// <param name="selectedSeason">Active selected season key.</param>
-    /// <param name="configPath">The player's <c>config.ini</c>; the client folder's one when it is null or missing.</param>
+    /// <param name="userConfigRoot">Optional explicit user config directory holding <c>client.ini</c> for tests.</param>
     /// <returns>Full path to the created ZIP archive.</returns>
     public static string CreateReportArchive(
         string clientRoot,
         string outputDirectory,
         IEnumerable<SavedServerEntry>? servers = null,
         string? selectedSeason = null,
-        string? configPath = null)
+        string? userConfigRoot = null)
     {
         var fullClientRoot = Path.GetFullPath(clientRoot);
         var fullOutputDir = Path.GetFullPath(outputDirectory);
@@ -77,7 +95,7 @@ public static partial class ProblemReporter
         var tmpPath = zipPath + ".tmp";
 
         var errorLogText = ReadRedactedErrorLog(fullClientRoot);
-        var safeConfigJson = BuildSafeConfigJson(fullClientRoot, servers, selectedSeason, configPath);
+        var safeConfigJson = BuildSafeConfigJson(fullClientRoot, servers, selectedSeason, userConfigRoot);
         var machineInfoText = BuildMachineInfoText(fullClientRoot);
 
         using (var archive = ZipFile.Open(tmpPath, ZipArchiveMode.Create))
@@ -130,23 +148,14 @@ public static partial class ProblemReporter
         string clientRoot,
         IEnumerable<SavedServerEntry>? servers,
         string? selectedSeason,
-        string? configPath)
+        string? userConfigRoot)
     {
-        var iniPath = configPath is not null && File.Exists(configPath) ? configPath : ConfigIniSettingsStore.GetConfigIniPath(clientRoot);
-        var iniSettings = new ConfigIniSettings();
-        string? iniRaw = null;
-        try
-        {
-            if (File.Exists(iniPath))
-            {
-                iniSettings = ConfigIniSettingsStore.Load(iniPath);
-                iniRaw = RedactSensitiveText(Encoding.UTF8.GetString(UserFile.ReadAllBytes(iniPath, UserGameConfig.MaxBytes)));
-            }
-        }
-        catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
-        {
-            iniRaw = $"(not readable: {exception.GetType().Name})";
-        }
+        var iniPath = ConfigIniSettingsStore.ResolveConfigIniPathForRead(
+            clientRoot,
+            userConfigRoot,
+            legacyExeDirectory: Path.Combine(clientRoot, "HNMO-game.app", "Contents", "MacOS"));
+        var iniSettings = ConfigIniSettingsStore.Load(iniPath);
+        var iniRaw = File.Exists(iniPath) ? RedactSensitiveText(File.ReadAllText(iniPath, Encoding.UTF8)) : null;
 
         var safeServers = new List<object>();
         if (servers is not null)
@@ -173,7 +182,7 @@ public static partial class ProblemReporter
                 selectedSeason = UriSchemeRegistrar.NormalizeSeason(selectedSeason),
                 clientRootExists = Directory.Exists(clientRoot),
                 hasHnmoPak = File.Exists(Path.Combine(clientRoot, "Data", "hnmo.pak")),
-                configIniWritable = ConfigIniSettingsStore.IsConfigWritable(iniPath),
+                configIniWritable = ConfigIniSettingsStore.IsConfigFileWritable(iniPath),
                 iniSettings = new
                 {
                     iniSettings.Width,

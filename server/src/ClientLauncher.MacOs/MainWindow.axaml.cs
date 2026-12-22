@@ -32,7 +32,6 @@ using HNMO.ClientLauncher.Core;
 public sealed partial class MainWindow : Window
 {
     private readonly string _clientRoot;
-    private readonly string? _gameConfigPath;
     private readonly string _userDataDir;
     private readonly HttpClient _httpClient;
     private readonly bool _ownsHttpClient;
@@ -119,11 +118,6 @@ public sealed partial class MainWindow : Window
         this._clientRoot = string.IsNullOrWhiteSpace(overrideClientRoot)
             ? HostProfileLoader.ResolveClientDataDirectory(HostProfileLoader.LauncherDirectory, this._settings.CustomClientDirectory)
             : System.IO.Path.GetFullPath(overrideClientRoot);
-
-        // The game's settings belong to the player, not to the app, which may be read-only or replaced by an update.
-        this._gameConfigPath = string.IsNullOrWhiteSpace(overrideUserDataDir)
-            ? UserGameConfig.TryGetDefaultPath()
-            : System.IO.Path.Combine(this._userDataDir, UserGameConfig.FileName);
 
         this._ownsHttpClient = httpClient is null;
         this._httpClient = httpClient ?? new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
@@ -320,7 +314,6 @@ public sealed partial class MainWindow : Window
         var ticket = this._selectedServer.PendingTicket;
         this._selectedServer.PendingTicket = null;
 
-        UserGameConfig.TrySeed(this._clientRoot, this._gameConfigPath);
         try
         {
             var startInfo = GameLauncher.CreateStartInfo(
@@ -331,7 +324,6 @@ public sealed partial class MainWindow : Window
                 username,
                 ticket,
                 this._selectedServer.Name,
-                this._gameConfigPath,
                 seasonOption.Key);
             var proc = this._processStarter(startInfo);
             return proc is not null || this._processStarter != GameLauncher.StartGameClient;
@@ -1323,8 +1315,7 @@ public sealed partial class MainWindow : Window
             this._clientRoot,
             this._language,
             this._settings,
-            this._gameConfigPath,
-            ClientSettings.GetDefaultFilePath(this._userDataDir));
+            settingsPath: ClientSettings.GetDefaultFilePath(this._userDataDir));
         _ = await dialog.ShowDialog<bool>(this).ConfigureAwait(true);
     }
 
@@ -1355,8 +1346,7 @@ public sealed partial class MainWindow : Window
                 this._clientRoot,
                 this._userDataDir,
                 this._servers,
-                this._selectedServer?.SelectedSeason,
-                this._gameConfigPath));
+                this._selectedServer?.SelectedSeason));
         await dialog.ShowDialog(this).ConfigureAwait(true);
     }
 

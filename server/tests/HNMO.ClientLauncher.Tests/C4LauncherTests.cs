@@ -341,7 +341,7 @@ public class C4LauncherTests
                 fallbackLogDir: null,
                 TimeProvider.System,
                 ProblemReporter.MaxReportsPerWindow,
-                Path.Combine(tmpDir, "__no-user-config.ini"),
+                Path.Combine(tmpDir, "__no-user-config"),
                 Path.Combine(tmpDir, "__no-servers.json"));
 
             using var archive = ZipFile.OpenRead(zipPath);
@@ -421,7 +421,7 @@ public class C4LauncherTests
                     fallbackLogDir: null,
                     TimeProvider.System,
                     ProblemReporter.MaxReportsPerWindow,
-                    Path.Combine(tmpDir, "__no-user-config.ini"),
+                    Path.Combine(tmpDir, "__no-user-config"),
                     Path.Combine(tmpDir, "__no-servers.json"));
                 Assert.That(result.TotalBytes, Is.LessThanOrEqualTo(ProblemReporter.MaxReportBytes));
             }
@@ -643,7 +643,7 @@ public class C4LauncherTests
                 fallbackLogDir: null,
                 TimeProvider.System,
                 ProblemReporter.MaxReportsPerWindow,
-                Path.Combine(tmpDir, "__no-user-config.ini"),
+                Path.Combine(tmpDir, "__no-user-config"),
                 Path.Combine(tmpDir, "__no-servers.json"));
             using (var archive = ZipFile.OpenRead(iniTruncZip))
             using (var sr = new StreamReader(archive.GetEntry("safe-config.json")!.Open(), Encoding.UTF8))
@@ -660,7 +660,7 @@ public class C4LauncherTests
                 fallbackLogDir: null,
                 TimeProvider.System,
                 ProblemReporter.MaxReportsPerWindow,
-                Path.Combine(tmpDir, "__no-user-config.ini"),
+                Path.Combine(tmpDir, "__no-user-config"),
                 Path.Combine(tmpDir, "__no-servers.json"));
             using (var archive = ZipFile.OpenRead(iniEofZip))
             using (var sr = new StreamReader(archive.GetEntry("safe-config.json")!.Open(), Encoding.UTF8))
@@ -707,7 +707,7 @@ public class C4LauncherTests
                     fallbackLogDir: null,
                     TimeProvider.System,
                     ProblemReporter.MaxReportsPerWindow,
-                    Path.Combine(tmpDir, "__no-user-config.ini"),
+                    Path.Combine(tmpDir, "__no-user-config"),
                     Path.Combine(tmpDir, "__no-servers.json"));
                 using var archive = ZipFile.OpenRead(zipPath);
 
@@ -786,7 +786,7 @@ public class C4LauncherTests
                 fallbackLogDir: null,
                 TimeProvider.System,
                 ProblemReporter.MaxReportsPerWindow,
-                Path.Combine(tmpDir, "__no-user-config.ini"),
+                Path.Combine(tmpDir, "__no-user-config"),
                 Path.Combine(tmpDir, "__no-servers.json"));
             using var archive = ZipFile.OpenRead(zipPath);
             using var sr = new StreamReader(archive.GetEntry("HNMO-error.log")!.Open(), Encoding.UTF8);
@@ -1204,10 +1204,10 @@ public class C4LauncherTests
                 Assert.That(signInSize.Width, Is.GreaterThanOrEqualTo(140), $"Secondary Web button shrank below 140px at {waW}x{waH} ({scale:P0})");
 
                 var tempSettingsRoot = Path.Combine(Path.GetTempPath(), $"hnmo_settings_dpi_{Guid.NewGuid():N}");
-                var tempConfigPath = Path.Combine(tempSettingsRoot, "HNMO", "config.ini");
+                var tempConfigPath = Path.Combine(tempSettingsRoot, "HNMO", "client.ini");
                 try
                 {
-                    using (var settings = new ClientSettingsDialog("vi", configPath: tempConfigPath, legacyClientDir: tempSettingsRoot))
+                    using (var settings = new ClientSettingsDialog("vi", tempConfigPath))
                     {
                         settings.CreateControl();
                         Assert.That(settings.AutoScaleMode, Is.EqualTo(AutoScaleMode.Dpi));

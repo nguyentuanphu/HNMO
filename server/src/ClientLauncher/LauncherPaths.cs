@@ -8,7 +8,8 @@ using System.IO;
 using HNMO.ClientLauncher.Core;
 
 /// <summary>
-/// The launcher's per-user store, <c>%LocalAppData%\HNMO</c>: the game's settings, the server list and the saved logins.
+/// The launcher's per-user store, <c>%LocalAppData%\HNMO</c>: the server list, the saved logins and its language.
+/// The game's own settings are in <see cref="ConfigIniSettingsStore.GetUserConfigIniPath"/>.
 /// </summary>
 public static class LauncherPaths
 {
@@ -17,9 +18,6 @@ public static class LauncherPaths
         TryGetUserDataDirectory()
         ?? throw new InvalidOperationException(
             "Could not resolve a per-user local application data directory (%LocalAppData%).");
-
-    /// <summary>Gets the per-user client configuration path (<c>%LocalAppData%\HNMO\config.ini</c>).</summary>
-    public static string UserConfigPath => Path.Combine(UserDataDirectory, UserGameConfig.FileName);
 
     /// <summary>Gets the saved server catalog path (<c>%LocalAppData%\HNMO\servers.json</c>).</summary>
     public static string ServersCatalogPath => Path.Combine(UserDataDirectory, "servers.json");
@@ -42,7 +40,7 @@ public static class LauncherPaths
             "HNMO");
 
     internal static string? TryResolveUserDataDirectory(string? localAppDataEnv, string? localAppDataFolder) =>
-        (UserGameConfig.TryNormalize(localAppDataEnv) ?? UserGameConfig.TryNormalize(localAppDataFolder)) is { } folder
+        (UserFile.TryNormalizePath(localAppDataEnv) ?? UserFile.TryNormalizePath(localAppDataFolder)) is { } folder
             ? Path.Combine(folder, "HNMO")
             : null;
 }

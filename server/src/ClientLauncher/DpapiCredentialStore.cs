@@ -170,8 +170,8 @@ public sealed class DpapiCredentialStore
         return state;
     }
 
-    // The other servers' logins must survive: a file which is only busy is never replaced. A damaged one is, without
-    // keeping a copy, so that no old login stays behind which the player wanted forgotten.
+    // The other servers' logins must survive: a file which is only busy is never replaced, and a damaged one is kept as
+    // a copy (its logins are encrypted for this Windows user).
     private void Change(Func<Dictionary<string, string>, bool> change)
     {
         lock (UserFile.LockFor(this._filePath))
@@ -184,7 +184,7 @@ public sealed class DpapiCredentialStore
 
             if (change(map))
             {
-                UserFile.WriteAtomically(this._filePath, JsonSerializer.SerializeToUtf8Bytes(map));
+                UserFile.WriteJson(this._filePath, map, options: null);
             }
         }
     }

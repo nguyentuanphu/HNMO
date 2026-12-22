@@ -33,8 +33,7 @@ public class Launcher : ILauncher
         "HNMO_LOGIN_USER",
         "HNMO_LOGIN_TICKET",
         "HNMO_HOST_NAME",
-        UserGameConfig.ConfigPathVariable,
-        UserGameConfig.RealmVariable,
+        GameLauncher.RealmVariable,
     ];
 
     /// <summary>
@@ -66,12 +65,6 @@ public class Launcher : ILauncher
     /// Gets or sets the configured server host name used to label the game window title.
     /// </summary>
     public string? HostName { get; set; }
-
-    /// <summary>
-    /// Gets or sets the optional explicit path passed to the client via <c>HNMO_CONFIG_PATH</c>.
-    /// When null or blank, <see cref="LauncherPaths.UserConfigPath"/> is used.
-    /// </summary>
-    public string? ConfigPath { get; set; }
 
     /// <summary>
     /// Gets or sets the optional selected realm/season key (<c>s6</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>)
@@ -143,7 +136,6 @@ public class Launcher : ILauncher
     /// <param name="loginUsername">Optional one-time website login username.</param>
     /// <param name="loginTicket">Optional one-time website login ticket.</param>
     /// <param name="hostName">Optional configured host display name passed via environment.</param>
-    /// <param name="configPath">Optional explicit <c>HNMO_CONFIG_PATH</c> override (defaults to <see cref="LauncherPaths.UserConfigPath"/>).</param>
     /// <param name="realm">Optional realm/season key passed via <c>HNMO_REALM</c>.</param>
     /// <returns>The start info.</returns>
     public static ProcessStartInfo CreateStartInfo(
@@ -153,7 +145,6 @@ public class Launcher : ILauncher
         string? loginUsername = null,
         string? loginTicket = null,
         string? hostName = null,
-        string? configPath = null,
         string? realm = null)
     {
         // A full path has only backslashes, so the client's search for "/u" and "/p" can't hit the exe path.
@@ -165,13 +156,10 @@ public class Launcher : ILauncher
         var hasTicket = !string.IsNullOrWhiteSpace(loginTicket) && !string.IsNullOrWhiteSpace(loginUsername);
         var sanitizedHostName = NormalizeHostNameForEnvironment(hostName);
         var hasHostName = sanitizedHostName is not null;
-        var resolvedConfigPath = string.IsNullOrWhiteSpace(configPath)
-            ? (LauncherPaths.TryGetUserDataDirectory() is { } userDataDir ? Path.Combine(userDataDir, UserGameConfig.FileName) : null)
-            : UserGameConfig.Normalize(configPath, nameof(configPath));
-        var normalizedRealm = UserGameConfig.NormalizeRealm(realm);
+        var normalizedRealm = GameLauncher.NormalizeRealm(realm);
 
         // Values which the launcher itself inherited must not reach the game: a changed environment needs a direct start.
-        var needsEnvironment = hasTicket || hasHostName || resolvedConfigPath is not null || normalizedRealm is not null
+        var needsEnvironment = hasTicket || hasHostName || normalizedRealm is not null
             || OwnVariables.Any(name => Environment.GetEnvironmentVariable(name) is not null);
         var startInfo = new ProcessStartInfo(fullPath)
         {
@@ -202,14 +190,9 @@ public class Launcher : ILauncher
             startInfo.Environment["HNMO_HOST_NAME"] = sanitizedHostName!;
         }
 
-        if (resolvedConfigPath is not null)
-        {
-            startInfo.Environment[UserGameConfig.ConfigPathVariable] = resolvedConfigPath;
-        }
-
         if (normalizedRealm is not null)
         {
-            startInfo.Environment[UserGameConfig.RealmVariable] = normalizedRealm;
+            startInfo.Environment[GameLauncher.RealmVariable] = normalizedRealm;
         }
 
         foreach (var argument in BuildArguments(host, port))
@@ -287,7 +270,6 @@ public class Launcher : ILauncher
                 this.LoginUsername,
                 this.LoginTicket,
                 this.HostName,
-                this.ConfigPath,
                 this.Realm));
         }
         finally

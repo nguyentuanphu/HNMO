@@ -83,7 +83,6 @@ public sealed class AvaloniaUiLayoutTests
         File.WriteAllBytes(Path.Combine(clientDir, "HNMO-game.app", "Contents", "MacOS", "Main"), new byte[] { 1, 2, 3 });
         File.WriteAllBytes(Path.Combine(clientDir, "Data", "hnmo.pak"), new byte[] { 1 });
         File.WriteAllText(Path.Combine(clientDir, "version.txt"), "1.0.8\n");
-        File.WriteAllText(Path.Combine(clientDir, "config.ini"), "[Window]\nWidth=1600\nHeight=900\n");
 
         ProcessStartInfo? capturedStartInfo = null;
         try
@@ -117,11 +116,6 @@ public sealed class AvaloniaUiLayoutTests
             Assert.That(capturedStartInfo.Environment["HNMO_HOST_NAME"], Is.EqualTo("Alpha"));
             Assert.That(capturedStartInfo.Environment["HNMO_REALM"], Is.EqualTo("classic"));
 
-            // The older install's settings moved into the player's own store.
-            var playerConfig = Path.Combine(userDir, "config.ini");
-            Assert.That(capturedStartInfo.Environment["HNMO_CONFIG_PATH"], Is.EqualTo(playerConfig));
-            Assert.That(ConfigIniSettingsStore.Load(playerConfig).Width, Is.EqualTo(1600));
-
             win.Close();
         }
         finally
@@ -152,12 +146,12 @@ public sealed class AvaloniaUiLayoutTests
         EnsureAvaloniaInitialized();
         var root = Path.Combine(Path.GetTempPath(), "hnmo-mac-settings-" + Guid.NewGuid().ToString("N"));
         var clientDir = Path.Combine(root, "client");
-        var oldConfig = Path.Combine(clientDir, "config.ini");
-        var iniPath = Path.Combine(root, "user", "config.ini");
+        var iniPath = Path.Combine(root, "user", "client.ini");
         var settingsPath = Path.Combine(root, "user", "launcher-settings.json");
         const string old = "[Window]\nWidth=3440\nHeight=1440\n[Render]\nEnhancedLighting=1\nDynamicLights=0\nPostProcessing=1\n";
         Directory.CreateDirectory(clientDir);
-        File.WriteAllText(oldConfig, old);
+        Directory.CreateDirectory(Path.GetDirectoryName(iniPath)!);
+        File.WriteAllText(iniPath, old);
         try
         {
             var window = new SettingsWindow(clientDir, LauncherLanguage.Vietnamese, new ClientSettings(), iniPath, settingsPath);
@@ -172,7 +166,6 @@ public sealed class AvaloniaUiLayoutTests
             {
                 Assert.That((saved.Width, saved.Height, saved.Locale), Is.EqualTo((3440, 1440, "vi")));
                 Assert.That((saved.EnhancedLighting, saved.DynamicLights, saved.PostProcessing), Is.EqualTo((true, false, true)));
-                Assert.That(File.ReadAllText(oldConfig), Is.EqualTo(old));
                 Assert.That(File.Exists(settingsPath), Is.True);
             });
         }

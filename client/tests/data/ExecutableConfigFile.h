@@ -3,8 +3,8 @@
 #include <filesystem>
 #include <string>
 
-// GameConfig loads and saves config.ini at GameConfig::GetInstance().GetConfigPath(); this puts
-// the file back as it was and reloads it.
+// GameConfig loads and saves config.ini beside the executable; this puts the file back as it was
+// and reloads it.
 class ExecutableConfigFile
 {
 public:
@@ -20,6 +20,5 @@ public:
 private:
     std::filesystem::path m_path;
     bool m_existed = false;
-    bool m_parentExisted = false;
     std::string m_content;
 };

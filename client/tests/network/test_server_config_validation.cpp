@@ -10,15 +10,28 @@
 // Run: ctest --test-dir build -R "3.4.2"
 
 #include "doctest.h"
+#include <array>
 #include <chrono>
-#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
-#include <optional>
 #include <string>
+#include <string_view>
 
-#include "Data/GameConfig/GameConfigConstants.h"
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
+#include <cstdlib>
+#include <sys/stat.h>
+#endif
+
+#include "Data/GameConfig/ClientConfigPath.h"
 #include "Data/GameConfig/GameConfigValidation.h"
 
 // =============================================================================
@@ -200,232 +213,452 @@ TEST_CASE("the config file is the one beside the executable unless MU_CONFIG_PAT
           std::filesystem::path("runs/viewer-config.ini"));
 }
 
-TEST_CASE("ResolveUserConfigPath targets HNMO/config.ini and constants are wired [network][server-config]")
-{
-    CHECK(std::string(CfgFiles::CfgEnvHnmoConfigPath) == "HNMO_CONFIG_PATH");
-    CHECK(std::string(CfgFiles::CfgEnvHnmoRealm) == "HNMO_REALM");
-
-    const std::filesystem::path userPath = GameConfigValidation::ResolveUserConfigPath();
-    if (!userPath.empty())
-    {
-        CHECK(userPath.filename() == std::filesystem::path(CfgFiles::CfgFileName));
-        CHECK(userPath.parent_path().filename() == std::filesystem::path("HNMO"));
-    }
-}
-
-TEST_CASE("ResolvePlayerConfigPath honors HNMO_CONFIG_PATH then MU_CONFIG_PATH then user path then legacy [network][server-config]")
-{
-    const auto tempRoot = std::filesystem::temp_directory_path() / "hnmo_cfg_resolve_test";
-    const std::filesystem::path exeDir = std::filesystem::path("game") / "client";
-    const std::filesystem::path userPath = tempRoot / "user" / "HNMO" / "config.ini";
-    const std::filesystem::path hnmoOverride = tempRoot / "override" / "hnmo.ini";
-    const std::filesystem::path muOverride = tempRoot / "override" / "mu.ini";
-
-    CHECK(GameConfigValidation::ResolvePlayerConfigPath(
-              exeDir, hnmoOverride, muOverride, userPath) == hnmoOverride);
-    CHECK(GameConfigValidation::ResolvePlayerConfigPath(
-              exeDir, std::filesystem::path("   "), muOverride, userPath) == muOverride);
-    CHECK(GameConfigValidation::ResolvePlayerConfigPath(
-              exeDir, std::filesystem::path(), std::filesystem::path(), userPath) == userPath);
-    CHECK(GameConfigValidation::ResolvePlayerConfigPath(
-              exeDir, nullptr, "", {}) == exeDir / "config.ini");
-
-    // Relative, non-.ini, and control-character overrides are rejected in favor of lower-precedence paths.
-    CHECK(GameConfigValidation::ResolvePlayerConfigPath(
-              exeDir, "override/hnmo.ini", "override/mu.ini", userPath) == userPath);
-    CHECK(GameConfigValidation::ResolvePlayerConfigPath(
-              exeDir, tempRoot / "override" / "not-ini.txt", muOverride, userPath) == muOverride);
-    std::filesystem::path badPath = tempRoot / "override" / "bad.ini";
-    badPath += std::filesystem::path::value_type('\n');
-    CHECK(GameConfigValidation::ResolvePlayerConfigPath(
-              exeDir, badPath, muOverride, userPath) == muOverride);
-
-#ifdef _WIN32
-    const std::filesystem::path unicodeOverride = tempRoot / L"ng\u01b0\u1eddi_d\u00f9ng" / L"config.INI";
-    CHECK(GameConfigValidation::ResolvePlayerConfigPath(
-              exeDir, unicodeOverride, muOverride, userPath) == unicodeOverride);
-#endif
-}
-
-TEST_CASE("MigrateLegacyConfigIfNeeded copies once and never overwrites an existing user config [network][server-config]")
-{
-    const auto suffix = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
-    const std::filesystem::path tempRoot = std::filesystem::temp_directory_path() / ("hnmo_cfg_mig_" + suffix);
-    std::error_code ec;
-    std::filesystem::remove_all(tempRoot, ec);
-    std::filesystem::create_directories(tempRoot / "legacy");
-
-    const std::filesystem::path legacyFile = tempRoot / "legacy" / "config.ini";
-    const std::filesystem::path userFile = tempRoot / "user" / "HNMO" / "config.ini";
-
-    {
-        std::ofstream out(legacyFile);
-        out << "[Window]\nWidth=1280\n";
-    }
-
-    CHECK(GameConfigValidation::MigrateLegacyConfigIfNeeded(legacyFile, userFile));
-    CHECK(std::filesystem::is_regular_file(userFile));
-
-    // No sibling temp files should remain after atomic publish.
-    for (const auto& entry : std::filesystem::directory_iterator(userFile.parent_path()))
-    {
-        CHECK(entry.path().extension() != ".tmp");
-    }
-
-    // Mutate user config and verify a second migration attempt does NOT overwrite it.
-    {
-        std::ofstream out(userFile, std::ios::trunc);
-        out << "[Window]\nWidth=1920\n";
-    }
-    CHECK_FALSE(GameConfigValidation::MigrateLegacyConfigIfNeeded(legacyFile, userFile));
-
-    std::string content;
-    {
-        std::ifstream in(userFile);
-        content.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-    }
-    CHECK(content.find("Width=1920") != std::string::npos);
-
-    // Missing legacy source is a safe no-op.
-    const std::filesystem::path absentUser = tempRoot / "absent" / "HNMO" / "config.ini";
-    CHECK_FALSE(GameConfigValidation::MigrateLegacyConfigIfNeeded(tempRoot / "missing.ini", absentUser));
-    CHECK_FALSE(std::filesystem::exists(absentUser));
-
-    // Oversized legacy file (> 256 KiB) is refused.
-    const std::filesystem::path hugeLegacy = tempRoot / "legacy" / "huge.ini";
-    {
-        std::ofstream out(hugeLegacy, std::ios::binary | std::ios::trunc);
-        const std::string chunk(1024, 'x');
-        for (int i = 0; i < 257; ++i)
-        {
-            out.write(chunk.data(), static_cast<std::streamsize>(chunk.size()));
-        }
-    }
-    const std::filesystem::path hugeTarget = tempRoot / "huge_user" / "HNMO" / "config.ini";
-    CHECK_FALSE(GameConfigValidation::MigrateLegacyConfigIfNeeded(hugeLegacy, hugeTarget));
-    CHECK_FALSE(std::filesystem::exists(hugeTarget));
-
-    // Symlink source is refused (when the OS permits creating symlinks without elevation).
-    const std::filesystem::path symlinkLegacy = tempRoot / "legacy" / "link.ini";
-    std::error_code linkEc;
-    std::filesystem::create_symlink(legacyFile, symlinkLegacy, linkEc);
-    if (!linkEc)
-    {
-        const std::filesystem::path symlinkTarget = tempRoot / "link_user" / "HNMO" / "config.ini";
-        CHECK_FALSE(GameConfigValidation::MigrateLegacyConfigIfNeeded(symlinkLegacy, symlinkTarget));
-        CHECK_FALSE(std::filesystem::exists(symlinkTarget));
-    }
-
-    // Dangling symlink destination is refused and never followed/overwritten.
-    const std::filesystem::path danglingDest = tempRoot / "dangling" / "HNMO" / "config.ini";
-    std::filesystem::create_directories(danglingDest.parent_path(), ec);
-    std::error_code destLinkEc;
-    std::filesystem::create_symlink(tempRoot / "does_not_exist.ini", danglingDest, destLinkEc);
-    if (!destLinkEc)
-    {
-        CHECK_FALSE(GameConfigValidation::MigrateLegacyConfigIfNeeded(legacyFile, danglingDest));
-        CHECK_FALSE(std::filesystem::exists(tempRoot / "does_not_exist.ini"));
-    }
-
-    std::filesystem::remove_all(tempRoot, ec);
-}
-
 namespace
 {
-struct TempFolder
+struct ScopedTempDir
 {
-    std::filesystem::path root;
-    explicit TempFolder(const char* name)
-        : root(std::filesystem::temp_directory_path() /
-               (name + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())))
+    std::filesystem::path path;
+
+    ScopedTempDir()
     {
-        std::filesystem::create_directories(root);
+        const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+        path = std::filesystem::temp_directory_path() / ("hnmo-client-cfg-test-" + std::to_string(stamp));
+        std::filesystem::create_directories(path);
     }
-    ~TempFolder()
+
+    ~ScopedTempDir()
     {
-        std::error_code ignored;
-        std::filesystem::remove_all(root, ignored);
+        std::error_code ec;
+        for (const auto& entry : std::filesystem::recursive_directory_iterator(path, ec))
+        {
+            std::filesystem::permissions(entry.path(), std::filesystem::perms::owner_write,
+                                         std::filesystem::perm_options::add, ec);
+        }
+        std::filesystem::remove_all(path, ec);
     }
 };
 
-void WriteText(const std::filesystem::path& path, const std::string& text)
+std::string ReadBinary(const std::filesystem::path& file)
 {
-    std::filesystem::create_directories(path.parent_path());
-    std::ofstream(path, std::ios::binary | std::ios::trunc) << text;
+    std::ifstream in(file, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
 }
 
-std::string ReadText(const std::filesystem::path& path)
+void WriteBinary(const std::filesystem::path& file, const std::string& content)
 {
-    std::ifstream in(path, std::ios::binary);
-    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-}
-} // namespace
-
-TEST_CASE("PreparePlayerConfig takes an old install over and then uses the player's file [network][server-config]")
-{
-    // The user name is outside ASCII.
-    const TempFolder temp("hnmo_cfg_prepare_");
-    const auto legacy = temp.root / "game" / "config.ini";
-    const auto user = temp.root / std::filesystem::path(L"Nguy\u1ec5n V\u0103n \u0110\u1ea1t") / "HNMO" / "config.ini";
-    CHECK(GameConfigValidation::PreparePlayerConfig(legacy, user) == user);
-    CHECK_FALSE(std::filesystem::exists(user));
-
-    WriteText(legacy, "[Window]\nWidth=1600\n");
-    CHECK(GameConfigValidation::PreparePlayerConfig(legacy, user) == user);
-    CHECK(ReadText(user) == "[Window]\nWidth=1600\n");
-
-    WriteText(legacy, "[Window]\nWidth=800\n");
-    CHECK(GameConfigValidation::PreparePlayerConfig(legacy, user) == user);
-    CHECK(ReadText(user) == "[Window]\nWidth=1600\n");
+    std::filesystem::create_directories(file.parent_path());
+    std::ofstream out(file, std::ios::binary | std::ios::trunc);
+    out.write(content.data(), static_cast<std::streamsize>(content.size()));
 }
 
-TEST_CASE("PreparePlayerConfig keeps an old install's settings when they can't be copied [network][server-config]")
+std::string EncodeUtf16(std::u16string_view text, bool bigEndian)
 {
-    const TempFolder temp("hnmo_cfg_nocopy_");
-    const auto legacy = temp.root / "game" / "config.ini";
-    WriteText(legacy, "[Window]\nWidth=1600\n");
-    // A file where the user folder should be: nothing can be created below it, for any user.
-    WriteText(temp.root / "blocked", "x");
-    const auto user = temp.root / "blocked" / "HNMO" / "config.ini";
-    CHECK(GameConfigValidation::PreparePlayerConfig(legacy, user) == legacy);
-
-    // Without old settings, or with a file far too large to be one, the player's path stays.
-    CHECK(GameConfigValidation::PreparePlayerConfig(temp.root / "none.ini", user) == user);
-    WriteText(legacy, std::string(256 * 1024 + 1, 'x'));
-    CHECK(GameConfigValidation::PreparePlayerConfig(legacy, user) == user);
+    std::string out;
+    out.reserve(2 + text.size() * 2);
+    if (bigEndian)
+    {
+        out.push_back(static_cast<char>(0xFE));
+        out.push_back(static_cast<char>(0xFF));
+    }
+    else
+    {
+        out.push_back(static_cast<char>(0xFF));
+        out.push_back(static_cast<char>(0xFE));
+    }
+    for (char16_t unit : text)
+    {
+        const unsigned char hi = static_cast<unsigned char>((unit >> 8) & 0xFFu);
+        const unsigned char lo = static_cast<unsigned char>(unit & 0xFFu);
+        if (bigEndian)
+        {
+            out.push_back(static_cast<char>(hi));
+            out.push_back(static_cast<char>(lo));
+        }
+        else
+        {
+            out.push_back(static_cast<char>(lo));
+            out.push_back(static_cast<char>(hi));
+        }
+    }
+    return out;
 }
 
 #ifndef _WIN32
-TEST_CASE("ResolveUserConfigPath follows the user's folders outside Windows [network][server-config]")
+struct ScopedEnvVar
 {
-    const auto keep = [](const char* name) {
-        const char* value = std::getenv(name);
-        return value != nullptr ? std::optional<std::string>(value) : std::nullopt;
-    };
-    const auto put = [](const char* name, const std::optional<std::string>& value) {
-        value ? ::setenv(name, value->c_str(), 1) : ::unsetenv(name);
-    };
-    const auto home = keep("HOME");
-    const auto xdg = keep("XDG_CONFIG_HOME");
+    const char* name;
+    bool hadValue = false;
+    std::string oldValue;
 
-    put("HOME", "/home/\u0111\u1ea1t");
-    put("XDG_CONFIG_HOME", std::nullopt);
-#ifdef __APPLE__
-    CHECK(GameConfigValidation::ResolveUserConfigPath() ==
-          std::filesystem::path("/home/\u0111\u1ea1t/Library/Application Support/HNMO/config.ini"));
+    explicit ScopedEnvVar(const char* envName) : name(envName)
+    {
+        if (const char* current = std::getenv(name); current != nullptr)
+        {
+            hadValue = true;
+            oldValue = current;
+        }
+    }
+
+    void Unset() const
+    {
+        ::unsetenv(name);
+    }
+
+    ~ScopedEnvVar()
+    {
+        if (hadValue)
+        {
+            ::setenv(name, oldValue.c_str(), 1);
+        }
+        else
+        {
+            ::unsetenv(name);
+        }
+    }
+};
+#endif
+} // namespace
+
+TEST_CASE("ResolveAndMigrateClientConfigPath migrates legacy config.ini safely to user client.ini [network][server-config]")
+{
+    const ScopedTempDir temp;
+    const std::filesystem::path workDir = temp.path / "install";
+    const std::filesystem::path exeDir = workDir / "game";
+    const std::filesystem::path userDir = temp.path / "appdata" / "HNMO";
+
+    SUBCASE("override path bypasses migration completely")
+    {
+        const std::filesystem::path legacy = workDir / "config.ini";
+        const std::filesystem::path overrideFile = temp.path / "custom.ini";
+        WriteBinary(legacy, "[Window]\r\nWidth=1024\r\n");
+
+        const auto res = Data::Config::ResolveAndMigrateClientConfigPath(
+            workDir, exeDir, overrideFile.string().c_str(), userDir);
+        CHECK(res.path == overrideFile);
+        CHECK_FALSE(res.migrated);
+        CHECK_FALSE(res.usedLegacyFallback);
+        CHECK(std::filesystem::exists(legacy));
+        CHECK_FALSE(std::filesystem::exists(userDir / "client.ini"));
+    }
+
+    SUBCASE("first start creates missing dir, copies bytes identically, and preserves legacy config.ini")
+    {
+        const std::filesystem::path legacy = workDir / "config.ini";
+        const std::string payload = "[Window]\r\nWidth=1600\r\nHeight=900\r\n[LOGIN]\r\nLanguage=Eng\r\n";
+        WriteBinary(legacy, payload);
+
+        const auto res = Data::Config::ResolveAndMigrateClientConfigPath(workDir, exeDir, nullptr, userDir);
+        CHECK(res.path == userDir / "client.ini");
+        CHECK(res.migrated);
+        CHECK_FALSE(res.usedLegacyFallback);
+        CHECK(res.warning.empty());
+        CHECK(std::filesystem::exists(userDir / "client.ini"));
+        CHECK(ReadBinary(userDir / "client.ini") == payload);
+        CHECK(std::filesystem::exists(legacy));
+        CHECK(ReadBinary(legacy) == payload);
+    }
+
+    SUBCASE("preserves legacy config.ini for 1.0.7 rollback and never re-migrates on second boot")
+    {
+        const std::filesystem::path legacy = workDir / "config.ini";
+        const std::string legacyPayload = "[Window]\r\nWidth=1600\r\nHeight=900\r\n[UI]\r\nLocale=vi\r\n";
+        WriteBinary(legacy, legacyPayload);
+
+        const auto first = Data::Config::ResolveAndMigrateClientConfigPath(workDir, exeDir, nullptr, userDir);
+        REQUIRE(first.migrated);
+        REQUIRE(first.warning.empty());
+
+        const std::string updatedUser = "[Window]\r\nWidth=1920\r\nHeight=1080\r\n[UI]\r\nLocale=en\r\n";
+        WriteBinary(first.path, updatedUser);
+
+        const auto second = Data::Config::ResolveAndMigrateClientConfigPath(workDir, exeDir, nullptr, userDir);
+        CHECK(second.path == first.path);
+        CHECK_FALSE(second.migrated);
+        CHECK_FALSE(second.usedLegacyFallback);
+        CHECK(second.warning.empty());
+        CHECK(ReadBinary(second.path) == updatedUser);
+        CHECK(std::filesystem::exists(legacy));
+        CHECK(ReadBinary(legacy) == legacyPayload);
+    }
+
+    SUBCASE("falls back to distinct exeDir legacy config.ini when working dir has none")
+    {
+        const std::filesystem::path exeLegacy = exeDir / "config.ini";
+        const std::string payload = "[UI]\nLocale=vi\n";
+        WriteBinary(exeLegacy, payload);
+
+        const auto res = Data::Config::ResolveAndMigrateClientConfigPath(workDir, exeDir, nullptr, userDir);
+        CHECK(res.path == userDir / "client.ini");
+        CHECK(res.migrated);
+        CHECK(ReadBinary(userDir / "client.ini") == payload);
+        CHECK(std::filesystem::exists(exeLegacy));
+    }
+
+    SUBCASE("never overwrites an existing user client.ini")
+    {
+        const std::filesystem::path legacy = workDir / "config.ini";
+        const std::filesystem::path target = userDir / "client.ini";
+        const std::string existing = "[UI]\nLocale=vi\n";
+        WriteBinary(legacy, "[UI]\nLocale=en\n");
+        WriteBinary(target, existing);
+
+        const auto res = Data::Config::ResolveAndMigrateClientConfigPath(workDir, exeDir, nullptr, userDir);
+        CHECK(res.path == target);
+        CHECK_FALSE(res.migrated);
+        CHECK(ReadBinary(target) == existing);
+        CHECK(std::filesystem::exists(legacy));
+    }
+
+    SUBCASE("falls back to legacy path when user config directory cannot be created")
+    {
+        const std::filesystem::path legacy = workDir / "config.ini";
+        const std::filesystem::path blockerFile = temp.path / "not-a-directory";
+        WriteBinary(legacy, "[Window]\nWidth=1280\n");
+        WriteBinary(blockerFile, "file");
+
+        const auto res = Data::Config::ResolveAndMigrateClientConfigPath(workDir, exeDir, nullptr, blockerFile);
+        CHECK(res.path == legacy);
+        CHECK_FALSE(res.migrated);
+        CHECK(res.usedLegacyFallback);
+        CHECK_FALSE(res.warning.empty());
+        CHECK(std::filesystem::exists(legacy));
+    }
+
+    SUBCASE("non-deletable legacy config.ini migrates cleanly without warning and preserves legacy")
+    {
+        const std::filesystem::path legacy = workDir / "config.ini";
+        const std::string payload = "[Window]\nWidth=1440\nHeight=900\n";
+        WriteBinary(legacy, payload);
+#ifdef _WIN32
+        // Hold a read handle without FILE_SHARE_DELETE; migration reads without deleting so it succeeds cleanly.
+        HANDLE hold = CreateFileW(legacy.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                                  FILE_ATTRIBUTE_NORMAL, nullptr);
+        REQUIRE(hold != INVALID_HANDLE_VALUE);
+        const auto res = Data::Config::ResolveAndMigrateClientConfigPath(workDir, exeDir, nullptr, userDir);
+        CloseHandle(hold);
+        CHECK(res.warning.empty());
+        CHECK(std::filesystem::exists(legacy));
 #else
-    CHECK(GameConfigValidation::ResolveUserConfigPath() ==
-          std::filesystem::path("/home/\u0111\u1ea1t/.config/HNMO/config.ini"));
-    put("XDG_CONFIG_HOME", "/cfg");
-    CHECK(GameConfigValidation::ResolveUserConfigPath() == std::filesystem::path("/cfg/HNMO/config.ini"));
-    put("XDG_CONFIG_HOME", "relative");
-    CHECK(GameConfigValidation::ResolveUserConfigPath() ==
-          std::filesystem::path("/home/\u0111\u1ea1t/.config/HNMO/config.ini"));
+        const auto res = Data::Config::ResolveAndMigrateClientConfigPath(workDir, exeDir, nullptr, userDir);
+        CHECK(std::filesystem::exists(legacy));
 #endif
-    put("HOME", "relative");
-    CHECK(GameConfigValidation::ResolveUserConfigPath().empty());
+        CHECK(res.path == userDir / "client.ini");
+        CHECK(res.migrated);
+        CHECK_FALSE(res.usedLegacyFallback);
+        CHECK(ReadBinary(userDir / "client.ini") == payload);
+    }
 
-    put("HOME", home);
-    put("XDG_CONFIG_HOME", xdg);
-}
+    SUBCASE("fresh install with no legacy config.ini returns user client.ini path")
+    {
+        const auto res = Data::Config::ResolveAndMigrateClientConfigPath(workDir, exeDir, nullptr, userDir);
+        CHECK(res.path == userDir / "client.ini");
+        CHECK_FALSE(res.migrated);
+        CHECK_FALSE(res.usedLegacyFallback);
+        CHECK(std::filesystem::is_directory(userDir));
+        CHECK_FALSE(std::filesystem::exists(userDir / "client.ini"));
+    }
+
+    SUBCASE("strips plaintext login credentials and blanks non-hex encrypted values during migration")
+    {
+        const std::filesystem::path legacy = workDir / "config.ini";
+        const std::string bom("\xEF\xBB\xBF", 3);
+        const std::string payload =
+            bom +
+            "[Window]\r\nWidth=1600\r\nHeight=900\r\n"
+            "[LOGIN] # legacy\r\nRememberMe=1\r\nSavePassword=1\r\nUsername=hero\r\nPassword=hunter2\r\n"
+            "ID=old\r\nPW=secret\r\nUser=u\r\nPass=p\r\nPwd=x\r\n"
+            "EncryptedPassword=plaintext123\r\nEncryptedPassword=0a0b0c0d\r\nEncryptedUsername=01020304\r\n"
+            "[UI]\r\nLocale=vi\r\n[Render]\r\nVSync=1\r\n[Other] ; trailing\r\nID=42\r\n";
+        WriteBinary(legacy, payload);
+
+        const auto res = Data::Config::ResolveAndMigrateClientConfigPath(workDir, exeDir, nullptr, userDir);
+        CHECK(res.path == userDir / "client.ini");
+        CHECK(res.migrated);
+        CHECK(std::filesystem::exists(legacy));
+
+        const std::string migrated = ReadBinary(userDir / "client.ini");
+        CHECK(migrated.starts_with(bom));
+        CHECK(migrated.find("Username=hero") == std::string::npos);
+        CHECK(migrated.find("Password=hunter2") == std::string::npos);
+        CHECK(migrated.find("ID=old") == std::string::npos);
+        CHECK(migrated.find("PW=secret") == std::string::npos);
+        CHECK(migrated.find("User=u") == std::string::npos);
+        CHECK(migrated.find("Pass=p") == std::string::npos);
+        CHECK(migrated.find("Pwd=x") == std::string::npos);
+        CHECK(migrated.find("plaintext123") == std::string::npos);
+        CHECK(migrated.find("[LOGIN] # legacy\r\n") != std::string::npos);
+        CHECK(migrated.find("EncryptedPassword=\r\n") != std::string::npos);
+#ifdef _WIN32
+        CHECK(migrated.find("EncryptedPassword=0a0b0c0d\r\n") != std::string::npos);
+        CHECK(migrated.find("EncryptedUsername=01020304\r\n") != std::string::npos);
+        CHECK(migrated.find("SavePassword=1\r\n") != std::string::npos);
+#else
+        CHECK(migrated.find("0a0b0c0d") == std::string::npos);
+        CHECK(migrated.find("01020304") == std::string::npos);
+        CHECK(migrated.find("EncryptedUsername=\r\n") != std::string::npos);
+        CHECK(migrated.find("SavePassword=0\r\n") != std::string::npos);
 #endif
+        CHECK(migrated.find("RememberMe=1\r\n") != std::string::npos);
+        CHECK(migrated.find("[Window]\r\nWidth=1600\r\nHeight=900\r\n") != std::string::npos);
+        CHECK(migrated.find("[UI]\r\nLocale=vi\r\n") != std::string::npos);
+        CHECK(migrated.find("[Render]\r\nVSync=1\r\n") != std::string::npos);
+        CHECK(migrated.find("[Other] ; trailing\r\nID=42\r\n") != std::string::npos);
+    }
+
+    SUBCASE("decodes UTF-16LE and UTF-16BE legacy config.ini to UTF-8 without BOM and strips login credentials")
+    {
+        const std::u16string text =
+            u"[Window]\r\nWidth=1600\r\n; Vi\u1EC7t\r\n"
+            u"[LOGIN]\r\nRememberMe=1\r\nSavePassword=1\r\nUsername=hero\r\nPassword=hunter2\r\n"
+            u"ID=old\r\nPW=secret\r\nEncryptedPassword=plaintext123\r\nEncryptedUsername=01020304\r\n"
+            u"[UI]\r\nLocale=vi\r\n[Other]\r\nID=42\r\n";
+
+        for (bool bigEndian : {false, true})
+        {
+            const std::filesystem::path caseWorkDir = temp.path / (bigEndian ? "u16be" : "u16le");
+            const std::filesystem::path caseUserDir = temp.path / (bigEndian ? "user-u16be" : "user-u16le");
+            const std::filesystem::path legacy = caseWorkDir / "config.ini";
+            WriteBinary(legacy, EncodeUtf16(text, bigEndian));
+
+            const auto res =
+                Data::Config::ResolveAndMigrateClientConfigPath(caseWorkDir, caseWorkDir, nullptr, caseUserDir);
+            CHECK(res.path == caseUserDir / "client.ini");
+            CHECK(res.migrated);
+            CHECK_FALSE(res.usedLegacyFallback);
+            CHECK(std::filesystem::exists(legacy));
+
+            const std::string migrated = ReadBinary(caseUserDir / "client.ini");
+            CHECK_FALSE(migrated.starts_with(std::string("\xFF\xFE", 2)));
+            CHECK_FALSE(migrated.starts_with(std::string("\xFE\xFF", 2)));
+            CHECK_FALSE(migrated.starts_with(std::string("\xEF\xBB\xBF", 3)));
+            CHECK(migrated.find("Username=hero") == std::string::npos);
+            CHECK(migrated.find("Password=hunter2") == std::string::npos);
+            CHECK(migrated.find("ID=old") == std::string::npos);
+            CHECK(migrated.find("PW=secret") == std::string::npos);
+            CHECK(migrated.find("plaintext123") == std::string::npos);
+            CHECK(migrated.find("Vi\xE1\xBB\x87t") != std::string::npos);
+            CHECK(migrated.find("[Window]\r\nWidth=1600\r\n") != std::string::npos);
+            CHECK(migrated.find("[UI]\r\nLocale=vi\r\n") != std::string::npos);
+            CHECK(migrated.find("[Other]\r\nID=42\r\n") != std::string::npos);
+#ifdef _WIN32
+            CHECK(migrated.find("EncryptedUsername=01020304\r\n") != std::string::npos);
+#else
+            CHECK(migrated.find("01020304") == std::string::npos);
+            CHECK(migrated.find("SavePassword=0\r\n") != std::string::npos);
+#endif
+        }
+    }
+
+    SUBCASE("refuses malformed odd-length UTF-16 legacy config.ini without copying raw bytes")
+    {
+        for (bool bigEndian : {false, true})
+        {
+            const std::filesystem::path caseWorkDir = temp.path / (bigEndian ? "odd-be" : "odd-le");
+            const std::filesystem::path caseUserDir = temp.path / (bigEndian ? "user-odd-be" : "user-odd-le");
+            const std::filesystem::path legacy = caseWorkDir / "config.ini";
+            std::string odd = EncodeUtf16(u"[LOGIN]\r\nPW=secret\r\n", bigEndian);
+            odd.push_back('x');
+            WriteBinary(legacy, odd);
+
+            const auto res =
+                Data::Config::ResolveAndMigrateClientConfigPath(caseWorkDir, caseWorkDir, nullptr, caseUserDir);
+            CHECK(res.path == legacy);
+            CHECK_FALSE(res.migrated);
+            CHECK(res.usedLegacyFallback);
+            CHECK_FALSE(res.warning.empty());
+            CHECK_FALSE(std::filesystem::exists(caseUserDir / "client.ini"));
+            CHECK(std::filesystem::exists(legacy));
+        }
+    }
+
+#ifndef _WIN32
+    SUBCASE("POSIX creates user config dir with 0700 and client.ini with 0600, and refuses unset HOME")
+    {
+        const std::filesystem::path legacy = workDir / "config.ini";
+        WriteBinary(legacy, "[Window]\nWidth=1024\n");
+
+        const auto res = Data::Config::ResolveAndMigrateClientConfigPath(workDir, exeDir, nullptr, userDir);
+        CHECK(res.migrated);
+        struct stat dirStat
+        {};
+        REQUIRE(::lstat(userDir.c_str(), &dirStat) == 0);
+        CHECK((dirStat.st_mode & 0777) == 0700);
+        struct stat fileStat
+        {};
+        REQUIRE(::lstat((userDir / "client.ini").c_str(), &fileStat) == 0);
+        CHECK((fileStat.st_mode & 0777) == 0600);
+
+        const ScopedEnvVar savedHome("HOME");
+        const ScopedEnvVar savedXdg("XDG_CONFIG_HOME");
+        savedHome.Unset();
+        savedXdg.Unset();
+        CHECK(Data::Config::GetUserConfigDirectory().empty());
+
+        const std::filesystem::path unsetWorkDir = temp.path / "unset-home";
+        const std::filesystem::path unsetLegacy = unsetWorkDir / "config.ini";
+        WriteBinary(unsetLegacy, "[Window]\nWidth=1024\n");
+        const auto refused = Data::Config::ResolveAndMigrateClientConfigPath(unsetWorkDir, unsetWorkDir, nullptr);
+        CHECK(refused.path == unsetLegacy);
+        CHECK_FALSE(refused.migrated);
+        CHECK(refused.usedLegacyFallback);
+        CHECK_FALSE(refused.warning.empty());
+        CHECK(std::filesystem::exists(unsetLegacy));
+    }
+#endif
+
+    SUBCASE("refuses UTF-32 BOM legacy config.ini without copying raw bytes")
+    {
+        const std::array<std::string, 2> utf32Payloads{
+            std::string("\xFF\xFE\x00\x00[\x00\x00\x00", 8),
+            std::string("\x00\x00\xFE\xFF\x00\x00\x00[", 8),
+        };
+        for (std::size_t i = 0; i < utf32Payloads.size(); ++i)
+        {
+            const std::filesystem::path caseWorkDir = temp.path / (i == 0 ? "u32-le" : "u32-be");
+            const std::filesystem::path caseUserDir = temp.path / (i == 0 ? "user-u32-le" : "user-u32-be");
+            const std::filesystem::path legacy = caseWorkDir / "config.ini";
+            WriteBinary(legacy, utf32Payloads[i]);
+
+            const auto res =
+                Data::Config::ResolveAndMigrateClientConfigPath(caseWorkDir, caseWorkDir, nullptr, caseUserDir);
+            CHECK(res.path == legacy);
+            CHECK_FALSE(res.migrated);
+            CHECK(res.usedLegacyFallback);
+            CHECK_FALSE(res.warning.empty());
+            CHECK_FALSE(std::filesystem::exists(caseUserDir / "client.ini"));
+            CHECK(std::filesystem::exists(legacy));
+        }
+    }
+
+    SUBCASE("handles UTF-16LE surrogate pair and lone high surrogate cleanly")
+    {
+        std::u16string text;
+        text += u"; ";
+        text.push_back(static_cast<char16_t>(0xD83Du));
+        text.push_back(static_cast<char16_t>(0xDE00u));
+        text += u" ";
+        text.push_back(static_cast<char16_t>(0xD800u));
+        text += u"\r\n[LOGIN]\r\nPW=secret\r\n[UI]\r\nLocale=vi\r\n";
+
+        const std::filesystem::path caseWorkDir = temp.path / "u16-surr";
+        const std::filesystem::path caseUserDir = temp.path / "user-u16-surr";
+        const std::filesystem::path legacy = caseWorkDir / "config.ini";
+        WriteBinary(legacy, EncodeUtf16(text, false));
+
+        const auto res =
+            Data::Config::ResolveAndMigrateClientConfigPath(caseWorkDir, caseWorkDir, nullptr, caseUserDir);
+        CHECK(res.migrated);
+        CHECK_FALSE(res.usedLegacyFallback);
+        const std::string migrated = ReadBinary(caseUserDir / "client.ini");
+        CHECK(migrated.find("\xF0\x9F\x98\x80") != std::string::npos);
+        CHECK(migrated.find("\xEF\xBF\xBD") != std::string::npos);
+        CHECK(migrated.find("PW=secret") == std::string::npos);
+        CHECK(migrated.find("[UI]\r\nLocale=vi\r\n") != std::string::npos);
+        CHECK(std::filesystem::exists(legacy));
+    }
+
+    CHECK(Data::Config::GetUserConfigFilePath(userDir) == userDir / "client.ini");
+#ifdef _WIN32
+    CHECK_FALSE(Data::Config::GetUserConfigDirectory().empty());
+#endif
+}

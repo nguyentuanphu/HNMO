@@ -97,8 +97,9 @@ public class BotFairnessAndAntiLeakWebTests
             Accounts = [new BankTopUpAccount { Bin = "970415", Number = "123456" }],
         };
 
-        var (pendingResult, _) = await bankService.CreatePendingAsync("bot_100", 50_000, "970415", "123456", bankCfg, "ticket1").ConfigureAwait(false);
-        Assert.That(pendingResult, Is.EqualTo(BankTopUpCreateResult.AccountNotFound));
+        var (pendingResult, botPending) = await bankService.CreatePendingAsync("bot_100", 50_000, "970415", "123456", bankCfg, "0123456789abcdef0123456789abcdef").ConfigureAwait(false);
+        Assert.That(pendingResult, Is.EqualTo(BankTopUpCreateResult.Created), "Public pending creation must remain non-enumerating.");
+        Assert.That(await bankService.ConfirmPendingAsync(botPending!.Id, bankCfg, "admin").ConfigureAwait(false), Is.EqualTo(BankTopUpResult.AccountNotFound));
 
         var topUpResult = await bankService.CreditAsync(
             new BankTransfer("casso", "t1", "ft-bot-1", 50_000, "HNMO bot_100"),

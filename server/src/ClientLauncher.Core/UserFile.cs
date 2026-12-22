@@ -8,6 +8,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
@@ -45,6 +46,32 @@ public static class UserFile
     private static readonly ConcurrentDictionary<string, object> Locks = new(PathComparer);
 
     private static readonly ConcurrentDictionary<string, bool> NotRead = new(PathComparer);
+
+    /// <summary>Returns the full path, or null when it is relative or can't be a path.</summary>
+    /// <param name="path">The path as given.</param>
+    /// <returns>The full path or null.</returns>
+    public static string? TryNormalizePath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || path.Any(char.IsControl))
+        {
+            return null;
+        }
+
+        var trimmed = path.Trim();
+        if (!Path.IsPathFullyQualified(trimmed))
+        {
+            return null;
+        }
+
+        try
+        {
+            return Path.GetFullPath(trimmed);
+        }
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>Gets the lock which serializes read-change-write of one file within this process.</summary>
     /// <param name="path">The file.</param>

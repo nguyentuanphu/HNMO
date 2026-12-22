@@ -408,10 +408,10 @@ public partial class RepoHygieneGuardTests
 
     private static readonly FileSha256Entry[] RequiredSecretFileAllowEntries =
     [
-        new("server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", "9553e8002362b9eb5d036e2287e3eaa6880fdb5f824bc239e3538c8f164b6e39"),
+        new("server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", "5671308f4392bdc4b213b0f7ac92af4f8677d2e232aa8d4324b8c8f66556c1d6"),
         new("client/web/launcher-tests/BackupRestoreEndpointTests.cs", "290ca9c770203fb0c76177777481deaea22ccbfa947ba8913efda626829cc35e"),
         new("client/web/launcher-tests/ControlEndpointsTests.cs", "d27290f2b7c3b233464e0f3fbf6dadb7c3b2b48840485a4ee5d7d1fba6c6333d"),
-        new("client/web/launcher-tests/HostAccountSetupMarkerTests.cs", "c5ad4c9310c532c15787ab9099a27be3eab1564aa654852dcef1d76288ad02d1"),
+        new("client/web/launcher-tests/HostAccountSetupMarkerTests.cs", "bf96631516fbcd9958277ad0dda537509fcce3a68b29bd18b2ff24de452ae4ea"),
         new("client/web/launcher-tests/WebsiteKeyFileTests.cs", "c28a277dcd5e8e2c47ef8317df863c976d42b314187dd1153d1ed6d1eda3edeb"),
         new("client/web/launcher-tests/HostTokenProxyTests.cs", "ecf08a2c3097562986087384bef4058dd944b58f5e022e9569468e275a28341a"),
     ];
@@ -624,7 +624,6 @@ public partial class RepoHygieneGuardTests
         new("client/tests/test_windows_workflow_contract.py", string.Concat("C:", "/vcpkg/installed")),
         new("client/web/launcher-tests/PerOsUpgradeCompatibilityTests.cs", string.Concat("C:", "\\Games\\HNMO\\runtime\\win-x64\\dotnet.exe")),
         new("client/web/launcher-tests/SignedUpdateTests.cs", string.Concat("C:", "/Windows/win.ini")),
-        new("client/web/launcher-tests/StartingPageTests.cs", string.Concat("C:", "\\secret\\initdb.exe")),
         new("client/web/launcher-tests/TrayStateTests.cs", string.Concat("C:", "\\Games\\HNMO\\")),
         new("client/web/launcher-tests/TrayStateTests.cs", string.Concat("c:", "\\games\\hnmo")),
         new("client/web/tests/auto-errors.test.mjs", string.Concat("/home/", "private-name.js")),

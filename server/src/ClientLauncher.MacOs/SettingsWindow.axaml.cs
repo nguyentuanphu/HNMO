@@ -7,23 +7,22 @@ namespace HNMO.ClientLauncher.MacOs;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
 using Avalonia.Controls;
 using Avalonia.Markup.Xaml;
 using HNMO.ClientLauncher.Core;
 
 /// <summary>
-/// Options dialog editing resolution, windowed/fullscreen, graphics preset, audio, and game language in <c>config.ini</c>.
+/// Options dialog editing resolution, windowed/fullscreen, graphics preset, audio, and game language in <c>client.ini</c>.
 /// </summary>
 public sealed partial class SettingsWindow : Window
 {
     private readonly string _clientRoot;
+    private readonly string _iniPath;
     private readonly LauncherLanguage _uiLanguage;
     private readonly ConfigIniSettings _iniSettings;
     private readonly ClientSettings _clientSettings;
-    private readonly string _iniPath;
-    private readonly string? _settingsPath;
     private readonly bool _isWritable;
+    private readonly string? _settingsPath;
     private readonly List<(int Width, int Height)> _resolutions = [.. ConfigIniSettingsStore.StandardResolutions];
     private int _loadedPresetIndex = -1;
 
@@ -47,10 +46,10 @@ public sealed partial class SettingsWindow : Window
     /// <summary>
     /// Initializes a new instance of the <see cref="SettingsWindow"/> class.
     /// </summary>
-    /// <param name="clientRoot">Resolved client directory. An older install's <c>config.ini</c> is taken over from there once.</param>
+    /// <param name="clientRoot">Resolved client directory containing <c>config.ini</c>.</param>
     /// <param name="uiLanguage">Current launcher UI language.</param>
     /// <param name="clientSettings">Launcher settings tracking mute restore volumes.</param>
-    /// <param name="iniPath">The player's own <c>config.ini</c>; the per-user default when null.</param>
+    /// <param name="iniPath">Optional <c>client.ini</c> to use as it is (used by tests).</param>
     /// <param name="settingsPath">The launcher's own settings file; the per-user default when null.</param>
     public SettingsWindow(
         string clientRoot,
@@ -65,8 +64,11 @@ public sealed partial class SettingsWindow : Window
         this._clientSettings = clientSettings;
 
         this._settingsPath = settingsPath;
-        this._iniPath = iniPath ?? UserGameConfig.TryGetDefaultPath() ?? ConfigIniSettingsStore.GetConfigIniPath(clientRoot);
-        (this._iniSettings, this._isWritable) = OpenConfig(clientRoot, this._iniPath);
+        this._iniPath = iniPath ?? ConfigIniSettingsStore.ResolveAndMigrateConfigIniPath(
+            clientRoot,
+            legacyExeDirectory: System.IO.Path.Combine(clientRoot, "HNMO-game.app", "Contents", "MacOS"));
+        this._iniSettings = ConfigIniSettingsStore.Load(this._iniPath);
+        this._isWritable = ConfigIniSettingsStore.IsConfigFileWritable(this._iniPath);
 
         this.Title = LauncherLocalization.Get("SettingsTitle", uiLanguage);
 
@@ -91,19 +93,6 @@ public sealed partial class SettingsWindow : Window
         {
             save.IsEnabled = this._isWritable;
             save.Click += (_, _) => this.SaveAndClose();
-        }
-    }
-
-    private static (ConfigIniSettings Settings, bool IsWritable) OpenConfig(string clientRoot, string iniPath)
-    {
-        try
-        {
-            var isSeeded = UserGameConfig.EnsureSeeded(clientRoot, iniPath);
-            return (ConfigIniSettingsStore.Load(iniPath), isSeeded && ConfigIniSettingsStore.IsConfigWritable(iniPath));
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            return (new ConfigIniSettings(), false);
         }
     }
 
@@ -275,7 +264,7 @@ public sealed partial class SettingsWindow : Window
             ConfigIniSettingsStore.Save(this._iniPath, this._iniSettings);
             ClientSettings.Save(this._clientSettings, this._settingsPath);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        catch (Exception exception) when (exception is System.IO.IOException or UnauthorizedAccessException)
         {
             // Stay open, so the player can try again.
             this.ShowNotWritable(true);

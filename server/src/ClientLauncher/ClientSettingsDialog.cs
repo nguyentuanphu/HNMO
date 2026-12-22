@@ -14,31 +14,33 @@ using System.Windows.Forms;
 using HNMO.ClientLauncher.Core;
 
 /// <summary>
-/// Dark-themed client settings dialog with graphics presets and <c>config.ini</c> sync.
+/// Dark-themed client settings dialog with graphics presets and <c>client.ini</c> sync.
 /// </summary>
 [SupportedOSPlatform("windows")]
 internal partial class ClientSettingsDialog : Form
 {
     private readonly string _language;
-    private readonly string? _configPath;
-    private readonly string? _legacyClientDir;
+    private readonly string _iniPath;
+    private Icon? _ownedIcon;
+    private IntPtr _iconHandle;
     private readonly List<ClientResolution> _resolutions = [.. LauncherSettings.DefaultResolutions];
     private int _loadedResolutionIndex = -1;
     private int _loadedPresetIndex = -1;
-    private Icon? _ownedIcon;
-    private IntPtr _iconHandle;
+    private string? _readError;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ClientSettingsDialog"/> class.
     /// </summary>
     /// <param name="language">UI language (<c>en</c> or <c>vi</c>).</param>
-    /// <param name="configPath">Optional <c>config.ini</c> override (defaults to <see cref="LauncherPaths.UserConfigPath"/>).</param>
-    /// <param name="legacyClientDir">The client folder, whose config.ini is taken over once from an older install.</param>
-    public ClientSettingsDialog(string language = "en", string? configPath = null, string? legacyClientDir = null)
+    /// <param name="iniPath">Optional override path to <c>client.ini</c> (skips migration when provided; used by tests).</param>
+    public ClientSettingsDialog(string language = "en", string? iniPath = null)
     {
         this._language = string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase) ? "vi" : "en";
-        this._configPath = string.IsNullOrWhiteSpace(configPath) ? null : UserGameConfig.Normalize(configPath, nameof(configPath));
-        this._legacyClientDir = string.IsNullOrWhiteSpace(legacyClientDir) ? null : legacyClientDir;
+        this._iniPath = !string.IsNullOrWhiteSpace(iniPath)
+            ? Path.GetFullPath(iniPath)
+            : ConfigIniSettingsStore.ResolveAndMigrateConfigIniPath(
+                HostProfileLoader.LauncherDirectory,
+                legacyExeDirectory: Path.Combine(HostProfileLoader.LauncherDirectory, "game"));
         this.InitializeComponent();
         this.clientResolutionComboBox.DisplayMember = nameof(ClientResolution.Caption);
         this.clientResolutionComboBox.ValueMember = nameof(ClientResolution.Index);
@@ -60,6 +62,13 @@ internal partial class ClientSettingsDialog : Form
         this.LoadIniOverrides();
     }
 
+    /// <summary>Gets or sets what shows the warning (text, title) when saving failed; a message box when null.</summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal Action<string, string>? WarningNotifier { get; set; }
+
+    /// <summary>Gets the caption of the selected resolution (for tests).</summary>
+    internal string? SelectedResolutionForTests => (this.clientResolutionComboBox.SelectedItem as ClientResolution)?.Caption;
+
     /// <summary>Gets or sets the available client resolutions.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public BindingList<ClientResolution>? Resolutions
@@ -78,13 +87,6 @@ internal partial class ClientSettingsDialog : Form
             }
         }
     }
-
-    /// <summary>Gets or sets what shows the warning (text, title) when saving failed; a message box when null.</summary>
-    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    internal Action<string, string>? WarningNotifier { get; set; }
-
-    /// <summary>Gets the caption of the selected resolution (for tests).</summary>
-    internal string? SelectedResolutionForTests => (this.clientResolutionComboBox.SelectedItem as ClientResolution)?.Caption;
 
     /// <summary>Gets a value indicating whether the native window icon handle is still live (for tests).</summary>
     internal bool HasLiveIconHandleForTests => this._iconHandle != IntPtr.Zero;
@@ -131,7 +133,11 @@ internal partial class ClientSettingsDialog : Form
             config.Save();
         }
 
-        this.SaveIniOverrides();
+        if (!this.SaveIniOverrides())
+        {
+            // Stay open, so the player can try again.
+            this.DialogResult = DialogResult.None;
+        }
     }
 
     /// <summary>Returns localized UI strings currently displayed by this dialog for tests.</summary>
@@ -180,6 +186,35 @@ internal partial class ClientSettingsDialog : Form
                 this.Location = new Point(x, y);
             }
         }
+    }
+
+    /// <summary>Persists current dialog values to <c>client.ini</c> (exposed for deterministic unit tests).</summary>
+    /// <returns>True if they were saved.</returns>
+    internal bool SaveIniOverridesForTests() => this.SaveIniOverrides();
+
+    /// <summary>Gets current dialog INI control values (exposed for deterministic unit tests).</summary>
+    internal (bool Windowed, string Locale, GraphicsQualityPreset Preset) GetIniControlValuesForTests() =>
+        (
+            this.windowModeCheckBox.Checked,
+            this.clientLanguageComboBox.SelectedIndex == 1 ? "vi" : "en",
+            this.graphicsPresetComboBox.SelectedIndex switch
+            {
+                0 => GraphicsQualityPreset.Low,
+                2 => GraphicsQualityPreset.High,
+                _ => GraphicsQualityPreset.Medium,
+            });
+
+    /// <summary>Updates dialog INI controls without touching registry state (exposed for deterministic unit tests).</summary>
+    internal void SetIniControlValuesForTests(bool windowed, string locale, GraphicsQualityPreset preset)
+    {
+        this.windowModeCheckBox.Checked = windowed;
+        this.clientLanguageComboBox.SelectedIndex = string.Equals(locale, "vi", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+        this.graphicsPresetComboBox.SelectedIndex = preset switch
+        {
+            GraphicsQualityPreset.Low => 0,
+            GraphicsQualityPreset.High => 2,
+            _ => 1,
+        };
     }
 
     internal void ReleaseIconResources(bool disposing)
@@ -242,11 +277,7 @@ internal partial class ClientSettingsDialog : Form
         var config = new ClientSettings();
         this.SetConfig(config);
         config.Save();
-        if (!this.SaveIniOverrides())
-        {
-            // Stay open, so the player can try again.
-            this.DialogResult = DialogResult.None;
-        }
+        this.SaveIniOverrides();
     }
 
     private void ReadConfig(ClientSettings clientSettings)
@@ -278,26 +309,75 @@ internal partial class ClientSettingsDialog : Form
         clientSettings.LangSelection = (ClientLanguage)Math.Max(0, this.clientLanguageComboBox.SelectedIndex);
     }
 
-    /// <summary>Finds a resolution of the list by its exact size.</summary>
-    /// <param name="width">The width.</param>
-    /// <param name="height">The height.</param>
-    /// <returns>The index or -1.</returns>
-    internal static int FindResolutionIndex(int width, int height) =>
-        Array.FindIndex(LauncherSettings.DefaultResolutions, r => string.Equals(r.Caption, Caption(width, height), StringComparison.OrdinalIgnoreCase));
-
-    /// <summary>Writes the chosen settings to the player's <c>config.ini</c> and tells the player when that fails.</summary>
-    /// <returns>True if they were saved.</returns>
-    internal bool SaveIniOverrides()
+    private void LoadIniOverrides()
     {
+        if (!File.Exists(this._iniPath))
+        {
+            return;
+        }
+
         try
         {
-            if (!this.TryPrepareConfig(out var iniPath))
+            var ini = ConfigIniSettingsStore.Load(this._iniPath);
+            this.windowModeCheckBox.Checked = ini.Windowed;
+            this.soundActiveCheckBox.Checked = ini.SoundVolume > 0;
+            this.soundVolumeTrackBar.Value = Math.Clamp(ini.SoundVolume, 0, 10);
+            this.volumeValueLabel.Text = $"{this.soundVolumeTrackBar.Value} / 10";
+            this.musicActiveCheckBox.Checked = ini.MusicVolume > 0;
+            this.musicVolumeTrackBar.Value = Math.Clamp(ini.MusicVolume, 0, 10);
+            this.musicVolumeValueLabel.Text = $"{this.musicVolumeTrackBar.Value} / 10";
+            this.clientLanguageComboBox.SelectedIndex = string.Equals(ini.Locale, "vi", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+
+            var size = string.Create(CultureInfo.InvariantCulture, $"{ini.Width}x{ini.Height}");
+            var index = this._resolutions.FindIndex(r => string.Equals(r.Caption, size, StringComparison.OrdinalIgnoreCase));
+            if (index < 0)
             {
-                this.WarnNotSaved(LauncherLocalization.Get("SettingsOldFileBusy", this._language));
-                return false;
+                // The player's own size: offer it too, so saving does not change it.
+                index = this._resolutions.Count;
+                this._resolutions.Add(new ClientResolution(index, size));
+                this.clientResolutionComboBox.DataSource = null;
+                this.clientResolutionComboBox.DisplayMember = nameof(ClientResolution.Caption);
+                this.clientResolutionComboBox.ValueMember = nameof(ClientResolution.Index);
+                this.clientResolutionComboBox.DataSource = this._resolutions;
             }
 
-            var ini = ConfigIniSettingsStore.Load(iniPath);
+            this.clientResolutionComboBox.SelectedIndex = index;
+            this._loadedResolutionIndex = index;
+            this.graphicsPresetComboBox.SelectedIndex = (int)ini.GetQualityPreset();
+            this._loadedPresetIndex = this.graphicsPresetComboBox.SelectedIndex;
+            this._readError = null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The window shows defaults now, not the player's settings: they must not be saved over client.ini.
+            this._readError = ex.Message;
+        }
+    }
+
+    /// <summary>Writes the chosen settings to <c>client.ini</c> and tells the player when that fails.</summary>
+    /// <returns>True if they were saved.</returns>
+    private bool SaveIniOverrides()
+    {
+        if (string.IsNullOrWhiteSpace(this._iniPath))
+        {
+            this.WarnNotSaved("client.ini");
+            return false;
+        }
+
+        if (this._readError is { } readError)
+        {
+            // Show the player's settings if they can be read by now; the next click on OK saves them.
+            this.LoadIniOverrides();
+            this.WarnNotSaved(readError);
+            return false;
+        }
+
+        try
+        {
+            var ini = File.Exists(this._iniPath)
+                ? ConfigIniSettingsStore.Load(this._iniPath)
+                : new ConfigIniSettings();
+
             ini.Windowed = this.windowModeCheckBox.Checked;
             ini.SoundVolume = this.soundActiveCheckBox.Checked ? this.soundVolumeTrackBar.Value : 0;
             ini.MusicVolume = this.musicActiveCheckBox.Checked ? this.musicVolumeTrackBar.Value : 0;
@@ -314,31 +394,23 @@ internal partial class ClientSettingsDialog : Form
                 && this.clientResolutionComboBox.SelectedItem is ClientResolution res)
             {
                 var parts = res.Caption.Split('x');
-                if (parts.Length == 2
-                    && int.TryParse(parts[0].Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var w)
-                    && int.TryParse(parts[1].Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var h))
+                if (parts.Length == 2 &&
+                    int.TryParse(parts[0].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var w) &&
+                    int.TryParse(parts[1].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var h))
                 {
                     ini.Width = w;
                     ini.Height = h;
                 }
             }
 
-            ConfigIniSettingsStore.Save(iniPath, ini);
+            ConfigIniSettingsStore.Save(this._iniPath, ini);
             return true;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             this.WarnNotSaved(ex.Message);
             return false;
         }
-    }
-
-    private static string Caption(int width, int height) => string.Create(CultureInfo.InvariantCulture, $"{width}x{height}");
-
-    private bool TryPrepareConfig(out string iniPath)
-    {
-        iniPath = this._configPath ?? LauncherPaths.UserConfigPath;
-        return UserGameConfig.EnsureSeeded(this._legacyClientDir ?? HostProfileLoader.LauncherDirectory, iniPath);
     }
 
     private void WarnNotSaved(string reason)
@@ -355,48 +427,6 @@ internal partial class ClientSettingsDialog : Form
         else
         {
             MessageBox.Show(this, message, title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-        }
-    }
-
-    private void LoadIniOverrides()
-    {
-        try
-        {
-            if (!this.TryPrepareConfig(out var iniPath) || !File.Exists(iniPath))
-            {
-                return;
-            }
-
-            var ini = ConfigIniSettingsStore.Load(iniPath);
-            this.windowModeCheckBox.Checked = ini.Windowed;
-            this.soundActiveCheckBox.Checked = ini.SoundVolume > 0;
-            this.soundVolumeTrackBar.Value = Math.Clamp(ini.SoundVolume, 0, 10);
-            this.volumeValueLabel.Text = $"{this.soundVolumeTrackBar.Value} / 10";
-            this.musicActiveCheckBox.Checked = ini.MusicVolume > 0;
-            this.musicVolumeTrackBar.Value = Math.Clamp(ini.MusicVolume, 0, 10);
-            this.musicVolumeValueLabel.Text = $"{this.musicVolumeTrackBar.Value} / 10";
-            this.clientLanguageComboBox.SelectedIndex = string.Equals(ini.Locale, "vi", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
-
-            var index = FindResolutionIndex(ini.Width, ini.Height);
-            if (index < 0)
-            {
-                // The player's own size: offer it too, so saving does not change it.
-                index = this._resolutions.Count;
-                this._resolutions.Add(new ClientResolution(index, Caption(ini.Width, ini.Height)));
-                this.clientResolutionComboBox.DataSource = null;
-                this.clientResolutionComboBox.DisplayMember = nameof(ClientResolution.Caption);
-                this.clientResolutionComboBox.ValueMember = nameof(ClientResolution.Index);
-                this.clientResolutionComboBox.DataSource = this._resolutions;
-            }
-
-            this.clientResolutionComboBox.SelectedIndex = index;
-            this._loadedResolutionIndex = index;
-            this.graphicsPresetComboBox.SelectedIndex = (int)ini.GetQualityPreset();
-            this._loadedPresetIndex = this.graphicsPresetComboBox.SelectedIndex;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
-        {
-            // Keep the registry's values if config.ini is unreadable.
         }
     }
 }

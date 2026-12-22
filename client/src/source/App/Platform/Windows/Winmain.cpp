@@ -2049,7 +2049,6 @@ static void SelectConnectServer(wchar_t* commandLine)
         szServerIpAddress = g_lpszCmdURL;
         g_ServerPort = port;
         g_ServerRole = 0; // a launcher only gives host and port
-        GameConfig::GetInstance().SetServerOverrideFromCli(true);
     }
     else
     {

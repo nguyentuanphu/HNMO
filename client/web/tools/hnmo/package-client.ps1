@@ -28,8 +28,7 @@ $gameDir = Join-Path $Out 'game'
 New-Item -ItemType Directory -Path $gameDir | Out-Null
 
 # Build by-products and developer tools stay out: symbols, the linker map, the static library, the Season 9 import tool,
-# and the list of Season 9 files that are the same as Season 6.3's (only the repository needs it). So does config.ini:
-# every player's settings are in their own user folder, made by the launcher or the game at the first start.
+# and the list of Season 9 files that are the same as Season 6.3's (only the repository needs it).
 $leaveOut = @('*.pdb', '*.map', '*.lib', '*.exp', '*.ilk', 'hnmo_s9_import.exe', 'Data_S9.same-as-Data.txt', 'config.ini', 'config.ini.template', 'HNMOIcon.png', 'HNMO.ico')
 foreach ($item in Get-ChildItem -LiteralPath $BuildDir -Force) {
   $skip = $false
@@ -134,6 +133,12 @@ if ($pyftsubset -and (Test-Path -LiteralPath (Join-Path $Out 'fonts') -PathType 
   }
 }
 
+# Fail before C3 packing so a stray config.ini or client.ini (e.g. Data\config.ini) cannot be packed into hnmo.pak.
+$strayConfigsBeforePack = @(Get-ChildItem -LiteralPath $Out -Recurse -File -Force | Where-Object { $_.Name -in @('config.ini', 'client.ini') })
+if ($strayConfigsBeforePack.Count -gt 0) {
+  throw ("Loose config.ini or client.ini must not ship in the client folder (settings live in %APPDATA%\HNMO\client.ini): " + (($strayConfigsBeforePack | ForEach-Object { $_.FullName }) -join ', '))
+}
+
 # Copy font licence and notice files to licenses\ before fonts\ is packed and removed.
 # Preserve relative paths under licenses\ and fail closed on destination collisions.
 $fontsDir = Join-Path $Out 'fonts'
@@ -207,9 +212,7 @@ HNMO desktop client $Version (Windows 10/11, 64-bit)
      (for example https://play.example.com or http://192.168.1.10:8080), then select Play.
 3. Log in with the account you made on the server's website.
 
-Settings (window size, sound, language) are in the launcher's Options. They are kept in your Windows user folder
-(%LOCALAPPDATA%\HNMO) and stay there when you update or move this folder. Settings of an older HNMO folder are taken
-over when you extract this version over it.
+Settings (window size, sound, language) are in the launcher's Options and in %APPDATA%\HNMO\client.ini.
 Errors are written to HNMO-error.log in this folder; attach it when you report a problem.
 
 You can also play in a web browser on the server's website, without installing anything.
@@ -234,7 +237,10 @@ if ($forbiddenLoose.Count -gt 0) {
   throw "Forbidden loose font or icon files in client folder: $names"
 }
 if (Test-Path -LiteralPath (Join-Path $Out 'hnmo-server.json')) { throw 'The general client must not carry a server profile.' }
-if (@(Get-ChildItem -LiteralPath $Out -Recurse -Force -File -Filter 'config.ini').Count -gt 0) { throw 'The client must not carry a config.ini: settings are per user.' }
+$strayConfigs = @(Get-ChildItem -LiteralPath $Out -Recurse -File -Force | Where-Object { $_.Name -in @('config.ini', 'client.ini') })
+if ($strayConfigs.Count -gt 0) {
+  throw ("Loose config.ini or client.ini must not ship in the client folder (settings live in %APPDATA%\HNMO\client.ini): " + (($strayConfigs | ForEach-Object { $_.FullName }) -join ', '))
+}
 
 $files = @(Get-ChildItem -LiteralPath $Out -Recurse -File)
 $bytes = ($files | Measure-Object -Property Length -Sum).Sum

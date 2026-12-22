@@ -169,7 +169,27 @@ public static class ProblemReporter
         string? fallbackLogDir,
         TimeProvider timeProvider,
         int maxReportsPerWindow = MaxReportsPerWindow)
-        => CreateReport(clientDir, outputZipPath, fallbackLogDir, timeProvider, maxReportsPerWindow, userConfigPath: null, serversCatalogPath: null);
+        => CreateReport(clientDir, outputZipPath, fallbackLogDir, timeProvider, maxReportsPerWindow, userConfigRoot: null);
+
+    /// <summary>
+    /// Creates a sanitized diagnostic zip file using an explicit fallback log directory, <see cref="TimeProvider"/>,
+    /// burst cap, and optional user config directory override (for deterministic tests).
+    /// </summary>
+    /// <param name="clientDir">The client installation directory.</param>
+    /// <param name="outputZipPath">Optional destination archive path.</param>
+    /// <param name="fallbackLogDir">Optional fallback log directory (defaults to <c>%LOCALAPPDATA%\HNMO\logs</c>).</param>
+    /// <param name="timeProvider">Clock used for rate-limit enforcement.</param>
+    /// <param name="maxReportsPerWindow">Maximum reports allowed per <see cref="RateLimitWindow"/>.</param>
+    /// <param name="userConfigRoot">Optional explicit directory holding <c>client.ini</c>.</param>
+    /// <returns>Summary of the created report archive.</returns>
+    public static ProblemReportResult CreateReport(
+        string clientDir,
+        string? outputZipPath,
+        string? fallbackLogDir,
+        TimeProvider timeProvider,
+        int maxReportsPerWindow,
+        string? userConfigRoot)
+        => CreateReport(clientDir, outputZipPath, fallbackLogDir, timeProvider, maxReportsPerWindow, userConfigRoot, serversCatalogPath: null);
 
     internal static ProblemReportResult CreateReport(
         string clientDir,
@@ -177,7 +197,7 @@ public static class ProblemReporter
         string? fallbackLogDir,
         TimeProvider timeProvider,
         int maxReportsPerWindow,
-        string? userConfigPath,
+        string? userConfigRoot,
         string? serversCatalogPath)
     {
         ArgumentNullException.ThrowIfNull(clientDir);
@@ -216,7 +236,7 @@ public static class ProblemReporter
                 }
 
                 var safeConfigJson = TruncateUtf8ToByteLimit(
-                    RedactSensitivePaths(BuildSafeConfigJson(fullClientDir, userConfigPath, serversCatalogPath)),
+                    RedactSensitivePaths(BuildSafeConfigJson(fullClientDir, userConfigRoot, serversCatalogPath)),
                     MaxSafeConfigBytes);
                 WriteUtf8Entry(archive, "safe-config.json", safeConfigJson);
                 entries.Add("safe-config.json");
@@ -636,17 +656,6 @@ public static class ProblemReporter
         return sb.ToString();
     }
 
-    internal static string ResolveConfigIniPath(string clientDir, string? userConfigPath = null)
-    {
-        var candidate = userConfigPath ?? (LauncherPaths.TryGetUserDataDirectory() is { } dir ? Path.Combine(dir, "config.ini") : null);
-        if (!string.IsNullOrWhiteSpace(candidate) && File.Exists(candidate))
-        {
-            return candidate;
-        }
-
-        return Path.Combine(clientDir, "config.ini");
-    }
-
     internal static string? SanitizeSeasonKey(string? rawSeason)
     {
         if (string.IsNullOrWhiteSpace(rawSeason))
@@ -702,11 +711,15 @@ public static class ProblemReporter
         return ReadSafeServerProfile(Path.Combine(clientDir, HostProfile.FileName));
     }
 
-    internal static string BuildSafeConfigJson(string clientDir, string? userConfigPath = null, string? serversCatalogPath = null)
+    internal static string BuildSafeConfigJson(string clientDir, string? userConfigRoot, string? serversCatalogPath = null)
     {
         var version = ReadSafeVersion(clientDir);
         var (season, serverName) = ResolveSafeServerInfo(clientDir, serversCatalogPath);
-        var (language, windowMode) = ReadSafeIniSettings(ResolveConfigIniPath(clientDir, userConfigPath));
+        var iniPath = HNMO.ClientLauncher.Core.ConfigIniSettingsStore.ResolveConfigIniPathForRead(
+            clientDir,
+            userConfigRoot,
+            legacyExeDirectory: Path.Combine(clientDir, "game"));
+        var (language, windowMode) = ReadSafeIniSettings(iniPath);
 
         using var ms = new MemoryStream();
         using (var writer = new Utf8JsonWriter(ms, JsonOptions))

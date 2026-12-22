@@ -10,52 +10,39 @@
 #include <system_error>
 
 ExecutableConfigFile::ExecutableConfigFile()
-    : m_path(GameConfig::GetInstance().GetConfigPath())
 {
-    std::error_code ec;
-    const std::filesystem::path parent = m_path.parent_path();
-    m_parentExisted = parent.empty() || std::filesystem::exists(parent, ec);
-
+    m_path = GameConfig::GetInstance().GetConfigPath();
     std::ifstream file(m_path, std::ios::binary);
     m_existed = file.is_open();
-    if (m_existed)
-    {
-        m_content.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
-    }
+    m_content.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
 }
 
 ExecutableConfigFile::~ExecutableConfigFile()
 {
-    const std::filesystem::path parent = m_path.parent_path();
     if (m_existed)
     {
-        if (!parent.empty())
+        std::error_code ignored;
+        if (!m_path.parent_path().empty())
         {
-            std::error_code ignored;
-            std::filesystem::create_directories(parent, ignored);
+            std::filesystem::create_directories(m_path.parent_path(), ignored);
         }
         std::ofstream file(m_path, std::ios::binary | std::ios::trunc);
-        file.write(m_content.data(), static_cast<std::streamsize>(m_content.size()));
+        file << m_content;
     }
     else
     {
         std::error_code ignored;
         std::filesystem::remove(m_path, ignored);
-        if (!m_parentExisted && !parent.empty())
-        {
-            std::filesystem::remove(parent, ignored);
-        }
     }
     GameConfig::GetInstance().Load();
 }
 
 void ExecutableConfigFile::Write(const std::string& text) const
 {
-    const std::filesystem::path parent = m_path.parent_path();
-    if (!parent.empty())
+    std::error_code ignored;
+    if (!m_path.parent_path().empty())
     {
-        std::error_code ignored;
-        std::filesystem::create_directories(parent, ignored);
+        std::filesystem::create_directories(m_path.parent_path(), ignored);
     }
     std::ofstream file(m_path, std::ios::trunc);
     file << text;

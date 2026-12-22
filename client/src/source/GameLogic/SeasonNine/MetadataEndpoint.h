@@ -44,7 +44,7 @@ struct MetadataEndpointSettings
     std::string host;
     /// config.ini `WebScheme`: `https` (the default when empty) or `http`.
     std::string scheme;
-    /// config.ini `LocalWebHttp` (on when missing): when `scheme` is empty, a loopback host is read over http (the bridge's own port);
+    /// config.ini `LocalWebHttp=1`: when `scheme` is empty, a loopback host is read over http (the bridge's own port);
     /// any other host stays https. It never makes a remote request plain.
     bool localWebHttp = false;
     /// config.ini `WebPort`: 0 when missing (then 443 for https, 8080 for http).

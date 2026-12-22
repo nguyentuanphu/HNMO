@@ -100,7 +100,7 @@ public sealed partial class MuunCompanion
     /// <summary>Gets a value indicating whether <paramref name="optionType"/> is a non-PvP (PvM-only) option, including attack skill type 53.</summary>
     public static bool IsPvmOnlyOption(int optionType) => optionType is 8 or 10 or 11 or 12 or 14 or 53;
 
-    /// <summary>Gets a value indicating whether <paramref name="optionType"/> triggers a periodic attack skill (50 = all targets, 53 = non-PvP).</summary>
+    /// <summary>Gets a value indicating whether <paramref name="optionType"/> triggers a periodic attack skill (50 and 53; both target monsters only).</summary>
     public static bool IsAttackSkillOption(int optionType) => optionType is 50 or 53;
 
     /// <summary>Makes the Muun in a bag slot the active one.</summary>
@@ -520,7 +520,7 @@ public sealed partial class MuunCompanion
     /// a valid target is in range.
     /// </summary>
     /// <param name="player">The owning player.</param>
-    /// <param name="preferredTarget">Optional explicit target (disallowed PvP targets are not substituted with fallback monsters).</param>
+    /// <param name="preferredTarget">Optional explicit target (disallowed or non-monster targets are not substituted with fallback monsters).</param>
     /// <returns><c>true</c> when an attack skill cast landed.</returns>
     public async ValueTask<bool> TryPerformAttackSkillAsync(Player player, IAttackable? preferredTarget = null)
     {
@@ -558,7 +558,7 @@ public sealed partial class MuunCompanion
             }
         }
 
-        var target = ResolveAttackSkillTarget(player, map, option.OptionType, preferredTarget);
+        var target = ResolveAttackSkillTarget(player, map, preferredTarget);
         if (target is null)
         {
             return false;
@@ -822,68 +822,38 @@ public sealed partial class MuunCompanion
         return sb.ToString();
     }
 
-    private static IAttackable? ResolveAttackSkillTarget(Player owner, GameMap map, int optionType, IAttackable? preferredTarget)
+    private static IAttackable? ResolveAttackSkillTarget(Player owner, GameMap map, IAttackable? preferredTarget)
     {
         if (preferredTarget is not null)
         {
-            return CanAttackSkillTarget(owner, optionType, preferredTarget) ? preferredTarget : null;
+            return CanAttackSkillTarget(owner, preferredTarget) ? preferredTarget : null;
         }
 
         if (owner.LastAttackedTarget.TryGetTarget(out var lastTarget)
-            && CanAttackSkillTarget(owner, optionType, lastTarget))
+            && CanAttackSkillTarget(owner, lastTarget))
         {
             return lastTarget;
         }
 
         return map.GetAttackablesInRange(owner.Position, AttackSkillRange)
-            .Where(candidate => candidate is NPC.Monster { SummonedBy: null }
-                && CanAttackSkillTarget(owner, optionType, candidate))
+            .Where(candidate => CanAttackSkillTarget(owner, candidate))
             .OrderBy(candidate => candidate.Position.EuclideanDistanceTo(owner.Position))
             .FirstOrDefault();
     }
 
-    private static bool CanAttackSkillTarget(Player owner, int optionType, IAttackable? candidate)
+    private static bool CanAttackSkillTarget(Player owner, IAttackable? candidate)
     {
-        if (candidate is null
-            || candidate.Id == 0
-            || !candidate.IsActive()
-            || ReferenceEquals(candidate, owner)
-            || owner.CurrentMap is not { } ownerMap
-            || !ReferenceEquals(candidate.CurrentMap, ownerMap)
-            || !ReferenceEquals(ownerMap.GetObject(candidate.Id), candidate)
-            || candidate.IsAtSafezone()
-            || !candidate.IsInRange(owner.Position, AttackSkillRange)
-            || candidate is NPC.SoccerBall
-            || candidate is NPC.Monster { Definition.ObjectKind: NpcObjectKind.Guard or NpcObjectKind.Trap or NpcObjectKind.PassiveNpc })
-        {
-            return false;
-        }
-
-        if (candidate is Player targetPlayer)
-        {
-            return CanAttackPvpPlayer(owner, optionType, targetPlayer)
-                && owner.IsActivelyAttacking(targetPlayer);
-        }
-
-        if (candidate is NPC.Monster { SummonedBy: { } summoner } summon)
-        {
-            return CanAttackPvpPlayer(owner, optionType, summoner)
-                && (owner.IsActivelyAttacking(summon) || owner.IsActivelyAttacking(summoner));
-        }
-
-        return true;
-    }
-
-    private static bool CanAttackPvpPlayer(Player owner, int optionType, Player targetPlayer)
-    {
-        return !IsPvmOnlyOption(optionType)
-            && !ReferenceEquals(targetPlayer, owner)
-            && targetPlayer.IsAlive
-            && targetPlayer.PlayerState.CurrentState == PlayerState.EnteredWorld
-            && ReferenceEquals(targetPlayer.CurrentMap, owner.CurrentMap)
-            && !targetPlayer.IsAtSafezone()
-            && owner.Party?.PartyList.Contains(targetPlayer) is not true
-            && targetPlayer.MayBeHitBy(owner);
+        // Muun attack skills hit wild monsters only, never players or player summons.
+        return candidate is NPC.Monster { SummonedBy: null } monster
+            && monster.Id != 0
+            && monster.IsActive()
+            && owner.CurrentMap is { } ownerMap
+            && ReferenceEquals(monster.CurrentMap, ownerMap)
+            && ReferenceEquals(ownerMap.GetObject(monster.Id), monster)
+            && !monster.IsAtSafezone()
+            && monster.IsInRange(owner.Position, AttackSkillRange)
+            && candidate is not NPC.SoccerBall
+            && monster.Definition.ObjectKind is not (NpcObjectKind.Guard or NpcObjectKind.Trap or NpcObjectKind.PassiveNpc);
     }
 
     private static SkillEntry CreateAttackSkillEntry(Player owner, int bonus)

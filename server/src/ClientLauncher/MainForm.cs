@@ -754,69 +754,6 @@ public partial class MainForm : Form
             }
         }
 
-        // Collapsible advanced password fallback backed by DPAPI
-        var pwdToggleBtn = new Button
-        {
-            Dock = DockStyle.Fill,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            MinimumSize = new Size(0, 34),
-            Margin = new Padding(0, 4, 0, 4),
-            FlatStyle = FlatStyle.Flat,
-            BackColor = BgCard,
-            ForeColor = TextMuted,
-            TextAlign = ContentAlignment.MiddleLeft,
-            Padding = new Padding(10, 4, 10, 4),
-            Text = LauncherLocalization.Get(this._passwordRowPanel.Visible ? "HidePasswordLogin" : "UsePasswordInstead", this._language),
-            UseMnemonic = false,
-            UseVisualStyleBackColor = false,
-            Cursor = Cursors.Hand,
-        };
-        pwdToggleBtn.FlatAppearance.BorderColor = BorderMuted;
-        pwdToggleBtn.FlatAppearance.BorderSize = 1;
-
-        var pwdPanel = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            ColumnCount = 2,
-            RowCount = 3,
-            BackColor = BgInner,
-            Padding = new Padding(10),
-            Visible = this._passwordRowPanel.Visible,
-            Margin = new Padding(0, 0, 0, 8),
-        };
-        pwdPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        pwdPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-
-        var userLbl = new Label { AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 4, 8, 4), ForeColor = TextMuted, Text = LauncherLocalization.Get("Username", this._language), UseMnemonic = false };
-        var userBox = new TextBox { Dock = DockStyle.Fill, Margin = new Padding(0, 2, 0, 6), BackColor = BgWindow, ForeColor = TextLight, Text = this._usernameTextBox.Text };
-        var passLbl = new Label { AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 4, 8, 4), ForeColor = TextMuted, Text = LauncherLocalization.Get("Password", this._language), UseMnemonic = false };
-        var passBox = new TextBox { Dock = DockStyle.Fill, Margin = new Padding(0, 2, 0, 6), BackColor = BgWindow, ForeColor = TextLight, UseSystemPasswordChar = true, Text = this._passwordTextBox.Text };
-        var remCheck = new CheckBox { AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 2, 0, 0), ForeColor = TextLight, Text = LauncherLocalization.Get("RememberMe", this._language), Checked = this._rememberMeCheckBox.Checked, UseMnemonic = false };
-
-        userBox.TextChanged += (_, _) => this._usernameTextBox.Text = userBox.Text;
-        passBox.TextChanged += (_, _) => this._passwordTextBox.Text = passBox.Text;
-        remCheck.CheckedChanged += (_, _) => this._rememberMeCheckBox.Checked = remCheck.Checked;
-
-        pwdPanel.Controls.Add(userLbl, 0, 0);
-        pwdPanel.Controls.Add(userBox, 1, 0);
-        pwdPanel.Controls.Add(passLbl, 0, 1);
-        pwdPanel.Controls.Add(passBox, 1, 1);
-        pwdPanel.Controls.Add(remCheck, 1, 2);
-        pwdToggleBtn.Click += (_, _) =>
-        {
-            this._passwordRowPanel.Visible = !this._passwordRowPanel.Visible;
-            pwdPanel.Visible = this._passwordRowPanel.Visible;
-            pwdToggleBtn.Text = LauncherLocalization.Get(
-                this._passwordRowPanel.Visible ? "HidePasswordLogin" : "UsePasswordInstead",
-                this._language);
-        };
-
-        stack.Controls.Add(pwdToggleBtn);
-        stack.Controls.Add(pwdPanel);
-
         var closeBtn = new Button
         {
             AutoSize = true,
@@ -2360,15 +2297,18 @@ public partial class MainForm : Form
             && notices.Count > 0;
         this._isCachedNewsBadgeShown = isOfflineWithCache;
         this._cachedNewsBadgeLabel.Visible = isOfflineWithCache;
-        this._viewAllNewsButton.Enabled = s is not null;
+        var hasNews = notices.Count > 0;
+        this._viewAllNewsButton.Visible = hasNews;
+        this._viewAllNewsButton.Enabled = s is not null && hasNews;
 
-        if (notices.Count == 0)
+        if (!hasNews)
         {
             this._newsPreviewKindLabel.Text = LauncherLocalization.Get("News", this._language);
             this._newsPreviewTimeLabel.Text = string.Empty;
             this._newsPreviewTitleLabel.ForeColor = TextMuted;
             this._newsPreviewTitleLabel.Text = LauncherLocalization.Get("NoNews", this._language);
             this._newsPreviewSummaryLabel.Text = string.Empty;
+            this.LayoutNewsHeaderRow();
             return;
         }
 
@@ -2635,6 +2575,12 @@ public partial class MainForm : Form
         this._seasonLabel.Text = LauncherLocalization.Get("ChooseSeason", this._language);
         this._signInWebsiteButton.Text = LauncherLocalization.Get("SignInWebShort", this._language);
         this._playInBrowserButton.Text = LauncherLocalization.Get("PlayOnWebShort", this._language);
+        this._usePasswordButton.Text = LauncherLocalization.Get(
+            this._passwordRowPanel.Visible ? "HidePasswordLogin" : "UsePasswordInstead",
+            this._language);
+        this._passwordUsernameLabel.Text = LauncherLocalization.Get("Username", this._language);
+        this._passwordLabel.Text = LauncherLocalization.Get("Password", this._language);
+        this._rememberMeCheckBox.Text = LauncherLocalization.Get("RememberMe", this._language);
         this._repairButton.Text = LauncherLocalization.Get("RepairFiles", this._language);
         this._reportProblemButton.Text = LauncherLocalization.Get("ReportProblem", this._language);
         this._developerCreditLabel.Text = LauncherLocalization.Get("DeveloperCredit", this._language);
@@ -3444,7 +3390,7 @@ public partial class MainForm : Form
 
     private void SettingsButtonClick(object? sender, EventArgs e)
     {
-        using var dialog = new ClientSettingsDialog(this._language, legacyClientDir: this._clientDir);
+        using var dialog = new ClientSettingsDialog(this._language);
         dialog.ShowDialog(this);
     }
 
@@ -3992,9 +3938,7 @@ public partial class MainForm : Form
             if (!verify.IsValid)
             {
                 this.LaunchBlockedCountForTests++;
-                var msg = string.Equals(this._language, "vi", StringComparison.OrdinalIgnoreCase)
-                    ? $"Không thể xác minh tính toàn vẹn client ({verify.Message}). Vui lòng chạy Repair files hoặc tải lại client chính thức."
-                    : $"Client integrity verification failed ({verify.Message}). Run Repair files or re-download the official client.";
+                var msg = PakRepairAndUpdater.FormatIntegrityFailureForDisplay(verify, this._language);
                 this.ShowMessageBoxOrCapture(msg, "HNMO", MessageBoxIcon.Error);
                 return;
             }
@@ -4040,11 +3984,8 @@ public partial class MainForm : Form
                 s.LastPlayedSeason = string.IsNullOrWhiteSpace(s.SelectedSeason) ? "s6" : s.SelectedSeason;
                 this.SaveCatalog();
 
-                var configPath = LauncherPaths.TryGetUserDataDirectory() is null ? null : LauncherPaths.UserConfigPath;
-                Core.UserGameConfig.TrySeed(this._clientDir, configPath);
                 var launcher = new Launcher
                 {
-                    ConfigPath = configPath,
                     HostAddress = s.Host,
                     HostPort = port,
                     MainExePath = exePath!,
@@ -4103,6 +4044,15 @@ public partial class MainForm : Form
         var season = ServerCatalog.ResolvePreferredSeason(this._selectedServer).SeasonId;
         var target = $"{url.TrimEnd('/')}/account.html?from=launcher&season={Uri.EscapeDataString(season)}";
         this.OpenUrlForUser(target);
+    }
+
+    private void UsePasswordButtonClick(object? sender, EventArgs e)
+    {
+        this._passwordRowPanel.Visible = !this._passwordRowPanel.Visible;
+        this._usePasswordButton.Text = LauncherLocalization.Get(
+            this._passwordRowPanel.Visible ? "HidePasswordLogin" : "UsePasswordInstead",
+            this._language);
+        this.RelayoutShellContent();
     }
 
     private void PlayInBrowserButtonClick(object? sender, EventArgs e)
