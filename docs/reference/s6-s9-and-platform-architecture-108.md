@@ -86,7 +86,7 @@ Core server hosts (`server/src/Startup/Program.cs`, `server/src/Interfaces/HnmoS
   3. Hub PKCE Link + Active Seasons + optional Player Google OAuth
   4. Payments / VietQR / VIP
   5. Checklist with complete/skip/resume persistence
-- **`SeasonAdmissionService` (`server/src/Integrity/SeasonAdmissionService.cs`):** Enforces `UnlinkedMaxSeasons = 1` vs `LinkedMaxSeasons = 4` (with `arena` requiring both `s6` and `s9`), while preserving grandfathered multi-realm host configurations.
+- **`SeasonAdmissionService` (`server/src/Integrity/SeasonAdmissionService.cs`):** Enforces `UnlinkedMaxSeasons = 1` vs `LinkedMaxSeasons = 4` (with `arena` requiring one other season: `s6`, `s9`, or `classic`), while preserving grandfathered multi-realm host configurations.
 
 ### 4.4 Website Themes, `?season=`, AdminPanel EN/VI & Mobile Shell Parity
 - **Multi-Theme Website & `?season=` (`origin/main`):**

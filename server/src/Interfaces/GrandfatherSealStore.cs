@@ -94,7 +94,8 @@ public static class GrandfatherSealStore
         var normalizedSaveDir = Path.GetFullPath(saveDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         lock (Sync)
         {
-            if (TryFindExistingRecordPath(normalizedSaveDir) is not null)
+            if (TryFindExistingRecordPath(normalizedSaveDir) is { } existingPath
+                && (!TryReadVerifiedRecord(existingPath, BuildEntropy(normalizedSaveDir), out var existing) || existing is null || existing.Checked))
             {
                 LastUnknownBySaveDir.Remove(normalizedSaveDir);
                 return [];
@@ -144,13 +145,22 @@ public static class GrandfatherSealStore
 
         lock (Sync)
         {
+            string[] pendingFound = [];
             if (TryFindExistingRecordPath(normalizedSaveDir) is { } existingPath)
             {
-                LastUnknownBySaveDir.Remove(normalizedSaveDir);
-                var existingSeasons = TryReadVerifiedRecord(existingPath, entropy, out var existing) && existing is { Checked: true }
-                    ? NormalizeSeasons(existing.Seasons)
-                    : [];
-                return new GrandfatherEvaluationResult(existingSeasons, [], SealWritten: true);
+                if (!TryReadVerifiedRecord(existingPath, entropy, out var existing) || existing is null)
+                {
+                    LastUnknownBySaveDir.Remove(normalizedSaveDir);
+                    return new GrandfatherEvaluationResult([], [], SealWritten: true);
+                }
+
+                if (existing.Checked)
+                {
+                    LastUnknownBySaveDir.Remove(normalizedSaveDir);
+                    return new GrandfatherEvaluationResult(NormalizeSeasons(existing.Seasons), [], SealWritten: true);
+                }
+
+                pendingFound = NormalizeSeasons(existing.Seasons);
             }
 
             Pre108ProbeResult probeResult;
@@ -173,29 +183,55 @@ public static class GrandfatherSealStore
                 return new GrandfatherEvaluationResult([], [], SealWritten: false);
             }
 
-            var detected = NormalizeSeasons(probeResult.FoundSeasons);
+            var detected = NormalizeSeasons(pendingFound.Concat(probeResult.FoundSeasons));
             var unknown = NormalizeSeasons(probeResult.UnknownSeasons);
             var playableCount = detected.Count(static s =>
                 s is HnmoSeasonInstance.SeasonSix or HnmoSeasonInstance.SeasonNine or HnmoSeasonInstance.Classic);
-            var granted = playableCount >= 2 ? detected : [];
+            var granted = detected.Length >= 2 && playableCount >= 1 ? detected : [];
+
+            var storeDir = ResolveStoreDirectory(createIfMissing: true);
+            var filePath = ResolveRecordPath(storeDir, normalizedSaveDir);
+            var hasPendingFile = false;
+            if (File.Exists(filePath))
+            {
+                if (!TryReadVerifiedRecord(filePath, entropy, out var existingAtPath) || existingAtPath is null)
+                {
+                    LastUnknownBySaveDir.Remove(normalizedSaveDir);
+                    return new GrandfatherEvaluationResult([], [], SealWritten: true);
+                }
+
+                if (existingAtPath.Checked)
+                {
+                    LastUnknownBySaveDir.Remove(normalizedSaveDir);
+                    return new GrandfatherEvaluationResult(NormalizeSeasons(existingAtPath.Seasons), [], SealWritten: true);
+                }
+
+                hasPendingFile = true;
+                detected = NormalizeSeasons(detected.Concat(existingAtPath.Seasons));
+                playableCount = detected.Count(static s =>
+                    s is HnmoSeasonInstance.SeasonSix or HnmoSeasonInstance.SeasonNine or HnmoSeasonInstance.Classic);
+                granted = detected.Length >= 2 && playableCount >= 1 ? detected : [];
+            }
 
             if (unknown.Length > 0)
             {
                 LastUnknownBySaveDir[normalizedSaveDir] = unknown;
+                if (detected.Length > 0)
+                {
+                    var pendingRecord = new SealRecord
+                    {
+                        Version = CurrentVersion,
+                        Checked = false,
+                        Seasons = detected,
+                        CheckedUtc = DateTime.UtcNow,
+                    };
+                    _ = TryWriteRecord(storeDir, filePath, entropy, pendingRecord, overwrite: hasPendingFile);
+                }
+
                 return new GrandfatherEvaluationResult(granted, unknown, SealWritten: false);
             }
 
             LastUnknownBySaveDir.Remove(normalizedSaveDir);
-            var storeDir = ResolveStoreDirectory(createIfMissing: true);
-            var filePath = ResolveRecordPath(storeDir, normalizedSaveDir);
-            if (File.Exists(filePath))
-            {
-                var existingSeasons = TryReadVerifiedRecord(filePath, entropy, out var existing) && existing is { Checked: true }
-                    ? NormalizeSeasons(existing.Seasons)
-                    : [];
-                return new GrandfatherEvaluationResult(existingSeasons, [], SealWritten: true);
-            }
-
             var record = new SealRecord
             {
                 Version = CurrentVersion,
@@ -204,7 +240,7 @@ public static class GrandfatherSealStore
                 CheckedUtc = DateTime.UtcNow,
             };
 
-            if (!TryWriteRecordOnce(storeDir, filePath, entropy, record))
+            if (!TryWriteRecord(storeDir, filePath, entropy, record, overwrite: hasPendingFile))
             {
                 // Another process created the record first, or storage is unwritable: never re-grant silently.
                 var racedSeasons = File.Exists(filePath) && TryReadVerifiedRecord(filePath, entropy, out var raced) && raced is { Checked: true }
@@ -362,7 +398,7 @@ public static class GrandfatherSealStore
         }
     }
 
-    private static bool TryWriteRecordOnce(string storeDir, string filePath, byte[] entropy, SealRecord record)
+    private static bool TryWriteRecord(string storeDir, string filePath, byte[] entropy, SealRecord record, bool overwrite)
     {
         var tmpPath = $"{filePath}.{Guid.NewGuid():N}.tmp";
         var moved = false;
@@ -397,7 +433,7 @@ public static class GrandfatherSealStore
                 fs.Write(jsonBytes);
             }
 
-            File.Move(tmpPath, filePath, overwrite: false);
+            File.Move(tmpPath, filePath, overwrite);
             moved = true;
             return true;
         }

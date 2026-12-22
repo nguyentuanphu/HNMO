@@ -184,12 +184,41 @@ public class I312GrandfatherProtectionTests
         });
     }
 
-    /// <summary>Verifies pre-1.0.8 s6 + arena (only 1 playable season) never probes or grants arena.</summary>
-    [Test]
-    public void Pre108S6AndArenaOnlyDoesNotProbeOrGrantArena()
+    /// <summary>Verifies pre-1.0.8 single playable season + arena (i324) probes and grants grandfathering.</summary>
+    /// <param name="playableSeason">Canonical playable season key paired with Arena.</param>
+    /// <param name="playableDb">Database name of that playable season.</param>
+    [TestCase(HnmoSeasonInstance.SeasonSix, "hnmo")]
+    [TestCase(HnmoSeasonInstance.SeasonNine, "hnmo_s9")]
+    [TestCase(HnmoSeasonInstance.Classic, "hnmo_classic")]
+    public void Pre108SinglePlayableSeasonPlusArenaProbesAndGrantsGrandfather(string playableSeason, string playableDb)
     {
         var probed = new System.Collections.Generic.List<string>();
-        var pre108Dbs = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "hnmo", "hnmo_arena" };
+        var pre108Dbs = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { playableDb, "hnmo_arena" };
+        var detected = Pre108RealmDatabaseProbe.DetectWithProbe("hnmo", db =>
+        {
+            probed.Add(db);
+            return pre108Dbs.Contains(db);
+        });
+
+        var granted = GrandfatherSealStore.EvaluateOrRecordFirstStart(
+            this._saveDir,
+            _ => detected);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(probed, Does.Contain("hnmo_arena"));
+            Assert.That(detected, Is.EquivalentTo(new[] { playableSeason, HnmoSeasonInstance.Arena }));
+            Assert.That(granted, Is.EquivalentTo(new[] { playableSeason, HnmoSeasonInstance.Arena }));
+            Assert.That(GrandfatherSealStore.IsChecked(this._saveDir), Is.True);
+        });
+    }
+
+    /// <summary>Verifies pre-1.0.8 arena alone (0 playable seasons) never probes or grants grandfathering.</summary>
+    [Test]
+    public void Pre108ArenaOnlyWithoutPlayableSeasonGrantsNothing()
+    {
+        var probed = new System.Collections.Generic.List<string>();
+        var pre108Dbs = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "hnmo_arena" };
         var detected = Pre108RealmDatabaseProbe.DetectWithProbe("hnmo", db =>
         {
             probed.Add(db);
@@ -198,12 +227,12 @@ public class I312GrandfatherProtectionTests
 
         var sealedViaDirectList = GrandfatherSealStore.EvaluateOrRecordFirstStart(
             this._saveDir,
-            _ => [HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.Arena]);
+            _ => [HnmoSeasonInstance.Arena]);
 
         Assert.Multiple(() =>
         {
             Assert.That(probed, Does.Not.Contain("hnmo_arena"));
-            Assert.That(detected, Is.EquivalentTo(new[] { HnmoSeasonInstance.SeasonSix }));
+            Assert.That(detected, Is.Empty);
             Assert.That(sealedViaDirectList, Is.Empty);
         });
     }
@@ -451,6 +480,72 @@ public class I312GrandfatherProtectionTests
             Assert.That(eval.UnknownSeasons, Is.EquivalentTo(new[] { HnmoSeasonInstance.SeasonSix }));
             Assert.That(boot.Decision.Allowed, Is.True);
             Assert.That(boot.PermittedSeasons, Is.EquivalentTo(new[] { HnmoSeasonInstance.SeasonSix }));
+        });
+    }
+
+    /// <summary>
+    /// Verifies Test B scenario: Boot #1 sees s6=OldDataFound and s9=NotKnown (s6 boots and applies 1.0.8 migrations);
+    /// Boot #2 sees s6=NoneFound (migrated) and s9=OldDataFound -> unions pending s6 + s9, seals Checked=true, and admits both.
+    /// </summary>
+    [Test]
+    public void Boot1UnknownS9_S6MigratesDuringBoot1_Boot2UnionsPendingFoundAndSealsBoth()
+    {
+        var settingsPath = Path.Combine(this._saveDir, HostSettingsStore.FileName);
+        File.WriteAllText(
+            settingsPath,
+            """{ "seasonSixEnabled": true, "seasonNineEnabled": true, "arenaEnabled": false, "classicEnabled": false }""");
+
+        var bootNumber = 1;
+        GrandfatherSealStore.RegisterPre108TriStateDatabaseProbe(_ =>
+            Pre108RealmDatabaseProbe.DetectWithProbeTriState("hnmo", db =>
+            {
+                if (bootNumber == 1)
+                {
+                    if (string.Equals(db, "hnmo", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return Pre108DatabaseProbeState.OldDataFound;
+                    }
+
+                    if (string.Equals(db, "hnmo_s9", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return Pre108DatabaseProbeState.NotKnown;
+                    }
+
+                    return Pre108DatabaseProbeState.NoneFound;
+                }
+
+                // Boot #2: s6 already migrated to 1.0.8 during Boot #1 -> NoneFound; s9 is now healthy -> OldDataFound.
+                return string.Equals(db, "hnmo_s9", StringComparison.OrdinalIgnoreCase)
+                    ? Pre108DatabaseProbeState.OldDataFound
+                    : Pre108DatabaseProbeState.NoneFound;
+            }));
+
+        // Boot #1: s6 found, s9 unknown -> Checked remains false, pending s6 persisted.
+        var eval1 = GrandfatherSealStore.EvaluateOrRecordFirstStartWithStatus(this._saveDir);
+        Assert.Multiple(() =>
+        {
+            Assert.That(eval1.SealWritten, Is.False);
+            Assert.That(GrandfatherSealStore.IsChecked(this._saveDir), Is.False);
+            Assert.That(eval1.UnknownSeasons, Is.EquivalentTo(new[] { HnmoSeasonInstance.SeasonNine }));
+        });
+
+        // Boot #2: s6 probes NoneFound (migrated), s9 probes OldDataFound -> union {s6, s9}, seal Checked=true!
+        bootNumber = 2;
+        var eval2 = GrandfatherSealStore.EvaluateOrRecordFirstStartWithStatus(this._saveDir);
+        var loaded2 = HostSettingsStore.LoadOrMigrate(settingsPath, null, null);
+        var admission = new SeasonAdmissionService(
+            this._saveDir,
+            linkStatusReader: () => new HostHubLinkStatus(false, null, null, [], null, "not-linked"));
+        var boot2 = admission.EvaluateBoot(loaded2);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(eval2.SealWritten, Is.True);
+            Assert.That(GrandfatherSealStore.IsChecked(this._saveDir), Is.True);
+            Assert.That(eval2.UnknownSeasons, Is.Empty);
+            Assert.That(eval2.GrantedSeasons, Is.EquivalentTo(new[] { HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine }));
+            Assert.That(boot2.Decision.Allowed, Is.True);
+            Assert.That(boot2.PermittedSeasons, Is.EquivalentTo(new[] { HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine }));
         });
     }
 }

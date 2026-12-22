@@ -538,7 +538,7 @@ public sealed class LicencePageTests
         {
             Assert.That(page.Find("#server-plan-name").TextContent, Is.EqualTo(vi ? "Gói hiện tại: Cộng đồng" : "Current plan: Community"));
             Assert.That(page.Markup, Does.Not.Contain(vi ? "mọi season" : "in every season"));
-            Assert.That(page.Markup, Does.Contain(vi ? "Arena yêu cầu bật Classic hoặc cả Season 6.3 và Season 9." : "Arena requires Classic or both Season 6.3 and Season 9."));
+            Assert.That(page.Markup, Does.Contain(vi ? "Đấu trường (Arena) cần bật thêm một season khác: Season 6.3, Season 9 hoặc Classic." : "Arena needs one other season on: Season 6.3, Season 9 or Classic."));
             AssertNoOldWords(page.Markup, language, $"fresh offline community ({realm})");
             AssertNoPricesOrUpgradeWording(page.Markup, language, $"fresh offline community ({realm})");
         }
