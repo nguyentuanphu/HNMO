@@ -8,7 +8,9 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
@@ -24,6 +26,7 @@ using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
+using HNMO.Security.Core;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Builder;
@@ -32,6 +35,11 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using Org.BouncyCastle.Crypto.Generators;
+using Org.BouncyCastle.Crypto.Parameters;
+using Org.BouncyCastle.Crypto.Signers;
+using Org.BouncyCastle.OpenSsl;
+using Org.BouncyCastle.Security;
 
 /// <summary>
 /// Regression tests for F-11: persistent backing and live runtime enforcement of host-window maintenance and weekend boost toggles.
@@ -108,6 +116,106 @@ public sealed class HostWindowRuntimeStateTests
             var snapAfter = await client2.GetFromJsonAsync<JsonElement>("/api/internal/host-window/snapshot").ConfigureAwait(false);
             Assert.That(snapAfter.GetProperty("maintenanceMode").GetBoolean(), Is.False);
             Assert.That(snapAfter.GetProperty("weekendBoost").GetBoolean(), Is.True);
+        }
+    }
+
+    /// <summary>Verifies <c>/api/internal/host-window/snapshot</c> exposes fail-closed <c>developerMachineExempt</c>.</summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task HostWindowSnapshotExposesFailClosedDeveloperMachineExemptAsync()
+    {
+        var oldHub = Environment.GetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName);
+        var oldState = DeveloperHub.StateFile;
+        var oldMachine = DeveloperHub.MachineId;
+        var oldLegacy = DeveloperHub.LegacyMachineId;
+        try
+        {
+            Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "https://hub.example");
+            DeveloperHub.StateFile = null;
+            DeveloperHub.ResetMemoryState();
+            DeveloperHub.MachineId = "snap-primary-01";
+            DeveloperHub.LegacyMachineId = "snap-legacy-01";
+
+            var generator = new Ed25519KeyPairGenerator();
+            generator.Init(new Ed25519KeyGenerationParameters(new SecureRandom()));
+            var pair = generator.GenerateKeyPair();
+            var privateKey = (Ed25519PrivateKeyParameters)pair.Private;
+            using var writer = new StringWriter();
+            new PemWriter(writer).WriteObject(pair.Public);
+            DeveloperHub.SetTestFeaturePolicyPublicKeyPem(Encoding.UTF8.GetBytes(writer.ToString()));
+
+            static void Persist(Ed25519PrivateKeyParameters key, string machineId, DateTimeOffset issuedAt, DateTimeOffset expiresAt, long revision)
+            {
+                var claims = new JsonObject
+                {
+                    ["version"] = 1,
+                    ["machine"] = machineId,
+                    ["enforceFeatureGates"] = false,
+                    ["globalDisable"] = new JsonArray(),
+                    ["enabledFeatures"] = new JsonArray(),
+                    ["disabledFeatures"] = new JsonArray(),
+                    ["revision"] = revision,
+                    ["issuedAt"] = issuedAt.ToString("O"),
+                    ["expiresAt"] = expiresAt.ToString("O"),
+                    ["folderLimitEnforced"] = false,
+                    ["developerMachine"] = true,
+                };
+                var payloadBytes = Encoding.UTF8.GetBytes(claims.ToJsonString());
+                byte[] signingInput = [.. FeaturePolicyVerifier.FeaturePolicyDomainPrefix, .. payloadBytes];
+                var signer = new Ed25519Signer();
+                signer.Init(true, key);
+                signer.BlockUpdate(signingInput, 0, signingInput.Length);
+                claims["payload"] = Convert.ToBase64String(payloadBytes);
+                claims["signature"] = Convert.ToBase64String(signer.GenerateSignature());
+                DeveloperHub.ChangeState(s =>
+                {
+                    s.FeaturePolicy = claims;
+                    s.FeaturePolicyRevision = revision;
+                    s.FeaturePolicyIssuedAtUtc = issuedAt.ToString("O");
+                    s.FirstHubUnreachableUtc = null;
+                });
+            }
+
+            await using var app = await StartHostWindowAppAsync(this._stateFile, this._activityFile).ConfigureAwait(false);
+            using var client = CreateHostClient(app);
+            var now = DateTimeOffset.UtcNow;
+
+            var initial = await client.GetFromJsonAsync<JsonElement>("/api/internal/host-window/snapshot").ConfigureAwait(false);
+            Assert.That(initial.GetProperty("developerMachineExempt").GetBoolean(), Is.False);
+
+            // Valid primary-bound exemption with active Hub URL.
+            Persist(privateKey, "snap-primary-01", now.AddMinutes(-1), now.AddDays(13), revision: 1);
+            var exempt = await client.GetFromJsonAsync<JsonElement>("/api/internal/host-window/snapshot").ConfigureAwait(false);
+            Assert.That(exempt.GetProperty("developerMachineExempt").GetBoolean(), Is.True);
+
+            // Hub switched off fails closed.
+            Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "off");
+            var hubOff = await client.GetFromJsonAsync<JsonElement>("/api/internal/host-window/snapshot").ConfigureAwait(false);
+            Assert.That(hubOff.GetProperty("developerMachineExempt").GetBoolean(), Is.False);
+            Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "https://hub.example");
+
+            // Unreachable past 14-day grace fails closed.
+            DeveloperHub.ChangeState(s => s.FirstHubUnreachableUtc = DateTime.UtcNow.AddDays(-DeveloperHub.HubOfflineGraceDays));
+            var pastGrace = await client.GetFromJsonAsync<JsonElement>("/api/internal/host-window/snapshot").ConfigureAwait(false);
+            Assert.That(pastGrace.GetProperty("developerMachineExempt").GetBoolean(), Is.False);
+
+            // Expired policy fails closed.
+            Persist(privateKey, "snap-primary-01", now.AddDays(-15), now.AddDays(-1), revision: 2);
+            var expired = await client.GetFromJsonAsync<JsonElement>("/api/internal/host-window/snapshot").ConfigureAwait(false);
+            Assert.That(expired.GetProperty("developerMachineExempt").GetBoolean(), Is.False);
+
+            // Legacy-machine-bound developer exemption fails closed.
+            Persist(privateKey, "snap-legacy-01", now.AddMinutes(-1), now.AddDays(13), revision: 3);
+            var legacy = await client.GetFromJsonAsync<JsonElement>("/api/internal/host-window/snapshot").ConfigureAwait(false);
+            Assert.That(legacy.GetProperty("developerMachineExempt").GetBoolean(), Is.False);
+        }
+        finally
+        {
+            DeveloperHub.StateFile = oldState;
+            DeveloperHub.ResetMemoryState();
+            DeveloperHub.MachineId = oldMachine;
+            DeveloperHub.LegacyMachineId = oldLegacy;
+            Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, oldHub);
         }
     }
 

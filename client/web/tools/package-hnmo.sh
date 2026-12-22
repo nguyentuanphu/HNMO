@@ -13,6 +13,9 @@
 #   POSTGRES_DIR: a portable PostgreSQL (with bin/, lib/, share/) to put into the folder,
 #     e.g. the extracted Windows binaries zip of EnterpriseDB. Without it, the folder
 #     uses POSTGRES_BIN (default /usr/lib/postgresql/16/bin), a PostgreSQL installed on the computer.
+#   POSTGRES_WIN_CRT_DIR: folder containing Windows VC++ runtime DLLs (vcruntime140.dll,
+#     vcruntime140_1.dll, msvcp140.dll) to bundle into postgres/bin/ when POSTGRES_DIR is used.
+#   HNMO_ALLOW_MISSING_PG_CRT=1: warn instead of failing if any of the 3 VC++ runtime DLLs is missing.
 #   HNMO_ALLOW_DIRTY_BUILD=1: build a local package from a checkout with changes (it is marked dirty).
 #   HNMO_RELEASE_BUILD=1: a release build outside CI (a changed checkout or no git stops it, as in CI).
 #   HNMO_SIGNING_KEY / HNMO_SIGNING_KEY_FILE: the Ed25519 package signing key (tools/package-signing.py); none: unsigned.
@@ -383,12 +386,84 @@ trim_postgres_dir() {
   fi
 }
 
+to_posix_path() {
+  local p="$1"
+  if command -v cygpath >/dev/null 2>&1; then
+    cygpath -u "$p"
+  else
+    printf '%s' "$p"
+  fi
+}
+
+find_dll_in_dir() {
+  local dir="$1" dll="$2"
+  [ -d "$dir" ] || return 0
+  find "$dir" -maxdepth 1 -type f -iname "$dll" 2>/dev/null | head -1
+}
+
+bundle_postgres_win_crt() {
+  local pg_bin="$1"
+  [ -f "$pg_bin/postgres.exe" ] || return 0
+  local required_dlls=(vcruntime140.dll vcruntime140_1.dll msvcp140.dll)
+  local search_dirs=()
+  if [ -n "${POSTGRES_WIN_CRT_DIR:-}" ]; then
+    search_dirs+=("$(to_posix_path "$POSTGRES_WIN_CRT_DIR")")
+  fi
+  local vc_redist="${VCToolsRedistDir:-${VCTOOLSREDISTDIR:-}}"
+  if [ -n "$vc_redist" ]; then
+    local vc_posix crt_dir
+    vc_posix="$(to_posix_path "$vc_redist")"
+    vc_posix="${vc_posix%/}"
+    for crt_dir in "$vc_posix"/x64/Microsoft.VC*.CRT; do
+      [ -d "$crt_dir" ] && search_dirs+=("$crt_dir")
+    done
+  fi
+  local sysroot="${SYSTEMROOT:-${SystemRoot:-}}"
+  if [ -n "$sysroot" ]; then
+    local sys_posix
+    sys_posix="$(to_posix_path "$sysroot")"
+    sys_posix="${sys_posix%/}"
+    [ -d "$sys_posix/System32" ] && search_dirs+=("$sys_posix/System32")
+  elif [ -d "/c/Windows/System32" ]; then
+    search_dirs+=("/c/Windows/System32")
+  fi
+
+  local missing_dlls=()
+  local dll match dir
+  for dll in "${required_dlls[@]}"; do
+    if [ -n "$(find_dll_in_dir "$pg_bin" "$dll")" ]; then
+      continue
+    fi
+    match=""
+    for dir in "${search_dirs[@]}"; do
+      match="$(find_dll_in_dir "$dir" "$dll")"
+      if [ -n "$match" ]; then
+        cp -f "$match" "$pg_bin/$dll"
+        break
+      fi
+    done
+    if [ -z "$(find_dll_in_dir "$pg_bin" "$dll")" ]; then
+      missing_dlls+=("$dll")
+    fi
+  done
+
+  if [ "${#missing_dlls[@]}" -gt 0 ]; then
+    if [ "${HNMO_ALLOW_MISSING_PG_CRT:-0}" = 1 ]; then
+      echo "WARNING: missing Windows VC++ runtime DLL(s) in $pg_bin: ${missing_dlls[*]} (allowed by HNMO_ALLOW_MISSING_PG_CRT=1)" >&2
+    else
+      echo "ERROR: missing required Windows VC++ runtime DLL(s) in $pg_bin: ${missing_dlls[*]} (set POSTGRES_WIN_CRT_DIR or HNMO_ALLOW_MISSING_PG_CRT=1)" >&2
+      exit 1
+    fi
+  fi
+}
+
 # The save game database: bundled, or one installed on the computer
 POSTGRES_BIN_IN_FOLDER="../postgres/bin"
 if [ -n "${POSTGRES_DIR:-}" ] && { [ "$RUNTIME" = portable ] || [ "$RUNTIME" = win-x64 ]; }; then
   mkdir -p "$OUT/postgres"
   for part in bin lib share; do cp -r "$POSTGRES_DIR/$part" "$OUT/postgres/$part"; done
   trim_postgres_dir "$OUT/postgres"
+  bundle_postgres_win_crt "$OUT/postgres/bin"
 else
   POSTGRES_BIN_IN_FOLDER="${POSTGRES_BIN:-/usr/lib/postgresql/16/bin}"
 fi
