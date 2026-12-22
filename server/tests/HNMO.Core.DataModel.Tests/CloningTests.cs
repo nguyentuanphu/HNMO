@@ -34,6 +34,7 @@ internal class CloningTests
     /// <summary>
     /// Values are copied, references are looked up in the configuration, collections are compared.
     /// This also replaces what a filled target had before, even by <c>null</c>.
+    /// The text does not say whether the terrain data of maps are copied or shared. Only their content is compared, so that is unconfirmed.
     /// </summary>
     /// <param name="type">The type.</param>
     [TestCaseSource(nameof(CloneableTypes))]

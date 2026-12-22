@@ -27,6 +27,7 @@ internal class MapTests
     [TestCase(120, 120, 130, 130, "(120, 120) - (130, 130)")]
     [TestCase(1, 2, 1, 4, "(1, 2) - (1, 4)")]
     [TestCase(1, 2, 3, 2, "(1, 2) - (3, 2)")]
+    [TestCase(3, 4, 1, 2, "(3, 4) - (1, 2)")]
     public void GateShowsAPointOrAnArea(byte x1, byte y1, byte x2, byte y2, string expected)
     {
         Assert.That(new Gate { X1 = x1, Y1 = y1, X2 = x2, Y2 = y2 }.ToString(), Is.EqualTo(expected));
@@ -37,6 +38,7 @@ internal class MapTests
     public void MapsAndGatesShowTheirNames()
     {
         Assert.That(Map.ToString(), Is.EqualTo("1234 - Bản đồ A"));
+        Assert.That(new GameMapDefinition { Number = 1234, Name = "Map A", Discriminator = 7 }.ToString(), Is.EqualTo("1234 - Map A"));
         Assert.That(new GameMapDefinition().ToString(), Is.EqualTo("0 - "));
         Assert.That(new GameMapTerrainVariant { Number = 2, Description = "Closed" }.ToString(), Is.EqualTo("2: Closed"));
         Assert.That(new ExitGate { Map = Map, X1 = 1, X2 = 1, Y1 = 2, Y2 = 2 }.ToString(), Is.EqualTo("Bản đồ A @ (1, 2)"));
@@ -53,6 +55,7 @@ internal class MapTests
     [TestCase(11, 20, false)]
     [TestCase(10, 21, false)]
     [TestCase(20, 10, false)]
+    [TestCase(9, 19, false)]
     public void AreaOfOneFieldIsAPoint(byte x2, byte y2, bool expected)
     {
         Assert.That(new MonsterSpawnArea { X1 = 10, Y1 = 20, X2 = x2, Y2 = y2 }.IsPoint(), Is.EqualTo(expected));
@@ -112,6 +115,15 @@ internal class MapTests
         Assert.That(Check(nameof(Model.Limit), 5, new() { Limit = 5 }), Is.SameAs(ValidationResult.Success));
     }
 
+    /// <summary>The values are compared as they are. The text does not mention other types, so the exception follows only from its rule.</summary>
+    [Test]
+    public void NumbersOfOtherTypesAreNotConverted()
+    {
+        Assert.That(() => Check(nameof(Model.LongLimit), 5, new() { LongLimit = 7 }), Throws.TypeOf<ArgumentException>());
+        Assert.That(() => Check(nameof(Model.LongLimit), 7, new() { LongLimit = 5 }), Throws.TypeOf<ArgumentException>());
+        Assert.That(Check(nameof(Model.LongLimit), 5L, new() { LongLimit = 7 }), Is.SameAs(ValidationResult.Success));
+    }
+
     [Test]
     public void ErrorNamesThePropertyAsItIsDisplayed()
     {
@@ -164,5 +176,7 @@ internal class MapTests
         public int Value { get; set; }
 
         public int? Limit { get; set; }
+
+        public long LongLimit { get; set; }
     }
 }

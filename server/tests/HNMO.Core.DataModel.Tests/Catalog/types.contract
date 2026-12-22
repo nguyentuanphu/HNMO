@@ -66,7 +66,7 @@ Configuration.BattleZoneDefinition
     Ground Rectangle? virtual [MemberOfAggregate]
     LeftGoal Rectangle? virtual [MemberOfAggregate]
     RightGoal Rectangle? virtual [MemberOfAggregate]
-    public override string ToString()  << Properties.Resources
+    public override string ToString()  << Properties.Resources, ModelResourceProvider
 
 Configuration.Buff
     [Cloneable]
@@ -930,7 +930,7 @@ Configuration.Quests.QuestReward
     ItemReward Item? virtual [MemberOfAggregate]
     AttributeReward AttributeDefinition? virtual
     SkillReward Skill? virtual
-    public override string ToString()  << Properties.Resources
+    public override string ToString()  << Properties.Resources, ModelResourceProvider
 
 Configuration.Rectangle
     [Cloneable]

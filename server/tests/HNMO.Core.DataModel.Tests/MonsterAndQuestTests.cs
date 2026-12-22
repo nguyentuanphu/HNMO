@@ -53,6 +53,17 @@ internal class MonsterAndQuestTests
         Assert.That(new CharacterQuestState { ActiveQuest = quest }.ToString(), Is.EqualTo("#0, Last finished: '', Active: 'Nhiệm vụ A'"));
     }
 
+    /// <summary>The ranges do not depend on each other, whichever is set first.</summary>
+    [Test]
+    public void ViewRangeCanBeLowerThanAttackRange()
+    {
+        var attackFirst = new MonsterDefinition { AttackRange = 8, ViewRange = 3 };
+        var viewFirst = new MonsterDefinition { ViewRange = 3, AttackRange = 8 };
+        Assert.That((attackFirst.AttackRange, attackFirst.ViewRange), Is.EqualTo(((byte)8, (short)3)));
+        Assert.That((viewFirst.AttackRange, viewFirst.ViewRange), Is.EqualTo(((byte)8, (short)3)));
+    }
+
+    /// <summary>The text does not say which culture the value follows, so the test only has a whole number. The culture is unconfirmed.</summary>
     [Test]
     public void MonsterAttributeShowsBoth()
     {
@@ -125,6 +136,26 @@ internal class MonsterAndQuestTests
         Assert.That(QuestDefinitionValidation.GetLimitViolations(Configure([quest], [quest])), Has.Count.EqualTo(1));
         Assert.That(QuestDefinitionValidation.GetLimitViolations(new()), Is.Empty);
         Assert.That(() => QuestDefinitionValidation.GetLimitViolations(null!), Throws.ArgumentNullException);
+    }
+
+    /// <summary>Quests are told apart as objects, not by their names, numbers or counts.</summary>
+    [Test]
+    public void EqualQuestsAreReportedOneByOne()
+    {
+        var (first, second) = (new TestQuest(6) { Name = "Quest A", Group = 7, Number = 8 }, new TestQuest(6) { Name = "Quest A", Group = 7, Number = 8 });
+        var violations = QuestDefinitionValidation.GetLimitViolations(Configure([first, second], [first]));
+        Assert.That(violations, Has.Count.EqualTo(2));
+        Assert.That(violations.Select(x => x.Quest), Is.EqualTo(new[] { first, second }).Using<QuestDefinition>(ReferenceEquals));
+    }
+
+    /// <summary>The rule names all monsters, without a condition.</summary>
+    [Test]
+    public void QuestsOfInactiveMonstersCount()
+    {
+        var quest = new TestQuest(6);
+        var configuration = Configure([quest]);
+        configuration.Monsters.Single().IsActive = false;
+        Assert.That(QuestDefinitionValidation.GetLimitViolations(configuration).Select(x => x.Quest), Is.EqualTo(new[] { quest }));
     }
 
     [Test]
