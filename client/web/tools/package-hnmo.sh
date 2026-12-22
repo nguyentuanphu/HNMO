@@ -123,6 +123,55 @@ if [ -n "$_HNMO_TEST_KEY" ]; then
   HNMO_PACKAGED_PROPS+=("-p:HnmoTestIntegrityPublicKeyPath=$_HNMO_TEST_KEY")
 fi
 
+# The native security library (HNMO.Security.Native) for the systems of this package. It has to be there before the programs
+# are built: they get the list of the systems which really have it (HnmoNativeRequiredRids), so that only a package which came
+# with the library misses it later. HNMO_BUILD_NATIVE_SECURITY=1 builds it, or stops here when it can't be had; without the
+# switch, libraries which are already built are taken along.
+native_lib_name_for_rid() {
+  case "$1" in
+    win-*) echo "HNMO.Security.Native.dll" ;;
+    osx-*) echo "libHNMO.Security.Native.dylib" ;;
+    *) echo "libHNMO.Security.Native.so" ;;
+  esac
+}
+native_lib_path_for_rid() { echo "$SERVER_SOURCE/bin/Release/Native/$1/publish/$(native_lib_name_for_rid "$1")"; }
+case "$RUNTIME" in
+  portable) native_rids=(win-x64 linux-x64 linux-arm64 osx-x64 osx-arm64) ;;
+  macos) native_rids=(osx-x64 osx-arm64) ;;
+  *) native_rids=("$RUNTIME") ;;
+esac
+NATIVE_PROJECT="$SERVER_SOURCE/src/Security/HNMO.Security.Native/HNMO.Security.Native.csproj"
+if [ "${HNMO_BUILD_NATIVE_SECURITY:-0}" = 1 ] && [ "$RUNTIME" != portable ] && [ "$RUNTIME" != macos ]; then
+  if [ ! -f "$(native_lib_path_for_rid "$RUNTIME")" ] || [ "${HNMO_REBUILD_NATIVE_SECURITY:-0}" = 1 ]; then
+    if [ ! -f "$NATIVE_PROJECT" ]; then
+      echo "ERROR: HNMO_BUILD_NATIVE_SECURITY=1 cannot build HNMO.Security.Native (missing $NATIVE_PROJECT) and prebuilt $(native_lib_path_for_rid "$RUNTIME") is absent." >&2
+      exit 1
+    fi
+    echo "Building NativeAOT HNMO.Security.Native for $RUNTIME"
+    dotnet publish "$NATIVE_PROJECT" -c Release -r "$RUNTIME" \
+      "${HNMO_PACKAGED_PROPS[@]}" \
+      -p:DebugType=none -p:DebugSymbols=false -p:GenerateDocumentationFile=false \
+      -p:AllowedReferenceRelatedFileExtensions=.no-related-files -v quiet
+  fi
+fi
+native_required=()
+missing_native=()
+for nrid in "${native_rids[@]}"; do
+  if [ -f "$(native_lib_path_for_rid "$nrid")" ]; then
+    native_required+=("$nrid")
+  else
+    missing_native+=("$nrid/$(native_lib_name_for_rid "$nrid") ($(native_lib_path_for_rid "$nrid"))")
+  fi
+done
+if [ "${HNMO_BUILD_NATIVE_SECURITY:-0}" = 1 ] && [ "${#missing_native[@]}" -gt 0 ]; then
+  echo "ERROR: HNMO_BUILD_NATIVE_SECURITY=1 requires prebuilt native security libraries for $RUNTIME, missing:" >&2
+  printf '  - %s\n' "${missing_native[@]}" >&2
+  exit 1
+fi
+if [ "${#native_required[@]}" -gt 0 ]; then
+  HNMO_PACKAGED_PROPS+=("-p:HnmoNativeRequiredRids=$(IFS=+; echo "${native_required[*]}")")
+fi
+
 if [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; then
   # The newest installed runtime of the version HNMO is built for (net10.0 -> 10.x), not simply the
   # newest one: a newer major version (11) doesn't run it.
@@ -240,57 +289,17 @@ strip_debug_artifacts() {
 }
 strip_debug_artifacts "$OUT/server" "$OUT/web" "$OUT/launcher"
 
-# Optionally bundle prebuilt/native AOT security core library for the target runtime.
-native_lib_name_for_rid() {
-  case "$1" in
-    win-*) echo "HNMO.Security.Native.dll" ;;
-    osx-*) echo "libHNMO.Security.Native.dylib" ;;
-    *) echo "libHNMO.Security.Native.so" ;;
-  esac
-}
+# The native security libraries found above.
 native_lib_name="$(native_lib_name_for_rid "$RUNTIME")"
-NATIVE_PREBUILT="$SERVER_SOURCE/bin/Release/Native/$RUNTIME/publish/$native_lib_name"
-if [ "${HNMO_BUILD_NATIVE_SECURITY:-0}" = 1 ] && [ "$RUNTIME" != portable ] && [ "$RUNTIME" != macos ]; then
-  if [ ! -f "$NATIVE_PREBUILT" ] || [ "${HNMO_REBUILD_NATIVE_SECURITY:-0}" = 1 ]; then
-    if [ -f "$SERVER_SOURCE/src/Security/HNMO.Security.Native/HNMO.Security.Native.csproj" ]; then
-      echo "Building NativeAOT HNMO.Security.Native for $RUNTIME"
-      dotnet publish "$SERVER_SOURCE/src/Security/HNMO.Security.Native/HNMO.Security.Native.csproj" -c Release -r "$RUNTIME" \
-        -p:DebugType=none -p:DebugSymbols=false -p:GenerateDocumentationFile=false \
-        -p:AllowedReferenceRelatedFileExtensions=.no-related-files -v quiet
-    else
-      echo "ERROR: HNMO_BUILD_NATIVE_SECURITY=1 cannot build HNMO.Security.Native (missing $SERVER_SOURCE/src/Security/HNMO.Security.Native/HNMO.Security.Native.csproj) and prebuilt $NATIVE_PREBUILT is absent." >&2
-      exit 1
-    fi
-  fi
-  if [ ! -f "$NATIVE_PREBUILT" ]; then
-    echo "ERROR: HNMO_BUILD_NATIVE_SECURITY=1 requires native security library $NATIVE_PREBUILT for $RUNTIME, but it is missing." >&2
-    exit 1
-  fi
-fi
-if [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; then
-  if [ "$RUNTIME" = macos ]; then
-    native_rids=(osx-x64 osx-arm64)
-  else
-    native_rids=(win-x64 linux-x64 linux-arm64 osx-x64 osx-arm64)
-  fi
-  missing_native=()
-  for nrid in "${native_rids[@]}"; do
-    nfile_name="$(native_lib_name_for_rid "$nrid")"
-    nsrc="$SERVER_SOURCE/bin/Release/Native/$nrid/publish/$nfile_name"
-    if [ -f "$nsrc" ]; then
+if [ "${#native_required[@]}" -gt 0 ]; then
+  for nrid in "${native_required[@]}"; do
+    if [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; then
       mkdir -p "$OUT/server/runtimes/$nrid/native"
-      cp -f "$nsrc" "$OUT/server/runtimes/$nrid/native/$nfile_name"
-    elif [ "${HNMO_BUILD_NATIVE_SECURITY:-0}" = 1 ]; then
-      missing_native+=("$nrid/$nfile_name ($nsrc)")
+      cp -f "$(native_lib_path_for_rid "$nrid")" "$OUT/server/runtimes/$nrid/native/$(native_lib_name_for_rid "$nrid")"
+    else
+      cp -f "$(native_lib_path_for_rid "$nrid")" "$OUT/server/$native_lib_name"
     fi
   done
-  if [ "${HNMO_BUILD_NATIVE_SECURITY:-0}" = 1 ] && [ "${#missing_native[@]}" -gt 0 ]; then
-    echo "ERROR: HNMO_BUILD_NATIVE_SECURITY=1 requires prebuilt native security libraries for $RUNTIME, missing:" >&2
-    printf '  - %s\n' "${missing_native[@]}" >&2
-    exit 1
-  fi
-elif [ -f "$NATIVE_PREBUILT" ]; then
-  cp -f "$NATIVE_PREBUILT" "$OUT/server/$native_lib_name"
 fi
 
 # Layer 3 hardening: obfuscate loose server and bridge assemblies for portable/macos via modular Obfuscar templates.

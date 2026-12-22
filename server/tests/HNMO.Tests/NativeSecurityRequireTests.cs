@@ -165,7 +165,7 @@ public class NativeSecurityRequireTests
                 {
                     Assert.That(loaded.IsNativeLoaded, Is.True);
                     Assert.That(loaded.IsNativeRequired, Is.True);
-                    Assert.That(loaded.GetAbiVersion(), Is.EqualTo(1));
+                    Assert.That(loaded.GetAbiVersion(), Is.EqualTo(2));
                 }
 
                 Assert.That(IntegrityVerifier.TryUseNativeLibrary(nativeLib, requireNative: true), Is.True);
