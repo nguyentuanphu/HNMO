@@ -182,6 +182,53 @@ public class TimeLimitedItemTests
         Assert.That(items.Single(i => i.Definition!.Number == 1).ExpiresAtUtc, Is.Null);
     }
 
+    /// <summary>A failed save after the use delivers a time-limited item or boost only once, with the same end.</summary>
+    [TestCase(TimedPetPrice)]
+    [TestCase(TimedSealPrice)]
+    public async Task FailedSaveDeliversOnlyOnceAsync(int priceSequence)
+    {
+        var player = await this.CreateShopPlayerAsync().ConfigureAwait(false);
+        var storageItem = player.PersistenceContext.CreateNew<CashShopStorageItem>();
+        storageItem.AccountId = player.Account!.GetId();
+        storageItem.ProductSequence = priceSequence;
+        storageItem.PriceSequence = priceSequence;
+        await player.PersistenceContext.SaveChangesAsync().ConfigureAwait(false);
+        var saveFails = true;
+        CashShopActionsTest.SaveFailingContext.Install(player, () => saveFails);
+
+        await this._actions.UseStorageItemAsync(player, 0, priceSequence).ConfigureAwait(false);
+        await this._actions.UseStorageItemAsync(player, 0, priceSequence).ConfigureAwait(false);
+        saveFails = false;
+        await player.SaveProgressAsync().ConfigureAwait(false);
+        await this._actions.UseStorageItemAsync(player, 0, priceSequence).ConfigureAwait(false);
+
+        Assert.That(await player.PersistenceContext.GetCashShopStorageItemsAsync(player.Account!.GetId()).ConfigureAwait(false), Is.Empty);
+        var left = priceSequence == TimedPetPrice
+            ? player.Inventory!.Items.Single().ExpiresAtUtc!.Value - DateTime.UtcNow
+            : player.MagicEffectList.GetActiveEffectsSnapshot().Single().TimeLeft;
+        Assert.That(left, Is.EqualTo(TimeSpan.FromDays(7)).Within(TimeSpan.FromMinutes(1)));
+    }
+
+    /// <summary>A purchase of a time-limited product whose save fails takes no coins and leaves nothing to use.</summary>
+    [TestCase(TimedPetPrice)]
+    [TestCase(TimedSealPrice)]
+    public async Task FailedPurchaseLeavesNoItemAndNoBoostAsync(int priceSequence)
+    {
+        var player = await this.CreateShopPlayerAsync().ConfigureAwait(false);
+        player.Account!.WCoinC = 1000;
+        var saveFails = true;
+        CashShopActionsTest.SaveFailingContext.Install(player, () => saveFails);
+
+        await this._actions.BuyAsync(player, priceSequence, priceSequence, CashShopCoinType.WCoinC).ConfigureAwait(false);
+        saveFails = false;
+        await player.SaveProgressAsync().ConfigureAwait(false);
+        await this._actions.UseStorageItemAsync(player, 0, priceSequence).ConfigureAwait(false);
+
+        Assert.That(player.Account.WCoinC, Is.EqualTo(1000));
+        Assert.That(player.Inventory!.Items, Is.Empty);
+        Assert.That(player.MagicEffectList.GetActiveEffectsSnapshot(), Is.Empty);
+    }
+
     /// <summary>A boost starts at once instead of an item, the same one again adds its time.</summary>
     [Test]
     public async Task SameBoostAddsItsTimeAsync()

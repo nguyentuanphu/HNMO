@@ -124,7 +124,8 @@ public class CashShopActionsTest
     }
 
     /// <summary>
-    /// Tests that the versions of the cash shop are shown, when the player enters the game.
+    /// Tests that the versions of the cash shop are shown, when the player enters the game; only the Arena
+    /// (<c>HNMO_SEASON=arena</c>) has no cash shop and sends none, so its clients keep the shop locked.
     /// </summary>
     [Test]
     public async Task VersionsAreShownWhenEnteringTheGameAsync()
@@ -136,7 +137,7 @@ public class CashShopActionsTest
         await plugIn.PlayerStateChangedAsync(player, PlayerState.CharacterSelection, PlayerState.EnteredWorld).ConfigureAwait(false);
         await plugIn.PlayerStateChangedAsync(player, PlayerState.EnteredWorld, PlayerState.Dead).ConfigureAwait(false);
 
-        GetView(player).Verify(v => v.ShowVersionsAsync(configuration), Times.Once);
+        GetView(player).Verify(v => v.ShowVersionsAsync(configuration), HNMO.Interfaces.HnmoSeasonInstance.IsArena ? Times.Never() : Times.Once());
     }
 
     /// <summary>
