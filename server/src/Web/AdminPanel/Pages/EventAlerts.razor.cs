@@ -29,6 +29,9 @@ public partial class EventAlerts : ComponentBase
     private bool _isSendingTest;
     private int _subscriberCount;
     private IReadOnlyList<EventAlertSentLog> _logs = [];
+    private bool _hasDiscordWebhook;
+    private string _newDiscordWebhookUrl = string.Empty;
+    private bool _removeDiscordWebhook;
 
     [Inject]
     private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;
@@ -45,11 +48,31 @@ public partial class EventAlerts : ComponentBase
     [Inject]
     private ILogger<EventAlerts> Logger { get; set; } = null!;
 
+    [Inject]
+    private IServiceProvider Services { get; set; } = null!;
+
     private static bool IsVi =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
 
     /// <inheritdoc />
     protected override Task OnInitializedAsync() => this.LoadAsync();
+
+    internal static string ResolveTestDiscordWebhookUrl(
+        string? newDiscordWebhookUrl,
+        bool removeDiscordWebhook,
+        string? savedDiscordWebhookUrl,
+        IWebhookSecretProtector? protector)
+    {
+        if (!string.IsNullOrWhiteSpace(newDiscordWebhookUrl))
+        {
+            return WebhookSecretProtection.Protect(
+                newDiscordWebhookUrl,
+                WebhookSecretProtection.EventAlertsWebhookContext,
+                protector);
+        }
+
+        return removeDiscordWebhook ? string.Empty : (savedDiscordWebhookUrl ?? string.Empty);
+    }
 
     private static string FormatSydney(DateTime utc)
     {
@@ -90,6 +113,12 @@ public partial class EventAlerts : ComponentBase
         this.ToastService.ShowSuccess(this.L("Generated new VAPID P-256 keypair (click Save Settings to persist).", "Đã tạo cặp khóa VAPID P-256 mới (bấm Lưu Cài Đặt để áp dụng)."));
     }
 
+    private void StageRemoveDiscordWebhook()
+    {
+        this._removeDiscordWebhook = true;
+        this._newDiscordWebhookUrl = string.Empty;
+    }
+
     private async Task SendTestAlertAsync()
     {
         if (!await this.EnsureAdministratorAsync().ConfigureAwait(true))
@@ -106,6 +135,18 @@ public partial class EventAlerts : ComponentBase
         try
         {
             var store = EventAlertStore.Open(this._configuration.FileName);
+            var (_, _, saved) = await PlugInSettings.ReadStoredAsync<EventAlertsConfiguration>(
+                this.PersistenceContextProvider,
+                typeof(EventAlertsPlugIn),
+                default).ConfigureAwait(true);
+            var dispatchConfig = JsonSerializer.Deserialize<EventAlertsConfiguration>(JsonSerializer.Serialize(this._configuration))
+                ?? new EventAlertsConfiguration();
+            var protector = this.Services?.GetService(typeof(IWebhookSecretProtector)) as IWebhookSecretProtector;
+            dispatchConfig.DiscordWebhookUrl = ResolveTestDiscordWebhookUrl(
+                this._newDiscordWebhookUrl,
+                this._removeDiscordWebhook,
+                saved?.DiscordWebhookUrl,
+                protector);
             var candidate = new EventAlertCandidate(
                 $"test:{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}",
                 "world_boss",
@@ -113,7 +154,7 @@ public partial class EventAlerts : ComponentBase
                 "Thử Nghiệm Thông Báo Sự Kiện",
                 "Web Push + Discord integration test notification.",
                 "Thông báo kiểm tra kết nối Web Push + Discord.");
-            var log = await EventAlertsPlugIn.DispatchCandidateAsync(this._configuration, store, candidate, this.Logger).ConfigureAwait(true);
+            var log = await EventAlertsPlugIn.DispatchCandidateAsync(dispatchConfig, store, candidate, this.Logger).ConfigureAwait(true);
             this._logs = store.ListLogs();
             this._subscriberCount = store.ListSubscriptions().Count;
             this.ToastService.ShowSuccess(this.L(
@@ -139,6 +180,10 @@ public partial class EventAlerts : ComponentBase
             var cfg = saved ?? new EventAlertsConfiguration();
             this._configuration = JsonSerializer.Deserialize<EventAlertsConfiguration>(JsonSerializer.Serialize(cfg))
                 ?? new EventAlertsConfiguration();
+            this._hasDiscordWebhook = !string.IsNullOrWhiteSpace(this._configuration.DiscordWebhookUrl);
+            this._configuration.DiscordWebhookUrl = string.Empty;
+            this._newDiscordWebhookUrl = string.Empty;
+            this._removeDiscordWebhook = false;
 
             var store = EventAlertStore.Open(this._configuration.FileName);
             var (pub, priv) = store.EnsureVapidKeys(this._configuration.VapidPublicKey, this._configuration.VapidPrivateKey);
@@ -170,22 +215,32 @@ public partial class EventAlerts : ComponentBase
         {
             cfg.Enabled = this._isActive;
             cfg.LeadTimeMinutes = Math.Clamp(cfg.LeadTimeMinutes, 0, 30);
-            cfg.DiscordWebhookUrl = (cfg.DiscordWebhookUrl ?? string.Empty).Trim();
             cfg.VapidSubject = string.IsNullOrWhiteSpace(cfg.VapidSubject) ? "mailto:admin@hnmo.local" : cfg.VapidSubject.Trim();
             var store = EventAlertStore.Open(cfg.FileName);
             var (pub, priv) = store.EnsureVapidKeys(cfg.VapidPublicKey, cfg.VapidPrivateKey);
             cfg.VapidPublicKey = pub;
             cfg.VapidPrivateKey = priv;
 
+            var protector = this.Services?.GetService(typeof(IWebhookSecretProtector)) as IWebhookSecretProtector;
+            var (_, _, existingSaved) = await PlugInSettings.ReadStoredAsync<EventAlertsConfiguration>(
+                this.PersistenceContextProvider,
+                typeof(EventAlertsPlugIn),
+                default).ConfigureAwait(true);
+            var toStore = JsonSerializer.Deserialize<EventAlertsConfiguration>(JsonSerializer.Serialize(cfg)) ?? new EventAlertsConfiguration();
+            toStore.DiscordWebhookUrl = !string.IsNullOrWhiteSpace(this._newDiscordWebhookUrl)
+                ? WebhookSecretProtection.Protect(this._newDiscordWebhookUrl, WebhookSecretProtection.EventAlertsWebhookContext, protector)
+                : (this._removeDiscordWebhook
+                    ? string.Empty
+                    : WebhookSecretProtection.ProtectIfLegacyOrKeepStored(existingSaved?.DiscordWebhookUrl, WebhookSecretProtection.EventAlertsWebhookContext, protector));
             var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(cfg, null);
+            serialized.SetConfiguration(toStore, null);
             var json = serialized.CustomConfiguration ?? "{}";
             var id = typeof(EventAlertsPlugIn).GUID;
 
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, false, null, default).ConfigureAwait(true);
+            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, toStore, json, false, null, default).ConfigureAwait(true);
             if (preview["confirmationToken"]?.GetValue<string>() is { } token)
             {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, true, token, default).ConfigureAwait(true);
+                await this.PluginOperations.ReplaceFromPanelAsync(id, toStore, json, true, token, default).ConfigureAwait(true);
             }
 
             var (_, active, _) = await PlugInSettings.ReadStoredAsync<EventAlertsConfiguration>(

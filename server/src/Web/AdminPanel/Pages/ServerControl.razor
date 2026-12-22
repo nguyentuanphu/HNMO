@@ -93,11 +93,25 @@ else
                     }
                     <button type="button" class="btn btn-sm btn-outline-secondary" id="btn-discard-snapshot"
                             disabled="@this._busy"
-                            @onclick="() => this.DiscardSnapshotAsync(latestSnap.Id)">
+                            @onclick="() => this.AskDiscardSnapshotAsync(latestSnap.Id, canRollback)">
                         @L("Discard snapshot", "Bỏ bản chụp này")
                     </button>
                 </div>
             </div>
+            @if (this._discardSnapshotId == latestSnap.Id)
+            {
+                <div class="d-flex flex-wrap gap-2 align-items-center mt-2" id="discard-snapshot-confirm">
+                    <span>@L("This deletes the copy of your game data from before the restore for good. Delete it?", "Thao tác này xóa hẳn bản dữ liệu game trước khi khôi phục. Xóa chứ?")</span>
+                    <button type="button" class="btn btn-sm btn-danger" id="btn-discard-snapshot-yes"
+                            disabled="@this._busy"
+                            @onclick="() => this.DiscardSnapshotAsync(latestSnap.Id)">
+                        @L("Delete it", "Xóa")
+                    </button>
+                    <button type="button" class="btn btn-sm btn-secondary" id="btn-discard-snapshot-cancel" @onclick="() => this._discardSnapshotId = null">
+                        @L("Cancel", "Huỷ")
+                    </button>
+                </div>
+            }
         </div>
     }
     @if (this._status.SeasonSwitches is { Count: > 0 } hubSwitches)
@@ -332,6 +346,18 @@ else
                         @L("Yes, restore", "Có, khôi phục")
                     </button>
                     <button type="button" class="btn btn-sm btn-secondary" id="server-control-restore-cancel" @onclick="() => this._confirmRestoreFile = null">
+                        @L("Cancel", "Huỷ")
+                    </button>
+                </div>
+            }
+            @if (this._restoreLegacyFile is not null)
+            {
+                <div class="alert alert-warning d-flex flex-wrap gap-2 align-items-center" id="server-control-restore-legacy">
+                    <span>@L("This is an older backup, not checksum-verified. Restore it anyway?", "Đây là bản sao lưu cũ, chưa được xác minh mã kiểm tra. Vẫn khôi phục?")</span>
+                    <button type="button" class="btn btn-sm btn-danger" id="server-control-restore-legacy-yes" @onclick="this.RestoreLegacyAsync">
+                        @L("Restore older backup", "Khôi phục bản cũ")
+                    </button>
+                    <button type="button" class="btn btn-sm btn-secondary" id="server-control-restore-legacy-cancel" @onclick="() => this._restoreLegacyFile = null">
                         @L("Cancel", "Huỷ")
                     </button>
                 </div>

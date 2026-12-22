@@ -332,9 +332,11 @@ public sealed class RemoteSeasonSwitchLifecycleTests
         Assert.That((await env.Launcher.StopGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
     }
 
-    [TestCase("s6", true, true, true, false, new[] { "s6", "arena" })]
-    [TestCase("s9", true, true, true, false, new[] { "s9", "arena" })]
+    [TestCase("s6", true, false, true, false, new[] { "s6", "arena" })]
+    [TestCase("s9", false, true, true, false, new[] { "s9", "arena" })]
     [TestCase("classic", false, false, true, true, new[] { "classic", "arena" })]
+    [TestCase("s6", true, true, true, false, new[] { "s6" })]
+    [TestCase("s9", true, true, true, false, new[] { "s9" })]
     [TestCase("arena", true, true, true, true, new[] { "arena" })]
     public async Task EmergencyStop_LastBaseSeason_CascadesGracefulStopToRunningArenaAsync(
         string targetSeason,
@@ -362,9 +364,16 @@ public sealed class RemoteSeasonSwitchLifecycleTests
 
         var stopped = await env.Launcher.ApplyActiveSeasonSwitchesAsync().ConfigureAwait(false);
         Assert.That(stopped, Is.EquivalentTo(expectedStopped));
-        Assert.That(await env.QueryLiveAdminPidAsync("arena").ConfigureAwait(false), Is.Null, "Arena must stop gracefully when its last base season is emergency-stopped.");
-        var arenaEvents = await env.ReadEventsAsync("arena").ConfigureAwait(false);
-        Assert.That(arenaEvents, Does.Contain($"SAVED:{arenaPid}").And.Contain($"EXITED:{arenaPid}:0"));
+        if (expectedStopped.Contains("arena", StringComparer.OrdinalIgnoreCase))
+        {
+            Assert.That(await env.QueryLiveAdminPidAsync("arena").ConfigureAwait(false), Is.Null, "Arena must stop gracefully when its last base season is emergency-stopped.");
+            var arenaEvents = await env.ReadEventsAsync("arena").ConfigureAwait(false);
+            Assert.That(arenaEvents, Does.Contain($"SAVED:{arenaPid}").And.Contain($"EXITED:{arenaPid}:0"));
+        }
+        else
+        {
+            Assert.That(await env.QueryLiveAdminPidAsync("arena").ConfigureAwait(false), Is.EqualTo(arenaPid), "Arena must stay running when another base season remains running.");
+        }
 
         Assert.That((await env.Launcher.StopGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
     }
@@ -374,7 +383,7 @@ public sealed class RemoteSeasonSwitchLifecycleTests
     {
         await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
             s6Enabled: true,
-            s9Enabled: true,
+            s9Enabled: false,
             arenaEnabled: true,
             classicEnabled: false).ConfigureAwait(false);
 

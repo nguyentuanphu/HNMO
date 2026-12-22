@@ -439,18 +439,18 @@ public static class HnmoSeasonInstance
 
     /// <summary>
     /// Returns whether the given enabled flags satisfy Arena's dependency rule:
-    /// Classic enabled, OR both Season 6.3 and Season 9 enabled.
+    /// at least one other playable season enabled (Season 6.3, Season 9, or Classic).
     /// </summary>
     /// <param name="seasonSixEnabled">Whether Season 6.3 is enabled.</param>
     /// <param name="seasonNineEnabled">Whether Season 9 is enabled.</param>
     /// <param name="classicEnabled">Whether Classic 0.97d is enabled.</param>
     /// <returns><c>true</c> if Arena's base season dependencies are enabled.</returns>
     public static bool HasArenaDependencies(bool seasonSixEnabled, bool seasonNineEnabled, bool classicEnabled)
-        => classicEnabled || (seasonSixEnabled && seasonNineEnabled);
+        => seasonSixEnabled || seasonNineEnabled || classicEnabled;
 
     /// <summary>
     /// Returns whether the configured seasons in <paramref name="settings"/> satisfy Arena's dependency rule:
-    /// Classic enabled, OR both Season 6.3 and Season 9 enabled.
+    /// at least one other playable season enabled (Season 6.3, Season 9, or Classic).
     /// </summary>
     /// <param name="settings">Host settings.</param>
     /// <returns><c>true</c> if Arena's base season dependencies are enabled.</returns>
@@ -462,7 +462,7 @@ public static class HnmoSeasonInstance
 
     /// <summary>
     /// Returns whether <paramref name="season"/> should open its GameServer/ChatServer listeners and register playable
-    /// game servers on ConnectServer, enforcing enabled switches, Arena Classic or S6+S9 rule, and 1-season vs. Hub-linked/verified-grandfathered admission.
+    /// game servers on ConnectServer, enforcing enabled switches, Arena requiring one other season (S6.3, S9, or Classic), and 1-season vs. Hub-linked/verified-grandfathered admission.
     /// </summary>
     /// <param name="settings">Host settings.</param>
     /// <param name="season">Season key (null defaults to <see cref="Current"/>).</param>

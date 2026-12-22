@@ -110,8 +110,12 @@ public sealed class MovedButtonsTests
         Assert.That(serverControl, Does.Contain("/api/control/start"));
         Assert.That(serverControl, Does.Contain("/api/control/restart"));
         Assert.That(serverControl, Does.Contain("/api/control/stop"));
-        Assert.That(File.Exists(Path.Combine(Path.GetDirectoryName(FindRepositoryFile("client/web/public/control-recovery.html"))!, "control.html")), Is.False);
-        Assert.That(File.Exists(Path.Combine(Path.GetDirectoryName(FindRepositoryFile("client/web/src/controlRecoveryPage.ts"))!, "controlPage.ts")), Is.False);
+        var publicFolder = Path.GetDirectoryName(FindRepositoryFile("client/web/public/home.html"))!;
+        var sourceFolder = Path.GetDirectoryName(FindRepositoryFile("client/web/src/main.ts"))!;
+        Assert.That(File.Exists(Path.Combine(publicFolder, "control.html")), Is.False);
+        Assert.That(File.Exists(Path.Combine(publicFolder, "control-recovery.html")), Is.False);
+        Assert.That(File.Exists(Path.Combine(sourceFolder, "controlPage.ts")), Is.False);
+        Assert.That(File.Exists(Path.Combine(sourceFolder, "controlRecoveryPage.ts")), Is.False);
     }
 
     /// <summary>Accounts has no Email or VIP button: both have their own pages in the menu (Shared, Shops &amp; trading).</summary>

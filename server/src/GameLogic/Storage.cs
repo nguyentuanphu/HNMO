@@ -24,7 +24,18 @@ public class Storage : IStorage
     /// <param name="numberOfSlots">The number of slots.</param>
     /// <param name="itemStorage">The item storage.</param>
     public Storage(int numberOfSlots, ItemStorage itemStorage)
-        : this(numberOfSlots, 0, 0, itemStorage)
+        : this(numberOfSlots, 0, 0, itemStorage, throwOnOverflow: true)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="Storage"/> class.
+    /// </summary>
+    /// <param name="numberOfSlots">The number of slots.</param>
+    /// <param name="itemStorage">The item storage.</param>
+    /// <param name="throwOnOverflow">Whether to throw an <see cref="ArgumentException"/> when items do not fit.</param>
+    public Storage(int numberOfSlots, ItemStorage itemStorage, bool throwOnOverflow)
+        : this(numberOfSlots, 0, 0, itemStorage, throwOnOverflow)
     {
     }
 
@@ -36,6 +47,19 @@ public class Storage : IStorage
     /// <param name="slotOffset">The slot offset, which means at which <see cref="Item.ItemSlot" /> this instance starts.</param>
     /// <param name="itemStorage">The item storage.</param>
     public Storage(int numberOfSlots, int boxOffset, int slotOffset, ItemStorage itemStorage)
+        : this(numberOfSlots, boxOffset, slotOffset, itemStorage, throwOnOverflow: true)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="Storage" /> class.
+    /// </summary>
+    /// <param name="numberOfSlots">The number of slots.</param>
+    /// <param name="boxOffset">The box offset, which is the first index where the 2-dimensional box starts.</param>
+    /// <param name="slotOffset">The slot offset, which means at which <see cref="Item.ItemSlot" /> this instance starts.</param>
+    /// <param name="itemStorage">The item storage.</param>
+    /// <param name="throwOnOverflow">Whether to throw an <see cref="ArgumentException"/> when items do not fit.</param>
+    public Storage(int numberOfSlots, int boxOffset, int slotOffset, ItemStorage itemStorage, bool throwOnOverflow)
     {
         this.ItemArray = new Item?[numberOfSlots];
         this._rows = (numberOfSlots - boxOffset) / InventoryConstants.RowSize;
@@ -80,9 +104,19 @@ public class Storage : IStorage
 
         if (unfittingItems.Count > 0)
         {
-            throw new ArgumentException($"Some items do not fit into the storage: {string.Join(';', unfittingItems)}");
+            if (throwOnOverflow)
+            {
+                throw new ArgumentException($"Some items do not fit into the storage: {string.Join(';', unfittingItems)}");
+            }
+
+            this.OverflowItems = unfittingItems.AsReadOnly();
         }
     }
+
+    /// <summary>
+    /// Gets the items that could not fit into the storage during initialization when <c>throwOnOverflow</c> is <c>false</c>.
+    /// </summary>
+    public IReadOnlyList<Item> OverflowItems { get; } = [];
 
     /// <inheritdoc/>
     public ItemStorage ItemStorage { get; }
@@ -379,6 +413,41 @@ public class Storage : IStorage
         }
 
         return this.Extensions.OfType<Storage>().Any(extension => extension.TryIncludeStoredBagItem(item));
+    }
+
+    /// <summary>
+    /// Places an item that already belongs to <see cref="ItemStorage"/> into any free slot of this storage or its extensions.
+    /// </summary>
+    /// <param name="item">The already-owned item.</param>
+    /// <returns><c>true</c> if placed; otherwise <c>false</c>.</returns>
+    internal bool TryPlaceExistingItemInAnyFreeSlot(Item item)
+    {
+        var freeSlot = this.CheckInvSpace(item);
+        if (freeSlot is null)
+        {
+            return false;
+        }
+
+        if (this.ContainsSlot(freeSlot.Value))
+        {
+            if (this.AddItemInternal((byte)(freeSlot.Value - this._slotOffset), item))
+            {
+                item.ItemSlot = freeSlot.Value;
+                return true;
+            }
+
+            return false;
+        }
+
+        foreach (var extension in this.Extensions)
+        {
+            if (extension is Storage extStorage && extStorage.TryPlaceExistingItemInAnyFreeSlot(item))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

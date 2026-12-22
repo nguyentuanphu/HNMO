@@ -116,7 +116,7 @@ internal static class HostUpdateWiring
             ArenaEnabled = options.ArenaEnabled,
             ClassicEnabled = options.ClassicEnabled,
         };
-        return UpdateApplier.ResolveHostPortTopology(effective, fallbackAdminPort, standaloneSharedHostOverride);
+        return UpdateApplier.ResolveHostPortTopology(effective, fallbackAdminPort, standaloneSharedHostOverride, seasonNineDataAvailable: options.SeasonNineDataAvailable);
     }
 
     /// <summary>Creates the service and maps its endpoints; it starts once the web app runs.</summary>

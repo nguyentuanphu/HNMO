@@ -170,23 +170,24 @@ public class SeasonsPageTests
 
             var cut = ctx.Render<SeasonsPage>();
 
-            // 1. Turning Arena ON without S9 fails immediately and refuses save.
+            // 1. Turning Arena ON with S6 is allowed when Hub-linked; turning S6 off leaves Arena alone and refuses save.
             cut.Find("#arena-enabled").Change(true);
-            Assert.That(cut.FindAll("#seasons-errors"), Has.Count.EqualTo(1));
-            cut.Find("#save-seasons-btn").Click();
-            Assert.That(fakeService.SavedSettings, Is.Null);
-
-            // 2. Enabling S9 while Arena + S6 are on clears error; turning S6 off fails.
-            cut.Find("#season-nine-enabled").Change(true);
             Assert.That(cut.FindAll("#seasons-errors"), Is.Empty);
             cut.Find("#season-six-enabled").Change(false);
             Assert.That(cut.FindAll("#seasons-errors"), Has.Count.EqualTo(1));
             cut.Find("#save-seasons-btn").Click();
             Assert.That(fakeService.SavedSettings, Is.Null);
 
-            // 3. Turning S9 off while both S6 & S9 are off fails; turning S9 back on (S9 solo) saves cleanly.
-            cut.Find("#arena-enabled").Change(false);
+            // 2. Enabling S9 while Arena is on (S6 off) clears error; turning S9 off leaves Arena alone and refuses save.
+            cut.Find("#season-nine-enabled").Change(true);
+            Assert.That(cut.FindAll("#seasons-errors"), Is.Empty);
             cut.Find("#season-nine-enabled").Change(false);
+            Assert.That(cut.FindAll("#seasons-errors"), Has.Count.EqualTo(1));
+            cut.Find("#save-seasons-btn").Click();
+            Assert.That(fakeService.SavedSettings, Is.Null);
+
+            // 3. Turning Arena off while both S6 & S9 are off fails; turning S9 back on (S9 solo) saves cleanly.
+            cut.Find("#arena-enabled").Change(false);
             Assert.That(cut.FindAll("#seasons-errors"), Has.Count.EqualTo(1));
             cut.Find("#save-seasons-btn").Click();
             Assert.That(fakeService.SavedSettings, Is.Null);
@@ -319,7 +320,7 @@ public class SeasonsPageTests
         }
     }
 
-    /// <summary>Allows saving Classic-only (S6 and S9 off) and refuses turning every realm off or enabling Arena without S6+S9 in EN and VI.</summary>
+    /// <summary>Allows saving Classic-only (S6 and S9 off) and refuses turning every realm off or enabling Arena alone in EN and VI.</summary>
     /// <param name="cultureName">Target UI culture.</param>
     [TestCase("en")]
     [TestCase("vi")]
@@ -360,13 +361,13 @@ public class SeasonsPageTests
             cut.Find("#arena-enabled").Change(true);
             Assert.That(cut.FindAll("#seasons-errors"), Is.Empty);
 
-            // Disabling Classic so only S6/S9 are off must still refuse Arena without Classic or both S6+S9.
+            // Disabling Classic so no other season remains must still refuse Arena alone.
             cut.Find("#classic-enabled").Change(false);
             var arenaErrors = cut.FindAll("#seasons-errors");
             Assert.That(arenaErrors, Has.Count.EqualTo(1));
             var expectedArenaMsg = cultureName == "vi"
-                ? "Đấu trường (Arena) yêu cầu bật Classic hoặc cả Season 6.3 và Season 9."
-                : "Arena requires Classic or both Season 6.3 and Season 9 to be enabled.";
+                ? "Đấu trường (Arena) cần bật thêm một season khác: Season 6.3, Season 9 hoặc Classic."
+                : "Arena needs one other season on: Season 6.3, Season 9 or Classic.";
             Assert.That(arenaErrors[0].TextContent, Does.Contain(expectedArenaMsg));
         }
         finally
@@ -662,7 +663,8 @@ public class SeasonsPageTests
                 {
                     new { season = "s6", state = "ready", downReason = (string?)null },
                     new { season = "s9", state = "stopped", downReason = SeasonAdmissionRules.HubLinkRequiredDownReason },
-                    new { season = "classic", state = "stopped", downReason = SeasonAdmissionRules.HubLinkRequiredDownReason },
+                    new { season = "arena", state = "stopped", downReason = "arena-requires-running-realms" },
+                    new { season = "classic", state = "stopped", downReason = "missing-data" },
                 },
             }));
             app.MapPost("/api/control/seasons/sync", () => Results.Json(
@@ -691,7 +693,8 @@ public class SeasonsPageTests
             cut.WaitForAssertion(() =>
             {
                 Assert.That(cut.Find("#season-s9-down-reason").TextContent, Does.Contain("HNMO Hub").And.Not.Contain("hub-link-required"));
-                Assert.That(cut.Find("#season-classic-down-reason").TextContent, Does.Contain("HNMO Hub").And.Not.Contain("hub-link-required"));
+                Assert.That(cut.Find("#season-arena-down-reason").TextContent, Does.Contain("one other season").And.Not.Contain("arena-requires-running-realms"));
+                Assert.That(cut.Find("#season-classic-down-reason").TextContent, Does.Contain("Data_S9").And.Not.Contain("missing-data"));
             });
 
             // Simulate link cleared server-side just before sync runs.

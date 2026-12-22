@@ -32,6 +32,9 @@ public partial class ServerControl : ComponentBase, IDisposable
     private IReadOnlyList<OldWorldDto> _oldWorlds = [];
     private OldWorldDto? _confirmDeleteOldWorld;
     private string? _restoreAnywayFile;
+    private string? _discardSnapshotId;
+    private bool _restoreAnywayAllowLegacy;
+    private string? _restoreLegacyFile;
     private string? _lastMessageKey;
     private string? _error;
     private string? _errorDetail;
@@ -237,7 +240,15 @@ public partial class ServerControl : ComponentBase, IDisposable
     private static string FormatDownReason(string downReason) =>
         string.Equals(downReason, SeasonAdmissionRules.HubLinkRequiredDownReason, StringComparison.OrdinalIgnoreCase)
             ? Resources.SeasonsHubLimitToggleHint
-            : SanitizeDisplayText(downReason);
+            : string.Equals(downReason, "arena-requires-running-realms", StringComparison.OrdinalIgnoreCase)
+                ? L(
+                    "Arena cannot start until one other season is running: Season 6.3, Season 9 or Classic.",
+                    "Đấu trường (Arena) chưa thể khởi động cho đến khi có một season khác đang chạy: Season 6.3, Season 9 hoặc Classic.")
+                : string.Equals(downReason, "missing-data", StringComparison.OrdinalIgnoreCase)
+                    ? L(
+                        "The Season 9 data pack (Data_S9) is missing from this build.",
+                        "Thiếu gói dữ liệu Season 9 (Data_S9) trong bản cài đặt này.")
+                    : SanitizeDisplayText(downReason);
 
     private static string LauncherRequestFailedText() =>
         L(
@@ -538,26 +549,54 @@ public partial class ServerControl : ComponentBase, IDisposable
         }
 
         this._restoreAnywayFile = null;
+        this._restoreAnywayAllowLegacy = false;
+        this._restoreLegacyFile = null;
         await this.PostActionAsync("/api/control/restore", L($"Restored {file}.", $"Đã khôi phục {file}."), new { fileName = file }).ConfigureAwait(true);
 
-        // i273: the backup lacks a realm database this HNMO has; the launcher said which, and nothing changed. The host
-        // may restore it anyway after reading that.
+        if (this._lastMessageKey == "legacyBackupUnverified")
+        {
+            this._restoreLegacyFile = file;
+        }
+        else if (this._lastMessageKey == "restoreMissingRealms")
+        {
+            // i273: the backup lacks a realm database this HNMO has; the launcher said which, and nothing changed. The host
+            // may restore it anyway after reading that.
+            this._restoreAnywayFile = file;
+        }
+    }
+
+    private async Task RestoreLegacyAsync()
+    {
+        var file = this._restoreLegacyFile;
+        this._restoreLegacyFile = null;
+        if (string.IsNullOrWhiteSpace(file))
+        {
+            return;
+        }
+
+        await this.PostActionAsync("/api/control/restore", L($"Restored {file}.", $"Đã khôi phục {file}."), new { fileName = file, allowLegacyUnverified = true }).ConfigureAwait(true);
         if (this._lastMessageKey == "restoreMissingRealms")
         {
             this._restoreAnywayFile = file;
+            this._restoreAnywayAllowLegacy = true;
         }
     }
 
     private async Task RestoreAnywayAsync()
     {
         var file = this._restoreAnywayFile;
+        var allowLegacy = this._restoreAnywayAllowLegacy;
         this._restoreAnywayFile = null;
+        this._restoreAnywayAllowLegacy = false;
         if (string.IsNullOrWhiteSpace(file))
         {
             return;
         }
 
-        await this.PostActionAsync("/api/control/restore", L($"Restored {file}.", $"Đã khôi phục {file}."), new { fileName = file, allowMissingRealms = true }).ConfigureAwait(true);
+        object body = allowLegacy
+            ? new { fileName = file, allowMissingRealms = true, allowLegacyUnverified = true }
+            : new { fileName = file, allowMissingRealms = true };
+        await this.PostActionAsync("/api/control/restore", L($"Restored {file}.", $"Đã khôi phục {file}."), body).ConfigureAwait(true);
     }
 
     /// <summary>The realms a backup holds, in the host's words (i273).</summary>
@@ -643,11 +682,28 @@ public partial class ServerControl : ComponentBase, IDisposable
             L("Rolled back to the pre-restore snapshot.", "Đã khôi phục về bản chụp trước khi lỗi."),
             new { snapshotId }).ConfigureAwait(true);
 
-    private async Task DiscardSnapshotAsync(string snapshotId) =>
+    /// <summary>Asks first when the snapshot is the way back to the data from before the restore (i369).</summary>
+    /// <param name="snapshotId">The snapshot.</param>
+    /// <param name="holdsData">Whether live data was already changed, so the snapshot may be the only complete copy.</param>
+    private async Task AskDiscardSnapshotAsync(string snapshotId, bool holdsData)
+    {
+        if (holdsData)
+        {
+            this._discardSnapshotId = snapshotId;
+            return;
+        }
+
+        await this.DiscardSnapshotAsync(snapshotId).ConfigureAwait(true);
+    }
+
+    private async Task DiscardSnapshotAsync(string snapshotId)
+    {
+        this._discardSnapshotId = null;
         await this.PostActionAsync(
             "/api/control/restore-snapshots/discard",
             L("Pre-restore snapshot discarded.", "Đã xoá bản chụp trước sự cố."),
-            new { snapshotId }).ConfigureAwait(true);
+            new { snapshotId, confirm = true }).ConfigureAwait(true);
+    }
 
     private async Task ToggleAutoStartAsync(ChangeEventArgs args)
     {

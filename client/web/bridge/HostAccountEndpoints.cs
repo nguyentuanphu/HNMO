@@ -1,4 +1,4 @@
-// The host account on the control page: the first Administrator is made here (no default password ships), and a lost
+// The host account: the first Administrator is made here (no default password ships), and a lost
 // password is reset by a command on this computer. Everything goes through the admin panel, which owns the admin users
 // (server/src/Web/AdminPanel/Auth/HostSetupEndpoints.cs); this program only passes the request on, from this computer
 // only (HostOnly), and never logs what is sent (it holds a password).
@@ -248,8 +248,7 @@ internal static class HostAccountEndpoints
     private const int MaxBodyBytes = 8 * 1024;
 
     /// <summary>
-    /// Written once the host account exists. Used by <c>/control</c> (redirects to admin <c>/server-control</c> when the
-    /// admin panel is up, serves <c>control-recovery.html</c> when it is down) and by the launcher's first-run check.
+    /// Written once the host account exists. Used by the launcher's first-run check.
     /// Kept separate from <c>setup-complete.json</c> (fallback game-name marker), which a packaged install never writes.
     /// </summary>
     public const string HostAccountReadyFileName = "host-account-ready.json";
@@ -288,7 +287,7 @@ internal static class HostAccountEndpoints
                 if (!hostAccountReady && databaseReady && !needsFirstAccount)
                 {
                     // A3: an install from before host-account-ready.json already has its host account. Note it once, so later
-                    // starts clear firstRun and /control redirects to /server-control when the admin panel is up (or serves control-recovery.html when down).
+                    // starts clear firstRun.
                     await TryWriteHostAccountReadyAsync(hostAccountReadyPath, app.Logger, ctx.RequestAborted).ConfigureAwait(false);
                     hostAccountReady = IsHostAccountReady();
                 }

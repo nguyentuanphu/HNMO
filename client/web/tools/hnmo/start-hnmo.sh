@@ -2,7 +2,7 @@
 # Starts HNMO: the save game database, the game server with its admin panel, and the web game.
 # No browser is opened automatically (console-only progress and sign-up / control addresses).
 # Silent background mode by default (owner's choice: no Terminal window stays open); stop with
-# ./stop-hnmo.sh or "Stop HNMO" in the admin panel / control page.
+# ./stop-hnmo.sh or "Stop HNMO" in the admin panel.
 # Visible console mode: pass --foreground (or --window / --console) or set "ConsoleWindow": true
 # in save/hnmo-settings.json (or HNMO_FOREGROUND=1 / HNMO_WINDOW=1).
 set -euo pipefail
@@ -17,9 +17,11 @@ fi
 #   ./start-hnmo.sh --reset-admin-password [--name admin]
 # Before you install an HNMO older than 1.0.9 (HNMO must be running): puts the Season 6.3 data back where it looks for it.
 #   ./start-hnmo.sh --move-world-data-back
+# Gets the game data back after a restore or an update that stopped halfway (HNMO must be running):
+#   ./start-hnmo.sh --rescue
 cli=""
 case "${1:-}" in
-  --create-admin|--reset-admin-password|--move-world-data-back) cli=1 ;;
+  --create-admin|--reset-admin-password|--move-world-data-back|--rescue) cli=1 ;;
 esac
 
 foreground="${HNMO_FOREGROUND:-${HNMO_WINDOW:-}}"
