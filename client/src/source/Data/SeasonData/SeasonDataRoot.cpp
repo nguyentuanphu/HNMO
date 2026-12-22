@@ -958,7 +958,17 @@ bool VerifyClientIntegrity(
         }
     }
 
-    for (const char* req : {"hnmo.exe", "game/hnmo-game.exe", "data/hnmo.pak", "data/hnmo.pak.manifest.json", "data/hnmo.pak.manifest.json.sig"})
+    // The files each platform's package must list. On macOS the root is HNMO.app/Contents/Resources: the game is a bundle
+    // inside it, and the launcher (HNMO.app/Contents/MacOS/HNMO) lies outside the root. Same lists as CLIENT_LAYOUTS in
+    // client/web/tools/package-signing.py.
+#ifdef __APPLE__
+    static constexpr const char* RequiredFiles[] = {
+        "hnmo-game.app/contents/macos/main", "data/hnmo.pak", "data/hnmo.pak.manifest.json", "data/hnmo.pak.manifest.json.sig"};
+#else
+    static constexpr const char* RequiredFiles[] = {
+        "hnmo.exe", "game/hnmo-game.exe", "data/hnmo.pak", "data/hnmo.pak.manifest.json", "data/hnmo.pak.manifest.json.sig"};
+#endif
+    for (const char* req : RequiredFiles)
     {
         if (seenLower.count(req) == 0)
         {
