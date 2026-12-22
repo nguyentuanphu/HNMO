@@ -121,17 +121,37 @@ internal class RandomSourceTests
         Assert.That(seen, Is.EqualTo(Enumerable.Range(0, 10)));
     }
 
+    /// <summary>Long-lived objects keep the static source, and any thread may call them.</summary>
     [Test]
-    public void EachThreadHasItsOwnStaticSource()
+    public void StoredStaticSourceCanBeUsedByManyThreadsAtOnce()
     {
-        var mine = Rand.GetRandomizer();
-        IRandomSource? other = null;
-        var thread = new Thread(() => other = Rand.GetRandomizer());
-        thread.Start();
-        thread.Join();
+        const int threadCount = 8;
+        const int drawCount = 500_000;
+        var stored = Rand.GetRandomizer();
+        var draws = new double[threadCount * drawCount];
+        using var start = new Barrier(threadCount);
+        var threads = Enumerable.Range(0, threadCount).Select(number => new Thread(() =>
+        {
+            for (var i = 0; i < drawCount; i++)
+            {
+                if (i % 5000 == 0)
+                {
+                    // Start together again and again, because a busy machine could run the threads one after another.
+                    start.SignalAndWait();
+                }
 
-        Assert.That(Rand.GetRandomizer(), Is.SameAs(mine));
-        Assert.That(other, Is.Not.Null.And.Not.SameAs(mine));
+                draws[(number * drawCount) + i] = stored.NextDouble();
+            }
+        })).ToList();
+        threads.ForEach(thread => thread.Start());
+        threads.ForEach(thread => thread.Join());
+
+        Array.Sort(draws);
+        var repeated = Enumerable.Range(1, draws.Length - 1).Count(i => draws[i] == draws[i - 1]);
+        Assert.That(repeated, Is.LessThan(5), "By chance, even one repeated value is rare");
+        Assert.That(draws[0], Is.GreaterThanOrEqualTo(0.0));
+        Assert.That(draws[^1], Is.LessThan(1.0));
+        Assert.That(draws.Average(), Is.EqualTo(0.5).Within(0.01));
     }
 
     [Test]

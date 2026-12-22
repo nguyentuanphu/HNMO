@@ -109,6 +109,12 @@ public sealed class GridStorage<TItem>
 
     private bool FitsHere(int slot, TItem item)
     {
+        if (this._items[slot - this.Layout.FirstSlot] is not null)
+        {
+            // An item without width or height covers no cell, but it still takes its slot.
+            return false;
+        }
+
         if (slot >= this.Layout.FirstGridSlot)
         {
             var (row, column) = Math.DivRem(slot - this.Layout.FirstGridSlot, StorageLayout.Columns);

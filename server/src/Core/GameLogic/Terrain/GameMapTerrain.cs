@@ -13,8 +13,10 @@ public class GameMapTerrain
     public const int SideLength = 256;
 
     private const int HeaderLength = 3;
+    private const int OpenTilesWithoutData = 32_767;
     private const byte SafezoneFlag = 0x01;
     private const byte WallFlag = 0x04;
+    private const byte UncoveredTile = 0x02;
     private const byte WalkableGridValue = 0x01;
     private const byte SafezoneGridValue = 0x80;
 
@@ -25,7 +27,7 @@ public class GameMapTerrain
     /// <summary>
     /// Initializes a new instance of the <see cref="GameMapTerrain"/> class.
     /// </summary>
-    /// <param name="terrainData">The content of the terrain file; <c>null</c> for an open map without a safezone.</param>
+    /// <param name="terrainData">The content of the terrain file; <c>null</c> opens about the first half of the map.</param>
     public GameMapTerrain(byte[]? terrainData)
     {
         this.LoadTerrainData(terrainData);
@@ -44,14 +46,16 @@ public class GameMapTerrain
 
     /// <summary>Replaces the terrain.</summary>
     /// <param name="terrainData">
-    /// The content of the terrain file: a header of 3 bytes, then one byte per tile, row by row. Missing tiles are open.
-    /// Surplus bytes start again at the first tile and replace it. <c>null</c> opens the whole map.
+    /// The content of the terrain file: a header of 3 bytes, then one byte per tile, row by row. Tiles without a byte are
+    /// neither walkable nor safe, but they don't block sight. Surplus bytes start again at the first tile and replace it.
+    /// <c>null</c> opens the first 32,767 tiles.
     /// </param>
-    /// <exception cref="ArgumentOutOfRangeException">The data is shorter than its header.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The data is shorter than its header. The terrain stays as it was.</exception>
     public void LoadTerrainData(byte[]? terrainData)
     {
-        var tiles = terrainData is null ? default : terrainData.AsSpan(HeaderLength);
+        var tiles = terrainData is null ? new byte[OpenTilesWithoutData] : terrainData.AsSpan(HeaderLength);
         var flags = new byte[SideLength * SideLength];
+        Array.Fill(flags, UncoveredTile);
         for (var i = 0; i < tiles.Length; i++)
         {
             flags[i % flags.Length] = tiles[i];
@@ -85,7 +89,7 @@ public class GameMapTerrain
     }
 
     /// <summary>Selects a random walkable tile outside of the safezone.</summary>
-    /// <param name="randomizer">The random source; by default the one of the current thread.</param>
+    /// <param name="randomizer">The random source; by default the static one.</param>
     /// <returns>The tile, or <c>null</c> (without a draw) when there is none.</returns>
     public (byte X, byte Y)? RandomWalkableCoordinate(IRandomizer? randomizer = null)
     {
