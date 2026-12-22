@@ -408,6 +408,11 @@ internal sealed class BotNavigator : AsyncDisposable
     /// <summary>The map on which the target of the current trip stands.</summary>
     private GameMap? _tripMap;
 
+    /// <summary>
+    /// The Zen which the current shopping trip leaves untouched (see <see cref="GetHuntingFare"/>).
+    /// </summary>
+    private long _shoppingFareReserve;
+
     /// <summary>Target position of the current buff trip, or null, if there is none.</summary>
     private Point? _buffTarget;
 
@@ -880,6 +885,7 @@ internal sealed class BotNavigator : AsyncDisposable
     internal ValueTask<bool> TryShopAsync(GameMap map)
         => this.TryShoppingAsync(map, map.Terrain.SafezoneMap[this._player.Position.X, this._player.Position.Y], CancellationToken.None);
 
+    /// <summary>
     /// <summary>
     /// Runs one step of a buff trip, starting one if it is due and the bot needs it.
     /// </summary>
@@ -1743,7 +1749,8 @@ internal sealed class BotNavigator : AsyncDisposable
             // not-thread-safe persistence context. The same rule as for every other bot-initiated mutation,
             // see PendingBotActions. The jewels are spent right after the trade, in the same tick.
             var errandWarpTicks = this._errandWarpTicks;
-            this._player.PendingBotActions.Enqueue(() => this.TradeAndUpgradeAsync(map, target, errandWarpTicks));
+            var fareReserve = this._shoppingFareReserve;
+            this._player.PendingBotActions.Enqueue(() => this.TradeAndUpgradeAsync(map, target, errandWarpTicks, fareReserve));
 
             this._shoppingTarget = null;
             this._player.IsOnShoppingTrip = false;
@@ -1758,7 +1765,7 @@ internal sealed class BotNavigator : AsyncDisposable
         }
 
         this._nextShoppingCheckUtc = this.UtcNow + ShoppingCheckInterval;
-        if (BotTestWorld.IsLeftOut(this._player, BotTestParts.Shop) || !BotShoppingHandler.NeedsShopping(this._player))
+        if (BotTestWorld.IsLeftOut(this._player, BotTestParts.Shop) || !BotShoppingHandler.NeedsShopping(this._player, this.GetHuntingFare))
         {
             return false;
         }
@@ -1785,6 +1792,8 @@ internal sealed class BotNavigator : AsyncDisposable
             return false;
         }
 
+        this._shoppingFareReserve = this.GetHuntingFare();
+
         // Merchants stand in town: when out in the field, warp to the map's safezone first (like using
         // a town portal scroll), then walk over to the merchant.
         if (!inSafezone
@@ -1808,9 +1817,10 @@ internal sealed class BotNavigator : AsyncDisposable
     /// <param name="map">The current map.</param>
     /// <param name="merchantPosition">The position of the merchant.</param>
     /// <param name="errandWarpTicks">The time of the last warp home for an errand (see <see cref="IsInWarpCooldown"/>).</param>
-    private async ValueTask TradeAndUpgradeAsync(GameMap map, Point merchantPosition, long errandWarpTicks)
+    /// <param name="fareReserve">The Zen the potion purchases leave untouched.</param>
+    private async ValueTask TradeAndUpgradeAsync(GameMap map, Point merchantPosition, long errandWarpTicks, long fareReserve)
     {
-        if (await BotShoppingHandler.TryTradeAsync(this._player, map, merchantPosition).ConfigureAwait(false))
+        if (await BotShoppingHandler.TryTradeAsync(this._player, map, merchantPosition, fareReserve).ConfigureAwait(false))
         {
             await BotJewelHandler.TryUpgradeGearAsync(this._player).ConfigureAwait(false);
             await this._store.TryOpenAsync().ConfigureAwait(false);
@@ -3228,6 +3238,57 @@ internal sealed class BotNavigator : AsyncDisposable
         var floor = this.MasterExperienceFloor();
         return (floor > 0 && this.TryPickBetterMapCore(judge, escape, floor, out warp, out mapDefinition, out monsterLevel))
                || this.TryPickBetterMapCore(judge, escape, 0, out warp, out mapDefinition, out monsterLevel);
+    }
+
+    /// <summary>
+    /// Gets the fare of the warp to the strongest hunting ground the bot can safely fight on, other than
+    /// the one it stands on: the Zen it must not spend in town, or it can't get back there.
+    /// </summary>
+    /// <returns>The fare; 0 if no legal warp leads to a hunting ground.</returns>
+    /// <remarks>
+    /// The same judgement as <see cref="TryPickBetterMap"/>, but regardless of the Zen the bot holds right
+    /// now. The map choice spreads the bots over the runners-up too; with the fare to the strongest ground
+    /// in its pocket, the bot can always afford at least that one.
+    /// </remarks>
+    private long GetHuntingFare()
+    {
+        var floor = this.MasterExperienceFloor();
+        return (floor > 0 ? this.GetHuntingFareCore(floor) : null)
+               ?? this.GetHuntingFareCore(0)
+               ?? 0;
+    }
+
+    /// <summary>
+    /// Gets the fare of the warp to the strongest hunting ground (see <see cref="GetHuntingFare"/>),
+    /// counting only monsters of at least <paramref name="minimumMonsterLevel"/>.
+    /// </summary>
+    /// <param name="minimumMonsterLevel">The lowest monster level worth counting.</param>
+    /// <returns>The fare; <c>null</c> if no legal warp leads to such a hunting ground.</returns>
+    private long? GetHuntingFareCore(int minimumMonsterLevel)
+    {
+        long? fare = null;
+        var bestLevel = 0;
+        foreach (var candidate in this._player.GameContext.Configuration.Maps)
+        {
+            // The whole map is an upper bound for every part of it, and cheap to judge.
+            if (this.BestSafeLevel(candidate, minimumMonsterLevel) <= bestLevel
+                || candidate.TryGetRequirementError(this._player, out _)
+                || !HasWalkableSpawnGate(candidate))
+            {
+                continue;
+            }
+
+            foreach (var (warp, level) in this.GetHuntingWarps(candidate, minimumMonsterLevel))
+            {
+                if (level > bestLevel)
+                {
+                    bestLevel = level;
+                    fare = warp.Costs;
+                }
+            }
+        }
+
+        return fare;
     }
 
     /// <summary>
