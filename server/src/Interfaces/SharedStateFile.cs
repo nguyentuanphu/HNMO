@@ -22,6 +22,9 @@ using System.Threading;
 /// </remarks>
 public static class SharedStateFile
 {
+    /// <summary>What <see cref="KeepDamagedCopy"/> adds to the name; such a copy stays on its computer, in no backup.</summary>
+    public const string DamagedCopyExtension = ".damaged";
+
     /// <summary>How long a writer waits for another one before it writes without the lock (never stop for it).</summary>
     public static readonly TimeSpan LockWait = TimeSpan.FromSeconds(5);
 
@@ -68,7 +71,7 @@ public static class SharedStateFile
     {
         try
         {
-            File.Copy(stateFile, stateFile + ".damaged", overwrite: true);
+            File.Copy(stateFile, stateFile + DamagedCopyExtension, overwrite: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

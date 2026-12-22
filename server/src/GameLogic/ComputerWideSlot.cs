@@ -140,6 +140,13 @@ internal static class ComputerWideSlot
         return true;
     }
 
+    /// <summary>Whether only programs of other folders are known at a slot.</summary>
+    /// <param name="name">The slot's name.</param>
+    /// <param name="folder">The folder's code.</param>
+    /// <returns><c>false</c> also where the system doesn't tell, or while the program that is taking the slot hasn't said its folder yet.</returns>
+    public static bool IsAnotherFolders(string name, string folder)
+        => OperatingSystem.IsLinux() && FoldersAt(name) is { Count: > 0 } folders && !folders.Contains(folder);
+
     private static string MemberNameOf(string name, string folder) => $"{name}.{folder}.{Guid.NewGuid().ToString("N")[..8]}";
 
     /// <summary>The folders whose programs hold a slot now; none where the system doesn't tell (the slot's own name still decides).</summary>

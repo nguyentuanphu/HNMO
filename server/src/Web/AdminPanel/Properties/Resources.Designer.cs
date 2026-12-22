@@ -17129,6 +17129,9 @@ namespace HNMO.Web.AdminPanel.Properties {
         public static string SeasonsHubLimitArenaHint => ResourceManager.GetString("SeasonsHubLimitArenaHint", resourceCulture)!;
 
         /// <summary>Looks up a localized string.</summary>
+        public static string SeasonsGrandfatherProbeFailedHint => ResourceManager.GetString("SeasonsGrandfatherProbeFailedHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
         public static string RawEditorTypeNotAllowed => ResourceManager.GetString("RawEditorTypeNotAllowed", resourceCulture)!;
 
         /// <summary>Looks up a localized string.</summary>

@@ -62,5 +62,6 @@ __SEARCH_PATHS__
     <SkipType name="StartupStage" skipMethods="true" skipProperties="true" skipFields="true" />
     <SkipType name="BridgeJsonContext" skipMethods="true" skipProperties="true" skipFields="true" />
     <SkipType name="BridgeJsonContext/*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="DataLayoutMigration/*" skipMethods="true" skipProperties="true" skipFields="true" />
   </Module>
 </Obfuscator>

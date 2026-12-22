@@ -43,9 +43,88 @@ public partial class LicenceConcurrencyL6Tests
         Assert.That(state.HeartbeatStatus, Is.EqualTo(DeveloperHub.ConfirmComputerStatus));
 
         DeveloperHub.BeginHubContact(DateTime.UtcNow);
+        DeveloperHub.RunOnForTests(Grace - TimeSpan.FromHours(1));
         Assert.That(LicensedPlayerLimit.ApplyLicence(licence, DateTime.UtcNow + Grace - TimeSpan.FromHours(1)), Is.EqualTo(50));
+        DeveloperHub.RunOnForTests(TimeSpan.FromHours(2));
         Assert.That(LicensedPlayerLimit.ApplyLicence(licence, DateTime.UtcNow + Grace + TimeSpan.FromHours(1)), Is.EqualTo(10));
         Assert.That(LicensedPlayerLimit.IsWaitingForConfirmation, Is.True);
+    }
+
+    /// <summary>A clock that jumps ahead while the server runs doesn't end the days, whether this run or an earlier one noted the first use.</summary>
+    /// <param name="wasRestarted">Whether an earlier run noted it.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public void NewComputer_ClockJumpsAheadWhileRunning_KeepsThePlan(bool wasRestarted)
+    {
+        var licence = this.UsePlanOfFormerComputer("lic-new-jump");
+        var now = DateTime.UtcNow;
+        DeveloperHub.BeginHubContact(now);
+        Assert.That(LicensedPlayerLimit.ApplyLicence(licence, now), Is.EqualTo(50));
+        if (wasRestarted)
+        {
+            DeveloperHub.ResetMemoryState();
+            DeveloperHub.BeginHubContact(now);
+        }
+
+        Assert.That(LicensedPlayerLimit.ApplyLicence(licence, now.AddDays(60)), Is.EqualTo(50));
+        Assert.That(LicensedPlayerLimit.ApplyLicence(licence, now.AddMinutes(1)), Is.EqualTo(50), "clock put right");
+
+        DeveloperHub.RunOnForTests(Grace + TimeSpan.FromHours(1));
+        Assert.That(LicensedPlayerLimit.ApplyLicence(licence, now + Grace + TimeSpan.FromHours(1)), Is.EqualTo(10), "the days are over");
+    }
+
+    /// <summary>
+    /// A first use noted with a clock that is behind, but not behind the hub's last confirmation: when the clock is put right during
+    /// that run, the note moves with it, so the host has all 14 days, also after a restart and in the folder's other realms.
+    /// </summary>
+    [Test]
+    public void NewComputer_ClockPutRightDuringTheRun_MovesTheFirstUse()
+    {
+        var licence = this.UsePlanOfFormerComputer("lic-behind");
+        var right = DateTime.UtcNow;
+        var behind = right.AddDays(-15);
+        DeveloperHub.BeginHubContact(behind);
+        Assert.That(LicensedPlayerLimit.ApplyLicence(licence, behind), Is.EqualTo(50));
+
+        DeveloperHub.RunOnForTests(TimeSpan.FromHours(1));
+        Assert.That(LicensedPlayerLimit.ApplyLicence(licence, right.AddHours(1)), Is.EqualTo(50), "clock put right");
+        Assert.Multiple(() =>
+        {
+            Assert.That(DeveloperHub.ReadState().NewComputerSinceUtc, Is.EqualTo(right).Within(TimeSpan.FromMinutes(1)));
+            Assert.That(LicenceHighWaterStore.Read("lic-behind", RealMachine).Record?.NewComputerSinceUtc?.UtcDateTime, Is.EqualTo(right).Within(TimeSpan.FromMinutes(1)));
+        });
+
+        DeveloperHub.RunOnForTests(TimeSpan.FromDays(2));
+        Assert.That(LicensedPlayerLimit.ApplyLicence(licence, right.AddDays(2).AddHours(1)), Is.EqualTo(50), "the corrected clock counts now");
+
+        DeveloperHub.ResetMemoryState();
+        DeveloperHub.BeginHubContact(right.AddDays(3));
+        Assert.That(LicensedPlayerLimit.ApplyLicence(licence, right.AddDays(3)), Is.EqualTo(50), "after a restart");
+        DeveloperHub.RunOnForTests(TimeSpan.FromDays(12));
+        Assert.That(LicensedPlayerLimit.ApplyLicence(licence, right.AddDays(15)), Is.EqualTo(10), "the days are over");
+    }
+
+    /// <summary>A realm that read the first use another realm noted takes it over again when that realm put it right.</summary>
+    [Test]
+    public void NewComputer_FirstUsePutRightByAnotherRealm_Counts()
+    {
+        var licence = this.UsePlanOfFormerComputer("lic-behind-other");
+        var right = DateTime.UtcNow;
+        var behind = right.AddDays(-15);
+        Assert.That(LicensedPlayerLimit.ApplyLicence(licence, behind), Is.EqualTo(50));
+        DeveloperHub.ResetMemoryState();
+        DeveloperHub.BeginHubContact(behind);
+        Directory.Delete(LicenceHighWaterStore.StoreDirectoryOverrideForTests!, recursive: true);
+        Assert.That(LicensedPlayerLimit.ApplyLicence(licence, behind), Is.EqualTo(50), "read from the save folder and noted for the computer");
+
+        DeveloperHub.ChangeState(s => s.NewComputerSinceUtc = right);
+        Assert.That(LicenceHighWaterStore.NoteNewComputer("lic-behind-other", RealMachine, right, misnotedUtc: behind), Is.EqualTo(new DateTimeOffset(right)));
+        DeveloperHub.RunOnForTests(TimeSpan.FromDays(2));
+        Assert.That(LicensedPlayerLimit.ApplyLicence(licence, right.AddHours(1)), Is.EqualTo(50));
+        Assert.That(LicensedPlayerLimit.ApplyLicence(licence, right.AddHours(1)), Is.EqualTo(50));
+        DeveloperHub.RunOnForTests(TimeSpan.FromDays(2));
+        Assert.That(LicensedPlayerLimit.ApplyLicence(licence, right.AddDays(2)), Is.EqualTo(50));
+        Assert.That(DeveloperHub.ReadState().NewComputerSinceUtc, Is.EqualTo(right));
     }
 
     /// <summary>The first day on this computer counts, wherever one of the two notes of it was lost.</summary>

@@ -70,7 +70,8 @@ public static class SignedFeaturePolicyEvaluator
                 ExpiresAt: claims.ExpiresAt,
                 Message: result.Message,
                 FolderLimitEnforced: claims.FolderLimitEnforced,
-                SeasonSwitches: claims.SeasonSwitches ?? []);
+                SeasonSwitches: claims.SeasonSwitches ?? [],
+                DeveloperMachine: claims.DeveloperMachine);
         }
 
         var retainedGlobal = NormalizeFeatureList(lastVerifiedGlobalDisable);

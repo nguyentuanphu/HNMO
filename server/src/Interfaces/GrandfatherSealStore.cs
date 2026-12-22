@@ -35,7 +35,9 @@ public static class GrandfatherSealStore
     private const int SecretKeySize = 32;
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     private static readonly object Sync = new();
+    private static readonly Dictionary<string, string[]> LastUnknownBySaveDir = new(StringComparer.OrdinalIgnoreCase);
     private static Func<string, IReadOnlyList<string>>? _registeredDatabaseProbe;
+    private static Func<string, Pre108ProbeResult>? _registeredTriStateDatabaseProbe;
 
     /// <summary>Gets or sets a value indicating whether seal reads/writes are disabled (set in <c>-demo</c> mode).</summary>
     public static bool DisableForDemo { get; set; }
@@ -48,6 +50,9 @@ public static class GrandfatherSealStore
 
     /// <summary>Gets or sets a probe delegate detecting genuine pre-1.0.8 realm data (tests).</summary>
     internal static Func<string, IReadOnlyList<string>>? Pre108RealmsProbeOverrideForTests { get; set; }
+
+    /// <summary>Gets or sets a tri-state probe delegate detecting genuine pre-1.0.8 realm data or errors (tests).</summary>
+    internal static Func<string, Pre108ProbeResult>? Pre108TriStateProbeOverrideForTests { get; set; }
 
     /// <summary>Gets or sets a Unix secret override delegate for tests (returns <see langword="null"/> to simulate missing/unreadable key).</summary>
     internal static Func<byte[]?>? UnixSecretOverrideForTests { get; set; }
@@ -64,20 +69,37 @@ public static class GrandfatherSealStore
         lock (Sync)
         {
             _registeredDatabaseProbe = probe;
+            if (probe is null)
+            {
+                _registeredTriStateDatabaseProbe = null;
+                LastUnknownBySaveDir.Clear();
+            }
         }
     }
 
     /// <summary>
-    /// Reads the permanent once-only grandfather record for <paramref name="saveDirectory"/>, or performs
-    /// the single first-1.0.8-start check against genuine pre-1.0.8 realm data and permanently records
-    /// <c>checked = true</c> so subsequent boots never re-grant.
+    /// Registers the process-wide tri-state PostgreSQL pre-1.0.8 realm probe once database configuration is ready.
+    /// </summary>
+    /// <param name="probe">Tri-state probe returning found and unknown canonical season keys, or <see langword="null"/> to clear.</param>
+    public static void RegisterPre108TriStateDatabaseProbe(Func<string, Pre108ProbeResult>? probe)
+    {
+        lock (Sync)
+        {
+            _registeredTriStateDatabaseProbe = probe;
+            if (probe is null)
+            {
+                LastUnknownBySaveDir.Clear();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Returns canonical seasons whose pre-1.0.8 database probe failed on the most recent unsealed check
+    /// for <paramref name="saveDirectory"/>.
     /// </summary>
     /// <param name="saveDirectory">Host <c>save</c> directory path.</param>
-    /// <param name="pre108RealmsProbe">Optional probe returning canonical seasons with genuine pre-1.0.8 data.</param>
-    /// <returns>Verified grandfathered canonical seasons (empty if none or already checked without grant).</returns>
-    public static string[] EvaluateOrRecordFirstStart(
-        string saveDirectory,
-        Func<string, IReadOnlyList<string>>? pre108RealmsProbe = null)
+    /// <returns>Canonical season keys whose database check failed, or empty if sealed or none failed.</returns>
+    public static string[] GetLastUnknownSeasons(string saveDirectory)
     {
         if (DisableForDemo || string.IsNullOrWhiteSpace(saveDirectory))
         {
@@ -85,41 +107,131 @@ public static class GrandfatherSealStore
         }
 
         var normalizedSaveDir = Path.GetFullPath(saveDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        lock (Sync)
+        {
+            if (TryReadExisting(normalizedSaveDir, ForceUnixFormatForTests || !OperatingSystem.IsWindows(), out var existing, out _)
+                && existing is not { Checked: false })
+            {
+                LastUnknownBySaveDir.Remove(normalizedSaveDir);
+                return [];
+            }
+
+            return LastUnknownBySaveDir.TryGetValue(normalizedSaveDir, out var unknown)
+                ? [.. unknown]
+                : [];
+        }
+    }
+
+    /// <summary>
+    /// Reads the permanent once-only grandfather record for <paramref name="saveDirectory"/>, or performs
+    /// the single first-1.0.8-start check against genuine pre-1.0.8 realm data and permanently records
+    /// <c>checked = true</c> so subsequent boots never re-grant (unless a database check failed).
+    /// </summary>
+    /// <param name="saveDirectory">Host <c>save</c> directory path.</param>
+    /// <param name="pre108RealmsProbe">Optional probe returning canonical seasons with genuine pre-1.0.8 data.</param>
+    /// <returns>Verified grandfathered canonical seasons (empty if none or already checked without grant).</returns>
+    public static string[] EvaluateOrRecordFirstStart(
+        string saveDirectory,
+        Func<string, IReadOnlyList<string>>? pre108RealmsProbe = null)
+        => EvaluateOrRecordFirstStartWithStatus(saveDirectory, pre108RealmsProbe, null).GrantedSeasons;
+
+    /// <summary>
+    /// Reads the permanent once-only grandfather record for <paramref name="saveDirectory"/>, or performs
+    /// the first-1.0.8-start check against genuine pre-1.0.8 realm data. When any realm's database check
+    /// returns <see cref="Pre108DatabaseProbeState.NotKnown"/>, no seal is written and the current start
+    /// decides from what is known so the next start can check again.
+    /// </summary>
+    /// <param name="saveDirectory">Host <c>save</c> directory path.</param>
+    /// <param name="pre108RealmsProbe">Optional legacy probe returning canonical seasons with genuine pre-1.0.8 data.</param>
+    /// <param name="pre108TriStateProbe">Optional tri-state probe returning found and unknown canonical seasons.</param>
+    /// <returns>Detailed evaluation result including granted seasons, unknown seasons, and whether a seal exists.</returns>
+    public static GrandfatherEvaluationResult EvaluateOrRecordFirstStartWithStatus(
+        string saveDirectory,
+        Func<string, IReadOnlyList<string>>? pre108RealmsProbe = null,
+        Func<string, Pre108ProbeResult>? pre108TriStateProbe = null)
+    {
+        if (DisableForDemo || string.IsNullOrWhiteSpace(saveDirectory))
+        {
+            return new GrandfatherEvaluationResult([], [], SealWritten: false);
+        }
+
+        var normalizedSaveDir = Path.GetFullPath(saveDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var useUnix = ForceUnixFormatForTests || !OperatingSystem.IsWindows();
 
         lock (Sync)
         {
+            string[] pendingFound = [];
             if (TryReadExisting(normalizedSaveDir, useUnix, out var existing, out var isPreviousFormat))
             {
-                if (existing is not { Checked: true })
+                if (existing is null)
                 {
                     // A seal that doesn't verify: never regenerated, not grandfathered.
-                    return [];
+                    LastUnknownBySaveDir.Remove(normalizedSaveDir);
+                    return new GrandfatherEvaluationResult([], [], SealWritten: true);
                 }
 
-                if (isPreviousFormat)
+                if (existing.Checked)
                 {
-                    // Recorded by 1.0.8: kept as it is (an update that goes back to 1.0.8 still finds its own file) and recorded
-                    // again in this version's format. When that can't be written, the next start tries again.
-                    _ = TryRecord(normalizedSaveDir, useUnix, new SealRecord { Version = CurrentVersion, Checked = true, Seasons = existing.Seasons, CheckedUtc = existing.CheckedUtc });
+                    if (isPreviousFormat)
+                    {
+                        // Recorded by 1.0.8: kept as it is (an update that goes back to 1.0.8 still finds its own file) and recorded
+                        // again in this version's format. When that can't be written, the next start tries again.
+                        _ = TryRecord(normalizedSaveDir, useUnix, new SealRecord { Version = CurrentVersion, Checked = true, Seasons = existing.Seasons, CheckedUtc = existing.CheckedUtc });
+                    }
+
+                    LastUnknownBySaveDir.Remove(normalizedSaveDir);
+                    return new GrandfatherEvaluationResult(NormalizeSeasons(existing.Seasons), [], SealWritten: true);
                 }
 
-                return NormalizeSeasons(existing.Seasons);
+                // A check that couldn't be finished: what it found counts, and the rest is checked again.
+                pendingFound = NormalizeSeasons(existing.Seasons);
             }
 
-            var probe = pre108RealmsProbe ?? Pre108RealmsProbeOverrideForTests ?? _registeredDatabaseProbe;
-            if (probe is null)
+            Pre108ProbeResult probeResult;
+            if (pre108RealmsProbe is not null)
+            {
+                probeResult = new Pre108ProbeResult(pre108RealmsProbe(normalizedSaveDir), []);
+            }
+            else if ((pre108TriStateProbe ?? Pre108TriStateProbeOverrideForTests ?? _registeredTriStateDatabaseProbe) is { } triStateProbe)
+            {
+                probeResult = triStateProbe(normalizedSaveDir);
+            }
+            else if ((Pre108RealmsProbeOverrideForTests ?? _registeredDatabaseProbe) is { } legacyProbe)
+            {
+                probeResult = new Pre108ProbeResult(legacyProbe(normalizedSaveDir), []);
+            }
+            else
             {
                 // Do not permanently record checked=true before the PostgreSQL DB probe is registered.
                 // State files alone never grant grandfathering.
-                return [];
+                return new GrandfatherEvaluationResult([], [], SealWritten: false);
             }
 
-            var detected = NormalizeSeasons(probe(normalizedSaveDir));
+            var detected = NormalizeSeasons(pendingFound.Concat(probeResult.FoundSeasons));
+            var unknown = NormalizeSeasons(probeResult.UnknownSeasons);
             var playableCount = detected.Count(static s =>
                 s is HnmoSeasonInstance.SeasonSix or HnmoSeasonInstance.SeasonNine or HnmoSeasonInstance.Classic);
             var granted = detected.Length >= 2 && playableCount >= 1 ? detected : [];
 
+            if (unknown.Length > 0)
+            {
+                LastUnknownBySaveDir[normalizedSaveDir] = unknown;
+                if (detected.Length > 0)
+                {
+                    var pendingRecord = new SealRecord
+                    {
+                        Version = CurrentVersion,
+                        Checked = false,
+                        Seasons = detected,
+                        CheckedUtc = DateTime.UtcNow,
+                    };
+                    _ = TryRecord(normalizedSaveDir, useUnix, pendingRecord);
+                }
+
+                return new GrandfatherEvaluationResult(granted, unknown, SealWritten: false);
+            }
+
+            LastUnknownBySaveDir.Remove(normalizedSaveDir);
             var record = new SealRecord
             {
                 Version = CurrentVersion,
@@ -131,12 +243,11 @@ public static class GrandfatherSealStore
             if (!TryRecord(normalizedSaveDir, useUnix, record))
             {
                 // Another process created the record first, or storage is unwritable: never re-grant silently.
-                return TryReadExisting(normalizedSaveDir, useUnix, out var raced, out _) && raced is { Checked: true }
-                    ? NormalizeSeasons(raced.Seasons)
-                    : [];
+                var isSealed = TryReadExisting(normalizedSaveDir, useUnix, out var raced, out _);
+                return new GrandfatherEvaluationResult(raced is { Checked: true } ? NormalizeSeasons(raced.Seasons) : [], [], SealWritten: isSealed);
             }
 
-            return granted;
+            return new GrandfatherEvaluationResult(granted, [], SealWritten: true);
         }
     }
 
@@ -223,19 +334,25 @@ public static class GrandfatherSealStore
         return exists;
     }
 
-    /// <summary>Records the seal in the first directory that takes it; an existing seal is never replaced.</summary>
+    /// <summary>Records the seal in the first directory that takes it; an existing seal is never replaced, only the note of an unfinished check.</summary>
     private static bool TryRecord(string normalizedSaveDir, bool useUnix, SealRecord record)
     {
         foreach (var directory in ResolveStoreDirectories())
         {
             var path = ResolveRecordPath(directory, normalizedSaveDir, useUnix, CurrentVersion);
-            if (UnixStatePathGuard.IsSymlink(path) || File.Exists(path))
+            if (UnixStatePathGuard.IsSymlink(path))
             {
                 return false;
             }
 
-            if (TryBuildEntropy(directory, normalizedSaveDir, useUnix, allowCreateSecret: true) is { } entropy
-                && TryWriteRecordOnce(path, entropy, useUnix, record))
+            var exists = File.Exists(path);
+            var entropy = TryBuildEntropy(directory, normalizedSaveDir, useUnix, allowCreateSecret: !exists);
+            if (exists && (entropy is null || !TryReadVerifiedRecord(path, entropy, useUnix, CurrentVersion, out var current) || current is not { Checked: false }))
+            {
+                return false;
+            }
+
+            if (entropy is not null && TryWriteRecord(path, entropy, useUnix, record, overwrite: exists))
             {
                 return true;
             }
@@ -549,7 +666,7 @@ public static class GrandfatherSealStore
         }
     }
 
-    private static bool TryWriteRecordOnce(string filePath, byte[] entropy, bool useUnix, SealRecord record)
+    private static bool TryWriteRecord(string filePath, byte[] entropy, bool useUnix, SealRecord record, bool overwrite)
     {
         try
         {
@@ -563,7 +680,7 @@ public static class GrandfatherSealStore
                         HmacHex = Convert.ToHexStringLower(HMACSHA256.HashData(entropy, plainBytes)),
                     },
                     JsonOptions);
-            return UnixStatePathGuard.TryWriteFile(filePath, content, overwrite: false);
+            return UnixStatePathGuard.TryWriteFile(filePath, content, overwrite);
         }
         catch (CryptographicException)
         {

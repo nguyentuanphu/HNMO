@@ -272,8 +272,9 @@ public static class LicenceHighWaterStore
     /// <param name="localUtc">This computer's time of the first use.</param>
     /// <param name="notBeforeUtc">When the hub last confirmed the licence elsewhere: a first use here can't be earlier.</param>
     /// <param name="folder">The folder (a hash) in which it is used.</param>
+    /// <param name="misnotedUtc">What this program noted before the clock was changed; that is replaced, too.</param>
     /// <returns>The first use noted, or <c>null</c> when it can't be saved here.</returns>
-    public static DateTimeOffset? NoteNewComputer(string licenceId, string machineId, DateTimeOffset localUtc, DateTimeOffset? notBeforeUtc = null, string? folder = null)
+    public static DateTimeOffset? NoteNewComputer(string licenceId, string machineId, DateTimeOffset localUtc, DateTimeOffset? notBeforeUtc = null, string? folder = null, DateTimeOffset? misnotedUtc = null)
     {
         if (string.IsNullOrWhiteSpace(licenceId) || string.IsNullOrWhiteSpace(machineId))
         {
@@ -287,7 +288,7 @@ public static class LicenceHighWaterStore
             using var recordLock = LockRecord(id, machine);
             ReadCache.Clear();
             var current = ReadCore(id, machine).Record;
-            if (current?.NewComputerSinceUtc is { } since && since <= now && !(since < notBeforeUtc && now >= notBeforeUtc))
+            if (current?.NewComputerSinceUtc is { } since && since != misnotedUtc && since <= now && !(since < notBeforeUtc && now >= notBeforeUtc))
             {
                 return since;
             }

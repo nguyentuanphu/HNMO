@@ -100,71 +100,42 @@ public class FolderProcessTests
             Assert.Ignore("macOS has no computer-wide slots; the fallback folder is used there.");
         }
 
-        var machine = Guid.NewGuid().ToString("N")[..16];
-        var blocker = Path.Combine(this._dir.FullName, "blocker");
-        File.WriteAllText(blocker, string.Empty);
-        var running = new List<(Process Process, string Stop)>();
-        List<string> Start(string folder, int count)
+        using var probes = new FallbackProbes(this._dir.FullName);
+        Assert.That(probes.Start("aaaa", 4), Is.All.EqualTo("1"), "the realms of the first folder");
+        var realms = probes.Running.ToList();
+        Assert.That(probes.Start("bbbb", 2), Is.All.EqualTo("0"), "a second folder");
+        foreach (var realm in realms.Take(3))
         {
-            var barrier = Path.Combine(this._dir.FullName, "go-" + Guid.NewGuid().ToString("N"));
-            var probes = Enumerable.Range(0, count).Select(_ =>
-            {
-                var stop = Path.Combine(this._dir.FullName, "stop-" + Guid.NewGuid().ToString("N"));
-                var info = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, UseShellExecute = false };
-                foreach (var argument in new[] { ProbeDll(), "seat-fallback", blocker, machine, folder, stop, barrier })
-                {
-                    info.ArgumentList.Add(argument);
-                }
-
-                info.Environment["HNMO_DEVELOPER_HUB"] = "off";
-                return (Process: Process.Start(info)!, Stop: stop);
-            }).ToList();
-            running.AddRange(probes);
-            var waited = Stopwatch.StartNew();
-            while (Directory.GetFiles(this._dir.FullName, Path.GetFileName(barrier) + ".ready.*").Length < count)
-            {
-                Assert.That(waited.Elapsed, Is.LessThan(TimeSpan.FromSeconds(90)), "the probes did not all start");
-                Thread.Sleep(20);
-            }
-
-            File.WriteAllText(barrier, "go");
-            return probes.Select(p => p.Process.StandardOutput.ReadLine() ?? string.Empty).ToList();
+            FallbackProbes.Stop(realm);
+            Assert.That(probes.Start("bbbb", 1), Is.All.EqualTo("0"), "a second folder while a realm of the first runs");
         }
 
-        void Stop((Process Process, string Stop) probe)
+        Assert.That(probes.Start("aaaa", 1), Is.All.EqualTo("1"), "a realm started again");
+        FallbackProbes.Stop(realms[3]);
+        FallbackProbes.Stop(probes.Running[^1]);
+        Assert.That(probes.Start("bbbb", 1), Is.All.EqualTo("1"), "the first folder is gone");
+    }
+
+    /// <summary>
+    /// Without a folder to write seats in, the four realms of a folder take one seat of the plan, however close together they start:
+    /// a plan for two folders lets the second one in and no third, a plan for one folder only the first.
+    /// </summary>
+    /// <param name="allowed">The folders of the plan.</param>
+    [TestCase(2)]
+    [TestCase(1)]
+    public void RealmsStartedTogetherTakeOneSeatWithoutAWritableFolder(int allowed)
+    {
+        if (OperatingSystem.IsMacOS())
         {
-            File.WriteAllText(probe.Stop, string.Empty);
-            Assert.That(probe.Process.WaitForExit(60_000), Is.True, "a probe did not end");
+            Assert.Ignore("macOS has no computer-wide slots; the fallback folder is used there.");
         }
 
-        try
+        for (var round = 1; round <= 10; round++)
         {
-            Assert.That(Start("aaaa", 4), Is.All.EqualTo("1"), "the realms of the first folder");
-            var realms = running.ToList();
-            Assert.That(Start("bbbb", 2), Is.All.EqualTo("0"), "a second folder");
-            foreach (var realm in realms.Take(3))
-            {
-                Stop(realm);
-                Assert.That(Start("bbbb", 1), Is.All.EqualTo("0"), "a second folder while a realm of the first runs");
-            }
-
-            Assert.That(Start("aaaa", 1), Is.All.EqualTo("1"), "a realm started again");
-            Stop(realms[3]);
-            Stop(running[^1]);
-            Assert.That(Start("bbbb", 1), Is.All.EqualTo("1"), "the first folder is gone");
-        }
-        finally
-        {
-            foreach (var (process, _) in running)
-            {
-                if (!process.HasExited)
-                {
-                    process.Kill();
-                    process.WaitForExit();
-                }
-
-                process.Dispose();
-            }
+            using var probes = new FallbackProbes(this._dir.FullName, allowed);
+            Assert.That(probes.Start("aaaa", 4), Is.All.EqualTo("1"), $"round {round}: the realms of the first folder");
+            Assert.That(probes.Start("bbbb", 1), Is.All.EqualTo(allowed == 2 ? "1" : "0"), $"round {round}: a second folder");
+            Assert.That(probes.Start("cccc", 1), Is.All.EqualTo("0"), $"round {round}: a third folder");
         }
     }
 
@@ -222,5 +193,72 @@ public class FolderProcessTests
         }
 
         return results;
+    }
+
+    /// <summary>Programs of folders whose seats can't be written, all on one computer id; ended when this is disposed.</summary>
+    private sealed class FallbackProbes : IDisposable
+    {
+        private readonly string _dir;
+        private readonly string _blocker;
+        private readonly string _machine = Guid.NewGuid().ToString("N")[..16];
+        private readonly int? _allowed;
+
+        public FallbackProbes(string dir, int? allowed = null)
+        {
+            (this._dir, this._allowed) = (dir, allowed);
+            this._blocker = Path.Combine(dir, "blocker");
+            File.WriteAllText(this._blocker, string.Empty);
+        }
+
+        public List<(Process Process, string Stop)> Running { get; } = [];
+
+        public static void Stop((Process Process, string Stop) probe)
+        {
+            File.WriteAllText(probe.Stop, string.Empty);
+            Assert.That(probe.Process.WaitForExit(60_000), Is.True, "a probe did not end");
+        }
+
+        /// <summary>Starts programs of a folder together and returns what each says about its seat.</summary>
+        public List<string> Start(string folder, int count)
+        {
+            var barrier = Path.Combine(this._dir, "go-" + Guid.NewGuid().ToString("N"));
+            var probes = Enumerable.Range(0, count).Select(_ =>
+            {
+                var stop = Path.Combine(this._dir, "stop-" + Guid.NewGuid().ToString("N"));
+                var info = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, UseShellExecute = false };
+                string[] arguments = [ProbeDll(), "seat-fallback", this._blocker, this._machine, folder, stop, barrier];
+                foreach (var argument in this._allowed is { } allowed ? [.. arguments, $"{allowed}"] : arguments)
+                {
+                    info.ArgumentList.Add(argument);
+                }
+
+                info.Environment["HNMO_DEVELOPER_HUB"] = "off";
+                return (Process: Process.Start(info)!, Stop: stop);
+            }).ToList();
+            this.Running.AddRange(probes);
+            var waited = Stopwatch.StartNew();
+            while (Directory.GetFiles(this._dir, Path.GetFileName(barrier) + ".ready.*").Length < count)
+            {
+                Assert.That(waited.Elapsed, Is.LessThan(TimeSpan.FromSeconds(90)), "the probes did not all start");
+                Thread.Sleep(20);
+            }
+
+            File.WriteAllText(barrier, "go");
+            return probes.Select(p => p.Process.StandardOutput.ReadLine() ?? string.Empty).ToList();
+        }
+
+        public void Dispose()
+        {
+            foreach (var (process, _) in this.Running)
+            {
+                if (!process.HasExited)
+                {
+                    process.Kill();
+                    process.WaitForExit();
+                }
+
+                process.Dispose();
+            }
+        }
     }
 }

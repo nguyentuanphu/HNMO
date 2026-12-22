@@ -18,7 +18,7 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 public static class FolderSeat
 {
-    private const int FallbackSlotAttempts = 5;
+    private const int FallbackSlotAttempts = 10;
     private static readonly Lock Sync = new();
     private static FolderSeats? _seats;
     private static ILogger? _logger;
@@ -28,6 +28,8 @@ public static class FolderSeat
     private static IDisposable? _fallbackSlotLock;
     private static int _fallbackSlotIndex = -1;
     private static FolderSeats? _fallbackSeats;
+    private static bool _developerMachineLogged;
+    private static bool _subscribedToPolicyChanges;
 
     /// <summary>Optional fallback lock directory override (tests only).</summary>
     internal static string? FallbackDirectoryOverrideForTests { get; set; }
@@ -47,49 +49,121 @@ public static class FolderSeat
         {
             _seats = seats;
             _logger = logger;
+            if (seats is null)
+            {
+                ReleaseFallbackLock();
+                _developerMachineLogged = false;
+            }
+
+            UpdatePolicySubscriptionLocked(seats is not null);
         }
     }
 
     /// <summary>Checks now and then every <see cref="FolderSeats.Heartbeat"/>.</summary>
     public static void Start()
     {
-        Evaluate(DateTime.UtcNow);
+        Evaluate();
         _timer ??= new Timer(_ => Beat(), null, FolderSeats.Heartbeat, FolderSeats.Heartbeat);
     }
 
-    /// <summary>One timer tick: never lets an error leave the timer's thread (it would end the server).</summary>
+    /// <summary>One timer tick or policy-change trigger: never lets an error leave the thread (it would end the server).</summary>
     private static void Beat()
     {
         try
         {
-            Evaluate(DateTime.UtcNow);
+            Evaluate();
         }
         catch (Exception ex)
         {
-            _logger?.LogWarning(ex, "HNMO licence: the folder seat check failed; it tries again at the next beat.");
+            ILogger? logger;
+            lock (Sync)
+            {
+                logger = _logger;
+            }
+
+            logger?.LogWarning(ex, "HNMO licence: the folder seat check failed; it tries again at the next beat.");
         }
     }
+
+    private static void OnFeaturePolicyChanged(object? sender, HNMO.Integrity.EffectiveFeaturePolicyState state)
+    {
+        _ = sender;
+        _ = state;
+        Beat();
+    }
+
+    private static void UpdatePolicySubscriptionLocked(bool subscribe)
+    {
+        if (subscribe && !_subscribedToPolicyChanges)
+        {
+            DeveloperHub.FeaturePolicyChanged += OnFeaturePolicyChanged;
+            _subscribedToPolicyChanges = true;
+        }
+        else if (!subscribe && _subscribedToPolicyChanges)
+        {
+            DeveloperHub.FeaturePolicyChanged -= OnFeaturePolicyChanged;
+            _subscribedToPolicyChanges = false;
+        }
+    }
+
+    /// <summary>Beats and checks the seat using the live clock and shared feature-policy cache.</summary>
+    /// <returns>The status.</returns>
+    public static FolderSeatStatus Evaluate()
+        => EvaluateCore(DateTime.UtcNow, useLiveCache: true);
 
     /// <summary>Beats and checks the seat: whether the limit is on, and whether this folder holds a seat.</summary>
     /// <param name="nowUtc">The time.</param>
     /// <returns>The status.</returns>
     public static FolderSeatStatus Evaluate(DateTime nowUtc)
+        => EvaluateCore(nowUtc, useLiveCache: false);
+
+    private static FolderSeatStatus EvaluateCore(DateTime nowUtc, bool useLiveCache)
     {
         lock (Sync)
         {
             var previous = _status;
-            if (_seats is not { } seats || !DeveloperHub.FolderLimitEnforced(nowUtc))
+            if (_seats is not { } seats)
             {
                 if (previous.Enforced)
                 {
-                    _seats?.Release();
+                    ReleaseFallbackLock();
+                }
+
+                _developerMachineLogged = false;
+                Volatile.Write(ref _status, FolderSeatStatus.Off);
+                return FolderSeatStatus.Off;
+            }
+
+            var (enforced, exempt) = useLiveCache
+                ? DeveloperHub.EvaluateFolderLimit()
+                : DeveloperHub.EvaluateFolderLimit(nowUtc);
+            if (!enforced)
+            {
+                if (previous.Enforced)
+                {
+                    seats.Release();
                     ReleaseFallbackLock();
                     _logger?.LogInformation("HNMO licence: the HNMO developer switched the folder limit off; this folder runs freely.");
+                }
+
+                if (exempt)
+                {
+                    if (_logger is { } exemptLogger && !_developerMachineLogged)
+                    {
+                        _developerMachineLogged = true;
+                        exemptLogger.LogInformation("Developer machine: no folder limit");
+                    }
+                }
+                else
+                {
+                    _developerMachineLogged = false;
                 }
 
                 Volatile.Write(ref _status, FolderSeatStatus.Off);
                 return FolderSeatStatus.Off;
             }
+
+            _developerMachineLogged = false;
 
             var allowed = LicensedPlayerLimit.FoldersAllowed(nowUtc);
             FolderSeatStatus status;
@@ -132,9 +206,11 @@ public static class FolderSeat
     {
         lock (Sync)
         {
+            UpdatePolicySubscriptionLocked(false);
             _seats = null;
             _logger = null;
             _directoryFailed = false;
+            _developerMachineLogged = false;
             ReleaseFallbackLock();
             Volatile.Write(ref _status, FolderSeatStatus.Off);
         }
@@ -153,6 +229,7 @@ public static class FolderSeat
         {
             if (_fallbackSlotIndex >= 0 && _fallbackSlotIndex < slots)
             {
+                JoinLowerSlot(seats);
                 return true;
             }
 
@@ -165,9 +242,10 @@ public static class FolderSeat
             // Asked of the system itself first: it needs no writable folder, so only another folder that really runs blocks this one.
             for (var attempt = 1; ; attempt++)
             {
-                var outcome = TrySlots(seats, slots);
+                var outcome = TrySlots(seats, slots, isLastAttempt: attempt == FallbackSlotAttempts);
                 if (outcome == ComputerWideSlot.Outcome.Taken)
                 {
+                    JoinLowerSlot(seats);
                     return true;
                 }
 
@@ -203,8 +281,11 @@ public static class FolderSeat
         }
     }
 
-    /// <summary>Joins the slot this folder's other realms hold, or takes a free one.</summary>
-    private static ComputerWideSlot.Outcome TrySlots(FolderSeats seats, int slots)
+    /// <summary>
+    /// Joins the slot this folder's other realms hold, or takes a free one. A slot that is held without being known as another
+    /// folder's may be the one a realm of this folder is just taking: only the last attempt goes on to the next slot then.
+    /// </summary>
+    private static ComputerWideSlot.Outcome TrySlots(FolderSeats seats, int slots, bool isLastAttempt)
     {
         for (var i = 0; i < slots; i++)
         {
@@ -225,10 +306,30 @@ public static class FolderSeat
                 return outcome;
             }
 
-            result = outcome == ComputerWideSlot.Outcome.HeldElsewhere ? outcome : result;
+            if (outcome == ComputerWideSlot.Outcome.HeldElsewhere)
+            {
+                result = outcome;
+                if (!isLastAttempt && !ComputerWideSlot.IsAnotherFolders(SlotNameOf(seats.MachineId, i), seats.FolderCode))
+                {
+                    break;
+                }
+            }
         }
 
         return result;
+    }
+
+    /// <summary>A folder needs one slot: when its other realms hold a lower one, this realm joins it and gives its own back.</summary>
+    private static void JoinLowerSlot(FolderSeats seats)
+    {
+        for (var i = 0; i < _fallbackSlotIndex; i++)
+        {
+            if (ComputerWideSlot.TryShare(SlotNameOf(seats.MachineId, i), seats.FolderCode, out var shared))
+            {
+                _fallbackSlotLock?.Dispose();
+                (_fallbackSlotLock, _fallbackSlotIndex) = (shared, i);
+            }
+        }
     }
 
     /// <summary>
