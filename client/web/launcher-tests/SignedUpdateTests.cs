@@ -686,6 +686,45 @@ public class SignedUpdateTests
         Assert.That(File.ReadAllText(Path.Combine(this._save, "updates", "last.json")), Does.Contain("done"));
     }
 
+    /// <summary>
+    /// The installer of 1.0.7 waits for Season 6.3's admin port, which stays closed when only another season has old
+    /// characters: it gets its answer there as long as it waits, and only once the season which runs answers.
+    /// </summary>
+    [Test]
+    public async Task AnInstallerWhichWaitsForAnotherAdminPortGetsItsAnswerAsync()
+    {
+        var (folder, plan) = this.UnconfirmedUpdate();
+        this.SetInstalledVersion("1.0.7");
+        var installerPort = FakeHnmo.FreePort();
+        File.WriteAllText(Path.Combine(folder, "plan.json"), JsonSerializer.Serialize(plan with { AdminPort = installerPort }));
+        UpdateApplier.WriteVerifyMarker(folder, UpdateApplier.VerifyMarker.For(plan, started: true));
+        Directory.CreateDirectory(Path.Combine(this._save, "updates", "runner"));
+        using var installer = UpdateApplier.HoldRunnerLock(Path.Combine(this._save, "updates", "runner"))!;
+        using var web = new FakeHnmo();
+        using var admin = new FakeHnmo();
+        using (var soon = new CancellationTokenSource(TimeSpan.FromSeconds(1)))
+        {
+            var down = UpdateApplier.ConfirmWhenHealthyAsync(this._root, web.Port, FakeHnmo.FreePort, soon.Token);
+            Assert.That(await UpdateApplier.IsHealthyAsync(web.Port, installerPort, null, null), Is.False, "the season which runs doesn't answer yet");
+            await down;
+        }
+
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(40));
+        var loop = UpdateApplier.ConfirmWhenHealthyAsync(this._root, web.Port, () => admin.Port, stop.Token);
+        var until = DateTime.UtcNow.AddSeconds(10);
+        while (!await UpdateApplier.IsHealthyAsync(web.Port, installerPort, null, null) && DateTime.UtcNow < until)
+        {
+            await Task.Delay(100);
+        }
+
+        Assert.That(await UpdateApplier.IsHealthyAsync(web.Port, installerPort, null, null), Is.True, "the installer's own check");
+        using var http = new HttpClient();
+        Assert.That((int)(await http.GetAsync($"http://127.0.0.1:{installerPort}/api/website/worlds")).StatusCode, Is.EqualTo(503), "nothing takes it for Season 6.3's admin panel");
+        installer.Dispose();
+        Assert.That(await loop, Is.EqualTo(folder));
+        Assert.That(await UpdateApplier.IsHealthyAsync(web.Port, installerPort, null, null), Is.False, "closed again");
+    }
+
     [Test]
     public async Task TheSelfConfirmWaitsForAStartAndOutlivesAConfirmThatFailsAsync()
     {

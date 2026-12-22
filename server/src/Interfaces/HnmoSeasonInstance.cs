@@ -220,20 +220,6 @@ public static class HnmoSeasonInstance
     public static string GetPrimarySeason(HostSettings? settings) =>
         settings?.GetPrimarySeason() ?? SeasonSix;
 
-    /// <summary>Gets the active primary playable realm key (<c>s6</c> -> <c>s9</c> -> <c>classic</c>).</summary>
-    /// <param name="seasonSixEnabled">Whether Season 6.3 is enabled.</param>
-    /// <param name="seasonNineEnabled">Whether Season 9 is enabled.</param>
-    /// <param name="classicEnabled">Whether Classic 0.97d is enabled.</param>
-    /// <returns>The primary realm key.</returns>
-    public static string GetPrimarySeason(bool seasonSixEnabled, bool seasonNineEnabled, bool classicEnabled) =>
-        seasonSixEnabled
-            ? SeasonSix
-            : seasonNineEnabled
-                ? SeasonNine
-                : classicEnabled
-                    ? Classic
-                    : SeasonSix;
-
     /// <summary>Returns the canonical database name for <paramref name="season"/> (<c>hnmo</c>, <c>hnmo_s9</c>, <c>hnmo_arena</c>, or <c>hnmo_classic</c>).</summary>
     /// <param name="season">The season key.</param>
     /// <returns>The database name.</returns>
