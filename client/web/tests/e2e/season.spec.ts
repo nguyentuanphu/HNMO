@@ -158,7 +158,9 @@ test("a Season 9 server is named from its own program's worlds, like a Season 6.
   });
 
   expect(result.named?.season).toBe('s9');
-  expect(result.nineColumn).toContain('World 1 — Origin — Server 0');
+  // i263: an uncustomized "Server N" description falls back to "<world>-<channel>", the same as on desktop.
+  expect(result.nineColumn).toContain('World 1 — Origin — World 1 — Origin-1 0%');
+  expect(result.nineColumn).not.toContain('Server 0');
   expect(result.nineColumn.replace(/<small>.*$/, '')).toBe(result.sixColumn.replace(/<small>.*$/, ''));
   expect(result.fallback).toBe('Acheron');
   expect(result.notSeasonSix).toContain('World 1-1 0%');

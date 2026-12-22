@@ -21,8 +21,8 @@
 //     "load": { "bar": {"base": "default", "full": "default"},
 //               "full": {"text": {"en": "(Full)"}, "bold": true}, ... },
 //     "groups": [
-//       { "id": 0, "name": "Valhalla", "channels": {"1": {"vip": "gold", "pvp": false}, "6": {"pvp": false}} },
-//       { "id": 1, "name": "Helheim", "description": "PvP everywhere" },
+//       { "id": 0, "name": "World 1", "channels": {"1": {"vip": "gold", "pvp": false}, "6": {"pvp": false}} },
+//       { "id": 1, "name": "World 2", "description": "PvP everywhere" },
 //       { "id": 9, "name": "Test", "testServer": true } ] }
 //
 // The list order is the order of the buttons. "id" is the server ID / 20: the

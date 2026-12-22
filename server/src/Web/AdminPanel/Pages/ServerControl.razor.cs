@@ -166,6 +166,44 @@ public partial class ServerControl : ComponentBase, IDisposable
         _ => L("The first start of Season 9 takes a few minutes.", "Lần khởi động đầu tiên của Season 9 mất vài phút."),
     };
 
+    private SeasonSwitchBannerDto? GetHubSeasonSwitch(string season) =>
+        this._status?.SeasonSwitches?.FirstOrDefault(s => string.Equals(s.Season, season, StringComparison.OrdinalIgnoreCase));
+
+    private bool IsArenaBlockedByHubDependency(RealmStatusDto realm)
+    {
+        if (this._status?.SeasonSwitches is not { Count: > 0 })
+        {
+            return false;
+        }
+
+        if (!string.Equals(realm.Season, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (this.GetHubSeasonSwitch(HnmoSeasonInstance.Arena) is not null)
+        {
+            return false;
+        }
+
+        var realms = this.GetRealms();
+        var otherEnabled = realms.Where(r =>
+            r.Enabled
+            && !string.Equals(r.Season, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase)).ToList();
+        return otherEnabled.Count == 0 || otherEnabled.All(r => this.GetHubSeasonSwitch(r.Season) is not null);
+    }
+
+    private bool AreAllEnabledRealmsBlockedByHub()
+    {
+        if (this._status?.SeasonSwitches is not { Count: > 0 })
+        {
+            return false;
+        }
+
+        var enabled = this.GetRealms().Where(r => r.Enabled).ToList();
+        return enabled.Count > 0 && enabled.All(r => this.GetHubSeasonSwitch(r.Season) is not null || this.IsArenaBlockedByHubDependency(r));
+    }
+
     private bool IsHubLinked() =>
         this._status?.HubLinked
         ?? this.Services.GetService<IHostSettingsService>()?.IsHubAccountLinked()
@@ -656,7 +694,25 @@ public partial class ServerControl : ComponentBase, IDisposable
         List<RealmStatusDto>? RealmStatuses,
         List<RestoreSnapshotDto>? RestoreSnapshots = null,
         bool? HubLinked = null,
-        int? MaxConcurrentSeasons = null);
+        int? MaxConcurrentSeasons = null,
+        bool? HubSeasonSwitchActive = null,
+        List<SeasonSwitchBannerDto>? SeasonSwitches = null);
+
+    private sealed record SeasonSwitchBannerDto(
+        string Season,
+        string SeasonDisplayNameEn,
+        string SeasonDisplayNameVi,
+        string Mode,
+        bool EmergencyStop,
+        string Scope,
+        string ReasonEn,
+        string ReasonVi,
+        DateTimeOffset? Until,
+        DateTimeOffset UpdatedAt,
+        bool StillRunning,
+        string MessageEn,
+        string MessageVi,
+        string Source = "hub");
 
     private sealed record RestoreSnapshotDto(
         string Id,

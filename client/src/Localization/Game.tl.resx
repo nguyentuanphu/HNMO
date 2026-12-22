@@ -1460,13 +1460,13 @@
     <value>Gusto mo bang pagsamahin ang iyong mga item?</value>
   </data>
   <data name="Valhalla" xml:space="preserve">
-    <value>Valhalla</value>
+    <value>World 1</value>
   </data>
   <data name="Helheim" xml:space="preserve">
-    <value>Helheim</value>
+    <value>World 2</value>
   </data>
   <data name="Midgard" xml:space="preserve">
-    <value>Midgard</value>
+    <value>World 3</value>
   </data>
   <data name="Kara" xml:space="preserve">
     <value>Kara</value>
@@ -1526,7 +1526,7 @@
     <value>samakatuwid, maaaring mangyari ang pagkawala ng data.</value>
   </data>
   <data name="Since Helheim server" xml:space="preserve">
-    <value>Since Helheim server</value>
+    <value>Dahil ang PvP server</value>
   </data>
   <data name="tends to be crowded" xml:space="preserve">
     <value>madalas na masikip</value>
