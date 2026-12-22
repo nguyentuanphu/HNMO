@@ -640,7 +640,18 @@ public sealed class AvaloniaUiLayoutTests
         {
             File.SetAttributes(catalog, FileAttributes.Normal);
             File.SetAttributes(settings, FileAttributes.Normal);
-            Directory.Delete(tempRoot, recursive: true);
+            for (var i = 0; ; i++)
+            {
+                try
+                {
+                    Directory.Delete(tempRoot, recursive: true);
+                    break;
+                }
+                catch (IOException) when (i < 20)
+                {
+                    Thread.Sleep(50); // the window still writes its log after it closed
+                }
+            }
         }
     }
 
