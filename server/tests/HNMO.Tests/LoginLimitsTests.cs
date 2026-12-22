@@ -109,6 +109,41 @@ public class LoginLimitsTests
         }
     }
 
+    /// <summary>Without a choice of the host, the limit per IP only marks: no file, and a file without a (known) choice. A saved choice stays.</summary>
+    /// <param name="json">The saved file, or null for none.</param>
+    /// <param name="mode">The expected mode.</param>
+    /// <param name="isAllowed">Whether the player over the limit may enter.</param>
+    [TestCase(null, "log", true)]
+    [TestCase("""{"MaxWindowsPerIp":3}""", "log", true)]
+    [TestCase("""{"MaxWindowsPerIp":3,"OverLimitMode":null}""", "log", true)]
+    [TestCase("""{"MaxWindowsPerIp":3,"OverLimitMode":"something"}""", "log", true)]
+    [TestCase("""{"MaxWindowsPerIp":3,"OverLimitMode":"log"}""", "log", true)]
+    [TestCase("""{"MaxWindowsPerIp":3,"OverLimitMode":"block"}""", "block", false)]
+    [TestCase("""{"MaxWindowsPerIp":3,"OverLimitMode":"Block"}""", "block", false)]
+    public void PerIpOnlyMarksUnlessTheHostSavedBlock(string? json, string mode, bool isAllowed)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"hnmo-i224-ip-{Guid.NewGuid():N}.json");
+        try
+        {
+            if (json is not null)
+            {
+                File.WriteAllText(path, json);
+            }
+
+            var settings = LoginLimitsStore.Load(path);
+            Assert.That(settings.OverLimitMode, Is.EqualTo(mode));
+            var fourth = LoginLimitsStore.Evaluate(settings, "198.51.100.10", null, 3);
+            Assert.That((fourth.Exceeded, fourth.Allowed), Is.EqualTo((true, isAllowed)));
+
+            LoginLimitsStore.Save(path, settings);
+            Assert.That(LoginLimitsStore.Load(path).OverLimitMode, Is.EqualTo(mode));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     [Test]
     public void ExceptionAllowsEightWindowsForConfiguredIp()
     {

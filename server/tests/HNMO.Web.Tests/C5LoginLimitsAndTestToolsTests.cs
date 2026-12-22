@@ -41,12 +41,13 @@ public sealed class C5LoginLimitsAndTestToolsTests
         LoginLimits.SettingsPathForTests = null;
     }
 
-    /// <summary>The page says that copied installations can count as one computer, and what helps.</summary>
+    /// <summary>The page says that copied installations can count as one computer, and what helps, and offers to only mark per IP.</summary>
     /// <param name="culture">The language.</param>
     /// <param name="expected">The expected text.</param>
-    [TestCase("en", "An exception for their address avoids that.")]
-    [TestCase("vi", "Thêm ngoại lệ cho địa chỉ của các máy đó")]
-    public void LoginLimitsPageExplainsCopiedComputers(string culture, string expected)
+    /// <param name="expectedMode">The start of the first choice per IP.</param>
+    [TestCase("en", "An exception for their address avoids that.", "Only mark")]
+    [TestCase("vi", "Thêm ngoại lệ cho địa chỉ của các máy đó", "Chỉ đánh dấu")]
+    public void LoginLimitsPageExplainsCopiedComputers(string culture, string expected, string expectedMode)
     {
         var previous = CultureInfo.CurrentUICulture;
         LoginLimits.SettingsPathForTests = () => Path.Combine(Path.GetTempPath(), $"hnmo-c5-limits-{Guid.NewGuid():N}.json");
@@ -57,7 +58,12 @@ public sealed class C5LoginLimitsAndTestToolsTests
             context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
             context.AddAuthorization().SetAuthorized("admin").SetRoles("Administrator");
 
-            Assert.That(context.Render<LoginLimits>().Markup, Does.Contain(expected));
+            var page = context.Render<LoginLimits>();
+            Assert.That(page.Markup, Does.Contain(expected));
+
+            // The limit per IP: only marking comes first, and why.
+            Assert.That(page.Find("#login-limits-mode option").TextContent, Does.StartWith(expectedMode));
+            Assert.That(page.Find("#login-limits-mode-note").TextContent, Is.Not.Empty);
         }
         finally
         {
@@ -195,6 +201,97 @@ public sealed class C5LoginLimitsAndTestToolsTests
             {
                 File.Delete(tempFile);
             }
+        }
+    }
+
+    /// <summary>
+    /// The page shows "only mark" per IP to a host who chose nothing (no file, or a file without the setting), and the first
+    /// save keeps that. What the host saved is shown and stays after another field is saved: here, or (without a file of
+    /// this page) "block" on the Anti-Cheat page.
+    /// </summary>
+    /// <param name="savedJson">The saved file of this page, or null for none.</param>
+    /// <param name="isBlockOnAntiCheat">Whether the host chose to block on the Anti-Cheat page.</param>
+    /// <param name="expected">The expected mode.</param>
+    /// <returns>A task.</returns>
+    [TestCase(null, false, "log")]
+    [TestCase("""{"MaxWindowsPerIp":3,"MaxWindowsPerPc":3}""", false, "log")]
+    [TestCase("""{"MaxWindowsPerIp":3,"MaxWindowsPerPc":3,"OverLimitMode":"log"}""", false, "log")]
+    [TestCase("""{"MaxWindowsPerIp":3,"MaxWindowsPerPc":3,"OverLimitMode":"block"}""", false, "block")]
+    [TestCase(null, true, "block")]
+    public async Task LoginLimitsPageShowsAndKeepsTheModePerIpAsync(string? savedJson, bool isBlockOnAntiCheat, string expected)
+    {
+        var tempFile = Path.Combine(Path.GetTempPath(), $"hnmo-i224-mode-{Guid.NewGuid():N}.json");
+        LoginLimits.SettingsPathForTests = () => tempFile;
+        var previous = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+            var isBlock = expected == "block";
+            if (savedJson is not null)
+            {
+                await File.WriteAllTextAsync(tempFile, savedJson).ConfigureAwait(false);
+            }
+
+            var provider = new InMemoryPersistenceContextProvider();
+            HNMO.DataModel.Configuration.GameConfiguration config;
+            using (var setup = provider.CreateNewContext())
+            {
+                config = setup.CreateNew<HNMO.DataModel.Configuration.GameConfiguration>();
+                var plugin = setup.CreateNew<HNMO.PlugIns.PlugInConfiguration>();
+                plugin.TypeId = typeof(HNMO.GameLogic.PlugIns.AntiCheat.AntiCheatPlugIn).GUID;
+                plugin.IsActive = true;
+                plugin.CustomConfiguration = System.Text.Json.JsonSerializer.Serialize(
+                    new HNMO.GameLogic.PlugIns.AntiCheat.AntiCheatConfiguration { IpLimitLogOnly = !isBlockOnAntiCheat });
+                config.PlugInConfigurations.Add(plugin);
+                await setup.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            var source = new Mock<HNMO.Persistence.IDataSource<HNMO.DataModel.Configuration.GameConfiguration>>();
+            source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(config);
+            source.Setup(s => s.GetContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => provider.CreateNewContext());
+            var manager = new HNMO.PlugIns.PlugInManager([], Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance, null, null);
+            manager.RegisterPlugIn<HNMO.GameLogic.PlugIns.IPlayerStateChangedPlugIn, HNMO.GameLogic.PlugIns.AntiCheat.AntiCheatPlugIn>();
+            var writes = new HNMO.Web.AdminPanel.Operations.PluginWriteOperations(
+                provider,
+                source.Object,
+                manager,
+                HNMO.Web.Tests.Mcp.AdminOperationTestServices.CreateExecutor(),
+                new HNMO.Web.AdminPanel.Operations.AdminChangeConfirmation(TimeProvider.System),
+                new HNMO.Web.AdminPanel.Operations.AdminWriteSettings { ReadOnly = false });
+
+            using var context = new BunitContext();
+            context.JSInterop.Mode = JSRuntimeMode.Loose;
+            context.Services.AddSingleton<HNMO.Persistence.IPersistenceContextProvider>(provider);
+            context.Services.AddSingleton(source.Object);
+            context.Services.AddSingleton(writes);
+            context.Services.AddSingleton(Mock.Of<HNMO.Web.Shared.Components.Toast.IToastService>());
+            context.Services.AddSingleton(typeof(Microsoft.Extensions.Logging.ILogger<>), typeof(Microsoft.Extensions.Logging.Abstractions.NullLogger<>));
+            context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+            context.AddAuthorization().SetAuthorized("admin").SetRoles("Administrator");
+
+            var page = context.Render<LoginLimits>();
+            page.WaitForAssertion(() => Assert.That(page.FindAll("#login-limits-anticheat-status"), Has.Count.EqualTo(1)), TimeSpan.FromSeconds(5));
+            Assert.That(page.Find("#login-limits-mode").GetAttribute("value"), Is.EqualTo(expected));
+
+            page.Find("#login-limits-ip").Change("5");
+            await page.Find("#login-limits-save").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+            page.WaitForAssertion(() => Assert.That(page.FindAll("#login-limits-saved"), Has.Count.EqualTo(1)), TimeSpan.FromSeconds(5));
+
+            Assert.That(page.Find("#login-limits-mode").GetAttribute("value"), Is.EqualTo(expected));
+            var settings = LoginLimitsStore.Load(tempFile);
+            Assert.That((settings.MaxWindowsPerIp, settings.OverLimitMode), Is.EqualTo((5, expected)));
+            var (_, _, saved) = await HNMO.Web.AdminPanel.API.PlugInSettings
+                .ReadStoredAsync<HNMO.GameLogic.PlugIns.AntiCheat.AntiCheatConfiguration>(provider, typeof(HNMO.GameLogic.PlugIns.AntiCheat.AntiCheatPlugIn), default)
+                .ConfigureAwait(false);
+            Assert.That(saved!.IpLimitLogOnly, Is.EqualTo(!isBlock));
+
+            // The status says so too.
+            Assert.That(page.Find("#login-limits-anticheat-status").TextContent.Contains("nobody is blocked", StringComparison.Ordinal), Is.EqualTo(!isBlock));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+            File.Delete(tempFile);
         }
     }
 

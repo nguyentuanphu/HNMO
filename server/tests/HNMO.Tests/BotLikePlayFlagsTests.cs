@@ -331,32 +331,30 @@ public class BotLikePlayFlagsTests
     [Test]
     public async Task FourthWindowWithOldSettingsStaysAndIsFlaggedAsync()
     {
-        var path = LoginLimitsStore.ResolveDefaultPath(AppContext.BaseDirectory);
-        var before = File.Exists(path) ? await File.ReadAllTextAsync(path).ConfigureAwait(false) : null;
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            await File.WriteAllTextAsync(path, """{"MaxWindowsPerIp":3,"MaxWindowsPerPc":3,"OverLimitMode":"block","ExemptHostPc":true,"Exceptions":[]}""").ConfigureAwait(false);
-            for (var i = 1; i <= 4; i++)
-            {
-                Assert.That(this.Store.ListPlayFlags(), Is.Empty, $"before window {i}");
-                var player = await this.CreatePlayerAsync($"login{i}", $"203.0.113.{100 + i}", "computer-old").ConfigureAwait(false);
-                await this._plugIn.PlayerStateChangedAsync(player, PlayerState.LoginScreen, PlayerState.Authenticated).ConfigureAwait(false);
-                this.AssertConnectedAndUnbanned(player);
-            }
+        const string oldSettings = """{"MaxWindowsPerIp":3,"MaxWindowsPerPc":3,"OverLimitMode":"block","ExemptHostPc":true,"Exceptions":[]}""";
+        await this.LogInFourAsync(oldSettings, i => ($"203.0.113.{100 + i}", "computer-old")).ConfigureAwait(false);
 
-            var flag = this.Store.ListPlayFlags().Single();
-            Assert.That((flag.Account, flag.Signal), Is.EqualTo(("login4", AntiCheatSignal.MultiWindow)));
-            Assert.That((flag.PcWindows, flag.PcMaxWindows), Is.EqualTo((4, 3)));
-        }
-        finally
-        {
-            File.Delete(path);
-            if (before is not null)
-            {
-                await File.WriteAllTextAsync(path, before).ConfigureAwait(false);
-            }
-        }
+        var flag = this.Store.ListPlayFlags().Single();
+        Assert.That((flag.Account, flag.Signal), Is.EqualTo(("login4", AntiCheatSignal.MultiWindow)));
+        Assert.That((flag.PcWindows, flag.PcMaxWindows), Is.EqualTo((4, 3)));
+    }
+
+    /// <summary>
+    /// Four people of one house with four computers, with the settings the Login limits page offers a host who never chose:
+    /// the fourth stays connected and is marked in the anti-cheat log. They are no review case: an address is no computer.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task FourthPersonOfOneHouseStaysAndIsMarkedAsync()
+    {
+        // The older cap of the Connection limits page: off on every server until the host switches it on, but on in this test game.
+        this._context.PlugInManager.DeactivatePlugIn<MaximumConnectionsPerIpPlugIn>();
+
+        await this.LogInFourAsync(JsonSerializer.Serialize(new LoginLimitsSettings()), i => ("203.0.113.110", $"computer-house-{i}")).ConfigureAwait(false);
+
+        var entry = this.Store.ListRecent().Single();
+        Assert.That((entry.Account, entry.ViolationType, entry.ActionTaken), Is.EqualTo(("login4", "IpLimit", AntiCheatEngine.LoggedOnlyAction)));
+        Assert.That(this.Store.ListPlayFlags(), Is.Empty);
     }
 
     /// <summary>
@@ -627,6 +625,34 @@ public class BotLikePlayFlagsTests
         {
             await this._plugIn.RecordClientPacketAsync(player).ConfigureAwait(false);
             this._clock.Advance(TimeSpan.FromSeconds(1.0 / perSecond));
+        }
+    }
+
+    /// <summary>Logs four players in, one after the other, with a login limits file; everybody has to stay connected.</summary>
+    private async Task LogInFourAsync(string settings, Func<int, (string Address, string MachineId)> client)
+    {
+        var path = LoginLimitsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+        var before = File.Exists(path) ? await File.ReadAllTextAsync(path).ConfigureAwait(false) : null;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllTextAsync(path, settings).ConfigureAwait(false);
+            for (var i = 1; i <= 4; i++)
+            {
+                Assert.That(this.Store.ListRecent(), Is.Empty, $"before login {i}");
+                var (address, machineId) = client(i);
+                var player = await this.CreatePlayerAsync($"login{i}", address, machineId).ConfigureAwait(false);
+                await this._plugIn.PlayerStateChangedAsync(player, PlayerState.LoginScreen, PlayerState.Authenticated).ConfigureAwait(false);
+                this.AssertConnectedAndUnbanned(player);
+            }
+        }
+        finally
+        {
+            File.Delete(path);
+            if (before is not null)
+            {
+                await File.WriteAllTextAsync(path, before).ConfigureAwait(false);
+            }
         }
     }
 

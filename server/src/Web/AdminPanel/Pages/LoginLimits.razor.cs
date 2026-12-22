@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using System.IO;
 using System.Text.Json;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.AntiCheat;
@@ -51,7 +52,12 @@ public partial class LoginLimits : ComponentBase
         this._settings = LoginLimitsStore.Load(ResolvePath());
         this._blockedToday = LoginLimitsStore.GetBlockedToday();
         await this.ComputeRightNowAsync().ConfigureAwait(true);
-        await this.LoadAntiCheatStatusAsync().ConfigureAwait(true);
+        var savedAntiCheat = await this.LoadAntiCheatStatusAsync().ConfigureAwait(true);
+        if (savedAntiCheat is { IpLimitLogOnly: false } && !File.Exists(ResolvePath()))
+        {
+            // The host chose to block on the Anti-Cheat page, and nothing was saved here yet: the first save keeps that.
+            this._settings.OverLimitMode = "block";
+        }
     }
 
     private static string ResolvePath() =>
@@ -117,12 +123,12 @@ public partial class LoginLimits : ComponentBase
         }
     }
 
-    private async Task LoadAntiCheatStatusAsync()
+    private async Task<AntiCheatConfiguration?> LoadAntiCheatStatusAsync()
     {
         var persistence = this.Services.GetService<IPersistenceContextProvider>();
         if (persistence is null)
         {
-            return;
+            return null;
         }
 
         try
@@ -135,11 +141,13 @@ public partial class LoginLimits : ComponentBase
             this._antiCheatExists = exists;
             this._antiCheatPluginActive = active;
             this._antiCheatEnabled = cfg?.Enabled ?? false;
+            return cfg;
         }
         catch (Exception ex) when (ex is InvalidOperationException or JsonException or NotSupportedException)
         {
             this._hasPersistenceStatus = false;
             this._statusError = ex.Message;
+            return null;
         }
     }
 

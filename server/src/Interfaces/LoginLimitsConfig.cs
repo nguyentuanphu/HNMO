@@ -24,6 +24,12 @@ public sealed class LoginLimitException
 /// <summary>Unified login limit settings replacing per-IP plugin &amp; ConnectServer duplicate caps (C5).</summary>
 public sealed class LoginLimitsSettings
 {
+    /// <summary>
+    /// What happens over the limit per IP while the host hasn't chosen: <c>"log"</c> (only mark) or <c>"block"</c>. This line
+    /// is the only place of that default; a saved choice always stays.
+    /// </summary>
+    public const string DefaultOverLimitMode = "log";
+
     /// <summary>Gets or sets maximum simultaneous game windows per IP address (default 3, 0 = no limit).</summary>
     public int MaxWindowsPerIp { get; set; } = 3;
 
@@ -31,7 +37,7 @@ public sealed class LoginLimitsSettings
     public int MaxWindowsPerPc { get; set; } = 3;
 
     /// <summary>Gets or sets behavior when over the limit per IP: <c>"block"</c> (block and tell player why) or <c>"log"</c> (allow and write to log).</summary>
-    public string OverLimitMode { get; set; } = "block";
+    public string OverLimitMode { get; set; } = DefaultOverLimitMode;
 
     /// <summary>
     /// Gets or sets behavior when over the limit per PC: <c>"log"</c> (allow, write to log and mark the player for review) or
@@ -102,7 +108,7 @@ public static class LoginLimitsStore
                     loaded.Exceptions ??= [];
                     loaded.MaxWindowsPerIp = Math.Clamp(loaded.MaxWindowsPerIp, 0, 500);
                     loaded.MaxWindowsPerPc = Math.Clamp(loaded.MaxWindowsPerPc, 0, 500);
-                    loaded.OverLimitMode = string.Equals(loaded.OverLimitMode, "log", StringComparison.OrdinalIgnoreCase) ? "log" : "block";
+                    loaded.OverLimitMode = loaded.OverLimitMode?.ToLowerInvariant() is "log" or "block" ? loaded.OverLimitMode.ToLowerInvariant() : LoginLimitsSettings.DefaultOverLimitMode;
                     loaded.PcOverLimitMode = string.Equals(loaded.PcOverLimitMode, "block", StringComparison.OrdinalIgnoreCase) ? "block" : "log";
                     return loaded;
                 }

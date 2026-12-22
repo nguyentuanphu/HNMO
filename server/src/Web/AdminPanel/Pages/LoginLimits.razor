@@ -5,7 +5,7 @@
 <AdminPageTitle>@L("Login limits", "Giới hạn đăng nhập")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Login limits", "Giới hạn đăng nhập")" />
 <h1>@L("Login limits", "Giới hạn đăng nhập")</h1>
-<PageHelp Text="@L("One place for game window limits per IP and per PC, host exemption, IP exceptions, and block/log mode. Computers set up from one copied disk image can share one id and then count as one computer. An exception for their address avoids that.", "Một nơi duy nhất để đặt giới hạn cửa sổ game theo IP và theo máy, miễn trừ máy chủ, ngoại lệ IP và chế độ chặn/ghi nhật ký. Các máy cài từ cùng một bản sao ổ đĩa có thể trùng mã máy và khi đó được tính là một máy. Thêm ngoại lệ cho địa chỉ của các máy đó để tránh việc này.")" />
+<PageHelp Text="@L("One place for game window limits per IP and per PC, host exemption, IP exceptions, and whether players over a limit are only marked or blocked. Computers set up from one copied disk image can share one id and then count as one computer. An exception for their address avoids that.", "Một nơi duy nhất để đặt giới hạn cửa sổ game theo IP và theo máy, miễn trừ máy chủ, ngoại lệ IP và chọn chỉ đánh dấu hay chặn người chơi vượt giới hạn. Các máy cài từ cùng một bản sao ổ đĩa có thể trùng mã máy và khi đó được tính là một máy. Thêm ngoại lệ cho địa chỉ của các máy đó để tránh việc này.")" />
 
 <div class="alert alert-info d-flex flex-wrap gap-3 align-items-center mb-2" id="login-limits-right-now" role="status">
     <span><strong>@L("Right now:", "Hiện tại:")</strong></span>
@@ -28,6 +28,11 @@
             else if (enforcing)
             {
                 @L("Enforcement: Active (Anti-Cheat plug-in and rule enforcement are ON).", "Thực thi: Đang bật (Plug-in Anti-Cheat và kiểm tra giới hạn đăng nhập đang hoạt động).")
+                @if (this._settings.OverLimitMode == "log" && this._settings.PcOverLimitMode == "log")
+                {
+                    <text> </text>
+                    @L("Players over a limit are only marked, nobody is blocked.", "Người chơi vượt giới hạn chỉ bị đánh dấu, không ai bị chặn.")
+                }
             }
             else if (hasLimits)
             {
@@ -78,9 +83,10 @@
             <div class="col-md-4">
                 <label class="form-label" for="login-limits-mode">@L("When over the limit per IP", "Khi vượt giới hạn mỗi IP")</label>
                 <select id="login-limits-mode" class="form-select" @bind="this._settings.OverLimitMode">
+                    <option value="log">@L("Only mark: allow and write to the Anti-Cheat log", "Chỉ đánh dấu: cho phép và ghi vào nhật ký Chống gian lận")</option>
                     <option value="block">@L("Block and tell player why", "Chặn và báo lý do cho người chơi")</option>
-                    <option value="log">@L("Allow and write to log", "Cho phép và ghi vào nhật ký")</option>
                 </select>
+                <div class="form-text" id="login-limits-mode-note">@L("People in one home, school or internet cafe often share one address. Blocking also keeps them out.", "Người trong cùng một nhà, trường học hoặc quán net thường dùng chung một địa chỉ. Nếu chặn, họ cũng không vào được.")</div>
             </div>
             <div class="col-md-4">
                 <label class="form-label" for="login-limits-pc-mode">@L("When over the limit per PC", "Khi vượt giới hạn mỗi máy")</label>
