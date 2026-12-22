@@ -239,7 +239,7 @@ public class HostWindowFormTests
 
             var seasonRows = GetPrivateField<Control>(form, "_seasonRowsPanel");
             var texts = string.Join(" | ", DescendantsOf<Label>(seasonRows).Select(l => l.Text));
-            Assert.That(texts, Does.Contain(language == "vi" ? "yêu cầu bật Classic hoặc cả Season 6.3 và Season 9" : "Arena requires Classic or both Season 6.3 and Season 9"));
+            Assert.That(texts, Does.Contain(language == "vi" ? "cần bật thêm một season khác" : "Arena needs one other season on"));
 
             AssertNoClippedLabels(seasonRows, $"{language} 100%");
             form.Scale(new SizeF(1.5F, 1.5F));
@@ -1670,7 +1670,7 @@ public class HostWindowFormTests
           "realmSwitches": [
             { "season": "s6", "enabled": true, "canToggle": true },
             { "season": "s9", "enabled": false, "canToggle": true },
-            { "season": "arena", "enabled": false, "canToggle": false, "reasonEn": "Arena requires Classic or both Season 6.3 and Season 9 to be enabled.", "reasonVi": "Đấu trường (Arena) yêu cầu bật Classic hoặc cả Season 6.3 và Season 9." }
+            { "season": "arena", "enabled": false, "canToggle": false, "reasonEn": "Arena needs one other season on: Season 6.3, Season 9 or Classic.", "reasonVi": "Đấu trường (Arena) cần bật thêm một season khác: Season 6.3, Season 9 hoặc Classic." }
           ],
           "scheduledRestart": {{countdownJson}}
         }

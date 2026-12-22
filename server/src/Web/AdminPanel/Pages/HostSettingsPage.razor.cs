@@ -7,6 +7,7 @@ namespace HNMO.Web.AdminPanel.Pages;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Security.Claims;
 using System.Threading.Tasks;
@@ -125,7 +126,17 @@ public partial class HostSettingsPage
 
         var keys = this._pausedFeaturesText
             .Split([',', ';', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        HubFeaturePolicyAdapter.SaveHostPauses(this.ResolvePauseStatePath(), keys);
+        try
+        {
+            HubFeaturePolicyAdapter.SaveHostPauses(this.ResolvePauseStatePath(), keys);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            this._pausedFeaturesIsWarning = true;
+            this._pausedFeaturesMessage = L("The paused features couldn't be saved because the save file is in use. Please try again.", "Không lưu được danh sách tính năng tạm dừng vì tệp lưu đang được dùng. Vui lòng thử lại.");
+            return;
+        }
+
         this.LoadPausedFeatures();
         if (keys.Length > 0 && this._pausedFeatures.Count == 0)
         {
@@ -172,8 +183,8 @@ public partial class HostSettingsPage
     private string SeasonSwitchTitle(string season) =>
         season == HnmoSeasonInstance.SeasonNine && !this.SeasonNineDataAvailable
             ? L(
-                "The Season 9 data pack (Data_S9) is not included in this installation, so Season 9 cannot be enabled.",
-                "Gói dữ liệu Season 9 (Data_S9) chưa có trong bản cài đặt này nên không thể bật Season 9.")
+                "The Season 9 data pack (Data/packs/s9) is not included in this installation, so Season 9 cannot be enabled.",
+                "Gói dữ liệu Season 9 (Data/packs/s9) chưa có trong bản cài đặt này nên không thể bật Season 9.")
             : !this.IsSeasonSwitchDisabledByHubLimit(season)
                 ? Resources.SeasonsEnableLabel
                 : season == HnmoSeasonInstance.Arena
@@ -258,8 +269,8 @@ public partial class HostSettingsPage
         if (this._settings.SeasonNineEnabled && !this.SeasonNineDataAvailable)
         {
             this._errors.Add(L(
-                "The Season 9 data pack (Data_S9) is not included in this installation, so Season 9 cannot be enabled.",
-                "Gói dữ liệu Season 9 (Data_S9) chưa có trong bản cài đặt này nên không thể bật Season 9."));
+                "The Season 9 data pack (Data/packs/s9) is not included in this installation, so Season 9 cannot be enabled.",
+                "Gói dữ liệu Season 9 (Data/packs/s9) chưa có trong bản cài đặt này nên không thể bật Season 9."));
             return;
         }
         this._settings.TimeZoneId = this._settings.TimeZoneId?.Trim() ?? string.Empty;

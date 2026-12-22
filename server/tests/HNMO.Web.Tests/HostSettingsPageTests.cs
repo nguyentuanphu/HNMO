@@ -550,7 +550,7 @@ public class HostSettingsPageTests
             Assert.Multiple(() =>
             {
                 Assert.That(offCut.Find("#season-nine-enabled").HasAttribute("disabled"), Is.True);
-                Assert.That(offCut.Find("#host-settings-s9-missing-data").TextContent, Does.Contain("Data_S9"));
+                Assert.That(offCut.Find("#host-settings-s9-missing-data").TextContent, Does.Contain("Data/packs/s9"));
             });
 
             // Existing S9 + Arena config without Data_S9 cannot be saved while S9 remains enabled, and can be unchecked.
@@ -571,7 +571,7 @@ public class HostSettingsPageTests
             Assert.Multiple(() =>
             {
                 Assert.That(onService.SavedSettings, Is.Null);
-                Assert.That(onCut.Find("#host-settings-errors").TextContent, Does.Contain("Data_S9"));
+                Assert.That(onCut.Find("#host-settings-errors").TextContent, Does.Contain("Data/packs/s9"));
             });
         }
         finally
