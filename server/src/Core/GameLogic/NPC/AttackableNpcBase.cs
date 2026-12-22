@@ -18,11 +18,12 @@ using Microsoft.Extensions.Logging;
 /// The object isn't usable anymore after <see cref="Dispose()"/>. Whoever disposes it while it lives has to take it off the map;
 /// if it's dead at that moment, it leaves the map by itself. Don't dispose it while holding a lock.
 /// <para>
-/// Unconfirmed: it keeps its number when it comes back; plug-ins of the map only hear of its first appearance; it comes back without magic effects; what doesn't come
-/// back stays on the map for a second after its death; only the damage of players counts, and the last hit only with the health
-/// which was left; the damage of a player who isn't in memory anymore doesn't count at all, so the shares of the others grow; it
-/// leaves the map after its death if its return delay isn't possible; a maximum of health below 1 counts as 1; a fixed place is taken even if nobody can walk there, and so is
-/// the first corner of an area without a walkable tile.
+/// Unconfirmed: it keeps its number when it comes back; plug-ins of the map only hear of its first appearance; it comes back
+/// without magic effects; what doesn't come back stays on the map for a second after its death; only the damage of players counts,
+/// and the last hit only with the health which was left; the damage of a player who isn't in memory anymore doesn't count at all,
+/// so the shares of the others grow; it leaves the map after its death if its return delay isn't possible; a maximum of health
+/// below 1 counts as 1; a fixed place is taken even if nobody can walk there, and so is the first corner of an area without a
+/// walkable tile.
 /// </para>
 /// </remarks>
 public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisposable

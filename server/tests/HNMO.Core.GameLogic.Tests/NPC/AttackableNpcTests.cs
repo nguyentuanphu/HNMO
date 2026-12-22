@@ -637,6 +637,23 @@ internal class AttackableNpcTests
         }
     }
 
+    /// <summary>Nobody sees a hit on something which has already gone.</summary>
+    [Test]
+    public async Task HitWhileLeavingAsync()
+    {
+        var observer = await this.AddObserverAsync().ConfigureAwait(false);
+        using var npc = await this.SpawnAsync().ConfigureAwait(false);
+        for (var round = 0; round < 2000; round++)
+        {
+            await Task.WhenAll(
+                Task.Run(() => npc.TakeHitAsync(Hit(1), this._player).AsTask()),
+                Task.Run(() => this._map.RemoveAsync(npc).AsTask())).ConfigureAwait(false);
+            await FlushAsync(observer).ConfigureAwait(false);
+            Assert.That(observer.TakeLog()[^1], Does.StartWith("out"));
+            await npc.SpawnAsync().ConfigureAwait(false);
+        }
+    }
+
     private static async Task FlushAsync(params TestObserver[] observers)
     {
         foreach (var observer in observers)
