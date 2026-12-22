@@ -17,6 +17,8 @@ internal sealed record ControlBackupRequest(bool? Manual = null);
 
 internal sealed record HostRecentEvent(string Time, string Message);
 
+internal sealed record HostWindowStartupInfo(string Stage, int Percent, string Phase, string Text, bool FirstRun, int ElapsedSeconds, string? Error);
+
 internal static class HostRecentEvents
 {
     private const int MaxEntries = 24;
@@ -858,6 +860,7 @@ internal static class ControlEndpoints
                         ? legacyName
                         : hostBrand.EffectiveName);
 
+            var snap = launcher?.GetStartupSnapshot();
             var seasonSwitches = ResolveSeasonSwitchBanners(launcher, saveDir);
             return Results.Ok(new
             {
@@ -888,6 +891,16 @@ internal static class ControlEndpoints
                 lastShutdown = launcher?.LastShutdown ?? GameLauncher.TryReadLastShutdown(saveDir),
                 realmSwitches,
                 hostAccountReady,
+                startup = snap is null
+                    ? null
+                    : new HostWindowStartupInfo(
+                        snap.Stage.ToString().ToLowerInvariant(),
+                        snap.Stage is StartupStage.Ready or StartupStage.Idle ? 100 : Math.Clamp(snap.Percent, 0, 99),
+                        snap.Stage is StartupStage.Ready or StartupStage.Idle ? "ready" : GameLauncher.PhaseKey(snap.Phase),
+                        snap.Text,
+                        snap.FirstRun,
+                        (int)Math.Max(0, snap.Elapsed.TotalSeconds),
+                        snap.Error),
             });
         });
 

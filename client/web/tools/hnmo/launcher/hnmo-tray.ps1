@@ -541,7 +541,7 @@ $script:stopMenuItem = $menu.Items.Add((T 'Stop HNMO' 'Tắt HNMO'), $null, {
 $icon.ContextMenuStrip = $menu
 $icon.add_DoubleClick({ $p = (Get-Ports).Web; Open-Url "http://localhost:$p/" })
 $icon.Visible = $true
-$icon.ShowBalloonTip(5000, 'HNMO', (T 'HNMO is starting. The game opens in your browser; right-click this icon for the admin panel, the log or to stop.' 'HNMO đang khởi động. Game sẽ mở trong trình duyệt; bấm chuột phải vào biểu tượng này để mở admin, xem nhật ký hoặc tắt.'), 'Info')
+$icon.ShowBalloonTip(5000, 'HNMO', (T 'HNMO is starting. Right-click this icon for the host window, admin panel, log or to stop.' 'HNMO đang khởi động. Bấm chuột phải vào biểu tượng này để mở cửa sổ host, admin, xem nhật ký hoặc tắt.'), 'Info')
 
 # Watches the launcher: when it ends, the icon goes; an unexpected end is reported.
 $timer = New-Object System.Windows.Forms.Timer

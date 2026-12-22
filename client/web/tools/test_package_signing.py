@@ -684,7 +684,7 @@ class CreditAllowlistTests(unittest.TestCase):
         'home.html', 'index.html', 'account.html', 'topup.html', 'information.html',
         'guide.html', 'calculator.html', 'tracker.html', 'jewel-history.html', 'pvp-history.html',
     )
-    BRIDGE_CREDIT_HTML = ('starting.html', 'control-recovery.html')
+    BRIDGE_CREDIT_HTML = ('control-recovery.html',)
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

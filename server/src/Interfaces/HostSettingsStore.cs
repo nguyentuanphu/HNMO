@@ -87,14 +87,22 @@ public static class HostSettingsStore
     /// </summary>
     /// <param name="settingsPath">The path to <c>hnmo-settings.json</c>.</param>
     /// <returns>The loaded settings or <c>null</c>.</returns>
-    public static HostSettings? TryLoad(string settingsPath)
+    public static HostSettings? TryLoad(string settingsPath) => TryLoad(settingsPath, skipGrandfatherCheck: false);
+
+    /// <summary>
+    /// Loads <see cref="HostSettings"/> if the file already exists; otherwise returns <c>null</c>.
+    /// </summary>
+    /// <param name="settingsPath">The path to <c>hnmo-settings.json</c>.</param>
+    /// <param name="skipGrandfatherCheck">When <see langword="true"/>, skips consulting <see cref="GrandfatherSealStore"/> (used by <c>-demo</c>).</param>
+    /// <returns>The loaded settings or <c>null</c>.</returns>
+    public static HostSettings? TryLoad(string settingsPath, bool skipGrandfatherCheck)
     {
         if (!File.Exists(settingsPath))
         {
             return DefaultsWhenMissing?.Invoke();
         }
 
-        return TryLoadFile(settingsPath, out _);
+        return TryLoadFile(settingsPath, out _, skipGrandfatherCheck);
     }
 
     /// <summary>
@@ -126,7 +134,7 @@ public static class HostSettingsStore
     /// </summary>
     public static Func<HostSettings>? DefaultsWhenMissing { get; set; }
 
-    private static HostSettings? TryLoadFile(string settingsPath, out bool migrated)
+    private static HostSettings? TryLoadFile(string settingsPath, out bool migrated, bool skipGrandfatherCheck = false)
     {
         migrated = false;
         if (!File.Exists(settingsPath))
@@ -149,7 +157,14 @@ public static class HostSettingsStore
 
                 migrated = NormalizeLoadedSettings(loaded);
                 using var doc = JsonDocument.Parse(raw);
-                ApplyGrandfatherAdmissionState(loaded, settingsPath, doc.RootElement);
+                if (skipGrandfatherCheck || GrandfatherSealStore.DisableForDemo)
+                {
+                    ClearGrandfather(loaded);
+                }
+                else
+                {
+                    ApplyGrandfatherAdmissionState(loaded, settingsPath, doc.RootElement);
+                }
                 return loaded;
             }
             catch (Exception ex) when (attempt < 4 && ex is IOException or UnauthorizedAccessException)

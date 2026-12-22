@@ -221,9 +221,17 @@ public sealed class GiftBoxCollection(GiftBoxDispatch dispatch, GameConfiguratio
             }
 
             inventory.Money += reward.Zen;
-            if (coinRewardsAllowed)
+            if (coinRewardsAllowed && !account.TryAddCashShopCoins(reward.CoinType, reward.Coins))
             {
-                account.SetCashShopCoins(reward.CoinType, coins + reward.Coins);
+                foreach (var item in items)
+                {
+                    inventory.Items.Remove(item);
+                    context.Detach(item);
+                }
+
+                context.Detach(created);
+                inventory.Money -= reward.Zen;
+                return new("BalanceFull");
             }
             tracked.Add(letterId, created);
             if (!await this.TrySaveAsync(save, created.Reference).ConfigureAwait(false))

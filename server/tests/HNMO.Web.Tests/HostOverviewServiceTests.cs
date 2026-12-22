@@ -514,4 +514,64 @@ public sealed class HostOverviewServiceTests
             }
         }
     }
+
+    /// <summary>i326: remote calls to <see cref="HostOverviewService.LoadAsync"/> sanitize <see cref="FolderSeatStatus.OtherHolders"/> to folder names only.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task LoadAsync_SanitizesOtherHoldersForRemoteRequestsAndPreservesForHostAsync()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-overview-i326-{Guid.NewGuid():N}");
+        var seatDir = Path.Combine(tempDir, "seats");
+        Directory.CreateDirectory(seatDir);
+        var previousStateFile = DeveloperHub.StateFile;
+        var previousMachineId = DeveloperHub.MachineId;
+        try
+        {
+            DeveloperHub.StateFile = null;
+            DeveloperHub.ResetMemoryState();
+            DeveloperHub.MachineId = "mach-overview-i326";
+            LicensedPlayerLimit.Reset();
+            LicensedPlayerLimit.ResetVerification();
+            FolderSeat.Reset();
+
+            var now = DateTime.UtcNow;
+            var holderPath = string.Join('\\', ["D" + ":", "SecretParent", "RC-TEST"]);
+            var selfPath = string.Join('\\', ["D" + ":", "SecretParent", "SELF"]);
+            var holder = new FolderSeats(seatDir, "mach-overview-i326", "0000000000000001", holderPath, () => now, now.AddHours(-2));
+            Assert.That(holder.Refresh(1).HasSeat, Is.True);
+            FolderSeat.Configure(new FolderSeats(seatDir, "mach-overview-i326", "0000000000000002", selfPath, () => now, now.AddMinutes(-1)), null);
+            Assert.That(FolderSeat.Evaluate(now).IsBlocked, Is.True);
+
+            var settingsPath = Path.Combine(tempDir, HostSettingsStore.FileName);
+            var settings = new HostSettings { DatabaseHost = "127.0.0.1", DatabasePort = 1, ConnectServerPort = 1, AdminPort = 18095 };
+            var service = new HostOverviewService(new StubHostSettingsService(settingsPath, settings), new StubHttpClientFactory());
+
+            var remoteOverview = await service.LoadAsync([], null, CancellationToken.None, isHostComputer: false).ConfigureAwait(false);
+            var defaultOverview = await service.LoadAsync([], null, CancellationToken.None).ConfigureAwait(false);
+            var hostOverview = await service.LoadAsync([], null, CancellationToken.None, isHostComputer: true).ConfigureAwait(false);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(remoteOverview.FolderSeat.IsBlocked, Is.True);
+                Assert.That(remoteOverview.FolderSeat.Allowed, Is.EqualTo(1));
+                Assert.That(remoteOverview.FolderSeat.MachineId, Is.EqualTo("machoverviewi326"));
+                Assert.That(remoteOverview.FolderSeat.OtherHolders, Is.EqualTo(new[] { "RC-TEST" }));
+                Assert.That(defaultOverview.FolderSeat.OtherHolders, Is.EqualTo(new[] { "RC-TEST" }));
+                Assert.That(hostOverview.FolderSeat.OtherHolders, Is.EqualTo(new[] { holderPath }));
+            });
+        }
+        finally
+        {
+            FolderSeat.Reset();
+            LicensedPlayerLimit.Reset();
+            LicensedPlayerLimit.ResetVerification();
+            DeveloperHub.StateFile = previousStateFile;
+            DeveloperHub.MachineId = previousMachineId;
+            DeveloperHub.ResetMemoryState();
+            if (Directory.Exists(tempDir))
+            {
+                try { Directory.Delete(tempDir, recursive: true); } catch { }
+            }
+        }
+    }
 }

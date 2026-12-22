@@ -305,8 +305,6 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     private volatile int _stage = options.Enabled ? (int)StartupStage.Starting : (int)StartupStage.Idle;
     private long _launchStartedTicks = DateTime.UtcNow.Ticks;
     private int _lastPercent;
-    private int _earlyOpenRequested;
-    private Task<bool>? _earlyOpen;
     private int _stopped;
     private volatile bool _intentionalStop;
     private volatile bool _primaryIntentionalStop;
@@ -344,8 +342,73 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     /// <summary>Gets why the web game couldn't connect at the end of the last start; <c>null</c> when it could.</summary>
     internal string? WebIssue { get; private set; }
 
-    /// <summary>Gets where the start is (the "HNMO is starting" page and the redirect of the game's entry pages read it).</summary>
+    /// <summary>Gets where the start is (used by the host window and console progress).</summary>
     internal StartupStage Stage => (StartupStage)this._stage;
+
+    internal static string PhaseKey(LaunchPhase phase) => phase switch
+    {
+        LaunchPhase.Preparing => "preparing",
+        LaunchPhase.CreatingDatabase => "creatingDatabase",
+        LaunchPhase.StartingDatabase => "startingDatabase",
+        LaunchPhase.StartingServer => "startingServer",
+        LaunchPhase.WaitingPorts => "waitingPorts",
+        _ => "ready",
+    };
+
+    internal static string? TryReadSetupGameName(string? saveDir)
+    {
+        if (string.IsNullOrWhiteSpace(saveDir))
+        {
+            return null;
+        }
+
+        var path = Path.Combine(saveDir, "setup-complete.json");
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(path));
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return null;
+            }
+
+            foreach (var prop in doc.RootElement.EnumerateObject())
+            {
+                if (prop.Name.Equals("gameName", StringComparison.OrdinalIgnoreCase)
+                    && prop.Value.ValueKind == JsonValueKind.String)
+                {
+                    return NormalizeRealmName(prop.Value.GetString());
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            // Ignore malformed or concurrently rotated setup marker and fall back to generic HNMO heading.
+        }
+
+        return null;
+    }
+
+    internal static string? NormalizeRealmName(string? rawName)
+    {
+        if (string.IsNullOrWhiteSpace(rawName))
+        {
+            return null;
+        }
+
+        var clean = rawName.Trim();
+        if (clean.Equals("HNMO", StringComparison.OrdinalIgnoreCase)
+            || clean.Equals("HenryN Mu Online", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return clean;
+    }
 
     private bool HasHostAccountReady() => File.Exists(Path.Combine(this.SaveFullPath, HostAccountEndpoints.HostAccountReadyFileName));
 
@@ -3514,33 +3577,13 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             }, CancellationToken.None);
         }
 
-        // The browser opens on the very first thing, as soon as the web part listens: the starting page shows the
-        // progress and goes on to the game (or the first-run setup) by itself. Once only, so a browser the person
-        // closed is not opened again; the end of the start opens a page only when this attempt found no browser.
-        lifetime.ApplicationStarted.Register(this.OpenStartingPageOnce);
+        // Owner decision 7929136411 (i349): never auto-open a browser on first run or later runs.
         return Task.CompletedTask;
     }
 
     internal Func<string?, ILogger?, bool> OpenBrowserForTest { get; set; } = OpenBrowser;
 
-    internal bool ShouldOpenBrowserOnStart
-    {
-        get
-        {
-            if (options.HeadlessNoBrowser)
-            {
-                return false;
-            }
-
-            if (options.NoBrowser)
-            {
-                // Tray passes --no-browser: still open the first-run account page once until host-account-ready.json exists.
-                return !this.HasHostAccountReady();
-            }
-
-            return !string.IsNullOrEmpty(options.OpenBrowserUrl);
-        }
-    }
+    internal bool ShouldOpenBrowserOnStart => false;
 
     internal static bool ShouldSuppressBrowserHeadless(string[] args, string? noBrowserEnv)
     {
@@ -3553,28 +3596,6 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         return string.Equals(env, "1", StringComparison.Ordinal)
             || string.Equals(env, "true", StringComparison.OrdinalIgnoreCase)
             || string.Equals(env, "yes", StringComparison.OrdinalIgnoreCase);
-    }
-
-    internal void OpenStartingPageOnce()
-    {
-        if (!this.ShouldOpenBrowserOnStart || Interlocked.Exchange(ref this._earlyOpenRequested, 1) != 0)
-        {
-            return;
-        }
-
-        var url = this.WithHostSecret($"http://localhost:{options.WebPort}{StartingPage.PagePath}");
-        this._earlyOpen = Task.Run(() => this.OpenBrowserForTest(url, logger));
-    }
-
-    // The pages this program opens itself carry the host secret after the # (i072): it never reaches a server or a log, and
-    // the page trades it for the host cookie (/api/control/claim), then removes it from the address and the history.
-    // Nothing else hands the secret out, so a reverse proxy on this computer gives a visitor no way into the control page.
-    private string? WithHostSecret(string? url)
-        => url is { Length: > 0 } && options.HostSetupToken.Length > 0 ? $"{url}#host={options.HostSetupToken}" : url;
-
-    internal async Task<bool> EarlyOpenSucceededAsync()
-    {
-        return this._earlyOpen is { } attempt && await attempt.ConfigureAwait(false);
     }
 
     public async Task StartGameAsync(CancellationToken cancellationToken = default) =>
@@ -5607,12 +5628,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             var adminControlUrl = $"{primaryAdminUrl.TrimEnd('/')}/server-control";
             logger.LogInformation("HNMO is ready. Play: {Play}  Admin panel: {Admin} (this computer only)", options.OpenBrowserUrl, adminControlUrl);
             var firstRun = !this.HasHostAccountReady();
-            var target = firstRun ? adminSetupUrl : options.OpenBrowserUrl;
-            // The starting page is open already and goes on by itself (the first run to AdminPanel /create-host-account): no second tab.
-            // Only when the early attempt found no browser is another one tried here, with the final address.
-            // A start the person asked for later (the control page's Start, a crash restart) opens nothing: they are in a browser already.
-            var opened = await this.OpenReadyBrowserIfNeededAsync(openControlOnFailure, firstRun, target).ConfigureAwait(false);
-            // The last lines of the window: the exact addresses, whether or not a browser opened by itself.
+            const bool opened = false;
+            // The last lines of the window: the exact addresses, with no browser auto-open.
             foreach (var line in ReadyLines(firstRun, firstRun ? adminSetupUrl : adminControlUrl, options.OpenBrowserUrl, primaryAdminUrl, opened))
             {
                 Console.WriteLine(line);
@@ -5637,16 +5654,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             ActiveProgress = null;
             this._progress = null;
             logger.LogError(ex, "HNMO couldn't start. See the logs in {LogDirectory}.", this.LogDirectory);
-            if (openControlOnFailure)
-            {
-                // This window stays and keeps the web port: the control page shows why and has the Start button,
-                // so the host doesn't start the folder again (which only fails on the web port as well).
-                // (The starting page, when it opened, shows the same error with a link to the control page.)
-                if (this.ShouldOpenBrowserOnStart && !await this.EarlyOpenSucceededAsync().ConfigureAwait(false))
-                {
-                    this.OpenBrowserForTest(this.WithHostSecret($"http://localhost:{options.WebPort}/control"), null);
-                }
-            }
+            _ = openControlOnFailure;
 
             return DetailedLifecycleOutcome.Failure(StatusCodes.Status500InternalServerError, "startupFailed", ex.Message, ex.Message);
         }
@@ -5668,28 +5676,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
     }
 
-    internal async Task<bool> OpenReadyBrowserIfNeededAsync(bool openControlOnFailure, bool firstRun, string? target)
-    {
-        if (!openControlOnFailure || await this.EarlyOpenSucceededAsync().ConfigureAwait(false))
-        {
-            return true;
-        }
-
-        if (!this.ShouldOpenBrowserOnStart)
-        {
-            return false;
-        }
-
-        var trayFirstRunControl = options.NoBrowser && !this.HasHostAccountReady();
-        var url = trayFirstRunControl
-            ? this.WithHostSecret($"http://localhost:{options.WebPort}/control")
-            : firstRun
-                ? this.WithHostSecret(target)
-                : target;
-        return this.OpenBrowserForTest(url, logger);
-    }
-
-    /// <summary>The last lines of the start window: where to go next (first run: the control page's setup).</summary>
+    /// <summary>The last lines of the start window: where to go next (first run: Google-first / offline host sign-up).</summary>
     internal static IReadOnlyList<string> ReadyLines(bool firstRun, string controlUrl, string? playUrl, string adminUrl, bool browserOpened)
     {
         var lines = new List<string>();
@@ -5700,7 +5687,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
         if (firstRun)
         {
-            lines.Add($"Open {controlUrl} to finish the setup");
+            lines.Add($"Open {controlUrl} to sign up and finish the setup (Google-first, or offline host link on the page)");
+            lines.Add("(on Linux/macOS, run ./start-hnmo.sh in your terminal to print the sign-up URL with the host token; it is never written to logs)");
             lines.Add("(first run: create the host account in the admin panel; the setup wizard opens right after)");
             lines.Add($"Play: {playUrl}   Admin panel: {adminUrl} (this computer only)");
         }
@@ -7853,6 +7841,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             return false;
         }
 
+        var safeUrl = LauncherFileLoggerProvider.StripHostToken(url);
         foreach (var (name, start) in BrowserAttempts(url))
         {
             try
@@ -7863,16 +7852,16 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     throw new InvalidOperationException($"{name} ended with exit code {started.ExitCode}");
                 }
 
-                Note(logger, $"Browser opened with {name}: {url}");
+                Note(logger, $"Browser opened with {name}: {safeUrl}");
                 return true;
             }
             catch (Exception ex)
             {
-                Note(logger, $"The browser didn't open with {name}: {ex.GetType().Name}: {ex.Message}");
+                Note(logger, $"The browser didn't open with {name}: {ex.GetType().Name}: {LauncherFileLoggerProvider.StripHostToken(ex.Message)}");
             }
         }
 
-        Note(logger, $"No browser could be opened by HNMO. Open this address yourself: {url}");
+        Note(logger, $"No browser could be opened by HNMO. Open this address yourself: {safeUrl}");
         return false;
     }
 

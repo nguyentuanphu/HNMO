@@ -86,6 +86,14 @@ public class MoveItemAction
             return;
         }
 
+        // Personal store coin purchase lock: a pending/uncertain sale locks the item and slot until reconciled.
+        if ((fromStorage == Storages.PersonalStore && PlayerShopCurrencies.PlayerStorePendingSaleStore.IsItemOrSlotLocked(player, item, fromSlot))
+            || (toStorage == Storages.PersonalStore && PlayerShopCurrencies.PlayerStorePendingSaleStore.IsSlotLocked(player, toSlot)))
+        {
+            await player.InvokeViewPlugInAsync<IItemMoveFailedPlugIn>(p => p.ItemMoveFailedAsync(item)).ConfigureAwait(false);
+            return;
+        }
+
         // HNMO's account safety: a locked item stays out of trades, stores and mixes; taking things out of the
         // vault may need the second password.
         if (fromStorage != toStorage && PlugIns.AccountSafety.AccountSafetyPlugIn.Get(player.GameContext) is { } safety

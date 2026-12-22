@@ -5221,6 +5221,12 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="AccountCoinHistoryEscrow" xml:space="preserve">
     <value>Hợp đồng ký gửi ({0})</value>
   </data>
+  <data name="AccountCoinHistoryCashShopPurchase" xml:space="preserve">
+    <value>Mua hàng Cash Shop</value>
+  </data>
+  <data name="AccountCoinHistoryVipRefund" xml:space="preserve">
+    <value>Hoàn xu mua VIP</value>
+  </data>
   <data name="ArenaButton" xml:space="preserve">
     <value>Đấu trường</value>
   </data>

@@ -30,5 +30,6 @@ __SEARCH_PATHS__
     <SkipType name="*Manifest" skipMethods="true" skipProperties="true" skipFields="true" />
     <SkipType name="*Profile*" skipMethods="true" skipProperties="true" skipFields="true" />
     <SkipType name="*Option" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="HNMO.ClientLauncher.ClientHostUpdater/DownloadResumeMeta" skipMethods="true" skipProperties="true" skipFields="true" />
   </Module>
 </Obfuscator>
