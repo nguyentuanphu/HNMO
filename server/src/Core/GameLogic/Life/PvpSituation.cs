@@ -36,5 +36,13 @@ public sealed record PvpSituation(PvpParticipant Aggressor, PvpParticipant Victi
     public bool AllowsSelfDefense
         => !this.IsExemptFromPenalty && !this.AreRivalGuilds && this.Victim.State < HeroState.PlayerKiller1stStage;
 
+    /// <summary>
+    /// Determines whether the aggressor may kill the victim without a penalty. Any other kill raises the outlaw points and the
+    /// number of killed players.
+    /// </summary>
+    /// <param name="isSelfDefense">Whether it's self-defense; see <see cref="SelfDefenseRegister{TPlayer}.IsJustifiedKill"/>.</param>
+    /// <returns><c>true</c> if there is no penalty.</returns>
+    public bool IsKillWithoutPenalty(bool isSelfDefense) => isSelfDefense || !this.AllowsSelfDefense;
+
     private static bool AreOpposed(int? first, int? second) => first is not null && second is not null && first != second;
 }

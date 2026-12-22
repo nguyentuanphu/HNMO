@@ -49,4 +49,12 @@ internal class PvpSituationTests
         Assert.That(situation.IsExemptFromPenalty, Is.EqualTo(isExempt));
         Assert.That(situation.AllowsSelfDefense, Is.EqualTo(allowsSelfDefense));
     }
+
+    /// <summary>The kills without penalty are those against which nobody may defend, and self-defense itself.</summary>
+    [TestCaseSource(nameof(Situations))]
+    public void Kills(PvpSituation situation, bool isExempt, bool allowsSelfDefense)
+    {
+        Assert.That(situation.IsKillWithoutPenalty(false), Is.EqualTo(!allowsSelfDefense));
+        Assert.That(situation.IsKillWithoutPenalty(true), Is.True);
+    }
 }
