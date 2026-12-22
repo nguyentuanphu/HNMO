@@ -420,6 +420,10 @@ builder.Services.AddHttpClient(HubLinkService.HttpClientName)
 builder.Services.AddHttpForwarder();
 // Request rates per visitor address / account for the website, relay upgrade, read and payment endpoints (VisitorLimits.cs covers active game connections).
 builder.Services.AddRateLimiter(BridgeRateLimiter.Configure);
+builder.Services.ConfigureHttpJsonOptions(o =>
+{
+    o.SerializerOptions.TypeInfoResolverChain.Insert(0, BridgeJsonContext.Default);
+});
 if (launcherOptions.Enabled)
 {
     // The secret between this program and the admin panel it starts; the host's reset command reads it from the save folder.
