@@ -500,7 +500,14 @@ public static class HostLinkVerifier
                 true,
                 nonce,
                 authMethod,
-                purpose);
+                purpose,
+                DateTimeOffset.TryParse(
+                    GetOptionalString(root, "signedInAtUtc"),
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal,
+                    out var signedInAtUtc)
+                    ? signedInAtUtc
+                    : null);
             errorStatus = HostLinkValidationStatus.Valid;
             errorReason = "Valid";
             return true;

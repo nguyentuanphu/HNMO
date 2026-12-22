@@ -664,6 +664,8 @@ internal sealed class Portal(
                 }
 
                 return Results.Json(new { error = "That account name is taken." }, statusCode: 409);
+            case HttpStatusCode.Locked:
+                return Results.Json(new { error = HostLoginMessages.PausedEn, errorVi = HostLoginMessages.PausedVi, code = "hostSignIn" }, statusCode: 423);
             case HttpStatusCode.BadRequest:
                 var apiError = await ReadApiErrorAsync(response, context.RequestAborted).ConfigureAwait(false);
                 return Results.Json(new { error = apiError ?? "The account name needs 3 to 10 ASCII letters or digits, and the password 3 to 20 characters." }, statusCode: 400);

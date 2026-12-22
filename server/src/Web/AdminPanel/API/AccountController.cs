@@ -39,12 +39,20 @@ public class AccountController : ControllerBase
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>
     /// <c>201</c> when the account was created, <c>400</c> with the invalid fields when the
-    /// registration is invalid, and <c>409</c> when the login name is already taken.
+    /// registration is invalid, <c>409</c> when the login name is already taken, and <c>423</c> while new
+    /// accounts wait for the host's sign-in.
     /// </returns>
     [HttpPost]
     [Authorize(AuthenticationSchemes = ApiKeyAuthenticationDefaults.ApiSchemes, Policy = AdminPolicies.AuthenticatedOperator)]
     public async Task<IActionResult> RegisterAsync([FromBody] AccountRegistration registration, CancellationToken cancellationToken)
     {
+        if (HNMO.GameLogic.DeveloperHub.HostLogin().IsRestricted)
+        {
+            return this.StatusCode(
+                StatusCodes.Status423Locked,
+                new { error = HNMO.Integrity.HostLoginMessages.PausedEn, errorVi = HNMO.Integrity.HostLoginMessages.PausedVi, code = "hostSignIn" });
+        }
+
         try
         {
             var result = await this._operations.CreateAsync(registration.LoginName, registration.Password, registration.EMail, cancellationToken).ConfigureAwait(false);

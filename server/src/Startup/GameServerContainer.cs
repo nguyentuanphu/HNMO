@@ -156,6 +156,12 @@ public sealed class GameServerContainer : ServerContainerBase, IGameServerInstan
     {
         if (!this.IsGameServerStartAllowed())
         {
+            if (HostLoginStartGate.IsWaiting)
+            {
+                this._logger.LogInformation("The game waits for the host's sign-in; the game servers stay closed until then.");
+                return;
+            }
+
             this._logger.LogInformation("Season 6.3 is turned off (background AdminPanel and services mode); keeping S6.3 game servers and ports closed.");
             return;
         }

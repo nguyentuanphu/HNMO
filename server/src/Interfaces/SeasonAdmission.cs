@@ -27,6 +27,46 @@ public static class SeasonAdmissionRules
     public const string HubLinkRequiredMessageVi =
         "Chưa liên kết tài khoản HNMO Hub chỉ chạy được tối đa 1 season. Hãy liên kết tài khoản HNMO Hub miễn phí để mở khóa cả 4 season (Season 6.3, Season 9, Arena, Classic).";
 
+    /// <summary>Down-reason tag of a realm which waits for the host's sign-in to the HNMO account.</summary>
+    public const string HostLoginRequiredDownReason = "host-login-required";
+
+    /// <summary>Error key: the next start waits for the host's sign-in.</summary>
+    public const string HostLoginRequiredErrorKey = "hostLoginRequired";
+
+    /// <summary>Error key: until the host's sign-in only one game realm may start.</summary>
+    public const string HostLoginOneRealmErrorKey = "hostLoginOneRealm";
+
+    /// <summary>English text for a start which waits for the host's sign-in.</summary>
+    public const string HostLoginRequiredMessageEn =
+        "The host must sign in to the HNMO account again before the game can start. Open the admin panel and press \"Sign in to renew\". All players and data are safe.";
+
+    /// <summary>Vietnamese text for a start which waits for the host's sign-in.</summary>
+    public const string HostLoginRequiredMessageVi =
+        "Chủ server cần đăng nhập lại tài khoản HNMO trước khi mở game. Hãy mở trang quản trị và bấm \"Đăng nhập để gia hạn\". Người chơi và dữ liệu vẫn an toàn.";
+
+    /// <summary>English text for a further realm which waits for the host's sign-in.</summary>
+    public const string HostLoginOneRealmMessageEn =
+        "Only one game realm (Season 6.3, Season 9 or Classic) can start until the host signs in to the HNMO account again. Open the admin panel and press \"Sign in to renew\".";
+
+    /// <summary>Vietnamese text for a further realm which waits for the host's sign-in.</summary>
+    public const string HostLoginOneRealmMessageVi =
+        "Chỉ mở được một cụm game (Season 6.3, Season 9 hoặc Classic) cho đến khi chủ server đăng nhập lại tài khoản HNMO. Hãy mở trang quản trị và bấm \"Đăng nhập để gia hạn\".";
+
+    /// <summary>Gets the down-reason tag of a refused start.</summary>
+    /// <param name="reasonKey">The decision's reason key.</param>
+    /// <returns>The tag; the key itself when it has none.</returns>
+    public static string DownReasonOf(string reasonKey) => reasonKey switch
+    {
+        HubLinkRequiredErrorKey => HubLinkRequiredDownReason,
+        HostLoginRequiredErrorKey or HostLoginOneRealmErrorKey => HostLoginRequiredDownReason,
+        _ => reasonKey,
+    };
+
+    /// <summary>Gets a value indicating whether the host's sign-in is what a refused start waits for.</summary>
+    /// <param name="reasonKey">The decision's reason key.</param>
+    /// <returns><see langword="true"/> for the two host sign-in keys.</returns>
+    public static bool IsHostLoginReason(string? reasonKey) => reasonKey is HostLoginRequiredErrorKey or HostLoginOneRealmErrorKey;
+
     /// <summary>Gets the concurrent playable season cap for the supplied Hub link state.</summary>
     /// <param name="isHubLinked">Whether the host has a verified HNMO Hub link.</param>
     /// <returns><see cref="LinkedMaxSeasons"/> when linked; otherwise <see cref="UnlinkedMaxSeasons"/>.</returns>

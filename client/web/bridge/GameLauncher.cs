@@ -477,20 +477,22 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     private DetailedLifecycleOutcome BuildAdmissionFailureOutcome(SeasonAdmissionDecision decision, IEnumerable<string>? blockedSeasons = null)
     {
         this.LastError = decision.ReasonEn;
-        if (decision.ReasonKey == SeasonAdmissionRules.HubLinkRequiredErrorKey && blockedSeasons is not null)
+        if ((decision.ReasonKey == SeasonAdmissionRules.HubLinkRequiredErrorKey || SeasonAdmissionRules.IsHostLoginReason(decision.ReasonKey))
+            && blockedSeasons is not null)
         {
+            var downReason = SeasonAdmissionRules.DownReasonOf(decision.ReasonKey);
             foreach (var season in blockedSeasons)
             {
                 if (string.Equals(season, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase))
                 {
                     if (this._server is not { HasExited: false })
                     {
-                        this._downReason = SeasonAdmissionRules.HubLinkRequiredDownReason;
+                        this._downReason = downReason;
                     }
                 }
                 else if (this.FindSecondary(season) is { } sec && sec.Process is not { HasExited: false })
                 {
-                    sec.DownReason = SeasonAdmissionRules.HubLinkRequiredDownReason;
+                    sec.DownReason = downReason;
                 }
             }
         }
@@ -638,7 +640,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
     private void ApplyUnpermittedBootDownReasons(SeasonAdmissionBootPlan bootPlan)
     {
-        if (bootPlan.Decision.Allowed || bootPlan.Decision.ReasonKey != SeasonAdmissionRules.HubLinkRequiredErrorKey)
+        if (bootPlan.Decision.Allowed
+            || (bootPlan.Decision.ReasonKey != SeasonAdmissionRules.HubLinkRequiredErrorKey && !SeasonAdmissionRules.IsHostLoginReason(bootPlan.Decision.ReasonKey)))
         {
             return;
         }
@@ -647,7 +650,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         {
             if (sec.Enabled() && !bootPlan.PermittedSeasons.Contains(sec.Season) && sec.Process is not { HasExited: false })
             {
-                sec.DownReason = SeasonAdmissionRules.HubLinkRequiredDownReason;
+                sec.DownReason = SeasonAdmissionRules.DownReasonOf(bootPlan.Decision.ReasonKey);
             }
         }
     }
@@ -1470,6 +1473,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 return DetailedLifecycleOutcome.Failure(status, check.MessageKey, check.MessageEn, check.MessageVi, error);
             }
 
+            if (this.HostLoginLock() is { } waitsForHost)
+            {
+                logger.LogWarning("Refused restart for realm {Season}, which keeps running: {Reason}", normalized, waitsForHost.ReasonEn);
+                return this.BuildAdmissionFailureOutcome(waitsForHost);
+            }
+
             var settings = this.EffectiveHostSettings();
             var runningForRestart = this.RunningRealmsSnapshot();
             var decision = this.EvaluateRealmStartOrBoot(settings, normalized, runningForRestart);
@@ -1651,7 +1660,93 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             ct => this.StartRealmCoreAsync(season, ct),
             cancellationToken);
 
-    internal async Task<DetailedLifecycleOutcome> StartRealmCoreAsync(string season, CancellationToken cancellationToken = default)
+    internal async Task<DetailedLifecycleOutcome> StartRealmCoreAsync(string season, CancellationToken cancellationToken = default, int? programCount = null)
+        => this.TellHostLoginLock(await this.StartRealmInnerAsync(season, cancellationToken, programCount).ConfigureAwait(false));
+
+    /// <summary>Gets why no game may start now: the host must sign in again; none: starts are open.</summary>
+    /// <returns>The refusal, or <see langword="null"/>.</returns>
+    internal SeasonAdmissionDecision? HostLoginLock()
+    {
+        var plan = this.CreateAdmissionService().EvaluateBoot(this.EffectiveHostSettings());
+        return plan.Decision.ReasonKey == SeasonAdmissionRules.HostLoginRequiredErrorKey ? plan.Decision : null;
+    }
+
+    /// <summary>A start under the start lock opens the admin panel only, so its answer says what the game waits for.</summary>
+    private DetailedLifecycleOutcome TellHostLoginLock(DetailedLifecycleOutcome outcome)
+        => outcome.Ok && this.HostLoginLock() is { } waitsForHost ? this.BuildAdmissionFailureOutcome(waitsForHost) : outcome;
+
+    /// <summary>Starts the realms which waited for the host's sign-in, once it is there (never one the host stopped).</summary>
+    /// <param name="cancellationToken">The cancellation.</param>
+    /// <returns>The number of realms started.</returns>
+    internal async Task<int> StartRealmsWaitingForHostLoginAsync(CancellationToken cancellationToken = default)
+    {
+        var waiting = this._secondary
+            .Where(s => s.DownReason == SeasonAdmissionRules.HostLoginRequiredDownReason && s.Enabled() && s.Process is not { HasExited: false })
+            .Select(s => s.Season)
+            .OrderBy(s => string.Equals(s, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase) ? 1 : 0)
+            .ToList();
+        if (this._downReason == SeasonAdmissionRules.HostLoginRequiredDownReason && this.IsSeasonSixEnabled() && this._server is not { HasExited: false })
+        {
+            waiting.Insert(0, HnmoSeasonInstance.SeasonSix);
+        }
+
+        if (waiting.Count == 0 || this._intentionalStop || Volatile.Read(ref this._stopped) != 0)
+        {
+            return 0;
+        }
+
+        var started = 0;
+        var planned = this.ResolveRunningProgramCountForPoolsLocked(waiting.Contains(HnmoSeasonInstance.SeasonSix), [.. this._secondary.Where(s => waiting.Contains(s.Season))]);
+        foreach (var season in waiting)
+        {
+            var poolCount = this.PoolCountWithoutRestart(season, planned);
+            if (this.HostLoginLock() is null && poolCount is null)
+            {
+                // Never done by itself: the players of the running realm would be disconnected. The host starts it.
+                logger.LogWarning("Realm {Season} no longer waits for the host's sign-in, but its start restarts a running realm: start it from the launcher when it suits the players.", season);
+                if (this.FindSecondary(season) is { } secondary)
+                {
+                    secondary.DownReason = null;
+                }
+                else
+                {
+                    this._downReason = null;
+                }
+
+                continue;
+            }
+
+            var allowed = this.CreateAdmissionService().EvaluateStart(this.EffectiveHostSettings(), season, this.RunningRealmsSnapshot()).Allowed;
+            if (allowed && (await this.StartRealmCoreAsync(season, cancellationToken, poolCount).ConfigureAwait(false)).Ok)
+            {
+                started++;
+            }
+        }
+
+        return started;
+    }
+
+    /// <summary>
+    /// The number of programs a realm is started for, so that no running realm restarts for its database share: all which
+    /// are about to run, else the ones running with it.
+    /// </summary>
+    /// <returns>The number, or <see langword="null"/> when a running realm would restart.</returns>
+    private int? PoolCountWithoutRestart(string season, int? planned = null)
+    {
+        var secondary = this.FindSecondary(season);
+        var own = this.ResolveRunningProgramCountForPoolsLocked(secondary is null, secondary is null ? null : [secondary]);
+        bool Fits(int count)
+        {
+            var compact = DatabaseConnectionLimits.IsCompactForProgramCount(count);
+            bool Same(int launchedFor) => launchedFor <= 0 || DatabaseConnectionLimits.IsCompactForProgramCount(launchedFor) == compact;
+            return (this._server is not { HasExited: false } || Same(this._primaryLaunchedProgramCount))
+                && this._secondary.All(s => s == secondary || s.Process is not { HasExited: false } || Same(s.LaunchedProgramCount));
+        }
+
+        return planned is { } all && Fits(all) ? all : Fits(own) ? own : null;
+    }
+
+    private async Task<DetailedLifecycleOutcome> StartRealmInnerAsync(string season, CancellationToken cancellationToken, int? programCount)
     {
         if (!HnmoSeasonInstance.TryParse(season, out var normalized))
         {
@@ -1713,7 +1808,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 }
 
                 await this.EnsureDatabaseRunningUnlockedAsync(cancellationToken).ConfigureAwait(false);
-                var poolCount = this.ResolveRunningProgramCountForPoolsLocked(includePrimaryStart: true);
+                var poolCount = programCount ?? this.ResolveRunningProgramCountForPoolsLocked(includePrimaryStart: true);
                 var (_, restartedS6Siblings) = await this.RestartMismatchedPoolProfileRealmsLockedAsync(poolCount, cancellationToken, excludeSeason: normalized).ConfigureAwait(false);
                 try
                 {
@@ -1752,7 +1847,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             }
 
             secondary.ZeroExitCount = 0;
-            var secPoolCount = this.ResolveRunningProgramCountForPoolsLocked(includePrimaryStart: false, [secondary]);
+            var secPoolCount = programCount ?? this.ResolveRunningProgramCountForPoolsLocked(includePrimaryStart: false, [secondary]);
             var (restartPrimarySibling, restartedSiblings) = await this.RestartMismatchedPoolProfileRealmsLockedAsync(secPoolCount, cancellationToken, excludeSeason: normalized).ConfigureAwait(false);
             try
             {
@@ -3257,6 +3352,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         this.RunSlotTrackedOutcomeAsync("start", "host", "host", ct => this.StartGameCoreAsync(ct), cancellationToken);
 
     internal async Task<DetailedLifecycleOutcome> StartGameCoreAsync(CancellationToken cancellationToken = default)
+        => this.TellHostLoginLock(await this.StartGameInnerAsync(cancellationToken).ConfigureAwait(false));
+
+    private async Task<DetailedLifecycleOutcome> StartGameInnerAsync(CancellationToken cancellationToken)
     {
         if (this.CheckStartBlockedLifecycleFailure() is { } earlyBlocked)
         {
@@ -3424,6 +3522,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
             var liveSettings = this.EffectiveHostSettings();
             var bootPlan = this.CreateAdmissionService().EvaluateBoot(liveSettings);
+            if (bootPlan.Decision.ReasonKey == SeasonAdmissionRules.HostLoginRequiredErrorKey)
+            {
+                logger.LogWarning("Refused restarting the servers, which keep running: {Reason}", bootPlan.Decision.ReasonEn);
+                return this.BuildAdmissionFailureOutcome(bootPlan.Decision);
+            }
+
             if (bootPlan.PermittedSeasons.Count == 0)
             {
                 logger.LogWarning("Season admission refused restarting servers: {Reason}", bootPlan.Decision.ReasonEn);
@@ -4916,7 +5020,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
                 foreach (var sec in this._secondary)
                 {
-                    if (sec.DownReason == SeasonAdmissionRules.HubLinkRequiredDownReason && bootPlan.PermittedSeasons.Contains(sec.Season))
+                    if (sec.DownReason is SeasonAdmissionRules.HubLinkRequiredDownReason or SeasonAdmissionRules.HostLoginRequiredDownReason && bootPlan.PermittedSeasons.Contains(sec.Season))
                     {
                         sec.DownReason = null;
                     }
@@ -4930,6 +5034,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     bootPlan.Decision.ReasonEn);
             }
 
+            var gameWaitsForHost = bootPlan.Decision.ReasonKey == SeasonAdmissionRules.HostLoginRequiredErrorKey;
+            if (SeasonAdmissionRules.IsHostLoginReason(bootPlan.Decision.ReasonKey))
+            {
+                logger.LogWarning("{ReasonEn} / {ReasonVi}", bootPlan.Decision.ReasonEn, bootPlan.Decision.ReasonVi);
+            }
+
             var runnableSecondaries = new List<SecondaryProgram>();
             foreach (var sec in this._secondary.Where(s => s.Enabled() && bootPlan.PermittedSeasons.Contains(s.Season)))
             {
@@ -4940,6 +5050,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             }
 
             var bootPoolCount = this.ResolveRunningProgramCountForPoolsLocked(s6Enabled && this.HasServerBinary(), runnableSecondaries);
+            if (SeasonAdmissionRules.IsHostLoginReason(bootPlan.Decision.ReasonKey))
+            {
+                // The other realms start after the host's sign-in: with their share kept free now, this one needs no restart then.
+                bootPoolCount = Math.Max(bootPoolCount, HnmoSeasonInstance.EnabledPlayableSeasons(this.EffectiveHostSettings()).Count);
+            }
+
 
             if (s6Enabled)
             {
@@ -4981,8 +5097,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 }
                 else
                 {
-                    sec.DownReason = SeasonAdmissionRules.HubLinkRequiredDownReason;
-                    logger.LogWarning("{Name} skipped on unattended boot due to unlinked 1-season limit: {Reason}", sec.Name, bootPlan.Decision.ReasonEn);
+                    sec.DownReason = SeasonAdmissionRules.DownReasonOf(bootPlan.Decision.ReasonKey);
+                    logger.LogWarning("{Name} skipped on unattended boot: {Reason}", sec.Name, bootPlan.Decision.ReasonEn);
                 }
             }
 
@@ -5051,7 +5167,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             // players can play, and a taken bridge port is bound again as soon as it is free), but it is said loudly
             // and /api/readiness, /api/control/status and the control page show which endpoint fails.
             var primarySeason = HnmoSeasonInstance.GetPrimaryPlayableSeason(liveSettings);
-            if (this.WebReadiness is { } readiness)
+            if (gameWaitsForHost)
+            {
+                // Only the admin panel is up: there is no game to wait for until the host signs in.
+                this.WebIssue = bootPlan.Decision.ReasonEn;
+            }
+            else if (this.WebReadiness is { } readiness)
             {
                 progress.SetPhase(LaunchPhase.WaitingPorts, "Checking that the web game can connect");
                 var web = await WithProgressAsync(
@@ -5066,7 +5187,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             }
 
             var primaryAdminUrl = this.PrimaryAdminUrl;
-            progress.Complete(this.WebIssue is null ? "HNMO is ready" : "HNMO is running; the web game can't connect yet");
+            progress.Complete(gameWaitsForHost
+                ? "The admin panel is ready; the game starts after the host signs in"
+                : this.WebIssue is null ? "HNMO is ready" : "HNMO is running; the web game can't connect yet");
             ActiveProgress = null;
             this._progress = null;
             this._stage = (int)StartupStage.Ready;
@@ -5074,7 +5197,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             var adminControlUrl = $"{primaryAdminUrl.TrimEnd('/')}/server-control";
             logger.LogInformation("HNMO is ready. Play: {Play}  Admin panel: {Admin} (this computer only)", options.OpenBrowserUrl, adminControlUrl);
             var firstRun = !this.HasHostAccountReady();
-            var target = firstRun ? adminSetupUrl : options.OpenBrowserUrl;
+            var target = firstRun ? adminSetupUrl : gameWaitsForHost ? adminControlUrl : options.OpenBrowserUrl;
             // The starting page is open already and goes on by itself (the first run to AdminPanel /create-host-account): no second tab.
             // Only when the early attempt found no browser is another one tried here, with the final address.
             // A start the person asked for later (the control page's Start, a crash restart) opens nothing: they are in a browser already.
@@ -6461,14 +6584,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             }
 
             var preCrashAdmission = (decision.ShouldRestart || shouldSelfHealZeroExit)
-                ? this.EvaluateRealmStartOrBoot(this.EffectiveHostSettings(), HnmoSeasonInstance.SeasonSix, runningForIncident)
+                ? this.EvaluateRealmStartOrBoot(this.EffectiveHostSettings(), HnmoSeasonInstance.SeasonSix, runningForIncident, comesBack: true)
                 : new SeasonAdmissionDecision(true, string.Empty, string.Empty, string.Empty);
             var willAutoRestart = (decision.ShouldRestart || shouldSelfHealZeroExit) && preCrashAdmission.Allowed;
             if (!willAutoRestart && (decision.ShouldRestart || shouldSelfHealZeroExit))
             {
-                this._downReason = preCrashAdmission.ReasonKey == SeasonAdmissionRules.HubLinkRequiredErrorKey
-                    ? SeasonAdmissionRules.HubLinkRequiredDownReason
-                    : preCrashAdmission.ReasonKey;
+                this._downReason = SeasonAdmissionRules.DownReasonOf(preCrashAdmission.ReasonKey);
                 logger.LogWarning("Season admission refused crash auto-restart for Season 6.3: {Reason}", preCrashAdmission.ReasonEn);
             }
 
@@ -6527,12 +6648,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     {
                         var runningForCrash = this.RunningRealmsSnapshot();
                         runningForCrash.Remove(HnmoSeasonInstance.SeasonSix);
-                        var primaryAdmission = this.EvaluateRealmStartOrBoot(this.EffectiveHostSettings(), HnmoSeasonInstance.SeasonSix, runningForCrash);
+                        var primaryAdmission = this.EvaluateRealmStartOrBoot(this.EffectiveHostSettings(), HnmoSeasonInstance.SeasonSix, runningForCrash, comesBack: true);
                         if (!primaryAdmission.Allowed)
                         {
-                            this._downReason = primaryAdmission.ReasonKey == SeasonAdmissionRules.HubLinkRequiredErrorKey
-                                ? SeasonAdmissionRules.HubLinkRequiredDownReason
-                                : primaryAdmission.ReasonKey;
+                            this._downReason = SeasonAdmissionRules.DownReasonOf(primaryAdmission.ReasonKey);
                             this.LastError = primaryAdmission.ReasonEn;
                             this._lastPrimaryError = primaryAdmission.ReasonEn;
                             logger.LogWarning("Season admission refused crash auto-restart for Season 6.3: {Reason}", primaryAdmission.ReasonEn);
@@ -6578,13 +6697,28 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     internal SeasonAdmissionDecision EvaluateRealmStartOrBoot(
         HostSettings settings,
         string normalizedSeason,
-        IReadOnlySet<string> running)
+        IReadOnlySet<string> running,
+        bool comesBack = false)
     {
         var admission = this.CreateAdmissionService();
         var decision = admission.EvaluateStart(settings, normalizedSeason, running);
         if (decision.Allowed)
         {
             return decision;
+        }
+
+        if (comesBack && decision.ReasonKey == SeasonAdmissionRules.HostLoginOneRealmErrorKey)
+        {
+            // A realm which was running comes back after a crash: the one-realm rule is for new starts only.
+            return decision with { Allowed = true };
+        }
+
+        if (decision.ReasonKey == SeasonAdmissionRules.HostLoginRequiredErrorKey
+            && string.Equals(normalizedSeason, HnmoSeasonInstance.GetPrimaryPlayableSeason(settings), StringComparison.OrdinalIgnoreCase)
+            && (comesBack || this.PoolCountWithoutRestart(normalizedSeason) is not null))
+        {
+            // The primary realm's program starts with its game closed: the host needs its admin panel to sign in.
+            return decision with { Allowed = true };
         }
 
         var effectiveSettings = settings.SeasonNineEnabled && !options.SeasonNineDataAvailable
@@ -6825,12 +6959,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
         var running = this.RunningRealmsSnapshot();
         running.Remove(HnmoSeasonInstance.Arena);
-        var arenaAdmission = this.EvaluateRealmStartOrBoot(this.EffectiveHostSettings(), HnmoSeasonInstance.Arena, running);
+        var arenaAdmission = this.EvaluateRealmStartOrBoot(this.EffectiveHostSettings(), HnmoSeasonInstance.Arena, running, comesBack: true);
         if (!arenaAdmission.Allowed)
         {
-            arena.DownReason = arenaAdmission.ReasonKey == SeasonAdmissionRules.HubLinkRequiredErrorKey
-                ? SeasonAdmissionRules.HubLinkRequiredDownReason
-                : arenaAdmission.ReasonKey;
+            arena.DownReason = SeasonAdmissionRules.DownReasonOf(arenaAdmission.ReasonKey);
             arena.LastError = arenaAdmission.ReasonEn;
             logger.LogWarning("Season admission refused crash auto-restart for {Name}: {Reason}", arena.Name, arenaAdmission.ReasonEn);
             return;
@@ -6871,12 +7003,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
                 var running = this.RunningRealmsSnapshot();
                 running.Remove(secondary.Season);
-                var admission = this.EvaluateRealmStartOrBoot(this.EffectiveHostSettings(), secondary.Season, running);
+                var admission = this.EvaluateRealmStartOrBoot(this.EffectiveHostSettings(), secondary.Season, running, comesBack: true);
                 if (!admission.Allowed)
                 {
-                    secondary.DownReason = admission.ReasonKey == SeasonAdmissionRules.HubLinkRequiredErrorKey
-                        ? SeasonAdmissionRules.HubLinkRequiredDownReason
-                        : admission.ReasonKey;
+                    secondary.DownReason = SeasonAdmissionRules.DownReasonOf(admission.ReasonKey);
                     secondary.LastError = admission.ReasonEn;
                     logger.LogWarning("Season admission refused crash auto-restart for {Name}: {Reason}", secondary.Name, admission.ReasonEn);
                     return;
@@ -6989,7 +7119,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
             var wantAutoRestart = decision.ShouldRestart || shouldSelfHealZeroExit;
             var preCrashAdmission = wantAutoRestart
-                ? this.EvaluateRealmStartOrBoot(this.EffectiveHostSettings(), secondary.Season, runningForIncident)
+                ? this.EvaluateRealmStartOrBoot(this.EffectiveHostSettings(), secondary.Season, runningForIncident, comesBack: true)
                 : new SeasonAdmissionDecision(true, string.Empty, string.Empty, string.Empty);
             var arenaDepsOk = !string.Equals(secondary.Season, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase)
                 || HnmoSeasonInstance.HasArenaDependencies(
@@ -7001,9 +7131,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             string? refusalVi = null;
             if (wantAutoRestart && !preCrashAdmission.Allowed)
             {
-                secondary.DownReason = preCrashAdmission.ReasonKey == SeasonAdmissionRules.HubLinkRequiredErrorKey
-                    ? SeasonAdmissionRules.HubLinkRequiredDownReason
-                    : preCrashAdmission.ReasonKey;
+                secondary.DownReason = SeasonAdmissionRules.DownReasonOf(preCrashAdmission.ReasonKey);
                 refusalEn = preCrashAdmission.ReasonEn;
                 refusalVi = preCrashAdmission.ReasonVi;
                 logger.LogWarning("Season admission refused crash auto-restart for {Name}: {Reason}", secondary.Name, preCrashAdmission.ReasonEn);

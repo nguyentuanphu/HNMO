@@ -198,6 +198,7 @@
         <ToastContainer />
 
         <article class="content px-4 py-3">
+            <HostLoginBanner />
             <HostUpdateBanner />
             <GoogleNoticeBanner />
             @if (this._isAdministrator && this.ServiceProvider.GetService<DataProtectionKeyStorageStatus>() is { MigrationIncomplete: true } dpStatus)

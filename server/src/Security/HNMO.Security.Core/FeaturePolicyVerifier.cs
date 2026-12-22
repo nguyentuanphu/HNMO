@@ -394,7 +394,8 @@ public static class FeaturePolicyVerifier
             revision,
             issuedAt,
             expiresAt,
-            folderLimitEnforced);
+            folderLimitEnforced,
+            HostLoginClaim.Read(root));
         return true;
     }
 

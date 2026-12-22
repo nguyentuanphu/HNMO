@@ -1091,6 +1091,11 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { message = "Launcher is disabled.", messageKey = "launcherDisabled" });
             }
 
+            if (launcher.HostLoginLock() is { } waitsForHost)
+            {
+                return Results.Conflict(new { ok = false, message = $"{waitsForHost.ReasonEn} / {waitsForHost.ReasonVi}", messageKey = waitsForHost.ReasonKey });
+            }
+
             var minutes = body.Minutes is 5 or 10 or 30 ? body.Minutes : 5;
             HostRestartCountdown.Start(
                 minutes,
@@ -1286,6 +1291,12 @@ internal static class ControlEndpoints
             if (!HasHostToken(ctx))
             {
                 return Forbidden();
+            }
+
+            if (launcher?.HostLoginLock() is { } waitsForHost)
+            {
+                // The game would not open again after the update, so the running one keeps running.
+                return Results.Conflict(new { ok = false, message = $"{waitsForHost.ReasonEn} / {waitsForHost.ReasonVi}", messageKey = waitsForHost.ReasonKey });
             }
 
             var (ok, message) = updater.Start(() =>

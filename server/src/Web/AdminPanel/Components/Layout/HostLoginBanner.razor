@@ -1,0 +1,170 @@
+@* The host sign-in renewal of the Community plan: a banner on every page from the early reminder on, with the button which
+   signs in to the HNMO account again. It stays reachable in every state, the start lock included. *@
+@using System.Globalization
+@using System.Threading
+@using HNMO.GameLogic
+@using HNMO.Integrity
+@using HNMO.Web.AdminPanel.Auth
+@using HNMO.Web.AdminPanel.Services
+@using Microsoft.AspNetCore.Components.Authorization
+@inject IServiceProvider ServiceProvider
+@implements IDisposable
+
+@if (this._renewed || this._status.State != HostLoginState.Active)
+{
+<AuthorizeView Policy="@AdminPolicies.Administrator">
+@if (this._renewed)
+{
+    <div class="alert alert-success" role="status" id="host-login-renewed">
+        @L("Signed in. Your free server is renewed; a game which waited opens within a minute.", "Đã đăng nhập. Server miễn phí đã được gia hạn; game đang chờ sẽ mở trong vòng một phút.")
+    </div>
+}
+else
+{
+    var (en, vi) = HostLoginMessages.ForAdminPanel(this._status);
+    <div class="alert @(this._status.IsRestricted ? "alert-danger" : this._status.State == HostLoginState.Reminder ? "alert-warning" : "alert-info")" role="alert" id="host-login-banner" data-state="@this._status.State">
+        <p class="mb-2" id="host-login-banner-text">@L(en, vi)</p>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            @if (this._startUrl is { Length: > 0 } url)
+            {
+                <a class="btn btn-sm btn-primary" id="host-login-open" href="@url" target="_blank" rel="noopener" title="@L("Opens the HNMO sign-in page in a new tab", "Mở trang đăng nhập HNMO ở thẻ mới")">@L("Open the sign-in page", "Mở trang đăng nhập")</a>
+                <span class="small" id="host-login-waiting">@L("Waiting for your sign-in; this page goes on by itself.", "Đang chờ bạn đăng nhập; trang này tự tiếp tục.")</span>
+            }
+            else
+            {
+                <button type="button" class="btn btn-sm btn-primary" id="host-login-renew" disabled="@this._busy" title="@L("Sign in to your HNMO account to start a new period", "Đăng nhập tài khoản HNMO để bắt đầu kỳ mới")" @onclick="this.RenewAsync">@L("Sign in to renew", "Đăng nhập để gia hạn")</button>
+            }
+
+            @if (this._error is { Length: > 0 } error)
+            {
+                <span class="small" id="host-login-error">@error</span>
+            }
+        </div>
+    </div>
+}
+</AuthorizeView>
+}
+
+@code {
+    private readonly CancellationTokenSource _stop = new();
+    private HostLoginStatus _status = HostLoginStatus.NotApplicable;
+    private string? _startUrl;
+    private string? _error;
+    private bool _busy;
+    private bool _renewed;
+
+    /// <summary>Gets or sets the wait between two questions (tests).</summary>
+    internal static TimeSpan? PollIntervalForTests { get; set; }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        this._stop.Cancel();
+        this._stop.Dispose();
+    }
+
+    /// <inheritdoc />
+    protected override void OnInitialized() => this._status = DeveloperHub.HostLogin();
+
+    /// <inheritdoc />
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _ = this.FollowAsync(this._stop.Token);
+        }
+    }
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
+    /// <summary>A page which stays open for days shows the current step too.</summary>
+    private async Task FollowAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromMinutes(10));
+            while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
+            {
+                var status = DeveloperHub.HostLogin();
+                if (status != this._status)
+                {
+                    await this.InvokeAsync(() =>
+                    {
+                        this._status = status;
+                        this._renewed = false;
+                        this.StateHasChanged();
+                    }).ConfigureAwait(false);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+        {
+            // the page is closed
+        }
+    }
+
+    private async Task RenewAsync()
+    {
+        if (this._busy)
+        {
+            return;
+        }
+
+        this._busy = true;
+        this._error = null;
+        try
+        {
+            var links = this.ServiceProvider.GetService(typeof(IHostHubLinkService)) as IHostHubLinkService;
+            var start = links is null ? null : await links.StartLinkAsync(this._stop.Token).ConfigureAwait(true);
+            if (links is null || start is not { Ok: true, SessionId: { Length: > 0 } session, StartUrl: { Length: > 0 } url })
+            {
+                this._error = L("The sign-in could not start. Check the internet connection and try again.", "Chưa mở được đăng nhập. Hãy kiểm tra kết nối mạng rồi thử lại.");
+                return;
+            }
+
+            this._startUrl = url;
+            _ = this.WaitForSignInAsync(links, session, this._stop.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            // the page is closed
+        }
+        finally
+        {
+            this._busy = false;
+        }
+    }
+
+    private async Task WaitForSignInAsync(IHostHubLinkService links, string session, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var seconds = 3;
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                await Task.Delay(PollIntervalForTests ?? TimeSpan.FromSeconds(seconds), cancellationToken).ConfigureAwait(false);
+                var poll = await links.PollLinkAsync(session, cancellationToken).ConfigureAwait(false);
+                if (poll.Status == "pending")
+                {
+                    seconds = Math.Clamp(poll.RetryAfterSeconds, 2, 30);
+                    continue;
+                }
+
+                await this.InvokeAsync(() =>
+                {
+                    this._startUrl = null;
+                    this._status = DeveloperHub.HostLogin();
+                    this._renewed = poll.Status == "linked" && this._status.State == HostLoginState.Active;
+                    this._error = this._renewed ? null : L("The sign-in was not finished. Try again.", "Chưa hoàn tất đăng nhập. Hãy thử lại.");
+                    this.StateHasChanged();
+                }).ConfigureAwait(false);
+                return;
+            }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+        {
+            // the page is closed
+        }
+    }
+}

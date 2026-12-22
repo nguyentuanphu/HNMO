@@ -33,6 +33,7 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
     private readonly Func<string> _folderCodeProvider;
     private readonly TimeProvider _timeProvider;
     private readonly byte[]? _overridePublicKeyPem;
+    private readonly Func<HostLoginStatus> _hostLoginReader;
 
     /// <summary>Initializes a new instance of the <see cref="SeasonAdmissionService"/> class.</summary>
     /// <param name="saveDirectory">Host <c>save</c> directory containing <c>developer-hub.json</c>.</param>
@@ -41,13 +42,15 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
     /// <param name="legacyMachineIdProvider">Optional legacy machine ID provider (tests).</param>
     /// <param name="folderCodeProvider">Optional folder code provider (tests).</param>
     /// <param name="timeProvider">Optional clock override (tests).</param>
+    /// <param name="hostLoginReader">Optional reader of the host sign-in renewal (tests).</param>
     public SeasonAdmissionService(
         string saveDirectory,
         Func<HostHubLinkStatus>? linkStatusReader = null,
         Func<string>? machineIdProvider = null,
         Func<string>? legacyMachineIdProvider = null,
         Func<string>? folderCodeProvider = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        Func<HostLoginStatus>? hostLoginReader = null)
         : this(
             saveDirectory,
             linkStatusReader,
@@ -55,7 +58,8 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
             legacyMachineIdProvider,
             folderCodeProvider,
             timeProvider,
-            overridePublicKeyPem: null)
+            overridePublicKeyPem: null,
+            hostLoginReader)
     {
     }
 
@@ -66,7 +70,8 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
         Func<string>? legacyMachineIdProvider,
         Func<string>? folderCodeProvider,
         TimeProvider? timeProvider,
-        byte[]? overridePublicKeyPem)
+        byte[]? overridePublicKeyPem,
+        Func<HostLoginStatus>? hostLoginReader = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(saveDirectory);
 
@@ -77,6 +82,7 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
         this._folderCodeProvider = folderCodeProvider ?? (() => FolderIdentity.CodeForSaveDirectory(saveDirectory));
         this._timeProvider = timeProvider ?? TimeProvider.System;
         this._overridePublicKeyPem = overridePublicKeyPem;
+        this._hostLoginReader = hostLoginReader ?? (() => HostLoginRenewalStore.Read(saveDirectory, this._timeProvider.GetUtcNow()));
     }
 
     /// <summary>Creates a test instance verifying receipts with an ephemeral Ed25519 public key.</summary>
@@ -265,13 +271,105 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
         string? targetSeason = null,
         IReadOnlySet<string>? runningRealms = null,
         HostHubLinkStatus? overrideLinkStatus = null)
-        => EvaluateAdmission(settings, settings, isStart: true, targetSeason, runningRealms, overrideLinkStatus ?? this.GetLinkStatus());
+        => ApplyHostLogin(
+            EvaluateAdmission(settings, settings, isStart: true, targetSeason, runningRealms, overrideLinkStatus ?? this.GetLinkStatus()),
+            settings,
+            targetSeason,
+            runningRealms,
+            this._hostLoginReader());
 
     /// <inheritdoc />
     public SeasonAdmissionBootPlan EvaluateBoot(
         HostSettings settings,
         HostHubLinkStatus? overrideLinkStatus = null)
-        => EvaluateUnattendedBoot(settings, overrideLinkStatus ?? this.GetLinkStatus());
+        => ApplyHostLogin(EvaluateUnattendedBoot(settings, overrideLinkStatus ?? this.GetLinkStatus()), settings, this._hostLoginReader());
+
+    /// <summary>
+    /// Applies the host sign-in renewal to a start: restricted means one game realm and no Arena, the start lock means no
+    /// start. It only ever answers a start; what runs already is not its business.
+    /// </summary>
+    /// <param name="decision">The decision of the other rules.</param>
+    /// <param name="settings">The host settings.</param>
+    /// <param name="targetSeason">The realm to start; none: every enabled realm which does not run.</param>
+    /// <param name="runningRealms">The realms running now.</param>
+    /// <param name="hostLogin">The renewal's state.</param>
+    /// <returns>The decision.</returns>
+    public static SeasonAdmissionDecision ApplyHostLogin(
+        SeasonAdmissionDecision decision,
+        HostSettings settings,
+        string? targetSeason,
+        IReadOnlySet<string>? runningRealms,
+        HostLoginStatus hostLogin)
+    {
+        ArgumentNullException.ThrowIfNull(decision);
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(hostLogin);
+        if (!decision.Allowed || !hostLogin.IsRestricted)
+        {
+            return decision;
+        }
+
+        var running = new HashSet<string>(runningRealms ?? new HashSet<string>(), StringComparer.OrdinalIgnoreCase);
+        List<string> starting;
+        if (HnmoSeasonInstance.TryParse(targetSeason, out var target) && !string.IsNullOrWhiteSpace(targetSeason))
+        {
+            running.Remove(target);
+            starting = [target];
+        }
+        else
+        {
+            starting = [.. HnmoSeasonInstance.EnabledPlayableSeasons(settings).Where(season => !running.Contains(season))];
+        }
+
+        if (starting.Count == 0)
+        {
+            return decision;
+        }
+
+        if (hostLogin.IsStartLocked)
+        {
+            return HostLoginRefusal(decision, SeasonAdmissionRules.HostLoginRequiredErrorKey);
+        }
+
+        return starting.Contains(HnmoSeasonInstance.Arena) || starting.Count + running.Count > 1
+            ? HostLoginRefusal(decision, SeasonAdmissionRules.HostLoginOneRealmErrorKey)
+            : decision;
+    }
+
+    /// <summary>
+    /// Applies the host sign-in renewal to a boot. Restricted boots the primary realm alone. Under the start lock the
+    /// primary realm's program still starts, with its game closed, so the admin panel can take the host's sign-in.
+    /// </summary>
+    /// <param name="plan">The plan of the other rules.</param>
+    /// <param name="settings">The host settings.</param>
+    /// <param name="hostLogin">The renewal's state.</param>
+    /// <returns>The plan.</returns>
+    public static SeasonAdmissionBootPlan ApplyHostLogin(SeasonAdmissionBootPlan plan, HostSettings settings, HostLoginStatus hostLogin)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(hostLogin);
+        if (!hostLogin.IsRestricted || plan.PermittedSeasons.Count == 0 || (!hostLogin.IsStartLocked && plan.PermittedSeasons.Count == 1))
+        {
+            return plan;
+        }
+
+        return new SeasonAdmissionBootPlan(
+            HostLoginRefusal(plan.Decision, hostLogin.IsStartLocked ? SeasonAdmissionRules.HostLoginRequiredErrorKey : SeasonAdmissionRules.HostLoginOneRealmErrorKey),
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { HnmoSeasonInstance.GetPrimaryPlayableSeason(settings) });
+    }
+
+    private static SeasonAdmissionDecision HostLoginRefusal(SeasonAdmissionDecision decision, string reasonKey)
+    {
+        var locked = reasonKey == SeasonAdmissionRules.HostLoginRequiredErrorKey;
+        return decision with
+        {
+            Allowed = false,
+            ReasonKey = reasonKey,
+            ReasonEn = locked ? SeasonAdmissionRules.HostLoginRequiredMessageEn : SeasonAdmissionRules.HostLoginOneRealmMessageEn,
+            ReasonVi = locked ? SeasonAdmissionRules.HostLoginRequiredMessageVi : SeasonAdmissionRules.HostLoginOneRealmMessageVi,
+        };
+    }
 
     /// <summary>
     /// Evaluates unattended boot cleanly: Hub-linked, 1-season, and grandfathered multi-season hosts boot all

@@ -22,6 +22,7 @@ namespace HNMO.Integrity;
 /// <param name="Nonce">Optional PKCE nonce bound during <c>/api/auth/client/exchange</c>.</param>
 /// <param name="AuthMethod">Receipt issuing authentication method (<c>google-relay</c> or <c>account</c>), if present.</param>
 /// <param name="Purpose">Receipt purpose claim (<c>admin</c> or <c>account</c>), if present.</param>
+/// <param name="SignedInAtUtc">When the host last signed in to the account (a background refresh is not a sign-in), if the Hub says so.</param>
 public sealed record HostLinkClaims(
     int Version,
     string Issuer,
@@ -37,4 +38,5 @@ public sealed record HostLinkClaims(
     bool UnlimitedSeasons,
     string? Nonce = null,
     string? AuthMethod = null,
-    string? Purpose = null);
+    string? Purpose = null,
+    DateTimeOffset? SignedInAtUtc = null);

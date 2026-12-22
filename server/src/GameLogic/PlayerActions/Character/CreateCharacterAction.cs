@@ -29,6 +29,14 @@ public class CreateCharacterAction
             return;
         }
 
+        if (DeveloperHub.HostLogin().IsRestricted)
+        {
+            await player.ShowBlueMessageAsync(HNMO.Integrity.HostLoginMessages.PausedEn).ConfigureAwait(false);
+            await player.ShowBlueMessageAsync(HNMO.Integrity.HostLoginMessages.PausedVi).ConfigureAwait(false);
+            await player.InvokeViewPlugInAsync<IShowCharacterCreationFailedPlugIn>(p => p.ShowCharacterCreationFailedAsync()).ConfigureAwait(false);
+            return;
+        }
+
         var characterClass = player.GameContext.Configuration.CharacterClasses.FirstOrDefault(c => c.Number == characterClassId);
         if (characterClass is not null)
         {

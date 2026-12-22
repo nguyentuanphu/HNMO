@@ -473,6 +473,11 @@ internal sealed class LauncherHostUpdateActions : IHostUpdateActions
     /// <inheritdoc />
     public async Task<HostUpdateOutcome> PrepareAsync(CancellationToken cancellationToken)
     {
+        if (this.WaitsForHost() is { } waits)
+        {
+            return waits;
+        }
+
         if (this._updater.IsBusy)
         {
             return HostUpdateOutcome.Busy("an update is already running");
@@ -490,6 +495,11 @@ internal sealed class LauncherHostUpdateActions : IHostUpdateActions
     /// <inheritdoc />
     public async Task<HostUpdateOutcome> InstallAsync(CancellationToken cancellationToken)
     {
+        if (this.WaitsForHost() is { } waits)
+        {
+            return waits;
+        }
+
         // The players are saved again (the 1-minute notice saved them too); the updater then backs the save game up
         // (database included) before it changes a file, and stopping HNMO saves every player once more.
         await this.NoticeAsync(0, savePlayers: true, cancellationToken).ConfigureAwait(false);
@@ -507,6 +517,12 @@ internal sealed class LauncherHostUpdateActions : IHostUpdateActions
         var (ok, message) = this._startUpdate();
         return ok ? HostUpdateOutcome.Ok : this._updater.IsBusy ? HostUpdateOutcome.Busy(message) : HostUpdateOutcome.Failed(message);
     }
+
+    /// <summary>An update stops the running game, which then waits for the host's sign-in: so the update waits for it instead.</summary>
+    private HostUpdateOutcome? WaitsForHost()
+        => HNMO.Integrity.HostLoginRenewalStore.Read(this._saveDir).IsStartLocked
+            ? HostUpdateOutcome.NotYet("the host must sign in to the HNMO account first / chủ server cần đăng nhập tài khoản HNMO trước")
+            : null;
 
     /// <summary>Asks the update check; <c>null</c> when it offers the update, else what to make of it.</summary>
     private async Task<HostUpdateOutcome?> CheckOfferAsync(CancellationToken cancellationToken)

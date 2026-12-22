@@ -396,6 +396,7 @@ builder.Services.AddSingleton(services => new GameLauncher(
     services.GetRequiredService<IHostApplicationLifetime>(),
     services.GetRequiredService<ILogger<GameLauncher>>()));
 builder.Services.AddHostedService(services => services.GetRequiredService<GameLauncher>());
+builder.Services.AddHostedService<HostLoginWatchService>();
 builder.Services.AddSingleton(services => new ControlMaintenanceService(services.GetRequiredService<GameLauncher>(), launcherOptions, builder.Environment.ContentRootPath, services.GetRequiredService<ILogger<ControlMaintenanceService>>()));
 builder.Services.AddHostedService(services => services.GetRequiredService<ControlMaintenanceService>());
 builder.Host.UseWindowsService();

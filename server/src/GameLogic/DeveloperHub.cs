@@ -275,6 +275,31 @@ public static partial class DeveloperHub
     }
 
     /// <summary>
+    /// Gets the host sign-in renewal's state (<see cref="HNMO.Integrity.HostLoginRenewal"/>). Without a saved, signed
+    /// setting of the hub it does not apply.
+    /// </summary>
+    /// <returns>The state.</returns>
+    public static HNMO.Integrity.HostLoginStatus HostLogin()
+        => HNMO.Integrity.HostLoginRenewalStore.Read(Path.GetDirectoryName(StateFile));
+
+    /// <summary>Ends the time in which the hub was unreachable and remembers it, so its days are not counted.</summary>
+    private static void CloseHubOutage(DeveloperHubState state, DateTime nowUtc, DateTimeOffset? hubNow)
+    {
+        if (state.FirstHubUnreachableUtc is not { } since)
+        {
+            return;
+        }
+
+        state.HubOutages = [.. HNMO.Integrity.HostLoginRenewal.CloseOutage(
+            state.HubOutages,
+            new DateTimeOffset(DateTime.SpecifyKind(since, DateTimeKind.Utc)),
+            new DateTimeOffset(DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc)),
+            hubNow,
+            DateTimeOffset.TryParse(state.FeaturePolicyIssuedAtUtc, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out var signed) ? signed : null)];
+        state.FirstHubUnreachableUtc = null;
+    }
+
+    /// <summary>
     /// Gets a value indicating whether the folder limit holds (default ON: 1 folder on the free tier,
     /// <c>1 + addFolders</c> with a valid signed licence). Only a verified Hub-signed feature policy
     /// explicitly setting <c>folderLimitEnforced: false</c> while the Hub is enabled and reachable relaxes it.
@@ -342,6 +367,7 @@ public static partial class DeveloperHub
             trustedServerUtc: trustedServerUtc);
         if (applied)
         {
+            CloseHubOutage(state, nowUtc, trustedServerUtc ?? acceptedClaims?.IssuedAt);
             state.FeaturePolicy = acceptedPolicy;
             state.FeaturePolicyRevision = acceptedRevision;
             state.FeaturePolicyIssuedAtUtc = acceptedIssuedAtIso;
@@ -713,6 +739,12 @@ public static partial class DeveloperHub
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or OperationCanceledException)
         {
+            if (ex is HttpRequestException || (ex is TaskCanceledException && !cancellationToken.IsCancellationRequested))
+            {
+                var failedAt = DateTime.UtcNow;
+                ChangeState(s => s.FirstHubUnreachableUtc ??= failedAt);
+            }
+
             return new HubUpdateCheckResult(false, false, null, null, [], null, null, ex.Message);
         }
     }
@@ -1269,7 +1301,7 @@ public static partial class DeveloperHub
             ChangeState(s =>
             {
                 s.LastHubReachUtc = now;
-                s.FirstHubUnreachableUtc = null;
+                CloseHubOutage(s, now, serverDateUtc);
             });
 
             var text = await response.Content.ReadAsStringAsync().ConfigureAwait(false);

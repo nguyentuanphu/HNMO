@@ -102,6 +102,15 @@ public class NameRulesPortalTests
             Assert.That(reservedBody, Does.Contain("reserved"));
             Assert.That(reservedBody, Does.Not.Contain("symbols"));
 
+            backend.RejectNextWith = (HttpStatusCode.Locked, """{"error":"paused","code":"hostSignIn"}""");
+            var paused = await client.PostAsJsonAsync("/portal/register", new { loginName = "Player01", password = "secret1" });
+            Assert.That(paused.StatusCode, Is.EqualTo(HttpStatusCode.Locked), "new accounts wait for the host's sign-in");
+            using (var answer = JsonDocument.Parse(await paused.Content.ReadAsStringAsync()))
+            {
+                Assert.That(answer.RootElement.GetProperty("error").GetString(), Is.EqualTo(HNMO.Integrity.HostLoginMessages.PausedEn));
+                Assert.That(answer.RootElement.GetProperty("errorVi").GetString(), Is.EqualTo(HNMO.Integrity.HostLoginMessages.PausedVi));
+            }
+
             backend.RejectNextWith = null;
             var ok = await client.PostAsJsonAsync("/portal/register", new { loginName = "Player01", password = "secret1" });
             Assert.That(ok.StatusCode, Is.EqualTo(HttpStatusCode.OK));

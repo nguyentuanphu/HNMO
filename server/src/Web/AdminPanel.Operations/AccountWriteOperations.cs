@@ -9,7 +9,9 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.BannedWords;
+using HNMO.Integrity;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
@@ -32,6 +34,16 @@ public sealed class AccountWriteOperations(
 
     private ISharedPersistenceContextProvider SharedPersistence => SharedPersistenceResolver.Resolve(persistence, sharedPersistence);
 
+    /// <summary>Refuses a new account while the host must sign in again (<see cref="HostLoginRenewal"/>).</summary>
+    /// <exception cref="AdminOperationException">New accounts are paused.</exception>
+    public static void RequireNewAccountsOpen()
+    {
+        if (DeveloperHub.HostLogin().IsRestricted)
+        {
+            throw new AdminOperationException($"{HostLoginMessages.PausedEn} / {HostLoginMessages.PausedVi}", AdminOperationErrorKind.Unavailable);
+        }
+    }
+
     /// <summary>Creates a normal account using the public registration API's validation.</summary>
     /// <param name="loginName">The new login name.</param>
     /// <param name="password">The initial password; never recorded in the audit trail.</param>
@@ -46,6 +58,7 @@ public sealed class AccountWriteOperations(
             new { loginName, email },
             async _ =>
             {
+                RequireNewAccountsOpen();
                 var registration = new AccountRegistration { LoginName = loginName, Password = password, EMail = email };
                 var validation = new List<ValidationResult>();
                 if (!Validator.TryValidateObject(registration, new ValidationContext(registration), validation, true))

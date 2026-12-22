@@ -18,6 +18,11 @@ public interface IServerRestartService
     bool IsSupported { get; }
 
     /// <summary>
+    /// Gets why a restart is refused now (the server keeps running), in English and Vietnamese; none: it is not refused.
+    /// </summary>
+    (string En, string Vi)? Refusal => null;
+
+    /// <summary>
     /// Disconnects players cleanly, saves state, and exits the server so the launcher restarts HNMO.
     /// </summary>
     /// <param name="cancellationToken">The cancellation token.</param>

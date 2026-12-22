@@ -695,6 +695,7 @@ internal sealed class HnmoUpdater
                 overridePublicKeyPem: null,
                 trustedServerUtc: trustedServerUtc))
         {
+            HNMO.Integrity.HostLoginRenewalStore.CloseOutage(stateObj, nowUtc, trustedServerUtc, persistedIssuedAt);
             stateObj["FeaturePolicy"] = acceptedPolicy;
             stateObj["FeaturePolicyRevision"] = acceptedRevision;
             stateObj["FeaturePolicyIssuedAtUtc"] = acceptedIssuedAtIso;

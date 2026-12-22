@@ -8,6 +8,7 @@ const copy = {
   error: ['Check the account name and password, then try again.', 'Kiểm tra tên tài khoản và mật khẩu rồi thử lại.'],
   unavailable: ['Accounts are not available right now. Try again later.', 'Hiện chưa dùng được dịch vụ tài khoản. Vui lòng thử lại sau.'],
   busy: ['Too many attempts. Wait before trying again.', 'Bạn đã thử quá nhiều lần. Hãy đợi rồi thử lại.'],
+  hostSignIn: ['New accounts are paused: the host must sign in again. Existing players can keep playing.', 'Tạm dừng tạo tài khoản mới: chủ server cần đăng nhập lại. Người chơi hiện có vẫn chơi bình thường.'],
   taken: ['That account name is already in use. Choose another.', 'Tên tài khoản này đã có người dùng. Hãy chọn tên khác.'],
   created: ['Your account was created. Sign in to open your profile.', 'Đã tạo tài khoản. Đăng nhập để mở hồ sơ của bạn.'],
   googleNew: ['Choose an account name and password to finish creating your account with Google.', 'Chọn tên tài khoản và mật khẩu để hoàn tất tạo tài khoản bằng Google.'],
@@ -15,7 +16,7 @@ const copy = {
   newPassword: ['New game password', 'Mật khẩu game mới'], setPassword: ['Set password and open profile', 'Đặt mật khẩu và mở hồ sơ'],
   startingCoins: ['New accounts receive {0} for the cash shop.', 'Tài khoản mới nhận {0} để dùng trong cửa hàng coin.'],
 } as const;
-class RegistrationError extends Error { constructor(readonly key: 'error' | 'unavailable' | 'busy' | 'taken') { super(key); } }
+class RegistrationError extends Error { constructor(readonly key: 'error' | 'unavailable' | 'busy' | 'taken' | 'hostSignIn') { super(key); } }
 let googleCredential = '';
 let renderGoogle: (() => void) | null = null;
 function vi(): boolean { return document.documentElement.lang === 'vi'; }
@@ -44,7 +45,7 @@ el('accountReturnSignIn').onclick = () => view(false);
 async function post(path: string, body: unknown): Promise<Record<string, unknown>> {
   const response = await fetch(path, { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const result: unknown = await response.json().catch(() => null);
-  if (!response.ok) throw new RegistrationError(response.status === 409 ? 'taken' : response.status === 429 ? 'busy' : response.status === 503 ? 'unavailable' : 'error');
+  if (!response.ok) throw new RegistrationError(response.status === 409 ? 'taken' : response.status === 423 ? 'hostSignIn' : response.status === 429 ? 'busy' : response.status === 503 ? 'unavailable' : 'error');
   if (!result || typeof result !== 'object' || Array.isArray(result)) throw new RegistrationError('unavailable');
   if ('error' in result && result.error) throw new RegistrationError('error');
   return result as Record<string, unknown>;

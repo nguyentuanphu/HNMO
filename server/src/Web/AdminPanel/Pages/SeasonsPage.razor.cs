@@ -666,6 +666,12 @@ public partial class SeasonsPage : IDisposable
         }
 
         this._confirmRestart = false;
+        if (this.RestartService.Refusal is { } refusal)
+        {
+            this._statusMessage = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi" ? refusal.Vi : refusal.En;
+            return;
+        }
+
         this._statusMessage = Resources.SeasonsRestartSent;
         await this.RestartService.RequestRestartAsync().ConfigureAwait(false);
     }

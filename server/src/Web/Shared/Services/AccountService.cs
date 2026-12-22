@@ -149,6 +149,7 @@ public class AccountService : IDataService<Account>, ISupportDataChangedNotifica
                     new { accountParameters.LoginName, accountParameters.EMail, accountParameters.State },
                     async _ =>
                     {
+                        AccountWriteOperations.RequireNewAccountsOpen();
                         if (accountParameters.State is not (AccountState.Normal or AccountState.Banned or AccountState.TemporarilyBanned))
                         {
                             await this._executor.RequireAsync(AdminRoles.Administrator, default).ConfigureAwait(false);

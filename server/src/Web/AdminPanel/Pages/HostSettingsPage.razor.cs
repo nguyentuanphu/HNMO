@@ -341,6 +341,12 @@ public partial class HostSettingsPage
             return;
         }
 
+        if (this.RestartService.Refusal is { } refusal)
+        {
+            this._errors.Add(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi" ? refusal.Vi : refusal.En);
+            return;
+        }
+
         this._statusMessage = Resources.HostSettingsRestarting;
         await this.RestartService.RequestRestartAsync().ConfigureAwait(true);
     }

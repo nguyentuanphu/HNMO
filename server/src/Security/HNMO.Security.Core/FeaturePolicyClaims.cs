@@ -15,6 +15,7 @@ namespace HNMO.Security.Core;
 /// <param name="IssuedAt">UTC timestamp when issued.</param>
 /// <param name="ExpiresAt">UTC timestamp when the signed policy expires.</param>
 /// <param name="FolderLimitEnforced">Optional signed override for folder-limit enforcement (<c>null</c> means default ON).</param>
+/// <param name="HostLogin">Optional signed host sign-in renewal setting (<c>null</c> means no renewal rule).</param>
 public sealed record FeaturePolicyClaims(
     int Version,
     string Machine,
@@ -25,7 +26,8 @@ public sealed record FeaturePolicyClaims(
     long Revision,
     DateTimeOffset IssuedAt,
     DateTimeOffset ExpiresAt,
-    bool? FolderLimitEnforced = null)
+    bool? FolderLimitEnforced = null,
+    HostLoginClaim? HostLogin = null)
 {
     /// <summary>
     /// Player-protection feature identifiers that stay enabled regardless of licence/policy state

@@ -153,7 +153,8 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             linked = false;
         }
 
-        return HNMO.Interfaces.HnmoSeasonInstance.IsPlayableSeason(live, season, linked);
+        return HNMO.Interfaces.HnmoSeasonInstance.IsPlayableSeason(live, season, linked)
+            && !(settings is null && HostLoginStartGate.IsWaiting);
     }
 
     /// <summary>
@@ -265,6 +266,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         this.VerifyBuildIntegrity();
         this.MoveOldStateFiles();
         this.ApplyPlayerLicense();
+        HostLoginStartGate.DecideAtStart(DeveloperHub.HostLogin());
 
         await this.StartStartingAdminHostAsync(args).ConfigureAwait(false);
 
@@ -275,7 +277,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                         || args.Contains("-autostart")
                         || !this.IsAdminPanelEnabled(args);
 
-        if (HnmoSeasonInstance.IsSecondary && !ShouldStartGameServersForCurrentSeason())
+        if (HnmoSeasonInstance.IsSecondary && !HostLoginStartGate.IsWaiting && !ShouldStartGameServersForCurrentSeason())
         {
             throw new StartupCancelledException(
                 $"Season '{HnmoSeasonInstance.Current}' is not admitted to run under the current host settings and HNMO Hub link status.");
@@ -926,6 +928,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         }
 
         builder.Services
+            .AddHostedService<HostLoginRenewalService>()
             .AddHostedService<AdvertisedAddressRefreshService>()
             .AddHostedService<LicencePickupService>()
             .AddHostedService<ItemTraceScanService>()
@@ -1024,8 +1027,19 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     {
         public bool IsSupported => true;
 
+        public (string En, string Vi)? Refusal => DeveloperHub.HostLogin().IsStartLocked
+            ? (SeasonAdmissionRules.HostLoginRequiredMessageEn, SeasonAdmissionRules.HostLoginRequiredMessageVi)
+            : null;
+
         public async Task RequestRestartAsync(CancellationToken cancellationToken = default)
         {
+            if (this.Refusal is { } refusal)
+            {
+                // Refused before anybody is disconnected: the game would not start again.
+                logger.Warning("Server restart refused; the server keeps running. {En} / {Vi}", refusal.En, refusal.Vi);
+                return;
+            }
+
             var snapshot = servers.ToArray();
             logger.Information("Server restart requested; shutting down {Count} server(s)...", snapshot.Length);
             foreach (var server in snapshot)

@@ -430,6 +430,21 @@ public static class SignedFeaturePolicyEvaluator
             persistedIssuedAt,
             persistedHw,
             resetClockHighWaterOnNewerRevision: true);
+        if (validation.Status == FeaturePolicyStatus.ClockRollback && trustedServerUtc is { } hubNow && hubNow > nowUtc)
+        {
+            // This computer's clock is behind: the answer is new by the Hub's own time, so it is taken.
+            validation = FeaturePolicyVerifier.Verify(
+                bytes,
+                keyPem,
+                machineId,
+                hubNow,
+                persistedRevision,
+                legacyMachineId,
+                persistedIssuedAt,
+                persistedHw,
+                resetClockHighWaterOnNewerRevision: true);
+        }
+
         if (!validation.IsValid || validation.Claims is not { } claims)
         {
             return false;
