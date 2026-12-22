@@ -347,7 +347,6 @@ if (launcherOptions.Enabled && await GameLauncher.IsPortOpenAsync(launcherOption
                 : adminControl;
             GameLauncher.OpenBrowser(openUrl);
         }
-
         Console.WriteLine($"Open {adminControl}");
         return;
     }

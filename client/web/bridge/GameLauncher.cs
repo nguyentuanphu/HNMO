@@ -346,6 +346,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     /// <summary>Gets where the start is (the "HNMO is starting" page and the redirect of the game's entry pages read it).</summary>
     internal StartupStage Stage => (StartupStage)this._stage;
 
+    private bool HasHostAccountReady() => File.Exists(Path.Combine(this.SaveFullPath, HostAccountEndpoints.HostAccountReadyFileName));
+
     /// <summary>Reads the start's progress for the starting page.</summary>
     /// <returns>The stage, the percentage, the step and the time spent (read together).</returns>
     internal StartupSnapshot GetStartupSnapshot()
@@ -3219,9 +3221,6 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             || string.Equals(env, "true", StringComparison.OrdinalIgnoreCase)
             || string.Equals(env, "yes", StringComparison.OrdinalIgnoreCase);
     }
-
-    private bool HasHostAccountReady()
-        => File.Exists(Path.Combine(this.SaveFullPath, HostAccountEndpoints.HostAccountReadyFileName));
 
     internal void OpenStartingPageOnce()
     {
