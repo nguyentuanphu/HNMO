@@ -199,21 +199,19 @@ public sealed class ActivityLogStore
         var max = query.Unlimited
             ? int.MaxValue
             : Math.Clamp(query.MaxResults <= 0 ? 200 : query.MaxResults, 1, 2000);
-        var account = query.Account?.Trim();
-        var pairAccount = query.PairAccount?.Trim();
-        var character = query.Character?.Trim();
-        var item = query.Item?.Trim();
 
         lock (this._gate)
         {
             var backend = HnmoPlayerStateRowStoreRegistry.GetBackend(this._resolvedStatePath);
+            var pending = this._retry.Concat(this._pending).Select(entry => entry.Entry).ToList();
             IEnumerable<ActivityLogEntry> stored;
-            if (backend is IHnmoPlayerStateRowQueryBackend)
+            if (backend is IHnmoPlayerStateRowQueryBackend queryBackend)
             {
                 this.ClearCacheLocked();
                 this._loadedBackend = null;
                 backend.EnsureSchema();
-                stored = LoadEntriesFromBackend(backend);
+                stored = LoadMatchingEntries(queryBackend, query, max, pending.Select(entry => entry.Id).ToHashSet(StringComparer.Ordinal))
+                    ?? LoadEntriesFromBackend(backend);
             }
             else
             {
@@ -221,90 +219,152 @@ public sealed class ActivityLogStore
                 stored = this._entries.Values;
             }
 
-            var pending = this._retry.Concat(this._pending).Select(entry => entry.Entry);
-            IEnumerable<ActivityLogEntry> seq = pending.Concat(stored).DistinctBy(entry => entry.Id);
-
-            if (query.Kind is { } kind)
-            {
-                seq = seq.Where(e => e.Kind == kind);
-            }
-
-            if (query.AllowedKinds is { Count: > 0 } allowedKinds)
-            {
-                seq = seq.Where(e => allowedKinds.Contains(e.Kind));
-            }
-
-            if (query.RequireAccount)
-            {
-                seq = seq.Where(e => !string.IsNullOrWhiteSpace(e.Account));
-            }
-
-            if (query.ExcludeBots)
-            {
-                seq = seq.Where(e => !e.IsBot);
-            }
-
-            if (query.ExcludedAccounts is { Count: > 0 } excludedAccounts)
-            {
-                seq = seq.Where(e => !MatchesExcludedAccount(e, excludedAccounts));
-            }
-
-            if (query.PvpMode is { } mode)
-            {
-                seq = seq.Where(entry => entry.PvpMode == mode);
-            }
-
-            if (query.FromUtc is { } fromUtc)
-            {
-                var from = DateTime.SpecifyKind(fromUtc, DateTimeKind.Utc);
-                seq = seq.Where(e => e.TimestampUtc >= from);
-            }
-
-            if (query.ToUtc is { } toUtc)
-            {
-                var to = DateTime.SpecifyKind(toUtc, DateTimeKind.Utc);
-                seq = seq.Where(e => e.TimestampUtc <= to);
-            }
-
-            if (!string.IsNullOrEmpty(account) && !string.IsNullOrEmpty(pairAccount))
-            {
-                // Exactly these two accounts, in both directions (e.g. who traded or fought with whom).
-                seq = seq.Where(e => IsPair(e, account, pairAccount) || IsPair(e, pairAccount, account));
-            }
-            else if (!string.IsNullOrEmpty(account))
-            {
-                seq = seq.Where(e =>
-                    e.Account.Contains(account, StringComparison.OrdinalIgnoreCase) ||
-                    e.PartnerAccount.Contains(account, StringComparison.OrdinalIgnoreCase));
-            }
-
-            if (!string.IsNullOrEmpty(character))
-            {
-                seq = seq.Where(e =>
-                    e.Character.Contains(character, StringComparison.OrdinalIgnoreCase) ||
-                    e.PartnerCharacter.Contains(character, StringComparison.OrdinalIgnoreCase));
-            }
-
-            if (query.ItemSerial is { } origin)
-            {
-                var serial = origin.ToString("N");
-                seq = seq.Where(entry => HasSerial(entry, serial));
-            }
-
-            if (!string.IsNullOrEmpty(item))
-            {
-                seq = seq.Where(e =>
-                    e.ItemSummary.Contains(item, StringComparison.OrdinalIgnoreCase) ||
-                    e.ItemIds.Contains(item, StringComparison.OrdinalIgnoreCase) ||
-                    e.ItemSerials.Contains(item, StringComparison.OrdinalIgnoreCase) ||
-                    e.Details.Contains(item, StringComparison.OrdinalIgnoreCase));
-            }
-
-            return seq
-                .OrderByDescending(e => e.TimestampUtc)
-                .ThenByDescending(e => e.Id, StringComparer.Ordinal)
+            return NewestFirst(ApplyFilters(pending.Concat(stored).DistinctBy(entry => entry.Id), query))
                 .Take(max)
                 .ToList();
+        }
+    }
+
+    private static IEnumerable<ActivityLogEntry> NewestFirst(IEnumerable<ActivityLogEntry> entries)
+        => entries
+            .OrderByDescending(e => e.TimestampUtc)
+            .ThenByDescending(e => e.Id, StringComparer.Ordinal);
+
+    private static IEnumerable<ActivityLogEntry> ApplyFilters(IEnumerable<ActivityLogEntry> seq, ActivityLogQuery query)
+    {
+        var account = query.Account?.Trim();
+        var pairAccount = query.PairAccount?.Trim();
+        var character = query.Character?.Trim();
+        var item = query.Item?.Trim();
+
+        if (query.Kind is { } kind)
+        {
+            seq = seq.Where(e => e.Kind == kind);
+        }
+
+        if (query.AllowedKinds is { Count: > 0 } allowedKinds)
+        {
+            seq = seq.Where(e => allowedKinds.Contains(e.Kind));
+        }
+
+        if (query.RequireAccount)
+        {
+            seq = seq.Where(e => !string.IsNullOrWhiteSpace(e.Account));
+        }
+
+        if (query.ExcludeBots)
+        {
+            seq = seq.Where(e => !e.IsBot);
+        }
+
+        if (query.ExcludedAccounts is { Count: > 0 } excludedAccounts)
+        {
+            seq = seq.Where(e => !MatchesExcludedAccount(e, excludedAccounts));
+        }
+
+        if (query.PvpMode is { } mode)
+        {
+            seq = seq.Where(entry => entry.PvpMode == mode);
+        }
+
+        if (query.FromUtc is { } fromUtc)
+        {
+            var from = DateTime.SpecifyKind(fromUtc, DateTimeKind.Utc);
+            seq = seq.Where(e => e.TimestampUtc >= from);
+        }
+
+        if (query.ToUtc is { } toUtc)
+        {
+            var to = DateTime.SpecifyKind(toUtc, DateTimeKind.Utc);
+            seq = seq.Where(e => e.TimestampUtc <= to);
+        }
+
+        if (!string.IsNullOrEmpty(account) && !string.IsNullOrEmpty(pairAccount))
+        {
+            // Exactly these two accounts, in both directions (e.g. who traded or fought with whom).
+            seq = seq.Where(e => IsPair(e, account, pairAccount) || IsPair(e, pairAccount, account));
+        }
+        else if (!string.IsNullOrEmpty(account))
+        {
+            seq = seq.Where(e =>
+                e.Account.Contains(account, StringComparison.OrdinalIgnoreCase) ||
+                e.PartnerAccount.Contains(account, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (!string.IsNullOrEmpty(character))
+        {
+            seq = seq.Where(e =>
+                e.Character.Contains(character, StringComparison.OrdinalIgnoreCase) ||
+                e.PartnerCharacter.Contains(character, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (query.ItemSerial is { } origin)
+        {
+            var serial = origin.ToString("N");
+            seq = seq.Where(entry => HasSerial(entry, serial));
+        }
+
+        if (!string.IsNullOrEmpty(item))
+        {
+            seq = seq.Where(e =>
+                e.ItemSummary.Contains(item, StringComparison.OrdinalIgnoreCase) ||
+                e.ItemIds.Contains(item, StringComparison.OrdinalIgnoreCase) ||
+                e.ItemSerials.Contains(item, StringComparison.OrdinalIgnoreCase) ||
+                e.Details.Contains(item, StringComparison.OrdinalIgnoreCase));
+        }
+
+        return seq;
+    }
+
+    /// <summary>
+    /// Reads the newest stored entries which match the query page by page, so that the database filters before anything is
+    /// loaded, and reading ends as soon as no older row can belong to the result.
+    /// </summary>
+    /// <param name="backend">The backend.</param>
+    /// <param name="query">The query.</param>
+    /// <param name="max">The maximum number of results.</param>
+    /// <param name="pendingIds">The ids of the entries which aren't written yet and replace a stored entry of the same id.</param>
+    /// <returns>At least the newest <paramref name="max"/> matches, or null if the backend can't filter.</returns>
+    private static List<ActivityLogEntry>? LoadMatchingEntries(IHnmoPlayerStateRowQueryBackend backend, ActivityLogQuery query, int max, IReadOnlySet<string> pendingIds)
+    {
+        var filter = new HnmoActivityRowFilter(
+            (int?)query.Kind,
+            (int?)query.PvpMode,
+            query.FromUtc,
+            query.ToUtc,
+            query.Account?.Trim(),
+            query.PairAccount?.Trim(),
+            query.Character?.Trim(),
+            query.Item?.Trim(),
+            query.ItemSerial);
+
+        // One more than needed, to see in the first page that the next row is older.
+        var pageSize = Math.Clamp(max, 99, 2000) + 1;
+        var matches = new List<ActivityLogEntry>();
+        HnmoFeatureRow? last = null;
+        while (true)
+        {
+            if (backend.LoadActivityFilteredPage(filter, last, pageSize) is not { } page)
+            {
+                return null;
+            }
+
+            matches.AddRange(ApplyFilters(ParseEntries(page).Where(entry => !pendingIds.Contains(entry.Id)), query));
+            if (page.Count < pageSize)
+            {
+                return matches;
+            }
+
+            last = page[^1];
+            if (matches.Count >= max)
+            {
+                // The database keeps microseconds, an entry has 10 times finer ticks: rows of the same microsecond can be in another order.
+                matches = NewestFirst(matches).Take(max).ToList();
+                if (last.UpdatedAtUtc.AddMicroseconds(1) < matches[^1].TimestampUtc)
+                {
+                    return matches;
+                }
+            }
         }
     }
 
@@ -587,9 +647,12 @@ public sealed class ActivityLogStore
     }
 
     private static List<ActivityLogEntry> LoadEntriesFromBackend(IHnmoPlayerStateRowBackend backend)
+        => ParseEntries(backend.LoadAll(FeatureKey));
+
+    private static List<ActivityLogEntry> ParseEntries(IReadOnlyCollection<HnmoFeatureRow> rows)
     {
-        var entries = new List<ActivityLogEntry>();
-        foreach (var row in backend.LoadAll(FeatureKey))
+        var entries = new List<ActivityLogEntry>(rows.Count);
+        foreach (var row in rows)
         {
             try
             {

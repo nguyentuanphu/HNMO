@@ -70,6 +70,16 @@ public interface IHnmoPlayerStateRowQueryBackend : IHnmoPlayerStateRowBackend
     IReadOnlyList<HnmoFeatureRow>? LoadActivityItemPage(Guid serial, DateTime fromUtc, int limit, bool excludeBots, IReadOnlyCollection<string>? excludedKeys, IReadOnlyCollection<int>? allowedKinds, bool requireAccount = false)
         => allowedKinds is { Count: > 0 } || requireAccount ? null : this.LoadActivityItemPage(serial, fromUtc, limit, excludeBots, excludedKeys);
 
+    /// <summary>
+    /// Reads one page of the active activity rows which may match the filter, newest first (then by descending ordinal scope id).
+    /// No matching row is left out, but the caller has to check the rows: some which don't match may be among them.
+    /// </summary>
+    /// <param name="filter">The filter.</param>
+    /// <param name="after">The last row of the previous page, or null for the first page.</param>
+    /// <param name="limit">The maximum number of rows. Fewer rows mean that there are no more.</param>
+    /// <returns>The page, or null if this backend does not support filtered activity reads.</returns>
+    IReadOnlyList<HnmoFeatureRow>? LoadActivityFilteredPage(HnmoActivityRowFilter filter, HnmoFeatureRow? after, int limit) => null;
+
     /// <summary>Reads only the latest stored economy jewel projection.</summary>
     /// <returns>The bounded projection, or null when none is available.</returns>
     HnmoFeatureRow? LoadLatestEconomyJewels() => null;

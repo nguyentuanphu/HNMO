@@ -519,6 +519,114 @@ public sealed class PostgresHnmoPlayerStateRowBackend : IHnmoPlayerStateRowQuery
             });
     }
 
+    /// <inheritdoc />
+    public IReadOnlyList<HnmoFeatureRow> LoadActivityFilteredPage(HnmoActivityRowFilter filter, HnmoFeatureRow? after, int limit)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        const string feature = "activityLog.entry";
+        this.EnsureSchema();
+        using var conn = new NpgsqlConnection(this._connectionString);
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        var conditions = new List<string> { "feature = 'activityLog.entry'" };
+
+        void AddTime(string condition, string name, DateTime value)
+        {
+            conditions.Add(condition);
+            cmd.Parameters.Add(new NpgsqlParameter(name, NpgsqlDbType.TimestampTz) { Value = DateTime.SpecifyKind(value, DateTimeKind.Utc) });
+        }
+
+        void AddText(string name, string pattern, params string[] properties)
+        {
+            conditions.Add("(" + string.Join(" OR ", properties.Select(property => TextLike(property, name))) + ")");
+            cmd.Parameters.AddWithValue(name, pattern);
+        }
+
+        if (filter.Kind is { } kind)
+        {
+            conditions.Add("COALESCE(payload_json ->> 'kind', '0') = @kind");
+            cmd.Parameters.AddWithValue("kind", kind.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        if (filter.PvpMode is { } mode)
+        {
+            conditions.Add("payload_json ->> 'pvpMode' = @mode");
+            cmd.Parameters.AddWithValue("mode", mode.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        if (filter.FromUtc is { } from)
+        {
+            AddTime("updated_at_utc >= @from", "from", from);
+        }
+
+        if (filter.ToUtc is { } to)
+        {
+            AddTime("updated_at_utc <= @to", "to", to);
+        }
+
+        if (!string.IsNullOrEmpty(filter.Account) && !string.IsNullOrEmpty(filter.PairAccount))
+        {
+            conditions.Add($"(({TextLike("account", "account")} AND {TextLike("partnerAccount", "pair")}) OR ({TextLike("account", "pair")} AND {TextLike("partnerAccount", "account")}))");
+            cmd.Parameters.AddWithValue("account", LoosePattern(filter.Account));
+            cmd.Parameters.AddWithValue("pair", LoosePattern(filter.PairAccount));
+        }
+        else if (!string.IsNullOrEmpty(filter.Account))
+        {
+            AddText("account", $"%{LoosePattern(filter.Account)}%", "account", "partnerAccount");
+        }
+
+        if (!string.IsNullOrEmpty(filter.Character))
+        {
+            AddText("character", $"%{LoosePattern(filter.Character)}%", "character", "partnerCharacter");
+        }
+
+        if (!string.IsNullOrEmpty(filter.Item))
+        {
+            AddText("item", $"%{LoosePattern(filter.Item)}%", "itemSummary", "itemIds", "itemSerials", "details");
+        }
+
+        if (filter.ItemSerial is { } serial)
+        {
+            conditions.Add("string_to_array(payload_json ->> 'itemSerials', ',') @> ARRAY[@serial]::text[]");
+            cmd.Parameters.AddWithValue("serial", serial.ToString("N"));
+        }
+
+        if (after is not null)
+        {
+            AddTime("(updated_at_utc, scope_id COLLATE \"C\") < (@afterTime, @afterId)", "afterTime", after.UpdatedAtUtc);
+            cmd.Parameters.AddWithValue("afterId", after.ScopeId);
+        }
+
+        cmd.CommandText = $"""
+            SELECT scope_id, payload_json::text, updated_at_utc, expires_at_utc
+            FROM hnmo.player_feature_state
+            WHERE {string.Join(" AND ", conditions)}
+            ORDER BY updated_at_utc DESC, scope_id COLLATE "C" DESC
+            LIMIT @limit
+            """;
+        cmd.Parameters.AddWithValue("limit", limit);
+        using var reader = cmd.ExecuteReader();
+        var rows = new List<HnmoFeatureRow>();
+        while (reader.Read())
+        {
+            rows.Add(ReadRow(reader, feature));
+        }
+
+        return rows;
+    }
+
+    /// <summary>A condition on a text of the payload, whose ASCII letters are compared in lower case.</summary>
+    private static string TextLike(string property, string parameter)
+        => $"LOWER((payload_json ->> '{property}') COLLATE \"C\") LIKE @{parameter} ESCAPE '\\'";
+
+    /// <summary>
+    /// A LIKE pattern which matches at least all texts which are equal to the given one, regardless of case. The database may
+    /// know other upper and lower case letters than .NET, so any text is accepted in place of a letter outside of ASCII.
+    /// </summary>
+    private static string LoosePattern(string text)
+        => string.Concat(EscapeLike(text).Select(c => c is > '\0' and < '\x80' ? char.ToLowerInvariant(c) : '%'));
+
     private IReadOnlyList<HnmoFeatureRow> QueryActivityPage(
         DateTime fromUtc,
         int limit,
