@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlugIns;
 
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -16,6 +17,13 @@ using HNMO.Interfaces;
 /// state outside the relational database, with per-plug-in sections, <c>.bak</c> recovery, and
 /// automatic migration from legacy per-plug-in JSON files into <c>save/old/</c>.
 /// </summary>
+/// <remarks>
+/// Several programs write one file: Season 6.3 keeps its own state and the folder-wide settings in <c>save/hnmo-state.json</c>,
+/// and the panels of Season 9, the Arena and Classic save folder-wide settings there too (<see cref="OpenShared"/>).
+/// So a save takes the file's lock (<see cref="SharedStateFile.Lock"/>), reads the file again when another program wrote it
+/// since, changes only its own sections and replaces the file. Each save puts a new <c>stamp</c> at the file's start, by
+/// which the other programs see that it was written.
+/// </remarks>
 public sealed class HnmoStateStore
 {
     /// <summary>The unified state file name.</summary>
@@ -24,7 +32,16 @@ public sealed class HnmoStateStore
     /// <summary>The subfolder where migrated legacy JSON files are moved.</summary>
     public const string OldDirectoryName = "old";
 
+    /// <summary>How much of the file's start is read to find its <c>stamp</c>.</summary>
+    private const int StampHeaderLength = 128;
+
     private static readonly JsonSerializerOptions DocumentJsonOptions = new() { WriteIndented = false };
+
+    /// <summary>
+    /// A file which is older than this when it is looked at gets another time when it is written again, however coarse the
+    /// clock of the file system is; for a younger one the stamp inside is compared too.
+    /// </summary>
+    private static readonly TimeSpan FileTimeMargin = TimeSpan.FromSeconds(3);
 
     private static readonly StringComparer PathComparer = OperatingSystem.IsWindows()
         ? StringComparer.OrdinalIgnoreCase
@@ -54,11 +71,21 @@ public sealed class HnmoStateStore
 
     private readonly object _lock = new();
 
-    private readonly Dictionary<string, JsonElement> _sections = new(StringComparer.Ordinal);
-
     private readonly string _filePath;
 
     private readonly string? _legacySectionKey;
+
+    /// <summary>Sections taken from legacy files which aren't in the state file yet, because it couldn't be locked.</summary>
+    private readonly HashSet<string> _notSavedYet = new(StringComparer.Ordinal);
+
+    /// <summary>The sections as they are in the file; a save replaces the dictionary once the file is written.</summary>
+    private Dictionary<string, JsonElement> _sections = new(StringComparer.Ordinal);
+
+    /// <summary>The file as this store last read or wrote it; <c>null</c> when it wasn't there or couldn't be read.</summary>
+    private FileVersion? _version;
+
+    /// <summary>Whether the file of <see cref="_version"/> is damaged: the sections in memory are the good ones.</summary>
+    private bool _isFileDamaged;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="HnmoStateStore"/> class.
@@ -79,12 +106,24 @@ public sealed class HnmoStateStore
     /// <summary>Gets the backup file path (<c>.bak</c>).</summary>
     public string BackupFilePath => this._filePath + ".bak";
 
+    private enum ReadOutcome
+    {
+        Loaded,
+        Missing,
+        Damaged,
+        Unreadable,
+    }
+
     /// <summary>
     /// Gets the lock of this file's state. A wrapper that reads a section, changes it and writes it back holds it
     /// for the whole step, so two wrappers over the same file (each game server, website request and admin page
     /// opens its own) can't overwrite each other's change. The store's own methods take the same lock again.
     /// </summary>
+    /// <remarks>Only for this program. For a section which several programs change, use <see cref="UpdateSection{T}"/>.</remarks>
     public object SyncRoot => this._lock;
+
+    /// <summary>Gets or sets how long a save waits for another program which holds the file's lock.</summary>
+    internal TimeSpan LockWait { get; set; } = SharedStateFile.LockWait;
 
     /// <summary>
     /// Resolves a configured legacy or state file path to the shared state file path. A bare file name or a
@@ -148,7 +187,8 @@ public sealed class HnmoStateStore
         parseOrReadError = false;
         try
         {
-            var bytes = File.ReadAllBytes(path);
+            using var stream = OpenForReading(path);
+            var bytes = ReadToEnd(stream);
             if (bytes.Length == 0)
             {
                 return null;
@@ -308,6 +348,7 @@ public sealed class HnmoStateStore
     {
         lock (this._lock)
         {
+            this.RefreshForReading();
             if (!this._sections.TryGetValue(sectionKey, out var element))
             {
                 return default;
@@ -325,35 +366,51 @@ public sealed class HnmoStateStore
     }
 
     /// <summary>
-    /// Writes a section and atomically flushes the unified state file (plus <c>.bak</c>) to disk.
+    /// Writes a section and atomically flushes the unified state file (plus <c>.bak</c>) to disk. All other sections stay as
+    /// they are in the file, also when another program wrote or removed them. When it fails, nothing is changed.
     /// </summary>
     /// <typeparam name="T">The section type.</typeparam>
     /// <param name="sectionKey">The section key.</param>
     /// <param name="value">The section value.</param>
     /// <param name="options">The JSON serializer options.</param>
+    /// <exception cref="IOException">The file can't be written, or another program holds its lock.</exception>
     public void WriteSection<T>(string sectionKey, T value, JsonSerializerOptions options)
     {
         lock (this._lock)
         {
-            var hadPrevious = this._sections.TryGetValue(sectionKey, out var previous);
-            this._sections[sectionKey] = JsonSerializer.SerializeToElement(value, options);
-            try
+            var element = JsonSerializer.SerializeToElement(value, options);
+            this.Save(sections =>
             {
-                this.SaveLocked();
-            }
-            catch
-            {
-                if (hadPrevious)
-                {
-                    this._sections[sectionKey] = previous;
-                }
-                else
-                {
-                    this._sections.Remove(sectionKey);
-                }
+                sections[sectionKey] = element;
+                return true;
+            });
+        }
+    }
 
-                throw;
-            }
+    /// <summary>
+    /// Reads a section, changes it and writes it back in one step, which no other program can interrupt. For sections
+    /// which several programs change.
+    /// </summary>
+    /// <typeparam name="T">The section type.</typeparam>
+    /// <param name="sectionKey">The section key.</param>
+    /// <param name="change">Gets the section as it is in the file (<c>default</c> when it isn't there) and returns the new one. It must not use this store.</param>
+    /// <param name="options">The JSON serializer options.</param>
+    /// <returns>The written section.</returns>
+    /// <exception cref="IOException">The file can't be written, or another program holds its lock.</exception>
+    public T UpdateSection<T>(string sectionKey, Func<T?, T> change, JsonSerializerOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        lock (this._lock)
+        {
+            T? result = default;
+            this.Save(sections =>
+            {
+                result = change(ReadFrom<T>(sections, sectionKey, options));
+                sections[sectionKey] = JsonSerializer.SerializeToElement(result, options);
+                return true;
+            });
+
+            return result!;
         }
     }
 
@@ -369,33 +426,24 @@ public sealed class HnmoStateStore
         lock (this._lock)
         {
             var changed = new List<string>();
-            var added = new List<string>();
-            foreach (var (key, value) in sections)
+            if (sections.Count == 0)
             {
-                if (this._sections.TryAdd(key, value.Clone()))
-                {
-                    added.Add(key);
-                    changed.Add(key);
-                }
-                else if (overwriteExisting)
-                {
-                    this._sections[key] = value.Clone();
-                    changed.Add(key);
-                }
+                return changed;
             }
 
-            if (changed.Count > 0)
+            this.Save(current =>
             {
-                try
+                foreach (var (key, value) in sections)
                 {
-                    this.SaveLocked();
+                    if (overwriteExisting || !current.ContainsKey(key))
+                    {
+                        current[key] = value.Clone();
+                        changed.Add(key);
+                    }
                 }
-                catch
-                {
-                    added.ForEach(key => this._sections.Remove(key));
-                    throw;
-                }
-            }
+
+                return changed.Count > 0;
+            });
 
             return changed;
         }
@@ -410,6 +458,7 @@ public sealed class HnmoStateStore
     {
         lock (this._lock)
         {
+            this.RefreshForReading();
             return this._sections.ContainsKey(sectionKey);
         }
     }
@@ -418,13 +467,159 @@ public sealed class HnmoStateStore
     /// Removes a section cleanly and flushes the state file when it was present.
     /// </summary>
     /// <param name="sectionKey">The section key.</param>
+    /// <exception cref="IOException">The file can't be written, or another program holds its lock.</exception>
     public void RemoveSection(string sectionKey)
     {
         lock (this._lock)
         {
-            if (this._sections.Remove(sectionKey))
+            this.RefreshForReading();
+            if (this._sections.ContainsKey(sectionKey))
             {
-                this.SaveLocked();
+                this.Save(sections => sections.Remove(sectionKey));
+            }
+        }
+    }
+
+    private static T? ReadFrom<T>(Dictionary<string, JsonElement> sections, string sectionKey, JsonSerializerOptions options)
+    {
+        try
+        {
+            return sections.TryGetValue(sectionKey, out var element) ? element.Deserialize<T>(options) : default;
+        }
+        catch (JsonException)
+        {
+            return default;
+        }
+    }
+
+    /// <summary>Opens a state file for reading so that another program can replace it meanwhile.</summary>
+    private static FileStream OpenForReading(string path) =>
+        new(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+
+    private static byte[] ReadToEnd(FileStream stream)
+    {
+        using var content = new MemoryStream((int)Math.Min(stream.Length, int.MaxValue));
+        stream.CopyTo(content);
+        return content.ToArray();
+    }
+
+    /// <summary>Finds the <c>stamp</c> at the start of a state file; an older version of HNMO doesn't write one.</summary>
+    private static string? FindStamp(ReadOnlySpan<byte> start)
+    {
+        try
+        {
+            var reader = new Utf8JsonReader(start, isFinalBlock: false, state: default);
+            while (reader.Read())
+            {
+                if (reader.TokenType != JsonTokenType.PropertyName)
+                {
+                    continue;
+                }
+
+                if (reader.ValueTextEquals("stamp"u8))
+                {
+                    return reader.Read() && reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+                }
+
+                if (reader.ValueTextEquals("sections"u8))
+                {
+                    return null;
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            // Not a state file, or damaged: its time and length have to do.
+        }
+
+        return null;
+    }
+
+    private static FileVersion VersionOf(FileStream stream, ReadOnlySpan<byte> start) =>
+        new(File.GetLastWriteTimeUtc(stream.SafeFileHandle), stream.Length, FindStamp(start[..Math.Min(start.Length, StampHeaderLength)]), DateTime.UtcNow);
+
+    /// <summary>Reads a state file without changing anything.</summary>
+    private static ReadResult ReadFile(string path, string? legacySectionKey)
+    {
+        try
+        {
+            using var stream = OpenForReading(path);
+            var bytes = ReadToEnd(stream);
+            var version = VersionOf(stream, bytes);
+            var damaged = new ReadResult(ReadOutcome.Damaged, version, null, false);
+            if (bytes.Length == 0)
+            {
+                return damaged;
+            }
+
+            try
+            {
+                using var document = JsonDocument.Parse(bytes);
+                var root = document.RootElement;
+                var sections = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+                if (root.ValueKind == JsonValueKind.Object
+                    && root.TryGetProperty("sections", out var sectionsElement)
+                    && sectionsElement.ValueKind == JsonValueKind.Object)
+                {
+                    foreach (var property in sectionsElement.EnumerateObject())
+                    {
+                        sections[property.Name] = property.Value.Clone();
+                    }
+
+                    return new(ReadOutcome.Loaded, version, sections, false);
+                }
+
+                if (!string.IsNullOrEmpty(legacySectionKey))
+                {
+                    sections[legacySectionKey] = root.Clone();
+                    return new(ReadOutcome.Loaded, version, sections, true);
+                }
+
+                return damaged;
+            }
+            catch (JsonException)
+            {
+                return damaged;
+            }
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return new(ReadOutcome.Missing, null, null, false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return new(ReadOutcome.Unreadable, null, null, false, ex);
+        }
+    }
+
+    /// <summary>Reads a state file; one which another program (a virus scanner, a backup) holds for a moment is tried again.</summary>
+    private static ReadResult ReadFilePatiently(string path, string? legacySectionKey)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var result = ReadFile(path, legacySectionKey);
+            if (result.Outcome != ReadOutcome.Unreadable || attempt == 10)
+            {
+                return result;
+            }
+
+            Thread.Sleep(10 * attempt);
+        }
+    }
+
+    /// <summary>Renames the new file into place; on Windows a program which reads the old one can hold it for a moment.</summary>
+    private static void MoveIntoPlace(string source, string target)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                File.Move(source, target, overwrite: true);
+                return;
+            }
+            catch (Exception ex) when (attempt < 12 && (ex is IOException or UnauthorizedAccessException))
+            {
+                Thread.Sleep(10 * attempt);
             }
         }
     }
@@ -445,81 +640,246 @@ public sealed class HnmoStateStore
     {
         lock (this._lock)
         {
-            this._sections.Clear();
-
-            var loaded = this.TryLoadFile(this._filePath, this._legacySectionKey, out var loadedFromLegacyFormat);
-            if (!loaded)
+            var hasLegacyFiles = this.HasLegacyFiles();
+            var file = ReadFilePatiently(this._filePath, this._legacySectionKey);
+            if (!hasLegacyFiles
+                && ((file.Outcome == ReadOutcome.Loaded && !file.IsLegacyFormat)
+                    || (file.Outcome == ReadOutcome.Missing && !File.Exists(this.BackupFilePath))))
             {
-                if (File.Exists(this._filePath))
-                {
-                    TryCopyQuietly(this._filePath, this._filePath + ".broken");
-                }
-
-                if (this.TryLoadFile(this.BackupFilePath, this._legacySectionKey, out loadedFromLegacyFormat))
-                {
-                    TryCopyQuietly(this.BackupFilePath, this._filePath);
-                }
+                this.TakeOver(file);
+                return;
             }
 
-            var migrated = loadedFromLegacyFormat;
-            if (string.Equals(Path.GetFileName(this._filePath), StateFileName, StringComparison.OrdinalIgnoreCase))
+            // Something has to be repaired or migrated: under the lock, and with the file as it is then, because another
+            // program can have done it meanwhile.
+            using var fileLock = this.TakeFileLock();
+            file = ReadFilePatiently(this._filePath, this._legacySectionKey);
+            if (file.Outcome == ReadOutcome.Loaded)
             {
-                migrated |= this.MigrateLegacyFilesLocked();
+                this.TakeOver(file);
+            }
+            else
+            {
+                this.LoadBackup(file, canRepair: fileLock is not null && file.Outcome != ReadOutcome.Unreadable);
             }
 
-            if (migrated)
+            var migrated = file.IsLegacyFormat;
+            if (hasLegacyFiles)
             {
-                this.SaveLocked();
+                migrated |= this.MigrateLegacyFilesLocked(canSave: fileLock is not null && file.Outcome != ReadOutcome.Unreadable);
+            }
+
+            if (migrated && fileLock is not null && file.Outcome != ReadOutcome.Unreadable)
+            {
+                this.WriteFile(this._sections);
             }
         }
     }
 
-    private bool TryLoadFile(string path, string? legacySectionKey, out bool loadedFromLegacyFormat)
+    /// <summary>Takes the sections of the <c>.bak</c> file, and puts it in the place of a damaged or missing state file.</summary>
+    private void LoadBackup(ReadResult file, bool canRepair)
     {
-        loadedFromLegacyFormat = false;
-        if (!File.Exists(path))
+        Trace.TraceWarning($"HNMO state file {this._filePath}: {file.Outcome}; its backup is used. {file.Error?.Message}");
+        if (canRepair && file.Outcome == ReadOutcome.Damaged)
+        {
+            TryCopyQuietly(this._filePath, this._filePath + ".broken");
+        }
+
+        var backup = ReadFilePatiently(this.BackupFilePath, this._legacySectionKey);
+        this._version = file.Version;
+        this._isFileDamaged = file.Outcome == ReadOutcome.Damaged;
+        if (backup.Outcome != ReadOutcome.Loaded)
+        {
+            return;
+        }
+
+        this._sections = backup.Sections!;
+        if (canRepair)
+        {
+            TryCopyQuietly(this.BackupFilePath, this._filePath);
+            var repaired = ReadFilePatiently(this._filePath, this._legacySectionKey);
+            if (repaired.Outcome == ReadOutcome.Loaded)
+            {
+                this.TakeOver(repaired);
+            }
+        }
+    }
+
+    /// <summary>Makes the memory equal to the file which was read.</summary>
+    private void TakeOver(ReadResult file)
+    {
+        var sections = file.Sections ?? new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        foreach (var key in this._notSavedYet)
+        {
+            if (this._sections.TryGetValue(key, out var element))
+            {
+                sections.TryAdd(key, element);
+            }
+        }
+
+        this._sections = sections;
+        this._version = file.Version;
+        this._isFileDamaged = false;
+    }
+
+    /// <summary>Whether the file is still the one this store read or wrote last. Reads only the file's start.</summary>
+    private bool IsFileUnchanged(bool isLocked)
+    {
+        if (this._version is not { } version)
+        {
+            return !File.Exists(this._filePath);
+        }
+
+        // Without the lock (reading), the time and the length are enough for a file that wasn't just written.
+        var info = new FileInfo(this._filePath);
+        if (!info.Exists || info.LastWriteTimeUtc != version.WrittenUtc || info.Length != version.Length)
         {
             return false;
+        }
+
+        if (!isLocked && version.SeenUtc - version.WrittenUtc > FileTimeMargin)
+        {
+            return true;
         }
 
         try
         {
-            var bytes = File.ReadAllBytes(path);
-            if (bytes.Length == 0)
+            using var stream = OpenForReading(this._filePath);
+            Span<byte> start = stackalloc byte[StampHeaderLength];
+            var length = stream.ReadAtLeast(start, StampHeaderLength, throwOnEndOfStream: false);
+            var now = VersionOf(stream, start[..length]);
+            if (now.WrittenUtc != version.WrittenUtc || now.Length != version.Length || now.Stamp != version.Stamp)
             {
                 return false;
             }
 
-            using var document = JsonDocument.Parse(bytes);
-            var root = document.RootElement;
-            if (root.ValueKind == JsonValueKind.Object
-                && root.TryGetProperty("sections", out var sectionsElement)
-                && sectionsElement.ValueKind == JsonValueKind.Object)
+            if (now.Stamp is null && version.SeenUtc - version.WrittenUtc <= FileTimeMargin)
             {
-                foreach (var property in sectionsElement.EnumerateObject())
-                {
-                    this._sections[property.Name] = property.Value.Clone();
-                }
-
-                return true;
+                // Without a stamp, a second write right after the first one can look the same.
+                return false;
             }
 
-            if (!string.IsNullOrEmpty(legacySectionKey))
-            {
-                this._sections[legacySectionKey] = root.Clone();
-                loadedFromLegacyFormat = true;
-                return true;
-            }
-
-            return false;
+            this._version = now;
+            return true;
         }
-        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return false;
         }
     }
 
-    private bool MigrateLegacyFilesLocked()
+    /// <summary>Before a section is read: takes over what another program wrote. The memory stays when that isn't possible now.</summary>
+    private void RefreshForReading()
+    {
+        if (this.IsFileUnchanged(isLocked: false))
+        {
+            return;
+        }
+
+        this.TakeOverOrKeep(ReadFile(this._filePath, this._legacySectionKey));
+    }
+
+    private void TakeOverOrKeep(ReadResult file)
+    {
+        switch (file.Outcome)
+        {
+            case ReadOutcome.Loaded:
+                this.TakeOver(file);
+                break;
+            case ReadOutcome.Damaged:
+                if (!this._isFileDamaged)
+                {
+                    Trace.TraceWarning($"HNMO state file {this._filePath} is damaged; the program goes on with the state in its memory.");
+                }
+
+                this._version = file.Version;
+                this._isFileDamaged = true;
+                break;
+            case ReadOutcome.Missing:
+                this._version = null;
+                this._isFileDamaged = false;
+                break;
+            default:
+                // Held by another program: looked at again the next time.
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Changes sections in the file: takes the file's lock, takes over what another program wrote since, applies the change
+    /// and replaces the file. When anything fails, the change is neither in the file nor in the memory.
+    /// </summary>
+    /// <param name="change">Changes the sections; <c>false</c> when there is nothing to write.</param>
+    private void Save(Func<Dictionary<string, JsonElement>, bool> change)
+    {
+        if (Directory.Exists(this._filePath))
+        {
+            throw new IOException($"Unified state path '{this._filePath}' is a directory.");
+        }
+
+        using var fileLock = this.TakeFileLock()
+            ?? throw new IOException($"The state file '{this._filePath}' can't be written now: its lock can't be taken.");
+        if (!this.IsFileUnchanged(isLocked: true))
+        {
+            var file = ReadFilePatiently(this._filePath, this._legacySectionKey);
+            if (file.Outcome == ReadOutcome.Unreadable)
+            {
+                // It may hold newer sections of another program, so it must not be replaced unseen.
+                throw new IOException($"The state file '{this._filePath}' can't be read now, so it isn't changed.", file.Error);
+            }
+
+            this.TakeOverOrKeep(file);
+        }
+
+        var sections = new Dictionary<string, JsonElement>(this._sections, StringComparer.Ordinal);
+        if (change(sections))
+        {
+            this.WriteFile(sections);
+        }
+    }
+
+    /// <summary>Takes the file's lock; <c>null</c> when another program doesn't let it go in time.</summary>
+    private IDisposable? TakeFileLock()
+    {
+        if (SharedStateFile.Lock(this._filePath, this.LockWait) is { } taken)
+        {
+            return taken;
+        }
+
+        // A lock file which another user of the computer made can't be opened, but the folder's owner can replace it.
+        var lockFile = SharedStateFile.LockFileOf(this._filePath);
+        try
+        {
+            using var probe = new FileStream(lockFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            return null;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            try
+            {
+                File.Delete(lockFile);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+
+            return SharedStateFile.Lock(this._filePath, this.LockWait);
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The legacy files of plug-ins beside a unified state file.</summary>
+    private bool HasLegacyFiles() =>
+        string.Equals(Path.GetFileName(this._filePath), StateFileName, StringComparison.OrdinalIgnoreCase)
+        && Path.GetDirectoryName(this._filePath) is { Length: > 0 } directory
+        && LegacyFileToSection.Keys.Any(name => File.Exists(Path.Combine(directory, name)));
+
+    /// <summary>Takes the legacy files into the sections, and moves them away once the state file holds them.</summary>
+    private bool MigrateLegacyFilesLocked(bool canSave)
     {
         var directory = Path.GetDirectoryName(this._filePath);
         if (string.IsNullOrEmpty(directory) || !Directory.Exists(directory))
@@ -548,6 +908,7 @@ public sealed class HnmoStateStore
                     {
                         using var document = JsonDocument.Parse(bytes);
                         this._sections[sectionKey] = document.RootElement.Clone();
+                        this._notSavedYet.Add(sectionKey);
                         migratedAny = true;
                     }
                 }
@@ -560,9 +921,14 @@ public sealed class HnmoStateStore
             }
         }
 
+        if (!canSave)
+        {
+            return false;
+        }
+
         if (migratedAny)
         {
-            this.SaveLocked();
+            this.WriteFile(this._sections);
         }
 
         if (toMove.Count > 0)
@@ -581,10 +947,11 @@ public sealed class HnmoStateStore
             }
         }
 
-        return migratedAny;
+        return false;
     }
 
-    private void SaveLocked()
+    /// <summary>Replaces the file by these sections, under its lock, and then takes them into the memory.</summary>
+    private void WriteFile(Dictionary<string, JsonElement> sections)
     {
         var directory = Path.GetDirectoryName(this._filePath);
         if (!string.IsNullOrEmpty(directory))
@@ -601,12 +968,13 @@ public sealed class HnmoStateStore
             var payload = new StateDocument
             {
                 Version = 1,
-                Sections = this._sections,
+                Stamp = Guid.NewGuid().ToString("N"),
+                Sections = sections,
             };
 
             bytes = JsonSerializer.SerializeToUtf8Bytes(payload, DocumentJsonOptions);
         }
-        else if (this._sections.TryGetValue(this._legacySectionKey!, out var singleSection))
+        else if (sections.TryGetValue(this._legacySectionKey!, out var singleSection))
         {
             bytes = JsonSerializer.SerializeToUtf8Bytes(singleSection, DocumentJsonOptions);
         }
@@ -629,16 +997,34 @@ public sealed class HnmoStateStore
                 stream.Flush(flushToDisk: true);
             }
 
-            if (File.Exists(this._filePath))
+            if (this._isFileDamaged)
+            {
+                // The backup is still good: a damaged file must not take its place.
+                TryCopyQuietly(this._filePath, this._filePath + ".broken");
+            }
+            else if (File.Exists(this._filePath))
             {
                 File.Copy(this._filePath, this.BackupFilePath, overwrite: true);
             }
 
-            File.Move(tempPath, this._filePath, overwrite: true);
+            MoveIntoPlace(tempPath, this._filePath);
+            this._sections = sections;
+            this._notSavedYet.Clear();
+            this._isFileDamaged = false;
+            this._version = null;
+            try
+            {
+                using var written = OpenForReading(this._filePath);
+                this._version = VersionOf(written, bytes);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // It is written; the next use reads it again.
+            }
 
             if (!File.Exists(this.BackupFilePath))
             {
-                File.Copy(this._filePath, this.BackupFilePath, overwrite: true);
+                TryCopyQuietly(this._filePath, this.BackupFilePath);
             }
         }
         finally
@@ -656,10 +1042,20 @@ public sealed class HnmoStateStore
         }
     }
 
+    private readonly record struct FileVersion(DateTime WrittenUtc, long Length, string? Stamp, DateTime SeenUtc);
+
+    private readonly record struct ReadResult(ReadOutcome Outcome, FileVersion? Version, Dictionary<string, JsonElement>? Sections, bool IsLegacyFormat, Exception? Error = null);
+
     private sealed class StateDocument
     {
         [JsonPropertyName("version")]
+        [JsonPropertyOrder(-3)]
         public int Version { get; set; } = 1;
+
+        /// <summary>Gets or sets the mark of this save; it stands before the sections so that it is found at the file's start.</summary>
+        [JsonPropertyName("stamp")]
+        [JsonPropertyOrder(-2)]
+        public string Stamp { get; set; } = string.Empty;
 
         [JsonPropertyName("sections")]
         public Dictionary<string, JsonElement> Sections { get; set; } = new(StringComparer.Ordinal);

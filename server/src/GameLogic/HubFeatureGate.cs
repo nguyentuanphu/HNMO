@@ -388,42 +388,32 @@ public sealed class HubFeatureGate : IHubFeatureGate
         var path = string.IsNullOrWhiteSpace(stateFilePath) ? this.ResolvePauseStatePath() : stateFilePath;
         if (!string.IsNullOrWhiteSpace(path))
         {
-            if (string.IsNullOrWhiteSpace(realm))
-            {
-                var sharedStore = HnmoStateStore.OpenShared(path);
-                if (sharedStore is not null)
+            // Every realm's panel changes this section, so it is read and written in one step.
+            HnmoStateStore.OpenShared(path)?.UpdateSection<HostPauseState>(
+                HostPauseSection,
+                stored =>
                 {
-                    lock (sharedStore.SyncRoot)
+                    var existing = stored ?? new HostPauseState();
+                    if (string.IsNullOrWhiteSpace(realm))
                     {
-                        var existing = sharedStore.ReadSection<HostPauseState>(HostPauseSection, ReadJsonOptions) ?? new HostPauseState();
                         existing.PauseFeatures = normalized;
-                        sharedStore.WriteSection(HostPauseSection, existing, JsonSerializerOptions.Default);
+                        return existing;
                     }
-                }
-            }
-            else
-            {
-                var normalizedRealm = HnmoStateStore.NormalizeRealmKey(realm);
-                var sharedStore = HnmoStateStore.OpenShared(path);
-                if (sharedStore is not null)
-                {
-                    lock (sharedStore.SyncRoot)
-                    {
-                        var existing = sharedStore.ReadSection<HostPauseState>(HostPauseSection, ReadJsonOptions) ?? new HostPauseState();
-                        existing.PauseFeaturesByRealm ??= new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-                        if (normalized.Count == 0)
-                        {
-                            existing.PauseFeaturesByRealm.Remove(normalizedRealm);
-                        }
-                        else
-                        {
-                            existing.PauseFeaturesByRealm[normalizedRealm] = normalized;
-                        }
 
-                        sharedStore.WriteSection(HostPauseSection, existing, JsonSerializerOptions.Default);
+                    existing.PauseFeaturesByRealm ??= new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+                    var normalizedRealm = HnmoStateStore.NormalizeRealmKey(realm);
+                    if (normalized.Count == 0)
+                    {
+                        existing.PauseFeaturesByRealm.Remove(normalizedRealm);
                     }
-                }
-            }
+                    else
+                    {
+                        existing.PauseFeaturesByRealm[normalizedRealm] = normalized;
+                    }
+
+                    return existing;
+                },
+                ReadJsonOptions);
         }
 
         this.NotifyChanged();

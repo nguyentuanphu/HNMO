@@ -7,6 +7,7 @@ namespace HNMO.Web.AdminPanel.Pages;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Security.Claims;
 using System.Threading.Tasks;
@@ -122,7 +123,17 @@ public partial class HostSettingsPage
 
         var keys = this._pausedFeaturesText
             .Split([',', ';', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        HubFeaturePolicyAdapter.SaveHostPauses(this.ResolvePauseStatePath(), keys);
+        try
+        {
+            HubFeaturePolicyAdapter.SaveHostPauses(this.ResolvePauseStatePath(), keys);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            this._pausedFeaturesIsWarning = true;
+            this._pausedFeaturesMessage = L("The paused features couldn't be saved because the save file is in use. Please try again.", "Không lưu được danh sách tính năng tạm dừng vì tệp lưu đang được dùng. Vui lòng thử lại.");
+            return;
+        }
+
         this.LoadPausedFeatures();
         if (keys.Length > 0 && this._pausedFeatures.Count == 0)
         {
