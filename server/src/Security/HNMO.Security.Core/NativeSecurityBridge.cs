@@ -17,6 +17,8 @@ public sealed unsafe class NativeSecurityBridge : IDisposable
     /// <summary>Base shared library name imported by P/Invoke.</summary>
     public const string NativeLibraryName = "HNMO.Security.Native";
 
+    private const int SupportedAbiVersion = 1;
+
     private static readonly string[] RequiredExports =
     [
         "hnmo_security_abi_version",
@@ -78,8 +80,9 @@ public sealed unsafe class NativeSecurityBridge : IDisposable
 
             if (handle == 0)
             {
+                // The search above doesn't look next to a single-file program on Linux and macOS, so the program's own folder is tried here too.
                 handle = ProbeLibraryWithRequiredExports(
-                    GetDefaultCandidatePaths(includeBaseDirectory: false),
+                    GetDefaultCandidatePaths(),
                     File.Exists,
                     static path => NativeLibrary.TryLoad(path, out var loaded) ? loaded : 0,
                     NativeLibrary.Free,
@@ -89,14 +92,21 @@ public sealed unsafe class NativeSecurityBridge : IDisposable
             }
         }
 
+        if (handle != 0 && !StartRuntime(handle))
+        {
+            // Not used, but not released either: its runtime has started (see Dispose).
+            handle = 0;
+            sawInvalidCandidate = true;
+        }
+
         if (requireNative && handle == 0)
         {
             if (sawInvalidCandidate)
             {
                 throw new EntryPointNotFoundException(
                     string.IsNullOrWhiteSpace(nativeLibraryPath)
-                        ? $"Native security library '{NativeLibraryName}' was found, but no candidate provided all required C-ABI exports."
-                        : $"Native security library '{NativeLibraryName}' loaded from '{nativeLibraryPath}' did not provide all required C-ABI exports.");
+                        ? $"Native security library '{NativeLibraryName}' was found, but no candidate provided all required C-ABI exports of version {SupportedAbiVersion}."
+                        : $"Native security library '{NativeLibraryName}' loaded from '{nativeLibraryPath}' did not provide all required C-ABI exports of version {SupportedAbiVersion}.");
             }
 
             throw new DllNotFoundException(
@@ -429,7 +439,10 @@ public sealed unsafe class NativeSecurityBridge : IDisposable
         return SecurityLicenseParser.Verify(licenseBytes, publicKeyPem, machineId, today, legacyMachineId, season);
     }
 
-    /// <summary>Releases the native shared library handle, if one was loaded.</summary>
+    /// <summary>
+    /// Stops using the native shared library. The library itself stays loaded: once its runtime has started, its own
+    /// threads run in it, and removing it from memory can end the whole process.
+    /// </summary>
     public void Dispose()
     {
         if (this._disposed)
@@ -438,11 +451,7 @@ public sealed unsafe class NativeSecurityBridge : IDisposable
         }
 
         this._disposed = true;
-        if (this._libraryHandle != 0)
-        {
-            NativeLibrary.Free(this._libraryHandle);
-            this._libraryHandle = 0;
-        }
+        this._libraryHandle = 0;
     }
 
     /// <summary>Returns the default filesystem probe paths searched for <c>HNMO.Security.Native</c>.</summary>
@@ -479,6 +488,14 @@ public sealed unsafe class NativeSecurityBridge : IDisposable
         paths.Add(Path.Combine(baseDir, "runtimes", portableRid, "native", nativeFileName));
         return paths;
     }
+
+    /// <summary>
+    /// Makes the first call into a loaded library and asks for its version. It has to be this function: the native runtime
+    /// sets itself up inside its first call and changes its stack-protection value there. A function with a stack buffer
+    /// (every signature check has one) that is called first would then end the whole process.
+    /// </summary>
+    private static bool StartRuntime(nint handle)
+        => ((delegate* unmanaged[Cdecl]<int>)NativeLibrary.GetExport(handle, "hnmo_security_abi_version"))() == SupportedAbiVersion;
 
     private static bool HasRequiredExports(nint handle)
     {

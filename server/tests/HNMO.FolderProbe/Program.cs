@@ -9,6 +9,7 @@ using System.Threading;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Interfaces;
+using HNMO.Security.Core;
 
 // Commands of the folder tests (one real process each; the folder tests start several at once):
 //   installid <saveDir> <goAtUtcTicks | barrierPath>
@@ -26,6 +27,9 @@ using HNMO.Interfaces;
 // Commands of the obfuscation tests (see JsonRoundTripProbe):
 //   json-discord <assembly> <sourceDir>
 //   json-client-update <assembly> <sourceDir> <workDir>
+// Command of the native security library's test:
+//   native-first-call <library> <manifest> <signature> <publicKeyPem>
+//       loads the library, checks the signed list as the first thing, prints "status,entries", and does it once more after releasing it.
 var command = args.Length > 0 ? args[0] : string.Empty;
 switch (command)
 {
@@ -73,6 +77,20 @@ switch (command)
 
         Console.WriteLine(written);
         Console.WriteLine(running.ReadSection<JsonElement>(args[3], JsonSerializerOptions.Default).GetRawText());
+        return 0;
+    case "native-first-call":
+        for (var round = 0; round < 5; round++)
+        {
+            using (var bridge = NativeSecurityBridge.Create(args[1], requireNative: true))
+            {
+                var status = bridge.VerifyManifestSignatureAndStructure(File.ReadAllBytes(args[2]), File.ReadAllBytes(args[3]), File.ReadAllBytes(args[4]), IntegritySignatureMode.RawManifest, out var entries);
+                Console.WriteLine($"{status},{entries}");
+            }
+
+            GC.Collect();
+            Thread.Sleep(100);
+        }
+
         return 0;
     case "state-lock":
         using (SharedStateFile.Lock(args[1]) ?? throw new IOException("The lock is taken."))

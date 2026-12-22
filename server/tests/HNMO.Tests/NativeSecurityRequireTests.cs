@@ -226,6 +226,126 @@ public class NativeSecurityRequireTests
         }
     }
 
+    /// <summary>
+    /// Verifies the version is asked right after loading. The native runtime sets itself up inside its first call and
+    /// changes its stack-protection value there, so a function with a stack buffer must never be that first call.
+    /// </summary>
+    [Test]
+    [Platform("Linux")]
+    public void NativeSecurityBridge_Create_AsksTheVersionBeforeAnyOtherCall()
+    {
+        var tempDir = Directory.CreateTempSubdirectory("hnmo-native-first-");
+        try
+        {
+            using var bridge = NativeSecurityBridge.Create(BuildStubLibrary(tempDir.FullName, abiVersion: 1), requireNative: true);
+
+            // The stub answers "manifest invalid" unless its version function was called before.
+            var status = bridge.VerifyManifestSignatureAndStructure("{}"u8, new byte[64], this._publicKeyPem, default, out _);
+
+            Assert.That(status, Is.EqualTo(SecurityIntegrityStatus.Ok));
+        }
+        finally
+        {
+            tempDir.Delete(true);
+        }
+    }
+
+    /// <summary>Verifies a library with another version of the interface isn't used.</summary>
+    [Test]
+    [Platform("Linux")]
+    public void NativeSecurityBridge_Create_RejectsAnotherInterfaceVersion()
+    {
+        var tempDir = Directory.CreateTempSubdirectory("hnmo-native-abi-");
+        try
+        {
+            var path = BuildStubLibrary(tempDir.FullName, abiVersion: 2);
+            using var fallback = NativeSecurityBridge.Create(path);
+
+            Assert.That(fallback.IsNativeLoaded, Is.False);
+            Assert.Throws<EntryPointNotFoundException>(() => NativeSecurityBridge.Create(path, requireNative: true));
+        }
+        finally
+        {
+            tempDir.Delete(true);
+        }
+    }
+
+    /// <summary>
+    /// Verifies the real library in a new process, where the signed list is its first use: in this process another test
+    /// may have started its runtime before. The process also releases it and loads it again.
+    /// </summary>
+    [Test]
+    public void NativeSecurityBridge_InANewProcess_ChecksTheSignedListFirst()
+    {
+        var nativeLib = FindPublishedNativeLibrary();
+        if (nativeLib is null)
+        {
+            Assert.Ignore("The native library isn't published on this computer.");
+        }
+
+        var tempDir = Directory.CreateTempSubdirectory("hnmo-native-process-");
+        try
+        {
+            var manifest = this.BuildManifestBytes(HnmoBuildStamp.Stamp, new Dictionary<string, byte[]> { ["server/a.txt"] = [1], ["server/b.txt"] = [2] });
+            string Write(string name, byte[] bytes)
+            {
+                var path = Path.Combine(tempDir.FullName, name);
+                File.WriteAllBytes(path, bytes);
+                return path;
+            }
+
+            var baseDirectory = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            var probe = Path.GetFullPath(Path.Combine(baseDirectory, "..", "..", "..", "HNMO.FolderProbe", "bin", Path.GetFileName(baseDirectory), "HNMO.FolderProbe.dll"));
+            var info = new System.Diagnostics.ProcessStartInfo("dotnet") { RedirectStandardOutput = true, UseShellExecute = false };
+            foreach (var argument in new[] { probe, "native-first-call", nativeLib, Write("list.json", manifest), Write("list.sig", this.SignBytes(manifest)), Write("key.pem", this._publicKeyPem) })
+            {
+                info.ArgumentList.Add(argument);
+            }
+
+            using var process = System.Diagnostics.Process.Start(info)!;
+            var output = process.StandardOutput.ReadToEnd();
+            process.WaitForExit();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(process.ExitCode, Is.Zero, "The library ended the process.");
+                Assert.That(output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), Is.EqualTo(Enumerable.Repeat("Ok,2", 5)));
+            });
+        }
+        finally
+        {
+            tempDir.Delete(true);
+        }
+    }
+
+    private static string BuildStubLibrary(string directory, int abiVersion)
+    {
+        var source = Path.Combine(directory, "stub.c");
+        var library = Path.Combine(directory, "libHNMO.Security.Native.so");
+        File.WriteAllText(
+            source,
+            $$"""
+            static int asked;
+            int hnmo_security_abi_version(void) { asked = 1; return {{abiVersion}}; }
+            int hnmo_verify_manifest_v1(void) { return asked ? 0 : 3; }
+            int hnmo_verify_ed25519_pem(void) { return 1; }
+            int hnmo_validate_build_stamp(void) { return 1; }
+            int hnmo_validate_license_json(void) { return 1; }
+            """);
+        try
+        {
+            using var compiler = System.Diagnostics.Process.Start("cc", ["-shared", "-fPIC", "-o", library, source]);
+            compiler.WaitForExit();
+            Assert.That(compiler.ExitCode, Is.Zero, "The stub library didn't compile.");
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            Assert.Ignore("No C compiler on this computer.");
+        }
+
+        return library;
+    }
+
     private static string? FindPublishedNativeLibrary()
     {
         var nativeFileName = RuntimeInformation.IsOSPlatform(OSPlatform.Windows)

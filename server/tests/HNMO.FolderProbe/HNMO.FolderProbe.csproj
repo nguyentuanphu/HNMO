@@ -19,5 +19,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\GameLogic\HNMO.GameLogic.csproj" />
     <ProjectReference Include="..\..\src\Interfaces\HNMO.Interfaces.csproj" />
+    <ProjectReference Include="..\..\src\Security\HNMO.Security.Core\HNMO.Security.Core.csproj" />
   </ItemGroup>
 </Project>
