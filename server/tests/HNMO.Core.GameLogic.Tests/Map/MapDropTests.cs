@@ -61,7 +61,7 @@ internal class MapDropTests
     public async Task DropCanBePutBackAsync()
     {
         var expired = 0;
-        var drop = new DroppedMoney(100, new Point(1, 1), this._map, TimeSpan.FromSeconds(15), this._clock);
+        var drop = new DroppedMoney(100, new Point(1, 1), this._map, TimeSpan.FromSeconds(15), clock: this._clock);
         drop.Expired += () =>
         {
             expired++;
@@ -134,7 +134,31 @@ internal class MapDropTests
         Assert.That(() => expired, Is.EqualTo(1).After(5000, 5));
     }
 
-    /// <summary>An item knows who may take it.</summary>
+    /// <summary>What was taken doesn't come back by itself; only a new drop can lie on the ground.</summary>
+    [Test]
+    public async Task DropIsOnTheMapOnlyOnceAsync()
+    {
+        var drop = this.CreateItem();
+        await this._map.AddAsync(drop).ConfigureAwait(false);
+        await this._map.RemoveAsync(drop).ConfigureAwait(false);
+        Assert.That(async () => await this._map.AddAsync(drop).ConfigureAwait(false), Throws.InvalidOperationException);
+        Assert.That(this._map.GetDrop(0) ?? this._map.GetDrop(1), Is.Null);
+    }
+
+    /// <summary>An error at the end of a drop can be found in the log.</summary>
+    [Test]
+    public async Task ErrorAtTheEndIsLoggedAsync()
+    {
+        var logger = new TestLogger();
+        this._map = new(new Model.GameMapDefinition { Id = Guid.NewGuid() }, logger: logger);
+        var drop = this.CreateItem();
+        drop.Expired += () => throw new NotSupportedException();
+        await this._map.AddAsync(drop).ConfigureAwait(false);
+        this._clock.Advance(60_000);
+        Assert.That(() => logger.Errors.SingleOrDefault(), Is.InstanceOf<NotSupportedException>().After(5000, 5));
+    }
+
+    /// <summary>Items and money know who may take them.</summary>
     [Test]
     public void Owners()
     {
@@ -143,6 +167,7 @@ internal class MapDropTests
         var item = new TemporaryItem();
         var drop = new DroppedItem(item, new Point(1, 2), this._map, TimeSpan.FromSeconds(60), [owner], this._clock);
         Assert.That((drop.Item, drop.Position, drop.CurrentMap, drop.Owners!.Single()), Is.EqualTo((item, new Point(1, 2), this._map, owner)));
+        Assert.That(new DroppedMoney(1, new Point(1, 2), this._map, TimeSpan.FromSeconds(60), [owner], this._clock).Owners, Is.EqualTo(new[] { owner }));
     }
 
     private DroppedItem CreateItem() => new(new TemporaryItem(), new Point(1, 1), this._map, TimeSpan.FromSeconds(60), clock: this._clock);

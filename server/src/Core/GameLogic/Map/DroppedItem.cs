@@ -17,11 +17,8 @@ using HNMO.Pathfinding;
 /// <param name="owners">Those who may take it; <c>null</c> if everybody may.</param>
 /// <param name="clock">The clock; by default the one of the operating system.</param>
 public sealed class DroppedItem(Item item, Point position, GameMap map, TimeSpan duration, IReadOnlyCollection<object>? owners = null, IClock? clock = null)
-    : MapDrop(position, map, duration, clock)
+    : MapDrop(position, map, duration, owners, clock)
 {
     /// <summary>Gets the item.</summary>
     public Item Item { get; } = item;
-
-    /// <summary>Gets those who may take it; <c>null</c> if everybody may.</summary>
-    public IReadOnlyCollection<object>? Owners { get; } = owners;
 }

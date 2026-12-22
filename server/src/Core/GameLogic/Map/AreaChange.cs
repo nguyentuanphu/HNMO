@@ -15,6 +15,6 @@ public sealed class AreaChange(Bucket<ILocateable> bucket, Func<ValueTask> show)
     public Bucket<ILocateable> Bucket { get; } = bucket;
 
     /// <summary>Shows the change to the observers. Call it once, and without holding a lock.</summary>
-    /// <returns>The task. It fails if an observer couldn't be told, but only after all others were.</returns>
+    /// <returns>A task which ends when the objects know who sees them. It doesn't wait for clients.</returns>
     public ValueTask ShowAsync() => show();
 }

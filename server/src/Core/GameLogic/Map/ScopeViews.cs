@@ -8,68 +8,69 @@ using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Views.World;
 
 /// <summary>
-/// Shows an observer which objects appear and disappear, and keeps the observers of the objects up to date.
+/// Shows an observer which objects appear and disappear.
 /// </summary>
 /// <remarks>
-/// Unconfirmed: the order in which the kinds of objects are shown. Players come with their own class.
+/// Only the queue of the observer uses it.
+/// Unconfirmed: the order in which the kinds of objects are shown, and that only objects which are new on the map are
+/// shown as new, not the ones which come into view by moving. Players come with their own class.
 /// </remarks>
 internal static class ScopeViews
 {
     /// <summary>Shows objects which come into view.</summary>
     /// <param name="observer">The observer.</param>
     /// <param name="objects">The objects.</param>
+    /// <param name="notShown">The numbers of objects which the observer never got to see, although they were near.</param>
     /// <param name="isNew">If set to <c>true</c>, they are new on the map; otherwise they were elsewhere before.</param>
     /// <returns>The task.</returns>
-    public static async ValueTask AppearAsync(IWorldObserver observer, IReadOnlyCollection<ILocateable> objects, bool isNew)
+    public static async ValueTask AppearAsync(IWorldObserver observer, IReadOnlyCollection<NumberedObject> objects, ISet<ushort> notShown, bool isNew)
     {
-        foreach (var observable in objects.OfType<IObservable>())
+        // What has already left the map again would be shown with a wrong number.
+        var current = new List<ILocateable>();
+        foreach (var obj in objects)
         {
-            await observable.AddObserverAsync(observer).ConfigureAwait(false);
+            if (obj.IsCurrent)
+            {
+                current.Add(obj.Object);
+            }
+            else
+            {
+                notShown.Add(obj.Id);
+            }
         }
 
-        if (objects.OfType<NonPlayerCharacter>().ToList() is { Count: > 0 } npcs)
+        if (current.OfType<NonPlayerCharacter>().ToList() is { Count: > 0 } npcs)
         {
-            await observer.InvokeViewPlugInAsync<INewNpcsInScopePlugIn>(x => x.NewNpcsInScopeAsync(npcs, isNew)).ConfigureAwait(false);
+            await observer.ShowAsync<INewNpcsInScopePlugIn>(x => x.NewNpcsInScopeAsync(npcs, isNew)).ConfigureAwait(false);
         }
 
-        if (objects.OfType<DroppedItem>().ToList() is { Count: > 0 } items)
+        if (current.OfType<DroppedItem>().ToList() is { Count: > 0 } items)
         {
-            await observer.InvokeViewPlugInAsync<IShowDroppedItemsPlugIn>(x => x.ShowDroppedItemsAsync(items, isNew)).ConfigureAwait(false);
+            await observer.ShowAsync<IShowDroppedItemsPlugIn>(x => x.ShowDroppedItemsAsync(items, isNew)).ConfigureAwait(false);
         }
 
-        foreach (var money in objects.OfType<DroppedMoney>())
+        foreach (var money in current.OfType<DroppedMoney>())
         {
-            await observer.InvokeViewPlugInAsync<IShowMoneyDropPlugIn>(x => x.ShowMoneyAsync(money.Id, isNew, money.Amount, money.Position)).ConfigureAwait(false);
+            await observer.ShowAsync<IShowMoneyDropPlugIn>(x => x.ShowMoneyAsync(money.Id, isNew, money.Amount, money.Position)).ConfigureAwait(false);
         }
     }
 
     /// <summary>Removes objects from the view.</summary>
     /// <param name="observer">The observer.</param>
     /// <param name="objects">The objects.</param>
+    /// <param name="notShown">The numbers of objects which the observer never got to see, although they were near.</param>
     /// <returns>The task.</returns>
-    public static async ValueTask DisappearAsync(IWorldObserver observer, IReadOnlyCollection<LeavingObject> objects)
+    public static async ValueTask DisappearAsync(IWorldObserver observer, IReadOnlyCollection<NumberedObject> objects, ISet<ushort> notShown)
     {
-        await DetachAsync(observer, objects.Select(x => x.Object)).ConfigureAwait(false);
-        if (objects.Where(x => x.Object is NonPlayerCharacter).ToList() is { Count: > 0 } others)
+        var shown = objects.Where(x => !notShown.Remove(x.Id)).ToList();
+        if (shown.Where(x => x.Object is NonPlayerCharacter).ToList() is { Count: > 0 } others)
         {
-            await observer.InvokeViewPlugInAsync<IObjectsOutOfScopePlugIn>(x => x.ObjectsOutOfScopeAsync(others)).ConfigureAwait(false);
+            await observer.ShowAsync<IObjectsOutOfScopePlugIn>(x => x.ObjectsOutOfScopeAsync(others)).ConfigureAwait(false);
         }
 
-        if (objects.Where(x => x.Object is MapDrop).Select(x => x.Id).ToList() is { Count: > 0 } drops)
+        if (shown.Where(x => x.Object is MapDrop).Select(x => x.Id).ToList() is { Count: > 0 } drops)
         {
-            await observer.InvokeViewPlugInAsync<IDroppedItemsDisappearedPlugIn>(x => x.DroppedItemsDisappearedAsync(drops)).ConfigureAwait(false);
-        }
-    }
-
-    /// <summary>Ends the observation of objects without showing it, because the observer leaves the map.</summary>
-    /// <param name="observer">The observer.</param>
-    /// <param name="objects">The objects.</param>
-    /// <returns>The task.</returns>
-    public static async ValueTask DetachAsync(IWorldObserver observer, IEnumerable<ILocateable> objects)
-    {
-        foreach (var observable in objects.OfType<IObservable>())
-        {
-            await observable.RemoveObserverAsync(observer).ConfigureAwait(false);
+            await observer.ShowAsync<IDroppedItemsDisappearedPlugIn>(x => x.DroppedItemsDisappearedAsync(drops)).ConfigureAwait(false);
         }
     }
 }

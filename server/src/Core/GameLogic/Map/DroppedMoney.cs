@@ -13,8 +13,10 @@ using HNMO.Pathfinding;
 /// <param name="position">The place on the map.</param>
 /// <param name="map">The map.</param>
 /// <param name="duration">The time after which it disappears.</param>
+/// <param name="owners">Those who may take it; <c>null</c> if everybody may.</param>
 /// <param name="clock">The clock; by default the one of the operating system.</param>
-public sealed class DroppedMoney(uint amount, Point position, GameMap map, TimeSpan duration, IClock? clock = null) : MapDrop(position, map, duration, clock)
+public sealed class DroppedMoney(uint amount, Point position, GameMap map, TimeSpan duration, IReadOnlyCollection<object>? owners = null, IClock? clock = null)
+    : MapDrop(position, map, duration, owners, clock)
 {
     /// <summary>Gets the amount.</summary>
     public uint Amount { get; } = amount;

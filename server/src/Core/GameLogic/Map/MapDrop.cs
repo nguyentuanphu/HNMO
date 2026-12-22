@@ -7,6 +7,7 @@ namespace HNMO.GameLogic;
 using System.Threading;
 using HNMO.Core.PlugIns;
 using HNMO.Pathfinding;
+using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// Something which lies on the ground until somebody takes it or its time is over.
@@ -24,11 +25,13 @@ public abstract class MapDrop : ObservableObject, ILocateable, ISupportIdUpdate
     /// <param name="position">The place on the map.</param>
     /// <param name="map">The map.</param>
     /// <param name="duration">The time after which it disappears.</param>
+    /// <param name="owners">Those who may take it; <c>null</c> if everybody may.</param>
     /// <param name="clock">The clock; by default the one of the operating system.</param>
-    protected MapDrop(Point position, GameMap map, TimeSpan duration, IClock? clock)
+    protected MapDrop(Point position, GameMap map, TimeSpan duration, IReadOnlyCollection<object>? owners, IClock? clock)
     {
         this.Position = position;
         this.CurrentMap = map;
+        this.Owners = owners;
         this._duration = duration;
         this._clock = clock ?? SystemClock.Instance;
     }
@@ -56,13 +59,19 @@ public abstract class MapDrop : ObservableObject, ILocateable, ISupportIdUpdate
     /// <inheritdoc />
     public Point Position { get; set; }
 
+    /// <summary>Gets those who may take it; <c>null</c> if everybody may. The caller of <see cref="TryTake"/> checks it.</summary>
+    public IReadOnlyCollection<object>? Owners { get; }
+
+    /// <summary>Gets a value indicating whether it was never on a map.</summary>
+    internal bool IsNew => this._state == State.New;
+
     /// <summary>
     /// Reserves it for the caller, who then removes it from the map or puts it back with <see cref="PutBackAsync"/>.
     /// </summary>
     /// <returns><c>false</c> if somebody else was faster or if it isn't on the ground.</returns>
     public bool TryTake() => this.TryChange(State.OnGround, State.Taken);
 
-    /// <summary>Gives it free again after <see cref="TryTake"/>. If its time is over, it disappears now.</summary>
+    /// <summary>Gives it free again. Only whoever got <c>true</c> from <see cref="TryTake"/> may call it. If its time is over, it disappears now.</summary>
     /// <returns>The task.</returns>
     public async ValueTask PutBackAsync()
     {
@@ -77,6 +86,7 @@ public abstract class MapDrop : ObservableObject, ILocateable, ISupportIdUpdate
     internal void OnAdded() => this.TryChange(State.New, State.OnGround);
 
     /// <summary>Begins its time. It's called without a lock after <see cref="OnAdded"/>.</summary>
+    /// <remarks>Unconfirmed: whether the time begins before or after the drop is shown.</remarks>
     internal void StartTime() => _ = this.WaitForEndAsync();
 
     /// <summary>Is called when it's removed from the map.</summary>
@@ -101,6 +111,10 @@ public abstract class MapDrop : ObservableObject, ILocateable, ISupportIdUpdate
         catch (OperationCanceledException) when (this._removed.IsCancellationRequested)
         {
             // Somebody has taken it.
+        }
+        catch (Exception exception)
+        {
+            this.CurrentMap.Logger.LogError(exception, "A plug-in failed at the end of a drop.");
         }
     }
 

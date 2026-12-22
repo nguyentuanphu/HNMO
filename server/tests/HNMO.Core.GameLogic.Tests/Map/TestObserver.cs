@@ -77,13 +77,16 @@ internal sealed class TestObserver : ObservableObject, IBucketMapObserver, ILoca
 
     /// <inheritdoc />
     public ValueTask ObjectMovedAsync(ILocateable movedObject, MoveType moveType)
-        => this.WriteAsync($"moved {movedObject.Id} {moveType} {movedObject.Position.X}/{movedObject.Position.Y}", () =>
+    {
+        var id = movedObject.Id;
+        return this.WriteAsync($"moved {id} {moveType} {movedObject.Position.X}/{movedObject.Position.Y}", () =>
         {
-            if (movedObject is NonPlayerCharacter && !this.Visible.Contains(movedObject.Id))
+            if (movedObject is NonPlayerCharacter && !this.Visible.Contains(id))
             {
-                this.Mistakes.Add($"{movedObject.Id} moved, but it isn't visible");
+                this.Mistakes.Add($"{id} moved, but it isn't visible");
             }
         });
+    }
 
     private ValueTask AppearAsync(string kind, IEnumerable<ushort> ids, bool isNew)
     {

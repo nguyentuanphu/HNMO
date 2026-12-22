@@ -35,13 +35,23 @@ internal class ObservableExtensionsTests
 
     /// <summary>One failing client doesn't keep the others from being told.</summary>
     [Test]
-    public async Task ErrorsComeAfterAllWereToldAsync()
+    public async Task ErrorDoesNotStopOthersAsync()
     {
         var (observed, other) = (new TestObserver { BeforeView = () => throw new InvalidOperationException("no connection") }, new TestObserver());
         await observed.AddObserverAsync(observed).ConfigureAwait(false);
         await observed.AddObserverAsync(other).ConfigureAwait(false);
-        Assert.That(async () => await observed.ForEachWorldObserverAsync(this._show, true).ConfigureAwait(false), Throws.InstanceOf<AggregateException>());
+        await observed.ForEachWorldObserverAsync(this._show, true).ConfigureAwait(false);
         Assert.That(other.TakeLog(), Has.Length.EqualTo(1));
+        Assert.That(async () => await observed.InvokeViewPlugInAsync(this._show).ConfigureAwait(false), Throws.InvalidOperationException, "Whoever waits gets the error.");
+    }
+
+    /// <summary>The object itself is told even if it doesn't observe itself.</summary>
+    [Test]
+    public async Task IncludeThisAsync()
+    {
+        var observed = new TestObserver();
+        await observed.ForEachWorldObserverAsync(this._show, true).ConfigureAwait(false);
+        Assert.That(observed.TakeLog(), Has.Length.EqualTo(1));
     }
 
     /// <summary>An observer with a log gets the error there, and the game goes on.</summary>
@@ -54,23 +64,17 @@ internal class ObservableExtensionsTests
     }
 
     /// <summary>An observer with a log whose views fail.</summary>
-    private sealed class LoggingObserver : IWorldObserver, ILoggerOwner, ILogger, HNMO.Core.PlugIns.ICustomPlugInContainer<IViewPlugIn>
+    private sealed class LoggingObserver : IWorldObserver, ILoggerOwner, HNMO.Core.PlugIns.ICustomPlugInContainer<IViewPlugIn>
     {
-        public List<Exception?> Errors { get; } = [];
+        private readonly TestLogger _logger = new();
+
+        public IReadOnlyList<Exception?> Errors => this._logger.Errors;
 
         public HNMO.Core.PlugIns.ICustomPlugInContainer<IViewPlugIn> ViewPlugIns => this;
 
-        public ILogger Logger => this;
+        public ILogger Logger => this._logger;
 
         public T GetPlugIn<T>()
             where T : class, IViewPlugIn => throw new NotSupportedException();
-
-        public IDisposable? BeginScope<TState>(TState state)
-            where TState : notnull => null;
-
-        public bool IsEnabled(LogLevel logLevel) => true;
-
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-            => this.Errors.Add(exception);
     }
 }

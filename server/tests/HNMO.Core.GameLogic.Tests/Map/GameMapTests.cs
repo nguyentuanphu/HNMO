@@ -88,7 +88,7 @@ internal class GameMapTests
         var npc = await this.AddNpcAsync(33, 33).ConfigureAwait(false);
         var item = this.CreateItem(34, 34);
         await this._map.AddAsync(item).ConfigureAwait(false);
-        var money = new DroppedMoney(500, new Point(35, 36), this._map, TimeSpan.FromSeconds(15), this._clock);
+        var money = new DroppedMoney(500, new Point(35, 36), this._map, TimeSpan.FromSeconds(15), clock: this._clock);
         await this._map.AddAsync(money).ConfigureAwait(false);
 
         var observer = await this.AddObserverAsync(40, 40).ConfigureAwait(false);
@@ -215,7 +215,7 @@ internal class GameMapTests
 
         ValueTask Write(string text, BucketItemEventArgs<ILocateable> args)
         {
-            log.Add($"{text} {args.Item.Id} {args.Bucket.Index == 9}");
+            log.Add($"{text} {args.Number} {args.Bucket.Index == 9}");
             return default;
         }
     }
@@ -227,13 +227,189 @@ internal class GameMapTests
         var failing = await this.AddObserverAsync(40, 40).ConfigureAwait(false);
         var other = await this.AddObserverAsync(41, 41).ConfigureAwait(false);
         failing.BeforeView = () => throw new InvalidOperationException("no connection");
-        var npc = new NonPlayerCharacter(new Model.MonsterSpawnArea(), new Model.MonsterDefinition(), this._map) { Position = new Point(33, 33) };
-        Assert.That(async () => await this._map.AddAsync(npc).ConfigureAwait(false), Throws.InvalidOperationException);
+        var npc = await this.AddNpcAsync(33, 33).ConfigureAwait(false);
         Assert.That(other.TakeLog(), Is.EqualTo(new[] { $"npc {npc.Id} new" }));
-        Assert.That(this._map.GetObject(npc.Id), Is.SameAs(npc));
         failing.BeforeView = null;
         await this._map.MoveAsync(npc, new Point(34, 34), MoveType.Walk).ConfigureAwait(false);
         Assert.That(failing.TakeLog(), Is.EqualTo(new[] { $"moved {npc.Id} Walk 34/34" }), "Later views still come.");
+    }
+
+    /// <summary>A client which doesn't answer holds up nobody, and it can be removed.</summary>
+    [Test]
+    public async Task HangingClientAsync()
+    {
+        var limit = TimeSpan.FromSeconds(5);
+        var added = 0;
+        this._map.ObjectAdded += _ =>
+        {
+            added++;
+            return default;
+        };
+        var hanging = await this.AddObserverAsync(40, 40).ConfigureAwait(false);
+        var other = await this.AddObserverAsync(41, 41).ConfigureAwait(false);
+        var never = new TaskCompletionSource();
+        hanging.BeforeView = async () => await never.Task.ConfigureAwait(false);
+        var npc = await this.AddNpcAsync(33, 33).WaitAsync(limit).ConfigureAwait(false);
+        await this._map.AddAsync(this.CreateItem(33, 33)).AsTask().WaitAsync(limit).ConfigureAwait(false);
+        Assert.That(other.TakeLog(), Is.EqualTo(new[] { $"npc {npc.Id} new", "item 0 new" }));
+        Assert.That(added, Is.EqualTo(4));
+        this._clock.Advance(60_000);
+        Assert.That(() => this._map.GetDrop(0), Is.Null.After(5000, 5));
+        await this._map.RemoveAsync(hanging).AsTask().WaitAsync(limit).ConfigureAwait(false);
+        Assert.That((hanging.Id, npc.Observers.Contains(hanging)), Is.EqualTo(((ushort)0, false)));
+        never.SetResult();
+    }
+
+    /// <summary>A plug-in which fails doesn't cost a number.</summary>
+    [Test]
+    public async Task FailingPlugInAsync()
+    {
+        this._map.ObjectRemoved += _ => throw new InvalidOperationException("plug-in");
+        var observer = await this.AddObserverAsync(1, 1).ConfigureAwait(false);
+        Assert.That(async () => await this._map.RemoveAsync(observer).ConfigureAwait(false), Throws.InvalidOperationException);
+        Assert.That(observer.Id, Is.Zero);
+        for (var i = 0; i < 1030; i++)
+        {
+            var item = this.CreateItem(1, 1);
+            await this._map.AddAsync(item).ConfigureAwait(false);
+            Assert.That(async () => await this._map.RemoveAsync(item).ConfigureAwait(false), Throws.InvalidOperationException);
+        }
+    }
+
+    /// <summary>Plug-ins hear of the removal after the addition, even if an object is removed while it's still being shown.</summary>
+    [Test]
+    public async Task EventsKeepTheirOrderAsync()
+    {
+        var log = new List<string>();
+        this._map.ObjectAdded += x => Write("added", x);
+        this._map.ObjectRemoved += x => Write("removed", x);
+        var observer = await this.AddObserverAsync(1, 1).ConfigureAwait(false);
+        var npc = this.CreateNpc(2, 2);
+        observer.BeforeView = async () =>
+        {
+            observer.BeforeView = null;
+            await this._map.RemoveAsync(npc).ConfigureAwait(false);
+        };
+        await this._map.AddAsync(npc).ConfigureAwait(false);
+        Assert.That(log, Is.EqualTo(new[] { $"added {First}", $"added {First + 1}", $"removed {First + 1}" }));
+
+        ValueTask Write(string text, BucketItemEventArgs<ILocateable> args)
+        {
+            log.Add($"{text} {args.Number}");
+            return default;
+        }
+    }
+
+    /// <summary>A plug-in may use the map itself.</summary>
+    [Test]
+    public async Task PlugInUsesTheMapAsync()
+    {
+        this._map.ObjectAdded += async x => await this._map.RemoveAsync(x.Item).ConfigureAwait(false);
+        var npc = await this.AddNpcAsync(2, 2).WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        Assert.That(this._map.GetObject(npc.Id), Is.Null);
+    }
+
+    /// <summary>The number of the next map stays, even if a slow client on the old map is still being told.</summary>
+    [Test]
+    public async Task MapChangeAsync()
+    {
+        var slow = await this.AddObserverAsync(40, 40).ConfigureAwait(false);
+        var traveler = await this.AddObserverAsync(41, 41).ConfigureAwait(false);
+        var goOn = new TaskCompletionSource();
+        slow.BeforeView = async () => await goOn.Task.ConfigureAwait(false);
+        var next = new GameMap(new Model.GameMapDefinition { Id = Guid.NewGuid() });
+        await this._map.RemoveAsync(traveler).ConfigureAwait(false);
+        await next.AddAsync(traveler).ConfigureAwait(false);
+        goOn.SetResult();
+        await slow.InvokeViewPlugInAsync<IObjectMovedPlugIn>(_ => default).ConfigureAwait(false);
+        Assert.That((traveler.Id, next.GetObject(First)), Is.EqualTo((First, (ILocateable)traveler)));
+    }
+
+    /// <summary>An observer can only be on one map. A refused addition leaves nothing behind.</summary>
+    [Test]
+    public async Task ObserverIsOnOneMapAsync()
+    {
+        var observer = await this.AddObserverAsync(40, 40).ConfigureAwait(false);
+        var next = new GameMap(new Model.GameMapDefinition { Id = Guid.NewGuid() });
+        Assert.That(async () => await next.AddAsync(observer).ConfigureAwait(false), Throws.InvalidOperationException);
+        Assert.That((observer.Id, next.GetObject(First)), Is.EqualTo((First, (ILocateable?)null)));
+        await this._map.RemoveAsync(observer).ConfigureAwait(false);
+        await next.AddAsync(observer).ConfigureAwait(false);
+        Assert.That(next.GetObject(observer.Id), Is.SameAs(observer));
+    }
+
+    /// <summary>Whatever is shown to an observer comes in the order in which it happened, also what isn't shown by the map.</summary>
+    [Test]
+    public async Task OtherViewsComeAfterTheAppearanceAsync()
+    {
+        var slow = await this.AddObserverAsync(40, 40).ConfigureAwait(false);
+        slow.BeforeView = async () => await Task.Delay(20).ConfigureAwait(false);
+        var npc = await this.AddNpcAsync(33, 33).ConfigureAwait(false);
+        await npc.ForEachWorldObserverAsync<IObjectMovedPlugIn>(x => x.ObjectMovedAsync(npc, MoveType.Teleport), true).ConfigureAwait(false);
+        await slow.InvokeViewPlugInAsync<IObjectMovedPlugIn>(_ => default).ConfigureAwait(false);
+        Assert.That(slow.TakeLog(), Is.EqualTo(new[] { $"npc {npc.Id} new", $"moved {npc.Id} Teleport 33/33" }));
+    }
+
+    /// <summary>If an object returns under another number, a slow client doesn't get to see it twice.</summary>
+    [Test]
+    public async Task ReturningObjectAndSlowClientAsync()
+    {
+        var slow = await this.AddObserverAsync(40, 40).ConfigureAwait(false);
+        var goOn = new TaskCompletionSource();
+        slow.BeforeView = async () => await goOn.Task.ConfigureAwait(false);
+        await this.AddNpcAsync(33, 33).ConfigureAwait(false);
+        var npc = await this.AddNpcAsync(33, 33).ConfigureAwait(false);
+        await this._map.RemoveAsync(npc).ConfigureAwait(false);
+        await this._map.AddAsync(npc).ConfigureAwait(false);
+        goOn.SetResult();
+        await slow.InvokeViewPlugInAsync<IObjectMovedPlugIn>(_ => default).ConfigureAwait(false);
+        Assert.That(slow.TakeLog(), Is.EqualTo(new[] { $"npc {First + 1} new", $"npc {First + 3} new" }));
+        Assert.That(slow.Visible, Is.EquivalentTo(new[] { First + 1, First + 3 }));
+    }
+
+    /// <summary>Items and money disappear from the view with the distance too.</summary>
+    [Test]
+    public async Task DropsDisappearAsync()
+    {
+        var observer = await this.AddObserverAsync(1, 1).ConfigureAwait(false);
+        await this._map.AddAsync(this.CreateItem(1, 1)).ConfigureAwait(false);
+        await this._map.AddAsync(new DroppedMoney(500, new Point(2, 3), this._map, TimeSpan.FromSeconds(15), clock: this._clock)).ConfigureAwait(false);
+        Assert.That(observer.TakeLog(), Is.EqualTo(new[] { "item 0 new", "money 500 at 2/3 1 new" }));
+        await this._map.MoveAsync(observer, new Point(200, 200), MoveType.Instant).ConfigureAwait(false);
+        Assert.That(observer.TakeLog(), Is.EqualTo(new[] { "gone 0,1", $"moved {observer.Id} Instant 200/200" }));
+    }
+
+    /// <summary>The start of a walk is shown at the position where the object is then.</summary>
+    [Test]
+    public async Task StartOfAWalkAsync()
+    {
+        var observer = await this.AddObserverAsync(1, 1).ConfigureAwait(false);
+        observer.Position = new Point(2, 2);
+        await this._map.UpdatePositionAsync(observer, MoveNotice.Everybody).ConfigureAwait(false);
+        Assert.That(observer.TakeLog(), Is.EqualTo(new[] { $"moved {observer.Id} Walk 2/2" }));
+    }
+
+    /// <summary>Many threads add and remove the same objects: no number stays behind.</summary>
+    [Test]
+    public async Task AddAndRemoveAtTheSameTimeAsync()
+    {
+        var npc = this.CreateNpc(5, 5);
+        await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(async () =>
+        {
+            for (var i = 0; i < 2000; i++)
+            {
+                try
+                {
+                    await this._map.AddAsync(npc).ConfigureAwait(false);
+                }
+                catch (InvalidOperationException)
+                {
+                    await this._map.RemoveAsync(npc).ConfigureAwait(false);
+                }
+            }
+        }))).ConfigureAwait(false);
+        await this._map.RemoveAsync(npc).ConfigureAwait(false);
+        Assert.That(Enumerable.Range(0, MapObjectNumbers.LastObjectNumber + 1).Where(x => this._map.GetObject((ushort)x) is not null), Is.Empty);
     }
 
     /// <summary>A view may use the map itself, also for the same observer.</summary>
@@ -320,6 +496,11 @@ internal class GameMapTests
                 }
             }
         }))).WaitAsync(TimeSpan.FromSeconds(60)).ConfigureAwait(false);
+        foreach (var observer in observers)
+        {
+            await observer.InvokeViewPlugInAsync<IObjectMovedPlugIn>(_ => default).ConfigureAwait(false);
+        }
+
         VerifyViews(observers, objects);
     }
 
@@ -344,10 +525,12 @@ internal class GameMapTests
 
     private async Task<NonPlayerCharacter> AddNpcAsync(byte x, byte y)
     {
-        var result = new NonPlayerCharacter(new Model.MonsterSpawnArea(), new Model.MonsterDefinition(), this._map) { Position = new Point(x, y) };
+        var result = this.CreateNpc(x, y);
         await this._map.AddAsync(result).ConfigureAwait(false);
         return result;
     }
+
+    private NonPlayerCharacter CreateNpc(byte x, byte y) => new(new Model.MonsterSpawnArea(), new Model.MonsterDefinition(), this._map) { Position = new Point(x, y) };
 
     private DroppedItem CreateItem(byte x, byte y) => new(new TemporaryItem(), new Point(x, y), this._map, TimeSpan.FromSeconds(60), clock: this._clock);
 }

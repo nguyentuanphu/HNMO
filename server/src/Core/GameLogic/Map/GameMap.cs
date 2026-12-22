@@ -10,23 +10,28 @@ using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Views.World;
 using HNMO.Pathfinding;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 /// <summary>
 /// A running map with everything on it.
 /// </summary>
 /// <param name="definition">The stored map.</param>
 /// <param name="areaOfInterest">Shows the objects to the observers; by default by buckets.</param>
-public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaOfInterest = null)
+/// <param name="logger">The log for errors which nobody else gets.</param>
+public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaOfInterest = null, ILogger? logger = null)
 {
     private readonly Lock _lock = new();
+    private readonly WorkQueue _events = new();
     private readonly MapObjectNumbers _numbers = new();
     private readonly ConcurrentDictionary<ushort, ILocateable> _objects = new();
     private readonly IAreaOfInterestManager _areaOfInterest = areaOfInterest ?? new BucketAreaOfInterestManager();
 
-    /// <summary>Occurs after an object was added and shown.</summary>
+    /// <summary>Occurs after an object was added. The events of a map come one after the other.</summary>
+    /// <remarks>Unconfirmed: whether it comes before or after the views.</remarks>
     public event AsyncEventHandler<BucketItemEventArgs<ILocateable>>? ObjectAdded;
 
-    /// <summary>Occurs after an object was removed, while it still has its number.</summary>
+    /// <summary>Occurs after an object was removed. Its number may already be in use again.</summary>
     public event AsyncEventHandler<BucketItemEventArgs<ILocateable>>? ObjectRemoved;
 
     /// <summary>Gets the stored map.</summary>
@@ -34,6 +39,9 @@ public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaO
 
     /// <summary>Gets the terrain.</summary>
     public GameMapTerrain Terrain { get; } = new(definition.TerrainData);
+
+    /// <summary>Gets the log for errors which nobody else gets.</summary>
+    internal ILogger Logger { get; } = logger ?? NullLogger.Instance;
 
     /// <summary>Gets an object by its number.</summary>
     /// <param name="id">The number.</param>
@@ -47,46 +55,37 @@ public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaO
 
     /// <summary>Adds an object at its position. It gets a number if it takes one.</summary>
     /// <param name="obj">The object.</param>
-    /// <returns>The task. It fails if a view failed, but the object is on the map then.</returns>
-    /// <exception cref="InvalidOperationException">The object is already on this map, or there is no free number.</exception>
+    /// <returns>The task. It fails if a plug-in failed, but the object is on the map then.</returns>
+    /// <exception cref="InvalidOperationException">The object is already on a map, a drop was there before, or there is no free number.</exception>
     public async ValueTask AddAsync(ILocateable obj)
     {
         AreaChange change;
+        TaskCompletionSource told;
         lock (this._lock)
         {
-            if (this.GetObject(obj.Id) == obj)
+            if (this.GetObject(obj.Id) == obj || obj is MapDrop { IsNew: false })
             {
-                throw new InvalidOperationException("The object is already on the map.");
+                throw new InvalidOperationException("The object is already on the map, or it was there before.");
             }
 
-            if (obj is ISupportIdUpdate numbered)
-            {
-                numbered.Id = obj is MapDrop ? this._numbers.TakeForDrop() : this._numbers.TakeForObject();
-                this._objects[numbered.Id] = obj;
-            }
-
-            change = this._areaOfInterest.Add(obj);
+            change = this.Place(obj);
             (obj as MapDrop)?.OnAdded();
+            told = this.TellPlugIns(() => this.ObjectAdded, obj, change);
         }
 
-        try
-        {
-            await change.ShowAsync().ConfigureAwait(false);
-        }
-        finally
-        {
-            (obj as MapDrop)?.StartTime();
-            await this.ObjectAdded.SafeInvokeAsync(new(obj, change.Bucket)).ConfigureAwait(false);
-        }
+        (obj as MapDrop)?.StartTime();
+        await change.ShowAsync().ConfigureAwait(false);
+        this._events.Start();
+        await WorkQueue.WaitAsync(told).ConfigureAwait(false);
     }
 
-    /// <summary>Removes an object. Afterwards its number is free again.</summary>
+    /// <summary>Removes an object. Its number is free again at once.</summary>
     /// <param name="obj">The object.</param>
     /// <returns><c>false</c> if it isn't on the map.</returns>
     public async ValueTask<bool> RemoveAsync(ILocateable obj)
     {
         AreaChange? change;
-        var id = obj.Id;
+        TaskCompletionSource told;
         lock (this._lock)
         {
             change = this._areaOfInterest.Remove(obj);
@@ -95,24 +94,19 @@ public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaO
                 return false;
             }
 
-            this._objects.TryRemove(new(id, obj));
+            told = this.TellPlugIns(() => this.ObjectRemoved, obj, change);
+            this._objects.TryRemove(new(obj.Id, obj));
+            this._numbers.Release(obj.Id);
             (obj as MapDrop)?.OnRemoved();
-        }
-
-        try
-        {
-            await change.ShowAsync().ConfigureAwait(false);
-        }
-        finally
-        {
-            await this.ObjectRemoved.SafeInvokeAsync(new(obj, change.Bucket)).ConfigureAwait(false);
-            this._numbers.Release(id);
             if (obj is IWorldObserver and ISupportIdUpdate observer)
             {
                 observer.Id = 0;
             }
         }
 
+        await change.ShowAsync().ConfigureAwait(false);
+        this._events.Start();
+        await WorkQueue.WaitAsync(told).ConfigureAwait(false);
         return true;
     }
 
@@ -127,9 +121,10 @@ public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaO
 
     /// <summary>Looks who sees an object after a step of its walk has already changed the position.</summary>
     /// <param name="obj">The object.</param>
+    /// <param name="notice">Who is told that it walks. Not every step is told, so by default nobody.</param>
     /// <returns><c>false</c> if the object isn't on the map.</returns>
-    public ValueTask<bool> UpdatePositionAsync(ILocateable obj)
-        => ShowAsync(this._areaOfInterest.Move(obj, null, MoveType.Walk, MoveNotice.Nobody));
+    public ValueTask<bool> UpdatePositionAsync(ILocateable obj, MoveNotice notice = MoveNotice.Nobody)
+        => ShowAsync(this._areaOfInterest.Move(obj, null, MoveType.Walk, notice));
 
     private static async ValueTask<bool> ShowAsync(AreaChange? change)
     {
@@ -140,5 +135,34 @@ public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaO
 
         await change.ShowAsync().ConfigureAwait(false);
         return true;
+    }
+
+    private AreaChange Place(ILocateable obj)
+    {
+        if (obj is not ISupportIdUpdate numbered)
+        {
+            return this._areaOfInterest.Add(obj);
+        }
+
+        var oldNumber = obj.Id;
+        numbered.Id = obj is MapDrop ? this._numbers.TakeForDrop() : this._numbers.TakeForObject();
+        try
+        {
+            var change = this._areaOfInterest.Add(obj);
+            this._objects[numbered.Id] = obj;
+            return change;
+        }
+        catch
+        {
+            this._numbers.Release(numbered.Id);
+            numbered.Id = oldNumber;
+            throw;
+        }
+    }
+
+    private TaskCompletionSource TellPlugIns(Func<AsyncEventHandler<BucketItemEventArgs<ILocateable>>?> getEvent, ILocateable obj, AreaChange change)
+    {
+        var args = new BucketItemEventArgs<ILocateable>(obj, change.Bucket, obj.Id);
+        return this._events.Add(() => getEvent().SafeInvokeAsync(args));
     }
 }

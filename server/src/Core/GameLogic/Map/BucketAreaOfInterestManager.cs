@@ -12,13 +12,15 @@ using HNMO.Pathfinding;
 /// Shows each observer the objects in the buckets around them.
 /// </summary>
 /// <remarks>
-/// One lock covers everything which changes. The messages for the observers are made under it, so each observer gets
-/// them in the order in which things happened, but they are sent without it.
+/// One lock covers everything which changes. Under it, the messages are put into the queues of the observers, so that
+/// each of them is told in the order in which things happened. The lists of observers of the objects have a queue of
+/// their own, because they must not depend on clients.
 /// Unconfirmed: that an observer always sees itself, and that whoever leaves the map isn't told what they don't see anymore.
 /// </remarks>
 public sealed class BucketAreaOfInterestManager : IAreaOfInterestManager
 {
     private readonly Lock _lock = new();
+    private readonly WorkQueue _links = new();
     private readonly BucketMap<ILocateable> _map = new();
     private readonly Dictionary<ILocateable, Entry> _entries = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<Bucket<ILocateable>, List<Entry>> _watchers = [];
@@ -26,9 +28,14 @@ public sealed class BucketAreaOfInterestManager : IAreaOfInterestManager
     /// <inheritdoc />
     public AreaChange Add(ILocateable obj)
     {
-        var messages = new Messages();
+        var change = new Change();
         lock (this._lock)
         {
+            if (obj is IBucketMapObserver { ObservingBuckets.Count: > 0 })
+            {
+                throw new InvalidOperationException("The observer is still on another map.");
+            }
+
             var bucket = this._map[obj.Position];
             var entry = new Entry(obj, bucket);
             if (!this._entries.TryAdd(obj, entry))
@@ -39,23 +46,23 @@ public sealed class BucketAreaOfInterestManager : IAreaOfInterestManager
             bucket.Add(obj);
             foreach (var watcher in this.GetWatchers(bucket))
             {
-                messages.Add(watcher, x => ScopeViews.AppearAsync(x, [obj], true));
+                change.Appear(watcher, [obj], true);
             }
 
             if (entry.Observer is { } observer)
             {
                 var seen = this.Watch(entry, observer, this.GetBucketsAround(obj.Position, observer)).Entering;
-                messages.Add(entry, x => ScopeViews.AppearAsync(x, seen, false));
+                change.Appear(entry, seen, false);
             }
 
-            return new(bucket, messages.SendAsync);
+            return change.Finish(bucket, this._links);
         }
     }
 
     /// <inheritdoc />
     public AreaChange? Remove(ILocateable obj)
     {
-        var messages = new Messages();
+        var change = new Change();
         lock (this._lock)
         {
             if (!this._entries.Remove(obj, out var entry))
@@ -65,25 +72,23 @@ public sealed class BucketAreaOfInterestManager : IAreaOfInterestManager
 
             if (entry.Observer is { } observer)
             {
-                var seen = this.Watch(entry, observer, []).Leaving;
-                messages.Add(entry, x => ScopeViews.DetachAsync(x, seen));
+                change.Detach(observer, this.Watch(entry, observer, []).Leaving);
             }
 
-            var leavingObject = new LeavingObject(obj);
             entry.Bucket.Remove(obj);
             foreach (var watcher in this.GetWatchers(entry.Bucket))
             {
-                messages.Add(watcher, x => ScopeViews.DisappearAsync(x, [leavingObject]));
+                change.Disappear(watcher, [obj]);
             }
 
-            return new(entry.Bucket, messages.SendAsync);
+            return change.Finish(entry.Bucket, this._links);
         }
     }
 
     /// <inheritdoc />
     public AreaChange? Move(ILocateable obj, Point? target, MoveType moveType, MoveNotice notice)
     {
-        var messages = new Messages();
+        var change = new Change();
         lock (this._lock)
         {
             if (!this._entries.TryGetValue(obj, out var entry))
@@ -92,19 +97,18 @@ public sealed class BucketAreaOfInterestManager : IAreaOfInterestManager
             }
 
             obj.Position = target ?? obj.Position;
-            var staying = this.ChangeBucket(entry, messages);
+            var staying = this.ChangeBucket(entry, change);
             if (entry.Observer is { } observer)
             {
                 var (leaving, entering) = this.Watch(entry, observer, this.GetBucketsAround(obj.Position, observer));
                 if (leaving.Count > 0)
                 {
-                    LeavingObject[] leavingObjects = [.. leaving.Select(x => new LeavingObject(x))];
-                    messages.Add(entry, x => ScopeViews.DisappearAsync(x, leavingObjects));
+                    change.Disappear(entry, leaving);
                 }
 
                 if (entering.Count > 0)
                 {
-                    messages.Add(entry, x => ScopeViews.AppearAsync(x, entering, false));
+                    change.Appear(entry, entering, false);
                 }
 
                 if (notice == MoveNotice.Everybody)
@@ -115,16 +119,17 @@ public sealed class BucketAreaOfInterestManager : IAreaOfInterestManager
 
             if (notice != MoveNotice.Nobody)
             {
-                staying.ForEach(watcher => messages.Add(watcher, x => x.InvokeViewPlugInAsync<IObjectMovedPlugIn>(view => view.ObjectMovedAsync(obj, moveType))));
+                var moved = new NumberedObject(obj);
+                staying.ForEach(watcher => change.Show(watcher, x => moved.IsCurrent ? x.ShowAsync<IObjectMovedPlugIn>(view => view.ObjectMovedAsync(obj, moveType)) : default));
             }
 
-            return new(entry.Bucket, messages.SendAsync);
+            return change.Finish(entry.Bucket, this._links);
         }
     }
 
     /// <summary>Puts an object into the bucket of its position.</summary>
     /// <returns>The other observers who see the object before and after.</returns>
-    private List<Entry> ChangeBucket(Entry entry, Messages messages)
+    private List<Entry> ChangeBucket(Entry entry, Change change)
     {
         var obj = entry.Object;
         var (old, current) = (entry.Bucket, this._map[obj.Position]);
@@ -138,15 +143,14 @@ public sealed class BucketAreaOfInterestManager : IAreaOfInterestManager
         current.Add(obj);
         entry.Bucket = current;
         var after = this.GetWatchers(current).Where(x => x != entry).ToList();
-        var leavingObject = new LeavingObject(obj);
         foreach (var watcher in before.Except(after))
         {
-            messages.Add(watcher, x => ScopeViews.DisappearAsync(x, [leavingObject]));
+            change.Disappear(watcher, [obj]);
         }
 
         foreach (var watcher in after.Except(before))
         {
-            messages.Add(watcher, x => ScopeViews.AppearAsync(x, [obj], false));
+            change.Appear(watcher, [obj], false);
         }
 
         return [.. before.Intersect(after)];
@@ -195,19 +199,69 @@ public sealed class BucketAreaOfInterestManager : IAreaOfInterestManager
 
         public IBucketMapObserver? Observer { get; } = obj as IBucketMapObserver;
 
-        public ViewQueue Queue { get; } = new();
-
         public Bucket<ILocateable> Bucket { get; set; } = bucket;
+
+        /// <summary>Gets the numbers of near objects which the observer never saw. Only their queue uses it.</summary>
+        public HashSet<ushort> NotShown { get; } = [];
     }
 
-    /// <summary>What one change shows to the observers.</summary>
-    private sealed class Messages
+    /// <summary>Collects what one change means for the observers.</summary>
+    private sealed class Change
     {
-        private readonly List<(ViewQueue Queue, TaskCompletionSource Done)> _entries = [];
+        private readonly List<WorkQueue> _queues = [];
+        private readonly List<Func<ValueTask>> _links = [];
 
-        public void Add(Entry receiver, Func<IWorldObserver, ValueTask> show)
-            => this._entries.Add((receiver.Queue, receiver.Queue.Add(() => show(receiver.Observer!))));
+        public void Appear(Entry watcher, List<ILocateable> objects, bool isNew)
+        {
+            NumberedObject[] numbered = [.. objects.Select(x => new NumberedObject(x))];
+            this._links.AddRange(objects.OfType<IObservable>().Select(x => new Func<ValueTask>(() => x.AddObserverAsync(watcher.Observer!))));
+            this.Show(watcher, x => ScopeViews.AppearAsync(x, numbered, watcher.NotShown, isNew));
+        }
 
-        public ValueTask SendAsync() => this._entries.Count == 0 ? default : ViewQueue.ShowAllAsync(this._entries);
+        public void Disappear(Entry watcher, List<ILocateable> objects)
+        {
+            NumberedObject[] numbered = [.. objects.Select(x => new NumberedObject(x))];
+            this.Detach(watcher.Observer!, objects);
+            this.Show(watcher, x => ScopeViews.DisappearAsync(x, numbered, watcher.NotShown));
+        }
+
+        public void Detach(IWorldObserver observer, List<ILocateable> objects)
+            => this._links.AddRange(objects.OfType<IObservable>().Select(x => new Func<ValueTask>(() => x.RemoveObserverAsync(observer))));
+
+        public void Show(Entry watcher, Func<IWorldObserver, ValueTask> show)
+        {
+            var queue = WorkQueue.For(watcher.Observer!);
+            queue.Add(() => show(watcher.Observer!));
+            this._queues.Add(queue);
+        }
+
+        public AreaChange Finish(Bucket<ILocateable> bucket, WorkQueue links)
+        {
+            var linked = this._links.Count == 0 ? null : links.Add(this.LinkAsync);
+            return new(bucket, () => this.ShowAsync(links, linked));
+        }
+
+        private async ValueTask LinkAsync()
+        {
+            foreach (var link in this._links)
+            {
+                await link().ConfigureAwait(false);
+            }
+        }
+
+        private async ValueTask ShowAsync(WorkQueue links, TaskCompletionSource? linked)
+        {
+            if (linked is not null)
+            {
+                links.Start();
+
+                // This also has to be waited for inside of a view. It's no problem, because it never depends on one.
+#pragma warning disable VSTHRD003
+                await linked.Task.ConfigureAwait(false);
+#pragma warning restore VSTHRD003
+            }
+
+            this._queues.ForEach(x => x.Start());
+        }
     }
 }
