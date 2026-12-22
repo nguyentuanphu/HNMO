@@ -2714,19 +2714,30 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 }
             }
 
+            var prevEffectiveArenaEnabled = prevArenaEnabled && HnmoSeasonInstance.HasArenaDependencies(prevS6Enabled, prevS9Enabled, prevClassicEnabled);
             bool WasEnabledBeforeSync(string season) => season switch
             {
                 HnmoSeasonInstance.SeasonSix => prevS6Enabled,
                 HnmoSeasonInstance.SeasonNine => prevS9Enabled,
-                HnmoSeasonInstance.Arena => prevArenaEnabled && HnmoSeasonInstance.HasArenaDependencies(prevS6Enabled, prevS9Enabled, prevClassicEnabled),
+                HnmoSeasonInstance.Arena => prevEffectiveArenaEnabled,
                 HnmoSeasonInstance.Classic => prevClassicEnabled,
                 _ => false,
             };
 
-            var hasOtherSyncWorkBeforeStop = willStopS6
-                || willStopSecondaries
-                || (wantStartS6 && !prevS6Enabled)
-                || wantStartSecondaries.Any(other => !WasEnabledBeforeSync(other.Season));
+            bool IsSeasonTouched(string season) => season switch
+            {
+                HnmoSeasonInstance.SeasonSix => prevS6Enabled != s6Enabled,
+                HnmoSeasonInstance.SeasonNine => prevS9Enabled != s9Enabled,
+                HnmoSeasonInstance.Arena => prevEffectiveArenaEnabled != arenaEnabled,
+                HnmoSeasonInstance.Classic => prevClassicEnabled != classicEnabled,
+                _ => false,
+            };
+
+            bool HasOtherTouchedSeason(string season) =>
+                (!string.Equals(season, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase) && IsSeasonTouched(HnmoSeasonInstance.SeasonSix))
+                || (!string.Equals(season, HnmoSeasonInstance.SeasonNine, StringComparison.OrdinalIgnoreCase) && IsSeasonTouched(HnmoSeasonInstance.SeasonNine))
+                || (!string.Equals(season, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase) && IsSeasonTouched(HnmoSeasonInstance.Arena))
+                || (!string.Equals(season, HnmoSeasonInstance.Classic, StringComparison.OrdinalIgnoreCase) && IsSeasonTouched(HnmoSeasonInstance.Classic));
 
             if (hasBinary)
             {
@@ -2738,7 +2749,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     {
                         var portEn = $"Another program uses Season 6.3 port ({s6ConnectPort}/{s6AdminPort}).";
                         var portVi = $"Một chương trình khác đang dùng cổng Season 6.3 ({s6ConnectPort}/{s6AdminPort}).";
-                        if (prevS6Enabled && hasOtherSyncWorkBeforeStop)
+                        if (!IsSeasonTouched(HnmoSeasonInstance.SeasonSix) && HasOtherTouchedSeason(HnmoSeasonInstance.SeasonSix))
                         {
                             this._lastPrimaryError = $"{portEn} / {portVi}";
                             this.LastError = this._lastPrimaryError;
@@ -2769,7 +2780,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     {
                         var portEn = $"Another program uses {sec.Name} port ({secPort}/{secAdminPort}).";
                         var portVi = $"Một chương trình khác đang dùng cổng {sec.Name} ({secPort}/{secAdminPort}).";
-                        if (WasEnabledBeforeSync(sec.Season) && hasOtherSyncWorkBeforeStop)
+                        if (!IsSeasonTouched(sec.Season) && HasOtherTouchedSeason(sec.Season))
                         {
                             sec.LastError = $"{portEn} / {portVi}";
                             logger.LogWarning("Skipping already-enabled {Name} upfront port check during sync so other changes can proceed: {Reason}", sec.Name, portEn);
@@ -3053,19 +3064,11 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 || stopped > 0
                 || this._server is { HasExited: false }
                 || this._secondary.Any(s => s.Process is { HasExited: false });
-            var wantStartS6Candidate = s6Enabled
+            var startS6 = false;
+            if (s6Enabled
                 && (!this._wasSeasonSixEnabled || hostActive)
                 && this._server is not { HasExited: false }
-                && this.HasServerBinary();
-            var hasOtherSyncWorkAfterStop = stopped > 0
-                || (wantStartS6Candidate && !prevS6Enabled)
-                || this._secondary.Any(sec =>
-                    sec.Enabled()
-                    && sec.Process is not { HasExited: false }
-                    && !(string.Equals(sec.Season, HnmoSeasonInstance.SeasonNine, StringComparison.OrdinalIgnoreCase) && !options.SeasonNineDataAvailable)
-                    && !WasEnabledBeforeSync(sec.Season));
-            var startS6 = false;
-            if (wantStartS6Candidate)
+                && this.HasServerBinary())
             {
                 var s6SwitchBlock = this.CheckSeasonSwitchStartBlocked(HnmoSeasonInstance.SeasonSix);
                 if (s6SwitchBlock.Blocked)
@@ -3083,7 +3086,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     {
                         var portEn = $"Another program uses Season 6.3 port ({connectPort}/{adminPort}).";
                         var portVi = $"Một chương trình khác đang dùng cổng Season 6.3 ({connectPort}/{adminPort}).";
-                        if (prevS6Enabled && hasOtherSyncWorkAfterStop)
+                        if (!IsSeasonTouched(HnmoSeasonInstance.SeasonSix) && HasOtherTouchedSeason(HnmoSeasonInstance.SeasonSix))
                         {
                             this._lastPrimaryError = $"{portEn} / {portVi}";
                             this.LastError = this._lastPrimaryError;
@@ -3139,7 +3142,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 {
                     var portEn = $"Another program uses {secondary.Name} port ({secPort}/{secAdminPort}).";
                     var portVi = $"Một chương trình khác đang dùng cổng {secondary.Name} ({secPort}/{secAdminPort}).";
-                    if (WasEnabledBeforeSync(secondary.Season) && hasOtherSyncWorkAfterStop)
+                    if (!IsSeasonTouched(secondary.Season) && HasOtherTouchedSeason(secondary.Season))
                     {
                         secondary.LastError = $"{portEn} / {portVi}";
                         logger.LogWarning("Skipping already-enabled {Name} start during sync because its port is in use: {Reason}", secondary.Name, portEn);
@@ -3239,7 +3242,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                         startedPrimary = true;
                         started++;
                     }
-                    else if (!restartPrimary && prevS6Enabled && hasOtherSyncWorkAfterStop)
+                    else if (!restartPrimary && !IsSeasonTouched(HnmoSeasonInstance.SeasonSix) && HasOtherTouchedSeason(HnmoSeasonInstance.SeasonSix))
                     {
                         this._downReason = "failed";
                         this.LastError = startRes.MessageEn ?? startRes.Error ?? "Season 6.3 failed to start.";
@@ -3282,7 +3285,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                             }
                         }
 
-                        var failed = results.FirstOrDefault(r => !r.Outcome.Ok && (!WasEnabledBeforeSync(r.Secondary.Season) || (stopped == 0 && started == 0)));
+                        var failed = results.FirstOrDefault(r => !r.Outcome.Ok && (IsSeasonTouched(r.Secondary.Season) || !HasOtherTouchedSeason(r.Secondary.Season)));
                         if (failed.Secondary is not null)
                         {
                             var fo = failed.Outcome;
@@ -3306,7 +3309,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                                 startedSecondaries.Add(arenaStart);
                                 started++;
                             }
-                            else if (WasEnabledBeforeSync(HnmoSeasonInstance.Arena) && (stopped > 0 || started > 0))
+                            else if (!IsSeasonTouched(HnmoSeasonInstance.Arena) && HasOtherTouchedSeason(HnmoSeasonInstance.Arena))
                             {
                                 arenaStart.DownReason = "failed";
                                 arenaStart.LastError = arenaOutcome.MessageEn ?? arenaOutcome.Error ?? "Arena failed to start.";

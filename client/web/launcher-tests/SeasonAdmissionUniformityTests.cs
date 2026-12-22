@@ -1460,6 +1460,107 @@ public sealed class SeasonAdmissionUniformityTests
         });
     }
 
+    [TestCase("s6", "classic")]
+    [TestCase("s6", "arena")]
+    [TestCase("s9", "classic")]
+    [TestCase("arena", "classic")]
+    [TestCase("classic", "arena")]
+    public async Task SyncEnabledRealms_UntouchedRealmPortBusy_WhenTurningOffAlreadyDownSeason_SucceedsAndPersistsAsync(string busyRealm, string turnOffRealm)
+    {
+        var arenaOn = busyRealm == HnmoSeasonInstance.Arena || turnOffRealm == HnmoSeasonInstance.Arena;
+        var s6On = busyRealm == HnmoSeasonInstance.SeasonSix || arenaOn;
+        var s9On = busyRealm == HnmoSeasonInstance.SeasonNine;
+        var classicOn = busyRealm == HnmoSeasonInstance.Classic || turnOffRealm == HnmoSeasonInstance.Classic;
+
+        await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+            s6Enabled: s6On,
+            s9Enabled: s9On,
+            arenaEnabled: arenaOn,
+            hubLinked: true,
+            classicEnabled: classicOn).ConfigureAwait(false);
+
+        Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        Assert.That(await env.Launcher.StopRealmAsync(busyRealm).ConfigureAwait(false), Is.True);
+        Assert.That(await env.Launcher.StopRealmAsync(turnOffRealm).ConfigureAwait(false), Is.True);
+
+        using var blocker = new System.Net.Sockets.TcpListener(IPAddress.Loopback, env.ConnectPortFor(busyRealm));
+        blocker.Start();
+        try
+        {
+            var settingsPath = Path.Combine(env.SaveDir, HostSettingsStore.FileName);
+            var updated = HostSettingsStore.TryLoad(settingsPath)!;
+            if (turnOffRealm == HnmoSeasonInstance.Classic)
+            {
+                updated.ClassicEnabled = false;
+            }
+            else
+            {
+                updated.ArenaEnabled = false;
+            }
+
+            HostSettingsStore.Save(settingsPath, updated);
+
+            using var syncResp = await env.Http.PostAsync("/api/control/seasons/sync", null).ConfigureAwait(false);
+            Assert.That(syncResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+            var persisted = HostSettingsStore.TryLoad(settingsPath)!;
+            Assert.That(
+                turnOffRealm == HnmoSeasonInstance.Classic ? persisted.ClassicEnabled : persisted.ArenaEnabled,
+                Is.False);
+        }
+        finally
+        {
+            blocker.Stop();
+        }
+    }
+
+    [TestCase("s6", "classic")]
+    [TestCase("s6", "arena")]
+    [TestCase("s9", "classic")]
+    [TestCase("arena", "classic")]
+    [TestCase("classic", "arena")]
+    public async Task SyncEnabledRealms_BrokenUntouchedRealm_WhenTurningOffAlreadyDownSeason_SucceedsAndPersistsAsync(string brokenRealm, string turnOffRealm)
+    {
+        var arenaOn = brokenRealm == HnmoSeasonInstance.Arena || turnOffRealm == HnmoSeasonInstance.Arena;
+        var s6On = brokenRealm == HnmoSeasonInstance.SeasonSix || arenaOn;
+        var s9On = brokenRealm == HnmoSeasonInstance.SeasonNine;
+        var classicOn = brokenRealm == HnmoSeasonInstance.Classic || turnOffRealm == HnmoSeasonInstance.Classic;
+
+        await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+            s6Enabled: s6On,
+            s9Enabled: s9On,
+            arenaEnabled: arenaOn,
+            hubLinked: true,
+            classicEnabled: classicOn).ConfigureAwait(false);
+
+        Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        Assert.That(await env.Launcher.StopRealmAsync(brokenRealm).ConfigureAwait(false), Is.True);
+        Assert.That(await env.Launcher.StopRealmAsync(turnOffRealm).ConfigureAwait(false), Is.True);
+
+        env.SetDirective(brokenRealm, "fail-early-exit", string.Empty);
+
+        var settingsPath = Path.Combine(env.SaveDir, HostSettingsStore.FileName);
+        var updated = HostSettingsStore.TryLoad(settingsPath)!;
+        if (turnOffRealm == HnmoSeasonInstance.Classic)
+        {
+            updated.ClassicEnabled = false;
+        }
+        else
+        {
+            updated.ArenaEnabled = false;
+        }
+
+        HostSettingsStore.Save(settingsPath, updated);
+
+        using var syncResp = await env.Http.PostAsync("/api/control/seasons/sync", null).ConfigureAwait(false);
+        Assert.That(syncResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        var persisted = HostSettingsStore.TryLoad(settingsPath)!;
+        Assert.That(
+            turnOffRealm == HnmoSeasonInstance.Classic ? persisted.ClassicEnabled : persisted.ArenaEnabled,
+            Is.False);
+    }
+
     [Test]
     public async Task BuildPortInUseOutcome_HasDistinctEnAndViTextsAsync()
     {
