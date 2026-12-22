@@ -369,7 +369,7 @@ public static class PostgresBootstrap
             await open(conn, cancellationToken).ConfigureAwait(false);
             return conn;
         }
-        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InvalidCatalogName)
+        catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.InvalidCatalogName or PostgresErrorCodes.ObjectNotInPrerequisiteState)
         {
             await conn.DisposeAsync().ConfigureAwait(false);
         }
@@ -436,31 +436,62 @@ public static class PostgresBootstrap
     }
 
     /// <summary>
-    /// Computes the truncated snapshot database prefix (max 20 chars) used for <c>_old_</c> and <c>_rst_</c> copies.
+    /// Computes the deterministic, collision-resistant snapshot database prefix used for <c>_old_</c> and
+    /// <c>_rst_</c> copies (<c>{short}_{hash8}</c>, max 26 ASCII bytes so <c>{prefix}_old_{32hex}</c> and
+    /// <c>{prefix}_rst_{32hex}</c> always stay within PostgreSQL's 63-byte identifier limit).
     /// </summary>
     /// <param name="targetDatabase">The target live database name.</param>
     /// <returns>The prefix used for temporary snapshot databases.</returns>
     internal static string GetSnapshotPrefix(string targetDatabase)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(targetDatabase);
+
+        var hashBytes = SHA256.HashData(Encoding.UTF8.GetBytes(targetDatabase));
+        var hash8 = Convert.ToHexString(hashBytes.AsSpan(0, 4)).ToLowerInvariant();
+
+        Span<char> sanitized = stackalloc char[17];
+        var len = 0;
+        foreach (var ch in targetDatabase)
+        {
+            if (len >= sanitized.Length)
+            {
+                break;
+            }
+
+            sanitized[len++] = char.IsAsciiLetterOrDigit(ch) || ch == '_' ? ch : '_';
+        }
+
+        var shortName = len > 0 ? new string(sanitized[..len]) : "db";
+        return $"{shortName}_{hash8}";
+    }
+
+    internal static string GetLegacySnapshotPrefix(string targetDatabase)
         => targetDatabase.Length > 20 ? targetDatabase[..20] : targetDatabase;
 
     /// <summary>Returns whether <paramref name="candidateDatabase"/> is an <c>_old_</c> backup copy belonging to <paramref name="targetDatabase"/>.</summary>
     /// <param name="candidateDatabase">The candidate database name.</param>
     /// <param name="targetDatabase">The target live database name.</param>
-    /// <returns><c>true</c> if the candidate matches <c>{prefix}_old_{32-hex}</c>; otherwise <c>false</c>.</returns>
+    /// <returns><c>true</c> if the candidate matches <c>{prefix}_old_{32-hex}</c> (current hashed or legacy 20-char prefix); otherwise <c>false</c>.</returns>
     internal static bool IsOldSnapshotDatabaseForTarget(string candidateDatabase, string targetDatabase)
-    {
-        var prefix = GetSnapshotPrefix(targetDatabase);
-        return Regex.IsMatch(candidateDatabase, $"^{Regex.Escape(prefix)}_old_[0-9a-f]{{32}}$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
-    }
+        => MatchesSnapshotPattern(candidateDatabase, targetDatabase, "old");
 
     /// <summary>Returns whether <paramref name="candidateDatabase"/> is a <c>_rst_</c> staging copy belonging to <paramref name="targetDatabase"/>.</summary>
     /// <param name="candidateDatabase">The candidate database name.</param>
     /// <param name="targetDatabase">The target live database name.</param>
-    /// <returns><c>true</c> if the candidate matches <c>{prefix}_rst_{32-hex}</c>; otherwise <c>false</c>.</returns>
+    /// <returns><c>true</c> if the candidate matches <c>{prefix}_rst_{32-hex}</c> (current hashed or legacy 20-char prefix); otherwise <c>false</c>.</returns>
     internal static bool IsStagingSnapshotDatabaseForTarget(string candidateDatabase, string targetDatabase)
+        => MatchesSnapshotPattern(candidateDatabase, targetDatabase, "rst");
+
+    private static bool MatchesSnapshotPattern(string candidateDatabase, string targetDatabase, string kind)
     {
-        var prefix = GetSnapshotPrefix(targetDatabase);
-        return Regex.IsMatch(candidateDatabase, $"^{Regex.Escape(prefix)}_rst_[0-9a-f]{{32}}$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+        var hashedPrefix = GetSnapshotPrefix(targetDatabase);
+        if (Regex.IsMatch(candidateDatabase, $"^{Regex.Escape(hashedPrefix)}_{kind}_[0-9a-f]{{32}}$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase))
+        {
+            return true;
+        }
+
+        var legacyPrefix = GetLegacySnapshotPrefix(targetDatabase);
+        return Regex.IsMatch(candidateDatabase, $"^{Regex.Escape(legacyPrefix)}_{kind}_[0-9a-f]{{32}}$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
     }
 
     /// <summary>
@@ -500,7 +531,7 @@ public static class PostgresBootstrap
 
         if (await MaintenanceDatabaseExistsAsync(conn, targetDatabase, cancellationToken).ConfigureAwait(false))
         {
-            return false;
+            return await EnsureDatabaseAllowsConnectionsAsync(conn, targetDatabase, logger, cancellationToken).ConfigureAwait(false);
         }
 
         var candidates = await FindMatchingSnapshotDatabasesAsync(conn, targetDatabase, cancellationToken).ConfigureAwait(false);
@@ -520,11 +551,18 @@ public static class PostgresBootstrap
                 conn,
                 $"ALTER DATABASE {QuoteIdentifier(backupToRestore)} RENAME TO {QuoteIdentifier(targetDatabase)};",
                 cancellationToken).ConfigureAwait(false);
+            await EnsureDatabaseAllowsConnectionsAsync(conn, targetDatabase, logger: null, cancellationToken).ConfigureAwait(false);
         }
         catch (PostgresException ex) when (ex.SqlState is PostgresErrorCodes.DuplicateDatabase or PostgresErrorCodes.InvalidCatalogName)
         {
             // Another process racing at startup already recovered or created the target database.
-            return await MaintenanceDatabaseExistsAsync(conn, targetDatabase, cancellationToken).ConfigureAwait(false);
+            if (await MaintenanceDatabaseExistsAsync(conn, targetDatabase, cancellationToken).ConfigureAwait(false))
+            {
+                await EnsureDatabaseAllowsConnectionsAsync(conn, targetDatabase, logger, cancellationToken).ConfigureAwait(false);
+                return true;
+            }
+
+            return false;
         }
 
         InvalidateSharedSchemaCache(connectionString);
@@ -770,27 +808,57 @@ public static class PostgresBootstrap
         return await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not null;
     }
 
+    private static async Task<bool> EnsureDatabaseAllowsConnectionsAsync(
+        NpgsqlConnection conn,
+        string databaseName,
+        ILogger? logger,
+        CancellationToken cancellationToken)
+    {
+        await using var checkCmd = conn.CreateCommand();
+        checkCmd.CommandText = "SELECT datallowconn FROM pg_database WHERE datname = @name;";
+        checkCmd.Parameters.AddWithValue("name", databaseName);
+        var result = await checkCmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+        if (result is not bool allowConn || allowConn)
+        {
+            return false;
+        }
+
+        await ExecuteNonQueryAsync(
+            conn,
+            $"ALTER DATABASE {QuoteIdentifier(databaseName)} WITH ALLOW_CONNECTIONS true;",
+            cancellationToken).ConfigureAwait(false);
+        logger?.LogWarning(
+            "Re-enabled connections on database '{TargetDatabase}' after an interrupted snapshot swap. (Đã bật lại kết nối cho cơ sở dữ liệu '{TargetDatabaseVi}' sau khi quá trình hoán đổi snapshot bị gián đoạn.)",
+            databaseName,
+            databaseName);
+        return true;
+    }
+
     private static async Task<List<string>> FindMatchingSnapshotDatabasesAsync(
         NpgsqlConnection conn,
         string targetDatabase,
         CancellationToken cancellationToken)
     {
-        var prefix = GetSnapshotPrefix(targetDatabase);
-        var escapedPrefix = prefix
-            .Replace("\\", "\\\\", StringComparison.Ordinal)
-            .Replace("%", "\\%", StringComparison.Ordinal)
-            .Replace("_", "\\_", StringComparison.Ordinal);
+        static string EscapeLike(string value)
+            => value
+                .Replace("\\", "\\\\", StringComparison.Ordinal)
+                .Replace("%", "\\%", StringComparison.Ordinal)
+                .Replace("_", "\\_", StringComparison.Ordinal);
+
+        var hashedPattern = EscapeLike(GetSnapshotPrefix(targetDatabase)) + "\\_%";
+        var legacyPattern = EscapeLike(GetLegacySnapshotPrefix(targetDatabase)) + "\\_%";
 
         var result = new List<string>();
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             SELECT datname
             FROM pg_database
-            WHERE datname LIKE @pattern ESCAPE '\'
+            WHERE (datname LIKE @hashedPattern ESCAPE '\' OR datname LIKE @legacyPattern ESCAPE '\')
               AND datname <> @target
             ORDER BY oid DESC;
             """;
-        cmd.Parameters.AddWithValue("pattern", escapedPrefix + "\\_%");
+        cmd.Parameters.AddWithValue("hashedPattern", hashedPattern);
+        cmd.Parameters.AddWithValue("legacyPattern", legacyPattern);
         cmd.Parameters.AddWithValue("target", targetDatabase);
 
         await using var reader = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);

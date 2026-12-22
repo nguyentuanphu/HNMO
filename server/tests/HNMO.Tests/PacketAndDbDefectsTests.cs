@@ -360,9 +360,14 @@ public class PacketAndDbDefectsTests
         Assert.That(PostgresBootstrap.IsStagingSnapshotDatabaseForTarget($"hnmo_classic_old_{guid}", "hnmo_classic"), Is.False);
 
         var longName = "hnmo_very_long_realm_database_name";
+        var longNameS9 = "hnmo_very_long_realm_database_name_s9";
         var prefix = PostgresBootstrap.GetSnapshotPrefix(longName);
-        Assert.That(prefix.Length, Is.EqualTo(20));
+        var prefixS9 = PostgresBootstrap.GetSnapshotPrefix(longNameS9);
+        Assert.That(prefix.Length, Is.LessThanOrEqualTo(26));
+        Assert.That(prefix, Is.Not.EqualTo(prefixS9));
+        Assert.That(System.Text.Encoding.UTF8.GetByteCount($"{prefix}_old_{guid}"), Is.LessThanOrEqualTo(63));
         Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget($"{prefix}_old_{guid}", longName), Is.True);
+        Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget($"{prefix}_old_{guid}", longNameS9), Is.False);
     }
 
     /// <summary>

@@ -384,16 +384,16 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
         await using var connection = new NpgsqlConnection(maintenanceConnectionString);
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
 
-        await TerminateConnectionsAsync(connection, stagingDatabase, cancellationToken).ConfigureAwait(false);
-        await TerminateConnectionsAsync(connection, targetDatabase, cancellationToken).ConfigureAwait(false);
-
         var targetExists = await DatabaseExistsAsync(connection, targetDatabase, cancellationToken).ConfigureAwait(false);
         if (!targetExists)
         {
+            await SetAllowConnectionsAsync(connection, stagingDatabase, allow: false, cancellationToken).ConfigureAwait(false);
+            await TerminateConnectionsAsync(connection, stagingDatabase, cancellationToken).ConfigureAwait(false);
             await ExecuteSqlAsync(
                 connection,
                 $"ALTER DATABASE {QuoteIdentifier(stagingDatabase)} RENAME TO {QuoteIdentifier(targetDatabase)}",
                 cancellationToken).ConfigureAwait(false);
+            await SetAllowConnectionsAsync(connection, targetDatabase, allow: true, CancellationToken.None).ConfigureAwait(false);
             await PostgresBootstrap.CleanupStaleSnapshotDatabasesAsync(
                 maintenanceConnectionString,
                 targetDatabase,
@@ -405,24 +405,44 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
 
         var prefix = PostgresBootstrap.GetSnapshotPrefix(targetDatabase);
         var backupDatabase = $"{prefix}_old_{Guid.NewGuid():N}";
-        await ExecuteSqlAsync(
-            connection,
-            $"ALTER DATABASE {QuoteIdentifier(targetDatabase)} RENAME TO {QuoteIdentifier(backupDatabase)}",
-            cancellationToken).ConfigureAwait(false);
 
+        await SetAllowConnectionsAsync(connection, stagingDatabase, allow: false, cancellationToken).ConfigureAwait(false);
         try
         {
+            await SetAllowConnectionsAsync(connection, targetDatabase, allow: false, cancellationToken).ConfigureAwait(false);
+            await TerminateConnectionsAsync(connection, stagingDatabase, cancellationToken).ConfigureAwait(false);
+            await TerminateConnectionsAsync(connection, targetDatabase, cancellationToken).ConfigureAwait(false);
+
             await ExecuteSqlAsync(
                 connection,
-                $"ALTER DATABASE {QuoteIdentifier(stagingDatabase)} RENAME TO {QuoteIdentifier(targetDatabase)}",
+                $"ALTER DATABASE {QuoteIdentifier(targetDatabase)} RENAME TO {QuoteIdentifier(backupDatabase)}",
                 cancellationToken).ConfigureAwait(false);
+
+            try
+            {
+                await ExecuteSqlAsync(
+                    connection,
+                    $"ALTER DATABASE {QuoteIdentifier(stagingDatabase)} RENAME TO {QuoteIdentifier(targetDatabase)}",
+                    cancellationToken).ConfigureAwait(false);
+            }
+            catch
+            {
+                await ExecuteSqlAsync(
+                    connection,
+                    $"ALTER DATABASE {QuoteIdentifier(backupDatabase)} RENAME TO {QuoteIdentifier(targetDatabase)}",
+                    CancellationToken.None).ConfigureAwait(false);
+                throw;
+            }
+
+            await SetAllowConnectionsAsync(connection, targetDatabase, allow: true, CancellationToken.None).ConfigureAwait(false);
         }
         catch
         {
-            await ExecuteSqlAsync(
-                connection,
-                $"ALTER DATABASE {QuoteIdentifier(backupDatabase)} RENAME TO {QuoteIdentifier(targetDatabase)}",
-                CancellationToken.None).ConfigureAwait(false);
+            if (await DatabaseExistsAsync(connection, targetDatabase, CancellationToken.None).ConfigureAwait(false))
+            {
+                await SetAllowConnectionsAsync(connection, targetDatabase, allow: true, CancellationToken.None).ConfigureAwait(false);
+            }
+
             throw;
         }
 
@@ -518,6 +538,12 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
         command.Parameters.AddWithValue("name", databaseName);
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
+
+    private static Task SetAllowConnectionsAsync(NpgsqlConnection connection, string databaseName, bool allow, CancellationToken cancellationToken)
+        => ExecuteSqlAsync(
+            connection,
+            $"ALTER DATABASE {QuoteIdentifier(databaseName)} WITH ALLOW_CONNECTIONS {(allow ? "true" : "false")}",
+            cancellationToken);
 
     private static string QuoteIdentifier(string identifier) => $"\"{identifier.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
 

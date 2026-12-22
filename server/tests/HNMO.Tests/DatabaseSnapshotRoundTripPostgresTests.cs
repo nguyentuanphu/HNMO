@@ -341,12 +341,61 @@ public sealed class DatabaseSnapshotRoundTripPostgresTests
             var liveCountsAfter = await GetRowCountsAsync(dbConn).ConfigureAwait(false);
             Assert.That(liveCountsAfter, Is.EqualTo(liveCountsBefore));
 
-            var prefix = dbName.Length > 20 ? dbName[..20] : dbName;
+            var prefix = PostgresBootstrap.GetSnapshotPrefix(dbName);
             var leakedStaging = await this.DatabaseWithPrefixExistsAsync($"{prefix}_rst_").ConfigureAwait(false);
             Assert.That(leakedStaging, Is.False, "Failed restore must clean up its temporary staging database.");
         }
         finally
         {
+            await this.DropDatabaseIfExistsAsync(dbName).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Simulates a crash right after <c>ALTER DATABASE ... WITH ALLOW_CONNECTIONS false</c> and before the
+    /// first rename in <see cref="DatabaseSnapshotService"/>, and verifies startup recovery re-enables
+    /// <c>ALLOW_CONNECTIONS true</c> so the server can open the database cleanly.
+    /// </summary>
+    /// <returns>The async test task.</returns>
+    [Test]
+    public async Task StartupRecovery_InterruptedSwapWithAllowConnectionsFalse_ReenablesConnectionsAsync()
+    {
+        PostgresBootstrap.ResetCacheForTests();
+        var dbName = $"hnmo_allowconn_{Guid.NewGuid():N}"[..36];
+        var dbConn = new NpgsqlConnectionStringBuilder(this._baseConnectionString)
+        {
+            Database = dbName,
+            CommandTimeout = 120,
+        }.ConnectionString;
+
+        await this.CreateDatabaseAsync(dbName).ConfigureAwait(false);
+        try
+        {
+            await using (var maint = new NpgsqlConnection(this._maintenanceConnectionString))
+            {
+                await maint.OpenAsync().ConfigureAwait(false);
+                await using var cmd = maint.CreateCommand();
+                cmd.CommandText = $"ALTER DATABASE \"{dbName}\" WITH ALLOW_CONNECTIONS false;";
+                await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+            }
+
+            NpgsqlConnection.ClearAllPools();
+            var opened = false;
+            await PostgresBootstrap.WithDatabaseBootstrapLockAsync(
+                dbConn,
+                _ =>
+                {
+                    opened = true;
+                    return Task.CompletedTask;
+                },
+                new CapturingLogger(),
+                CancellationToken.None).ConfigureAwait(false);
+
+            Assert.That(opened, Is.True);
+        }
+        finally
+        {
+            PostgresBootstrap.ResetCacheForTests();
             await this.DropDatabaseIfExistsAsync(dbName).ConfigureAwait(false);
         }
     }
