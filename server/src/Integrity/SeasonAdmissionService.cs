@@ -185,19 +185,6 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
                     MaxAllowed: maxAllowed,
                     LinkStatus: linkStatus);
             }
-
-            if (!linkStatus.IsLinked && unknownProbeSeasons is not null && unknownProbeSeasons.Contains(canonical))
-            {
-                return new SeasonAdmissionDecision(
-                    false,
-                    SeasonAdmissionRules.GrandfatherProbeFailedErrorKey,
-                    SeasonAdmissionRules.GrandfatherProbeFailedMessageEn,
-                    SeasonAdmissionRules.GrandfatherProbeFailedMessageVi,
-                    IsGrandfathered: false,
-                    EnabledCount: enabledCount,
-                    MaxAllowed: maxAllowed,
-                    LinkStatus: linkStatus);
-            }
         }
 
         if (linkStatus.IsLinked || enabledCount <= UnlinkedMaxSeasons)
@@ -231,6 +218,28 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
                 EnabledCount: enabledCount,
                 MaxAllowed: maxAllowed,
                 LinkStatus: linkStatus);
+        }
+
+        if (unknownProbeSeasons is { Count: > 0 })
+        {
+            var failedTarget = isStart
+                && !string.IsNullOrWhiteSpace(targetSeason)
+                && unknownProbeSeasons.Contains(targetSeason);
+            var failedSave = !isStart && enabled.Any(s =>
+                unknownProbeSeasons.Contains(s)
+                && (proposed.VerifiedGrandfatheredSeasons is null || !proposed.VerifiedGrandfatheredSeasons.Contains(s)));
+            if (failedTarget || failedSave)
+            {
+                return new SeasonAdmissionDecision(
+                    false,
+                    SeasonAdmissionRules.GrandfatherProbeFailedErrorKey,
+                    SeasonAdmissionRules.GrandfatherProbeFailedMessageEn,
+                    SeasonAdmissionRules.GrandfatherProbeFailedMessageVi,
+                    IsGrandfathered: false,
+                    EnabledCount: enabledCount,
+                    MaxAllowed: UnlinkedMaxSeasons,
+                    LinkStatus: linkStatus);
+            }
         }
 
         return new SeasonAdmissionDecision(
@@ -279,7 +288,14 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
         HostSettings? current,
         IReadOnlySet<string>? runningRealms = null,
         HostHubLinkStatus? overrideLinkStatus = null)
-        => EvaluateAdmission(proposed, current, isStart: false, targetSeason: null, runningRealms, overrideLinkStatus ?? this.GetLinkStatus());
+        => EvaluateAdmission(
+            proposed,
+            current,
+            isStart: false,
+            targetSeason: null,
+            runningRealms,
+            overrideLinkStatus ?? this.GetLinkStatus(),
+            this.ResolveUnknownProbeSeasons());
 
     /// <inheritdoc />
     public SeasonAdmissionDecision EvaluateStart(

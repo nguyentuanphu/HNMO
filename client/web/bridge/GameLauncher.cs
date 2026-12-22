@@ -3718,7 +3718,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     bootPlan.UnknownProbeSeasons);
             }
 
-            if (this.OverrideAdmissionServiceForTest is not null || GrandfatherSealStore.IsChecked(this.SaveFullPath))
+            if (this.OverrideAdmissionServiceForTest is not null
+                || GrandfatherSealStore.IsChecked(this.SaveFullPath)
+                || bootPlan.UnknownProbeSeasons is { Count: > 0 })
             {
                 this.ApplyUnpermittedBootDownReasons(bootPlan);
             }
@@ -3734,8 +3736,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             this._intentionalStop = false;
             this._primaryIntentionalStop = false;
             this._serverZeroExitCount = 0;
-            this._downReason = null;
-            this._lastPrimaryError = null;
+            if (bootPlan.PermittedSeasons.Contains(HnmoSeasonInstance.SeasonSix)
+                || this._downReason != SeasonAdmissionRules.GrandfatherProbeFailedDownReason)
+            {
+                this._downReason = null;
+                this._lastPrimaryError = null;
+            }
             CancellationTokenSource linked;
             lock (this._cancelGate)
             {
@@ -3864,7 +3870,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     bootPlan.UnknownProbeSeasons);
             }
 
-            if (this.OverrideAdmissionServiceForTest is not null || GrandfatherSealStore.IsChecked(this.SaveFullPath))
+            if (this.OverrideAdmissionServiceForTest is not null
+                || GrandfatherSealStore.IsChecked(this.SaveFullPath)
+                || bootPlan.UnknownProbeSeasons is { Count: > 0 })
             {
                 this.ApplyUnpermittedBootDownReasons(bootPlan);
             }

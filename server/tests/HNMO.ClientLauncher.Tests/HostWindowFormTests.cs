@@ -1389,4 +1389,46 @@ public class HostWindowFormTests
             TryDeleteDir(tempDir);
         }
     }
+
+    [TestCase("en", "could not be checked", "Only 1 season")]
+    [TestCase("vi", "Không thể kiểm tra cơ sở dữ liệu", "tối đa 1 season")]
+    public void RealmRow_RendersFormattedProbeFailedAndHubLimitDownReasons(
+        string language,
+        string expectedProbeFailedFragment,
+        string expectedHubLimitFragment)
+    {
+        using var form = CreateForm(language, out var tempDir);
+        try
+        {
+            var json = """
+            {
+              "running": true,
+              "realmStatuses": [
+                { "season": "s6", "name": "Season 6.3", "state": "ready", "onlineCount": 0 },
+                { "season": "s9", "name": "Season 9", "state": "stopped", "onlineCount": 0, "downReason": "grandfather-probe-failed" },
+                { "season": "classic", "name": "Classic 0.97d", "state": "stopped", "onlineCount": 0, "downReason": "hub-link-required" }
+              ],
+              "realmSwitches": [
+                { "season": "s6", "enabled": true, "canToggle": true },
+                { "season": "s9", "enabled": true, "canToggle": true },
+                { "season": "classic", "enabled": false, "canToggle": false, "reasonEn": "Only 1 season can run without an HNMO Hub account link.", "reasonVi": "Chưa liên kết tài khoản HNMO Hub chỉ chạy được tối đa 1 season." }
+              ]
+            }
+            """;
+            using var doc = JsonDocument.Parse(json);
+            form.UpdateStatus(TrayStatus.Ready);
+            form.ApplySummary(doc.RootElement.Clone());
+            form.PerformLayout();
+
+            var labels = DescendantsOf<Label>(form).Select(l => l.Text).ToList();
+            Assert.That(labels.Any(t => t.Contains(expectedProbeFailedFragment, StringComparison.Ordinal)), Is.True);
+            Assert.That(labels.Any(t => t.Contains(expectedHubLimitFragment, StringComparison.Ordinal)), Is.True);
+            Assert.That(labels.Any(t => t.Contains("grandfather-probe-failed", StringComparison.Ordinal)), Is.False);
+            Assert.That(labels.Any(t => t.Contains("hub-link-required", StringComparison.Ordinal)), Is.False);
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
 }
