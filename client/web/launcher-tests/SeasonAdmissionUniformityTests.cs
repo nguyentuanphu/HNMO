@@ -1426,6 +1426,40 @@ public sealed class SeasonAdmissionUniformityTests
         }
     }
 
+    [TestCase("off")]
+    [TestCase("on")]
+    public async Task SyncEnabledRealms_BrokenS6EarlyExitWithClassicChange_SucceedsAndAppliesClassicChangeAsync(string targetClassicState)
+    {
+        var classicInitiallyOn = targetClassicState == "off";
+        await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+            s6Enabled: true,
+            s9Enabled: false,
+            arenaEnabled: false,
+            hubLinked: true,
+            classicEnabled: classicInitiallyOn).ConfigureAwait(false);
+
+        Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        Assert.That(await env.Launcher.StopRealmAsync(HnmoSeasonInstance.SeasonSix).ConfigureAwait(false), Is.True);
+
+        env.SetDirective("s6", "fail-early-exit", string.Empty);
+
+        var settingsPath = Path.Combine(env.SaveDir, HostSettingsStore.FileName);
+        var updated = HostSettingsStore.TryLoad(settingsPath)!;
+        updated.ClassicEnabled = !classicInitiallyOn;
+        HostSettingsStore.Save(settingsPath, updated);
+
+        using var syncResp = await env.Http.PostAsync("/api/control/seasons/sync", null).ConfigureAwait(false);
+        Assert.That(syncResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        var persisted = HostSettingsStore.TryLoad(settingsPath)!;
+        Assert.Multiple(() =>
+        {
+            Assert.That(env.Launcher.IsRealmRunningForTest(HnmoSeasonInstance.Classic), Is.EqualTo(!classicInitiallyOn));
+            Assert.That(persisted.ClassicEnabled, Is.EqualTo(!classicInitiallyOn));
+            Assert.That(env.Launcher.IsRealmRunningForTest(HnmoSeasonInstance.SeasonSix), Is.False);
+        });
+    }
+
     [Test]
     public async Task BuildPortInUseOutcome_HasDistinctEnAndViTextsAsync()
     {

@@ -569,8 +569,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         new(
             false,
             "s9DataMissing",
-            "The Season 9 data pack (Data_S9) is missing from this build.",
-            "Thiếu gói dữ liệu Season 9 (Data_S9) trong bản cài đặt này.",
+            "The Season 9 data pack (Data/packs/s9) is missing from this build.",
+            "Thiếu gói dữ liệu Season 9 (Data/packs/s9) trong bản cài đặt này.",
             IsGrandfathered: false,
             EnabledCount: baseline.EnabledCount,
             MaxAllowed: baseline.MaxAllowed,
@@ -3238,6 +3238,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     {
                         startedPrimary = true;
                         started++;
+                    }
+                    else if (!restartPrimary && prevS6Enabled && hasOtherSyncWorkAfterStop)
+                    {
+                        this._downReason = "failed";
+                        this.LastError = startRes.MessageEn ?? startRes.Error ?? "Season 6.3 failed to start.";
+                        logger.LogWarning("Already-enabled Season 6.3 failed to start during sync; keeping other sync changes: {Reason}", this.LastError);
                     }
                     else
                     {
@@ -6176,7 +6182,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     if (string.Equals(sec.Season, HnmoSeasonInstance.SeasonNine, StringComparison.OrdinalIgnoreCase) && !options.SeasonNineDataAvailable)
                     {
                         sec.DownReason = "missing-data";
-                        logger.LogWarning("{Name} skipped on unattended boot because Data_S9 is missing.", sec.Name);
+                        logger.LogWarning("{Name} skipped on unattended boot because Data/packs/s9 is missing.", sec.Name);
                     }
                     else if (bootPlan.UnknownProbeSeasons is not null && bootPlan.UnknownProbeSeasons.Contains(sec.Season))
                     {
