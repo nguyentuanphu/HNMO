@@ -4,6 +4,7 @@
 
 namespace HNMO.Persistence.InMemory.Tests;
 
+using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 
@@ -182,15 +183,111 @@ internal class PlayerAssetTests
     {
         var state = new FeatureStateWrite("feature", "key", "{}");
         var request = Request(FirstOperation) with { FeatureState = state };
-        Assert.That(async () => await this._context.SaveChangesWithAssetOperationAsync(request).ConfigureAwait(false), Throws.InvalidOperationException, "It must not get lost.");
-        Assert.That(await this._context.GetAsync<AssetOperation>().ConfigureAwait(false), Is.Empty);
-
         var written = new List<FeatureStateWrite>();
-        this._provider.FeatureStateWriter = written.Add;
+        this._provider.FeatureStateWriter = x =>
+        {
+            Assert.That(this._context.GetByIdAsync<AssetOperation>(FirstOperation).AsTask().Result, Is.Not.Null, "The receipt is written before.");
+            written.Add(x);
+        };
         using var context = this._provider.CreateNewPlayerContext(new GameConfiguration());
         Assert.That(await context.SaveChangesWithAssetOperationAsync(request).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.Committed));
         Assert.That(await context.SaveChangesWithAssetOperationAsync(request).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.AlreadyCommitted));
         Assert.That(written, Is.EqualTo(new[] { state }));
+    }
+
+    /// <summary>If nobody can write the state of a feature, an operation which would be done is an error, and nothing is changed.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task FeatureStateNeedsAWriterAsync()
+    {
+        var saves = 0;
+        ((InMemoryContext)this._context).SavedChanges += (_, _) => saves++;
+        var request = Request(FirstOperation, 10) with { FeatureState = new("feature", "key", "{}") };
+        Assert.That(async () => await this._context.SaveChangesWithAssetOperationAsync(request).ConfigureAwait(false), Throws.InvalidOperationException, "It must not get lost.");
+        Assert.That(await this._context.SaveChangesWithAssetOperationAsync(request with { JewelDeltas = [new("bless", -1, 1000)] }).AsTask().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.Refused));
+        Assert.That(await this._context.GetAsync<AssetOperation>().ConfigureAwait(false), Is.Empty);
+        Assert.That(await this._context.GetAsync<JewelBankBalance>().ConfigureAwait(false), Is.Empty);
+        Assert.That(saves, Is.Zero);
+
+        await this._context.SaveChangesWithAssetOperationAsync(request with { FeatureState = null }).ConfigureAwait(false);
+        Assert.That(await this._context.SaveChangesWithAssetOperationAsync(request).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.AlreadyCommitted));
+        Assert.That(await this._context.SaveChangesWithAssetOperationAsync(request with { PayloadHash = "other" }).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.Conflict));
+    }
+
+    /// <summary>If the state of a feature can't be written, the rest is done already (section 5.4).</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ErrorOfTheFeatureStateComesTooLateAsync()
+    {
+        this._provider.FeatureStateWriter = _ => throw new NotSupportedException();
+        using var context = this._provider.CreateNewPlayerContext(new GameConfiguration());
+        var request = Request(FirstOperation, 10) with { FeatureState = new("feature", "key", "{}") };
+        Assert.That(async () => await context.SaveChangesWithAssetOperationAsync(request).ConfigureAwait(false), Throws.TypeOf<NotSupportedException>());
+        Assert.That(await this.GetBlessAsync().ConfigureAwait(false), Is.EqualTo(10));
+        Assert.That(await context.SaveChangesWithAssetOperationAsync(request).AsTask().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.AlreadyCommitted));
+    }
+
+    /// <summary>The other changes of the context are saved, too, and an error there comes before the jewels are changed.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task OtherChangesAreSavedFirstAsync()
+    {
+        var item = this._context.CreateNew<Item>();
+        var id = Guid.NewGuid();
+        ((IIdentifiable)item).Id = id;
+        Assert.That(await this._context.SaveChangesWithAssetOperationAsync(Request(FirstOperation, 10)).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.Committed));
+        Assert.That(await this._context.GetByIdAsync<Item>(id).ConfigureAwait(false), Is.SameAs(item));
+
+        var second = this._context.CreateNew<Item>();
+        ((IIdentifiable)second).Id = id;
+        Assert.That(async () => await this._context.SaveChangesWithAssetOperationAsync(Request(SecondOperation, 10)).ConfigureAwait(false), Throws.InvalidOperationException);
+        Assert.That(await this.GetBlessAsync().ConfigureAwait(false), Is.EqualTo(10));
+        Assert.That(await this._context.GetByIdAsync<AssetOperation>(SecondOperation).ConfigureAwait(false), Is.Null);
+
+        ((IIdentifiable)second).Id = Guid.NewGuid();
+        Assert.That(await this._context.SaveChangesWithAssetOperationAsync(Request(SecondOperation, 10)).AsTask().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.Committed), "The lock is free after an error.");
+    }
+
+    /// <summary>A context which is blocked while it waits refuses the operation, and the code of a link is used up anyway.</summary>
+    /// <remarks>Unconfirmed: both results.</remarks>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ContextIsBlockedWhileItWaitsAsync()
+    {
+        this.CreateLink(AccountId, "charName1", "hash-1", Now);
+        using var isRunning = new ManualResetEventSlim();
+        using var mayEnd = new ManualResetEventSlim();
+        this._provider.FeatureStateWriter = _ =>
+        {
+            isRunning.Set();
+            mayEnd.Wait();
+        };
+        using var other = this._provider.CreateNewPlayerContext(new GameConfiguration());
+        var running = Task.Run(async () => await other.SaveChangesWithAssetOperationAsync(Request(SecondOperation) with { FeatureState = new("feature", "key", "{}") }).ConfigureAwait(false));
+        isRunning.Wait();
+        var operation = this._context.SaveChangesWithAssetOperationAsync(Request(FirstOperation, 10)).AsTask();
+        var link = this._context.TryLinkAccountAsync("discord", "hash-1", Now, "ext-100", "Alice").AsTask();
+        await Task.Delay(50).ConfigureAwait(false);
+        Assert.That((operation.IsCompleted, link.IsCompleted), Is.EqualTo((false, false)), "Both need the lock.");
+        ((PlayerInMemoryContext)this._context).BlockSaves();
+        mayEnd.Set();
+        Assert.That(await running.ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.Committed));
+        Assert.That(await operation.ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.Refused));
+        Assert.That(await link.ConfigureAwait(false), Is.Not.Null);
+        Assert.That(await this._context.GetByIdAsync<AssetOperation>(FirstOperation).ConfigureAwait(false), Is.Null);
+        Assert.That(await this._context.GetAsync<JewelBankBalance>().ConfigureAwait(false), Is.Empty);
+    }
+
+    /// <summary>Two changes of the same jewel are each compared with the number before, so that the sum can get below zero.</summary>
+    /// <remarks>Unconfirmed: the spec has the check for each change, but doesn't mention two of them with the same jewel.</remarks>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task SameJewelTwiceAsync()
+    {
+        this.CreateBalance("bless", 5);
+        var request = Request(FirstOperation) with { JewelDeltas = [new("bless", -5, 100), new("bless", -5, 100)] };
+        Assert.That(await this._context.SaveChangesWithAssetOperationAsync(request).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.Committed));
+        Assert.That(await this.GetBlessAsync().ConfigureAwait(false), Is.EqualTo(-5));
     }
 
     /// <summary>The newest operations come first.</summary>
@@ -263,6 +360,7 @@ internal class PlayerAssetTests
         ((InMemoryContext)this._context).SavedChanges += (_, _) => saves++;
         Assert.That(await LinkAsync("hash-missing", "ext-100", "Alice").ConfigureAwait(false), Is.Null);
         Assert.That(await this._context.TryLinkAccountAsync("other", "hash-1", Now, "ext-100", "Alice").ConfigureAwait(false), Is.Null);
+        Assert.That(await this._context.TryLinkAccountAsync("DISCORD", "hash-1", Now, "ext-100", "Alice").ConfigureAwait(false), Is.Null);
         Assert.That(await LinkAsync("hash-1", "ext-100", "Alice").ConfigureAwait(false), Is.EqualTo((AccountId, "charName1", (string?)null)));
         Assert.That((first.ExternalUserId, first.ExternalUserName, first.LinkedAt, first.CodeHash, first.CodeExpiresAt), Is.EqualTo(("ext-100", "Alice", (DateTime?)Now, (string?)null, (DateTime?)null)));
         Assert.That(await LinkAsync("hash-1", "ext-100", "Alice").ConfigureAwait(false), Is.Null);

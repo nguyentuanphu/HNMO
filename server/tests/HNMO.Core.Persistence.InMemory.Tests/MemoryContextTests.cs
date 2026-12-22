@@ -111,11 +111,26 @@ internal class MemoryContextTests
         var secondId = second.GetId();
         SetId(second, FirstId);
         second.LoginName = "second";
-        Assert.That(
-            async () => await this._context.SaveChangesAsync().ConfigureAwait(false),
-            Throws.InvalidOperationException.With.Message.EqualTo($"Duplicate ID {FirstId}. Existing: first, Wanted to add: second"));
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.That(
+                async () => await this._context.SaveChangesAsync().ConfigureAwait(false),
+                Throws.InvalidOperationException.With.Message.EqualTo($"Duplicate ID {FirstId}. Existing: first, Wanted to add: second"),
+                "The object is still new after the error.");
+        }
+
         Assert.That(await this._context.GetByIdAsync<Account>(FirstId).ConfigureAwait(false), Is.SameAs(first));
         Assert.That(await this._context.GetByIdAsync<Account>(secondId).ConfigureAwait(false), Is.SameAs(second));
+    }
+
+    /// <summary>A new object with an identifier in use is dropped (section 5.3).</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task SecondObjectWithTheSameIdentifierIsDroppedAsync()
+    {
+        var first = this._context.CreateNewWithId(typeof(Item), FirstId);
+        Assert.That(this._context.CreateNewWithId(typeof(Item), FirstId), Is.Not.SameAs(first));
+        Assert.That((await this._context.GetAsync<Item>().ConfigureAwait(false)).Single(), Is.SameAs(first));
     }
 
     /// <summary>INM-05: of two attached objects without an identifier only the first is kept.</summary>
@@ -192,7 +207,7 @@ internal class MemoryContextTests
         Assert.That(await other.SaveChangesAsync().ConfigureAwait(false), Is.True, "Only the one context is blocked.");
     }
 
-    /// <summary>The objects come back in the order of their creation, which the ranking of the characters needs (INM-11).</summary>
+    /// <summary>The objects come back in the order of their creation, which the ranking of the characters needs (INM-11). After a deletion, the order is open.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task ObjectsKeepTheirOrderAsync()

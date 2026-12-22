@@ -27,6 +27,7 @@ public class FriendServerInMemoryContext(InMemoryRepositoryProvider provider) : 
         => await this.FindCharacterIdAsync(characterName, cancellationToken).ConfigureAwait(false) is not null;
 
     /// <inheritdoc />
+    /// <remarks>Unconfirmed: a friendship with a character who doesn't exist isn't found.</remarks>
     public async ValueTask<Friend?> GetFriendByNamesAsync(string characterName, string friendName, CancellationToken cancellationToken = default)
     {
         if (await this.FindCharacterIdAsync(characterName, cancellationToken).ConfigureAwait(false) is not { } characterId
@@ -58,7 +59,10 @@ public class FriendServerInMemoryContext(InMemoryRepositoryProvider provider) : 
 
     /// <inheritdoc />
     public async ValueTask<IEnumerable<string>> GetOpenFriendRequesterNamesAsync(Guid characterId, CancellationToken cancellationToken = default)
-        => (await this.GetViewAsync(x => x.FriendId == characterId && x.RequestOpen, cancellationToken).ConfigureAwait(false)).Select(x => x.CharacterName);
+        => (from friend in await this.GetAsync<Friend>(cancellationToken).ConfigureAwait(false)
+            where friend.FriendId == characterId && friend.RequestOpen
+            join character in await this.GetAsync<Character>(cancellationToken).ConfigureAwait(false) on friend.CharacterId equals character.Id
+            select character.Name).ToList();
 
     private async ValueTask<Guid?> FindCharacterIdAsync(string name, CancellationToken cancellationToken)
         => (await this.GetAsync<Character>(cancellationToken).ConfigureAwait(false)).FirstOrDefault(x => x.Name == name)?.Id;

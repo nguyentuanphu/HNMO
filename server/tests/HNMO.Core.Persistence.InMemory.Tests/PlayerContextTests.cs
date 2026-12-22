@@ -40,6 +40,17 @@ internal class PlayerContextTests
         Assert.That(await this._context.AuthenticateAsync("GhostUser", this._credential).ConfigureAwait(false), Is.Null);
     }
 
+    /// <summary>Templates and bots aren't refused when somebody has their credential (section 5.4).</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AllKindsOfAccountsCanLogInAsync()
+    {
+        this.CreateAccount("template").IsTemplate = true;
+        this.CreateAccount("bot").IsBot = true;
+        Assert.That(await this._context.AuthenticateAsync("template", this._credential).ConfigureAwait(false), Is.EqualTo(AccountState.Normal));
+        Assert.That(await this._context.AuthenticateAsync("bot", this._credential).ConfigureAwait(false), Is.EqualTo(AccountState.Normal));
+    }
+
     /// <summary>INM-10: Two accounts whose names differ only in upper and lower case.</summary>
     /// <returns>The task.</returns>
     [Test]
@@ -171,6 +182,23 @@ internal class PlayerContextTests
         var ranking = await this._context.GetMiniGameLeaderboardAsync([game.GetId()], since, 10).ConfigureAwait(false);
         Assert.That(ranking.Select(x => (x.CharacterName, x.TotalScore)), Is.EqualTo(new[] { ("Alpha", 2L * int.MaxValue), ("Zeta", 2L * int.MaxValue) }));
         Assert.That(await this._context.GetMiniGameLeaderboardAsync([game.GetId()], null, 10).ConfigureAwait(false), Has.Count.EqualTo(3));
+    }
+
+    /// <summary>Names with the same points are compared by their characters, so that capital letters come first.</summary>
+    /// <remarks>Unconfirmed: the spec has only the order by the name.</remarks>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task LeaderboardComparesCharactersOfNamesAsync()
+    {
+        var account = this.CreateAccount("person");
+        var game = this._context.CreateNew<MiniGameDefinition>();
+        foreach (var name in new[] { "a", "C", "b" })
+        {
+            this.CreateEntry(game, this.CreateCharacter(account, name), 5);
+        }
+
+        var ranking = await this._context.GetMiniGameLeaderboardAsync([game.GetId()], null, 10).ConfigureAwait(false);
+        Assert.That(ranking.Select(x => x.CharacterName), Is.EqualTo(new[] { "C", "a", "b" }));
     }
 
     /// <summary>A letter can always be saved in memory, and its body is found by its header.</summary>

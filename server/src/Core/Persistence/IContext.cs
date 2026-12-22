@@ -28,7 +28,7 @@ public interface IContext : IDisposable
 
     /// <summary>Takes an object out of the context.</summary>
     /// <param name="item">The object.</param>
-    /// <returns><c>true</c>, if the context could take it out without a loss.</returns>
+    /// <returns>Unconfirmed: <c>true</c>, if the object had unsaved changes. The contexts in memory always give <c>false</c>.</returns>
     bool Detach(object item);
 
     /// <summary>Brings an object into the context.</summary>
@@ -37,12 +37,14 @@ public interface IContext : IDisposable
 
     /// <summary>Takes back that an object was deleted.</summary>
     /// <param name="item">The object.</param>
+    /// <remarks>Unconfirmed: that the default does nothing.</remarks>
     void RestoreDeleted(object item)
     {
     }
 
     /// <summary>Brings an object into the context, but not the one to which it belongs.</summary>
     /// <param name="item">The object.</param>
+    /// <remarks>Unconfirmed: that the default is the same as <see cref="Attach"/>.</remarks>
     void AttachWithoutParent(object item) => this.Attach(item);
 
     /// <summary>Creates an object.</summary>
