@@ -50,7 +50,7 @@ public sealed class ExperienceAward
             : this.AddNormal(state, Math.Max(experience, 0));
     }
 
-    private static LevelingProgress Nothing(ExperienceType reason, LevelingState state, long gained) => new(reason, state, 0, gained, 0, 0);
+    private static LevelingProgress Nothing(ExperienceType reason, LevelingState state, long gained) => new(reason, state, 0, Math.Max(gained, 0), 0, 0);
 
     private LevelingProgress AddNormal(LevelingState state, long gained)
     {

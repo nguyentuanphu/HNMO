@@ -104,6 +104,14 @@ internal class LevelingTests
         Assert.That(master.DiscardedExperience, Is.EqualTo(1));
     }
 
+    /// <summary>What was never gained can't be lost.</summary>
+    [Test]
+    public void ALossDiscardsNothing()
+    {
+        Assert.That(Add(SeasonSix, Master(200, 1000), -5, 100).DiscardedExperience, Is.Zero);
+        Assert.That(Add(SeasonSix, Master(0, 1000), -5, 1).DiscardedExperience, Is.Zero);
+    }
+
     [Test]
     public void OneCallRaisesSeveralLevels()
     {
