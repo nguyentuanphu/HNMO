@@ -11,7 +11,10 @@ using System.Text.Json.Serialization;
 /// <summary>Reads a stored class which has no generated converter. It finds the properties by looking at the class.</summary>
 /// <typeparam name="T">The class.</typeparam>
 /// <param name="ignoredTypes">The types of the properties which are left out.</param>
-/// <remarks>The rules are the same as the ones of the generator (section 5.6 of its spec).</remarks>
+/// <remarks>
+/// The rules for the properties are the ones of the generator (section 5.6 of its spec), with one difference: if the objects behind a
+/// <c>Joined</c> property can't be found, only this property is left out, and not the whole class.
+/// </remarks>
 public class ReferenceResolvingConverter<T>(params Type[] ignoredTypes)
     : ReferenceResolvingConverterBase<T>([.. Accessors.Select(x => x.Property)], ignoredTypes)
     where T : class, IIdentifiable, new()

@@ -13,6 +13,8 @@ using HNMO.DataModel.Configuration;
 /// <remarks>
 /// Unconfirmed: what is written. An object of the configuration is written as a reference to it. All others are written whole, with a
 /// number, because nobody could find them by a reference later.
+/// Every object which isn't in the configuration is an error when it's read (section 3.7), also as a fallback of <see cref="Json.MultipleSourceReferenceResolver"/>.
+/// So it can't read an object which has its own identifier, for example an account.
 /// </remarks>
 public class ByDataSourceReferenceResolver(IDataSource<GameConfiguration> dataSource) : ReferenceResolver
 {
@@ -35,6 +37,6 @@ public class ByDataSourceReferenceResolver(IDataSource<GameConfiguration> dataSo
     /// <inheritdoc />
     /// <exception cref="KeyNotFoundException">The configuration doesn't have the object.</exception>
     public override object ResolveReference(string referenceId)
-        => (Guid.TryParse(referenceId, out var id) ? dataSource.Get(id) : null)
+        => (Guid.TryParse(referenceId, out var id) && id != Guid.Empty ? dataSource.Get(id) : null)
            ?? throw new KeyNotFoundException($"The configuration has no object '{referenceId}'.");
 }

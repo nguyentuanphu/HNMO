@@ -9,6 +9,7 @@ using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Threading;
 using HNMO.AttributeSystem;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Composition;
@@ -145,6 +146,25 @@ internal class JsonModelTests
         }
     }
 
+    /// <summary>At the outside, a shared object has all of its values, like every other object.</summary>
+    /// <param name="type">The type.</param>
+    [TestCaseSource(nameof(SharedTypes))]
+    public void SharedObjectsAreWrittenWhole(Type type)
+    {
+        var value = new RandomModel(6).Create(type, 0);
+        var options = new JsonSerializerOptions { WriteIndented = true, ReferenceHandler = new IdReferenceHandler(), Converters = { new LocalizedStringJsonConverter() } };
+        Assert.That(this.Call(nameof(Write), type, value), Is.EqualTo(JsonSerializer.Serialize(value, type, options)));
+    }
+
+    /// <summary>Two different objects with the same identifier are written as one.</summary>
+    /// <remarks>Unconfirmed.</remarks>
+    [Test]
+    public void SameIdentifierIsTheSameObject()
+    {
+        var account = new Account { Id = SomeId, Vault = new ItemStorage { Id = SomeId, Money = 77 } };
+        Assert.That(ReadNew<Account>(Write(account))!.Vault, Is.Not.Null.And.Property("Money").Zero);
+    }
+
     /// <summary>The generated converters know the same properties as the ones which look at the class while the server runs.</summary>
     /// <param name="type">The type.</param>
     [TestCaseSource(nameof(StoredTypes))]
@@ -167,6 +187,10 @@ internal class JsonModelTests
         Assert.That(StoredTypes.All(factory.CanConvert), Is.True);
         Assert.That(factory.CanConvert(typeof(Sample)), Is.True);
         Assert.That(factory.CreateConverter(typeof(Sample), new()), Is.TypeOf<ReferenceResolvingConverter<Sample>>());
+        Assert.That(ReferenceResolvingConverterRegistry.TryCreate(typeof(Sample), []), Is.Null);
+        var options = new JsonSerializerOptions { Converters = { new ReferenceResolvingConverterFactory(typeof(string)) } };
+        var account = JsonSerializer.Deserialize<Account>($$"""{"$id":"{{SomeId}}","LoginName":"test","IsBot":true}""", options)!;
+        Assert.That((account.LoginName, account.IsBot), Is.EqualTo((new Account().LoginName, true)), "A type is left out in generated converters, too.");
         Assert.That(new[] { typeof(IIdentifiable), typeof(string), typeof(DataModel.Entities.Account), typeof(SampleBase), typeof(SampleWithoutConstructor) }.Any(factory.CanConvert), Is.False);
     }
 
@@ -286,24 +310,87 @@ internal class JsonModelTests
         Assert.That(read.SelectMany(x => x.Characters).Distinct(ReferenceEqualityComparer.Instance).Count(), Is.EqualTo(64 * first!.Characters.Count));
     }
 
+    /// <summary>The references of a call stay with it, also when it goes on in another thread.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AsyncCallsKeepTheirReferencesAsync()
+    {
+        var skills = Enumerable.Range(0, 300).Select(x => new Skill { Id = Guid.NewGuid(), Number = (short)x, Name = $"Skill {x}" }).ToList();
+        var expected = Write(skills);
+        var written = await Task.WhenAll(Enumerable.Range(0, 8).Select(async _ =>
+        {
+            using var stream = new SlowStream([], 1);
+            await new JsonObjectSerializer().SerializeAsync(skills, stream, new IdReferenceHandler()).ConfigureAwait(false);
+            Assert.That(stream.Writes, Is.GreaterThan(1));
+            return Encoding.UTF8.GetString(stream.Written.ToArray());
+        })).ConfigureAwait(false);
+        Assert.That(written, Is.All.EqualTo(expected));
+    }
+
+    /// <summary>Writing can be cancelled.</summary>
+    [Test]
+    public void WritingCanBeCancelled()
+    {
+        using var stream = new SlowStream([], 1);
+        Assert.That(async () => await new JsonObjectSerializer().SerializeAsync(new Account(), stream, new IdReferenceHandler(), new(true)).ConfigureAwait(false), Throws.InstanceOf<OperationCanceledException>());
+    }
+
+    /// <summary>A call inside of another one has its own references, and the outer one goes on with its own.</summary>
+    [Test]
+    public void CallsCanBeInsideOfOthers()
+    {
+        var child = Guid.NewGuid();
+        var inner = new NestedConverter(() => Read<Sample>($$"""{"$id":"{{SomeId}}","Number":1}""")!.Number);
+        var read = WithConverter(inner, () => Read<Sample>($$"""{"$id":"{{SomeId}}","Moment":"now","Number":5,"rawChildren":[{"$id":"{{child}}"}],"Links":[{"$ref":"{{child}}"}]}"""))!;
+        Assert.That((read.Moment.Year, read.Number), Is.EqualTo((1, 5)));
+        Assert.That(read.Links.Single(), Is.SameAs(read.Children.Single()));
+    }
+
+    /// <summary>A derived class can have its own converters, which the others don't get.</summary>
+    [Test]
+    public void DerivedClassHasItsOwnOptions()
+    {
+        var json = $$"""{"$id":"{{SomeId}}","Moment":"later"}""";
+        for (var i = 0; i < 2; i++)
+        {
+            using var stream = new MemoryStream(Encoding.UTF8.GetBytes(json));
+            Assert.That(new LaterDeserializer().Deserialize<Sample>(stream, new IdReferenceHandler())!.Moment, Is.EqualTo(DateTime.MaxValue));
+            Assert.That(() => Read<Sample>(json), Throws.InstanceOf<JsonException>());
+        }
+    }
+
+    /// <summary>The objects behind a connection are read as the stored class, each of them once (section 5.6 of the generators).</summary>
+    [Test]
+    public void ConnectedObjectsAreRead()
+    {
+        var part = Guid.NewGuid();
+        var read = Read<Whole>($$$"""{"$id":"{{{SomeId}}}","JoinedParts":[{"Part":{"$id":"{{{Guid.NewGuid()}}}"}}],"Parts":[{"$id":"{{{part}}}"},{"$ref":"{{{part}}}"}],"Tags":[4,4]}""")!;
+        Assert.That(read.Parts.Single(), Is.TypeOf<StoredPart>().And.Property("Id").EqualTo(part));
+        Assert.That(read.JoinedParts, Is.Empty);
+        Assert.That(new ReferenceResolvingConverter<Whole>().Properties.Select(x => (x.JsonName, x.ValueType, x.IsCollection)), Is.EquivalentTo(new[]
+        {
+            ("Id", typeof(Guid), false), ("Parts", typeof(StoredPart), true), ("More", typeof(StoredPart), true), ("RawTags", typeof(int), true),
+        }));
+    }
+
+    /// <summary>All stored classes are registered.</summary>
+    [Test]
+    public void StoredClassesAreRegistered()
+    {
+        var registry = (IPersistentTypeRegistry)Activator.CreateInstance(typeof(Account).Assembly.GetCustomAttribute<PersistentTypeRegistryAttribute>()!.RegistryType)!;
+        Assert.That(StoredTypes, Is.SubsetOf(registry.Types.Select(x => x.Type)));
+    }
+
     /// <summary>Converters which are registered later are used, too.</summary>
     [Test]
     public void RegisteredConvertersAreUsed()
     {
         var json = $$"""{"$id":"{{SomeId}}","Moment":"later"}""";
         Assert.That(() => Read<Sample>(json), Throws.InstanceOf<JsonException>());
-        var before = JsonConverterRegistry.Converters.ToList();
-        try
-        {
-            JsonConverterRegistry.RegisterConverter(new LaterConverter());
-            Assert.That(Read<Sample>(json)!.Moment, Is.EqualTo(DateTime.MaxValue));
-        }
-        finally
-        {
-            JsonConverterRegistry.ClearConverters();
-            before.ForEach(JsonConverterRegistry.RegisterConverter);
-        }
-
+        Assert.That(WithConverter(new LaterConverter(), () => Read<Sample>(json))!.Moment, Is.EqualTo(DateTime.MaxValue));
+        json = json.Replace("Moment", "CreateDate", StringComparison.Ordinal);
+        Assert.That(WithConverter(new LaterConverter(), () => Read<Character>(json))!.CreateDate, Is.EqualTo(DateTime.MaxValue), "Generated converters use them, too.");
+        json = json.Replace("CreateDate", "Moment", StringComparison.Ordinal);
         Assert.That(() => Read<Sample>(json), Throws.InstanceOf<JsonException>());
     }
 
@@ -336,6 +423,21 @@ internal class JsonModelTests
 
     private static T? ReadNew<T>(string json) => Read<T>(json);
 
+    private static T WithConverter<T>(JsonConverter converter, Func<T> read)
+    {
+        var before = JsonConverterRegistry.Converters.ToList();
+        try
+        {
+            JsonConverterRegistry.RegisterConverter(converter);
+            return read();
+        }
+        finally
+        {
+            JsonConverterRegistry.ClearConverters();
+            before.ForEach(JsonConverterRegistry.RegisterConverter);
+        }
+    }
+
     private object Call(string name, Type type, object value)
         => this.GetType().GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static)!.MakeGenericMethod(type).Invoke(null, [value])!;
 
@@ -367,6 +469,39 @@ internal class JsonModelTests
         public ConstantElement? Element { get; set; }
     }
 
+    /// <summary>A part which a stored class connects to a whole.</summary>
+    internal class Part : IIdentifiable
+    {
+        public Guid Id { get; set; }
+    }
+
+    /// <summary>The stored class of a part.</summary>
+    internal sealed class StoredPart : Part;
+
+    /// <summary>The connection of a whole and a part.</summary>
+    internal sealed class PartLink
+    {
+        public StoredPart? Part { get; set; }
+    }
+
+    /// <summary>A stored class with connections and with a list which has a raw form.</summary>
+    internal sealed class Whole : IIdentifiable
+    {
+        public Guid Id { get; set; }
+
+        public ICollection<PartLink> JoinedParts { get; } = new List<PartLink>();
+
+        public ICollection<Part> Parts { get; } = new List<Part>();
+
+        public ICollection<PartLink> JoinedMore { get; } = new List<PartLink>();
+
+        public ICollection<Part> More { get; set; } = new List<Part>();
+
+        public ICollection<int> RawTags { get; } = new List<int>();
+
+        public ICollection<int> Tags => this.RawTags;
+    }
+
     private abstract class SampleBase : Sample;
 
     private sealed class SampleWithoutConstructor(int number) : Sample
@@ -381,8 +516,31 @@ internal class JsonModelTests
         public override void Write(Utf8JsonWriter writer, DateTime value, JsonSerializerOptions options) => throw new NotSupportedException();
     }
 
+    private sealed class LaterDeserializer : JsonObjectDeserializer
+    {
+        protected override void Configure(JsonSerializerOptions options) => options.Converters.Add(new LaterConverter());
+    }
+
+    private sealed class NestedConverter(Func<int> getYear) : JsonConverter<DateTime>
+    {
+        public override DateTime Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => new(getYear(), 1, 1);
+
+        public override void Write(Utf8JsonWriter writer, DateTime value, JsonSerializerOptions options) => throw new NotSupportedException();
+    }
+
     private sealed class SlowStream(byte[] content, int size) : MemoryStream(content)
     {
+        public List<byte> Written { get; } = [];
+
+        public int Writes { get; private set; }
+
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await Task.Delay(5, cancellationToken).ConfigureAwait(false);
+            this.Writes++;
+            this.Written.AddRange(buffer.ToArray());
+        }
+
         public override int Read(byte[] buffer, int offset, int count) => base.Read(buffer, offset, Math.Min(count, size));
 
         public override int Read(Span<byte> buffer) => base.Read(buffer[..Math.Min(buffer.Length, size)]);

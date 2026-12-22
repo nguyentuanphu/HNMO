@@ -12,6 +12,10 @@ using Microsoft.Extensions.Logging;
 /// <typeparam name="TOwner">The type of the owner.</typeparam>
 /// <param name="logger">The logger.</param>
 /// <param name="contextProvider">The provider of the contexts.</param>
+/// <remarks>
+/// A disposed source is the same as one without an owner (section 4.2). So a load which is running meanwhile, or comes later, brings an owner again.
+/// Unconfirmed: the signatures of the protected members.
+/// </remarks>
 public abstract class DataSourceBase<TOwner>(ILogger logger, IPersistenceContextProvider contextProvider) : IDataSource<TOwner>
     where TOwner : class
 {
@@ -100,11 +104,11 @@ public abstract class DataSourceBase<TOwner>(ILogger logger, IPersistenceContext
         GC.SuppressFinalize(this);
     }
 
-    /// <summary>Creates the context which loads an owner.</summary>
+    /// <summary>Creates the context which loads an owner. It must not use this source, because the source is locked meanwhile.</summary>
     /// <returns>The context.</returns>
     protected abstract IContext CreateNewContext();
 
-    /// <summary>Checks a loaded owner. If it throws, the owner isn't kept.</summary>
+    /// <summary>Checks a loaded owner. If it throws, the owner isn't kept. It must not use this source, because the source is locked meanwhile.</summary>
     /// <param name="owner">The owner.</param>
     protected virtual void ValidateOwner(TOwner owner)
     {
@@ -181,10 +185,8 @@ public abstract class DataSourceBase<TOwner>(ILogger logger, IPersistenceContext
 
     private void Reset()
     {
-        var state = this._state;
-        this._state = null;
         this._isInvalid = false;
-        state?.Context.Dispose();
+        Interlocked.Exchange(ref this._state, null)?.Context.Dispose();
     }
 
     private sealed record State(TOwner Owner, IContext Context);

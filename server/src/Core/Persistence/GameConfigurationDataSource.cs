@@ -30,7 +30,7 @@ public class GameConfigurationDataSource(ILogger<GameConfigurationDataSource> lo
         foreach (var violation in QuestDefinitionValidation.GetLimitViolations(owner))
         {
             this.Logger.LogWarning(
-                "The quest {Quest} has {ConditionCount} conditions and {RewardCount} rewards. The game client shows at most {MaximumConditions} and {MaximumRewards}.",
+                "The quest {Quest} has {ConditionCount} conditions and {RewardCount} rewards. The messages have room for {MaximumConditions} and {MaximumRewards}.",
                 violation.QuestLabel,
                 violation.ConditionCount,
                 violation.WireRewardCount,
