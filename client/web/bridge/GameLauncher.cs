@@ -1115,7 +1115,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         => UpdateApplier.IsSaveRestorePending(Path.GetFullPath(Path.Combine(this.SaveFullPath, "..")))
             ?? UpdateApplier.IsSaveRestorePending(Path.GetFullPath(Path.Combine(contentRoot, "..")));
 
-    private bool HasServerBinary()
+    internal bool HasServerBinary()
     {
         var serverDirectory = this.Full(options.ServerPath);
         var exe = Path.Combine(serverDirectory, OperatingSystem.IsWindows() ? options.ServerProgram + ".exe" : options.ServerProgram);

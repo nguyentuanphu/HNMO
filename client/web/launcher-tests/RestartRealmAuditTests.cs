@@ -1376,6 +1376,53 @@ public sealed class RestartRealmAuditTests
         }
     }
 
+    [Test]
+    public async Task RestoreEndpoint_RestartsEnabledRealmsRespectingArenaRules_Async()
+    {
+        using var env = CreateStubMultiRealmEnv(s9DataAvailable: true);
+        var prevWebReady = GameLauncher.WebReadyTimeout;
+        var prevGraceful = GameLauncher.GracefulStopTimeout;
+        GameLauncher.WebReadyTimeout = TimeSpan.FromSeconds(5);
+        GameLauncher.GracefulStopTimeout = TimeSpan.FromSeconds(3);
+        try
+        {
+            var launcher = env.CreateLauncher(CreateReadiness());
+            await launcher.StartGameAsync(CancellationToken.None);
+
+            // Save a backup where S6 is disabled, S9 is enabled, and Arena is enabled (Arena must stay off without S6+S9 or Classic).
+            var settingsPath = env.Options.SettingsFilePath!;
+            var settings = HostSettingsStore.TryLoad(settingsPath)!;
+            settings.SeasonSixEnabled = false;
+            settings.SeasonNineEnabled = true;
+            settings.ArenaEnabled = true;
+            settings.ClassicEnabled = false;
+            HostSettingsStore.Save(settingsPath, settings);
+            var backup = ControlOperations.CreateBackupZip(env.SaveDir, utcNow: new DateTimeOffset(2026, 12, 22, 1, 0, 0, TimeSpan.Zero));
+
+            // Restore S6+S9+Arena on disk before calling /api/control/restore so restore brings back the S9-only+Arena-blocked config.
+            settings.SeasonSixEnabled = true;
+            HostSettingsStore.Save(settingsPath, settings);
+
+            await using var host = await StartControlHostAsync(launcher, env);
+            using var resp = await host.Client.PostAsJsonAsync("/api/control/restore", new { fileName = backup.FileName });
+            var body = await resp.Content.ReadAsStringAsync();
+            Assert.That((int)resp.StatusCode, Is.EqualTo(200), body);
+            using var doc = JsonDocument.Parse(body);
+            Assert.That(doc.RootElement.GetProperty("ok").GetBoolean(), Is.True);
+            Assert.That(doc.RootElement.GetProperty("restarted").GetBoolean(), Is.True);
+            Assert.That(doc.RootElement.GetProperty("message").GetString(), Does.Contain("Realms restarted.").And.Not.Contain("Start HNMO"));
+
+            Assert.That(File.Exists(Path.Combine(env.SaveDir, "server-s9.pid")), Is.True, "Enabled S9 must restart after restore.");
+            Assert.That(File.Exists(Path.Combine(env.SaveDir, "server.pid")), Is.False, "Disabled S6 must stay stopped.");
+            Assert.That(File.Exists(Path.Combine(env.SaveDir, "server-arena.pid")), Is.False, "Arena must stay stopped when S6+S9 / Classic dependency is unmet.");
+        }
+        finally
+        {
+            GameLauncher.WebReadyTimeout = prevWebReady;
+            GameLauncher.GracefulStopTimeout = prevGraceful;
+        }
+    }
+
     private static string ReadEventsText(string path)
     {
         if (!File.Exists(path))

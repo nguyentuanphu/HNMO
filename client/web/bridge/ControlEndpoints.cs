@@ -521,10 +521,39 @@ internal static class ControlEndpoints
                 ("game", primaryConnect),
                 ("database", options.DatabasePort),
             };
-            if (primaryConnect != 44405)
+            var hostSettings = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
+                ? HostSettingsStore.TryLoad(options.SettingsFilePath)
+                : null;
+            var s6Enabled = hostSettings?.SeasonSixEnabled ?? options.SeasonSixEnabled;
+            var s9Enabled = hostSettings?.SeasonNineEnabled ?? options.SeasonNineEnabled;
+            var classicEnabled = hostSettings?.ClassicEnabled ?? options.ClassicEnabled;
+            var arenaEnabled = (hostSettings?.ArenaEnabled ?? options.ArenaEnabled)
+                && HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Enabled, classicEnabled);
+            var connectBase = hostSettings?.ConnectServerPort is >= 1 and <= 65535
+                ? hostSettings.ConnectServerPort
+                : (options.ConnectServerPort is >= 1 and <= 65535 ? options.ConnectServerPort : 44406);
+
+            void AddConfiguredRealmPort(string seasonKey, bool enabled)
             {
-                ports.Insert(3, ("classic", 44405));
+                if (!enabled)
+                {
+                    return;
+                }
+
+                var readyPort = readiness?.Get(seasonKey).ConnectServerPort;
+                var port = readyPort is >= 1 and <= 65535
+                    ? readyPort.Value
+                    : HnmoSeasonInstance.ConnectPortFor(seasonKey, connectBase);
+                if (!ports.Any(p => p.Port == port))
+                {
+                    ports.Add((seasonKey, port));
+                }
             }
+
+            AddConfiguredRealmPort(HnmoSeasonInstance.SeasonSix, s6Enabled);
+            AddConfiguredRealmPort(HnmoSeasonInstance.SeasonNine, s9Enabled);
+            AddConfiguredRealmPort(HnmoSeasonInstance.Arena, arenaEnabled);
+            AddConfiguredRealmPort(HnmoSeasonInstance.Classic, classicEnabled);
 
             // The effective endpoints of every Realm (their snapshots): the players' port and the bridge port of each.
             foreach (var realm in readiness?.All() ?? [])
@@ -1167,6 +1196,17 @@ internal static class ControlEndpoints
                 });
             }
 
+            if (IsNonPublicAddress(addr))
+            {
+                return Results.Ok(new
+                {
+                    reachable = false,
+                    lanOnly = true,
+                    en = $"{addr} is a home network only address (private LAN, CGNAT, or Tailscale). Outside players cannot join directly over the internet with this address. Friends on the same Wi-Fi/LAN or Tailscale can join at {addr}:{options.WebPort} (game port {primaryConnectPort}). For direct internet play, set your public IP or domain in Host Settings.",
+                    vi = $"{addr} là địa chỉ chỉ dùng trong mạng nhà (LAN nội bộ, CGNAT hoặc Tailscale). Người chơi bên ngoài không thể vào thẳng qua internet bằng địa chỉ này. Bạn bè cùng Wi-Fi/LAN hoặc qua Tailscale có thể vào tại {addr}:{options.WebPort} (cổng game {primaryConnectPort}). Để chơi thẳng qua internet, hãy đặt IP hoặc tên miền công khai trong Cài đặt máy chủ.",
+                });
+            }
+
             var webOk = await ProbeTcpAsync(addr, options.WebPort, ctx.RequestAborted).ConfigureAwait(false);
             var csOk = await ProbeTcpAsync(addr, primaryConnectPort, ctx.RequestAborted).ConfigureAwait(false);
             var reachable = webOk && csOk;
@@ -1631,8 +1671,35 @@ internal static class ControlEndpoints
                     UpdateApplier.SaveRestored(Path.GetFullPath(Path.Combine(contentRoot, "..")), req.FileName, fromOtherFolder);
                 }
 
+                var restarted = false;
+                string message;
+                if (launcher is not null && launcher.HasServerBinary())
+                {
+                    var startOutcome = await launcher.StartGameCoreAsync(CancellationToken.None).ConfigureAwait(false);
+                    restarted = startOutcome.Ok;
+                    if (startOutcome.Ok)
+                    {
+                        message = dbRestored
+                            ? "Backup and database restored. Realms restarted."
+                            : "Save files restored. Realms restarted.";
+                    }
+                    else
+                    {
+                        var reason = string.IsNullOrWhiteSpace(startOutcome.MessageEn) ? startOutcome.Error : startOutcome.MessageEn;
+                        message = dbRestored
+                            ? $"Backup and database restored, but realms could not be restarted automatically ({reason}). Restart HNMO to play."
+                            : $"Save files restored, but realms could not be restarted automatically ({reason}). Restart HNMO to play.";
+                    }
+                }
+                else
+                {
+                    message = dbRestored
+                        ? "Backup and database restored. Restart HNMO to play."
+                        : "Save files restored. Restart HNMO to use the restored save.";
+                }
+
                 HostRecentEvents.Record(dbRestored ? $"Restored backup and database from {req.FileName}." : $"Restored configuration files from {req.FileName}.", options.SettingsFilePath);
-                return Results.Ok(new { ok = true, dbRestored, message = dbRestored ? "Backup and database restored. Start HNMO to play." : "Save files restored. Start HNMO to use the restored save." });
+                return Results.Ok(new { ok = true, dbRestored, restarted, message });
             }
             catch (Exception ex)
             {
@@ -2137,8 +2204,70 @@ internal static class ControlEndpoints
         }
     }
 
+    internal static Func<string, int, CancellationToken, Task<bool>>? ProbeTcpForTests { get; set; }
+
+    internal static bool IsNonPublicAddress(string? address)
+    {
+        if (string.IsNullOrWhiteSpace(address))
+        {
+            return false;
+        }
+
+        var trimmed = address.Trim();
+        if (trimmed.StartsWith('[') && trimmed.EndsWith(']') && trimmed.Length > 2)
+        {
+            trimmed = trimmed[1..^1];
+        }
+
+        if (trimmed.Equals("localhost", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (!IPAddress.TryParse(trimmed, out var ip))
+        {
+            return false;
+        }
+
+        if (ip.IsIPv4MappedToIPv6)
+        {
+            ip = ip.MapToIPv4();
+        }
+
+        if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+        {
+            var b = ip.GetAddressBytes();
+            return b[0] == 10                                      // 10.0.0.0/8
+                || (b[0] == 172 && b[1] >= 16 && b[1] <= 31)       // 172.16.0.0/12
+                || (b[0] == 192 && b[1] == 168)                    // 192.168.0.0/16
+                || (b[0] == 100 && b[1] >= 64 && b[1] <= 127)      // 100.64.0.0/10 (CGNAT)
+                || b[0] == 127                                     // 127.0.0.0/8 (loopback)
+                || (b[0] == 169 && b[1] == 254)                    // 169.254.0.0/16 (link-local)
+                || b[0] == 0;                                      // 0.0.0.0/8
+        }
+
+        if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6)
+        {
+            if (IPAddress.IsLoopback(ip) || ip.Equals(IPAddress.IPv6None))
+            {
+                return true;
+            }
+
+            var b = ip.GetAddressBytes();
+            return (b[0] & 0xfe) == 0xfc                           // fc00::/7 (unique local)
+                || (b[0] == 0xfe && (b[1] & 0xc0) == 0x80);        // fe80::/10 (link-local)
+        }
+
+        return false;
+    }
+
     private static async Task<bool> ProbeTcpAsync(string host, int port, CancellationToken cancellationToken)
     {
+        if (ProbeTcpForTests is { } hook)
+        {
+            return await hook(host, port, cancellationToken).ConfigureAwait(false);
+        }
+
         try
         {
             using var client = new TcpClient();

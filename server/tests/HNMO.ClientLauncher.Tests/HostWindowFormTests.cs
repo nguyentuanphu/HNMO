@@ -1170,4 +1170,29 @@ public class HostWindowFormTests
         using var doc = JsonDocument.Parse(json);
         return doc.RootElement.Clone();
     }
+
+    [TestCase("en", "Check connection", "disconnected", "replaced")]
+    [TestCase("vi", "Kiểm tra kết nối", "ngắt kết nối", "thay thế")]
+    public void CheckConnectionButtonLabelAndRestoreConfirmationWording_MatchOwnerDecisions(
+        string language,
+        string expectedButtonText,
+        string expectedDisconnectText,
+        string expectedReplaceText)
+    {
+        using var form = CreateForm(language, out var tempDir);
+        try
+        {
+            Assert.That(form.ActionButtons["test-outside"].Single().Text, Is.EqualTo(expectedButtonText));
+
+            var confirmWithDb = TrayState.BuildRestoreConfirmationMessage("backup.zip", "2026-12-22 10:00", 1024, true, language);
+            Assert.That(confirmWithDb, Does.Contain(expectedDisconnectText).And.Contain(expectedReplaceText));
+
+            var confirmConfigOnly = TrayState.BuildRestoreConfirmationMessage("backup.zip", "2026-12-22 10:00", 1024, false, language);
+            Assert.That(confirmConfigOnly, Does.Contain(expectedDisconnectText).And.Contain(expectedReplaceText));
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
 }
