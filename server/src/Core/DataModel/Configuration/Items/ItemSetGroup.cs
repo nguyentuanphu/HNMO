@@ -10,6 +10,9 @@ namespace HNMO.DataModel.Configuration.Items;
 [Cloneable]
 public partial class ItemSetGroup
 {
+    /// <summary>Gets or sets the name.</summary>
+    public LocalizedString Name { get; set; }
+
     /// <summary>Gets or sets a value indicating whether the set always applies.</summary>
     public bool AlwaysApplies { get; set; }
 

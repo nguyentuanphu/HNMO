@@ -48,46 +48,40 @@ internal class ItemOptionTests
         }
     }
 
-    /// <summary>The properties are still missing. This test starts to compare each of them as soon as it exists.</summary>
-    /// <param name="propertyName">The name of the property.</param>
-    [TestCase("Name")]
-    [TestCase("Description")]
-    public void WellKnownTypesHaveTheirTexts(string propertyName)
+    [Test]
+    public void WellKnownTypesHaveTheirTexts()
     {
-        var expected = new Dictionary<string, (string Name, string Description)>
+        var expected = new Dictionary<string, (string? Name, string? Description)>
         {
-            ["Excellent"] = ("Excellent Option", string.Empty),
-            ["Wing"] = ("Wing Option", string.Empty),
-            ["Luck"] = ("Luck (Critical Damage Chance 5%)", string.Empty),
-            ["Option"] = ("Option", string.Empty),
-            ["HarmonyOption"] = ("Jewel of Harmony Option", string.Empty),
-            ["AncientOption"] = ("Ancient Option", string.Empty),
-            ["AncientBonus"] = ("Ancient Bonus Option", string.Empty),
+            ["Excellent"] = ("Excellent Option", null),
+            ["Wing"] = ("Wing Option", null),
+            ["Luck"] = ("Luck (Critical Damage Chance 5%)", null),
+            ["Option"] = ("Option", null),
+            ["HarmonyOption"] = ("Jewel of Harmony Option", null),
+            ["AncientOption"] = ("Ancient Option", null),
+            ["AncientBonus"] = ("Ancient Bonus Option", null),
             ["GuardianOption"] = ("Guardian Option", "This option is added by the chaos machine with a jewel of guardian on level 380 items."),
-            ["SocketOption"] = ("Socket Option", string.Empty),
-            ["SocketBonusOption"] = ("Socket Bonus Option", string.Empty),
-            ["BlueFenrir"] = ("Blue Fenrir Option", string.Empty),
-            ["BlackFenrir"] = ("Black Fenrir Option", string.Empty),
-            ["GoldFenrir"] = ("Gold Fenrir Option", string.Empty),
-            ["DarkHorse"] = ("Dark Horse Option", string.Empty),
+            ["SocketOption"] = ("Socket Option", null),
+            ["SocketBonusOption"] = ("Socket Bonus Option", null),
+            ["BlueFenrir"] = ("Blue Fenrir Option", null),
+            ["BlackFenrir"] = ("Black Fenrir Option", null),
+            ["GoldFenrir"] = ("Gold Fenrir Option", null),
+            ["DarkHorse"] = ("Dark Horse Option", null),
         };
-        var types = typeof(ItemOptionTypes).GetProperties().ToDictionary(x => x.Name, x => x.GetValue(null)!);
-        Assert.That(types.Keys, Is.EquivalentTo(expected.Keys));
+        var types = typeof(ItemOptionTypes).GetProperties().ToDictionary(x => x.Name, x => (ItemOptionType)x.GetValue(null)!);
 
-        if (typeof(ItemOptionType).GetProperty(propertyName) is { } text)
-        {
-            var actual = types.ToDictionary(x => x.Key, x => text.GetValue(x.Value)?.ToString() ?? string.Empty);
-            Assert.That(actual, Is.EquivalentTo(expected.ToDictionary(x => x.Key, x => propertyName == "Name" ? x.Value.Name : x.Value.Description)));
-        }
+        Assert.That(types.ToDictionary(x => x.Key, x => (x.Value.Name.Value, x.Value.Description.Value)), Is.EquivalentTo(expected));
+        Assert.That(ItemOptionTypes.Excellent.ToString(), Is.EqualTo("Excellent Option"));
+        Assert.That(new ItemOptionType().ToString(), Is.Empty);
     }
 
-    /// <summary>DM-031. The names of the vector are still missing, so the types differ in their visibility instead.</summary>
+    /// <summary>DM-031, also with different visibility.</summary>
     [Test]
     public void TypesAreEqualByTheirId()
     {
-        var type = new ItemOptionType { Id = ItemOptionTypes.Excellent.Id, IsVisible = true };
-        var same = new TestOptionType("Other label") { Id = ItemOptionTypes.Excellent.Id };
-        var other = new ItemOptionType { Id = ItemOptionTypes.Luck.Id, IsVisible = true };
+        var type = new ItemOptionType { Id = ItemOptionTypes.Excellent.Id, Name = "Excellent Option", IsVisible = true };
+        var same = new ItemOptionType { Id = ItemOptionTypes.Excellent.Id, Name = "Other Label", Description = "Other text" };
+        var other = new ItemOptionType { Id = ItemOptionTypes.Luck.Id, Name = "Excellent Option", IsVisible = true };
         ItemOptionType? nothing = null;
 
         Assert.That(type.Equals(same) && same.Equals(type), Is.True);
@@ -148,7 +142,7 @@ internal class ItemOptionTests
     [Test]
     public void OptionShowsTypeEffectAndNumber()
     {
-        var type = new TestOptionType("Luck");
+        var type = new ItemOptionType { Name = "Luck" };
 
         Assert.That(new ItemOption { OptionType = type, PowerUpDefinition = new TestPowerUp("5 Chance"), Number = 3 }.ToString(), Is.EqualTo("Luck: 5 Chance (3)"));
         Assert.That(new ItemOption { OptionType = type }.ToString(), Is.EqualTo("Luck:  (0)"));
@@ -157,7 +151,7 @@ internal class ItemOptionTests
     [Test]
     public void IncreasableOptionShowsItsFirstEffect()
     {
-        var option = new TestOption((3, "12 Defense"), (1, null), (2, "8 Defense")) { OptionType = new TestOptionType("Option"), Number = 1 };
+        var option = new TestOption((3, "12 Defense"), (1, null), (2, "8 Defense")) { OptionType = new ItemOptionType { Name = "Option" }, Number = 1 };
         Assert.That(option.ToString(), Is.EqualTo("Option: 8 Defense (1)"));
 
         option.PowerUpDefinition = new TestPowerUp("4 Defense");
@@ -173,6 +167,24 @@ internal class ItemOptionTests
         Assert.That(new ItemOfItemSet { BonusOption = new() { PowerUpDefinition = new TestPowerUp("10 Strength") } }.ToString(), Is.EqualTo("10 Strength"));
         Assert.That(new ItemOfItemSet { BonusOption = new() }.ToString(), Is.Empty);
         Assert.That(new ItemOfItemSet().ToString(), Is.Empty);
+    }
+
+    /// <summary>The names follow the current culture. The space stays when a name is missing.</summary>
+    [Test]
+    [SetCulture("vi-VN")]
+    public void ItemOfSetIsNamedByItsParts()
+    {
+        var part = new ItemOfItemSet { ItemSetGroup = new() { Name = "Hyon" }, ItemDefinition = new() { Name = "Blade||vi=Kiếm" } };
+        Assert.That(part.Name, Is.EqualTo("Hyon Kiếm"));
+        part.ItemDefinition = null;
+        Assert.That(part.Name, Is.EqualTo("Hyon "));
+    }
+
+    [Test]
+    public void OptionDefinitionShowsItsName()
+    {
+        Assert.That(new ItemOptionDefinition { Name = "Luck" }.ToString(), Is.EqualTo("Luck"));
+        Assert.That(new ItemOptionDefinition().ToString(), Is.Empty);
     }
 
     [Test]

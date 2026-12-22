@@ -19,6 +19,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Annotations\HNMO.Core.Annotations.csproj" />
     <ProjectReference Include="..\AttributeSystem\HNMO.Core.AttributeSystem.csproj" />
+    <ProjectReference Include="..\Interfaces\HNMO.Core.Interfaces.csproj" />
     <ProjectReference Include="..\SourceGenerators\HNMO.Core.SourceGenerators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 

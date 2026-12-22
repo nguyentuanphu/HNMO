@@ -12,6 +12,9 @@ using HNMO.DataModel.Attributes;
 [Cloneable]
 public partial class ItemOptionCombinationBonus
 {
+    /// <summary>Gets or sets the description.</summary>
+    public LocalizedString Description { get; set; }
+
     /// <summary>Gets or sets the number of the bonus.</summary>
     public int Number { get; set; }
 

@@ -10,6 +10,9 @@ namespace HNMO.DataModel.Configuration.Items;
 [Cloneable]
 public partial class ItemSlotType
 {
+    /// <summary>Gets or sets the description.</summary>
+    public LocalizedString Description { get; set; }
+
     /// <summary>Gets the slot numbers.</summary>
     public virtual ICollection<int> ItemSlots { get; protected set; } = null!;
 }

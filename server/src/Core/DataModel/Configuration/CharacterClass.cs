@@ -15,6 +15,9 @@ public partial class CharacterClass
     /// <summary>Gets or sets the number.</summary>
     public byte Number { get; set; }
 
+    /// <summary>Gets or sets the name.</summary>
+    public LocalizedString Name { get; set; }
+
     /// <summary>Gets or sets a value indicating whether the class is active.</summary>
     public bool IsActive { get; set; } = true;
 
@@ -61,4 +64,7 @@ public partial class CharacterClass
     {
         return this.StatAttributes.FirstOrDefault(x => x.Attribute == attributeDefinition);
     }
+
+    /// <inheritdoc />
+    public override string ToString() => this.Name.ToString() ?? string.Empty;
 }

@@ -33,7 +33,7 @@ Configuration.CharacterClass
     [Cloneable]
     public CharacterClass()
     Number byte
-    Name LocalizedString  << LocalizedString
+    Name LocalizedString
     IsActive bool = true
     IntroducedIn GameVersion
     CanGetCreated bool
@@ -49,7 +49,7 @@ Configuration.CharacterClass
     HomeMap GameMapDefinition? virtual  << GameMapDefinition
     ComboDefinition SkillComboDefinition? virtual [MemberOfAggregate]  << SkillComboDefinition
     public StatAttributeDefinition? GetStatAttribute(AttributeDefinition attributeDefinition)
-    public override string ToString()  << LocalizedString
+    public override string ToString()
 
 Configuration.GameConfiguration
     [AggregateRoot]  << AggregateRootAttribute
@@ -168,7 +168,7 @@ Configuration.Items.ItemDefinition
     IsSellableToNpc bool = true
     IsPersonalStoreSellable bool = true
     IsRepairable bool = true
-    Name LocalizedString  << LocalizedString
+    Name LocalizedString
     IsActive bool = true
     IntroducedIn GameVersion
     DropLevel byte
@@ -188,14 +188,14 @@ Configuration.Items.ItemDefinition
     Requirements ICollection<AttributeRequirement> virtual protected-set [MemberOfAggregate]
     BasePowerUpAttributes ICollection<ItemBasePowerUpDefinition> virtual protected-set [MemberOfAggregate]
     DropItems ICollection<ItemDropItemGroup> virtual protected-set [MemberOfAggregate]  << ItemDropItemGroup
-    public override string ToString()  << LocalizedString
-    public string GetNameForLevel(byte itemLevel)  << LocalizedString
+    public override string ToString()
+    public string GetNameForLevel(byte itemLevel)
 
 Configuration.Items.ItemLevelBonusTable
     [Cloneable]
     public ItemLevelBonusTable()
-    Name LocalizedString  << LocalizedString
-    Description LocalizedString  << LocalizedString
+    Name LocalizedString
+    Description LocalizedString
     BonusPerLevel ICollection<LevelBonus> virtual protected-set [MemberOfAggregate]
 
 Configuration.Items.ItemOfItemSet
@@ -205,7 +205,7 @@ Configuration.Items.ItemOfItemSet
     ItemSetGroup ItemSetGroup? virtual
     ItemDefinition ItemDefinition? virtual
     BonusOption IncreasableItemOption? virtual
-    Name string readonly [JsonIgnore]  << LocalizedString
+    Name string readonly [JsonIgnore]
     public override string ToString()
 
 Configuration.Items.ItemOption
@@ -220,7 +220,7 @@ Configuration.Items.ItemOption
 Configuration.Items.ItemOptionCombinationBonus
     [Cloneable]
     public ItemOptionCombinationBonus()
-    Description LocalizedString  << LocalizedString
+    Description LocalizedString
     Number int
     AppliesMultipleTimes bool
     Requirements ICollection<CombinationBonusRequirement> virtual protected-set [MemberOfAggregate]
@@ -229,12 +229,12 @@ Configuration.Items.ItemOptionCombinationBonus
 Configuration.Items.ItemOptionDefinition
     [Cloneable]
     public ItemOptionDefinition()
-    Name LocalizedString  << LocalizedString
+    Name LocalizedString
     AddsRandomly bool
     AddChance float
     MaximumOptionsPerItem int
     PossibleOptions ICollection<IncreasableItemOption> virtual protected-set [MemberOfAggregate]
-    public override string ToString()  << LocalizedString
+    public override string ToString()
 
 Configuration.Items.ItemOptionOfLevel
     [Cloneable]
@@ -248,14 +248,14 @@ Configuration.Items.ItemOptionType
     [Cloneable]
     public ItemOptionType()
     Id Guid
-    Name LocalizedString  << LocalizedString
-    Description LocalizedString  << LocalizedString
+    Name LocalizedString
+    Description LocalizedString
     IsVisible bool
     public static bool operator ==(ItemOptionType? left, ItemOptionType? right)
     public static bool operator !=(ItemOptionType? left, ItemOptionType? right)
     public override bool Equals(object? obj)
     public override int GetHashCode()
-    public override string ToString()  << LocalizedString
+    public override string ToString()
 
 static Configuration.Items.ItemOptionTypes
     Excellent ItemOptionType static readonly
@@ -287,7 +287,7 @@ Configuration.Items.ItemRequirementFormula
 Configuration.Items.ItemSetGroup
     [Cloneable]
     public ItemSetGroup()
-    Name LocalizedString  << LocalizedString
+    Name LocalizedString
     AlwaysApplies bool
     CountDistinct bool
     MinimumItemCount int
@@ -298,7 +298,7 @@ Configuration.Items.ItemSetGroup
 Configuration.Items.ItemSlotType
     [Cloneable]
     public ItemSlotType()
-    Description LocalizedString  << LocalizedString
+    Description LocalizedString
     ItemSlots ICollection<int> virtual protected-set
 
 Configuration.Items.ItemStatProfile
@@ -344,7 +344,7 @@ Configuration.Skill
     [Cloneable]
     public Skill()
     Number short [Display(AutoGenerateField = true)]
-    Name LocalizedString  << LocalizedString
+    Name LocalizedString
     AttackDamage int
     Requirements ICollection<AttributeRequirement> virtual protected-set [MemberOfAggregate]
     ConsumeRequirements ICollection<AttributeRequirement> virtual protected-set [MemberOfAggregate]
@@ -364,7 +364,7 @@ Configuration.Skill
     MasterDefinition MasterSkillDefinition? virtual [MemberOfAggregate]  << MasterSkillDefinition
     AreaSkillSettings AreaSkillSettings? virtual [MemberOfAggregate]  << AreaSkillSettings
     NumberOfHitsPerAttack short
-    public override string? ToString()  << LocalizedString
+    public override string? ToString()
 
 Configuration.StatAttributeDefinition
     [Cloneable]
@@ -437,7 +437,7 @@ Entities.Item
     PentagramErrtels string?
     public Guid EnsureSerial()
     public void AssignValues(Item otherItem)
-    public override string ToString()  << LocalizedString
+    public override string ToString()
     public string ToString(CultureInfo culture)  << Properties.Resources
     protected virtual ItemOptionLink CloneItemOptionLink(ItemOptionLink link)
 
@@ -470,7 +470,7 @@ Entities.SkillEntry : INotifyPropertyChanged
     PowerUpChance IElement? [Transient]
     PowerUpChancePvp IElement? [Transient]
     Attributes IAttributeSystem? [Transient]
-    public override string ToString()  << LocalizedString
+    public override string ToString()
 
 static InventoryConstants
     field FirstEquippableItemSlotIndex byte

@@ -13,6 +13,12 @@ public partial class ItemOptionType
     /// <summary>Gets or sets the id.</summary>
     public Guid Id { get; set; }
 
+    /// <summary>Gets or sets the name.</summary>
+    public LocalizedString Name { get; set; }
+
+    /// <summary>Gets or sets the description.</summary>
+    public LocalizedString Description { get; set; }
+
     /// <summary>Gets or sets a value indicating whether the type is visible.</summary>
     public bool IsVisible { get; set; }
 
@@ -33,4 +39,7 @@ public partial class ItemOptionType
 
     /// <inheritdoc />
     public override int GetHashCode() => this.Id.GetHashCode();
+
+    /// <inheritdoc />
+    public override string ToString() => this.Name.ToString() ?? string.Empty;
 }

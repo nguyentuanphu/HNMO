@@ -4,6 +4,8 @@
 
 namespace HNMO.DataModel.Configuration.Items;
 
+using System.Text.Json.Serialization;
+
 /// <summary>
 /// An item as a part of a set.
 /// </summary>
@@ -21,6 +23,10 @@ public partial class ItemOfItemSet
 
     /// <summary>Gets or sets the bonus option.</summary>
     public virtual IncreasableItemOption? BonusOption { get; set; }
+
+    /// <summary>Gets the names of the set and of the item.</summary>
+    [JsonIgnore]
+    public string Name => $"{this.ItemSetGroup?.Name} {this.ItemDefinition?.Name}";
 
     /// <inheritdoc />
     public override string ToString() => this.BonusOption?.PowerUpDefinition?.ToString() ?? string.Empty;

@@ -151,7 +151,7 @@ internal static class ContractText
             text.Append($" {modifier}");
         }
 
-        if (!accessor.IsStatic && property.CanRead && Default(type, property) is { } defaultValue)
+        if (!accessor.IsStatic && property is { CanRead: true, CanWrite: true } && Default(type, property) is { } defaultValue)
         {
             text.Append(" = ").Append(defaultValue);
         }

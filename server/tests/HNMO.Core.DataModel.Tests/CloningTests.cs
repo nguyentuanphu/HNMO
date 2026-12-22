@@ -13,6 +13,7 @@ using HNMO.DataModel.Composition;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
+using HNMO.Interfaces;
 
 [TestFixture]
 internal class CloningTests
@@ -290,7 +291,7 @@ internal class CloningTests
 
         Assert.That(configuration.GetObjectOfConfig((object)inherited), Is.SameAs(inherited));
         Assert.That(configuration.GetObjectOfConfig((object)definition), Is.SameAs(definition));
-        Assert.That(configuration.GetObjectOfConfig((object)new TestOptionType("Luck") { Id = optionType.Id }), Is.SameAs(optionType));
+        Assert.That(configuration.GetObjectOfConfig((object)new OwnOptionType { Id = optionType.Id }), Is.SameAs(optionType));
         Assert.That(configuration.GetObjectOfConfig((object)new ItemDefinition()), Is.Null);
         Assert.That(configuration.GetObjectOfConfig((object)new Item()), Is.Null);
         Assert.That(configuration.GetObjectOfConfig((object?)null), Is.Null);
@@ -416,6 +417,8 @@ internal class CloningTests
         public object Clone() => copy!;
     }
 
+    private class OwnOptionType : ItemOptionType;
+
     private class CloneableInBothWays : ICloneable, ICloneable<CloneableInBothWays>
     {
         public CloneableInBothWays? CopyForConfiguration { get; private set; }
@@ -511,6 +514,7 @@ internal class CloningTests
             return true switch
             {
                 _ when type == typeof(bool) => !(bool)before!,
+                _ when type == typeof(LocalizedString) => new LocalizedString($"text {this._input.Next()}||vi=văn bản {this._input.Next()}"),
                 _ when type == typeof(string) => $"text {this._input.Next()}",
                 _ when type == typeof(Guid) => Guid.NewGuid(),
                 _ when type.IsEnum => Enum.GetValues(type).Cast<object>().Where(x => !x.Equals(before)).OrderBy(_ => this._input.Next()).First(),

@@ -65,6 +65,26 @@ internal class CharacterTests
 
     [Test]
     [SetCulture("vi-VN")]
+    public void ClassesAndSkillsShowTheirNames()
+    {
+        Assert.That(new CharacterClass { Name = "Wizard||vi=Phù thủy" }.ToString(), Is.EqualTo("Phù thủy"));
+        Assert.That(new CharacterClass().ToString(), Is.Empty);
+        Assert.That(new Skill { Name = "Lightning||vi=Tia chớp" }.ToString(), Is.EqualTo("Tia chớp"));
+        Assert.That(new Skill().ToString(), Is.Null);
+    }
+
+    [TestCase(0, "Lightning")]
+    [TestCase(-1, "Lightning")]
+    [TestCase(1, "Lightning, Level: 1")]
+    [TestCase(20, "Lightning, Level: 20")]
+    public void SkillEntryShowsItsLevel(int level, string expected)
+    {
+        Assert.That(new SkillEntry { Skill = new() { Name = "Lightning" }, Level = level }.ToString(), Is.EqualTo(expected));
+        Assert.That(new SkillEntry { Level = level }.ToString(), Is.EqualTo(expected["Lightning".Length..]));
+    }
+
+    [Test]
+    [SetCulture("vi-VN")]
     public void TimedEffectShowsItsEndInTheSameFormEverywhere()
     {
         var effect = new CharacterTimedEffect { EffectNumber = 29, ExpiresAtUtc = new DateTime(2026, 12, 21, 10, 0, 1, DateTimeKind.Utc) };

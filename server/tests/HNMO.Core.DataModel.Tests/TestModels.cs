@@ -78,13 +78,6 @@ internal class TestPowerUp(string text) : PowerUpDefinition
     public override string ToString() => text;
 }
 
-/// <summary>An option type with a fixed text.</summary>
-internal class TestOptionType(string text) : ItemOptionType
-{
-    /// <inheritdoc />
-    public override string ToString() => text;
-}
-
 internal class TestPowerUpValue : PowerUpDefinitionValue
 {
     public TestPowerUpValue(SimpleElement? constant)

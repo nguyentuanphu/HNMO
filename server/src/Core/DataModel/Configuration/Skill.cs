@@ -17,6 +17,9 @@ public partial class Skill
     [Display(AutoGenerateField = true)]
     public short Number { get; set; }
 
+    /// <summary>Gets or sets the name.</summary>
+    public LocalizedString Name { get; set; }
+
     /// <summary>Gets or sets the attack damage.</summary>
     public int AttackDamage { get; set; }
 
@@ -67,4 +70,7 @@ public partial class Skill
 
     /// <summary>Gets or sets the number of hits of one attack.</summary>
     public short NumberOfHitsPerAttack { get; set; }
+
+    /// <inheritdoc />
+    public override string? ToString() => this.Name.ToString();
 }

@@ -63,4 +63,7 @@ public class SkillEntry : INotifyPropertyChanged
     /// <summary>Gets or sets the attribute system.</summary>
     [Transient]
     public IAttributeSystem? Attributes { get; set; }
+
+    /// <inheritdoc />
+    public override string ToString() => this.Level > 0 ? $"{this.Skill?.Name}, Level: {this.Level}" : $"{this.Skill?.Name}";
 }

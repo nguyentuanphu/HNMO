@@ -4,6 +4,7 @@
 
 namespace HNMO.DataModel.Entities;
 
+using HNMO.DataModel.Attributes;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 
@@ -102,6 +103,50 @@ public partial class Item
         }
     }
 
+    /// <inheritdoc />
+    public override string ToString()
+    {
+        var text = new StringBuilder($"Slot {this.ItemSlot}: ");
+        if (this.HasOption(ItemOptionTypes.Excellent))
+        {
+            text.Append("Excellent ");
+        }
+
+        if (this.ItemSetGroups.FirstOrDefault(x => x.AncientSetDiscriminator != 0)?.ItemSetGroup is { } ancientSet)
+        {
+            text.Append($"{ancientSet.Name} ");
+        }
+
+        text.Append(this.Definition?.GetNameForLevel(this.Level));
+        if (this.Level > 0)
+        {
+            text.Append($"+{this.Level}");
+        }
+
+        var links = this.ItemOptions.Where(x => x.ItemOption?.OptionType != ItemOptionTypes.Luck);
+        foreach (var powerUp in links.OrderBy(x => x.ItemOption?.OptionType == ItemOptionTypes.Option).Select(this.FindPowerUp).OfType<PowerUpDefinition>())
+        {
+            text.Append($"+{powerUp}");
+        }
+
+        if (this.HasSkill)
+        {
+            text.Append("+Skill");
+        }
+
+        if (this.HasOption(ItemOptionTypes.Luck))
+        {
+            text.Append("+Luck");
+        }
+
+        if (this.SocketCount > 0)
+        {
+            text.Append($"+{this.SocketCount}S");
+        }
+
+        return text.ToString();
+    }
+
     /// <summary>Copies an option for this item.</summary>
     /// <param name="link">The option of another item.</param>
     /// <returns>The copy.</returns>
@@ -111,5 +156,14 @@ public partial class Item
     {
         target.Clear();
         values.ForEach(target.Add);
+    }
+
+    private bool HasOption(ItemOptionType type) => this.ItemOptions.Any(x => x.ItemOption?.OptionType == type);
+
+    private PowerUpDefinition? FindPowerUp(ItemOptionLink link)
+    {
+        var level = link.ItemOption?.LevelType == LevelType.ItemLevel ? this.Level : link.Level;
+        var ofLevel = link.ItemOption?.LevelDependentOptions?.FirstOrDefault(x => x.Level == level);
+        return ofLevel?.PowerUpDefinition ?? link.ItemOption?.PowerUpDefinition;
     }
 }

@@ -7,5 +7,6 @@
 global using System.ComponentModel.DataAnnotations;
 global using HNMO.Annotations;
 global using HNMO.DataModel.Composition;
+global using HNMO.Interfaces;
 
 #pragma warning restore SA1200

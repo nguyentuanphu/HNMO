@@ -61,7 +61,7 @@ internal class ContractTests
         Assert.That(AwaitedTypes, Is.EquivalentTo(new[]
         {
             "AggregateRootAttribute", "AreaSkillSettings", "CashShopConfiguration", "CastleSiegeConfiguration", "CharacterQuestState", "DropItemGroup",
-            "DuelConfiguration", "GameMapDefinition", "ItemDropItemGroup", "ItemPriceDefinition", "JewelMix", "LetterHeader", "LocalizedString",
+            "DuelConfiguration", "GameMapDefinition", "ItemDropItemGroup", "ItemPriceDefinition", "JewelMix", "LetterHeader",
             "MagicEffectDefinition", "MasterSkillDefinition", "MasterSkillRoot", "MiniGameDefinition", "ModelResourceProvider", "MonsterDefinition",
             "PlugInConfiguration", "Properties.Resources", "SkillComboDefinition", "WarpInfo",
         }));

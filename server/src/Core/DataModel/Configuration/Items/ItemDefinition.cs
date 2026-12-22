@@ -65,6 +65,9 @@ public partial class ItemDefinition
     /// <summary>Gets or sets a value indicating whether the item can be repaired.</summary>
     public bool IsRepairable { get; set; } = true;
 
+    /// <summary>Gets or sets the name. It can have one name per level, separated by semicolons.</summary>
+    public LocalizedString Name { get; set; }
+
     /// <summary>Gets or sets a value indicating whether the item is active.</summary>
     public bool IsActive { get; set; } = true;
 
@@ -115,4 +118,17 @@ public partial class ItemDefinition
     /// <summary>Gets the base power-ups.</summary>
     [MemberOfAggregate]
     public virtual ICollection<ItemBasePowerUpDefinition> BasePowerUpAttributes { get; protected set; } = null!;
+
+    /// <summary>Gets the name for a level of the item.</summary>
+    /// <param name="itemLevel">The level.</param>
+    /// <returns>The name of the level, or the whole name if it has none for this level.</returns>
+    public string GetNameForLevel(byte itemLevel)
+    {
+        var name = this.Name.ToString() ?? string.Empty;
+        var names = name.Split(';');
+        return itemLevel < names.Length ? names[itemLevel] : name;
+    }
+
+    /// <inheritdoc />
+    public override string ToString() => $"{this.Name} ({this.Group}, {this.Number}) [{this.Width}x{this.Height}]";
 }
