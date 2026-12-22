@@ -42,7 +42,6 @@ public sealed class ObfuscatedBridgeJsonTests
             typeof(ControlRestoreRequest),
             typeof(ControlSnapshotActionRequest),
             typeof(ControlClientUpdatePublishRequest),
-            typeof(ControlRouteDecision),
             typeof(CloudflaredTunnelStatus),
             typeof(CloudflaredStartRequest),
             typeof(ClientDownloadSeason),
