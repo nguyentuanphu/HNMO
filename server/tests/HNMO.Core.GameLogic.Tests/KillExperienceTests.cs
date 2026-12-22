@@ -79,15 +79,17 @@ internal class KillExperienceTests
     }
 
     [Test]
-    public void ValuesAboveTheIntegerRangeBecomeTheLowestInteger()
+    public void ValuesAboveTheIntegerRangeBecomeTheHighestInteger()
     {
-        var random = new ScriptedRandomSource();
+        // Only the upper bound is too high.
+        var random = new ScriptedRandomSource(2_147_483_646);
+        Assert.That(RandomExperienceRange.Default.Roll(2_000_000_000, random), Is.EqualTo(2_147_483_646));
+        Assert.That(random.Draws, Is.EqualTo(new[] { "int 1600000023..2147483647" }));
 
-        // Only the upper bound is too high, so there is no range to draw from.
-        Assert.That(RandomExperienceRange.Default.Roll(2_000_000_000, random), Is.EqualTo(2_000_000_000));
-        Assert.That(RandomExperienceRange.Default.Roll(5_000_000_000, random), Is.EqualTo(int.MinValue));
-        Assert.That(new RandomExperienceRange(1f, 1f).Roll(int.MaxValue + 0.5, random), Is.EqualTo(int.MaxValue));
-        Assert.That(new RandomExperienceRange(1f, 1f).Roll(int.MaxValue + 1.0, random), Is.EqualTo(int.MinValue));
+        // With both bounds too high, there is no range to draw from.
+        random = new ScriptedRandomSource();
+        Assert.That(RandomExperienceRange.Default.Roll(5_000_000_000, random), Is.EqualTo(int.MaxValue));
+        Assert.That(new RandomExperienceRange(1f, 1f).Roll(int.MaxValue + 1.0, random), Is.EqualTo(int.MaxValue));
         Assert.That(random.Draws, Is.Empty);
 
         // Only the value itself is too high, but not its range.

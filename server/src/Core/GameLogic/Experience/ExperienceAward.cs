@@ -38,15 +38,16 @@ public sealed class ExperienceAward
 
     /// <summary>Adds experience of the kind which the character currently gains.</summary>
     /// <param name="state">The character.</param>
-    /// <param name="experience">The gained experience. Zero and negative values change nothing.</param>
+    /// <param name="experience">
+    /// The gained experience. A negative value lowers master experience, but it doesn't change normal experience.
+    /// </param>
     /// <param name="monsterLevel">The level of the killed monster, or <c>null</c> when the experience isn't from a kill.</param>
     /// <returns>The result.</returns>
     public LevelingProgress Add(LevelingState state, int experience, float? monsterLevel)
     {
-        var gained = Math.Max(experience, 0);
         return IsMasterExperience(this._rules, state)
-            ? this.AddMaster(state, gained, monsterLevel)
-            : this.AddNormal(state, gained);
+            ? this.AddMaster(state, experience, monsterLevel)
+            : this.AddNormal(state, Math.Max(experience, 0));
     }
 
     private static LevelingProgress Nothing(ExperienceType reason, LevelingState state, long gained) => new(reason, state, 0, gained, 0, 0);
@@ -81,7 +82,7 @@ public sealed class ExperienceAward
             gained - remaining,
             remaining,
             gainedLevels,
-            gainedLevels * state.PointsPerLevelUp);
+            gainedLevels * (int)state.PointsPerLevelUp);
     }
 
     private LevelingProgress AddMaster(LevelingState state, long gained, float? monsterLevel)
@@ -98,7 +99,7 @@ public sealed class ExperienceAward
 
         // One gain raises the master level at most once. What is above the needed experience is lost.
         var missing = this._masterTable[state.MasterLevel + 1] - state.MasterExperience;
-        var rises = gained > 0 && gained > missing;
+        var rises = gained > missing;
         var added = rises ? missing : gained;
         return new(
             ExperienceType.Master,

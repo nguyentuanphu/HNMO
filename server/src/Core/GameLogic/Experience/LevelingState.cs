@@ -12,7 +12,7 @@ namespace HNMO.GameLogic;
 /// <param name="MasterLevel">The master level.</param>
 /// <param name="MasterExperience">The master experience.</param>
 /// <param name="IsMasterClass">Whether the class of the character is a master class.</param>
-/// <param name="PointsPerLevelUp">The points for each normal level.</param>
+/// <param name="PointsPerLevelUp">The points for each normal level. Only whole points are given.</param>
 /// <param name="MasterPointsPerLevelUp">The points for each master level. Only whole points are given.</param>
 public sealed record LevelingState(
     int Level,
@@ -20,5 +20,5 @@ public sealed record LevelingState(
     int MasterLevel,
     long MasterExperience,
     bool IsMasterClass,
-    int PointsPerLevelUp,
+    float PointsPerLevelUp,
     float MasterPointsPerLevelUp);

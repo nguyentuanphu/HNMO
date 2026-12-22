@@ -60,7 +60,6 @@ public sealed record LevelingRules
     /// <returns>The limits.</returns>
     public static LevelingRules ForRealm(RealmKind realm, int? effectiveMaximumLevel = null, bool preventExperienceOverflow = false)
     {
-        // The master values of the Arena realm aren't confirmed. They are the ones of Season 6.3 for now.
         return realm == RealmKind.Classic
             ? new(350, 0, 255, effectiveMaximumLevel, preventExperienceOverflow)
             : new(400, 200, 95, effectiveMaximumLevel, preventExperienceOverflow);

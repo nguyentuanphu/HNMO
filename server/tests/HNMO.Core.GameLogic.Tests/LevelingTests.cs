@@ -189,39 +189,58 @@ internal class LevelingTests
     }
 
     [Test]
-    public void OnlyWholeMasterPointsAreGiven()
+    public void OnlyWholePointsAreGivenForEachLevel()
     {
-        var state = Master(0, 0) with { MasterPointsPerLevelUp = 2.9f };
+        var master = Master(0, 0) with { MasterPointsPerLevelUp = 2.9f };
+        Assert.That(Add(SeasonSix, master, int.MaxValue, 100).GainedPoints, Is.EqualTo(2));
 
-        Assert.That(Add(SeasonSix, state, int.MaxValue, 100).GainedPoints, Is.EqualTo(2));
+        var normal = Add(SeasonSix, Normal(1, 0) with { PointsPerLevelUp = 5.9f }, 100_000);
+        Assert.That(normal.GainedLevels, Is.GreaterThan(9));
+        Assert.That(normal.GainedPoints, Is.EqualTo(5 * normal.GainedLevels));
     }
 
     [TestCase(0)]
     [TestCase(-1)]
     [TestCase(int.MinValue)]
-    public void NothingIsTakenAway(int experience)
+    public void OnlyMasterExperienceCanBeTakenAway(int experience)
     {
-        Assert.That(Add(SeasonSix, Normal(1, 40), experience).State, Is.EqualTo(Normal(1, 40)));
-        Assert.That(Add(SeasonSix, Master(0, 40), experience, 100).State, Is.EqualTo(Master(0, 40)));
-        Assert.That(Add(SeasonSix, Master(0, 40), experience, 100).DiscardedExperience, Is.Zero);
+        var normal = Add(SeasonSix, Normal(1, 40), experience);
+        Assert.That(normal.State, Is.EqualTo(Normal(1, 40)));
+        Assert.That((normal.AddedExperience, normal.DiscardedExperience), Is.EqualTo((0L, 0L)));
+
+        var master = Add(SeasonSix, Master(3, 40), experience, 100);
+        Assert.That(master.State, Is.EqualTo(Master(3, 40L + experience)));
+        Assert.That((master.AddedExperience, master.DiscardedExperience, master.RefillsVitals), Is.EqualTo(((long)experience, 0L, false)));
     }
 
-    /// <summary>Nothing changes even when the stored experience is above the needed one already.</summary>
-    /// <param name="experience">The gained experience.</param>
     [TestCase(0)]
     [TestCase(-1)]
-    public void WithoutGainNoLevelRises(int experience)
+    public void StoredExperienceAboveTheNeededOneCountsOnlyWithAGain(int experience)
     {
         var normal = Add(SeasonSix, Normal(1, 40_000_000), experience);
         Assert.That(normal.State, Is.EqualTo(Normal(1, 40_000_000)));
         Assert.That(normal.RefillsVitals, Is.False);
 
-        var master = Add(SeasonSix, Master(0, 40_000_000), experience, 100);
-        Assert.That(master.State, Is.EqualTo(Master(0, 40_000_000)));
-        Assert.That(master.RefillsVitals, Is.False);
-        Assert.That(master.GainedPoints, Is.Zero);
-        Assert.That(master.AddedExperience, Is.Zero);
-        Assert.That(master.DiscardedExperience, Is.Zero);
+        // The first level needs 100, the second one 440. What was stored above that moves on to the next level.
+        normal = Add(SeasonSix, Normal(1, 300), 10);
+        Assert.That(normal.State, Is.EqualTo(Normal(2, 310)));
+        Assert.That((normal.AddedExperience, normal.DiscardedExperience), Is.EqualTo((10L, 0L)));
+    }
+
+    /// <summary>Here the level even rises without a gain, and the stored experience above the needed one is lost.</summary>
+    /// <param name="experience">The gained experience.</param>
+    /// <param name="stored">The stored experience; the first master level needs 35,507,050.</param>
+    /// <param name="level">The expected master level.</param>
+    [TestCase(0, 35_507_051, 1)]
+    [TestCase(0, 35_507_050, 0)]
+    [TestCase(-1, 35_507_052, 1)]
+    [TestCase(-1, 35_507_051, 0)]
+    public void StoredMasterExperienceAboveTheNeededOneRaisesTheLevel(int experience, long stored, int level)
+    {
+        var master = Add(SeasonSix, Master(0, stored), experience, 100);
+
+        Assert.That(master.State, Is.EqualTo(Master(level, 35_507_050)));
+        Assert.That(master.GainedLevels, Is.EqualTo(level));
     }
 
     [Test]

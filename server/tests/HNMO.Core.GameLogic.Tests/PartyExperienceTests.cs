@@ -156,11 +156,11 @@ internal class PartyExperienceTests
     }
 
     [Test]
-    public void AShareAboveTheIntegerRangeBecomesTheLowestInteger()
+    public void AShareAboveTheIntegerRangeBecomesTheHighestInteger()
     {
         var random = new ScriptedRandomSource(6000);
 
-        Assert.That(PartyExperience.Split(new(100, false, 1.0), [Member(90, gameRate: 1_000_000)], 1.0, random), Is.EqualTo(new[] { int.MinValue }));
+        Assert.That(PartyExperience.Split(new(100, false, 1.0), [Member(90, gameRate: 1_000_000)], 1.0, random), Is.EqualTo(new[] { int.MaxValue }));
         Assert.That(random.Draws, Is.EqualTo(new[] { "int 5066..7600" }));
     }
 

@@ -27,6 +27,7 @@ public static class DamageExperienceShare
             .GroupBy(entry => (entry.Damage.Party, entry.Single), entry => entry.Damage)
             .Select(group => new DamageGroup<T>(
                 group.Select(damage => damage.Attacker).ToArray(),
+                group.MaxBy(damage => damage.Damage)!.Attacker,
                 group.Key.Party is not null,
                 group.Sum(damage => damage.Damage) / total))
             .ToArray();

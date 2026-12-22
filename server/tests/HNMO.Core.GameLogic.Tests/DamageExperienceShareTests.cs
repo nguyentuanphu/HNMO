@@ -63,6 +63,14 @@ internal class DamageExperienceShareTests
     }
 
     [Test]
+    public void TheMemberWithTheMostDamageRepresentsTheParty()
+    {
+        var shares = Split(true, new("A", 7, 100), new("B", null, 900), new("C", 7, 400), new("D", 7, 400))!;
+
+        Assert.That(shares.Select(group => group.Representative), Is.EqualTo(new[] { "C", "B" }));
+    }
+
+    [Test]
     public void EqualEntriesWithoutPartyStayApart()
     {
         var entry = new DamageDealt<string>("A", null, 100);

@@ -33,14 +33,8 @@ public readonly record struct RandomExperienceRange(float Minimum, float Maximum
         return ToInteger(experience);
     }
 
-    /// <summary>
-    /// Cuts experience to an integer. Values outside of the integer range become <see cref="int.MinValue"/>. A plain
-    /// cast isn't used, because it returns the nearest integer instead on .NET 10.
-    /// </summary>
+    /// <summary>Cuts experience to an integer. Values outside of the integer range become the nearest integer.</summary>
     /// <param name="experience">The experience.</param>
     /// <returns>The integer.</returns>
-    internal static int ToInteger(double experience)
-    {
-        return experience is > int.MinValue - 1.0 and < int.MaxValue + 1.0 ? (int)experience : int.MinValue;
-    }
+    internal static int ToInteger(double experience) => (int)experience;
 }
