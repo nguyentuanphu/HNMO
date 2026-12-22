@@ -265,25 +265,9 @@ public static class BridgeRuntimeFeaturePolicy
 
     private static bool IsPausedInSingleFile(string path, string canonicalFeatureId, string normalizedRealm)
     {
-        if (!File.Exists(path))
-        {
-            return false;
-        }
-
         try
         {
-            var raw = File.ReadAllBytes(path);
-            if (raw.Length == 0)
-            {
-                return false;
-            }
-
-            using var doc = JsonDocument.Parse(raw);
-            if (doc.RootElement.ValueKind != JsonValueKind.Object
-                || !doc.RootElement.TryGetProperty("sections", out var sections)
-                || sections.ValueKind != JsonValueKind.Object
-                || !sections.TryGetProperty(HostPauseSection, out var pauseSection)
-                || pauseSection.ValueKind != JsonValueKind.Object)
+            if (LastGoodStateSection.Read(path, HostPauseSection) is not { ValueKind: JsonValueKind.Object } pauseSection)
             {
                 return false;
             }

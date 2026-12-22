@@ -45,6 +45,9 @@ public sealed class HnmoStateStore
     /// </summary>
     private static readonly TimeSpan FileTimeMargin = TimeSpan.FromSeconds(3);
 
+    /// <summary>How long a lock is waited for which was busy the whole <see cref="LockWait"/> just before.</summary>
+    private static readonly TimeSpan ShortLockWait = TimeSpan.FromMilliseconds(250);
+
     private static readonly StringComparer PathComparer = OperatingSystem.IsWindows()
         ? StringComparer.OrdinalIgnoreCase
         : StringComparer.Ordinal;
@@ -85,6 +88,18 @@ public sealed class HnmoStateStore
 
     /// <summary>The sections as they are in the file; a save replaces the dictionary once the file is written.</summary>
     private Dictionary<string, JsonElement> _sections = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The legacy files whose sections are in the memory: they are moved away once the state file is written. A file which
+    /// stays would be taken in again at a later start, although its records can be in the database since.
+    /// </summary>
+    private List<string> _legacyFilesTaken = [];
+
+    /// <summary>The repair which the next written file gets; the file as it is doesn't have it yet.</summary>
+    private FileRepair? _newRepair;
+
+    /// <summary>When the file's lock couldn't be taken last.</summary>
+    private DateTime _lockMissedUtc;
 
     /// <summary>The file as this store last read or wrote it; <c>null</c> when it wasn't there or couldn't be read.</summary>
     private FileVersion? _version;
@@ -321,9 +336,19 @@ public sealed class HnmoStateStore
             return null;
         }
 
-        return Shared.GetOrAdd(
+        var store = Shared.GetOrAdd(
             resolved,
-            path => new Lazy<HnmoStateStore>(() => new HnmoStateStore(path, legacySectionKey), LazyThreadSafetyMode.ExecutionAndPublication)).Value;
+            path => new Lazy<HnmoStateStore>(() => new HnmoStateStore(path, legacySectionKey), LazyThreadSafetyMode.ExecutionAndPublication));
+        try
+        {
+            return store.Value;
+        }
+        catch
+        {
+            // The next try opens it anew instead of getting the same exception until the program ends.
+            Shared.TryRemove(KeyValuePair.Create(resolved, store));
+            throw;
+        }
     }
 
     /// <summary>
@@ -487,9 +512,9 @@ public sealed class HnmoStateStore
         lock (this._lock)
         {
             this.RefreshForReading();
-            if (this._sections.ContainsKey(sectionKey))
+            if (this._sections.ContainsKey(sectionKey) || this._notSavedYet.ContainsKey(sectionKey))
             {
-                this.Save([sectionKey], sections => sections.Remove(sectionKey));
+                this.Save([sectionKey], sections => sections.Remove(sectionKey) || this._notSavedYet.ContainsKey(sectionKey));
             }
         }
     }
@@ -581,6 +606,14 @@ public sealed class HnmoStateStore
     private static FileVersion VersionOf(FileStream stream, ReadOnlySpan<byte> start) =>
         new(File.GetLastWriteTimeUtc(stream.SafeFileHandle), stream.Length, FindStamp(start[..Math.Min(start.Length, StampHeaderLength)]), DateTime.UtcNow);
 
+    /// <summary>Whether a file is the state file of all plug-ins (or its backup), not an older file of one of them.</summary>
+    private static bool IsUnifiedFile(string path)
+    {
+        var name = Path.GetFileName(path);
+        return string.Equals(name, StateFileName, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, StateFileName + ".bak", StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>Reads a state file without changing anything.</summary>
     private static ReadResult ReadFile(string path, string? legacySectionKey)
     {
@@ -612,7 +645,7 @@ public sealed class HnmoStateStore
                     return new(ReadOutcome.Loaded, version, sections, false, Repair: ReadRepair(root));
                 }
 
-                if (!string.IsNullOrEmpty(legacySectionKey))
+                if (!string.IsNullOrEmpty(legacySectionKey) && !IsUnifiedFile(path))
                 {
                     sections[legacySectionKey] = root.Clone();
                     return new(ReadOutcome.Loaded, version, sections, true);
@@ -728,12 +761,24 @@ public sealed class HnmoStateStore
             var migrated = file.IsLegacyFormat;
             if (hasLegacyFiles)
             {
-                migrated |= this.MigrateLegacyFilesLocked(canSave);
+                migrated |= this.TakeLegacyFiles();
+                if (canSave && !migrated)
+                {
+                    this.MoveLegacyFilesAway();
+                }
             }
 
             if (migrated && canSave)
             {
-                this.WriteFile(this._sections, this._notSavedYet.Keys);
+                try
+                {
+                    this.WriteFile(this._sections, this._notSavedYet.Keys);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // The program goes on with the sections in its memory, and the next save tries again.
+                    Warn($"HNMO state file {this._filePath}: older state is saved with the next change. {ex.Message}");
+                }
             }
         }
     }
@@ -800,11 +845,11 @@ public sealed class HnmoStateStore
         else if (this._knownUtc is null)
         {
             // Another program can know more than this one, which knows nothing.
-            this._repair = new FileRepair { Id = NewStamp() };
+            this._newRepair = new FileRepair { Id = NewStamp() };
             return false;
         }
 
-        this._repair = new FileRepair { Id = NewStamp(), StateOf = this._knownUtc!.Value };
+        this._newRepair = new FileRepair { Id = NewStamp(), StateOf = this._knownUtc!.Value };
         return true;
     }
 
@@ -971,6 +1016,7 @@ public sealed class HnmoStateStore
 
         using var fileLock = this.TakeFileLock()
             ?? throw new IOException($"The state file '{this._filePath}' can't be written now: its lock can't be taken.");
+        this._newRepair = null;
         if (!this.IsFileUnchanged(isLocked: true))
         {
             var file = ReadFilePatiently(this._filePath, this._legacySectionKey);
@@ -1009,7 +1055,14 @@ public sealed class HnmoStateStore
     }
 
     /// <summary>Takes the file's lock; <c>null</c> when another program doesn't let it go in time.</summary>
-    private IDisposable? TakeFileLock() => SharedStateFile.Lock(this._filePath, this.LockWait);
+    /// <remarks>A lock which stays busy is waited for once; after that, for a minute, only briefly, so nothing stands still again and again.</remarks>
+    private IDisposable? TakeFileLock()
+    {
+        var wait = DateTime.UtcNow - this._lockMissedUtc < TimeSpan.FromMinutes(1) && this.LockWait > ShortLockWait ? ShortLockWait : this.LockWait;
+        var fileLock = SharedStateFile.Lock(this._filePath, wait);
+        this._lockMissedUtc = fileLock is null ? DateTime.UtcNow : DateTime.MinValue;
+        return fileLock;
+    }
 
     /// <summary>The legacy files of plug-ins beside a unified state file.</summary>
     private bool HasLegacyFiles() =>
@@ -1017,8 +1070,9 @@ public sealed class HnmoStateStore
         && Path.GetDirectoryName(this._filePath) is { Length: > 0 } directory
         && LegacyFileToSection.Keys.Any(name => File.Exists(Path.Combine(directory, name)));
 
-    /// <summary>Takes the legacy files into the sections, and moves them away once the state file holds them.</summary>
-    private bool MigrateLegacyFilesLocked(bool canSave)
+    /// <summary>Takes the sections of legacy files into the memory; a section which the state file has already wins.</summary>
+    /// <returns>Whether the state file has to be written.</returns>
+    private bool TakeLegacyFiles()
     {
         var directory = Path.GetDirectoryName(this._filePath);
         if (string.IsNullOrEmpty(directory) || !Directory.Exists(directory))
@@ -1026,10 +1080,7 @@ public sealed class HnmoStateStore
             return false;
         }
 
-        var migratedAny = false;
-        var oldDirectory = Path.Combine(directory, OldDirectoryName);
-
-        var toMove = new List<(string LegacyPath, string Destination)>();
+        var takenAny = false;
         foreach (var (legacyFileName, sectionKey) in LegacyFileToSection)
         {
             var legacyPath = Path.Combine(directory, legacyFileName);
@@ -1048,11 +1099,11 @@ public sealed class HnmoStateStore
                         using var document = JsonDocument.Parse(bytes);
                         this._sections[sectionKey] = document.RootElement.Clone();
                         this._notSavedYet.TryAdd(sectionKey, false);
-                        migratedAny = true;
+                        takenAny = true;
                     }
                 }
 
-                toMove.Add((legacyPath, Path.Combine(oldDirectory, legacyFileName)));
+                this._legacyFilesTaken.Add(legacyPath);
             }
             catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
             {
@@ -1060,33 +1111,33 @@ public sealed class HnmoStateStore
             }
         }
 
-        if (!canSave)
-        {
-            return false;
-        }
+        return takenAny;
+    }
 
-        if (migratedAny)
+    /// <summary>Moves the legacy files to <c>old</c>, once the state file holds their sections.</summary>
+    private void MoveLegacyFilesAway()
+    {
+        var notMoved = new List<string>();
+        foreach (var legacyPath in this._legacyFilesTaken)
         {
-            this.WriteFile(this._sections, this._notSavedYet.Keys);
-        }
-
-        if (toMove.Count > 0)
-        {
-            Directory.CreateDirectory(oldDirectory);
-            foreach (var (legacyPath, destination) in toMove)
+            try
             {
-                try
-                {
-                    File.Move(legacyPath, HnmoSaveFolder.MakeUniquePath(destination), overwrite: false);
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                {
-                    // State is already persisted in the unified file; keep going.
-                }
+                var oldDirectory = Path.Combine(Path.GetDirectoryName(legacyPath)!, OldDirectoryName);
+                Directory.CreateDirectory(oldDirectory);
+                File.Move(legacyPath, HnmoSaveFolder.MakeUniquePath(Path.Combine(oldDirectory, Path.GetFileName(legacyPath))), overwrite: false);
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            {
+                // Another program has moved it.
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Its state is in the unified file; the next save tries again.
+                notMoved.Add(legacyPath);
             }
         }
 
-        return false;
+        this._legacyFilesTaken = notMoved;
     }
 
     /// <summary>Replaces the file by these sections, under its lock, and then takes them into the memory.</summary>
@@ -1094,7 +1145,7 @@ public sealed class HnmoStateStore
     /// <param name="changedKeys">Those which this save writes or removes.</param>
     private void WriteFile(Dictionary<string, JsonElement> sections, IEnumerable<string> changedKeys)
     {
-        var repair = this._repair is { } last
+        var repair = (this._newRepair ?? this._repair) is { } last
             ? last with { SavedSince = last.SavedSince.Union(changedKeys).Union(this._notSavedYet.Keys).ToArray() }
             : null;
         var directory = Path.GetDirectoryName(this._filePath);
@@ -1155,6 +1206,7 @@ public sealed class HnmoStateStore
             MoveIntoPlace(tempPath, this._filePath);
             this._sections = sections;
             this._repair = repair;
+            this._newRepair = null;
             this._notSavedYet.Clear();
             this._isFileDamaged = false;
             this._version = null;
@@ -1169,6 +1221,7 @@ public sealed class HnmoStateStore
                 // It is written; the next use reads it again.
             }
 
+            this.MoveLegacyFilesAway();
             if (!File.Exists(this.BackupFilePath))
             {
                 TryCopyQuietly(this._filePath, this.BackupFilePath);

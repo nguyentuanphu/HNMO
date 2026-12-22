@@ -526,7 +526,7 @@ public sealed class HubFeatureGate : IHubFeatureGate
                     return (this._cachedPausedList, this._cachedPausedSet);
                 }
 
-                var loaded = LoadMergedHostPausedFeatures(sharedPath, sharedExists, realmPath, realmExists, realm);
+                var loaded = LoadMergedHostPausedFeatures(sharedPath, realmPath, realm);
                 var loadedSet = new HashSet<string>(loaded, StringComparer.Ordinal);
                 this._cachedPath = sharedPath;
                 this._cachedRealm = realm;
@@ -543,7 +543,7 @@ public sealed class HubFeatureGate : IHubFeatureGate
             }
         }
 
-        var uncached = LoadMergedHostPausedFeatures(sharedPath, sharedExists, realmPath, realmExists, realm);
+        var uncached = LoadMergedHostPausedFeatures(sharedPath, realmPath, realm);
         return (uncached, new HashSet<string>(uncached, StringComparer.Ordinal));
     }
 
@@ -567,20 +567,19 @@ public sealed class HubFeatureGate : IHubFeatureGate
 
     private static IReadOnlyList<string> LoadMergedHostPausedFeatures(
         string? sharedPath,
-        bool sharedExists,
         string? realmPath,
-        bool realmExists,
         string realm)
     {
         var result = new List<string>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
 
-        if (sharedExists && !string.IsNullOrWhiteSpace(sharedPath))
+        // A file which is gone counts with its last good state, see LastGoodStateSection.
+        if (!string.IsNullOrWhiteSpace(sharedPath))
         {
             AppendPausedFromFile(sharedPath, realm, result, seen);
         }
 
-        if (realmExists && !string.IsNullOrWhiteSpace(realmPath))
+        if (!string.IsNullOrWhiteSpace(realmPath) && !string.Equals(sharedPath, realmPath, StringComparison.OrdinalIgnoreCase))
         {
             AppendPausedFromFile(realmPath, realm, result, seen);
         }
@@ -592,8 +591,7 @@ public sealed class HubFeatureGate : IHubFeatureGate
     {
         try
         {
-            var sections = HnmoStateStore.TryReadSections(path);
-            if (sections is null || !sections.TryGetValue(HostPauseSection, out var section) || section.ValueKind != JsonValueKind.Object)
+            if (LastGoodStateSection.Read(path, HostPauseSection) is not { ValueKind: JsonValueKind.Object } section)
             {
                 return;
             }

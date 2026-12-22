@@ -76,7 +76,17 @@ public sealed class GiftCodeStore
         var path = string.IsNullOrWhiteSpace(fileName) ? string.Empty : HnmoStateStore.ResolveStateFilePath(Path.GetFullPath(fileName.Trim(), AppContext.BaseDirectory))!;
 
         // GetOrAdd may run competing factories; only the winning lazy value may create and persist a salt.
-        return Shared.GetOrAdd(path, p => new Lazy<GiftCodeStore>(() => new GiftCodeStore(p.Length == 0 ? null : p))).Value;
+        var store = Shared.GetOrAdd(path, p => new Lazy<GiftCodeStore>(() => new GiftCodeStore(p.Length == 0 ? null : p)));
+        try
+        {
+            return store.Value;
+        }
+        catch
+        {
+            // The next try opens it anew, e.g. once the state file can be written again.
+            Shared.TryRemove(KeyValuePair.Create(path, store));
+            throw;
+        }
     }
 
     /// <summary>Marks the data as changed.</summary>

@@ -419,6 +419,183 @@ public class HnmoStateStoreSharedFileTests
         this.AssertFile(("guilds", "2"), ("news", "4"), ("phoneReach", "3"));
     }
 
+    /// <summary>
+    /// An old file taken in while the lock was busy is moved away with the first save. Left there, it would be taken in
+    /// again at the next start, although its records are in the database since (old whispers were delivered twice).
+    /// </summary>
+    [Test]
+    public void LegacyFileIsNotTakenInTwiceAfterALockedStart()
+    {
+        var legacy = Path.Combine(this._directory, "missions.json");
+        File.WriteAllText(legacy, "{\"a\":1}");
+        HnmoStateStore store;
+        using (SharedStateFile.Lock(this._file))
+        {
+            store = new HnmoStateStore(this._file) { LockWait = TimeSpan.FromMilliseconds(100) };
+            store.RemoveSectionAfterMove("missions");
+        }
+
+        store.WriteSection("news", 3, Options);
+        Assert.That(File.Exists(legacy), Is.False);
+        Assert.That(new HnmoStateStore(this._file).HasSection("missions"), Is.False);
+    }
+
+    /// <summary>Old files which can't be written into the state file or moved away now don't stop the program; the next save does it.</summary>
+    /// <param name="blocked">What stands in the way.</param>
+    [TestCase("hnmo-state.json.bak")]
+    [TestCase("old")]
+    public void StartGoesOnWhenLegacyFilesCannotBeMovedNow(string blocked)
+    {
+        File.WriteAllText(this._file, "{\"version\":1,\"sections\":{\"news\":1}}");
+        var legacy = Path.Combine(this._directory, "guilds.json");
+        File.WriteAllText(legacy, "{\"a\":1}");
+        var obstacle = Path.Combine(this._directory, blocked);
+        if (blocked == "old")
+        {
+            File.WriteAllText(obstacle, "a file in the place of the folder");
+        }
+        else
+        {
+            Directory.CreateDirectory(obstacle);
+        }
+
+        var store = new HnmoStateStore(this._file);
+        Assert.That(store.HasSection("guilds"), Is.True);
+
+        if (blocked == "old")
+        {
+            File.Delete(obstacle);
+        }
+        else
+        {
+            Directory.Delete(obstacle);
+        }
+
+        store.WriteSection("news", 2, Options);
+        this.AssertFile(("guilds", "{\"a\":1}"), ("news", "2"));
+        Assert.That(File.Exists(legacy), Is.False);
+    }
+
+    /// <summary>A removal which waits for the next save is saved when the section is removed once more.</summary>
+    [Test]
+    public void RemovingAgainSavesTheWaitingRemoval()
+    {
+        var store = new HnmoStateStore(this._file) { LockWait = TimeSpan.FromMilliseconds(100) };
+        store.WriteSection("missions", 1, Options);
+        store.WriteSection("news", 1, Options);
+        using (SharedStateFile.Lock(this._file))
+        {
+            store.RemoveSectionAfterMove("missions");
+        }
+
+        store.RemoveSection("missions");
+        this.AssertFile(("news", "1"));
+    }
+
+    /// <summary>A repair which wasn't written changes nothing: the same file, back again, doesn't undo a waiting removal.</summary>
+    [Test]
+    public void RepairWhichWasNotWrittenIsForgotten()
+    {
+        var store = new HnmoStateStore(this._file) { LockWait = TimeSpan.FromMilliseconds(100) };
+        store.WriteSection("missions", 1, Options);
+        store.WriteSection("news", 1, Options);
+        using (SharedStateFile.Lock(this._file))
+        {
+            store.RemoveSectionAfterMove("missions");
+        }
+
+        var aside = this._file + ".aside";
+        File.Move(this._file, aside);
+        store.AddMissingSections(new Dictionary<string, JsonElement> { ["news"] = JsonSerializer.SerializeToElement(9) });
+        File.Move(aside, this._file);
+
+        Assert.That(store.HasSection("missions"), Is.False);
+        store.WriteSection("news", 2, Options);
+        this.AssertFile(("news", "2"));
+    }
+
+    /// <summary>A unified state file without sections is damaged, not an old file of one plug-in: nothing gets lost by it.</summary>
+    /// <param name="running">Whether the program already runs when the file changes.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public void StateFileWithoutSectionsIsDamaged(bool running)
+    {
+        var store = new HnmoStateStore(this._file, "guilds");
+        store.WriteSection("guilds", 1, Options);
+        store.WriteSection("news", 1, Options);
+        store.WriteSection("missions", 1, Options);
+        var backup = File.ReadAllText(this._file + ".bak");
+        File.WriteAllText(this._file, "{}");
+        if (!running)
+        {
+            store = new HnmoStateStore(this._file, "guilds");
+            Assert.That(store.ReadSection<int>("guilds", Options), Is.EqualTo(1));
+            Assert.That(store.ReadSection<int>("news", Options), Is.EqualTo(1));
+            return;
+        }
+
+        store.WriteSection("news", 2, Options);
+        this.AssertFile(("guilds", "1"), ("missions", "1"), ("news", "2"));
+        Assert.That(File.ReadAllText(this._file + ".bak"), Is.EqualTo(backup));
+    }
+
+    /// <summary>With a lock which stays busy, only the first change waits the whole time.</summary>
+    [Test]
+    public void StuckLockIsWaitedForOnce()
+    {
+        var store = new HnmoStateStore(this._file) { LockWait = TimeSpan.FromSeconds(2) };
+        store.WriteSection("news", 1, Options);
+        using (SharedStateFile.Lock(this._file))
+        {
+            var time = Stopwatch.StartNew();
+            for (var i = 0; i < 5; i++)
+            {
+                store.WriteSectionAfterMove("news", 2, Options);
+            }
+
+            Assert.That(time.Elapsed, Is.LessThan(TimeSpan.FromSeconds(5)));
+        }
+
+        store.WriteSection("guilds", 1, Options);
+        this.AssertFile(("guilds", "1"), ("news", "2"));
+    }
+
+    /// <summary>Paused features stay paused while the file is damaged or gone, for the game servers and for the website.</summary>
+    /// <param name="deleted">Whether the file is deleted, otherwise damaged.</param>
+    /// <param name="running">Whether the pause was read before; otherwise only the backup tells it.</param>
+    [Test]
+    public void PausedFeaturesStayPausedWithoutAGoodFile([Values] bool deleted, [Values] bool running)
+    {
+        var store = new HnmoStateStore(this._file);
+        store.WriteSection("hostFeaturePauses", new { PauseFeatures = new[] { "discord" } }, Options);
+        store.WriteSection("news", 1, Options);
+        if (running)
+        {
+            Assert.That(LastGoodStateSection.Read(this._file, "hostFeaturePauses"), Is.Not.Null);
+            File.Delete(this._file + ".bak");
+        }
+
+        this.Damage(deleted);
+        var section = LastGoodStateSection.Read(this._file, "hostFeaturePauses");
+        Assert.That(section?.GetProperty("PauseFeatures")[0].GetString(), Is.EqualTo("discord"));
+
+        store.RemoveSection("hostFeaturePauses");
+        Assert.That(LastGoodStateSection.Read(this._file, "hostFeaturePauses"), Is.Null, "A good file without the section counts.");
+    }
+
+    /// <summary>A store which couldn't be opened is opened anew the next time.</summary>
+    [Test]
+    public void GiftCodesOpenAgainWhenTheLockIsFree()
+    {
+        var path = Path.Combine(this._directory, "gift-codes.json");
+        using (SharedStateFile.Lock(this._file))
+        {
+            Assert.That(() => HNMO.GameLogic.PlugIns.GiftCodes.GiftCodeStore.Open(path), Throws.InstanceOf<IOException>());
+        }
+
+        Assert.That(HNMO.GameLogic.PlugIns.GiftCodes.GiftCodeStore.Open(path).Data.IdentitySalt, Is.Not.Empty);
+    }
+
     private static void AssertFinished(Process process)
     {
         var error = process.StandardError.ReadToEndAsync();
