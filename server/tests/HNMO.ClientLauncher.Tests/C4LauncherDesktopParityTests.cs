@@ -222,21 +222,47 @@ public class C4LauncherDesktopParityTests
         Assert.That(exactFit.Environment["HNMO_HOST_NAME"], Is.EqualTo(new string('A', 126) + "\U0001F3F0"));
         Assert.That(exactFit.Environment["HNMO_HOST_NAME"]!.Length, Is.EqualTo(128));
 
-        // Strip bidi embeddings/overrides/isolates (U+202A..U+202E and U+2066..U+2069).
-        var bidiHost = "\u202A\u202B\u202C\u202D\u202E" + "Val\u2066halla\u2067 \u2068MU\u2069";
+        // Strip zero-width, BOM, line/paragraph separators, and bidi controls (matching macOS GameLauncher.cs).
+        var bidiHost = "\uFEFF\u061C\u200B\u200C\u200D\u200E\u200F\u2028\u2029\u202A\u202B\u202C\u202D\u202E" + "Ti\u2066tan\u2067 \u2068MU\u2069";
         var stripped = Launcher.CreateStartInfo(
             gameExePath,
             "play.hnmo.au",
             44406,
             hostName: bidiHost);
-        Assert.That(stripped.Environment["HNMO_HOST_NAME"], Is.EqualTo("Valhalla MU"));
+        Assert.That(stripped.Environment["HNMO_HOST_NAME"], Is.EqualTo("Titan MU"));
 
         var bidiOnly = Launcher.CreateStartInfo(
             gameExePath,
             "play.hnmo.au",
             44406,
-            hostName: "\u202E\r\n   \u2066");
+            hostName: "\uFEFF\u061C\u200B\u2028\u202E\r\n   \u2066");
         Assert.That(bidiOnly.Environment.ContainsKey("HNMO_HOST_NAME"), Is.False);
+
+        // Blank/invisible host name clears stale inherited HNMO_HOST_NAME from parent process environment.
+        var previousHostEnv = Environment.GetEnvironmentVariable("HNMO_HOST_NAME");
+        try
+        {
+            Environment.SetEnvironmentVariable("HNMO_HOST_NAME", "Stale Inherited MU");
+            var clearedBlank = Launcher.CreateStartInfo(
+                gameExePath,
+                "play.hnmo.au",
+                44406,
+                hostName: "   ");
+            Assert.That(clearedBlank.UseShellExecute, Is.False);
+            Assert.That(clearedBlank.Environment.ContainsKey("HNMO_HOST_NAME"), Is.False);
+
+            var clearedNull = Launcher.CreateStartInfo(
+                gameExePath,
+                "play.hnmo.au",
+                44406,
+                hostName: null);
+            Assert.That(clearedNull.UseShellExecute, Is.False);
+            Assert.That(clearedNull.Environment.ContainsKey("HNMO_HOST_NAME"), Is.False);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HNMO_HOST_NAME", previousHostEnv);
+        }
     }
 
     /// <summary>
@@ -250,8 +276,8 @@ public class C4LauncherDesktopParityTests
 
         Assert.That(LauncherLocalization.Get("DeveloperCredit", "en"), Is.EqualTo(expectedEn));
         Assert.That(LauncherLocalization.Get("DeveloperCredit", "vi"), Is.EqualTo(expectedVi));
-        Assert.That(expectedEn, Does.Not.Contain("made by HenryN"));
-        Assert.That(expectedVi, Does.Not.Contain("made by HenryN"));
+        Assert.That(expectedEn, Does.Not.Contain("made " + "by HenryN"));
+        Assert.That(expectedVi, Does.Not.Contain("made " + "by HenryN"));
 
         using var form = new MainForm();
         form.ShowInTaskbar = false;

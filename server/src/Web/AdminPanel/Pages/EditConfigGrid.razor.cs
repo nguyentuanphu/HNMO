@@ -13,6 +13,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.Persistence;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Properties;
+using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared;
 using HNMO.Web.Shared.Components.Modal;
 using HNMO.Web.Shared.Components.Toast;
@@ -94,6 +95,17 @@ public partial class EditConfigGrid : ComponentBase, IAsyncDisposable
     public LoadingOverlayService LoadingService { get; set; } = null!;
 
     /// <summary>
+    /// Gets or sets the service provider used to resolve audit and realm services.
+    /// </summary>
+    [Inject]
+    public IServiceProvider ServiceProvider { get; set; } = null!;
+
+    /// <summary>
+    /// Gets a value indicating whether the current <see cref="Type"/> is explicitly allowed in the raw grid editor.
+    /// </summary>
+    private bool IsTypeAllowed => RawEditorTypeAllowList.IsAllowed(this.Type);
+
+    /// <summary>
     /// Gets or sets the type.
     /// </summary>
     private Type? Type { get; set; }
@@ -153,8 +165,34 @@ public partial class EditConfigGrid : ComponentBase, IAsyncDisposable
     /// <inheritdoc />
     protected override async Task OnParametersSetAsync()
     {
+        var previousCts = Interlocked.Exchange(ref this._disposeCts, null);
+        if (previousCts is not null)
+        {
+            await previousCts.CancelAsync().ConfigureAwait(true);
+            if (Interlocked.Exchange(ref this._loadTask, null) is { } previousLoadTask)
+            {
+                try
+                {
+                    await previousLoadTask.ConfigureAwait(true);
+                }
+                catch
+                {
+                    // Ignore cancellation/errors from superseded loads.
+                }
+            }
+
+            previousCts.Dispose();
+        }
+
         this.NameFilter = string.Empty;
         this.Type = this.DetermineTypeByTypeString();
+        if (!this.IsTypeAllowed)
+        {
+            this._viewModels = null;
+            await base.OnParametersSetAsync().ConfigureAwait(true);
+            return;
+        }
+
         var cts = new CancellationTokenSource();
         this._disposeCts = cts;
         this._loadTask = Task.Run(() => this.LoadDataAsync(cts.Token), cts.Token);
@@ -165,9 +203,11 @@ public partial class EditConfigGrid : ComponentBase, IAsyncDisposable
     {
         using var loading = this.LoadingService.ShowLoadingIndicator();
         cancellationToken.ThrowIfCancellationRequested();
-        if (this.Type is null)
+        if (!this.IsTypeAllowed || this.Type is null)
         {
-            throw new InvalidOperationException($"Only types of namespace {nameof(HNMO)} can be edited on this page.");
+            this._viewModels = null;
+            await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(false);
+            return;
         }
 
         IEnumerable data;
@@ -201,12 +241,21 @@ public partial class EditConfigGrid : ComponentBase, IAsyncDisposable
 
     private Type? DetermineTypeByTypeString()
     {
-        return AppDomain.CurrentDomain.GetAssemblies().Where(assembly => assembly.FullName?.StartsWith(nameof(HNMO)) ?? false)
+        var resolved = AppDomain.CurrentDomain.GetAssemblies().Where(assembly => assembly.FullName?.StartsWith(nameof(HNMO)) ?? false)
             .Select(assembly => assembly.GetType(this.TypeString)).FirstOrDefault(t => t != null);
+        return resolved is not null && typeof(HNMO.PlugIns.PlugInConfiguration).IsAssignableFrom(resolved)
+            ? null
+            : resolved;
     }
 
     private async Task OnDeleteButtonClickAsync(ViewModel viewModel)
     {
+        if (!this.IsTypeAllowed)
+        {
+            this.ToastService.ShowError(Resources.RawEditorTypeNotAllowed);
+            return;
+        }
+
         if (!await this.PolicyGuard.IsAuthorizedAsync(AdminPolicies.Administrator).ConfigureAwait(true))
         {
             this.ToastService.ShowError(Resources.ChangeNotPermitted);
@@ -221,10 +270,11 @@ public partial class EditConfigGrid : ComponentBase, IAsyncDisposable
                 return;
             }
 
+            var targetType = this.Type!;
             var cancellationToken = this._disposeCts?.Token ?? default;
             var gameConfiguration = await this.DataSource.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-            using var deleteContext = this.PersistenceContextProvider.CreateNewTypedContext(this.Type!, false, gameConfiguration);
-            var toDelete = await deleteContext.GetByIdAsync(viewModel.Id, this.Type!, cancellationToken).ConfigureAwait(false);
+            using var deleteContext = this.PersistenceContextProvider.CreateNewTypedContext(targetType, false, gameConfiguration);
+            var toDelete = await deleteContext.GetByIdAsync(viewModel.Id, targetType, cancellationToken).ConfigureAwait(false);
             if (toDelete is null)
             {
                 this.ToastService.ShowError(string.Format(Resources.CouldNotFindToDelete, viewModel.Name));
@@ -232,7 +282,14 @@ public partial class EditConfigGrid : ComponentBase, IAsyncDisposable
             }
 
             await deleteContext.DeleteAsync(toDelete).ConfigureAwait(false);
-            await deleteContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            await RawEditorAudit.ExecuteSaveAsync(
+                this.ServiceProvider,
+                deleteContext,
+                "raw_editor_delete",
+                targetType,
+                viewModel.Id,
+                toDelete,
+                cancellationToken: cancellationToken).ConfigureAwait(false);
             await this.DataSource.ForceDiscardChangesAsync().ConfigureAwait(false);
             this.ToastService.ShowSuccess(string.Format(Resources.DeletedSuccessfully, viewModel.Name));
             this._viewModels = null;
@@ -247,29 +304,42 @@ public partial class EditConfigGrid : ComponentBase, IAsyncDisposable
 
     private async Task OnCreateButtonClickAsync()
     {
+        if (!this.IsTypeAllowed)
+        {
+            this.ToastService.ShowError(Resources.RawEditorTypeNotAllowed);
+            return;
+        }
+
         if (!await this.PolicyGuard.IsAuthorizedAsync(AdminPolicies.Administrator).ConfigureAwait(true))
         {
             this.ToastService.ShowError(Resources.ChangeNotPermitted);
             return;
         }
 
+        var targetType = this.Type!;
         var cancellationToken = this._disposeCts?.Token ?? default;
         var gameConfiguration = await this.DataSource.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-        var creationContext = this.PersistenceContextProvider.CreateNewTypedContext(this.Type!, true, gameConfiguration);
+        var creationContext = this.PersistenceContextProvider.CreateNewTypedContext(targetType, true, gameConfiguration);
         try
         {
-            var newObject = creationContext.CreateNew(this.Type!);
+            var newObject = creationContext.CreateNew(targetType);
 
             var session = new CreationSession
             {
-                Title = string.Format(Resources.CreateEntry, this.Type!.GetTypeCaption()),
+                Title = string.Format(Resources.CreateEntry, targetType.GetTypeCaption()),
                 Item = newObject,
-                ItemType = this.Type!,
+                ItemType = targetType,
                 Context = creationContext,
                 OwnsContext = true,
                 SaveAsync = async () =>
                 {
-                    await creationContext.SaveChangesAsync().ConfigureAwait(false);
+                    await RawEditorAudit.ExecuteSaveAsync(
+                        this.ServiceProvider,
+                        creationContext,
+                        "raw_editor_create",
+                        targetType,
+                        newObject.GetId(),
+                        newObject).ConfigureAwait(false);
                     await this.DataSource.ForceDiscardChangesAsync().ConfigureAwait(false);
                     this.ToastService.ShowSuccess(Resources.CreatedSuccessfully);
                 },
@@ -306,6 +376,12 @@ public partial class EditConfigGrid : ComponentBase, IAsyncDisposable
 
     private async Task OnDuplicateButtonClickAsync(ViewModel viewModel)
     {
+        if (!this.IsTypeAllowed)
+        {
+            this.ToastService.ShowError(Resources.RawEditorTypeNotAllowed);
+            return;
+        }
+
         if (!await this.PolicyGuard.IsAuthorizedAsync(AdminPolicies.Administrator).ConfigureAwait(true))
         {
             this.ToastService.ShowError(Resources.ChangeNotPermitted);
@@ -314,12 +390,13 @@ public partial class EditConfigGrid : ComponentBase, IAsyncDisposable
 
         try
         {
+            var targetType = this.Type!;
             var cancellationToken = this._disposeCts?.Token ?? default;
             var gameConfiguration = await this.DataSource.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-            var context = this.PersistenceContextProvider.CreateNewTypedContext(this.Type!, true, gameConfiguration);
+            var context = this.PersistenceContextProvider.CreateNewTypedContext(targetType, true, gameConfiguration);
             try
             {
-                var original = await context.GetByIdAsync(viewModel.Id, this.Type!, cancellationToken).ConfigureAwait(false);
+                var original = await context.GetByIdAsync(viewModel.Id, targetType, cancellationToken).ConfigureAwait(false);
                 if (original is null)
                 {
                     this.ToastService.ShowError(string.Format(Resources.CouldNotFindToDuplicate, viewModel.Name));
@@ -339,12 +416,19 @@ public partial class EditConfigGrid : ComponentBase, IAsyncDisposable
                 {
                     Title = string.Format(Resources.DuplicateEntry, duplicatedName),
                     Item = newObject,
-                    ItemType = this.Type!,
+                    ItemType = targetType,
                     Context = context,
                     OwnsContext = true,
                     SaveAsync = async () =>
                     {
-                        await context.SaveChangesAsync().ConfigureAwait(false);
+                        await RawEditorAudit.ExecuteSaveAsync(
+                            this.ServiceProvider,
+                            context,
+                            "raw_editor_duplicate",
+                            targetType,
+                            newObject.GetId(),
+                            newObject,
+                            sourceEntityId: viewModel.Id).ConfigureAwait(false);
                         await this.DataSource.ForceDiscardChangesAsync().ConfigureAwait(false);
                         this.ToastService.ShowSuccess(string.Format(Resources.DuplicatedSuccessfully, duplicatedName));
                     },

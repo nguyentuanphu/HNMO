@@ -17,21 +17,21 @@
             <h2 class="h5 card-title mb-2">@(isVi ? "Hãy tạo tài khoản chủ máy trước" : "Create the host account first")</h2>
             <p class="text-secondary small mb-3">
                 @(isVi
-                    ? "Bảng quản trị sẽ khóa cho đến khi bạn tạo tài khoản chủ máy đầu tiên trên trang điều khiển."
-                    : "The admin panel stays locked until you create the first host account on the control page.")
+                    ? "Bảng quản trị sẽ khóa cho đến khi bạn tạo tài khoản chủ máy đầu tiên."
+                    : "The admin panel stays locked until you create the first host account.")
             </p>
             @if (!this.IsFromAfar)
             {
-                <a class="btn btn-primary w-100" href="@this._controlUrl">
-                    @(isVi ? "Mở trang điều khiển (/control)" : "Open control page (/control)")
+                <a class="btn btn-primary w-100" href="@this._createAccountUrl">
+                    @(isVi ? "Tạo tài khoản chủ máy" : "Create host account")
                 </a>
             }
             else
             {
                 <div class="alert alert-info mb-0 small">
                     @(isVi
-                        ? "Hãy mở http://127.0.0.1:8080/control trên máy chủ để tạo tài khoản chủ máy."
-                        : "Open http://127.0.0.1:8080/control on the host computer to create the host account.")
+                        ? $"Hãy mở {this._localCreateAccountUrl} trên máy chủ để tạo tài khoản chủ máy."
+                        : $"Open {this._localCreateAccountUrl} on the host computer to create the host account.")
                 </div>
             }
         }
@@ -49,7 +49,15 @@
             }
             @if (this._googleErrorMessage is { } googleError)
             {
-                <div id="google-login-error" class="alert alert-danger py-2" role="alert">@googleError</div>
+                <div id="google-login-error" class="alert alert-danger py-2 d-flex flex-column gap-2" role="alert">
+                    <div>@googleError</div>
+                    @if (this._canUseGoogle)
+                    {
+                        <div>
+                            <a id="google-retry-btn" class="btn btn-sm btn-outline-danger" href="@this.GetGoogleSignInHref()">@Resources.GoogleSignInTryAgain</a>
+                        </div>
+                    }
+                </div>
             }
             @if (this._canUseGoogle)
             {

@@ -7,9 +7,12 @@ namespace HNMO.GameLogic.PlugIns;
 using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Threading;
+using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.Persistence;
 using HNMO.PlugIns;
+using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// Scheduled daily archival plug-in that moves finished seasonal/race entries and expired gift-code claims older than
@@ -28,7 +31,7 @@ public sealed class HnmoStateRetentionPlugIn :
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = false };
 
-    private DateTime _lastTickUtc = DateTime.MinValue;
+    private long _lastTickTicks;
 
     /// <inheritdoc />
     public HnmoStateRetentionConfiguration? Configuration { get; set; }
@@ -46,19 +49,29 @@ public sealed class HnmoStateRetentionPlugIn :
     public object CreateDefaultConfig() => new HnmoStateRetentionConfiguration();
 
     /// <inheritdoc />
-    public void ForceStart() => this._lastTickUtc = DateTime.MinValue;
+    public void ForceStart() => Interlocked.Exchange(ref this._lastTickTicks, 0);
 
     /// <inheritdoc />
     public ValueTask ExecuteTaskAsync(GameContext gameContext)
     {
         var now = DateTime.UtcNow;
-        if (now - this._lastTickUtc < TimeSpan.FromHours(6))
+        var last = Interlocked.Read(ref this._lastTickTicks);
+        if (now.Ticks - last < TimeSpan.FromHours(6).Ticks)
         {
             return ValueTask.CompletedTask;
         }
 
-        this._lastTickUtc = now;
-        this.ArchiveNow(now);
+        try
+        {
+            this.ArchiveNow(now);
+            Interlocked.Exchange(ref this._lastTickTicks, now.Ticks);
+        }
+        catch (Exception ex)
+        {
+            gameContext.LoggerFactory.CreateLogger<HnmoStateRetentionPlugIn>()
+                .LogWarning(ex, "Player state archival failed; it will retry on the next tick.");
+        }
+
         return ValueTask.CompletedTask;
     }
 
@@ -71,9 +84,20 @@ public sealed class HnmoStateRetentionPlugIn :
         var days = Math.Max(1, cfg.ArchiveFinishedDataAfterDays);
         var cutoff = utcNow.AddDays(-days);
         var store = HnmoStateStore.Open(cfg.FileName);
-        var backendCount = store is not null
-            ? HnmoPlayerStateRowStoreRegistry.GetBackend(store.FilePath).ArchiveExpired(cutoff)
-            : HnmoPlayerStateRowStoreRegistry.ArchiveAll(cutoff);
+        int backendCount;
+        if (store is not null)
+        {
+            var backend = HnmoPlayerStateRowStoreRegistry.GetBackend(store.FilePath);
+            // ActivityLog entries already bake their retention TTL into expires_at_utc, so archive them at utcNow
+            // instead of waiting an extra ArchiveFinishedDataAfterDays window.
+            backendCount = backend.ArchiveExpired(utcNow, ActivityLogStore.FeatureKey);
+            backendCount += backend.ArchiveExpired(cutoff);
+        }
+        else
+        {
+            backendCount = HnmoPlayerStateRowStoreRegistry.ArchiveAll(utcNow, ActivityLogStore.FeatureKey);
+            backendCount += HnmoPlayerStateRowStoreRegistry.ArchiveAll(cutoff);
+        }
 
         if (store is not null)
         {

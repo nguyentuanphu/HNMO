@@ -39,6 +39,10 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
 
     private bool _isDead;
 
+    private EventHandler? _featureGateHandler;
+
+    private int _offlevelStopRequested;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="OfflinePlayerMuHelper"/> class.
     /// </summary>
@@ -73,6 +77,24 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
     /// <summary>Starts the AI loop and a separate pet AI.</summary>
     public void Start()
     {
+        if (!this._player.RespawnAndContinue && !this._player.IsOffTrade)
+        {
+            if (!HubFeatureGate.Default.IsFeatureAllowed("ultimate-autoplay:offlevel"))
+            {
+                this.TriggerStopOfflevelOnRevoke();
+                return;
+            }
+
+            this._featureGateHandler = (_, _) =>
+            {
+                if (!HubFeatureGate.Default.IsFeatureAllowed("ultimate-autoplay:offlevel"))
+                {
+                    this.TriggerStopOfflevelOnRevoke();
+                }
+            };
+            HubFeatureGate.Default.FeatureAvailabilityChanged += this._featureGateHandler;
+        }
+
         _ = this._petHandler.InitializeAsync();
         this._loopTask = this.RunLoopAsync(this._cts.Token);
     }
@@ -108,11 +130,42 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
     {
         if (disposing)
         {
+            if (this._featureGateHandler is { } handler)
+            {
+                HubFeatureGate.Default.FeatureAvailabilityChanged -= handler;
+                this._featureGateHandler = null;
+            }
+
             this._player.Died -= this._deathHandler;
             this._cts.Dispose();
         }
 
         base.Dispose(disposing);
+    }
+
+    private void TriggerStopOfflevelOnRevoke()
+    {
+        if (Interlocked.CompareExchange(ref this._offlevelStopRequested, 1, 0) != 0)
+        {
+            return;
+        }
+
+        _ = Task.Run(this.StopOfflevelOnRevokeAsync);
+    }
+
+    private async Task StopOfflevelOnRevokeAsync()
+    {
+        try
+        {
+            if (this._player.AccountLoginName is { Length: > 0 } loginName)
+            {
+                await this._player.GameContext.OfflinePlayerManager.StopAsync(loginName).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex)
+        {
+            this._player.Logger.LogWarning(ex, "Error stopping /offlevel session on feature revoke for {AccountLoginName}.", this._player.AccountLoginName);
+        }
     }
 
     private void OnPlayerDied(DeathInformation e)
@@ -172,6 +225,14 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
 
         if (cancellationToken.IsCancellationRequested)
         {
+            return;
+        }
+
+        if (!this._player.RespawnAndContinue
+            && !this._player.IsOffTrade
+            && !HubFeatureGate.Default.IsFeatureAllowed("ultimate-autoplay:offlevel"))
+        {
+            this.TriggerStopOfflevelOnRevoke();
             return;
         }
 

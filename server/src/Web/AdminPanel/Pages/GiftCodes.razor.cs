@@ -34,6 +34,7 @@ public partial class GiftCodes : ComponentBase
     internal const int LogShown = 200;
 
     private readonly List<string> _errors = new();
+    private HNMO.DataModel.Configuration.GameConfiguration? _gameConfiguration;
     private GiftCodesConfiguration? _configuration;
     private GiftCodeEngine? _engine;
     private CodeDraft? _draft;
@@ -67,7 +68,7 @@ public partial class GiftCodes : ComponentBase
     /// <param name="others">The other codes of the store (normalized), which the code must not repeat.</param>
     /// <param name="zone">The time zone of the dates.</param>
     /// <returns>The errors; none when it's valid.</returns>
-    internal static List<string> Validate(CodeDraft draft, ISet<string> others, TimeZoneInfo zone)
+    internal static List<string> Validate(CodeDraft draft, ISet<string> others, TimeZoneInfo zone, HNMO.DataModel.Configuration.GameConfiguration? gameConfiguration = null)
     {
         var errors = new List<string>();
         var code = draft.Code;
@@ -154,6 +155,11 @@ public partial class GiftCodes : ComponentBase
             if (item.Group is < 0 or > 15 || item.Number is < 0 or > 511 || item.Level > 15 || item.Count is < 1 or > 50 || item.OptionLevel > 7 || item.ExcellentOptions > 63)
             {
                 errors.Add(string.Format(CultureInfo.CurrentCulture, Resources.GiftCodesErrorItem, item.Group, item.Number));
+            }
+            else if (gameConfiguration is not null
+                && gameConfiguration.Items.FirstOrDefault(d => d.Group == item.Group && d.Number == item.Number) is { IsActive: false })
+            {
+                errors.Add(string.Format(CultureInfo.CurrentCulture, Resources.GiftCodesErrorInactiveItem, item.Group, item.Number));
             }
         }
 
@@ -320,6 +326,9 @@ public partial class GiftCodes : ComponentBase
             // The codes live in the store; a copy of the settings, so that an unsaved edit doesn't change it.
             var live = JsonSerializer.Deserialize<GiftCodesConfiguration>(JsonSerializer.Serialize(configuration)) ?? new GiftCodesConfiguration();
             this._engine = new GiftCodeEngine(live, GiftCodeStore.Open(live.FileName));
+
+            using var context = this.PersistenceContextProvider.CreateNewContext();
+            this._gameConfiguration = (await context.GetAsync<HNMO.DataModel.Configuration.GameConfiguration>().ConfigureAwait(true)).FirstOrDefault();
         }
         catch (Exception ex)
         {
@@ -513,7 +522,7 @@ public partial class GiftCodes : ComponentBase
             }
         }
 
-        this._errors.AddRange(Validate(draft, others, engine.Clock.TimeZone));
+        this._errors.AddRange(Validate(draft, others, engine.Clock.TimeZone, this._gameConfiguration));
         if (this._errors.Count > 0)
         {
             return;

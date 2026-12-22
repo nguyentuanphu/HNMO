@@ -18,17 +18,61 @@ public class TradeCancelAction : BaseTradeAction
     public async ValueTask CancelTradeAsync(ITrader trader)
     {
         using var loggerScope = (trader as Player)?.Logger.BeginScope(this.GetType());
-        var tradingPartner = trader.TradingPartner;
-        if (tradingPartner != null)
+        var session = trader.TradeSession;
+        if (session is null)
         {
-            await base.CancelTradeAsync(tradingPartner).ConfigureAwait(false);
-            await base.CancelTradeAsync(trader).ConfigureAwait(false);
-            await trader.InvokeViewPlugInAsync<ITradeFinishedPlugIn>(p => p.TradeFinishedAsync(TradeResult.Cancelled)).ConfigureAwait(false);
-            await tradingPartner.InvokeViewPlugInAsync<ITradeFinishedPlugIn>(p => p.TradeFinishedAsync(TradeResult.Cancelled)).ConfigureAwait(false);
+            if (trader.TradingPartner is { } legacyPartner
+                && ReferenceEquals(legacyPartner.TradingPartner, trader)
+                && legacyPartner.TradeSession is null)
+            {
+                await base.CancelTradeAsync(legacyPartner).ConfigureAwait(false);
+                await base.CancelTradeAsync(trader).ConfigureAwait(false);
+                await trader.InvokeViewPlugInAsync<ITradeFinishedPlugIn>(p => p.TradeFinishedAsync(TradeResult.Cancelled)).ConfigureAwait(false);
+                await legacyPartner.InvokeViewPlugInAsync<ITradeFinishedPlugIn>(p => p.TradeFinishedAsync(TradeResult.Cancelled)).ConfigureAwait(false);
+                return;
+            }
+
+            if (trader.PlayerState.CurrentState == PlayerState.TradeRequested
+                || trader.PlayerState.CurrentState == PlayerState.TradeOpened
+                || trader.PlayerState.CurrentState == PlayerState.TradeButtonPressed)
+            {
+                await base.CancelTradeAsync(trader).ConfigureAwait(false);
+                await trader.InvokeViewPlugInAsync<ITradeFinishedPlugIn>(p => p.TradeFinishedAsync(TradeResult.Cancelled)).ConfigureAwait(false);
+                return;
+            }
+
+            trader.Logger.LogWarning($"Trader {trader?.Name} invoked CancelTrade, but it probably wasn't in a trade (TradeSession = null).");
+            return;
         }
-        else
+
+        var tradingPartner = session.GetPartner(trader);
+        if (tradingPartner is null)
         {
-            trader.Logger.LogWarning($"Trader {trader?.Name} invoked CancelTrade, but it probably wasn't in a trade (TradingPartner = null).");
+            await this.CancelTradeAsync(trader, expectedSession: session).ConfigureAwait(false);
+            return;
+        }
+
+        if (!session.TryClose())
+        {
+            if (ReferenceEquals(trader.TradeSession, session))
+            {
+                await this.CancelTradeAsync(trader, expectedSession: session).ConfigureAwait(false);
+            }
+
+            return;
+        }
+
+        var cancelledPartner = false;
+        if (ReferenceEquals(tradingPartner.TradeSession, session))
+        {
+            cancelledPartner = await this.CancelTradeAsync(tradingPartner, expectedSession: session).ConfigureAwait(false);
+        }
+
+        await this.CancelTradeAsync(trader, expectedSession: session).ConfigureAwait(false);
+        await trader.InvokeViewPlugInAsync<ITradeFinishedPlugIn>(p => p.TradeFinishedAsync(TradeResult.Cancelled)).ConfigureAwait(false);
+        if (cancelledPartner)
+        {
+            await tradingPartner.InvokeViewPlugInAsync<ITradeFinishedPlugIn>(p => p.TradeFinishedAsync(TradeResult.Cancelled)).ConfigureAwait(false);
         }
     }
 }

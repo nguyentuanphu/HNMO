@@ -30,6 +30,13 @@
 	border-color: #000000;
 	background-color: rgba(0, 0, 0, 204);
 }
+#panel.compact {
+	top: 304px;
+	height: 126px;
+}
+#panel.compact #back {
+	height: 126px;
+}
 #frame_up, .frame-middle, #frame_down, .line, .arrow { display: none; }
 .frame-middles, .lines { position: static; }
 

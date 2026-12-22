@@ -126,6 +126,13 @@ public static class GiftCodeRewards
                 continue;
             }
 
+            if (!definition.IsActive)
+            {
+                player.Logger.LogWarning("Gift codes: the reward item {Group} {Number} is inactive in this realm; delivery refused.", entry.Group, entry.Number);
+                await TakeBackAsync().ConfigureAwait(false);
+                return false;
+            }
+
             var level = Math.Min(entry.Level, definition.MaximumItemLevel);
             var specification = new ItemSpecification((byte)entry.Group, entry.Number, level, entry.Skill, entry.Luck, entry.OptionLevel, entry.ExcellentOptions);
             if (!GameMasterItemFactory.IsValid(definition, specification))
@@ -214,7 +221,7 @@ public static class GiftCodeRewards
         if (reward.IsGiftCode)
         {
             // K4: the weekly gift summary counts the items a player really got, not the most the code can give.
-            GiftCodeClaimAudit.Record(new GiftCodeClaim(reward.Reference, reward.Code, reward.GrantedBy, reward.Reason, player.Account?.LoginName ?? string.Empty, player.SelectedCharacter?.Name, added.Count, 0, DateTime.UtcNow));
+            GiftCodeClaimAudit.Record(new GiftCodeClaim(reward.Reference, reward.Code, reward.GrantedBy, reward.Reason, player.Account?.LoginName ?? string.Empty, player.SelectedCharacter?.Name, added.Count, 0, DateTime.UtcNow, null, reward.Zen));
         }
 
         return true;

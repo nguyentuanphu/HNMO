@@ -2166,6 +2166,9 @@
   <data name="DiscordInvalidId" xml:space="preserve">
     <value>'{0}' không phải mã định danh Discord hợp lệ.</value>
   </data>
+  <data name="DiscordInvalidWebhookUrl" xml:space="preserve">
+    <value>URL webhook Discord cho {0} phải dùng https:// trên discord.com, discordapp.com, ptb.discord.com hoặc canary.discord.com với đường dẫn /api/webhooks/&lt;id&gt;/&lt;token&gt;.</value>
+  </data>
   <data name="DiscordDefinedElsewhere" xml:space="preserve">
     <value>Được đặt bởi biến môi trường hoặc nguồn cấu hình khác, được ưu tiên hơn trang này.</value>
   </data>
@@ -4785,7 +4788,7 @@
     <value>Cách sử dụng trang này</value>
   </data>
   <data name="HostSettingsHelpBody" xml:space="preserve">
-    <value>Mọi cài đặt máy chủ được lưu trong một tệp (save/hnmo-settings.json). Các thay đổi được kiểm tra hợp lệ trước khi lưu. Thay đổi về cổng, URL, đường dẫn và kết nối cơ sở dữ liệu sẽ có hiệu lực sau khi bấm Khởi động lại HNMO.</value>
+    <value>Mọi cài đặt máy chủ được lưu trong một tệp (save/hnmo-settings.json). Các thay đổi được kiểm tra hợp lệ trước khi lưu. Thay đổi về cổng, URL, đường dẫn và kết nối cơ sở dữ liệu sẽ có hiệu lực sau khi bấm Khởi động lại HNMO. Máy nhà + Tailscale: chỉ dùng Share cho riêng máy game này (không mời vào toàn bộ tailnet). VPS có IP/tên miền công khai: bạn bè vào thẳng, không cần Tailscale.</value>
   </data>
   <data name="HostSettingsRestartNote" xml:space="preserve">
     <value>Thay đổi về cổng, URL, đường dẫn hoặc kết nối cơ sở dữ liệu cần khởi động lại để có hiệu lực.</value>
@@ -5084,7 +5087,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Thiết lập trần cấp/reset theo top máy chủ, hệ số EXP đuổi kịp theo bậc và lượt reset thưởng mỗi ngày để người chơi mới bắt kịp mà không vượt mặt người chơi cũ.</value>
   </data>
   <data name="PageHelpTextCrashWatch" xml:space="preserve">
-    <value>Theo dõi trạng thái hoạt động của máy chủ game và cấu hình tự khởi động lại khi gặp sự cố. Chỉnh ngưỡng kiểm tra và webhook cảnh báo cẩn thận trên máy chủ đang chạy.</value>
+    <value>Theo dõi trạng thái hoạt động của máy chủ game và cấu hình tự khởi động lại khi gặp sự cố. Chỉnh ngưỡng khởi động lại cẩn thận trên máy chủ đang chạy.</value>
   </data>
   <data name="PageHelpTextCustomRanks" xml:space="preserve">
     <value>Tùy chỉnh các bậc danh hiệu (tên EN/VI, màu huy hiệu, chỉ số cộng thêm và mốc mở khóa) hiển thị trên nhân vật và bảng danh hiệu trong game.</value>
@@ -5185,12 +5188,6 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="PageHelpTextWorlds" xml:space="preserve">
     <value>Tạo và quản lý các máy chủ/cụm thế giới độc lập, mẫu cấu hình khởi đầu, đếm ngược giờ mở cửa theo giờ Sydney và chuyển nhân vật an toàn.</value>
   </data>
-  <data name="PageHelpHintLanguageEn" xml:space="preserve">
-    <value>Chuyển nhãn giao diện trang này sang tiếng Anh.</value>
-  </data>
-  <data name="PageHelpHintLanguageVi" xml:space="preserve">
-    <value>Chuyển nhãn giao diện trang này sang tiếng Việt.</value>
-  </data>
   <data name="PageHelpHintAdd" xml:space="preserve">
     <value>Thêm một mục hoặc vật phẩm mới vào danh sách.</value>
   </data>
@@ -5211,7 +5208,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="SharedSettingsButton" xml:space="preserve"><value>Cài đặt chung</value></data>
   <data name="SharedSettingsButtonHint" xml:space="preserve"><value>Cả hai season: tài khoản, xu, trang web, tin tức, cấm, người quản trị và cài đặt máy chủ.</value></data>
   <data name="SeasonBadgeTitle" xml:space="preserve"><value>Trang quản trị này cài đặt {0}</value></data>
-  <data name="HostSettingsHostOnly" xml:space="preserve"><value>Chỉ đổi được cài đặt máy chủ trên chính máy chủ: mở trang quản trị ở đó (http://localhost:8095). Phần này đổi cổng, thư mục, mật khẩu cơ sở dữ liệu và gói máy chủ.</value></data>
+  <data name="HostSettingsHostOnly" xml:space="preserve"><value>Chỉ đổi được cài đặt máy chủ trên chính máy chủ: mở trang quản trị ở đó (http://127.0.0.1:8095). Phần này đổi cổng, thư mục, mật khẩu cơ sở dữ liệu và gói máy chủ.</value></data>
   <data name="AccountCoinHistoryStackUnlock" xml:space="preserve">
     <value>Mở khoá chồng đồ</value>
   </data>
@@ -5220,6 +5217,9 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   </data>
   <data name="AccountCoinHistoryMarketAccess" xml:space="preserve">
     <value>Phí vào chợ</value>
+  </data>
+  <data name="AccountCoinHistoryEscrow" xml:space="preserve">
+    <value>Hợp đồng ký gửi ({0})</value>
   </data>
   <data name="ArenaButton" xml:space="preserve">
     <value>Đấu trường</value>
@@ -5234,13 +5234,25 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Trình khởi động chạy thêm Đấu trường HNMO (database riêng, cổng connect server +200, trang quản trị cách hai cổng; dùng chung tài khoản). Khởi động lại HNMO sau khi đổi.</value>
   </data>
   <data name="ArenaAutoDisabledNotice" xml:space="preserve">
-    <value>Cấu hình 1.0.7 cũ đang bật Đấu trường (Arena) khi Season 6.3 hoặc Season 9 đang tắt. Theo quy tắc 1.0.8 (&quot;Đấu trường yêu cầu bật cả Season 6.3 và Season 9.&quot;), Đấu trường tạm giữ ở trạng thái tắt cho đến khi bạn bật cả hai season hoặc lưu lại cấu hình này.</value>
+    <value>Cấu hình 1.0.7 cũ đang bật Đấu trường (Arena) khi chưa bật Classic hoặc cả Season 6.3 và Season 9. Theo quy tắc 1.0.8 (&quot;Đấu trường yêu cầu bật Classic hoặc cả Season 6.3 và Season 9.&quot;), Đấu trường tạm giữ ở trạng thái tắt cho đến khi bạn bật Classic hoặc cả hai season, hoặc lưu lại cấu hình này.</value>
   </data>
   <data name="AccountCaseConflictNotice" xml:space="preserve">
     <value>Phát hiện {0} tài khoản trong {1} nhóm trùng tên đăng nhập khi bỏ phân biệt hoa/thường. Chỉ mục duy nhất không phân biệt hoa/thường chưa thể tạo cho đến khi bạn đổi tên thủ công. Tài khoản đăng ký mới vẫn kiểm tra không phân biệt hoa/thường.</value>
   </data>
   <data name="AccountCaseConflictAccountsLabel" xml:space="preserve">
     <value>Các tài khoản bị trùng cần đổi tên thủ công:</value>
+  </data>
+  <data name="ClassicButton" xml:space="preserve">
+    <value>Cổ điển 0.97d</value>
+  </data>
+  <data name="ClassicButtonHint" xml:space="preserve">
+    <value>Máy chủ Cổ điển 0.97d độc lập: 4 lớp nhân vật (DW, DK, Elf, MG), Huyết Lâu 1-6 và Quảng Trường Quỷ 1-4.</value>
+  </data>
+  <data name="ClassicOff" xml:space="preserve">
+    <value>Đang tắt: bật &quot;Cổ điển 0.97d&quot; trong trang Các Season rồi khởi động lại HNMO.</value>
+  </data>
+  <data name="ClassicEnabledHint" xml:space="preserve">
+    <value>Trình khởi động chạy thêm máy chủ Cổ điển 0.97d (database riêng, cổng connect server +300, trang quản trị cách ba cổng; dùng chung tài khoản và coin, còn nhân vật và VIP riêng từng máy chủ). Khởi động lại HNMO sau khi đổi.</value>
   </data>
   <data name="PageHelpTextBugReports" xml:space="preserve">
     <value>Báo lỗi người chơi gửi từ trong game (🐞). Xác nhận, đánh dấu đã sửa, không phải lỗi hoặc trùng, và trả lời: người chơi thấy trong game. Lỗi được xác nhận nhận phần thưởng bạn đặt trong Plugins (Báo lỗi HNMO). "Gửi cho nhà phát triển HNMO" gửi báo lỗi (không có tài khoản, email hay IP) tới nhà phát triển HNMO, kèm tên trong gói máy chủ của server.</value>
@@ -5291,7 +5303,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Season 6.3 luôn chạy làm thế giới chính giữ tài khoản dùng chung, coin và cài đặt website. Bật hoặc tắt Season 9 / Arena tại đây, bấm Lưu rồi khởi động lại HNMO để áp dụng.</value>
   </data>
   <data name="SeasonsHostOnly" xml:space="preserve">
-    <value>Chỉ có thể lưu thay đổi bật/tắt Season ngay trên máy chủ gốc (vd: http://localhost:8095/seasons). Hiện đang ở chế độ chỉ xem.</value>
+    <value>Chỉ có thể lưu thay đổi bật/tắt Season ngay trên máy chủ gốc (vd: http://127.0.0.1:8095/seasons). Hiện đang ở chế độ chỉ xem.</value>
   </data>
   <data name="SeasonsPrimaryBadge" xml:space="preserve">
     <value>Chính (luôn bật)</value>
@@ -5578,10 +5590,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="AdminUsersManageInTeam" xml:space="preserve">
     <value>Quản lý thành viên, vai trò và khóa API ở</value>
   </data>
-  <data name="PoweredByHnmo" xml:space="preserve">
-    <value>Vận hành bởi HNMO</value>
-  </data>
-  <data name="PoweredByHnmoMadeBy" xml:space="preserve">
+  <data name="PoweredByHnmoDevelopedBy" xml:space="preserve">
     <value>Vận hành bởi HNMO, phát triển bởi HenryN</value>
   </data>
   <data name="ConfigurationSearchItemGroup" xml:space="preserve">
@@ -5758,6 +5767,12 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="GoogleSignInErrorAccountDisabled" xml:space="preserve">
     <value>Tài khoản quản trị này đang bị khóa.</value>
   </data>
+  <data name="GoogleSignInErrorHubAccountDisabled" xml:space="preserve">
+    <value>Tài khoản HNMO Hub / Google này đã bị vô hiệu hóa. Hãy liên hệ hỗ trợ HNMO hoặc dùng tài khoản khác.</value>
+  </data>
+  <data name="GoogleSignInErrorMachineOwned" xml:space="preserve">
+    <value>Máy này đã được liên kết với một tài khoản HNMO Hub khác. Hãy đăng nhập bằng đúng tài khoản Google đó hoặc liên hệ hỗ trợ HNMO.</value>
+  </data>
   <data name="GoogleSignInErrorLockedOut" xml:space="preserve">
     <value>Tài khoản quản trị này tạm thời bị khóa. Vui lòng thử lại sau.</value>
   </data>
@@ -5766,6 +5781,27 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   </data>
   <data name="GoogleSignInErrorConflict" xml:space="preserve">
     <value>Tài khoản Google này đã được liên kết với một quản trị viên khác.</value>
+  </data>
+  <data name="GoogleSignInErrorCookieMissing" xml:space="preserve">
+    <value>Thiếu cookie phiên đăng nhập Google. Hãy đảm bảo trình duyệt bật cookie và giữ nguyên cùng một địa chỉ (ví dụ 127.0.0.1, không chuyển giữa localhost và 127.0.0.1), rồi thử lại.</value>
+  </data>
+  <data name="GoogleSignInErrorSessionExpired" xml:space="preserve">
+    <value>Phiên đăng nhập Google đã hết hạn, bị tải lại trang, hoặc kéo dài quá 5 phút. Vui lòng thử lại.</value>
+  </data>
+  <data name="GoogleSignInErrorStateMismatch" xml:space="preserve">
+    <value>Không thể xác minh đăng nhập Google vì trạng thái trình duyệt không khớp. Vui lòng thử lại.</value>
+  </data>
+  <data name="GoogleSignInErrorOriginMismatch" xml:space="preserve">
+    <value>Google quay về một địa chỉ khác với địa chỉ bắt đầu đăng nhập (ví dụ localhost thay vì 127.0.0.1). Hãy dùng cùng một địa chỉ và thử lại.</value>
+  </data>
+  <data name="GoogleSignInErrorMissingCode" xml:space="preserve">
+    <value>Google không trả về mã xác nhận đăng nhập. Vui lòng thử lại.</value>
+  </data>
+  <data name="GoogleSignInErrorExchangeFailed" xml:space="preserve">
+    <value>Xác minh đăng nhập Google thất bại. Vui lòng thử lại hoặc đăng nhập bằng tên và mật khẩu. (Chi tiết đã được ghi vào nhật ký máy chủ.)</value>
+  </data>
+  <data name="GoogleSignInTryAgain" xml:space="preserve">
+    <value>Thử lại</value>
   </data>
   <data name="GoogleInviteStorageUnavailable" xml:space="preserve">
     <value>Bộ nhớ liên kết đăng nhập ngoài hiện không khả dụng.</value>
@@ -5944,14 +5980,20 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="GoogleNoticeAccountLink" xml:space="preserve">
     <value>Bảo mật tài khoản</value>
   </data>
-  <data name="ClassicButton" xml:space="preserve">
-    <value>Classic 0.97d</value>
+  <data name="CashShopIssueInactiveItem" xml:space="preserve">
+    <value>Gói giá {0}: vật phẩm đang bị tắt ở máy chủ này.</value>
   </data>
-  <data name="ClassicButtonHint" xml:space="preserve">
-    <value>Lối chơi cổ điển 4 lớp nhân vật (0.97d)</value>
+  <data name="ContentActivationClassicTitle" xml:space="preserve">
+    <value>Nội dung Classic</value>
   </data>
-  <data name="ClassicOff" xml:space="preserve">
-    <value>Classic 0.97d đang tắt</value>
+  <data name="ContentActivationClassicDescription" xml:space="preserve">
+    <value>Nội dung chưa rõ phiên bản hoặc sau 0.97d được ẩn mặc định ở Classic 0.97d. Bật lại từng mục bên dưới khi cần.</value>
+  </data>
+  <data name="GiftCodesErrorInactiveItem" xml:space="preserve">
+    <value>Vật phẩm {0}:{1} đang bị tắt ở máy chủ này.</value>
+  </data>
+  <data name="OnboardingErrorInactiveItem" xml:space="preserve">
+    <value>Vật phẩm quà tặng {0}:{1} đang bị tắt ở máy chủ này.</value>
   </data>
   <data name="SeasonsBackgroundOnlyNote" xml:space="preserve">
     <value>Khi tắt Season 6.3, cụm này chỉ chạy nền cho trang quản trị và dịch vụ dùng chung (cổng game đóng).</value>
@@ -5978,6 +6020,24 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Giới hạn chưa liên kết: hãy tắt các season đang bật khác trước hoặc liên kết tài khoản HNMO Hub (Google) để mở khóa miễn phí cả 4 season.</value>
   </data>
   <data name="SeasonsHubLimitArenaHint" xml:space="preserve">
-    <value>Arena cần bật cả Season 6.3 và Season 9. Hãy liên kết tài khoản HNMO Hub (Google) để mở khóa chạy nhiều season miễn phí.</value>
+    <value>Arena cần bật Classic hoặc cả Season 6.3 và Season 9. Hãy liên kết tài khoản HNMO Hub (Google) để mở khóa chạy nhiều season miễn phí.</value>
+  </data>
+  <data name="RawEditorTypeNotAllowed" xml:space="preserve">
+    <value>Loại dữ liệu này không thể mở trong trình chỉnh sửa thô.</value>
+  </data>
+  <data name="EditAccountReadOnlyBanner" xml:space="preserve">
+    <value>Chế độ chỉ đọc. Chỉ Quản trị viên mới được lưu thay đổi.</value>
+  </data>
+  <data name="RawEditorWarningBanner" xml:space="preserve">
+    <value>Thao tác này sửa trực tiếp cơ sở dữ liệu. Hãy sao lưu trước; mọi thay đổi đều được ghi nhật ký.</value>
+  </data>
+  <data name="RawEditorUseInstead" xml:space="preserve">
+    <value>Hãy dùng {0} thay thế</value>
+  </data>
+  <data name="NavAdvancedRawData" xml:space="preserve">
+    <value>Nâng cao: dữ liệu thô</value>
+  </data>
+  <data name="NavShowAdvancedTools" xml:space="preserve">
+    <value>Hiện công cụ nâng cao</value>
   </data>
 </root>

@@ -1,14 +1,33 @@
 import { deviceId } from './deviceId.js';
 import { appendSeasonToUrl, readLaunchParamsFromUrl } from './launchSeason.js';
-import { isWebsiteSessionRequest, websiteSessionBody } from './websiteSessionRequest.js';
+import { isPerSeasonPortalRequest, isWebsiteSessionRequest, websiteSessionBody } from './websiteSessionRequest.js';
+
+export type PortalSeasonKey = 's6' | 's9' | 'classic' | 'arena';
+
+function normalizePortalSeason(value: string | null | undefined): PortalSeasonKey | null {
+  const normalized = value?.trim().toLowerCase();
+  return normalized === 's6' || normalized === 's9' || normalized === 'classic' || normalized === 'arena'
+    ? normalized
+    : null;
+}
 
 const originalFetch = window.fetch.bind(window);
 let installed = false;
+let activePortalSeason: PortalSeasonKey | null = normalizePortalSeason(new URLSearchParams(location.search).get('season'));
 let sessionEvents: BroadcastChannel | undefined;
 try {
   sessionEvents = new BroadcastChannel('hnmo.website.session');
   sessionEvents.onmessage = event => { if (event.data === 'changed') window.dispatchEvent(new Event('hnmo-website-session-changed')); };
 } catch { /* The cookie remains authoritative when cross-tab messaging is unavailable. */ }
+
+export function getWebsitePortalSeason(): PortalSeasonKey | null {
+  return activePortalSeason;
+}
+
+export function setWebsitePortalSeason(season: string | null | undefined): void {
+  activePortalSeason = normalizePortalSeason(season);
+}
+
 /** Adapt existing widgets to the HttpOnly bridge session without copying a password into each form/request. */
 export function installSessionTransport(): void {
   if (installed) return;
@@ -17,10 +36,13 @@ export function installSessionTransport(): void {
     const url = new URL(input instanceof Request ? input.url : String(input), location.href);
     const account = isWebsiteSessionRequest(url, location.origin);
     if (!account) return originalFetch(input, init);
+    if (activePortalSeason && isPerSeasonPortalRequest(url, location.origin) && !url.searchParams.has('season')) {
+      url.searchParams.set('season', activePortalSeason);
+    }
     const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
     headers.set('X-HNMO-Session', '1');
     const body = websiteSessionBody(init?.body);
-    const response = await originalFetch(input, { ...init, headers, body, credentials: 'same-origin', cache: 'no-store' });
+    const response = await originalFetch(input instanceof Request ? new Request(url.toString(), input) : url.toString(), { ...init, headers, body, credentials: 'same-origin', cache: 'no-store' });
     if (response.status === 401 && !init?.signal?.aborted) { sessionEvents?.postMessage('changed'); window.dispatchEvent(new Event('hnmo-session-expired')); }
     return response;
   };
@@ -74,9 +96,16 @@ export async function enterGame(): Promise<void> {
   const loginUrl = appendSeasonToUrl('/account.html?play=1', season);
   if (!await hasWebsiteSession()) { location.href = loginUrl; return; }
   const entry = await requestLoginTicket();
-  if (entry === 'signed-out') { location.href = loginUrl; return; }
+  const selectedCardSeason = typeof document !== 'undefined'
+    ? normalizePortalSeason(document.getElementById('playRealmCards')?.getAttribute('data-selected-realm'))
+    : null;
+  const targetSeason = selectedCardSeason ?? activePortalSeason ?? season;
+  const targetLoginUrl = appendSeasonToUrl('/account.html?play=1', targetSeason ?? undefined);
+  if (entry === 'signed-out') { location.href = targetLoginUrl; return; }
   const hashParams = new URLSearchParams({ ticket: entry.ticket, account: entry.loginName });
-  if (season) hashParams.set('season', season);
+  if (targetSeason) {
+    hashParams.set('season', targetSeason);
+  }
   const hash = hashParams.toString();
   if (location.pathname === '/index.html' || location.pathname === '/') {
     location.hash = hash;

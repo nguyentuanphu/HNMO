@@ -3,8 +3,11 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <cstring>
 #include <fstream>
+#include "json.hpp"
+#include <set>
 #include <system_error>
 #include <utility>
 
@@ -95,11 +98,29 @@ std::shared_ptr<const SeasonRoot> s_root;
 
 std::mutex s_pakMutex;
 std::shared_ptr<const HnmoPak> s_pak;
+std::vector<std::string> s_pakRoots;
 
+#ifdef MU_USE_TEST_PAK_KEY
+#include "hnmo_test_pak_key.h"
+constexpr std::string_view DefaultPakPublicKeyPem = kMuTestPakPublicKeyPem;
+#else
 constexpr std::string_view DefaultPakPublicKeyPem =
     "-----BEGIN PUBLIC KEY-----\n"
     "MCowBQYDK2VwAyEAu7y+sRIV51zCl+kWL0ffJhnJA+f6ixPmHUHQlFOvKCw=\n"
     "-----END PUBLIC KEY-----\n";
+#endif
+
+struct PakSnapshot
+{
+    std::shared_ptr<const HnmoPak> pak;
+    std::vector<std::string> roots;
+};
+
+PakSnapshot CurrentPakSnapshot()
+{
+    std::lock_guard<std::mutex> lock(s_pakMutex);
+    return {s_pak, s_pakRoots};
+}
 
 std::shared_ptr<const HnmoPak> CurrentPak()
 {
@@ -113,90 +134,207 @@ std::string WideToUtf8(std::wstring_view text)
     return std::string(reinterpret_cast<const char*>(u8.data()), u8.size());
 }
 
-bool TryExtractPakKey(std::wstring_view path, bool& seasonNine, std::string& pakKey)
+std::string NormalizeRootPrefix(const std::filesystem::path& rootDir)
+{
+    if (rootDir.empty())
+    {
+        return {};
+    }
+    std::string norm = HnmoPak::NormalizeKey(WideToUtf8(rootDir.wstring()));
+    while (norm.size() > 1 && norm.back() == '/')
+    {
+        // Keep Windows drive roots (single ASCII letter followed by ":/") intact so root-level installs strip cleanly.
+        if (norm.size() == 3 && std::isalpha(static_cast<unsigned char>(norm[0])) != 0 && norm[1] == ':')
+        {
+            break;
+        }
+        norm.pop_back();
+    }
+    return norm;
+}
+
+struct PakKeyCandidate
+{
+    bool seasonNine = false;
+    std::string key;
+};
+
+bool HasTraversalSegment(std::string_view key)
+{
+    std::size_t pos = 0;
+    while (pos <= key.size())
+    {
+        const std::size_t slash = key.find('/', pos);
+        const std::size_t end = (slash == std::string_view::npos) ? key.size() : slash;
+        if (key.substr(pos, end - pos) == "..")
+        {
+            return true;
+        }
+        if (slash == std::string_view::npos)
+        {
+            break;
+        }
+        pos = slash + 1;
+    }
+    return false;
+}
+
+bool IsAbsoluteNormalizedPath(std::string_view norm)
+{
+    if (!norm.empty() && norm.front() == '/')
+    {
+        return true;
+    }
+    return norm.size() >= 3 && std::isalpha(static_cast<unsigned char>(norm[0])) != 0 && norm[1] == ':' &&
+           norm[2] == '/';
+}
+
+bool TryMatchLeadingTopLevel(std::string_view rel, bool& seasonNine, std::string& pakKey)
+{
+    if (rel == "data_s9")
+    {
+        seasonNine = true;
+        pakKey = "data";
+        return true;
+    }
+    if (rel.rfind("data_s9/", 0) == 0)
+    {
+        seasonNine = true;
+        pakKey = std::string("data/") + std::string(rel.substr(8));
+        return true;
+    }
+    if (rel == "data" || rel.rfind("data/", 0) == 0 || rel == "shaders" || rel.rfind("shaders/", 0) == 0 ||
+        rel == "fonts" || rel.rfind("fonts/", 0) == 0)
+    {
+        seasonNine = false;
+        pakKey = std::string(rel);
+        return true;
+    }
+    return false;
+}
+
+std::vector<PakKeyCandidate> ExtractPakKeyCandidates(
+    std::wstring_view path,
+    const std::vector<std::string>& pakRoots)
 {
     std::string norm = HnmoPak::NormalizeKey(WideToUtf8(path));
-    auto stripLeadingSlash = [](std::string_view sv) {
-        while (!sv.empty() && sv.front() == '/')
-        {
-            sv.remove_prefix(1);
-        }
-        return sv;
-    };
-
-    std::string_view sv = stripLeadingSlash(norm);
-    while (!sv.empty() && sv.back() == '/')
+    // Strictly reject any ".." traversal segment anywhere in the input before stripping prefixes.
+    if (HasTraversalSegment(norm))
     {
-        sv.remove_suffix(1);
+        return {};
+    }
+    while (!norm.empty() && norm.back() == '/')
+    {
+        norm.pop_back();
+    }
+    if (norm.empty())
+    {
+        return {};
     }
 
-    auto hasTraversalSegment = [](std::string_view key) {
-        std::size_t pos = 0;
-        while (pos <= key.size())
+    // 1. Prefer the known client root recorded by InitializePak / SetPakRootForTests so ancestor
+    //    folders named data/data_s9/shaders and nested data/fonts/... paths resolve unambiguously.
+    if (!pakRoots.empty())
+    {
+        for (const std::string& root : pakRoots)
         {
-            const std::size_t slash = key.find('/', pos);
-            const std::size_t end = (slash == std::string_view::npos) ? key.size() : slash;
-            if (key.substr(pos, end - pos) == "..")
+            if (root.empty())
             {
-                return true;
+                continue;
             }
-            if (slash == std::string_view::npos)
+            std::string_view rel;
+            if (root.back() == '/')
             {
-                break;
+                if (norm.size() <= root.size() || norm.compare(0, root.size(), root) != 0)
+                {
+                    continue;
+                }
+                rel = std::string_view(norm).substr(root.size());
             }
-            pos = slash + 1;
-        }
-        return false;
-    };
+            else if (norm.size() > root.size() && norm.compare(0, root.size(), root) == 0 && norm[root.size()] == '/')
+            {
+                rel = std::string_view(norm).substr(root.size() + 1);
+            }
+            else
+            {
+                continue;
+            }
 
-    auto finish = [&](bool s9, std::string candidate) {
-        if (hasTraversalSegment(candidate))
+            bool seasonNine = false;
+            std::string key;
+            if (TryMatchLeadingTopLevel(rel, seasonNine, key))
+            {
+                return {{seasonNine, std::move(key)}};
+            }
+            return {};
+        }
+    }
+
+    // 2. Relative path directly rooted at a valid top-level pak prefix.
+    if (!IsAbsoluteNormalizedPath(norm))
+    {
+        bool seasonNine = false;
+        std::string key;
+        if (TryMatchLeadingTopLevel(norm, seasonNine, key))
         {
-            return false;
+            return {{seasonNine, std::move(key)}};
         }
-        seasonNine = s9;
-        pakKey = std::move(candidate);
-        return true;
-    };
-
-    if (sv == "data_s9")
-    {
-        return finish(true, "data");
-    }
-    if (sv.rfind("data_s9/", 0) == 0)
-    {
-        return finish(true, std::string("data/") + std::string(sv.substr(8)));
-    }
-    if (sv == "data" || sv.rfind("data/", 0) == 0 || sv == "shaders" || sv.rfind("shaders/", 0) == 0)
-    {
-        return finish(false, std::string(sv));
     }
 
-    if (sv.size() >= 8 && sv.compare(sv.size() - 8, 8, "/data_s9") == 0)
+    // When a client root is known, never guess a pak key from an unrelated absolute path outside it.
+    if (!pakRoots.empty() && IsAbsoluteNormalizedPath(norm))
     {
-        return finish(true, "data");
-    }
-    if (const auto pos = sv.rfind("/data_s9/"); pos != std::string_view::npos)
-    {
-        return finish(true, std::string("data/") + std::string(sv.substr(pos + 9)));
-    }
-    if (sv.size() >= 5 && sv.compare(sv.size() - 5, 5, "/data") == 0)
-    {
-        return finish(false, "data");
-    }
-    if (const auto pos = sv.rfind("/data/"); pos != std::string_view::npos)
-    {
-        return finish(false, std::string(sv.substr(pos + 1)));
-    }
-    if (sv.size() >= 8 && sv.compare(sv.size() - 8, 8, "/shaders") == 0)
-    {
-        return finish(false, "shaders");
-    }
-    if (const auto pos = sv.rfind("/shaders/"); pos != std::string_view::npos)
-    {
-        return finish(false, std::string(sv.substr(pos + 1)));
+        return {};
     }
 
+    // 3. Fallback when no client root is registered (e.g. SetPakForTests without InitializePak):
+    //    enumerate valid top-level pak prefixes at path-segment boundaries from left to right and
+    //    let the caller pick the first candidate actually present in the pak.
+    std::vector<PakKeyCandidate> candidates;
+    std::size_t pos = 0;
+    while (pos < norm.size())
+    {
+        while (pos < norm.size() && norm[pos] == '/')
+        {
+            ++pos;
+        }
+        if (pos >= norm.size())
+        {
+            break;
+        }
+        bool seasonNine = false;
+        std::string key;
+        if (TryMatchLeadingTopLevel(std::string_view(norm).substr(pos), seasonNine, key))
+        {
+            candidates.push_back({seasonNine, std::move(key)});
+        }
+        const std::size_t nextSlash = norm.find('/', pos);
+        if (nextSlash == std::string_view::npos)
+        {
+            break;
+        }
+        pos = nextSlash + 1;
+    }
+    return candidates;
+}
+
+template <typename Predicate>
+bool TryFindMatchingPakKey(
+    std::wstring_view path,
+    const std::vector<std::string>& pakRoots,
+    Predicate&& predicate,
+    bool& seasonNine,
+    std::string& pakKey)
+{
+    for (PakKeyCandidate& candidate : ExtractPakKeyCandidates(path, pakRoots))
+    {
+        if (predicate(candidate.seasonNine, candidate.key))
+        {
+            seasonNine = candidate.seasonNine;
+            pakKey = std::move(candidate.key);
+            return true;
+        }
+    }
     return false;
 }
 
@@ -448,6 +586,7 @@ bool InitializePak(std::string& errorOut, const std::filesystem::path& dataDir, 
     {
         std::lock_guard<std::mutex> lock(s_pakMutex);
         s_pak.reset();
+        s_pakRoots.clear();
         if (requirePak)
         {
             errorOut = "Data files missing (Data/hnmo.pak is required). Please run Repair files in HNMO Launcher.";
@@ -460,6 +599,7 @@ bool InitializePak(std::string& errorOut, const std::filesystem::path& dataDir, 
     {
         std::lock_guard<std::mutex> lock(s_pakMutex);
         s_pak.reset();
+        s_pakRoots.clear();
         errorOut =
             "Data files failed verification (incomplete or non-regular hnmo.pak set). Please run Repair files in HNMO Launcher.";
         return false;
@@ -470,11 +610,52 @@ bool InitializePak(std::string& errorOut, const std::filesystem::path& dataDir, 
     {
         std::lock_guard<std::mutex> lock(s_pakMutex);
         s_pak.reset();
+        s_pakRoots.clear();
         return false;
+    }
+
+    std::error_code absEc;
+    const auto lexAbsData = std::filesystem::absolute(dataDir, absEc);
+    const auto lexRoot = !absEc && NormalizeDirPath(lexAbsData).has_parent_path()
+        ? NormalizeDirPath(lexAbsData).parent_path()
+        : (NormalizeDirPath(dataDir).has_parent_path() ? NormalizeDirPath(dataDir).parent_path()
+                                                       : std::filesystem::current_path());
+
+    std::error_code parentEc;
+    const auto absData = std::filesystem::weakly_canonical(dataDir, parentEc);
+    const auto rootDir = !parentEc && absData.has_parent_path() ? absData.parent_path() : lexRoot;
+
+    if (hasSig)
+    {
+        const auto detachedManifest = dataDir / L"hnmo.client.integrity.json";
+        const auto detachedSig = dataDir / L"hnmo.client.integrity.json.sig";
+        std::error_code ec;
+        if (std::filesystem::exists(detachedManifest, ec) || std::filesystem::exists(detachedSig, ec))
+        {
+            if (!VerifyClientIntegrity(errorOut, rootDir, DefaultPakPublicKeyPem))
+            {
+                std::lock_guard<std::mutex> lock(s_pakMutex);
+                s_pak.reset();
+                s_pakRoots.clear();
+                return false;
+            }
+        }
+    }
+
+    std::vector<std::string> pakRoots;
+    if (std::string canonicalPrefix = NormalizeRootPrefix(rootDir); !canonicalPrefix.empty())
+    {
+        pakRoots.push_back(std::move(canonicalPrefix));
+    }
+    if (std::string lexPrefix = NormalizeRootPrefix(lexRoot);
+        !lexPrefix.empty() && std::find(pakRoots.begin(), pakRoots.end(), lexPrefix) == pakRoots.end())
+    {
+        pakRoots.push_back(std::move(lexPrefix));
     }
 
     std::lock_guard<std::mutex> lock(s_pakMutex);
     s_pak = std::make_shared<HnmoPak>(std::move(*opened));
+    s_pakRoots = std::move(pakRoots);
     return true;
 }
 
@@ -482,12 +663,24 @@ void SetPakForTests(HnmoPak pak)
 {
     std::lock_guard<std::mutex> lock(s_pakMutex);
     s_pak = std::make_shared<HnmoPak>(std::move(pak));
+    s_pakRoots.clear();
+}
+
+void SetPakRootForTests(const std::filesystem::path& clientRoot)
+{
+    std::lock_guard<std::mutex> lock(s_pakMutex);
+    s_pakRoots.clear();
+    if (std::string prefix = NormalizeRootPrefix(clientRoot); !prefix.empty())
+    {
+        s_pakRoots.push_back(std::move(prefix));
+    }
 }
 
 void ResetPakForTests()
 {
     std::lock_guard<std::mutex> lock(s_pakMutex);
     s_pak.reset();
+    s_pakRoots.clear();
 }
 
 bool IsPakActive()
@@ -497,66 +690,78 @@ bool IsPakActive()
 
 bool PakContains(std::wstring_view path)
 {
-    const auto pak = CurrentPak();
-    if (!pak)
+    const auto snapshot = CurrentPakSnapshot();
+    if (!snapshot.pak)
     {
         return false;
     }
     bool seasonNine = false;
     std::string key;
-    if (!TryExtractPakKey(path, seasonNine, key))
-    {
-        return false;
-    }
-    return pak->Contains(seasonNine, key);
+    return TryFindMatchingPakKey(
+        path,
+        snapshot.roots,
+        [&](bool s9, std::string_view candidateKey) { return snapshot.pak->Contains(s9, candidateKey); },
+        seasonNine,
+        key);
 }
 
 bool PakDirectoryExists(const std::filesystem::path& directory)
 {
-    const auto pak = CurrentPak();
-    if (!pak)
+    const auto snapshot = CurrentPakSnapshot();
+    if (!snapshot.pak)
     {
         return false;
     }
     bool seasonNine = false;
     std::string prefix;
-    if (!TryExtractPakKey(directory.wstring(), seasonNine, prefix))
-    {
-        return false;
-    }
-    return pak->DirectoryExists(prefix, seasonNine);
+    return TryFindMatchingPakKey(
+        directory.wstring(),
+        snapshot.roots,
+        [&](bool s9, std::string_view candidateKey) { return snapshot.pak->DirectoryExists(candidateKey, s9); },
+        seasonNine,
+        prefix);
 }
 
 std::vector<std::string> ListPakFiles(const std::filesystem::path& directory, std::string_view extension)
 {
-    const auto pak = CurrentPak();
-    if (!pak)
+    const auto snapshot = CurrentPakSnapshot();
+    if (!snapshot.pak)
     {
         return {};
     }
     bool seasonNine = false;
     std::string prefix;
-    if (!TryExtractPakKey(directory.wstring(), seasonNine, prefix))
+    if (!TryFindMatchingPakKey(
+            directory.wstring(),
+            snapshot.roots,
+            [&](bool s9, std::string_view candidateKey) { return snapshot.pak->DirectoryExists(candidateKey, s9); },
+            seasonNine,
+            prefix))
     {
         return {};
     }
-    return pak->ListFilesInDirectory(prefix, extension, seasonNine);
+    return snapshot.pak->ListFilesInDirectory(prefix, extension, seasonNine);
 }
 
 std::vector<std::string> ListPakSubdirectories(const std::filesystem::path& directory)
 {
-    const auto pak = CurrentPak();
-    if (!pak)
+    const auto snapshot = CurrentPakSnapshot();
+    if (!snapshot.pak)
     {
         return {};
     }
     bool seasonNine = false;
     std::string prefix;
-    if (!TryExtractPakKey(directory.wstring(), seasonNine, prefix))
+    if (!TryFindMatchingPakKey(
+            directory.wstring(),
+            snapshot.roots,
+            [&](bool s9, std::string_view candidateKey) { return snapshot.pak->DirectoryExists(candidateKey, s9); },
+            seasonNine,
+            prefix))
     {
         return {};
     }
-    return pak->ListSubdirectories(prefix, seasonNine);
+    return snapshot.pak->ListSubdirectories(prefix, seasonNine);
 }
 
 bool ReadPakOrDiskBytes(
@@ -564,14 +769,19 @@ bool ReadPakOrDiskBytes(
     std::vector<uint8_t>& outBytes,
     std::string* errorOut)
 {
-    if (const auto pak = CurrentPak())
+    if (const auto snapshot = CurrentPakSnapshot(); snapshot.pak)
     {
         bool seasonNine = false;
         std::string key;
-        if (TryExtractPakKey(path, seasonNine, key) && pak->Contains(seasonNine, key))
+        if (TryFindMatchingPakKey(
+                path,
+                snapshot.roots,
+                [&](bool s9, std::string_view candidateKey) { return snapshot.pak->Contains(s9, candidateKey); },
+                seasonNine,
+                key))
         {
             std::string err;
-            const bool ok = pak->ReadEntry(seasonNine, key, outBytes, err);
+            const bool ok = snapshot.pak->ReadEntry(seasonNine, key, outBytes, err);
             if (!ok && errorOut)
             {
                 *errorOut = std::move(err);
@@ -622,15 +832,20 @@ FILE* OpenReadPakOrDisk(const wchar_t* path)
     {
         return nullptr;
     }
-    if (const auto pak = CurrentPak())
+    if (const auto snapshot = CurrentPakSnapshot(); snapshot.pak)
     {
         bool seasonNine = false;
         std::string key;
-        if (TryExtractPakKey(path, seasonNine, key) && pak->Contains(seasonNine, key))
+        if (TryFindMatchingPakKey(
+                path,
+                snapshot.roots,
+                [&](bool s9, std::string_view candidateKey) { return snapshot.pak->Contains(s9, candidateKey); },
+                seasonNine,
+                key))
         {
             std::vector<uint8_t> bytes;
             std::string err;
-            if (!pak->ReadEntry(seasonNine, key, bytes, err))
+            if (!snapshot.pak->ReadEntry(seasonNine, key, bytes, err))
             {
                 return nullptr;
             }
@@ -716,6 +931,15 @@ std::filesystem::path ResolveWorkingDirectory(const std::filesystem::path& baseD
         return dir;
     }
 
+    const auto hasPakAt = [](const std::filesystem::path& candidate) -> bool {
+        return !candidate.empty() && IsRegularFile(candidate / DataFolder / L"hnmo.pak");
+    };
+
+    if (hasPakAt(dir))
+    {
+        return dir;
+    }
+
     if (EqualsIgnoreCase(dir.filename().wstring(), L"game") && dir.has_parent_path())
     {
         const std::filesystem::path parentDir = dir.parent_path();
@@ -733,7 +957,262 @@ std::filesystem::path ResolveWorkingDirectory(const std::filesystem::path& baseD
         }
     }
 
+    const std::wstring dirName = dir.filename().wstring();
+    if ((EqualsIgnoreCase(dirName, L"macos") || EqualsIgnoreCase(dirName, L"resources")) && dir.has_parent_path())
+    {
+        const std::filesystem::path contentsDir = dir.parent_path();
+        if (EqualsIgnoreCase(contentsDir.filename().wstring(), L"contents"))
+        {
+            if (EqualsIgnoreCase(dirName, L"macos"))
+            {
+                const std::filesystem::path resourcesDir = contentsDir / L"Resources";
+                if (hasPakAt(resourcesDir))
+                {
+                    return resourcesDir;
+                }
+            }
+
+            if (contentsDir.has_parent_path())
+            {
+                const std::filesystem::path bundleDir = contentsDir.parent_path();
+                if (bundleDir.has_parent_path())
+                {
+                    const std::filesystem::path enclosingDir = bundleDir.parent_path();
+                    if (enclosingDir != bundleDir && hasPakAt(enclosingDir))
+                    {
+                        return enclosingDir;
+                    }
+                }
+            }
+        }
+    }
+
     return dir;
+}
+
+std::string_view DefaultPublicKeyPem()
+{
+    return DefaultPakPublicKeyPem;
+}
+
+bool VerifyClientIntegrity(
+    std::string& errorOut,
+    const std::filesystem::path& rootDir,
+    std::string_view publicKeyPem)
+{
+    std::error_code ec;
+    const auto effectiveRoot = rootDir.empty() ? std::filesystem::current_path(ec) : rootDir;
+    const auto dataDir = effectiveRoot / DataFolder;
+    const auto manifestPath = dataDir / L"hnmo.client.integrity.json";
+    const auto sigPath = dataDir / L"hnmo.client.integrity.json.sig";
+
+    auto readFileBytes = [](const std::filesystem::path& p, std::vector<uint8_t>& out) -> bool
+    {
+        std::ifstream in(p, std::ios::binary | std::ios::ate);
+        if (!in)
+        {
+            return false;
+        }
+        const auto sz = in.tellg();
+        if (sz < 0)
+        {
+            return false;
+        }
+        out.resize(static_cast<std::size_t>(sz));
+        in.seekg(0, std::ios::beg);
+        return sz == 0 || static_cast<bool>(in.read(reinterpret_cast<char*>(out.data()), sz));
+    };
+
+    std::vector<uint8_t> manifestBytes;
+    if (!readFileBytes(manifestPath, manifestBytes) || manifestBytes.empty())
+    {
+        errorOut = "Client integrity check failed (missing Data/hnmo.client.integrity.json). Please run Repair files in HNMO Launcher.";
+        return false;
+    }
+
+    std::vector<uint8_t> sigBytes;
+    if (!readFileBytes(sigPath, sigBytes) || sigBytes.empty())
+    {
+        errorOut = "Client integrity check failed (missing Data/hnmo.client.integrity.json.sig). Please run Repair files in HNMO Launcher.";
+        return false;
+    }
+
+    constexpr std::string_view ClientIntegrityDomain = "HNMO-CLIENT-INTEGRITY-V1\n";
+    if (!HnmoPak::VerifySignedManifest(ClientIntegrityDomain, manifestBytes, sigBytes, publicKeyPem, errorOut, "Client integrity"))
+    {
+        return false;
+    }
+
+    nlohmann::json doc;
+    try
+    {
+        doc = nlohmann::json::parse(manifestBytes.begin(), manifestBytes.end());
+        if (!doc.is_object()
+            || doc.value("schemaVersion", 0) != 1
+            || doc.value("artifactType", std::string{}) != "hnmo-desktop-client-integrity"
+            || !doc.contains("files")
+            || !doc["files"].is_array()
+            || doc["files"].empty())
+        {
+            errorOut = "Client integrity manifest format is invalid. Please run Repair files in HNMO Launcher.";
+            return false;
+        }
+    }
+    catch (...)
+    {
+        errorOut = "Client integrity manifest JSON could not be parsed. Please run Repair files in HNMO Launcher.";
+        return false;
+    }
+
+    auto isSafeRel = [](const std::string& rel) -> bool
+    {
+        if (rel.empty() || rel.front() == '/' || rel.find('\\') != std::string::npos || rel.find(':') != std::string::npos)
+        {
+            return false;
+        }
+        std::size_t pos = 0;
+        while (pos <= rel.size())
+        {
+            auto next = rel.find('/', pos);
+            auto seg = (next == std::string::npos) ? rel.substr(pos) : rel.substr(pos, next - pos);
+            if (seg.empty() || seg == "." || seg == "..")
+            {
+                return false;
+            }
+            if (next == std::string::npos)
+            {
+                break;
+            }
+            pos = next + 1;
+        }
+        return true;
+    };
+
+    auto toLower = [](std::string s)
+    {
+        for (char& c : s)
+        {
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        }
+        return s;
+    };
+
+    std::set<std::string> seenLower;
+    for (const auto& entry : doc["files"])
+    {
+        if (!entry.is_object() || !entry.contains("path") || !entry.contains("sha256")
+            || !entry["path"].is_string() || !entry["sha256"].is_string())
+        {
+            errorOut = "Malformed entry in client integrity manifest.";
+            return false;
+        }
+
+        const std::string rel = entry["path"].get<std::string>();
+        const std::string expectedSha = toLower(entry["sha256"].get<std::string>());
+        if (!isSafeRel(rel) || expectedSha.size() != 64)
+        {
+            errorOut = "Invalid path or hash in client integrity manifest.";
+            return false;
+        }
+
+        if (!seenLower.insert(toLower(rel)).second)
+        {
+            errorOut = "Duplicate path in client integrity manifest.";
+            return false;
+        }
+
+        std::filesystem::path relFs;
+        std::size_t pos = 0;
+        while (pos < rel.size())
+        {
+            auto next = rel.find('/', pos);
+            auto seg = (next == std::string::npos) ? rel.substr(pos) : rel.substr(pos, next - pos);
+            relFs /= seg;
+            if (next == std::string::npos)
+            {
+                break;
+            }
+            pos = next + 1;
+        }
+
+        bool hashOk = false;
+        const std::string actualSha = HnmoPak::ComputeFileSha256Hex(effectiveRoot / relFs, hashOk);
+        if (!hashOk || actualSha != expectedSha)
+        {
+            errorOut = "Client file failed integrity verification (" + rel + "). Please run Repair files in HNMO Launcher.";
+            return false;
+        }
+    }
+
+    for (const char* req : {"hnmo.exe", "game/hnmo-game.exe", "data/hnmo.pak", "data/hnmo.pak.manifest.json", "data/hnmo.pak.manifest.json.sig"})
+    {
+        if (seenLower.count(req) == 0)
+        {
+            errorOut = std::string("Client integrity manifest missing required entry: ") + req;
+            return false;
+        }
+    }
+
+    return true;
+}
+
+bool VerifyPreConnectCreditState(
+    std::string& errorOut,
+    const std::filesystem::path& rootDir,
+    std::string_view publicKeyPem)
+{
+    std::error_code ec;
+    const auto effectiveRoot = rootDir.empty() ? std::filesystem::current_path(ec) : rootDir;
+    const auto dataDir = effectiveRoot / DataFolder;
+    const bool hasDetached = std::filesystem::exists(dataDir / L"hnmo.client.integrity.json", ec)
+        || std::filesystem::exists(dataDir / L"hnmo.client.integrity.json.sig", ec)
+        || std::filesystem::exists(dataDir / L"hnmo.pak.manifest.json.sig", ec);
+
+    const auto pak = CurrentPak();
+    if (!pak && !hasDetached)
+    {
+        return true;
+    }
+
+    if (!VerifyClientIntegrity(errorOut, effectiveRoot, publicKeyPem))
+    {
+        return false;
+    }
+
+    if (pak)
+    {
+        static constexpr std::pair<std::string_view, std::string_view> RequiredPakEntries[] = {
+            {"data/interface/rmlui/login.rml", "developer_credit"},
+            {"data/interface/rmlui/server_select.rml", "developer_credit"},
+            {"data/interface/rmlui/credit_win.rml", ""},
+            {"data/interface/rmlui/themes/modern/credit_win.rcss", ""},
+            {"data/interface/rmlui/themes/legacy/credit_win.rcss", ""},
+            {"data/interface/rmlui/themes/classic/login.rml", "developer_credit"},
+            {"data/interface/rmlui/themes/classic/server_select.rcss", "#developer_credit"},
+            {"data/interface/rmlui/themes/s9/theme.ini", ""},
+            {"data/interface/rmlui/themes/s9/tokens.ini", ""},
+        };
+        std::vector<uint8_t> entryBytes;
+        for (const auto& [entryPath, requiredToken] : RequiredPakEntries)
+        {
+            if (!pak->Contains(false, entryPath) || !pak->ReadEntry(false, entryPath, entryBytes, errorOut) || entryBytes.empty())
+            {
+                errorOut = "Required client credit/theme resource missing or tampered (" + std::string(entryPath) + "). Please run Repair files in HNMO Launcher.";
+                return false;
+            }
+            if (!requiredToken.empty())
+            {
+                const std::string_view text(reinterpret_cast<const char*>(entryBytes.data()), entryBytes.size());
+                if (text.find(requiredToken) == std::string_view::npos)
+                {
+                    errorOut = "Required developer credit marker missing in " + std::string(entryPath) + ". Please run Repair files in HNMO Launcher.";
+                    return false;
+                }
+            }
+        }
+    }
+
+    return true;
 }
 
 bool HasShippedVersionMarker(const std::filesystem::path& clientRoot)

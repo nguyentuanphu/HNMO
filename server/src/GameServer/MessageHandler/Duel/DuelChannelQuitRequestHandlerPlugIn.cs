@@ -24,7 +24,7 @@ internal class DuelChannelQuitRequestHandlerPlugIn : ISubPacketHandlerPlugIn
     private readonly DuelActions _action = new();
 
     /// <inheritdoc/>
-    public bool IsEncryptionExpected => false;
+    public bool IsEncryptionExpected => true;
 
     /// <inheritdoc/>
     public byte Key => DuelChannelQuitRequest.SubCode;

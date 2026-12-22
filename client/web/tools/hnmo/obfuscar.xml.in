@@ -120,4 +120,73 @@ __SEARCH_PATHS__
     <SkipType name="HNMO.Web.AdminPanel.API.*" skipMethods="true" skipProperties="true" skipFields="true" />
     <SkipType name="HNMO.Web.AdminPanel.Program/NullPersistenceContextProvider" skipMethods="true" skipProperties="true" skipFields="true" />
   </Module>
+
+  <Module file="$(InPath)/HNMO.ConnectServer.dll">
+    <SkipType name="*AnonymousType*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*PlugIn*" skipMethods="false" skipProperties="false" skipFields="false" skipEvents="false" skipStringHiding="false" />
+  </Module>
+
+  <Module file="$(InPath)/HNMO.ChatServer.dll">
+    <SkipType name="*AnonymousType*" skipMethods="true" skipProperties="true" skipFields="true" />
+  </Module>
+
+  <Module file="$(InPath)/HNMO.FriendServer.dll">
+    <SkipType name="*AnonymousType*" skipMethods="true" skipProperties="true" skipFields="true" />
+  </Module>
+
+  <Module file="$(InPath)/HNMO.GuildServer.dll">
+    <SkipType name="*AnonymousType*" skipMethods="true" skipProperties="true" skipFields="true" />
+  </Module>
+
+  <Module file="$(InPath)/HNMO.LoginServer.dll">
+    <SkipType name="*AnonymousType*" skipMethods="true" skipProperties="true" skipFields="true" />
+  </Module>
+
+  <Module file="$(InPath)/HNMO.Discord.dll">
+    <SkipType name="*AnonymousType*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Settings*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Configuration*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <!-- The JSON messages of the webhook. -->
+    <SkipType name="HNMO.Discord.DiscordWebhookSender/*" skipMethods="true" skipProperties="true" skipFields="true" />
+  </Module>
+
+  <Module file="$(InPath)/HNMO.AttributeSystem.dll">
+    <SkipType name="*AnonymousType*" skipMethods="true" skipProperties="true" skipFields="true" />
+  </Module>
+
+  <Module file="$(InPath)/HNMO.Pathfinding.dll">
+    <SkipType name="*AnonymousType*" skipMethods="true" skipProperties="true" skipFields="true" />
+  </Module>
+
+  <Module file="$(InPath)/HNMO.Telemetry.dll">
+    <SkipType name="*AnonymousType*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Settings*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Configuration*" skipMethods="true" skipProperties="true" skipFields="true" />
+  </Module>
+
+  <Module file="$(InPath)/HNMO.Network.Analyzer.dll">
+    <SkipType name="*AnonymousType*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Packet*" skipMethods="true" skipProperties="true" skipFields="true" />
+  </Module>
+
+  <Module file="$(InPath)/HNMO.Persistence.InMemory.dll">
+    <SkipType name="*AnonymousType*" skipMethods="true" skipProperties="true" skipFields="true" />
+  </Module>
+
+  <Module file="$(InPath)/HNMO.Web.AdminPanel.Operations.dll">
+    <SkipType name="*AnonymousType*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Dto" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Request" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Response" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Result" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Settings*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Snapshot" skipMethods="true" skipProperties="true" skipFields="true" />
+  </Module>
+
+  <Module file="$(InPath)/HNMO.Web.AdminPanel.Mcp.dll">
+    <SkipType name="*AnonymousType*" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Tools" skipMethods="true" skipProperties="true" skipFields="true" skipStringHiding="false" />
+    <SkipType name="*Options" skipMethods="true" skipProperties="true" skipFields="true" />
+    <SkipType name="*Settings" skipMethods="true" skipProperties="true" skipFields="true" />
+  </Module>
 </Obfuscator>

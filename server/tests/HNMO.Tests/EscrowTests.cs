@@ -12,7 +12,9 @@ using System.Threading.Tasks;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions.Trade;
 using HNMO.GameLogic.PlugIns.Escrow;
+using HNMO.GameLogic.Views;
 using HNMO.PlugIns;
+using Moq;
 using BasicModel = HNMO.Persistence.BasicModel;
 
 /// <summary>
@@ -281,6 +283,9 @@ public class EscrowTests
         partner.SelectedCharacter!.Name = "EscDupeP";
 
         // 1) Open P2P Trade between seller and partner -> snapshots BackupInventory with 10,000,000 Zen
+        var session = new TradeSession(seller, partner);
+        seller.TradeSession = session;
+        partner.TradeSession = session;
         seller.TradingPartner = partner;
         partner.TradingPartner = seller;
         await seller.PlayerState.TryAdvanceToAsync(PlayerState.TradeRequested).ConfigureAwait(false);
@@ -326,5 +331,51 @@ public class EscrowTests
         seller.IsAlive = true;
         await escrow.HandlePacketAsync(seller, 4, null).ConfigureAwait(false);
         Assert.That(escrow.GetEngine().PeekOwedDeliveries("other"), Is.Empty, "Clean EnteredWorld + Alive state must claim owed delivery");
+    }
+
+    /// <summary>Verifies <c>/contract</c> sets <c>openWindow: true</c> while direct state requests keep <c>openWindow: false</c>.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ContractChatCommandSetsOpenWindowFlagWhileRequestStateDoesNotAsync()
+    {
+        var cfg = new EscrowConfiguration
+        {
+            Enabled = true,
+            FileName = this._tempFile,
+            RequireSecondPassword = false,
+            MinAccountAgeDays = 0,
+        };
+        var plugInCfg = new PlugInConfiguration
+        {
+            TypeId = typeof(EscrowContractsPlugIn).GUID,
+            IsActive = true,
+            CustomConfiguration = JsonSerializer.Serialize(cfg),
+        };
+        var context = GameContextTestHelper.CreateGameContext([plugInCfg]);
+        var escrow = EscrowContractsPlugIn.Get(context)!;
+        var player = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+        player.Account = new BasicModel.Account { Id = Guid.NewGuid(), LoginName = "cmd_buyer", RegistrationDate = DateTime.UtcNow.AddYears(-1) };
+        player.SelectedCharacter!.Name = "CmdBuyer";
+
+        var payloads = new System.Collections.Generic.List<(string Json, bool Requested)>();
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IHnmoEscrowViewPlugIn>()!)
+            .Setup(v => v.ShowEscrowAsync(It.IsAny<string>(), It.IsAny<bool>()))
+            .Callback<string, bool>((json, req) => payloads.Add((json, req)))
+            .Returns(ValueTask.CompletedTask);
+
+        await escrow.HandlePacketAsync(player, 0, null).ConfigureAwait(false);
+        await new ContractChatCommandPlugIn().HandleCommandAsync(player, "/contract TargetHero").ConfigureAwait(false);
+
+        Assert.That(payloads, Has.Count.EqualTo(2));
+        using (var first = JsonDocument.Parse(payloads[0].Json))
+        {
+            Assert.That(first.RootElement.GetProperty("openWindow").GetBoolean(), Is.False);
+        }
+
+        using (var second = JsonDocument.Parse(payloads[1].Json))
+        {
+            Assert.That(second.RootElement.GetProperty("openWindow").GetBoolean(), Is.True);
+            Assert.That(second.RootElement.GetProperty("prefillTarget").GetString(), Is.EqualTo("TargetHero"));
+        }
     }
 }

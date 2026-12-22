@@ -10,8 +10,11 @@ using System.Net;
 using System.Net.Http;
 using System.Threading;
 using Bunit;
+using HNMO.GameLogic.PlugIns;
+using HNMO.Web.AdminPanel;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Components;
+using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Pages;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components.Toast;
@@ -99,21 +102,16 @@ public sealed class MovedButtonsTests
         Assert.That(AdminNavCatalog.FindByRoute("server-logs")!.TitleEn, Is.EqualTo("Logs"));
     }
 
-    /// <summary>The launcher's own page keeps Stop launcher with Start/Stop/Restart, hidden inside the admin panel's frame.</summary>
+    /// <summary>A4 removed the legacy <c>/control</c> HTML/JS; Server control owns service actions and Stop HNMO.</summary>
     [Test]
-    public void LauncherPageStopSitsWithTheServiceButtons()
+    public void LegacyControlHtmlRemovedAndServerControlOwnsStopHnmo()
     {
-        var html = File.ReadAllText(FindRepositoryFile("client/web/public/control.html"));
-        var shutdown = html.IndexOf("id=\"btnShutdown\"", StringComparison.Ordinal);
-        Assert.That(shutdown, Is.GreaterThan(html.IndexOf("data-i18n=\"statusTitle\"", StringComparison.Ordinal)));
-        Assert.That(shutdown, Is.LessThan(html.IndexOf("data-i18n=\"systemTitle\"", StringComparison.Ordinal)), "in the Services & Actions card");
-        Assert.That(shutdown, Is.LessThan(html.IndexOf("data-i18n=\"updatesTitle\"", StringComparison.Ordinal)), "not on the Updates card");
-        Assert.That(html, Does.Contain("<script type=\"module\" src=\"/js/controlPage.js\"></script>"));
-
-        var script = File.ReadAllText(FindRepositoryFile("client/web/src/controlPage.ts"));
-        Assert.That(script, Does.Contain("window.self !== window.top"));
-        Assert.That(script, Does.Contain("byId('btnShutdown')"));
-        Assert.That(script, Does.Contain("btnShutdown.hidden = true"));
+        var serverControl = File.ReadAllText(FindRepositoryFile("server/src/Web/AdminPanel/Pages/ServerControl.razor"));
+        Assert.That(serverControl, Does.Contain("/api/control/start"));
+        Assert.That(serverControl, Does.Contain("/api/control/restart"));
+        Assert.That(serverControl, Does.Contain("/api/control/stop"));
+        Assert.That(File.Exists(Path.Combine(Path.GetDirectoryName(FindRepositoryFile("client/web/public/control-recovery.html"))!, "control.html")), Is.False);
+        Assert.That(File.Exists(Path.Combine(Path.GetDirectoryName(FindRepositoryFile("client/web/src/controlRecoveryPage.ts"))!, "controlPage.ts")), Is.False);
     }
 
     /// <summary>Accounts has no Email or VIP button: both have their own pages in the menu (Shared, Shops &amp; trading).</summary>
@@ -131,7 +129,7 @@ public sealed class MovedButtonsTests
         Assert.That(AdminNavAccess.PolicyFor("vip"), Is.EqualTo(AdminPolicies.Administrator));
     }
 
-    /// <summary>Stripe has its page in Money, Top-ups &amp; VIP of Host Profile; Top-up milestones links to it.</summary>
+    /// <summary>Stripe has its page in Money, Top-ups &amp; VIP of Host Profile (hidden unless test mode); Top-up milestones links to it in test mode.</summary>
     [Test]
     public void StripeIsInAdminProfileMoney()
     {
@@ -141,11 +139,33 @@ public sealed class MovedButtonsTests
         Assert.That(stripe, Is.GreaterThan(money).And.LessThan(profile.FindIndex(money + 1, e => e.SectionEn is not null)));
         Assert.That(AdminNavAccess.PolicyFor("stripe"), Is.EqualTo(AdminPolicies.Administrator));
 
-        using var context = new BunitContext();
-        context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
-        var page = context.Render<StripeSettings>();
-        Assert.That(page.Find("h1").TextContent, Is.EqualTo("Stripe card payments"));
-        Assert.That(page.FindAll("#stripe-test-only"), Has.Count.EqualTo(1), "outside the test mode it only says why (i048)");
+        var previousTestTools = AdminPanelEnvironment.AreTestToolsAvailable;
+        var tempDirectory = Directory.CreateTempSubdirectory();
+        try
+        {
+            AdminPanelEnvironment.AreTestToolsAvailable = false;
+            using var context = new BunitContext();
+            context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+            var page = context.Render<StripeSettings>();
+            Assert.That(page.Find("h1").TextContent, Is.EqualTo("Not Found"));
+            Assert.That(page.FindAll("#admin-page-unavailable"), Has.Count.EqualTo(1));
+            Assert.That(page.FindAll("#stripe-settings, #stripe-test-only"), Is.Empty);
+            Assert.That(page.Markup, Does.Not.Contain("Stripe").IgnoreCase);
+
+            AdminPanelEnvironment.AreTestToolsAvailable = true;
+            var state = HnmoStateStore.Open(Path.Combine(tempDirectory.FullName, HnmoStateStore.StateFileName))!;
+            using var testContext = new BunitContext();
+            testContext.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+            testContext.Services.AddSingleton(new WebsiteTestTopUpStore(state, new AdminAuditSettings { IsDemo = true }));
+            var testPage = testContext.Render<StripeSettings>();
+            Assert.That(testPage.Find("h1").TextContent, Is.EqualTo("Stripe card payments"));
+            Assert.That(testPage.FindAll("#stripe-settings"), Has.Count.EqualTo(1));
+        }
+        finally
+        {
+            AdminPanelEnvironment.AreTestToolsAvailable = previousTestTools;
+            tempDirectory.Delete(recursive: true);
+        }
 
         var panel = File.ReadAllText(FindRepositoryFile("server/src/Web/AdminPanel/Pages/TestTopUpSettingsPanel.razor"));
         Assert.That(panel, Does.Not.Contain("<TestStripeSettingsPanel"));

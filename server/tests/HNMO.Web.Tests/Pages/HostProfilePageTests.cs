@@ -116,83 +116,17 @@ public sealed class HostProfilePageTests
         CultureInfo.CurrentUICulture = this._oldCulture;
     }
 
-    /// <summary>The public fields are saved into the plug-in; colors and other links stay as they were.</summary>
+    /// <summary>The profile page summarizes the unified brand identity and links cleanly to /brand without duplicate forms.</summary>
     [Test]
-    public async Task SavesThePublicFieldsAndKeepsTheRestAsync()
+    public void ShowsBrandSummaryAndLinksToBrandWithoutDuplicateForm()
     {
         var page = this._context.Render<HostProfile>();
-        page.WaitForState(() => page.FindAll("#profile-save").Count == 1, Timeout);
-        Assert.That(page.Find("#profile-name").GetAttribute("value"), Is.EqualTo("Old name"));
+        page.WaitForState(() => page.FindAll("#profile-manage-brand").Count == 1, Timeout);
 
-        page.Find("#profile-name").Input("New name");
-        page.Find("#profile-description").Input("A server for friends.");
-        page.Find("#profile-website").Input("https://example.test/");
-        page.Find("#profile-discord").Input("https://discord.gg/abc");
-        page.Find("#profile-save").Click();
-
-        GameNameConfiguration? saved = null;
-        page.WaitForState(
-            () =>
-            {
-                saved = PlugInSettings.ReadStoredAsync<GameNameConfiguration>(this._provider, typeof(GameNamePlugIn), default).GetAwaiter().GetResult().Settings;
-                return saved?.Name == "New name";
-            },
-            Timeout);
-        Assert.That(saved!.ShortDescription, Is.EqualTo("A server for friends."));
-        Assert.That(saved.WebsiteLink, Is.EqualTo("https://example.test/"));
-        Assert.That(saved.DiscordLink, Is.EqualTo("https://discord.gg/abc"));
-        Assert.That(saved.AccentColor, Is.EqualTo("#112233"), "other brand settings stay");
-        Assert.That(saved.ZaloLink, Is.EqualTo("https://zalo.example/x"));
-        await Task.CompletedTask.ConfigureAwait(false);
-    }
-
-    /// <summary>A link that isn't HTTPS is refused with a message and nothing is saved.</summary>
-    [Test]
-    public void RefusesALinkThatIsNotHttps()
-    {
-        var page = this._context.Render<HostProfile>();
-        page.WaitForState(() => page.FindAll("#profile-save").Count == 1, Timeout);
-
-        page.Find("#profile-website").Input("http://example.test/");
-        page.Find("#profile-save").Click();
-
-        Assert.That(page.Find("#profile-errors").TextContent, Does.Contain("HTTPS"));
-        var stored = PlugInSettings.ReadStoredAsync<GameNameConfiguration>(this._provider, typeof(GameNamePlugIn), default).GetAwaiter().GetResult().Settings;
-        Assert.That(stored!.Name, Is.EqualTo("Old name"));
-    }
-
-    /// <summary>Invalid or non-HTTPS Zalo/Facebook links are refused with an error and not saved; valid HTTPS links and hex colors save cleanly.</summary>
-    [Test]
-    public void ValidatesZaloFacebookAndColorsBeforeSaving()
-    {
-        var page = this._context.Render<HostProfile>();
-        page.WaitForState(() => page.FindAll("#profile-save").Count == 1, Timeout);
-
-        page.Find("#profile-zalo").Input("http://zalo.me/bad");
-        page.Find("#profile-facebook").Input("not-a-url");
-        page.Find("#profile-save").Click();
-
-        var errors = page.Find("#profile-errors").TextContent;
-        Assert.That(errors, Does.Contain("Zalo").And.Contain("HTTPS"));
-        Assert.That(errors, Does.Contain("Facebook").And.Contain("HTTPS"));
-        var unchanged = PlugInSettings.ReadStoredAsync<GameNameConfiguration>(this._provider, typeof(GameNamePlugIn), default).GetAwaiter().GetResult().Settings;
-        Assert.That(unchanged!.ZaloLink, Is.EqualTo("https://zalo.example/x"));
-
-        page.Find("#profile-zalo").Input("https://zalo.me/g/valid");
-        page.Find("#profile-facebook").Input("https://facebook.com/hnmo");
-        page.Find("#profile-color-accent").Input("#ABCDEF");
-        page.Find("#profile-save").Click();
-
-        GameNameConfiguration? saved = null;
-        page.WaitForState(
-            () =>
-            {
-                saved = PlugInSettings.ReadStoredAsync<GameNameConfiguration>(this._provider, typeof(GameNamePlugIn), default).GetAwaiter().GetResult().Settings;
-                return saved?.FacebookLink == "https://facebook.com/hnmo";
-            },
-            Timeout);
-        Assert.That(saved!.ZaloLink, Is.EqualTo("https://zalo.me/g/valid"));
-        Assert.That(saved.AccentColor, Is.EqualTo("#ABCDEF"));
+        Assert.That(page.Find("#profile-brand-name").TextContent, Is.EqualTo("Old name"));
+        Assert.That(page.Find("#profile-manage-brand").GetAttribute("href"), Is.EqualTo("brand"));
+        Assert.That(page.FindAll("#profile-name"), Is.Empty);
+        Assert.That(page.FindAll("#profile-save"), Is.Empty);
     }
 
     /// <summary>The private e-mail is kept in the host's admin user, checked for its shape.</summary>
@@ -200,7 +134,6 @@ public sealed class HostProfilePageTests
     public async Task SavesThePrivateEmailAsync()
     {
         var page = this._context.Render<HostProfile>();
-        page.WaitForState(() => page.FindAll("#profile-save").Count == 1, Timeout);
         page.WaitForState(() => page.FindAll("#profile-email-save").Count == 1, Timeout);
         Assert.That(page.Find("#profile-login").TextContent, Is.EqualTo("henry"));
 
@@ -298,26 +231,5 @@ public sealed class HostProfilePageTests
                 System.IO.File.Delete(stateFile + ".bak");
             }
         }
-    }
-
-    /// <summary>Saving host profile strips ASCII control characters and bidi format controls from the saved name.</summary>
-    [Test]
-    public void StripsControlAndBidiCharactersWhenSavingHostName()
-    {
-        var page = this._context.Render<HostProfile>();
-        page.WaitForState(() => page.FindAll("#profile-save").Count == 1, Timeout);
-
-        page.Find("#profile-name").Input("Dark\u0001\u0007 MU\u202E\u2066");
-        page.Find("#profile-save").Click();
-
-        GameNameConfiguration? saved = null;
-        page.WaitForState(
-            () =>
-            {
-                saved = PlugInSettings.ReadStoredAsync<GameNameConfiguration>(this._provider, typeof(GameNamePlugIn), default).GetAwaiter().GetResult().Settings;
-                return saved?.Name == "Dark MU";
-            },
-            Timeout);
-        Assert.That(saved!.Name, Is.EqualTo("Dark MU"));
     }
 }

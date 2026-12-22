@@ -62,12 +62,12 @@ public class DatabaseConnectionLimitTests
     [Test]
     public void AllProgramsPoolsStayWellBelowTheLimit()
     {
-        // Season 6.3: 30 + 20 + 3 x 5 + 10. Season 9 and the Arena: the same in their own database, plus the admin
-        // panel's pool of 5 in the Season 6.3 database.
-        Assert.That(DatabaseConnectionLimits.PrimaryProgramConnections, Is.EqualTo(75));
-        Assert.That(DatabaseConnectionLimits.SecondaryProgramConnections, Is.EqualTo(80));
-        Assert.That(DatabaseConnectionLimits.AllProgramsConnections, Is.EqualTo(235));
-        Assert.That(DatabaseConnectionLimits.AllProgramsConnectionsFor(300), Is.EqualTo(235));
+        // Season 6.3: 20 + 12 + 3 x 4 + 7. Secondary realms (Season 9, Arena, Classic 0.97d): the same in their own
+        // database, plus the admin panel's pool of 4 in the Season 6.3 database.
+        Assert.That(DatabaseConnectionLimits.PrimaryProgramConnections, Is.EqualTo(51));
+        Assert.That(DatabaseConnectionLimits.SecondaryProgramConnections, Is.EqualTo(55));
+        Assert.That(DatabaseConnectionLimits.AllProgramsConnections, Is.EqualTo(216));
+        Assert.That(DatabaseConnectionLimits.AllProgramsConnectionsFor(300), Is.EqualTo(216));
 
         // Room for the launcher's own psql calls, backups and a host's own tools.
         var usable = DatabaseConnectionLimits.ServerMaxConnections - DatabaseConnectionLimits.ReservedConnections;
@@ -76,9 +76,9 @@ public class DatabaseConnectionLimitTests
 
     // A database which runs with a lower limit (a fallback start): the pools get smaller in proportion, so all programs
     // still fit with a fifth of the connections or more left over.
-    [TestCase(200, 147)]
-    [TestCase(150, 103)]
-    [TestCase(100, 76)]
+    [TestCase(200, 126)]
+    [TestCase(150, 98)]
+    [TestCase(100, 74)]
     public void ThePoolsScaleDownToALowerLimit(int maxConnections, int expectedTotal)
     {
         var total = DatabaseConnectionLimits.AllProgramsConnectionsFor(maxConnections);
@@ -88,7 +88,7 @@ public class DatabaseConnectionLimitTests
         Assert.That(DatabaseConnectionLimits.ScaledPoolSize(DatabaseConnectionLimits.SmallPoolSize, maxConnections), Is.GreaterThanOrEqualTo(2), "config, friend and guild keep 2");
         Assert.That(DatabaseConnectionLimits.ScaledPoolSize(DatabaseConnectionLimits.AccountPoolSize, 4), Is.EqualTo(2), "never below two connections");
         Assert.That(DatabaseConnectionLimits.ScaledPoolSize(1, 4), Is.EqualTo(1), "nor above the shipped size");
-        Assert.That(DatabaseConnectionLimits.ScaledPoolSize(DatabaseConnectionLimits.MainPoolSize, 500), Is.EqualTo(30), "never above the shipped size");
+        Assert.That(DatabaseConnectionLimits.ScaledPoolSize(DatabaseConnectionLimits.MainPoolSize, 500), Is.EqualTo(20), "never above the shipped size");
     }
 
     [TestCase("200", 200)]
@@ -451,5 +451,20 @@ public class DatabaseConnectionLimitTests
         public void StopApplication()
         {
         }
+    }
+
+    [Test]
+    public void LauncherPassesProgramCountEnvVarBasedOnEnabledRealms()
+    {
+        var method = typeof(GameLauncher).GetMethod("ActiveProgramCount", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+        Assert.That(method, Is.Not.Null, "GameLauncher must compute active program count for HNMO_DB_PROGRAM_COUNT");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(GameLauncher.ActiveProgramCount(new LauncherOptions { SeasonSixEnabled = false, SeasonNineEnabled = false, ArenaEnabled = false, ClassicEnabled = true }), Is.EqualTo(1));
+            Assert.That(GameLauncher.ActiveProgramCount(new LauncherOptions { SeasonSixEnabled = true, SeasonNineEnabled = true, ArenaEnabled = false, ClassicEnabled = false }), Is.EqualTo(2));
+            Assert.That(GameLauncher.ActiveProgramCount(new LauncherOptions { SeasonSixEnabled = true, SeasonNineEnabled = true, ArenaEnabled = true, ClassicEnabled = false }), Is.EqualTo(3));
+            Assert.That(GameLauncher.ActiveProgramCount(new LauncherOptions { SeasonSixEnabled = true, SeasonNineEnabled = true, ArenaEnabled = true, ClassicEnabled = true }), Is.EqualTo(4));
+        });
     }
 }

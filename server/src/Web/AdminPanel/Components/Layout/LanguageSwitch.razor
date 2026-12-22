@@ -28,7 +28,27 @@
     /// <returns>The relative address of the culture controller.</returns>
     internal static string CultureSetUrl(string culture, string currentUri)
     {
-        var back = new Uri(currentUri).GetComponents(UriComponents.PathAndQuery, UriFormat.Unescaped);
+        var uri = new Uri(currentUri);
+        var query = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query);
+        var kept = new List<KeyValuePair<string, string?>>();
+        foreach (var pair in query)
+        {
+            if (string.Equals(pair.Key, "lang", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(pair.Key, "culture", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(pair.Key, "ui-culture", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            foreach (var value in pair.Value)
+            {
+                kept.Add(new KeyValuePair<string, string?>(pair.Key, value));
+            }
+        }
+
+        var back = kept.Count == 0
+            ? uri.AbsolutePath
+            : uri.AbsolutePath + Microsoft.AspNetCore.Http.QueryString.Create(kept).ToUriComponent();
         return $"Culture/Set?culture={Uri.EscapeDataString(culture)}&redirectUri={Uri.EscapeDataString(back)}";
     }
 

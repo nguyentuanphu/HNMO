@@ -41,6 +41,7 @@
 #include "Render/Textures/ZzzOpenglUtil.h"
 #include "Engine/Object/ZzzOpenData.h"
 #include "Scenes/SceneCore.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 #include "Network/Reconnect/LoginSceneReconnect.h"
 #include "Network/Reconnect/ReconnectManager.h"
 #include "Network/IncomingPacketQueue.h"
@@ -457,6 +458,15 @@ void ReportConnectFailure(const ConnectAttempt& attempt)
 
 BOOL CreateSocket(const wchar_t* IpAddr, unsigned short Port, ConnectionKind kind)
 {
+    std::string integrityError;
+    if (!Data::SeasonData::VerifyPreConnectCreditState(integrityError))
+    {
+        const std::wstring wideMsg(integrityError.begin(), integrityError.end());
+        g_ConsoleDebug->Write(MCD_ERROR, L"[Security] Connection blocked by client integrity check: %ls", wideMsg.c_str());
+        MessageBoxW(nullptr, wideMsg.c_str(), L"HNMO Integrity Error", MB_ICONERROR | MB_OK);
+        return FALSE;
+    }
+
     g_ConsoleDebug->Write(MCD_NORMAL, L"[Connect to Server] ip address = %ls, port = %d", IpAddr, Port);
 
     DeleteSocket();
@@ -499,6 +509,12 @@ void SyncSkillCooldownAccount(const wchar_t* account)
 
 std::unique_ptr<Connection> OpenConnectionForLater(const wchar_t* IpAddr, unsigned short Port, ConnectionKind kind)
 {
+    std::string integrityError;
+    if (!Data::SeasonData::VerifyPreConnectCreditState(integrityError))
+    {
+        return nullptr;
+    }
+
     return std::make_unique<Connection>(MU_C16(IpAddr), Port, kind == ConnectionKind::GameServer, &HandleIncomingPacket,
                                         /*startReceiving=*/false);
 }

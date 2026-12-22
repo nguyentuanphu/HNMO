@@ -10,6 +10,7 @@
 <AdminPageTitle>@Title</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@Title" />
 <h1>@Title</h1>
+<PaymentsBetaNotice />
 <PageHelp Text="@HelpText" />
 
 @if (this._error is { } error)
@@ -97,6 +98,13 @@
 </section>
 
 <p class="small text-muted" id="payments-other-methods">
-    @L("Stripe card payments take test cards only, so they are not counted here. Your own plan purchases are on", "Thanh toán thẻ Stripe chỉ nhận thẻ thử nghiệm nên không được tính ở đây. Các lần mua gói máy chủ của bạn nằm ở")
+    @if (AdminPanelEnvironment.AreTestToolsAvailable)
+    {
+        @L("Stripe card payments take test cards only, so they are not counted here. Your own plan purchases are on", "Thanh toán thẻ Stripe chỉ nhận thẻ thử nghiệm nên không được tính ở đây. Các lần mua gói máy chủ của bạn nằm ở")
+    }
+    else
+    {
+        @L("Only players' bank top-ups are counted here. Your own plan purchases are on", "Chỉ các lần nạp qua ngân hàng của người chơi được tính ở đây. Các lần mua gói máy chủ của bạn nằm ở")
+    }
     <a href="server-plan">@L("Server plan", "Gói máy chủ")</a>.
 </p>

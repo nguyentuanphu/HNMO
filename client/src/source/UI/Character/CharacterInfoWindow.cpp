@@ -3,6 +3,7 @@
 #include "UI/Chat/Chat.h"
 #include "UI/Character/CharacterInfoWindow.h"
 #include "GameLogic/SeasonNine/S9FrameLayout.h"
+#include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "UI/Core/WindowSystem.h"
 #include "UI/Core/WindowGeometry.h"
 #include "Character/CharacterManager.h"
@@ -300,9 +301,20 @@ void mu::ui::window::CCharacterInfoWindow::OpenningProcess()
 {
     ResetEquipmentLevel();
 
-    const bool masterLevelEnabled = gCharacterManager.IsMasterLevel(Hero->Class) == true;
+    const bool masterLevelEnabled = GameLogic::SeasonNine::ClientState().MasterLevelEnabled()
+        && gCharacterManager.IsMasterLevel(Hero->Class) == true;
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::masterLevelEnabled, "master_level_enabled",
               masterLevelEnabled);
+    if (Rml::ElementDocument* doc = m_RmlView.Document())
+    {
+        if (Rml::Element* btn = doc->GetElementById("btn_masterlevel"))
+        {
+            if (GameLogic::SeasonNine::ClientState().MasterLevelEnabled())
+                btn->RemoveProperty("display");
+            else
+                btn->SetProperty("display", "none");
+        }
+    }
 
     g_csItemOption.init();
 
@@ -348,7 +360,7 @@ void mu::ui::window::CCharacterInfoWindow::RmlClickPet()
 
 void mu::ui::window::CCharacterInfoWindow::RmlClickMasterLevel()
 {
-    if (gCharacterManager.IsMasterLevel(Hero->Class))
+    if (GameLogic::SeasonNine::ClientState().MasterLevelEnabled() && gCharacterManager.IsMasterLevel(Hero->Class))
         g_pNewUISystem->Toggle(mu::ui::window::INTERFACE_MASTER_LEVEL);
 }
 
@@ -430,6 +442,16 @@ void mu::ui::window::CCharacterInfoWindow::SyncRmlModel()
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::canLevelUp, "can_level_up", CharacterAttribute->LevelUpPoint > 0);
     SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::showCharisma, "show_charisma",
               gCharacterManager.GetBaseClass(Hero->Class) == CLASS_DARK_LORD);
+    const bool masterFeatureEnabled = GameLogic::SeasonNine::ClientState().MasterLevelEnabled();
+    SyncField(m_RmlView.Binder(), &CharacterInfoRmlModel::masterLevelEnabled, "master_level_enabled",
+              masterFeatureEnabled && gCharacterManager.IsMasterLevel(Hero->Class) == true);
+    if (Rml::Element* btn = m_RmlView.Document()->GetElementById("btn_masterlevel"))
+    {
+        if (masterFeatureEnabled)
+            btn->RemoveProperty("display");
+        else
+            btn->SetProperty("display", "none");
+    }
 
     BuildSubjectTexts();
     BuildTableTexts();

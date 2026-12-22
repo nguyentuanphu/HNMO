@@ -17,6 +17,7 @@ import { currentSeason } from '../dataRoot.js';
 import { audioSystem, MAX_VOLUME_LEVEL } from '../audio/audioSystem.js';
 import { fittedPanelScale, setUiScalePercent, typographyScale } from './nativeText.js';
 import { setWordFilter, wordFilterOn } from '../game/chatExtras.js';
+import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
 import {
   applyQuality, BATTERY_SAVER, DEFAULT_QUALITY, FPS_CAPS, HUD_MODES, isBatterySaver, isLowSpec, isPerformanceMode,
   LOW_SPEC, PERFORMANCE_MODE, refreshQuality, RENDER_SCALES, setWakeLockEnabled, VIEW_DISTANCES,
@@ -153,6 +154,7 @@ const PAGE_TEXT_CSS = `
 const EXTRA_CSS = `
 #panel { pointer-events: auto; }
 .option-row, .option-tab-btn, .option-close-btn, .option-dropdown-option, .option-dropdown-value, .level-gauge-hit { pointer-events: auto; }
+.level-gauge-hit { touch-action: none; }
 .hnmo-left-out { display: none !important; }
 /* The performance report's button: the window's own dropdown box look. */
 .hnmo-perf-button { pointer-events: auto; cursor: pointer; padding: 0.15rem 0.8rem; border: 1px solid #8a6a30; background: rgba(0, 0, 0, 0.45); color: #ffe9a8; }
@@ -226,6 +228,7 @@ export class SettingsWindow {
   } = { viewOptions: [], texOptions: [], hudOptions: [], textOptions: [], testSpeedOptions: [] };
   private toastEl: HTMLDivElement | null = null;
   private toastTimer = 0;
+  private stopRealmFeatures: (() => void) | null = null;
 
   constructor(private readonly target: QualityTarget, private readonly actions: SettingsActions = {}) {
     const close = () => this.close();
@@ -241,7 +244,11 @@ export class SettingsWindow {
       disable_effects_label: 'Disable skill effects',
       sound_volume_label: 'Sound volume', music_volume_label: 'Music volume',
       show_fps_counter_label: 'Show FPS counter',
-      option_select_tab: (tab: number) => { this.model.active_tab = tab; this.model.open_dropdown = -1; },
+      option_select_tab: (tab: number) => {
+        if (tab === 3 && !realmFeatures().muHelper) return;
+        this.model.active_tab = tab;
+        this.model.open_dropdown = -1;
+      },
       option_toggle_dropdown: (id: number) => { this.model.open_dropdown = this.model.open_dropdown === id ? -1 : id; },
       option_dropdown_option_click: (id: number, index: number) => this.choose(id, index),
       option_click_close: close,
@@ -309,6 +316,8 @@ export class SettingsWindow {
   }
 
   close(): void {
+    this.stopRealmFeatures?.();
+    this.stopRealmFeatures = null;
     this.doc?.close();
     this.doc = null;
     this.model.open_dropdown = -1;
@@ -328,10 +337,23 @@ export class SettingsWindow {
     this.leaveOut(doc);
     this.addExtras(doc);
     this.wireGauges(doc);
+    this.stopRealmFeatures = onRealmFeaturesChange(() => { this.syncGameplayTab(); this.update(); });
     const update = this.model.__update;
-    this.model.__update = () => { this.sync(); update?.(); this.refreshExtras(); };
+    this.model.__update = () => { this.sync(); this.syncGameplayTab(); update?.(); this.refreshExtras(); };
     this.place();
     this.update();
+  }
+
+  private syncGameplayTab(): void {
+    if (!this.doc) return;
+    const allowed = realmFeatures().muHelper;
+    const btn = this.doc.root.querySelectorAll<HTMLElement>('.option-tab-btn')[3];
+    const panel = this.doc.root.querySelectorAll<HTMLElement>('.option-tab-panel')[3];
+    if (btn) btn.style.display = 'none';
+    if (panel) panel.style.display = 'none';
+    if (!allowed && this.model.active_tab === 3) {
+      this.model.active_tab = 0;
+    }
   }
 
   private update(): void {
@@ -498,7 +520,10 @@ export class SettingsWindow {
     for (const panel of panels) {
       for (const child of panel.children) if (!keep.has(child)) child.classList.add('hnmo-left-out');
     }
-    doc.root.querySelectorAll('.option-tab-btn')[3]?.classList.add('hnmo-left-out'); // Gameplay
+    const tabBtn = doc.root.querySelectorAll<HTMLElement>('.option-tab-btn')[3];
+    tabBtn?.classList.add('hnmo-left-out'); // Gameplay
+    if (tabBtn) tabBtn.style.display = 'none';
+    if (panels[3]) panels[3].style.display = 'none';
   }
 
   private addExtras(doc: RmlDocument): void {

@@ -38,6 +38,7 @@ public class AdminRedesignTests
     private static readonly HashSet<string> UtilityExcludedRoutes = new(StringComparer.OrdinalIgnoreCase)
     {
         "login",
+        "create-host-account",
         "error",
         "access-denied",
         "not-found",
@@ -186,6 +187,8 @@ public class AdminRedesignTests
 
             var cut = ctx.Render<AdminGuide>();
             Assert.That(cut.FindAll("article[data-guide-id]").Count, Is.EqualTo(AdminGuideCatalog.Articles.Count));
+            Assert.That(cut.FindAll("article[data-guide-id='host-play-with-friends']"), Has.Count.EqualTo(1));
+            Assert.That(cut.Markup, Does.Contain("Share").And.Contain("VPS"));
 
             Assert.That(cut.Find("details.page-help").TextContent, Does.Contain("Ctrl+K"));
 

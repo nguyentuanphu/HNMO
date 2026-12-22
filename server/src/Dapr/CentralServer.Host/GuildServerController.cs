@@ -5,6 +5,7 @@
 namespace HNMO.CentralServer.Host;
 
 using System.Collections.Immutable;
+using HNMO.Dapr.Common;
 using HNMO.Interfaces;
 using HNMO.ServerClients;
 using Microsoft.AspNetCore.Mvc;
@@ -16,6 +17,7 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 [ApiController]
 [Route(CentralServer.GuildServerRoute)]
+[ServiceFilter(typeof(DaprInternalTokenAuthorizationFilter))]
 public class GuildServerController : ControllerBase
 {
     private readonly IGuildServer _guildServer;

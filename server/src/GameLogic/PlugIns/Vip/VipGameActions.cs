@@ -145,6 +145,6 @@ public sealed class VipGameActions(VipConfiguration configuration, VipStateStore
                 }
             }
 
-            return await VipStateWriter.WriteAsync(configuration, store, wallet, context, account, now, request.OperationId, status, rule).ConfigureAwait(false);
+            return await VipStateWriter.WriteAsync(configuration, store, wallet, context, account, now, request.OperationId, status, rule, coinRewardsAllowed: MissionCoinGranter.CoinRewardsAllowed(player.GameContext)).ConfigureAwait(false);
         });
 }

@@ -25,6 +25,8 @@ internal class HnmoJewelBankCommandHandlerPlugIn : ISubPacketHandlerPlugIn
     /// <summary>The length of a command without a key: header (4), action, slot and amount (4).</summary>
     internal const int MinimumLength = 10;
 
+    private static readonly HnmoPacketRateLimiter RateLimiter = new(burst: 20, perSecond: 8.0);
+
     /// <inheritdoc />
     public bool IsEncryptionExpected => false;
 
@@ -36,7 +38,7 @@ internal class HnmoJewelBankCommandHandlerPlugIn : ISubPacketHandlerPlugIn
     {
         // The key starts at index 10 and is empty for a state request, a deposit-all and a master clear,
         // so a packet of 10 bytes is complete.
-        if (player.SelectedCharacter is null || packet.Length < MinimumLength)
+        if (player.SelectedCharacter is null || packet.Length < MinimumLength || !RateLimiter.TryTake(player))
         {
             return;
         }

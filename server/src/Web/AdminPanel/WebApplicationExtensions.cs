@@ -28,6 +28,8 @@ using HNMO.Web.Shared.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting.StaticWebAssets;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Localization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -57,16 +59,10 @@ public static class WebApplicationExtensions
         builder.WebHost.ConfigureAdminPanelKestrel();
         services.ConfigureAdminPanelSecurityServices(builder.Configuration);
 
-        string[] supportedCultures = ["en", "vi"];
         services.AddLocalization()
-            .Configure<RequestLocalizationOptions>(o =>
-            {
-                o.SetDefaultCulture("en");
-                o.SupportedCultures = supportedCultures.Select(CultureInfo.GetCultureInfo).ToList();
-                o.SupportedUICultures = supportedCultures.Select(CultureInfo.GetCultureInfo).ToList();
-            });
+            .Configure<RequestLocalizationOptions>(ConfigureRequestLocalization);
         services.AddRazorComponents()
-            .AddInteractiveServerComponents();
+            .AddInteractiveServerComponents(AdminPanelEdgeProtection.ConfigureCircuitOptions);
 
         if (includeMapApp)
         {
@@ -98,6 +94,7 @@ public static class WebApplicationExtensions
         services.AddScoped<ILookupController, PersistentObjectsLookupController>();
         services.AddScoped<CreationPanelService>();
         services.AddScoped<AdminNavigationPreferences>();
+        services.TryAddSingleton(_ => AdminUserUiPreferencesService.CreateDefault());
 
         services.AddAdminPanelAuth(builder.Configuration);
 
@@ -110,7 +107,10 @@ public static class WebApplicationExtensions
         services.AddSingleton<SetupService>();
         services.TryAddSingleton<ISharedPersistenceContextProvider>(s => SharedPersistenceResolver.Resolve(s.GetRequiredService<IPersistenceContextProvider>()));
         services.TryAddSingleton<IHostSettingsService, HostSettingsService>();
+        services.TryAddSingleton<HostBrandState>();
+        services.TryAddScoped<ISetupWizardBrandAdapter, BrandSetupWizardAdapter>();
         services.TryAddSingleton<IHostHubLinkService, HostHubLinkService>();
+        services.TryAddSingleton<IControlBridgeClient, ControlBridgeClient>();
         services.TryAddSingleton<ISeasonAdmissionService>(sp =>
         {
             var settings = sp.GetRequiredService<IHostSettingsService>();
@@ -137,6 +137,9 @@ public static class WebApplicationExtensions
         services.AddScoped<ChatCommandController>();
         services.AddScoped<IDataService<ChatCommandViewItem>>(serviceProvider => serviceProvider.GetService<ChatCommandController>()!);
         services.AddScoped<AdminUserManagementService>();
+        services.TryAddScoped<ISetupWizardHubLinkAdapter, SetupWizardHubLinkAdapter>();
+        services.TryAddScoped<ISetupWizardSeasonsAdapter, SetupWizardSeasonsAdapter>();
+        services.TryAddScoped<ISetupWizardService, SetupWizardService>();
         services.AddScoped<CastleSiegeManagementService>();
         services.AddSingleton<OnlinePlayerHistory>();
         services.AddHostedService(serviceProvider => serviceProvider.GetRequiredService<OnlinePlayerHistory>());
@@ -212,7 +215,7 @@ public static class WebApplicationExtensions
 
         app.MapStaticAssets();
 
-        app.UseRequestLocalization();
+        app.UseAdminPanelRequestLocalization();
 
         app.MapRazorComponents<App>()
             .AddInteractiveServerRenderMode();
@@ -225,6 +228,140 @@ public static class WebApplicationExtensions
 
         return app;
     }
+
+    /// <summary>
+    /// Returns the exact allow-listed culture (<c>en</c> or <c>vi</c>) from the <c>?lang=</c> query parameter, or <see langword="null"/>.
+    /// </summary>
+    /// <param name="context">The HTTP context to inspect.</param>
+    /// <returns><c>"vi"</c>, <c>"en"</c>, or <see langword="null"/>.</returns>
+    internal static string? ResolveLangQueryCulture(HttpContext context)
+    {
+        var lang = context.Request.Query["lang"].FirstOrDefault();
+        if (string.Equals(lang, "vi", StringComparison.OrdinalIgnoreCase))
+        {
+            return "vi";
+        }
+
+        if (string.Equals(lang, "en", StringComparison.OrdinalIgnoreCase))
+        {
+            return "en";
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Configures the admin panel's supported cultures (English and Vietnamese) and <c>?lang=en|vi</c> SSR query support.
+    /// </summary>
+    /// <param name="options">The request localization options to configure.</param>
+    internal static void ConfigureRequestLocalization(RequestLocalizationOptions options)
+    {
+        string[] supportedCultures = ["en", "vi"];
+        options.SetDefaultCulture("en");
+        options.SupportedCultures = supportedCultures.Select(CultureInfo.GetCultureInfo).ToList();
+        options.SupportedUICultures = supportedCultures.Select(CultureInfo.GetCultureInfo).ToList();
+        if (!options.RequestCultureProviders.OfType<LangQueryRequestCultureProvider>().Any())
+        {
+            options.RequestCultureProviders.Insert(1, new LangQueryRequestCultureProvider());
+        }
+    }
+
+    /// <summary>
+    /// Runs request localization and persists an explicit <c>GET ?lang=en|vi</c> choice to the standard culture cookie
+    /// (matching <see cref="CultureController"/>) when <c>?lang=</c> determined the resolved culture on a successful page response,
+    /// so the subsequent Blazor Interactive Server circuit attach stays in the same culture instead of reverting.
+    /// </summary>
+    /// <param name="app">The application pipeline builder.</param>
+    internal static void UseAdminPanelRequestLocalization(this IApplicationBuilder app)
+    {
+        app.UseRequestLocalization();
+
+        app.Use(async (context, next) =>
+        {
+            if (HttpMethods.IsGet(context.Request.Method) && !IsNonPageLocalizationPath(context.Request.Path))
+            {
+                var appended = false;
+                void TryAppendLangCookie()
+                {
+                    if (appended || context.Response.HasStarted || context.Response.StatusCode is < 200 or >= 300)
+                    {
+                        return;
+                    }
+
+                    if (ResolveWinningLangQueryCulture(context) is not { } langCulture)
+                    {
+                        return;
+                    }
+
+                    appended = true;
+                    context.Response.Cookies.Append(
+                        CookieRequestCultureProvider.DefaultCookieName,
+                        CookieRequestCultureProvider.MakeCookieValue(new RequestCulture(langCulture, langCulture)),
+                        new CookieOptions
+                        {
+                            SameSite = SameSiteMode.Lax,
+                            IsEssential = true,
+                            HttpOnly = true,
+                            Secure = AdminRequestOrigin.IsEffectiveHttps(context),
+                        });
+                }
+
+                context.Response.OnStarting(() =>
+                {
+                    TryAppendLangCookie();
+                    return Task.CompletedTask;
+                });
+
+                await next().ConfigureAwait(false);
+                TryAppendLangCookie();
+                return;
+            }
+
+            await next().ConfigureAwait(false);
+        });
+    }
+
+    private static string? ResolveWinningLangQueryCulture(HttpContext context)
+    {
+        var feature = context.Features.Get<IRequestCultureFeature>();
+        if (feature?.Provider is not LangQueryRequestCultureProvider)
+        {
+            return null;
+        }
+
+        var uiLanguage = feature.RequestCulture.UICulture.TwoLetterISOLanguageName;
+        if (string.Equals(uiLanguage, "vi", StringComparison.OrdinalIgnoreCase))
+        {
+            return "vi";
+        }
+
+        if (string.Equals(uiLanguage, "en", StringComparison.OrdinalIgnoreCase))
+        {
+            return "en";
+        }
+
+        return null;
+    }
+
+    private static bool IsNonPageLocalizationPath(PathString path)
+    {
+        return path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWithSegments("/_blazor", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWithSegments("/item-icons", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWithSegments("/logs", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWithSegments("/data", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWithSegments("/Culture", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWithSegments("/auth", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWithSegments("/_framework", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWithSegments("/_content", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private sealed class LangQueryRequestCultureProvider()
+        : CustomRequestCultureProvider(ctx =>
+        {
+            var lang = ResolveLangQueryCulture(ctx);
+            return Task.FromResult<ProviderCultureResult?>(lang is null ? null : new ProviderCultureResult(lang, lang));
+        });
 
     private static string? ResolveClientDataDirectory()
     {
@@ -279,6 +416,7 @@ public static class WebApplicationExtensions
         return services.AddControllers(options =>
             {
                 options.Filters.Add<HNMO.Web.AdminPanel.API.AdminOperationExceptionFilter>();
+                options.Filters.Add<HNMO.Web.AdminPanel.API.AccountDownloadAuditFilter>();
                 options.Conventions.Add(new HNMO.Web.AdminPanel.API.AccountDownloadAuthorizationConvention());
             })
             .ConfigureApplicationPartManager(setup =>

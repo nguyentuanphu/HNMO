@@ -97,7 +97,8 @@ public sealed class HnmoSeasonInstanceTests
             {
                 Assert.That(loaded!.SeasonSixEnabled, Is.True);
                 Assert.That(loaded.SeasonNineEnabled, Is.True);
-                Assert.That(loaded.GrandfatheredMultiSeason, Is.True);
+                // Under i312 H2, a plain settings JSON file alone never grants grandfathering.
+                Assert.That(loaded.GrandfatheredMultiSeason, Is.False);
             });
         }
         finally

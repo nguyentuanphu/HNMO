@@ -23,36 +23,56 @@ Why it matters: the connect server sends each player the game server's address (
 - **No AAAA record.** All player listeners are IPv4 only (`Network/Listener.cs`, bound to `0.0.0.0`). The connection info carries an IPv4 text of at most 15 characters.
 - All Realms must share this one name. The desktop client reads Realm ports from `/data/seasons.json`, which has **ports only, no host names** (`RealmDiscovery.cpp`, `ParseSeasonsJson`).
 
-## 3. Ports
+## 3. Ports (EN / VI)
 
-Season 9 adds **100**, the Arena adds **200**, and Classic 0.97d adds **300** (`ClassicPortOffset` when enabled) to the connect, game and chat ports (`HnmoSeasonInstance.SeasonNinePortOffset/ArenaPortOffset/ClassicPortOffset`). `Startup/Program.cs` `MoveSeasonNinePortsAsync` shifts `ConnectServerDefinition`, `GameServerEndpoint` and `ChatServerEndpoint`.
+Season 9 (`s9`) adds **100**, Arena (`arena`) adds **200**, and Classic 0.97d (`classic`) adds **300** (`ClassicPortOffset` when enabled) to the connect, game and chat ports (`HnmoSeasonInstance.SeasonNinePortOffset/ArenaPortOffset/ClassicPortOffset`). `Startup/Program.cs` `MoveSeasonNinePortsAsync` shifts `ConnectServerDefinition`, `GameServerEndpoint` and `ChatServerEndpoint`.
 
-Default ports of a new database (`DataInitializationBase.cs`): 3 game servers × 2 client definitions = 6 game ports per Realm. Connect servers start at 44405, one per client definition.
+Default ports of a new database (`DataInitializationBase.cs`): 3 game servers × 2 client definitions = 6 game ports per Realm (`45901-45906` base), connect server `44406` (plus optional `44405` for an external Classic Windows client definition), and chat server `45980`.
 
-| Role | S6.3 | S9 (+100) | Arena (+200, only if `ArenaEnabled`) | Classic 0.97d (+300, when enabled) | Open to the internet? |
+| Role | S6.3 (`s6`, base) | S9 (`s9`, +100) | Arena (`arena`, +200) | Classic 0.97d (`classic`, +300) | Open to the internet? |
 |---|---|---|---|---|---|
-| Connect server (HNMO desktop and web) | 44406 | 44506 | 44606 | 44706 | **yes** |
-| Connect server, classic client definition | 44405 | 44505 | 44605 | 44705 | only if you use that client |
+| Web game & metadata (`WebUrls`) | 8080 (direct) or 443 (with 80 → 443) behind reverse proxy/tunnel | | | | **yes** (8080 direct, or 443/80 via proxy) |
+| Connect server (HNMO desktop & web) | 44406 | 44506 | 44606 | 44706 | **yes** |
+| Connect server (external Classic Windows client) | 44405 | 44505 | 44605 | 44705 | **optional** (only if you use an external Classic Windows client) |
 | Game servers | 45901-45906 | 46001-46006 | 46101-46106 | 46201-46206 | **yes** |
 | Chat server | 45980 | 46080 | 46180 | 46280 | **yes** |
-| Web bridge listeners (game port + 10000) | 54406, 55901-55906, 55980 | 54506, 56001-56006, 56080 | 54606, 56101-56106, 56180 | 54706, 56201-56206, 56280 | **no**: bound to 127.0.0.1 (`Listener.cs`, `bridge: true`) |
-| Admin panel | 8095 | 8096 | 8097 | 8098 | **no**: the launcher binds it to 127.0.0.1 (`Program.cs`, `AdminUrl`) |
-| PostgreSQL | 55432 (one instance) | | | | **no**: `listen_addresses=127.0.0.1` (`GameLauncher.cs`) |
-| Web game (`WebUrls`, default `http://0.0.0.0:8080`) | 8080 | | | | through the reverse proxy (section 5), also for the desktop client's metadata |
 
-- The bridge offset is `HNMO_BRIDGE_PORT_OFFSET`, default 10000 (`Network/ProxyHeader.cs`).
+- **Optional:** Only if you use an external Classic Windows client (1.04.03 / 0.97d): TCP `44405` (`+100` S9 `44505` / `+200` Arena `44605` / `+300` Classic `44705`).
+- Internal admin panels, web-bridge listeners (`+10000`), and the PostgreSQL instance bind to loopback (`127.0.0.1`) only and **must never be opened or forwarded** in any firewall.
 - If you created more game servers, open their ports too. The admin panel lists every endpoint.
+
+**Tiếng Việt (Cổng TCP công khai):**
+- **Web:** `8080` (trực tiếp), hoặc `443` (kèm chuyển hướng `80` → `443`) sau reverse proxy / tunnel.
+- **Desktop (TCP công khai theo từng cụm đang bật):**
+  - **Season 6.3 (`s6`, gốc):** Connect `44406`, Game `45901-45906`, Chat `45980`
+  - **Season 9 (`s9`, `+100`):** Connect `44506`, Game `46001-46006`, Chat `46080`
+  - **Arena (`arena`, `+200`):** Connect `44606`, Game `46101-46106`, Chat `46180`
+  - **Classic 0.97d (`classic`, `+300`):** Connect `44706`, Game `46201-46206`, Chat `46280`
+- **Tùy chọn:** Chỉ mở nếu dùng client Classic Windows bên ngoài (1.04.03 / 0.97d): TCP `44405` (`+100` S9 `44505` / `+200` Arena `44605` / `+300` Classic `44705`).
+- Tuyệt đối không mở các cổng nội bộ chỉ nghe loopback (`127.0.0.1`) như trang quản trị (admin), web-bridge hay cơ sở dữ liệu.
 
 **Firewall (inbound TCP), generic:**
 
 ```
-allow 80, 443                          # reverse proxy (web game, website, desktop metadata)
-allow 44406, 45901-45906, 45980        # Season 6.3
-allow 44506, 46001-46006, 46080        # Season 9, if SeasonNineEnabled
-allow 44606, 46101-46106, 46180        # Arena, only if ArenaEnabled
-allow 44706, 46201-46206, 46280        # Classic 0.97d, when Classic is enabled
+allow 8080 (direct) or 80, 443         # web game, website, desktop metadata (443 with 80->443 behind reverse proxy/tunnel)
+allow 44406, 45901-45906, 45980        # Season 6.3 (s6, base)
+allow 44506, 46001-46006, 46080        # Season 9 (s9, +100), if SeasonNineEnabled
+allow 44606, 46101-46106, 46180        # Arena (arena, +200), if ArenaEnabled
+allow 44706, 46201-46206, 46280        # Classic 0.97d (classic, +300), if ClassicEnabled
 allow 22 (or RDP 3389) from your own IPs only
-deny everything else (8080, 8095-8098, 55432, 54406-56299 in particular)
+deny everything else
+```
+
+**RHEL / Oracle Linux / Fedora (`firewalld`):**
+
+```bash
+# Direct web (8080) + Season 6.3 desktop ports (behind reverse proxy/tunnel, replace --add-port=8080/tcp with --add-port=80/tcp --add-port=443/tcp):
+sudo firewall-cmd --permanent --add-port=8080/tcp --add-port=44406/tcp --add-port=45901-45906/tcp --add-port=45980/tcp
+# Add +100 (S9), +200 (Arena), and +300 (Classic 0.97d) for each enabled secondary realm:
+# sudo firewall-cmd --permanent --add-port=44506/tcp --add-port=46001-46006/tcp --add-port=46080/tcp
+# sudo firewall-cmd --permanent --add-port=44606/tcp --add-port=46101-46106/tcp --add-port=46180/tcp
+# sudo firewall-cmd --permanent --add-port=44706/tcp --add-port=46201-46206/tcp --add-port=46280/tcp
+sudo firewall-cmd --reload
 ```
 
 **Gateway / NAT (B):** forward the same public ports to the same private ports on the server (same number outside and inside). The advertised port is the listener's own port; there is no port mapping.
@@ -188,9 +208,9 @@ Why not a switch that turns verification off: a client with such a switch can be
 ## 7. Verify
 
 1. On the server, check that the ports listen: `netstat -ano | findstr LISTENING` (Windows) or `ss -ltnp` (Linux).
-   - Expect 44406/44506 and 45901+/46001+ on `0.0.0.0`.
-   - Expect 8095-8097, 55432 and 54406+/55901+ on `127.0.0.1` only.
-2. From **outside** (a phone hotspot, not the LAN), check that each public port connects: `Test-NetConnection play.example.com -Port 44406` (and 45901, 45980, 44506, …). The closed ones (8095, 55432, 54406) must fail.
+   - Expect the enabled public realm ports (`44406`, `45901-45906`, `45980`, plus `+100` S9 / `+200` Arena / `+300` Classic 0.97d) on `0.0.0.0`.
+   - Expect internal admin, web-bridge, and database listeners on `127.0.0.1` only (and `8080` on `127.0.0.1` when behind a reverse proxy on `443`).
+2. From **outside** (a phone hotspot, not the LAN), check that each enabled public port connects: `Test-NetConnection play.example.com -Port 44406` (and `443`, `45901`, `45980`, plus enabled realm offsets), and run `vps-preflight` to confirm no internal port is exposed externally.
 3. Check the web from outside:
    - `curl -i https://play.example.com/data/seasons.json` gives 200 with JSON, **not** a 301 (no `-k`: the certificate must verify).
    - `connect.s9` is a port when Season 9 is on.

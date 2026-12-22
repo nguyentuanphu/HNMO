@@ -12,16 +12,20 @@
 #buttons_top.workspace-placed { position: absolute; transform-origin: left top; }
 #buttons_top {
 	position: relative;
-	width: 256dp;
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	width: auto;
 	height: 24dp;
+	padding: 0 3dp;
 	font-family: "token(font-body)";
 	background-color: rgba(15, 16, 13, 190);
 	border: 1dp token(border-frame);
 	border-radius: token(radius-sm)dp;
 }
 .frame-btn-top {
-	position: absolute;
-	top: 4dp;
+	position: relative;
+	flex: 0 0 auto;
 	width: 48dp;
 	height: 16dp;
 	cursor: pointer;
@@ -42,11 +46,6 @@
 	background-color: token(accent-steel);
 	border: 1dp token(accent-steel);
 }
-#btn_cshop_top    { left: 4dp;   }
-#btn_chainfo_top  { left: 54dp;  }
-#btn_myinven_top  { left: 104dp; }
-#btn_friend_top   { left: 154dp; }
-#btn_window_top   { left: 204dp; }
 
 .alert-dot-top {
 	position: absolute;

@@ -65,15 +65,35 @@ public sealed class SimulatedTestBot
 /// Host-only Test Tools service (C5): bulk test/GM accounts, simulated bots, and safe test-data cleanup.
 /// Refuses every operation when <see cref="AdminPanelEnvironment.AreTestToolsAvailable"/> is <c>false</c>.
 /// </summary>
-public sealed class TestToolsService(
-    IPersistenceContextProvider persistence,
-    GameConfiguration? gameConfiguration = null,
-    string? registryPath = null) : IDisposable
+public sealed class TestToolsService : IDisposable
 {
+    private readonly IPersistenceContextProvider _persistence;
+    private readonly GameConfiguration? _gameConfiguration;
+    private readonly string? _registryPath;
+    private readonly IHubFeatureGate _featureGate;
     private readonly object _botGate = new();
     private readonly List<SimulatedTestBot> _bots = [];
     private Timer? _botTimer;
     private long _botErrors;
+    private bool _disposed;
+
+    /// <summary>Initializes a new instance of the <see cref="TestToolsService"/> class.</summary>
+    /// <param name="persistence">Persistence context provider.</param>
+    /// <param name="gameConfiguration">Optional game configuration.</param>
+    /// <param name="registryPath">Optional test account registry file override.</param>
+    /// <param name="featureGate">Optional Hub feature gate override.</param>
+    public TestToolsService(
+        IPersistenceContextProvider persistence,
+        GameConfiguration? gameConfiguration = null,
+        string? registryPath = null,
+        IHubFeatureGate? featureGate = null)
+    {
+        this._persistence = persistence;
+        this._gameConfiguration = gameConfiguration;
+        this._registryPath = registryPath;
+        this._featureGate = featureGate ?? HubFeatureGate.Default;
+        this._featureGate.FeatureAvailabilityChanged += this.OnFeatureAvailabilityChanged;
+    }
 
     /// <summary>Gets the active simulated bots count.</summary>
     public int ActiveBotCount
@@ -114,7 +134,22 @@ public sealed class TestToolsService(
     /// <inheritdoc />
     public void Dispose()
     {
+        if (this._disposed)
+        {
+            return;
+        }
+
+        this._disposed = true;
+        this._featureGate.FeatureAvailabilityChanged -= this.OnFeatureAvailabilityChanged;
         this.StopAllBots();
+    }
+
+    private void OnFeatureAvailabilityChanged(object? sender, EventArgs e)
+    {
+        if (!this._featureGate.IsFeatureAllowed("scale-bots:test-bots"))
+        {
+            this.StopAllBots();
+        }
     }
 
     /// <summary>Creates bulk test accounts with the chosen preset.</summary>
@@ -124,13 +159,13 @@ public sealed class TestToolsService(
         TestAccountPreset preset,
         CancellationToken cancellationToken = default)
     {
-        EnsureTestModeEnabled();
+        this.EnsureTestToolsAllowed();
         var prefix = SanitizePrefix(nameStart, "qatest");
         var clamped = Math.Clamp(count, 1, 100);
         var created = new List<GeneratedTestCredential>(clamped);
 
-        var config = gameConfiguration ?? (await persistence.CreateNewContext().GetAsync<GameConfiguration>(cancellationToken).ConfigureAwait(false)).FirstOrDefault() ?? new GameConfiguration();
-        using var context = persistence.CreateNewPlayerContext(config);
+        var config = this._gameConfiguration ?? (await this._persistence.CreateNewContext().GetAsync<GameConfiguration>(cancellationToken).ConfigureAwait(false)).FirstOrDefault() ?? new GameConfiguration();
+        using var context = this._persistence.CreateNewPlayerContext(config);
         var existingAccounts = (await context.GetAsync<Account>(cancellationToken).ConfigureAwait(false))
             .Select(a => a.LoginName)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -190,7 +225,7 @@ public sealed class TestToolsService(
         }
 
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        TestAccountRegistry.Register(created.Select(c => c.LoginName), registryPath);
+        TestAccountRegistry.Register(created.Select(c => c.LoginName), this._registryPath);
         RecordAudit($"Created {created.Count} test account(s) (prefix='{prefix}', preset={preset}).");
         return created;
     }
@@ -202,13 +237,13 @@ public sealed class TestToolsService(
         TestGmRights rights,
         CancellationToken cancellationToken = default)
     {
-        EnsureTestModeEnabled();
+        this.EnsureTestToolsAllowed();
         var prefix = SanitizePrefix(nameStart, "qagm");
         var clamped = Math.Clamp(count, 1, 20);
         var created = new List<GeneratedTestCredential>(clamped);
 
-        var config = gameConfiguration ?? new GameConfiguration();
-        using var context = persistence.CreateNewPlayerContext(config);
+        var config = this._gameConfiguration ?? new GameConfiguration();
+        using var context = this._persistence.CreateNewPlayerContext(config);
         var existingAccounts = (await context.GetAsync<Account>(cancellationToken).ConfigureAwait(false))
             .Select(a => a.LoginName)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -235,7 +270,7 @@ public sealed class TestToolsService(
         }
 
         await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-        TestAccountRegistry.Register(created.Select(c => c.LoginName), registryPath);
+        TestAccountRegistry.Register(created.Select(c => c.LoginName), this._registryPath);
         RecordAudit($"Created {created.Count} {rights} account(s) (prefix='{prefix}').");
         return created;
     }
@@ -243,7 +278,7 @@ public sealed class TestToolsService(
     /// <summary>Starts server-side simulated bots across the chosen maps.</summary>
     public int StartBots(int count, IReadOnlyList<byte> maps, TestBotBehaviour behaviour, bool startBackgroundTimer = true)
     {
-        EnsureTestModeEnabled();
+        this.EnsureTestToolsAllowed();
         var clamped = Math.Clamp(count, 1, 100);
         var mapList = maps.Count > 0 ? maps : new byte[] { 0 };
 
@@ -276,6 +311,12 @@ public sealed class TestToolsService(
     /// <summary>Advances all active bots by <paramref name="ticks"/> simulation steps.</summary>
     public void TickBots(int ticks = 1)
     {
+        if (!this._featureGate.IsFeatureAllowed("scale-bots:test-bots"))
+        {
+            this.StopAllBots();
+            return;
+        }
+
         var effectiveTicks = ticks;
         if (effectiveTicks == 1 && TestModeSpeedController.Default.GetSnapshot() is { IsTestModeEnabled: true, SpeedMultiplier: >= TestModeSpeedController.MinMultiplier and var mult })
         {
@@ -331,14 +372,14 @@ public sealed class TestToolsService(
     /// <summary>Deletes ONLY accounts registered by Test Tools and stops all bots.</summary>
     public async Task<int> DeleteAllTestDataAsync(CancellationToken cancellationToken = default)
     {
-        EnsureTestModeEnabled();
+        this.EnsureTestToolsAllowed();
         this.StopAllBots();
-        var testLogins = TestAccountRegistry.List(registryPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var testLogins = TestAccountRegistry.List(this._registryPath).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var deleted = 0;
         if (testLogins.Count > 0)
         {
-            var config = gameConfiguration ?? new GameConfiguration();
-            using var context = persistence.CreateNewPlayerContext(config);
+            var config = this._gameConfiguration ?? new GameConfiguration();
+            using var context = this._persistence.CreateNewPlayerContext(config);
             var accounts = (await context.GetAsync<Account>(cancellationToken).ConfigureAwait(false)).ToList();
             foreach (var account in accounts)
             {
@@ -352,7 +393,7 @@ public sealed class TestToolsService(
             await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }
 
-        TestAccountRegistry.Clear(registryPath);
+        TestAccountRegistry.Clear(this._registryPath);
         TestModeSpeedController.Default.Reset(isHostCaller: true, actor: "host", out _);
         RecordAudit($"Deleted all test data ({deleted} test/GM account(s) removed; real accounts untouched).");
         return deleted;
@@ -376,7 +417,7 @@ public sealed class TestToolsService(
     /// <returns>Updated snapshot.</returns>
     public TestModeSpeedSnapshot SetTestSpeed(int speedMultiplier, bool fastClickToMove, bool isHostCaller, string? actor = null)
     {
-        EnsureTestModeEnabled();
+        this.EnsureTestToolsAllowed();
         if (!TestModeSpeedController.Default.TryUpdate(speedMultiplier, fastClickToMove, isHostCaller, actor ?? "host", out var error))
         {
             throw new InvalidOperationException(error ?? "Unable to update test-mode speed.");
@@ -391,7 +432,7 @@ public sealed class TestToolsService(
     /// <returns>Reset snapshot.</returns>
     public TestModeSpeedSnapshot ResetTestSpeed(bool isHostCaller, string? actor = null)
     {
-        EnsureTestModeEnabled();
+        this.EnsureTestToolsAllowed();
         if (!TestModeSpeedController.Default.Reset(isHostCaller, actor ?? "host", out var error))
         {
             throw new InvalidOperationException(error ?? "Unable to reset test-mode speed.");
@@ -400,11 +441,16 @@ public sealed class TestToolsService(
         return TestModeSpeedController.Default.GetSnapshot();
     }
 
-    private static void EnsureTestModeEnabled()
+    private void EnsureTestToolsAllowed()
     {
         if (!AdminPanelEnvironment.AreTestToolsAvailable)
         {
             throw new InvalidOperationException("Test tools are only available when Test mode is enabled.");
+        }
+
+        if (!this._featureGate.IsFeatureAllowed("scale-bots:test-bots"))
+        {
+            throw new InvalidOperationException("Test tools are disabled by Hub feature policy (scale-bots:test-bots).");
         }
     }
 

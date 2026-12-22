@@ -697,13 +697,11 @@ const BASE_CSS = `
     overflow-y: auto;
   }
 }
-@media (max-height: 520px), (max-width: 820px) {
-  .rml-body.hnmo-modern-hud:not(.stage):not(.hud-board) #panel {
-    max-width: calc((100vw - 16px) / var(--root-scale, 1));
-    max-height: calc((100vh - 20px) / var(--root-scale, 1));
-    overflow-x: hidden;
-    overflow-y: auto;
-  }
+.rml-body.hnmo-modern-hud:not(.stage):not(.hud-board) #panel {
+  max-width: calc((100vw - 16px) / var(--root-scale, 1));
+  max-height: calc((100vh - 20px) / var(--root-scale, 1));
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 /* A root the web scales as a whole (the 640x480 board stretched to the window, --board-scale): a
    .stage / .hud-board inside counter-scales its text by the whole scale, as on the desktop. */
