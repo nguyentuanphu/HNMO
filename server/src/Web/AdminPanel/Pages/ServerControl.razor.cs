@@ -30,6 +30,7 @@ public partial class ServerControl : ComponentBase, IDisposable
     private List<PortStatusDto> _ports = [];
     private string? _confirmRestoreFile;
     private string? _restoreAnywayFile;
+    private string? _discardSnapshotId;
     private bool _restoreAnywayAllowLegacy;
     private string? _restoreLegacyFile;
     private string? _lastMessageKey;
@@ -232,6 +233,19 @@ public partial class ServerControl : ComponentBase, IDisposable
             r.Running || r.State is "ready" or "starting" or "restarting");
         return activeCount >= SeasonAdmissionRules.UnlinkedMaxSeasons;
     }
+
+    /// <summary>
+    /// Whether the launcher refuses to stop this season alone, because no other season would stay on
+    /// (the Arena doesn't count: it can't run by itself). The host stops the game with "Stop game servers" then.
+    /// </summary>
+    /// <param name="realm">The season.</param>
+    /// <returns>True when it is the only season that is on.</returns>
+    private bool IsOnlySeason(RealmStatusDto realm) =>
+        !string.Equals(realm.Season, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase)
+        && !this.GetRealms().Any(other =>
+            (other.Enabled || other.Running)
+            && !string.Equals(other.Season, realm.Season, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(other.Season, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase));
 
     private static string FormatDownReason(string downReason) =>
         string.Equals(downReason, SeasonAdmissionRules.HubLinkRequiredDownReason, StringComparison.OrdinalIgnoreCase)
@@ -624,11 +638,28 @@ public partial class ServerControl : ComponentBase, IDisposable
             L("Rolled back to the pre-restore snapshot.", "Đã khôi phục về bản chụp trước khi lỗi."),
             new { snapshotId }).ConfigureAwait(true);
 
-    private async Task DiscardSnapshotAsync(string snapshotId) =>
+    /// <summary>Asks first when the snapshot is the way back to the data from before the restore (i369).</summary>
+    /// <param name="snapshotId">The snapshot.</param>
+    /// <param name="holdsData">Whether live data was already changed, so the snapshot may be the only complete copy.</param>
+    private async Task AskDiscardSnapshotAsync(string snapshotId, bool holdsData)
+    {
+        if (holdsData)
+        {
+            this._discardSnapshotId = snapshotId;
+            return;
+        }
+
+        await this.DiscardSnapshotAsync(snapshotId).ConfigureAwait(true);
+    }
+
+    private async Task DiscardSnapshotAsync(string snapshotId)
+    {
+        this._discardSnapshotId = null;
         await this.PostActionAsync(
             "/api/control/restore-snapshots/discard",
             L("Pre-restore snapshot discarded.", "Đã xoá bản chụp trước sự cố."),
-            new { snapshotId }).ConfigureAwait(true);
+            new { snapshotId, confirm = true }).ConfigureAwait(true);
+    }
 
     private async Task ToggleAutoStartAsync(ChangeEventArgs args)
     {
@@ -780,7 +811,13 @@ public partial class ServerControl : ComponentBase, IDisposable
 
     private sealed record BackupDto(string FileName, long SizeBytes, IReadOnlyList<string>? Databases = null);
 
-    private sealed record DiskDto(long FreeMb);
+    /// <summary>The part of <see cref="DiskUsageReport"/> this page shows; the names are the ones the launcher sends.</summary>
+    private sealed record DiskDto(long TotalDriveBytes, long FreeDriveBytes)
+    {
+        public bool IsKnown => this.TotalDriveBytes > 0;
+
+        public long FreeMb => this.FreeDriveBytes / (1024 * 1024);
+    }
 
     private sealed record PortsSummaryDto(int Web, int Admin, int ConnectServer, int Database);
 

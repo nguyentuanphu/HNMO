@@ -29,7 +29,6 @@ using HNMO.Interfaces;
 [JsonSerializable(typeof(ControlRestoreRequest))]
 [JsonSerializable(typeof(ControlSnapshotActionRequest))]
 [JsonSerializable(typeof(ControlClientUpdatePublishRequest))]
-[JsonSerializable(typeof(ControlRouteDecision))]
 [JsonSerializable(typeof(CloudflaredTunnelStatus))]
 [JsonSerializable(typeof(CloudflaredStartRequest))]
 [JsonSerializable(typeof(ClientDownloadSeason))]

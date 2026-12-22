@@ -190,20 +190,13 @@ class TestControlHtmlRemovedGuard(unittest.TestCase):
                 "HNMO/web/wwwroot/control.html",
                 "HNMO/web/wwwroot/js/controlPage.js",
                 "HNMO/web/wwwroot/js/controlPage.min.js",
+                "HNMO/web/wwwroot/control-recovery.html",
+                "HNMO/web/wwwroot/js/controlRecoveryPage.js",
             ):
                 bad_zip = make_zip(root / f"bad-{Path(name).name}.zip", {name: b"legacy"})
                 self.assertEqual(mod.main(["--target", "win-x64", str(bad_zip)]), 1, name)
                 bad_tar = make_targz(root / f"bad-{Path(name).name}.tar.gz", {name: b"legacy"})
                 self.assertEqual(mod.main(["--target", "linux-x64", str(bad_tar)]), 1, name)
-
-    def test_control_recovery_html_remains_allowed(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            ok_zip = make_zip(root / "ok.zip", {
-                "HNMO/web/wwwroot/control-recovery.html": b"<!doctype html>",
-                "HNMO/web/wwwroot/js/controlRecoveryPage.js": b"// recovery",
-            })
-            self.assertEqual(mod.main(["--target", "win-x64", str(ok_zip)]), 0)
 class TestPostgresTrimGuards(unittest.TestCase):
     def test_clean_trimmed_postgres_entries_pass(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -313,20 +306,13 @@ class TestControlHtmlRemovedGuard(unittest.TestCase):
                 "HNMO/web/wwwroot/control.html",
                 "HNMO/web/wwwroot/js/controlPage.js",
                 "HNMO/web/wwwroot/js/controlPage.min.js",
+                "HNMO/web/wwwroot/control-recovery.html",
+                "HNMO/web/wwwroot/js/controlRecoveryPage.js",
             ):
                 bad_zip = make_zip(root / f"bad-{Path(name).name}.zip", {name: b"legacy"})
                 self.assertEqual(mod.main(["--target", "win-x64", str(bad_zip)]), 1, name)
                 bad_tar = make_targz(root / f"bad-{Path(name).name}.tar.gz", {name: b"legacy"})
                 self.assertEqual(mod.main(["--target", "linux-x64", str(bad_tar)]), 1, name)
-
-    def test_control_recovery_html_remains_allowed(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            ok_zip = make_zip(root / "ok.zip", {
-                "HNMO/web/wwwroot/control-recovery.html": b"<!doctype html>",
-                "HNMO/web/wwwroot/js/controlRecoveryPage.js": b"// recovery",
-            })
-            self.assertEqual(mod.main(["--target", "win-x64", str(ok_zip)]), 0)
 
 
 if __name__ == "__main__":
