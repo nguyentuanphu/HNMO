@@ -379,7 +379,11 @@ internal sealed class TrayAppContext : ApplicationContext
     /// <summary>Opens the first-run host account page in AdminPanel (Google-first, or <c>?offline=1</c> for offline host sign-up).</summary>
     public void OpenCreateHostAccountPage(bool offline = false)
     {
-        var url = TrayState.CreateHostAccountAdminUrl(TrayState.ReadPorts(this._rootDir).AdminPort, offline, this.Settings?.Language);
+        var url = TrayState.CreateHostAccountAdminUrl(
+            TrayState.ReadPorts(this._rootDir).AdminPort,
+            offline,
+            this.Settings?.Language,
+            TrayState.ReadHostToken(this._rootDir));
         if (this.OpenUrlForTest is { } hook)
         {
             if (Uri.TryCreate(url, UriKind.Absolute, out var parsed)

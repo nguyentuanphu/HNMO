@@ -44,9 +44,11 @@ if [ -z "$foreground" ]; then
         admin_url="http://127.0.0.1:$admin_port/server-control"
         echo "Admin panel: $admin_url"
       else
+        # Pass the host secret after the # (never sent to a server or a log); AdminPanel strips it in <head>.
         admin_url="http://127.0.0.1:$admin_port/create-host-account"
+        if [ -r save/host-setup.token ]; then admin_url="$admin_url#host=$(tr -d '[:space:]' < save/host-setup.token 2>/dev/null || true)"; fi
         echo "Sign up as host (Google-first, or offline host link on the page): $admin_url"
-        echo "Offline host sign-up: $admin_url?offline=1"
+        echo "Offline host sign-up: http://127.0.0.1:$admin_port/create-host-account?offline=1"
       fi
       exit 0
     fi

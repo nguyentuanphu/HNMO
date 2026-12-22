@@ -605,7 +605,7 @@ function sleep(ms) {
 }
 
 /**
- * Wait until /api/control/summary reports startup ready/idle (and no failed stage) and host-setup token is available.
+ * Wait until /api/control/host-window/summary reports startup ready/idle (and no failed stage) and host-setup token is available.
  * @param {string} baseUrl
  * @param {string} pkgRoot
  * @param {number} timeoutMs
@@ -618,7 +618,7 @@ export async function waitForControlReady(baseUrl, pkgRoot, timeoutMs) {
     try {
       const token = readHostToken(pkgRoot);
       const headers = token ? { 'X-HNMO-Host-Token': token } : {};
-      const summaryRes = await fetchJson(`${baseUrl}/api/control/summary`, { headers });
+      const summaryRes = await fetchJson(`${baseUrl}/api/control/host-window/summary`, { headers });
       const startup = summaryRes.ok && summaryRes.json ? summaryRes.json.startup : null;
       if (startup) {
         lastProgress = startup;

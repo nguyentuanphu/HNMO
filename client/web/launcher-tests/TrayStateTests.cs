@@ -334,12 +334,11 @@ public class TrayStateTests
     }
 
     [Test]
-    public void CreateHostAccountAdminUrl_SupportsGoogleFirstAndOffline_WithoutHostToken()
+    public void CreateHostAccountAdminUrl_SupportsGoogleFirstAndOffline_WithHostTokenFragment()
     {
         Assert.That(TrayState.CreateHostAccountAdminUrl(8095), Is.EqualTo("http://127.0.0.1:8095/create-host-account"));
-        Assert.That(TrayState.CreateHostAccountAdminUrl(8095, offline: false, language: "vi"), Is.EqualTo("http://127.0.0.1:8095/create-host-account?lang=vi"));
-        Assert.That(TrayState.CreateHostAccountAdminUrl(8095, offline: true, language: "en"), Is.EqualTo("http://127.0.0.1:8095/create-host-account?offline=1&lang=en"));
-        Assert.That(TrayState.CreateHostAccountAdminUrl(8095, offline: true), Does.Not.Contain("#host="));
+        Assert.That(TrayState.CreateHostAccountAdminUrl(8095, offline: false, language: "vi", hostToken: " tok-1 "), Is.EqualTo("http://127.0.0.1:8095/create-host-account?lang=vi#host=tok-1"));
+        Assert.That(TrayState.CreateHostAccountAdminUrl(8095, offline: true, language: "en", hostToken: "tok-2"), Is.EqualTo("http://127.0.0.1:8095/create-host-account?offline=1&lang=en#host=tok-2"));
         Assert.That(TrayState.FirstStartNoticeText("en"), Does.Contain("5 minutes"));
         Assert.That(TrayState.FirstStartNoticeText("vi"), Does.Contain("5 phút"));
     }

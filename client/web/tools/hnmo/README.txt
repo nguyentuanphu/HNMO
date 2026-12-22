@@ -66,7 +66,7 @@ START
   The log (what the old window showed): the admin panel's "Server log" page, or
   save/logs (launcher.log, server.log, database.log).
 
-  The website opens in your browser at http://localhost:8080/ when it's ready: server
+  When HNMO is ready, open the website in your browser at http://localhost:8080/: server
   information, rankings, the event schedule, accounts. The game loads in the background;
   "Enter the game" starts it (also at http://localhost:8080/index.html). The very
   first start sets up the save game and takes up to a few minutes.
@@ -83,7 +83,7 @@ PLAY ON IPHONE (TAILSCALE)
   Open System Settings → Privacy & Security and choose Open Anyway for Start HNMO.
   (Tiếng Việt: Mở Cài đặt hệ thống → Quyền riêng tư & Bảo mật → Vẫn mở cho Start HNMO.)
   Admin panel (Server control): http://127.0.0.1:8095/server-control (Start/Stop/Restart each realm and service, logs, backups, startup).
-  On Windows, right-click the HNMO icon next to the clock > Open the admin panel. On first run, HNMO opens http://127.0.0.1:8095/create-host-account; if the admin panel cannot start, http://localhost:8080/control opens the recovery page (otherwise it redirects straight to Server control).
+  On Windows, right-click the HNMO icon next to the clock > Open the admin panel (or click Sign up in the HNMO host window on first run). On first run, the sign-up link opens http://127.0.0.1:8095/create-host-account; if the admin panel cannot start, http://localhost:8080/control opens the recovery page (otherwise it redirects straight to Server control).
   Windows 11 "Smart App Control blocked a file": Windows marks everything that came from
   the internet. Before unzipping: right-click HNMO.zip, Properties, tick "Unblock", OK,
   then Extract All again. Already unzipped: open PowerShell in the HNMO folder and run

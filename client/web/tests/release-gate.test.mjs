@@ -120,7 +120,7 @@ async function startMockCandidateHost(pkgRoot, opts = {}) {
       res.end(JSON.stringify(payload));
     };
 
-    if (reqUrl.pathname === '/api/control/summary') {
+    if (reqUrl.pathname === '/api/control/host-window/summary') {
       return jsonReply(200, { startup: { stage: 'ready', percent: 100, phase: 'ready' } });
     }
     if (reqUrl.pathname === '/api/control/status') {

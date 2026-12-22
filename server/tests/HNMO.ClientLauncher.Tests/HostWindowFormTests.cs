@@ -1087,6 +1087,12 @@ public class HostWindowFormTests
             form.UpdateStatus(TrayStatus.Ready);
             form.ApplySummary(CreateSampleSummary(hostAccountReady: false));
             Assert.That(card.Visible, Is.False);
+
+            // Should-fix #1: if /api/control/host-window/summary fails while Starting, IsStartupInProgress falls back to false.
+            form.UpdateStatus(TrayStatus.Starting);
+            Assert.That(form.IsStartupInProgress, Is.True);
+            form.ApplySummaryError("timed out");
+            Assert.That(form.IsStartupInProgress, Is.False);
         }
         finally
         {
@@ -1094,7 +1100,7 @@ public class HostWindowFormTests
         }
     }
 
-    /// <summary>i349: AdminPanel opens in browser ONLY when the host clicks Sign up / Đăng ký or Offline host sign-up.</summary>
+    /// <summary>i349: AdminPanel opens in browser ONLY when the host clicks Sign up / Đăng ký or Offline host sign-up, carrying #host=&lt;token&gt;.</summary>
     [TestCase("en")]
     [TestCase("vi")]
     public void HostSignUp_OpensAdminPanelOnlyOnExplicitButtonClick(string language)
@@ -1102,6 +1108,10 @@ public class HostWindowFormTests
         using var form = CreateForm(language, out var tempDir);
         try
         {
+            var saveDir = Path.Combine(tempDir, "save");
+            Directory.CreateDirectory(saveDir);
+            File.WriteAllText(Path.Combine(saveDir, "host-setup.token"), "host-secret-xyz");
+
             var opened = new List<string>();
             var tray = GetPrivateField<TrayAppContext>(form, "_tray");
             tray.OpenUrlForTest = url => opened.Add(url);
@@ -1111,14 +1121,17 @@ public class HostWindowFormTests
             Assert.That(opened, Is.Empty, "Applying summary or showing form must never auto-open browser");
 
             form.ActionButtons["create-account"].Single().PerformClick();
-            Assert.That(opened, Is.EqualTo(new[] { $"http://127.0.0.1:8095/create-host-account?lang={language}" }));
+            Assert.That(opened, Is.EqualTo(new[] { $"http://127.0.0.1:8095/create-host-account?lang={language}#host=host-secret-xyz" }));
 
             form.ActionButtons["create-account-offline"].Single().PerformClick();
             Assert.That(opened, Is.EqualTo(new[]
             {
-                $"http://127.0.0.1:8095/create-host-account?lang={language}",
-                $"http://127.0.0.1:8095/create-host-account?offline=1&lang={language}",
+                $"http://127.0.0.1:8095/create-host-account?lang={language}#host=host-secret-xyz",
+                $"http://127.0.0.1:8095/create-host-account?offline=1&lang={language}#host=host-secret-xyz",
             }));
+            Assert.That(
+                TrayLog.StripHostToken($"Opening http://127.0.0.1:8095/create-host-account?lang={language}#host=host-secret-xyz"),
+                Does.Not.Contain("#host=").And.Not.Contain("host-secret-xyz"));
         }
         finally
         {

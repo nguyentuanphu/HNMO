@@ -84,7 +84,7 @@ try {
     if (Test-Path -LiteralPath $tokenPath -PathType Leaf) {
       $summaryHeaders["X-HNMO-Host-Token"] = (Get-Content -LiteralPath $tokenPath -Raw).Trim()
     }
-    $summaryProbe = Get-ProbeResponse "http://127.0.0.1:8080/api/control/summary" -Headers $summaryHeaders -ReadJson
+    $summaryProbe = Get-ProbeResponse "http://127.0.0.1:8080/api/control/host-window/summary" -Headers $summaryHeaders -ReadJson
     $panel = Get-ProbeResponse "http://127.0.0.1:8095/"
 
     $gameReady = $game.Status -eq 200 -and $game.MediaType -eq "text/html"

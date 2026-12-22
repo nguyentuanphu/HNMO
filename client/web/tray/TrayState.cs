@@ -205,10 +205,11 @@ public static class TrayState
     }
 
     /// <summary>
-    /// Direct AdminPanel URL for host sign-up (Google-first by default, or <c>?offline=1</c> for the local offline fallback).
+    /// Direct AdminPanel URL for host sign-up (Google-first by default, or <c>?offline=1</c> for the local offline fallback),
+    /// carrying the host setup key in the fragment (<c>#host=...</c>) when present so AdminPanel can claim the host cookie.
     /// Opened only when the host explicitly clicks Sign up / Đăng ký or the offline host link.
     /// </summary>
-    public static string CreateHostAccountAdminUrl(int adminPort, bool offline = false, string? language = null)
+    public static string CreateHostAccountAdminUrl(int adminPort, bool offline = false, string? language = null, string? hostToken = null)
     {
         var baseUrl = $"http://127.0.0.1:{adminPort}/create-host-account";
         var query = new List<string>(2);
@@ -226,7 +227,8 @@ public static class TrayState
             query.Add("lang=en");
         }
 
-        return query.Count == 0 ? baseUrl : $"{baseUrl}?{string.Join("&", query)}";
+        var url = query.Count == 0 ? baseUrl : $"{baseUrl}?{string.Join("&", query)}";
+        return string.IsNullOrWhiteSpace(hostToken) ? url : $"{url}#host={hostToken.Trim()}";
     }
 
     public static string FirstStartNoticeText(string? language) =>

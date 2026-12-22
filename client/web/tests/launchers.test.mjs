@@ -114,10 +114,15 @@ test('i349: StartingPage is removed and no launcher or start-hnmo.sh auto-opens 
   const sh = fs.readFileSync(path.join(HNMO_DIR, 'start-hnmo.sh'), 'utf8');
   assert.doesNotMatch(sh, /\bxdg-open\b/);
   assert.doesNotMatch(sh, /\bcommand -v open\b/);
-  assert.doesNotMatch(sh, /#host=/);
+  assert.match(sh, /#host=\$\(tr -d/);
   assert.match(sh, /\/create-host-account/);
   assert.match(sh, /\?offline=1/);
   assert.match(sh, /no browser opens automatically/i);
+
+  const bat = fs.readFileSync(path.join(HNMO_DIR, 'Start HNMO.bat'), 'utf8');
+  assert.doesNotMatch(bat, /opens in your browser/i);
+  const psTray = fs.readFileSync(path.join(HNMO_DIR, 'launcher/hnmo-tray.ps1'), 'utf8');
+  assert.doesNotMatch(psTray, /opens in your browser/i);
 });
 
 test('U4: CreateHostAccount and recovery pages keep Powered by HNMO credit + control disclaimer', () => {

@@ -135,7 +135,6 @@ internal sealed class HostWindowForm : Form
     private readonly Label _eventsLabel;
 
     // Settings
-    private readonly CheckBox _openGameCheck;
     private readonly CheckBox _keepRunningCheck;
     private readonly CheckBox _alertRealmCheck;
     private readonly CheckBox _alertBackupCheck;
@@ -631,7 +630,6 @@ internal sealed class HostWindowForm : Form
         var settings = this.NewStack(this._sections[SectionSettings]);
         var winCard = new CardPanel();
         winCard.AddRow(this.CardTitle("Window and alerts", "Cửa sổ và thông báo"));
-        this._openGameCheck = this.SettingCheck(winCard, "Open the game when HNMO starts", "Mở game khi HNMO khởi động", this._tray.Settings.OpenGameOnStart, v => this._tray.Settings.OpenGameOnStart = v);
         this._keepRunningCheck = this.SettingCheck(winCard, "Keep running when this window closes", "Tiếp tục chạy khi đóng cửa sổ này", this._tray.Settings.KeepRunningOnClose, v => this._tray.Settings.KeepRunningOnClose = v);
         this._alertRealmCheck = this.SettingCheck(winCard, "Windows alert: realm stopped or restarted", "Thông báo Windows: realm dừng hoặc khởi động lại", this._tray.Settings.AlertRealmStoppedOrRestarted, v => this._tray.Settings.AlertRealmStoppedOrRestarted = v);
         this._alertBackupCheck = this.SettingCheck(winCard, "Windows alert: backup failed", "Thông báo Windows: sao lưu thất bại", this._tray.Settings.AlertBackupFailed, v => this._tray.Settings.AlertBackupFailed = v);
@@ -1260,7 +1258,9 @@ internal sealed class HostWindowForm : Form
     /// </summary>
     internal bool NoHostAccount => this._hostAccountReady == false;
 
-    internal bool IsStartupInProgress => this._startupStage == "starting" || (this._startupStage is null && this._currentStatus == TrayStatus.Starting);
+    internal bool IsStartupInProgress =>
+        this._startupStage == "starting"
+        || (this._startupStage is null && this._currentStatus == TrayStatus.Starting && this._summaryError is null);
 
     /// <summary>
     /// The only actions open while there is no host account (#753 review): the header (sign up, Web game,
