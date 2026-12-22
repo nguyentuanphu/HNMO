@@ -181,13 +181,27 @@ export function scriptFolder(zone: number, year: number, id: number): string {
 const scripts = new Map<string, Promise<CashShopScript>>();
 
 /** Loads a script version from the game data (the desktop downloads it into the same folder). */
+/** A script file is large (300 KB) and the connection may be slow; the website's answers are small. */
+const SCRIPT_ANSWER_MS = 20_000;
+const WEBSITE_ANSWER_MS = 5_000;
+
+/** Fetches and reads within a time: a request nobody answers is given up instead of being waited for for good. */
+async function fetchWithin<T>(ms: number, url: string, init: RequestInit, read: (response: Response) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new Error(`${url.slice(url.lastIndexOf('/') + 1)}: no answer`)), ms);
+  try {
+    return await read(await fetch(url, { ...init, signal: controller.signal }));
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function loadCashShopScript(folder: string): Promise<CashShopScript> {
   if (!scripts.has(folder)) {
-    const text = async (name: string) => {
-      const response = await fetch(`/data/InGameShopScript/${folder}/${name}`);
+    const text = (name: string) => fetchWithin(SCRIPT_ANSWER_MS, `/data/InGameShopScript/${folder}/${name}`, {}, async (response) => {
       if (!response.ok) throw new Error(`${name}: ${response.status}`);
       return new TextDecoder('windows-1252').decode(await response.arrayBuffer());
-    };
+    });
     scripts.set(folder, Promise.all([text('IBSCategory.txt'), text('IBSPackage.txt'), text('IBSProduct.txt')])
       .then(([c, p, r]) => CashShopScript.parse(c, p, r)));
     scripts.get(folder)!.catch(() => scripts.delete(folder));
@@ -197,9 +211,10 @@ export function loadCashShopScript(folder: string): Promise<CashShopScript> {
 
 /** The banner of a banner version (IBSBanner.txt: the image's file name from its address). */
 export async function loadCashShopBanner(folder: string): Promise<string | null> {
-  const response = await fetch(`/data/InGameShopBanner/${folder}/IBSBanner.txt`);
-  if (!response.ok) return null;
-  const line = lines(new TextDecoder('windows-1252').decode(await response.arrayBuffer()))[0];
+  const text = await fetchWithin(WEBSITE_ANSWER_MS, `/data/InGameShopBanner/${folder}/IBSBanner.txt`, {}, async (response) =>
+    (response.ok ? new TextDecoder('windows-1252').decode(await response.arrayBuffer()) : null));
+  if (text === null) return null;
+  const line = lines(text)[0];
   const url = line?.split('@')[2] ?? '';
   const file = url.slice(url.lastIndexOf('/') + 1).replace(/\.jpg$/i, '.OZJ');
   return file ? `/data/InGameShopBanner/${folder}/${file}` : null;
@@ -225,19 +240,46 @@ export function sanitizeHostBannerLink(rawUrl: string | null | undefined, curren
   }
 }
 
+/** Whether a link of the host's website (sanitizeHostBannerLink) leads to its top-up page, however it is written. */
+export function isTopUpLink(link: string): boolean {
+  try {
+    const written = decodeURIComponent(link).toLowerCase();
+    // As mobileBridge.ts hides every link with "topup.html" in it, also one that only passes it on (?next=/topup.html).
+    return written.includes('topup.html') || /^\/topup\/?(?:[?#]|$)/.test(written);
+  } catch {
+    return true; // unreadable: not taken for harmless
+  }
+}
+
+/** Whether a picture can be shown (it exists, is a picture and comes in time). */
+function pictureLoads(url: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const image = new Image();
+    const timer = setTimeout(() => resolve(false), WEBSITE_ANSWER_MS);
+    const done = (loaded: boolean) => { clearTimeout(timer); resolve(loaded); };
+    image.onload = () => done(true);
+    image.onerror = () => done(false);
+    image.src = url;
+  });
+}
+
 /** The host's own banner: its picture's address and its link ('' for none). */
 export interface HostCashShopBanner { imageUrl: string; linkPath: string }
 
-/** The banner the host uploaded in the admin panel; null when there is none (the shop then shows the built-in one). */
+/**
+ * The banner the host uploaded in the admin panel; null when there is none, its picture can't be shown or the website
+ * doesn't answer (the shop then shows the built-in one, without a link).
+ */
 export async function loadHostCashShopBanner(): Promise<HostCashShopBanner | null> {
   try {
-    const response = await fetch('/api/website/cash-shop-banner', { cache: 'no-cache' });
-    if (!response.ok) return null;
-    const data = (await response.json()) as { hasCustomBanner?: unknown; version?: unknown; linkPath?: unknown } | null;
+    const data = await fetchWithin(WEBSITE_ANSWER_MS, '/api/website/cash-shop-banner', { cache: 'no-cache' }, async (response) =>
+      (response.ok ? (await response.json()) as { hasCustomBanner?: unknown; version?: unknown; linkPath?: unknown } | null : null));
     if (data?.hasCustomBanner !== true) return null;
     const version = typeof data.version === 'string' ? data.version : '';
+    const imageUrl = `/api/website/cash-shop-banner/image${version ? `?v=${encodeURIComponent(version)}` : ''}`;
+    if (!(await pictureLoads(imageUrl))) return null;
     return {
-      imageUrl: `/api/website/cash-shop-banner/image${version ? `?v=${encodeURIComponent(version)}` : ''}`,
+      imageUrl,
       linkPath: typeof data.linkPath === 'string' ? sanitizeHostBannerLink(data.linkPath) : '',
     };
   } catch {
@@ -248,9 +290,8 @@ export async function loadHostCashShopBanner(): Promise<HostCashShopBanner | nul
 /** Whether the host takes payments on this realm: its top-up page has something to show. */
 export async function loadTopUpEnabled(season: LaunchSeasonKey | undefined): Promise<boolean> {
   try {
-    const response = await fetch(appendSeasonToUrl('/topup/info', season), { cache: 'no-cache' });
-    if (!response.ok) return false;
-    return ((await response.json()) as { enabled?: unknown } | null)?.enabled === true;
+    return await fetchWithin(WEBSITE_ANSWER_MS, appendSeasonToUrl('/topup/info', season), { cache: 'no-cache' }, async (response) =>
+      response.ok && ((await response.json()) as { enabled?: unknown } | null)?.enabled === true);
   } catch {
     return false;
   }

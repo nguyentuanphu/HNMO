@@ -12,7 +12,7 @@ import { itemDefinition } from '../game/items.js';
 import type { Item } from '../game/inventory.js';
 import type { Connection } from '../net/connection.js';
 import { read } from '../net/packets.js';
-import { CashShopScript, GIFT_ENABLED, PACKAGES_PER_PAGE, convertGold, loadCashShopBanner, loadCashShopScript, loadHostCashShopBanner, loadTopUpEnabled, sanitizeHostBannerLink, scriptFolder } from '../game/cashShopScript.js';
+import { CashShopScript, GIFT_ENABLED, isTopUpLink, PACKAGES_PER_PAGE, convertGold, loadCashShopBanner, loadCashShopScript, loadHostCashShopBanner, loadTopUpEnabled, sanitizeHostBannerLink, scriptFolder } from '../game/cashShopScript.js';
 import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
 import type { ShopCategory, ShopPackage } from '../game/cashShopScript.js';
 import { drawItem } from './itemIcons.js';
@@ -64,6 +64,12 @@ const REFRESH_ANSWER_MS = 5000;
 const OPEN_ANSWER_MS = 5000;
 /** The buttons' own messages: they give way to whatever the player opens next. */
 const BUTTON_NOTICE = 'message-dialog igs-button-notice';
+/** The questions before a purchase, a gift or the use of an item: they end with the shop. */
+const QUESTION = 'igs-confirm';
+
+/** The app stores' versions of the game sell nothing (mobileBridge.ts hides their other ways to the top-up page). */
+const inStoreMode = (): boolean => document.documentElement.classList.contains('hnmo-store-mode')
+  || Boolean(window.HNMONative?.storeMode) || Boolean(window.HNMOMobileBridge?.storeMode);
 
 const format = (text: string, ...values: (string | number)[]): string => {
   let i = 0;
@@ -304,14 +310,12 @@ export class CashShop {
       const src = own?.imageUrl ?? (b ? await loadCashShopBanner(scriptFolder(b.zone, b.year, b.id)).catch(() => null) : null) ?? '';
       if (turn !== this.hostTurn) return;
       this.model.banner_src = src;
-      this.bannerLink = own?.linkPath ?? '';
+      this.bannerLink = own && !(inStoreMode() && isTopUpLink(own.linkPath)) ? own.linkPath : '';
       this.model.banner_linked = this.bannerLink !== '';
       this.sync();
     };
     const payments = async (): Promise<void> => {
-      // The app stores' versions of the game sell nothing (mobileBridge.ts hides their other top-up buttons).
-      const storeMode = document.documentElement.classList.contains('hnmo-store-mode') || !!window.HNMONative?.storeMode || !!window.HNMOMobileBridge?.storeMode;
-      const enabled = !storeMode && await loadTopUpEnabled(this.options.realm?.());
+      const enabled = !inStoreMode() && await loadTopUpEnabled(this.options.realm?.());
       if (turn !== this.hostTurn) return;
       this.paymentsEnabled = enabled;
       this.sync();
@@ -323,10 +327,9 @@ export class CashShop {
   close(): void {
     if (!this.doc) return;
     this.send('CashShopOpenState', { IsClosed: true });
-    this.closeDialog();
+    this.cancelChoice();
     this.giftMode = false;
     this.refreshAskedAt = null;
-    dismissConfirm(BUTTON_NOTICE);
     this.tooltip.hide();
     this.doc.close();
     this.doc = null;
@@ -560,8 +563,8 @@ export class CashShop {
 
   /** The desktop's GenericConfirmDialog with a title, OK and Cancel, and the item drawn left of the lines (item3D). */
   private async confirmWithItem(title: string, lines: DialogLine[], itemCode: number): Promise<boolean> {
-    dismissConfirm(BUTTON_NOTICE);
-    const answer = await showConfirm({ title, lines, showCancel: true, item: itemOfCode(itemCode), tag: 'igs-confirm' });
+    this.cancelChoice();
+    const answer = await showConfirm({ title, lines, showCancel: true, item: itemOfCode(itemCode), tag: QUESTION });
     return answer.button === 'primary';
   }
 
@@ -641,11 +644,11 @@ export class CashShop {
 
   /** Opens one of the shop's dialogs over it; null when it was closed or another one asked for while it loaded. */
   private async openDialog(name: string, model: RmlModel): Promise<RmlDocument | null> {
-    this.closeDialog();
+    this.cancelChoice();
     const turn = this.dialogTurn;
-    dismissConfirm(BUTTON_NOTICE);
     const dialog = await openDocument(name, model, { parent: document.body });
     if (turn !== this.dialogTurn || !this.doc) { dialog.close(); return null; }
+    dismissConfirm(BUTTON_NOTICE); // one that came while it loaded
     this.dialog = dialog;
     dialog.host.style.zIndex = '46';
     Object.assign(dialog.root.style, { position: 'fixed', left: '0', top: '0', width: '100%', height: '100%' });
@@ -675,6 +678,13 @@ export class CashShop {
     // .stage centres the cash shop's 640 x 480 at the UI scale (base.rcss), as the shop itself is.
     stage?.style.setProperty('--ui-scale', String(scale));
     this.dialog.update();
+  }
+
+  /** Ends what the player was about to buy, give or use: the dialog, open or still loading, its question and the notice. */
+  private cancelChoice(): void {
+    this.closeDialog();
+    dismissConfirm(QUESTION);
+    dismissConfirm(BUTTON_NOTICE);
   }
 
   private closeDialog(): void {
@@ -747,8 +757,12 @@ export class CashShop {
 
   // ---------- the gift, coins and refresh buttons, the banner ----------
 
-  /** The gift button: on, the next package chosen is given instead of bought; pressed again, off. */
+  /**
+   * The gift button: on, the next package chosen is given instead of bought; pressed again, off. A dialog or question of
+   * the other mode ends, also one still loading: a purchase must not go on in gift mode, nor a gift after it.
+   */
   private toggleGiftMode(): void {
+    this.cancelChoice();
     if (this.giftMode) { this.endGiftMode(); return; }
     this.giftMode = true;
     this.sync();
@@ -764,7 +778,7 @@ export class CashShop {
   /** The gift of a package: its gift window, or first its price options. One that can't be given says so. */
   private async openGiftFor(pack: ShopPackage): Promise<void> {
     if (!this.script) return;
-    if (pack.giftFlag !== GIFT_ENABLED) { this.notice(IGS_TEXT.error, IGS_TEXT.notGiftable); return; }
+    if (pack.giftFlag !== GIFT_ENABLED) { this.cancelChoice(); this.notice(IGS_TEXT.error, IGS_TEXT.notGiftable); return; }
     if (pack.priceCount === 1) {
       this.endGiftMode();
       await this.sendGift(pack, this.singleOption(pack));

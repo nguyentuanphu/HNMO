@@ -226,6 +226,131 @@ for (const language of ['en', 'vi']) {
   });
 }
 
+const BOX = '.rml-generic_confirm_dialog';
+/** Every window and box; the hint under the mouse stays loaded, hidden and out of the pointer's way. */
+const WINDOWS = '.rml-document:not(.rml-tooltip)';
+const DIALOGS = '.rml-igs_send_gift, .rml-igs_buy_package, .rml-igs_buy_select';
+
+/** Holds a document back until the returned function is called; `asked` once the game has asked for it. */
+async function holdBack(page: Page, ...names: string[]): Promise<{ asked: Promise<unknown>; release(): Promise<void> }> {
+  const name = `(${names.join('|')})`;
+  let open = (): void => undefined;
+  const gate = new Promise<void>((resolve) => { open = resolve; });
+  await page.route(new RegExp(`/${name}\\.rml`), async (route) => { await gate; await route.continue(); });
+  return {
+    asked: page.waitForRequest(new RegExp(`/${name}\\.rml`)),
+    // Resolves once it is loaded with its styles, as openDocument waits for it, and drawn.
+    release: async () => {
+      open();
+      await page.evaluate(async (names) => {
+        const { prepareDocument } = await import('/js/ui/rml.js' as string) as { prepareDocument(name: string): Promise<unknown> };
+        await Promise.all(names.map((n) => prepareDocument(n)));
+        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      }, names);
+    },
+  };
+}
+
+test('a message dismissed while its box still loads leaves nothing in the page', async ({ page }) => {
+  const errors = await makeShop(page, { payments: true, banner: null });
+  const box = await holdBack(page, 'generic_confirm_dialog');
+  await openShop(page);
+  await page.locator(`${SHOP} #igs_gift`).dblclick(); // on and off again
+  await box.asked;
+  await box.release();
+  await expect(page.locator(BOX)).toHaveCount(0);
+  await closeShop(page);
+  await expect(page.locator(WINDOWS)).toHaveCount(0);
+  await expect(page.locator('body')).not.toHaveAttribute('data-panel-open', /.*/);
+  // The next message still opens its box, once.
+  await openShop(page);
+  await page.locator(`${SHOP} #igs_gift`).click();
+  await expect(page.locator(NOTICE)).toBeVisible();
+  await expect(page.locator(BOX)).toHaveCount(1);
+  await expectNoPageErrors(errors);
+});
+
+test('closing the shop takes its message, its dialogs and its questions along', async ({ page }) => {
+  const errors = await makeShop(page, { payments: true, banner: null });
+  await openShop(page);
+  await page.locator(`${SHOP} #igs_gift`).click();
+  await expect(page.locator(NOTICE)).toBeVisible();
+  await closeShop(page);
+  await expect(page.locator(BOX)).toHaveCount(0);
+
+  // A dialog that comes after the shop closed.
+  await openShop(page);
+  const late = await holdBack(page, 'igs_buy_package', 'igs_buy_select');
+  await page.locator(`${SHOP} .igs-buy`).first().click();
+  await late.asked;
+  await closeShop(page);
+  await late.release();
+  await expect(page.locator(WINDOWS)).toHaveCount(0);
+
+  // The question before a purchase: closed by the key, and by the host turning the shop off.
+  for (const end of ['key', 'host']) {
+    await openShop(page);
+    await page.locator(`${SHOP} .igs-buy`).first().click();
+    await page.locator(DIALOGS).locator('.igs-btn').first().click();
+    await expect(page.locator('.igs-confirm')).toBeVisible();
+    if (end === 'key') await page.keyboard.press('x');
+    else await page.evaluate(async () => (await import('/js/game/seasonNineClient.js' as string) as { resetRealmFeatures(season: string): void }).resetRealmFeatures('classic'));
+    await expect(page.locator(SHOP)).toHaveCount(0);
+    await expect(page.locator(BOX)).toHaveCount(0);
+    await page.keyboard.press('Enter');
+    expect(await count(page, 'CashShopItemBuyRequest'), end).toBe(0);
+  }
+  await expectNoPageErrors(errors);
+});
+
+test('the gift button ends a purchase or a gift that was on its way', async ({ page }) => {
+  const errors = await makeShop(page, { payments: true, banner: null });
+  await openShop(page);
+  const gift = page.locator(`${SHOP} #igs_gift`);
+  const buy = page.locator(`${SHOP} .igs-buy`);
+  const late = await holdBack(page, 'igs_buy_select');
+  await page.locator(`${SHOP} .igs-zone`).nth(1).click();
+  await page.locator(`${SHOP} .igs-category`).nth(3).click();
+  // Buy, then gift mode on, before the dialog came: no buy dialog. Then a gift, and the mode off: no gift dialog.
+  await buy.first().click();
+  await late.asked;
+  await gift.click();
+  await late.release();
+  await expect(gift).toHaveClass(/\bactive\b/);
+  await expect(page.locator(DIALOGS)).toHaveCount(0);
+  await expect(page.locator(NOTICE)).toBeVisible();
+  await page.evaluate(() => {
+    const at = (selector: string, i: number) => document.querySelector('.rml-in_game_shop')!.shadowRoot!.querySelectorAll<HTMLElement>(selector)[i];
+    at('.igs-buy', 0).click();
+    at('#igs_gift', 0).click();
+  });
+  await page.waitForTimeout(500); // loaded already
+  await expect(gift).not.toHaveClass(/\bactive\b/);
+  await expect(page.locator(WINDOWS)).toHaveCount(1); // the shop alone
+
+  // The question of a purchase ends too.
+  await buy.first().click();
+  await page.locator('.rml-igs_buy_select .igs-btn').first().click();
+  await expect(page.locator('.igs-confirm')).toBeVisible();
+  await gift.click();
+  await expect(page.locator('.igs-confirm')).toHaveCount(0);
+  await expect(page.locator(NOTICE)).toContainText('Choose the package');
+  expect(await count(page, 'CashShopItemBuyRequest')).toBe(0);
+  await expectNoPageErrors(errors);
+});
+
+test('a host banner whose picture is missing gives way to the built-in one', async ({ page }) => {
+  const errors = await makeShop(page, { payments: true, banner: { version: 'a1', linkPath: '/home.html' } });
+  await page.route('**/api/website/cash-shop-banner/image*', (route) => route.fulfill({ status: 404 }));
+  await openShop(page);
+  const banner = page.locator(`${SHOP} #igs_banner`);
+  await expect(banner).toHaveAttribute('src', BUILT_IN);
+  await expect(banner).not.toHaveClass(/\blinked\b/);
+  await expect.poll(() => banner.evaluate((e) => (e as HTMLImageElement).naturalWidth)).toBe(152);
+  await shot(page, 'host-banner-missing');
+  await expectNoPageErrors(errors);
+});
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
   test('a tap reaches each button and opens the top-up page', async ({ page, context }) => {

@@ -27,19 +27,24 @@ globalThis.document = { addEventListener() {}, documentElement: { lang: 'en', cl
 globalThis.location = { origin: 'https://play.example.com', search: '', href: 'https://play.example.com/' };
 globalThis.localStorage = { getItem() { return null; }, setItem() {} };
 
-const site = { payments: true, banner: null, gate: Promise.resolve(), asked: [] };
+// `silent`: the part of an address nobody answers; the request then only ends when the game gives it up.
+const site = { payments: true, banner: null, picture: true, gate: Promise.resolve(), silent: null, asked: [] };
+globalThis.Image = class { set src(_url) { if (site.picture !== null) setImmediate(() => (site.picture ? this.onload() : this.onerror())); } };
 const json = (value) => ({ ok: true, json: async () => value });
-globalThis.fetch = async (url) => {
+globalThis.fetch = async (url, { signal } = {}) => {
   site.asked.push(String(url));
-  if (String(url).startsWith('/topup/info')) { await site.gate; return json({ enabled: site.payments }); }
-  if (url === '/api/website/cash-shop-banner') { await site.gate; return json(site.banner ?? { hasCustomBanner: false, version: '', linkPath: '' }); }
+  if (site.silent && String(url).includes(site.silent)) return new Promise((_, reject) => signal?.addEventListener('abort', () => reject(signal.reason)));
+  // The answer is what the host had set when asked, however late it comes.
+  const { payments, banner, gate } = site;
+  if (String(url).startsWith('/topup/info')) { await gate; return json({ enabled: payments }); }
+  if (url === '/api/website/cash-shop-banner') { await gate; return json(banner ?? { hasCustomBanner: false, version: '', linkPath: '' }); }
   const file = path.join(data, String(url).replace(/^\/data\//, ''));
   if (!fs.existsSync(file)) return { ok: false, status: 404 };
   const bytes = fs.readFileSync(file);
   return { ok: true, status: 200, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length), text: async () => bytes.toString('latin1') };
 };
 
-const { sanitizeHostBannerLink } = await load('game/cashShopScript.js');
+const { isTopUpLink, sanitizeHostBannerLink } = await load('game/cashShopScript.js');
 const { CashShop } = await load('ui/cashShop.js');
 const { write } = await load('net/packets.js');
 const { resetRealmFeatures } = await load('game/seasonNineClient.js');
@@ -95,7 +100,7 @@ function makeShop({ available = true, realm = 's6' } = {}) {
 const points = { WCoinC: 100, WCoinP: 20, GoblinPoints: 3 };
 
 beforeEach(() => {
-  Object.assign(site, { payments: true, banner: null, gate: Promise.resolve(), held: false, asked: [] });
+  Object.assign(site, { payments: true, banner: null, picture: true, gate: Promise.resolve(), silent: null, held: false, asked: [] });
   opened.length = 0;
   rootClasses.clear();
   resetRealmFeatures('s6');
@@ -128,6 +133,107 @@ test('the app stores\' version never shows the coins button', async () => {
   await open();
   await settle();
   assert.equal(shop.model.charge_shown, false);
+});
+
+test('the app stores\' version doesn\'t link the banner to the top-up page either', async () => {
+  for (const link of ['/topup.html', '/topup.html?season=s9', '/topup.html#coins', '/x/../topup.html', '/%74opup.html', '/TopUp.html', '/login.html?next=%2Ftopup.html', '/topup']) {
+    assert.equal(isTopUpLink(sanitizeHostBannerLink(link, 'https://play.example.com')), true, link);
+  }
+  for (const link of ['/home.html', '/home.html?season=s6#news', '/guide.html#topup']) assert.equal(isTopUpLink(link), false, link);
+
+  site.banner = { hasCustomBanner: true, version: 'a', linkPath: '/x/../%74opup.html?season=s6#coins' };
+  const everywhere = makeShop();
+  await everywhere.open();
+  assert.equal(everywhere.shop.model.banner_linked, true, 'elsewhere it may');
+  rootClasses.add('hnmo-store-mode');
+  const { shop, open, press } = makeShop();
+  await open();
+  assert.match(shop.model.banner_src, /v=a$/, 'the picture shows');
+  assert.equal(shop.model.banner_linked, false);
+  press('igs_banner');
+  assert.equal(opened.length, 0);
+  shop.close();
+  site.banner = { hasCustomBanner: true, version: 'b', linkPath: '/home.html' };
+  await open();
+  await settle(() => shop.model.banner_linked);
+  assert.equal(shop.model.banner_linked, true, 'other pages stay linked');
+});
+
+test('a host banner whose picture can\'t be shown gives way to the built-in one, without a link', async () => {
+  site.banner = { hasCustomBanner: true, version: 'gone', linkPath: '/home.html' };
+  site.picture = false;
+  const { shop, open, press } = makeShop();
+  await open();
+  assert.match(shop.model.banner_src, /^\/data\/InGameShopBanner\//);
+  assert.equal(shop.model.banner_linked, false);
+  press('igs_banner');
+  assert.equal(opened.length, 0);
+});
+
+test('a website that doesn\'t answer leaves the built-in banner', async () => {
+  for (const silent of ['/api/website/cash-shop-banner', 'picture']) {
+    mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+      if (silent === 'picture') { site.silent = null; site.picture = null; } else site.silent = silent;
+      site.banner = { hasCustomBanner: true, version: 'x', linkPath: '/home.html' };
+      site.held = true;
+      const { shop, open } = makeShop();
+      await open();
+      await settle();
+      assert.equal(shop.isOpen, true);
+      assert.equal(shop.model.banner_src, '', silent);
+      mock.timers.tick(5_000);
+      await settle(() => shop.model.banner_src !== '');
+      assert.match(shop.model.banner_src, /^\/data\/InGameShopBanner\//, silent);
+      assert.equal(shop.model.banner_linked, false);
+    } finally { mock.timers.reset(); }
+  }
+});
+
+test('a shop script that never comes is given up, and asked for again the next time', async () => {
+  // Another version than the other tests': theirs is loaded already.
+  const { shop, feed, count } = makeShop({ available: false });
+  const script = '/data/InGameShopScript/512.2012.084/';
+  const real = globalThis.fetch;
+  globalThis.fetch = (url, init) => real(String(url).replace('/512.2099.001/', '/512.2012.084/'), init);
+  shop.downloadFailed = (error) => { shop.failure = String(error); };
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    feed('CashShopScriptVersion', { SaleZone: 512, Year: 2099, YearId: 1 });
+    site.silent = 'IBSProduct.txt';
+    void shop.toggle();
+    await settle();
+    void shop.toggle();
+    await settle();
+    assert.equal(site.asked.filter((url) => url === `${script}IBSProduct.txt`).length, 1);
+    mock.timers.tick(20_000);
+    await settle(() => shop.failure);
+    assert.match(shop.failure, /IBSProduct\.txt: no answer/);
+    assert.equal(count('CashShopOpenState'), 0);
+    site.silent = null;
+    void shop.toggle();
+    await settle(() => count('CashShopOpenState') > 0);
+    assert.equal(count('CashShopOpenState'), 1);
+  } finally { mock.timers.reset(); globalThis.fetch = real; }
+});
+
+test('the website\'s late answer to an earlier opening changes nothing', async () => {
+  let release;
+  site.gate = new Promise((resolve) => { release = resolve; });
+  site.held = true;
+  site.banner = { hasCustomBanner: true, version: 'old', linkPath: '/old.html' };
+  const { shop, open, press } = makeShop();
+  await open();
+  shop.close();
+  Object.assign(site, { gate: Promise.resolve(), held: false, payments: false, banner: { hasCustomBanner: true, version: 'new', linkPath: '/new.html' } });
+  await open();
+  await settle(() => /v=new$/.test(shop.model.banner_src));
+  release();
+  await settle();
+  assert.match(shop.model.banner_src, /v=new$/);
+  assert.equal(shop.model.charge_shown, false, 'the host takes no payments any more');
+  press('igs_banner');
+  assert.equal(opened.pop(), '/new.html?season=s6');
 });
 
 test('a slow website doesn\'t delay the shop, and a second key press opens nothing more', async () => {
