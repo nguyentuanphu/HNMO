@@ -14,7 +14,7 @@ public static class WingRolls
     /// <summary>Rolls the normal option of second wings.</summary>
     /// <param name="optionCount">The number of options which the wings can have.</param>
     /// <param name="randomizer">The source of random numbers.</param>
-    /// <returns>The level from 1 to 3 and the index of the option, or <c>null</c> for no option.</returns>
+    /// <returns>The level from 1 to 3 and the index of the option, which is one of the first two, or <c>null</c> for no option.</returns>
     public static (int Level, int Index)? RollSecondWingOption(int optionCount, IRandomizer randomizer)
     {
         var draw = randomizer.NextInt(0, SecondWingPercentages.Length);
@@ -23,7 +23,7 @@ public static class WingRolls
             return null;
         }
 
-        return (draw + 1, optionCount > 1 ? randomizer.NextInt(0, optionCount) : 0);
+        return (draw + 1, optionCount > 1 ? randomizer.NextInt(0, 2) : 0);
     }
 
     /// <summary>Rolls the normal option of third wings.</summary>

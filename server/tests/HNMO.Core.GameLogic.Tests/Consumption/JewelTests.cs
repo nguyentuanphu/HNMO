@@ -37,6 +37,11 @@ internal class JewelTests
         Assert.That(random.Draws, Is.EqualTo(outcome == Rejected ? Array.Empty<string>() : ["double"]));
     }
 
+    /// <summary>The host can let a jewel add several levels.</summary>
+    [Test]
+    public void SeveralLevelsAtOnce()
+        => Assert.That((ItemLevelUpgrade.Bless with { LevelAmount = 3 }).Apply(2, false, false, new ScriptedRandomSource(0)), Is.EqualTo((Succeeded, 5)));
+
     /// <summary>The Jewel of Soul has 50 percent, or 75 with luck. A failure takes a level, or all from +7 on (UPG-SOUL-001 to 003).</summary>
     /// <param name="level">The item level.</param>
     /// <param name="hasLuck">If set to <c>true</c>, the item has luck.</param>

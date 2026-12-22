@@ -78,6 +78,15 @@ internal class MixRollsTests
         Assert.That(random.Draws, Is.EqualTo(expected == 0 ? ["int 0..3", "int 0..100"] : new[] { "int 0..3", "int 0..100", "int 0..2" }));
     }
 
+    /// <summary>The draw selects one of the first two options, even if there are more.</summary>
+    [Test]
+    public void SecondWingsWithManyOptions()
+    {
+        var random = new ScriptedRandomSource(0, 0, 1);
+        Assert.That(WingRolls.RollSecondWingOption(5, random), Is.EqualTo((1, 1)));
+        Assert.That(random.Draws[2], Is.EqualTo("int 0..2"));
+    }
+
     /// <summary>With a single option there is no draw to select it.</summary>
     [Test]
     public void SecondWingsWithASingleOption()
@@ -150,6 +159,14 @@ internal class MixRollsTests
         var random = new ScriptedRandomSource(script);
         Assert.That(DinorantRolls.RollOptions(["a", "b", "c"], random), Is.EqualTo(expected));
         Assert.That(random.Draws, Is.EqualTo(new[] { "int 0..100", "int 0..3", "int 0..100", "int 0..3" }.Take(script.Length)));
+    }
+
+    [Test]
+    public void DinorantWithoutPossibleOptions()
+    {
+        var random = new ScriptedRandomSource(0);
+        Assert.That(DinorantRolls.RollOptions(Array.Empty<string>(), random), Is.Empty);
+        Assert.That(random.Draws, Is.EqualTo(new[] { "int 0..100" }));
     }
 
     /// <summary>Each item has its own draw for a refine stone.</summary>

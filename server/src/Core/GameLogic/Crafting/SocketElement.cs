@@ -7,7 +7,7 @@ namespace HNMO.GameLogic.Crafting;
 /// <summary>The element of a seed sphere.</summary>
 public enum SocketElement
 {
-    /// <summary>The socket is empty, or there is none.</summary>
+    /// <summary>The socket is empty.</summary>
     None,
 
     /// <summary>Fire.</summary>

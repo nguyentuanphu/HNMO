@@ -3,6 +3,7 @@
 // </copyright>
 
 using HNMO.GameLogic.Consumption;
+using HNMO.GameLogic.PlayerActions.ItemConsumeActions;
 
 namespace HNMO.GameLogic.Tests.Consumption;
 
@@ -40,6 +41,7 @@ internal class StatFruitTests
     [TestCase(111, 127, 60)]
     [TestCase(112, 127, 50)]
     [TestCase(20, 100, 80)]
+    [TestCase(40, 100, 70)]
     [TestCase(60, 100, 60)]
     [TestCase(90, 100, 50)]
     public void SuccessPercentage(int used, int maximum, int expected) => Assert.That(StatFruit.GetSuccessPercentage(used, maximum), Is.EqualTo(expected));
@@ -126,4 +128,12 @@ internal class StatFruitTests
     [TestCase(1, 100, 1, Rejected, 0)]
     public void ResetFruit(int durability, int stat, int equipped, ConsumeOutcome outcome, int points)
         => Assert.That(StatFruit.Reset(10, durability, stat, 20, equipped), Is.EqualTo((outcome, points)));
+
+    /// <summary>The stat doesn't fall below its base value (RESET-FRUIT-001).</summary>
+    [Test]
+    public void ResetFruitStopsAtTheBaseValue() => Assert.That(StatFruit.Reset(100, 1, 55, 20, 0), Is.EqualTo((Succeeded, 35)));
+
+    /// <summary>Unconfirmed: the numbers follow the order of the names.</summary>
+    [Test]
+    public void NumbersOfTheUsage() => Assert.That(Enum.GetValues<FruitUsage>().Select(usage => (int)usage), Is.EqualTo(new[] { 0, 1, 2 }));
 }

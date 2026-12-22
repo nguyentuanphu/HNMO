@@ -26,7 +26,7 @@ internal class MixRatesTests
     public void FixedAdditions(int percentage, int luck, int talisman, int maximum, int expected)
         => Assert.That(MixRates.GetPercentage(percentage, luck, talisman, maximum), Is.EqualTo(expected));
 
-    /// <summary>The prices of the items add to the chance of second and third wings (CRAFT-WINGS2-001, CRAFT-WINGS3-001).</summary>
+    /// <summary>The prices of the items add to the chance of second and third wings (CRAFT-WINGS2-001). The divisors come from the recipe, the ones here are only examples.</summary>
     [Test]
     public void AdditionsByPrice()
     {
@@ -72,6 +72,18 @@ internal class MixRatesTests
         Assert.That(EventTicket.IllusionTemple.GetPercentage(6, 15, 0), Is.EqualTo(80));
         Assert.That(EventTicket.IllusionTemple.GetPrice(6), Is.EqualTo(13_000_000));
         Assert.That(new[] { EventTicket.BloodCastle, EventTicket.DevilSquare, EventTicket.IllusionTemple }.Select(ticket => ticket.MaximumLevel), Is.EqualTo(new[] { 8, 7, 6 }));
+    }
+
+    /// <summary>The chances and prices of all tickets.</summary>
+    [Test]
+    public void AllTickets()
+    {
+        static (int Percentage, int Price)[] Table(EventTicket ticket)
+            => Enumerable.Range(1, ticket.MaximumLevel).Select(level => (ticket.GetPercentage(level, 0, 0), ticket.GetPrice(level))).ToArray();
+
+        Assert.That(Table(EventTicket.BloodCastle), Is.EqualTo(new[] { (80, 50_000), (80, 80_000), (80, 150_000), (80, 250_000), (80, 400_000), (80, 600_000), (80, 850_000), (80, 1_050_000) }));
+        Assert.That(Table(EventTicket.DevilSquare), Is.EqualTo(new[] { (80, 100_000), (80, 200_000), (80, 400_000), (80, 700_000), (70, 1_100_000), (70, 1_600_000), (70, 2_000_000) }));
+        Assert.That(Table(EventTicket.IllusionTemple), Is.EqualTo(new[] { (70, 3_000_000), (70, 5_000_000), (70, 7_000_000), (70, 9_000_000), (70, 11_000_000), (70, 13_000_000) }));
     }
 
     /// <summary>The prices to take off a harmony option (CRAFT-RESTORE-HARMONY-001).</summary>

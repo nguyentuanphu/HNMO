@@ -14,7 +14,7 @@ public static class DinorantRolls
     /// <returns>The options.</returns>
     public static IReadOnlyList<T> RollOptions<T>(IReadOnlyList<T> options, IRandomizer randomizer)
     {
-        if (!randomizer.NextRandomBool(30))
+        if (!randomizer.NextRandomBool(30) || options.Count == 0)
         {
             return [];
         }

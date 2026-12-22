@@ -7,7 +7,7 @@ namespace HNMO.GameLogic.PlayerActions.ItemConsumeActions;
 /// <summary>What a player wants to do with a stat fruit.</summary>
 public enum FruitUsage
 {
-    /// <summary>Nothing was chosen. All other items are used like this.</summary>
+    /// <summary>Nothing was chosen.</summary>
     Undefined,
 
     /// <summary>The fruit adds points to a stat.</summary>
