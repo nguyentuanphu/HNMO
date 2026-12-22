@@ -23,6 +23,38 @@ public static class SeasonPanels
     /// <summary>The key of the Shared Host's panel, which belongs to no season.</summary>
     public const string SharedHost = "shared";
 
+    /// <summary>
+    /// The Shared Host's panel as seen from a season's own panel next to it, for links to the shared settings.
+    /// </summary>
+    /// <param name="panels">The panels from <see cref="ForRequest"/>.</param>
+    /// <returns>The panel; <see langword="null"/> on the Shared Host itself and on a host without one.</returns>
+    public static SeasonPanel? SharedHostOfSeason(IReadOnlyList<SeasonPanel> panels)
+        => panels.FirstOrDefault(p => p is { Season: SharedHost, IsCurrent: false, Url: not null });
+
+    /// <summary>
+    /// The panels for a page or component, with the host's saved settings (the defaults where they can't be read,
+    /// e.g. a panel without the host's settings service).
+    /// </summary>
+    /// <param name="services">The services.</param>
+    /// <param name="baseUri">The panel base URI.</param>
+    /// <param name="requestUri">The current request URI.</param>
+    /// <returns>The panels.</returns>
+    public static IReadOnlyList<SeasonPanel> ForServices(IServiceProvider services, string baseUri, string requestUri)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        HostSettings settings;
+        try
+        {
+            settings = (services.GetService(typeof(IHostSettingsService)) as IHostSettingsService)?.Load() ?? new HostSettings();
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            settings = new HostSettings();
+        }
+
+        return ForRequest(AdminPanelSeason.PanelOf(services), settings, baseUri, requestUri);
+    }
+
     private static readonly ConditionalWeakTable<IReadOnlyList<SeasonPanel>, string> PrimarySeasonByPanels = new();
 
     /// <summary>All realm panels in display order, Season 6.3 first.</summary>

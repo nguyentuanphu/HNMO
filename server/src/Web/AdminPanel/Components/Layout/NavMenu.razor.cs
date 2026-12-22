@@ -208,6 +208,9 @@ public partial class NavMenu : IDisposable
     /// <summary>Gets the season of this panel; pages for other seasons only are left out or marked.</summary>
     private string Season { get; set; } = HNMO.Interfaces.HnmoSeasonInstance.Current;
 
+    /// <summary>Gets the Shared Host's panel when this is the panel of a season next to it.</summary>
+    private SeasonPanel? SharedHostPanel { get; set; }
+
     private Guid? GameConfigurationId { get; set; }
 
     /// <summary>
@@ -245,6 +248,8 @@ public partial class NavMenu : IDisposable
     {
         this.IsNetworkAnalyzerAvailable = this.ServiceProvider.GetService(typeof(IPacketCaptureService)) is not null;
         this.Season = AdminPanelSeason.Of(this.ServiceProvider);
+        this.SharedHostPanel = SeasonPanels.SharedHostOfSeason(
+            SeasonPanels.ForServices(this.ServiceProvider, this.NavigationManager.BaseUri, this.NavigationManager.Uri));
         this._brandState = this.ServiceProvider.GetService<HostBrandState>();
         if (this._brandState is not null)
         {

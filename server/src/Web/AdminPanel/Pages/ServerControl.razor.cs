@@ -296,17 +296,19 @@ public partial class ServerControl : ComponentBase, IDisposable
 
     private async Task RealmActionAsync(string season, string action)
     {
+        var realm = HnmoSeasonInstance.Describe(season);
+        var name = L(realm.DisplayName, realm.DisplayNameVi);
         var label = action switch
         {
-            "start" => L($"Starting {season}…", $"Đang bật {season}…"),
-            "stop" => L($"Stopping {season}…", $"Đang tắt {season}…"),
-            _ => L($"Restarting {season}…", $"Đang khởi động lại {season}…"),
+            "start" => L($"Starting {name}…", $"Đang bật {name}…"),
+            "stop" => L($"Stopping {name}…", $"Đang tắt {name}…"),
+            _ => L($"Restarting {name}…", $"Đang khởi động lại {name}…"),
         };
         var doneLabel = action switch
         {
-            "start" => L($"{season.ToUpperInvariant()} started.", $"Đã bật {season.ToUpperInvariant()}."),
-            "stop" => L($"{season.ToUpperInvariant()} stopped.", $"Đã tắt {season.ToUpperInvariant()}."),
-            _ => L($"{season.ToUpperInvariant()} restarted.", $"Đã khởi động lại {season.ToUpperInvariant()}."),
+            "start" => L($"{name} started.", $"Đã bật {name}."),
+            "stop" => L($"{name} stopped.", $"Đã tắt {name}."),
+            _ => L($"{name} restarted.", $"Đã khởi động lại {name}."),
         };
         await this.PostActionAsync($"/api/control/realms/{season}/{action}", label, doneMessage: doneLabel).ConfigureAwait(true);
     }

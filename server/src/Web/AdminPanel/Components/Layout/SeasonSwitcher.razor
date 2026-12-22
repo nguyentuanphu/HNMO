@@ -56,20 +56,9 @@
     /// <inheritdoc />
     protected override void OnInitialized()
     {
-        // Host settings may be missing (a panel without the host's settings service, e.g. in tests): the defaults then.
-        HostSettings settings;
-        try
-        {
-            settings = (this.Services.GetService(typeof(IHostSettingsService)) as IHostSettingsService)?.Load() ?? new HostSettings();
-        }
-        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
-        {
-            settings = new HostSettings();
-        }
-
         // Same addresses as the Dashboard's season buttons: website paths behind a domain, ports on the host computer.
         // The links carry target="_top" so that a season under the same website path loads its own panel instead of
         // being taken over by this panel's router.
-        this._panels = SeasonPanels.ForRequest(AdminPanelSeason.PanelOf(this.Services), settings, this.Navigation.BaseUri, this.Navigation.Uri);
+        this._panels = SeasonPanels.ForServices(this.Services, this.Navigation.BaseUri, this.Navigation.Uri);
     }
 }

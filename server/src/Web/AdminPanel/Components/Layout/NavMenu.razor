@@ -161,6 +161,13 @@
                 }
             }
         </ul>
+        @if (this.SharedHostPanel is { } sharedHost)
+        {
+            <div class="mx-3 my-2 small" id="nav-shared-host-hint" role="note">
+                @L("Host and shared settings are on the Shared Host's panel.", "Cài đặt máy chủ và cài đặt dùng chung nằm ở trang của Máy chủ dùng chung.")
+                <a class="d-block" id="nav-shared-host-link" href="@sharedHost.Url" target="_top" title="@L("Open the Shared Host's panel", "Mở trang quản trị của Máy chủ dùng chung")">@L("Open Shared Host", "Mở Máy chủ dùng chung")</a>
+            </div>
+        }
         @if (!this.IsLimitedMenu)
         {
             <ul class="hn-scope-legend" id="nav-scope-legend" aria-label="@L("What the coloured dots mean", "Ý nghĩa các chấm màu")">

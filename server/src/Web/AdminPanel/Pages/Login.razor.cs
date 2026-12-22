@@ -7,6 +7,7 @@ namespace HNMO.Web.AdminPanel.Pages;
 using System.ComponentModel.DataAnnotations;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Properties;
+using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -46,6 +47,7 @@ public partial class Login : IAsyncDisposable
     private bool _canUseGoogle;
     private bool _isHubRelayGoogle;
     private bool _needsHostAccount;
+    private string? _sharedHostLoginNote;
     private string _createAccountUrl = "create-host-account";
     private string _localCreateAccountUrl = "http://127.0.0.1:8095/create-host-account";
     private PersistingComponentStateSubscription? _persistingSubscription;
@@ -231,6 +233,7 @@ public partial class Login : IAsyncDisposable
             }
         }
 
+        this._sharedHostLoginNote = this.GetSharedHostLoginNote();
         this._googleErrorMessage = MapGoogleError(this.ErrorQuery);
         if (string.Equals(this.StepQuery, "2fa", StringComparison.OrdinalIgnoreCase))
         {
@@ -247,6 +250,31 @@ public partial class Login : IAsyncDisposable
                 }
             }
         }
+    }
+
+    /// <summary>Which panel this is and which account opens it, on a host with a Shared Host.</summary>
+    /// <returns>The note; <see langword="null"/> on a host without a Shared Host.</returns>
+    private string? GetSharedHostLoginNote()
+    {
+        var panels = SeasonPanels.ForServices(this.ServiceProvider, this.NavigationManager.BaseUri, this.NavigationManager.Uri);
+        if (!panels.Any(p => p.Season == SeasonPanels.SharedHost))
+        {
+            return null;
+        }
+
+        var isVi = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
+        var current = AdminPanelSeason.PanelOf(this.ServiceProvider);
+        if (current == SeasonPanels.SharedHost)
+        {
+            return isVi
+                ? "Trang quản trị của Máy chủ dùng chung: tài khoản, website và cài đặt của mọi season."
+                : "The Shared Host's panel: accounts, website and settings of all seasons.";
+        }
+
+        var season = HNMO.Interfaces.HnmoSeasonInstance.Describe(current);
+        return isVi
+            ? $"Trang quản trị của {season.DisplayNameVi}. Đăng nhập bằng chính tài khoản chủ máy của Máy chủ dùng chung."
+            : $"The panel of {season.DisplayName}. Sign in with the same host account as on the Shared Host.";
     }
 
     /// <inheritdoc />
