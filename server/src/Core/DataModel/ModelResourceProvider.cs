@@ -132,6 +132,7 @@ public static partial class ModelResourceProvider
     /// <param name="enumValue">The value.</param>
     /// <param name="cultureInfo">The culture.</param>
     /// <returns>The caption of the value.</returns>
+    /// <remarks>Unconfirmed: an empty text is returned as it is, like for types and properties.</remarks>
     public static string GetEnumCaption(Type enumType, Enum enumValue, CultureInfo? cultureInfo = null)
     {
         return GetEnumCaption(enumType, $"{enumValue}", cultureInfo);
