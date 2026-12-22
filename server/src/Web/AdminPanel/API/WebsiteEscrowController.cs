@@ -241,7 +241,8 @@ public sealed class WebsiteEscrowController(
     {
         var ct = this.HttpContext.RequestAborted;
         var (cfg, engine) = await this.LoadAsync(ct).ConfigureAwait(false);
-        var direct = new EscrowDirectVndEngine(cfg, engine.Store);
+        var secretProtector = this.HttpContext.RequestServices.GetService(typeof(HNMO.Interfaces.IWebhookSecretProtector)) as HNMO.Interfaces.IWebhookSecretProtector;
+        var direct = new EscrowDirectVndEngine(cfg, engine.Store, secretProtector);
         if (!EscrowDirectVndEngine.IsCompliantAndEnabled(cfg))
         {
             return this.StatusCode(403, new { error = "DirectVndDisabledOrUnacknowledged" });

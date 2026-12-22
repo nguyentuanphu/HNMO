@@ -6,6 +6,7 @@ namespace HNMO.Web.Tests;
 
 using System.Diagnostics;
 using System.IO;
+using System.Security.Cryptography;
 using System.Threading;
 using HNMO.Interfaces;
 using HNMO.Web;
@@ -173,6 +174,126 @@ public sealed class BackupRestoreMultiDbPostgresTests
         finally
         {
             await this.RecreateCleanDatabasesAsync([], dropOnly: ["hnmo", "hnmo_s9", "hnmo_arena", "hnmo_classic", "classic"]).ConfigureAwait(false);
+            try
+            {
+                Directory.Delete(workDir, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+    }
+
+    /// <summary>
+    /// The recovery snapshot is only removed when it isn't needed anymore. When the restore fails, or can't be recorded
+    /// as completed, and the rollback fails as well, it stays and can still be used.
+    /// </summary>
+    /// <param name="recordingFails">Whether the restore works, but recording it as completed fails; otherwise, loading the database fails.</param>
+    /// <param name="rollbackFails">Whether the database can't be put back in the rollback.</param>
+    /// <returns>The async test task.</returns>
+    [TestCase(true, true)]
+    [TestCase(false, true)]
+    [TestCase(true, false)]
+    [TestCase(false, false)]
+    public async Task FailedRestore_KeepsRecoverySnapshotUnlessRollbackWorkedAsync(bool recordingFails, bool rollbackFails)
+    {
+        // A template database can't be dropped, so the rollback can't put the old one in its place.
+        const string BlockRollbackSql = "ALTER DATABASE hnmo IS_TEMPLATE true;";
+        const string UnblockSql = "UPDATE pg_database SET datistemplate = false WHERE datname = 'hnmo';";
+        const string LabelSql = "SELECT label FROM s6_state;";
+
+        var workDir = Path.Combine(Path.GetTempPath(), "hnmo-web-pg-keep-snapshot-" + Guid.NewGuid().ToString("N"));
+        var saveDir = Path.Combine(workDir, "save");
+        Directory.CreateDirectory(saveDir);
+        var previousKey = BackupCrypto.EnvKeyOverrideForTests;
+        BackupCrypto.EnvKeyOverrideForTests = Convert.ToBase64String(RandomNumberGenerator.GetBytes(BackupCrypto.KeySizeBytes));
+        try
+        {
+            await this.RecreateCleanDatabasesAsync(["hnmo"], dropOnly: ["hnmo_s9", "hnmo_arena", "hnmo_classic", "classic"]).ConfigureAwait(false);
+            await this.ExecSqlAsync("hnmo", "CREATE TABLE s6_state (id INT PRIMARY KEY, label TEXT); INSERT INTO s6_state VALUES (1, 'LIVE');").ConfigureAwait(false);
+
+            var liveMarker = Path.Combine(saveDir, "live-marker.txt");
+            await File.WriteAllTextAsync(liveMarker, "BACKUP").ConfigureAwait(false);
+            var dump = Path.Combine(workDir, "dump.sql");
+            await File.WriteAllTextAsync(
+                dump,
+                $"""
+                -- HNMO_DB_BEGIN hnmo
+                CREATE TABLE s6_state (id INT PRIMARY KEY, label TEXT);
+                INSERT INTO s6_state VALUES (1, 'FROM_BACKUP');
+                {(rollbackFails ? BlockRollbackSql : string.Empty)}
+                {(recordingFails ? string.Empty : "SELECT * FROM missing_table;")}
+                -- HNMO_DB_END hnmo
+
+                """).ConfigureAwait(false);
+            var backup = ControlOperations.CreateBackupZip(saveDir, dump, utcNow: new DateTimeOffset(2026, 12, 17, 6, 10, 0, TimeSpan.Zero));
+            File.Delete(dump);
+            await File.WriteAllTextAsync(liveMarker, "LIVE").ConfigureAwait(false);
+
+            string? runDir = null;
+            var manifestWrites = 0;
+            var thrown = await CatchExceptionAsync(() =>
+                DatabaseRestoreCoordinator.ExecuteBackupRestoreAfterStopAsync(
+                    saveDir,
+                    backup.FileName,
+                    InstallIdChoice.KeepThisFolder,
+                    hasDatabaseSql: true,
+                    this._psql,
+                    this._pgDump,
+                    ensureDatabaseRunningAsync: null,
+                    this._port,
+                    this._password,
+                    restrictDirectory: null,
+                    restrictFile: path =>
+                    {
+                        if (!Path.GetFileName(path).Contains("manifest", StringComparison.Ordinal))
+                        {
+                            return;
+                        }
+
+                        // The first one says that the restore is in progress, the second one that it's completed.
+                        runDir = Path.GetDirectoryName(path);
+                        if (++manifestWrites == 2 && recordingFails)
+                        {
+                            throw new IOException("No space left on device");
+                        }
+                    },
+                    onActiveRunChanged: null,
+                    NullLogger.Instance,
+                    CancellationToken.None,
+                    this._host,
+                    this._username)).ConfigureAwait(false);
+
+            Assert.That(thrown is AggregateException, Is.EqualTo(rollbackFails));
+            Assert.That(await File.ReadAllTextAsync(liveMarker).ConfigureAwait(false), Is.EqualTo("LIVE"));
+
+            // The next look at the snapshots also cleans up the ones which aren't needed anymore.
+            var pending = ControlOperations.PruneAndListPendingRestoreSnapshots(saveDir);
+            Assert.That(Directory.Exists(runDir), Is.EqualTo(rollbackFails));
+            Assert.That(pending.Select(snapshot => snapshot.CanRollback), Is.EqualTo(rollbackFails ? new[] { true } : []));
+
+            if (rollbackFails)
+            {
+                Assert.That(await this.QueryScalarAsync("hnmo", LabelSql).ConfigureAwait(false), Is.EqualTo("FROM_BACKUP"));
+                await this.ExecSqlAsync("postgres", UnblockSql).ConfigureAwait(false);
+                await DatabaseRestoreCoordinator.RestoreSingleDatabaseFromCompressedFileAsync(
+                    this._psql,
+                    this._port,
+                    this._password,
+                    "hnmo",
+                    Path.Combine(runDir!, "db", "hnmo.sql.gz"),
+                    CancellationToken.None,
+                    this._host,
+                    this._username).ConfigureAwait(false);
+            }
+
+            Assert.That(await this.QueryScalarAsync("hnmo", LabelSql).ConfigureAwait(false), Is.EqualTo("LIVE"));
+        }
+        finally
+        {
+            BackupCrypto.EnvKeyOverrideForTests = previousKey;
+            await this.ExecSqlAsync("postgres", UnblockSql).ConfigureAwait(false);
+            await this.RecreateCleanDatabasesAsync([], dropOnly: ["hnmo"]).ConfigureAwait(false);
             try
             {
                 Directory.Delete(workDir, recursive: true);

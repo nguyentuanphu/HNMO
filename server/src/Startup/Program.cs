@@ -1926,15 +1926,28 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         var assumeExternallyProvisioned = !reinit
             && this._configuration.GetValue<bool>("Database:AssumeExternallyProvisioned");
         var databaseName = TryGetDatabaseName(resolvedConnectionString);
-        await PostgresBootstrap.RecoverInterruptedSwapIfMissingAsync(
-            resolvedConnectionString,
-            loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
 
-        // After the recovery, because it can bring the database back, and before anything is written to it.
+        // An interrupted snapshot restore is recovered before anything decides that the database is missing or empty. Then the
+        // moved data is refused, before anything is written. A database server which isn't reachable yet is retried.
         if (!string.IsNullOrWhiteSpace(resolvedConnectionString))
         {
             await ThrowIfWorldDataMovedAsync(
-                token => WorldDataMoveGuard.IsMovedAsync(resolvedConnectionString, token),
+                async token =>
+                {
+                    try
+                    {
+                        await PostgresBootstrap.RecoverInterruptedSwapIfMissingAsync(
+                            resolvedConnectionString,
+                            loggerFactory.CreateLogger(typeof(PostgresBootstrap)),
+                            token).ConfigureAwait(false);
+                    }
+                    catch (Npgsql.NpgsqlException ex)
+                    {
+                        throw new DatabaseCheckFailedException("Could not check for an interrupted snapshot restore.", ex, ex.SqlState);
+                    }
+
+                    return await WorldDataMoveGuard.IsMovedAsync(resolvedConnectionString, token).ConfigureAwait(false);
+                },
                 HnmoSeasonInstance.Current,
                 databaseName).ConfigureAwait(false);
         }

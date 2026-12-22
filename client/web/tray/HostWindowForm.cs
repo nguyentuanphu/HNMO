@@ -2751,16 +2751,39 @@ internal sealed class HostWindowForm : Form
             return;
         }
 
-        var body = string.IsNullOrEmpty(selectedChoice)
-            ? (object)new { fileName = backup.FileName }
-            : new { fileName = backup.FileName, installId = selectedChoice };
-
         await this.RunActionAsync(
             $"restore:{backup.FileName}",
             this.T($"Restoring {backup.FileName}… this can take a few minutes", $"Đang khôi phục {backup.FileName}… có thể mất vài phút"),
             async () =>
             {
-                var res = await this._tray.PostJsonDetailedAsync("/api/control/restore", body).ConfigureAwait(true);
+                var res = await TrayState.PostRestoreWithConfirmationsAsync(
+                    backup.FileName,
+                    selectedChoice,
+                    async body =>
+                    {
+                        var r = await this._tray.PostJsonDetailedAsync("/api/control/restore", body).ConfigureAwait(true);
+                        return new TrayState.TrayRestoreResponse(r.IsSuccess, r.StatusCode, r.Body, r.ErrorMessage);
+                    },
+                    serverMsg => MessageBox.Show(
+                        this,
+                        TrayState.BuildLegacyUnverifiedRestorePrompt(backup.FileName, null, this.CurrentLanguage),
+                        this.T("Older unverified backup", "Bản sao lưu cũ chưa xác minh"),
+                        MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Warning,
+                        MessageBoxDefaultButton.Button2) == DialogResult.Yes,
+                    serverMsg => MessageBox.Show(
+                        this,
+                        TrayState.BuildMissingRealmsRestorePrompt(backup.FileName, null, this.CurrentLanguage),
+                        this.T("Missing realm database", "Thiếu cơ sở dữ liệu cụm"),
+                        MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Warning,
+                        MessageBoxDefaultButton.Button2) == DialogResult.Yes,
+                    this.CurrentLanguage).ConfigureAwait(true);
+                if (res.Cancelled)
+                {
+                    return (true, this.T("Restore cancelled.", "Đã hủy khôi phục."));
+                }
+
                 if (!res.IsSuccess)
                 {
                     return (false, res.ErrorMessage);

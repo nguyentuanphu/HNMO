@@ -7,6 +7,8 @@ namespace HNMO.Tests;
 using System;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 using HNMO.DataModel.Configuration;
@@ -306,7 +308,8 @@ public class MoneyAuditEscrowReproTests
             };
             var store = EscrowStore.Open(this._file);
             var core = new EscrowEngine(cfg, store);
-            var direct = new EscrowDirectVndEngine(cfg, store);
+            var secretProtector = new TestSecretProtector();
+            var direct = new EscrowDirectVndEngine(cfg, store, secretProtector);
             var serial = Guid.NewGuid();
             var c = direct.CreateDirectVndContract("s1", "S1", string.Empty, [new EscrowItemSnapshot { Group = 0, Number = 22, Level = 13, NameEn = "Bone Blade", Serial = serial }], 0, null, 200_000, "970436", "VCB", "123", "S1", 0, "supersecretkey123", 24, true, Now).Contract!;
 
@@ -328,7 +331,7 @@ public class MoneyAuditEscrowReproTests
             // RedactForList masks WebhookSecret and omits ReceiptBase64
             var png = Convert.ToBase64String(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4, 5, 6 });
             Assert.That(direct.MarkBuyerPaid("b1", c.ContractId, "image/png", png, "paid", Now.AddMinutes(5)).Error, Is.EqualTo("Ok"));
-            var listView = EscrowDirectVndEngine.ProjectForViewer(store.Read(d => d.Contracts.Single(x => x.ContractId == c.ContractId)), "s1", redactForList: true);
+            var listView = EscrowDirectVndEngine.ProjectForViewer(store.Read(d => d.Contracts.Single(x => x.ContractId == c.ContractId)), "s1", redactForList: true, secretProtector: secretProtector);
             Assert.That(listView.DirectVnd!.WebhookSecret, Is.EqualTo("****k123").Or.EqualTo("****y123"));
             Assert.That(listView.DirectVnd.ReceiptBase64, Is.Empty);
 
@@ -428,5 +431,84 @@ public class MoneyAuditEscrowReproTests
         var host = new EscrowHostVndEngine(cfg, EscrowStore.Open(this._file));
         var created = host.CreateHostVndContract("seller1", "S1", string.Empty, [new EscrowItemSnapshot { Group = 7, Number = 22, Level = 1, NameEn = "Helm" }], 0, null, price, "970407", "Tcb", "1909001122", "SELLER", 24, true, Now).Contract!;
         return (host, host.ReserveForHostPayment("buyer1", "B1", created.ContractId, Now).Contract!);
+    }
+
+    private sealed class TestSecretProtector : IWebhookSecretProtector
+    {
+        private const int NonceSize = 12;
+        private const int TagSize = 16;
+        private readonly byte[] _key = RandomNumberGenerator.GetBytes(32);
+
+        public bool IsProtected(string? storedValue) => WebhookSecretProtection.IsProtected(storedValue);
+
+        public string Protect(string? plaintext, string context)
+        {
+            if (string.IsNullOrWhiteSpace(plaintext))
+            {
+                return string.Empty;
+            }
+
+            var plainBytes = Encoding.UTF8.GetBytes(plaintext.Trim());
+            var aad = Encoding.UTF8.GetBytes(context);
+            var payload = new byte[NonceSize + TagSize + plainBytes.Length];
+            var nonce = payload.AsSpan(0, NonceSize);
+            var tag = payload.AsSpan(NonceSize, TagSize);
+            var cipher = payload.AsSpan(NonceSize + TagSize);
+            RandomNumberGenerator.Fill(nonce);
+            using var aes = new AesGcm(this._key, TagSize);
+            aes.Encrypt(nonce, plainBytes, cipher, tag, aad);
+            return WebhookSecretProtection.ProtectedPrefix + Convert.ToBase64String(payload);
+        }
+
+        public string Unprotect(string? storedValue, string context)
+        {
+            if (string.IsNullOrEmpty(storedValue))
+            {
+                return string.Empty;
+            }
+
+            if (!this.IsProtected(storedValue))
+            {
+                return storedValue;
+            }
+
+            byte[] payload;
+            try
+            {
+                payload = Convert.FromBase64String(storedValue[WebhookSecretProtection.ProtectedPrefix.Length..]);
+            }
+            catch (FormatException ex)
+            {
+                throw new CryptographicException("Invalid protected payload.", ex);
+            }
+
+            if (payload.Length < NonceSize + TagSize)
+            {
+                throw new CryptographicException("Protected payload is truncated.");
+            }
+
+            var nonce = payload.AsSpan(0, NonceSize);
+            var tag = payload.AsSpan(NonceSize, TagSize);
+            var cipher = payload.AsSpan(NonceSize + TagSize);
+            var plainBytes = new byte[cipher.Length];
+            var aad = Encoding.UTF8.GetBytes(context);
+            using var aes = new AesGcm(this._key, TagSize);
+            aes.Decrypt(nonce, cipher, tag, plainBytes, aad);
+            return Encoding.UTF8.GetString(plainBytes);
+        }
+
+        public bool TryUnprotect(string? storedValue, string context, out string plaintext)
+        {
+            try
+            {
+                plaintext = this.Unprotect(storedValue, context);
+                return true;
+            }
+            catch (CryptographicException)
+            {
+                plaintext = string.Empty;
+                return false;
+            }
+        }
     }
 }

@@ -209,7 +209,7 @@ internal sealed record ControlServiceRequest(string Action);
 
 // InstallId: the host's choice for a backup from another HNMO folder, "takeBackup" or "keepThisFolder" (none: a backup of
 // this folder; a backup from another folder is then refused with 409 installIdChoiceRequired).
-internal sealed record ControlRestoreRequest(string FileName, string? InstallId = null, bool AllowMissingRealms = false);
+internal sealed record ControlRestoreRequest(string FileName, string? InstallId = null, bool AllowMissingRealms = false, bool AllowLegacyUnverified = false);
 
 internal sealed record ControlSnapshotActionRequest(string SnapshotId);
 
@@ -1673,7 +1673,8 @@ internal static class ControlEndpoints
                         choice,
                         allowDatabaseRestore: options.Enabled,
                         CancellationToken.None,
-                        allowMissingRealms: req.AllowMissingRealms).ConfigureAwait(false);
+                        allowMissingRealms: req.AllowMissingRealms,
+                        allowLegacyUnverified: req.AllowLegacyUnverified).ConfigureAwait(false);
                     if (!outcome.Ok)
                     {
                         return Results.Json(
@@ -1690,7 +1691,10 @@ internal static class ControlEndpoints
                         saveDir,
                         req.FileName,
                         choice,
-                        onOpenDatabaseSql: null).ConfigureAwait(false);
+                        onOpenDatabaseSql: null,
+                        externalSnapshotRunDirectory: null,
+                        encryptionKey: null,
+                        allowLegacyUnverified: req.AllowLegacyUnverified).ConfigureAwait(false);
                 }
 
                 logger.LogInformation("Restored {File} (install id choice: {Choice}, dbRestored: {DbRestored}).", req.FileName, choice, dbRestored);
@@ -2089,6 +2093,12 @@ internal static class ControlEndpoints
             return Results.Conflict(new { message = ex.Message, messageKey = "installIdChoiceRequired", fromOtherFolder = true });
         }
 
+        if (ex is LegacyBackupUnverifiedException)
+        {
+            logger.LogWarning("Restore awaiting confirmation for older unverified backup: {Message}", ex.Message);
+            return Results.Conflict(new { ok = false, message = ex.Message, messageKey = "legacyBackupUnverified", legacyUnverified = true });
+        }
+
         if (ex is HNMO.Web.RestoreMissingRealmsException missing)
         {
             logger.LogWarning("Restore refused: the backup has no copy of {Databases}.", string.Join(", ", missing.Databases));
@@ -2428,7 +2438,7 @@ internal static class ControlEndpoints
     {
         var live = preloaded ?? LoadLiveSettings(options, saveDir);
         var s6On = live?.SeasonSixEnabled ?? launcher?.IsSeasonSixEnabled() ?? options.SeasonSixEnabled;
-        var s9On = live?.SeasonNineEnabled ?? launcher?.IsSeasonNineEnabled() ?? options.SeasonNineEnabled;
+        var s9On = (live?.SeasonNineEnabled ?? launcher?.IsSeasonNineEnabled() ?? options.SeasonNineEnabled) && options.SeasonNineDataAvailable;
         var classicOn = live?.ClassicEnabled ?? launcher?.IsClassicEnabled() ?? options.ClassicEnabled;
         var arenaOn = (live?.ArenaEnabled ?? launcher?.IsArenaEnabled() ?? options.ArenaEnabled)
             && HnmoSeasonInstance.HasArenaDependencies(s6On, s9On, classicOn);

@@ -7,6 +7,7 @@ namespace HNMO.Launcher.Tests;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using HNMO.Interfaces;
@@ -103,6 +104,14 @@ public sealed class ObfuscatedBridgeJsonTests
 
         var toggle = JsonSerializer.Deserialize("{\"enabled\":true}", BridgeJsonContext.Default.HostWindowToggleDto);
         Assert.That(toggle?.Enabled, Is.True);
+
+        // The confirmation to restore an older backup, and what the backup list says about encryption and checksums.
+        var restore = JsonSerializer.Deserialize("{\"fileName\":\"a.zip\",\"allowLegacyUnverified\":true}", BridgeJsonContext.Default.ControlRestoreRequest);
+        Assert.That(restore, Is.EqualTo(new ControlRestoreRequest("a.zip", AllowLegacyUnverified: true)));
+        var backup = new BackupInfo("a.zip", 1, "2026-12-22 13:00", IsEncrypted: true, HasChecksums: true, IsLegacyFormat: true);
+        var backupJson = JsonSerializer.Serialize(backup, BridgeJsonContext.Default.BackupInfo);
+        Assert.That(backupJson, Does.Contain("\"isEncrypted\":true").And.Contain("\"hasChecksums\":true").And.Contain("\"isLegacyFormat\":true"));
+        Assert.That(JsonSerializer.Deserialize(backupJson, BridgeJsonContext.Default.BackupInfo), Is.EqualTo(backup));
     }
 
     [Test]
@@ -142,10 +151,12 @@ public sealed class ObfuscatedBridgeJsonTests
             TestContext.Progress.WriteLine("[3] Starting obfuscated HNMO.dll...");
 
             Directory.CreateDirectory(Path.Combine(tmpDir, "wwwroot"));
-            Directory.CreateDirectory(Path.Combine(tmpDir, "save"));
+            var saveDir = Path.Combine(tmpDir, "save");
+            Directory.CreateDirectory(saveDir);
+            HostSettingsStore.Save(Path.Combine(saveDir, HostSettingsStore.FileName), new HostSettings());
 
             var port = GetFreeTcpPort();
-            var psi = new ProcessStartInfo("dotnet", $"\"{Path.Combine(tmpDir, "HNMO.dll")}\" --Launcher:Enabled=false --Launcher:WebPort={port} --urls=http://127.0.0.1:{port}")
+            var psi = new ProcessStartInfo("dotnet", $"\"{Path.Combine(tmpDir, "HNMO.dll")}\" --Launcher:Enabled=false --Launcher:SavePath=save --HNMO:WebRoot=wwwroot --Launcher:WebPort={port} --urls=http://127.0.0.1:{port}")
             {
                 WorkingDirectory = tmpDir,
                 RedirectStandardOutput = true,
@@ -154,6 +165,10 @@ public sealed class ObfuscatedBridgeJsonTests
                 CreateNoWindow = true,
             };
             psi.Environment["HNMO_HOST_SETUP_TOKEN"] = Secret;
+
+            // Backups are encrypted; the key of this computer must not be used or created by a test.
+            var backupKey = RandomNumberGenerator.GetBytes(BackupCrypto.KeySizeBytes);
+            psi.Environment[BackupCrypto.KeyEnvironmentVariableName] = Convert.ToBase64String(backupKey);
 
             using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start obfuscated HNMO.dll");
             var stdout = new StringBuilder();
@@ -262,6 +277,21 @@ public sealed class ObfuscatedBridgeJsonTests
                     using var sDoc = JsonDocument.Parse(summaryBody);
                     var firstMsg = sDoc.RootElement.GetProperty("recentEvents")[0].GetProperty("message").GetString();
                     Assert.That(firstMsg, Is.EqualTo(expectedMsg), $"{endpoint} ({enabled})");
+                }
+
+                // The manual flag of a backup, which protects it from the retention, is written and read by the release build, too.
+                foreach (var isManual in new[] { true, false })
+                {
+                    using var backupContent = isManual ? new StringContent("{\"manual\":true}", Encoding.UTF8, "application/json") : null;
+                    using var backupResp = await http.PostAsync("/api/control/backup", backupContent);
+                    var backupBody = await backupResp.Content.ReadAsStringAsync();
+                    Assert.That(backupResp.StatusCode, Is.EqualTo(HttpStatusCode.OK), backupBody);
+                    using var backupDoc = JsonDocument.Parse(backupBody);
+                    var fileName = backupDoc.RootElement.GetProperty("backup").GetProperty("fileName").GetString()!;
+                    var backupPath = Path.Combine(saveDir, "backups", fileName);
+                    Assert.That(BackupCrypto.IsEncryptedFile(backupPath), Is.True);
+                    Assert.That(ControlOperations.ReadBackupContents(backupPath, backupKey)!.Manual, Is.EqualTo(isManual));
+                    await Task.Delay(1100); // the name of a backup has its time in seconds
                 }
 
                 Assert.That(stdout.ToString(), Does.Not.Contain("NotSupportedException"));
