@@ -10,7 +10,8 @@ using System.Text.Json.Serialization;
 /// <summary>Knows stored objects by their identifier and other objects by a number.</summary>
 /// <remarks>
 /// Unconfirmed: if an identifier is added twice, the last object counts. And stored objects with the empty identifier are never known,
-/// so that each of them is written whole.
+/// so that each of them is written whole. A second object with the identifier of another one is written as a reference to it, even if it
+/// has another type or other values. Its own values are lost then.
 /// </remarks>
 public class IdReferenceResolver : ReferenceResolver
 {

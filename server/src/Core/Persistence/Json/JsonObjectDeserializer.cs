@@ -25,7 +25,7 @@ public class JsonObjectDeserializer
     /// <summary>Reads an object.</summary>
     /// <typeparam name="T">The type of the object.</typeparam>
     /// <param name="stream">The stream with the JSON as UTF-8.</param>
-    /// <param name="referenceHandler">The handler which knows the objects which were read before.</param>
+    /// <param name="referenceHandler">The handler which knows the objects which were read before. It has to give the same resolver each time.</param>
     /// <returns>The object.</returns>
     public T? Deserialize<T>(Stream stream, ReferenceHandler referenceHandler)
     {

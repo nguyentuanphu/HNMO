@@ -8,7 +8,10 @@ using System.Collections;
 using System.Threading;
 
 /// <summary>Holds an object with all objects which belong to it, and the context which loaded them.</summary>
-/// <remarks>Unconfirmed: the parameters and results. The spec has only the names.</remarks>
+/// <remarks>
+/// Unconfirmed: the parameters and results, and what they are when nothing is loaded. The spec has only the names.
+/// When another owner is loaded, or can't be found, the changes of the one before which aren't saved are lost. The spec doesn't mention this case.
+/// </remarks>
 public interface IDataSource : IDisposable
 {
     /// <summary>Gets the owner. It is loaded if it isn't there yet.</summary>
