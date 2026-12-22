@@ -11,9 +11,7 @@
 
 ExecutableConfigFile::ExecutableConfigFile()
 {
-    wchar_t executable[MAX_PATH] = {};
-    GetModuleFileNameW(nullptr, executable, MAX_PATH);
-    m_path = std::filesystem::path(executable).parent_path() / L"config.ini";
+    m_path = GameConfig::GetInstance().GetConfigPath();
     std::ifstream file(m_path, std::ios::binary);
     m_existed = file.is_open();
     m_content.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
@@ -23,6 +21,11 @@ ExecutableConfigFile::~ExecutableConfigFile()
 {
     if (m_existed)
     {
+        std::error_code ignored;
+        if (!m_path.parent_path().empty())
+        {
+            std::filesystem::create_directories(m_path.parent_path(), ignored);
+        }
         std::ofstream file(m_path, std::ios::binary | std::ios::trunc);
         file << m_content;
     }
@@ -36,6 +39,11 @@ ExecutableConfigFile::~ExecutableConfigFile()
 
 void ExecutableConfigFile::Write(const std::string& text) const
 {
+    std::error_code ignored;
+    if (!m_path.parent_path().empty())
+    {
+        std::filesystem::create_directories(m_path.parent_path(), ignored);
+    }
     std::ofstream file(m_path, std::ios::trunc);
     file << text;
 }
