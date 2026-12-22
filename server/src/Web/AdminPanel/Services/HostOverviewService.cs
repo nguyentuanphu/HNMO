@@ -19,7 +19,7 @@ using Microsoft.Extensions.Logging;
 
 /// <summary>The addresses the Host page shows.</summary>
 /// <param name="PlayUrl">Where players open the game.</param>
-/// <param name="ControlUrl">The control page (this computer only).</param>
+/// <param name="ControlUrl">The admin panel's Server control page (this computer only).</param>
 /// <param name="AdminUrl">The admin panel on this computer.</param>
 /// <param name="PublicAddress">The address players use to reach this computer.</param>
 /// <param name="AdminPathUrl">The admin panel behind the web port (the Website plug-in's admin path), or <c>null</c> when it is off.</param>

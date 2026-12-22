@@ -43,8 +43,6 @@ public class TrayStateTests
         Assert.That(TrayState.GameUrl(8080), Is.EqualTo("http://localhost:8080/"));
         Assert.That(TrayState.AdminUrl(8095), Is.EqualTo("http://127.0.0.1:8095/"));
         Assert.That(TrayState.LogUrl(8095), Is.EqualTo("http://127.0.0.1:8095/server-log"));
-        Assert.That(TrayState.ControlUrl(8080, null), Is.EqualTo("http://localhost:8080/control"));
-        Assert.That(TrayState.ControlUrl(8080, "abc123"), Is.EqualTo("http://localhost:8080/control#host=abc123"));
 
         var key1 = TrayState.SingleInstanceKey(@"C:\Games\HNMO\");
         var key2 = TrayState.SingleInstanceKey(@"c:\games\hnmo");
@@ -450,14 +448,6 @@ public class TrayStateTests
         const string body = """{"ok":false,"message":"EN text / VI text","messageEn":"Arena needs Classic.","messageVi":"Arena cần Classic.","messageKey":"arenaRequiresBase"}""";
         Assert.That(TrayState.FormatControlError(409, body, "en"), Is.EqualTo("Arena needs Classic."));
         Assert.That(TrayState.FormatControlError(409, body, "vi"), Is.EqualTo("Arena cần Classic."));
-    }
-
-    [Test]
-    public void CreateHostAccountUrl_Uses127001AndCarriesTheHostKeyInTheFragment()
-    {
-        Assert.That(TrayState.CreateHostAccountUrl(8080, " abc123 "), Is.EqualTo("http://127.0.0.1:8080/control#host=abc123"));
-        Assert.That(TrayState.CreateHostAccountUrl(18081, null), Is.EqualTo("http://127.0.0.1:18081/control"));
-        Assert.That(new Uri(TrayState.CreateHostAccountUrl(8080, "k")).IsLoopback, Is.True);
     }
 
     [Test]

@@ -185,25 +185,6 @@ public static class TrayState
 
     public static string GameUrl(int webPort) => $"http://localhost:{webPort}/";
 
-    public static string ControlUrl(int webPort, string? hostToken)
-    {
-        var baseUrl = $"http://localhost:{webPort}/control";
-        return string.IsNullOrWhiteSpace(hostToken) ? baseUrl : $"{baseUrl}#host={hostToken.Trim()}";
-    }
-
-    /// <summary>
-    /// The first-run page where the host makes the host account (the /control first-run flow), on 127.0.0.1 so the admin
-    /// sign-in origin matches, carrying the host setup key in the fragment (never sent to a server log).
-    /// </summary>
-    /// <param name="webPort">Web port.</param>
-    /// <param name="hostToken">Host setup key from save/host-setup.token.</param>
-    /// <returns>The URL.</returns>
-    public static string CreateHostAccountUrl(int webPort, string? hostToken)
-    {
-        var baseUrl = $"http://127.0.0.1:{webPort}/control";
-        return string.IsNullOrWhiteSpace(hostToken) ? baseUrl : $"{baseUrl}#host={hostToken.Trim()}";
-    }
-
     /// <summary>
     /// Direct AdminPanel URL for host sign-up (Google-first by default, or <c>?offline=1</c> for the local offline fallback),
     /// carrying the host setup key in the fragment (<c>#host=...</c>) when present so AdminPanel can claim the host cookie.

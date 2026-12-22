@@ -47,7 +47,7 @@ if (args.Length >= 2 && args[0] == "--roll-back")
 }
 
 var hnmoFolder = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ".."));
-var isToolCommand = HostAccountCliArguments.IsHostAccountCommand(args) || (args.Length > 0 && args[0].StartsWith("--pack", StringComparison.Ordinal));
+var isToolCommand = HostAccountCliArguments.IsHostAccountCommand(args) || RescueCli.IsRescueCommand(args) || (args.Length > 0 && args[0].StartsWith("--pack", StringComparison.Ordinal));
 
 // An update installed but never seen running, whose installer is gone (killed, or the computer restarted while it waited
 // for the new version): an installer copy puts the old version back once this process has ended (Updater.cs, SF1). The
@@ -80,7 +80,7 @@ if (!isToolCommand && Directory.Exists(Path.Combine(hnmoFolder, "save", "updates
         case UpdateApplier.PendingKind.RestoreNeeded:
             // S-D: the old files are back; HNMO starts with its game server held until the save game from before is restored.
             var restoreNeeded = $"HNMO {pendingMarker!.FromVersion} is back from the update to {pendingMarker.ToVersion}, but the save game from before the update couldn't be restored by itself. "
-                + $"The game server waits: restore {UpdateApplier.IsSaveRestorePending(hnmoFolder) ?? "the backup from before the update"} (save/backups) on the control page, then press Start.";
+                + $"The game server waits: restore {UpdateApplier.IsSaveRestorePending(hnmoFolder) ?? "the backup from before the update"} (save/backups) {RescueText.RestoreEn()}.";
             UpdateApplier.ReportStartStopped(hnmoFolder, restoreNeeded);
             Console.Error.WriteLine(restoreNeeded);
             break;
@@ -89,7 +89,7 @@ if (!isToolCommand && Directory.Exists(Path.Combine(hnmoFolder, "save", "updates
             return;
         case UpdateApplier.PendingKind.RollBack:
         case UpdateApplier.PendingKind.GaveUp:
-            // M2: no loop. The tray shows its message for this exit code; the logs and the control page say what to do.
+            // M2: no loop. The tray shows its message for this exit code; the logs say what to do.
             var gaveUp = pendingKind == UpdateApplier.PendingKind.GaveUp
                 ? UpdateApplier.GaveUpMessage(hnmoFolder, pendingFolder!, pendingMarker)
                 : "An update was never confirmed running and the installer that goes back couldn't be started; start HNMO again to retry.";
@@ -110,6 +110,13 @@ if (!isToolCommand)
     {
         _ = Task.Run(() => UpdateApplier.CleanUpRunnerRuntimeAfterInstallerAsync(hnmoFolder));
     }
+}
+
+// Gets the game data back on a computer without the HNMO window (start-hnmo.sh --rescue).
+if (RescueCli.IsRescueCommand(args))
+{
+    Environment.ExitCode = await RescueCli.RunAsync(args, Console.In, Console.Out).ConfigureAwait(false);
+    return;
 }
 
 // The host account commands for a computer without a browser (start-hnmo.sh --create-admin / --reset-admin-password).

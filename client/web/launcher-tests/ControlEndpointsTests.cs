@@ -18,65 +18,13 @@ using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 
 /// <summary>
-/// A4 tests for <c>/control</c> and <c>/control/{**rest}</c> redirect/recovery routing
+/// <c>/control</c> is gone (owner, 21 and 22 Dec 2026): neither a page nor a redirect answers there;
 /// plus <c>ResolveInternetPlayUrl</c> resolution.
 /// </summary>
 [TestFixture]
 public class ControlEndpointsTests
 {
     private const string Secret = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-
-    [Test]
-    public async Task FirstRunRedirectsToAdminCreateHostAccountWhenAdminIsUpAsync()
-    {
-        var decision = await ControlEndpoints.ResolveControlPageAsync(
-            launcherEnabled: true,
-            hostAccountReady: false,
-            adminUrl: "http://127.0.0.1:8095/",
-            _ => Task.FromResult(true));
-
-        Assert.That(decision.RedirectUrl, Is.EqualTo("http://127.0.0.1:8095/create-host-account"));
-        Assert.That(decision.HtmlFile, Is.Null);
-    }
-
-    [Test]
-    public async Task FirstRunServesRecoveryPageWhenAdminIsDownAsync()
-    {
-        var decision = await ControlEndpoints.ResolveControlPageAsync(
-            launcherEnabled: true,
-            hostAccountReady: false,
-            adminUrl: "http://127.0.0.1:8095/",
-            _ => Task.FromResult(false));
-
-        Assert.That(decision.RedirectUrl, Is.Null);
-        Assert.That(decision.HtmlFile, Is.EqualTo("control-recovery.html"));
-    }
-
-    [Test]
-    public async Task RedirectsToAdminServerControlWhenHostAccountExistsAndAdminIsUpAsync()
-    {
-        var decision = await ControlEndpoints.ResolveControlPageAsync(
-            launcherEnabled: true,
-            hostAccountReady: true,
-            adminUrl: "http://127.0.0.1:8095/",
-            _ => Task.FromResult(true));
-
-        Assert.That(decision.RedirectUrl, Is.EqualTo("http://127.0.0.1:8095/server-control"));
-        Assert.That(decision.HtmlFile, Is.Null);
-    }
-
-    [Test]
-    public async Task ServesRescuePageWhenHostAccountExistsAndAdminIsDownAsync()
-    {
-        var decision = await ControlEndpoints.ResolveControlPageAsync(
-            launcherEnabled: true,
-            hostAccountReady: true,
-            adminUrl: "http://127.0.0.1:8095/",
-            _ => Task.FromResult(false));
-
-        Assert.That(decision.RedirectUrl, Is.Null);
-        Assert.That(decision.HtmlFile, Is.EqualTo("control-recovery.html"));
-    }
 
     [Test]
     public void ResolveInternetPlayUrl_NeverReturnsPlaceholderPublicUrl()
@@ -102,12 +50,11 @@ public class ControlEndpointsTests
     }
 
     [Test]
-    public async Task ControlAndSubpathsRedirectCleanlyWithoutHostTokenAndDeadEndpointsReturnNotFoundAsync()
+    public async Task ControlPageAndDeadEndpointsReturnNotFoundAsync()
     {
         var root = Path.Combine(Path.GetTempPath(), "hnmo-setup-api-" + Guid.NewGuid().ToString("N"));
         var save = Path.Combine(root, "save");
         Directory.CreateDirectory(save);
-        await File.WriteAllTextAsync(Path.Combine(root, "control-recovery.html"), "<!doctype html><title>recovery</title>");
 
         var adminBuilder = WebApplication.CreateBuilder();
         adminBuilder.Logging.ClearProviders();
@@ -135,11 +82,8 @@ public class ControlEndpointsTests
             foreach (var path in new[] { "/control", "/control/foo" })
             {
                 using var resp = await api.GetAsync(path);
-                Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.Found), path);
-                var location = resp.Headers.Location?.AbsoluteUri ?? string.Empty;
-                Assert.That(location, Is.EqualTo($"{adminUrl.TrimEnd('/')}/create-host-account"), path);
-                Assert.That(location, Does.Not.Contain("#host=").And.Not.Contain(Secret), path);
-                Assert.That(resp.Headers.CacheControl?.NoStore, Is.True, path);
+                Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.NotFound), path);
+                Assert.That(resp.Headers.Location, Is.Null, path);
             }
 
             foreach (var deadPost in new[] { "/api/control/setup", "/api/control/crash-watch/ack", "/api/control/hub-link/complete" })
@@ -199,9 +143,8 @@ public class ControlEndpointsTests
 
             await admin.StopAsync();
 
-            using var recovery = await api.GetAsync("/control/foo");
-            Assert.That(recovery.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-            Assert.That(await recovery.Content.ReadAsStringAsync(), Does.Contain("recovery"));
+            using var stillGone = await api.GetAsync("/control/foo");
+            Assert.That(stillGone.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
         }
         finally
         {
