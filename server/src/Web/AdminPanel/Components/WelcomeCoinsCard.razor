@@ -22,9 +22,9 @@
             <div class="col-sm-3">
                 <label class="form-label" for="welcome-coins-type">@L("Coin type", "Loại coin")</label>
                 <select id="welcome-coins-type" class="form-select" disabled="@this.IsLocked" @bind="this._coinType">
-                    <option value="@CashShopCoinType.WCoinC">WCoin (C)</option>
-                    <option value="@CashShopCoinType.WCoinP">WCoin (P)</option>
-                    <option value="@CashShopCoinType.GoblinPoints">Goblin Points</option>
+                    <option value="@CashShopCoinType.WCoinC">@L("WCoin (C)", "WCoin (C)")</option>
+                    <option value="@CashShopCoinType.WCoinP">@L("WCoin (P)", "WCoin (P)")</option>
+                    <option value="@CashShopCoinType.GoblinPoints">@L("Goblin Points", "Goblin Point")</option>
                 </select>
             </div>
             <div class="col-sm-3">
