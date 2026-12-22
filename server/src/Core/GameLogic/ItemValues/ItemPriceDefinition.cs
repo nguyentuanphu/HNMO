@@ -1,0 +1,29 @@
+// <copyright file="ItemPriceDefinition.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic;
+
+/// <summary>
+/// The price settings of a kind of item.
+/// </summary>
+public sealed class ItemPriceDefinition
+{
+    /// <summary>Gets the settings of items without their own: an automatic price.</summary>
+    public static ItemPriceDefinition Default { get; } = new();
+
+    /// <summary>Gets the fixed prices by item level. They come before the formula.</summary>
+    public IReadOnlyDictionary<int, long> PricePerLevel { get; init; } = new Dictionary<int, long>();
+
+    /// <summary>Gets the formula of the base price, if there is one.</summary>
+    public string? BasePriceFormula { get; init; }
+
+    /// <summary>Gets how the durability changes the price.</summary>
+    public ItemPriceQuantity Quantity { get; init; }
+
+    /// <summary>Gets what raises the price.</summary>
+    public ItemPriceModifiers Modifiers { get; init; } = ItemPriceModifiers.All;
+
+    /// <summary>Gets how the selling price is rounded.</summary>
+    public SellingPriceRounding SellingPriceRounding { get; init; }
+}
