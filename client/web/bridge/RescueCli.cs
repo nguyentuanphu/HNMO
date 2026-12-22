@@ -152,7 +152,9 @@ internal static class RescueCli
         using var content = new StringContent("{}", Encoding.UTF8, "application/json");
         using var response = await http.PostAsync("/api/control/restart", content).ConfigureAwait(false);
         var (ok, message, state, operation) = await ReadAsync(response).ConfigureAwait(false);
-        for (var i = 0; ok && operation.Length > 0 && state is not ("done" or "failed") && i < 900; i++)
+
+        // An operation which goes on says "ok": false as well: only its state tells it from a refusal.
+        for (var i = 0; operation.Length > 0 && state == "accepted" && i < 900; i++)
         {
             await Task.Delay(pollEvery).ConfigureAwait(false);
             using var poll = await http.GetAsync($"/api/control/operations/{Uri.EscapeDataString(operation)}").ConfigureAwait(false);
