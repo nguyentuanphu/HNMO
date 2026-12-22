@@ -269,8 +269,8 @@ internal sealed class SharedAccountWriteAuthorityPostgresTests
         NpgsqlConnection.ClearAllPools();
         var applied1 = await sharedStore.ApplyPendingGrantsAsync("clauser", DateTime.UtcNow).ConfigureAwait(false);
         var applied2 = await sharedStore.ApplyPendingGrantsAsync("clauser", DateTime.UtcNow).ConfigureAwait(false);
-        Assert.That(applied1?.Balances.WCoinC, Is.EqualTo(600));
-        Assert.That((await sharedStore.FindAsync("clauser").ConfigureAwait(false))!.Coins.WCoinC, Is.EqualTo(600), "Repeated restart grant application must not double-credit synthetic ref.");
+        Assert.That(applied1?.Balances.WCoinC, Is.EqualTo(1600), "The top-up and the 1000 welcome coins of the registration.");
+        Assert.That((await sharedStore.FindAsync("clauser").ConfigureAwait(false))!.Coins.WCoinC, Is.EqualTo(1600), "Repeated restart grant application must not double-credit synthetic ref.");
 
         // 4. Account ban via Classic persists in shared hnmo and blocks both password AND ticket endpoints across S9/Classic.
         await classicWriteOps.SetStateAsync("clauser", AccountState.Banned, "Policy violation", CancellationToken.None).ConfigureAwait(false);
@@ -325,7 +325,7 @@ internal sealed class SharedAccountWriteAuthorityPostgresTests
             return result switch
             {
                 ConflictResult => StatusCodes.Status409Conflict,
-                StatusCodeResult sc => sc.StatusCode,
+                Microsoft.AspNetCore.Mvc.Infrastructure.IStatusCodeActionResult { StatusCode: { } status } => status,
                 _ => 500,
             };
         })).ToArray();
@@ -417,6 +417,44 @@ internal sealed class SharedAccountWriteAuthorityPostgresTests
         await store.ApplyPendingGrantsAsync("Newbie", DateTime.UtcNow).ConfigureAwait(false);
         await store.ApplyPendingGrantsAsync("Newbie", DateTime.UtcNow).ConfigureAwait(false);
         Assert.That(await ExecuteScalarAsync(connection, "SELECT \"WCoinC\" FROM data.\"Account\" WHERE \"LoginName\" = 'Newbie'").ConfigureAwait(false), Is.EqualTo(1000));
+    }
+
+    /// <summary>
+    /// i393: coins which the database refuses don't keep a player out: the account is made without them, the answer says
+    /// so, and the second try (the player's password again) gives them once.
+    /// </summary>
+    [Test]
+    public async Task AccountIsMadeWhenItsWelcomeCoinsCannotBeSavedAsync()
+    {
+        var (connection, config) = await this.CreateSingleDatabaseAsync("wcfail").ConfigureAwait(false);
+        await ExecuteScalarAsync(
+            connection,
+            """
+            CREATE FUNCTION data.refuse_grant() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$;
+            CREATE TRIGGER refuse_grant BEFORE INSERT ON data."CashShopCoinGrant" FOR EACH ROW EXECUTE FUNCTION data.refuse_grant();
+            SELECT 1::bigint;
+            """).ConfigureAwait(false);
+        var store = new PostgresSharedAccountStore(connection, NullLoggerFactory.Instance);
+        var controller = CreateControllerWithShared(store, config, Mock.Of<ILoginServer>(), AdminOperationTestServices.CreateExecutor("api"));
+        controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
+
+        var answer = await controller.RegisterAsync(new AccountRegistration { LoginName = "Newbie", Password = "secret1" }, CancellationToken.None).ConfigureAwait(false);
+
+        Assert.That(answer, Is.InstanceOf<ObjectResult>());
+        Assert.That(((ObjectResult)answer).StatusCode, Is.EqualTo(StatusCodes.Status201Created));
+        Assert.That(((ObjectResult)answer).Value, Is.EqualTo(new HNMO.Web.AdminPanel.Services.WelcomeCoinResult(string.Empty, true)));
+        Assert.That(await CountAccountsAsync(connection, "Newbie").ConfigureAwait(false), Is.EqualTo(1));
+
+        await ExecuteScalarAsync(connection, "DROP TRIGGER refuse_grant ON data.\"CashShopCoinGrant\"; SELECT 1::bigint;").ConfigureAwait(false);
+        for (var i = 0; i < 2; i++)
+        {
+            using var context = store.CreateNewPlayerContext(config);
+            var account = await context.GetAccountByLoginNameAsync("Newbie", "secret1").ConfigureAwait(false);
+            var second = await HNMO.Web.AdminPanel.Services.WelcomeCoins.GiveMissedAsync(context, account!, CancellationToken.None).ConfigureAwait(false);
+            Assert.That(second, Is.EqualTo(new HNMO.Web.AdminPanel.Services.WelcomeCoinResult("1000 WCoinC", false)));
+        }
+
+        Assert.That(await ExecuteScalarAsync(connection, "SELECT count(*) FROM data.\"CashShopCoinGrant\"").ConfigureAwait(false), Is.EqualTo(1));
     }
 
     /// <summary>

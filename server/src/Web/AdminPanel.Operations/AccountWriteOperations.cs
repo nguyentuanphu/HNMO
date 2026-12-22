@@ -71,39 +71,53 @@ public sealed class AccountWriteOperations(
                     }
 
                     var shared = this.SharedPersistence;
-                    using var context = shared.CreateNewPlayerContext(config);
-                    if (await ExistsAsync(shared, context, loginName, cancellationToken).ConfigureAwait(false))
+                    if (await ExistsNowAsync().ConfigureAwait(false))
                     {
                         return AdminReadResult.From(new { status = "already_exists", loginName });
                     }
 
-                    var account = context.CreateNew<Account>();
-                    account.LoginName = loginName;
-                    account.EMail = email ?? string.Empty;
-                    account.PasswordHash = BCrypt.Net.BCrypt.HashPassword(password);
-                    account.State = AccountState.Normal;
-                    account.RegistrationDate = DateTime.UtcNow;
-
                     // The server gives the welcome coins itself, in the save which makes the account. Coins which can't be
                     // given never keep a player out: the account is then made without them, and the answer says so.
-                    var welcome = await WelcomeCoins.AddToNewAccountAsync(context, account, cancellationToken).ConfigureAwait(false);
-
+                    var passwordHash = BCrypt.Net.BCrypt.HashPassword(password);
+                    WelcomeCoinResult welcome;
                     try
                     {
-                        await SaveAsync(context, cancellationToken).ConfigureAwait(false);
+                        welcome = await SaveNewAsync(true).ConfigureAwait(false);
                     }
-                    catch
+                    catch (Exception ex) when (ex is not OperationCanceledException)
                     {
-                        using var check = shared.CreateNewPlayerContext(config);
-                        if (await ExistsAsync(shared, check, loginName, cancellationToken).ConfigureAwait(false))
+                        if (await ExistsNowAsync().ConfigureAwait(false))
                         {
                             return AdminReadResult.From(new { status = "already_exists", loginName });
                         }
 
-                        throw;
+                        await SaveNewAsync(false).ConfigureAwait(false);
+                        welcome = new WelcomeCoinResult(string.Empty, true);
                     }
 
                     return AdminReadResult.From(new { status = "created", loginName, coins = welcome.Coins, coinsFailed = welcome.CoinsFailed });
+
+                    async ValueTask<bool> ExistsNowAsync()
+                    {
+                        using var check = shared.CreateNewPlayerContext(config);
+                        return await ExistsAsync(shared, check, loginName, cancellationToken).ConfigureAwait(false);
+                    }
+
+                    async ValueTask<WelcomeCoinResult> SaveNewAsync(bool withCoins)
+                    {
+                        using var context = shared.CreateNewPlayerContext(config);
+                        var account = context.CreateNew<Account>();
+                        account.LoginName = loginName;
+                        account.EMail = email ?? string.Empty;
+                        account.PasswordHash = passwordHash;
+                        account.State = AccountState.Normal;
+                        account.RegistrationDate = DateTime.UtcNow;
+                        var coins = withCoins
+                            ? await WelcomeCoins.AddToNewAccountAsync(context, account, cancellationToken).ConfigureAwait(false)
+                            : new WelcomeCoinResult(string.Empty, false);
+                        await SaveAsync(context, cancellationToken).ConfigureAwait(false);
+                        return coins;
+                    }
                 }
                 finally
                 {
