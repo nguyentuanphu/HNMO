@@ -1183,7 +1183,6 @@ def run_smoke(args: argparse.Namespace) -> None:
             assert (pkg_dir / "Data" / "s9" / "custom-smoke.txt").is_file()
             shutil.rmtree(legacy_s9_dir, ignore_errors=True)
             shutil.rmtree(pkg_dir / "Data" / "s9", ignore_errors=True)
-            conflict_dst.unlink(missing_ok=True)
             conflict_cache_file.unlink(missing_ok=True)
 
             host_token = (save_dir / "host-setup.token").read_text(encoding="utf-8").strip()
@@ -1255,6 +1254,8 @@ def run_smoke(args: argparse.Namespace) -> None:
                 web_proc.wait(timeout=10)
             except subprocess.TimeoutExpired:
                 tracker.stop(web_proc)
+            # Only now: on Windows the running web program keeps its packs open.
+            conflict_dst.unlink(missing_ok=True)
             log("Live signed featurePolicy, tampered manifest/asset refusals, and valid download staging confirmed.")
 
         # Step 3: Tampered license signature + wrong-season ("classic") license rejection in parallel on obfuscated S6.
