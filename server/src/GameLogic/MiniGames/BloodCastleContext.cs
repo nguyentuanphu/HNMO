@@ -339,10 +339,13 @@ public sealed class BloodCastleContext : MiniGameContext
             return;
         }
 
-        // K3: a bound item never lies on the ground for anyone: only its owner may pick it up again.
-        var dropped = DroppedItem.LostBy(item, player.Position, this.Map, player);
-        await this.Map.AddAsync(dropped).ConfigureAwait(false);
+        // It leaves the inventory and the context of the player first, so that nobody can pick up an item which still belongs to it.
         await player.Inventory!.RemoveItemAsync(item).ConfigureAwait(false);
+        var (droppedItem, wasPersisted) = player.ReleaseItemForDrop(item);
+
+        // K3: a bound item never lies on the ground for anyone: only its owner may pick it up again.
+        var dropped = DroppedItem.LostBy(droppedItem, player.Position, this.Map, player, wasPersisted);
+        await this.Map.AddAsync(dropped).ConfigureAwait(false);
         await player.InvokeViewPlugInAsync<IItemDropResultPlugIn>(p => p.ItemDropResultAsync(item.ItemSlot, true)).ConfigureAwait(false);
 
         this._questItemOwner = null;
