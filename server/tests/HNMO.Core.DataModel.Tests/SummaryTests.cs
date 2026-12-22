@@ -33,7 +33,7 @@ internal class SummaryTests
             Case("Castle NPC", new CastleSiegeNpcDefinition { MonsterDefinition = Monster, InstanceId = 2, SpawnX = 3, SpawnY = 4 }, "Monster A (7) #2 at (3,4)", "Quái A (7) #2 tại (3,4)"),
             Case("Empty castle NPC", new CastleSiegeNpcDefinition(), " #0 at (0,0)", " #0 tại (0,0)"),
             Case("Schedule", new CastleSiegeStateScheduleEntry { State = CastleSiegeState.Notify, DayOfWeek = DayOfWeek.Sunday, Hour = 7, Minute = 5 }, "Notify on Sunday at 07:05", "Notify vào Chủ nhật lúc 07:05"),
-            Case("Late schedule", new CastleSiegeStateScheduleEntry { State = CastleSiegeState.Start, DayOfWeek = DayOfWeek.Friday, Hour = 21, Minute = 45 }, "Start on Friday at 21:45", "Start vào Thứ sáu lúc 21:45"),
+            Case("Late schedule", new CastleSiegeStateScheduleEntry { State = CastleSiegeState.RegisterGuild, DayOfWeek = DayOfWeek.Friday, Hour = 21, Minute = 45 }, "RegisterGuild on Friday at 21:45", "RegisterGuild vào Thứ sáu lúc 21:45"),
             Case("Upgrade", new CastleSiegeUpgradeDefinition { Level = 1, Value = 2345, RequiredJewelOfGuardianCount = 3, RequiredZen = 4000 }, "Level 1: Value=2345, Jewels=3, Zen=4000", "Cấp 1: Giá trị=2345, Ngọc=3, Zen=4000"),
             Case("Zone", new CastleSiegeZoneDefinition { X1 = 1, Y1 = 2, X2 = 3, Y2 = 4 }, "1 / 2 to 3 / 4", "1 / 2 đến 3 / 4"),
             Case("Zone of one field", new CastleSiegeZoneDefinition { X1 = 1, Y1 = 2, X2 = 1, Y2 = 2 }, "1 / 2 to 1 / 2", "1 / 2 đến 1 / 2"),

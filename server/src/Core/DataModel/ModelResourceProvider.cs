@@ -91,6 +91,7 @@ public static partial class ModelResourceProvider
     /// <param name="propertyName">The name of the property.</param>
     /// <param name="cultureInfo">The culture.</param>
     /// <returns>The caption of the property.</returns>
+    /// <remarks>Unconfirmed: the words of a name without a text are separated, as it is for types.</remarks>
     public static string GetPropertyCaption(this Type modelType, string propertyName, CultureInfo? cultureInfo = null)
     {
         return FindText(modelType, $"{propertyName}_Caption", cultureInfo) ?? SeparateWords(propertyName);
@@ -138,7 +139,7 @@ public static partial class ModelResourceProvider
 
     private static string GetEnumCaption(Type enumType, string valueName, CultureInfo? cultureInfo)
     {
-        return GetText(enumType, $"{valueName}_Caption", cultureInfo) ?? SeparateWords(valueName);
+        return GetText(enumType, $"{valueName}_Caption", cultureInfo) ?? valueName;
     }
 
     /// <summary>Takes the first text of the type and its base types.</summary>

@@ -38,7 +38,7 @@ internal class CaptionTests
         Assert.That(typeof(AreaSkillSettings).GetTypeDescription(English), Is.Empty);
         Assert.That(typeof(ExitGate).GetPropertyDescription("X1", English), Is.Empty);
         Assert.That(ModelResourceProvider.GetEnumCaption(typeof(CharacterPose), CharacterPose.Leaning, English), Is.EqualTo("Leaning"));
-        Assert.That(MiniGameType.DevilSquare.GetEnumCaption(English), Is.EqualTo("Devil Square"));
+        Assert.That(MiniGameType.DevilSquare.GetEnumCaption(English), Is.EqualTo("DevilSquare"), "The words of an enum value stay together.");
     }
 
     /// <summary>
@@ -139,7 +139,7 @@ internal class CaptionTests
     {
         Assert.That(SampleKind.FirstKind.GetEnumCaption(English), Is.EqualTo("Caption of the first kind"));
         Assert.That(ModelResourceProvider.GetEnumCaption(typeof(SampleKind), SampleKind.FirstKind, Vietnamese), Is.EqualTo("Tên của loại một"));
-        Assert.That(SampleKind.SecondKind.GetEnumCaption(Vietnamese), Is.EqualTo("Second Kind"));
+        Assert.That(SampleKind.SecondKind.GetEnumCaption(Vietnamese), Is.EqualTo("SecondKind"));
         Assert.That(((SampleKind)99).GetEnumCaption(English), Is.EqualTo("99"));
     }
 
@@ -171,6 +171,7 @@ internal class CaptionTests
     }
 
     /// <summary>
+    /// Unconfirmed, but it follows from the rule that parents aren't asked and from the resource manager, which the days share with all other texts:
     /// A culture without own texts names the days itself, even if there are texts for its parent. No other test may use this culture:
     /// as soon as any text was read in it, the resource manager keeps the texts of the parent for it, and the names come from there.
     /// </summary>
