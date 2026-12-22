@@ -926,7 +926,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                             }
                         }
                     }
-                    else
+                    else if (arena?.Process is not { HasExited: false })
                     {
                         lock (this._emergencyStopGate)
                         {

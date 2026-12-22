@@ -370,6 +370,65 @@ public sealed class RemoteSeasonSwitchLifecycleTests
     }
 
     [Test]
+    public async Task EmergencyStop_BaseSeasonSaveFailsThenRetries_CascadesGracefulStopToArenaOnRetryAsync()
+    {
+        await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+            s6Enabled: true,
+            s9Enabled: true,
+            arenaEnabled: true,
+            classicEnabled: false).ConfigureAwait(false);
+
+        GameLauncher.GracefulStopTimeout = TimeSpan.FromSeconds(1);
+        var now = DateTimeOffset.UtcNow;
+        var clock = now;
+        this.WireSignedPolicy(env, () => clock);
+        var startOutcome = await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false);
+        Assert.That(startOutcome.State, Is.EqualTo(RealmOperationState.Done), $"{startOutcome.MessageKey}: {startOutcome.MessageEn}");
+
+        var s6Pid = await env.ReadCurrentPidAsync("s6").ConfigureAwait(false);
+        var arenaPid = await env.ReadCurrentPidAsync("arena").ConfigureAwait(false);
+        File.WriteAllText(Path.Combine(env.ServerDir, "s6.hang-on-shutdown"), "1");
+
+        var killCalled = false;
+        env.Launcher.KillProcessForTests = _ =>
+        {
+            killCalled = true;
+            return false;
+        };
+
+        this.WritePersistedPolicy(
+            env.SaveDir,
+            this.BuildSignedEnvelope(now, revision: 1, [BuildSwitch("s6", "emergency-stop", true, "global", [], "Stop s6", "Dừng s6", null, now)]));
+
+        // First attempt: s6 save fails so s6 stays running, and Arena stays running too.
+        var stopped = await env.Launcher.ApplyActiveSeasonSwitchesAsync().ConfigureAwait(false);
+        Assert.That(stopped, Is.Empty);
+        Assert.That(killCalled, Is.False);
+        Assert.That(await env.QueryLiveAdminPidAsync("s6").ConfigureAwait(false), Is.EqualTo(s6Pid));
+        Assert.That(await env.QueryLiveAdminPidAsync("arena").ConfigureAwait(false), Is.EqualTo(arenaPid));
+
+        // Retry after hang clears: s6 stops gracefully, and Arena cascade must NOT have been marked handled, so Arena stops too.
+        File.Delete(Path.Combine(env.ServerDir, "s6.hang-on-shutdown"));
+        clock = now.Add(GameLauncher.EmergencyStopRetryBackoff).AddSeconds(1);
+        var retriedStop = await env.Launcher.ApplyActiveSeasonSwitchesAsync().ConfigureAwait(false);
+        Assert.That(retriedStop, Is.EquivalentTo(new[] { "s6", "arena" }));
+        Assert.That(killCalled, Is.False);
+        Assert.That(await env.QueryLiveAdminPidAsync("s6").ConfigureAwait(false), Is.Null);
+        Assert.That(await env.QueryLiveAdminPidAsync("arena").ConfigureAwait(false), Is.Null);
+
+        var s6Events = await env.ReadEventsAsync("s6").ConfigureAwait(false);
+        Assert.That(s6Events, Does.Contain($"SAVED:{s6Pid}").And.Contain($"EXITED:{s6Pid}:0"));
+        var arenaEvents = await env.ReadEventsAsync("arena").ConfigureAwait(false);
+        Assert.That(arenaEvents, Does.Contain($"SAVED:{arenaPid}").And.Contain($"EXITED:{arenaPid}:0"));
+
+        // Subsequent poll after both stopped is deduplicated.
+        Assert.That(await env.Launcher.ApplyActiveSeasonSwitchesAsync().ConfigureAwait(false), Is.Empty);
+
+        env.Launcher.KillProcessForTests = null;
+        Assert.That((await env.Launcher.StopGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+    }
+
+    [Test]
     public async Task ArenaDependency_BlocksArenaStartWhenNoOtherSeasonStartable_WhileRunningArenaKeepsRunningAsync()
     {
         await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
