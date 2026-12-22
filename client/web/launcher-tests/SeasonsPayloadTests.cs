@@ -95,7 +95,7 @@ public class SeasonsPayloadTests
             Enabled = true,
             SeasonSixEnabled = true,
             SeasonNineEnabled = false,
-            ArenaEnabled = true,
+            ArenaEnabled = false,
             ClassicEnabled = false,
             SettingsFilePath = string.Empty,
         };
@@ -110,17 +110,117 @@ public class SeasonsPayloadTests
         Assert.That(connect.GetProperty("s9").ValueKind, Is.EqualTo(JsonValueKind.Null));
         Assert.That(chat.GetProperty("s9").ValueKind, Is.EqualTo(JsonValueKind.Null));
 
-        Assert.That(connect.GetProperty("arena").ValueKind, Is.EqualTo(JsonValueKind.Null), "arena disabled when base dependencies are off");
+        Assert.That(connect.GetProperty("arena").ValueKind, Is.EqualTo(JsonValueKind.Null), "arena disabled when turned off");
         Assert.That(chat.GetProperty("arena").ValueKind, Is.EqualTo(JsonValueKind.Null));
 
         Assert.That(connect.GetProperty("classic").ValueKind, Is.EqualTo(JsonValueKind.Null));
         Assert.That(chat.GetProperty("classic").ValueKind, Is.EqualTo(JsonValueKind.Null));
+
+        var arenaAlonePayload = Serialize(ControlEndpoints.BuildSeasonsPayload(
+            new LauncherOptions
+            {
+                Enabled = true,
+                SeasonSixEnabled = false,
+                SeasonNineEnabled = false,
+                ArenaEnabled = true,
+                ClassicEnabled = false,
+                SettingsFilePath = string.Empty,
+            },
+            null,
+            null));
+        Assert.That(arenaAlonePayload.GetProperty("connect").GetProperty("arena").ValueKind, Is.EqualTo(JsonValueKind.Null), "arena disabled when no other season is on");
+        Assert.That(arenaAlonePayload.GetProperty("chat").GetProperty("arena").ValueKind, Is.EqualTo(JsonValueKind.Null));
+
+        var arenaWithS6Payload = Serialize(ControlEndpoints.BuildSeasonsPayload(
+            new LauncherOptions
+            {
+                Enabled = true,
+                SeasonSixEnabled = true,
+                SeasonNineEnabled = false,
+                ArenaEnabled = true,
+                ClassicEnabled = false,
+                SettingsFilePath = string.Empty,
+            },
+            null,
+            null));
+        Assert.That(arenaWithS6Payload.GetProperty("connect").GetProperty("arena").ValueKind, Is.EqualTo(JsonValueKind.Number), "arena enabled when Season 6.3 is on");
+        Assert.That(arenaWithS6Payload.GetProperty("chat").GetProperty("arena").ValueKind, Is.EqualTo(JsonValueKind.Number));
+
+        var arenaWithS9MissingDataPayload = Serialize(ControlEndpoints.BuildSeasonsPayload(
+            new LauncherOptions
+            {
+                Enabled = true,
+                SeasonSixEnabled = false,
+                SeasonNineEnabled = true,
+                ArenaEnabled = true,
+                ClassicEnabled = false,
+                SettingsFilePath = string.Empty,
+            },
+            null,
+            null,
+            seasonNineDataAvailable: false));
+        Assert.Multiple(() =>
+        {
+            Assert.That(arenaWithS9MissingDataPayload.GetProperty("s9").GetBoolean(), Is.False);
+            Assert.That(arenaWithS9MissingDataPayload.GetProperty("arena").GetBoolean(), Is.False, "arena must not advertise when only S9 is on and Data_S9 is missing");
+            Assert.That(arenaWithS9MissingDataPayload.GetProperty("connect").GetProperty("s9").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(arenaWithS9MissingDataPayload.GetProperty("connect").GetProperty("arena").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(arenaWithS9MissingDataPayload.GetProperty("chat").GetProperty("s9").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(arenaWithS9MissingDataPayload.GetProperty("chat").GetProperty("arena").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(arenaWithS9MissingDataPayload.GetProperty("realms").GetProperty("s9").GetProperty("state").GetString(), Is.EqualTo("off"));
+            Assert.That(arenaWithS9MissingDataPayload.GetProperty("realms").GetProperty("arena").GetProperty("state").GetString(), Is.EqualTo("off"));
+        });
+
+        var arenaWithS9PresentPayload = Serialize(ControlEndpoints.BuildSeasonsPayload(
+            new LauncherOptions
+            {
+                Enabled = true,
+                SeasonSixEnabled = false,
+                SeasonNineEnabled = true,
+                ArenaEnabled = true,
+                ClassicEnabled = false,
+                SettingsFilePath = string.Empty,
+            },
+            null,
+            null,
+            seasonNineDataAvailable: true));
+        Assert.Multiple(() =>
+        {
+            Assert.That(arenaWithS9PresentPayload.GetProperty("arena").GetBoolean(), Is.True, "arena enabled when S9 is on and Data_S9 is present");
+            Assert.That(arenaWithS9PresentPayload.GetProperty("connect").GetProperty("arena").ValueKind, Is.EqualTo(JsonValueKind.Number));
+        });
     }
 
     [Test]
     public void BuildSeasonsPayloadAndLauncherGateArenaOnSeasonNineDataAvailability()
     {
-        var noClassic = new LauncherOptions
+        var s9OnlyNoData = new LauncherOptions
+        {
+            Enabled = true,
+            SeasonSixEnabled = false,
+            SeasonNineEnabled = true,
+            ArenaEnabled = true,
+            ClassicEnabled = false,
+            SeasonNineDataAvailable = false,
+            SettingsFilePath = string.Empty,
+        };
+
+        var payloadS9Only = Serialize(ControlEndpoints.BuildSeasonsPayload(s9OnlyNoData, null, null, seasonNineDataAvailable: false));
+        Assert.That(payloadS9Only.GetProperty("s9").GetBoolean(), Is.False);
+        Assert.That(payloadS9Only.GetProperty("arena").GetBoolean(), Is.False);
+        Assert.That(payloadS9Only.GetProperty("connect").GetProperty("s9").ValueKind, Is.EqualTo(JsonValueKind.Null));
+        Assert.That(payloadS9Only.GetProperty("chat").GetProperty("s9").ValueKind, Is.EqualTo(JsonValueKind.Null));
+        Assert.That(payloadS9Only.GetProperty("realms").GetProperty("s9").GetProperty("state").GetString(), Is.EqualTo(ReadinessStates.Off));
+        Assert.That(payloadS9Only.GetProperty("realms").GetProperty("s9").GetProperty("ready").GetBoolean(), Is.False);
+        Assert.That(payloadS9Only.GetProperty("connect").GetProperty("arena").ValueKind, Is.EqualTo(JsonValueKind.Null));
+
+        var launcherS9Only = new GameLauncher(s9OnlyNoData, Path.GetTempPath(), new UnusedLifetime(), NullLogger<GameLauncher>.Instance);
+        Assert.That(launcherS9Only.IsArenaEnabled(), Is.False);
+        var check = launcherS9Only.CheckStartRealm("arena");
+        Assert.That(check.Allowed, Is.False);
+        Assert.That(check.MessageKey, Is.EqualTo("arenaRequiresBoth"));
+
+        var withS6NoS9Data = new LauncherOptions
         {
             Enabled = true,
             SeasonSixEnabled = true,
@@ -131,20 +231,13 @@ public class SeasonsPayloadTests
             SettingsFilePath = string.Empty,
         };
 
-        var payloadNoClassic = Serialize(ControlEndpoints.BuildSeasonsPayload(noClassic, null, null, seasonNineDataAvailable: false));
-        Assert.That(payloadNoClassic.GetProperty("s9").GetBoolean(), Is.False);
-        Assert.That(payloadNoClassic.GetProperty("arena").GetBoolean(), Is.False);
-        Assert.That(payloadNoClassic.GetProperty("connect").GetProperty("s9").ValueKind, Is.EqualTo(JsonValueKind.Null));
-        Assert.That(payloadNoClassic.GetProperty("chat").GetProperty("s9").ValueKind, Is.EqualTo(JsonValueKind.Null));
-        Assert.That(payloadNoClassic.GetProperty("realms").GetProperty("s9").GetProperty("state").GetString(), Is.EqualTo(ReadinessStates.Off));
-        Assert.That(payloadNoClassic.GetProperty("realms").GetProperty("s9").GetProperty("ready").GetBoolean(), Is.False);
-        Assert.That(payloadNoClassic.GetProperty("connect").GetProperty("arena").ValueKind, Is.EqualTo(JsonValueKind.Null));
-
-        var launcherNoClassic = new GameLauncher(noClassic, Path.GetTempPath(), new UnusedLifetime(), NullLogger<GameLauncher>.Instance);
-        Assert.That(launcherNoClassic.IsArenaEnabled(), Is.False);
-        var check = launcherNoClassic.CheckStartRealm("arena");
-        Assert.That(check.Allowed, Is.False);
-        Assert.That(check.MessageKey, Is.EqualTo("arenaRequiresBoth"));
+        var payloadWithS6 = Serialize(ControlEndpoints.BuildSeasonsPayload(withS6NoS9Data, null, null, seasonNineDataAvailable: false));
+        Assert.That(payloadWithS6.GetProperty("s9").GetBoolean(), Is.False);
+        Assert.That(payloadWithS6.GetProperty("arena").GetBoolean(), Is.True);
+        Assert.That(payloadWithS6.GetProperty("connect").GetProperty("arena").ValueKind, Is.EqualTo(JsonValueKind.Number));
+        var launcherWithS6 = new GameLauncher(withS6NoS9Data, Path.GetTempPath(), new UnusedLifetime(), NullLogger<GameLauncher>.Instance);
+        Assert.That(launcherWithS6.IsArenaEnabled(), Is.True);
+        Assert.That(launcherWithS6.CheckStartRealm("arena").Allowed, Is.True);
 
         var withClassic = new LauncherOptions
         {

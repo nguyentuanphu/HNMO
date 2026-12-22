@@ -517,7 +517,14 @@ if (!isToolCommand
     // Acquires UpdateApplier.HoldStartLock internally so migration cannot race another start or update confirmation.
     // On the first unconfirmed boot after a 1.0.7 -> 1.0.8 self-update, journal.jsonl/verify.json defer migration until the next start;
     // once confirmed, packs move to Data/packs/s9 and custom loose files move to Data/s9 (preserving Data_S9 on PartialConflict).
-    DataLayoutMigration.TryMigrate(hnmoFolder, app.Logger);
+    try
+    {
+        DataLayoutMigration.TryMigrate(hnmoFolder, app.Logger);
+    }
+    catch (Exception ex)
+    {
+        app.Logger.LogWarning(ex, "Data_S9 migration failed unexpectedly during startup; continuing with existing layout.");
+    }
 }
 // Each season has its own data root: /data/... is the base game (Season 6.3) for everyone, /data/s9/... is
 // the Season 9 pack (Data/packs/s9/*.hpk, plus any migrated loose files in Data/s9) first — falling back to
@@ -614,7 +621,9 @@ string? LiveSeasonAdminUrl(int offset, Func<HostSettings?, bool> enabledSelector
     return fallbackUrl;
 }
 
-string? LiveSeasonNineAdminUrl() => LiveSeasonAdminUrl(1, s => s!.SeasonNineEnabled, launcherOptions.SeasonNineEnabled, launcherOptions.SeasonNineAdminUrl);
+string? LiveSeasonNineAdminUrl() => launcherOptions.SeasonNineDataAvailable
+    ? LiveSeasonAdminUrl(1, s => s!.SeasonNineEnabled, launcherOptions.SeasonNineEnabled, launcherOptions.SeasonNineAdminUrl)
+    : null;
 string? LiveArenaAdminUrl() => Program.ResolveArenaAdminUrl(LoadLiveSettings, launcherOptions);
 string? LiveClassicAdminUrl() => LiveSeasonAdminUrl(3, s => s!.ClassicEnabled, launcherOptions.ClassicEnabled, launcherOptions.ClassicAdminUrl);
 portalOptions.SeasonNineApiBaseUrl = LiveSeasonNineAdminUrl;
@@ -1451,7 +1460,7 @@ internal partial class Program
     {
         var live = loadLiveSettings();
         var s6 = live?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
-        var s9 = live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
+        var s9 = (live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled) && launcherOptions.SeasonNineDataAvailable;
         var classic = live?.ClassicEnabled ?? launcherOptions.ClassicEnabled;
         var arena = live?.ArenaEnabled ?? launcherOptions.ArenaEnabled;
         if (!arena || !HnmoSeasonInstance.HasArenaDependencies(s6, s9, classic))

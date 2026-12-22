@@ -1123,7 +1123,17 @@ def run_smoke(args: argparse.Namespace) -> None:
 
         # Step 2b: Live obfuscated HNMO.exe policy sync & signed update manifest/asset checks.
         with timed_phase(timings, "phase2b-policy-update"):
-            log("Phase 2b: Running live signed policy & signed update tamper/download smoke on obfuscated HNMO.exe...")
+            log("Phase 2b: Running live signed policy, Data_S9 conflict cache, & signed update tamper/download smoke on obfuscated HNMO.exe...")
+            s9_packs_dir = pkg_dir / "Data" / "packs" / "s9"
+            s9_packs_dir.mkdir(parents=True, exist_ok=True)
+            conflict_dst = s9_packs_dir / "conflict-smoke.hpk"
+            conflict_dst.write_bytes(b"shipped-pack-v2")
+            legacy_s9_dir = pkg_dir / "Data_S9"
+            (legacy_s9_dir / "packs").mkdir(parents=True, exist_ok=True)
+            conflict_src = legacy_s9_dir / "packs" / "conflict-smoke.hpk"
+            conflict_src.write_bytes(b"legacy-pack-v1")
+            (legacy_s9_dir / "custom-smoke.txt").write_bytes(b"custom-loose-smoke")
+
             policy = build_signed_feature_policy(openssl_bin, lic_priv, machine_id, revision=1, global_disable=["scale-bots"])
             hub_state = MockHubState(pkg_109_dir, manifest_109_bytes, manifest_109_sig_bytes, manifest_109["files"], policy, build_meta, next_version)
             hub_server, _ = start_mock_hub(hub_port, hub_state)
@@ -1149,6 +1159,21 @@ def run_smoke(args: argparse.Namespace) -> None:
                 time.sleep(0.2)
             else:
                 raise AssertionError(f"Obfuscated HNMO.exe did not answer /health:\n{web_log.read_text(encoding='utf-8', errors='replace')[-2000:]}")
+
+            conflict_cache_file = pkg_dir / "save" / "updates" / "data-layout-conflicts.json"
+            assert conflict_cache_file.is_file(), "Expected obfuscated Data_S9 PartialConflict to persist data-layout-conflicts.json"
+            conflict_cache = json.loads(conflict_cache_file.read_text(encoding="utf-8"))
+            assert any(
+                (entry.get("relPath") or entry.get("RelPath")) == "packs/conflict-smoke.hpk"
+                for entry in (conflict_cache.get("conflicts") or conflict_cache.get("Conflicts") or [])
+            ), f"Unexpected conflict cache payload: {conflict_cache}"
+            assert conflict_src.is_file() and conflict_src.read_bytes() == b"legacy-pack-v1"
+            assert conflict_dst.is_file() and conflict_dst.read_bytes() == b"shipped-pack-v2"
+            assert (pkg_dir / "Data" / "s9" / "custom-smoke.txt").is_file()
+            shutil.rmtree(legacy_s9_dir, ignore_errors=True)
+            shutil.rmtree(pkg_dir / "Data" / "s9", ignore_errors=True)
+            conflict_dst.unlink(missing_ok=True)
+            conflict_cache_file.unlink(missing_ok=True)
 
             host_token = (save_dir / "host-setup.token").read_text(encoding="utf-8").strip()
             host_headers = {"X-HNMO-Host-Token": host_token}

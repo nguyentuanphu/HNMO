@@ -41,6 +41,7 @@ internal static class DataLayoutMigration
     private const long MaxConflictCacheBytes = 4 * 1024 * 1024;
     private const string TempMarker = ".tmp-";
     private const int TempGuidHexLength = 32;
+    private const long CrossVolumeFreeSpaceMarginBytes = 64L * 1024 * 1024;
     private static readonly TimeSpan StaleTempMinAge = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan DefaultMigrationLockWait = TimeSpan.FromSeconds(30);
 
@@ -83,14 +84,14 @@ internal static class DataLayoutMigration
         return false;
     }
 
-    private sealed record CachedFilePair(
+    internal sealed record CachedFilePair(
         string RelPath,
         long SourceLength,
         long SourceLastWriteUtcTicks,
         long DestLength,
         long DestLastWriteUtcTicks);
 
-    private sealed record ConflictCacheFile(
+    internal sealed record ConflictCacheFile(
         int Version,
         List<CachedFilePair>? Conflicts,
         List<CachedFilePair>? Verified);
@@ -187,9 +188,13 @@ internal static class DataLayoutMigration
     {
         var fullRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var legacyDir = Path.Combine(fullRoot, LegacyS9FolderName);
+        var dataDir = Path.Combine(fullRoot, DataFolderName);
+        var s9PacksDir = Path.Combine(dataDir, PacksFolderName, S9FolderName);
+        var s9LooseDir = Path.Combine(dataDir, S9FolderName);
         if (!Directory.Exists(legacyDir))
         {
-            return new DataLayoutMigrationResult(DataLayoutMigrationStatus.NotNeeded, 0, 0, 0, 0, 0, 0, 0, null);
+            var cleanedOrphanTemps = CleanStaleTempFiles(fullRoot, s9PacksDir) + CleanStaleTempFiles(fullRoot, s9LooseDir);
+            return new DataLayoutMigrationResult(DataLayoutMigrationStatus.NotNeeded, 0, 0, 0, 0, 0, 0, cleanedOrphanTemps, null);
         }
 
         if (File.Exists(Path.Combine(fullRoot, LegacySameAsDataFileName)))
@@ -199,9 +204,6 @@ internal static class DataLayoutMigration
             return new DataLayoutMigrationResult(DataLayoutMigrationStatus.SkippedRepoCheckout, 0, 0, 0, 0, 0, 0, 0, msg);
         }
 
-        var dataDir = Path.Combine(fullRoot, DataFolderName);
-        var s9PacksDir = Path.Combine(dataDir, PacksFolderName, S9FolderName);
-        var s9LooseDir = Path.Combine(dataDir, S9FolderName);
         var updatesDir = Path.Combine(fullRoot, "save", "updates");
         var startLockPath = Path.Combine(updatesDir, UpdateApplier.StartLockFileName);
 
@@ -415,6 +417,71 @@ internal static class DataLayoutMigration
                     errorCount++;
                     logger?.LogWarning("Data_S9 migration refused destination directory through a link: '{DestParent}'.", destParent);
                     continue;
+                }
+
+                try
+                {
+                    ClearReadOnlyIfNonLink(sourcePath, isDirectory: false);
+                    File.Move(sourcePath, destPath, overwrite: false);
+                    migratedAny = true;
+                    verifiedCount++;
+                    verifiedTotalBytes += sourceLength;
+                    continue;
+                }
+                catch (IOException) when (File.Exists(destPath))
+                {
+                    var destInfo = new FileInfo(destPath);
+                    var destLength = destInfo.Length;
+                    var destMtimeTicks = destInfo.LastWriteTimeUtc.Ticks;
+                    var (srcLen, srcHash) = hashFile(sourcePath);
+                    var (dstLen, dstHash) = hashFile(destPath);
+                    if (srcLen == sourceLength && dstLen == srcLen && CryptographicOperations.FixedTimeEquals(srcHash, dstHash))
+                    {
+                        verifiedCount++;
+                        verifiedTotalBytes += sourceLength;
+                        verifiedSources.Add(sourcePath);
+                        if (dstLen == destLength)
+                        {
+                            var entry = new CachedFilePair(relPath, srcLen, sourceMtimeTicks, dstLen, destMtimeTicks);
+                            nextVerified[relPath] = entry;
+                            if (!cachedVerified.TryGetValue(relPath, out var prevVerified) || prevVerified != entry)
+                            {
+                                cacheDirty = true;
+                            }
+                        }
+                    }
+                    else
+                    {
+                        conflictCount++;
+                        if (srcLen == sourceLength && dstLen == destLength)
+                        {
+                            var entry = new CachedFilePair(relPath, srcLen, sourceMtimeTicks, dstLen, destMtimeTicks);
+                            nextConflicts[relPath] = entry;
+                            if (!cachedConflicts.TryGetValue(relPath, out var prevConflict) || prevConflict != entry)
+                            {
+                                cacheDirty = true;
+                            }
+                        }
+
+                        logger?.LogWarning(
+                            "Data_S9 migration conflict for '{RelPath}': destination appeared concurrently with different content. Preserving both files and leaving Data_S9 intact.",
+                            relPath);
+                    }
+
+                    continue;
+                }
+                catch (IOException moveEx) when (IsCrossVolumeException(moveEx))
+                {
+                    if (!HasSufficientFreeSpace(destPath, sourceLength, CrossVolumeFreeSpaceMarginBytes, out var availableBytes))
+                    {
+                        errorCount++;
+                        logger?.LogWarning(
+                            "Data_S9 migration skipped cross-volume copy for '{RelPath}': destination drive has {AvailableBytes} bytes free, need at least {RequiredBytes} bytes.",
+                            relPath,
+                            availableBytes,
+                            sourceLength + CrossVolumeFreeSpaceMarginBytes);
+                        continue;
+                    }
                 }
 
                 var tempPath = $"{destPath}{TempMarker}{Guid.NewGuid():N}";
@@ -898,6 +965,33 @@ internal static class DataLayoutMigration
         }
     }
 
+    private static bool IsCrossVolumeException(IOException ex) =>
+        ex.HResult == unchecked((int)0x80070011) || ex.HResult == 18;
+
+    private static bool HasSufficientFreeSpace(string destPath, long requiredBytes, long safetyMarginBytes, out long availableBytes)
+    {
+        try
+        {
+            var root = Path.GetPathRoot(destPath);
+            if (!string.IsNullOrWhiteSpace(root))
+            {
+                var drive = new DriveInfo(root);
+                if (drive.IsReady)
+                {
+                    availableBytes = drive.AvailableFreeSpace;
+                    return availableBytes >= requiredBytes + safetyMarginBytes;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            // Fall through when drive metadata is unavailable (e.g., UNC paths).
+        }
+
+        availableBytes = -1;
+        return true;
+    }
+
     private static (long Length, byte[] Sha256) CopyAndFlushWithHash(string sourcePath, string tempPath)
     {
         var buffer = new byte[81920];
@@ -1032,7 +1126,7 @@ internal static class DataLayoutMigration
                 return (conflicts, verified, true);
             }
 
-            var parsed = JsonSerializer.Deserialize<ConflictCacheFile>(File.ReadAllText(cachePath));
+            var parsed = JsonSerializer.Deserialize(File.ReadAllText(cachePath), BridgeJsonContext.Default.ConflictCacheFile);
             if (parsed is null || parsed.Version != ConflictCacheVersion)
             {
                 return (conflicts, verified, true);
@@ -1042,7 +1136,7 @@ internal static class DataLayoutMigration
             AddValidEntries(parsed.Verified, verified);
             return (conflicts, verified, true);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception ex)
         {
             logger?.LogDebug(ex, "Ignoring unreadable Data_S9 conflict cache '{Path}'.", cachePath);
             return (conflicts, verified, true);
@@ -1094,7 +1188,7 @@ internal static class DataLayoutMigration
                 ConflictCacheVersion,
                 conflicts.Values.OrderBy(e => e.RelPath, StringComparer.OrdinalIgnoreCase).ToList(),
                 verified.Values.OrderBy(e => e.RelPath, StringComparer.OrdinalIgnoreCase).ToList());
-            var jsonBytes = JsonSerializer.SerializeToUtf8Bytes(payload);
+            var jsonBytes = JsonSerializer.SerializeToUtf8Bytes(payload, BridgeJsonContext.Default.ConflictCacheFile);
             tempPath = $"{cachePath}{TempMarker}{Guid.NewGuid():N}";
             using (var stream = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
@@ -1104,7 +1198,7 @@ internal static class DataLayoutMigration
 
             File.Move(tempPath, cachePath, overwrite: true);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex)
         {
             logger?.LogDebug(ex, "Could not persist Data_S9 conflict cache '{Path}'.", cachePath);
         }
@@ -1131,7 +1225,7 @@ internal static class DataLayoutMigration
             ClearReadOnlyIfNonLink(cachePath, isDirectory: false);
             File.Delete(cachePath);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex)
         {
             logger?.LogDebug(ex, "Could not remove Data_S9 conflict cache '{Path}'.", cachePath);
         }

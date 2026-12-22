@@ -736,6 +736,14 @@ if [ -n "$LEAKED_ARTIFACTS" ]; then
   exit 1
 fi
 assert_no_loose_server_artifacts
+if [ -d "$OUT/server" ]; then
+  LEAKED_DEV_STATE="$(find "$OUT/server" -type f \( -name 'hnmo-state.json*' -o -name 'hnmo-worlds.json' \) -print)"
+  if [ -n "$LEAKED_DEV_STATE" ]; then
+    echo "ERROR: developer-machine state files leaked into the package — refusing to ship:" >&2
+    echo "$LEAKED_DEV_STATE" >&2
+    exit 1
+  fi
+fi
 # S9 leak guard and editor-junk check on the finished folder: loose files, zips (nested too) and the Data/packs/*.hpk indexes.
 # HNMO.zip and HNMO-macos.zip are made by the workflow, which should run this same script on them.
 python3 "$WEB/tools/hnmo/check-s9-leak.py" --reject-editor-files "$OUT"

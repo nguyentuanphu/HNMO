@@ -91,6 +91,8 @@ using HNMO.Interfaces;
 [JsonSerializable(typeof(List<JsonElement>))]
 [JsonSerializable(typeof(List<object>))]
 [JsonSerializable(typeof(IReadOnlyList<object>))]
+[JsonSerializable(typeof(DataLayoutMigration.CachedFilePair))]
+[JsonSerializable(typeof(DataLayoutMigration.ConflictCacheFile))]
 [JsonSerializable(typeof(JsonElement))]
 internal partial class BridgeJsonContext : JsonSerializerContext
 {

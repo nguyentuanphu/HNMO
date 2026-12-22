@@ -22,6 +22,27 @@ using NUnit.Framework;
 [TestFixture]
 public class ManualBackupRetentionTests
 {
+    public enum UpdateStep
+    {
+        /// <summary>The plan is written, the installer hasn't started yet.</summary>
+        Planned,
+
+        /// <summary>The installer works.</summary>
+        Installing,
+
+        /// <summary>The new version was started, but isn't confirmed yet.</summary>
+        Started,
+
+        /// <summary>The old version is back, and waits for its save game.</summary>
+        WaitingForSave,
+
+        /// <summary>The plan of an unsettled update can't be read.</summary>
+        PlanUnreadable,
+
+        /// <summary>The new version runs.</summary>
+        Confirmed,
+    }
+
     /// <summary>POST /api/control/backup marks its archive as manual and preserves earlier same-day manual backups.</summary>
     [Test]
     public async Task ManualBackupEndpointPreservesSameDayManualBackupsAsync()
@@ -67,6 +88,62 @@ public class ManualBackupRetentionTests
         finally
         {
             await app.StopAsync();
+            try { Directory.Delete(root, true); } catch (IOException) { }
+        }
+    }
+
+    /// <summary>The backup made before an update stays until the update is settled, however many newer ones there are.</summary>
+    [Test]
+    public void BackupBeforeAnUpdateStaysUntilTheUpdateIsSettled([Values] UpdateStep step)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-update-backup-" + Guid.NewGuid().ToString("N"));
+        var save = Path.Combine(root, "save");
+        var updateFolder = Path.Combine(save, "updates", "9.9.9");
+        Directory.CreateDirectory(updateFolder);
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            string Create(DateTimeOffset time)
+            {
+                var path = Path.Combine(save, "backups", ControlOperations.CreateBackupZip(save, null, time, encrypt: false).FileName);
+                File.SetLastWriteTimeUtc(path, time.UtcDateTime);
+                return path;
+            }
+
+            var other = Create(now.AddDays(-3));
+            var beforeUpdate = Create(now.AddDays(-2));
+            var newest = Create(now);
+            var plan = new UpdatePlan(root, "9.9.8", "9.9.9", Path.Combine(updateFolder, "files"), Path.Combine(updateFolder, "backup"), [], [], Path.GetFileName(beforeUpdate), 8080, 8081);
+            var planFile = Path.Combine(updateFolder, "plan.json");
+            File.WriteAllText(planFile, step == UpdateStep.PlanUnreadable ? "{" : JsonSerializer.Serialize(plan));
+            if (step != UpdateStep.Planned)
+            {
+                File.SetLastWriteTimeUtc(planFile, now.UtcDateTime.AddDays(-2));
+                UpdateApplier.WriteVerifyMarker(
+                    updateFolder,
+                    UpdateApplier.VerifyMarker.For(plan, started: step != UpdateStep.Installing) with { FilesBack = step == UpdateStep.WaitingForSave });
+            }
+
+            if (step == UpdateStep.Confirmed)
+            {
+                UpdateApplier.Confirm(plan);
+            }
+
+            for (var run = 0; run < 2; run++)
+            {
+                ControlOperations.ApplyBackupRetention(save, keepDaily: 1, keepWeekly: 0, keepMonthly: 0);
+            }
+
+            var expected = step switch
+            {
+                UpdateStep.Confirmed => new[] { newest },
+                UpdateStep.PlanUnreadable => [other, beforeUpdate, newest], // it can't be told which one is needed
+                _ => [beforeUpdate, newest],
+            };
+            Assert.That(Directory.GetFiles(Path.Combine(save, "backups")), Is.EquivalentTo(expected));
+        }
+        finally
+        {
             try { Directory.Delete(root, true); } catch (IOException) { }
         }
     }

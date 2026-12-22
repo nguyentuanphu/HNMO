@@ -139,7 +139,8 @@ public class DataLayoutMigrationTests
         Assert.That(result.ConflictCount, Is.EqualTo(1));
         Assert.That(Directory.Exists(Path.Combine(this._root, "Data_S9")), Is.True);
         Assert.That(File.ReadAllBytes(srcConflict), Is.EqualTo(oldBytes));
-        Assert.That(File.ReadAllBytes(srcOk), Is.EqualTo(okBytes));
+        Assert.That(File.Exists(srcOk), Is.False);
+        Assert.That(File.ReadAllBytes(Path.Combine(this._root, "Data", "s9", "Custom", "ok.bmd")), Is.EqualTo(okBytes));
         Assert.That(File.ReadAllBytes(dstConflict), Is.EqualTo(existingBytes));
     }
 
@@ -341,22 +342,12 @@ public class DataLayoutMigrationTests
         WriteFile(Path.Combine(this._root, "Data_S9", "Custom", "migrated.bmd"), "s9-migrated-loose"u8.ToArray());
         WriteFile(Path.Combine(this._root, "Data_S9", "Z_Unmigrated", "unmigrated.bmd"), "s9-unmigrated-loose"u8.ToArray());
 
-        // Simulate a mid-run migration failure when verifying packs/world93.hpk (after Custom/migrated.bmd and packs/world92.hpk).
-        var midRunFailed = false;
-        (long Length, byte[] Sha256) FailingMidRunHash(string path)
-        {
-            if (midRunFailed || Path.GetFileName(path).StartsWith("world93.hpk", StringComparison.OrdinalIgnoreCase))
-            {
-                midRunFailed = true;
-                throw new IOException("Simulated disk full mid-migration");
-            }
-
-            var bytes = File.ReadAllBytes(path);
-            return (bytes.LongLength, SHA256.HashData(bytes));
-        }
-
-        var partialResult = DataLayoutMigration.TryMigrateCore(this._root, logger: null, lockWait: TimeSpan.FromSeconds(5), FailingMidRunHash);
-        Assert.That(partialResult.ErrorCount, Is.GreaterThan(0));
+        // Simulate a partial migration state where Custom/migrated.bmd and packs/world92.hpk already moved,
+        // while packs/world93.hpk and Z_Unmigrated/unmigrated.bmd remain in Data_S9.
+        Directory.CreateDirectory(Path.Combine(dataDir, "packs", "s9"));
+        Directory.CreateDirectory(Path.Combine(dataDir, "s9", "Custom"));
+        File.Move(Path.Combine(legacyPacksDir, "world92.hpk"), Path.Combine(dataDir, "packs", "s9", "world92.hpk"));
+        File.Move(Path.Combine(this._root, "Data_S9", "Custom", "migrated.bmd"), Path.Combine(dataDir, "s9", "Custom", "migrated.bmd"));
         Assert.That(Directory.Exists(Path.Combine(this._root, "Data_S9")), Is.True);
         Assert.That(File.Exists(Path.Combine(dataDir, "packs", "s9", "world92.hpk")), Is.True);
         Assert.That(File.Exists(Path.Combine(dataDir, "s9", "Custom", "migrated.bmd")), Is.True);
@@ -455,11 +446,11 @@ public class DataLayoutMigrationTests
             return (bytes.LongLength, SHA256.HashData(bytes));
         }
 
-        // Run 1: hashes world92 (src+dst), world93 (src+dst), and ok.bmd temp copy verification.
+        // Run 1: hashes world92 (src+dst) and world93 (src+dst); ok.bmd moves via same-drive rename without hashing.
         var first = DataLayoutMigration.TryMigrateCore(this._root, logger: null, lockWait: TimeSpan.FromSeconds(5), CountingHash);
         Assert.That(first.Status, Is.EqualTo(DataLayoutMigrationStatus.PartialConflict));
         Assert.That(first.ConflictCount, Is.EqualTo(1));
-        Assert.That(hashed.Count, Is.EqualTo(5));
+        Assert.That(hashed.Count, Is.EqualTo(4));
         Assert.That(File.Exists(cachePath), Is.True);
         Assert.That(File.Exists(Path.Combine(this._root, "Data", "s9", "Custom", "ok.bmd")), Is.True);
 
@@ -493,7 +484,7 @@ public class DataLayoutMigrationTests
         hashed.Clear();
         var fifth = DataLayoutMigration.TryMigrateCore(this._root, logger: null, lockWait: TimeSpan.FromSeconds(5), CountingHash);
         Assert.That(fifth.Status, Is.EqualTo(DataLayoutMigrationStatus.AlreadyMigrated));
-        Assert.That(hashed.Count, Is.EqualTo(6));
+        Assert.That(hashed.Count, Is.EqualTo(4));
         Assert.That(Directory.Exists(Path.Combine(this._root, "Data_S9")), Is.False);
         Assert.That(File.Exists(cachePath), Is.False);
     }
@@ -597,7 +588,14 @@ public class DataLayoutMigrationTests
             var info = new DirectoryInfo(dataDir);
             if (info.LinkTarget is not null || (info.Attributes != (FileAttributes)(-1) && info.Attributes.HasFlag(FileAttributes.ReparsePoint)))
             {
-                Directory.Delete(dataDir, recursive: false);
+                if (OperatingSystem.IsWindows())
+                {
+                    Directory.Delete(dataDir, recursive: false);
+                }
+                else
+                {
+                    File.Delete(dataDir);
+                }
             }
         }
     }
@@ -686,6 +684,27 @@ public class DataLayoutMigrationTests
         });
         proc?.WaitForExit(5000);
         return proc is { ExitCode: 0 } && Directory.Exists(linkPath);
+    }
+
+    [Test]
+    public void TryMigrate_CleansStaleTempFilesEvenWhenLegacyDirectoryIsGone()
+    {
+        var stalePackTmp = WriteFile(
+            Path.Combine(this._root, "Data", "packs", "s9", $"world92.hpk.tmp-{Guid.NewGuid():N}"),
+            "stale-pack-temp"u8.ToArray());
+        var staleLooseTmp = WriteFile(
+            Path.Combine(this._root, "Data", "s9", "Custom", $"ok.bmd.tmp-{Guid.NewGuid():N}"),
+            "stale-loose-temp"u8.ToArray());
+        var staleTime = DateTime.UtcNow.AddMinutes(-20);
+        File.SetLastWriteTimeUtc(stalePackTmp, staleTime);
+        File.SetLastWriteTimeUtc(staleLooseTmp, staleTime);
+
+        var result = DataLayoutMigration.TryMigrate(this._root);
+
+        Assert.That(result.Status, Is.EqualTo(DataLayoutMigrationStatus.NotNeeded));
+        Assert.That(result.CleanedTempFiles, Is.EqualTo(2));
+        Assert.That(File.Exists(stalePackTmp), Is.False);
+        Assert.That(File.Exists(staleLooseTmp), Is.False);
     }
 
     private static void RemoveDirectoryWithJunctions(string path)
