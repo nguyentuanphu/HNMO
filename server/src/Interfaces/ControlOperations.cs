@@ -1245,14 +1245,15 @@ public static class ControlOperations
     /// <see cref="BackupContentsEntryName"/>), plain or encrypted.
     /// </summary>
     /// <param name="zipPath">Full path to the backup archive.</param>
-    /// <returns><c>true</c> for a manual backup; <c>false</c> for another one, or when it can't be read.</returns>
+    /// <returns><c>true</c> for a manual backup; <c>false</c> for another one, or when it can't be read. So this must not decide about deleting a backup.</returns>
     public static bool IsManualBackup(string zipPath) => TryReadManualFlag(zipPath) ?? false;
 
     /// <summary>
     /// Enforces daily/weekly/monthly retention across <c>save/backups/*.zip</c> (keeping the newest backup per
     /// calendar day, ISO week, and month up to the configured limits) while preserving all manual backups, and returns
-    /// the remaining total size. A backup which can't be opened now (its key isn't here, or the file is in use) may be a
-    /// manual one, so it's kept, too.
+    /// the remaining total size. A backup which can't be read (its key isn't here, it's in use, damaged, or of an unknown
+    /// format) may be a manual one, so it's kept, too, like the one an unsettled update needs for its way back. None of the
+    /// kept ones takes the place of an automatic backup.
     /// </summary>
     /// <param name="saveDirectory">The <c>save/</c> directory.</param>
     /// <param name="keepDaily">Daily backups to keep (default 7).</param>
@@ -1289,9 +1290,10 @@ public static class ControlOperations
         var keptWeeks = 0;
         var keptMonths = 0;
 
+        var neededByUpdates = FindBackupsNeededByUpdates(saveDirectory);
         foreach (var file in files)
         {
-            if (TryReadManualFlag(file.FullName) ?? true)
+            if (neededByUpdates is null || neededByUpdates.Contains(file.Name) || (TryReadManualFlag(file.FullName) ?? true))
             {
                 keep.Add(file.FullName);
                 continue;
@@ -1956,30 +1958,95 @@ public static class ControlOperations
     }
 
     /// <summary>
-    /// Whether a backup is a manual one; null when that can't be told now, because its key isn't here or the file is in use.
-    /// A plain file which is no readable backup counts as not manual.
+    /// Whether a backup is a manual one; null when that can't be told: its key isn't here, the file is in use or damaged,
+    /// or its manifest is missing, unreadable or of an unknown format. What decides about deleting a backup has to keep
+    /// it then.
     /// </summary>
     private static bool? TryReadManualFlag(string zipPath)
     {
         try
         {
-            // Reading an encrypted backup decrypts all of it, so the answer is remembered until the file changes.
-            var file = new FileInfo(zipPath);
-            var stamp = (file.Length, file.LastWriteTimeUtc.Ticks);
-            if (ManualFlagCache.TryGetValue(file.FullName, out var cached) && cached.Stamp == stamp)
+            if (!BackupCrypto.IsEncryptedFile(zipPath))
             {
-                return cached.IsManual;
+                return GetManualFlag(ReadBackupContents(zipPath));
             }
 
-            var isManual = ReadBackupContents(zipPath)?.Manual ?? false;
-            ManualFlagCache[file.FullName] = (stamp, isManual);
-            return isManual;
+            if (BackupCrypto.TryResolveKey() is not { } key)
+            {
+                return null;
+            }
+
+            try
+            {
+                // Reading an encrypted backup decrypts all of it, so the answer is remembered, but only for this key and
+                // this file: the start of the file holds the nonce and the tag, which differ for every encrypted file.
+                var file = new FileInfo(zipPath);
+                var identity = $"{file.Length}|{file.LastWriteTimeUtc.Ticks}|{BackupCrypto.ReadEnvelopeStart(zipPath)}|{ComputeKeyFingerprint(key)}";
+                if (ManualFlagCache.TryGetValue(file.FullName, out var cached) && cached.Identity == identity)
+                {
+                    return cached.IsManual;
+                }
+
+                var isManual = GetManualFlag(ReadBackupContents(zipPath, key));
+                if (isManual is { } known)
+                {
+                    ManualFlagCache[file.FullName] = (identity, known);
+                }
+
+                return isManual;
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(key);
+            }
         }
-        catch (Exception ex) when (ex is InvalidDataException or JsonException)
+        catch (Exception)
         {
-            return BackupCrypto.IsEncryptedFile(zipPath) ? null : false;
+            // Whatever it is, the backup couldn't be read.
+            return null;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or CryptographicException)
+    }
+
+    private static bool? GetManualFlag(BackupContents? contents) =>
+        contents is { Format: BackupContents.LegacyFormatVersion or BackupContents.CurrentFormatVersion } ? contents.Manual : null;
+
+    /// <summary>
+    /// The backups which an update may still need for its way back: the one its plan names, until the update is settled.
+    /// The names are those of the launcher's updater.
+    /// </summary>
+    /// <param name="saveDirectory">The <c>save/</c> directory.</param>
+    /// <returns>The file names, or null when that can't be told.</returns>
+    private static HashSet<string>? FindBackupsNeededByUpdates(string saveDirectory)
+    {
+        var needed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var updates = Path.Combine(saveDirectory, "updates");
+        try
+        {
+            if (!Directory.Exists(updates))
+            {
+                return needed;
+            }
+
+            foreach (var folder in Directory.EnumerateDirectories(updates))
+            {
+                // Its marker and its journal go when the update is confirmed or undone. A new plan has neither yet.
+                var plan = new FileInfo(Path.Combine(folder, "plan.json"));
+                var isUnsettled = File.Exists(Path.Combine(folder, "verify.json")) || File.Exists(Path.Combine(folder, "journal.jsonl"));
+                if (!isUnsettled && (!plan.Exists || plan.LastWriteTimeUtc < DateTime.UtcNow.AddDays(-1)))
+                {
+                    continue;
+                }
+
+                using var document = JsonDocument.Parse(File.ReadAllBytes(plan.FullName));
+                if (document.RootElement.TryGetProperty("BackupZip", out var backup) && backup.GetString() is { Length: > 0 } name)
+                {
+                    needed.Add(Path.GetFileName(name));
+                }
+            }
+
+            return needed;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
         {
             return null;
         }
@@ -2383,5 +2450,5 @@ public static class ControlOperations
 
     private static readonly ConcurrentDictionary<string, CachedBackupInfo> BackupDumpCache = new(PathComparer);
 
-    private static readonly ConcurrentDictionary<string, ((long Length, long LastWriteTicks) Stamp, bool IsManual)> ManualFlagCache = new(PathComparer);
+    private static readonly ConcurrentDictionary<string, (string Identity, bool IsManual)> ManualFlagCache = new(PathComparer);
 }

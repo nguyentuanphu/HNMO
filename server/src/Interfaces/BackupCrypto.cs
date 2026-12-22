@@ -89,6 +89,18 @@ public static class BackupCrypto
         }
     }
 
+    /// <summary>Reads what is in front of the ciphertext (header, nonce and tag). No two encrypted files share it.</summary>
+    /// <param name="filePath">Path to the encrypted file.</param>
+    /// <returns>The bytes as hexadecimal text.</returns>
+    /// <exception cref="EndOfStreamException">The file is shorter than that.</exception>
+    internal static string ReadEnvelopeStart(string filePath)
+    {
+        Span<byte> start = stackalloc byte[HeaderSizeBytes + NonceSizeBytes + TagSizeBytes];
+        using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        stream.ReadExactly(start);
+        return Convert.ToHexString(start);
+    }
+
     /// <summary>Checks whether a seekable stream starts with the encrypted backup envelope header and restores its position.</summary>
     /// <param name="stream">Seekable stream to inspect.</param>
     /// <returns><see langword="true"/> when the stream starts with the envelope magic.</returns>
