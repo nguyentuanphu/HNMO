@@ -1,6 +1,6 @@
-// The cash shop switch of a season (owner 2026-11-28, classic play without pay to win): the admin panel's Cash Shop
-// Catalog page turns the cash shop off; a player who enters the game keeps the SHOP button in the frame (no gap) but it,
-// and X, open nothing, and the phone menus' entries are gone. Turned on again, the button opens the shop. The switch is always turned on again at the end.
+// The cash shop switch of a season: when the admin panel turns the cash shop off, a player entering the game hides
+// the SHOP buttons completely, X opens nothing, and the phone menus' entries are gone. Turned on again, the button
+// shows and opens the shop. The switch is always turned on again at the end.
 import { test, expect, type Page, type Browser } from '@playwright/test';
 import { enterWorld } from './helpers.js';
 import { openAdmin } from './server-config-fixture.js';
@@ -32,7 +32,9 @@ async function setSwitch(browser: Browser, on: boolean): Promise<void> {
 async function shopButtonShown(page: Page): Promise<boolean> {
   return page.evaluate(() => {
     const button = document.querySelector('.rml-main_frame')?.shadowRoot?.querySelector<HTMLElement>('#btn_cshop');
-    return !!button && getComputedStyle(button).visibility !== 'hidden';
+    if (!button) return false;
+    const style = getComputedStyle(button);
+    return style.display !== 'none' && style.visibility !== 'hidden';
   });
 }
 
@@ -49,7 +51,7 @@ test.afterAll(async ({ browser }, testInfo) => {
   await setSwitch(browser, true);
 });
 
-test('a season whose cash shop is off keeps the SHOP button, but it and X open nothing', async ({ page, browser }) => {
+test('a season whose cash shop is off hides the SHOP button completely, and X opens nothing', async ({ page, browser }) => {
   test.setTimeout(8 * 60_000);
   try {
     await setSwitch(browser, false);
@@ -57,9 +59,8 @@ test('a season whose cash shop is off keeps the SHOP button, but it and X open n
     await expect(page.locator('.rml-main_frame #hud_layout')).toBeVisible({ timeout: 60_000 });
     await page.waitForTimeout(3_000);
     await expect(page.locator('body.hnmo-no-cash-shop')).toHaveCount(1);
-    // The button stays in the frame (no gap) but opens nothing; neither does X.
-    expect(await shopButtonShown(page)).toBe(true);
-    await clickShopButton(page);
+    // When Cash Shop is OFF, the shop button must not be shown at all; neither does X open it.
+    expect(await shopButtonShown(page)).toBe(false);
     await page.keyboard.press('x');
     await page.waitForTimeout(2_000);
     await expect(page.locator('.rml-in_game_shop')).toHaveCount(0);

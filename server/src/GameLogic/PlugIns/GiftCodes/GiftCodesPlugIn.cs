@@ -52,6 +52,8 @@ public class GiftCodesPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn, I
     /// <returns>The contexts.</returns>
     public static IReadOnlyCollection<IGameContext> KnownContexts() => KnownGameContextRegistry.SnapshotActive(Contexts);
 
+    internal static void ClearKnownContexts() => Contexts.Clear();
+
     /// <summary>
     /// The text of a redemption's result for the player (English or Vietnamese).
     /// </summary>
@@ -269,7 +271,7 @@ public class GiftCodesPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn, I
         if (result == GiftCodeCoinsResult.Given)
         {
             // K4: the weekly gift summary counts the coins a player really got.
-            GiftCodeClaimAudit.Record(new GiftCodeClaim(coins.Reference, coins.Code ?? string.Empty, coins.GrantedBy, coins.Reason, coins.Login, null, 0, coins.Amount, DateTime.UtcNow));
+            GiftCodeClaimAudit.Record(new GiftCodeClaim(coins.Reference, coins.Code ?? string.Empty, coins.GrantedBy, coins.Reason, coins.Login, null, 0, coins.Amount, DateTime.UtcNow, coins.CoinType.ToString(), 0));
             foreach (var context in KnownGameContextRegistry.SnapshotActive(Contexts).Append(gameContext).Distinct())
             {
                 var player = (await context.GetPlayersAsync().ConfigureAwait(false))

@@ -84,6 +84,12 @@ public class GameContext : AsyncDisposable, IGameContext
     /// </summary>
     private readonly Lock _loginStateLock = new();
 
+    /// <summary>
+    /// Serializes <see cref="StopPeriodicTasks"/>, <see cref="ResumePeriodicTasks"/>, and disposal's
+    /// stop/flag transition so periodic timers cannot be restarted after shutdown begins.
+    /// </summary>
+    private readonly Lock _periodicTasksLock = new();
+
     private readonly IDisposable? _configChangeHandlerRegistration;
 
     private readonly IDisposable? _featureGateSubscription;
@@ -152,7 +158,9 @@ public class GameContext : AsyncDisposable, IGameContext
             var weakSelf = new WeakReference<GameContext>(this);
             this._offLevelGateChangedHandler = (_, _) =>
             {
-                if (weakSelf.TryGetTarget(out var ctx) && !HubFeatureGate.Default.IsFeatureAllowed("ultimate-autoplay:offlevel"))
+                if (weakSelf.TryGetTarget(out var ctx)
+                    && Volatile.Read(ref ctx._managedResourcesDisposed) == 0
+                    && !HubFeatureGate.Default.IsFeatureAllowed("ultimate-autoplay:offlevel"))
                 {
                     _ = Task.Run(() => ctx.OfflinePlayerManager.StopDisallowedOffLevelSessionsAsync().AsTask());
                 }
@@ -314,10 +322,52 @@ public class GameContext : AsyncDisposable, IGameContext
     /// </summary>
     public void StopPeriodicTasks()
     {
-        if (Interlocked.Exchange(ref this._periodicTasksStopped, 1) == 0)
+        lock (this._periodicTasksLock)
         {
-            StopTimerSafely(this._tasksTimer);
-            StopTimerSafely(this._recoverTimer);
+            if (Interlocked.Exchange(ref this._periodicTasksStopped, 1) == 0)
+            {
+                StopTimerSafely(this._tasksTimer);
+                StopTimerSafely(this._recoverTimer);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Resets the stopped flag and restarts the periodic task and recovery timers so a stopped context
+    /// resumes periodic plug-in execution cleanly after a restart.
+    /// </summary>
+    public void ResumePeriodicTasks()
+    {
+        lock (this._periodicTasksLock)
+        {
+            if (this.IsDisposed || this.IsDisposing || Volatile.Read(ref this._managedResourcesDisposed) != 0)
+            {
+                return;
+            }
+
+            if (Volatile.Read(ref this._periodicTasksStopped) != 0)
+            {
+                var resumed = false;
+                try
+                {
+                    this._tasksTimer.Change(1000, 1000);
+                    this._recoverTimer.Change(this.Configuration.RecoveryInterval, this.Configuration.RecoveryInterval);
+                    Volatile.Write(ref this._periodicTasksStopped, 0);
+                    resumed = true;
+                }
+                catch (ObjectDisposedException)
+                {
+                    // Timers were concurrently disposed during shutdown; leave stopped flag set.
+                }
+                finally
+                {
+                    if (!resumed)
+                    {
+                        StopTimerSafely(this._tasksTimer);
+                        Volatile.Write(ref this._periodicTasksStopped, 1);
+                    }
+                }
+            }
         }
     }
 
@@ -629,20 +679,27 @@ public class GameContext : AsyncDisposable, IGameContext
     /// <inheritdoc/>
     protected override async ValueTask DisposeAsyncCore()
     {
-        this.StopPeriodicTasks();
-        if (Interlocked.Exchange(ref this._managedResourcesDisposed, 1) == 0)
+        bool disposeManagedResources;
+        lock (this._periodicTasksLock)
         {
-            await this._recoverTimer.DisposeAsync().ConfigureAwait(false);
-            await this._tasksTimer.DisposeAsync().ConfigureAwait(false);
-            this._configChangeHandlerRegistration?.Dispose();
-            this._featureGateSubscription?.Dispose();
-            if (this._offLevelGateChangedHandler is not null)
+            if (Interlocked.Exchange(ref this._periodicTasksStopped, 1) == 0)
             {
-                HubFeatureGate.Default.FeatureAvailabilityChanged -= this._offLevelGateChangedHandler;
+                StopTimerSafely(this._tasksTimer);
+                StopTimerSafely(this._recoverTimer);
             }
 
+            disposeManagedResources = Interlocked.Exchange(ref this._managedResourcesDisposed, 1) == 0;
+        }
+
+        if (disposeManagedResources)
+        {
+            this._configChangeHandlerRegistration?.Dispose();
+            this.DisposeFeatureGateSubscriptions();
+            await this._recoverTimer.DisposeAsync().ConfigureAwait(false);
+            await this._tasksTimer.DisposeAsync().ConfigureAwait(false);
             this.FlushPendingActivityLogsSafely();
         }
+
         await base.DisposeAsyncCore().ConfigureAwait(false);
     }
 
@@ -651,23 +708,38 @@ public class GameContext : AsyncDisposable, IGameContext
     {
         if (disposing)
         {
-            this.StopPeriodicTasks();
-            if (Interlocked.Exchange(ref this._managedResourcesDisposed, 1) == 0)
+            bool disposeManagedResources;
+            lock (this._periodicTasksLock)
             {
-                this._recoverTimer.Dispose();
-                this._tasksTimer.Dispose();
-                this._configChangeHandlerRegistration?.Dispose();
-                this._featureGateSubscription?.Dispose();
-                if (this._offLevelGateChangedHandler is not null)
+                if (Interlocked.Exchange(ref this._periodicTasksStopped, 1) == 0)
                 {
-                    HubFeatureGate.Default.FeatureAvailabilityChanged -= this._offLevelGateChangedHandler;
+                    StopTimerSafely(this._tasksTimer);
+                    StopTimerSafely(this._recoverTimer);
                 }
 
+                disposeManagedResources = Interlocked.Exchange(ref this._managedResourcesDisposed, 1) == 0;
+            }
+
+            if (disposeManagedResources)
+            {
+                this._configChangeHandlerRegistration?.Dispose();
+                this.DisposeFeatureGateSubscriptions();
+                this._recoverTimer.Dispose();
+                this._tasksTimer.Dispose();
                 this.FlushPendingActivityLogsSafely();
             }
         }
 
         base.Dispose(disposing);
+    }
+
+    private void DisposeFeatureGateSubscriptions()
+    {
+        this._featureGateSubscription?.Dispose();
+        if (this._offLevelGateChangedHandler is not null)
+        {
+            HubFeatureGate.Default.FeatureAvailabilityChanged -= this._offLevelGateChangedHandler;
+        }
     }
 
     private static void StopTimerSafely(Timer timer)

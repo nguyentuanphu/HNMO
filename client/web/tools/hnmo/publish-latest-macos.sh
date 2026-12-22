@@ -53,9 +53,11 @@ if ! [[ "$local_digest" =~ ^[0-9a-f]{64}$ ]]; then
   exit 2
 fi
 
-[ -z "${RELEASE_PUBLISH_KEY:-}" ] || echo "::add-mask::$RELEASE_PUBLISH_KEY"
-[ -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ] || echo "::add-mask::$ACTIONS_ID_TOKEN_REQUEST_TOKEN"
-[ -z "${HUB_URL:-}" ] || echo "::add-mask::$HUB_URL"
+if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
+  [ -z "${RELEASE_PUBLISH_KEY:-}" ] || echo "::add-mask::$RELEASE_PUBLISH_KEY"
+  [ -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ] || echo "::add-mask::$ACTIONS_ID_TOKEN_REQUEST_TOKEN"
+  [ -z "${HUB_URL:-}" ] || echo "::add-mask::$HUB_URL"
+fi
 
 here="$(cd "$(dirname "$0")" && pwd)"
 has_oidc=0

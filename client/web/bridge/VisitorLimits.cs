@@ -3,6 +3,7 @@
 // host's own computer (loopback) isn't limited by address. Settings: "Limits" in appsettings.json.
 using System.Collections.Concurrent;
 using System.Net;
+using HNMO.Integrity;
 
 internal sealed class VisitorLimitOptions
 {
@@ -15,16 +16,21 @@ internal sealed class VisitorLimitOptions
     public double PacketBurst { get; set; } = 200;
 }
 
-internal sealed class VisitorLimits(VisitorLimitOptions options)
+internal sealed class VisitorLimits(VisitorLimitOptions options, Func<bool>? isShieldEnabled = null)
 {
     private readonly ConcurrentDictionary<IPAddress, Visitor> _visitors = new();
 
     public VisitorLimitOptions Options => options;
 
+    /// <summary>Gets whether the commercial DDoS/anti-flood Shield add-on (<c>enterprise-security:shield</c>) is active.</summary>
+    public bool IsShieldEnabled => isShieldEnabled is not null
+        ? isShieldEnabled()
+        : BridgeRuntimeFeaturePolicy.IsFeatureAllowed("enterprise-security:shield");
+
     /// <summary>Takes a connection place for an address; null when it has too many (dispose to free it).</summary>
     public IDisposable? TryOpen(IPAddress? address)
     {
-        if (address is null || IPAddress.IsLoopback(address))
+        if (address is null || IPAddress.IsLoopback(address) || !this.IsShieldEnabled)
         {
             return Nothing.Instance;
         }
@@ -46,8 +52,10 @@ internal sealed class VisitorLimits(VisitorLimitOptions options)
         return new Place(this, address, visitor);
     }
 
-    /// <summary>A packet budget for one connection.</summary>
-    public TokenBucket NewBucket() => new(options.PacketsPerSecond, options.PacketBurst);
+    /// <summary>A packet budget for one connection (unrestricted pass-through when Shield is disabled).</summary>
+    public TokenBucket NewBucket() => this.IsShieldEnabled
+        ? new(options.PacketsPerSecond, options.PacketBurst, enabled: true)
+        : new(options.PacketsPerSecond, options.PacketBurst, enabled: false);
 
     private void Close(IPAddress address, Visitor visitor)
     {
@@ -93,15 +101,21 @@ internal sealed class VisitorLimits(VisitorLimitOptions options)
 }
 
 /// <summary>Allows <c>rate</c> events per second on average, with bursts up to <c>burst</c>.</summary>
-internal sealed class TokenBucket(double rate, double burst)
+internal sealed class TokenBucket(double rate, double burst, bool enabled = true)
 {
     private readonly double _rate = rate;
     private readonly double _burst = burst;
+    private readonly bool _enabled = enabled;
     private double _tokens = burst;
     private long _last = Environment.TickCount64;
 
     public bool TryTake()
     {
+        if (!this._enabled)
+        {
+            return true;
+        }
+
         var now = Environment.TickCount64;
         this._tokens = Math.Min(this._burst, this._tokens + ((now - this._last) / 1000.0 * this._rate));
         this._last = now;

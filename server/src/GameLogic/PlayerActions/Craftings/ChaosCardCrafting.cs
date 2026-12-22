@@ -58,29 +58,16 @@ public class ChaosCardCrafting : SimpleItemCraftingHandler
     }
 
     /// <inheritdoc />
+    protected override bool HasActiveResultItems(Player player) => this.GetEligibleSections(player).Count > 0;
+
+    /// <inheritdoc />
     protected override async ValueTask<List<Item>> CreateOrModifyResultItemsAsync(
         IList<CraftingRequiredItemLink> requiredItems,
         Player player,
         byte socketSlot,
         byte successRate)
     {
-        var configuredLookup = this._settings.ResultItems
-            .Where(r => r.ItemDefinition is not null)
-            .ToDictionary(
-                r => (r.ItemDefinition!.Group, r.ItemDefinition.Number),
-                r => r.ItemDefinition!);
-
-        var itemLookup = configuredLookup.Count > 0
-            ? configuredLookup
-            : player.GameContext.Configuration.Items.ToDictionary(i => (i.Group, i.Number), i => i);
-
-        var eligibleSections = Sections
-            .Select(section => (
-                Section: section,
-                Entries: section.Entries.Where(e => itemLookup.ContainsKey((e.Group, e.Number))).ToList()))
-            .Where(pair => pair.Entries.Count > 0)
-            .ToList();
-
+        var eligibleSections = this.GetEligibleSections(player);
         if (eligibleSections.Count == 0)
         {
             return [];
@@ -88,11 +75,35 @@ public class ChaosCardCrafting : SimpleItemCraftingHandler
 
         var chosen = eligibleSections.SelectWeightedRandom(eligibleSections.Select(p => p.Section.DropWeight).ToArray())!;
         var entry = chosen.Entries[Rand.NextInt(0, chosen.Entries.Count)];
-        var definition = itemLookup[(entry.Group, entry.Number)];
+        var definition = entry.Definition;
 
-        var item = BuildRewardItem(player, definition, chosen.Section, entry);
+        var item = BuildRewardItem(player, definition, chosen.Section, entry.CardEntry);
         await player.TemporaryStorage!.AddItemAsync(item).ConfigureAwait(false);
         return [item];
+    }
+
+    private List<(ChaosCardSection Section, List<(ChaosCardEntry CardEntry, ItemDefinition Definition)> Entries)> GetEligibleSections(Player player)
+    {
+        var itemLookup = this._settings.ResultItems.Count > 0
+            ? this._settings.ResultItems
+                .Where(r => r.ItemDefinition is { IsActive: true })
+                .ToDictionary(
+                    r => (r.ItemDefinition!.Group, r.ItemDefinition.Number),
+                    r => r.ItemDefinition!)
+            : player.GameContext.Configuration.Items
+                .Where(i => i.IsActive)
+                .ToDictionary(i => (i.Group, i.Number), i => i);
+
+        return Sections
+            .Select(section => (
+                Section: section,
+                Entries: section.Entries
+                    .Select(e => (CardEntry: e, Definition: itemLookup.GetValueOrDefault((e.Group, e.Number))))
+                    .Where(pair => pair.Definition is not null)
+                    .Select(pair => (pair.CardEntry, pair.Definition!))
+                    .ToList()))
+            .Where(pair => pair.Entries.Count > 0)
+            .ToList();
     }
 
     private static Item BuildRewardItem(Player player, ItemDefinition definition, ChaosCardSection section, ChaosCardEntry entry)

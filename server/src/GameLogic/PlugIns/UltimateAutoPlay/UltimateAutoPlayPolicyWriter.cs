@@ -34,28 +34,31 @@ public static class UltimateAutoPlayPolicyWriter
     /// <param name="plugInActive">Whether the plug-in is active.</param>
     /// <param name="vipLevel">The player's effective VIP level.</param>
     /// <returns>The policy JSON.</returns>
-    public static string Write(UltimateAutoPlayConfiguration cfg, bool plugInActive, int vipLevel) =>
-        Write(cfg, plugInActive, vipLevel, null);
+    public static string Write(UltimateAutoPlayConfiguration cfg, bool plugInActive, int vipLevel)
+        => Write(cfg, plugInActive, vipLevel, null);
 
-    /// <summary>Builds the JSON policy payload for a player after applying Hub and host feature-gate switches.</summary>
+    /// <summary>
+    /// Builds the JSON policy payload for a player with an explicit VIP level, clamping disabled sub-features
+    /// and VIP entitlement against <paramref name="featureGate"/> (or <see cref="HubFeatureGate.Default"/>).
+    /// </summary>
     /// <param name="cfg">The settings.</param>
     /// <param name="plugInActive">Whether the plug-in is active.</param>
     /// <param name="vipLevel">The player's effective VIP level.</param>
-    /// <param name="featureGate">Optional runtime feature gate (defaults to <see cref="HubFeatureGate.Default"/>).</param>
-    /// <returns>The policy JSON, or <see cref="DisabledPolicyJson"/> when <c>ultimate-autoplay:plug-in</c> is disabled.</returns>
+    /// <param name="featureGate">Optional Hub runtime feature gate override.</param>
+    /// <returns>The policy JSON, or <see cref="DisabledPolicyJson"/> when Ultimate Autoplay is gated off.</returns>
     public static string Write(UltimateAutoPlayConfiguration cfg, bool plugInActive, int vipLevel, IHubFeatureGate? featureGate)
     {
         var gate = featureGate ?? HubFeatureGate.Default;
-        if (!gate.IsFeatureAllowed("ultimate-autoplay:plug-in"))
+        if (gate.IsGroupExplicitlyDisabled("ultimate-autoplay") || !gate.IsFeatureAllowed("ultimate-autoplay:plug-in"))
         {
             return DisabledPolicyJson;
         }
 
-        UltimateFeatureMode Clamp(UltimateFeatureMode mode, string featureId)
-            => gate.IsFeatureAllowed(featureId) ? mode : UltimateFeatureMode.Off;
-
-        var effectiveVipLevel = Math.Max(0, vipLevel);
+        var effectiveVipLevel = gate.IsFeatureAllowed("payments-vip:vip") ? Math.Max(0, vipLevel) : 0;
         var enabled = plugInActive && cfg.Enabled;
+        UltimateFeatureMode Clamp(UltimateFeatureMode mode, string subFeatureId)
+            => gate.IsFeatureAllowed(subFeatureId) ? mode : UltimateFeatureMode.Off;
+
         var features = new Dictionary<string, object>(9)
         {
             ["sparkleGuide"] = Feature(Clamp(cfg.SparkleGuide, "ultimate-autoplay:sparkle-guide"), enabled, effectiveVipLevel),

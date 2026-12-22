@@ -64,8 +64,10 @@ public class TradeButtonAction : BaseTradeAction
 
             if (result != TradeResult.Success)
             {
-                await this.CancelTradeAsync(tradingPartner, false).ConfigureAwait(false);
-                await this.CancelTradeAsync(trader, false).ConfigureAwait(false);
+                var session = trader.TradeSession;
+                session?.TryClose();
+                await this.CancelTradeAsync(tradingPartner, false, session).ConfigureAwait(false);
+                await this.CancelTradeAsync(trader, false, session).ConfigureAwait(false);
                 (trader as Player)?.Logger.LogDebug($"Cancelled the trade because of unfinished state. trader: {trader.Name}, partner:{tradingPartner.Name}");
             }
 
@@ -129,7 +131,10 @@ public class TradeButtonAction : BaseTradeAction
     {
         await using var context = await trader.PlayerState.TryBeginAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
         await using var partnerContext = await tradingPartner.PlayerState.TryBeginAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
-        if (!ReferenceEquals(trader.TradingPartner, tradingPartner) || !ReferenceEquals(tradingPartner.TradingPartner, trader))
+        if (!ReferenceEquals(trader.TradingPartner, tradingPartner)
+            || !ReferenceEquals(tradingPartner.TradingPartner, trader)
+            || trader.TradeSession is not { } activeSession
+            || !ReferenceEquals(tradingPartner.TradeSession, activeSession))
         {
             // The other trader's press finished (or cancelled) this trade while we waited for the locks.
             context.Allowed = false;
@@ -245,6 +250,7 @@ public class TradeButtonAction : BaseTradeAction
             this.AttachTransferredItemsToPersistenceContext(traderItems, trader.TradingPartner.PersistenceContext);
             this.AttachTransferredItemsToPersistenceContext(tradePartnerItems, trader.PersistenceContext);
             await trader.TradingPartner.InvokeViewPlugInAsync<IChangeTradeButtonStatePlugIn>(p => p.ChangeTradeButtonStateAsync(TradeButtonState.Checked)).ConfigureAwait(false);
+            trader.TradeSession?.TryClose();
             this.ResetTradeState(trader.TradingPartner);
             this.ResetTradeState(trader);
             this.CallPlugIn(traderItems, trader, tradingPartner);
@@ -276,6 +282,7 @@ public class TradeButtonAction : BaseTradeAction
                     "Trade was committed but post-commit completion failed. trader: {Trader}, partner: {Partner}.",
                     trader.Name,
                     tradingPartner.Name);
+                trader.TradeSession?.TryClose();
                 this.ResetTradeState(tradingPartner);
                 this.ResetTradeState(trader);
                 FinishedTrades.Add(1);

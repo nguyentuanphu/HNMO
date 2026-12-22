@@ -14,7 +14,7 @@ using HNMO.PlugIns;
 [PlugIn]
 [Display(Name = nameof(PlugInResources.HnmoVipViewPlugIn_Name), Description = nameof(PlugInResources.HnmoVipViewPlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("DD76EF82-1252-4EB2-B0F6-2E9D1DA4EF59")]
-[MinimumClient(106, 3, ClientLanguage.Invariant)]
+[MinimumClient(0, 97, ClientLanguage.Invariant)]
 public sealed class HnmoVipViewPlugIn : IHnmoVipViewPlugIn
 {
     private readonly RemotePlayer _player;

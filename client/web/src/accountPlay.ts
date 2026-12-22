@@ -1,5 +1,7 @@
+import { DEFAULT_GAME_NAME } from './gameName.js';
 import { resolveDesktopLaunchTarget, type LauncherInfoSummary } from './desktopLaunch.js';
 import { applyDesktopDownloadLinks } from './desktopLaunch.js';
+import { onLanguageChange } from './i18n.js';
 
 const PLAY_TEXT: Record<'en' | 'vi', Record<string, string>> = {
   en: {
@@ -15,12 +17,13 @@ const PLAY_TEXT: Record<'en' | 'vi', Record<string, string>> = {
     playDesktop: 'Play on desktop',
     downloadDesktop: 'Get the desktop client',
     seasonLabel: 'Season',
+    realmLabel: 'Choose realm',
     pressDesktopAgain: 'then press Play on desktop again.',
     signedInMsg: 'Signed in. Click Play now to enter the game.',
     loginWrong: 'Wrong account name or password.',
     blocked: 'This account is blocked.',
     busy: 'Too many requests from your address. Wait a minute.',
-    setup: "The website isn't connected yet. On the host computer: open the admin panel (the private address on /control), API keys, create an Operator + CashShop key and paste it at localhost:8080/account.html.",
+    setup: "The website isn't connected yet. On the host computer: finish first-run setup or open the admin panel (http://127.0.0.1:8095/server-control) and use API keys to create an Operator + CashShop key.",
     server: "The game server didn't answer. Try again later.",
   },
   vi: {
@@ -36,12 +39,13 @@ const PLAY_TEXT: Record<'en' | 'vi', Record<string, string>> = {
     playDesktop: 'Chơi trên máy tính',
     downloadDesktop: 'Tải game máy tính',
     seasonLabel: 'Phiên bản',
+    realmLabel: 'Chọn máy chủ (Realm)',
     pressDesktopAgain: 'sau đó bấm Chơi trên máy tính lại.',
     signedInMsg: 'Đã đăng nhập. Bấm Chơi ngay để vào game.',
     loginWrong: 'Sai tên tài khoản hoặc mật khẩu.',
     blocked: 'Tài khoản này đang bị khóa.',
     busy: 'Quá nhiều yêu cầu từ địa chỉ của bạn. Hãy đợi một phút.',
-    setup: 'Trang web chưa được kết nối. Trên máy chủ: mở trang quản trị (địa chỉ riêng trên /control), mục API keys, tạo khóa Administrator rồi dán tại localhost:8080/account.html.',
+    setup: 'Trang web chưa được kết nối. Trên máy chủ: hoàn tất thiết lập lần đầu hoặc mở trang quản trị (http://127.0.0.1:8095/server-control) và dùng mục API keys để tạo khóa Operator + CashShop.',
     server: 'Máy chủ game không trả lời. Hãy thử lại sau.',
   },
 };
@@ -59,11 +63,79 @@ const pt = (k: string): string => (PLAY_TEXT[playLang] ?? PLAY_TEXT.en)[k] ?? k;
 let signedInAccount: string | null = null;
 let fallbackCreds: { loginName: string; password: string } | null = null;
 let lastPlayStatus: { key: string; ok: boolean } | null = null;
+let latestLauncherInfo: LauncherInfoPayload | null = null;
+const requestedPlaySeason = new URLSearchParams(location.search).get('season')?.trim().toLowerCase() || 's6';
+let selectedRealm = requestedPlaySeason;
 
 function sayPlay(text: string, ok: boolean): void {
   const el = byId('playMessage');
   el.textContent = text;
   el.className = text ? `message ${ok ? 'ok' : 'error'}` : 'message';
+}
+
+function updatePlayDownloadLinks(explicitSeason?: string): void {
+  const select = document.getElementById('desktopSeasonSelect') as HTMLSelectElement | null;
+  const realmBox = document.getElementById('playRealmBox');
+  const candidate = explicitSeason
+    || (selectedRealm && realmBox && !realmBox.hidden ? selectedRealm : '')
+    || (select && !select.hidden && select.value ? select.value : '')
+    || resolveDesktopLaunchTarget(location.search, latestLauncherInfo).season;
+  applyDesktopDownloadLinks(document, candidate || 's6');
+}
+
+function renderRealmCards(): void {
+  const box = document.getElementById('playRealmBox');
+  const container = document.getElementById('playRealmCards');
+  if (!box || !container) return;
+
+  const allSeasons = Array.isArray(latestLauncherInfo?.seasons) ? latestLauncherInfo.seasons : [];
+  const seasons = allSeasons.filter((s) => s && typeof s.id === 'string' && s.enabled !== false && s.state !== 'off');
+  const hasClassic = latestLauncherInfo?.classicEnabled === true
+    || (latestLauncherInfo?.classicEnabled !== false && seasons.some((s) => s.id.toLowerCase() === 'classic'));
+  if (!hasClassic || !seasons.length) {
+    box.hidden = true;
+    return;
+  }
+
+  if (!seasons.some((s) => s.id.toLowerCase() === selectedRealm)) {
+    selectedRealm = seasons[0].id.toLowerCase();
+  }
+
+  container.replaceChildren();
+  container.dataset.selectedRealm = selectedRealm;
+  for (const s of seasons) {
+    const id = s.id.toLowerCase();
+    const badge = String(s.badge || (id === 'classic' ? '0.97d' : id === 's9' ? 'S9' : id === 'arena' ? 'Arena' : 'S6.3'));
+    const desc = playLang === 'vi' ? (s.descriptionVi || s.descriptionEn || '') : (s.descriptionEn || '');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'play-realm-card';
+    btn.id = `play-realm-${id}`;
+    btn.setAttribute('aria-pressed', String(id === selectedRealm));
+    const head = document.createElement('span');
+    head.className = 'play-realm-head';
+    const title = document.createElement('span');
+    title.textContent = String(s.name || id);
+    const tag = document.createElement('span');
+    tag.className = `play-realm-badge badge-${id}`;
+    tag.textContent = badge;
+    head.append(title, tag);
+    btn.append(head);
+    if (desc) {
+      const detail = document.createElement('span');
+      detail.className = 'play-realm-desc';
+      detail.textContent = String(desc);
+      btn.append(detail);
+    }
+    btn.addEventListener('click', () => {
+      selectedRealm = id;
+      renderRealmCards();
+      updatePlayDownloadLinks(id);
+    });
+    container.append(btn);
+  }
+  box.hidden = false;
+  updatePlayDownloadLinks(selectedRealm);
 }
 
 function applyPlayLanguage(): void {
@@ -80,6 +152,7 @@ function applyPlayLanguage(): void {
     b.setAttribute('aria-pressed', String(b.dataset.playLang === playLang));
   }
   if (lastPlayStatus) sayPlay(pt(lastPlayStatus.key), lastPlayStatus.ok);
+  renderRealmCards();
 }
 
 for (const b of document.querySelectorAll<HTMLElement>('[data-play-lang]')) {
@@ -93,6 +166,14 @@ for (const b of document.querySelectorAll<HTMLElement>('[data-play-lang]')) {
     applyPlayLanguage();
   });
 }
+
+onLanguageChange((next) => {
+  const normalized: 'en' | 'vi' = next === 'vi' ? 'vi' : 'en';
+  if (playLang !== normalized) {
+    playLang = normalized;
+    applyPlayLanguage();
+  }
+});
 
 function showSignedIn(loginName: string, showNotice: boolean): void {
   signedInAccount = loginName;
@@ -165,13 +246,31 @@ async function requestTicketFromSession(): Promise<{ ticket?: string; loginName?
   return data;
 }
 
-type LauncherInfoPayload = LauncherInfoSummary & { name?: string; serverId?: string };
+type LauncherSeasonSummary = {
+  id: string;
+  name?: string;
+  badge?: string;
+  port?: number;
+  online?: boolean;
+  enabled?: boolean;
+  state?: string;
+  descriptionEn?: string;
+  descriptionVi?: string;
+};
+type LauncherInfoPayload = Omit<LauncherInfoSummary, 'seasons'> & {
+  name?: string;
+  serverId?: string;
+  classicEnabled?: boolean;
+  seasons?: LauncherSeasonSummary[];
+};
 
 async function fetchLauncherInfoAsync(): Promise<LauncherInfoPayload | null> {
   try {
     const res = await fetch('/api/website/launcher-info', { cache: 'no-store' });
     if (res.ok) {
       const info = (await res.json()) as LauncherInfoPayload;
+      latestLauncherInfo = info;
+      renderRealmCards();
       syncDesktopSeasonOptions(info);
       return info;
     }
@@ -186,7 +285,7 @@ function syncDesktopSeasonOptions(info: LauncherInfoPayload | null): void {
   const select = document.getElementById('desktopSeasonSelect') as HTMLSelectElement | null;
   if (!select) return;
   const list = Array.isArray(info?.seasons)
-    ? info.seasons.filter((s) => s && typeof s.id === 'string' && s.online !== false)
+    ? info.seasons.filter((s) => s && typeof s.id === 'string' && s.online !== false && s.enabled !== false)
     : [];
   if (list.length <= 1) {
     select.replaceChildren();
@@ -200,26 +299,34 @@ function syncDesktopSeasonOptions(info: LauncherInfoPayload | null): void {
     ...list.map((s) => {
       const option = document.createElement('option');
       option.value = s.id;
-      option.textContent = (s as { name?: string }).name || s.id;
+      option.textContent = s.name || s.id;
       return option;
     }),
   );
   select.value = list.some((s) => s.id === resolved.season) ? resolved.season : list[0].id;
   select.hidden = false;
+  updatePlayDownloadLinks(select.value);
 }
+
+document.getElementById('desktopSeasonSelect')?.addEventListener('change', (ev) => {
+  updatePlayDownloadLinks((ev.target as HTMLSelectElement).value);
+});
 
 async function launchDesktopAsync(): Promise<void> {
   byId('desktopFallbackNotice').hidden = true;
-  const info = await fetchLauncherInfoAsync();
+  const info = (await fetchLauncherInfoAsync()) ?? latestLauncherInfo;
 
   const host = location.hostname || 'localhost';
   const select = document.getElementById('desktopSeasonSelect') as HTMLSelectElement | null;
-  const selected = select && !select.hidden && select.value ? select.value : '';
+  const realmBox = document.getElementById('playRealmBox');
+  const selectedFromDropdown = select && !select.hidden && select.value ? select.value : '';
+  const selected = selectedRealm && realmBox && !realmBox.hidden ? selectedRealm : selectedFromDropdown;
   const { season, port } = selected
     ? resolveDesktopLaunchTarget(`?season=${encodeURIComponent(selected)}`, info)
     : resolveDesktopLaunchTarget(location.search, info);
   applyDesktopDownloadLinks(document, season);
-  const name = info?.name || document.title || 'HNMO Server';
+  const title = document.title && !document.title.includes('{game}') ? document.title : '';
+  const name = info?.name || title || DEFAULT_GAME_NAME;
   const serverId = info?.serverId || '';
   const params = new URLSearchParams({ host, port: String(port), name, season, url: location.origin });
   if (serverId) params.set('serverId', serverId);
@@ -366,7 +473,11 @@ byId('playNowButton').addEventListener('click', async () => {
     const data = await requestTicketFromSession();
     const ticket = encodeURIComponent(data.ticket ?? '');
     const account = encodeURIComponent(data.loginName || signedInAccount || fallbackCreds?.loginName || '');
-    const season = new URLSearchParams(location.search).get('season');
+    const info = latestLauncherInfo ?? (await fetchLauncherInfoAsync());
+    const realmBox = document.getElementById('playRealmBox');
+    const season = selectedRealm && realmBox && !realmBox.hidden
+      ? resolveDesktopLaunchTarget(`?season=${encodeURIComponent(selectedRealm)}`, info).season
+      : new URLSearchParams(location.search).get('season');
     const seasonSuffix = season ? `&season=${encodeURIComponent(season)}` : '';
     location.href = `/index.html#ticket=${ticket}&account=${account}${seasonSuffix}`;
   } catch (err) {

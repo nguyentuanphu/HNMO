@@ -212,7 +212,7 @@ public static class S6EventsEngine
         {
             var definition = player.GameContext.Configuration.Items.FirstOrDefault(
                 d => d.Group == reward.ItemGroup && d.Number == reward.ItemNumber);
-            if (definition is not null)
+            if (definition is { IsActive: true })
             {
                 var level = Math.Min(reward.ItemLevel, definition.MaximumItemLevel);
                 var count = Math.Clamp(reward.ItemCount, 1, 20);

@@ -46,7 +46,8 @@ public partial class Login : IAsyncDisposable
     private bool _canUseGoogle;
     private bool _isHubRelayGoogle;
     private bool _needsHostAccount;
-    private string _controlUrl = "http://127.0.0.1:8080/control";
+    private string _createAccountUrl = "create-host-account";
+    private string _localCreateAccountUrl = "http://127.0.0.1:8095/create-host-account";
     private PersistingComponentStateSubscription? _persistingSubscription;
     private IJSObjectReference? _authModule;
 
@@ -195,14 +196,39 @@ public partial class Login : IAsyncDisposable
             });
         }
 
-        if (this.AuditSettings?.IsDemo is not true
-            && !await this.UserAvailability.AnyUserExistsAsync().ConfigureAwait(true))
+        if (this.AuditSettings?.IsDemo is not true)
         {
-            this._needsHostAccount = true;
-            var port = HNMO.Interfaces.HostSettingsStore.TryLoad(
-                HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory))?.WebPort ?? 8080;
-            this._controlUrl = $"http://127.0.0.1:{port}/control";
-            return;
+            var saveDir = HostAccountReadyMarker.ResolveSaveDir(this.ServiceProvider);
+            var needsHostAccount = false;
+            var firstHostService = this.ServiceProvider.GetService<FirstHostAccountService>();
+            if (firstHostService is not null)
+            {
+                var state = await firstHostService.GetStateAsync().ConfigureAwait(true);
+                if (state.DatabaseReady && !state.NeedsFirstAccount)
+                {
+                    // 1.0.7 -> 1.0.8 upgrade: only persist marker after authoritative DB confirmation.
+                    HostAccountReadyMarker.EnsureWrittenIfMissing(saveDir, this.Logger);
+                }
+                else if (state.DatabaseReady && state.NeedsFirstAccount && !HostAccountReadyMarker.IsReady(saveDir))
+                {
+                    needsHostAccount = true;
+                }
+            }
+            else if (!HostAccountReadyMarker.IsReady(saveDir)
+                && !await this.UserAvailability.AnyUserExistsAsync().ConfigureAwait(true))
+            {
+                needsHostAccount = true;
+            }
+
+            if (needsHostAccount)
+            {
+                this._needsHostAccount = true;
+                var adminPort = HNMO.Interfaces.HostSettingsStore.TryLoad(
+                    HostAccountReadyMarker.ResolveSettingsPath(this.ServiceProvider))?.GetPrimaryAdminPort() ?? 8095;
+                this._createAccountUrl = "create-host-account";
+                this._localCreateAccountUrl = $"http://127.0.0.1:{adminPort}/create-host-account";
+                return;
+            }
         }
 
         this._googleErrorMessage = MapGoogleError(this.ErrorQuery);
@@ -385,6 +411,7 @@ public partial class Login : IAsyncDisposable
 
         // Without a page to return to everyone starts on the Dashboard; an Administrator sees the host section on it
         // at the top (the Host page was merged into the Dashboard, #506 Phase 2, i045).
+        // Per owner rule K1 (11 Dec), /finish-setup is never forced on login — it opens only from the Dashboard checklist.
         this.NavigationManager.NavigateTo(returnUrl, forceLoad: returnUrl.Length > 0);
     }
 
@@ -403,8 +430,16 @@ public partial class Login : IAsyncDisposable
             "google-requires-https" => Resources.GoogleSignInErrorRequiresHttps,
             "google-2fa-setup-required" => Resources.GoogleSignInErrorTwoFactorSetup,
             "google-account-disabled" => Resources.GoogleSignInErrorAccountDisabled,
+            "google-hub-account-disabled" => Resources.GoogleSignInErrorHubAccountDisabled,
+            "google-machine-owned" => Resources.GoogleSignInErrorMachineOwned,
             "google-locked-out" => Resources.GoogleSignInErrorLockedOut,
             "google-cancelled" => Resources.GoogleSignInErrorCancelled,
+            "google-cookie-missing" => Resources.GoogleSignInErrorCookieMissing,
+            "google-session-expired" => Resources.GoogleSignInErrorSessionExpired,
+            "google-state-mismatch" => Resources.GoogleSignInErrorStateMismatch,
+            "google-origin-mismatch" => Resources.GoogleSignInErrorOriginMismatch,
+            "google-missing-code" => Resources.GoogleSignInErrorMissingCode,
+            "google-exchange-failed" => Resources.GoogleSignInErrorExchangeFailed,
             _ => null,
         };
 

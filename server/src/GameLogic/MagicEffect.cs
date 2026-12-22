@@ -18,6 +18,7 @@ public class MagicEffect : AsyncDisposable
     private readonly Timer _finishTimer;
     private readonly Lock _timerSync = new();
     private long _finishAtTimestamp;
+    private bool _timerDisposed;
 
     /// <summary>
     /// Gets or sets the longest period of the timer. A <see cref="System.Threading.Timer"/> period is at most
@@ -124,14 +125,27 @@ public class MagicEffect : AsyncDisposable
     /// </summary>
     public void ResetTimer()
     {
+        if (!this.TryResetTimer())
+        {
+            throw new ObjectDisposedException(nameof(MagicEffect));
+        }
+    }
+
+    /// <summary>
+    /// Attempts to reset the timer if the effect has not been disposed or started disposing.
+    /// </summary>
+    /// <returns><see langword="true"/> if the timer was reset; otherwise <see langword="false"/>.</returns>
+    internal bool TryResetTimer()
+    {
         lock (this._timerSync)
         {
-            if (this.IsDisposed || this.IsDisposing)
+            if (this.IsDisposed || this.IsDisposing || this._timerDisposed)
             {
-                throw new ObjectDisposedException(nameof(MagicEffect));
+                return false;
             }
 
             this.ChangeTimer(this.Duration);
+            return true;
         }
     }
 
@@ -143,26 +157,64 @@ public class MagicEffect : AsyncDisposable
     {
         ArgumentOutOfRangeException.ThrowIfNegative(seconds);
 
+        if (!this.TryDecreaseTimer(seconds, skipExpired: false))
+        {
+            throw new ObjectDisposedException(nameof(MagicEffect));
+        }
+    }
+
+    /// <summary>
+    /// Attempts to decrease the timer by a given amount of <paramref name="seconds"/>, skipping disposed, disposing, or already expired effects.
+    /// </summary>
+    /// <param name="seconds">The seconds to decrease the timer for.</param>
+    /// <returns><see langword="true"/> if the timer was shortened; otherwise <see langword="false"/>.</returns>
+    internal bool TryDecreaseTimer(int seconds)
+        => this.TryDecreaseTimer(seconds, skipExpired: true);
+
+    private bool TryDecreaseTimer(int seconds, bool skipExpired)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(seconds);
+
         lock (this._timerSync)
         {
-            if (this.IsDisposed || this.IsDisposing)
+            if (this.IsDisposed || this.IsDisposing || this._timerDisposed)
             {
-                throw new ObjectDisposedException(nameof(MagicEffect));
+                return false;
             }
 
             var remainingTicks = Interlocked.Read(ref this._finishAtTimestamp) - Stopwatch.GetTimestamp();
+            if (skipExpired && remainingTicks <= 0)
+            {
+                return false;
+            }
+
             var remainingTime = remainingTicks > 0
                 ? TimeSpan.FromSeconds((double)remainingTicks / Stopwatch.Frequency)
                 : TimeSpan.Zero;
             var shortenedTime = remainingTime - TimeSpan.FromSeconds(seconds);
             this.ChangeTimer(shortenedTime > TimeSpan.Zero ? shortenedTime : TimeSpan.Zero);
+            return true;
         }
     }
 
     /// <inheritdoc/>
     protected override async ValueTask DisposeAsyncCore()
     {
-        await this._finishTimer.DisposeAsync().ConfigureAwait(false);
+        bool shouldDisposeTimer = false;
+        lock (this._timerSync)
+        {
+            if (!this._timerDisposed)
+            {
+                this._timerDisposed = true;
+                shouldDisposeTimer = true;
+            }
+        }
+
+        if (shouldDisposeTimer)
+        {
+            await this._finishTimer.DisposeAsync().ConfigureAwait(false);
+        }
+
         await this.OnEffectTimeOutAsync().ConfigureAwait(false);
         this.EffectTimeOut = null;
 
@@ -190,7 +242,7 @@ public class MagicEffect : AsyncDisposable
             {
                 // A long effect: one period of the timer is over, but not the effect.
                 var left = this.TimeLeft;
-                if (!this.IsDisposed && !this.IsDisposing && left > TimeSpan.Zero)
+                if (!this.IsDisposed && !this.IsDisposing && !this._timerDisposed && left > TimeSpan.Zero)
                 {
                     this._finishTimer.Change(TimerPeriod(left), Timeout.Infinite);
                     return;

@@ -6,7 +6,9 @@ namespace HNMO.GameLogic.Bots;
 
 using System.Collections.Concurrent;
 using System.Linq;
+using System.Threading;
 using HNMO.GameLogic.Offline;
+using HNMO.PlugIns;
 
 /// <summary>
 /// Manages the lifecycle of server-side bots.
@@ -25,6 +27,9 @@ public sealed class BotManager
     private readonly ConcurrentDictionary<string, BotPlayer> _bots = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentQueue<BotPlayer> _disconnectedToDispose = new();
     private readonly ConcurrentQueue<(string Login, byte Slot)> _disconnectedRespawns = new();
+    private readonly object _policyWatcherLock = new();
+    private PolicyWatcher? _policyWatcher;
+    private int _stopInProgress;
 
     /// <summary>
     /// Gets a snapshot of the currently active bots.
@@ -53,6 +58,13 @@ public sealed class BotManager
     public async ValueTask<bool> SpawnBotAsync(IGameContext gameContext, string loginName, byte? characterSlot = null, bool allowNonBotAccount = false)
     {
         if (string.IsNullOrWhiteSpace(loginName))
+        {
+            return false;
+        }
+
+        ArgumentNullException.ThrowIfNull(gameContext);
+        this.EnsurePolicyWatcher(gameContext.PlugInManager);
+        if (!HubFeatureGate.Default.IsFeatureAllowed("scale-bots:ai-bots"))
         {
             return false;
         }
@@ -483,6 +495,118 @@ public sealed class BotManager
     /// </summary>
     /// <param name="key">The key of the bot.</param>
     /// <param name="bot">The bot to drop.</param>
+    /// <summary>
+    /// Attaches live policy and plugin-deactivation watchers so active bots log out cleanly whenever
+    /// <see cref="BotFeaturePlugIn"/> is deactivated or <c>scale-bots:ai-bots</c> turns off.
+    /// </summary>
+    /// <param name="plugInManager">The plugin manager hosting <see cref="BotFeaturePlugIn"/>.</param>
+    public void EnsurePolicyWatcher(PlugInManager plugInManager)
+    {
+        ArgumentNullException.ThrowIfNull(plugInManager);
+        lock (this._policyWatcherLock)
+        {
+            if (this._policyWatcher is not null && this._policyWatcher.IsFor(plugInManager))
+            {
+                return;
+            }
+
+            this._policyWatcher?.Dispose();
+            this._policyWatcher = new PolicyWatcher(this, plugInManager);
+        }
+    }
+
+    private void TriggerStopOnPolicyRevoke()
+    {
+        if (Interlocked.CompareExchange(ref this._stopInProgress, 1, 0) != 0)
+        {
+            return;
+        }
+
+        _ = this.StopOnPolicyRevokeAsync();
+    }
+
+    private async Task StopOnPolicyRevokeAsync()
+    {
+        try
+        {
+            await this.StopAllAsync().ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // Keep background revocation handlers from surfacing unobserved faults.
+        }
+        finally
+        {
+            Interlocked.Exchange(ref this._stopInProgress, 0);
+        }
+    }
+
+    private sealed class PolicyWatcher : IDisposable
+    {
+        private readonly WeakReference<BotManager> _ownerRef;
+        private readonly WeakReference<PlugInManager> _plugInManagerRef;
+        private int _disposed;
+
+        public PolicyWatcher(BotManager owner, PlugInManager plugInManager)
+        {
+            this._ownerRef = new WeakReference<BotManager>(owner);
+            this._plugInManagerRef = new WeakReference<PlugInManager>(plugInManager);
+            plugInManager.PlugInDeactivated += this.OnPlugInDeactivated;
+            HubFeatureGate.Default.FeatureAvailabilityChanged += this.OnFeatureAvailabilityChanged;
+        }
+
+        public bool IsFor(PlugInManager plugInManager)
+            => this._plugInManagerRef.TryGetTarget(out var current) && ReferenceEquals(current, plugInManager);
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref this._disposed, 1) != 0)
+            {
+                return;
+            }
+
+            HubFeatureGate.Default.FeatureAvailabilityChanged -= this.OnFeatureAvailabilityChanged;
+            if (this._plugInManagerRef.TryGetTarget(out var manager))
+            {
+                manager.PlugInDeactivated -= this.OnPlugInDeactivated;
+            }
+        }
+
+        private void OnPlugInDeactivated(object? sender, PlugInEventArgs e)
+        {
+            if (e.PlugInType != typeof(BotFeaturePlugIn))
+            {
+                return;
+            }
+
+            if (this._ownerRef.TryGetTarget(out var owner))
+            {
+                owner.TriggerStopOnPolicyRevoke();
+            }
+            else
+            {
+                this.Dispose();
+            }
+        }
+
+        private void OnFeatureAvailabilityChanged(object? sender, EventArgs e)
+        {
+            if (HubFeatureGate.Default.IsFeatureAllowed("scale-bots:ai-bots"))
+            {
+                return;
+            }
+
+            if (this._ownerRef.TryGetTarget(out var owner))
+            {
+                owner.TriggerStopOnPolicyRevoke();
+            }
+            else
+            {
+                this.Dispose();
+            }
+        }
+    }
+
     private async ValueTask RemoveAndDisposeAsync(string key, BotPlayer bot)
     {
         this._bots.TryRemove(key, out _);

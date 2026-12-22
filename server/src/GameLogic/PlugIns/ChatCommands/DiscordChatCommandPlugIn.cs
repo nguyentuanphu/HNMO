@@ -25,6 +25,25 @@ public class DiscordChatCommandPlugIn : ChatCommandPlugInBase<DiscordChatCommand
 {
     private const string Command = "/discord";
 
+    private readonly DiscordIntegrationAction _action;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="DiscordChatCommandPlugIn"/> class.
+    /// </summary>
+    public DiscordChatCommandPlugIn()
+        : this(new DiscordIntegrationAction())
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="DiscordChatCommandPlugIn"/> class using a specific action instance (for tests).
+    /// </summary>
+    /// <param name="action">The Discord integration action providing the link code cooldown.</param>
+    internal DiscordChatCommandPlugIn(DiscordIntegrationAction action)
+    {
+        this._action = action;
+    }
+
     /// <inheritdoc />
     public override string Key => Command;
 
@@ -44,7 +63,24 @@ public class DiscordChatCommandPlugIn : ChatCommandPlugInBase<DiscordChatCommand
         switch (arguments.Action?.ToLowerInvariant())
         {
             case DiscordChatCommandArgs.LinkAction:
-                var code = await service.CreateCodeAsync(accountId, AccountLinkService.DiscordProvider, player.SelectedCharacter?.Name).ConfigureAwait(false);
+                if (!this._action.TryStartLinkCode(player, out var remaining, out var reservation))
+                {
+                    var remainingSeconds = Math.Max(1, (int)Math.Ceiling(remaining.TotalSeconds));
+                    await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.DiscordLinkCodeCooldown), remainingSeconds).ConfigureAwait(false);
+                    break;
+                }
+
+                string code;
+                try
+                {
+                    code = await service.CreateCodeAsync(accountId, AccountLinkService.DiscordProvider, player.SelectedCharacter?.Name).ConfigureAwait(false);
+                }
+                catch
+                {
+                    this._action.ReleaseLinkCodeCooldown(player, reservation);
+                    throw;
+                }
+
                 await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.DiscordLinkCode), code, (int)AccountLinkService.CodeValidity.TotalMinutes).ConfigureAwait(false);
                 break;
             case DiscordChatCommandArgs.UnlinkAction:

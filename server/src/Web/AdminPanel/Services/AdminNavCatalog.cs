@@ -23,6 +23,7 @@ public static class AdminNavCatalog
                 new("", "dashboard", "oi-dashboard", "Dashboard", "Bảng điều khiển", "Live players, setup checklist and realm health; for administrators also the host: is everything running, addresses, server plan, version, backup and problems.", "Thống kê trực tiếp, danh sách kiểm tra thiết lập và trạng thái máy chủ.", "server-control", "servers", "worlds"),
                 new("logged-in", "dashboard", "oi-pulse", "Online Accounts", "Tài khoản online", "See who is logged in right now and kick sessions.", "Xem tài khoản đang trực tuyến và ngắt kết nối.", "accounts", "bots", "chat-log"),
                 new("economy-dashboard", "dashboard", "oi-graph", "Economy & Alerts", "Kinh tế & Cảnh báo", "Daily Zen, coins, jewels trend charts and anomaly alerts.", "Biểu đồ xu hướng Zen, coin, ngọc và cảnh báo bất thường.", "market", "jewel-bank", "activity-log"),
+                new("finish-setup", "dashboard", "oi-check", "Finish setup", "Hoàn tất thiết lập", "Guided 3-step setup wizard: name, address and optional email; who can play (Hub link, seasons and optional player Google sign-up); payments, VIP and finish.", "Trình hướng dẫn thiết lập 3 bước: tên, địa chỉ và email tùy chọn; ai có thể chơi (liên kết Hub, các mùa và tùy chọn Google cho người chơi); thanh toán, VIP và hoàn tất.", "host-profile", "host-settings", "seasons"),
             ]),
         new(
             "profile",
@@ -30,7 +31,8 @@ public static class AdminNavCatalog
             "Host Profile",
             "Hồ sơ Host & Kinh doanh",
             [
-                new("host-profile", "profile", "oi-person", "Host profile", "Hồ sơ máy chủ", "Your server's public name, description, colors, community links, logo, and private account e-mail.", "Tên, mô tả, màu sắc, liên kết cộng đồng, logo công khai của server và e-mail riêng của tài khoản.", "website-appearance", "host-settings", "users") { SectionEn = "Identity & Mail", SectionVi = "Nhận diện & Email" },
+                new("brand", "profile", "oi-badge", "Brand & Identity", "Thương hiệu & Nhận diện", "One unified server name, short description, uploaded logo, colors, community links, and multi-surface preview.", "Một tên server thống nhất, mô tả ngắn, tải logo, màu sắc, liên kết cộng đồng và xem trước trên mọi giao diện.", "host-profile", "website-appearance", "seasons") { SectionEn = "Identity & Mail", SectionVi = "Nhận diện & Email" },
+                new("host-profile", "profile", "oi-person", "Host profile", "Hồ sơ máy chủ", "Private account e-mail, public address, phone QR code, and link to unified brand settings.", "E-mail riêng của tài khoản, địa chỉ công khai, mã QR điện thoại và liên kết tới cài đặt thương hiệu.", "brand", "website-appearance", "host-settings"),
                 new("website-appearance", "profile", "oi-brush", "Website appearance", "Giao diện website", "Pick the theme of the public website from previews of the six themes.", "Chọn giao diện của website công khai từ bản xem của sáu giao diện.", "host-profile", "news", "plugins"),
                 new("email-settings", "profile", "oi-envelope-closed", "Website Email (SMTP)", "Email Website (SMTP)", "Configure encrypted SMTP mail credentials for website verification.", "Cấu hình máy chủ gửi email SMTP mã hóa cho website.", "host-profile", "account/security", "users"),
                 new("server-plan", "profile", "oi-key", "Server plan", "Gói máy chủ", "Your plan, limits, offline .hnmo upload/paste, machine ID, and developer plan requests.", "Gói đang dùng, giới hạn, tải/dán tệp .hnmo, mã máy và yêu cầu gói từ nhà phát triển.", "host-settings", "seasons", "server-control") { SectionEn = "License & Plan", SectionVi = "Giấy phép & Gói dịch vụ", SearchKeywords = "licence license giấy phép bản quyền trial dùng thử renew gia hạn upgrade nâng cấp" },
@@ -41,7 +43,7 @@ public static class AdminNavCatalog
                 new("vip", "profile", "oi-star", "VIP Tiers & Coins", "Gói VIP & Xu", "Configure VIP Bronze/Silver/Gold tiers, EXP/Zen boosts, and daily coins.", "Cấu hình gói VIP Đồng/Bạc/Vàng, hệ số EXP/Zen và xu hàng ngày.", "servers", "cash-shop-catalog", "topup-milestones"),
                 new("coins-currencies", "profile", "oi-dollar", "Coins & currencies", "Xu & tiền tệ", "Goblin Points for play time and the coins and items allowed as player shop prices.", "Goblin Point theo thời gian chơi, và coin, vật phẩm được dùng làm giá trong cửa hàng cá nhân.", "cash-shop-catalog", "bank-topups", "onboarding-starter-kit"),
                 new("server-control", "profile", "oi-power-standby", "Server control", "Điều khiển máy chủ", "Stop HNMO; start, stop and restart each realm and local service, backups, ports and startup.", "Tắt HNMO; bật, tắt, khởi động lại từng cụm máy chủ và dịch vụ, sao lưu, cổng và khởi động cùng máy.", "host-settings", "server-logs", "seasons") { SectionEn = "Host Control & Infrastructure", SectionVi = "Điều hành & Hạ tầng Host" },
-                new("seasons", "profile", "oi-globe", "Seasons & Worlds", "Các Season & Thế giới", "Choose playable seasons (Season 6.3, Season 9, Arena, Classic) and inspect ports.", "Chọn các season hoạt động (Season 6.3, Season 9, Arena, Classic) và xem cổng.", "host-settings", "season-plan", "setup"),
+                new("seasons", "profile", "oi-globe", "Seasons & Worlds", "Các Season & Thế giới", "Choose playable seasons (Season 6.3, Season 9, Arena, Classic 0.97d) and inspect ports.", "Chọn các season hoạt động (Season 6.3, Season 9, Arena, Classic 0.97d) và xem cổng.", "host-settings", "season-plan", "setup"),
                 new("host-settings", "profile", "oi-wrench", "Host & Server Settings", "Cài đặt Host & Máy chủ", "Edit centralized ports, public/game addresses, bridge paths, timezone, update quiet time, and PostgreSQL.", "Cấu hình cổng, địa chỉ công khai, đường dẫn, múi giờ, giờ cập nhật và PostgreSQL.", "server-plan", "crash-watch", "setup"),
                 new("updates", "profile", "oi-data-transfer-download", "Updates", "Cập nhật", "Update HNMO (only the changed files) and apply the built-in updates of this season's game data.", "Cập nhật HNMO (chỉ tải file đã đổi) và áp dụng bản cập nhật có sẵn cho dữ liệu game của mùa này.", "config-captions", "setup", "servers"),
                 new("server-logs", "profile", "oi-terminal", "Logs", "Nhật ký", "The launcher's, game server's and database's logs live, every log file to read or download.", "Log trực tiếp của chương trình khởi động, máy chủ game và cơ sở dữ liệu, mọi tệp log để đọc hoặc tải.", "logging-configuration", "crash-watch", "db-log-retention"),
@@ -141,7 +143,7 @@ public static class AdminNavCatalog
                 new("chat-commands", "rules", "oi-terminal", "Chat Commands", "Lệnh chat", "Inspect available player and GM slash commands.", "Xem danh sách lệnh chat của người chơi và GM.", "plugins", "admin-guide", "banned-words"),
                 new("marriage", "rules", "oi-heart", "Marriage", "Kết hôn", "Configure /marry Devias ceremony, couples buffs, and web list.", "Cấu hình kết hôn tại Devias, buff cặp đôi và bảng công khai.", "custom-ranks", "party-options", "community"),
                 new("mounts", "rules", "oi-badge", "Mount Chain", "Chuỗi thú cưỡi", "Configure Golden Boss shards and Shift+U mount upgrades.", "Rơi mảnh từ Boss Hoàng Kim và nâng cấp thú cưỡi Shift+U.", "world-bosses-rankings", "leftovers", "item-definitions"),
-                new("content-activation", "rules", "oi-circle-check", "Content Activation", "Kích hoạt tính năng", "Quickly enable/disable major Season 6 maps, classes, and systems.", "Bật/tắt nhanh các bản đồ, lớp nhân vật và hệ thống Season 6.", "setup", "season-plan", "plugins"),
+                new("content-activation", "rules", "oi-circle-check", "Content Activation", "Kích hoạt tính năng", "Quickly enable/disable major Season 6 maps, classes, and systems.", "Bật/tắt nhanh các bản đồ, lớp nhân vật và hệ thống Season 6.", "setup", "season-plan", "plugins") { SearchKeywords = "Classic content" },
             ]),
         new(
             "items",
@@ -191,7 +193,7 @@ public static class AdminNavCatalog
                 new("test-tools", "system", "oi-beaker", "Test tools", "Công cụ thử nghiệm", "Test mode only: bulk test/GM accounts, simulated bots, and safe test-data cleanup.", "Chỉ ở chế độ thử nghiệm: tạo hàng loạt tài khoản thử/GM, bot mô phỏng và dọn dữ liệu thử.", "stripe", "bots", "audit"),
                 new("import-server", "system", "oi-cloud-upload", "Import Another Server", "Nhập dữ liệu máy chủ khác", "Dry-run and import accounts, characters, shops, and drops safely.", "Xem thử và nhập tài khoản, nhân vật, shop từ máy chủ cũ.", "worlds", "setup", "maintenance-tools"),
                 new("plugins", "system", "oi-puzzle-piece", "Plug-ins", "Quản lý Plug-in", "Enable/disable server extensions and edit raw plug-in JSON.", "Bật/tắt các plug-in mở rộng và sửa cấu hình chi tiết.", "chat-commands", "content-activation", "host-settings"),
-                new("setup", "system", "oi-cog", "Setup & Initialization", "Khởi tạo dữ liệu", "Install database versions (0.75 / Season 6) and seed data.", "Cài đặt dữ liệu ban đầu và phiên bản Season 6.", "updates", "worlds", "admin-guide") { SectionEn = "Developer tools", SectionVi = "Công cụ nhà phát triển" },
+                new("setup", "system", "oi-cog", "Setup & Initialization", "Khởi tạo dữ liệu", "Install database versions (0.75 / 0.97d / Season 6) and seed data.", "Cài đặt dữ liệu ban đầu và phiên bản 0.75 / 0.97d / Season 6.", "updates", "worlds", "admin-guide") { SectionEn = "Developer tools", SectionVi = "Công cụ nhà phát triển" },
                 new("logging-configuration", "system", "oi-signal", "Logging Levels", "Cấu hình mức log", "Adjust Serilog verbosity per subsystem.", "Tùy chỉnh mức độ ghi nhận log theo từng phân hệ.", "server-logs", "network-analyzer", "host-settings"),
                 new("network-analyzer", "system", "oi-pulse", "Packet Analyzer", "Phân tích gói tin", "Inspect live/archived packets sent between client and server.", "Theo dõi gói tin trực tiếp giữa web client và game server.", "chat-commands", "server-logs", "servers"),
                 new("config-captions", "system", "oi-globe", "Translations & Captions", "Dịch thuật cấu hình", "Link or refresh bilingual captions across game items/maps.", "Cập nhật và đồng bộ bản dịch vật phẩm, bản đồ.", "updates", "item-definitions", "admin-guide"),
@@ -221,6 +223,7 @@ public static class AdminNavCatalog
     private static readonly Dictionary<string, AdminNavScope> ScopeOverrides = new(StringComparer.OrdinalIgnoreCase)
     {
         ["server-control"] = AdminNavScope.Shared,
+        ["finish-setup"] = AdminNavScope.Shared,
         ["seasons"] = AdminNavScope.Shared,
         ["host-settings"] = AdminNavScope.Shared,
         ["crash-watch"] = AdminNavScope.Shared,
@@ -245,6 +248,16 @@ public static class AdminNavCatalog
         ["arena"] = ([HnmoSeasonInstance.Arena], true),
         ["s9-systems"] = ([HnmoSeasonInstance.SeasonNine], true),
         ["mounts"] = ([HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine], true),
+        ["cash-shop-catalog"] = ([HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine, HnmoSeasonInstance.Classic], true),
+        ["gremory-case"] = ([HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine], true),
+        ["castle-siege"] = ([HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine, HnmoSeasonInstance.Classic], true),
+        ["season-plan"] = ([HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine], true),
+        ["leftovers"] = ([HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine], true),
+        ["talismans"] = ([HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine], true),
+        ["content-activation"] = ([HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine, HnmoSeasonInstance.Classic], true),
+        ["jewel-bank"] = ([HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine], true),
+        ["market"] = ([HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine], true),
+        ["escrow-contracts"] = ([HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine], true),
         ["s9-events"] = ([HnmoSeasonInstance.SeasonNine], false),
     };
 

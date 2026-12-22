@@ -9,48 +9,69 @@ using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.CashShop;
+using HNMO.Interfaces;
 using HNMO.Persistence;
-using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Properties;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components.Toast;
 using HNMO.Web.Shared.Services;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.QuickGrid;
 using Microsoft.AspNetCore.Components.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 
 /// <summary>
-/// The page which edits the packages and products of the cash shop.
+/// The visual card-grid page which edits the packages and products of the cash shop.
 /// </summary>
 /// <remarks>
 /// The game client shows the catalog of its own script files, so this page only edits the server side
-/// of it: what is for sale, which items are delivered and the prices which are charged.
+/// of it: what is for sale, which items are delivered and the prices which are charged, while preserving
+/// the exact <see cref="CashShopConfiguration"/>, <see cref="CashShopPackage"/> and <see cref="CashShopProduct"/> schema.
 /// </remarks>
 public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
 {
-    /// <summary>
-    /// The text of a grid cell without value. A grid row with an empty cell is hidden by the shared grid style.
-    /// </summary>
     private const string NoValue = "–";
-
-    private readonly PaginationState _pagination = new() { ItemsPerPage = 20 };
+    private const string EditorScriptPath = "./_content/HNMO.Web.AdminPanel/js/cash-shop-catalog.js";
+    private const int CardsPerPage = 18;
+    private const int MaxDurationHours = 876_000;
 
     private CancellationTokenSource? _disposeCts;
     private IDisposable? _navigationLockDisposable;
     private IContext? _persistenceContext;
     private CashShopConfiguration? _configuration;
     private CashShopPackage? _selectedPackage;
-    private CashShopProduct? _activeProduct;
-    private IReadOnlyList<ItemDefinition> _itemDefinitions = [];
-    private IReadOnlyList<CharacterClass> _classes = [];
+    private IReadOnlyList<ItemDefinition> _gameItems = [];
+    private IReadOnlyList<CharacterClass> _characterClasses = [];
+    private string _searchText = string.Empty;
+    private CashShopCategory _selectedCategory = CashShopCategory.All;
+    private CashShopCoinType? _coinFilter;
+    private bool _onlyForSale;
+    private bool _showAllPackages;
+    private int _pageIndex;
+    private bool _isLoading = true;
     private bool _isCashShopEnabled;
     private bool _isClassic097d;
-    private string _searchText = string.Empty;
-    private bool _onlyForSale;
-    private bool _isLoading = true;
+
+    private string? _confirmDeletePackageKey;
+    private string? _confirmDeleteProductKey;
+    private string? _saveValidationError;
+
+    private ElementReference _rootElement;
+    private DotNetObjectReference<CashShopCatalog>? _selfDotNetRef;
+    private IJSObjectReference? _jsModule;
+    private IJSObjectReference? _dragDropHandle;
+    private bool _dragDropAttached;
+
+    private enum CashShopCategory
+    {
+        All,
+        Bundles,
+        SealsBoosts,
+        EquipmentJewels,
+        PetsUtility,
+    }
 
     [Inject]
     private IDataSource<GameConfiguration> DataSource { get; set; } = null!;
@@ -73,17 +94,106 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
     [Inject]
     private ILogger<CashShopCatalog> Logger { get; set; } = null!;
 
-    private GameVersion? MaxAllowedItemVersion => this._isClassic097d ? GameVersion.Version097d : null;
+    /// <summary>Gets or sets an optional override forcing Classic 0.97d catalog defaults in tests.</summary>
+    [Parameter]
+    public bool? ClassicModeOverride { get; set; }
 
-    private IQueryable<CashShopPackage>? FilteredPackages => this._configuration?.Packages
+    private bool IsClassicSeason =>
+        this.ClassicModeOverride
+        ?? (this._isClassic097d
+            || HNMO.GameLogic.PlugIns.ClassicRules.Active
+            || CashShopCatalogCheck.IsClassic097dConfiguration(AdminPanelSeason.Of(this.ServiceProvider)));
+
+    private IReadOnlyList<ItemDefinition> PickerDefinitions => this.IsClassicSeason
+        ? this._gameItems.Where(CashShopCatalogCheck.IsAllowedInClassic097d).ToList()
+        : this._gameItems.Where(item => item.IsActive).ToList();
+
+    private IReadOnlyList<CashShopPackage> OrderedPackages => this._configuration is null
+        ? []
+        : this._configuration.Packages.OrderBy(p => p.PackageSequence).ToList();
+
+    private IReadOnlyList<CashShopPackage> SearchFilteredPackages => this.OrderedPackages
         .Where(p => !this._onlyForSale || p.IsForSale)
-        .Where(p => string.IsNullOrWhiteSpace(this._searchText)
-                    || GetPackageName(p).Contains(this._searchText, StringComparison.OrdinalIgnoreCase)
-                    || p.Name.ValueInNeutralLanguage.Contains(this._searchText, StringComparison.OrdinalIgnoreCase)
-                    || p.Products.Any(prod => GetItemDisplayName(prod.ItemDefinition).Contains(this._searchText, StringComparison.OrdinalIgnoreCase))
-                    || p.PackageSequence.ToString() == this._searchText.Trim())
-        .OrderBy(p => p.PackageSequence)
-        .AsQueryable();
+        .Where(p => this._coinFilter is null || p.CoinType == this._coinFilter.Value)
+        .Where(this.MatchesSearch)
+        .ToList();
+
+    private IReadOnlyList<CashShopPackage> FilteredPackages => this._selectedCategory == CashShopCategory.All
+        ? this.SearchFilteredPackages
+        : this.SearchFilteredPackages.Where(p => CategorizePackage(p) == this._selectedCategory).ToList();
+
+    private int TotalPages => this._showAllPackages
+        ? 1
+        : Math.Max(1, (this.FilteredPackages.Count + CardsPerPage - 1) / CardsPerPage);
+
+    private int CurrentPageIndex => Math.Clamp(this._pageIndex, 0, this.TotalPages - 1);
+
+    private IReadOnlyList<CashShopPackage> PagedPackages => this._showAllPackages
+        ? this.FilteredPackages
+        : this.FilteredPackages.Skip(this.CurrentPageIndex * CardsPerPage).Take(CardsPerPage).ToList();
+
+    private int IssuePackageCount => this._configuration is null
+        ? 0
+        : this._configuration.Packages.Count(p => CashShopCatalogCheck.GetIssues(this._configuration, p, this.IsClassicSeason).Count > 0);
+
+    private int SellablePackageCount => this._configuration is null
+        ? 0
+        : this._configuration.Packages.Count(p => CashShopCatalogCheck.IsSellable(p, this.IsClassicSeason));
+
+    /// <summary>
+    /// Reorders two packages cleanly after a drag-and-drop operation, updating their <see cref="CashShopPackage.PackageSequence"/> values.
+    /// </summary>
+    /// <param name="sourceKey">The dragged package key.</param>
+    /// <param name="targetKey">The target package key.</param>
+    /// <returns>The async task.</returns>
+    [JSInvokable]
+    public Task OnPackageReorderedAsync(string sourceKey, string targetKey)
+    {
+        var visible = this.FilteredPackages.ToList();
+        var fromIndex = visible.FindIndex(p => PackageKey(p) == sourceKey);
+        var toIndex = visible.FindIndex(p => PackageKey(p) == targetKey);
+        if (fromIndex < 0 || toIndex < 0 || fromIndex == toIndex)
+        {
+            return Task.CompletedTask;
+        }
+
+        var moved = visible[fromIndex];
+        visible.RemoveAt(fromIndex);
+        visible.Insert(toIndex, moved);
+        ApplyReorderedPackageSequences(visible);
+        this.StateHasChanged();
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Reorders two products within the selected package after a drag-and-drop operation, updating <see cref="CashShopProduct.PriceSequence"/>.
+    /// </summary>
+    /// <param name="sourceKey">The dragged product key.</param>
+    /// <param name="targetKey">The target product key.</param>
+    /// <returns>The async task.</returns>
+    [JSInvokable]
+    public Task OnProductReorderedAsync(string sourceKey, string targetKey)
+    {
+        if (this._selectedPackage is not { } package)
+        {
+            return Task.CompletedTask;
+        }
+
+        var products = package.Products.OrderBy(p => p.PriceSequence).ToList();
+        var fromIndex = products.FindIndex(p => ProductKey(p) == sourceKey);
+        var toIndex = products.FindIndex(p => ProductKey(p) == targetKey);
+        if (fromIndex < 0 || toIndex < 0 || fromIndex == toIndex)
+        {
+            return Task.CompletedTask;
+        }
+
+        var moved = products[fromIndex];
+        products.RemoveAt(fromIndex);
+        products.Insert(toIndex, moved);
+        ApplyReorderedPriceSequences(products);
+        this.StateHasChanged();
+        return Task.CompletedTask;
+    }
 
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
@@ -93,6 +203,8 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
         await (this._disposeCts?.CancelAsync() ?? Task.CompletedTask).ConfigureAwait(false);
         this._disposeCts?.Dispose();
         this._disposeCts = null;
+
+        await this.DisposeDragDropAsync().ConfigureAwait(false);
 
         // The data source is shared, so unsaved changes would be saved by the next page which saves.
         // The navigation handler only catches navigation within the panel, not a closed tab or a reload.
@@ -112,76 +224,250 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
     /// <inheritdoc />
     protected override async Task OnParametersSetAsync()
     {
+        await (this._disposeCts?.CancelAsync() ?? Task.CompletedTask).ConfigureAwait(true);
+        this._disposeCts?.Dispose();
         this._disposeCts = new CancellationTokenSource();
         await this.LoadDataAsync(this._disposeCts.Token).ConfigureAwait(true);
         await base.OnParametersSetAsync().ConfigureAwait(true);
     }
 
+    /// <inheritdoc />
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!this._dragDropAttached && this._isCashShopEnabled && !this._isLoading && this._configuration is not null)
+        {
+            await this.AttachDragDropAsync().ConfigureAwait(true);
+        }
+
+        await base.OnAfterRenderAsync(firstRender).ConfigureAwait(true);
+    }
+
+    private static CultureInfo EffectiveUiCulture() =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+            ? CultureInfo.GetCultureInfo("vi")
+            : CultureInfo.GetCultureInfo("en");
+
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 
-    private static string GetPackageName(CashShopPackage package) => package.Name.GetTranslation(CultureInfo.CurrentUICulture) ?? string.Empty;
+    private static string PackageKey(CashShopPackage package) =>
+        package is IIdentifiable id && id.Id != Guid.Empty
+            ? id.Id.ToString("N")
+            : FormattableString.Invariant($"obj:{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(package)}");
 
-    private static string GetItemDisplayName(ItemDefinition? item)
+    private static string ProductKey(CashShopProduct product) =>
+        product is IIdentifiable id && id.Id != Guid.Empty
+            ? id.Id.ToString("N")
+            : FormattableString.Invariant($"obj:{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(product)}");
+
+    private static string GetPackageName(CashShopPackage package) =>
+        package.Name.GetTranslation(EffectiveUiCulture()) ?? string.Empty;
+
+    private static string GetSecondaryPackageName(CashShopPackage package)
+    {
+        var current = GetPackageName(package);
+        var isVietnamese = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+        var altCulture = CultureInfo.GetCultureInfo(isVietnamese ? "en" : "vi");
+        var alt = isVietnamese
+            ? package.Name.ValueInNeutralLanguage
+            : package.Name.GetOwnTranslation(altCulture);
+
+        return string.IsNullOrWhiteSpace(alt) || string.Equals(alt, current, StringComparison.Ordinal)
+            ? string.Empty
+            : alt;
+    }
+
+    private static string GetItemCaption(ItemDefinition? item)
     {
         if (item is null)
         {
-            return NoValue;
+            return string.Empty;
         }
 
-        var localized = item.Name.ToString();
-        if (!string.IsNullOrWhiteSpace(localized))
-        {
-            return localized;
-        }
-
-        if (!string.IsNullOrWhiteSpace(item.Name.ValueInNeutralLanguage))
-        {
-            return item.Name.ValueInNeutralLanguage;
-        }
-
-        return $"{item.Group}:{item.Number}";
+        var localized = item.Name.GetTranslation(EffectiveUiCulture());
+        return FormattableString.Invariant($"{localized} ({item.Group}, {item.Number})");
     }
 
-    private static string? GetItemIconUrl(ItemDefinition? item) =>
-        item is null ? null : $"_content/HNMO.Web.ItemEditor/img/items/item_{item.Group}_{item.Number}_0.png";
+    private static string GetItemIconUrl(ItemDefinition item) =>
+        FormattableString.Invariant($"_content/HNMO.Web.ItemEditor/img/items/item_{item.Group}_{item.Number}_0.png");
 
-    private static string GetPackageItemSummary(CashShopPackage package)
+    private static ItemDefinition? GetPrimaryItem(CashShopPackage package) =>
+        package.Products.OrderBy(p => p.PriceSequence).Select(p => p.ItemDefinition).FirstOrDefault(item => item is not null);
+
+    private static CashShopCategory CategorizePackage(CashShopPackage package)
     {
-        var first = package.Products.OrderBy(p => p.PriceSequence).FirstOrDefault(p => p.ItemDefinition is not null)?.ItemDefinition;
-        if (first is null)
+        if (package.IsBundle)
         {
-            return NoValue;
+            return CashShopCategory.Bundles;
         }
 
-        var name = GetItemDisplayName(first);
-        return package.Products.Count > 1 ? $"{name} (+{package.Products.Count - 1})" : name;
+        var primaryProduct = package.Products.OrderBy(p => p.PriceSequence).FirstOrDefault();
+        var item = primaryProduct?.ItemDefinition;
+        if (item is null)
+        {
+            return primaryProduct is { Duration.Ticks: > 0 } ? CashShopCategory.SealsBoosts : CashShopCategory.PetsUtility;
+        }
+
+        if (item.Group <= 12
+            || (item.Group == 14 && item.Number is 13 or 14 or 16 or 22 or 31 or 41 or 42 or 53 or 96))
+        {
+            return CashShopCategory.EquipmentJewels;
+        }
+
+        if ((item.Group == 13 && item.Number is >= 43 and <= 48 or 52 or >= 62 and <= 65 or >= 93 and <= 96 or >= 103 and <= 105 or >= 116 and <= 121 or 124)
+            || (item.Group == 14 && item.Number is >= 70 and <= 90 or >= 97 and <= 100 or >= 140 and <= 144)
+            || primaryProduct is { Duration.Ticks: > 0 })
+        {
+            return CashShopCategory.SealsBoosts;
+        }
+
+        return CashShopCategory.PetsUtility;
     }
 
-    private static string GetFlagText(bool value) => value ? "✓" : NoValue;
+    private static string GetCategoryTabId(CashShopCategory category) => category switch
+    {
+        CashShopCategory.Bundles => "cashshop-tab-bundles",
+        CashShopCategory.SealsBoosts => "cashshop-tab-seals",
+        CashShopCategory.EquipmentJewels => "cashshop-tab-equipment",
+        CashShopCategory.PetsUtility => "cashshop-tab-utility",
+        _ => "cashshop-tab-all",
+    };
+
+    private static string GetCategoryLabel(CashShopCategory category) => category switch
+    {
+        CashShopCategory.Bundles => L("Bundles", "Gói trọn bộ"),
+        CashShopCategory.SealsBoosts => L("Seals & Boosts", "Ấn & Tăng tốc"),
+        CashShopCategory.EquipmentJewels => L("Equipment & Jewels", "Trang bị & Ngọc"),
+        CashShopCategory.PetsUtility => L("Pets & Utility", "Thú nuôi & Tiện ích"),
+        _ => L("All", "Tất cả"),
+    };
+
+    private static string GetCoinBadgeClass(CashShopCoinType coinType) => coinType switch
+    {
+        CashShopCoinType.WCoinP => "cashshop-coin-badge--wcoinp",
+        CashShopCoinType.GoblinPoints => "cashshop-coin-badge--goblin",
+        _ => "cashshop-coin-badge--wcoinc",
+    };
 
     private static string GetPriceText(CashShopPackage package)
     {
         if (package.IsBundle)
         {
-            return package.Price.ToString("N0");
+            return package.Price.ToString("N0", CultureInfo.CurrentCulture);
         }
 
         var prices = package.Products.Select(p => p.Price).Distinct().Order().ToList();
         return prices.Count switch
         {
             0 => NoValue,
-            1 => prices[0].ToString("N0"),
+            1 => prices[0].ToString("N0", CultureInfo.CurrentCulture),
             _ => $"{prices[0]:N0} – {prices[^1]:N0}",
         };
     }
 
     private static void SetDurationHours(CashShopProduct product, object? value)
     {
-        if (int.TryParse(value?.ToString(), out var hours))
+        var raw = value?.ToString()?.Trim();
+        if (string.IsNullOrEmpty(raw))
         {
-            product.Duration = TimeSpan.FromHours(Math.Max(hours, 0));
+            return;
         }
+
+        if (decimal.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var hours))
+        {
+            var clamped = hours <= 0m ? 0L : hours >= MaxDurationHours ? MaxDurationHours : (long)hours;
+            product.Duration = TimeSpan.FromHours(clamped);
+            return;
+        }
+
+        if (raw.StartsWith('-') && raw.Length > 1 && raw[1..].All(char.IsAsciiDigit))
+        {
+            product.Duration = TimeSpan.Zero;
+        }
+        else if (raw.TrimStart('+') is { Length: > 0 } positive && positive.All(char.IsAsciiDigit))
+        {
+            product.Duration = TimeSpan.FromHours(MaxDurationHours);
+        }
+    }
+
+    private static void ApplyReorderedPackageSequences(IReadOnlyList<CashShopPackage> reordered)
+    {
+        if (reordered.Count == 0)
+        {
+            return;
+        }
+
+        var slots = reordered.Select(p => p.PackageSequence).Order().ToList();
+        for (var i = 1; i < slots.Count; i++)
+        {
+            if (slots[i] <= slots[i - 1])
+            {
+                slots[i] = slots[i - 1] + 1;
+            }
+        }
+
+        for (var i = 0; i < reordered.Count; i++)
+        {
+            reordered[i].PackageSequence = slots[i];
+        }
+    }
+
+    private static void ApplyReorderedPriceSequences(IReadOnlyList<CashShopProduct> reordered)
+    {
+        if (reordered.Count == 0)
+        {
+            return;
+        }
+
+        var slots = reordered.Select(p => p.PriceSequence).Order().ToList();
+        for (var i = 1; i < slots.Count; i++)
+        {
+            if (slots[i] <= slots[i - 1])
+            {
+                slots[i] = slots[i - 1] + 1;
+            }
+        }
+
+        for (var i = 0; i < reordered.Count; i++)
+        {
+            reordered[i].PriceSequence = slots[i];
+        }
+    }
+
+    private bool MatchesSearch(CashShopPackage package)
+    {
+        if (string.IsNullOrWhiteSpace(this._searchText))
+        {
+            return true;
+        }
+
+        var term = this._searchText.Trim();
+        var vi = CultureInfo.GetCultureInfo("vi");
+        return GetPackageName(package).Contains(term, StringComparison.OrdinalIgnoreCase)
+               || package.Name.ValueInNeutralLanguage.Contains(term, StringComparison.OrdinalIgnoreCase)
+               || (package.Name.GetOwnTranslation(vi)?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
+               || package.PackageSequence.ToString(CultureInfo.InvariantCulture) == term
+               || package.Products.Any(p => p.ItemDefinition is { } item
+                                            && (item.Name.ValueInNeutralLanguage.Contains(term, StringComparison.OrdinalIgnoreCase)
+                                                || (item.Name.GetOwnTranslation(vi)?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)));
+    }
+
+    private int CountForCategory(CashShopCategory category) => category == CashShopCategory.All
+        ? this.SearchFilteredPackages.Count
+        : this.SearchFilteredPackages.Count(p => CategorizePackage(p) == category);
+
+    private ISet<(byte Group, short Number)> PackageStockedItems(CashShopPackage package) =>
+        package.Products
+            .Where(p => p.ItemDefinition is not null)
+            .Select(p => (p.ItemDefinition!.Group, p.ItemDefinition.Number))
+            .ToHashSet();
+
+    private async Task<IEnumerable<ItemDefinition>> SearchItemsAsync(string searchText)
+    {
+        var results = await this.LookupController.GetSuggestionsAsync<ItemDefinition>(searchText, this._persistenceContext).ConfigureAwait(true);
+        return this.IsClassicSeason
+            ? results.Where(CashShopCatalogCheck.IsAllowedInClassic097d)
+            : results.Where(item => item.IsActive);
     }
 
     private async Task LoadDataAsync(CancellationToken cancellationToken)
@@ -192,17 +478,10 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
             this._persistenceContext = await this.DataSource.GetContextAsync(cancellationToken).ConfigureAwait(true);
             var gameConfiguration = await this.DataSource.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(true);
             this._configuration = gameConfiguration.CashShopConfiguration;
+            this._gameItems = gameConfiguration.Items.ToList();
+            this._characterClasses = gameConfiguration.CharacterClasses.ToList();
             this._isClassic097d = CashShopCatalogCheck.IsClassic097dConfiguration(gameConfiguration);
-            this._classes = gameConfiguration.CharacterClasses
-                .Where(c => !this._isClassic097d || c.IntroducedIn <= GameVersion.Version097d)
-                .OrderBy(c => c.Number)
-                .ToList();
-            this._itemDefinitions = gameConfiguration.Items
-                .Where(i => i.IsActive && (!this._isClassic097d || i.IntroducedIn <= GameVersion.Version097d))
-                .OrderBy(i => i.Group)
-                .ThenBy(i => i.Number)
-                .ToList();
-            this._isCashShopEnabled = await this.ResolveCashShopEnabledAsync(gameConfiguration, cancellationToken).ConfigureAwait(true);
+            this._isCashShopEnabled = await this.ReadCashShopEnabledAsync(gameConfiguration, cancellationToken).ConfigureAwait(true);
         }
         catch (OperationCanceledException)
         {
@@ -217,6 +496,92 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
         {
             this._isLoading = false;
         }
+    }
+
+    private async Task<bool> ReadCashShopEnabledAsync(GameConfiguration gameConfiguration, CancellationToken cancellationToken)
+    {
+        var provider = this.ServiceProvider.GetService<IPersistenceContextProvider>();
+        if (provider is not null)
+        {
+            try
+            {
+                using var probe = provider.CreateNewTypedContext(typeof(HNMO.PlugIns.PlugInConfiguration), false);
+                if (probe is not null)
+                {
+                    var (exists, active, _) = await PlugInSettings.ReadStoredAsync<CashShopSettings>(provider, typeof(CashShopFeaturePlugIn), cancellationToken).ConfigureAwait(true);
+                    if (exists)
+                    {
+                        return active;
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException)
+            {
+                // Fall back to the loaded configuration's plugin collection below.
+            }
+        }
+
+        var inConfig = gameConfiguration.PlugInConfigurations.FirstOrDefault(p => p.TypeId == typeof(CashShopFeaturePlugIn).GUID);
+        if (inConfig is not null)
+        {
+            return inConfig.IsActive;
+        }
+
+        return false;
+    }
+
+    private async Task OnCashShopActiveChangedAsync(bool enabled)
+    {
+        this._isCashShopEnabled = enabled;
+        this._confirmDeletePackageKey = null;
+        this._confirmDeleteProductKey = null;
+        if (!enabled)
+        {
+            this._selectedPackage = null;
+            await this.DisposeDragDropAsync().ConfigureAwait(true);
+        }
+    }
+
+    private async Task AttachDragDropAsync()
+    {
+        try
+        {
+            this._selfDotNetRef ??= DotNetObjectReference.Create(this);
+            this._jsModule ??= await this.JavaScript.InvokeAsync<IJSObjectReference>("import", EditorScriptPath).ConfigureAwait(true);
+            this._dragDropHandle = await this._jsModule.InvokeAsync<IJSObjectReference>("mountCashShopDragDrop", this._rootElement, this._selfDotNetRef).ConfigureAwait(true);
+            this._dragDropAttached = true;
+        }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or ObjectDisposedException or JSDisconnectedException)
+        {
+            // Loose bUnit JS mocks or disconnected circuits skip runtime drag-drop safely; button move controls remain usable.
+        }
+    }
+
+    private async Task DisposeDragDropAsync()
+    {
+        this._dragDropAttached = false;
+        try
+        {
+            if (this._dragDropHandle is not null)
+            {
+                await this._dragDropHandle.InvokeVoidAsync("dispose").ConfigureAwait(false);
+                await this._dragDropHandle.DisposeAsync().ConfigureAwait(false);
+                this._dragDropHandle = null;
+            }
+
+            if (this._jsModule is not null)
+            {
+                await this._jsModule.DisposeAsync().ConfigureAwait(false);
+                this._jsModule = null;
+            }
+        }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or ObjectDisposedException or JSDisconnectedException)
+        {
+            // Safe ignore during teardown or loose mock execution.
+        }
+
+        this._selfDotNetRef?.Dispose();
+        this._selfDotNetRef = null;
     }
 
     private async ValueTask OnBeforeInternalNavigationAsync(LocationChangingContext context)
@@ -236,58 +601,56 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
         }
     }
 
-    private async Task<bool> ResolveCashShopEnabledAsync(GameConfiguration gameConfiguration, CancellationToken cancellationToken)
+    private void OnSearchInput(ChangeEventArgs args)
     {
-        if (this.ServiceProvider.GetService(typeof(IPersistenceContextProvider)) is IPersistenceContextProvider persistence)
-        {
-            try
-            {
-                using var probe = persistence.CreateNewTypedContext(typeof(PlugInConfiguration), false);
-                if (probe is not null)
-                {
-                    var (exists, active, _) = await PlugInSettings.ReadStoredAsync<CashShopSettings>(
-                        persistence,
-                        typeof(CashShopFeaturePlugIn),
-                        cancellationToken).ConfigureAwait(true);
-                    if (exists)
-                    {
-                        return active;
-                    }
-                }
-            }
-            catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException)
-            {
-                // Fall back to the loaded configuration's plugin collection below.
-            }
-        }
-
-        return gameConfiguration.PlugInConfigurations
-            .FirstOrDefault(p => p.TypeId == typeof(CashShopFeaturePlugIn).GUID)
-            ?.IsActive ?? false;
+        this._searchText = args.Value?.ToString() ?? string.Empty;
+        this._pageIndex = 0;
     }
 
-    private Task OnCashShopSwitchedAsync(bool enabled)
+    private void SelectCategory(CashShopCategory category)
     {
-        this._isCashShopEnabled = enabled;
-        if (!enabled)
-        {
-            this._selectedPackage = null;
-            this._activeProduct = null;
-        }
+        this._selectedCategory = category;
+        this._pageIndex = 0;
+    }
 
-        return Task.CompletedTask;
+    private void SelectCoinFilter(CashShopCoinType? coinType)
+    {
+        this._coinFilter = coinType;
+        this._pageIndex = 0;
+    }
+
+    private void OnOnlyForSaleChanged(ChangeEventArgs args)
+    {
+        this._onlyForSale = args.Value is true || string.Equals(args.Value?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+        this._pageIndex = 0;
+    }
+
+    private void SetPage(int pageIndex)
+    {
+        this._showAllPackages = false;
+        this._pageIndex = Math.Clamp(pageIndex, 0, this.TotalPages - 1);
+    }
+
+    private void ToggleShowAllPackages()
+    {
+        this._showAllPackages = !this._showAllPackages;
+        this._pageIndex = 0;
     }
 
     private void OnEditPackage(CashShopPackage package)
     {
+        this._confirmDeletePackageKey = null;
+        this._confirmDeleteProductKey = null;
+        this._saveValidationError = null;
         this._selectedPackage = package;
-        this._activeProduct = package.Products.OrderBy(p => p.PriceSequence).FirstOrDefault(p => p.ItemDefinition is null);
     }
 
     private void OnBackToList()
     {
+        this._confirmDeletePackageKey = null;
+        this._confirmDeleteProductKey = null;
+        this._saveValidationError = null;
         this._selectedPackage = null;
-        this._activeProduct = null;
     }
 
     private void OnAddPackage()
@@ -299,65 +662,132 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
 
         var package = context.CreateNew<CashShopPackage>();
         package.PackageSequence = configuration.Packages.Select(p => p.PackageSequence).DefaultIfEmpty().Max() + 1;
+        package.CoinType = CashShopCoinType.WCoinC;
+        package.IsForSale = true;
         configuration.Packages.Add(package);
+        this._selectedCategory = CashShopCategory.All;
+        this._coinFilter = null;
+        this._pageIndex = 0;
+        this._saveValidationError = null;
         this._selectedPackage = package;
-        this._activeProduct = null;
     }
 
-    private CashShopProduct? OnAddProduct(CashShopPackage package)
+    private void MovePackage(CashShopPackage package, int delta)
+    {
+        var visible = this.FilteredPackages.ToList();
+        var index = visible.IndexOf(package);
+        var nextIndex = index + delta;
+        if (index < 0 || nextIndex < 0 || nextIndex >= visible.Count)
+        {
+            return;
+        }
+
+        visible.RemoveAt(index);
+        visible.Insert(nextIndex, package);
+        ApplyReorderedPackageSequences(visible);
+    }
+
+    private void MoveProduct(CashShopPackage package, CashShopProduct product, int delta)
+    {
+        var products = package.Products.OrderBy(p => p.PriceSequence).ToList();
+        var index = products.IndexOf(product);
+        var nextIndex = index + delta;
+        if (index < 0 || nextIndex < 0 || nextIndex >= products.Count)
+        {
+            return;
+        }
+
+        products.RemoveAt(index);
+        products.Insert(nextIndex, product);
+        ApplyReorderedPriceSequences(products);
+    }
+
+    private void OnAddProduct(CashShopPackage package)
     {
         if (this._persistenceContext is not { } context || this._configuration is not { } configuration)
         {
-            return null;
+            return;
         }
 
         var product = context.CreateNew<CashShopProduct>();
+        product.ProductSequence = configuration.Packages.SelectMany(p => p.Products).Select(p => p.ProductSequence).DefaultIfEmpty().Max() + 1;
         product.PriceSequence = configuration.Packages.SelectMany(p => p.Products).Select(p => p.PriceSequence).DefaultIfEmpty().Max() + 1;
         product.Quantity = 1;
         package.Products.Add(product);
-        this._activeProduct = product;
-        return product;
     }
 
-    private void OnPickItemForPackage(CashShopPackage package, ItemDefinition item)
+    private Task OnAddPickedItemAsync(ItemDefinition definition)
     {
-        if (!CashShopCatalogCheck.IsItemAllowedInVersion(item, this.MaxAllowedItemVersion))
+        if (this._selectedPackage is not { } package
+            || this._persistenceContext is not { } context
+            || this._configuration is not { } configuration)
         {
-            this.ToastService.ShowError(L("This item requires a newer version than Classic 0.97d.", "Vật phẩm này yêu cầu phiên bản mới hơn Classic 0.97d."));
-            return;
+            return Task.CompletedTask;
         }
 
-        var target = this._activeProduct is { } active && package.Products.Contains(active)
-            ? active
-            : package.Products.OrderBy(p => p.PriceSequence).FirstOrDefault(p => p.ItemDefinition is null) ?? this.OnAddProduct(package);
-        if (target is null)
+        if (this.IsClassicSeason && !CashShopCatalogCheck.IsAllowedInClassic097d(definition))
         {
-            return;
+            this.ToastService.ShowError(L(
+                "Only Classic 0.97d items can be added when Classic 0.97d is selected.",
+                "Chỉ được thêm vật phẩm Classic 0.97d khi đang chọn máy chủ Classic 0.97d."));
+            return Task.CompletedTask;
         }
 
-        target.ItemDefinition = item;
-        this._activeProduct = null;
+        var product = context.CreateNew<CashShopProduct>();
+        product.ProductSequence = configuration.Packages.SelectMany(p => p.Products).Select(p => p.ProductSequence).DefaultIfEmpty().Max() + 1;
+        product.PriceSequence = configuration.Packages.SelectMany(p => p.Products).Select(p => p.PriceSequence).DefaultIfEmpty().Max() + 1;
+        product.ItemDefinition = definition;
+        product.Quantity = Math.Max((int)definition.Durability, 1);
+        product.Price = package.IsBundle ? 0 : 100;
+        package.Products.Add(product);
+
+        if (string.IsNullOrWhiteSpace(package.Name.ValueInNeutralLanguage))
+        {
+            package.Name = new LocalizedString(definition.Name.ValueInNeutralLanguage);
+            var vi = CultureInfo.GetCultureInfo("vi");
+            if (definition.Name.GetOwnTranslation(vi) is { Length: > 0 } viName)
+            {
+                package.Name = package.Name.WithTranslation(vi, viName);
+            }
+        }
+
+        return Task.CompletedTask;
     }
 
-    private async Task OnRemoveProductAsync(CashShopPackage package, CashShopProduct product)
+    private void RequestDeleteProduct(CashShopProduct product)
     {
+        this._confirmDeleteProductKey = ProductKey(product);
+    }
+
+    private void CancelDeleteProduct()
+    {
+        this._confirmDeleteProductKey = null;
+    }
+
+    private async Task ConfirmDeleteProductAsync(CashShopPackage package, CashShopProduct product)
+    {
+        this._confirmDeleteProductKey = null;
         package.Products.Remove(product);
-        if (object.ReferenceEquals(this._activeProduct, product))
-        {
-            this._activeProduct = null;
-        }
-
         if (this._persistenceContext is { } context)
         {
             await context.DeleteAsync(product).ConfigureAwait(true);
         }
     }
 
-    private async Task OnDeletePackageAsync(CashShopPackage package)
+    private void RequestDeletePackage(CashShopPackage package)
     {
-        if (this._persistenceContext is not { } context
-            || this._configuration is not { } configuration
-            || !await this.JavaScript.InvokeAsync<bool>("window.confirm", Resources.CashShopDeletePackageQuestion).ConfigureAwait(true))
+        this._confirmDeletePackageKey = PackageKey(package);
+    }
+
+    private void CancelDeletePackage()
+    {
+        this._confirmDeletePackageKey = null;
+    }
+
+    private async Task ConfirmDeletePackageAsync(CashShopPackage package)
+    {
+        this._confirmDeletePackageKey = null;
+        if (this._persistenceContext is not { } context || this._configuration is not { } configuration)
         {
             return;
         }
@@ -369,7 +799,10 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
         }
 
         await context.DeleteAsync(package).ConfigureAwait(true);
-        this._selectedPackage = null;
+        if (this._selectedPackage == package)
+        {
+            this._selectedPackage = null;
+        }
     }
 
     private async Task OnSaveAsync()
@@ -382,6 +815,14 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
                 return;
             }
 
+            if (this.ValidatePricesForSave() is { } priceError)
+            {
+                this._saveValidationError = priceError;
+                this.ToastService.ShowError(priceError);
+                return;
+            }
+
+            this._saveValidationError = null;
             var success = await context.SaveChangesAsync().ConfigureAwait(true);
             this.ToastService.ShowSuccess(success ? Resources.SavedChanges : Resources.NoChangesToSave);
         }
@@ -392,8 +833,46 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
         }
     }
 
+    private string? ValidatePricesForSave()
+    {
+        var packages = this._configuration?.Packages
+            .Where(p => !ReferenceEquals(p, this._selectedPackage))
+            .OrderBy(p => p.PackageSequence)
+            .ToList() ?? [];
+
+        if (this._selectedPackage is { } selected)
+        {
+            packages.Insert(0, selected);
+        }
+
+        foreach (var package in packages)
+        {
+            if (package.Price < 0)
+            {
+                return L(
+                    $"Package {package.PackageSequence} has a negative bundle price ({package.Price}). Prices cannot be negative.",
+                    $"Gói {package.PackageSequence} có giá trọn gói âm ({package.Price}). Giá không được âm.");
+            }
+
+            foreach (var product in package.Products.OrderBy(p => p.PriceSequence))
+            {
+                if (product.Price < 0)
+                {
+                    return L(
+                        $"Product {product.PriceSequence} in package {package.PackageSequence} has a negative price ({product.Price}). Prices cannot be negative.",
+                        $"Sản phẩm {product.PriceSequence} trong gói {package.PackageSequence} có giá âm ({product.Price}). Giá không được âm.");
+                }
+            }
+        }
+
+        return null;
+    }
+
     private async Task OnDiscardAsync()
     {
+        this._confirmDeletePackageKey = null;
+        this._confirmDeleteProductKey = null;
+        this._saveValidationError = null;
         var selectedSequence = this._selectedPackage?.PackageSequence;
         await this.DataSource.DiscardChangesAsync().ConfigureAwait(true);
         await this.LoadDataAsync(this._disposeCts?.Token ?? default).ConfigureAwait(true);

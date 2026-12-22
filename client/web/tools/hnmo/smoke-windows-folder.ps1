@@ -70,6 +70,8 @@ function Test-DatabaseTcp {
 
 $ready = $false
 $summary = "readiness probes did not complete"
+$previousDeveloperHub = $env:HNMO_DEVELOPER_HUB
+$env:HNMO_DEVELOPER_HUB = 'off'
 try {
   $p = Start-Process -FilePath "cmd.exe" -ArgumentList "/d /s /c `"`"$folder\Start HNMO.bat`" > `"$log`" 2>&1`"" -WorkingDirectory $folder -PassThru
   $deadline = [DateTime]::UtcNow.AddMinutes(20)
@@ -126,6 +128,7 @@ try {
   if (-not $ready) { throw "HNMO Windows readiness timed out. $summary" }
   Write-Host "HNMO Windows readiness PASS. $summary"
 } finally {
+  $env:HNMO_DEVELOPER_HUB = $previousDeveloperHub
   $http.Dispose()
   if ($null -ne $p) {
     $p.Refresh()

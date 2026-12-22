@@ -32,11 +32,19 @@ class PackClientDataTests(unittest.TestCase):
             (root / "Data_S9" / "World7" / "EncTerrain7.attbak").write_bytes(b"attbak-junk")
             (root / "Data" / "Item" / "tmp.bak").write_bytes(b"bak-junk")
             (root / "shaders" / "basic.vert").write_bytes(b"void main() {}")
+            (root / "fonts").mkdir(parents=True)
+            (root / "fonts" / "DejaVuSans.ttf").write_bytes(b"TTF-DATA" * 8)
+            (root / "fonts" / "NotoSansJP-Regular.otf").write_bytes(b"OTF-DATA" * 8)
+            # Font licence/notice files must stay out of hnmo.pak (they ship under licenses/).
+            (root / "fonts" / "DejaVuSans-LICENSE").write_bytes(b"license-text")
+            (root / "fonts" / "Cousine-LICENSE.txt").write_bytes(b"license-text")
+            (root / "fonts" / "MuMapName-NOTICE").write_bytes(b"notice-text")
+            (root / "fonts" / "OFL.txt").write_bytes(b"ofl-text")
 
             pak = root / "Data" / "hnmo.pak"
             manifest = root / "Data" / "hnmo.pak.manifest.json"
             res = mod.pack(root, pak, manifest)
-            self.assertEqual(res["entryCount"], 5)
+            self.assertEqual(res["entryCount"], 7)
             self.assertEqual(res["format"], "HNMOPAK1")
             self.assertNotIn("entries", res)
             self.assertLess(manifest.stat().st_size, 512)
@@ -59,7 +67,10 @@ class PackClientDataTests(unittest.TestCase):
                 offsets[(0, "data/item/ingameshop/wing.bmd")],
                 offsets[(1, "data/item/wing/wing.bmd")],
             )
+            self.assertIn((0, "fonts/dejavusans.ttf"), offsets)
+            self.assertIn((0, "fonts/notosansjp-regular.otf"), offsets)
             self.assertFalse(any(p.endswith((".psd", ".attbak", ".bak")) for _, p in offsets))
+            self.assertFalse(any("license" in p or "notice" in p or p.endswith("ofl.txt") for _, p in offsets))
 
             # Negative control: tampering a single byte inside hnmo.pak must fail verification
             data = bytearray(pak.read_bytes())

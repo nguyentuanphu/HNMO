@@ -110,7 +110,7 @@ run_publish() {
   printf '%s' "$scenario" > "$dir/scenario.json"
   python3 "$dir/../fake-hub.py" "$dir/scenario.json" "$dir/requests.log" "$KEY" "$dir/port" & local pid=$!
   for _ in $(seq 1 50); do [ -s "$dir/port" ] && break; sleep 0.1; done
-  OUT="$(env HUB_URL="http://127.0.0.1:$(cat "$dir/port")" RELEASE_PUBLISH_KEY="$KEY" PUBLISH_BASE_WAIT=0 PUBLISH_MAX_WAIT=1 "$@" "$tools/hnmo/publish-latest.sh" 1.0.2 2>&1)"; RC=$?
+  OUT="$(env GITHUB_ACTIONS="" HUB_URL="http://127.0.0.1:$(cat "$dir/port")" RELEASE_PUBLISH_KEY="$KEY" PUBLISH_BASE_WAIT=0 PUBLISH_MAX_WAIT=1 "$@" "$tools/hnmo/publish-latest.sh" 1.0.2 2>&1)"; RC=$?
   kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
   REQUESTS="$(wc -l < "$dir/requests.log" 2>/dev/null || echo 0)"; LOG="$dir/requests.log"
 }
@@ -388,11 +388,11 @@ check "missing R2 secrets: exit 2" "$RC" 2; contains "missing R2 secrets: names 
 # others, their manifests stored as manifest-<target>.json before manifest.json; HNMO_REQUIRE_PER_OS=1 needs all four.
 per_os_build() { # <downloads dir> <version> <target> [signing key, with the tools copy of the signed section]
   local f="$1/per-os/$3/HNMO"; rm -rf "$f"; mkdir -p "$f/server" "$f/web/wwwroot/js"
-  printf 'one' > "$f/server/a.dll"; printf 'only %s' "$3" > "$f/server/os-$3.dll"; printf 'bundle' > "$f/web/wwwroot/js/main.min.js"
+  printf 'bundle' > "$f/web/wwwroot/js/main.min.js"
   case "$3" in
-    win-x64) printf 'startup' > "$f/server/HNMO.Startup.dll"; printf 'exe' > "$f/server/HNMO.Startup.exe"; printf 'web' > "$f/web/HNMO.exe" ;;
-    macos) printf 'startup' > "$f/server/HNMO.Startup.dll"; printf 'web' > "$f/web/HNMO.dll" ;;
-    *) printf 'startup' > "$f/server/HNMO.Startup.dll"; printf 'elf' > "$f/server/HNMO.Startup"; printf 'web' > "$f/web/HNMO" ;;
+    win-x64) printf 'exe' > "$f/server/HNMO.Startup.exe"; printf 'web' > "$f/web/HNMO.exe"; printf 'only %s' "$3" > "$f/server/os-$3.bin"; printf 'native' > "$f/server/HNMO.Security.Native.dll" ;;
+    macos) printf 'one' > "$f/server/a.dll"; printf 'only %s' "$3" > "$f/server/os-$3.dll"; printf 'startup' > "$f/server/HNMO.Startup.dll"; printf 'web' > "$f/web/HNMO.dll" ;;
+    *) printf 'elf' > "$f/server/HNMO.Startup"; printf 'web' > "$f/web/HNMO"; printf 'only %s' "$3" > "$f/server/os-$3.bin" ;;
   esac
   python3 - "${PER_OS_TOOLS:-$tools}/write-update-manifest.py" "$f" "$2" "$3" <<'PY'
 import importlib.util, sys
@@ -429,8 +429,9 @@ per_os_build "$tmp/p1/dl" 1.0.2 linux-arm64
 check "per-OS: all four: exit 0" "$RC" 0
 check "per-OS: manifest.json is still the last object of the release" "$(puts | grep '^releases/1.0.2/' | tail -1)" "releases/1.0.2/manifest.json"
 for t in win-x64 macos linux-x64 linux-arm64; do
+  os_file="server/os-$t.bin"; [ "$t" = macos ] && os_file="server/os-$t.dll"
   check "per-OS: manifest-$t.json is the $t folder's manifest, same bytes" "$(cmp -s "$FAKE_R2/bkt/releases/1.0.2/manifest-$t.json" "$tmp/p1/dl/per-os/$t/HNMO/manifest.json" && echo same)" same
-  h="$(sha256sum "$tmp/p1/dl/per-os/$t/HNMO/server/os-$t.dll" | cut -d' ' -f1)"
+  h="$(sha256sum "$tmp/p1/dl/per-os/$t/HNMO/$os_file" | cut -d' ' -f1)"
   check "per-OS: the $t-only file is in files/ (an update to it can be downloaded)" "$([ -f "$FAKE_R2/bkt/files/$h" ] && echo yes)" yes
 done
 check "per-OS: every per-OS manifest is written before manifest.json" "$(puts | awk '/^releases\/1.0.2\/manifest.json$/ {m=NR} /^releases\/1.0.2\/manifest-/ {if (!m) n++} END {print n}')" 4
@@ -451,7 +452,7 @@ export FAKE_R2="$tmp/r2-os2"; mkdir -p "$FAKE_R2/bkt"
 build "$tmp/p2" 1.0.2; per_os_build "$tmp/p2/dl" 1.0.2 linux-x64; rm -rf "$tmp/p2/dl/per-os/linux-arm64"; mv "$tmp/p2/dl/per-os/linux-x64" "$tmp/p2/dl/per-os/linux-arm64"
 upload "$tmp/p2" 1.0.2
 check "per-OS: the linux-x64 package in the linux-arm64 place: exit 4" "$RC" 4; check "wrong target: nothing written" "$(puts | wc -l)" 0
-build "$tmp/p3" 1.0.2; per_os_build "$tmp/p3/dl" 1.0.2 win-x64; printf 'tampered' > "$tmp/p3/dl/per-os/win-x64/HNMO/server/os-win-x64.dll"
+build "$tmp/p3" 1.0.2; per_os_build "$tmp/p3/dl" 1.0.2 win-x64; printf 'tampered' > "$tmp/p3/dl/per-os/win-x64/HNMO/server/os-win-x64.bin"
 upload "$tmp/p3" 1.0.2
 check "per-OS: a changed file in a per-OS package: exit 4" "$RC" 4; check "changed per-OS file: nothing written" "$(puts | wc -l)" 0
 build "$tmp/p4" 1.0.2; per_os_build "$tmp/p4/dl" 1.0.3 win-x64
@@ -477,6 +478,12 @@ if command -v openssl > /dev/null; then
     check "signed per-OS: the $t signature goes up right before its manifest" "$(puts | grep -A1 "^releases/1.0.6/manifest-$t.json.sig$" | tail -1)" "releases/1.0.6/manifest-$t.json"
   done
   check "signed per-OS: manifest.json last" "$(puts | grep '^releases/1.0.6/' | tail -1)" "releases/1.0.6/manifest.json"
+  # Negative: a single-file win-x64 package with a loose managed DLL must fail verification and write nothing.
+  printf 'loose' > "$tmp/ps/dl/per-os/win-x64/HNMO/server/HNMO.GameLogic.dll"
+  : > "$FAKE_R2/_puts.log"; upload "$tmp/ps" 1.0.6 HNMO_REQUIRE_SIGNED_RELEASE=1 HNMO_REQUIRE_PER_OS=1
+  check "signed per-OS: loose managed DLL on win-x64 refused (exit 5)" "$RC" 5
+  check "signed per-OS: loose managed DLL writes nothing" "$(puts | wc -l)" 0
+  rm -f "$tmp/ps/dl/per-os/win-x64/HNMO/server/HNMO.GameLogic.dll"
   unset PER_OS_TOOLS UPLOADER
 fi
 
@@ -751,7 +758,7 @@ run_macos_hub_mirror() {
   python3 "$tmp/fake-hub.py" "$dir/scenario.json" "$dir/requests.log" "$KEY" "$dir/port" & local pid=$!
   for _ in $(seq 1 50); do [ -s "$dir/port" ] && break; sleep 0.1; done
   local loop_scheme="http"
-  HUB_OUT="$(env GITHUB_OUTPUT="$dir/github-output.txt" HUB_URL="${loop_scheme}://127.0.0.1:$(cat "$dir/port")" RELEASE_PUBLISH_KEY="$KEY" PUBLISH_BASE_WAIT=0 PUBLISH_MAX_WAIT=1 "${hub_envs[@]}" "$tools/hnmo/publish-latest-macos.sh" "$build_tag" "$build_sha" "$manifest_arg" 2>&1)"; HUB_RC=$?
+  HUB_OUT="$(env GITHUB_ACTIONS="" GITHUB_OUTPUT="$dir/github-output.txt" HUB_URL="${loop_scheme}://127.0.0.1:$(cat "$dir/port")" RELEASE_PUBLISH_KEY="$KEY" PUBLISH_BASE_WAIT=0 PUBLISH_MAX_WAIT=1 "${hub_envs[@]}" "$tools/hnmo/publish-latest-macos.sh" "$build_tag" "$build_sha" "$manifest_arg" 2>&1)"; HUB_RC=$?
   kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
   gh_out_raw="$(python3 - "$dir/github-output.txt" <<'PY'
 import sys
@@ -837,6 +844,9 @@ check "macos build 1 accepted: exact manifest digest echoed" "$GH_OUT_DIGEST" "$
 check "macos build 1 accepted: request signed with macosManifestSha256 and commitSha" "$(python3 -c 'import json,sys; r=json.loads(sys.argv[1]); print(r["good"], r["macosManifestSha256"]==sys.argv[2], r["commitSha"]==sys.argv[3])' "$HUB_REQ_LINE" "$LOCAL_DIGEST" "$MAC_SHA_OLD")" "True True True"
 check "macos build 1 accepted: gh release upload called once" "$MIRROR_RC:$GH_UPLOADS" "0:1"
 contains "macos build 1 accepted: uses --clobber on hnmo-latest" "$GH_UPLOAD_LINE" "^release upload hnmo-latest .*HNMO-macos\.zip --clobber$"
+lacks "macos build 1: key is not printed" "$HUB_OUT" "$KEY"
+lacks "macos build 1: add-mask not emitted outside GitHub Actions" "$HUB_OUT" "::add-mask::"
+lacks "macos build 1: hub url not leaked" "$HUB_OUT" "127.0.0.1"
 
 run_macos_hub_mirror build2_mismatch '[{"status":409,"body":{"error":"not-uploaded","reason":"manifest-mismatch"}}]' 1.0.8 "$MAC_SHA_NEW" "$MAN_V2" -- "FAKE_GH_REF_SHA=$MAC_SHA_NEW"
 check "macos build 2 same version conflict (manifest-mismatch): fails clearly (12)" "$HUB_RC:$GH_OUT_ACCEPTED" "12:false"
@@ -953,6 +963,10 @@ check "oidc issuer unavailable without fallback key: exit 13" "$RC" 13
 run_macos_hub_mirror oidc_macos '[{"status":200,"body":{"ok":true,"tag":"1.0.8","changed":true,"macosManifestSha256":"__DIGEST__","commitSha":"__COMMIT_SHA__"}}]' 1.0.8 "$MAC_SHA_OLD" "$MAN_V1" "RELEASE_PUBLISH_KEY=" "ACTIONS_ID_TOKEN_REQUEST_URL=$OIDC_URL" "ACTIONS_ID_TOKEN_REQUEST_TOKEN=req-tok-mac" "OIDC_AUDIENCE=https://hnmo.au" -- "FAKE_GH_REF_SHA=$MAC_SHA_OLD"
 check "macos oidc without key: hub_accepted=true and uploads once" "$HUB_RC:$GH_OUT_ACCEPTED:$MIRROR_RC:$GH_UPLOADS" "0:true:0:1"
 check "macos oidc without key: Bearer JWT sent without timestamp/signature" "$(python3 -c 'import json,sys; r=json.loads(sys.argv[1]); print(r["authMode"], r["good"], not r["hasTimestamp"], not r["hasSignature"], r["aud"], r["macosManifestSha256"]==sys.argv[2], r["commitSha"]==sys.argv[3])' "$HUB_REQ_LINE" "$LOCAL_DIGEST" "$MAC_SHA_OLD")" "oidc True True True https://hnmo.au True True"
+lacks "macos oidc without key: request token never printed" "$HUB_OUT" "req-tok-mac"
+lacks "macos oidc without key: jwt signature never printed" "$HUB_OUT" "fakesig"
+lacks "macos oidc without key: add-mask not emitted outside GitHub Actions" "$HUB_OUT" "::add-mask::"
+lacks "macos oidc without key: hub url not leaked" "$HUB_OUT" "127.0.0.1"
 
 run_publish oidc_403_fallback '[{"status":403,"body":{"error":"forbidden"}},{"status":200,"body":{"ok":true,"tag":"1.0.2","changed":true}}]' ACTIONS_ID_TOKEN_REQUEST_URL="$OIDC_URL" ACTIONS_ID_TOKEN_REQUEST_TOKEN="req-tok-403" PUBLISH_ATTEMPTS=1
 check "oidc 403 with key: falls back to hmac and exits 0" "$RC:$REQUESTS" "0:2"
@@ -969,6 +983,21 @@ check "oidc 403 without key (negative control): exits 13 without retry" "$RC:$RE
 run_macos_hub_mirror oidc_macos_403_fallback '[{"status":403,"body":{"error":"forbidden"}},{"status":200,"body":{"ok":true,"tag":"1.0.8","changed":true,"macosManifestSha256":"__DIGEST__","commitSha":"__COMMIT_SHA__"}}]' 1.0.8 "$MAC_SHA_OLD" "$MAN_V1" "ACTIONS_ID_TOKEN_REQUEST_URL=$OIDC_URL" "ACTIONS_ID_TOKEN_REQUEST_TOKEN=req-tok-mac-403" "PUBLISH_ATTEMPTS=1" -- "FAKE_GH_REF_SHA=$MAC_SHA_OLD"
 check "macos oidc 403 fallback (workflow_dispatch): hub_accepted=true and uploads once" "$HUB_RC:$GH_OUT_ACCEPTED:$MIRROR_RC:$GH_UPLOADS" "0:true:0:1"
 check "macos oidc 403 fallback: first oidc then hmac" "$(python3 -c 'import json,sys; rows=[json.loads(l) for l in sys.argv[1].splitlines() if l.strip()]; print([(r["authMode"], r["good"], r["macosManifestSha256"]==sys.argv[2], r["commitSha"]==sys.argv[3]) for r in rows])' "$HUB_REQ_LINE" "$LOCAL_DIGEST" "$MAC_SHA_OLD")" "[('oidc', True, True, True), ('hmac', True, True, True)]"
+
+run_publish gha_mask_hmac '[{"status":200,"body":{"ok":true,"tag":"1.0.2","changed":true}}]' GITHUB_ACTIONS=true
+check "publish-latest GITHUB_ACTIONS=true hmac: exit 0" "$RC" 0
+contains "publish-latest GITHUB_ACTIONS=true hmac: masks key" "$OUT" "::add-mask::$KEY"
+
+run_publish gha_mask_oidc '[{"status":200,"body":{"ok":true,"tag":"1.0.2","changed":true}}]' GITHUB_ACTIONS=true RELEASE_PUBLISH_KEY="" ACTIONS_ID_TOKEN_REQUEST_URL="$OIDC_URL" ACTIONS_ID_TOKEN_REQUEST_TOKEN="req-tok-gha" OIDC_AUDIENCE="https://hnmo.au"
+check "publish-latest GITHUB_ACTIONS=true oidc: exit 0" "$RC" 0
+contains "publish-latest GITHUB_ACTIONS=true oidc: masks request token" "$OUT" "::add-mask::req-tok-gha"
+contains "publish-latest GITHUB_ACTIONS=true oidc: masks oidc jwt" "$OUT" "::add-mask::eyJ"
+
+run_macos_hub_mirror gha_mask_macos '[{"status":200,"body":{"ok":true,"tag":"1.0.8","changed":true,"macosManifestSha256":"__DIGEST__","commitSha":"__COMMIT_SHA__"}}]' 1.0.8 "$MAC_SHA_OLD" "$MAN_V1" "GITHUB_ACTIONS=true" "ACTIONS_ID_TOKEN_REQUEST_URL=$OIDC_URL" "ACTIONS_ID_TOKEN_REQUEST_TOKEN=req-tok-mac-gha" "OIDC_AUDIENCE=https://hnmo.au" -- "FAKE_GH_REF_SHA=$MAC_SHA_OLD"
+check "publish-latest-macos GITHUB_ACTIONS=true: hub_accepted=true" "$HUB_RC:$GH_OUT_ACCEPTED" "0:true"
+contains "publish-latest-macos GITHUB_ACTIONS=true: masks publish key" "$HUB_OUT" "::add-mask::$KEY"
+contains "publish-latest-macos GITHUB_ACTIONS=true: masks request token" "$HUB_OUT" "::add-mask::req-tok-mac-gha"
+contains "publish-latest-macos GITHUB_ACTIONS=true: masks hub url" "$HUB_OUT" "::add-mask::http://127.0.0.1:"
 
 kill "$oidc_pid" 2>/dev/null; wait "$oidc_pid" 2>/dev/null || true
 

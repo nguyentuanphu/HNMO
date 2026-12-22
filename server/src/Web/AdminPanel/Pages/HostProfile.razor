@@ -18,82 +18,35 @@ else
     <div class="row g-3">
         <section class="col-12 col-xl-7" id="profile-public" aria-labelledby="profile-public-title">
             <div class="card h-100"><div class="card-body">
-                <h2 class="h5" id="profile-public-title">@L("Public: shown on the website", "Công khai: hiện trên website")</h2>
-                @if (this._brand is { } brand)
-                {
-                    <div class="mb-2">
-                        <label class="form-label" for="profile-name">@L("Server name", "Tên server")</label>
-                        <input id="profile-name" class="form-control" maxlength="60" @bind="brand.Name" @bind:event="oninput" />
-                    </div>
-                    <div class="mb-2">
-                        <label class="form-label" for="profile-description">@L("Short description", "Mô tả ngắn")</label>
-                        <textarea id="profile-description" class="form-control" rows="2" maxlength="200" @bind="brand.ShortDescription" @bind:event="oninput"></textarea>
-                        <div class="form-text">@L("One or two sentences, plain text.", "Một hai câu, chữ thường.")</div>
-                    </div>
-                    <div class="mb-2">
-                        <label class="form-label" for="profile-website">@L("Your website (HTTPS)", "Website của bạn (HTTPS)")</label>
-                        <input id="profile-website" class="form-control" type="url" maxlength="200" placeholder="https://" @bind="brand.WebsiteLink" @bind:event="oninput" />
-                    </div>
-                    <div class="mb-2">
-                        <label class="form-label" for="profile-discord">@L("Discord invitation link", "Liên kết mời Discord")</label>
-                        <input id="profile-discord" class="form-control" type="url" maxlength="200" placeholder="https://discord.gg/…" @bind="brand.DiscordLink" @bind:event="oninput" />
-                    </div>
-                    <div class="mb-2">
-                        <label class="form-label" for="profile-logo">@L("Logo (HTTPS image address, or a path like /images/logo.png)", "Logo (địa chỉ ảnh HTTPS hoặc đường dẫn như /images/logo.png)")</label>
-                        <input id="profile-logo" class="form-control" maxlength="500" @bind="brand.LogoUrl" @bind:event="oninput" />
-                    </div>
-
-                    <details id="profile-brand-colors" class="border rounded p-2 mb-3">
-                        <summary class="fw-semibold">@L("Community links & custom website colors", "Liên kết cộng đồng & màu sắc tùy chỉnh")</summary>
-                        <div class="row g-2 mt-1">
-                            <div class="col-md-6">
-                                <label class="form-label" for="profile-zalo">@L("Zalo invitation link", "Liên kết Zalo")</label>
-                                <input id="profile-zalo" class="form-control form-control-sm" type="url" maxlength="200" placeholder="https://" @bind="brand.ZaloLink" @bind:event="oninput" />
-                            </div>
-                            <div class="col-md-6">
-                                <label class="form-label" for="profile-facebook">@L("Facebook page link", "Liên kết Facebook")</label>
-                                <input id="profile-facebook" class="form-control form-control-sm" type="url" maxlength="200" placeholder="https://" @bind="brand.FacebookLink" @bind:event="oninput" />
-                            </div>
-                            <div class="col-6 col-md-3">
-                                <label class="form-label" for="profile-color-accent">@L("Accent color", "Màu nhấn")</label>
-                                <input id="profile-color-accent" class="form-control form-control-sm font-monospace" maxlength="7" placeholder="#C89B3C" @bind="brand.AccentColor" @bind:event="oninput" />
-                            </div>
-                            <div class="col-6 col-md-3">
-                                <label class="form-label" for="profile-color-bg">@L("Background color", "Màu nền")</label>
-                                <input id="profile-color-bg" class="form-control form-control-sm font-monospace" maxlength="7" placeholder="#121216" @bind="brand.BackgroundColor" @bind:event="oninput" />
-                            </div>
-                            <div class="col-6 col-md-3">
-                                <label class="form-label" for="profile-color-panel">@L("Panel color", "Màu khung")</label>
-                                <input id="profile-color-panel" class="form-control form-control-sm font-monospace" maxlength="7" placeholder="#1B1B22" @bind="brand.PanelColor" @bind:event="oninput" />
-                            </div>
-                            <div class="col-6 col-md-3">
-                                <label class="form-label" for="profile-color-text">@L("Text color", "Màu chữ")</label>
-                                <input id="profile-color-text" class="form-control form-control-sm font-monospace" maxlength="7" placeholder="#999999" @bind="brand.TextColor" @bind:event="oninput" />
-                            </div>
-                            <div class="col-12">
-                                <small class="text-muted">@L("Leave colors blank to use the selected Website appearance theme defaults. Hex format: #RRGGBB.", "Để trống màu sắc để dùng mặc định theo Giao diện website. Định dạng hex: #RRGGBB.")</small>
-                            </div>
-                        </div>
-                    </details>
-
-                    @if (this._errors.Count > 0)
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h2 class="h5 mb-0" id="profile-public-title">@L("Public Brand Identity", "Nhận diện thương hiệu công khai")</h2>
+                    <span class="badge text-bg-success">@L("Saved and included in backups", "Đã lưu và được gộp vào bản sao lưu")</span>
+                </div>
+                <div class="d-flex align-items-center gap-3 p-3 border rounded mb-3" id="profile-brand-summary">
+                    @if (!string.IsNullOrEmpty(this._brandLogoUrl))
                     {
-                        <ul class="text-danger" id="profile-errors">
-                            @foreach (var error in this._errors)
-                            {
-                                <li>@error</li>
-                            }
-                        </ul>
+                        <img src="@this._brandLogoUrl" alt="@this._brandName" width="48" height="48" style="object-fit:contain;border-radius:8px;" referrerpolicy="no-referrer" />
                     }
-
-                    <button type="button" class="btn btn-primary" id="profile-save" title="@L("Saves the public profile; the website shows it within a minute", "Lưu hồ sơ công khai; website hiện trong vòng một phút")" disabled="@this._saving" @onclick="this.SaveAsync">@L("Save", "Lưu")</button>
-                    <a class="btn btn-sm btn-outline-secondary ms-2" href="website-appearance">@L("Choose website theme", "Chọn giao diện website")</a>
-                    <a class="btn btn-sm btn-outline-secondary ms-1" href="email-settings">@L("Email (SMTP)", "Cài đặt Email (SMTP)")</a>
-                }
-                else
-                {
-                    <p class="text-warning-emphasis" id="profile-public-off">@L("The Game name plug-in is switched off, so there is no public profile. Switch it on under Plug-ins.", "Plug-in Tên game đang tắt nên không có hồ sơ công khai. Hãy bật ở Plug-in.")</p>
-                }
+                    else
+                    {
+                        <span class="d-inline-flex align-items-center justify-content-center fw-bold rounded" style="width:48px;height:48px;background:@(string.IsNullOrWhiteSpace(this._brand.AccentColor) ? "#c89b3c" : this._brand.AccentColor);color:#10141f;">@this._brandMonogram</span>
+                    }
+                    <div class="min-w-0">
+                        <div class="fw-bold fs-5" id="profile-brand-name">@this._brandName</div>
+                        <div class="text-body-secondary small" id="profile-brand-desc">@(string.IsNullOrWhiteSpace(this._brand.ShortDescription) ? L("Shared across AdminPanel, Website, Web Game, Launcher, and Host Window.", "Dùng chung trên Trang quản trị, Website, Web Game, Launcher và Cửa sổ máy chủ.") : this._brand.ShortDescription)</div>
+                    </div>
+                </div>
+                <p class="small text-body-secondary mb-3">
+                    @L("Edit your server name, uploaded logo, colors, community links, and preview across all 5 surfaces and 4 realms on the dedicated Brand & Identity page.", "Chỉnh sửa tên máy chủ, tải logo, màu sắc, liên kết cộng đồng và xem trước trên 5 giao diện và 4 cụm máy chủ tại trang Thương hiệu & Nhận diện.")
+                </p>
+                <div class="d-flex flex-wrap gap-2">
+                    @if (this.IsWhiteLabelAllowed)
+                    {
+                        <a class="btn btn-primary" id="profile-manage-brand" href="brand">@L("Edit Brand & Logo", "Chỉnh sửa Thương hiệu & Logo")</a>
+                    }
+                    <a class="btn btn-sm btn-outline-secondary" href="website-appearance">@L("Choose website theme", "Chọn giao diện website")</a>
+                    <a class="btn btn-sm btn-outline-secondary" href="email-settings">@L("Email (SMTP)", "Cài đặt Email (SMTP)")</a>
+                </div>
             </div></div>
         </section>
 
@@ -172,17 +125,35 @@ else
                         <div class="row g-2 mb-2">
                             <div class="col-md-7">
                                 <label class="form-label" for="profile-tunnel-url">@L("Tunnel / custom public URL (optional, HTTP/HTTPS)", "URL Tunnel / công khai tùy chỉnh (tùy chọn, HTTP/HTTPS)")</label>
-                                <input id="profile-tunnel-url" class="form-control form-control-sm" type="url" maxlength="200" placeholder="https://" @bind="this._tunnelUrl" @bind:event="oninput" />
-                                <div class="form-text">@L("Overrides the LAN IP/port link above when players connect through a reverse proxy or HTTPS tunnel.", "Ghi đè liên kết IP/cổng LAN ở trên khi người chơi vào qua reverse proxy hoặc HTTPS tunnel.")</div>
+                                <input id="profile-tunnel-url" class="form-control form-control-sm" type="url" maxlength="200" placeholder="https://" disabled="@(!this.IsAutoTunnelAllowed)" @bind="this._tunnelUrl" @bind:event="oninput" />
+                                @if (!this.IsAutoTunnelAllowed)
+                                {
+                                    var tunnelHostPaused = this.IsAutoTunnelHostPaused;
+                                    <div class="form-text text-warning-emphasis" id="profile-tunnel-disabled-note">
+                                        @DisabledFeatureMessage(tunnelHostPaused)
+                                        @if (tunnelHostPaused)
+                                        {
+                                            <a href="host-settings#settings-paused-features">@L("Server settings", "Cài đặt máy chủ")</a>
+                                        }
+                                        else
+                                        {
+                                            <a href="server-plan">@L("Server plan", "Gói máy chủ")</a>
+                                        }
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="form-text">@L("Overrides the LAN IP/port link above when players connect through a reverse proxy or HTTPS tunnel.", "Ghi đè liên kết IP/cổng LAN ở trên khi người chơi vào qua reverse proxy hoặc HTTPS tunnel.")</div>
+                                }
                             </div>
                             <div class="col-md-5">
                                 <label class="form-label" for="profile-directory-label">@L("Public directory region / tag (optional)", "Khu vực / nhãn Danh bạ (tùy chọn)")</label>
-                                <input id="profile-directory-label" class="form-control form-control-sm" maxlength="40" placeholder="@L("Region or tag", "Khu vực hoặc nhãn")" @bind="this._directoryLabel" @bind:event="oninput" />
+                                <input id="profile-directory-label" class="form-control form-control-sm" maxlength="40" placeholder="@L("Region or tag", "Khu vực hoặc nhãn")" disabled="@(!this.IsDirectoryListingAllowed)" @bind="this._directoryLabel" @bind:event="oninput" />
                             </div>
                         </div>
 
                         <div class="form-check mb-2">
-                            <input class="form-check-input" type="checkbox" id="profile-directory-opt-in" @bind="this._directoryOptIn" />
+                            <input class="form-check-input" type="checkbox" id="profile-directory-opt-in" disabled="@(!this.IsDirectoryListingAllowed)" @bind="this._directoryOptIn" />
                             <label class="form-check-label" for="profile-directory-opt-in">
                                 @L("Opt in to list this server in HNMO Public Directory (off by default)", "Tự nguyện hiển thị server trong Danh bạ Công khai HNMO (mặc định tắt)")
                             </label>
@@ -200,6 +171,14 @@ else
                 </div>
             </div></div>
         </section>
+
+        <AuthorizeView Policy="@AdminPolicies.Administrator">
+            <Authorized>
+                <div class="col-12">
+                    <CloudflareTunnelCard />
+                </div>
+            </Authorized>
+        </AuthorizeView>
     </div>
 
     <section class="card mt-3" id="host-hub-link" aria-labelledby="host-hub-link-title">

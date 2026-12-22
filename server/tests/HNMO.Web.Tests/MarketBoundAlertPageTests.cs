@@ -96,12 +96,14 @@ public class MarketBoundAlertPageTests
             var source = new Mock<IDataSource<GameConfiguration>>();
             source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(configuration);
             var manager = new PlugInManager([], NullLoggerFactory.Instance, null, null);
-            var writes = new PluginWriteOperations(provider, source.Object, manager, AdminOperationTestServices.CreateExecutor(), new AdminChangeConfirmation(TimeProvider.System), new AdminWriteSettings { ReadOnly = false });
+            var executor = AdminOperationTestServices.CreateExecutor();
+            var writes = new PluginWriteOperations(provider, source.Object, manager, executor, new AdminChangeConfirmation(TimeProvider.System), new AdminWriteSettings { ReadOnly = false });
             using var context = new BunitContext();
             context.JSInterop.Mode = JSRuntimeMode.Loose;
             context.Services.AddSingleton<IPersistenceContextProvider>(provider);
             context.Services.AddSingleton(source.Object);
             context.Services.AddSingleton(writes);
+            context.Services.AddSingleton(executor);
             context.Services.AddSingleton(Mock.Of<IToastService>());
             context.Services.AddSingleton(Mock.Of<ILogger<Market>>());
             context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();

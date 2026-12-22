@@ -5,61 +5,64 @@
 namespace HNMO.Web.AdminPanel.API;
 
 using System.Linq;
+using System.Net;
 using HNMO.GameLogic;
-using HNMO.Security.Core;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.Abstractions;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.Extensions.DependencyInjection;
 
 /// <summary>
-/// Declarative MVC action filter gating commercial AdminPanel and Website bridge endpoints against
-/// <see cref="IHubFeatureGate"/> (falling back to <see cref="HubFeatureGate.Default"/> when unregistered)
-/// without requiring <c>Startup.cs</c> changes.
+/// Declarative ASP.NET Core action filter enforcing Hub runtime feature availability (<see cref="IHubFeatureGate"/>)
+/// on AdminPanel and public website API controllers without mutating persisted settings or requiring startup changes.
 /// </summary>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = true, Inherited = true)]
 public sealed class RequiresHubFeatureAttribute : Attribute, IAsyncActionFilter
 {
+    private readonly string _featureId;
+    private readonly bool _allowDisabledJsonOnAnonymousGet;
+
     /// <summary>Initializes a new instance of the <see cref="RequiresHubFeatureAttribute"/> class.</summary>
-    /// <param name="featureId">Canonical Hub feature or sub-feature identifier required for this controller or action.</param>
+    /// <param name="featureId">Canonical Hub feature or sub-feature identifier.</param>
     /// <param name="allowDisabledJsonOnAnonymousGet">
-    /// When <see langword="true"/>, unauthenticated public <c>GET</c> discovery actions return HTTP 200
-    /// <c>{ v: 1, enabled: false, feature, events: [] }</c> instead of HTTP 403 while mutations still fail closed with 403.
+    /// When <see langword="true"/>, anonymous <c>GET</c>/<c>HEAD</c> discovery actions return HTTP 200
+    /// <c>{ v: 1, enabled: false, feature, ... }</c> instead of HTTP 403 while mutations and authorized endpoints return HTTP 403.
     /// </param>
     public RequiresHubFeatureAttribute(string featureId, bool allowDisabledJsonOnAnonymousGet = false)
     {
-        this.FeatureId = SecurityLicenseParser.NormalizeFeatureId(featureId) ?? featureId.Trim().ToLowerInvariant();
-        this.AllowDisabledJsonOnAnonymousGet = allowDisabledJsonOnAnonymousGet;
+        ArgumentException.ThrowIfNullOrWhiteSpace(featureId);
+        this._featureId = FeatureGateCatalog.NormalizeFeatureId(featureId) ?? featureId.Trim().ToLowerInvariant();
+        this._allowDisabledJsonOnAnonymousGet = allowDisabledJsonOnAnonymousGet;
     }
 
-    /// <summary>Gets the canonical Hub feature identifier required to execute this endpoint.</summary>
-    public string FeatureId { get; }
+    /// <summary>Gets the canonical Hub feature identifier enforced by this filter.</summary>
+    public string FeatureId => this._featureId;
 
-    /// <summary>Gets a value indicating whether anonymous <c>GET</c> requests receive a disabled JSON status payload instead of HTTP 403.</summary>
-    public bool AllowDisabledJsonOnAnonymousGet { get; }
+    /// <summary>Gets a value indicating whether anonymous disabled <c>GET</c> endpoints degrade to <c>{"enabled":false}</c>.</summary>
+    public bool AllowDisabledJsonOnAnonymousGet => this._allowDisabledJsonOnAnonymousGet;
 
     /// <inheritdoc />
-    public Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
+    public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(next);
 
         var gate = context.HttpContext.RequestServices?.GetService<IHubFeatureGate>() ?? HubFeatureGate.Default;
-        if (gate.IsFeatureAllowed(this.FeatureId))
+        if (gate.IsFeatureAllowed(this._featureId))
         {
-            return next();
+            await next().ConfigureAwait(false);
+            return;
         }
 
         context.HttpContext.Response.Headers.CacheControl = "no-store";
-        if (this.AllowDisabledJsonOnAnonymousGet && IsAnonymousGet(context))
+        if (this._allowDisabledJsonOnAnonymousGet && IsAnonymousGet(context))
         {
             context.Result = new JsonResult(new
             {
                 v = 1,
                 enabled = false,
-                feature = this.FeatureId,
+                feature = this._featureId,
                 bank = false,
                 stripe = false,
                 count = 0,
@@ -68,19 +71,23 @@ public sealed class RequiresHubFeatureAttribute : Attribute, IAsyncActionFilter
                 events = Array.Empty<object>(),
                 topUps = Array.Empty<object>(),
             });
-            return Task.CompletedTask;
+            return;
         }
 
-        context.Result = new ObjectResult(new { error = "feature-disabled", feature = this.FeatureId })
+        context.Result = new ObjectResult(new
         {
-            StatusCode = StatusCodes.Status403Forbidden,
+            error = "feature-disabled",
+            feature = this._featureId,
+        })
+        {
+            StatusCode = (int)HttpStatusCode.Forbidden,
         };
-        return Task.CompletedTask;
     }
 
     private static bool IsAnonymousGet(ActionExecutingContext context)
     {
-        if (!HttpMethods.IsGet(context.HttpContext.Request.Method))
+        var method = context.HttpContext.Request.Method;
+        if (!HttpMethods.IsGet(method) && !HttpMethods.IsHead(method))
         {
             return false;
         }
@@ -99,6 +106,14 @@ public sealed class RequiresHubFeatureAttribute : Attribute, IAsyncActionFilter
             }
         }
 
-        return context.Controller.GetType().IsDefined(typeof(AllowAnonymousAttribute), inherit: true);
+        var controllerType = context.Controller.GetType();
+        if (controllerType.IsDefined(typeof(AuthorizeAttribute), inherit: true)
+            && !controllerType.IsDefined(typeof(AllowAnonymousAttribute), inherit: true))
+        {
+            return false;
+        }
+
+        return controllerType.IsDefined(typeof(AllowAnonymousAttribute), inherit: true)
+            || metadata is not { Count: > 0 };
     }
 }

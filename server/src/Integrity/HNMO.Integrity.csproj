@@ -20,9 +20,24 @@
     <ProjectReference Include="..\Security\HNMO.Security.Core\HNMO.Security.Core.csproj" />
   </ItemGroup>
 
+  <PropertyGroup>
+    <_UseTestIntegrityPublicKey Condition="'$(_HnmoPackagedBuildFlag)' == 'true' and '$(_HnmoOfficialReleaseFlag)' != 'true' and '$(HnmoTestIntegrityPublicKeyPath)' != ''">true</_UseTestIntegrityPublicKey>
+  </PropertyGroup>
+
+  <Target Name="ValidateTestIntegrityPublicKey" BeforeTargets="BeforeBuild">
+    <Error Condition="'$(_HnmoOfficialReleaseFlag)' == 'true' and '$(HnmoTestIntegrityPublicKeyPath)' != ''"
+           Text="HnmoTestIntegrityPublicKeyPath cannot be used when HnmoOfficialRelease=true." />
+    <Error Condition="'$(HnmoTestIntegrityPublicKeyPath)' != '' and '$(_HnmoPackagedBuildFlag)' != 'true'"
+           Text="HnmoTestIntegrityPublicKeyPath requires HnmoPackagedBuild=true." />
+    <Error Condition="'$(_UseTestIntegrityPublicKey)' == 'true' and !Exists('$(HnmoTestIntegrityPublicKeyPath)')"
+           Text="HnmoTestIntegrityPublicKeyPath file does not exist: $(HnmoTestIntegrityPublicKeyPath)" />
+  </Target>
+
   <ItemGroup>
     <!-- The signing public key is embedded so a tamperer cannot simply swap a file on disk. -->
-    <EmbeddedResource Include="..\..\..\client\web\tools\hnmo\integrity-pub.pem" Link="integrity-pub.pem" />
+    <EmbeddedResource Include="..\..\..\client\web\tools\hnmo\integrity-pub.pem" Link="integrity-pub.pem" Condition="'$(_UseTestIntegrityPublicKey)' != 'true'" />
+    <!-- Opt-in throwaway public key for PR smoke with HnmoPackagedBuild=true (blocked whenever HnmoOfficialRelease=true). -->
+    <EmbeddedResource Include="$(HnmoTestIntegrityPublicKeyPath)" LogicalName="HNMO.Integrity.integrity-pub.pem" Condition="'$(_UseTestIntegrityPublicKey)' == 'true'" />
     <!-- The developer hub's licence key (public half), once the developer made it on the hub. -->
     <EmbeddedResource Include="..\..\..\client\web\tools\hnmo\licence-pub.pem" Link="licence-pub.pem" Condition="Exists('..\..\..\client\web\tools\hnmo\licence-pub.pem')" />
     <!-- Dedicated HNMO Hub host-link signing key (public half), separate from build integrity and licence keys. -->

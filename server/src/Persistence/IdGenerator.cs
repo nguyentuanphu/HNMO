@@ -66,17 +66,24 @@ public class IdGenerator
             return next;
         }
 
-        if (this._currentValue == this._maxValue)
+        while (true)
         {
-            if (this._givenBack.TryDequeue(out next))
+            int current = Volatile.Read(ref this._currentValue);
+            if (current >= this._maxValue)
             {
-                return next;
+                if (this._givenBack.TryDequeue(out int reused))
+                {
+                    return reused;
+                }
+
+                throw new InvalidOperationException("Maximum object id exceeded");
             }
 
-            throw new InvalidOperationException("Maximum object id exceeded");
+            if (Interlocked.CompareExchange(ref this._currentValue, current + 1, current) == current)
+            {
+                return current + 1;
+            }
         }
-
-        return Interlocked.Increment(ref this._currentValue);
     }
 
     /// <summary>

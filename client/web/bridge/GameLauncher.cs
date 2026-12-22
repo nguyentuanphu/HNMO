@@ -16,7 +16,10 @@ using System.Text;
 using System.Text.Json;
 using HNMO.Integrity;
 using HNMO.Interfaces;
+using HNMO.Persistence.EntityFramework;
+using HNMO.Security.Core;
 using HNMO.Web;
+using Npgsql;
 
 internal sealed class LauncherOptions
 {
@@ -42,6 +45,10 @@ internal sealed class LauncherOptions
     public int ConnectServerPort { get; set; } = 44406;
 
     public string? OpenBrowserUrl { get; set; } = "http://localhost:8080/";
+
+    public bool NoBrowser { get; set; }
+
+    public bool HeadlessNoBrowser { get; set; }
 
     public string? SettingsFilePath { get; set; }
 
@@ -77,28 +84,30 @@ internal sealed class LauncherOptions
     /// <summary>Gets the Arena program's admin panel: two ports after Season 6.3's.</summary>
     public string ArenaAdminUrl => new UriBuilder(this.AdminUrl) { Port = new Uri(this.AdminUrl).Port + 2 }.Uri.ToString().TrimEnd('/');
 
-    /// <summary>Gets or sets a value indicating whether the Classic 0.97d program runs (HostSettings.ClassicEnabled).</summary>
+    /// <summary>Gets or sets a value indicating whether the Classic 0.97d independent realm runs too (HostSettings.ClassicEnabled).</summary>
     public bool ClassicEnabled { get; set; }
 
     /// <summary>Gets the Classic 0.97d program's connect server port: Season 6.3's plus 300 (HnmoSeasonInstance).</summary>
     public int ClassicConnectServerPort => this.ConnectServerPort + HnmoSeasonInstance.ClassicPortOffset;
 
     /// <summary>Gets the Classic 0.97d program's admin panel: three ports after Season 6.3's.</summary>
-    public string ClassicAdminUrl => new UriBuilder(this.AdminUrl) { Port = new Uri(this.AdminUrl).Port + 3 }.Uri.ToString().TrimEnd('/');
+    public string ClassicAdminUrl => new UriBuilder(this.AdminUrl) { Port = new Uri(this.AdminUrl).Port + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic) }.Uri.ToString().TrimEnd('/');
 
-    /// <summary>Gets the active primary AdminPanel URL (Season 6.3 when enabled, otherwise Season 9 or Classic).</summary>
-    public string PrimaryAdminUrl =>
-        !this.SeasonSixEnabled && this.SeasonNineEnabled
+    /// <summary>Gets the active primary AdminPanel URL (Season 6.3 when enabled, otherwise Season 9, otherwise Classic 0.97d).</summary>
+    public string PrimaryAdminUrl => this.SeasonSixEnabled
+        ? this.AdminUrl
+        : this.SeasonNineEnabled
             ? this.SeasonNineAdminUrl
-            : !this.SeasonSixEnabled && !this.SeasonNineEnabled && this.ClassicEnabled
+            : this.ClassicEnabled
                 ? this.ClassicAdminUrl
                 : this.AdminUrl;
 
-    /// <summary>Gets the active primary ConnectServer port (Season 6.3 when enabled, otherwise Season 9 or Classic).</summary>
-    public int PrimaryConnectServerPort =>
-        !this.SeasonSixEnabled && this.SeasonNineEnabled
+    /// <summary>Gets the active primary ConnectServer port (Season 6.3 when enabled, otherwise Season 9, otherwise Classic 0.97d).</summary>
+    public int PrimaryConnectServerPort => this.SeasonSixEnabled
+        ? this.ConnectServerPort
+        : this.SeasonNineEnabled
             ? this.SeasonNineConnectServerPort
-            : !this.SeasonSixEnabled && !this.SeasonNineEnabled && this.ClassicEnabled
+            : this.ClassicEnabled
                 ? this.ClassicConnectServerPort
                 : this.ConnectServerPort;
 }
@@ -139,15 +148,16 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     internal static TimeSpan DatabaseStartTimeout { get; set; } = TimeSpan.FromMinutes(10);
     internal static TimeSpan DatabaseStopTimeout { get; set; } = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan ServerStartTimeout = TimeSpan.FromMinutes(10);
-    private static readonly HttpClient CrashWebhookClient = new() { Timeout = TimeSpan.FromSeconds(10) };
-    private static readonly HttpClient GracefulShutdownClient = new() { Timeout = TimeSpan.FromSeconds(4) };
+    private static readonly HttpClient GracefulShutdownClient = new() { Timeout = Timeout.InfiniteTimeSpan };
 
-    private static readonly TimeSpan DefaultGracefulStopTimeout = TimeSpan.FromSeconds(5);
-    private static readonly TimeSpan DefaultGracefulShutdownTimeout = TimeSpan.FromSeconds(25);
+    private static readonly TimeSpan DefaultGracefulSaveTimeout = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan DefaultGracefulStopTimeout = TimeSpan.FromSeconds(45);
+    private static readonly TimeSpan DefaultGracefulShutdownTimeout = TimeSpan.FromSeconds(45);
     private static readonly TimeSpan DefaultProcessKillWaitTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan DefaultEndpointWaitWindow = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan DefaultControlSyncWaitTimeout = TimeSpan.FromSeconds(15);
 
+    internal static TimeSpan GracefulSaveTimeout { get; set; } = DefaultGracefulSaveTimeout;
     internal static TimeSpan GracefulStopTimeout { get; set; } = DefaultGracefulStopTimeout;
     internal static TimeSpan GracefulShutdownTimeout { get; set; } = DefaultGracefulShutdownTimeout;
     internal static TimeSpan ProcessKillWaitTimeout { get; set; } = DefaultProcessKillWaitTimeout;
@@ -191,17 +201,39 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     internal bool IsSeasonNineEnabled() => LoadLiveHostSettings(options)?.SeasonNineEnabled ?? options.SeasonNineEnabled;
 
     internal bool IsArenaEnabled() => (LoadLiveHostSettings(options)?.ArenaEnabled ?? options.ArenaEnabled)
-        && this.IsSeasonSixEnabled()
-        && this.IsSeasonNineEnabled();
+        && HnmoSeasonInstance.HasArenaDependencies(
+            this.IsSeasonSixEnabled(),
+            this.IsSeasonNineEnabled(),
+            this.IsClassicEnabled());
 
     internal bool IsClassicEnabled() => LoadLiveHostSettings(options)?.ClassicEnabled ?? options.ClassicEnabled;
 
-    internal string PrimaryAdminUrl =>
-        !this.IsSeasonSixEnabled() && this.IsSeasonNineEnabled()
-            ? SecondaryAdminUrl(options, 1)
-            : !this.IsSeasonSixEnabled() && !this.IsSeasonNineEnabled() && this.IsClassicEnabled()
-                ? SecondaryAdminUrl(options, 3)
-                : this.SeasonSixAdminUrl();
+    internal int ActiveProgramCount() =>
+        (this.IsSeasonSixEnabled() ? 1 : 0)
+        + (this.IsSeasonNineEnabled() ? 1 : 0)
+        + (this.IsArenaEnabled() ? 1 : 0)
+        + (this.IsClassicEnabled() ? 1 : 0);
+
+    internal static int ActiveProgramCount(LauncherOptions options) =>
+        (options.SeasonSixEnabled ? 1 : 0)
+        + (options.SeasonNineEnabled ? 1 : 0)
+        + (options.ArenaEnabled && options.SeasonSixEnabled && options.SeasonNineEnabled ? 1 : 0)
+        + (options.ClassicEnabled ? 1 : 0);
+
+    internal string PrimaryAdminUrl
+    {
+        get
+        {
+            var primary = HnmoSeasonInstance.GetPrimarySeason(
+                this.IsSeasonSixEnabled(),
+                this.IsSeasonNineEnabled(),
+                this.IsClassicEnabled());
+            var offset = HnmoSeasonInstance.AdminPortOffsetFor(primary);
+            return offset > 0
+                ? SecondaryAdminUrl(options, offset)
+                : (LoadLiveHostSettings(options)?.AdminPort is { } ap ? new UriBuilder(options.AdminUrl) { Port = ap }.Uri.ToString().TrimEnd('/') : options.AdminUrl);
+        }
+    }
 
     internal int PrimaryConnectServerPort
     {
@@ -209,14 +241,11 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         {
             var live = LoadLiveHostSettings(options);
             var connectPort = live?.ConnectServerPort ?? options.ConnectServerPort;
-            var s6 = live?.SeasonSixEnabled ?? options.SeasonSixEnabled;
-            var s9 = live?.SeasonNineEnabled ?? options.SeasonNineEnabled;
-            var classic = live?.ClassicEnabled ?? options.ClassicEnabled;
-            return !s6 && s9
-                ? connectPort + HnmoSeasonInstance.SeasonNinePortOffset
-                : !s6 && !s9 && classic
-                    ? connectPort + HnmoSeasonInstance.ClassicPortOffset
-                    : connectPort;
+            var primary = HnmoSeasonInstance.GetPrimarySeason(
+                live?.SeasonSixEnabled ?? options.SeasonSixEnabled,
+                live?.SeasonNineEnabled ?? options.SeasonNineEnabled,
+                live?.ClassicEnabled ?? options.ClassicEnabled);
+            return connectPort + HnmoSeasonInstance.PortOffsetFor(primary);
         }
     }
 
@@ -228,7 +257,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         return new UriBuilder(options.AdminUrl) { Port = adminPort + offset }.Uri.ToString().TrimEnd('/');
     }
 
-    // The programs next to Season 6.3's: Season 9, Arena, and Classic 0.97d.
+    // The programs next to Season 6.3's: Season 9, the Arena, and Classic 0.97d.
     private readonly SecondaryProgram[] _secondary =
     [
         new(
@@ -246,8 +275,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             {
                 var live = LoadLiveHostSettings(options);
                 return (live?.ArenaEnabled ?? options.ArenaEnabled)
-                    && (live?.SeasonSixEnabled ?? options.SeasonSixEnabled)
-                    && (live?.SeasonNineEnabled ?? options.SeasonNineEnabled);
+                    && HnmoSeasonInstance.HasArenaDependencies(
+                        live?.SeasonSixEnabled ?? options.SeasonSixEnabled,
+                        live?.SeasonNineEnabled ?? options.SeasonNineEnabled,
+                        live?.ClassicEnabled ?? options.ClassicEnabled);
             },
             () => (LoadLiveHostSettings(options)?.ConnectServerPort ?? options.ConnectServerPort) + HnmoSeasonInstance.ArenaPortOffset,
             () => SecondaryAdminUrl(options, 2)),
@@ -257,10 +288,11 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             "server-classic.log",
             () => LoadLiveHostSettings(options)?.ClassicEnabled ?? options.ClassicEnabled,
             () => (LoadLiveHostSettings(options)?.ConnectServerPort ?? options.ConnectServerPort) + HnmoSeasonInstance.ClassicPortOffset,
-            () => SecondaryAdminUrl(options, 3)),
+            () => SecondaryAdminUrl(options, HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic))),
     ];
     private readonly ConcurrentDictionary<string, bool> _testRunningRealms = new(StringComparer.OrdinalIgnoreCase);
     private bool _wasSeasonSixEnabled = options.SeasonSixEnabled;
+    private int _primaryLaunchedProgramCount;
     private RollingLogWriter? _serverLogWriter;
     private bool _databaseStarted;
 
@@ -315,6 +347,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     /// <summary>Gets where the start is (the "HNMO is starting" page and the redirect of the game's entry pages read it).</summary>
     internal StartupStage Stage => (StartupStage)this._stage;
 
+    private bool HasHostAccountReady() => File.Exists(Path.Combine(this.SaveFullPath, HostAccountEndpoints.HostAccountReadyFileName));
+
     /// <summary>Reads the start's progress for the starting page.</summary>
     /// <returns>The stage, the percentage, the step and the time spent (read together).</returns>
     internal StartupSnapshot GetStartupSnapshot()
@@ -327,7 +361,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
 
         var elapsed = DateTime.UtcNow - new DateTime(Interlocked.Read(ref this._launchStartedTicks), DateTimeKind.Utc);
-        var firstRun = options.Enabled && !File.Exists(Path.Combine(this.SaveFullPath, "setup-complete.json"));
+        var firstRun = options.Enabled && !this.HasHostAccountReady();
         return new StartupSnapshot(stage, percent, phase, text, elapsed, firstRun, stage == StartupStage.Failed ? this.LastError : null);
     }
 
@@ -356,6 +390,24 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
     internal Func<HostHubLinkStatus>? OverrideHubLinkReaderForTest { get; set; }
 
+    internal Func<EffectiveFeaturePolicyState>? OverrideFeaturePolicyForTest { get; set; }
+
+    internal Func<DateTimeOffset>? UtcNowForTest { get; set; }
+
+    internal Func<string>? MachineIdForTest { get; set; }
+
+    internal Func<string?>? LegacyMachineIdForTest { get; set; }
+
+    internal Func<byte[]?>? OverridePolicyPublicKeyPemForTest { get; set; }
+
+    internal static TimeSpan EmergencyStopRetryBackoff { get; set; } = TimeSpan.FromSeconds(15);
+
+    private readonly object _emergencyStopGate = new();
+    private readonly HashSet<string> _handledEmergencyStops = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _inFlightEmergencyStops = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _notifiedEmergencyStops = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, DateTimeOffset> _emergencyStopNextRetryUtc = new(StringComparer.OrdinalIgnoreCase);
+
     internal void MarkRealmRunningForTest(string season, bool running)
     {
         if (running)
@@ -367,6 +419,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             this._testRunningRealms.TryRemove(season, out _);
         }
     }
+
+    internal bool IsRealmRunningForTest(string season) => this.IsRealmRunningUnlocked(season);
 
     internal async Task EnsureSeasonDatabaseExistsForTestAsync(string season, CancellationToken cancellationToken)
     {
@@ -427,12 +481,14 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         return running;
     }
 
-    private SecondaryProgram? FindSecondary(string season) =>
+    internal SecondaryProgram? FindSecondary(string season) =>
         this._secondary.FirstOrDefault(s => string.Equals(s.Season, season, StringComparison.OrdinalIgnoreCase));
 
     private bool AreArenaDependenciesRunningUnlocked() =>
-        this.IsRealmRunningUnlocked(HnmoSeasonInstance.SeasonSix)
-        && this.IsRealmRunningUnlocked(HnmoSeasonInstance.SeasonNine);
+        HnmoSeasonInstance.HasArenaDependencies(
+            this.IsRealmRunningUnlocked(HnmoSeasonInstance.SeasonSix),
+            this.IsRealmRunningUnlocked(HnmoSeasonInstance.SeasonNine),
+            this.IsRealmRunningUnlocked(HnmoSeasonInstance.Classic));
 
     private static int ResolveAdmissionFailureStatusCode(string reasonKey) =>
         reasonKey is "arenaRequiresBothRealms" or "atLeastOneSeasonRequired" or "unknownSeason" or "arenaRequiresBoth" or "unknownRealm"
@@ -491,19 +547,22 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             return 0;
         }
 
-        logger.LogWarning("Stopping Arena cleanly because Season 6.3 or Season 9 stopped.");
+        logger.LogWarning("Stopping Arena cleanly because its required realms stopped.");
         var stopOutcome = await this.StopSecondaryUnlockedAsync(arena, forRestart, cancellationToken).ConfigureAwait(false);
         return stopOutcome.ProcessExited ? 1 : 0;
     }
 
-    private async Task CascadeStopArenaAfterUnexpectedExitAsync()
+    private async Task<bool> CascadeStopArenaAfterUnexpectedExitAsync()
     {
         try
         {
             await this._lifecycleLock.WaitAsync(CancellationToken.None).ConfigureAwait(false);
             try
             {
-                await this.CascadeStopArenaIfRunningUnlockedAsync(forRestart: false, CancellationToken.None).ConfigureAwait(false);
+                if (!this.AreArenaDependenciesRunningUnlocked())
+                {
+                    return await this.CascadeStopArenaIfRunningUnlockedAsync(forRestart: false, CancellationToken.None).ConfigureAwait(false) > 0;
+                }
             }
             finally
             {
@@ -512,8 +571,90 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Failed cascade-stopping Arena after Season 6.3/9 unexpected exit.");
+            logger.LogError(ex, "Failed cascade-stopping Arena after required realm unexpected exit.");
         }
+
+        return false;
+    }
+
+    private static bool IsLoopbackDatabaseHost(string host) =>
+        string.Equals(host, "127.0.0.1", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(host, "::1", StringComparison.OrdinalIgnoreCase);
+
+    // Read host/database/user from live host settings when customized (so a 1.0.7 host with a custom
+    // DatabaseName in hnmo-settings.json cannot be sealed empty), while keeping DatabasePort and
+    // DatabasePassword aligned with the PostgreSQL instance started by EnsureDatabaseRunningUnlockedAsync.
+    // Normalize loopback hosts ("localhost" / "::1") to "127.0.0.1" because StartDatabaseAsync binds
+    // PostgreSQL strictly to IPv4 listen_addresses=127.0.0.1, avoiding IPv6 fallback delays on Windows.
+    private string BuildOwnerConnectionString(HostSettings? settings = null)
+    {
+        var live = settings ?? this.EffectiveHostSettings();
+        var configuredHost = live.DatabaseHost?.Trim();
+        var host = string.IsNullOrWhiteSpace(configuredHost) || IsLoopbackDatabaseHost(configuredHost)
+            ? "127.0.0.1"
+            : configuredHost;
+        var database = !string.IsNullOrWhiteSpace(live.DatabaseName) ? live.DatabaseName.Trim() : MainDatabaseName;
+        var username = !string.IsNullOrWhiteSpace(live.DatabaseUser) ? live.DatabaseUser.Trim() : "postgres";
+        return new NpgsqlConnectionStringBuilder
+        {
+            Host = host,
+            Port = options.DatabasePort,
+            Database = database,
+            Username = username,
+            Password = options.DatabasePassword,
+        }.ConnectionString;
+    }
+
+    internal (HostSettings Settings, SeasonAdmissionBootPlan BootPlan) ProbePre108GrandfatherAndReevaluateBoot()
+    {
+        try
+        {
+            var currentSettings = this.EffectiveHostSettings();
+            var host = !string.IsNullOrWhiteSpace(currentSettings.DatabaseHost) ? currentSettings.DatabaseHost.Trim() : "127.0.0.1";
+            if (!IsLoopbackDatabaseHost(host))
+            {
+                logger.LogWarning(
+                    "Skipping pre-1.0.8 grandfather database probe because configured DatabaseHost '{DatabaseHost}' is not loopback; the check will be retried on a future start.",
+                    host);
+                return (currentSettings, this.CreateAdmissionService().EvaluateBoot(currentSettings));
+            }
+
+            Pre108RealmDatabaseProbe.Register(this.BuildOwnerConnectionString(currentSettings));
+            _ = GrandfatherSealStore.EvaluateOrRecordFirstStart(this.SaveFullPath);
+            if (!GrandfatherSealStore.IsChecked(this.SaveFullPath))
+            {
+                logger.LogWarning(
+                    "Could not record the pre-1.0.8 grandfather seal for '{SaveDir}'; the probe will retry on the next start.",
+                    this.SaveFullPath);
+            }
+
+            var liveSettings = this.EffectiveHostSettings();
+            var bootPlan = this.CreateAdmissionService().EvaluateBoot(liveSettings);
+            return (liveSettings, bootPlan);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Pre-1.0.8 grandfather database probe failed during boot; continuing with standard admission evaluation.");
+            var fallbackSettings = this.EffectiveHostSettings();
+            return (fallbackSettings, this.CreateAdmissionService().EvaluateBoot(fallbackSettings));
+        }
+    }
+
+    private DetailedLifecycleOutcome BuildPortInUseOutcome(int connectPort)
+    {
+        var owner = PortOwner.Describe(connectPort);
+        var portMsg =
+            $"Another program uses port {connectPort}"
+            + (owner is null ? " (another HNMO folder, or a game server started by hand)" : $": {owner}")
+            + ". Close it (Task Manager: \".NET Host\" / \"dotnet\" / \"HNMO\"), or restart the computer, then press Start on the control page. / "
+            + $"Một chương trình khác đang dùng cổng {connectPort}"
+            + (owner is null ? string.Empty : $": {owner}")
+            + ". Hãy tắt nó (Task Manager) hoặc khởi động lại máy, rồi bấm Start trên trang điều khiển.";
+        this.LastError = portMsg;
+        this._lastPrimaryError = portMsg;
+        this._stage = (int)StartupStage.Failed;
+        return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "portInUse", portMsg, portMsg);
     }
 
     private void ApplyUnpermittedBootDownReasons(SeasonAdmissionBootPlan bootPlan)
@@ -554,6 +695,298 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             linkStatusReader: this.OverrideHubLinkReaderForTest);
 
     internal bool IsHubAccountLinked() => this.CreateAdmissionService().GetLinkStatus().IsLinked;
+
+    private DateTimeOffset CurrentUtcNow() => this.UtcNowForTest?.Invoke() ?? DateTimeOffset.UtcNow;
+
+    private string CurrentMachineId() => this.MachineIdForTest?.Invoke() ?? HostMachineIdentity.MachineId;
+
+    private string CurrentLegacyMachineId() => this.LegacyMachineIdForTest?.Invoke() ?? HostMachineIdentity.LegacyMachineId;
+
+    private EffectiveFeaturePolicyState EvaluateSeasonSwitchPolicy()
+    {
+        if (this.OverrideFeaturePolicyForTest is { } overridePolicy)
+        {
+            return overridePolicy();
+        }
+
+        return BridgeRuntimeFeaturePolicy.EvaluatePersistedPolicy(
+            Path.Combine(this.SaveFullPath, HubFolderLimits.StateFileName),
+            this.CurrentUtcNow(),
+            this.CurrentMachineId(),
+            this.CurrentLegacyMachineId(),
+            this.OverridePolicyPublicKeyPemForTest?.Invoke());
+    }
+
+    internal SeasonSwitchBlockDecision CheckSeasonSwitchStartBlocked(string season)
+    {
+        var policy = this.EvaluateSeasonSwitchPolicy();
+        var live = this.EffectiveHostSettings();
+        return SeasonSwitchEvaluator.EvaluateStartBlock(
+            policy,
+            season,
+            live.SeasonSixEnabled,
+            live.SeasonNineEnabled,
+            live.ClassicEnabled,
+            this.CurrentUtcNow(),
+            this.CurrentMachineId(),
+            this.CurrentLegacyMachineId());
+    }
+
+    internal IReadOnlyList<SeasonSwitchBanner> GetSeasonSwitchBanners()
+    {
+        var policy = this.EvaluateSeasonSwitchPolicy();
+        return SeasonSwitchEvaluator.BuildBanners(
+            policy,
+            this.RunningRealmsSnapshot(),
+            this.CurrentUtcNow(),
+            this.CurrentMachineId(),
+            this.CurrentLegacyMachineId());
+    }
+
+    internal async Task<IReadOnlyList<string>> ApplyActiveSeasonSwitchesAsync(CancellationToken cancellationToken = default)
+    {
+        var policy = this.EvaluateSeasonSwitchPolicy();
+        var nowUtc = this.CurrentUtcNow();
+        var machineId = this.CurrentMachineId();
+        var legacyMachineId = this.CurrentLegacyMachineId();
+        var activeSwitches = policy.GetEffectiveSeasonSwitches(nowUtc, machineId, legacyMachineId);
+        var activeEmergencyKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var stoppedRealms = new List<string>();
+
+        foreach (var entry in activeSwitches)
+        {
+            if (!entry.EmergencyStop)
+            {
+                // "turn-off" MUST keep running realms alive: no notice, no stop, no kick.
+                continue;
+            }
+
+            var dedupKey = $"{entry.Season}|{entry.UpdatedAt:O}|{entry.Mode}";
+            activeEmergencyKeys.Add(dedupKey);
+
+            bool sendEmergencyNotice;
+            lock (this._emergencyStopGate)
+            {
+                if (this._handledEmergencyStops.Contains(dedupKey)
+                    || (this._emergencyStopNextRetryUtc.TryGetValue(dedupKey, out var nextRetryUtc) && nowUtc < nextRetryUtc)
+                    || !this._inFlightEmergencyStops.Add(dedupKey))
+                {
+                    continue;
+                }
+
+                sendEmergencyNotice = !this._notifiedEmergencyStops.Contains(dedupKey);
+            }
+
+            var acquired = false;
+            try
+            {
+                await this._lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+                acquired = true;
+
+                var isPrimary = string.Equals(entry.Season, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase);
+                var secondary = isPrimary ? null : this.FindSecondary(entry.Season);
+                var isRunning = isPrimary
+                    ? this._server is { HasExited: false }
+                    : secondary?.Process is { HasExited: false };
+
+                if (!isRunning)
+                {
+                    lock (this._emergencyStopGate)
+                    {
+                        this._handledEmergencyStops.Add(dedupKey);
+                        this._notifiedEmergencyStops.Remove(dedupKey);
+                        this._emergencyStopNextRetryUtc.Remove(dedupKey);
+                    }
+
+                    continue;
+                }
+
+                var (msgEn, _) = SeasonSwitchEvaluator.FormatMessage(entry, stillRunning: false);
+                logger.LogWarning("Applying Hub emergency stop for {Season} (updatedAt {UpdatedAt:O}): {Reason}", entry.Season, entry.UpdatedAt, entry.ReasonEn);
+
+                var gracefulCompleted = false;
+                if (isPrimary)
+                {
+                    var stopOutcome = await this.StopPrimaryUnlockedAsync(forRestart: false, cancellationToken, allowForceKill: false, emergencySwitch: entry, sendEmergencyNotice: sendEmergencyNotice).ConfigureAwait(false);
+                    if (stopOutcome.ProcessExited && stopOutcome.GracefulSaveCommitted)
+                    {
+                        gracefulCompleted = true;
+                        this._downReason = SeasonSwitchEvaluator.SwitchedOffReasonKey;
+                        this._lastPrimaryError = msgEn;
+                        this.LastError = msgEn;
+                        stoppedRealms.Add(HnmoSeasonInstance.SeasonSix);
+                        HostRecentEvents.Record($"Emergency stop completed for Season 6.3 (Hub): {entry.ReasonEn}", options.SettingsFilePath);
+                    }
+                    else
+                    {
+                        logger.LogWarning("Emergency stop for Season 6.3 did not force-kill running process to prevent player data loss: {Reason}", stopOutcome.FailureReason);
+                        this._lastPrimaryError = stopOutcome.FailureReason ?? msgEn;
+                        this.LastError = this._lastPrimaryError;
+                    }
+                }
+                else if (secondary is not null)
+                {
+                    var stopOutcome = await this.StopSecondaryUnlockedAsync(secondary, forRestart: false, cancellationToken, allowForceKill: false, emergencySwitch: entry, sendEmergencyNotice: sendEmergencyNotice).ConfigureAwait(false);
+                    if (stopOutcome.ProcessExited && stopOutcome.GracefulSaveCommitted)
+                    {
+                        gracefulCompleted = true;
+                        secondary.DownReason = SeasonSwitchEvaluator.SwitchedOffReasonKey;
+                        secondary.LastError = msgEn;
+                        stoppedRealms.Add(secondary.Season);
+                        HostRecentEvents.Record($"Emergency stop completed for {secondary.Name} (Hub): {entry.ReasonEn}", options.SettingsFilePath);
+                    }
+                    else
+                    {
+                        logger.LogWarning("Emergency stop for {Name} did not force-kill running process to prevent player data loss: {Reason}", secondary.Name, stopOutcome.FailureReason);
+                        secondary.LastError = stopOutcome.FailureReason ?? msgEn;
+                    }
+                }
+
+                // Mark handled ONLY when graceful stop succeeded; on failure, throttle only the in-game notice and retry after backoff.
+                lock (this._emergencyStopGate)
+                {
+                    if (gracefulCompleted)
+                    {
+                        this._handledEmergencyStops.Add(dedupKey);
+                        this._notifiedEmergencyStops.Remove(dedupKey);
+                        this._emergencyStopNextRetryUtc.Remove(dedupKey);
+                    }
+                    else
+                    {
+                        this._notifiedEmergencyStops.Add(dedupKey);
+                        this._emergencyStopNextRetryUtc[dedupKey] = nowUtc + EmergencyStopRetryBackoff;
+                    }
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            finally
+            {
+                if (acquired)
+                {
+                    this._lifecycleLock.Release();
+                }
+
+                lock (this._emergencyStopGate)
+                {
+                    this._inFlightEmergencyStops.Remove(dedupKey);
+                }
+            }
+        }
+
+        // Stop a running Arena gracefully when emergency-stopping base seasons leaves Arena without its required running base realms.
+        var baseEmergencySwitches = activeSwitches
+            .Where(e => e.EmergencyStop && !string.Equals(e.Season, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (baseEmergencySwitches.Count > 0)
+        {
+            var arenaCascadeKey = $"arena-cascade|{string.Join(",", baseEmergencySwitches.Select(e => $"{e.Season}:{e.UpdatedAt:O}"))}";
+            activeEmergencyKeys.Add(arenaCascadeKey);
+            var canAttemptCascade = false;
+            lock (this._emergencyStopGate)
+            {
+                if (!this._handledEmergencyStops.Contains(arenaCascadeKey)
+                    && (!this._emergencyStopNextRetryUtc.TryGetValue(arenaCascadeKey, out var arenaNextRetry) || nowUtc >= arenaNextRetry)
+                    && this._inFlightEmergencyStops.Add(arenaCascadeKey))
+                {
+                    canAttemptCascade = true;
+                }
+            }
+
+            if (canAttemptCascade)
+            {
+                var arenaAcquired = false;
+                try
+                {
+                    await this._lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+                    arenaAcquired = true;
+
+                    var arena = this.FindSecondary(HnmoSeasonInstance.Arena);
+                    if (arena?.Process is { HasExited: false } && !this.AreArenaDependenciesRunningUnlocked())
+                    {
+                        logger.LogWarning("Stopping Arena gracefully because Hub emergency stop left its required base realms stopped.");
+                        var arenaOutcome = await this.StopSecondaryUnlockedAsync(arena, forRestart: false, cancellationToken, allowForceKill: false).ConfigureAwait(false);
+                        if (arenaOutcome.ProcessExited && arenaOutcome.GracefulSaveCommitted)
+                        {
+                            arena.DownReason = SeasonSwitchEvaluator.ArenaDependencyReasonKey;
+                            stoppedRealms.Add(HnmoSeasonInstance.Arena);
+                            HostRecentEvents.Record("Emergency stop cascaded to Arena because required base realms stopped (Hub).", options.SettingsFilePath);
+                            lock (this._emergencyStopGate)
+                            {
+                                this._handledEmergencyStops.Add(arenaCascadeKey);
+                                this._emergencyStopNextRetryUtc.Remove(arenaCascadeKey);
+                            }
+                        }
+                        else
+                        {
+                            logger.LogWarning("Emergency stop cascade for Arena did not force-kill running process to prevent player data loss: {Reason}", arenaOutcome.FailureReason);
+                            lock (this._emergencyStopGate)
+                            {
+                                this._emergencyStopNextRetryUtc[arenaCascadeKey] = nowUtc + EmergencyStopRetryBackoff;
+                            }
+                        }
+                    }
+                    else if (arena?.Process is not { HasExited: false })
+                    {
+                        lock (this._emergencyStopGate)
+                        {
+                            this._handledEmergencyStops.Add(arenaCascadeKey);
+                            this._emergencyStopNextRetryUtc.Remove(arenaCascadeKey);
+                        }
+                    }
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                finally
+                {
+                    if (arenaAcquired)
+                    {
+                        this._lifecycleLock.Release();
+                    }
+
+                    lock (this._emergencyStopGate)
+                    {
+                        this._inFlightEmergencyStops.Remove(arenaCascadeKey);
+                    }
+                }
+            }
+        }
+
+        lock (this._emergencyStopGate)
+        {
+            if (this._handledEmergencyStops.Count > 16)
+            {
+                this._handledEmergencyStops.RemoveWhere(k => !activeEmergencyKeys.Contains(k));
+            }
+
+            if (this._notifiedEmergencyStops.Count > 16)
+            {
+                this._notifiedEmergencyStops.RemoveWhere(k => !activeEmergencyKeys.Contains(k));
+            }
+
+            if (this._emergencyStopNextRetryUtc.Count > 16)
+            {
+                foreach (var staleKey in this._emergencyStopNextRetryUtc.Keys.Where(k => !activeEmergencyKeys.Contains(k)).ToList())
+                {
+                    this._emergencyStopNextRetryUtc.Remove(staleKey);
+                }
+            }
+        }
+
+        return stoppedRealms;
+    }
+
+    /// <summary>Gets the admission service the launcher checks with (host window realm switches use the same rules).</summary>
+    /// <returns>The admission service.</returns>
+    internal ISeasonAdmissionService AdmissionServiceForControl() => this.CreateAdmissionService();
+
+    /// <summary>Gets the realms running now, as the admission checks see them.</summary>
+    /// <returns>Running realm keys.</returns>
+    internal IReadOnlySet<string> RunningRealmsForControl() => this.RunningRealmsSnapshot();
 
     internal Task<SeasonAdmissionDecision> CheckAdmissionForStartAsync(string? targetSeason, CancellationToken cancellationToken = default)
     {
@@ -643,7 +1076,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 state,
                 onlineCount = online,
                 elapsedSeconds = elapsed,
-                firstStartNote = s.Season == HnmoSeasonInstance.SeasonNine && state is "starting" or "restarting",
+                firstStartNote = s.Season is HnmoSeasonInstance.SeasonNine or HnmoSeasonInstance.Classic && state is "starting" or "restarting",
                 downReason = running ? null : s.DownReason,
                 lastError = running ? null : s.LastError,
                 webReason = readiness?.Reason,
@@ -728,6 +1161,15 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         CancellationToken operationToken = default,
         bool startOnThreadPool = false)
     {
+        var trackSlot = action is "start" or "restart";
+        var slotKey = string.IsNullOrEmpty(season)
+            ? "host"
+            : (HnmoSeasonInstance.TryParse(season, out var parsedSeason) ? parsedSeason : season.Trim().ToLowerInvariant());
+        if (trackSlot && !this.TryAcquireOperationSlot(slotKey, out var rejectedOpId, out _))
+        {
+            return this._operations[rejectedOpId].ToResult();
+        }
+
         var opId = $"{action}-{(string.IsNullOrEmpty(season) ? "all" : season)}-{Guid.NewGuid():N}"[..24];
         var state = new ControlOperationState(opId, action, season);
         this._operations[opId] = state;
@@ -740,7 +1182,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 var outcome = await work(operationToken).ConfigureAwait(false);
                 if (outcome.Ok)
                 {
-                    state.Complete(true, null);
+                    state.Complete(true, null, StatusCodes.Status200OK, outcome.MessageKey, outcome.MessageEn, outcome.MessageVi);
                 }
                 else
                 {
@@ -760,6 +1202,13 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             catch (Exception ex)
             {
                 state.Complete(false, ex.Message, StatusCodes.Status500InternalServerError, "operationFailed", ex.Message, ex.Message);
+            }
+            finally
+            {
+                if (trackSlot)
+                {
+                    this.ReleaseOperationSlot(slotKey);
+                }
             }
         }
 
@@ -845,7 +1294,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 var outcome = await work(cancellationToken).ConfigureAwait(false);
                 if (outcome.Ok)
                 {
-                    state.Complete(true, null);
+                    state.Complete(true, null, StatusCodes.Status200OK, outcome.MessageKey, outcome.MessageEn, outcome.MessageVi);
                 }
                 else
                 {
@@ -902,15 +1351,22 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             return (false, "unknownRealm", $"Unknown realm '{season}'.", $"Không rõ realm '{season}'.");
         }
 
+        var switchBlock = this.CheckSeasonSwitchStartBlocked(normalized);
+        if (switchBlock.Blocked)
+        {
+            return (false, switchBlock.ReasonKey!, switchBlock.MessageEn!, switchBlock.MessageVi!);
+        }
+
         var s6Enabled = this.IsSeasonSixEnabled();
         var s9Enabled = this.IsSeasonNineEnabled();
-        if (normalized == HnmoSeasonInstance.Arena && (!s6Enabled || !s9Enabled))
+        var classicEnabled = this.IsClassicEnabled();
+        if (normalized == HnmoSeasonInstance.Arena && !HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Enabled, classicEnabled))
         {
             return (
                 false,
                 "arenaRequiresBoth",
-                "Arena requires both Season 6.3 and Season 9 to be enabled.",
-                "Đấu trường (Arena) yêu cầu bật cả Season 6.3 và Season 9.");
+                "Arena requires Classic or both Season 6.3 and Season 9 to be enabled.",
+                "Đấu trường (Arena) yêu cầu bật Classic hoặc cả Season 6.3 và Season 9.");
         }
 
         if (normalized == HnmoSeasonInstance.SeasonNine && !options.SeasonNineDataAvailable)
@@ -955,7 +1411,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 false,
                 "seasonDisabled",
                 "Classic 0.97d is turned off in host settings. Enable it on the Seasons page in the Admin Panel first.",
-                "Classic 0.97d đang tắt trong cài đặt máy chủ. Hãy bật trên trang Các Season trong Admin Panel trước.");
+                "Cổ điển 0.97d đang tắt trong cài đặt máy chủ. Hãy bật trên trang Các Season trong Admin Panel trước.");
         }
 
         if (this.CheckStartBlockedErrorLocalizedInternal() is { } startBlocked)
@@ -991,29 +1447,14 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         var classicActive = this.IsClassicEnabled() || (this._secondary.FirstOrDefault(s => s.Season == HnmoSeasonInstance.Classic)?.Process is { HasExited: false });
         var live = LoadLiveHostSettings(options);
 
-        if (normalized is HnmoSeasonInstance.SeasonSix or HnmoSeasonInstance.SeasonNine)
+        if (normalized is HnmoSeasonInstance.SeasonSix or HnmoSeasonInstance.SeasonNine or HnmoSeasonInstance.Classic)
         {
             var postStop = new HostSettings
             {
                 SeasonSixEnabled = normalized == HnmoSeasonInstance.SeasonSix ? false : s6Active,
                 SeasonNineEnabled = normalized == HnmoSeasonInstance.SeasonNine ? false : s9Active,
                 ArenaEnabled = arenaActive,
-                ClassicEnabled = classicActive,
-                ExtensionData = live?.ExtensionData,
-            };
-            if (HostSettingsValidator.ValidateRealmCombination(postStop).FirstOrDefault() is { } realmError)
-            {
-                return (false, realmError.Key, realmError.MessageEn, realmError.MessageVi);
-            }
-        }
-        else if (normalized == HnmoSeasonInstance.Classic)
-        {
-            var postStop = new HostSettings
-            {
-                SeasonSixEnabled = s6Active,
-                SeasonNineEnabled = s9Active,
-                ArenaEnabled = arenaActive,
-                ClassicEnabled = false,
+                ClassicEnabled = normalized == HnmoSeasonInstance.Classic ? false : classicActive,
                 ExtensionData = live?.ExtensionData,
             };
             if (HostSettingsValidator.ValidateRealmCombination(postStop).FirstOrDefault() is { } realmError)
@@ -1330,6 +1771,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             if (!check.Allowed)
             {
                 var status = check.MessageKey is "saveRestorePending" or "restoreInProgress"
+                    or SeasonSwitchEvaluator.SwitchedOffReasonKey or SeasonSwitchEvaluator.ArenaDependencyReasonKey
                     ? StatusCodes.Status409Conflict
                     : StatusCodes.Status400BadRequest;
                 var error = status == StatusCodes.Status409Conflict
@@ -1341,7 +1783,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             }
 
             var settings = this.EffectiveHostSettings();
-            var decision = this.CreateAdmissionService().EvaluateStart(settings, normalized, this.RunningRealmsSnapshot());
+            var runningForRestart = this.RunningRealmsSnapshot();
+            var decision = this.EvaluateRealmStartOrBoot(settings, normalized, runningForRestart);
             if (!decision.Allowed)
             {
                 logger.LogWarning("Season admission refused restarting {Season}: {Reason}", normalized, decision.ReasonEn);
@@ -1351,8 +1794,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             if (string.Equals(normalized, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase)
                 && !this.AreArenaDependenciesRunningUnlocked())
             {
-                const string MsgEn = "Arena cannot restart until both Season 6.3 and Season 9 are running.";
-                const string MsgVi = "Đấu trường (Arena) chỉ có thể khởi động lại khi cả Season 6.3 và Season 9 đang chạy.";
+                const string MsgEn = "Arena cannot restart until Classic or both Season 6.3 and Season 9 are running.";
+                const string MsgVi = "Đấu trường (Arena) chỉ có thể khởi động lại khi Classic hoặc cả Season 6.3 và Season 9 đang chạy.";
                 logger.LogWarning("Refused restart for Arena: {Reason}", MsgEn);
                 return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "arenaRequiresRunningRealms", MsgEn, MsgVi);
             }
@@ -1384,7 +1827,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                         var err = stopOutcome.FailureReason ?? "Season 6.3 did not confirm player save and graceful exit before stopping.";
                         this._lastPrimaryError = err;
                         this.LastError = err;
-                        return DetailedLifecycleOutcome.Failure(StatusCodes.Status500InternalServerError, "gracefulStopFailed", err, "Season 6.3 chưa xác nhận lưu người chơi và thoát an toàn trước khi dừng.");
+                        if (!stopOutcome.AlreadyExited)
+                        {
+                            return DetailedLifecycleOutcome.Failure(StatusCodes.Status500InternalServerError, "gracefulStopFailed", err, "Season 6.3 chưa xác nhận lưu người chơi và thoát an toàn trước khi dừng.");
+                        }
+
+                        logger.LogWarning("Season 6.3 had already exited without confirming saved player progress (realmsSaved=false); proceeding with restart.");
                     }
 
                     var connectPort = LoadLiveHostSettings(options)?.ConnectServerPort ?? options.ConnectServerPort;
@@ -1398,11 +1846,21 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     }
 
                     await this.EnsureDatabaseRunningUnlockedAsync(cancellationToken).ConfigureAwait(false);
-                    var startOutcome = await this.StartPrimaryDetailedUnlockedAsync(cancellationToken).ConfigureAwait(false);
+                    var poolCount = this.ResolveRunningProgramCountForPoolsLocked(includePrimaryStart: true);
+                    var startOutcome = await this.StartPrimaryDetailedUnlockedAsync(cancellationToken, programCount: poolCount).ConfigureAwait(false);
                     this._lastPrimaryError = startOutcome.Ok ? null : startOutcome.Error;
                     if (!startOutcome.Ok)
                     {
                         this.LastError = startOutcome.Error;
+                    }
+                    else if (stopOutcome.AlreadyExited)
+                    {
+                        return startOutcome with
+                        {
+                            MessageKey = "restartedWithoutSaveConfirmation",
+                            MessageEn = "Season 6.3 restarted after exiting previously without confirming saved player progress.",
+                            MessageVi = "Season 6.3 đã khởi động lại sau khi thoát trước đó mà chưa xác nhận lưu người chơi.",
+                        };
                     }
 
                     return startOutcome;
@@ -1436,7 +1894,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 {
                     var err = stopOutcome.FailureReason ?? $"{secondary.Name} did not confirm player save and graceful exit before stopping.";
                     secondary.LastError = err;
-                    return DetailedLifecycleOutcome.Failure(StatusCodes.Status500InternalServerError, "gracefulStopFailed", err, $"{secondary.Name} chưa xác nhận lưu người chơi và thoát an toàn trước khi dừng.");
+                    if (!stopOutcome.AlreadyExited)
+                    {
+                        return DetailedLifecycleOutcome.Failure(StatusCodes.Status500InternalServerError, "gracefulStopFailed", err, $"{secondary.Name} chưa xác nhận lưu người chơi và thoát an toàn trước khi dừng.");
+                    }
+
+                    logger.LogWarning("{Name} had already exited without confirming saved player progress (realmsSaved=false); proceeding with restart.", secondary.Name);
                 }
 
                 var connectPort = secondary.ConnectPort();
@@ -1449,7 +1912,19 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 }
 
                 secondary.ZeroExitCount = 0;
-                return await this.StartSecondaryDetailedUnlockedAsync(secondary, cancellationToken).ConfigureAwait(false);
+                var secPoolCount = this.ResolveRunningProgramCountForPoolsLocked(includePrimaryStart: false, [secondary]);
+                var secStartOutcome = await this.StartSecondaryDetailedUnlockedAsync(secondary, cancellationToken, secPoolCount).ConfigureAwait(false);
+                if (stopOutcome.AlreadyExited && secStartOutcome.Ok)
+                {
+                    return secStartOutcome with
+                    {
+                        MessageKey = "restartedWithoutSaveConfirmation",
+                        MessageEn = $"{secondary.Name} restarted after exiting previously without confirming saved player progress.",
+                        MessageVi = $"{secondary.Name} đã khởi động lại sau khi thoát trước đó mà chưa xác nhận lưu người chơi.",
+                    };
+                }
+
+                return secStartOutcome;
             }
             finally
             {
@@ -1509,6 +1984,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             if (!check.Allowed)
             {
                 var status = check.MessageKey is "saveRestorePending" or "restoreInProgress"
+                    or SeasonSwitchEvaluator.SwitchedOffReasonKey or SeasonSwitchEvaluator.ArenaDependencyReasonKey
                     ? StatusCodes.Status409Conflict
                     : StatusCodes.Status400BadRequest;
                 var error = status == StatusCodes.Status409Conflict
@@ -1521,7 +1997,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
             var settings = this.EffectiveHostSettings();
             var running = this.RunningRealmsSnapshot();
-            var decision = this.CreateAdmissionService().EvaluateStart(settings, normalized, running);
+            var decision = this.EvaluateRealmStartOrBoot(settings, normalized, running);
             if (!decision.Allowed)
             {
                 logger.LogWarning("Season admission refused starting {Season}: {Reason}", normalized, decision.ReasonEn);
@@ -1531,8 +2007,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             if (string.Equals(normalized, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase)
                 && !this.AreArenaDependenciesRunningUnlocked())
             {
-                const string MsgEn = "Arena cannot start until both Season 6.3 and Season 9 are running.";
-                const string MsgVi = "Đấu trường (Arena) chỉ có thể bật khi cả Season 6.3 và Season 9 đang chạy.";
+                const string MsgEn = "Arena cannot start until Classic or both Season 6.3 and Season 9 are running.";
+                const string MsgVi = "Đấu trường (Arena) chỉ có thể bật khi Classic hoặc cả Season 6.3 và Season 9 đang chạy.";
                 logger.LogWarning("Refused start for Arena: {Reason}", MsgEn);
                 return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "arenaRequiresRunningRealms", MsgEn, MsgVi);
             }
@@ -1550,14 +2026,31 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 }
 
                 await this.EnsureDatabaseRunningUnlockedAsync(cancellationToken).ConfigureAwait(false);
-                var outcome = await this.StartPrimaryDetailedUnlockedAsync(cancellationToken).ConfigureAwait(false);
-                this._lastPrimaryError = outcome.Ok ? null : outcome.Error;
-                if (!outcome.Ok)
+                var poolCount = this.ResolveRunningProgramCountForPoolsLocked(includePrimaryStart: true);
+                var (_, restartedS6Siblings) = await this.RestartMismatchedPoolProfileRealmsLockedAsync(poolCount, cancellationToken, excludeSeason: normalized).ConfigureAwait(false);
+                try
                 {
-                    this.LastError = outcome.Error;
-                }
+                    var outcome = await this.StartPrimaryDetailedUnlockedAsync(cancellationToken, programCount: poolCount).ConfigureAwait(false);
+                    this._lastPrimaryError = outcome.Ok ? null : outcome.Error;
+                    if (!outcome.Ok)
+                    {
+                        this.LastError = outcome.Error;
+                    }
 
-                return outcome;
+                    foreach (var sibling in restartedS6Siblings)
+                    {
+                        await this.StartSecondaryDetailedUnlockedAsync(sibling, cancellationToken, poolCount).ConfigureAwait(false);
+                    }
+
+                    return outcome;
+                }
+                finally
+                {
+                    foreach (var sibling in restartedS6Siblings)
+                    {
+                        sibling.Restarting = false;
+                    }
+                }
             }
 
             var secondary = this.FindSecondary(normalized);
@@ -1572,7 +2065,35 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             }
 
             secondary.ZeroExitCount = 0;
-            return await this.StartSecondaryDetailedUnlockedAsync(secondary, cancellationToken).ConfigureAwait(false);
+            var secPoolCount = this.ResolveRunningProgramCountForPoolsLocked(includePrimaryStart: false, [secondary]);
+            var (restartPrimarySibling, restartedSiblings) = await this.RestartMismatchedPoolProfileRealmsLockedAsync(secPoolCount, cancellationToken, excludeSeason: normalized).ConfigureAwait(false);
+            try
+            {
+                if (restartPrimarySibling)
+                {
+                    await this.EnsureDatabaseRunningUnlockedAsync(cancellationToken).ConfigureAwait(false);
+                    _ = await this.StartPrimaryDetailedUnlockedAsync(cancellationToken, programCount: secPoolCount).ConfigureAwait(false);
+                }
+
+                foreach (var sibling in restartedSiblings)
+                {
+                    await this.StartSecondaryDetailedUnlockedAsync(sibling, cancellationToken, secPoolCount).ConfigureAwait(false);
+                }
+
+                return await this.StartSecondaryDetailedUnlockedAsync(secondary, cancellationToken, secPoolCount).ConfigureAwait(false);
+            }
+            finally
+            {
+                if (restartPrimarySibling)
+                {
+                    this._serverRestarting = false;
+                }
+
+                foreach (var sibling in restartedSiblings)
+                {
+                    sibling.Restarting = false;
+                }
+            }
         }
         catch (OperationCanceledException)
         {
@@ -1641,9 +2162,19 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 }
             }
 
-            if (isS6 || string.Equals(season, HnmoSeasonInstance.SeasonNine, StringComparison.OrdinalIgnoreCase))
+            if (isS6
+                || string.Equals(season, HnmoSeasonInstance.SeasonNine, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(season, HnmoSeasonInstance.Classic, StringComparison.OrdinalIgnoreCase))
             {
-                await this.CascadeStopArenaIfRunningUnlockedAsync(forRestart: false, cancellationToken).ConfigureAwait(false);
+                var remainingS6 = !isS6 && this.IsRealmRunningUnlocked(HnmoSeasonInstance.SeasonSix);
+                var remainingS9 = !string.Equals(season, HnmoSeasonInstance.SeasonNine, StringComparison.OrdinalIgnoreCase)
+                    && this.IsRealmRunningUnlocked(HnmoSeasonInstance.SeasonNine);
+                var remainingClassic = !string.Equals(season, HnmoSeasonInstance.Classic, StringComparison.OrdinalIgnoreCase)
+                    && this.IsRealmRunningUnlocked(HnmoSeasonInstance.Classic);
+                if (!HnmoSeasonInstance.HasArenaDependencies(remainingS6, remainingS9, remainingClassic))
+                {
+                    await this.CascadeStopArenaIfRunningUnlockedAsync(forRestart: false, cancellationToken).ConfigureAwait(false);
+                }
             }
 
             if (isS6)
@@ -1678,6 +2209,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 return DetailedLifecycleOutcome.Failure(StatusCodes.Status500InternalServerError, "gracefulStopFailed", secOutcome.FailureReason ?? $"{targetSecondary.Name} did not exit cleanly; keeping process handle and database running.", $"{targetSecondary.Name} chưa xác nhận lưu người chơi và thoát an toàn trước khi dừng.");
             }
 
+            targetSecondary.ExplicitlyStopped = true;
             return DetailedLifecycleOutcome.Success();
         }
         catch (OperationCanceledException)
@@ -1727,11 +2259,158 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         await this._lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            var prevS6 = options.SeasonSixEnabled;
+            var prevS9 = options.SeasonNineEnabled;
+            var prevArena = options.ArenaEnabled;
+            var prevClassic = options.ClassicEnabled;
+            var prevWasS6 = this._wasSeasonSixEnabled;
+            var stoppedPrimary = false;
+            var stoppedSecondaries = new List<SecondaryProgram>();
+
             var settings = this.EffectiveHostSettings();
             var s6Enabled = settings.SeasonSixEnabled;
             var s9Enabled = settings.SeasonNineEnabled;
-            var arenaEnabled = settings.ArenaEnabled && s6Enabled && s9Enabled;
+            var s9DataMissing = s9Enabled && !options.SeasonNineDataAvailable;
+            var s9Effective = s9Enabled && options.SeasonNineDataAvailable;
             var classicEnabled = settings.ClassicEnabled;
+            var invalidArenaDeps = settings.ArenaEnabled && !HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Effective, classicEnabled);
+            var arenaEnabled = settings.ArenaEnabled && !invalidArenaDeps;
+
+            if (s9DataMissing)
+            {
+                const string errEn = "Season 9 data pack (Data_S9) is not installed in this folder; Season 9 cannot start.";
+                const string errVi = "Thiếu gói dữ liệu Season 9 (Data_S9) trong bản cài đặt này.";
+                if (this.FindSecondary(HnmoSeasonInstance.SeasonNine) is { } s9Prog && s9Prog.Process is not { HasExited: false })
+                {
+                    s9Prog.DownReason = "missing-data";
+                    s9Prog.LastError = errEn;
+                }
+
+                this.LastError = errEn;
+                logger.LogWarning("Refused syncing realms before stopping running realms: {Message}", errEn);
+                this.RevertSeasonFlagsAndPersistLocked(prevS6, prevS9, prevArena, prevClassic, prevWasS6, settings);
+                return new RealmActionOutcome(
+                    false,
+                    StatusCodes.Status400BadRequest,
+                    "s9DataMissing",
+                    errEn,
+                    errVi,
+                    Started: 0,
+                    Stopped: 0);
+            }
+
+            // Pre-compute which realms would stop/start and run lifecycle/admission checks BEFORE
+            // stopping any running realm, so a refused sync never disconnects players or leaves
+            // previously running realms down.
+            var runningAfterStop = this.RunningRealmsSnapshot();
+            if (!arenaEnabled)
+            {
+                runningAfterStop.Remove(HnmoSeasonInstance.Arena);
+            }
+
+            if (!s9Effective)
+            {
+                runningAfterStop.Remove(HnmoSeasonInstance.SeasonNine);
+            }
+
+            if (!classicEnabled)
+            {
+                runningAfterStop.Remove(HnmoSeasonInstance.Classic);
+            }
+
+            if (!s6Enabled)
+            {
+                runningAfterStop.Remove(HnmoSeasonInstance.SeasonSix);
+            }
+
+            var willStopAny = (!arenaEnabled && this.FindSecondary(HnmoSeasonInstance.Arena)?.Process is { HasExited: false })
+                || (!s9Enabled && this.FindSecondary(HnmoSeasonInstance.SeasonNine)?.Process is { HasExited: false })
+                || (!classicEnabled && this.FindSecondary(HnmoSeasonInstance.Classic)?.Process is { HasExited: false })
+                || (!s6Enabled && this._server is { HasExited: false });
+            var hostActiveBefore = this._databaseStarted
+                || willStopAny
+                || this._server is { HasExited: false }
+                || this._secondary.Any(s => s.Process is { HasExited: false });
+            var hasBinary = this.HasServerBinary();
+            var plannedAdmissionS6 = s6Enabled
+                && (!this._wasSeasonSixEnabled || hostActiveBefore)
+                && this._server is not { HasExited: false };
+            var plannedNeedStartS6 = false;
+            if (plannedAdmissionS6 && hasBinary)
+            {
+                var connectPort = LoadLiveHostSettings(options)?.ConnectServerPort ?? options.ConnectServerPort;
+                plannedNeedStartS6 = !await IsPortOpenAsync(connectPort, cancellationToken).ConfigureAwait(false);
+            }
+
+            var plannedAdmissionSecondaries = new List<SecondaryProgram>();
+            var plannedToStart = new List<SecondaryProgram>();
+            foreach (var secondary in this._secondary)
+            {
+                var en = string.Equals(secondary.Season, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase)
+                    ? arenaEnabled
+                    : string.Equals(secondary.Season, HnmoSeasonInstance.SeasonNine, StringComparison.OrdinalIgnoreCase)
+                        ? s9Effective
+                        : string.Equals(secondary.Season, HnmoSeasonInstance.Classic, StringComparison.OrdinalIgnoreCase)
+                            ? classicEnabled
+                            : secondary.Enabled();
+                if (!en || secondary.Process is { HasExited: false })
+                {
+                    continue;
+                }
+
+                plannedAdmissionSecondaries.Add(secondary);
+                if (hasBinary)
+                {
+                    var port = secondary.ConnectPort();
+                    var adminPort = Uri.TryCreate(secondary.AdminUrl(), UriKind.Absolute, out var aUri) ? aUri.Port : 0;
+                    if (!await IsAnyPortOpenAsync(port, adminPort, cancellationToken).ConfigureAwait(false))
+                    {
+                        plannedToStart.Add(secondary);
+                    }
+                }
+            }
+
+            if (plannedNeedStartS6 || plannedToStart.Count > 0 || plannedAdmissionS6 || plannedAdmissionSecondaries.Count > 0 || invalidArenaDeps)
+            {
+                if ((plannedNeedStartS6 || plannedToStart.Count > 0) && this.CheckStartBlockedLifecycleFailure() is { } preBlockedFailure)
+                {
+                    this.LastError = preBlockedFailure.Error;
+                    logger.LogWarning("{Message}", preBlockedFailure.Error);
+                    this.RevertSeasonFlagsAndPersistLocked(prevS6, prevS9, prevArena, prevClassic, prevWasS6, settings);
+                    return new RealmActionOutcome(
+                        false,
+                        preBlockedFailure.HttpStatusCode,
+                        preBlockedFailure.MessageKey ?? "saveRestorePending",
+                        preBlockedFailure.MessageEn ?? preBlockedFailure.Error!,
+                        preBlockedFailure.MessageVi ?? preBlockedFailure.Error!,
+                        Started: 0,
+                        Stopped: 0);
+                }
+
+                var preDecision = this.CreateAdmissionService().EvaluateStart(settings, targetSeason: null, runningAfterStop);
+                if (!preDecision.Allowed)
+                {
+                    var blockedSeasons = new List<string>(plannedAdmissionSecondaries.Count + (plannedAdmissionS6 ? 1 : 0));
+                    if (plannedAdmissionS6)
+                    {
+                        blockedSeasons.Add(HnmoSeasonInstance.SeasonSix);
+                    }
+
+                    blockedSeasons.AddRange(plannedAdmissionSecondaries.Select(s => s.Season));
+                    var admissionFailure = this.BuildAdmissionFailureOutcome(preDecision, blockedSeasons);
+                    logger.LogWarning("Season admission refused syncing realms before stopping running realms: {Reason}", preDecision.ReasonEn);
+                    this.RevertSeasonFlagsAndPersistLocked(prevS6, prevS9, prevArena, prevClassic, prevWasS6, settings);
+                    return new RealmActionOutcome(
+                        false,
+                        admissionFailure.HttpStatusCode,
+                        admissionFailure.MessageKey ?? preDecision.ReasonKey,
+                        admissionFailure.MessageEn ?? preDecision.ReasonEn,
+                        admissionFailure.MessageVi ?? preDecision.ReasonVi,
+                        Started: 0,
+                        Stopped: 0);
+                }
+            }
+
             options.SeasonSixEnabled = s6Enabled;
             options.SeasonNineEnabled = s9Enabled;
             options.ArenaEnabled = arenaEnabled;
@@ -1740,7 +2419,14 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             // Stop disabled realms first (Arena before S9/Classic, and disabled S6) so switching realms frees slots and closes ports.
             if (!arenaEnabled)
             {
-                stopped += await this.CascadeStopArenaIfRunningUnlockedAsync(forRestart: false, cancellationToken).ConfigureAwait(false);
+                var arenaProg = this.FindSecondary(HnmoSeasonInstance.Arena);
+                var arenaWasRunning = arenaProg?.Process is { HasExited: false };
+                var arenaStopped = await this.CascadeStopArenaIfRunningUnlockedAsync(forRestart: false, cancellationToken).ConfigureAwait(false);
+                stopped += arenaStopped;
+                if (arenaWasRunning && arenaStopped > 0 && arenaProg is not null)
+                {
+                    stoppedSecondaries.Add(arenaProg);
+                }
             }
 
             foreach (var secondary in this._secondary)
@@ -1756,19 +2442,20 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     if (outcome.ProcessExited)
                     {
                         stopped++;
+                        stoppedSecondaries.Add(secondary);
                     }
                 }
             }
 
             if (!s6Enabled && this._server is { HasExited: false })
             {
-                this._primaryIntentionalStop = true;
-                this._downReason = "stopped";
-                this.WebReadiness?.Reset(HnmoSeasonInstance.SeasonSix, "off");
                 var stopRes = await this.StopPrimaryUnlockedAsync(forRestart: false, cancellationToken).ConfigureAwait(false);
                 if (stopRes.ProcessExited)
                 {
+                    this._downReason = stopRes.GracefulSaveCommitted ? "stopped" : "stop-failed";
+                    this.WebReadiness?.Reset(HnmoSeasonInstance.SeasonSix, "off");
                     stopped++;
+                    stoppedPrimary = true;
                 }
             }
 
@@ -1776,27 +2463,63 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 || stopped > 0
                 || this._server is { HasExited: false }
                 || this._secondary.Any(s => s.Process is { HasExited: false });
-            var needStartS6 = s6Enabled
+            var startS6 = false;
+            if (s6Enabled
                 && (!this._wasSeasonSixEnabled || hostActive)
                 && this._server is not { HasExited: false }
-                && this.HasServerBinary();
+                && this.HasServerBinary())
+            {
+                var s6SwitchBlock = this.CheckSeasonSwitchStartBlocked(HnmoSeasonInstance.SeasonSix);
+                if (s6SwitchBlock.Blocked)
+                {
+                    this._downReason = s6SwitchBlock.ReasonKey;
+                    this._lastPrimaryError = s6SwitchBlock.MessageEn;
+                    this.LastError = s6SwitchBlock.MessageEn;
+                    logger.LogWarning("Season switch blocked Season 6.3 start during sync: {Reason}", s6SwitchBlock.MessageEn);
+                }
+                else
+                {
+                    var connectPort = LoadLiveHostSettings(options)?.ConnectServerPort ?? options.ConnectServerPort;
+                    startS6 = !await IsPortOpenAsync(connectPort, cancellationToken).ConfigureAwait(false);
+                }
+            }
 
             var toStart = new List<SecondaryProgram>();
+            var admissionSecondaries = new List<SecondaryProgram>();
             foreach (var secondary in this._secondary)
             {
-                if (secondary.Enabled() && secondary.Process is not { HasExited: false })
+                if (secondary.Enabled()
+                    && secondary.Process is not { HasExited: false }
+                    && !(secondary.Season == HnmoSeasonInstance.SeasonNine && !options.SeasonNineDataAvailable))
+                {
+                    var secSwitchBlock = this.CheckSeasonSwitchStartBlocked(secondary.Season);
+                    if (secSwitchBlock.Blocked)
+                    {
+                        secondary.DownReason = secSwitchBlock.ReasonKey;
+                        secondary.LastError = secSwitchBlock.MessageEn;
+                        logger.LogWarning("Season switch blocked {Name} start during sync: {Reason}", secondary.Name, secSwitchBlock.MessageEn);
+                        continue;
+                    }
+
+                    admissionSecondaries.Add(secondary);
+                }
+
+                if (await this.CanSecondaryStartInSyncLockedAsync(secondary, cancellationToken).ConfigureAwait(false))
                 {
                     toStart.Add(secondary);
                 }
             }
 
-            if (needStartS6 || toStart.Count > 0)
+            if (startS6 || toStart.Count > 0 || admissionSecondaries.Count > 0)
             {
-                if (this.CheckStartBlockedLifecycleFailure() is { } blockedFailure)
+                if ((startS6 || toStart.Count > 0) && this.CheckStartBlockedLifecycleFailure() is { } blockedFailure)
                 {
                     this.LastError = blockedFailure.Error;
                     logger.LogWarning("{Message}", blockedFailure.Error);
-                    this._wasSeasonSixEnabled = s6Enabled;
+                    this.RevertSeasonFlagsAndPersistLocked(prevS6, prevS9, prevArena, prevClassic, prevWasS6, settings);
+                    var restartedAfterBlocked = await this.RollbackStoppedRealmsAfterRefusedSyncAsync(
+                        stoppedPrimary,
+                        stoppedSecondaries).ConfigureAwait(false);
                     return new RealmActionOutcome(
                         false,
                         blockedFailure.HttpStatusCode,
@@ -1804,22 +2527,29 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                         blockedFailure.MessageEn ?? blockedFailure.Error!,
                         blockedFailure.MessageVi ?? blockedFailure.Error!,
                         Started: 0,
-                        Stopped: stopped);
+                        Stopped: Math.Max(0, stopped - restartedAfterBlocked));
                 }
 
                 var decision = this.CreateAdmissionService().EvaluateStart(settings, targetSeason: null, this.RunningRealmsSnapshot());
                 if (!decision.Allowed)
                 {
-                    var blockedSeasons = new List<string>(toStart.Count + (needStartS6 ? 1 : 0));
-                    if (needStartS6)
+                    var blockedSeasons = new List<string>(admissionSecondaries.Count + (startS6 ? 1 : 0));
+                    if (startS6)
                     {
                         blockedSeasons.Add(HnmoSeasonInstance.SeasonSix);
                     }
 
-                    blockedSeasons.AddRange(toStart.Select(s => s.Season));
+                    blockedSeasons.AddRange(admissionSecondaries.Select(s => s.Season));
                     var admissionFailure = this.BuildAdmissionFailureOutcome(decision, blockedSeasons);
                     logger.LogWarning("Season admission refused syncing realms: {Reason}", decision.ReasonEn);
-                    this._wasSeasonSixEnabled = s6Enabled;
+
+                    // Restore previously running flags (and disk settings) and restart any realms that were already stopped
+                    // so a refused sync never leaves previously running realms down.
+                    this.RevertSeasonFlagsAndPersistLocked(prevS6, prevS9, prevArena, prevClassic, prevWasS6, settings);
+                    var restartedAfterRefusal = await this.RollbackStoppedRealmsAfterRefusedSyncAsync(
+                        stoppedPrimary,
+                        stoppedSecondaries).ConfigureAwait(false);
+
                     return new RealmActionOutcome(
                         false,
                         admissionFailure.HttpStatusCode,
@@ -1827,60 +2557,150 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                         admissionFailure.MessageEn ?? decision.ReasonEn,
                         admissionFailure.MessageVi ?? decision.ReasonVi,
                         Started: 0,
-                        Stopped: stopped);
+                        Stopped: Math.Max(0, stopped - restartedAfterRefusal));
+                }
+            }
+
+            var targetPoolCount = this.ResolveRunningProgramCountForPoolsLocked(startS6, toStart);
+            var (restartPrimary, restartedSecondaries) = await this.RestartMismatchedPoolProfileRealmsLockedAsync(targetPoolCount, cancellationToken).ConfigureAwait(false);
+            var rollbackSecondaries = stoppedSecondaries.Concat(restartedSecondaries).Distinct().ToList();
+            if (restartPrimary && s6Enabled && this.HasServerBinary() && this.CheckStartBlockedLifecycleFailure() is null)
+            {
+                startS6 = true;
+            }
+
+            foreach (var sec in restartedSecondaries)
+            {
+                if (!toStart.Contains(sec))
+                {
+                    toStart.Add(sec);
+                }
+            }
+
+            try
+            {
+                if (restartPrimary && !startS6)
+                {
+                    var poolBlocked = this.CheckStartBlockedLifecycleFailure();
+                    var errEn = poolBlocked?.MessageEn ?? poolBlocked?.Error ?? "Season 6.3 could not be restarted after pool recomputation.";
+                    var errVi = poolBlocked?.MessageVi ?? "Không thể khởi động lại Season 6.3 sau khi tính lại pool.";
+                    this.LastError = errEn;
+                    logger.LogWarning("{Message}", errEn);
+                    this.RevertSeasonFlagsAndPersistLocked(prevS6, prevS9, prevArena, prevClassic, prevWasS6, settings);
+                    var restartedRollback = await this.RollbackStoppedRealmsAfterRefusedSyncAsync(
+                        stoppedPrimary || restartPrimary,
+                        rollbackSecondaries).ConfigureAwait(false);
+                    return new RealmActionOutcome(
+                        false,
+                        poolBlocked?.HttpStatusCode ?? StatusCodes.Status500InternalServerError,
+                        poolBlocked?.MessageKey ?? "startupFailed",
+                        errEn,
+                        errVi,
+                        Started: started,
+                        Stopped: Math.Max(0, stopped + 1 + restartedSecondaries.Count - restartedRollback));
                 }
 
-                if (needStartS6)
+                if (startS6)
                 {
-                    var connectPort = LoadLiveHostSettings(options)?.ConnectServerPort ?? options.ConnectServerPort;
-                    if (!await IsPortOpenAsync(connectPort, cancellationToken).ConfigureAwait(false))
+                    if (this.CheckStartBlockedLifecycleFailure() is { } s6Blocked)
                     {
-                        await this.EnsureDatabaseRunningUnlockedAsync(cancellationToken).ConfigureAwait(false);
-                        var startRes = await this.StartPrimaryDetailedUnlockedAsync(cancellationToken).ConfigureAwait(false);
-                        this._lastPrimaryError = startRes.Ok ? null : startRes.Error;
-                        if (startRes.Ok)
-                        {
-                            started++;
-                        }
-                        else
-                        {
-                            this.LastError = startRes.Error;
-                            this._wasSeasonSixEnabled = s6Enabled;
-                            return new RealmActionOutcome(
-                                false,
-                                startRes.HttpStatusCode == StatusCodes.Status200OK ? StatusCodes.Status500InternalServerError : startRes.HttpStatusCode,
-                                startRes.MessageKey ?? "startupFailed",
-                                startRes.MessageEn ?? startRes.Error ?? "Season 6.3 failed to start.",
-                                startRes.MessageVi ?? startRes.MessageEn ?? "Không thể khởi động Season 6.3.",
-                                Started: started,
-                                Stopped: stopped);
-                        }
+                        this.LastError = s6Blocked.Error;
+                        logger.LogWarning("{Message}", s6Blocked.Error);
+                        this.RevertSeasonFlagsAndPersistLocked(prevS6, prevS9, prevArena, prevClassic, prevWasS6, settings);
+                        var restartedRollback = await this.RollbackStoppedRealmsAfterRefusedSyncAsync(
+                            stoppedPrimary || restartPrimary,
+                            rollbackSecondaries).ConfigureAwait(false);
+                        return new RealmActionOutcome(
+                            false,
+                            s6Blocked.HttpStatusCode,
+                            s6Blocked.MessageKey ?? "saveRestorePending",
+                            s6Blocked.MessageEn ?? s6Blocked.Error!,
+                            s6Blocked.MessageVi ?? s6Blocked.Error!,
+                            Started: started,
+                            Stopped: Math.Max(0, stopped + (restartPrimary ? 1 : 0) + restartedSecondaries.Count - restartedRollback));
                     }
-                }
 
-                var nonArenaStarts = toStart.Where(s => !string.Equals(s.Season, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase)).ToList();
-                if (nonArenaStarts.Count > 0)
-                {
-                    var results = await Task.WhenAll(nonArenaStarts.Select(s => this.StartSecondaryDetailedUnlockedAsync(s, cancellationToken))).ConfigureAwait(false);
-                    started += results.Count(r => r.Ok);
-                }
-
-                var arenaStart = toStart.FirstOrDefault(s => string.Equals(s.Season, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase));
-                if (arenaStart is not null)
-                {
-                    if (this.AreArenaDependenciesRunningUnlocked())
+                    await this.EnsureDatabaseRunningUnlockedAsync(cancellationToken).ConfigureAwait(false);
+                    var startRes = await this.StartPrimaryDetailedUnlockedAsync(cancellationToken, programCount: targetPoolCount).ConfigureAwait(false);
+                    this._lastPrimaryError = startRes.Ok ? null : startRes.Error;
+                    if (startRes.Ok)
                     {
-                        var arenaOutcome = await this.StartSecondaryDetailedUnlockedAsync(arenaStart, cancellationToken).ConfigureAwait(false);
-                        if (arenaOutcome.Ok)
-                        {
-                            started++;
-                        }
+                        started++;
                     }
                     else
                     {
-                        arenaStart.DownReason = "arena-requires-running-realms";
-                        arenaStart.LastError = "Arena cannot start until both Season 6.3 and Season 9 are running.";
+                        this.LastError = startRes.Error;
+                        this.RevertSeasonFlagsAndPersistLocked(prevS6, prevS9, prevArena, prevClassic, prevWasS6, settings);
+                        var restartedRollback = await this.RollbackStoppedRealmsAfterRefusedSyncAsync(
+                            stoppedPrimary || restartPrimary,
+                            rollbackSecondaries).ConfigureAwait(false);
+                        return new RealmActionOutcome(
+                            false,
+                            startRes.HttpStatusCode == StatusCodes.Status200OK ? StatusCodes.Status500InternalServerError : startRes.HttpStatusCode,
+                            startRes.MessageKey ?? "startupFailed",
+                            startRes.MessageEn ?? startRes.Error ?? "Season 6.3 failed to start.",
+                            startRes.MessageVi ?? startRes.MessageEn ?? "Không thể khởi động Season 6.3.",
+                            Started: started,
+                            Stopped: Math.Max(0, stopped + (restartPrimary ? 1 : 0) + restartedSecondaries.Count - restartedRollback));
                     }
+                }
+
+                if (toStart.Count > 0)
+                {
+                    if (this.CheckStartBlockedLifecycleFailure() is { } secBlocked)
+                    {
+                        this.LastError = secBlocked.Error;
+                        logger.LogWarning("{Message}", secBlocked.Error);
+                        this.RevertSeasonFlagsAndPersistLocked(prevS6, prevS9, prevArena, prevClassic, prevWasS6, settings);
+                        var restartedRollback = await this.RollbackStoppedRealmsAfterRefusedSyncAsync(
+                            stoppedPrimary || (restartPrimary && this._server is not { HasExited: false }),
+                            rollbackSecondaries).ConfigureAwait(false);
+                        return new RealmActionOutcome(
+                            false,
+                            secBlocked.HttpStatusCode,
+                            secBlocked.MessageKey ?? "saveRestorePending",
+                            secBlocked.MessageEn ?? secBlocked.Error!,
+                            secBlocked.MessageVi ?? secBlocked.Error!,
+                            Started: started,
+                            Stopped: Math.Max(0, stopped + (restartPrimary && !startS6 ? 1 : 0) + restartedSecondaries.Count - restartedRollback));
+                    }
+
+                    var nonArenaStarts = toStart.Where(s => !string.Equals(s.Season, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase)).ToList();
+                    if (nonArenaStarts.Count > 0)
+                    {
+                        var results = await Task.WhenAll(nonArenaStarts.Select(s => this.StartSecondaryDetailedUnlockedAsync(s, cancellationToken, targetPoolCount))).ConfigureAwait(false);
+                        started += results.Count(r => r.Ok);
+                    }
+
+                    var arenaStart = toStart.FirstOrDefault(s => string.Equals(s.Season, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase));
+                    if (arenaStart is not null)
+                    {
+                        if (this.AreArenaDependenciesRunningUnlocked())
+                        {
+                            var arenaOutcome = await this.StartSecondaryDetailedUnlockedAsync(arenaStart, cancellationToken, targetPoolCount).ConfigureAwait(false);
+                            if (arenaOutcome.Ok)
+                            {
+                                started++;
+                            }
+                        }
+                        else
+                        {
+                            arenaStart.DownReason = "arena-requires-running-realms";
+                            arenaStart.LastError = "Arena cannot start until Classic or both Season 6.3 and Season 9 are running.";
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                if (restartPrimary)
+                {
+                    this._serverRestarting = false;
+                }
+
+                foreach (var sec in restartedSecondaries)
+                {
+                    sec.Restarting = false;
                 }
             }
 
@@ -2642,6 +3462,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
         // Closing the window (Windows) or the terminal (SIGHUP) ends this program at once, without the
         // usual shutdown: stop the game server and the database right here, or they stay behind.
+        // Note: in plain console-window mode on Windows, close/logoff only gives ~5 s before the OS kills the process;
+        // use the tray's "Stop HNMO" or Windows service mode (--service) for the full graceful save window.
         this._closeWindow = PosixSignalRegistration.Create(PosixSignal.SIGHUP, _ => this.StopNowSync());
         AppDomain.CurrentDomain.ProcessExit += (_, _) => this.StopNowSync();
 
@@ -2697,15 +3519,49 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         return Task.CompletedTask;
     }
 
-    private void OpenStartingPageOnce()
+    internal Func<string?, ILogger?, bool> OpenBrowserForTest { get; set; } = OpenBrowser;
+
+    internal bool ShouldOpenBrowserOnStart
     {
-        if (Interlocked.Exchange(ref this._earlyOpenRequested, 1) != 0)
+        get
+        {
+            if (options.HeadlessNoBrowser)
+            {
+                return false;
+            }
+
+            if (options.NoBrowser)
+            {
+                // Tray passes --no-browser: still open the first-run account page once until host-account-ready.json exists.
+                return !this.HasHostAccountReady();
+            }
+
+            return !string.IsNullOrEmpty(options.OpenBrowserUrl);
+        }
+    }
+
+    internal static bool ShouldSuppressBrowserHeadless(string[] args, string? noBrowserEnv)
+    {
+        if (args.Any(arg => string.Equals(arg, "--service", StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
+        var env = noBrowserEnv?.Trim();
+        return string.Equals(env, "1", StringComparison.Ordinal)
+            || string.Equals(env, "true", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(env, "yes", StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal void OpenStartingPageOnce()
+    {
+        if (!this.ShouldOpenBrowserOnStart || Interlocked.Exchange(ref this._earlyOpenRequested, 1) != 0)
         {
             return;
         }
 
         var url = this.WithHostSecret($"http://localhost:{options.WebPort}{StartingPage.PagePath}");
-        this._earlyOpen = Task.Run(() => OpenBrowser(url, logger));
+        this._earlyOpen = Task.Run(() => this.OpenBrowserForTest(url, logger));
     }
 
     // The pages this program opens itself carry the host secret after the # (i072): it never reaches a server or a log, and
@@ -2714,7 +3570,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     private string? WithHostSecret(string? url)
         => url is { Length: > 0 } && options.HostSetupToken.Length > 0 ? $"{url}#host={options.HostSetupToken}" : url;
 
-    private async Task<bool> EarlyOpenSucceededAsync()
+    internal async Task<bool> EarlyOpenSucceededAsync()
     {
         return this._earlyOpen is { } attempt && await attempt.ConfigureAwait(false);
     }
@@ -2762,7 +3618,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     [HnmoSeasonInstance.SeasonSix, .. this._secondary.Where(s => s.Enabled()).Select(s => s.Season)]);
             }
 
-            this.ApplyUnpermittedBootDownReasons(bootPlan);
+            if (this.OverrideAdmissionServiceForTest is not null || GrandfatherSealStore.IsChecked(this.SaveFullPath))
+            {
+                this.ApplyUnpermittedBootDownReasons(bootPlan);
+            }
 
             var allAlreadyUp = (!bootPlan.PermittedSeasons.Contains(HnmoSeasonInstance.SeasonSix) || this._server is { HasExited: false })
                 && this._secondary.All(s => !s.Enabled() || !bootPlan.PermittedSeasons.Contains(s.Season) || s.Process is { HasExited: false });
@@ -2904,11 +3763,41 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     [HnmoSeasonInstance.SeasonSix, .. this._secondary.Where(s => s.Enabled()).Select(s => s.Season)]);
             }
 
-            this.ApplyUnpermittedBootDownReasons(bootPlan);
+            if (this.OverrideAdmissionServiceForTest is not null || GrandfatherSealStore.IsChecked(this.SaveFullPath))
+            {
+                this.ApplyUnpermittedBootDownReasons(bootPlan);
+            }
 
             if (!this.HasServerBinary())
             {
                 return DetailedLifecycleOutcome.Failure(StatusCodes.Status400BadRequest, "serverProgramMissing", "The game server executable is missing in the server folder.", "Thiếu tệp thực thi máy chủ game trong thư mục server.");
+            }
+
+            var hasUnblockedPermittedSeason = false;
+            SeasonSwitchBlockDecision? restartFirstSwitchBlock = null;
+            foreach (var permitted in bootPlan.PermittedSeasons)
+            {
+                var block = this.CheckSeasonSwitchStartBlocked(permitted);
+                if (block.Blocked)
+                {
+                    restartFirstSwitchBlock ??= block;
+                }
+                else
+                {
+                    hasUnblockedPermittedSeason = true;
+                }
+            }
+
+            if (!hasUnblockedPermittedSeason && restartFirstSwitchBlock is not null)
+            {
+                this.LastError = restartFirstSwitchBlock.MessageEn;
+                logger.LogWarning("Refused restart-all before stopping running realms because every permitted season is blocked by Hub season switch: {Reason}", restartFirstSwitchBlock.MessageEn);
+                return DetailedLifecycleOutcome.Failure(
+                    StatusCodes.Status409Conflict,
+                    restartFirstSwitchBlock.ReasonKey!,
+                    restartFirstSwitchBlock.MessageEn!,
+                    restartFirstSwitchBlock.MessageVi!,
+                    $"{restartFirstSwitchBlock.MessageEn} / {restartFirstSwitchBlock.MessageVi}");
             }
 
             this._serverRestarting = true;
@@ -2920,11 +3809,27 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             try
             {
                 var stopReport = await this.StopNowWithReportUnlockedAsync(stopDatabase: true, forRestart: true, cancellationToken).ConfigureAwait(false);
-                if (!stopReport.Ok)
+                var onlyAlreadyExitedFailures = !stopReport.Ok
+                    && stopReport.AllRealmsExited
+                    && stopReport.DatabaseStoppedOk
+                    && stopReport.ForceKilledRealms.Count == 0
+                    && stopReport.UnconfirmedRealms is { Count: > 0 } unconfirmed
+                    && stopReport.AlreadyExitedRealms is { Count: > 0 } alreadyExited
+                    && unconfirmed.Count == alreadyExited.Count
+                    && unconfirmed.All(r => alreadyExited.Contains(r, StringComparer.OrdinalIgnoreCase));
+                if (!stopReport.Ok && !onlyAlreadyExitedFailures)
                 {
                     var code = !stopReport.AllRealmsExited ? StatusCodes.Status409Conflict : StatusCodes.Status500InternalServerError;
                     var key = !stopReport.AllRealmsExited ? "processStillRunning" : "gracefulStopFailed";
                     return DetailedLifecycleOutcome.Failure(code, key, stopReport.Error ?? "Failed to stop realms cleanly.", stopReport.Error);
+                }
+
+                if (onlyAlreadyExitedFailures)
+                {
+                    var alreadyExitedNames = string.Join(", ", stopReport.AlreadyExitedRealms!);
+                    logger.LogWarning(
+                        "Proceeding with restart-all after realm(s) ({Names}) had already exited without confirming saved player progress (realmsSaved=false).",
+                        alreadyExitedNames);
                 }
 
                 Interlocked.Exchange(ref this._stopped, 0);
@@ -2943,7 +3848,19 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
                 using (linked)
                 {
-                    return await this.LaunchDetailedUnlockedAsync(linked.Token).ConfigureAwait(false);
+                    var launchOutcome = await this.LaunchDetailedUnlockedAsync(linked.Token).ConfigureAwait(false);
+                    if (onlyAlreadyExitedFailures && launchOutcome.Ok)
+                    {
+                        var alreadyExitedNames = string.Join(", ", stopReport.AlreadyExitedRealms!);
+                        return launchOutcome with
+                        {
+                            MessageKey = "restartedWithoutSaveConfirmation",
+                            MessageEn = $"HNMO restarted; realm(s) ({alreadyExitedNames}) had already exited without confirming saved player progress.",
+                            MessageVi = $"HNMO đã khởi động lại; các cụm ({alreadyExitedNames}) đã thoát trước đó mà chưa xác nhận lưu người chơi.",
+                        };
+                    }
+
+                    return launchOutcome;
                 }
             }
             finally
@@ -3057,6 +3974,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     }
 
     // Synchronous emergency fallback when the OS closes the window / raises SIGHUP / AppDomain.ProcessExit.
+    // On Windows in plain console-window mode, close/logoff only allows ~5 s before forced termination;
+    // prefer "Stop HNMO" or Windows service mode (--service) for full graceful save time.
     private void StopNowSync()
     {
         var epoch = Interlocked.Read(ref this._lifecycleEpoch);
@@ -3084,7 +4003,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             }
 
             var allRealmsExited = true;
+            var realmsExitedCount = 0;
             var forceKilledRealms = new List<string>();
+            var unconfirmedRealms = new List<string>();
             var failures = new List<string>();
 
             try
@@ -3093,6 +4014,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 {
                     logger.LogInformation("Stopping the game server...");
                     forceKilledRealms.Add("Season 6.3");
+                    unconfirmedRealms.Add("Season 6.3");
                     proc.Kill(entireProcessTree: true);
                     proc.WaitForExit(5000);
                     if (!proc.HasExited)
@@ -3100,6 +4022,18 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                         allRealmsExited = false;
                         failures.Add("Season 6.3 remained running during emergency stop.");
                     }
+                    else
+                    {
+                        realmsExitedCount++;
+                    }
+                }
+                else if (this._server is { HasExited: true } exitedPrimary)
+                {
+                    realmsExitedCount++;
+                    unconfirmedRealms.Add("Season 6.3");
+                    var reason = BuildAlreadyExitedReason("Season 6.3", exitedPrimary, emergencyStop: true);
+                    logger.LogWarning("{Reason}", reason);
+                    failures.Add(reason);
                 }
 
                 if (this._server is null or { HasExited: true })
@@ -3130,6 +4064,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     if (secondary.Process is { HasExited: false } secProc)
                     {
                         forceKilledRealms.Add(secondary.Name);
+                        unconfirmedRealms.Add(secondary.Name);
                         secProc.Kill(entireProcessTree: true);
                         secProc.WaitForExit(5000);
                         if (!secProc.HasExited)
@@ -3137,6 +4072,18 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                             allRealmsExited = false;
                             failures.Add($"{secondary.Name} remained running during emergency stop.");
                         }
+                        else
+                        {
+                            realmsExitedCount++;
+                        }
+                    }
+                    else if (secondary.Process is { HasExited: true } exitedSecondary)
+                    {
+                        realmsExitedCount++;
+                        unconfirmedRealms.Add(secondary.Name);
+                        var reason = BuildAlreadyExitedReason(secondary.Name, exitedSecondary, emergencyStop: true);
+                        logger.LogWarning("{Reason}", reason);
+                        failures.Add(reason);
                     }
 
                     if (secondary.Process is null or { HasExited: true })
@@ -3214,7 +4161,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 this.LastError = combinedError;
             }
 
-            var realmsSaved = allRealmsExited && forceKilledRealms.Count == 0;
+            var realmsSaved = allRealmsExited && forceKilledRealms.Count == 0 && unconfirmedRealms.Count == 0;
             this.RecordShutdownOutcome(
                 new StopAllReport(
                     failures.Count == 0,
@@ -3222,7 +4169,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     databaseStoppedOk,
                     forceKilledRealms,
                     combinedError,
-                    realmsSaved),
+                    realmsSaved,
+                    RealmsSavedCount: 0,
+                    RealmsExitedCount: realmsExitedCount,
+                    UnconfirmedRealms: unconfirmedRealms),
                 epoch);
 
             this._closeWindow?.Dispose();
@@ -3253,51 +4203,65 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
         var failures = new List<string>();
         var forceKilledRealms = new List<string>();
+        var unconfirmedRealms = new List<string>();
+        var alreadyExitedRealms = new List<string>();
         var allRealmsExited = true;
         var realmsSaved = true;
+        var realmsSavedCount = 0;
+        var realmsExitedCount = 0;
         var databaseStoppedOk = true;
 
+        var primaryHadProcess = this._server is not null;
+        var secondaryTargets = this._secondary
+            .Select(secondary => (Secondary: secondary, HadProcess: secondary.Process is not null))
+            .ToArray();
+
         var primaryTask = this.StopPrimaryUnlockedAsync(forRestart, cancellationToken);
-        var secondaryTasks = this._secondary
-            .Select(async secondary => (Secondary: secondary, Outcome: await this.StopSecondaryUnlockedAsync(secondary, forRestart, cancellationToken).ConfigureAwait(false)))
+        var secondaryTasks = secondaryTargets
+            .Select(async target => (target.Secondary, target.HadProcess, Outcome: await this.StopSecondaryUnlockedAsync(target.Secondary, forRestart, cancellationToken).ConfigureAwait(false)))
             .ToArray();
 
         var primaryOutcome = await primaryTask.ConfigureAwait(false);
         var secondaryOutcomes = await Task.WhenAll(secondaryTasks).ConfigureAwait(false);
 
-        if (!primaryOutcome.ProcessExited)
+        void RecordOutcome(string realmName, bool hadProcess, StopOutcome outcome)
         {
-            allRealmsExited = false;
-        }
-
-        if (primaryOutcome.WasForceKilled)
-        {
-            forceKilledRealms.Add("Season 6.3");
-        }
-
-        if (!primaryOutcome.ProcessExited || !primaryOutcome.GracefulSaveCommitted)
-        {
-            realmsSaved = false;
-            failures.Add(primaryOutcome.FailureReason ?? "Season 6.3 did not stop gracefully.");
-        }
-
-        foreach (var (secondary, secOutcome) in secondaryOutcomes)
-        {
-            if (!secOutcome.ProcessExited)
+            if (!outcome.ProcessExited)
             {
                 allRealmsExited = false;
             }
-
-            if (secOutcome.WasForceKilled)
+            else if (hadProcess)
             {
-                forceKilledRealms.Add(secondary.Name);
+                realmsExitedCount++;
             }
 
-            if (!secOutcome.ProcessExited || !secOutcome.GracefulSaveCommitted)
+            if (outcome.WasForceKilled)
+            {
+                forceKilledRealms.Add(realmName);
+            }
+
+            if (outcome.AlreadyExited)
+            {
+                alreadyExitedRealms.Add(realmName);
+            }
+
+            if (!outcome.ProcessExited || !outcome.GracefulSaveCommitted)
             {
                 realmsSaved = false;
-                failures.Add(secOutcome.FailureReason ?? $"{secondary.Name} did not stop gracefully.");
+                unconfirmedRealms.Add(realmName);
+                failures.Add(outcome.FailureReason ?? $"{realmName} did not stop gracefully.");
             }
+            else if (hadProcess)
+            {
+                realmsSavedCount++;
+            }
+        }
+
+        RecordOutcome("Season 6.3", primaryHadProcess, primaryOutcome);
+
+        foreach (var (secondary, hadProcess, secOutcome) in secondaryOutcomes)
+        {
+            RecordOutcome(secondary.Name, hadProcess, secOutcome);
         }
 
         if (stopDatabase && (this._databaseStarted || File.Exists(Path.Combine(this.DatabaseDirectory, "postmaster.pid"))))
@@ -3344,12 +4308,27 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
         if (failures.Count > 0)
         {
+            logger.LogWarning(
+                "Shutdown realm summary: saved={Saved}, exited={Exited}, unconfirmed={Unconfirmed} ({UnconfirmedNames}), forceKilled={ForceKilled}.",
+                realmsSavedCount,
+                realmsExitedCount,
+                unconfirmedRealms.Count,
+                unconfirmedRealms.Count > 0 ? string.Join(", ", unconfirmedRealms) : "none",
+                forceKilledRealms.Count);
             var combined = string.Join(" ", failures);
             this.LastError = combined;
-            return new StopAllReport(false, allRealmsExited, databaseStoppedOk, forceKilledRealms, combined, realmsSaved);
+            return new StopAllReport(false, allRealmsExited, databaseStoppedOk, forceKilledRealms, combined, realmsSaved, realmsSavedCount, realmsExitedCount, unconfirmedRealms, alreadyExitedRealms);
         }
 
-        return new StopAllReport(true, allRealmsExited, databaseStoppedOk, forceKilledRealms, null, realmsSaved);
+        if (realmsExitedCount > 0)
+        {
+            logger.LogInformation(
+                "Shutdown realm summary: saved={Saved}, exited={Exited}, unconfirmed=0, forceKilled=0.",
+                realmsSavedCount,
+                realmsExitedCount);
+        }
+
+        return new StopAllReport(true, allRealmsExited, databaseStoppedOk, forceKilledRealms, null, realmsSaved, realmsSavedCount, realmsExitedCount, unconfirmedRealms, alreadyExitedRealms);
     }
 
     private ShutdownOutcome RecordShutdownOutcome(StopAllReport report, long epoch)
@@ -3378,7 +4357,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 Error: null,
                 SummaryEn: "HNMO stopped cleanly: all realms saved players and PostgreSQL stopped.",
                 SummaryVi: "HNMO đã tắt an toàn: tất cả cụm đã lưu người chơi và PostgreSQL đã dừng.",
-                CompletedUtc: DateTimeOffset.UtcNow);
+                CompletedUtc: DateTimeOffset.UtcNow,
+                RealmsSavedCount: report.RealmsSavedCount,
+                RealmsExitedCount: report.RealmsExitedCount,
+                UnconfirmedRealms: report.UnconfirmedRealms ?? []);
         }
 
         var enParts = new List<string>();
@@ -3396,8 +4378,11 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
         else if (!report.RealmsSaved)
         {
-            enParts.Add("One or more realms exited without confirming saved player progress.");
-            viParts.Add("Một hoặc nhiều cụm đã thoát nhưng chưa xác nhận lưu người chơi.");
+            var unconfirmedList = report.UnconfirmedRealms is { Count: > 0 } u
+                ? $" ({string.Join(", ", u)})"
+                : string.Empty;
+            enParts.Add($"One or more realms exited without confirming saved player progress{unconfirmedList}.");
+            viParts.Add($"Một hoặc nhiều cụm đã thoát nhưng chưa xác nhận lưu người chơi{unconfirmedList}.");
         }
 
         if (!report.DatabaseStoppedOk)
@@ -3422,7 +4407,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             Error: report.Error,
             SummaryEn: string.Join(" ", enParts),
             SummaryVi: string.Join(" ", viParts),
-            CompletedUtc: DateTimeOffset.UtcNow);
+            CompletedUtc: DateTimeOffset.UtcNow,
+            RealmsSavedCount: report.RealmsSavedCount,
+            RealmsExitedCount: report.RealmsExitedCount,
+            UnconfirmedRealms: report.UnconfirmedRealms ?? []);
     }
 
     internal static ShutdownOutcome? TryReadLastShutdown(string saveDir)
@@ -3459,8 +4447,15 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
     }
 
-    private async Task<StopOutcome> StopPrimaryUnlockedAsync(bool forRestart, CancellationToken cancellationToken)
+    private async Task<StopOutcome> StopPrimaryUnlockedAsync(
+        bool forRestart,
+        CancellationToken cancellationToken,
+        bool allowForceKill = true,
+        SeasonSwitchEntry? emergencySwitch = null,
+        bool sendEmergencyNotice = true)
     {
+        var prevIntentionalStop = this._primaryIntentionalStop;
+        var prevDownReason = this._downReason;
         this._primaryIntentionalStop = true;
         this._downReason = forRestart ? "restarting" : "stopped";
         this.CancelPrimaryStart();
@@ -3471,7 +4466,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             this.SeasonSixAdminUrl(),
             this._serverShutdownToken,
             () => this.WebReadiness?.Reset(HnmoSeasonInstance.SeasonSix, forRestart ? "restarting" : "stopping"),
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            allowForceKill,
+            emergencySwitch,
+            sendEmergencyNotice).ConfigureAwait(false);
 
         if (outcome.ProcessExited)
         {
@@ -3500,6 +4498,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
         else
         {
+            this._primaryIntentionalStop = prevIntentionalStop;
+            this._downReason = prevDownReason;
             this._lastPrimaryError = outcome.FailureReason;
             this.LastError = outcome.FailureReason;
         }
@@ -3507,8 +4507,16 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         return outcome;
     }
 
-    private async Task<StopOutcome> StopSecondaryUnlockedAsync(SecondaryProgram secondary, bool forRestart, CancellationToken cancellationToken)
+    private async Task<StopOutcome> StopSecondaryUnlockedAsync(
+        SecondaryProgram secondary,
+        bool forRestart,
+        CancellationToken cancellationToken,
+        bool allowForceKill = true,
+        SeasonSwitchEntry? emergencySwitch = null,
+        bool sendEmergencyNotice = true)
     {
+        var prevIntentionalStop = secondary.IntentionalStop;
+        var prevDownReason = secondary.DownReason;
         secondary.IntentionalStop = true;
         secondary.DownReason = forRestart ? "restarting" : "stopped";
         CancelSecondaryStart(secondary);
@@ -3519,7 +4527,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             secondary.AdminUrl(),
             secondary.ShutdownToken,
             () => this.WebReadiness?.Reset(secondary.Season, forRestart ? "restarting" : "stopping"),
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken,
+            allowForceKill,
+            emergencySwitch,
+            sendEmergencyNotice).ConfigureAwait(false);
 
         if (outcome.ProcessExited)
         {
@@ -3548,6 +4559,13 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
         else
         {
+            if (emergencySwitch is not null && !allowForceKill)
+            {
+                // Keep crash auto-restart semantics accurate while the hung process remains alive.
+                secondary.IntentionalStop = prevIntentionalStop;
+                secondary.DownReason = prevDownReason;
+            }
+
             secondary.LastError = outcome.FailureReason;
         }
 
@@ -3560,7 +4578,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         string adminUrl,
         string? shutdownToken,
         Action resetReadiness,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool allowForceKill = true,
+        SeasonSwitchEntry? emergencySwitch = null,
+        bool sendEmergencyNotice = true)
     {
         resetReadiness();
         if (process is null)
@@ -3578,62 +4599,208 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             {
             }
 
-            return new StopOutcome(ProcessExited: true, GracefulSaveCommitted: true, FailureReason: null);
+            var alreadyExitedReason = BuildAlreadyExitedReason(name, process, emergencyStop: false);
+            logger.LogWarning("{Reason}", alreadyExitedReason);
+            return new StopOutcome(
+                ProcessExited: true,
+                GracefulSaveCommitted: false,
+                FailureReason: alreadyExitedReason,
+                WasForceKilled: false,
+                AlreadyExited: true);
         }
 
         logger.LogInformation("Saving players and stopping {Name} gracefully...", name);
         var adminBase = adminUrl.TrimEnd('/');
+        var saveTimeout = GracefulSaveTimeout;
         string? failureReason = null;
+        string? saveNoticeNonFatalFailure = null;
         var shutdownAccepted = false;
+        int? shutdownSavedCount = null;
 
-        if (options.HostSetupToken.Length > 0)
+        HttpRequestMessage CreateLegacyNoticeRequest()
         {
-            try
+            object noticeBody = emergencySwitch is null
+                ? new { minutesLeft = 0, savePlayers = true }
+                : new { minutesLeft = (int?)null, savePlayers = true, log = $"Hub emergency stop ({emergencySwitch.Season}): {emergencySwitch.ReasonEn}" };
+            var req = new HttpRequestMessage(HttpMethod.Post, $"{adminBase}{LauncherHostUpdateActions.NoticePath}")
             {
-                using var noticeReq = new HttpRequestMessage(HttpMethod.Post, $"{adminBase}{LauncherHostUpdateActions.NoticePath}")
+                Content = new StringContent(JsonSerializer.Serialize(noticeBody), Encoding.UTF8, "application/json"),
+            };
+            req.Headers.TryAddWithoutValidation(HostSetupSecret.HeaderName, options.HostSetupToken);
+            return req;
+        }
+
+        // Hub emergency stop (i335): tell players in-game (EN + VI) BEFORE the save, then follow the normal
+        // save-first graceful path below. A failed notice never blocks the save or the graceful stop.
+        if (sendEmergencyNotice && emergencySwitch is not null && options.HostSetupToken.Length > 0)
+        {
+            var (noticeEn, noticeVi) = SeasonSwitchEvaluator.FormatEmergencyInGameNotices(emergencySwitch);
+            foreach (var msg in new[] { noticeEn, noticeVi })
+            {
+                try
                 {
-                    Content = new StringContent(JsonSerializer.Serialize(new { minutesLeft = 0, savePlayers = true }), Encoding.UTF8, "application/json"),
-                };
-                noticeReq.Headers.TryAddWithoutValidation(HostSetupSecret.HeaderName, options.HostSetupToken);
-                using var noticeResp = await GracefulShutdownClient.SendAsync(noticeReq, cancellationToken).ConfigureAwait(false);
-                if (!noticeResp.IsSuccessStatusCode)
-                {
-                    failureReason = $"{name} save-players request returned HTTP {(int)noticeResp.StatusCode}.";
+                    using var msgReq = new HttpRequestMessage(HttpMethod.Post, $"{adminBase}/api/internal/host-window/message")
+                    {
+                        Content = new StringContent(JsonSerializer.Serialize(new { message = msg }), Encoding.UTF8, "application/json"),
+                    };
+                    msgReq.Headers.TryAddWithoutValidation(HostSetupSecret.HeaderName, options.HostSetupToken);
+                    using var msgResp = await GracefulShutdownClient.SendAsync(msgReq, cancellationToken).ConfigureAwait(false);
+                    if (!msgResp.IsSuccessStatusCode)
+                    {
+                        logger.LogWarning("{Name} emergency-stop in-game notice returned HTTP {StatusCode}.", name, (int)msgResp.StatusCode);
+                    }
                 }
-            }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
-            {
-                failureReason = $"{name} save-players request failed ({ex.Message}).";
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
+                {
+                    logger.LogWarning(ex, "{Name} emergency-stop in-game notice failed; continuing with player save and graceful stop.", name);
+                }
             }
         }
 
         if (!string.IsNullOrEmpty(shutdownToken))
         {
-            try
-            {
-                using var shutdownReq = new HttpRequestMessage(HttpMethod.Post, $"{adminBase}/api/internal/shutdown");
-                shutdownReq.Headers.TryAddWithoutValidation("X-HNMO-Shutdown-Token", shutdownToken);
-                using var shutdownResp = await GracefulShutdownClient.SendAsync(shutdownReq, cancellationToken).ConfigureAwait(false);
-                if (shutdownResp.IsSuccessStatusCode)
+            var saveResult = await this.SendGracefulHttpWithRetryAsync(
+                () =>
                 {
-                    shutdownAccepted = true;
+                    var req = new HttpRequestMessage(HttpMethod.Post, $"{adminBase}/api/internal/save-players");
+                    req.Headers.TryAddWithoutValidation("X-HNMO-Shutdown-Token", shutdownToken);
+                    return req;
+                },
+                process,
+                name,
+                "save-players",
+                saveTimeout,
+                treatNotFoundAsDistinct: true,
+                cancellationToken).ConfigureAwait(false);
+
+            if (saveResult.Outcome == ShutdownRequestOutcome.NotFound)
+            {
+                if (options.HostSetupToken.Length > 0)
+                {
+                    logger.LogInformation("{Name} does not expose /api/internal/save-players (HTTP 404); falling back to legacy update-notice.", name);
+                    saveResult = await this.SendGracefulHttpWithRetryAsync(
+                        CreateLegacyNoticeRequest,
+                        process,
+                        name,
+                        "save-players",
+                        saveTimeout,
+                        treatNotFoundAsDistinct: false,
+                        cancellationToken).ConfigureAwait(false);
                 }
                 else
                 {
-                    failureReason ??= $"{name} shutdown request returned HTTP {(int)shutdownResp.StatusCode}.";
+                    logger.LogInformation("{Name} does not expose /api/internal/save-players (HTTP 404) and no host setup token is configured; proceeding to shutdown-and-save.", name);
                 }
             }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+
+            if (saveResult.Outcome == ShutdownRequestOutcome.Success)
             {
-                throw;
+                var (preSaveOk, preSavedCount) = ParseShutdownSaveResponse(saveResult.Body);
+                if (!preSaveOk)
+                {
+                    saveNoticeNonFatalFailure = $"{name} save-players response reported ok=false.";
+                    logger.LogWarning("{Reason} Proceeding to shutdown-and-save.", saveNoticeNonFatalFailure);
+                }
+                else if (preSavedCount.HasValue)
+                {
+                    logger.LogInformation("{Name} pre-save completed (saved={Saved}).", name, preSavedCount.Value);
+                }
             }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
+            else if (saveResult.Outcome == ShutdownRequestOutcome.TimedOut)
             {
-                failureReason ??= $"{name} shutdown request failed ({ex.Message}).";
+                failureReason = saveResult.Error;
+            }
+            else if (saveResult.Outcome == ShutdownRequestOutcome.Failed)
+            {
+                saveNoticeNonFatalFailure = saveResult.Error;
+                logger.LogWarning("{Reason} Proceeding to shutdown-and-save.", saveNoticeNonFatalFailure);
+            }
+        }
+        else if (options.HostSetupToken.Length > 0)
+        {
+            var saveResult = await this.SendGracefulHttpWithRetryAsync(
+                CreateLegacyNoticeRequest,
+                process,
+                name,
+                "save-players",
+                saveTimeout,
+                treatNotFoundAsDistinct: false,
+                cancellationToken).ConfigureAwait(false);
+
+            if (saveResult.Outcome == ShutdownRequestOutcome.TimedOut)
+            {
+                failureReason = saveResult.Error;
+            }
+            else if (saveResult.Outcome == ShutdownRequestOutcome.Failed)
+            {
+                saveNoticeNonFatalFailure = saveResult.Error;
+                logger.LogWarning("{Reason} Proceeding to shutdown-and-save.", saveNoticeNonFatalFailure);
+            }
+        }
+
+        if (!string.IsNullOrEmpty(shutdownToken))
+        {
+            if (process.HasExited)
+            {
+                var exitedErr = BuildAlreadyExitedReason(name, process, emergencyStop: false);
+                if (failureReason is null)
+                {
+                    failureReason = exitedErr;
+                }
+                else
+                {
+                    logger.LogWarning("{Reason}", exitedErr);
+                }
+            }
+            else
+            {
+                var shutdownResult = await this.SendGracefulHttpWithRetryAsync(
+                    () =>
+                    {
+                        var req = new HttpRequestMessage(HttpMethod.Post, $"{adminBase}/api/internal/shutdown");
+                        req.Headers.TryAddWithoutValidation("X-HNMO-Shutdown-Token", shutdownToken);
+                        return req;
+                    },
+                    process,
+                    name,
+                    "shutdown-and-save",
+                    saveTimeout,
+                    treatNotFoundAsDistinct: false,
+                    cancellationToken).ConfigureAwait(false);
+
+                if (shutdownResult.Outcome == ShutdownRequestOutcome.Success)
+                {
+                    var (confirmed, savedCount) = ParseShutdownSaveResponse(shutdownResult.Body);
+                    if (confirmed)
+                    {
+                        shutdownAccepted = true;
+                        shutdownSavedCount = savedCount;
+                    }
+                    else
+                    {
+                        var shutdownErr = $"{name} shutdown-and-save response reported ok=false.";
+                        if (failureReason is null)
+                        {
+                            failureReason = shutdownErr;
+                        }
+                        else
+                        {
+                            logger.LogWarning("{Reason}", shutdownErr);
+                        }
+                    }
+                }
+                else if (failureReason is null)
+                {
+                    failureReason = shutdownResult.Error;
+                }
+                else
+                {
+                    logger.LogWarning("{Reason}", shutdownResult.Error);
+                }
             }
         }
         else
@@ -3641,7 +4808,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             failureReason ??= $"{name} has no internal shutdown token to verify graceful save.";
         }
 
-        var stopTimeout = ResolveEffectiveGracefulStopTimeout();
+        var stopTimeout = !allowForceKill && GracefulStopTimeout == DefaultGracefulStopTimeout
+            ? DefaultGracefulShutdownTimeout
+            : ResolveEffectiveGracefulStopTimeout();
         var exitedGracefully = false;
         if (shutdownAccepted)
         {
@@ -3659,13 +4828,48 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             }
         }
 
-        if (exitedGracefully && failureReason is null)
+        if (exitedGracefully && shutdownAccepted && failureReason is null)
         {
-            return new StopOutcome(ProcessExited: true, GracefulSaveCommitted: true, FailureReason: null);
+            var exitCode = TryReadExitCode(process);
+            if (exitCode is int code && code != 0)
+            {
+                failureReason = $"{name} accepted graceful shutdown but exited with non-zero code {code}.";
+            }
+            else
+            {
+                if (shutdownSavedCount.HasValue)
+                {
+                    logger.LogInformation("{Name} stopped gracefully (saved={Saved}).", name, shutdownSavedCount.Value);
+                }
+                else
+                {
+                    logger.LogInformation("{Name} stopped gracefully.", name);
+                }
+
+                return new StopOutcome(ProcessExited: true, GracefulSaveCommitted: true, FailureReason: null);
+            }
         }
 
-        var cause = failureReason ?? $"{name} did not stop gracefully within {stopTimeout.TotalSeconds:0.#}s.";
-        logger.LogWarning("{Reason} Terminating {Name} process.", cause, name);
+        var cause = failureReason ?? saveNoticeNonFatalFailure ?? $"{name} did not stop gracefully within {stopTimeout.TotalSeconds:0.#}s (process exit wait timed out after shutdown was accepted).";
+        if (!allowForceKill)
+        {
+            // Hub emergency stop (i335): never kill a realm whose save was not confirmed.
+            logger.LogWarning("{Reason} Skipping force-kill for Hub emergency stop to protect player data.", cause);
+            return new StopOutcome(
+                ProcessExited: process.HasExited,
+                GracefulSaveCommitted: false,
+                FailureReason: $"{cause} Force-kill was skipped to protect player data. / Đã bỏ qua buộc dừng để bảo vệ dữ liệu người chơi.",
+                WasForceKilled: false);
+        }
+
+        if (!process.HasExited)
+        {
+            logger.LogWarning("{Reason} Terminating {Name} process.", cause, name);
+        }
+        else
+        {
+            logger.LogWarning("{Reason}", cause);
+        }
 
         var ranForceKill = false;
         try
@@ -3709,6 +4913,248 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             ? $"{name} was force-killed after graceful save failed/timed out and may have lost unsaved progress ({cause}) / {name} đã bị buộc dừng sau khi lưu người chơi thất bại/hết giờ và có thể đã mất dữ liệu chưa lưu."
             : $"{name} exited without confirming saved progress ({cause}) / {name} đã thoát nhưng không xác nhận được việc lưu dữ liệu.";
         return new StopOutcome(ProcessExited: true, GracefulSaveCommitted: false, FailureReason: honestMessage, WasForceKilled: ranForceKill);
+    }
+
+    private enum ShutdownRequestOutcome
+    {
+        Success,
+        NotFound,
+        Failed,
+        TimedOut,
+    }
+
+    private readonly record struct HttpRetryResult(
+        ShutdownRequestOutcome Outcome,
+        string? Body,
+        string? Error);
+
+    private async Task<HttpRetryResult> SendGracefulHttpWithRetryAsync(
+        Func<HttpRequestMessage> createRequest,
+        Process process,
+        string name,
+        string stepName,
+        TimeSpan budget,
+        bool treatNotFoundAsDistinct,
+        CancellationToken cancellationToken)
+    {
+        using var stepCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        stepCts.CancelAfter(budget);
+        var startTimestamp = Stopwatch.GetTimestamp();
+        string? lastError = null;
+        var attempt = 0;
+
+        while (true)
+        {
+            attempt++;
+            System.Net.Http.Headers.RetryConditionHeaderValue? retryAfterHeader = null;
+
+            try
+            {
+                using var req = createRequest();
+                using var resp = await GracefulShutdownClient.SendAsync(req, stepCts.Token).ConfigureAwait(false);
+                if (resp.IsSuccessStatusCode)
+                {
+                    var body = await resp.Content.ReadAsStringAsync(stepCts.Token).ConfigureAwait(false);
+                    return new HttpRetryResult(ShutdownRequestOutcome.Success, body, null);
+                }
+
+                var statusCode = (int)resp.StatusCode;
+                if (treatNotFoundAsDistinct && resp.StatusCode == System.Net.HttpStatusCode.NotFound)
+                {
+                    return new HttpRetryResult(ShutdownRequestOutcome.NotFound, null, $"{name} {stepName} request returned HTTP 404.");
+                }
+
+                lastError = $"{name} {stepName} request returned HTTP {statusCode}.";
+                if (resp.StatusCode == System.Net.HttpStatusCode.TooManyRequests || statusCode >= 500)
+                {
+                    retryAfterHeader = resp.Headers.RetryAfter;
+                }
+                else
+                {
+                    return new HttpRetryResult(ShutdownRequestOutcome.Failed, null, lastError);
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (OperationCanceledException) when (stepCts.IsCancellationRequested)
+            {
+                var timeoutMsg = lastError is null
+                    ? $"{name} {stepName} request timed out after {budget.TotalSeconds:0.#}s."
+                    : $"{name} {stepName} request timed out after {budget.TotalSeconds:0.#}s (last error: {lastError}).";
+                return new HttpRetryResult(ShutdownRequestOutcome.TimedOut, null, timeoutMsg);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
+            {
+                lastError = $"{name} {stepName} request failed ({ex.Message}).";
+                if (ex is not HttpRequestException)
+                {
+                    return new HttpRetryResult(ShutdownRequestOutcome.Failed, null, lastError);
+                }
+            }
+
+            if (process.HasExited)
+            {
+                return new HttpRetryResult(ShutdownRequestOutcome.Failed, null, lastError);
+            }
+
+            var remaining = budget - Stopwatch.GetElapsedTime(startTimestamp);
+            if (remaining <= TimeSpan.FromMilliseconds(25) || stepCts.IsCancellationRequested)
+            {
+                var timeoutMsg = $"{name} {stepName} request timed out after {budget.TotalSeconds:0.#}s (last error: {lastError}).";
+                return new HttpRetryResult(ShutdownRequestOutcome.TimedOut, null, timeoutMsg);
+            }
+
+            var delay = ComputeRetryDelay(attempt, retryAfterHeader, remaining);
+            logger.LogWarning(
+                "{Name} {Step} attempt {Attempt} failed ({Reason}); retrying in {DelayMs}ms (remaining {RemainingMs}ms).",
+                name,
+                stepName,
+                attempt,
+                lastError,
+                (int)delay.TotalMilliseconds,
+                (int)remaining.TotalMilliseconds);
+
+            if (delay > TimeSpan.Zero)
+            {
+                using var delayCts = CancellationTokenSource.CreateLinkedTokenSource(stepCts.Token);
+                var delayTask = Task.Delay(delay, delayCts.Token);
+                var exitTask = SafeWaitForProcessExitAsync(process, delayCts.Token);
+                try
+                {
+                    await Task.WhenAny(delayTask, exitTask).ConfigureAwait(false);
+                }
+                finally
+                {
+                    delayCts.Cancel();
+                }
+
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
+                if (process.HasExited)
+                {
+                    return new HttpRetryResult(ShutdownRequestOutcome.Failed, null, lastError);
+                }
+
+                if (stepCts.IsCancellationRequested)
+                {
+                    var timeoutMsg = $"{name} {stepName} request timed out after {budget.TotalSeconds:0.#}s (last error: {lastError}).";
+                    return new HttpRetryResult(ShutdownRequestOutcome.TimedOut, null, timeoutMsg);
+                }
+            }
+        }
+    }
+
+    private static TimeSpan ComputeRetryDelay(
+        int attempt,
+        System.Net.Http.Headers.RetryConditionHeaderValue? retryAfter,
+        TimeSpan remaining)
+    {
+        var shift = Math.Min(Math.Max(attempt - 1, 0), 5);
+        var backoffMs = Math.Min(250 * (1 << shift), 5_000);
+        var delay = TimeSpan.FromMilliseconds(backoffMs);
+
+        if (retryAfter is not null)
+        {
+            if (retryAfter.Delta is { } delta && delta > TimeSpan.Zero)
+            {
+                delay = delta;
+            }
+            else if (retryAfter.Date is { } date)
+            {
+                var dateDelta = date - DateTimeOffset.UtcNow;
+                if (dateDelta > TimeSpan.Zero)
+                {
+                    delay = dateDelta;
+                }
+            }
+        }
+
+        return delay <= remaining ? delay : remaining;
+    }
+
+    private static async Task SafeWaitForProcessExitAsync(Process process, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (InvalidOperationException)
+        {
+        }
+    }
+
+    private static (bool Confirmed, int? SavedCount) ParseShutdownSaveResponse(string? body)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            return (true, null);
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return (false, null);
+            }
+
+            int? savedCount = null;
+            foreach (var prop in doc.RootElement.EnumerateObject())
+            {
+                if (string.Equals(prop.Name, "ok", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (prop.Value.ValueKind != JsonValueKind.True)
+                    {
+                        return (false, null);
+                    }
+                }
+                else if (string.Equals(prop.Name, "saved", StringComparison.OrdinalIgnoreCase)
+                    && prop.Value.ValueKind == JsonValueKind.Number
+                    && prop.Value.TryGetInt32(out var parsed))
+                {
+                    savedCount = parsed;
+                }
+            }
+
+            return (true, savedCount);
+        }
+        catch (JsonException)
+        {
+            return (false, null);
+        }
+    }
+
+    private static int? TryReadExitCode(Process process)
+    {
+        try
+        {
+            return process.HasExited ? process.ExitCode : null;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or System.ComponentModel.Win32Exception)
+        {
+            return null;
+        }
+    }
+
+    private static string BuildAlreadyExitedReason(string name, Process process, bool emergencyStop)
+    {
+        var exitCode = TryReadExitCode(process);
+        var exitEn = exitCode.HasValue ? $" (exit code {exitCode.Value})" : string.Empty;
+        var exitVi = exitCode.HasValue ? $" (mã thoát {exitCode.Value})" : string.Empty;
+        if (emergencyStop)
+        {
+            return $"{name} had already exited before emergency stop{exitEn} without confirming saved player progress. / {name} đã thoát trước khi dừng khẩn cấp{exitVi} và chưa xác nhận lưu người chơi.";
+        }
+
+        return $"{name} had already exited before graceful shutdown{exitEn} without confirming saved player progress. / {name} đã thoát trước khi tắt an toàn{exitVi} và chưa xác nhận lưu người chơi.";
     }
 
     private (bool Ok, string? Error) StopDatabase(string mode)
@@ -3827,7 +5273,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         return (outcome.Ok, outcome.Error);
     }
 
-    private async Task<DetailedLifecycleOutcome> LaunchDetailedUnlockedAsync(CancellationToken cancellationToken, bool openControlOnFailure = false)
+    internal async Task<DetailedLifecycleOutcome> LaunchDetailedUnlockedAsync(CancellationToken cancellationToken, bool openControlOnFailure = false)
     {
         LaunchProgressReporter? progress = null;
         try
@@ -3867,29 +5313,61 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             }
 
             s6Enabled = s6Enabled && bootPlan.PermittedSeasons.Contains(HnmoSeasonInstance.SeasonSix);
-
-            if (!bootPlan.Decision.Allowed && bootPlan.Decision.ReasonKey == SeasonAdmissionRules.HubLinkRequiredErrorKey)
+            SeasonSwitchBlockDecision? firstSwitchBlock = null;
+            if (s6Enabled)
             {
-                logger.LogWarning(
-                    "Multi-season configuration on unattended boot is falling back to primary season without mutating disk settings: {Reason}",
-                    bootPlan.Decision.ReasonEn);
+                var s6SwitchBlock = this.CheckSeasonSwitchStartBlocked(HnmoSeasonInstance.SeasonSix);
+                if (s6SwitchBlock.Blocked)
+                {
+                    s6Enabled = false;
+                    firstSwitchBlock ??= s6SwitchBlock;
+                    if (this._server is not { HasExited: false })
+                    {
+                        this._downReason = s6SwitchBlock.ReasonKey;
+                    }
+
+                    this._lastPrimaryError = s6SwitchBlock.MessageEn;
+                    this.LastError = s6SwitchBlock.MessageEn;
+                    logger.LogWarning("Season switch blocked Season 6.3 start: {Reason}", s6SwitchBlock.MessageEn);
+                }
+            }
+
+            var permittedUnblockedSecondaries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var sec in this._secondary.Where(s => s.Enabled() && bootPlan.PermittedSeasons.Contains(s.Season)))
+            {
+                var secSwitchBlock = this.CheckSeasonSwitchStartBlocked(sec.Season);
+                if (secSwitchBlock.Blocked)
+                {
+                    firstSwitchBlock ??= secSwitchBlock;
+                    if (sec.Process is not { HasExited: false })
+                    {
+                        sec.DownReason = secSwitchBlock.ReasonKey;
+                    }
+
+                    sec.LastError = secSwitchBlock.MessageEn;
+                    logger.LogWarning("Season switch blocked {Name} start: {Reason}", sec.Name, secSwitchBlock.MessageEn);
+                    continue;
+                }
+
+                permittedUnblockedSecondaries.Add(sec.Season);
+            }
+
+            if (!s6Enabled && permittedUnblockedSecondaries.Count == 0 && firstSwitchBlock is not null)
+            {
+                this.LastError = firstSwitchBlock.MessageEn;
+                this._stage = (int)StartupStage.Failed;
+                return DetailedLifecycleOutcome.Failure(
+                    StatusCodes.Status409Conflict,
+                    firstSwitchBlock.ReasonKey!,
+                    firstSwitchBlock.MessageEn!,
+                    firstSwitchBlock.MessageVi!,
+                    $"{firstSwitchBlock.MessageEn} / {firstSwitchBlock.MessageVi}");
             }
 
             await this.StopLeftoverServerAsync(cancellationToken).ConfigureAwait(false);
             if (s6Enabled && await IsPortOpenAsync(connectPort, cancellationToken).ConfigureAwait(false))
             {
-                var owner = PortOwner.Describe(connectPort);
-                var portMsg =
-                    $"Another program uses port {connectPort}"
-                    + (owner is null ? " (another HNMO folder, or a game server started by hand)" : $": {owner}")
-                    + ". Close it (Task Manager: \".NET Host\" / \"dotnet\" / \"HNMO\"), or restart the computer, then press Start on the control page. / "
-                    + $"Một chương trình khác đang dùng cổng {connectPort}"
-                    + (owner is null ? string.Empty : $": {owner}")
-                    + ". Hãy tắt nó (Task Manager) hoặc khởi động lại máy, rồi bấm Start trên trang điều khiển.";
-                this.LastError = portMsg;
-                this._lastPrimaryError = portMsg;
-                this._stage = (int)StartupStage.Failed;
-                return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "portInUse", portMsg, portMsg);
+                return this.BuildPortInUseOutcome(connectPort);
             }
 
             await this.EnsureDatabaseRunningUnlockedAsync(cancellationToken).ConfigureAwait(false);
@@ -3899,11 +5377,94 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "cancelled", "Cancelled because a stop was requested.", "Đã hủy vì có yêu cầu dừng.");
             }
 
+            if (this.OverrideAdmissionServiceForTest is null
+                && !GrandfatherSealStore.IsChecked(this.SaveFullPath)
+                && await IsPortOpenAsync(options.DatabasePort, cancellationToken).ConfigureAwait(false))
+            {
+                var s6EnabledBeforeProbe = s6Enabled;
+                (liveSettings, bootPlan) = this.ProbePre108GrandfatherAndReevaluateBoot();
+                if (bootPlan.PermittedSeasons.Count == 0)
+                {
+                    await this.StopNowUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);
+                    return this.BuildAdmissionFailureOutcome(
+                        bootPlan.Decision,
+                        [HnmoSeasonInstance.SeasonSix, .. this._secondary.Where(s => s.Enabled()).Select(s => s.Season)]);
+                }
+
+                s6Enabled = this.IsSeasonSixEnabled() && bootPlan.PermittedSeasons.Contains(HnmoSeasonInstance.SeasonSix);
+                if (s6Enabled)
+                {
+                    var s6SwitchBlockAfterProbe = this.CheckSeasonSwitchStartBlocked(HnmoSeasonInstance.SeasonSix);
+                    if (s6SwitchBlockAfterProbe.Blocked)
+                    {
+                        s6Enabled = false;
+                        firstSwitchBlock ??= s6SwitchBlockAfterProbe;
+                        if (this._server is not { HasExited: false })
+                        {
+                            this._downReason = s6SwitchBlockAfterProbe.ReasonKey;
+                        }
+
+                        this._lastPrimaryError = s6SwitchBlockAfterProbe.MessageEn;
+                        this.LastError = s6SwitchBlockAfterProbe.MessageEn;
+                        logger.LogWarning("Season switch kept Season 6.3 disabled after grandfather probe: {Reason}", s6SwitchBlockAfterProbe.MessageEn);
+                    }
+                }
+
+                var hasUnblockedSecondaryAfterProbe = this._secondary.Any(s =>
+                    s.Enabled()
+                    && bootPlan.PermittedSeasons.Contains(s.Season)
+                    && !this.CheckSeasonSwitchStartBlocked(s.Season).Blocked);
+                if (!s6Enabled && !hasUnblockedSecondaryAfterProbe && firstSwitchBlock is not null)
+                {
+                    await this.StopNowUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);
+                    this.LastError = firstSwitchBlock.MessageEn;
+                    this._stage = (int)StartupStage.Failed;
+                    return DetailedLifecycleOutcome.Failure(
+                        StatusCodes.Status409Conflict,
+                        firstSwitchBlock.ReasonKey!,
+                        firstSwitchBlock.MessageEn!,
+                        firstSwitchBlock.MessageVi!,
+                        $"{firstSwitchBlock.MessageEn} / {firstSwitchBlock.MessageVi}");
+                }
+
+                if (!s6EnabledBeforeProbe && s6Enabled && await IsPortOpenAsync(connectPort, cancellationToken).ConfigureAwait(false))
+                {
+                    await this.StopNowUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);
+                    return this.BuildPortInUseOutcome(connectPort);
+                }
+
+                foreach (var sec in this._secondary)
+                {
+                    if (sec.DownReason == SeasonAdmissionRules.HubLinkRequiredDownReason && bootPlan.PermittedSeasons.Contains(sec.Season))
+                    {
+                        sec.DownReason = null;
+                    }
+                }
+            }
+
+            if (!bootPlan.Decision.Allowed && bootPlan.Decision.ReasonKey == SeasonAdmissionRules.HubLinkRequiredErrorKey)
+            {
+                logger.LogWarning(
+                    "Multi-season configuration on unattended boot is falling back to primary season without mutating disk settings: {Reason}",
+                    bootPlan.Decision.ReasonEn);
+            }
+
+            var runnableSecondaries = new List<SecondaryProgram>();
+            foreach (var sec in this._secondary.Where(s => s.Enabled() && bootPlan.PermittedSeasons.Contains(s.Season)))
+            {
+                if (await this.CanSecondaryStartInSyncLockedAsync(sec, cancellationToken).ConfigureAwait(false))
+                {
+                    runnableSecondaries.Add(sec);
+                }
+            }
+
+            var bootPoolCount = this.ResolveRunningProgramCountForPoolsLocked(s6Enabled && this.HasServerBinary(), runnableSecondaries);
+
             if (s6Enabled)
             {
                 progress.SetPhase(LaunchPhase.StartingServer, "Setting up the game server");
                 logger.LogInformation("The game server is starting. The first start sets up the save game and takes a few minutes; this window stays open.");
-                var primaryOutcome = await this.StartPrimaryDetailedUnlockedAsync(cancellationToken, progress).ConfigureAwait(false);
+                var primaryOutcome = await this.StartPrimaryDetailedUnlockedAsync(cancellationToken, progress, bootPoolCount).ConfigureAwait(false);
                 if (!primaryOutcome.Ok)
                 {
                     if (cancellationToken.IsCancellationRequested || this._intentionalStop || Volatile.Read(ref this._stopped) != 0)
@@ -3933,15 +5494,27 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     continue;
                 }
 
-                if (bootPlan.PermittedSeasons.Contains(sec.Season))
-                {
-                    enabledSecondaries.Add(sec);
-                }
-                else
+                if (!bootPlan.PermittedSeasons.Contains(sec.Season))
                 {
                     sec.DownReason = SeasonAdmissionRules.HubLinkRequiredDownReason;
                     logger.LogWarning("{Name} skipped on unattended boot due to unlinked 1-season limit: {Reason}", sec.Name, bootPlan.Decision.ReasonEn);
+                    continue;
                 }
+
+                var secSwitchBlock = this.CheckSeasonSwitchStartBlocked(sec.Season);
+                if (secSwitchBlock.Blocked)
+                {
+                    if (sec.Process is not { HasExited: false })
+                    {
+                        sec.DownReason = secSwitchBlock.ReasonKey;
+                    }
+
+                    sec.LastError = secSwitchBlock.MessageEn;
+                    logger.LogWarning("{Name} skipped on boot due to Hub season switch: {Reason}", sec.Name, secSwitchBlock.MessageEn);
+                    continue;
+                }
+
+                enabledSecondaries.Add(sec);
             }
 
             if (enabledSecondaries.Count > 0)
@@ -3964,7 +5537,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     var nonArenaOutcomes = await WithProgressAsync(
                         logger,
                         "Still starting additional realms (this can take a few minutes)",
-                        () => Task.WhenAll(nonArenaSecondaries.Select(s => this.StartSecondaryDetailedUnlockedAsync(s, cancellationToken)))).ConfigureAwait(false);
+                        () => Task.WhenAll(nonArenaSecondaries.Select(s => this.StartSecondaryDetailedUnlockedAsync(s, cancellationToken, bootPoolCount)))).ConfigureAwait(false);
                     secondaryOutcomeList.AddRange(nonArenaOutcomes);
                 }
 
@@ -3978,15 +5551,14 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
                     if (this.AreArenaDependenciesRunningUnlocked())
                     {
-                        secondaryOutcomeList.Add(await this.StartSecondaryDetailedUnlockedAsync(arenaSecondary, cancellationToken).ConfigureAwait(false));
+                        secondaryOutcomeList.Add(await this.StartSecondaryDetailedUnlockedAsync(arenaSecondary, cancellationToken, bootPoolCount).ConfigureAwait(false));
                     }
                     else
                     {
                         arenaSecondary.DownReason = "arena-requires-running-realms";
-                        arenaSecondary.LastError = "Arena cannot start until both Season 6.3 and Season 9 are running.";
+                        arenaSecondary.LastError = "Arena cannot start until Classic or both Season 6.3 and Season 9 are running.";
                     }
                 }
-
                 if (cancellationToken.IsCancellationRequested || this._intentionalStop || Volatile.Read(ref this._stopped) != 0)
                 {
                     await this.StopNowUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);
@@ -4006,7 +5578,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             }
 
             // "Ready" means a web player gets in: primary realm's server list and game servers' greetings through /relay
-            // (RealmReadiness), with a deadline (s6 when enabled; otherwise s9 or classic when S6 is disabled).
+            // (RealmReadiness), with a deadline. When the web way still fails then, the start isn't "failed" (desktop
+            // players can play, and a taken bridge port is bound again as soon as it is free), but it is said loudly
+            // and /api/readiness, /api/control/status and the control page show which endpoint fails.
             var primarySeason = HnmoSeasonInstance.GetPrimaryPlayableSeason(liveSettings);
             if (this.WebReadiness is { } readiness)
             {
@@ -4027,16 +5601,17 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             ActiveProgress = null;
             this._progress = null;
             this._stage = (int)StartupStage.Ready;
-            logger.LogInformation("HNMO is ready. Play: {Play}  Control: http://localhost:{WebPort}/control  Admin panel: {Admin} (this computer only)", options.OpenBrowserUrl, options.WebPort, primaryAdminUrl);
-            var controlUrl = $"http://localhost:{options.WebPort}/control";
-            var firstRun = !File.Exists(Path.Combine(this.SaveFullPath, "setup-complete.json"));
-            var target = firstRun ? controlUrl : options.OpenBrowserUrl;
-            // The starting page is open already and goes on by itself (the first run to the control page): no second tab.
+            var adminSetupUrl = $"{primaryAdminUrl.TrimEnd('/')}/create-host-account";
+            var adminControlUrl = $"{primaryAdminUrl.TrimEnd('/')}/server-control";
+            logger.LogInformation("HNMO is ready. Play: {Play}  Admin panel: {Admin} (this computer only)", options.OpenBrowserUrl, adminControlUrl);
+            var firstRun = !this.HasHostAccountReady();
+            var target = firstRun ? adminSetupUrl : options.OpenBrowserUrl;
+            // The starting page is open already and goes on by itself (the first run to AdminPanel /create-host-account): no second tab.
             // Only when the early attempt found no browser is another one tried here, with the final address.
             // A start the person asked for later (the control page's Start, a crash restart) opens nothing: they are in a browser already.
-            var opened = !openControlOnFailure || await this.EarlyOpenSucceededAsync().ConfigureAwait(false) || OpenBrowser(firstRun ? this.WithHostSecret(target) : target, logger);
+            var opened = await this.OpenReadyBrowserIfNeededAsync(openControlOnFailure, firstRun, target).ConfigureAwait(false);
             // The last lines of the window: the exact addresses, whether or not a browser opened by itself.
-            foreach (var line in ReadyLines(firstRun, controlUrl, options.OpenBrowserUrl, primaryAdminUrl, opened))
+            foreach (var line in ReadyLines(firstRun, firstRun ? adminSetupUrl : adminControlUrl, options.OpenBrowserUrl, primaryAdminUrl, opened))
             {
                 Console.WriteLine(line);
                 logger.LogInformation(LauncherConsoleLoggerProvider.ProgressEvent, "{Line}", line);
@@ -4065,9 +5640,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 // This window stays and keeps the web port: the control page shows why and has the Start button,
                 // so the host doesn't start the folder again (which only fails on the web port as well).
                 // (The starting page, when it opened, shows the same error with a link to the control page.)
-                if (!await this.EarlyOpenSucceededAsync().ConfigureAwait(false))
+                if (this.ShouldOpenBrowserOnStart && !await this.EarlyOpenSucceededAsync().ConfigureAwait(false))
                 {
-                    OpenBrowser(this.WithHostSecret($"http://localhost:{options.WebPort}/control"));
+                    this.OpenBrowserForTest(this.WithHostSecret($"http://localhost:{options.WebPort}/control"), null);
                 }
             }
 
@@ -4091,6 +5666,27 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
     }
 
+    internal async Task<bool> OpenReadyBrowserIfNeededAsync(bool openControlOnFailure, bool firstRun, string? target)
+    {
+        if (!openControlOnFailure || await this.EarlyOpenSucceededAsync().ConfigureAwait(false))
+        {
+            return true;
+        }
+
+        if (!this.ShouldOpenBrowserOnStart)
+        {
+            return false;
+        }
+
+        var trayFirstRunControl = options.NoBrowser && !this.HasHostAccountReady();
+        var url = trayFirstRunControl
+            ? this.WithHostSecret($"http://localhost:{options.WebPort}/control")
+            : firstRun
+                ? this.WithHostSecret(target)
+                : target;
+        return this.OpenBrowserForTest(url, logger);
+    }
+
     /// <summary>The last lines of the start window: where to go next (first run: the control page's setup).</summary>
     internal static IReadOnlyList<string> ReadyLines(bool firstRun, string controlUrl, string? playUrl, string adminUrl, bool browserOpened)
     {
@@ -4103,13 +5699,13 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         if (firstRun)
         {
             lines.Add($"Open {controlUrl} to finish the setup");
-            lines.Add("(first run: the page asks for the owner account and the game name; the game opens after that)");
+            lines.Add("(first run: create the host account in the admin panel; the setup wizard opens right after)");
             lines.Add($"Play: {playUrl}   Admin panel: {adminUrl} (this computer only)");
         }
         else
         {
             lines.Add($"Play: {playUrl}");
-            lines.Add($"Control: {controlUrl}   Admin panel: {adminUrl} (this computer only)");
+            lines.Add($"Server control: {controlUrl}   Admin panel: {adminUrl} (this computer only)");
         }
 
         return lines;
@@ -4521,6 +6117,117 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
     }
 
+    private int ResolveRunningProgramCountForPoolsLocked(bool includePrimaryStart, IReadOnlyCollection<SecondaryProgram>? plannedSecondaries = null)
+    {
+        var count = (includePrimaryStart || this._server is { HasExited: false }) ? 1 : 0;
+        foreach (var sec in this._secondary)
+        {
+            if (sec.Process is { HasExited: false } || plannedSecondaries?.Contains(sec) == true)
+            {
+                count++;
+            }
+        }
+
+        return Math.Max(1, count);
+    }
+
+    private async Task<bool> CanSecondaryStartInSyncLockedAsync(SecondaryProgram secondary, CancellationToken cancellationToken)
+    {
+        if (!secondary.Enabled() || secondary.Process is { HasExited: false })
+        {
+            return false;
+        }
+
+        if (this.CheckSeasonSwitchStartBlocked(secondary.Season).Blocked)
+        {
+            return false;
+        }
+
+        if (secondary.Season == HnmoSeasonInstance.SeasonNine && !options.SeasonNineDataAvailable)
+        {
+            return false;
+        }
+
+        if (!this.HasServerBinary())
+        {
+            return false;
+        }
+
+        var port = secondary.ConnectPort();
+        var adminPort = Uri.TryCreate(secondary.AdminUrl(), UriKind.Absolute, out var aUri) ? aUri.Port : 0;
+        return !await IsAnyPortOpenAsync(port, adminPort, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<(bool RestartPrimary, List<SecondaryProgram> RestartedSecondaries)> RestartMismatchedPoolProfileRealmsLockedAsync(
+        int targetProgramCount,
+        CancellationToken cancellationToken,
+        string? excludeSeason = null)
+    {
+        var targetCompact = DatabaseConnectionLimits.IsCompactForProgramCount(targetProgramCount);
+        var restartPrimary = false;
+        var restartedSecondaries = new List<SecondaryProgram>();
+
+        if (!string.Equals(excludeSeason, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase)
+            && this._server is { HasExited: false }
+            && this._primaryLaunchedProgramCount > 0
+            && DatabaseConnectionLimits.IsCompactForProgramCount(this._primaryLaunchedProgramCount) != targetCompact
+            && !this.CheckSeasonSwitchStartBlocked(HnmoSeasonInstance.SeasonSix).Blocked)
+        {
+            logger.LogWarning(
+                "Recomputing PostgreSQL pools for {TargetCount} running realms (compact={Compact}); restarting Season 6.3 (was started for {PreviousCount}).",
+                targetProgramCount,
+                targetCompact,
+                this._primaryLaunchedProgramCount);
+            this._serverRestarting = true;
+            var stopRes = await this.StopPrimaryUnlockedAsync(forRestart: true, cancellationToken).ConfigureAwait(false);
+            if (stopRes.ProcessExited)
+            {
+                var connectPort = LoadLiveHostSettings(options)?.ConnectServerPort ?? options.ConnectServerPort;
+                var adminPort = Uri.TryCreate(this.SeasonSixAdminUrl(), UriKind.Absolute, out var aUri) ? aUri.Port : 0;
+                _ = await this.WaitForPortsClosedAfterStopAsync(connectPort, adminPort, cancellationToken).ConfigureAwait(false);
+                restartPrimary = true;
+            }
+            else
+            {
+                this._serverRestarting = false;
+            }
+        }
+
+        foreach (var sec in this._secondary)
+        {
+            if (string.Equals(excludeSeason, sec.Season, StringComparison.OrdinalIgnoreCase)
+                || !sec.Enabled()
+                || sec.Process is not { HasExited: false }
+                || sec.LaunchedProgramCount <= 0
+                || DatabaseConnectionLimits.IsCompactForProgramCount(sec.LaunchedProgramCount) == targetCompact
+                || this.CheckSeasonSwitchStartBlocked(sec.Season).Blocked)
+            {
+                continue;
+            }
+
+            logger.LogWarning(
+                "Recomputing PostgreSQL pools for {TargetCount} running realms (compact={Compact}); restarting {Name} (was started for {PreviousCount}).",
+                targetProgramCount,
+                targetCompact,
+                sec.Name,
+                sec.LaunchedProgramCount);
+            sec.Restarting = true;
+            var stopRes = await this.StopSecondaryUnlockedAsync(sec, forRestart: true, cancellationToken).ConfigureAwait(false);
+            if (stopRes.ProcessExited)
+            {
+                var port = sec.ConnectPort();
+                var adminPort = Uri.TryCreate(sec.AdminUrl(), UriKind.Absolute, out var aUri) ? aUri.Port : 0;
+                _ = await this.WaitForPortsClosedAfterStopAsync(port, adminPort, cancellationToken).ConfigureAwait(false);
+                restartedSecondaries.Add(sec);
+            }
+            else
+            {
+                sec.Restarting = false;
+            }
+        }
+
+        return (restartPrimary, restartedSecondaries);
+    }
     private static async Task<bool> IsAnyPortOpenAsync(int port1, int port2, CancellationToken cancellationToken)
     {
         if (port1 > 0 && await IsPortOpenAsync(port1, cancellationToken).ConfigureAwait(false))
@@ -4553,11 +6260,26 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         return (outcome.Ok, outcome.Error);
     }
 
-    private async Task<DetailedLifecycleOutcome> StartPrimaryDetailedUnlockedAsync(CancellationToken cancellationToken, LaunchProgressReporter? progress = null)
+    private async Task<DetailedLifecycleOutcome> StartPrimaryDetailedUnlockedAsync(CancellationToken cancellationToken, LaunchProgressReporter? progress = null, int? programCount = null)
     {
         if (this._server is { HasExited: false })
         {
             return DetailedLifecycleOutcome.Success();
+        }
+
+        var s6SwitchBlock = this.CheckSeasonSwitchStartBlocked(HnmoSeasonInstance.SeasonSix);
+        if (s6SwitchBlock.Blocked)
+        {
+            this._downReason = s6SwitchBlock.ReasonKey;
+            this._lastPrimaryError = s6SwitchBlock.MessageEn;
+            this.LastError = s6SwitchBlock.MessageEn;
+            logger.LogWarning("Season switch refused starting Season 6.3: {Reason}", s6SwitchBlock.MessageEn);
+            return DetailedLifecycleOutcome.Failure(
+                StatusCodes.Status409Conflict,
+                s6SwitchBlock.ReasonKey!,
+                s6SwitchBlock.MessageEn!,
+                s6SwitchBlock.MessageVi!,
+                $"{s6SwitchBlock.MessageEn} / {s6SwitchBlock.MessageVi}");
         }
 
         if (this.CheckStartBlockedLifecycleFailure() is { } blockedOutcome)
@@ -4633,7 +6355,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 this.WebReadiness?.Reset(HnmoSeasonInstance.SeasonSix, "starting");
 
                 generation = Interlocked.Increment(ref this._serverGeneration);
-                startedProc = this.StartServerUnlocked(generation, adminUrl, progress);
+                startedProc = this.StartServerUnlocked(generation, adminUrl, progress, programCount);
                 Func<bool> serverExited = () => Volatile.Read(ref this._serverGeneration) != generation
                     || !ReferenceEquals(this._server, startedProc)
                     || startedProc.HasExited;
@@ -4734,7 +6456,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         this._serverLogWriter = null;
     }
 
-    private Process StartServerUnlocked(long generation, string adminUrl, LaunchProgressReporter? launchProgress)
+    private Process StartServerUnlocked(long generation, string adminUrl, LaunchProgressReporter? launchProgress, int? programCount = null)
     {
         var serverDirectory = this.Full(options.ServerPath);
         var (gameAddress, refreshSeconds) = this.CurrentGameAddress();
@@ -4753,6 +6475,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             start.Environment["DOTNET_ROOT"] = bundledRuntimeDir;
         }
 
+        ApplyBundleExtractDirectory(start.Environment, this.SaveFullPath);
+
         start.Environment["ASPNETCORE_URLS"] = adminUrl;
         start.Environment[HostSettingsStore.LauncherWebPortVariableName] = options.WebPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
         if (this._databaseMaxConnections is { } maxConnections)
@@ -4760,6 +6484,15 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             // The pools of the server program fit the connections PostgreSQL runs with (DatabaseConnectionLimits).
             start.Environment[DatabaseConnectionLimits.MaxConnectionsVariableName] = maxConnections.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
+
+        var effectiveProgramCount = Math.Max(1, programCount ?? this.ResolveRunningProgramCountForPoolsLocked(includePrimaryStart: true));
+        this._primaryLaunchedProgramCount = effectiveProgramCount;
+        start.Environment[DatabaseConnectionLimits.ProgramCountVariableName] = effectiveProgramCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        logger.LogInformation(
+            "Starting Season 6.3 with {Var}={ProgramCount} (poolProfile={Profile}).",
+            DatabaseConnectionLimits.ProgramCountVariableName,
+            effectiveProgramCount,
+            DatabaseConnectionLimits.IsCompactForProgramCount(effectiveProgramCount) ? "compact" : "standard");
 
         start.Environment["DB_ADMIN_PW"] = options.DatabasePassword;
         start.Environment["HNMO_S9_DATA_AVAILABLE"] = options.SeasonNineDataAvailable ? "1" : "0";
@@ -4778,7 +6511,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             start.Environment[HostSettingsStore.EnvironmentVariableName] = options.SettingsFilePath;
         }
 
-        this._serverShutdownToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+        this._serverShutdownToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
         start.Environment["HNMO_SHUTDOWN_TOKEN"] = this._serverShutdownToken;
 
         this._serverLogWriter?.Dispose();
@@ -4836,9 +6569,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         return (outcome.Ok, outcome.Error);
     }
 
-    private async Task<DetailedLifecycleOutcome> StartSecondaryDetailedUnlockedAsync(SecondaryProgram secondary, CancellationToken cancellationToken)
+    private async Task<DetailedLifecycleOutcome> StartSecondaryDetailedUnlockedAsync(SecondaryProgram secondary, CancellationToken cancellationToken, int? programCount = null, bool ignoreDisabledForRollback = false)
     {
-        if (!secondary.Enabled())
+        if (!ignoreDisabledForRollback && !secondary.Enabled())
         {
             return DetailedLifecycleOutcome.Failure(StatusCodes.Status400BadRequest, "seasonDisabled", $"{secondary.Name} is disabled.", $"{secondary.Name} đang tắt.");
         }
@@ -4846,6 +6579,20 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         if (secondary.Process is { HasExited: false })
         {
             return DetailedLifecycleOutcome.Success();
+        }
+
+        var secSwitchBlock = this.CheckSeasonSwitchStartBlocked(secondary.Season);
+        if (secSwitchBlock.Blocked)
+        {
+            secondary.DownReason = secSwitchBlock.ReasonKey;
+            secondary.LastError = secSwitchBlock.MessageEn;
+            logger.LogWarning("Season switch refused starting {Name}: {Reason}", secondary.Name, secSwitchBlock.MessageEn);
+            return DetailedLifecycleOutcome.Failure(
+                StatusCodes.Status409Conflict,
+                secSwitchBlock.ReasonKey!,
+                secSwitchBlock.MessageEn!,
+                secSwitchBlock.MessageVi!,
+                $"{secSwitchBlock.MessageEn} / {secSwitchBlock.MessageVi}");
         }
 
         if (this.CheckStartBlockedLifecycleFailure() is { } blockedOutcome)
@@ -4937,6 +6684,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     RedirectStandardError = true,
                     CreateNoWindow = true,
                 };
+                ApplyBundleExtractDirectory(start.Environment, this.SaveFullPath);
                 start.Environment["ASPNETCORE_URLS"] = adminUrl;
                 start.Environment[HostSettingsStore.LauncherWebPortVariableName] = options.WebPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 if (this._databaseMaxConnections is { } maxConnections)
@@ -4944,6 +6692,17 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     // The pools of the server program fit the connections PostgreSQL runs with (DatabaseConnectionLimits).
                     start.Environment[DatabaseConnectionLimits.MaxConnectionsVariableName] = maxConnections.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 }
+
+                var effectiveProgramCount = Math.Max(1, programCount ?? this.ResolveRunningProgramCountForPoolsLocked(includePrimaryStart: false, [secondary]));
+                secondary.LaunchedProgramCount = effectiveProgramCount;
+                start.Environment[DatabaseConnectionLimits.ProgramCountVariableName] = effectiveProgramCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                logger.LogInformation(
+                    "Starting {Name} ({Season}) with {Var}={ProgramCount} (poolProfile={Profile}).",
+                    secondary.Name,
+                    secondary.Season,
+                    DatabaseConnectionLimits.ProgramCountVariableName,
+                    effectiveProgramCount,
+                    DatabaseConnectionLimits.IsCompactForProgramCount(effectiveProgramCount) ? "compact" : "standard");
 
                 start.Environment["DB_ADMIN_PW"] = options.DatabasePassword;
                 start.Environment[HnmoSeasonInstance.EnvironmentVariableName] = secondary.Season;
@@ -4958,9 +6717,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     start.Environment[HostSettingsStore.EnvironmentVariableName] = options.SettingsFilePath;
                 }
 
-                secondary.ShutdownToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+                secondary.ShutdownToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
                 start.Environment["HNMO_SHUTDOWN_TOKEN"] = secondary.ShutdownToken;
                 secondary.IntentionalStop = false;
+                secondary.ExplicitlyStopped = false;
                 secondary.DownReason = null;
                 secondary.LastError = null;
 
@@ -5158,6 +6918,39 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         return (apphostPath, arguments, bundledDotnet is null ? null : Path.GetDirectoryName(bundledDotnet));
     }
 
+    internal const string BundleExtractBaseDirEnvironmentVariable = "DOTNET_BUNDLE_EXTRACT_BASE_DIR";
+
+    internal static string? ApplyBundleExtractDirectory(
+        IDictionary<string, string?> environment,
+        string? saveDirectory,
+        bool onlyIfUnset = false)
+    {
+        if (string.IsNullOrWhiteSpace(saveDirectory))
+        {
+            return null;
+        }
+
+        if (onlyIfUnset
+            && environment.TryGetValue(BundleExtractBaseDirEnvironmentVariable, out var existing)
+            && !string.IsNullOrWhiteSpace(existing))
+        {
+            return existing;
+        }
+
+        var bundleExtractDir = Path.Combine(saveDirectory, "bundle-extract");
+        try
+        {
+            Directory.CreateDirectory(bundleExtractDir);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Hardened or read-only root: still pass the path so single-file hosts do not fall back to $HOME.
+        }
+
+        environment[BundleExtractBaseDirEnvironmentVariable] = bundleExtractDir;
+        return bundleExtractDir;
+    }
+
     private static string? FindBundledDotnet(string serverDirectory)
     {
         string rid;
@@ -5234,6 +7027,29 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             var why = SummarizeStopReason(tail, exitCode);
             logger.LogWarning("Season 6.3 stopped unexpectedly (exit code {ExitCode}; reason: {Why}).", exitCode, why);
 
+            var s6SwitchBlock = this.CheckSeasonSwitchStartBlocked(HnmoSeasonInstance.SeasonSix);
+            if (s6SwitchBlock.Blocked)
+            {
+                this._downReason = s6SwitchBlock.ReasonKey;
+                this._lastPrimaryError = s6SwitchBlock.MessageEn;
+                this.LastError = s6SwitchBlock.MessageEn;
+                CrashWatchStore.RecordIncident(saveDir, new CrashIncident
+                {
+                    Id = Guid.NewGuid().ToString("N")[..12],
+                    OccurredAtUtc = now,
+                    OccurredAtSydney = ControlOperations.FormatSydneyTime(now),
+                    ExitCode = exitCode,
+                    AutoRestarted = false,
+                    DelaySeconds = 0,
+                    SummaryEn = s6SwitchBlock.MessageEn!,
+                    SummaryVi = s6SwitchBlock.MessageVi!,
+                    TailExcerpt = string.Join("\n", tail),
+                    Acknowledged = false,
+                });
+                logger.LogWarning("Season switch blocked crash auto-restart for Season 6.3: {Reason}", s6SwitchBlock.MessageEn);
+                return;
+            }
+
             var decision = CrashWatchPolicy.Evaluate(settings, exitCode, intentionalStop: false, priorTimes, now);
             var shouldSelfHealZeroExit = false;
             var selfHealDelaySeconds = decision.DelaySeconds;
@@ -5246,6 +7062,11 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 this._downReason = shouldSelfHealZeroExit ? "restarting" : "stopped";
                 if (!shouldSelfHealZeroExit)
                 {
+                    if (!this._intentionalStop && Volatile.Read(ref this._stopped) == 0)
+                    {
+                        await this.CascadeStopArenaAfterUnexpectedExitAsync().ConfigureAwait(false);
+                    }
+
                     return;
                 }
 
@@ -5256,26 +7077,53 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 this._downReason = decision.ShouldRestart ? "crashed" : (decision.CrashesLastHour > Math.Clamp(settings.MaxCrashRestartsPerHour, 1, 60) ? "limit" : "crashed");
             }
 
+            var runningForIncident = this.RunningRealmsSnapshot();
+            runningForIncident.Remove(HnmoSeasonInstance.SeasonSix);
+            if (!HnmoSeasonInstance.HasArenaDependencies(
+                    seasonSixEnabled: false,
+                    runningForIncident.Contains(HnmoSeasonInstance.SeasonNine),
+                    runningForIncident.Contains(HnmoSeasonInstance.Classic)))
+            {
+                runningForIncident.Remove(HnmoSeasonInstance.Arena);
+            }
+
+            var preCrashAdmission = (decision.ShouldRestart || shouldSelfHealZeroExit)
+                ? this.EvaluateRealmStartOrBoot(this.EffectiveHostSettings(), HnmoSeasonInstance.SeasonSix, runningForIncident)
+                : new SeasonAdmissionDecision(true, string.Empty, string.Empty, string.Empty);
+            var willAutoRestart = (decision.ShouldRestart || shouldSelfHealZeroExit) && preCrashAdmission.Allowed;
+            if (!willAutoRestart && (decision.ShouldRestart || shouldSelfHealZeroExit))
+            {
+                this._downReason = preCrashAdmission.ReasonKey == SeasonAdmissionRules.HubLinkRequiredErrorKey
+                    ? SeasonAdmissionRules.HubLinkRequiredDownReason
+                    : preCrashAdmission.ReasonKey;
+                logger.LogWarning("Season admission refused crash auto-restart for Season 6.3: {Reason}", preCrashAdmission.ReasonEn);
+            }
+
             var incident = new CrashIncident
             {
                 Id = Guid.NewGuid().ToString("N")[..12],
                 OccurredAtUtc = now,
                 OccurredAtSydney = ControlOperations.FormatSydneyTime(now),
                 ExitCode = exitCode,
-                AutoRestarted = decision.ShouldRestart || shouldSelfHealZeroExit,
-                DelaySeconds = selfHealDelaySeconds,
-                SummaryEn = decision.IsCrash ? decision.SummaryEn : $"Season 6.3 stopped unexpectedly ({why}); restarting in {selfHealDelaySeconds}s.",
-                SummaryVi = decision.IsCrash ? decision.SummaryVi : $"Season 6.3 tự dừng ({why}); đang khởi động lại sau {selfHealDelaySeconds} giây.",
+                AutoRestarted = willAutoRestart,
+                DelaySeconds = willAutoRestart ? selfHealDelaySeconds : 0,
+                SummaryEn = !willAutoRestart && (decision.ShouldRestart || shouldSelfHealZeroExit)
+                    ? preCrashAdmission.ReasonEn
+                    : decision.IsCrash ? decision.SummaryEn : $"Season 6.3 stopped unexpectedly ({why}); restarting in {selfHealDelaySeconds}s.",
+                SummaryVi = !willAutoRestart && (decision.ShouldRestart || shouldSelfHealZeroExit)
+                    ? preCrashAdmission.ReasonVi
+                    : decision.IsCrash ? decision.SummaryVi : $"Season 6.3 tự dừng ({why}); đang khởi động lại sau {selfHealDelaySeconds} giây.",
                 TailExcerpt = string.Join("\n", tail),
                 Acknowledged = false,
             };
             CrashWatchStore.RecordIncident(saveDir, incident);
             this.LastError = incident.SummaryEn;
             this._lastPrimaryError = incident.SummaryEn;
-            await this.SendCrashWebhookAsync(settings, incident).ConfigureAwait(false);
-            await this.CascadeStopArenaAfterUnexpectedExitAsync().ConfigureAwait(false);
 
-            if ((decision.ShouldRestart || shouldSelfHealZeroExit) && !this.IsRestoreInProgress && !this._intentionalStop && !this._primaryIntentionalStop && !this._serverRestarting && Volatile.Read(ref this._stopped) == 0)
+            // Record incident and LastError before cascade-stopping Arena so incident visibility is never delayed by graceful-stop timeouts.
+            var cascadeStoppedArena = await this.CascadeStopArenaAfterUnexpectedExitAsync().ConfigureAwait(false);
+
+            if (willAutoRestart && !this.IsRestoreInProgress && !this._intentionalStop && !this._primaryIntentionalStop && !this._serverRestarting && Volatile.Read(ref this._stopped) == 0)
             {
                 try
                 {
@@ -5292,10 +7140,11 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     return;
                 }
 
-                await this._lifecycleLock.WaitAsync().ConfigureAwait(false);
+                await this._lifecycleLock.WaitAsync(this._shutdownCts.Token).ConfigureAwait(false);
                 try
                 {
                     if (this.CheckStartBlockedError() is null
+                        && !this.CheckSeasonSwitchStartBlocked(HnmoSeasonInstance.SeasonSix).Blocked
                         && Volatile.Read(ref this._serverGeneration) == generation
                         && ReferenceEquals(this._server, exitedProcess)
                         && !this._intentionalStop
@@ -5304,7 +7153,38 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                         && Volatile.Read(ref this._stopped) == 0
                         && this._server is not { HasExited: false })
                     {
-                        await this.LaunchUnlockedAsync(this._shutdownCts.Token).ConfigureAwait(false);
+                        var runningForCrash = this.RunningRealmsSnapshot();
+                        runningForCrash.Remove(HnmoSeasonInstance.SeasonSix);
+                        var primaryAdmission = this.EvaluateRealmStartOrBoot(this.EffectiveHostSettings(), HnmoSeasonInstance.SeasonSix, runningForCrash);
+                        if (!primaryAdmission.Allowed)
+                        {
+                            this._downReason = primaryAdmission.ReasonKey == SeasonAdmissionRules.HubLinkRequiredErrorKey
+                                ? SeasonAdmissionRules.HubLinkRequiredDownReason
+                                : primaryAdmission.ReasonKey;
+                            this.LastError = primaryAdmission.ReasonEn;
+                            this._lastPrimaryError = primaryAdmission.ReasonEn;
+                            logger.LogWarning("Season admission refused crash auto-restart for Season 6.3: {Reason}", primaryAdmission.ReasonEn);
+                            return;
+                        }
+
+                        var arenaToRestart = cascadeStoppedArena ? this.FindSecondary(HnmoSeasonInstance.Arena) : null;
+                        var plannedSecondaries = arenaToRestart is not null && !arenaToRestart.ExplicitlyStopped && arenaToRestart.Enabled() && arenaToRestart.Process is not { HasExited: false }
+                            ? new[] { arenaToRestart }
+                            : Array.Empty<SecondaryProgram>();
+
+                        // Restart only the primary so running secondary realms are never killed via PID files.
+                        await this.EnsureDatabaseRunningUnlockedAsync(this._shutdownCts.Token).ConfigureAwait(false);
+                        var crashProgramCount = this.ResolveRunningProgramCountForPoolsLocked(includePrimaryStart: true, plannedSecondaries);
+                        var startRes = await this.StartPrimaryDetailedUnlockedAsync(this._shutdownCts.Token, programCount: crashProgramCount).ConfigureAwait(false);
+                        this._lastPrimaryError = startRes.Ok ? null : startRes.Error;
+                        if (!startRes.Ok)
+                        {
+                            this.LastError = startRes.Error;
+                        }
+                        else if (arenaToRestart is not null)
+                        {
+                            await this.RestartCascadeStoppedArenaIfReadyLockedAsync(arenaToRestart).ConfigureAwait(false);
+                        }
                     }
                 }
                 finally
@@ -5313,10 +7193,243 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 }
             }
         }
+        catch (OperationCanceledException) when (this._shutdownCts.IsCancellationRequested)
+        {
+            logger.LogDebug("Crash watch handler canceled due to shutdown.");
+        }
         catch (Exception ex)
         {
             logger.LogError(ex, "Unhandled exception inside crash watch handler.");
         }
+    }
+
+    internal SeasonAdmissionDecision EvaluateRealmStartOrBoot(
+        HostSettings settings,
+        string normalizedSeason,
+        IReadOnlySet<string> running)
+    {
+        var admission = this.CreateAdmissionService();
+        var decision = admission.EvaluateStart(settings, normalizedSeason, running);
+        if (decision.Allowed)
+        {
+            return decision;
+        }
+
+        var effectiveSettings = settings.SeasonNineEnabled && !options.SeasonNineDataAvailable
+            ? CloneWithoutSeasonNine(settings)
+            : settings;
+        if (!ReferenceEquals(effectiveSettings, settings)
+            && !string.Equals(normalizedSeason, HnmoSeasonInstance.SeasonNine, StringComparison.OrdinalIgnoreCase)
+            && HostSettingsStore.IsGrandfatheredAllowedFor(effectiveSettings, normalizedSeason)
+            && running.All(r => HostSettingsStore.IsGrandfatheredAllowedFor(effectiveSettings, r)))
+        {
+            var grandfatheredDecision = admission.EvaluateStart(effectiveSettings, normalizedSeason, running, overrideLinkStatus: decision.LinkStatus);
+            if (grandfatheredDecision.Allowed)
+            {
+                return grandfatheredDecision;
+            }
+        }
+
+        // Fall back to unattended boot policy only when no other playable realm is running.
+        var otherRunning = running.Any(r => !string.Equals(r, normalizedSeason, StringComparison.OrdinalIgnoreCase));
+        if (!otherRunning)
+        {
+            var bootPlan = admission.EvaluateBoot(effectiveSettings, overrideLinkStatus: decision.LinkStatus);
+            if (bootPlan.PermittedSeasons.Contains(normalizedSeason))
+            {
+                return new SeasonAdmissionDecision(
+                    Allowed: true,
+                    ReasonKey: "bootPrimaryFallback",
+                    ReasonEn: "Primary realm boot fallback allowed while no other playable realm is running.",
+                    ReasonVi: "Cho phép khởi động dự phòng máy chủ chính khi không có cụm máy chủ nào khác đang chạy.",
+                    IsGrandfathered: decision.IsGrandfathered || bootPlan.Decision.IsGrandfathered,
+                    EnabledCount: decision.EnabledCount,
+                    MaxAllowed: decision.MaxAllowed,
+                    LinkStatus: decision.LinkStatus);
+            }
+        }
+
+        return decision;
+    }
+
+    internal static HostSettings CloneWithoutSeasonNine(HostSettings settings)
+    {
+        var clone = settings.CloneAdmissionSnapshot();
+        clone.SeasonNineEnabled = false;
+        clone.ArenaEnabled = settings.ArenaEnabled && HnmoSeasonInstance.HasArenaDependencies(settings.SeasonSixEnabled, false, settings.ClassicEnabled);
+        clone.LauncherEnabled = settings.LauncherEnabled;
+        clone.AdminPort = settings.AdminPort;
+        clone.ConnectServerPort = settings.ConnectServerPort;
+        clone.DatabasePort = settings.DatabasePort;
+        clone.DatabasePassword = settings.DatabasePassword;
+        clone.WebPort = settings.WebPort;
+        clone.ExtensionData = settings.ExtensionData is { } ext ? new Dictionary<string, JsonElement>(ext) : null;
+        return clone;
+    }
+
+    internal void RevertSeasonFlagsAndPersistLocked(
+        bool prevS6,
+        bool prevS9,
+        bool prevArena,
+        bool prevClassic,
+        bool prevWasS6,
+        HostSettings? observedSettings = null)
+    {
+        options.SeasonSixEnabled = prevS6;
+        options.SeasonNineEnabled = prevS9;
+        options.ArenaEnabled = prevArena;
+        options.ClassicEnabled = prevClassic;
+        this._wasSeasonSixEnabled = prevWasS6;
+
+        if ((!prevS6 && !prevS9 && !prevClassic)
+            || (prevArena && !HnmoSeasonInstance.HasArenaDependencies(prevS6, prevS9, prevClassic)))
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(options.SettingsFilePath) || !File.Exists(options.SettingsFilePath))
+        {
+            return;
+        }
+
+        try
+        {
+            var disk = HostSettingsStore.TryLoad(options.SettingsFilePath);
+            if (disk is null)
+            {
+                return;
+            }
+
+            if (observedSettings is not null
+                && (disk.SeasonSixEnabled != observedSettings.SeasonSixEnabled
+                    || disk.SeasonNineEnabled != observedSettings.SeasonNineEnabled
+                    || disk.ArenaEnabled != observedSettings.ArenaEnabled
+                    || disk.ClassicEnabled != observedSettings.ClassicEnabled))
+            {
+                return;
+            }
+
+            if (disk.SeasonSixEnabled == prevS6
+                && disk.SeasonNineEnabled == prevS9
+                && disk.ArenaEnabled == prevArena
+                && disk.ClassicEnabled == prevClassic)
+            {
+                return;
+            }
+
+            disk.SeasonSixEnabled = prevS6;
+            disk.SeasonNineEnabled = prevS9;
+            disk.ArenaEnabled = prevArena;
+            disk.ClassicEnabled = prevClassic;
+            HostSettingsStore.Save(options.SettingsFilePath, disk);
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "Could not revert hnmo-settings.json season flags to match rolled-back in-memory launcher options.");
+        }
+    }
+
+    internal async Task<int> RollbackStoppedRealmsAfterRefusedSyncAsync(
+        bool stoppedPrimary,
+        IReadOnlyList<SecondaryProgram> stoppedSecondaries)
+    {
+        if ((!stoppedPrimary && stoppedSecondaries.Count == 0)
+            || this._shutdownCts.IsCancellationRequested
+            || this._intentionalStop
+            || Volatile.Read(ref this._stopped) != 0
+            || this.CheckStartBlockedLifecycleFailure() is not null)
+        {
+            return 0;
+        }
+
+        // Never bind rollback to a caller token that may already be canceled; only host shutdown aborts rollback.
+        var rollbackToken = this._shutdownCts.Token;
+        var hasBinary = this.HasServerBinary();
+        var needPrimary = stoppedPrimary && this._server is not { HasExited: false } && hasBinary;
+        var rollbackSecondaries = stoppedSecondaries
+            .Where(s => s.Process is not { HasExited: false }
+                && hasBinary
+                && !(string.Equals(s.Season, HnmoSeasonInstance.SeasonNine, StringComparison.OrdinalIgnoreCase) && !options.SeasonNineDataAvailable))
+            .Distinct()
+            .ToList();
+        var willHaveS6 = this._server is { HasExited: false } || needPrimary;
+        var willHaveS9 = this.FindSecondary(HnmoSeasonInstance.SeasonNine)?.Process is { HasExited: false }
+            || rollbackSecondaries.Any(s => string.Equals(s.Season, HnmoSeasonInstance.SeasonNine, StringComparison.OrdinalIgnoreCase));
+        var willHaveClassic = this.FindSecondary(HnmoSeasonInstance.Classic)?.Process is { HasExited: false }
+            || rollbackSecondaries.Any(s => string.Equals(s.Season, HnmoSeasonInstance.Classic, StringComparison.OrdinalIgnoreCase));
+        if (!HnmoSeasonInstance.HasArenaDependencies(willHaveS6, willHaveS9, willHaveClassic))
+        {
+            rollbackSecondaries.RemoveAll(s => string.Equals(s.Season, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase));
+        }
+
+        var rollbackProgramCount = this.ResolveRunningProgramCountForPoolsLocked(
+            includePrimaryStart: needPrimary,
+            plannedSecondaries: rollbackSecondaries);
+
+        var restarted = 0;
+        if (needPrimary)
+        {
+            try
+            {
+                await this.EnsureDatabaseRunningUnlockedAsync(rollbackToken).ConfigureAwait(false);
+                var startRes = await this.StartPrimaryDetailedUnlockedAsync(rollbackToken, programCount: rollbackProgramCount).ConfigureAwait(false);
+                if (startRes.Ok)
+                {
+                    restarted++;
+                }
+                else
+                {
+                    logger.LogWarning("Failed to restart Season 6.3 after refused sync: {Error}", startRes.Error);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !rollbackToken.IsCancellationRequested)
+            {
+                logger.LogWarning(ex, "Unexpected failure while restarting Season 6.3 after refused sync.");
+            }
+        }
+
+        foreach (var secondary in rollbackSecondaries.OrderBy(s => string.Equals(s.Season, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase) ? 1 : 0))
+        {
+            if (rollbackToken.IsCancellationRequested || this._intentionalStop || Volatile.Read(ref this._stopped) != 0)
+            {
+                break;
+            }
+
+            if (secondary.Process is { HasExited: false })
+            {
+                continue;
+            }
+
+            if (string.Equals(secondary.Season, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase)
+                && !this.AreArenaDependenciesRunningUnlocked())
+            {
+                continue;
+            }
+
+            try
+            {
+                // Ignore live hnmo-settings.json disabled flags while rolling back realms stopped mid-sync.
+                var secRes = await this.StartSecondaryDetailedUnlockedAsync(
+                    secondary,
+                    rollbackToken,
+                    programCount: rollbackProgramCount,
+                    ignoreDisabledForRollback: true).ConfigureAwait(false);
+                if (secRes.Ok)
+                {
+                    restarted++;
+                }
+                else
+                {
+                    logger.LogWarning("Failed to restart {Name} after refused sync: {Error}", secondary.Name, secRes.Error);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !rollbackToken.IsCancellationRequested)
+            {
+                logger.LogWarning(ex, "Unexpected failure while restarting {Name} after refused sync.", secondary.Name);
+            }
+        }
+
+        return restarted;
     }
 
     internal async Task TryAutoRestartSecondaryForTestAsync(string season)
@@ -5327,16 +7440,52 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
     }
 
-    private async Task RestartSecondaryAsync(SecondaryProgram secondary, Process exitedProcess, long generation)
+    private async Task RestartCascadeStoppedArenaIfReadyLockedAsync(SecondaryProgram arena)
     {
-        if (this.IsRestoreInProgress)
+        if (arena.ExplicitlyStopped
+            || this._intentionalStop
+            || Volatile.Read(ref this._stopped) != 0
+            || !arena.Enabled()
+            || arena.Process is { HasExited: false }
+            || !this.AreArenaDependenciesRunningUnlocked()
+            || this.CheckStartBlockedError() is not null
+            || !this.HasServerBinary())
+        {
+            return;
+        }
+
+        var running = this.RunningRealmsSnapshot();
+        running.Remove(HnmoSeasonInstance.Arena);
+        var arenaAdmission = this.EvaluateRealmStartOrBoot(this.EffectiveHostSettings(), HnmoSeasonInstance.Arena, running);
+        if (!arenaAdmission.Allowed)
+        {
+            arena.DownReason = arenaAdmission.ReasonKey == SeasonAdmissionRules.HubLinkRequiredErrorKey
+                ? SeasonAdmissionRules.HubLinkRequiredDownReason
+                : arenaAdmission.ReasonKey;
+            arena.LastError = arenaAdmission.ReasonEn;
+            logger.LogWarning("Season admission refused crash auto-restart for {Name}: {Reason}", arena.Name, arenaAdmission.ReasonEn);
+            return;
+        }
+
+        var arenaProgramCount = this.ResolveRunningProgramCountForPoolsLocked(includePrimaryStart: false, [arena]);
+        var arenaRes = await this.StartSecondaryDetailedUnlockedAsync(arena, this._shutdownCts.Token, programCount: arenaProgramCount).ConfigureAwait(false);
+        if (!arenaRes.Ok)
+        {
+            arena.LastError = arenaRes.Error;
+        }
+    }
+
+    private async Task RestartSecondaryAsync(SecondaryProgram secondary, Process exitedProcess, long generation, bool cascadeStoppedArena = false)
+    {
+        if (this.IsRestoreInProgress || this._shutdownCts.IsCancellationRequested)
         {
             return;
         }
 
         try
         {
-            await this._lifecycleLock.WaitAsync().ConfigureAwait(false);
+            var shutdownToken = this._shutdownCts.Token;
+            await this._lifecycleLock.WaitAsync(shutdownToken).ConfigureAwait(false);
             try
             {
                 if (this.CheckStartBlockedError() is not null
@@ -5351,9 +7500,18 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     return;
                 }
 
+                var secSwitchBlock = this.CheckSeasonSwitchStartBlocked(secondary.Season);
+                if (secSwitchBlock.Blocked)
+                {
+                    secondary.DownReason = secSwitchBlock.ReasonKey;
+                    secondary.LastError = secSwitchBlock.MessageEn;
+                    logger.LogWarning("Season switch refused auto-restart for {Name}: {Reason}", secondary.Name, secSwitchBlock.MessageEn);
+                    return;
+                }
+
                 var running = this.RunningRealmsSnapshot();
                 running.Remove(secondary.Season);
-                var admission = this.CreateAdmissionService().EvaluateStart(this.EffectiveHostSettings(), secondary.Season, running);
+                var admission = this.EvaluateRealmStartOrBoot(this.EffectiveHostSettings(), secondary.Season, running);
                 if (!admission.Allowed)
                 {
                     secondary.DownReason = admission.ReasonKey == SeasonAdmissionRules.HubLinkRequiredErrorKey
@@ -5368,17 +7526,37 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     && !this.AreArenaDependenciesRunningUnlocked())
                 {
                     secondary.DownReason = "arena-requires-running-realms";
-                    secondary.LastError = "Arena cannot auto-restart while Season 6.3 or Season 9 is stopped.";
-                    logger.LogWarning("Refused crash auto-restart for Arena because Season 6.3 or Season 9 is not running.");
+                    secondary.LastError = "Arena cannot auto-restart while neither Classic nor both Season 6.3 and Season 9 are running.";
+                    logger.LogWarning("Refused crash auto-restart for Arena because neither Classic nor both Season 6.3 and Season 9 are running.");
                     return;
                 }
 
-                await this.StartSecondaryUnlockedAsync(secondary, CancellationToken.None).ConfigureAwait(false);
+                var arenaToRestart = cascadeStoppedArena && !string.Equals(secondary.Season, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase)
+                    ? this.FindSecondary(HnmoSeasonInstance.Arena)
+                    : null;
+                var plannedSecondaries = arenaToRestart is not null && !arenaToRestart.ExplicitlyStopped && arenaToRestart.Enabled() && arenaToRestart.Process is not { HasExited: false }
+                    ? new[] { secondary, arenaToRestart }
+                    : new[] { secondary };
+
+                var crashProgramCount = this.ResolveRunningProgramCountForPoolsLocked(includePrimaryStart: false, plannedSecondaries);
+                var startRes = await this.StartSecondaryDetailedUnlockedAsync(secondary, shutdownToken, programCount: crashProgramCount).ConfigureAwait(false);
+                if (!startRes.Ok)
+                {
+                    secondary.LastError = startRes.Error;
+                }
+                else if (arenaToRestart is not null)
+                {
+                    await this.RestartCascadeStoppedArenaIfReadyLockedAsync(arenaToRestart).ConfigureAwait(false);
+                }
             }
             finally
             {
                 this._lifecycleLock.Release();
             }
+        }
+        catch (OperationCanceledException) when (this._shutdownCts.IsCancellationRequested)
+        {
+            logger.LogDebug("Crash auto-restart for {Name} canceled due to shutdown.", secondary.Name);
         }
         catch (Exception ex)
         {
@@ -5395,11 +7573,6 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 return;
             }
 
-            if (string.Equals(secondary.Season, HnmoSeasonInstance.SeasonNine, StringComparison.OrdinalIgnoreCase))
-            {
-                await this.CascadeStopArenaAfterUnexpectedExitAsync().ConfigureAwait(false);
-            }
-
             var saveDir = this.SaveFullPath;
             var settings = MaintenanceSettings.Load(saveDir);
             var prefix = $"[{secondary.Name}]";
@@ -5410,6 +7583,28 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             var tail = ControlOperations.ReadTailLines(Path.Combine(this.LogDirectory, secondary.LogFile), 12);
             var why = SummarizeStopReason(tail, exitCode);
             logger.LogWarning("{Name} stopped unexpectedly (exit code {ExitCode}; reason: {Why}).", secondary.Name, exitCode, why);
+
+            var secSwitchBlock = this.CheckSeasonSwitchStartBlocked(secondary.Season);
+            if (secSwitchBlock.Blocked)
+            {
+                secondary.DownReason = secSwitchBlock.ReasonKey;
+                secondary.LastError = secSwitchBlock.MessageEn;
+                CrashWatchStore.RecordIncident(saveDir, new CrashIncident
+                {
+                    Id = Guid.NewGuid().ToString("N")[..12],
+                    OccurredAtUtc = now,
+                    OccurredAtSydney = ControlOperations.FormatSydneyTime(now),
+                    ExitCode = exitCode,
+                    AutoRestarted = false,
+                    DelaySeconds = 0,
+                    SummaryEn = $"[{secondary.Name}] {secSwitchBlock.MessageEn}",
+                    SummaryVi = $"[{secondary.Name}] {secSwitchBlock.MessageVi}",
+                    TailExcerpt = string.Join("\n", tail),
+                    Acknowledged = false,
+                });
+                logger.LogWarning("Season switch blocked crash auto-restart for {Name}: {Reason}", secondary.Name, secSwitchBlock.MessageEn);
+                return;
+            }
 
             var decision = CrashWatchPolicy.Evaluate(settings, exitCode, intentionalStop: false, priorTimes, now);
             var shouldSelfHealZeroExit = false;
@@ -5423,6 +7618,14 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 secondary.DownReason = shouldSelfHealZeroExit ? "restarting" : "stopped";
                 if (!shouldSelfHealZeroExit)
                 {
+                    if (!this._intentionalStop
+                        && Volatile.Read(ref this._stopped) == 0
+                        && (string.Equals(secondary.Season, HnmoSeasonInstance.SeasonNine, StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(secondary.Season, HnmoSeasonInstance.Classic, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        await this.CascadeStopArenaAfterUnexpectedExitAsync().ConfigureAwait(false);
+                    }
+
                     return;
                 }
 
@@ -5433,24 +7636,76 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 secondary.DownReason = decision.ShouldRestart ? "crashed" : (decision.CrashesLastHour > Math.Clamp(settings.MaxCrashRestartsPerHour, 1, 60) ? "limit" : "crashed");
             }
 
+            var cascadesArena = string.Equals(secondary.Season, HnmoSeasonInstance.SeasonNine, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(secondary.Season, HnmoSeasonInstance.Classic, StringComparison.OrdinalIgnoreCase);
+            var runningForIncident = this.RunningRealmsSnapshot();
+            runningForIncident.Remove(secondary.Season);
+            if (cascadesArena
+                && !HnmoSeasonInstance.HasArenaDependencies(
+                    runningForIncident.Contains(HnmoSeasonInstance.SeasonSix),
+                    runningForIncident.Contains(HnmoSeasonInstance.SeasonNine),
+                    runningForIncident.Contains(HnmoSeasonInstance.Classic)))
+            {
+                runningForIncident.Remove(HnmoSeasonInstance.Arena);
+            }
+
+            var wantAutoRestart = decision.ShouldRestart || shouldSelfHealZeroExit;
+            var preCrashAdmission = wantAutoRestart
+                ? this.EvaluateRealmStartOrBoot(this.EffectiveHostSettings(), secondary.Season, runningForIncident)
+                : new SeasonAdmissionDecision(true, string.Empty, string.Empty, string.Empty);
+            var arenaDepsOk = !string.Equals(secondary.Season, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase)
+                || HnmoSeasonInstance.HasArenaDependencies(
+                    runningForIncident.Contains(HnmoSeasonInstance.SeasonSix),
+                    runningForIncident.Contains(HnmoSeasonInstance.SeasonNine),
+                    runningForIncident.Contains(HnmoSeasonInstance.Classic));
+            var willAutoRestart = wantAutoRestart && preCrashAdmission.Allowed && arenaDepsOk;
+            string? refusalEn = null;
+            string? refusalVi = null;
+            if (wantAutoRestart && !preCrashAdmission.Allowed)
+            {
+                secondary.DownReason = preCrashAdmission.ReasonKey == SeasonAdmissionRules.HubLinkRequiredErrorKey
+                    ? SeasonAdmissionRules.HubLinkRequiredDownReason
+                    : preCrashAdmission.ReasonKey;
+                refusalEn = preCrashAdmission.ReasonEn;
+                refusalVi = preCrashAdmission.ReasonVi;
+                logger.LogWarning("Season admission refused crash auto-restart for {Name}: {Reason}", secondary.Name, preCrashAdmission.ReasonEn);
+            }
+            else if (wantAutoRestart && !arenaDepsOk)
+            {
+                secondary.DownReason = "arena-requires-running-realms";
+                refusalEn = "Arena cannot auto-restart while neither Classic nor both Season 6.3 and Season 9 are running.";
+                refusalVi = "Đấu trường (Arena) không thể tự khởi động lại khi Classic hoặc cả Season 6.3 và Season 9 chưa chạy.";
+                logger.LogWarning("Refused crash auto-restart for Arena because neither Classic nor both Season 6.3 and Season 9 are running.");
+            }
+
             var incident = new CrashIncident
             {
                 Id = Guid.NewGuid().ToString("N")[..12],
                 OccurredAtUtc = now,
                 OccurredAtSydney = ControlOperations.FormatSydneyTime(now),
                 ExitCode = exitCode,
-                AutoRestarted = decision.ShouldRestart || shouldSelfHealZeroExit,
-                DelaySeconds = selfHealDelaySeconds,
-                SummaryEn = decision.IsCrash ? $"[{secondary.Name}] {decision.SummaryEn}" : $"[{secondary.Name}] stopped unexpectedly ({why}); restarting in {selfHealDelaySeconds}s.",
-                SummaryVi = decision.IsCrash ? $"[{secondary.Name}] {decision.SummaryVi}" : $"[{secondary.Name}] tự dừng ({why}); đang khởi động lại sau {selfHealDelaySeconds} giây.",
+                AutoRestarted = willAutoRestart,
+                DelaySeconds = willAutoRestart ? selfHealDelaySeconds : 0,
+                SummaryEn = refusalEn is not null
+                    ? $"[{secondary.Name}] {refusalEn}"
+                    : decision.IsCrash ? $"[{secondary.Name}] {decision.SummaryEn}" : $"[{secondary.Name}] stopped unexpectedly ({why}); restarting in {selfHealDelaySeconds}s.",
+                SummaryVi = refusalVi is not null
+                    ? $"[{secondary.Name}] {refusalVi}"
+                    : decision.IsCrash ? $"[{secondary.Name}] {decision.SummaryVi}" : $"[{secondary.Name}] tự dừng ({why}); đang khởi động lại sau {selfHealDelaySeconds} giây.",
                 TailExcerpt = string.Join("\n", tail),
                 Acknowledged = false,
             };
             CrashWatchStore.RecordIncident(saveDir, incident);
             secondary.LastError = incident.SummaryEn;
-            await this.SendCrashWebhookAsync(settings, incident).ConfigureAwait(false);
 
-            if ((decision.ShouldRestart || shouldSelfHealZeroExit) && !this.IsRestoreInProgress && !this._intentionalStop && Volatile.Read(ref this._stopped) == 0 && !secondary.IntentionalStop && !secondary.Restarting)
+            // Record incident and LastError before cascade-stopping Arena so incident visibility is never delayed by graceful-stop timeouts.
+            var cascadeStoppedArena = false;
+            if (cascadesArena)
+            {
+                cascadeStoppedArena = await this.CascadeStopArenaAfterUnexpectedExitAsync().ConfigureAwait(false);
+            }
+
+            if (willAutoRestart && !this.IsRestoreInProgress && !this._intentionalStop && Volatile.Read(ref this._stopped) == 0 && !secondary.IntentionalStop && !secondary.Restarting)
             {
                 try
                 {
@@ -5462,33 +7717,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     return;
                 }
 
-                await this.RestartSecondaryAsync(secondary, exitedProcess, generation).ConfigureAwait(false);
+                await this.RestartSecondaryAsync(secondary, exitedProcess, generation, cascadeStoppedArena).ConfigureAwait(false);
             }
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "Unhandled exception inside crash watch handler for {Name}.", secondary.Name);
-        }
-    }
-
-    private async Task SendCrashWebhookAsync(MaintenanceSettings settings, CrashIncident incident)
-    {
-        if (string.IsNullOrWhiteSpace(settings.CrashDiscordWebhookUrl)
-            || !Uri.TryCreate(settings.CrashDiscordWebhookUrl.Trim(), UriKind.Absolute, out var webhookUri)
-            || !string.Equals(webhookUri.Scheme, "https", StringComparison.OrdinalIgnoreCase))
-        {
-            return;
-        }
-
-        try
-        {
-            var text = $"[HNMO Crash Watch · {incident.OccurredAtSydney} Sydney] {incident.SummaryEn}\n{incident.SummaryVi}";
-            using var content = new StringContent(JsonSerializer.Serialize(new { content = text }), Encoding.UTF8, "application/json");
-            await CrashWebhookClient.PostAsync(webhookUri, content).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
-        {
-            logger.LogWarning("Crash watch Discord alert delivery failed ({Reason}).", ex.GetType().Name);
         }
     }
 
@@ -5694,11 +7928,15 @@ internal sealed class SecondaryProgram(string season, string name, string logFil
 
     public volatile bool IntentionalStop;
 
+    public volatile bool ExplicitlyStopped;
+
     public volatile bool Restarting;
 
     public long StartedAtTicks;
 
     public int ZeroExitCount;
+
+    public int LaunchedProgramCount;
 
     public volatile string? DownReason;
 
@@ -5713,7 +7951,12 @@ internal sealed class SecondaryProgram(string season, string name, string logFil
     public CancellationTokenSource StopCts { get; set; } = new();
 }
 
-internal readonly record struct StopOutcome(bool ProcessExited, bool GracefulSaveCommitted, string? FailureReason, bool WasForceKilled = false);
+internal readonly record struct StopOutcome(
+    bool ProcessExited,
+    bool GracefulSaveCommitted,
+    string? FailureReason,
+    bool WasForceKilled = false,
+    bool AlreadyExited = false);
 
 internal sealed record StopAllReport(
     bool Ok,
@@ -5721,7 +7964,11 @@ internal sealed record StopAllReport(
     bool DatabaseStoppedOk,
     IReadOnlyList<string> ForceKilledRealms,
     string? Error,
-    bool RealmsSaved = true);
+    bool RealmsSaved = true,
+    int RealmsSavedCount = 0,
+    int RealmsExitedCount = 0,
+    IReadOnlyList<string>? UnconfirmedRealms = null,
+    IReadOnlyList<string>? AlreadyExitedRealms = null);
 
 internal sealed record ShutdownOutcome(
     bool Ok,
@@ -5733,7 +7980,10 @@ internal sealed record ShutdownOutcome(
     string? Error,
     string SummaryEn,
     string SummaryVi,
-    DateTimeOffset CompletedUtc);
+    DateTimeOffset CompletedUtc,
+    int RealmsSavedCount = 0,
+    int RealmsExitedCount = 0,
+    IReadOnlyList<string>? UnconfirmedRealms = null);
 
 internal sealed record RestoreExecutionOutcome(
     bool Ok,
@@ -5823,9 +8073,9 @@ internal sealed class ControlOperationState(string operationId, string action, s
             this._ok = ok;
             this._error = ok ? null : error;
             this._httpStatusCode = httpStatusCode ?? (ok ? StatusCodes.Status200OK : StatusCodes.Status409Conflict);
-            this._messageKey = ok ? null : messageKey;
-            this._messageEn = ok ? null : (messageEn ?? error);
-            this._messageVi = ok ? null : (messageVi ?? messageEn ?? error);
+            this._messageKey = messageKey;
+            this._messageEn = ok ? messageEn : (messageEn ?? error);
+            this._messageVi = ok ? (messageVi ?? messageEn) : (messageVi ?? messageEn ?? error);
             this._completedUtc = now;
             this._updatedUtc = now;
         }

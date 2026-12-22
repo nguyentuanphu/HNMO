@@ -2169,6 +2169,9 @@
   <data name="DiscordInvalidId" xml:space="preserve">
     <value>'{0}' ist keine gültige Kennung von Discord.</value>
   </data>
+  <data name="DiscordInvalidWebhookUrl" xml:space="preserve">
+    <value>Die Discord-Webhook-URL für {0} muss https:// auf discord.com, discordapp.com, ptb.discord.com oder canary.discord.com mit dem Pfad /api/webhooks/&lt;id&gt;/&lt;token&gt; verwenden.</value>
+  </data>
   <data name="DiscordDefinedElsewhere" xml:space="preserve">
     <value>Durch eine Umgebungsvariable oder eine andere Konfigurationsquelle festgelegt, die Vorrang vor dieser Seite hat.</value>
   </data>
@@ -2779,7 +2782,7 @@
     <value>Alle Seasons: Konten, Coins, Website, Neuigkeiten, Sperren, Admin-Benutzer und Host-Einstellungen.</value>
   </data>
   <data name="HostSettingsHostOnly" xml:space="preserve">
-    <value>Host-Einstellungen können nur direkt auf dem Host-Rechner geändert werden (http://localhost:8095).</value>
+    <value>Host-Einstellungen können nur direkt auf dem Host-Rechner geändert werden (http://127.0.0.1:8095).</value>
   </data>
   <data name="ArenaButton" xml:space="preserve">
     <value>Arena</value>
@@ -2803,7 +2806,7 @@
     <value>Season 6.3 läuft immer als Hauptwelt für gemeinsame Konten, Coins und Website-Einstellungen. Schalte Season 9 oder die Arena hier ein oder aus, speichere und starte HNMO neu.</value>
   </data>
   <data name="SeasonsHostOnly" xml:space="preserve">
-    <value>Season-Schalter können nur auf dem Host-Computer gespeichert werden (z. B. http://localhost:8095/seasons). Derzeit schreibgeschützt.</value>
+    <value>Season-Schalter können nur auf dem Host-Computer gespeichert werden (z. B. http://127.0.0.1:8095/seasons). Derzeit schreibgeschützt.</value>
   </data>
   <data name="SeasonsPrimaryBadge" xml:space="preserve">
     <value>Primär (immer aktiv)</value>
@@ -2939,15 +2942,6 @@
   </data>
   <data name="GoogleSignInOfflineFallbackNote" xml:space="preserve">
     <value>Wenn HNMO Hub nicht erreichbar ist oder Sie offline sind, melden Sie sich unten mit Ihrem Admin-Benutzernamen und Passwort an.</value>
-  </data>
-  <data name="ClassicButton" xml:space="preserve">
-    <value>Classic 0.97d</value>
-  </data>
-  <data name="ClassicButtonHint" xml:space="preserve">
-    <value>Klassischer 4-Klassen-Fortschritt (0.97d)</value>
-  </data>
-  <data name="ClassicOff" xml:space="preserve">
-    <value>Classic 0.97d ist deaktiviert</value>
   </data>
   <data name="SeasonsBackgroundOnlyNote" xml:space="preserve">
     <value>Wenn Season 6.3 deaktiviert ist, läuft sie nur im Hintergrund für Admin-Panel und gemeinsame Dienste mit geschlossenen Spielports.</value>

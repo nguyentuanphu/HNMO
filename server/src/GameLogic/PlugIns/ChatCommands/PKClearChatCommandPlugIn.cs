@@ -50,6 +50,11 @@ public class PkClearChatCommandPlugIn : ChatCommandPlugInBase<PkClearChatCommand
         Player? targetPlayer;
         if (isGameMaster)
         {
+            if (!await this.AuthorizeGmCommandBranchAsync(player).ConfigureAwait(false))
+            {
+                return;
+            }
+
             targetPlayer = await this.GetPlayerByCharacterNameAsync(player, arguments.CharacterName ?? string.Empty).ConfigureAwait(false);
             if (targetPlayer is null)
             {

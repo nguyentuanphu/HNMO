@@ -172,6 +172,10 @@ public sealed class CharacterWriteOperations(IPersistenceContextProvider persist
             {
                 definition = config.Items.SingleOrDefault(d => d.GetId() == definitionId)
                     ?? throw new AdminOperationException("Item definition not found.", AdminOperationErrorKind.InvalidInput);
+                if (!definition.IsActive)
+                {
+                    throw new AdminOperationException("This item is inactive in the current realm and cannot be granted.", AdminOperationErrorKind.InvalidInput);
+                }
                 if (level > definition.MaximumItemLevel)
                 {
                     throw new AdminOperationException("The requested item level exceeds its definition's maximum.", AdminOperationErrorKind.InvalidInput);

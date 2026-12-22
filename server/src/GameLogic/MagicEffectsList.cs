@@ -273,7 +273,7 @@ public class MagicEffectsList : AsyncDisposable
         {
             if (effect.PowerUpElements.Any(p => p.Target == stat))
             {
-                effect.DecreaseTimer(seconds);
+                effect.TryDecreaseTimer(seconds);
             }
         }
 
@@ -413,7 +413,18 @@ public class MagicEffectsList : AsyncDisposable
         //// I change the existing Timer and Buff Value, without removing the effect itself.
         //// This doesn't only save traffic, it also looks better in game.
         magicEffect.Duration = effect.Duration;
-        magicEffect.ResetTimer();
+        if (!magicEffect.TryResetTimer())
+        {
+            this._activeEffects.Remove(magicEffect.Id);
+            this._contains[magicEffect.Id] = false;
+            foreach (var powerUp in magicEffect.PowerUpElements)
+            {
+                this._owner.Attributes.RemoveElement(powerUp.Element, powerUp.Target);
+            }
+
+            this.AddFreshEffect(effect);
+            return true;
+        }
 
         if (magicEffect.PowerUpElements.Select(e => e.Element)
             .SequenceEqual(effect.PowerUpElements.Select(e => e.Element)))

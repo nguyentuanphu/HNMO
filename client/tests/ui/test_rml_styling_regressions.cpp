@@ -890,6 +890,101 @@ TEST_CASE("a style that reads a custom property follows a later change of that p
     fixture.Refresh();
 }
 
+TEST_CASE("modern top-right button panel collapses the cash shop gap when cash shop is hidden [ui][styling]")
+{
+    UI::Tests::RmlLayoutFixture fixture;
+    fixture.Configure({640, 480}, 100);
+    auto* document = fixture.Load("modern", "main_frame_top");
+    REQUIRE(document);
+    fixture.Refresh();
+
+    Rml::Element& panel = Required(*document, "#buttons_top");
+    Rml::Element& cshop = Required(*document, "#btn_cshop_top");
+    Rml::Element& chainfo = Required(*document, "#btn_chainfo_top");
+    Rml::Element& windowBtn = Required(*document, "#btn_window_top");
+
+    CHECK(panel.GetBox().GetSize(Rml::BoxArea::Border).x == doctest::Approx(258.f));
+
+    cshop.SetProperty("display", "none");
+    fixture.Refresh();
+
+    const float panelLeft = panel.GetAbsoluteOffset(Rml::BoxArea::Border).x;
+    const float panelWidth = panel.GetBox().GetSize(Rml::BoxArea::Border).x;
+    const float chainfoLeft = chainfo.GetAbsoluteOffset(Rml::BoxArea::Border).x;
+    const float windowRight =
+        windowBtn.GetAbsoluteOffset(Rml::BoxArea::Border).x + windowBtn.GetBox().GetSize(Rml::BoxArea::Border).x;
+    CHECK(panelWidth == doctest::Approx(208.f));
+    CHECK(chainfoLeft - panelLeft == doctest::Approx(4.f));
+    CHECK(windowRight <= panelLeft + panelWidth + 0.01f);
+
+    fixture.Configure({1024, 768}, 100);
+    fixture.Refresh();
+    const float scaledLeft = panel.GetAbsoluteOffset(Rml::BoxArea::Border).x;
+    const float scaledWidth = panel.GetBox().GetSize(Rml::BoxArea::Border).x;
+    const float scaledChainfoLeft = chainfo.GetAbsoluteOffset(Rml::BoxArea::Border).x;
+    CHECK(scaledWidth < 360.f);
+    CHECK(scaledChainfoLeft - scaledLeft < 10.f);
+
+    cshop.RemoveProperty("display");
+    fixture.Configure({640, 480}, 100);
+    fixture.Refresh();
+    CHECK(panel.GetBox().GetSize(Rml::BoxArea::Border).x == doctest::Approx(258.f));
+
+    document->Close();
+    fixture.Refresh();
+}
+
+TEST_CASE("window menu compact class shrinks panel and hides fifth separator when Gens is absent [ui][styling]")
+{
+    UI::Tests::RmlLayoutFixture fixture;
+    fixture.Configure({1024, 768}, 100);
+    for (const std::string theme : {"classic", "legacy", "modern"})
+    {
+        CAPTURE(theme);
+        auto* document = fixture.Load(theme, "window_menu");
+        REQUIRE(document);
+        fixture.Refresh();
+
+        Rml::Element& panel = Required(*document, "#panel");
+        const float defaultHeight = panel.GetBox().GetSize(Rml::BoxArea::Content).y;
+        const float defaultTop = panel.GetOffsetTop();
+        CHECK(defaultHeight == doctest::Approx(146.f));
+        CHECK(defaultTop == doctest::Approx(284.f));
+
+        panel.SetClass("compact", true);
+        fixture.Refresh();
+
+        CHECK(panel.GetBox().GetSize(Rml::BoxArea::Content).y == doctest::Approx(126.f));
+        CHECK(panel.GetOffsetTop() == doctest::Approx(304.f));
+
+        if (theme == "classic" || theme == "legacy")
+        {
+            Rml::Element& back = Required(*document, "#back");
+            CHECK(back.GetBox().GetSize(Rml::BoxArea::Border).y <= 126.f + 0.01f);
+        }
+        if (theme == "legacy" || theme == "modern")
+        {
+            Rml::ElementList lines;
+            document->QuerySelectorAll(lines, ".lines .line");
+            REQUIRE(lines.size() == 5);
+            CHECK(lines[3]->IsVisible(false));
+            CHECK_FALSE(lines[4]->IsVisible(false));
+        }
+        if (theme == "legacy")
+        {
+            Rml::ElementList middles;
+            document->QuerySelectorAll(middles, ".frame-middles .frame-middle");
+            REQUIRE(middles.size() == 4);
+            CHECK_FALSE(middles[3]->IsVisible(false));
+            Rml::Element& frameDown = Required(*document, "#frame_down");
+            CHECK(frameDown.GetOffsetTop() == doctest::Approx(81.f));
+        }
+
+        document->Close();
+        fixture.Refresh();
+    }
+}
+
 TEST_CASE("login main bar keeps its credit frame and captions inside the window across sizes and scales [ui][styling]")
 {
     UI::Tests::RmlLayoutFixture fixture;

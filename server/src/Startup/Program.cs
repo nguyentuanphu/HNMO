@@ -63,6 +63,9 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     /// <summary>The connect server's port of a new save (Season 6.3).</summary>
     private const int DefaultConnectServerPort = 44406;
 
+    /// <summary>The chat server's port of a new save (Season 6.3).</summary>
+    internal const int DefaultChatServerPort = 45980;
+
     private readonly IDictionary<int, IGameServer> _gameServers = new Dictionary<int, IGameServer>();
     private readonly IList<IManageableServer> _servers = new List<IManageableServer>();
     private readonly Serilog.ILogger _logger;
@@ -180,6 +183,15 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     /// <param name="args">The command line args.</param>
     public static async Task Main(string[] args)
     {
+        try
+        {
+            Console.OutputEncoding = new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+        }
+        catch (IOException)
+        {
+            // Keep default encoding if the host does not permit changing console output encoding.
+        }
+
         if (!TryValidateRequestedSeason(
                 Environment.GetEnvironmentVariable(HNMO.Interfaces.HnmoSeasonInstance.EnvironmentVariableName),
                 out var invalidSeasonError))
@@ -245,6 +257,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     /// <param name="exitCts">Optional cancellation source for process exit.</param>
     public async Task InitializeAsync(string[] args, CancellationTokenSource? exitCts = null)
     {
+        args = StartupDevPreset.NormalizeArgs(args);
         this._exitCts = exitCts;
         JsonConverterRegistry.RegisterConverter(new LocalizedStringJsonConverter());
         JsonConverterRegistry.RegisterConverter(new BinaryAsHexJsonConverter());
@@ -262,12 +275,6 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                         || args.Contains("-autostart")
                         || !this.IsAdminPanelEnabled(args);
 
-        if (_systemConfiguration is { }
-            && this._serverHost.Services.GetService<IIpAddressResolver>() is ConfigurableIpResolver resolver)
-        {
-            resolver.Configure(_systemConfiguration.IpResolver, _systemConfiguration.IpResolverParameter);
-        }
-
         if (HnmoSeasonInstance.IsSecondary && !ShouldStartGameServersForCurrentSeason())
         {
             throw new StartupCancelledException(
@@ -279,7 +286,6 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             await Task.WhenAll(this._servers.OfType<IConnectServer>().Select(c => c.StartAsync().AsTask())).ConfigureAwait(false);
             if (ShouldStartGameServersForCurrentSeason())
             {
-                await Task.WhenAll(this._servers.OfType<ChatServer>().Select(c => c.StartAsync().AsTask())).ConfigureAwait(false);
                 await Task.WhenAll(this._gameServers.Values.Select(g => g.StartAsync().AsTask())).ConfigureAwait(false);
             }
         }
@@ -318,7 +324,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         if (this._serverHost is { } serverHost)
         {
             this._serverHost = null;
-            using var stopCts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            using var stopCts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             try
             {
                 await serverHost.StopAsync(stopCts.Token).ConfigureAwait(false);
@@ -359,12 +365,9 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         try
         {
             var startedUtc = DateTimeOffset.UtcNow;
-            var realmName = HnmoSeasonInstance.IsArena
-                ? "Arena"
-                : HnmoSeasonInstance.IsSeasonNine
-                    ? "Season 9"
-                    : "Season 6.3";
-            var realmNameVi = HnmoSeasonInstance.IsArena ? "Đấu trường (Arena)" : realmName;
+            var realm = HnmoSeasonInstance.Describe(HnmoSeasonInstance.Current);
+            var realmName = realm.DisplayName;
+            var realmNameVi = HnmoSeasonInstance.IsArena ? "Đấu trường (Arena)" : realm.DisplayNameVi;
 
             var builder = WebApplication.CreateSlimBuilder();
             Microsoft.AspNetCore.Hosting.HostingAbstractionsWebHostBuilderExtensions.UseUrls(
@@ -536,17 +539,23 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         var requireSigned = StartupIntegrityGate.ParseRequireSigned(
             this._configuration["Integrity:RequireSigned"],
             Environment.GetEnvironmentVariable("HNMO_REQUIRE_SIGNED"));
+        var requireNative = StartupIntegrityGate.ParseRequireNative(
+            this._configuration["Integrity:RequireNative"],
+            Environment.GetEnvironmentVariable("HNMO_REQUIRE_NATIVE"));
         var buildStampValid = HnmoBuildStamp.IsValid();
 
         var publicKeyPem = IntegrityVerifier.LoadEmbeddedPublicKeyPem();
         if (publicKeyPem is null)
         {
             DeveloperHub.Integrity = buildStampValid ? "unsigned" : "modified";
-            if (!buildStampValid || requireSigned)
+            if (!buildStampValid || requireSigned || (requireNative && !IntegrityVerifier.IsNativeSecurityLoaded))
             {
                 LicensedPlayerLimit.ConfigureBuildIntegrity(() => IntegrityStatus.ManifestInvalid);
                 LicensedPlayerLimit.ReevaluateAndEnforce(DateTime.UtcNow);
-                throw new StartupCancelledException("HNMO integrity: embedded public key or valid build stamp is missing; refusing startup.");
+                throw new StartupCancelledException(
+                    requireNative && !IntegrityVerifier.IsNativeSecurityLoaded
+                        ? "HNMO integrity: native security library required (Integrity:RequireNative=true), but HNMO.Security.Native is not loaded; refusing startup."
+                        : "HNMO integrity: embedded public key or valid build stamp is missing; refusing startup.");
             }
 
             this._logger.Warning("HNMO integrity: embedded public key resource not found (unsigned build).");
@@ -555,16 +564,32 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
         var serverDir = AppContext.BaseDirectory;
         var contentRoot = Path.GetFullPath(Path.Combine(serverDir, ".."));
+        var isPackagedBuild = IntegrityVerifier.IsPackagedBuild;
         var cachedResult = IntegrityVerifier.VerifyFolder(serverDir, contentRoot, publicKeyPem);
         var cachedAtUtc = DateTime.UtcNow;
+        var runtimeCreditShutdownScheduled = 0;
 
         IntegrityStatus CheckIntegrity()
         {
             var now = DateTime.UtcNow;
             if (now - cachedAtUtc >= TimeSpan.FromMinutes(1))
             {
-                cachedResult = IntegrityVerifier.VerifyFolder(serverDir, contentRoot, publicKeyPem);
+                var refresh = StartupIntegrityGate.VerifyRuntimeRefresh(
+                    () => IntegrityVerifier.VerifyFolder(serverDir, contentRoot, publicKeyPem),
+                    isPackagedBuild);
+                cachedResult = refresh.Result;
                 cachedAtUtc = now;
+                DeveloperHub.Integrity = refresh.TelemetryStatus;
+                DeveloperHub.CreditTamperDetected = refresh.CreditTamperConfirmed;
+                DeveloperHub.CreditTamperFiles = refresh.CreditTamperFiles ?? string.Empty;
+
+                if (refresh.ShouldScheduleCleanShutdown
+                    && Interlocked.Exchange(ref runtimeCreditShutdownScheduled, 1) == 0)
+                {
+                    _ = this.ScheduleCleanSaveAndShutdownForCreditTamperAsync(refresh.CreditTamperFiles);
+                }
+
+                return cachedResult.Status;
             }
 
             DeveloperHub.Integrity = cachedResult.Status switch
@@ -580,8 +605,19 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         LicensedPlayerLimit.ConfigureBuildIntegrity(CheckIntegrity);
         LicensedPlayerLimit.ReevaluateAndEnforce(DateTime.UtcNow);
 
-        var decision = StartupIntegrityGate.Evaluate(cachedResult, onMismatch, requireSigned, buildStampValid);
+        var decision = StartupIntegrityGate.Evaluate(
+            cachedResult,
+            onMismatch,
+            requireSigned,
+            buildStampValid,
+            isPackagedBuild: isPackagedBuild,
+            requireNative: requireNative,
+            nativeLoaded: IntegrityVerifier.IsNativeSecurityLoaded);
         DeveloperHub.Integrity = decision.TelemetryStatus;
+        DeveloperHub.CreditTamperDetected = !decision.Allowed && isPackagedBuild && cachedResult.HasCreditMismatch;
+        DeveloperHub.CreditTamperFiles = DeveloperHub.CreditTamperDetected
+            ? string.Join(", ", cachedResult.MismatchedCreditFiles ?? cachedResult.MismatchedFiles)
+            : string.Empty;
 
         if (!decision.Allowed)
         {
@@ -600,6 +636,46 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         else
         {
             this._logger.Warning("{Message}", cachedResult.Message);
+        }
+    }
+
+    private async Task ScheduleCleanSaveAndShutdownForCreditTamperAsync(string? creditFiles)
+    {
+        this._logger.Fatal(
+            "HNMO integrity: developer credit or fixed theme files were modified during runtime ({Files}). Scheduling clean state save and shutdown; next startup will be refused. / Phát hiện tệp ghi công nhà phát triển hoặc giao diện cố định bị sửa khi đang chạy ({Files}). Đang lưu trạng thái an toàn và tắt máy chủ; lần khởi động tiếp theo sẽ bị từ chối.",
+            creditFiles ?? string.Empty);
+
+        try
+        {
+            foreach (var server in this._servers.ToArray())
+            {
+                try
+                {
+                    await server.ShutdownAsync().ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    this._logger.Error(ex, "Error shutting down server {Server} during runtime credit integrity enforcement.", server);
+                }
+            }
+
+            Environment.ExitCode = 1;
+            if (this._serverHost is { } serverHost)
+            {
+                using var stopCts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+                await serverHost.StopAsync(stopCts.Token).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex)
+        {
+            this._logger.Error(ex, "Failed to stop host cleanly during runtime credit integrity enforcement.");
+        }
+        finally
+        {
+            if (this._exitCts is { } exitCts)
+            {
+                await exitCts.CancelAsync().ConfigureAwait(false);
+            }
         }
     }
 
@@ -756,12 +832,21 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
         var addAdminPanel = this.IsAdminPanelEnabled(args);
         await new ConfigFileDatabaseConnectionStringProvider().InitializeAsync(default).ConfigureAwait(false);
+        if (PersistenceContextProvider.ResolveConnectionString() is { Length: > 0 } pre108Conn)
+        {
+            Pre108RealmDatabaseProbe.Register(pre108Conn);
+            var pre108SaveDir = Path.GetDirectoryName(Path.GetFullPath(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory))) ?? AppContext.BaseDirectory;
+            _ = GrandfatherSealStore.EvaluateOrRecordFirstStart(pre108SaveDir);
+        }
+
         if (!args.Contains("-demo"))
         {
             // Without the launcher's value (a host's own PostgreSQL), read the connection limit before anything connects,
             // so that the pools fit it (DatabaseConnectionLimits).
             using var detectionLoggerFactory = new Serilog.Extensions.Logging.SerilogLoggerFactory(this._logger);
-            await ConnectionConfigurator.DetectServerConnectionsAsync(detectionLoggerFactory.CreateLogger(typeof(ConnectionConfigurator).FullName!)).ConfigureAwait(false);
+            var poolLogger = detectionLoggerFactory.CreateLogger(typeof(ConnectionConfigurator).FullName!);
+            await ConnectionConfigurator.DetectServerConnectionsAsync(poolLogger).ConfigureAwait(false);
+            ConnectionConfigurator.LogPoolConfiguration(poolLogger);
         }
 
         var builder = WebApplication.CreateBuilder(args);
@@ -833,11 +918,18 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             .AddSingleton<IServerProvider, LocalServerProvider>()
             .AddSingleton<IServerRestartService>(s => new ServerRestartService(s.GetRequiredService<IHostApplicationLifetime>(), this._servers, this._logger))
             .AddSingleton<IHostLicenseProvider, HostLicenseProvider>()
-            .AddHostedService<HNMO.Interfaces.ItemTraceFlushService>() // first, so it stops last (after the game servers' saves)
-            .AddHostedService<DeveloperHubWeeklyService>()
+            .AddHostedService<HNMO.Interfaces.ItemTraceFlushService>(); // first, so it stops last (after the game servers' saves)
+
+        if (!StartupDevPreset.IsEnabled(args))
+        {
+            builder.Services.AddHostedService<DeveloperHubWeeklyService>();
+        }
+
+        builder.Services
             .AddHostedService<AdvertisedAddressRefreshService>()
             .AddHostedService<LicencePickupService>()
             .AddHostedService<ItemTraceScanService>()
+            .AddHostedService<ActivityLogRetentionService>()
             .AddSingleton<IDatabasePasswordUpdater, PostgresPasswordUpdater>()
             .AddSingleton<IPacketCaptureService>(CreatePacketCaptureService)
             .AddSingleton<ICollection<PlugInConfiguration>>(this.PlugInConfigurationsFactory)
@@ -906,6 +998,16 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             {
             }
         });
+
+        // Load SystemConfiguration before hosted services start so ChatServer and GameServer observe the
+        // configured IP resolver during host.StartAsync() (when not overridden by CLI args or RESOLVE_IP).
+        _ = host.Services.GetRequiredService<IPersistenceContextProvider>();
+        if (!StartupDevPreset.IsEnabled(args)
+            && _systemConfiguration is { }
+            && host.Services.GetService<IIpAddressResolver>() is ConfigurableIpResolver resolver)
+        {
+            resolver.Configure(_systemConfiguration.IpResolver, _systemConfiguration.IpResolverParameter);
+        }
 
         this._logger.Information("Starting host...");
         var stopwatch = new Stopwatch();
@@ -1284,7 +1386,9 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         var parameter = args.FirstOrDefault(a => a.StartsWith("-version:", StringComparison.InvariantCultureIgnoreCase));
         if (parameter is null)
         {
-            return "season6"; // default
+            return HnmoSeasonInstance.IsClassic
+                ? HNMO.Persistence.Initialization.Version097d.DataInitialization.Id
+                : HNMO.Persistence.Initialization.VersionSeasonSix.DataInitialization.Id;
         }
 
         return parameter.Substring(parameter.IndexOf(':') + 1);
@@ -1366,7 +1470,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     }
 
     /// <summary>Gets the name of this program's season in the log.</summary>
-    private static string SeasonLabel => HnmoSeasonInstance.IsArena ? "Arena" : "Season 9";
+    private static string SeasonLabel => HnmoSeasonInstance.Describe(HnmoSeasonInstance.Current).DisplayName;
 
     /// <summary>
     /// A Season 9 or Arena program takes logins and coins from the shared (Season 6.3) database (owner's decisions,
@@ -1451,36 +1555,217 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         // The configuration contexts may only read: the ports change with the database's own role, in one transaction.
         await using var connection = new Npgsql.NpgsqlConnection(connectionString);
         await connection.OpenAsync().ConfigureAwait(false);
-        await using var transaction = await connection.BeginTransactionAsync().ConfigureAwait(false);
+        var offset = HnmoSeasonInstance.PortOffsetFor(HnmoSeasonInstance.Current);
+        var (shiftedConnectAndGame, shiftedChat) = await MoveSecondaryRealmPortsAsync(connection, offset).ConfigureAwait(false);
+        if (shiftedConnectAndGame || shiftedChat > 0)
+        {
+            this._logger.Information(
+                "{Season}: shifted secondary realm ports by {Offset} (connect/game shifted: {ShiftedConnectAndGame}, chat endpoints shifted: {ShiftedChat}, connect server {Port}).",
+                SeasonLabel,
+                offset,
+                shiftedConnectAndGame,
+                shiftedChat,
+                DefaultConnectServerPort + offset);
+        }
+    }
+
+    internal static async Task<(bool ShiftedConnectAndGame, int ShiftedChatEndpoints)> MoveSecondaryRealmPortsAsync(
+        System.Data.Common.DbConnection connection,
+        int offset,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        if (offset == 0)
+        {
+            return (false, 0);
+        }
+
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         await using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
             SELECT count(*) FROM config."ConnectServerDefinition" WHERE "ClientListenerPort" = @port;
             """;
-        command.Parameters.AddWithValue("port", DefaultConnectServerPort);
-        if (Convert.ToInt64(await command.ExecuteScalarAsync().ConfigureAwait(false), System.Globalization.CultureInfo.InvariantCulture) == 0)
-        {
-            return;
-        }
+        var connectPortParam = command.CreateParameter();
+        connectPortParam.ParameterName = "port";
+        connectPortParam.Value = DefaultConnectServerPort;
+        command.Parameters.Add(connectPortParam);
+
+        var shiftedConnectAndGame = Convert.ToInt64(
+            await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false),
+            System.Globalization.CultureInfo.InvariantCulture) > 0;
 
         command.Parameters.Clear();
-        var offset = HnmoSeasonInstance.PortOffsetFor(HnmoSeasonInstance.Current);
-        command.Parameters.AddWithValue("offset", offset);
+        var offsetParam = command.CreateParameter();
+        offsetParam.ParameterName = "offset";
+        offsetParam.Value = offset;
+        command.Parameters.Add(offsetParam);
+
+        if (shiftedConnectAndGame)
+        {
+            command.CommandText = """
+                UPDATE config."ConnectServerDefinition" SET "ClientListenerPort" = "ClientListenerPort" + @offset;
+                UPDATE config."GameServerEndpoint" SET "NetworkPort" = "NetworkPort" + @offset;
+                """;
+            await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        var chatPortParam = command.CreateParameter();
+        chatPortParam.ParameterName = "chatPort";
+        chatPortParam.Value = DefaultChatServerPort;
+        command.Parameters.Add(chatPortParam);
         command.CommandText = """
-            UPDATE config."ConnectServerDefinition" SET "ClientListenerPort" = "ClientListenerPort" + @offset;
-            UPDATE config."GameServerEndpoint" SET "NetworkPort" = "NetworkPort" + @offset;
-            UPDATE config."ChatServerEndpoint" SET "NetworkPort" = "NetworkPort" + @offset;
+            UPDATE config."ChatServerEndpoint" SET "NetworkPort" = "NetworkPort" + @offset WHERE "NetworkPort" = @chatPort;
             """;
-        await command.ExecuteNonQueryAsync().ConfigureAwait(false);
-        await transaction.CommitAsync().ConfigureAwait(false);
-        this._logger.Information("{Season}: its servers listen {Offset} ports above Season 6.3's (connect server {Port}, or the host settings' connect server port plus the same offset).", SeasonLabel, offset, DefaultConnectServerPort + offset);
+        var shiftedChat = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+
+        if (shiftedConnectAndGame || shiftedChat > 0)
+        {
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return (shiftedConnectAndGame, shiftedChat);
+    }
+
+    internal const int DatabaseCheckMaxAttempts = 5;
+
+    internal static readonly TimeSpan[] DatabaseCheckRetryDelays =
+    [
+        TimeSpan.FromSeconds(1),
+        TimeSpan.FromSeconds(2),
+        TimeSpan.FromSeconds(4),
+        TimeSpan.FromSeconds(8),
+    ];
+
+    internal sealed record DatabaseInitializationDecision(
+        bool DatabaseExists,
+        bool ConfigurationExists,
+        bool ShouldInitialize,
+        bool DropDatabase);
+
+    internal static string? TryGetDatabaseName(string? connectionString)
+    {
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            return null;
+        }
+
+        try
+        {
+            var database = new Npgsql.NpgsqlConnectionStringBuilder(connectionString).Database;
+            return string.IsNullOrWhiteSpace(database) ? null : database;
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    internal static string FormatDatabaseCheckFailureMessage(string season, string? databaseName, int maxAttempts, string? sqlState = null)
+    {
+        var dbPartEn = string.IsNullOrWhiteSpace(databaseName) ? string.Empty : $" (database '{databaseName}')";
+        var dbPartVi = string.IsNullOrWhiteSpace(databaseName) ? string.Empty : $" (cơ sở dữ liệu '{databaseName}')";
+        var codePart = string.IsNullOrWhiteSpace(sqlState) ? string.Empty : $" [SQLSTATE {sqlState}]";
+        return $"Database check failed after {maxAttempts} attempts for realm '{season}'{dbPartEn}{codePart}. Startup aborted without dropping or seeding the database. / "
+            + $"Kiểm tra cơ sở dữ liệu thất bại sau {maxAttempts} lần thử cho máy chủ '{season}'{dbPartVi}{codePart}. Đã dừng khởi động mà không xóa hay khởi tạo lại cơ sở dữ liệu.";
+    }
+
+    internal static async Task<DatabaseInitializationDecision> ResolveDatabaseInitializationDecisionAsync(
+        Func<CancellationToken, Task<bool>> databaseExistsAsync,
+        Func<CancellationToken, Task<bool>> configurationExistsAsync,
+        Func<bool, bool, CancellationToken, Task<bool>> shouldDropDatabaseAsync,
+        bool reinit,
+        bool assumeExternallyProvisioned,
+        string season,
+        string? databaseName,
+        Action<int, int, TimeSpan?, DatabaseCheckFailedException>? onAttemptFailed = null,
+        Func<TimeSpan, CancellationToken, Task>? delayAsync = null,
+        int maxAttempts = DatabaseCheckMaxAttempts,
+        IReadOnlyList<TimeSpan>? retryDelays = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxAttempts, 1);
+        var delays = retryDelays ?? DatabaseCheckRetryDelays;
+        var waitAsync = delayAsync ?? Task.Delay;
+
+        for (var attempt = 1; attempt <= maxAttempts; attempt++)
+        {
+            try
+            {
+                var databaseExists = await databaseExistsAsync(cancellationToken).ConfigureAwait(false);
+                var configurationExists = databaseExists && await configurationExistsAsync(cancellationToken).ConfigureAwait(false);
+                var shouldInitialize = reinit || !databaseExists || !configurationExists;
+                var dropDatabase = shouldInitialize
+                    && await shouldDropDatabaseAsync(reinit, assumeExternallyProvisioned, cancellationToken).ConfigureAwait(false);
+                return new DatabaseInitializationDecision(databaseExists, configurationExists, shouldInitialize, dropDatabase);
+            }
+            catch (DatabaseCheckFailedException ex)
+            {
+                var isFinalAttempt = attempt >= maxAttempts;
+                TimeSpan? delay = isFinalAttempt || delays.Count == 0
+                    ? null
+                    : delays[Math.Min(attempt - 1, delays.Count - 1)];
+                onAttemptFailed?.Invoke(attempt, maxAttempts, delay, ex);
+                if (isFinalAttempt)
+                {
+                    throw new StartupCancelledException(
+                        FormatDatabaseCheckFailureMessage(season, databaseName, maxAttempts, ex.SqlState));
+                }
+
+                await waitAsync(delay ?? TimeSpan.Zero, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        throw new StartupCancelledException(FormatDatabaseCheckFailureMessage(season, databaseName, maxAttempts));
+    }
+
+    internal static async Task<DatabaseInitializationDecision> PrepareDatabaseInitializationAsync(
+        Func<CancellationToken, Task<bool>> databaseExistsAsync,
+        Func<CancellationToken, Task<bool>> configurationExistsAsync,
+        Func<bool, bool, CancellationToken, Task<bool>> shouldDropDatabaseAsync,
+        Func<bool, Task<IDisposable>> reCreateDatabaseAsync,
+        Func<Task> initializeDataAsync,
+        bool reinit,
+        bool assumeExternallyProvisioned,
+        string season,
+        string? databaseName,
+        Action<DatabaseInitializationDecision>? onBeforeInitialize = null,
+        Action<int, int, TimeSpan?, DatabaseCheckFailedException>? onAttemptFailed = null,
+        Func<TimeSpan, CancellationToken, Task>? delayAsync = null,
+        int maxAttempts = DatabaseCheckMaxAttempts,
+        IReadOnlyList<TimeSpan>? retryDelays = null,
+        CancellationToken cancellationToken = default)
+    {
+        var decision = await ResolveDatabaseInitializationDecisionAsync(
+            databaseExistsAsync,
+            configurationExistsAsync,
+            shouldDropDatabaseAsync,
+            reinit,
+            assumeExternallyProvisioned,
+            season,
+            databaseName,
+            onAttemptFailed,
+            delayAsync,
+            maxAttempts,
+            retryDelays,
+            cancellationToken).ConfigureAwait(false);
+
+        if (decision.ShouldInitialize)
+        {
+            onBeforeInitialize?.Invoke(decision);
+            using var update = await reCreateDatabaseAsync(decision.DropDatabase).ConfigureAwait(false);
+            await initializeDataAsync().ConfigureAwait(false);
+        }
+
+        return decision;
     }
 
     private async Task<IMigratableDatabaseContextProvider> PrepareRepositoryProviderAsync(bool reinit, string version, ILoggerFactory loggerFactory, IConfigurationChangeListener changeListener)
     {
         var contextProvider = new PersistenceContextProvider(loggerFactory, changeListener);
         contextProvider.EnableHnmoRowPersistence();
-        if (PersistenceContextProvider.ResolveConnectionString() is { } dbConn && !string.IsNullOrWhiteSpace(dbConn))
+        var resolvedConnectionString = PersistenceContextProvider.ResolveConnectionString();
+        if (resolvedConnectionString is { } dbConn && !string.IsNullOrWhiteSpace(dbConn))
         {
             PostgresDbLogRetentionStore.RegisterExporter(dbConn);
             HNMO.Interfaces.ItemTraceScan.Configure(new PostgresItemTraceScanner(dbConn));
@@ -1500,34 +1785,73 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             HNMO.GameLogic.PlugIns.Chat.ChatLog.PersistentSink = entry => batchSink.Enqueue(entry);
         }
 
-        var databaseExists = await contextProvider.DatabaseExistsAsync().ConfigureAwait(false);
-        var configurationExists = databaseExists && await contextProvider.ConfigurationExistsAsync().ConfigureAwait(false);
-        if (reinit || !databaseExists || !configurationExists)
-        {
-            // The database can be provisioned externally (e.g. by a Kubernetes operator,
-            // infrastructure-as-code, or a managed cloud database), where the connecting role is
-            // typically not permitted to create or drop databases. Enabling
-            // Database:AssumeExternallyProvisioned keeps the existing database and only builds its
-            // schema via migrations, instead of dropping and recreating it. The default (false)
-            // preserves the original drop-and-recreate behaviour; an explicit -reinit always recreates.
-            var assumeExternallyProvisioned = !reinit
-                && this._configuration.GetValue<bool>("Database:AssumeExternallyProvisioned");
-
-            // The packaged folder's launcher creates the database empty before the server starts: it is kept and
-            // filled, not dropped. Similarly, a shared hnmo DB initialized only by Season 9 / Arena (migrations
-            // & accounts exist, GameConfiguration does not) must be populated without dropping existing accounts.
-            var dropDatabase = await contextProvider.ShouldDropDatabaseForInitializationAsync(reinit, assumeExternallyProvisioned).ConfigureAwait(false);
-
-            this._logger.Information(assumeExternallyProvisioned
+        // The database can be provisioned externally (e.g. by a Kubernetes operator,
+        // infrastructure-as-code, or a managed cloud database), where the connecting role is
+        // typically not permitted to create or drop databases. Enabling
+        // Database:AssumeExternallyProvisioned keeps the existing database and only builds its
+        // schema via migrations, instead of dropping and recreating it. The default (false)
+        // preserves the original drop-and-recreate behaviour; an explicit -reinit always recreates.
+        //
+        // The packaged folder's launcher creates the database empty before the server starts: it is kept and
+        // filled, not dropped. Similarly, a shared hnmo DB initialized only by Season 9 / Arena (migrations
+        // & accounts exist, GameConfiguration does not) must be populated without dropping existing accounts.
+        // Check failures are retried with bounded backoff and abort startup without dropping or seeding.
+        var assumeExternallyProvisioned = !reinit
+            && this._configuration.GetValue<bool>("Database:AssumeExternallyProvisioned");
+        var databaseName = TryGetDatabaseName(resolvedConnectionString);
+        await PostgresBootstrap.RecoverInterruptedSwapIfMissingAsync(
+            resolvedConnectionString,
+            loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
+        var createTestAccounts = ShouldCreateTestAccounts([], Environment.GetEnvironmentVariable(TestAccountsEnvVar));
+        var decision = await PrepareDatabaseInitializationAsync(
+            contextProvider.DatabaseExistsAsync,
+            contextProvider.ConfigurationExistsAsync,
+            contextProvider.ShouldDropDatabaseForInitializationAsync,
+            contextProvider.ReCreateDatabaseAsync,
+            () => this.InitializeDataAsync(version, loggerFactory, contextProvider, createTestAccounts),
+            reinit,
+            assumeExternallyProvisioned,
+            HnmoSeasonInstance.Current,
+            databaseName,
+            onBeforeInitialize: initDecision => this._logger.Information(assumeExternallyProvisioned
                 ? "Building the schema on the externally-provisioned database (no drop/create)..."
-                : dropDatabase
+                : initDecision.DropDatabase
                     ? "The database is getting (re-)initialized..."
-                    : databaseExists
+                    : initDecision.DatabaseExists
                         ? "Populating game configuration on the existing shared database (keeping existing accounts)..."
-                        : "Building the schema on the empty existing database (no drop/create)...");
-            using var update = await contextProvider.ReCreateDatabaseAsync(dropExistingDatabase: dropDatabase).ConfigureAwait(false);
-            var createTestAccounts = ShouldCreateTestAccounts([], Environment.GetEnvironmentVariable(TestAccountsEnvVar));
-            await this.InitializeDataAsync(version, loggerFactory, contextProvider, createTestAccounts).ConfigureAwait(false);
+                        : "Building the schema on the empty existing database (no drop/create)..."),
+            onAttemptFailed: (attempt, maxAttempts, delay, ex) =>
+            {
+                var sqlState = ex.SqlState ?? "none";
+                var failureType = ex.InnerException?.GetType().Name ?? ex.GetType().Name;
+                if (delay is { } retryDelay)
+                {
+                    this._logger.Warning(
+                        "Database initialization check failed (attempt {Attempt}/{MaxAttempts}) for realm {Realm} (database {Database}, SQLSTATE {SqlState}, error {ErrorType}): {Message} Retrying in {DelaySeconds:0.#}s.",
+                        attempt,
+                        maxAttempts,
+                        HnmoSeasonInstance.Current,
+                        databaseName ?? "unknown",
+                        sqlState,
+                        failureType,
+                        ex.Message,
+                        retryDelay.TotalSeconds);
+                }
+                else
+                {
+                    this._logger.Error(
+                        "Database initialization check failed (attempt {Attempt}/{MaxAttempts}) for realm {Realm} (database {Database}, SQLSTATE {SqlState}, error {ErrorType}): {Message} Aborting startup without dropping or seeding.",
+                        attempt,
+                        maxAttempts,
+                        HnmoSeasonInstance.Current,
+                        databaseName ?? "unknown",
+                        sqlState,
+                        failureType,
+                        ex.Message);
+                }
+            }).ConfigureAwait(false);
+        if (decision.ShouldInitialize)
+        {
             if (PersistenceContextProvider.ResolveConnectionString() is { } initConnString)
             {
                 await PostgresBootstrap.EnsureSharedSchemaAsync(initConnString, loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);

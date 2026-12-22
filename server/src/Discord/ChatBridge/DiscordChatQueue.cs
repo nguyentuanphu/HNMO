@@ -119,7 +119,7 @@ public sealed class DiscordChatQueue : IAsyncDisposable
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    this._logger.LogError(ex, "Unexpected error when sending chat messages to the Discord channel {channelId}; they are dropped.", this._channelId);
+                    this._logger.LogError("Unexpected error when sending chat messages to the Discord channel {channelId}; they are dropped: {error}", this._channelId, DiscordSecretRedactor.FormatException(ex));
                 }
             }
         }

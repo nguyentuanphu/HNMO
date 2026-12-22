@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlayerActions;
 
 using System.Diagnostics.CodeAnalysis;
+using HNMO.GameLogic.PlugIns;
 
 /// <summary>
 /// Extension methods for <see cref="GameMapDefinition"/>.
@@ -24,7 +25,7 @@ public static class GameMapDefinitionExtensions
     {
         errorMessage = null;
 
-        if (!gameMapDefinition.IsActive)
+        if (!gameMapDefinition.IsActive || !ClassicRules.IsMapAllowed(gameMapDefinition.Number, gameMapDefinition.Discriminator))
         {
             errorMessage = player.GetLocalizedMessage(nameof(PlayerMessage.MapIsNotActive));
             return true;
@@ -69,7 +70,11 @@ public static class GameMapDefinitionExtensions
         return candidates.FirstOrDefault(IsActiveSpawnMap)
                ?? configuration.Maps.Where(IsActiveSpawnMap).OrderBy(map => map.Number).ThenBy(map => map.Discriminator).FirstOrDefault();
 
-        static bool IsActiveSpawnMap(GameMapDefinition? map) => map is { IsActive: true } && map.ExitGates.Any(gate => gate.IsSpawnGate);
+        static bool IsActiveSpawnMap(GameMapDefinition? map) =>
+            map is not null
+            && map.IsActive
+            && ClassicRules.IsMapAllowed(map.Number, map.Discriminator)
+            && (map.ExitGates?.Any(gate => gate.IsSpawnGate) ?? false);
     }
 
     /// <summary>

@@ -11,9 +11,13 @@ START
            Stop HNMO). Your progress is saved.
            Visible console window (troubleshooting): run `Start HNMO.bat /window` (or
            `--window`), set `HNMO_WINDOW=1`, or set `"ConsoleWindow": true` in
-           `save/hnmo-settings.json`.
+           `save/hnmo-settings.json`. Note: closing a plain console window or logging off
+           on Windows only gives ~5 s before Windows forces it closed; use the tray icon's
+           "Stop HNMO" (or Windows service mode) so realms can finish saving players.
            (Tiếng Việt: Bấm đúp "Start HNMO.bat" để chạy ngầm có biểu tượng khay hệ thống;
-           muốn hiện cửa sổ console hãy chạy `Start HNMO.bat /window` hoặc đặt `"ConsoleWindow": true`.)
+           muốn hiện cửa sổ console hãy chạy `Start HNMO.bat /window` hoặc đặt `"ConsoleWindow": true`.
+           Lưu ý: đóng cửa sổ console thường hoặc đăng xuất trên Windows chỉ cho ~5 giây trước
+           khi bị buộc tắt; hãy dùng "Stop HNMO" ở khay hệ thống hoặc chế độ dịch vụ Windows để lưu xong người chơi.)
   macOS:   extract HNMO-macos.zip and double-click "Start HNMO.app". Your save
            is under Library/Application Support/HNMO in your home folder.
            The portable HNMO.zip still supports Start HNMO.command and
@@ -32,9 +36,14 @@ START
            into a folder in your home directory (for example ~/HNMO) and run
            ./start-hnmo.sh. Requires `libicu` (on RHEL/Oracle Linux/Fedora:
            `sudo dnf install libicu`; on minimal Ubuntu/Debian using tar.gz
-           instead of `.deb`, install the distro `libicu` package). Open the game
-           and web ports in firewalld if needed:
-             sudo firewall-cmd --permanent --add-port=8080/tcp --add-port=44405/tcp --add-port=55901/tcp
+           instead of `.deb`, install the distro `libicu` package). Open the public
+           web and desktop game ports in firewalld if needed (web: 8080, or 443
+           with 80->443 behind a reverse proxy/tunnel; desktop S6.3: 44406,
+           45901-45906, 45980; add +100 for S9: 44506, 46001-46006, 46080;
+           +200 for Arena: 44606, 46101-46106, 46180; +300 for Classic 0.97d:
+           44706, 46201-46206, 46280 for each enabled realm; never open
+           loopback-only admin, bridge, or database ports):
+             sudo firewall-cmd --permanent --add-port=8080/tcp --add-port=44406/tcp --add-port=45901-45906/tcp --add-port=45980/tcp
              sudo firewall-cmd --reload
            SELinux: keep SELinux enabled; running from your home folder works
            without changes. If you place files under /opt for systemd, label them
@@ -44,7 +53,12 @@ START
            vào thư mục trong home như ~/HNMO rồi chạy ./start-hnmo.sh. Cần có
            `libicu` (RHEL/Oracle Linux/Fedora: `sudo dnf install libicu`; trên
            Ubuntu/Debian tối giản dùng tar.gz thay vì `.deb` cần cài gói `libicu`).
-           Mở cổng firewalld bằng hai lệnh firewall-cmd ở trên; giữ nguyên SELinux —
+           Mở các cổng TCP công khai trong firewalld bằng hai lệnh ở trên (web:
+           8080, hoặc 443 kèm 80->443 sau reverse proxy/tunnel; desktop S6.3:
+           44406, 45901-45906, 45980; cộng thêm +100 cho S9: 44506, 46001-46006,
+           46080; +200 cho Arena: 44606, 46101-46106, 46180; +300 cho Classic
+           0.97d: 44706, 46201-46206, 46280 cho mỗi cụm đang bật; tuyệt đối không
+           mở các cổng nội bộ chỉ chạy loopback). Giữ nguyên SELinux —
            chạy từ thư mục home không cần chỉnh sửa, còn nếu đặt ở /opt cho
            systemd thì gán nhãn bằng semanage fcontext và restorecon, lưu ý ngữ
            cảnh systemd /opt chưa được kiểm thử trên CI.)
@@ -59,17 +73,17 @@ START
 
 PLAY ON IPHONE (TAILSCALE)
   EN: Install Tailscale on this PC and on your iPhone, sign in to the same Tailscale
-      account, then open the Tailscale link (or scan the QR code) shown on /control.
+      account, then open the Tailscale link shown in the HNMO host window (or Admin panel).
   VI: Cài Tailscale trên máy tính này và trên iPhone, đăng nhập cùng tài khoản Tailscale,
-      rồi mở liên kết Tailscale (hoặc quét mã QR) hiển thị trên trang /control.
+      rồi mở liên kết Tailscale hiển thị trong cửa sổ HNMO (hoặc trang quản trị).
 
   Windows may warn "Windows protected your PC" (the files aren't signed):
   click "More info" and "Run anyway". (Tiếng Việt: Bấm "More info" -> "Run anyway".)
   macOS may ask you to approve a build downloaded from the official HNMO release.
   Open System Settings → Privacy & Security and choose Open Anyway for Start HNMO.
   (Tiếng Việt: Mở Cài đặt hệ thống → Quyền riêng tư & Bảo mật → Vẫn mở cho Start HNMO.)
-  Admin panel (Server control): http://localhost:8095/server-control (Start/Stop/Restart each realm and service, logs, backups, startup).
-  On Windows, right-click the HNMO icon next to the clock > Open the admin panel. On first run (before the host account exists) or if the admin panel cannot start, http://localhost:8080/control opens setup/rescue; otherwise it redirects straight to Server control.
+  Admin panel (Server control): http://127.0.0.1:8095/server-control (Start/Stop/Restart each realm and service, logs, backups, startup).
+  On Windows, right-click the HNMO icon next to the clock > Open the admin panel. On first run, HNMO opens http://127.0.0.1:8095/create-host-account; if the admin panel cannot start, http://localhost:8080/control opens the recovery page (otherwise it redirects straight to Server control).
   Windows 11 "Smart App Control blocked a file": Windows marks everything that came from
   the internet. Before unzipping: right-click HNMO.zip, Properties, tick "Unblock", OK,
   then Extract All again. Already unzipped: open PowerShell in the HNMO folder and run
@@ -88,9 +102,10 @@ ACCOUNTS AND COINS
   - Create an account: new accounts get free cash shop coins.
   - My coins: shows an account's coins.
   First, once, on the host computer:
-    1. Open http://localhost:8080/control when HNMO starts for the first time: it shows progress and asks for the host account (name,
-       private e-mail, password of 12 or more characters). Nothing is made for you. Once created, it sends you straight
-       to the admin panel (http://localhost:8095/server-control).
+    1. On first start, HNMO opens http://127.0.0.1:8095/create-host-account in your browser (via the starting progress page) to
+       create the host account: sign in with Google first, or expand the offline option for a name and password of 12 or more
+       characters. Nothing is made for you. Once created, it signs you in and opens the setup wizard
+       (http://127.0.0.1:8095/finish-setup), where e-mail, contact, game address, and server brand are configured.
        No browser on this computer? With HNMO running: ./start-hnmo.sh --create-admin --email you@example.com
        (Start HNMO.bat --create-admin --email ... on Windows); it asks for the password. A lost password:
        ./start-hnmo.sh --reset-admin-password (only works on this computer, as the user that started HNMO).
@@ -108,7 +123,7 @@ IN THE GAME
 ADMIN PANEL
   http://localhost:8095/  - on the host computer.
   Through the website: a random, hard-to-guess address made for this folder, shown on
-  http://localhost:8080/control (an admin login is always needed there; it stays closed
+  http://127.0.0.1:8095/ (an admin login is always needed there; it stays closed
   until an admin user exists). Change it in the admin panel, Plugins, "Website (admin
   address, Google sign-in)". Leave it empty to allow the admin panel only on the host computer.
   From afar the 6-digit code of an authenticator app is needed: set it up first on the
@@ -127,11 +142,12 @@ UPDATES
   What happened is in save/logs/update.log; the backup is in save/backups.
 
 PLAYERS AT ONCE
-  The Free plan lets up to 10 players be in the game at once, Season 6.3, Season 9 and the
-  Arena together (an account playing in two of them counts once). A paid plan raises that:
-  admin panel, "Server plan". A plan file from the owner (license.hnmo) works too: put it
-  next to "Start HNMO" and restart. The server's log says what it allows ("HNMO license: ...")
-  and this computer's id, which the owner needs for a plan tied to this computer.
+  The Community plan lets up to 10 players be in the game at once, Season 6.3, Season 9,
+  the Arena and Classic 0.97d together (an account playing in two of them counts once);
+  see "Server plan" in the admin panel. A plan file from the owner (license.hnmo) works too:
+  put it next to "Start HNMO" and restart. The server's log says what it allows
+  ("HNMO license: ...") and this computer's id, which the owner needs for a plan tied to
+  this computer.
 
 PLAY WITH FRIENDS
   One person runs this folder (the host); friends need only a web browser.
@@ -142,10 +158,31 @@ PLAY WITH FRIENDS
 
   Friends elsewhere, without opening ports - Tailscale (free):
     1. The host and every friend install Tailscale (tailscale.com) and sign in.
-    2. The host shares this computer with each friend: Tailscale admin console,
-       Machines, the host's machine, "Share", and sends them the invite.
+    2. The host shares ONLY this game computer with each friend: Tailscale admin
+       console -> Machines -> this game computer -> "Share", and sends them the
+       invite link. Never use "Invite users" to add friends to your whole tailnet
+       (where your other management devices live).
     3. Friends open http://HOST-TAILSCALE-IP:8080/ (the host's 100.x.y.z address,
        shown in the Tailscale app).
+
+  VPS / public server (host has a public IP or domain):
+    Friends connect directly to your public website address and need NO Tailscale
+    at all. Set GameAddress in the admin panel (Host settings) if behind cloud
+    NAT, and open/forward only the public TCP ports below (never open
+    loopback-only admin, bridge, or database ports):
+      - Web: 8080, or 443 (with 80 -> 443) behind a reverse proxy or tunnel
+      - Desktop S6.3 (base): 44406, 45901-45906, 45980
+      - Desktop S9 (+100, if enabled): 44506, 46001-46006, 46080
+      - Desktop Arena (+200, if enabled): 44606, 46101-46106, 46180
+      - Desktop Classic 0.97d (+300, if enabled): 44706, 46201-46206, 46280
+      - Optional: Only if you use an external Classic Windows client (1.04.03 / 0.97d): TCP 44405 (+100 S9 44505 / +200 Arena 44605 / +300 Classic 44705).
+    (Tiếng Việt — Máy chủ VPS / IP công khai: Bạn bè truy cập thẳng địa chỉ
+    web công khai và không cần Tailscale. Chỉ mở các cổng TCP công khai gồm
+    Web: 8080 hoặc 443 kèm 80->443 sau reverse proxy/tunnel; Desktop S6.3:
+    44406, 45901-45906, 45980; S9 +100: 44506, 46001-46006, 46080; Arena +200:
+    44606, 46101-46106, 46180; Classic 0.97d +300: 44706, 46201-46206, 46280
+    cho mỗi cụm đang bật; không bao giờ mở các cổng nội bộ chỉ chạy loopback.
+    Chỉ mở nếu dùng client Classic Windows bên ngoài (1.04.03 / 0.97d): TCP 44405 (+100 S9 44505 / +200 Arena 44605 / +300 Classic 44705).)
 
 LICENSES
   HNMO: licenses/LICENSE.txt. Parts made by others: licenses/THIRD-PARTY-NOTICES.txt.

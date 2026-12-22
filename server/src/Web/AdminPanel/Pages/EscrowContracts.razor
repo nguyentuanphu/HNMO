@@ -10,9 +10,10 @@
 <div class="d-flex align-items-center gap-2 mb-2">
     <h1 class="mb-0">@L("Escrow contracts", "Hợp đồng ký gửi")</h1>
 </div>
+<PaymentsBetaNotice />
 <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextEscrowContracts">
     <ul class="mb-0 mt-1">
-        <li>@L("Players open Contracts in-game via F9, /contract, or right-clicking a player via the Command Window (D -> Contract).", "Người chơi mở Hợp đồng trong game bằng phím F9, lệnh /contract hoặc chuột phải vào người chơi qua bảng Lệnh (D -> Hợp đồng).")</li>
+        <li>@L("Players open Contracts in-game via Shift+F6 or /contract.", "Người chơi mở Hợp đồng trong game bằng Shift+F6 hoặc /contract.")</li>
         <li>@L("Seller goods enter escrow atomically; payment and delivery execute in a single lock. Offline or full-bag returns are queued under Owed Deliveries.", "Hàng của người bán được giữ ký gửi nguyên tử; thanh toán và giao hàng diễn ra trong một giao dịch duy nhất. Đồ trả lại khi ngoại tuyến/đầy túi được xếp vào Quà nhận sau.")</li>
         <li>@L("Use Freeze to halt an open contract under investigation, or Force Cancel to immediately return escrowed goods to the seller.", "Dùng Đóng băng để tạm dừng hợp đồng đang kiểm tra, hoặc Hủy cưỡng bức để hoàn trả ngay hàng cho người bán.")</li>
     </ul>
@@ -59,7 +60,7 @@ else if (this._configuration is { } c)
                                 @if (frozen.Items.Count > 0)
                                 {
                                     <span>@L("Frozen goods", "Hàng bị giữ"): @string.Join(", ", frozen.Items.Select(i => i.NameEn)) @(frozen.Zen > 0 ? $"+ {frozen.Zen:N0} Zen" : string.Empty)</span>
-                                    <button type="button" class="btn btn-sm btn-outline-primary ms-2" title="@L("Give the goods back to the account which put them in; it claims them in Contracts (F9).", "Trả hàng về tài khoản đã ký gửi; tài khoản nhận ở Hợp đồng (F9).")" @onclick="() => this.ReturnFrozenGoodsAsync(frozen, false)">@L("Return to original account", "Trả về tài khoản gốc")</button>
+                                    <button type="button" class="btn btn-sm btn-outline-primary ms-2" title="@L("Give the goods back to the account which put them in; it claims them in Contracts (Shift+F6).", "Trả hàng về tài khoản đã ký gửi; tài khoản nhận ở Hợp đồng (Shift+F6).")" @onclick="() => this.ReturnFrozenGoodsAsync(frozen, false)">@L("Return to original account", "Trả về tài khoản gốc")</button>
                                     @if (this._confirmReturnId == frozen.DeliveryId)
                                     {
                                         <div class="alert alert-warning small mt-1 mb-0 py-1" data-escrow-confirm-return="@frozen.DeliveryId">
@@ -110,7 +111,7 @@ else if (this._configuration is { } c)
                                 <td>@string.Join(", ", stuck.Items.Select(i => i.NameEn))</td>
                                 <td>@holder</td>
                                 <td>
-                                    <button type="button" class="btn btn-sm btn-outline-primary" title="@L("Give the items back to the account which put them in; it claims them in Contracts (F9).", "Trả vật phẩm về tài khoản đã ký gửi; tài khoản nhận ở Hợp đồng (F9).")" disabled="@(holder == Guid.Empty)" @onclick="() => this.ReturnStuckBoundAsync(stuck)">@L("Return to original account", "Trả về tài khoản gốc")</button>
+                                    <button type="button" class="btn btn-sm btn-outline-primary" title="@L("Give the items back to the account which put them in; it claims them in Contracts (Shift+F6).", "Trả vật phẩm về tài khoản đã ký gửi; tài khoản nhận ở Hợp đồng (Shift+F6).")" disabled="@(holder == Guid.Empty)" @onclick="() => this.ReturnStuckBoundAsync(stuck)">@L("Return to original account", "Trả về tài khoản gốc")</button>
                                 </td>
                             </tr>
                         }
@@ -723,6 +724,62 @@ else if (this._configuration is { } c)
                                             <button type="button" class="btn btn-sm py-0 px-1 btn-success" @onclick="() => this.MarkTradeCreditCashOutPaidAsync(r.RequestId)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintEdit">@L("Mark Paid", "Đã chi")</button>
                                         }
                                     </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+            <hr class="my-3" />
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <h3 class="h6 mb-0">@L("Trade Credit Ledger", "Sổ Cái Tín Dụng Giao Dịch") (@this._tcLedger.Count)</h3>
+                <div class="d-flex flex-wrap gap-2">
+                    <select class="form-select form-select-sm w-auto" id="tc-ledger-kind" aria-label="@L("Filter ledger kind", "Lọc loại giao dịch")" @bind="this._tcLedgerKind">
+                        <option value="">@L("All kinds", "Mọi loại")</option>
+                        <option value="TopUp">@L("Top-Up", "Nạp tiền")</option>
+                        <option value="CashSaleSpend">@L("Sale Spend", "Mua hàng")</option>
+                        <option value="CashSaleProceeds">@L("Sale Proceeds", "Tiền bán")</option>
+                        <option value="ConvertToCoins">@L("Convert to Coins", "Đổi sang Coin")</option>
+                        <option value="CashOutRequest">@L("Cash-Out Request", "Yêu cầu rút")</option>
+                        <option value="CashOutPaid">@L("Cash-Out Paid", "Đã chi trả")</option>
+                        <option value="Fee">@L("Fee", "Phí")</option>
+                    </select>
+                    <input class="form-control form-control-sm w-auto" id="tc-ledger-search" type="search" placeholder="@L("Search account, ref, note...", "Tìm tài khoản, mã, ghi chú...")" @bind="this._tcLedgerSearch" @bind:event="oninput" />
+                </div>
+            </div>
+            @if (!this.FilteredTradeCreditLedger.Any())
+            {
+                <p class="text-muted small mb-0" id="escrow-tc-ledger-empty">@L("No Trade Credit ledger entries match.", "Chưa có dòng sổ cái Tín dụng nào khớp.")</p>
+            }
+            else
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm mb-0" id="escrow-tc-ledger-table">
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>@L("Time (Sydney)", "Thời gian")</th>
+                                <th>@L("Account", "Tài khoản")</th>
+                                <th>@L("Kind", "Loại")</th>
+                                <th class="text-end">@L("Units", "Tín dụng")</th>
+                                <th class="text-end">@L("VND", "VNĐ")</th>
+                                <th>@L("Reference", "Mã tham chiếu")</th>
+                                <th>@L("Note", "Ghi chú")</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var entry in this.FilteredTradeCreditLedger)
+                            {
+                                <tr>
+                                    <td><code>@entry.EntryId</code></td>
+                                    <td class="small text-muted">@entry.TimestampSydney</td>
+                                    <td>@entry.AccountLogin</td>
+                                    <td><span class="badge bg-secondary">@entry.Kind</span></td>
+                                    <td class="text-end fw-semibold">@entry.Units.ToString("+#,0;-#,0;0", CultureInfo.InvariantCulture)</td>
+                                    <td class="text-end">@entry.VndAmount.ToString("N0", CultureInfo.InvariantCulture)</td>
+                                    <td><code>@entry.Reference</code></td>
+                                    <td class="small">@entry.Note</td>
                                 </tr>
                             }
                         </tbody>
