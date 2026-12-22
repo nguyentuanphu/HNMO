@@ -102,6 +102,13 @@ public class GuildRelationshipChangeAction
             }
         }
 
+        if (targetPlayer.PendingAllianceRequest != default)
+        {
+            // The guild master is still asked about another request, whose answer would count for this one then.
+            await player.InvokeViewPlugInAsync<IGuildRelationshipChangeResultPlugIn>(p => p.ShowResultAsync(relationshipType, requestType, GuildRelationshipChangeResultType.RequestCancelled, targetPlayerId)).ConfigureAwait(false);
+            return;
+        }
+
         if (player.GameContext.PlugInManager.GetPlugInPoint<IGuildRelationshipChangingPlugIn>() is { } plugInPoint)
         {
             var eventArgs = new CancelEventArgs();

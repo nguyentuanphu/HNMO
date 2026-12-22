@@ -269,6 +269,75 @@ public class GuildActionTest : GuildTestBase
     }
 
     /// <summary>
+    /// A second relationship request doesn't replace the one which the guild master is still asked about: its
+    /// requester is told that the request is cancelled, and the answer still counts for the first one.
+    /// </summary>
+    [Test]
+    public async ValueTask SecondRelationshipRequestKeepsThePendingOneAsync()
+    {
+        var memberGuildId = await this.CreateSecondGuildForPlayerAsync().ConfigureAwait(false);
+        var masterGuildId = await this.GuildServer.GetGuildIdByNameAsync(GuildName).ConfigureAwait(false);
+        this._guildMasterPlayer.GuildStatus = new GuildMemberStatus(masterGuildId, GuildPosition.GuildMaster);
+        this._player.GuildStatus = new GuildMemberStatus(memberGuildId, GuildPosition.GuildMaster);
+        var firstRequester = await PlayerTestHelper.CreatePlayerAsync(this._guildMasterPlayer.GameContext).ConfigureAwait(false);
+        var firstRequest = ((Player?)firstRequester, ViewGuildRelationshipType.Alliance, ViewGuildRelationshipRequestType.Join);
+        this._guildMasterPlayer.PendingAllianceRequest = firstRequest;
+
+        await new GuildRelationshipChangeAction().RequestAsync(this._player, this._guildMasterPlayer.Id, ViewGuildRelationshipType.Hostility, ViewGuildRelationshipRequestType.Join).ConfigureAwait(false);
+
+        Assert.That(this._guildMasterPlayer.PendingAllianceRequest, Is.EqualTo(firstRequest));
+        Mock.Get(this._guildMasterPlayer.ViewPlugIns.GetPlugIn<IShowGuildRelationshipRequestPlugIn>()!)
+            .Verify(view => view.ShowRequestAsync(It.IsAny<Player>(), It.IsAny<ViewGuildRelationshipType>(), It.IsAny<ViewGuildRelationshipRequestType>()), Times.Never);
+        Mock.Get(this._player.ViewPlugIns.GetPlugIn<IGuildRelationshipChangeResultPlugIn>()!)
+            .Verify(view => view.ShowResultAsync(ViewGuildRelationshipType.Hostility, ViewGuildRelationshipRequestType.Join, GuildRelationshipChangeResultType.RequestCancelled, this._guildMasterPlayer.Id), Times.Once);
+    }
+
+    /// <summary>
+    /// Requests which wait for an answer end when the asked character leaves the world. Otherwise, they would block
+    /// the requests to the next character of the same connection.
+    /// </summary>
+    [Test]
+    public async ValueTask PendingRequestsEndWhenTheAskedCharacterLeavesTheWorldAsync()
+    {
+        this._guildMasterPlayer.PendingAllianceRequest = (this._player, ViewGuildRelationshipType.Alliance, ViewGuildRelationshipRequestType.Join);
+        this._guildMasterPlayer.LastGuildRequester = this._player;
+        this._guildMasterPlayer.LastPartyRequester = this._player;
+
+        await this._guildMasterPlayer.SetSelectedCharacterAsync(null).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(this._guildMasterPlayer.PendingAllianceRequest, Is.EqualTo(default((Player?, ViewGuildRelationshipType, ViewGuildRelationshipRequestType))));
+            Assert.That(this._guildMasterPlayer.LastGuildRequester, Is.Null);
+            Assert.That(this._guildMasterPlayer.LastPartyRequester, Is.Null);
+        });
+    }
+
+    /// <summary>
+    /// The guild master can get further join requests after answering one whose requester left the game or joined
+    /// another guild in the meantime.
+    /// </summary>
+    /// <param name="hasLeft">If set to <c>true</c>, the requester left the game; Otherwise, it has a guild.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async ValueTask AnswerToAnOutdatedJoinRequestFreesTheGuildMasterAsync(bool hasLeft)
+    {
+        await new GuildRequestAction().RequestGuildAsync(this._player, this._guildMasterPlayer.Id).ConfigureAwait(false);
+        if (hasLeft)
+        {
+            await this._player.SetSelectedCharacterAsync(null).ConfigureAwait(false);
+        }
+        else
+        {
+            this._player.GuildStatus = new GuildMemberStatus(4711, GuildPosition.NormalMember);
+        }
+
+        await new GuildRequestAnswerAction().AnswerRequestAsync(this._guildMasterPlayer, true).ConfigureAwait(false);
+
+        Assert.That(this._guildMasterPlayer.LastGuildRequester, Is.Null);
+    }
+
+    /// <summary>
     /// Verifies that a member-guild master cannot remove another guild from the alliance.
     /// </summary>
     [Test]

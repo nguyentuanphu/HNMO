@@ -26,7 +26,9 @@ public class GuildRequestAnswerAction
             return;
         }
 
+        // The request is answered in any case. If it was kept, the guild master would stay busy for all further requests.
         var lastGuildRequester = player.LastGuildRequester;
+        player.LastGuildRequester = null;
         if (lastGuildRequester?.SelectedCharacter is null || Bots.BotFairnessRules.IsBot(lastGuildRequester))
         {
             return;
@@ -49,7 +51,6 @@ public class GuildRequestAnswerAction
             || lastGuildRequester.PlayerState.CurrentState != PlayerState.EnteredWorld)
         {
             await lastGuildRequester.InvokeViewPlugInAsync<IGuildJoinResponsePlugIn>(p => p.ShowGuildJoinResponseAsync(GuildRequestAnswerResult.GuildMasterOrRequesterIsBusy)).ConfigureAwait(false);
-            player.LastGuildRequester = null;
             return;
         }
 
@@ -57,7 +58,6 @@ public class GuildRequestAnswerAction
             && await GuildRequestAction.IsGuildJoinDeniedAsync(lastGuildRequester, player).ConfigureAwait(false))
         {
             // Checked again, because the players could have changed in the meantime, e.g. their gens.
-            player.LastGuildRequester = null;
             return;
         }
 
@@ -67,6 +67,5 @@ public class GuildRequestAnswerAction
         }
 
         await lastGuildRequester.InvokeViewPlugInAsync<IGuildJoinResponsePlugIn>(p => p.ShowGuildJoinResponseAsync(accept ? GuildRequestAnswerResult.Accepted : GuildRequestAnswerResult.Refused)).ConfigureAwait(false);
-        player.LastGuildRequester = null;
     }
 }

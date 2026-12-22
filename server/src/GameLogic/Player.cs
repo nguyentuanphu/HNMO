@@ -826,6 +826,12 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
 
             this.DuelRoom = null;
 
+            // Unanswered requests belong to the character. If they were kept, they would block the requests to the
+            // next character of this connection.
+            this.PendingAllianceRequest = default;
+            this.LastGuildRequester = null;
+            this.LastPartyRequester = null;
+
             this._selectedCharacter = null;
         }
         else
