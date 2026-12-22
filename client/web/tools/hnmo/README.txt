@@ -83,7 +83,9 @@ PLAY ON IPHONE (TAILSCALE)
   Open System Settings → Privacy & Security and choose Open Anyway for Start HNMO.
   (Tiếng Việt: Mở Cài đặt hệ thống → Quyền riêng tư & Bảo mật → Vẫn mở cho Start HNMO.)
   Admin panel (Server control): http://127.0.0.1:8095/server-control (Start/Stop/Restart each realm and service, logs, backups, startup).
-  On Windows, right-click the HNMO icon next to the clock > Open the admin panel (or click Sign up in the HNMO host window on first run). On first run, the sign-up link opens http://127.0.0.1:8095/create-host-account; if the admin panel cannot start, http://localhost:8080/control opens the recovery page (otherwise it redirects straight to Server control).
+  On Windows, right-click the HNMO icon next to the clock > Open the admin panel (or click Sign up in the HNMO host window on first run). On first run, the sign-up link opens http://127.0.0.1:8095/create-host-account.
+  If a restore or an update stopped halfway and the realms can't start: on Windows press "Get my data back" in the HNMO window; on Linux/macOS run ./start-hnmo.sh --rescue while HNMO is running.
+  (Tiếng Việt: Nếu khôi phục hoặc cập nhật bị dừng giữa chừng: trên Windows bấm "Lấy lại dữ liệu" trong cửa sổ HNMO; trên Linux/macOS chạy ./start-hnmo.sh --rescue khi HNMO đang chạy.)
   Windows 11 "Smart App Control blocked a file": Windows marks everything that came from
   the internet. Before unzipping: right-click HNMO.zip, Properties, tick "Unblock", OK,
   then Extract All again. Already unzipped: open PowerShell in the HNMO folder and run

@@ -89,6 +89,7 @@ internal class MyNpgsqlMigrationsSqlGenerator : NpgsqlMigrationsSqlGenerator
         if (DatabaseRoles.TryGetValue(schemaName, out var databaseRole))
         {
             var roleName = ConnectionConfigurator.GetRoleName(databaseRole);
+            var passwordVerifier = ScramSha256Verifier.CreateVerifier(ConnectionConfigurator.GetRolePassword(databaseRole));
 
             builder
                 .AppendLine($"""
@@ -98,7 +99,7 @@ internal class MyNpgsqlMigrationsSqlGenerator : NpgsqlMigrationsSqlGenerator
                        IF EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = '{roleName}') THEN 
                           RAISE NOTICE 'Role "{roleName}" already exists. Skipping.';
                        ELSE
-                          CREATE ROLE {roleName} WITH LOGIN PASSWORD '{ConnectionConfigurator.GetRolePassword(databaseRole)}';
+                          CREATE ROLE {roleName} WITH LOGIN PASSWORD '{passwordVerifier}';
                        END IF;
                     END
                     $do$;

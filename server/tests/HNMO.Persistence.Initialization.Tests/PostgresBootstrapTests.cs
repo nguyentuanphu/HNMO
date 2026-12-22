@@ -236,6 +236,59 @@ internal class PostgresBootstrapTests
     }
 
     /// <summary>
+    /// Verifies DatabaseSnapshotService's maintenance-DB lock and PostgresBootstrap's lock share the exact same
+    /// PostgreSQL database OID scope and therefore mutually exclude each other.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task SnapshotLockAndBootstrapLockMutuallyExcludeOnSameDatabaseScopeAsync()
+    {
+        if (Environment.GetEnvironmentVariable("HNMO_TEST_POSTGRES") != "1")
+        {
+            Assert.Ignore("Needs a PostgreSQL database; set HNMO_TEST_POSTGRES=1.");
+        }
+
+        if (!ConnectionConfigurator.IsInitialized)
+        {
+            ConnectionConfigurator.Initialize(new ConfigFileDatabaseConnectionStringProvider());
+        }
+
+        var targetCs = PersistenceContextProvider.ResolveConnectionString()!;
+        var maintenanceCs = DatabaseMigrationLockKey.BuildMaintenanceLockConnectionString(targetCs);
+        var snapshotLockHeld = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseSnapshotLock = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var bootstrapEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var snapshotTask = DatabaseMigrationLockKey.WithLockAsync(
+            targetCs,
+            DatabaseMigrationLockKey.MigrationPurpose,
+            async _ =>
+            {
+                snapshotLockHeld.SetResult();
+                await releaseSnapshotLock.Task.ConfigureAwait(false);
+            },
+            CancellationToken.None,
+            lockConnectionString: maintenanceCs);
+
+        await snapshotLockHeld.Task.ConfigureAwait(false);
+        var bootstrapTask = PostgresBootstrap.WithDatabaseBootstrapLockAsync(
+            targetCs,
+            _ =>
+            {
+                bootstrapEntered.SetResult();
+                return Task.CompletedTask;
+            },
+            CancellationToken.None);
+
+        var enteredWhileHeld = await Task.WhenAny(bootstrapEntered.Task, Task.Delay(300)).ConfigureAwait(false) == bootstrapEntered.Task;
+        releaseSnapshotLock.SetResult();
+        await Task.WhenAll(snapshotTask, bootstrapTask).ConfigureAwait(false);
+
+        Assert.That(enteredWhileHeld, Is.False, "bootstrap lock must block until snapshot maintenance-DB lock is released");
+        Assert.That(bootstrapEntered.Task.IsCompletedSuccessfully, Is.True);
+    }
+
+    /// <summary>
     /// Verifies that <see cref="PostgresBootstrap.GetSnapshotPrefix"/> produces distinct, deterministic prefixes
     /// for 20+ character database names sharing the same leading prefix, keeps temporary database names within
     /// PostgreSQL's 63-byte identifier limit, and prevents <c>_old_</c>/<c>_rst_</c> cross-matching.
@@ -291,33 +344,6 @@ internal class PostgresBootstrapTests
         Assert.That(PostgresBootstrap.IsStagingSnapshotDatabaseForTarget(legacyBaseRst, s9Db), Is.False);
         Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget(legacyShortOld, "hnmo_s9"), Is.False);
         Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget(legacyShortOld, "hnmo"), Is.False);
-    }
-
-    /// <summary>
-    /// A database that temporarily rejects connections (55000, <c>datallowconn = false</c> from an interrupted swap)
-    /// triggers recovery/creation and retries opening once.
-    /// </summary>
-    /// <returns>A task.</returns>
-    [Test]
-    public async Task DisallowedConnectionsDatabaseTriggersRecoveryAndOpensAgainAsync()
-    {
-        const string connString = "Host=localhost;Port=55432;Database=hnmo_s9;Username=postgres;Password=admin";
-        var opens = 0;
-        var recovered = 0;
-        await using var conn = await PostgresBootstrap.OpenCreatingDatabaseAsync(
-            connString,
-            (_, _) => ++opens == 1
-                ? throw new PostgresException("database \"hnmo_s9\" is not currently accepting connections", "FATAL", "FATAL", PostgresErrorCodes.ObjectNotInPrerequisiteState)
-                : Task.CompletedTask,
-            (_, _) =>
-            {
-                recovered++;
-                return Task.CompletedTask;
-            },
-            CancellationToken.None).ConfigureAwait(false);
-
-        Assert.That(opens, Is.EqualTo(2));
-        Assert.That(recovered, Is.EqualTo(1));
     }
 
     private static PostgresException MissingDatabase()

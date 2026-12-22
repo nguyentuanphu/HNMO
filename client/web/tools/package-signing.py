@@ -108,9 +108,6 @@ CREDIT_PUBLIC_HTML = (
     'web/wwwroot/jewel-history.html',
     'web/wwwroot/pvp-history.html',
 )
-CREDIT_BRIDGE_HTML = (
-    'web/wwwroot/control-recovery.html',
-)
 CREDIT_WEB_CSS = (
     'web/wwwroot/website-shell.css',
     'web/wwwroot/website-themes.css',
@@ -130,7 +127,6 @@ CREDIT_EXACT_PATHS = frozenset({
     *CREDIT_LAUNCHER_BINARIES,
     *CREDIT_SERVER_STATIC,
     *CREDIT_PUBLIC_HTML,
-    *CREDIT_BRIDGE_HTML,
     *CREDIT_WEB_CSS,
 })
 
@@ -294,7 +290,7 @@ def integrity_files(folder: str, target: str) -> list[str]:
         lambda n: n == 'Start HNMO.resources.dll',
     )
     files += [f'launcher/{n}' for n in sorted(names['launcher']) if n.lower().endswith(LAUNCHER_SUFFIXES)]
-    for rel in CREDIT_PUBLIC_HTML + CREDIT_BRIDGE_HTML + CREDIT_WEB_CSS:
+    for rel in CREDIT_PUBLIC_HTML + CREDIT_WEB_CSS:
         if exists(rel):
             files.append(rel)
     bundle = next((b for b in MAIN_BUNDLES if exists(b)), None)

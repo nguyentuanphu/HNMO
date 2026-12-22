@@ -267,10 +267,10 @@ public class CreditEnforcementTests
         [
             "home.html", "index.html", "account.html", "topup.html", "information.html",
             "guide.html", "calculator.html", "tracker.html", "jewel-history.html", "pvp-history.html",
-            "control-recovery.html",
         ];
 
         var publicDir = Path.Combine(repoRoot, "client", "web", "public");
+        Assert.That(File.Exists(Path.Combine(publicDir, "control-recovery.html")), Is.False, "Removed control-recovery.html must not exist in client/web/public.");
         Assert.That(File.Exists(Path.Combine(publicDir, "control.html")), Is.False, "Removed control.html must not exist in client/web/public.");
         Assert.That(File.Exists(Path.Combine(repoRoot, "client", "web", "src", "controlPage.ts")), Is.False, "Removed controlPage.ts must not exist in client/web/src.");
         var actualHtml = Directory.EnumerateFiles(publicDir, "*.html", SearchOption.TopDirectoryOnly)
