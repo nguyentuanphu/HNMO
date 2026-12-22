@@ -67,27 +67,27 @@ internal class CharacterTests
     [SetCulture("vi-VN")]
     public void ClassesAndSkillsShowTheirNames()
     {
-        Assert.That(new CharacterClass { Name = "Wizard||vi=Phù thủy" }.ToString(), Is.EqualTo("Phù thủy"));
+        Assert.That(new CharacterClass { Name = "Class A||vi=Lớp A" }.ToString(), Is.EqualTo("Lớp A"));
         Assert.That(new CharacterClass().ToString(), Is.Empty);
-        Assert.That(new Skill { Name = "Lightning||vi=Tia chớp" }.ToString(), Is.EqualTo("Tia chớp"));
+        Assert.That(new Skill { Name = "Skill A||vi=Kỹ năng A" }.ToString(), Is.EqualTo("Kỹ năng A"));
         Assert.That(new Skill().ToString(), Is.Null);
     }
 
-    [TestCase(0, "Lightning")]
-    [TestCase(-1, "Lightning")]
-    [TestCase(1, "Lightning, Level: 1")]
-    [TestCase(20, "Lightning, Level: 20")]
+    [TestCase(0, "Skill A")]
+    [TestCase(-1, "Skill A")]
+    [TestCase(1, "Skill A, Level: 1")]
+    [TestCase(20, "Skill A, Level: 20")]
     public void SkillEntryShowsItsLevel(int level, string expected)
     {
-        Assert.That(new SkillEntry { Skill = new() { Name = "Lightning" }, Level = level }.ToString(), Is.EqualTo(expected));
-        Assert.That(new SkillEntry { Level = level }.ToString(), Is.EqualTo(expected["Lightning".Length..]));
+        Assert.That(new SkillEntry { Skill = new() { Name = "Skill A" }, Level = level }.ToString(), Is.EqualTo(expected));
+        Assert.That(new SkillEntry { Level = level }.ToString(), Is.EqualTo(expected["Skill A".Length..]));
     }
 
     [Test]
     [SetCulture("vi-VN")]
     public void TimedEffectShowsItsEndInTheSameFormEverywhere()
     {
-        var effect = new CharacterTimedEffect { EffectNumber = 29, ExpiresAtUtc = new DateTime(2026, 12, 21, 10, 0, 1, DateTimeKind.Utc) };
-        Assert.That(effect.ToString(), Is.EqualTo("Effect 29 until 2026-12-21 10:00:01Z"));
+        var effect = new CharacterTimedEffect { EffectNumber = 1234, ExpiresAtUtc = new DateTime(2026, 12, 21, 10, 0, 1, DateTimeKind.Utc) };
+        Assert.That(effect.ToString(), Is.EqualTo("Effect 1234 until 2026-12-21 10:00:01Z"));
     }
 }

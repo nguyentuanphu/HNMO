@@ -5,6 +5,7 @@
 namespace HNMO.DataModel.Tests;
 
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Reflection;
 using HNMO.Annotations;
 using HNMO.AttributeSystem;
@@ -32,29 +33,53 @@ internal class CloningTests
 
     /// <summary>
     /// Values are copied, references are looked up in the configuration, collections are compared.
+    /// This also replaces what a filled target had before, even by <c>null</c>.
     /// </summary>
     /// <param name="type">The type.</param>
     [TestCaseSource(nameof(CloneableTypes))]
     public void AssigningFollowsTheRuleOfEachProperty(Type type)
     {
         var properties = type.GetProperties().Where(x => x.SetMethod is not null).ToList();
-        var found = new HashSet<PropertyInfo>();
-        for (var seed = 0u; seed < 12; seed++)
+        var single = properties.Where(x => ElementOf(x) is null).ToList();
+        var (found, changed, emptied, lost) = (new HashSet<PropertyInfo>(), new HashSet<PropertyInfo>(), new HashSet<PropertyInfo>(), new HashSet<PropertyInfo>());
+        for (var seed = 0u; seed < 24; seed++)
         {
             var graph = new RandomModel(seed);
             var source = graph.Create(type);
-            var target = RandomModel.CreateEmpty(type);
+            var target = seed % 2 == 0 ? RandomModel.CreateEmpty(type) : graph.CreateFilled(type);
+            foreach (var property in single.Where(x => seed % 8 == 7 && RandomModel.CanBeNull(x)))
+            {
+                property.SetValue(source, null);
+            }
+
+            var before = properties.ToDictionary(x => x, x => ElementOf(x) is null ? x.GetValue(target) : ((IEnumerable)x.GetValue(target)!).Cast<object>().ToList());
 
             ((IAssignable)target).AssignValuesOf(source, graph.Configuration);
 
-            CheckProperties(source, target, graph, properties, found);
-            foreach (var property in properties.Where(x => ElementOf(x) is null && !IsReference(x)))
+            CheckProperties(source, target, graph, properties, found, before);
+            foreach (var property in single)
             {
-                Assert.That(property.GetValue(source), Is.Not.EqualTo(property.GetValue(RandomModel.CreateEmpty(type))), $"{property.Name} must have a value for this test.");
+                var value = property.GetValue(source);
+                if (!Equals(value, before[property]))
+                {
+                    changed.Add(property);
+                }
+
+                if (before[property] is not null && value is null)
+                {
+                    emptied.Add(property);
+                }
+                else if (before[property] is not null && IsReference(property) && !graph.IsInConfiguration(value))
+                {
+                    lost.Add(property);
+                }
             }
         }
 
         Assert.That(properties.Except(found), Is.EquivalentTo(properties.Where(IsNeverFound)));
+        Assert.That(changed, Is.EquivalentTo(single), "These must have had another value.");
+        Assert.That(emptied, Is.EquivalentTo(single.Where(RandomModel.CanBeNull)), "These must have been replaced by null.");
+        Assert.That(lost, Is.EquivalentTo(single.Where(IsReference)), "These must have been replaced by an object which is not found.");
     }
 
     /// <summary>The classes with collections need the collections of an inherited class, which has to override the method.</summary>
@@ -67,27 +92,41 @@ internal class CloningTests
             return;
         }
 
-        var graph = new RandomModel(5);
-        var source = graph.Create(type);
-        var expected = RandomModel.CreateEmpty(type);
-        ((IAssignable)expected).AssignValuesOf(source, graph.Configuration);
-
-        var clone = type.GetMethod("Clone", [typeof(GameConfiguration)])!.Invoke(source, [graph.Configuration])!;
-
-        Assert.That(clone, Is.Not.SameAs(source).And.TypeOf(type));
-        foreach (var property in type.GetProperties())
+        for (var seed = 0u; seed < 10; seed++)
         {
-            Assert.That(property.GetValue(clone), Is.EqualTo(property.GetValue(expected)), property.Name);
+            var graph = new RandomModel(seed);
+            var source = graph.Create(type);
+            var expected = RandomModel.CreateEmpty(type);
+            ((IAssignable)expected).AssignValuesOf(source, graph.Configuration);
+
+            var clone = type.GetMethod("Clone", [typeof(GameConfiguration)])!.Invoke(source, [graph.Configuration])!;
+
+            Assert.That(clone, Is.Not.SameAs(source).And.TypeOf(type));
+            foreach (var property in type.GetProperties())
+            {
+                Assert.That(property.GetValue(clone), Is.EqualTo(property.GetValue(expected)), property.Name);
+            }
         }
     }
 
     /// <summary>
-    /// Clones lose these objects, even within the same configuration, because the configuration has no list of their types.
+    /// Clones lose objects which they own, even within the same configuration.
+    /// For the simple settings of a crafting, the area settings and the master definition of a skill, the ground and the goals
+    /// of a battle zone and the item of a reward, this is always so, because the configuration has no list of their types.
+    /// The effect of a buff is lost if it belongs only to the buff, because only the effects of the configuration are listed.
     /// The text gives the rule and the list of types, but does not name this result, so it is unconfirmed.
     /// </summary>
     [Test]
     public void SomeOwnedObjectsAreNotTakenOver()
     {
+        var configuration = new TestConfiguration();
+        var effect = new MagicEffectDefinition();
+        var buff = new Buff { MagicEffectDefinition = effect, MinimumLevel = 7 };
+        var clone = buff.Clone(configuration);
+        Assert.That((clone.MagicEffectDefinition, clone.MinimumLevel), Is.EqualTo(((MagicEffectDefinition?)null, (int?)7)));
+        configuration.MagicEffects.Add(effect);
+        Assert.That(buff.Clone(configuration).MagicEffectDefinition, Is.SameAs(effect));
+
         var lost = CloneableTypes.SelectMany(x => x.GetProperties()).Where(x => x.DeclaringType == x.ReflectedType && IsNeverFound(x));
         Assert.That(lost.Select(x => $"{x.DeclaringType!.Name}.{x.Name}"), Is.EquivalentTo(new[]
         {
@@ -378,6 +417,24 @@ internal class CloningTests
         Assert.That(configuration.GetObjectOfConfig(definitions[1]), Is.SameAs(definitions[1]));
     }
 
+    /// <summary>Two classes with the same combo list it twice, and the number of an effect does not matter.</summary>
+    [Test]
+    public void ListsAreNotFiltered()
+    {
+        var configuration = new TestConfiguration();
+        var combo = (SkillComboDefinition)RandomModel.CreateEmpty(typeof(SkillComboDefinition));
+        combo.Steps.Add(new());
+        configuration.CharacterClasses.Add(new() { ComboDefinition = combo });
+        configuration.CharacterClasses.Add(new() { ComboDefinition = combo });
+        MagicEffectDefinition[] effects = [new() { Number = -1 }, new(), new() { Number = short.MinValue }, new() { Number = 1234 }];
+        Array.ForEach(effects, configuration.MagicEffects.Add);
+
+        Assert.That(configuration.GetObjectsOf<SkillComboDefinition>(), Is.EqualTo(new[] { combo, combo }));
+        Assert.That(configuration.GetObjectsOf<SkillComboStep>().Count(), Is.EqualTo(2));
+        Assert.That(configuration.GetObjectsOf<MagicEffectDefinition>(), Is.EqualTo(effects));
+        Assert.That(new Buff { MagicEffectDefinition = effects[0] }.Clone(configuration).MagicEffectDefinition, Is.SameAs(effects[0]));
+    }
+
     /// <summary>
     /// Classes without a combo and effects without values leave no gaps in the lists.
     /// The text does not mention missing objects, so it is unconfirmed that they are left out.
@@ -488,7 +545,7 @@ internal class CloningTests
     }
 
     /// <summary>Adds the properties to <paramref name="found"/> for which there was something to take over.</summary>
-    private static void CheckProperties(object source, object target, RandomModel graph, IEnumerable<PropertyInfo> properties, HashSet<PropertyInfo> found)
+    private static void CheckProperties(object source, object target, RandomModel graph, IEnumerable<PropertyInfo> properties, HashSet<PropertyInfo> found, Dictionary<PropertyInfo, object?>? before = null)
     {
         foreach (var property in properties)
         {
@@ -496,7 +553,10 @@ internal class CloningTests
             var actual = property.GetValue(target);
             if (ElementOf(property) is { } element)
             {
-                CheckElements([.. ((IEnumerable)expected!).Cast<object>()], [.. ((IEnumerable)actual!).Cast<object>()], graph, element);
+                // Elements which were already there keep their places.
+                var elements = ((IEnumerable)expected!).Cast<object>().ToList();
+                var kept = ((IEnumerable<object>?)before?[property] ?? []).Where(elements.Contains).ToList();
+                CheckElements([.. kept, .. elements.Except(kept)], [.. ((IEnumerable)actual!).Cast<object>()], graph, element);
                 found.Add(property);
             }
             else if (IsReference(property) && !graph.IsInConfiguration(expected))
@@ -513,7 +573,6 @@ internal class CloningTests
 
     private static void CheckElements(List<object> expected, List<object> actual, RandomModel graph, Type element)
     {
-        expected = expected.Distinct().ToList();
         Assert.That(expected, Is.Not.Empty);
         Assert.That(actual, Has.Count.EqualTo(expected.Count));
         foreach (var (before, after) in expected.Zip(actual))
@@ -596,6 +655,8 @@ internal class CloningTests
     /// </summary>
     private class RandomModel
     {
+        private static readonly ConcurrentDictionary<PropertyInfo, bool> KnownNullability = new();
+
         private readonly Random _input;
 
         private readonly HashSet<object> _known = new(ReferenceEqualityComparer.Instance);
@@ -603,6 +664,8 @@ internal class CloningTests
         private readonly Dictionary<Type, List<object>> _knownByType = [];
 
         private int _depth;
+
+        private bool _withoutNull;
 
         public RandomModel(uint seed)
         {
@@ -636,7 +699,23 @@ internal class CloningTests
             return result;
         }
 
+        public static bool CanBeNull(PropertyInfo property)
+        {
+            return KnownNullability.GetOrAdd(property, x => new NullabilityInfoContext().Create(x).WriteState == NullabilityState.Nullable);
+        }
+
         public bool IsInConfiguration(object? value) => value is not null && this._known.Contains(value);
+
+        /// <summary>Creates an object without <c>null</c>.</summary>
+        /// <param name="type">The type.</param>
+        /// <returns>The object.</returns>
+        public object CreateFilled(Type type)
+        {
+            this._withoutNull = true;
+            var result = this.Create(type);
+            this._withoutNull = false;
+            return result;
+        }
 
         public object Create(Type type)
         {
@@ -653,7 +732,7 @@ internal class CloningTests
                         {
                             add.Invoke(collection, [(i * 100) + this._input.Next(100)]);
                         }
-                        else if (this.Choose(property, element) is { } value)
+                        else if (this.Choose(property, element, true) is { } value)
                         {
                             add.Invoke(collection, [value]);
                         }
@@ -661,7 +740,12 @@ internal class CloningTests
                 }
                 else if (type != typeof(ConstValueAttribute))
                 {
-                    property.SetValue(result, this.CreateValue(property, property.GetValue(result)));
+                    var value = this.CreateValue(property, property.GetValue(result));
+                    property.SetValue(result, value);
+                    if (!Equals(property.GetValue(result), value))
+                    {
+                        Assert.Fail($"{type.Name}.{property.Name} does not keep {value}.");
+                    }
                 }
             }
 
@@ -670,6 +754,11 @@ internal class CloningTests
 
         private object? CreateValue(PropertyInfo property, object? before)
         {
+            if (!this._withoutNull && CanBeNull(property) && this._input.Next(5) == 0)
+            {
+                return null;
+            }
+
             var type = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
             return true switch
             {
@@ -678,14 +767,32 @@ internal class CloningTests
                 _ when type == typeof(string) => $"text {this._input.Next()}",
                 _ when type == typeof(byte[]) => new[] { (byte)this._input.Next(256) },
                 _ when type == typeof(Guid) => Guid.NewGuid(),
-                _ when type == typeof(TimeSpan) => TimeSpan.FromMilliseconds(this._input.Next(1, 100_000)),
+                _ when type == typeof(TimeSpan) => TimeSpan.FromTicks((long)this.CreateNumber(typeof(long))),
                 _ when type.IsEnum => Enum.GetValues(type).Cast<object>().Where(x => !x.Equals(before)).OrderBy(_ => this._input.Next()).First(),
-                _ when type.IsValueType => Convert.ChangeType(this._input.Next(2, 100), type),
-                _ => this.Choose(property, type),
+                _ when type.IsPrimitive => this.CreateNumber(type),
+                _ when type.IsValueType => throw new NotSupportedException(type.Name),
+                _ => this.Choose(property, type, false),
             };
         }
 
-        private object? Choose(PropertyInfo property, Type type)
+        /// <summary>Creates usual numbers and those at the limits of the type.</summary>
+        private object CreateNumber(Type type)
+        {
+            object? Limit(string name) => type.GetField(name)!.GetValue(null);
+            var isFraction = type == typeof(float) || type == typeof(double);
+            var isSigned = Convert.ToDouble(Limit("MinValue")) < 0;
+            return this._input.Next(8) switch
+            {
+                0 => Convert.ChangeType(0, type),
+                1 => Limit("MinValue")!,
+                2 => Limit("MaxValue")!,
+                3 when isSigned => Convert.ChangeType(-this._input.Next(1, 100), type),
+                4 or 5 when isFraction => Convert.ChangeType(this._input.NextDouble() * 100, type),
+                _ => Convert.ChangeType(this._input.Next(2, 100), type),
+            };
+        }
+
+        private object? Choose(PropertyInfo property, Type type, bool isElement)
         {
             if (this._known.Count == 0)
             {
@@ -693,9 +800,10 @@ internal class CloningTests
                 return property.IsDefined(typeof(MemberOfAggregateAttribute), false) ? this.Create(type) : null;
             }
 
-            // Classes with collections cannot clone themselves, so they have to come from the configuration.
+            // Classes with collections cannot clone themselves, so elements of a collection have to come from the configuration.
             var known = this.KnownObjects(type);
-            var isKnown = known.Count > 0 && (this._input.Next(2) == 0 || type.GetProperties().Any(x => ElementOf(x) is not null));
+            var hasCollections = type.GetProperties().Any(x => ElementOf(x) is not null);
+            var isKnown = known.Count > 0 && (this._input.Next(2) == 0 || (hasCollections && isElement));
             if (isKnown)
             {
                 return known[this._input.Next(known.Count)];
@@ -703,7 +811,7 @@ internal class CloningTests
 
             // Types which are not found in the configuration may refer to each other in circles.
             this._depth++;
-            var result = this._depth > 5 ? CreateEmpty(type) : this.Create(type);
+            var result = this._depth > 5 || (hasCollections && !isElement) ? CreateEmpty(type) : this.Create(type);
             this._depth--;
             return result;
         }

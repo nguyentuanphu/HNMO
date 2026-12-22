@@ -42,8 +42,8 @@ internal class ItemTextTests
     [SetCulture("vi-VN")]
     public void DefinitionShowsNameNumbersAndSize()
     {
-        var definition = new ItemDefinition { Name = "Blade||vi=Kiếm", Group = 0, Number = 5, Width = 1, Height = 3 };
-        Assert.That(definition.ToString(), Is.EqualTo("Kiếm (0, 5) [1x3]"));
+        var definition = new ItemDefinition { Name = "Blade||vi=Kiếm", Group = 7, Number = 1234, Width = 5, Height = 6 };
+        Assert.That(definition.ToString(), Is.EqualTo("Kiếm (7, 1234) [5x6]"));
         Assert.That(new ItemDefinition().ToString(), Is.EqualTo(" (0, 0) [0x0]"));
     }
 
@@ -109,15 +109,15 @@ internal class ItemTextTests
     public void NamesOfOtherPartsAreTranslated()
     {
         var item = new TestItem();
-        var set = new ItemSetGroup { Name = "Hyon||vi=Bộ Hyon" };
+        var set = new ItemSetGroup { Name = "Set A||vi=Bộ A" };
         item.ItemSetGroups.Add(new() { AncientSetDiscriminator = 1, ItemSetGroup = set });
 
-        Assert.That(item.ToString(), Is.EqualTo("Slot 0: Bộ Hyon "));
-        Assert.That(new ItemOfItemSet { ItemSetGroup = set, ItemDefinition = new() { Name = "Blade||vi=Kiếm" } }.Name, Is.EqualTo("Bộ Hyon Kiếm"));
+        Assert.That(item.ToString(), Is.EqualTo("Slot 0: Bộ A "));
+        Assert.That(new ItemOfItemSet { ItemSetGroup = set, ItemDefinition = new() { Name = "Blade||vi=Kiếm" } }.Name, Is.EqualTo("Bộ A Kiếm"));
         Assert.That(new ItemOptionDefinition { Name = "Luck||vi=May mắn" }.ToString(), Is.EqualTo("May mắn"));
         Assert.That(new ItemOptionType { Name = "Luck||vi=May mắn" }.ToString(), Is.EqualTo("May mắn"));
-        Assert.That(new SkillEntry { Skill = new() { Name = "Lightning||vi=Sét" } }.ToString(), Is.EqualTo("Sét"));
-        Assert.That(new SkillEntry { Skill = new() { Name = "Lightning||vi=Sét" }, Level = 1 }.ToString(), Is.EqualTo("Sét, Level: 1"));
+        Assert.That(new SkillEntry { Skill = new() { Name = "Skill A||vi=Kỹ năng A" } }.ToString(), Is.EqualTo("Kỹ năng A"));
+        Assert.That(new SkillEntry { Skill = new() { Name = "Skill A||vi=Kỹ năng A" }, Level = 1 }.ToString(), Is.EqualTo("Kỹ năng A, Level: 1"));
     }
 
     [Test]
