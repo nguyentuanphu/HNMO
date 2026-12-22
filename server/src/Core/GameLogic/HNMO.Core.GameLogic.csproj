@@ -16,4 +16,8 @@
     <OutputPath>..\..\..\bin\Release\</OutputPath>
   </PropertyGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\AttributeSystem\HNMO.Core.AttributeSystem.csproj" />
+  </ItemGroup>
+
 </Project>

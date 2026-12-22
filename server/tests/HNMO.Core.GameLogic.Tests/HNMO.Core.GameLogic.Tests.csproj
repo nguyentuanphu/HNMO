@@ -40,4 +40,8 @@
     <ProjectReference Include="..\..\src\Core\GameLogic\HNMO.Core.GameLogic.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Catalog\attributes.csv" LogicalName="attributes.csv" />
+  </ItemGroup>
+
 </Project>

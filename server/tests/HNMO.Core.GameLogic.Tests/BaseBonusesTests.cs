@@ -38,10 +38,10 @@ internal class BaseBonusesTests
         Verify(shield, Shield with { AncientCountsLevelBonus = false }, null, 4);
     }
 
-    /// <summary>The ancient input of a rise is the full excellent bonus: 42 + 23 = 65, 65 x 10 / 88 = 7, halved 3.</summary>
+    /// <summary>The ancient input of a rise is the full excellent bonus: 42 + 23 = 65, 65 x 20 / 88 = 14, halved 7.</summary>
     [Test]
     public void TheAncientBonusOfARiseCountsTheExcellentOneBeforeItIsHalved()
-        => Verify(new() { BaseValue = 21, DropLevel = 58, IsRise = true }, Rise with { Ancient = new Term(10, 0, 0) }, 11, 3);
+        => Verify(new() { BaseValue = 21, DropLevel = 58, IsRise = true }, Rise with { Ancient = new Term(20, 0, 0) }, 11, 7);
 
     [TestCase(false, false)]
     [TestCase(true, false)]

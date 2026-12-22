@@ -83,7 +83,9 @@ internal class SetBonusesTests
     [Test]
     public void ASetOnlyAppliesIfItAlwaysDoesOrTheItemBelongsToIt()
     {
-        Assert.That(SetBonuses<string>.Find(Pieces(4, 0, [Ancient], [])).Options, Is.Empty);
+        var others = Pieces(4, 0, [Ancient], []);
+        Assert.That(SetBonuses<string>.Find(others).Options, Is.Empty);
+        Assert.That(SetBonuses<string>.Find([others[0], others[1] with { AssignedSets = [Ancient] }, others[2] with { AssignedSets = [Ancient] }]).Options, Is.EqualTo(new[] { "first" }));
     }
 
     [Test]
