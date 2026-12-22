@@ -22,9 +22,11 @@ public sealed class WorldDataMoveBackCliTests
 {
     /// <summary>The command shows the progress and the final text, and its exit code tells the result.</summary>
     /// <param name="ok">Whether HNMO could bring the data back.</param>
-    [TestCase(true)]
-    [TestCase(false)]
-    public async Task ItWaitsForTheResultAsync(bool ok)
+    /// <param name="withArgument">Whether the host agrees with <c>--yes</c> instead of an answer.</param>
+    [TestCase(true, false)]
+    [TestCase(true, true)]
+    [TestCase(false, false)]
+    public async Task ItWaitsForTheResultAsync(bool ok, bool withArgument)
     {
         var save = Lifecycle.NewTempFolder("hnmo-back");
         var poll = WorldDataMoveBackCli.PollInterval;
@@ -50,7 +52,8 @@ public sealed class WorldDataMoveBackCliTests
             File.WriteAllText(Path.Combine(save, HostSettingsStore.FileName), $"{{\"WebPort\":{new Uri(app.Urls.Single()).Port}}}");
             var secret = HostSetupSecret.Create(save);
             var output = new StringWriter();
-            var exit = await WorldDataMoveBackCli.RunAsync([WorldDataMoveBackCli.Argument, "--save", save], output).ConfigureAwait(false);
+            string[] args = [WorldDataMoveBackCli.Argument, "--save", save];
+            var exit = await WorldDataMoveBackCli.RunAsync(withArgument ? [.. args, WorldDataMoveBackCli.YesArgument] : args, new StringReader(withArgument ? string.Empty : " Yes\n"), output).ConfigureAwait(false);
             Assert.Multiple(() =>
             {
                 Assert.That(exit, Is.EqualTo(ok ? 0 : 1));
@@ -66,6 +69,48 @@ public sealed class WorldDataMoveBackCliTests
         }
     }
 
+    /// <summary>
+    /// The host reads what comes back, the shared settings included, before anything happens; without a clear yes
+    /// HNMO isn't asked at all.
+    /// </summary>
+    /// <param name="answer">The answer; empty when there is no keyboard.</param>
+    [TestCase("")]
+    [TestCase("\n")]
+    [TestCase("no\n")]
+    public async Task NothingHappensWithoutAYesAsync(string answer)
+    {
+        var save = Lifecycle.NewTempFolder("hnmo-back");
+        var asked = 0;
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.ConfigureKestrel(o => o.Listen(IPAddress.Loopback, 0));
+        await using var app = builder.Build();
+        app.MapFallback(() =>
+        {
+            asked++;
+            return Results.Ok(new { ok = true });
+        });
+        try
+        {
+            await app.StartAsync().ConfigureAwait(false);
+            File.WriteAllText(Path.Combine(save, HostSettingsStore.FileName), $"{{\"WebPort\":{new Uri(app.Urls.Single()).Port}}}");
+            HostSetupSecret.Create(save);
+            var output = new StringWriter();
+            var exit = await WorldDataMoveBackCli.RunAsync([WorldDataMoveBackCli.Argument, "--save", save], new StringReader(answer), output).ConfigureAwait(false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(exit, Is.EqualTo(1));
+                Assert.That(asked, Is.Zero);
+                Assert.That(output.ToString(), Does.Contain("The settings of the shared admin panel come along too").And.Contain("Cài đặt trong trang quản trị chung cũng được đưa về"));
+                Assert.That(output.ToString(), Does.Contain("nothing was changed").And.Contain("chưa thay đổi gì"));
+            });
+        }
+        finally
+        {
+            Directory.Delete(save, true);
+        }
+    }
+
     /// <summary>Without a running HNMO the command says what to do.</summary>
     [Test]
     public async Task ItNeedsARunningHnmoAsync()
@@ -74,7 +119,7 @@ public sealed class WorldDataMoveBackCliTests
         try
         {
             var output = new StringWriter();
-            Assert.That(await WorldDataMoveBackCli.RunAsync([WorldDataMoveBackCli.Argument, "--save", save], output).ConfigureAwait(false), Is.EqualTo(1));
+            Assert.That(await WorldDataMoveBackCli.RunAsync([WorldDataMoveBackCli.Argument, "--save", save], TextReader.Null, output).ConfigureAwait(false), Is.EqualTo(1));
             Assert.That(output.ToString(), Does.Contain("Start HNMO first"));
         }
         finally

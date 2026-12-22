@@ -15,6 +15,23 @@ internal static class WorldDataMoveBackCli
     /// <summary>The argument.</summary>
     internal const string Argument = "--move-world-data-back";
 
+    /// <summary>The argument which stands for the host's "yes", for a start without a keyboard.</summary>
+    internal const string YesArgument = "--yes";
+
+    /// <summary>What the host has to know before the data goes back.</summary>
+    private static readonly string[] WhatHappens =
+    [
+        "This puts the Season 6.3 data back where an HNMO older than 1.0.9 looks for it:",
+        "- Everything played since the move comes along.",
+        "- The settings of the shared admin panel come along too: the older version uses them as they are now, not as they were before the move.",
+        "- All games stop for it and open again afterwards.",
+        "Việc này đưa dữ liệu Season 6.3 về lại chỗ mà HNMO cũ hơn 1.0.9 sẽ đọc:",
+        "- Mọi thứ đã chơi từ lúc chuyển đều được giữ.",
+        "- Cài đặt trong trang quản trị chung cũng được đưa về: bản cũ sẽ dùng cài đặt như hiện tại, không phải như trước lúc chuyển.",
+        "- Tất cả game tạm đóng, xong sẽ mở lại.",
+        "Type yes to go on, anything else to stop. / Gõ yes để tiếp tục, gõ gì khác để dừng.",
+    ];
+
     /// <summary>Gets or sets the time between two questions (tests).</summary>
     internal static TimeSpan PollInterval { get; set; } = TimeSpan.FromSeconds(2);
 
@@ -24,10 +41,11 @@ internal static class WorldDataMoveBackCli
     internal static bool IsCommand(string[] args) => args.Length > 0 && string.Equals(args[0], Argument, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Runs the command.</summary>
-    /// <param name="args">The arguments; <c>--save</c> names another save folder.</param>
+    /// <param name="args">The arguments; <c>--save</c> names another save folder, <c>--yes</c> goes on without asking.</param>
+    /// <param name="input">Gives the host's answer.</param>
     /// <param name="output">Receives the texts.</param>
     /// <returns>The exit code: 0 when the data is in the shared database.</returns>
-    internal static async Task<int> RunAsync(string[] args, TextWriter output)
+    internal static async Task<int> RunAsync(string[] args, TextReader input, TextWriter output)
     {
         var save = Array.IndexOf(args, "--save") is >= 0 and var index && index + 1 < args.Length ? args[index + 1] : Path.Combine(AppContext.BaseDirectory, "..", "save");
         var tokenFile = Path.Combine(Path.GetFullPath(save), HostSetupSecret.FileName);
@@ -37,13 +55,25 @@ internal static class WorldDataMoveBackCli
             return 1;
         }
 
+        foreach (var line in WhatHappens)
+        {
+            await output.WriteLineAsync(line).ConfigureAwait(false);
+        }
+
+        if (!args.Contains(YesArgument, StringComparer.OrdinalIgnoreCase)
+            && !string.Equals((await input.ReadLineAsync().ConfigureAwait(false))?.Trim(), "yes", StringComparison.OrdinalIgnoreCase))
+        {
+            await output.WriteLineAsync("Stopped, nothing was changed. / Đã dừng, chưa thay đổi gì.").ConfigureAwait(false);
+            return 1;
+        }
+
         using var http = new HttpClient
         {
             BaseAddress = new Uri($"http://127.0.0.1:{HostAccountCli.ReadWebPort(Path.Combine(save, HostSettingsStore.FileName))}"),
             Timeout = TimeSpan.FromMinutes(2),
         };
         http.DefaultRequestHeaders.TryAddWithoutValidation(HostSetupSecret.HeaderName, (await File.ReadAllTextAsync(tokenFile).ConfigureAwait(false)).Trim());
-        await output.WriteLineAsync("Bringing the Season 6.3 data back. All games stop for it and open again afterwards. / Đang đưa dữ liệu Season 6.3 về lại. Tất cả game tạm đóng, xong sẽ mở lại.").ConfigureAwait(false);
+        await output.WriteLineAsync("Bringing the Season 6.3 data back. / Đang đưa dữ liệu Season 6.3 về lại.").ConfigureAwait(false);
         try
         {
             using var asked = await http.PostAsync("/api/control/world-data-move/back", content: null).ConfigureAwait(false);

@@ -128,7 +128,7 @@ if (HostAccountCliArguments.IsHostAccountCommand(args))
 
 if (WorldDataMoveBackCli.IsCommand(args))
 {
-    Environment.ExitCode = await WorldDataMoveBackCli.RunAsync(args, Console.Out).ConfigureAwait(false);
+    Environment.ExitCode = await WorldDataMoveBackCli.RunAsync(args, Console.In, Console.Out).ConfigureAwait(false);
     return;
 }
 
