@@ -1,6 +1,6 @@
 .wizard-stepper {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(9.5rem, 100%), 1fr));
     gap: 0.5rem;
 }
 
@@ -49,8 +49,4 @@
 .wizard-step-btn.is-done:not(.is-active) .wizard-step-num {
     background: var(--bs-success);
     color: #fff;
-}
-
-.wizard-qr-box {
-    max-width: 240px;
 }

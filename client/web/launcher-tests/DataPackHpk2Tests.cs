@@ -336,6 +336,53 @@ public class DataPackHpk2Tests
     }
 
     [Test]
+    public void SingleHostLayout_ResolvesExternalBlobsFromParentDataPacksAndFailsClosed()
+    {
+        var baseStage = Path.Combine(this._root, "stage-base");
+        var s9Stage = Path.Combine(this._root, "stage-s9");
+        Directory.CreateDirectory(Path.Combine(baseStage, "World1"));
+        Directory.CreateDirectory(Path.Combine(s9Stage, "World1"));
+        Directory.CreateDirectory(Path.Combine(s9Stage, "World92"));
+
+        var sharedPayload = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("SINGLE_HOST_CAS_PAYLOAD_", 120)));
+        var s9UniquePayload = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("SINGLE_HOST_S9_ONLY_", 80)));
+        File.WriteAllBytes(Path.Combine(baseStage, "World1", "shared_base.bmd"), sharedPayload);
+        File.WriteAllBytes(Path.Combine(s9Stage, "World1", "shared_base.bmd"), sharedPayload);
+        File.WriteAllBytes(Path.Combine(s9Stage, "World92", "s9_only.bmd"), s9UniquePayload);
+
+        var dataDir = Path.Combine(this._root, "Data");
+        var basePacks = Path.Combine(dataDir, "packs");
+        var s9Packs = Path.Combine(basePacks, "s9");
+        DataPackArchive.BuildPacks(baseStage, basePacks, allowlistPath: null);
+        DataPackArchive.BuildPacks(s9Stage, s9Packs, allowlistPath: null, new HpkPackOptions { BasePacksDirectory = basePacks });
+
+        // Base archive loads top-level *.hpk only and never sees Data/packs/s9/.
+        using (var baseFiles = new GameFiles(dataDir))
+        {
+            Assert.That(baseFiles.TryGetSize("World92/s9_only.bmd", out _), Is.False);
+            Assert.That(baseFiles.ListRelativePaths(), Does.Not.Contain("world92/s9_only.bmd"));
+        }
+
+        // Standalone TryLoad on Data/packs/s9 resolves external blobs from parent Data/packs.
+        using (var standaloneS9 = DataPackArchive.TryLoad(s9Packs))
+        {
+            Assert.That(standaloneS9, Is.Not.Null);
+            Assert.That(standaloneS9!.TryGetEntry("world1/shared_base.bmd", out var extEntry), Is.True);
+            Assert.That(standaloneS9.ReadEntryBytes(extEntry), Is.EqualTo(sharedPayload));
+            Assert.That(standaloneS9.TryGetEntry("world92/s9_only.bmd", out var s9Entry), Is.True);
+            Assert.That(standaloneS9.ReadEntryBytes(s9Entry), Is.EqualTo(s9UniquePayload));
+        }
+
+        // Fail closed when parent Data/packs *.hpk files are removed.
+        foreach (var file in Directory.GetFiles(basePacks, "*.hpk", SearchOption.TopDirectoryOnly))
+        {
+            File.Delete(file);
+        }
+
+        Assert.Throws<InvalidDataException>(() => DataPackArchive.TryLoad(s9Packs));
+    }
+
+    [Test]
     public void BackwardCompatibility_ReadsHpk1AndHpk2Together()
     {
         var dataV1 = Path.Combine(this._root, "DataV1");

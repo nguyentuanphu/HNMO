@@ -172,7 +172,7 @@ internal sealed class HpkPackOptions
     /// <summary>Gets the Zstandard compression level used for HPK2 compressible blobs.</summary>
     public int ZstdLevel { get; init; } = HpkCodec.DefaultZstdLevel;
 
-    /// <summary>Gets an optional base packs directory (for example Data/packs when packing Data_S9/packs) for cross-season CAS deduplication.</summary>
+    /// <summary>Gets an optional base packs directory (for example Data/packs when packing Data/packs/s9) for cross-season CAS deduplication.</summary>
     public string? BasePacksDirectory { get; init; }
 
     /// <summary>Gets a value indicating whether redundant source texture pairs (.ozj/.ozt/.ozp/.jpg/.jpeg/.tga/.png) are omitted when a companion .ktx2 exists.</summary>

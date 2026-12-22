@@ -234,18 +234,33 @@ public partial class ServerControl : ComponentBase, IDisposable
         return activeCount >= SeasonAdmissionRules.UnlinkedMaxSeasons;
     }
 
+    /// <summary>
+    /// Whether the launcher refuses to stop this season alone, because no other season would stay on
+    /// (the Arena doesn't count: it can't run by itself). The host stops the game with "Stop game servers" then.
+    /// </summary>
+    /// <param name="realm">The season.</param>
+    /// <returns>True when it is the only season that is on.</returns>
+    private bool IsOnlySeason(RealmStatusDto realm) =>
+        !string.Equals(realm.Season, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase)
+        && !this.GetRealms().Any(other =>
+            (other.Enabled || other.Running)
+            && !string.Equals(other.Season, realm.Season, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(other.Season, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase));
+
     private static string FormatDownReason(string downReason) =>
         string.Equals(downReason, SeasonAdmissionRules.HubLinkRequiredDownReason, StringComparison.OrdinalIgnoreCase)
             ? Resources.SeasonsHubLimitToggleHint
-            : string.Equals(downReason, "arena-requires-running-realms", StringComparison.OrdinalIgnoreCase)
-                ? L(
-                    "Arena cannot start until one other season is running: Season 6.3, Season 9 or Classic.",
-                    "Đấu trường (Arena) chưa thể khởi động cho đến khi có một season khác đang chạy: Season 6.3, Season 9 hoặc Classic.")
-                : string.Equals(downReason, "missing-data", StringComparison.OrdinalIgnoreCase)
+            : string.Equals(downReason, SeasonAdmissionRules.GrandfatherProbeFailedDownReason, StringComparison.OrdinalIgnoreCase)
+                ? Resources.SeasonsGrandfatherProbeFailedHint
+                : string.Equals(downReason, "arena-requires-running-realms", StringComparison.OrdinalIgnoreCase)
                     ? L(
-                        "The Season 9 data pack (Data_S9) is missing from this build.",
-                        "Thiếu gói dữ liệu Season 9 (Data_S9) trong bản cài đặt này.")
-                    : SanitizeDisplayText(downReason);
+                        "Arena cannot start until one other season is running: Season 6.3, Season 9 or Classic.",
+                        "Đấu trường (Arena) chưa thể khởi động cho đến khi có một season khác đang chạy: Season 6.3, Season 9 hoặc Classic.")
+                    : string.Equals(downReason, "missing-data", StringComparison.OrdinalIgnoreCase)
+                        ? L(
+                            "The Season 9 data pack (Data_S9) is missing from this build.",
+                            "Thiếu gói dữ liệu Season 9 (Data_S9) trong bản cài đặt này.")
+                        : SanitizeDisplayText(downReason);
 
     private static string LauncherRequestFailedText() =>
         L(
@@ -798,7 +813,13 @@ public partial class ServerControl : ComponentBase, IDisposable
 
     private sealed record BackupDto(string FileName, long SizeBytes, IReadOnlyList<string>? Databases = null);
 
-    private sealed record DiskDto(long FreeMb);
+    /// <summary>The part of <see cref="DiskUsageReport"/> this page shows; the names are the ones the launcher sends.</summary>
+    private sealed record DiskDto(long TotalDriveBytes, long FreeDriveBytes)
+    {
+        public bool IsKnown => this.TotalDriveBytes > 0;
+
+        public long FreeMb => this.FreeDriveBytes / (1024 * 1024);
+    }
 
     private sealed record PortsSummaryDto(int Web, int Admin, int ConnectServer, int Database);
 

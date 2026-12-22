@@ -191,7 +191,7 @@ public sealed class MovedButtonsTests
               "serviceInstalled": false,
               "backupTotalBytes": 1048576,
               "backups": [{"fileName":"backup-2026-12-14.zip","sizeBytes":1048576}],
-              "disk": {"freeMb": 20480},
+              "disk": {"totalDriveBytes": 107374182400, "freeDriveBytes": 21474836480},
               "ports": {"web": 8080, "admin": 8095, "connectServer": 44406, "database": 5432},
               "realmStatuses": [
                 {"season":"s6","name":"Season 6.3","enabled":true,"running":true,"webReady":true,"state":"ready"},

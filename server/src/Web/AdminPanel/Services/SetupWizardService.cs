@@ -20,16 +20,16 @@ using System.Threading.Tasks;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
-using HNMO.GameLogic.PlugIns.Vip;
 using HNMO.Interfaces;
 using HNMO.Persistence;
+using HNMO.Persistence.AdminAuth;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Operations;
+using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using QRCoder;
 
 /// <summary>
 /// Default <see cref="ISetupWizardService"/> backed by unified host settings, plug-in stores,
@@ -72,7 +72,7 @@ public sealed class SetupWizardService : ISetupWizardService
                 var parsed = JsonSerializer.Deserialize<SetupWizardChecklistState>(row.PayloadJson);
                 if (parsed is not null)
                 {
-                    parsed.CurrentStep = Math.Clamp(parsed.CurrentStep, 1, 3);
+                    parsed.CurrentStep = Math.Clamp(parsed.CurrentStep, 1, 5);
                     return parsed;
                 }
             }
@@ -89,7 +89,7 @@ public sealed class SetupWizardService : ISetupWizardService
     public void SaveChecklist(SetupWizardChecklistState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        state.CurrentStep = Math.Clamp(state.CurrentStep, 1, 3);
+        state.CurrentStep = Math.Clamp(state.CurrentStep, 1, 5);
         try
         {
             var backend = this.ResolveChecklistBackend();
@@ -111,24 +111,118 @@ public sealed class SetupWizardService : ISetupWizardService
     public async Task<SetupWizardSnapshot> LoadAsync(bool isHostComputer, CancellationToken cancellationToken = default)
     {
         var checklist = this.LoadChecklist();
-        var brand = await this.LoadBrandAsync(cancellationToken).ConfigureAwait(false);
-        var networkAndMail = this.LoadNetworkAndMail(isHostComputer);
         var hubLink = await this.RefreshHubLinkStatusAsync(cancellationToken).ConfigureAwait(false);
         var seasons = await this.LoadSeasonsAsync(checklist, hubLink, isHostComputer, cancellationToken).ConfigureAwait(false);
+        var brand = await this.LoadBrandAsync(cancellationToken).ConfigureAwait(false);
+        var networkAndMail = this.LoadNetworkAndMail(isHostComputer);
         var playerGoogle = await this.LoadPlayerGoogleAsync(cancellationToken).ConfigureAwait(false);
-        var payments = await this.LoadPaymentsAsync(cancellationToken).ConfigureAwait(false);
+        var safety = await this.LoadSafetyAsync(cancellationToken).ConfigureAwait(false);
+        ApplyConfiguredChecklistHints(checklist, brand, networkAndMail);
 
         return new SetupWizardSnapshot
         {
             Checklist = checklist,
-            Brand = brand,
-            NetworkAndMail = networkAndMail,
             HubLink = hubLink,
             Seasons = seasons,
+            Brand = brand,
+            NetworkAndMail = networkAndMail,
             PlayerGoogle = playerGoogle,
-            Payments = payments,
+            Safety = safety,
             IsHostComputer = isHostComputer,
         };
+    }
+
+    /// <summary>Loads the checklist enriched (read-only) with already-configured brand, public address, and SMTP state.</summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The effective checklist state.</returns>
+    internal async Task<SetupWizardChecklistState> LoadEffectiveChecklistAsync(CancellationToken cancellationToken = default)
+    {
+        var checklist = this.LoadChecklist();
+        var brand = await this.LoadBrandAsync(cancellationToken).ConfigureAwait(false);
+        var networkAndMail = this.LoadNetworkAndMail(isHostComputer: true);
+        ApplyConfiguredChecklistHints(checklist, brand, networkAndMail);
+        return checklist;
+    }
+
+    /// <summary>
+    /// Credits already-configured brand name, non-local public address, and enabled SMTP settings
+    /// toward the effective 0–5 checklist count without overwriting saved flags, overriding items
+    /// explicitly unchecked by an administrator, or falsely marking seasons, Hub linking, or safety review complete.
+    /// </summary>
+    /// <param name="checklist">The checklist instance to update in memory.</param>
+    /// <param name="brand">Loaded brand draft.</param>
+    /// <param name="networkAndMail">Loaded network and email draft.</param>
+    internal static void ApplyConfiguredChecklistHints(
+        SetupWizardChecklistState checklist,
+        SetupWizardBrandDraft brand,
+        SetupWizardNetworkAndMailDraft networkAndMail)
+    {
+        var brandName = (brand.Name ?? string.Empty).Trim();
+        if (!checklist.DismissedHints.Contains("gameName")
+            && brandName.Length > 0
+            && !brandName.Equals(HostBrandSettings.DefaultName, StringComparison.OrdinalIgnoreCase))
+        {
+            checklist.GameName = true;
+        }
+
+        var publicAddress = (networkAndMail.PublicAddress ?? string.Empty).Trim();
+        if (!checklist.DismissedHints.Contains("webAddress")
+            && publicAddress.Length > 0
+            && !IsLocalOrUnspecifiedAddress(publicAddress))
+        {
+            checklist.WebAddress = true;
+        }
+
+        if (!checklist.DismissedHints.Contains("email")
+            && networkAndMail.SmtpEnabled
+            && !string.IsNullOrWhiteSpace(networkAndMail.SmtpHost)
+            && !string.IsNullOrWhiteSpace(networkAndMail.SmtpFrom))
+        {
+            checklist.Email = true;
+        }
+    }
+
+    /// <summary>Updates the explicit hint dismissal set when an administrator toggles a hintable checklist item.</summary>
+    /// <param name="state">The checklist state to mutate.</param>
+    /// <param name="key">The checklist key.</param>
+    /// <param name="value">The new checked value.</param>
+    internal static void UpdateDismissedHint(SetupWizardChecklistState state, string key, bool value)
+    {
+        if (value)
+        {
+            state.DismissedHints.Remove(key);
+        }
+        else
+        {
+            state.DismissedHints.Add(key);
+        }
+    }
+
+    private static bool IsLocalOrUnspecifiedAddress(string address)
+    {
+        var trimmed = address.Trim();
+        if (trimmed.Length == 0 || trimmed.Equals("localhost", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var unbracketed = trimmed.StartsWith('[') && trimmed.EndsWith(']') && trimmed.Length > 2
+            ? trimmed[1..^1]
+            : trimmed;
+
+        if (IPAddress.TryParse(unbracketed, out var ip))
+        {
+            if (ip.IsIPv4MappedToIPv6)
+            {
+                ip = ip.MapToIPv4();
+            }
+
+            return IPAddress.IsLoopback(ip)
+                || ip.Equals(IPAddress.Any)
+                || ip.Equals(IPAddress.IPv6Any);
+        }
+
+        return false;
     }
 
     /// <inheritdoc />
@@ -153,7 +247,8 @@ public sealed class SetupWizardService : ISetupWizardService
         {
             var state = this.LoadChecklist();
             state.GameName = true;
-            state.CurrentStep = Math.Max(state.CurrentStep, 1);
+            state.DismissedHints.Remove("gameName");
+            state.CurrentStep = Math.Max(state.CurrentStep, 2);
             this.SaveChecklist(state);
         }
 
@@ -316,14 +411,16 @@ public sealed class SetupWizardService : ISetupWizardService
         if (isHostComputer && !string.IsNullOrWhiteSpace(publicAddress))
         {
             checklist.WebAddress = true;
+            checklist.DismissedHints.Remove("webAddress");
         }
 
         if (draft.SmtpEnabled)
         {
             checklist.Email = true;
+            checklist.DismissedHints.Remove("email");
         }
 
-        checklist.CurrentStep = Math.Max(checklist.CurrentStep, 1);
+        checklist.CurrentStep = Math.Max(checklist.CurrentStep, 3);
         this.SaveChecklist(checklist);
         return [];
     }
@@ -407,8 +504,8 @@ public sealed class SetupWizardService : ISetupWizardService
         {
             return new SetupWizardSmtpTestResult(
                 false,
-                L(false, "Save Step 1 with outbound email (SMTP) enabled before sending a test.", "Hãy lưu Bước 1 với chế độ gửi email (SMTP) đang bật trước khi gửi thử."),
-                L(true, "Save Step 1 with outbound email (SMTP) enabled before sending a test.", "Hãy lưu Bước 1 với chế độ gửi email (SMTP) đang bật trước khi gửi thử."));
+                L(false, "Save Step 3 with outbound email (SMTP) enabled before sending a test.", "Hãy lưu Bước 3 với chế độ gửi email (SMTP) đang bật trước khi gửi thử."),
+                L(true, "Save Step 3 with outbound email (SMTP) enabled before sending a test.", "Hãy lưu Bước 3 với chế độ gửi email (SMTP) đang bật trước khi gửi thử."));
         }
 
         var mailSender = this._services.GetService<IWebsiteConfirmationMail>();
@@ -534,8 +631,8 @@ public sealed class SetupWizardService : ISetupWizardService
             [
                 L(
                     isVi,
-                    "The Season 9 data pack (Data_S9) is not included in this installation, so Season 9 cannot be enabled.",
-                    "Gói dữ liệu Season 9 (Data_S9) chưa có trong bản cài đặt này nên không thể bật Season 9."),
+                    "The Season 9 data pack (Data/packs/s9) is not included in this installation, so Season 9 cannot be enabled.",
+                    "Gói dữ liệu Season 9 (Data/packs/s9) chưa có trong bản cài đặt này nên không thể bật Season 9."),
             ];
         }
 
@@ -590,69 +687,11 @@ public sealed class SetupWizardService : ISetupWizardService
         {
             checklist.Seasons = true;
             checklist.ClassicSelected = draft.ClassicEnabled;
-            checklist.CurrentStep = Math.Max(checklist.CurrentStep, 4);
+            checklist.CurrentStep = Math.Max(checklist.CurrentStep, 1);
             this.SaveChecklist(checklist);
         }
 
         return validationErrors;
-    }
-
-    /// <inheritdoc />
-    public async Task<IReadOnlyList<string>> SaveStep4PaymentsAsync(
-        SetupWizardPaymentsDraft draft,
-        bool isVi,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(draft);
-
-        IReadOnlyList<string> validationErrors;
-        if (this._services.GetService<ISetupWizardPaymentsAdapter>() is { } adapter)
-        {
-            validationErrors = await adapter.SaveAsync(draft, isVi, cancellationToken).ConfigureAwait(false);
-        }
-        else
-        {
-            validationErrors = await this.SaveDefaultPaymentsAsync(draft, isVi, cancellationToken).ConfigureAwait(false);
-        }
-
-        if (validationErrors.Count == 0)
-        {
-            this.RefreshVietQrPreview(draft);
-            var checklist = this.LoadChecklist();
-            checklist.Payments = true;
-            checklist.CurrentStep = 5;
-            this.SaveChecklist(checklist);
-        }
-
-        return validationErrors;
-    }
-
-    /// <inheritdoc />
-    public void RefreshVietQrPreview(SetupWizardPaymentsDraft draft)
-    {
-        ArgumentNullException.ThrowIfNull(draft);
-        var bin = (draft.BankBin ?? string.Empty).Trim();
-        var account = (draft.BankAccountNumber ?? string.Empty).Trim();
-        if (bin.Length != 6 || !bin.All(char.IsAsciiDigit) || account.Length == 0)
-        {
-            draft.PreviewQrSvg = null;
-            draft.PreviewQrCaption = string.Empty;
-            return;
-        }
-
-        var prefix = (draft.TransferPrefix ?? string.Empty).Trim().ToUpperInvariant();
-        if (prefix.Length == 0)
-        {
-            prefix = "HNMO";
-        }
-
-        var holder = string.IsNullOrWhiteSpace(draft.BankAccountHolder) ? "HNMO" : draft.BankAccountHolder.Trim();
-        var code = $"{prefix}7K3QX2";
-        var payload = VietQr.BuildPayload(bin, account, holder, 50_000, code);
-        using var generator = new QRCodeGenerator();
-        using var data = generator.CreateQrCode(payload, QRCodeGenerator.ECCLevel.M);
-        draft.PreviewQrSvg = new SvgQRCode(data).GetGraphic(4, "#000000", "#ffffff", drawQuietZones: true);
-        draft.PreviewQrCaption = $"{VietnameseBanks.NameOf(bin)} · {account} · {holder} · {code}";
     }
 
     /// <inheritdoc />
@@ -774,6 +813,7 @@ public sealed class SetupWizardService : ISetupWizardService
         var checklist = this.LoadChecklist();
         checklist.PlayerGoogleSkipped = !draft.Enabled;
         checklist.PlayerGoogleConfigured = draft.Enabled && !string.IsNullOrEmpty(clientId);
+        checklist.CurrentStep = Math.Max(checklist.CurrentStep, 4);
         this.SaveChecklist(checklist);
         return validationErrors;
     }
@@ -822,8 +862,8 @@ public sealed class SetupWizardService : ISetupWizardService
 
             return new SetupWizardPlayerGoogleTestResult(
                 true,
-                L(false, "Client ID format is valid. Save Step 3 so the running Website (/portal/google & /portal/google-ticket) refreshes within 30 seconds.", "Định dạng Client ID hợp lệ. Hãy lưu Bước 3 để Website (/portal/google & /portal/google-ticket) tự cập nhật trong vòng 30 giây."),
-                L(true, "Client ID format is valid. Save Step 3 so the running Website (/portal/google & /portal/google-ticket) refreshes within 30 seconds.", "Định dạng Client ID hợp lệ. Hãy lưu Bước 3 để Website (/portal/google & /portal/google-ticket) tự cập nhật trong vòng 30 giây."));
+                L(false, "Client ID format is valid. Save Step 4 so the running Website (/portal/google & /portal/google-ticket) refreshes within 30 seconds.", "Định dạng Client ID hợp lệ. Hãy lưu Bước 4 để Website (/portal/google & /portal/google-ticket) tự cập nhật trong vòng 30 giây."),
+                L(true, "Client ID format is valid. Save Step 4 so the running Website (/portal/google & /portal/google-ticket) refreshes within 30 seconds.", "Định dạng Client ID hợp lệ. Hãy lưu Bước 4 để Website (/portal/google & /portal/google-ticket) tự cập nhật trong vòng 30 giây."));
         }
 
         return new SetupWizardPlayerGoogleTestResult(
@@ -833,30 +873,34 @@ public sealed class SetupWizardService : ISetupWizardService
     }
 
     /// <inheritdoc />
-    public SetupWizardChecklistState SetCurrentStep(int step)
+    public SetupWizardChecklistState SaveStep5Safety(bool reviewed = true)
     {
         var state = this.LoadChecklist();
-        state.CurrentStep = Math.Clamp(step, 1, 3);
+        state.Safety = reviewed;
+        state.CurrentStep = 5;
         this.SaveChecklist(state);
         return state;
     }
 
     /// <inheritdoc />
-    public SetupWizardChecklistState CompleteWizard(bool syncAllCompletedSteps = true)
+    public SetupWizardChecklistState SetCurrentStep(int step)
     {
         var state = this.LoadChecklist();
-        if (syncAllCompletedSteps)
-        {
-            state.GameName = true;
-            state.WebAddress = true;
-            state.Seasons = true;
-            state.Payments = true;
-            state.Email = true;
-        }
+        state.CurrentStep = Math.Clamp(step, 1, 5);
+        this.SaveChecklist(state);
+        return state;
+    }
 
+    /// <inheritdoc />
+    public SetupWizardChecklistState CompleteWizard(bool syncAllCompletedSteps = false)
+    {
+        // Never force-check skipped checklist items (especially Safety); preserve only completed state.
+        _ = syncAllCompletedSteps;
+        var state = this.LoadChecklist();
         state.WizardCompleted = true;
         state.WizardDismissed = false;
-        state.CurrentStep = 3;
+        state.PendingFirstRunAutoOpen = false;
+        state.CurrentStep = 5;
         state.CompletedAtUtc ??= DateTime.UtcNow;
         this.SaveChecklist(state);
         return state;
@@ -867,6 +911,7 @@ public sealed class SetupWizardService : ISetupWizardService
     {
         var state = this.LoadChecklist();
         state.WizardDismissed = true;
+        state.PendingFirstRunAutoOpen = false;
         state.DismissedAtUtc = DateTime.UtcNow;
         this.SaveChecklist(state);
         return state;
@@ -877,8 +922,34 @@ public sealed class SetupWizardService : ISetupWizardService
     {
         var state = this.LoadChecklist();
         state.WizardDismissed = false;
-        state.CurrentStep = Math.Clamp(state.CurrentStep, 1, 3);
+        state.CurrentStep = Math.Clamp(state.CurrentStep, 1, 5);
         this.SaveChecklist(state);
+        return state;
+    }
+
+    /// <inheritdoc />
+    public SetupWizardChecklistState MarkFirstRunAutoOpenPending()
+    {
+        var state = this.LoadChecklist();
+        if (!state.WizardCompleted && !state.WizardDismissed)
+        {
+            state.PendingFirstRunAutoOpen = true;
+            this.SaveChecklist(state);
+        }
+
+        return state;
+    }
+
+    /// <inheritdoc />
+    public SetupWizardChecklistState ConsumeFirstRunAutoOpen()
+    {
+        var state = this.LoadChecklist();
+        if (state.PendingFirstRunAutoOpen)
+        {
+            state.PendingFirstRunAutoOpen = false;
+            this.SaveChecklist(state);
+        }
+
         return state;
     }
 
@@ -890,9 +961,11 @@ public sealed class SetupWizardService : ISetupWizardService
         {
             case "gameName":
                 state.GameName = value;
+                UpdateDismissedHint(state, "gameName", value);
                 break;
             case "webAddress":
                 state.WebAddress = value;
+                UpdateDismissedHint(state, "webAddress", value);
                 break;
             case "seasons":
                 state.Seasons = value;
@@ -902,6 +975,10 @@ public sealed class SetupWizardService : ISetupWizardService
                 break;
             case "email":
                 state.Email = value;
+                UpdateDismissedHint(state, "email", value);
+                break;
+            case "safety":
+                state.Safety = value;
                 break;
         }
 
@@ -910,9 +987,6 @@ public sealed class SetupWizardService : ISetupWizardService
     }
 
     private static string L(bool isVi, string en, string vi) => isVi ? vi : en;
-
-    private static string L(string en, string vi) =>
-        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 
     private static bool IsDisallowedBrandText(string value, bool disallowBackslash) =>
         value.Any(c => char.IsControl(c) || c == '<' || c == '>' || (disallowBackslash && c == '\\'));
@@ -1189,15 +1263,56 @@ public sealed class SetupWizardService : ISetupWizardService
         return false;
     }
 
-    private static string BuildVipSummary(VipConfiguration vip)
+    private async Task<SetupWizardSafetyStatus> LoadSafetyAsync(CancellationToken cancellationToken)
     {
-        if (vip.Levels.Count == 0)
+        BackupInfo? newestBackup = null;
+        if (this._services.GetService<IHostSettingsService>() is { } settingsService)
         {
-            return L("No VIP tiers configured", "Chưa cấu hình gói VIP");
+            try
+            {
+                var saveDir = Path.GetDirectoryName(Path.GetFullPath(settingsService.SettingsFilePath)) ?? ".";
+                newestBackup = ControlOperations.ListBackups(saveDir).FirstOrDefault();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+            {
+                this._logger.LogWarning(ex, "Couldn't inspect host backups for setup wizard safety summary.");
+            }
         }
 
-        var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
-        return string.Join(", ", vip.Levels.Take(4).Select(l => isVi ? l.NameVi : l.NameEn));
+        var twoFactorEnabled = false;
+        var hasAdminContext = false;
+        if (this._services.GetService<AuthenticationStateProvider>() is { } authProvider
+            && this._services.GetService<IAdminUserRepository>() is { } adminUsers)
+        {
+            try
+            {
+                var authState = await authProvider.GetAuthenticationStateAsync().ConfigureAwait(false);
+                var loginName = authState.User.Identity?.Name;
+                if (!string.IsNullOrWhiteSpace(loginName))
+                {
+                    var user = await adminUsers.GetByNormalizedLoginNameAsync(
+                        loginName.Trim().ToUpperInvariant(),
+                        cancellationToken).ConfigureAwait(false);
+                    if (user is not null)
+                    {
+                        hasAdminContext = true;
+                        twoFactorEnabled = user.IsTwoFactorEnabled;
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or IOException)
+            {
+                this._logger.LogWarning(ex, "Couldn't inspect admin 2FA status for setup wizard safety summary.");
+            }
+        }
+
+        return new SetupWizardSafetyStatus(
+            HasBackup: newestBackup is not null,
+            LastBackupFileName: newestBackup?.FileName,
+            LastBackupCreatedSydney: newestBackup?.CreatedSydney,
+            LastBackupSizeBytes: newestBackup?.SizeBytes ?? 0,
+            TwoFactorEnabled: twoFactorEnabled,
+            HasAdminContext: hasAdminContext);
     }
 
     private IHnmoPlayerStateRowBackend ResolveChecklistBackend()
@@ -1538,200 +1653,6 @@ public sealed class SetupWizardService : ISetupWizardService
         {
             // Launcher may not be running in isolated tests.
         }
-    }
-
-    private async Task<SetupWizardPaymentsDraft> LoadPaymentsAsync(CancellationToken cancellationToken)
-    {
-        if (this._services.GetService<ISetupWizardPaymentsAdapter>() is { } adapter)
-        {
-            return await adapter.LoadAsync(cancellationToken).ConfigureAwait(false);
-        }
-
-        var draft = new SetupWizardPaymentsDraft
-        {
-            BankBin = VietnameseBanks.All[0].Bin,
-        };
-
-        if (this._services.GetService<IPersistenceContextProvider>() is { } persistence)
-        {
-            try
-            {
-                var (_, bankActive, bankSaved) = await PlugInSettings.ReadStoredAsync<BankTopUpConfiguration>(
-                    persistence,
-                    typeof(BankTopUpPlugIn),
-                    cancellationToken).ConfigureAwait(false);
-                var bank = bankSaved ?? new BankTopUpConfiguration();
-                bank.MigrateLegacyAccounts();
-                draft.BankTopUpsEnabled = bankActive;
-                draft.VndPerCoin = bank.VndPerCoin;
-                draft.MinimumVnd = bank.MinimumVnd;
-                draft.BankCoinType = bank.CoinType;
-                draft.TransferPrefix = bank.TransferPrefix;
-                draft.BankAccountHolder = bank.AccountName;
-                if (bank.Accounts.Count > 0)
-                {
-                    var primary = bank.Accounts[0];
-                    draft.BankBin = string.IsNullOrWhiteSpace(primary.Bin) ? VietnameseBanks.All[0].Bin : primary.Bin;
-                    draft.BankAccountNumber = primary.Number;
-                    if (!string.IsNullOrWhiteSpace(primary.Holder))
-                    {
-                        draft.BankAccountHolder = primary.Holder;
-                    }
-
-                    draft.ExtraBankAccountCount = Math.Max(0, bank.Accounts.Count - 1);
-                }
-
-                this.RefreshVietQrPreview(draft);
-
-                var (_, vipActive, vipSaved) = await PlugInSettings.ReadStoredAsync<VipConfiguration>(
-                    persistence,
-                    typeof(VipPlugIn),
-                    cancellationToken).ConfigureAwait(false);
-                var vip = vipSaved ?? new VipConfiguration();
-                draft.VipEnabled = vipActive && vip.Enabled;
-                draft.VipLevelCount = vip.Levels.Count;
-                draft.VipSummaryText = BuildVipSummary(vip);
-            }
-            catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or JsonException)
-            {
-                this._logger.LogWarning(ex, "Couldn't load payments or VIP settings for setup wizard.");
-            }
-        }
-        else
-        {
-            var defaultVip = new VipConfiguration();
-            draft.VipLevelCount = defaultVip.Levels.Count;
-            draft.VipSummaryText = BuildVipSummary(defaultVip);
-        }
-
-        return draft;
-    }
-
-    private async Task<IReadOnlyList<string>> SaveDefaultPaymentsAsync(
-        SetupWizardPaymentsDraft draft,
-        bool isVi,
-        CancellationToken cancellationToken)
-    {
-        var validationErrors = new List<string>();
-        var bin = (draft.BankBin ?? string.Empty).Trim();
-        var accountNumber = (draft.BankAccountNumber ?? string.Empty).Trim();
-        var holder = (draft.BankAccountHolder ?? string.Empty).Trim();
-        var prefix = (draft.TransferPrefix ?? string.Empty).Trim();
-
-        if (draft.BankTopUpsEnabled)
-        {
-            if (bin.Length != 6 || !bin.All(char.IsAsciiDigit))
-            {
-                validationErrors.Add(L(
-                    isVi,
-                    "Select a valid 6-digit bank BIN before enabling Bank Top-ups.",
-                    "Hãy chọn mã BIN ngân hàng 6 chữ số hợp lệ trước khi bật Nạp qua ngân hàng."));
-            }
-
-            if (accountNumber.Length == 0 || accountNumber.Length > 30)
-            {
-                validationErrors.Add(L(
-                    isVi,
-                    "Enter a bank account number (up to 30 characters) before enabling Bank Top-ups.",
-                    "Hãy nhập số tài khoản ngân hàng (tối đa 30 ký tự) trước khi bật Nạp qua ngân hàng."));
-            }
-        }
-
-        if (draft.VndPerCoin < 1 || draft.MinimumVnd < 1000 || prefix.Length is < 2 or > 10 || !prefix.All(char.IsAsciiLetterOrDigit))
-        {
-            validationErrors.Add(L(
-                isVi,
-                "Check VND per coin (1 or more), minimum (1,000 VND or more), and transfer prefix (2–10 letters or digits).",
-                "Kiểm tra tỉ giá VND mỗi coin (từ 1), tối thiểu (từ 1.000 đ) và tiền tố nội dung (2–10 chữ hoặc số)."));
-        }
-
-        if (validationErrors.Count > 0)
-        {
-            return validationErrors;
-        }
-
-        draft.BankBin = bin;
-        draft.BankAccountNumber = accountNumber;
-        draft.BankAccountHolder = holder;
-        draft.TransferPrefix = prefix;
-
-        if (this._services.GetService<IPersistenceContextProvider>() is not { } persistence)
-        {
-            return validationErrors;
-        }
-
-        try
-        {
-            var (bankExists, _, bankSaved) = await PlugInSettings.ReadStoredAsync<BankTopUpConfiguration>(
-                persistence,
-                typeof(BankTopUpPlugIn),
-                cancellationToken).ConfigureAwait(false);
-            var bankConfig = bankSaved ?? new BankTopUpConfiguration();
-            bankConfig.MigrateLegacyAccounts();
-            bankConfig.VndPerCoin = draft.VndPerCoin;
-            bankConfig.MinimumVnd = draft.MinimumVnd;
-            bankConfig.CoinType = draft.BankCoinType;
-            bankConfig.TransferPrefix = prefix;
-            if (!string.IsNullOrWhiteSpace(holder))
-            {
-                bankConfig.AccountName = holder;
-            }
-
-            if (accountNumber.Length > 0)
-            {
-                if (bankConfig.Accounts.Count == 0)
-                {
-                    bankConfig.Accounts.Add(new BankTopUpAccount
-                    {
-                        Bin = bin,
-                        Number = accountNumber,
-                        Holder = holder,
-                        Active = true,
-                    });
-                }
-                else
-                {
-                    bankConfig.Accounts[0].Bin = bin;
-                    bankConfig.Accounts[0].Number = accountNumber;
-                    bankConfig.Accounts[0].Holder = holder;
-                    bankConfig.Accounts[0].Active = true;
-                }
-            }
-
-            draft.ExtraBankAccountCount = Math.Max(0, bankConfig.Accounts.Count - 1);
-            await this.SavePlugInAsync(
-                persistence,
-                typeof(BankTopUpPlugIn),
-                bankConfig,
-                draft.BankTopUpsEnabled,
-                bankExists,
-                setActiveIfChanged: true,
-                cancellationToken).ConfigureAwait(false);
-
-            var (vipExists, _, vipSaved) = await PlugInSettings.ReadStoredAsync<VipConfiguration>(
-                persistence,
-                typeof(VipPlugIn),
-                cancellationToken).ConfigureAwait(false);
-            var vipConfig = vipSaved ?? new VipConfiguration();
-            vipConfig.Enabled = draft.VipEnabled;
-            draft.VipLevelCount = vipConfig.Levels.Count;
-            draft.VipSummaryText = BuildVipSummary(vipConfig);
-
-            await this.SavePlugInAsync(
-                persistence,
-                typeof(VipPlugIn),
-                vipConfig,
-                draft.VipEnabled,
-                vipExists,
-                setActiveIfChanged: true,
-                cancellationToken).ConfigureAwait(false);
-        }
-        catch (AdminOperationException ex)
-        {
-            validationErrors.Add(ex.Message);
-        }
-
-        return validationErrors;
     }
 
     private async Task<bool> SavePlugInAsync<TConfig>(

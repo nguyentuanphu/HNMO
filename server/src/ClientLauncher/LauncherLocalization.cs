@@ -61,7 +61,7 @@ public static class LauncherLocalization
         ["Medium"] = ("Medium", "Trung bình"),
         ["High"] = ("High", "Cao"),
         ["Language"] = ("Language:", "Ngôn ngữ:"),
-        ["EnterServerUrl"] = ("Enter server website URL (e.g. https://play.example.com or http://192.168.1.10:8080):", "Nhập URL trang web máy chủ (ví dụ https://play.example.com hoặc http://192.168.1.10:8080):"),
+        ["EnterServerUrl"] = ("Enter server website URL (e.g. https://play.example.com or http://localhost:8080 on this PC):", "Nhập URL trang web máy chủ (ví dụ https://play.example.com hoặc http://localhost:8080 trên máy này):"),
         ["NoServersYet"] = ("No server selected. Add a server by URL or click Play on desktop on a server's website.", "Chưa chọn máy chủ. Hãy thêm máy chủ bằng URL hoặc bấm Chơi trên máy tính trên trang web máy chủ."),
         ["ReportFolder"] = ("Folder:", "Thư mục:"),
         ["ReportFile"] = ("File:", "Tệp:"),
