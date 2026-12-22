@@ -189,6 +189,34 @@ public class ResetCharacterActionTest
     }
 
     /// <summary>
+    /// A reset to a level above 1 starts with the experience of that level. With 0, the character had to collect the
+    /// experience of all lower levels again before its next level up.
+    /// </summary>
+    /// <param name="levelAfterReset">The configured level after the reset.</param>
+    /// <returns>The task.</returns>
+    [TestCase(1)]
+    [TestCase(10)]
+    public async Task ExperienceMatchesTheLevelAfterResetAsync(int levelAfterReset)
+    {
+        var (player, _) = await CreatePlayerWithHomeMapAsync().ConfigureAwait(false);
+        player.SelectedCharacter!.Experience = player.GameContext.ExperienceTable[400] + 1234;
+        var configuration = this.CreateConfigurationWithoutItem();
+        configuration.LevelAfterReset = levelAfterReset;
+        player.GameContext.FeaturePlugIns.AddPlugIn(new ResetFeaturePlugIn { Configuration = configuration }, true);
+
+        await new ResetCharacterAction(player).ResetCharacterAsync().ConfigureAwait(false);
+
+        var table = player.GameContext.ExperienceTable;
+        Assert.That((int)player.Attributes![Stats.Level], Is.EqualTo(levelAfterReset));
+        Assert.That(player.SelectedCharacter.Experience, Is.EqualTo(table[levelAfterReset]));
+        Assert.That(player.SelectedCharacter.Experience, Is.LessThan(table[levelAfterReset + 1]));
+        Assert.That(table[1], Is.EqualTo(0));
+
+        await player.AddExperienceAsync((int)(table[levelAfterReset + 1] - table[levelAfterReset]) + 1, null).ConfigureAwait(false);
+        Assert.That((int)player.Attributes[Stats.Level], Is.EqualTo(levelAfterReset + 1), "one level's experience is enough for the next level");
+    }
+
+    /// <summary>
     /// A reset which moves the character home without logging out warps the player to its home map. Before, only the
     /// saved position changed: the player stayed on its map, at the coordinates of the home map.
     /// </summary>

@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.Resets;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlayerActions;
+using HNMO.GameLogic.PlugIns.ResetOptions;
 using HNMO.GameLogic.Views.Character;
 using HNMO.GameLogic.Views.Login;
 using HNMO.GameLogic.Views.NPC;
@@ -94,7 +95,7 @@ public class ResetCharacterAction
 
         this._player.Attributes[Stats.Resets] = resetProgression.NextResetCount;
         this._player.Attributes[Stats.Level] = configuration.LevelAfterReset;
-        this._player.SelectedCharacter.Experience = 0;
+        this._player.SelectedCharacter.Experience = ResetApplier.ExperienceOfLevel(this._player.GameContext.ExperienceTable, configuration.LevelAfterReset);
         this.UpdateStats(configuration, resetProgression);
         var homeGate = configuration.MoveHome ? await this.GetHomeGateAsync().ConfigureAwait(false) : null;
         if (configuration.LogOut)
