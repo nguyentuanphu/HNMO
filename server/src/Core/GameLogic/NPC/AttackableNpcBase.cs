@@ -97,6 +97,9 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
     public bool IsTeleporting => false;
 
     /// <inheritdoc />
+    public bool IsInvisible => false;
+
+    /// <inheritdoc />
     public DeathInformation? LastDeath
     {
         get
@@ -123,7 +126,8 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
     /// <summary>Gets the random source.</summary>
     protected IRandomizer Randomizer { get; }
 
-    private bool IsOnMap => this._presence.Map == this.CurrentMap;
+    /// <summary>Gets a value indicating whether it is on the map, dead or alive.</summary>
+    protected bool IsOnMap => this._presence.Map == this.CurrentMap;
 
     private int MaximumHealth => Math.Max(1, (int)this.Attributes[Stats.MaximumHealth]);
 
@@ -133,7 +137,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
     /// </remarks>
     /// <returns>The task.</returns>
     /// <exception cref="InvalidOperationException">It's already on the map.</exception>
-    public async ValueTask SpawnAsync()
+    public virtual async ValueTask SpawnAsync()
     {
         if (this.IsOnMap)
         {
@@ -197,6 +201,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
             }
         }
 
+        this.OnHit(responsible);
         this._views.Start();
         await WorkQueue.WaitAsync(shown).ConfigureAwait(false);
         if (death is not null)
@@ -210,6 +215,17 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
     {
         this.Dispose(true);
         GC.SuppressFinalize(this);
+    }
+
+    /// <summary>Is called when a life begins, already at its new place, but before it is shown. It must not use the map.</summary>
+    protected virtual void OnRevived()
+    {
+    }
+
+    /// <summary>Is called after each hit. It must not wait for anything.</summary>
+    /// <param name="attacker">Who is responsible for the hit.</param>
+    protected virtual void OnHit(ICombatant attacker)
+    {
     }
 
     /// <summary>Is called once for each death, before it can come back. An error is logged.</summary>
@@ -248,6 +264,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
     private void Revive()
     {
         this.Rotation = this.SpawnArea.Direction;
+        this.OnRevived();
         var maximum = this.MaximumHealth;
         lock (this._lock)
         {

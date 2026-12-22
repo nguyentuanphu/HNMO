@@ -1,0 +1,181 @@
+// <copyright file="Monster.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic.NPC;
+
+using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Views.World;
+using HNMO.Pathfinding;
+using Microsoft.Extensions.Logging;
+
+/// <summary>
+/// A monster, which walks and attacks. Guards and summoned monsters are monsters, too.
+/// </summary>
+/// <remarks>
+/// It begins to act one move delay after it appeared.
+/// Unconfirmed: a frozen monster doesn't walk, but attacks; stunned or asleep it does nothing.
+/// </remarks>
+public class Monster : AttackableNpcBase, IAttacker, ISupportWalk, IMovable, IWalkerSubject
+{
+    private readonly RealmKind _realm;
+    private readonly INpcIntelligence _intelligence;
+    private readonly Walker _walker;
+    private readonly NpcHeartbeat _heartbeat;
+    private WalkingStep _firstStep;
+
+    /// <summary>Initializes a new instance of the <see cref="Monster"/> class.</summary>
+    /// <param name="spawnArea">The area where it appears.</param>
+    /// <param name="definition">The kind of monster.</param>
+    /// <param name="map">The map.</param>
+    /// <param name="realm">The realm.</param>
+    /// <param name="intelligence">Creates what decides for it; by default a <see cref="BasicMonsterIntelligence"/>.</param>
+    /// <param name="clock">The clock; by default the one of the system.</param>
+    /// <param name="randomizer">The random source; by default the static one.</param>
+    public Monster(
+        MonsterSpawnArea spawnArea,
+        MonsterDefinition definition,
+        GameMap map,
+        RealmKind realm,
+        Func<Monster, INpcIntelligence>? intelligence = null,
+        IClock? clock = null,
+        IRandomizer? randomizer = null)
+        : base(spawnArea, definition, map, clock, randomizer)
+    {
+        this._realm = realm;
+        this._walker = new(this, false, clock);
+        this._heartbeat = new(clock ?? SystemClock.Instance, map.Logger, this.ActAsync);
+        this._intelligence = intelligence?.Invoke(this) ?? new BasicMonsterIntelligence(this);
+    }
+
+    /// <summary>Gets the player who summoned it, if there is one.</summary>
+    public ICombatant? SummonedBy { get; init; }
+
+    /// <inheritdoc />
+    public override CombatantKind Kind => this.SummonedBy is null ? CombatantKind.Monster : CombatantKind.SummonedMonster;
+
+    /// <inheritdoc />
+    public override ICombatant? Owner => this.SummonedBy;
+
+    /// <inheritdoc />
+    public bool IsWalking => this._walker.IsWalking;
+
+    /// <inheritdoc />
+    public Point WalkTarget => this._walker.WalkTarget;
+
+    /// <summary>Gets the tile where this life began.</summary>
+    public Point Origin { get; private set; }
+
+    /// <summary>Gets a value indicating whether it can attack.</summary>
+    public bool CanAttack => this.IsAlive && !this.Has(Stats.IsStunned) && !this.Has(Stats.IsAsleep);
+
+    /// <summary>Gets a value indicating whether it can walk.</summary>
+    public bool CanWalk => this.CanAttack && !this.Has(Stats.IsFrozen);
+
+    /// <inheritdoc />
+    bool IWalkerSubject.IsActive => this.IsAlive;
+
+    /// <summary>Gets the random source for the decisions.</summary>
+    internal IRandomizer Random => this.Randomizer;
+
+    /// <inheritdoc />
+    public override async ValueTask SpawnAsync()
+    {
+        await base.SpawnAsync().ConfigureAwait(false);
+        this._heartbeat.Start(this.Definition.MoveDelay);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>Nothing happens if it can't walk.</remarks>
+    public ValueTask WalkToAsync(Point target, ReadOnlyMemory<WalkingStep> steps)
+    {
+        if (this.CanWalk && !steps.IsEmpty)
+        {
+            this._firstStep = steps.Span[0];
+            this._walker.Start(this._walker.Prepare(target, steps));
+        }
+
+        return default;
+    }
+
+    /// <summary>Gets the time which a step takes at the current speed.</summary>
+    /// <param name="step">The step.</param>
+    /// <returns>The time.</returns>
+    public TimeSpan GetStepDelay(WalkingStep step) => StepDelays.ForMonster(this.Definition.MoveDelay, this.Attributes[Stats.MovementSpeedFactor], step);
+
+    /// <inheritdoc />
+    public async ValueTask MoveAsync(Point target)
+    {
+        this._walker.Stop();
+        await this.CurrentMap.MoveAsync(this, target, MoveType.Instant).ConfigureAwait(false);
+    }
+
+    /// <summary>Turns to a target and attacks it.</summary>
+    /// <param name="target">The target.</param>
+    /// <returns>The task.</returns>
+    public async ValueTask AttackAsync(IAttackable target)
+    {
+        if (!this.CanAttack)
+        {
+            return;
+        }
+
+        if (this.Position != target.Position)
+        {
+            this.Rotation = this.Position.GetDirectionTo(target.Position);
+        }
+
+        await NpcAttack.ExecuteAsync(this, target, this._realm, this.Randomizer).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    void IWalkerSubject.TakeStep(WalkingStep step)
+    {
+        // Something else may have moved it in between.
+        if (this.Position == step.From)
+        {
+            this.Position = step.To;
+            this.Rotation = step.Direction;
+        }
+    }
+
+    /// <inheritdoc />
+    async ValueTask IWalkerSubject.OnStepPerformedAsync(WalkingStep step, TimeSpan delay)
+        => await this.CurrentMap.UpdatePositionAsync(this, step == this._firstStep ? MoveNotice.Everybody : MoveNotice.Nobody).ConfigureAwait(false);
+
+    /// <inheritdoc />
+    void IWalkerSubject.OnWalkFailed(Exception exception)
+        => this.CurrentMap.Logger.LogError(exception, "The walk of monster {Number} failed.", this.Definition.Number);
+
+    /// <inheritdoc />
+    protected override void OnRevived()
+    {
+        this._walker.Stop();
+        this._intelligence.Forget();
+        this.Origin = this.Position;
+    }
+
+    /// <inheritdoc />
+    protected override void OnHit(ICombatant attacker) => this._intelligence.RegisterHit(attacker);
+
+    /// <inheritdoc />
+    protected override void Dispose(bool disposing)
+    {
+        this._heartbeat.Dispose();
+        this._walker.Dispose();
+        base.Dispose(disposing);
+    }
+
+    private bool Has(AttributeSystem.AttributeDefinition effect) => this.Attributes[effect] > 0;
+
+    private async ValueTask<TimeSpan?> ActAsync()
+    {
+        if (!this.IsOnMap)
+        {
+            return null;
+        }
+
+        return this.IsAlive ? await this._intelligence.ActAsync().ConfigureAwait(false) : this.Definition.MoveDelay;
+    }
+}

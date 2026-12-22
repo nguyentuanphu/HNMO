@@ -121,6 +121,15 @@ public sealed class BucketAreaOfInterestManager : IAreaOfInterestManager
         }
     }
 
+    /// <inheritdoc />
+    public IReadOnlyList<ILocateable> GetObjectsAround(Point center, int range)
+    {
+        lock (this._lock)
+        {
+            return [.. this._map.GetBucketsInRange(center, range).SelectMany(x => x)];
+        }
+    }
+
     /// <summary>Puts an object into the bucket of its position.</summary>
     /// <returns>The other observers who see the object before and after.</returns>
     private List<Entry> ChangeBucket(Entry entry, Change change)

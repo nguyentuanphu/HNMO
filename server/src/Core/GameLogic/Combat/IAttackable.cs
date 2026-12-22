@@ -12,6 +12,9 @@ public interface IAttackable : ILocateable, ICombatTarget
     /// <summary>Gets the magic effects.</summary>
     MagicEffectsList MagicEffectList { get; }
 
+    /// <summary>Gets a value indicating whether monsters don't notice it, such as an invisible game master.</summary>
+    bool IsInvisible { get; }
+
     /// <summary>Gets a value indicating whether a teleport is running. A walk stops then.</summary>
     bool IsTeleporting { get; }
 

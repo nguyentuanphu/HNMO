@@ -1,0 +1,45 @@
+// <copyright file="NpcAttack.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic.NPC;
+
+using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.Views.World;
+using HNMO.Pathfinding;
+
+/// <summary>
+/// The attack of a monster or a trap.
+/// </summary>
+/// <remarks>
+/// Unconfirmed: distances are rounded down, so that a diagonal neighbour is at distance 1.
+/// Not here yet: the effects of the attack skill, and the settings of the host which change damage.
+/// </remarks>
+internal static class NpcAttack
+{
+    /// <summary>Determines whether a tile is in range of another one.</summary>
+    /// <param name="from">The first tile.</param>
+    /// <param name="to">The second tile.</param>
+    /// <param name="range">The range.</param>
+    /// <returns><c>true</c> if it's in range.</returns>
+    public static bool IsInRange(Point from, Point to, int range) => (int)from.EuclideanDistanceTo(to) <= range;
+
+    /// <summary>Shows the attack and hits the target.</summary>
+    /// <typeparam name="TAttacker">The type of the attacker.</typeparam>
+    /// <param name="attacker">The attacker.</param>
+    /// <param name="target">The target.</param>
+    /// <param name="realm">The realm.</param>
+    /// <param name="randomizer">The random source.</param>
+    /// <returns>The task.</returns>
+    public static async ValueTask ExecuteAsync<TAttacker>(TAttacker attacker, IAttackable target, RealmKind realm, IRandomizer randomizer)
+        where TAttacker : NonPlayerCharacter, IAttacker
+    {
+        var skill = attacker.Definition.AttackSkill is { } definition ? new AttackSkill(definition.DamageType, definition.AttackDamage) : null;
+        var attack = new Attack(realm, attacker, target, skill) { MapNumber = attacker.CurrentMap.Definition.Number };
+        var hit = DamageCalculator.CalculateHit(attack, randomizer);
+        await attacker.ForEachWorldObserverAsync<IShowAnimationPlugIn>(
+            x => x.ShowMonsterAttackAnimationAsync(attacker, target, attacker.Rotation),
+            false).ConfigureAwait(false);
+        await target.TakeHitAsync(hit, attacker).ConfigureAwait(false);
+    }
+}

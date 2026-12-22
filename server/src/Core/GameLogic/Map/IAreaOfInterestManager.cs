@@ -21,6 +21,12 @@ public interface IAreaOfInterestManager
     /// <exception cref="InvalidOperationException">The object is already there.</exception>
     AreaChange Add(ILocateable obj);
 
+    /// <summary>Gets the objects in the sectors around a tile. Some of them can be further away than the range.</summary>
+    /// <param name="center">The tile.</param>
+    /// <param name="range">The range.</param>
+    /// <returns>The objects, sector by sector.</returns>
+    IReadOnlyList<ILocateable> GetObjectsAround(Point center, int range);
+
     /// <summary>Removes an object.</summary>
     /// <param name="obj">The object.</param>
     /// <returns>The change; <c>null</c> if the object isn't there.</returns>

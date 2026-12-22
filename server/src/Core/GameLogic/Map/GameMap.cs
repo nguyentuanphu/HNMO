@@ -139,6 +139,14 @@ public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaO
     public ValueTask<bool> UpdatePositionAsync(ILocateable obj, MoveNotice notice = MoveNotice.Nobody)
         => ShowAsync(this._areaOfInterest.Move(obj, null, MoveType.Walk, notice));
 
+    /// <summary>Gets everybody around a tile who can be attacked, sector by sector.</summary>
+    /// <remarks>Unconfirmed: the distance is rounded down, and the dead aren't left out.</remarks>
+    /// <param name="center">The tile.</param>
+    /// <param name="range">The largest distance.</param>
+    /// <returns>Those who are there at the moment.</returns>
+    public IReadOnlyList<IAttackable> GetAttackablesInRange(Point center, int range)
+        => [.. this._areaOfInterest.GetObjectsAround(center, range).OfType<IAttackable>().Where(x => (int)center.EuclideanDistanceTo(x.Position) <= range)];
+
     /// <summary>Takes an object out of everybody's view and puts it back as new, with the same number. Plug-ins aren't told.</summary>
     /// <param name="obj">The object.</param>
     /// <param name="change">Changes the object, also its position, while nobody sees it. It must not use the map.</param>

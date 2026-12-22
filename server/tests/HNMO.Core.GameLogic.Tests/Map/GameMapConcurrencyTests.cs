@@ -336,6 +336,8 @@ internal class GameMapConcurrencyTests
             return this._area.Add(obj);
         }
 
+        public IReadOnlyList<ILocateable> GetObjectsAround(Point center, int range) => this._area.GetObjectsAround(center, range);
+
         public AreaChange? Remove(ILocateable obj) => this._area.Remove(obj);
 
         public AreaChange? Move(ILocateable obj, Point? target, MoveType moveType, MoveNotice notice) => this._area.Move(obj, target, moveType, notice);
