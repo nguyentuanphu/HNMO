@@ -138,6 +138,70 @@ internal class LocalizedStringResourcesTests
         Assert.That(text.IsUnchangedSinceSourceStamp);
     }
 
+    /// <summary>An English translation without a text must not remove the neutral text.</summary>
+    [Test]
+    public void MissingEnglishTranslationsKeepTheNeutralText()
+    {
+        var resources = new TestResourceManager
+        {
+            [string.Empty, "a"] = "Colour",
+            [string.Empty, "b"] = "Sword",
+            [string.Empty, "c"] = "Shield",
+            ["en-GB", "a"] = "Colour GB",
+            ["en-GB", "c"] = string.Empty,
+            ["vi", "b"] = "Kiếm",
+        };
+
+        Assert.That(new[] { "a", "b", "c" }.Select(key => resources.GetLocalizedString(key).Value), Is.EqualTo(new[] { "Colour GB", "Sword||vi=Kiếm", "Shield" }));
+    }
+
+    /// <summary>Only the neutral resources decide whether a key exists.</summary>
+    [Test]
+    [SetUICulture("vi-VN")]
+    public void ATranslationAloneIsNoResource()
+    {
+        var resources = new TestResourceManager { [string.Empty, "a"] = "Sword", ["vi", "b"] = "Kiếm" };
+        Assert.That(() => resources.GetLocalizedString("b"), Throws.TypeOf<ArgumentException>());
+    }
+
+    [Test]
+    public void CulturesCannotBeChanged()
+    {
+        var resources = new TestResourceManager { ["vi", "a"] = "Kiếm" };
+        Assert.That(((ICollection<CultureInfo>)resources.AvailableCultures).IsReadOnly);
+    }
+
+    [Test]
+    public void TheFirstNameOfASourceCounts()
+    {
+        var (first, second) = (NewName(), NewName());
+        var resources = new TestResourceManager();
+        LocalizedStringResources.Register(first, resources);
+        LocalizedStringResources.Register(second, resources);
+
+        Assert.That(LocalizedStringResources.TryGetName(resources, out var name));
+        Assert.That(name, Is.EqualTo(first));
+        Assert.That(LocalizedStringResources.TryResolve($"{second}/a", out var source, out _));
+        Assert.That(source, Is.SameAs(resources));
+    }
+
+    [Test]
+    public void ResourceClassesCanHaveANonPublicManager()
+    {
+        Assert.That(LocalizedString.FromResource(() => HiddenTexts.Title).SourceKey, Is.EqualTo("HiddenTexts/Title"));
+    }
+
+    [Test]
+    public void ResourceClassesWithTheSameNameNeedARegistration()
+    {
+        Assert.That(LocalizedString.FromResource(() => First.SameName.Title).SourceKey, Is.EqualTo("SameName/Title"));
+        Assert.That(() => LocalizedString.FromResource(() => Second.SameName.Title), Throws.TypeOf<InvalidOperationException>());
+
+        var name = NewName();
+        LocalizedStringResources.Register(name, Second.SameName.ResourceManager);
+        Assert.That(LocalizedString.FromResource(() => Second.SameName.Title).SourceKey, Is.EqualTo($"{name}/Title"));
+    }
+
     [Test]
     public void ResourceFilesAreRead()
     {
@@ -193,5 +257,32 @@ internal class LocalizedStringResourcesTests
         public static ResourceManager ResourceManager { get; } = new TestResourceManager { [string.Empty, nameof(Title)] = "Title" };
 
         public static string Title => ResourceManager.GetString(nameof(Title))!;
+    }
+
+    private static class HiddenTexts
+    {
+        public static string Title => ResourceManager.GetString(nameof(Title))!;
+
+        private static ResourceManager ResourceManager { get; } = new TestResourceManager { [string.Empty, nameof(Title)] = "Title" };
+    }
+
+    private static class First
+    {
+        internal static class SameName
+        {
+            public static ResourceManager ResourceManager { get; } = new TestResourceManager { [string.Empty, nameof(Title)] = "First" };
+
+            public static string Title => ResourceManager.GetString(nameof(Title))!;
+        }
+    }
+
+    private static class Second
+    {
+        internal static class SameName
+        {
+            public static ResourceManager ResourceManager { get; } = new TestResourceManager { [string.Empty, nameof(Title)] = "Second" };
+
+            public static string Title => ResourceManager.GetString(nameof(Title))!;
+        }
     }
 }

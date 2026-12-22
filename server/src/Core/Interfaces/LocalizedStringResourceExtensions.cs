@@ -32,7 +32,10 @@ public static class LocalizedStringResourceExtensions
             var result = new LocalizedString(text);
             foreach (var culture in resourceManager.AvailableCultures)
             {
-                result = result.WithTranslation(culture, resourceManager.GetResourceSet(culture, true, false)?.GetString(key));
+                if (resourceManager.GetResourceSet(culture, true, false)?.GetString(key) is { Length: > 0 } translation)
+                {
+                    result = result.WithTranslation(culture, translation);
+                }
             }
 
             return LocalizedStringResources.TryGetName(resourceManager, out var name)

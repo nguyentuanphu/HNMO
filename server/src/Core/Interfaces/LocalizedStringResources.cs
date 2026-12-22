@@ -99,12 +99,13 @@ public static class LocalizedStringResources
 
     /// <summary>Finds the cultures which have resources of their own, ordered by name.</summary>
     /// <param name="resourceManager">The resources.</param>
-    /// <returns>The cultures, without the neutral resources.</returns>
+    /// <returns>The cultures, without the invariant one.</returns>
     internal static IReadOnlyList<CultureInfo> GetCultures(ResourceManager resourceManager)
     {
         return Cultures.GetValue(resourceManager, source => CultureInfo.GetCultures(CultureTypes.AllCultures)
             .Where(x => x.Name.Length > 0 && source.GetResourceSet(x, true, false) is not null)
             .OrderBy(x => x.Name, StringComparer.Ordinal)
-            .ToList());
+            .ToList()
+            .AsReadOnly());
     }
 }

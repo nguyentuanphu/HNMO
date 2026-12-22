@@ -104,6 +104,36 @@ internal class ItemTextTests
         Assert.That(item.ToString(), Is.EqualTo("Slot 0: "));
     }
 
+    [Test]
+    [SetCulture("vi-VN")]
+    public void NamesOfOtherPartsAreTranslated()
+    {
+        var item = new TestItem();
+        var set = new ItemSetGroup { Name = "Hyon||vi=Bộ Hyon" };
+        item.ItemSetGroups.Add(new() { AncientSetDiscriminator = 1, ItemSetGroup = set });
+
+        Assert.That(item.ToString(), Is.EqualTo("Slot 0: Bộ Hyon "));
+        Assert.That(new ItemOfItemSet { ItemSetGroup = set, ItemDefinition = new() { Name = "Blade||vi=Kiếm" } }.Name, Is.EqualTo("Bộ Hyon Kiếm"));
+        Assert.That(new ItemOptionDefinition { Name = "Luck||vi=May mắn" }.ToString(), Is.EqualTo("May mắn"));
+        Assert.That(new ItemOptionType { Name = "Luck||vi=May mắn" }.ToString(), Is.EqualTo("May mắn"));
+        Assert.That(new SkillEntry { Skill = new() { Name = "Lightning||vi=Sét" } }.ToString(), Is.EqualTo("Sét"));
+        Assert.That(new SkillEntry { Skill = new() { Name = "Lightning||vi=Sét" }, Level = 1 }.ToString(), Is.EqualTo("Sét, Level: 1"));
+    }
+
+    [Test]
+    public void SocketsAreOnlyNamedWhenThereAreSome()
+    {
+        var texts = new[] { -1, 0, 1 }.Select(count => new TestItem { SocketCount = count }.ToString());
+        Assert.That(texts, Is.EqualTo(new[] { "Slot 0: ", "Slot 0: ", "Slot 0: +1S" }));
+    }
+
+    [Test]
+    public void SpacesOfNamesByLevelStay()
+    {
+        var definition = new ItemDefinition { Name = "a ; b" };
+        Assert.That(new byte[] { 0, 1 }.Select(definition.GetNameForLevel), Is.EqualTo(new[] { "a ", " b" }));
+    }
+
     /// <summary>The level type decides whether the level of the item or of the link counts.</summary>
     /// <param name="levelType">The level type.</param>
     /// <param name="itemLevel">The level of the item.</param>

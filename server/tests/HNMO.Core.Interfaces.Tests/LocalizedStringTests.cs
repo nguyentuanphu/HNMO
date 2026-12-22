@@ -15,6 +15,15 @@ using System.Text.Json.Serialization;
 [TestFixture]
 internal class LocalizedStringTests
 {
+    /// <summary>The Turkish lower case of I is another letter.</summary>
+    [Test]
+    [SetCulture("tr-TR")]
+    public void HashDoesNotDependOnTheCulture()
+    {
+        var hashes = new[] { "a||VI=1||ID=2", "a||vi=1||id=2" }.Select(value => new LocalizedString(value).ComputeContentHash()).ToArray();
+        Assert.That(hashes[0], Is.EqualTo(hashes[1]));
+    }
+
     private static readonly CultureInfo English = new("en");
 
     private static readonly CultureInfo Vietnamese = new("vi");
