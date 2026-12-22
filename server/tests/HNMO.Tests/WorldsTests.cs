@@ -27,7 +27,7 @@ public sealed class WorldsTests
     [Test]
     public async ValueTask CreatesWorldsFromTemplateWithFreshAndCopiedCharactersAsync()
     {
-        var registry = new WorldRegistryService();
+        var registry = new WorldRegistryService { IsCharacterTransferAvailable = true };
         registry.EnsureDefaultWorld([0, 1]);
 
         var srcDb = CreateSeededProvider(expRate: 10.0f, accountLogin: "heroacc", charName: "BladeOne", level: 120);
@@ -167,11 +167,49 @@ public sealed class WorldsTests
         Assert.ThrowsAsync<NotSupportedException>(async () =>
             await registry.TransferCharacterOnceAsync("main", "s2", "alice", "MuseElf", "gm-one").ConfigureAwait(false));
 
+        await AssertNothingMovedAsync(source, target).ConfigureAwait(false);
+        Assert.That(registry.GetTransfers(), Is.Empty);
+    }
+
+    /// <summary>
+    /// As long as the copy isn't complete, a new world with the characters of its template is refused: no world is created
+    /// and the originals keep their items. A new world without characters still works.
+    /// </summary>
+    /// <param name="season">The season of the template world.</param>
+    /// <returns>The task.</returns>
+    [TestCase(WorldSeason.Season6)]
+    [TestCase(WorldSeason.Season9)]
+    [TestCase(WorldSeason.Arena)]
+    [TestCase(WorldSeason.Classic)]
+    public async ValueTask NewWorldWithCopiedCharactersIsRefusedUntilTheCopyIsCompleteAsync(WorldSeason season)
+    {
+        var registry = new WorldRegistryService();
+        registry.UpsertWorld(new WorldDefinition { WorldId = "main", NameEn = "Main", Season = season, ServerIds = [0] });
+        var source = CreateSeededProvider(expRate: 1.0f, accountLogin: "alice", charName: "MuseElf", level: 250);
+        var target = CreateEmptyConfigProvider(maxSlots: 5);
+        registry.RegisterWorldContextProvider("main", source);
+        registry.RegisterWorldContextProvider("s2", target);
+
+        Assert.ThrowsAsync<NotSupportedException>(async () =>
+            await registry.CreateWorldFromTemplateAsync(new WorldTemplateCreateRequest { SourceWorldId = "main", NewWorldId = "s2", Mode = WorldTemplateMode.CopiedCharacters }).ConfigureAwait(false));
+
+        await AssertNothingMovedAsync(source, target).ConfigureAwait(false);
+        Assert.That(registry.GetWorlds().Select(w => w.WorldId), Is.EqualTo(new[] { "main" }));
+
+        await registry.CreateWorldFromTemplateAsync(new WorldTemplateCreateRequest { SourceWorldId = "main", NewWorldId = "s2", Mode = WorldTemplateMode.Fresh }).ConfigureAwait(false);
+        await AssertNothingMovedAsync(source, target).ConfigureAwait(false);
+        Assert.That(registry.GetWorlds().Select(w => w.WorldId), Is.EquivalentTo(new[] { "main", "s2" }));
+    }
+
+    private static async ValueTask AssertNothingMovedAsync(InMemoryPersistenceContextProvider source, InMemoryPersistenceContextProvider target)
+    {
         using var sourceCheck = source.CreateNewContext();
         using var targetCheck = target.CreateNewContext();
-        Assert.That((await sourceCheck.GetAsync<Account>().ConfigureAwait(false)).SelectMany(a => a.Characters).Select(c => c.Name), Is.EqualTo(new[] { "MuseElf" }));
+        var character = (await sourceCheck.GetAsync<Account>().ConfigureAwait(false)).SelectMany(a => a.Characters).Single();
+        Assert.That(character.Name, Is.EqualTo("MuseElf"));
+        Assert.That(character.Inventory!.Items.Select(i => i.ItemSlot), Is.EqualTo(new byte[] { 12 }));
+        Assert.That(character.Inventory.Money, Is.EqualTo(5000));
         Assert.That(await targetCheck.GetAsync<Account>().ConfigureAwait(false), Is.Empty);
-        Assert.That(registry.GetTransfers(), Is.Empty);
     }
 
     private static InMemoryPersistenceContextProvider CreateSeededProvider(float expRate, string accountLogin, string charName, int level)
@@ -201,6 +239,11 @@ public sealed class WorldsTests
         ch.CurrentMap = map;
         ch.Experience = 10000;
         ch.LevelUpPoints = level;
+        ch.Inventory = ctx.CreateNew<ItemStorage>();
+        ch.Inventory.Money = 5000;
+        var item = ctx.CreateNew<Item>();
+        item.ItemSlot = 12;
+        ch.Inventory.Items.Add(item);
         acc.Characters.Add(ch);
         ctx.SaveChangesAsync().AsTask().GetAwaiter().GetResult();
         return provider;
