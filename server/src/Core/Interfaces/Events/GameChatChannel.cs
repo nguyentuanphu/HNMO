@@ -7,24 +7,12 @@ namespace HNMO.Interfaces;
 /// <summary>The channel of a chat message.</summary>
 public enum GameChatChannel
 {
-    /// <summary>The public chat.</summary>
-    Public = 0,
+    /// <summary>The chat of a guild.</summary>
+    Guild = 0,
 
-    /// <summary>To one player.</summary>
-    Whisper = 1,
+    /// <summary>The chat of an alliance.</summary>
+    Alliance = 1,
 
-    /// <summary>To the party.</summary>
-    Party = 2,
-
-    /// <summary>To the guild.</summary>
-    Guild = 3,
-
-    /// <summary>To the alliance.</summary>
-    Alliance = 4,
-
-    /// <summary>To the gens.</summary>
-    Gens = 5,
-
-    /// <summary>To all players.</summary>
-    Global = 6,
+    /// <summary>The chat of the world.</summary>
+    World = 2,
 }

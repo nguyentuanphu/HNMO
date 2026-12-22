@@ -5,7 +5,6 @@
 namespace HNMO.Interfaces;
 
 /// <summary>The settings of a connect server.</summary>
-/// <remarks>Unconfirmed: the two specs differ in some names and in the type of <see cref="ServerId"/>. This is the version which the data model has, too.</remarks>
 public interface IConnectServerSettings
 {
     /// <summary>Gets the identifier of the configuration.</summary>

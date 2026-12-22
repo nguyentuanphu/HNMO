@@ -10,7 +10,6 @@ namespace HNMO.Interfaces;
 /// <param name="clientName">The name of the client.</param>
 /// <param name="hostAddress">The address of the chat server.</param>
 /// <param name="authenticationToken">The token which the client has to send.</param>
-/// <remarks>Unconfirmed: the two specs differ in the types of the numbers and in the order of the last two texts. Name these two when calling it.</remarks>
 public class ChatServerAuthenticationInfo(byte index, ushort roomId, string clientName, string hostAddress, string authenticationToken)
 {
     private static readonly TimeSpan ValidDuration = TimeSpan.FromSeconds(30);

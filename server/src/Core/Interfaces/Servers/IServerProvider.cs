@@ -10,5 +10,5 @@ using System.ComponentModel;
 public interface IServerProvider : INotifyPropertyChanged
 {
     /// <summary>Gets the servers.</summary>
-    ICollection<IManageableServer> Servers { get; }
+    IList<IManageableServer> Servers { get; }
 }

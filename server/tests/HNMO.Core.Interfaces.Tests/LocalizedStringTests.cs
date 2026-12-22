@@ -153,7 +153,27 @@ internal class LocalizedStringTests
     [TestCase("fr-FR", "Blood Castle")]
     public void TranslationsOfTheVectorAreFound(string culture, string expected)
     {
-        Assert.That(new LocalizedString("Blood Castle||vi-VN=Huyet Lau||@src:13ea458c").GetTranslation(new(culture)), Is.EqualTo(expected));
+        Assert.That(new LocalizedString("Blood Castle||vi-VN=Huyet Lau||@src=MapNames/BloodCastle||@stamp=4bd0f40d").GetTranslation(new(culture)), Is.EqualTo(expected));
+    }
+
+    /// <summary>LOC-02 of the analyzer-interfaces-startup spec.</summary>
+    [Test]
+    public void StampOfTheVectorDetectsEdits()
+    {
+        var stamped = new LocalizedString("Blood Castle||vi=Huyet Lau||@stamp=4bd0f40d");
+        var edited = new LocalizedString("Lorencia||vi=Huyet Lau||@stamp=4bd0f40d");
+        Assert.That(new LocalizedString(string.Empty).ComputeContentHash(), Is.EqualTo("6e340b9c"));
+        Assert.That((stamped.ComputeContentHash(), stamped.IsUnchangedSinceSourceStamp), Is.EqualTo(("4bd0f40d", true)));
+        Assert.That((edited.ComputeContentHash(), edited.IsUnchangedSinceSourceStamp), Is.EqualTo(("1c79d59b", false)));
+    }
+
+    /// <summary>LOC-03 of the analyzer-interfaces-startup spec.</summary>
+    [Test]
+    public void MetadataOfTheVectorIsNoTranslation()
+    {
+        var text = new LocalizedString("Lorencia||vi=Lorencia||@src=MapNames/Lorencia||@stamp=1c79d59b");
+        Assert.That((text.SourceKey, text.SourceStamp), Is.EqualTo(("MapNames/Lorencia", "1c79d59b")));
+        Assert.That(text.GetTranslations().Select(x => x.Key), Is.EqualTo(new[] { "vi" }));
     }
 
     /// <summary>On some systems, the parents of a culture do not lead to its language.</summary>

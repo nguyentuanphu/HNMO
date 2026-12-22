@@ -5,14 +5,19 @@
 namespace HNMO.Interfaces;
 
 /// <summary>Game servers didn't start again.</summary>
-/// <param name="failedServerIds">The identifiers of these servers.</param>
-/// <param name="rolledBack">If set to <c>true</c>, the servers which had started were stopped again.</param>
-public class GameServerRestartException(IReadOnlyList<byte> failedServerIds, bool rolledBack)
-    : InvalidOperationException($"These game servers didn't start again: {string.Join(", ", failedServerIds)}.")
+/// <param name="failedCount">The number of these servers.</param>
+/// <param name="totalCount">The number of all servers which had to start.</param>
+/// <param name="failedServers">The names of the servers which didn't start.</param>
+/// <remarks>Unconfirmed: the parameters and the message aren't specified.</remarks>
+public class GameServerRestartException(int failedCount, int totalCount, IReadOnlyList<string> failedServers)
+    : InvalidOperationException($"{failedCount} of {totalCount} game servers didn't start again: {string.Join(", ", failedServers)}.")
 {
-    /// <summary>Gets the identifiers of the servers which didn't start.</summary>
-    public IReadOnlyList<byte> FailedServerIds { get; } = failedServerIds;
+    /// <summary>Gets the number of servers which didn't start.</summary>
+    public int FailedCount { get; } = failedCount;
 
-    /// <summary>Gets a value indicating whether the servers which had started were stopped again.</summary>
-    public bool RolledBack { get; } = rolledBack;
+    /// <summary>Gets the number of all servers which had to start.</summary>
+    public int TotalCount { get; } = totalCount;
+
+    /// <summary>Gets the names of the servers which didn't start.</summary>
+    public IReadOnlyList<string> FailedServers { get; } = failedServers;
 }

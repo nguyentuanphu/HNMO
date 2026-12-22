@@ -4,8 +4,6 @@
 
 namespace HNMO.Interfaces;
 
-using System.Threading;
-
 /// <summary>Adds, removes and restarts game servers.</summary>
 public interface IGameServerInstanceManager
 {
@@ -20,10 +18,9 @@ public interface IGameServerInstanceManager
     ValueTask RemoveGameServerAsync(byte serverId);
 
     /// <summary>Restarts all game servers.</summary>
-    /// <param name="reloadConfiguration">If set to <c>true</c>, the configuration is loaded again.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <param name="onDatabaseInit">If set to <c>true</c>, the reason is that the database was initialized.</param>
     /// <returns>The task.</returns>
     /// <exception cref="RestartInProgressException">Another restart is running.</exception>
     /// <exception cref="GameServerRestartException">At least one server didn't start in time.</exception>
-    ValueTask RestartAllAsync(bool reloadConfiguration, CancellationToken cancellationToken = default);
+    ValueTask RestartAllAsync(bool onDatabaseInit);
 }

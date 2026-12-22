@@ -4,12 +4,10 @@
 
 namespace HNMO.Interfaces;
 
-using System.Threading;
-
 /// <summary>A server on which players play.</summary>
 /// <remarks>
-/// Unconfirmed: one spec also has the context of the game here, but others give it by an own interface. The return types of the callbacks
-/// aren't specified.
+/// Unconfirmed: the return types of the methods without a given result, and what the three methods with a default do when a server doesn't
+/// have its own version. Only their signatures and that they have a default are specified.
 /// </remarks>
 public interface IGameServer : IManageableServer, IFriendSystemSubscriber
 {
@@ -25,15 +23,25 @@ public interface IGameServer : IManageableServer, IFriendSystemSubscriber
     /// <returns>The task.</returns>
     ValueTask PlayerAlreadyLoggedInAsync(byte serverId, string loginName);
 
-    /// <summary>Determines whether a player is connected.</summary>
-    /// <param name="playerName">The name of the character.</param>
-    /// <returns><c>true</c>, if the player is connected.</returns>
-    ValueTask<bool> IsPlayerConnectedAsync(string playerName);
+    /// <summary>Sends a message to the members of a guild.</summary>
+    /// <param name="guildId">The identifier of the guild.</param>
+    /// <param name="sender">The name of the sender.</param>
+    /// <param name="message">The message.</param>
+    /// <returns>The task.</returns>
+    ValueTask GuildChatMessageAsync(uint guildId, string sender, string message);
 
-    /// <summary>Determines whether an account is online.</summary>
-    /// <param name="accountName">The login name.</param>
-    /// <returns><c>true</c>, if the account is online.</returns>
-    ValueTask<bool> IsAccountOnlineAsync(string accountName);
+    /// <summary>Sends a message to the members of an alliance.</summary>
+    /// <param name="guildId">The identifier of the guild of the sender.</param>
+    /// <param name="sender">The name of the sender.</param>
+    /// <param name="message">The message.</param>
+    /// <returns>The task.</returns>
+    ValueTask AllianceChatMessageAsync(uint guildId, string sender, string message);
+
+    /// <summary>Sends a message to the world.</summary>
+    /// <param name="sender">The name of the sender.</param>
+    /// <param name="message">The message.</param>
+    /// <returns>The task.</returns>
+    ValueTask WorldChatMessageAsync(string sender, string message);
 
     /// <summary>Disconnects a player.</summary>
     /// <param name="playerName">The name of the character.</param>
@@ -45,11 +53,12 @@ public interface IGameServer : IManageableServer, IFriendSystemSubscriber
     /// <returns><c>true</c>, if the account was disconnected.</returns>
     ValueTask<bool> DisconnectAccountAsync(string accountName);
 
-    /// <summary>Disconnects an account and tells the reason.</summary>
+    /// <summary>Disconnects an account, tells the reason and blocks it for a while.</summary>
     /// <param name="accountName">The login name.</param>
     /// <param name="reason">The reason.</param>
+    /// <param name="blockMinutes">The minutes for which it is blocked.</param>
     /// <returns><c>true</c>, if the account was disconnected.</returns>
-    ValueTask<bool> DisconnectAccountAsync(string accountName, string? reason);
+    ValueTask<bool> DisconnectAccountAsync(string accountName, string? reason, int blockMinutes = 0) => this.DisconnectAccountAsync(accountName);
 
     /// <summary>Bans a player.</summary>
     /// <param name="playerName">The name of the character.</param>
@@ -58,9 +67,9 @@ public interface IGameServer : IManageableServer, IFriendSystemSubscriber
 
     /// <summary>Tells a player the guild and the position in it.</summary>
     /// <param name="characterName">The name of the character.</param>
-    /// <param name="status">The guild and the position.</param>
+    /// <param name="guildStatus">The guild and the position.</param>
     /// <returns>The task.</returns>
-    ValueTask AssignGuildToPlayerAsync(string characterName, GuildMemberStatus status);
+    ValueTask AssignGuildToPlayerAsync(string characterName, GuildMemberStatus guildStatus);
 
     /// <summary>Handles that a player was removed from the guild.</summary>
     /// <param name="playerName">The name of the character.</param>
@@ -86,26 +95,19 @@ public interface IGameServer : IManageableServer, IFriendSystemSubscriber
 
     /// <summary>Handles that two guilds became rivals, or that they aren't rivals anymore.</summary>
     /// <param name="guildIdA">The identifier of the first guild.</param>
+    /// <param name="allianceGuildIdsA">The guilds of its alliance.</param>
     /// <param name="guildIdB">The identifier of the second guild.</param>
+    /// <param name="allianceGuildIdsB">The guilds of its alliance.</param>
     /// <param name="created">If set to <c>true</c>, they are rivals now.</param>
     /// <returns>The task.</returns>
-    ValueTask GuildHostilityChangedAsync(uint guildIdA, uint guildIdB, bool created);
-
-    /// <summary>Shows a sliding notice to all players.</summary>
-    /// <param name="message">The message.</param>
-    /// <returns>The task.</returns>
-#pragma warning disable VSTHRD200 // The name is part of the contract.
-    ValueTask SlideNotice(string message);
-#pragma warning restore VSTHRD200
+    ValueTask GuildHostilityChangedAsync(uint guildIdA, IReadOnlyList<uint> allianceGuildIdsA, uint guildIdB, IReadOnlyList<uint> allianceGuildIdsB, bool created);
 
     /// <summary>Sends a notice about an update of the host.</summary>
-    /// <param name="englishMessage">The message in English.</param>
-    /// <param name="vietnameseMessage">The message in Vietnamese.</param>
-    /// <returns>The task.</returns>
-    ValueTask SendHostUpdateNoticeAsync(string englishMessage, string vietnameseMessage);
+    /// <param name="minutesLeft">The minutes until the update.</param>
+    /// <returns>A number. Unconfirmed: the number of players who got the notice.</returns>
+    ValueTask<int> SendHostUpdateNoticeAsync(int minutesLeft) => ValueTask.FromResult(0);
 
     /// <summary>Saves all players.</summary>
-    /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>A number. Unconfirmed: the number of saved players.</returns>
-    ValueTask<int> SaveAllPlayersAsync(CancellationToken cancellationToken = default);
+    ValueTask<int> SaveAllPlayersAsync() => ValueTask.FromResult(0);
 }

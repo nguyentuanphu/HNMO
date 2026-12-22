@@ -71,7 +71,7 @@ internal class ContractTests
             Is.EquivalentTo(new[]
             {
                 "Guild.Name", "Guild.Logo", "Guild.Notice", "Guild.Hostility", "Guild.AllianceGuild", "GuildListEntry.PlayerName",
-                "LetterHeader.SenderName", "LetterHeader.ReceiverName", "LetterHeader.Subject", "ItemSpecification.GrantedBy", "ItemSpecification.GrantReason",
+                "LetterHeader.SenderName", "LetterHeader.ReceiverName", "LetterHeader.Subject", "ItemSpecification.GrantedBy", "ItemSpecification.GrantReason", "GameServerAdminResult.Error",
                 "MiniGameEndedEvent.WinnerName", "InvasionStartedEvent.MapName", "CastleSiegeStateChangedEvent.DefendingAllianceName",
                 "MonsterItemDroppedEvent.KillerName", "ChatMessageEvent.TargetName", "CommunityHighlightEvent.SubjectName", "CommunityHighlightEvent.Detail",
             }));
@@ -79,12 +79,12 @@ internal class ContractTests
         var results = typeof(LocalizedString).Assembly.GetExportedTypes().Except(Texts)
             .SelectMany(type => type.GetMethods(Declared).Where(method => type.IsInterface && IsOptional(context.Create(method.ReturnParameter))))
             .Select(method => method.Name);
-        Assert.That(results, Is.EquivalentTo(new[] { "RegisterClientAsync", "GetGuildAsync", "GetPersistentGuildNameAsync", "ExecutePluginOperationAsync" }));
+        Assert.That(results, Is.EquivalentTo(new[] { "RegisterClientAsync", "GetGuildAsync", "GetPersistentGuildNameAsync" }));
         var parameters = typeof(LocalizedString).Assembly.GetExportedTypes().Where(type => type.IsInterface)
             .SelectMany(type => type.GetMethods(Declared)).SelectMany(method => method.GetParameters())
             .Where(parameter => IsOptional(context.Create(parameter)))
             .Select(parameter => $"{parameter.Member.Name} {parameter.Name}");
-        Assert.That(parameters, Is.EquivalentTo(new[] { "DisconnectAccountAsync reason", "ExecutePluginOperationAsync arguments" }));
+        Assert.That(parameters, Is.EquivalentTo(new[] { "DisconnectAccountAsync reason" }));
     }
 
     /// <summary>Gets whether a reference may be missing, also inside of a generic type.</summary>

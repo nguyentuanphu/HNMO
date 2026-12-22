@@ -5,6 +5,6 @@
 namespace HNMO.Interfaces;
 
 /// <summary>A part of the list of players.</summary>
+/// <param name="Items">The players of this part.</param>
 /// <param name="Total">The number of all players.</param>
-/// <param name="Players">The players of this part.</param>
-public sealed record LivePlayerPage(int Total, IReadOnlyList<LivePlayerInfo> Players);
+public sealed record LivePlayerPage(IReadOnlyList<LivePlayerInfo> Items, int Total);

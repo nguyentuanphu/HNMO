@@ -5,7 +5,6 @@
 namespace HNMO.Interfaces;
 
 /// <summary>A server for private chats.</summary>
-/// <remarks>Unconfirmed: only one spec has <see cref="GetIpAddressAsync"/>, and only the other one says that a registration can have no result.</remarks>
 public interface IChatServer : IManageableServer
 {
     /// <summary>Registers a client for a room.</summary>
@@ -20,8 +19,4 @@ public interface IChatServer : IManageableServer
     /// <returns>The identifier of the room.</returns>
     /// <exception cref="InvalidOperationException">There is no free identifier.</exception>
     ValueTask<ushort> CreateChatRoomAsync();
-
-    /// <summary>Gets the address for clients.</summary>
-    /// <returns>The address.</returns>
-    ValueTask<string> GetIpAddressAsync();
 }

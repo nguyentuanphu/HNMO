@@ -36,13 +36,26 @@ public interface IEventPublisher
     /// <returns>The task.</returns>
     ValueTask AllianceMessageAsync(uint guildId, string sender, string message);
 
+    /// <summary>Publishes a message to the world.</summary>
+    /// <param name="sender">The name of the sender.</param>
+    /// <param name="message">The message.</param>
+    /// <returns>The task.</returns>
+    ValueTask WorldChatMessageAsync(string sender, string message);
+
+    /// <summary>Publishes that somebody tried to log in with an account which is already in use.</summary>
+    /// <param name="serverId">The identifier of the game server.</param>
+    /// <param name="loginName">The login name.</param>
+    /// <returns>The task.</returns>
+    ValueTask PlayerAlreadyLoggedInAsync(byte serverId, string loginName);
+
     /// <summary>Publishes an event.</summary>
     /// <param name="gameEvent">The event.</param>
     /// <returns>The task.</returns>
     ValueTask GameEventAsync(GameEvent gameEvent);
 
-    /// <summary>Stops the offline session of an account on any game server.</summary>
-    /// <param name="accountLoginName">The login name.</param>
+    /// <summary>Stops the offline session of an account.</summary>
+    /// <param name="serverId">The identifier of the game server.</param>
+    /// <param name="loginName">The login name.</param>
     /// <returns><c>true</c>, if a session was stopped.</returns>
-    ValueTask<bool> StopOfflineSessionAsync(string accountLoginName) => ValueTask.FromResult(false);
+    ValueTask<bool> StopOfflineSessionAsync(byte serverId, string loginName) => ValueTask.FromResult(false);
 }

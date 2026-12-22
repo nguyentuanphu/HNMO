@@ -28,7 +28,7 @@ internal class GameEventTests
         new BossKilledEvent(1, Time, "a", "b", "c"),
         new CharacterLevelMilestoneEvent(1, Time, "a", "b", 2, true),
         new PlayerEnteredGameEvent(1, Time, "a", "b", 2),
-        new ChatMessageEvent(1, Time, GameChatChannel.Gens, "a", "b", null),
+        new ChatMessageEvent(1, Time, GameChatChannel.World, "a", "b", null),
         new LetterReceivedEvent(1, Time, Id, "a", "b", "c"),
         new AccountLoginBlockedEvent(1, Time, Id, "a", "b"),
         new AccountUnlinkedEvent(1, Time, Id, "a", "b"),

@@ -24,7 +24,7 @@ internal class ServerContractTests
     public async Task PublisherWithoutOfflineSessionsStopsNone()
     {
         IEventPublisher publisher = new Publisher();
-        Assert.That(await publisher.StopOfflineSessionAsync("a"), Is.False);
+        Assert.That(await publisher.StopOfflineSessionAsync(1, "a"), Is.False);
     }
 
     [Test]
@@ -38,19 +38,19 @@ internal class ServerContractTests
     }
 
     [Test]
-    public void ResultsHaveCodes()
+    public void SuccessHasNoError()
     {
-        Assert.That(GameServerAdminResult.Ok("text"), Is.EqualTo(new GameServerAdminResult(true, "ok", "text")));
-        Assert.That(GameServerAdminResult.Ok("text", "other"), Is.EqualTo(new GameServerAdminResult(true, "other", "text")));
-        Assert.That(GameServerAdminResult.Fail("code", "text"), Is.EqualTo(new GameServerAdminResult(false, "code", "text")));
+        Assert.That(GameServerAdminResult.Success, Is.EqualTo(new GameServerAdminResult(true, null)));
+        Assert.That(new GameServerAdminResult(false).Error, Is.Null);
     }
 
     [Test]
     public void FailedRestartNamesItsServers()
     {
-        var exception = new GameServerRestartException([1, 7], true);
-        Assert.That((exception.FailedServerIds, exception.RolledBack), Is.EqualTo((new byte[] { 1, 7 }, true)));
-        Assert.That(exception.Message, Does.Contain("1, 7"));
+        var exception = new GameServerRestartException(2, 5, ["one", "two"]);
+        Assert.That((exception.FailedCount, exception.TotalCount), Is.EqualTo((2, 5)));
+        Assert.That(exception.FailedServers, Is.EqualTo(new[] { "one", "two" }));
+        Assert.That(exception.Message, Does.Contain("one, two"));
         Assert.That(new RestartInProgressException().Message, Is.Not.Empty);
     }
 
@@ -72,6 +72,10 @@ internal class ServerContractTests
         public ValueTask GuildMessageAsync(uint guildId, string sender, string message) => default;
 
         public ValueTask AllianceMessageAsync(uint guildId, string sender, string message) => default;
+
+        public ValueTask WorldChatMessageAsync(string sender, string message) => default;
+
+        public ValueTask PlayerAlreadyLoggedInAsync(byte serverId, string loginName) => default;
 
         public ValueTask GameEventAsync(GameEvent gameEvent) => default;
     }

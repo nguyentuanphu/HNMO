@@ -13,14 +13,30 @@ public interface IGameServerPluginOperations
     /// <summary>Gets the operations.</summary>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The operations.</returns>
-    ValueTask<IReadOnlyList<AdminPluginOperationInfo>> GetPluginOperationsAsync(CancellationToken cancellationToken);
+    ValueTask<IReadOnlyList<AdminPluginOperationInfo>> GetAdminOperationsAsync(CancellationToken cancellationToken);
 
-    /// <summary>Executes an operation.</summary>
+    /// <summary>Runs an operation which only reads.</summary>
     /// <param name="plugInId">The identifier of the plug-in.</param>
-    /// <param name="operationName">The name of the operation.</param>
+    /// <param name="name">The name of the operation.</param>
     /// <param name="arguments">The arguments.</param>
-    /// <param name="callerRole">The role of the caller.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The result, if there is one.</returns>
-    ValueTask<JsonNode?> ExecutePluginOperationAsync(Guid plugInId, string operationName, JsonObject? arguments, string callerRole, CancellationToken cancellationToken);
+    /// <returns>The result.</returns>
+    ValueTask<JsonObject> ReadAdminOperationAsync(Guid plugInId, string name, string arguments, CancellationToken cancellationToken);
+
+    /// <summary>Gets what an operation would do.</summary>
+    /// <param name="plugInId">The identifier of the plug-in.</param>
+    /// <param name="name">The name of the operation.</param>
+    /// <param name="arguments">The arguments.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The preview.</returns>
+    ValueTask<JsonObject> PreviewAdminOperationAsync(Guid plugInId, string name, string arguments, CancellationToken cancellationToken);
+
+    /// <summary>Runs an operation after its preview.</summary>
+    /// <param name="plugInId">The identifier of the plug-in.</param>
+    /// <param name="name">The name of the operation.</param>
+    /// <param name="arguments">The arguments.</param>
+    /// <param name="expectedPreview">The preview which was seen before.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The result.</returns>
+    ValueTask<JsonObject> ExecuteAdminOperationAsync(Guid plugInId, string name, string arguments, JsonObject expectedPreview, CancellationToken cancellationToken);
 }
