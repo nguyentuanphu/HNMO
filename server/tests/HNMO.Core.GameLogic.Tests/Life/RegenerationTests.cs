@@ -141,6 +141,8 @@ internal class RegenerationTests
     [TestCase(CombatantKind.SummonedMonster)]
     [TestCase(CombatantKind.Pet)]
     [TestCase(CombatantKind.Monster)]
+    [TestCase(CombatantKind.Trap)]
+    [TestCase(CombatantKind.SiegeStructure)]
     public void OnlyTheOwnBlowRegenerates(CombatantKind killer)
     {
         Assert.That(KillRegeneration.Regenerate(new(10.5f, 100, 1, 1), killer), Is.EqualTo(10.5f));

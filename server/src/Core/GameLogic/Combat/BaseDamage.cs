@@ -101,7 +101,6 @@ public static class BaseDamage
         };
     }
 
-    // Unconfirmed: a skill whose damage type is None counts as a physical one here. The spec doesn't mention it.
     private static DamageRange AddCharacterDamage(ICombatAttributes attacker, DamageType damageType, DamageRange skillDamage)
     {
         return damageType switch

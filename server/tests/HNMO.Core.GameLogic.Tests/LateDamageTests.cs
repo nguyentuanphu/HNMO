@@ -175,6 +175,25 @@ internal class LateDamageTests
         Assert.That(attacker.Hits, Has.Count.EqualTo(hits));
     }
 
+    /// <summary>A summoned monster takes reflected damage itself, also when it knows its owner.</summary>
+    [Test]
+    public void HitOfASummonedMonsterIsReflectedToItself()
+    {
+        var owner = TestCombatant.Player();
+        var summoned = new TestCombatant(CombatantKind.SummonedMonster, new() { { CombatAttribute.MaximumPhysBaseDmg, 777 } }) { Owner = owner };
+        var defender = TestCombatant.Player(new()
+        {
+            { CombatAttribute.DamageReflection, 0.5f },
+            { CombatAttribute.FullyReflectDamageAfterHitChance, 1 },
+        });
+
+        _ = this.Create(new ScriptedRandomSource(0)).ReflectAsync(new(100, 0, default), summoned, defender);
+        this._clock.Advance(500);
+
+        Assert.That(owner.Hits, Is.Empty);
+        Assert.That(summoned.Hits.Select(hit => hit.Hit.Hit.HealthDamage), Is.EquivalentTo(new[] { 50u, 777u }));
+    }
+
     /// <summary>GL-COMBAT-036: a safezone protects players from every kind of late damage, except from their own.</summary>
     [TestCase(CombatantKind.Player, false, 0)]
     [TestCase(CombatantKind.Player, true, 3)]

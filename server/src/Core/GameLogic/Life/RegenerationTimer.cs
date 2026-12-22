@@ -4,22 +4,24 @@
 
 namespace HNMO.GameLogic;
 
+using System.Diagnostics;
+
 /// <summary>
 /// Measures the time between the regenerations of a player. Create it when the character enters the world.
 /// It has no lock: use each instance from one task only.
 /// </summary>
-/// <remarks>The time must come from a clock which can't be set back.</remarks>
+/// <remarks>It uses the timestamps of the clock, so setting the time of the computer has no influence.</remarks>
 public sealed class RegenerationTimer
 {
     private readonly IClock _clock;
-    private DateTime _last;
+    private long _last;
 
     /// <summary>Initializes a new instance of the <see cref="RegenerationTimer"/> class.</summary>
     /// <param name="clock">The clock.</param>
     public RegenerationTimer(IClock clock)
     {
         this._clock = clock;
-        this._last = clock.UtcNow;
+        this._last = clock.GetTimestamp();
     }
 
     /// <summary>
@@ -32,11 +34,11 @@ public sealed class RegenerationTimer
     {
         try
         {
-            await regenerate(this._clock.UtcNow - this._last).ConfigureAwait(false);
+            await regenerate(Stopwatch.GetElapsedTime(this._last, this._clock.GetTimestamp())).ConfigureAwait(false);
         }
         finally
         {
-            this._last = this._clock.UtcNow;
+            this._last = this._clock.GetTimestamp();
         }
     }
 }
