@@ -6,29 +6,18 @@ namespace HNMO.Tests.Packaging;
 
 using System.Diagnostics;
 using System.IO;
-using System.Net;
-using System.Net.Http;
-using System.Net.Http.Headers;
-using System.Reflection;
-using System.Runtime.Loader;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
-using System.Threading;
 using System.Xml.Linq;
-using Microsoft.Extensions.Logging.Abstractions;
 
 /// <summary>
 /// The release build renames private types. A private type which is written or read as JSON then fails, but only in the
 /// package. These tests run such code from the assemblies after obfuscating them with the real release templates, and also
-/// from the normal assemblies, as a control.
+/// from the normal assemblies, as a control. The code runs in another process, see <see cref="RunProbe"/>.
 /// </summary>
 [TestFixture]
 [NonParallelizable]
 public class ObfuscatedJsonRoundTripTest
 {
-    private const string WebhookUrl = "https://discord.com/api/webhooks/1/fake-test-token";
-
     private string _workDirectory = null!;
     private string _repositoryRoot = null!;
 
@@ -58,40 +47,11 @@ public class ObfuscatedJsonRoundTripTest
     /// <param name="obfuscated">If set to <c>true</c>, the obfuscated assembly is tested.</param>
     [TestCase(false)]
     [TestCase(true)]
-    public async Task DiscordWebhookMessageIsSentAsync(bool obfuscated)
+    public void DiscordWebhookMessageIsSent(bool obfuscated)
     {
-        var assembly = this.LoadAssembly("HNMO.Discord.dll", AppContext.BaseDirectory, "obfuscar.xml.in", obfuscated, isDesktop: false);
-        var embedType = assembly.GetType("HNMO.Discord.DiscordEmbed", throwOnError: true)!;
-        var senderType = assembly.GetType("HNMO.Discord.DiscordWebhookSender", throwOnError: true)!;
+        var assemblyPath = this.GetAssemblyPath("HNMO.Discord.dll", AppContext.BaseDirectory, "obfuscar.xml.in", obfuscated, isDesktop: false);
         var timestamp = new DateTime(2026, 12, 22, 3, 0, 0, DateTimeKind.Utc);
-        var embed = Activator.CreateInstance(embedType, "Title", "Text", 0x123456, timestamp, "Footer")!;
-
-        var bodies = new List<string>();
-        var secondRequest = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var httpClient = new HttpClient(new StubHandler(async request =>
-        {
-            bodies.Add(await request.Content!.ReadAsStringAsync().ConfigureAwait(false));
-            if (bodies.Count == 1)
-            {
-                // Without the value of the body, the sender would wait for the 60 seconds of the header.
-                var limited = new HttpResponseMessage(HttpStatusCode.TooManyRequests)
-                {
-                    Content = new StringContent("{\"message\":\"limited\",\"retry_after\":0.01,\"global\":false}", Encoding.UTF8, "application/json"),
-                };
-                limited.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromSeconds(60));
-                return limited;
-            }
-
-            secondRequest.TrySetResult();
-            return new HttpResponseMessage(HttpStatusCode.NoContent);
-        }));
-
-        var sender = Activator.CreateInstance(senderType, new Uri(WebhookUrl), httpClient, NullLogger.Instance, 10, null)!;
-        await using (((IAsyncDisposable)sender).ConfigureAwait(false))
-        {
-            senderType.GetMethod("Enqueue")!.Invoke(sender, [embed]);
-            await Task.WhenAny(secondRequest.Task, Task.Delay(TimeSpan.FromSeconds(15))).ConfigureAwait(false);
-        }
+        var bodies = JsonSerializer.Deserialize<List<string>>(RunProbe("json-discord", assemblyPath, AppContext.BaseDirectory))!;
 
         Assert.That(bodies, Has.Count.EqualTo(2), "The message must be posted, and posted again after the rate limit.");
         Assert.That(bodies[1], Is.EqualTo(bodies[0]));
@@ -114,64 +74,21 @@ public class ObfuscatedJsonRoundTripTest
     /// <param name="obfuscated">If set to <c>true</c>, the obfuscated assembly is tested.</param>
     [TestCase(false)]
     [TestCase(true)]
-    public async Task InterruptedClientUpdateContinuesAsync(bool obfuscated)
+    public void InterruptedClientUpdateContinues(bool obfuscated)
     {
         var configuration = new DirectoryInfo(AppContext.BaseDirectory).Name;
         var launcherDirectory = Path.Combine(this._repositoryRoot, "server", "src", "ClientLauncher", "bin", configuration);
         Assert.That(Path.Combine(launcherDirectory, "HNMO.dll"), Does.Exist, "Build server/src/HNMO.sln first.");
 
-        var assembly = this.LoadAssembly("HNMO.dll", launcherDirectory, "obfuscar-client.xml.in", obfuscated, isDesktop: true);
+        var assemblyPath = this.GetAssemblyPath("HNMO.dll", launcherDirectory, "obfuscar-client.xml.in", obfuscated, isDesktop: true);
 
-        // The method is internal, so its name is changed, too; its parameters are unique.
-        Type[] parameters = [typeof(HttpClient), typeof(string), typeof(string), typeof(string), typeof(long), typeof(CancellationToken), typeof(string)];
-        var download = assembly.GetType("HNMO.ClientLauncher.ClientHostUpdater", throwOnError: true)!
-            .GetMethods(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)
-            .Single(method => method.ReturnType == typeof(Task) && method.GetParameters().Select(parameter => parameter.ParameterType).SequenceEqual(parameters));
-
-        const string url = "https://cdn.hnmo.test/world.pak";
-        const string etag = "\"world-v1\"";
-        const int interruptedAt = 100_000;
-        var payload = new byte[262_144];
-        new Random(42).NextBytes(payload);
-        var hash = Convert.ToHexString(SHA256.HashData(payload)).ToLowerInvariant();
-        var directory = Path.Combine(this._workDirectory, "download-" + obfuscated);
-        var cacheDirectory = Path.Combine(directory, "cache");
-        var isConnectionBroken = true;
-        var requests = new List<(string? Range, string? IfRange)>();
-        using var httpClient = new HttpClient(new StubHandler(request =>
+        using var result = JsonDocument.Parse(RunProbe("json-client-update", assemblyPath, launcherDirectory, Path.Combine(this._workDirectory, "download-" + obfuscated)));
+        Assert.Multiple(() =>
         {
-            requests.Add((request.Headers.Range?.ToString(), request.Headers.IfRange?.ToString()));
-            var start = (int)(request.Headers.Range?.Ranges.Single().From ?? 0);
-            if (isConnectionBroken && start > 0)
-            {
-                throw new HttpRequestException("The connection is lost.");
-            }
-
-            var response = new HttpResponseMessage(start > 0 ? HttpStatusCode.PartialContent : HttpStatusCode.OK)
-            {
-                Content = isConnectionBroken ? new StreamContent(new InterruptedStream(payload, interruptedAt)) : new ByteArrayContent(payload, start, payload.Length - start),
-            };
-            response.Headers.ETag = new EntityTagHeaderValue(etag);
-            response.Content.Headers.ContentLength = payload.Length - start;
-            if (start > 0)
-            {
-                response.Content.Headers.ContentRange = new ContentRangeHeaderValue(start, payload.Length - 1, payload.Length);
-            }
-
-            return Task.FromResult(response);
-        }));
-
-        Task DownloadAsync(string stagedPath) => (Task)download.Invoke(null, [httpClient, url, stagedPath, hash, (long)payload.Length, CancellationToken.None, cacheDirectory])!;
-
-        Assert.That(async () => await DownloadAsync(Path.Combine(directory, "first", "world.pak")).ConfigureAwait(false), Throws.InstanceOf<HttpRequestException>());
-
-        isConnectionBroken = false;
-        requests.Clear();
-        var stagedFile = Path.Combine(directory, "second", "world.pak");
-        await DownloadAsync(stagedFile).ConfigureAwait(false);
-
-        Assert.That(requests, Is.EqualTo(new (string?, string?)[] { ($"bytes={interruptedAt}-", etag) }), "Only the missing part must be requested.");
-        Assert.That(await File.ReadAllBytesAsync(stagedFile).ConfigureAwait(false), Is.EqualTo(payload));
+            Assert.That(result.RootElement.GetProperty("firstError").GetString(), Is.EqualTo("HttpRequestException"));
+            Assert.That(result.RootElement.GetProperty("requests").EnumerateArray().Select(request => request.GetString()), Is.EqualTo(new[] { "bytes=100000- \"world-v1\"" }), "Only the missing part must be requested.");
+            Assert.That(result.RootElement.GetProperty("isComplete").GetBoolean(), Is.True);
+        });
     }
 
     private static string FindRepositoryRoot()
@@ -185,27 +102,41 @@ public class ObfuscatedJsonRoundTripTest
         return directory?.FullName ?? throw new DirectoryNotFoundException("The repository root was not found.");
     }
 
-    private Assembly LoadAssembly(string fileName, string sourceDirectory, string templateName, bool obfuscated, bool isDesktop)
+    /// <summary>
+    /// Runs a command of the probe program. The tested assemblies are never loaded in this process: the plug-in manager
+    /// searches all loaded assemblies, so a second copy of one breaks the tests which run later.
+    /// </summary>
+    private static string RunProbe(params string[] arguments)
+    {
+        var baseDirectory = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var probe = Path.GetFullPath(Path.Combine(baseDirectory, "..", "..", "..", "HNMO.FolderProbe", "bin", Path.GetFileName(baseDirectory), "HNMO.FolderProbe.dll"));
+        Assert.That(probe, Does.Exist, "The probe program is not built.");
+
+        var startInfo = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        startInfo.ArgumentList.Add(probe);
+        foreach (var argument in arguments)
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+
+        startInfo.Environment["HNMO_DEVELOPER_HUB"] = "off";
+        using var process = Process.Start(startInfo)!;
+        var output = process.StandardOutput.ReadToEndAsync();
+        var error = process.StandardError.ReadToEndAsync();
+        if (!process.WaitForExit(TimeSpan.FromMinutes(2)))
+        {
+            process.Kill(entireProcessTree: true);
+            Assert.Fail($"The probe {arguments[0]} took too long.");
+        }
+
+        Assert.That(process.ExitCode, Is.Zero, $"The probe {arguments[0]} failed:\n{error.Result}");
+        return output.Result;
+    }
+
+    private string GetAssemblyPath(string fileName, string sourceDirectory, string templateName, bool obfuscated, bool isDesktop)
     {
         var assemblyPath = Path.Combine(sourceDirectory, fileName);
-        if (obfuscated)
-        {
-            assemblyPath = this.Obfuscate(assemblyPath, templateName, isDesktop);
-        }
-
-        var context = new AssemblyLoadContext($"{fileName}-{obfuscated}", isCollectible: true);
-        if (isDesktop)
-        {
-            // The launcher isn't referenced by this project, so its dependencies come from its own folder.
-            context.Resolving += (loadContext, name) =>
-            {
-                var path = Path.Combine(sourceDirectory, name.Name + ".dll");
-                return File.Exists(path) ? loadContext.LoadFromAssemblyPath(path) : null;
-            };
-        }
-
-        using var stream = new MemoryStream(File.ReadAllBytes(assemblyPath));
-        return context.LoadFromStream(stream);
+        return obfuscated ? this.Obfuscate(assemblyPath, templateName, isDesktop) : assemblyPath;
     }
 
     /// <summary>
@@ -265,23 +196,6 @@ public class ObfuscatedJsonRoundTripTest
         {
             Assert.Ignore("Node.js is required to run the obfuscator.");
             throw;
-        }
-    }
-
-    private sealed class StubHandler(Func<HttpRequestMessage, Task<HttpResponseMessage>> respondAsync) : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => respondAsync(request);
-    }
-
-    /// <summary>
-    /// A stream of a connection which breaks after some bytes.
-    /// </summary>
-    private sealed class InterruptedStream(byte[] payload, int length) : MemoryStream(payload, 0, length, writable: false)
-    {
-        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
-        {
-            var read = await base.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
-            return read > 0 ? read : throw new IOException("The connection was interrupted.");
         }
     }
 }
