@@ -1,0 +1,165 @@
+@* The coins which a new account gets once from the server (i393). One setting for all seasons, because they share the
+   accounts; only the host may change it, like the gift rules. *@
+@using System.Globalization
+@using System.IO
+@using System.Security.Claims
+@using System.Text.Json
+@using HNMO.DataModel.Configuration
+@using HNMO.Persistence.AdminAuth
+@using HNMO.Web.AdminPanel.Operations
+@using HNMO.Web.AdminPanel.Services
+@using Microsoft.Extensions.DependencyInjection
+
+<section class="card mb-3" id="welcome-coins-card">
+    <div class="card-body">
+        <h2 class="h5">@L("Welcome coins", "Coin chào mừng")</h2>
+        <p class="text-muted">@L("Every new account gets these coins once, when it is made on the website or here. All seasons share them. 0 gives nothing. A change counts for accounts made after it.", "Mỗi tài khoản mới nhận số coin này một lần, khi được tạo trên website hoặc tại đây. Mọi season dùng chung. 0 là không tặng. Thay đổi chỉ áp dụng cho tài khoản tạo sau đó.")</p>
+        <div class="row g-2 align-items-end">
+            <div class="col-sm-3">
+                <label class="form-label" for="welcome-coins-amount">@L("Amount", "Số lượng")</label>
+                <input id="welcome-coins-amount" type="number" min="0" max="@WelcomeCoins.MaximumAmount" step="1" class="form-control" disabled="@this.IsLocked" @bind="this._amount" />
+            </div>
+            <div class="col-sm-3">
+                <label class="form-label" for="welcome-coins-type">@L("Coin type", "Loại coin")</label>
+                <select id="welcome-coins-type" class="form-select" disabled="@this.IsLocked" @bind="this._coinType">
+                    <option value="@CashShopCoinType.WCoinC">WCoin (C)</option>
+                    <option value="@CashShopCoinType.WCoinP">WCoin (P)</option>
+                    <option value="@CashShopCoinType.GoblinPoints">Goblin Points</option>
+                </select>
+            </div>
+            <div class="col-sm-3">
+                <button type="button" id="welcome-coins-save" class="btn btn-primary" disabled="@this.IsLocked" title="@L("Save what a new account gets", "Lưu số coin tặng cho tài khoản mới")" @onclick="this.SaveAsync">@L("Save", "Lưu")</button>
+            </div>
+        </div>
+        @if (!this._isHost && this._error is null)
+        {
+            <p class="small text-muted mt-2 mb-0" id="welcome-coins-host-only">@HostOnly</p>
+        }
+
+        @if (this._error is { } error)
+        {
+            <div class="alert alert-danger py-1 px-2 mt-2 mb-0" id="welcome-coins-error" role="alert">@error</div>
+        }
+        else if (this._info is { } info)
+        {
+            <div class="text-success mt-2 mb-0" id="welcome-coins-info" role="status">@info</div>
+        }
+    </div>
+</section>
+
+@code {
+    private string? _amount;
+    private CashShopCoinType _coinType;
+    private bool _isHost;
+    private bool _isReadable;
+    private bool _isSaving;
+    private string? _error;
+    private string? _info;
+
+    /// <summary>Gets or sets who is signed in.</summary>
+    [Inject]
+    private AuthenticationStateProvider AuthStateProvider { get; set; } = null!;
+
+    /// <summary>Gets or sets the services; the admin users and the history aren't there in every program.</summary>
+    [Inject]
+    private IServiceProvider ServiceProvider { get; set; } = null!;
+
+    private static string HostOnly => L("Only the host account can change the welcome coins.", "Chỉ tài khoản chủ máy chủ mới được đổi coin chào mừng.");
+
+    private static string Unreadable => L("The host settings can't be read or saved right now, so nothing was changed. Try again in a moment.", "Hiện không đọc hoặc lưu được cài đặt máy chủ nên chưa có gì thay đổi. Hãy thử lại sau giây lát.");
+
+    private bool IsLocked => !this._isHost || !this._isReadable || this._isSaving;
+
+    /// <inheritdoc />
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var settings = AdminGiftAuthorityService.LoadHostSettings();
+            this._amount = settings.WelcomeCoins.ToString(CultureInfo.InvariantCulture);
+            this._coinType = Enum.TryParse<CashShopCoinType>(settings.WelcomeCoinType, true, out var coinType) ? coinType : CashShopCoinType.WCoinC;
+            this._isHost = (await this.GetHostAsync().ConfigureAwait(true)).IsHost;
+            this._isReadable = true;
+        }
+        catch (Exception ex) when (IsSettingsError(ex))
+        {
+            this._error = Unreadable;
+        }
+    }
+
+    private static bool IsSettingsError(Exception ex) => ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException;
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
+    private async Task<(bool IsHost, string Name)> GetHostAsync()
+    {
+        var user = (await this.AuthStateProvider.GetAuthenticationStateAsync().ConfigureAwait(true)).User;
+        var name = user.Identity?.Name ?? string.Empty;
+        return (await AdminGiftAuthorityService.IsHostAsync(name, user.FindFirstValue(ClaimTypes.NameIdentifier), this.ServiceProvider.GetService<IAdminUserRepository>()).ConfigureAwait(true), name);
+    }
+
+    private async Task SaveAsync()
+    {
+        this._info = null;
+        this._error = null;
+        if (!int.TryParse(this._amount, NumberStyles.None, CultureInfo.InvariantCulture, out var amount) || amount > WelcomeCoins.MaximumAmount)
+        {
+            this._error = L("The amount has to be a whole number from 0 to 1,000,000.", "Số lượng phải là số nguyên từ 0 đến 1.000.000.");
+            return;
+        }
+
+        this._isSaving = true;
+        try
+        {
+            // The page can be older than a change of who the host is.
+            var (isHost, name) = await this.GetHostAsync().ConfigureAwait(true);
+            this._isHost = isHost;
+            if (!isHost)
+            {
+                this._error = HostOnly;
+                return;
+            }
+
+            var settings = AdminGiftAuthorityService.LoadHostSettings();
+            settings.WelcomeCoins = amount;
+            settings.WelcomeCoinType = this._coinType.ToString();
+            AdminGiftAuthorityService.SaveHostSettings(settings);
+            await this.AuditAsync(name, amount).ConfigureAwait(true);
+            this._info = amount > 0
+                ? L("Saved. New accounts get these coins.", "Đã lưu. Tài khoản mới sẽ nhận số coin này.")
+                : L("Saved. New accounts get no coins.", "Đã lưu. Tài khoản mới không nhận coin.");
+        }
+        catch (Exception ex) when (IsSettingsError(ex))
+        {
+            this._error = Unreadable;
+        }
+        finally
+        {
+            this._isSaving = false;
+        }
+    }
+
+    private async Task AuditAsync(string name, int amount)
+    {
+        if (this.ServiceProvider.GetService<IAdminAuditRepository>() is not { } audit)
+        {
+            return;
+        }
+
+        var now = DateTime.UtcNow;
+        await audit.AddAsync(new AdminAuditEntry
+        {
+            Id = Guid.NewGuid(),
+            StartedAt = now,
+            CompletedAt = now,
+            PrincipalId = name,
+            PrincipalName = name,
+            Frontend = "AdminPanel",
+            Operation = "welcome_coins_save",
+            ArgumentsJson = JsonSerializer.Serialize(new { amount, coinType = this._coinType.ToString() }),
+            ResultJson = """{"saved":true}""",
+            Outcome = "Succeeded",
+        }).ConfigureAwait(true);
+    }
+}

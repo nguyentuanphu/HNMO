@@ -21,10 +21,6 @@ internal sealed class PortalOptions
 
     public string ApiKeyFile { get; set; } = "../save/api-key.txt";
 
-    public string StartingCoinType { get; set; } = "WCoinC";
-
-    public int StartingCoins { get; set; } = 1000;
-
     public int RegistrationsPerHourPerAddress { get; set; } = 5;
 
     public int ConnectServerPort { get; set; } = 44406;
@@ -194,8 +190,6 @@ internal sealed class Portal(
         app.MapPost("/portal/jewel-bank/withdraw", (Func<HttpContext, Task<IResult>>)(context => portal.JewelBankAsync(context, "withdraw"))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/jewel-bank/clear-master", (Func<HttpContext, Task<IResult>>)(context => portal.JewelBankAsync(context, "clear-master"))).RequireRateLimiting("per-visitor");
     }
-
-    private string StartingCoinsText => options.StartingCoins > 0 ? $"{options.StartingCoins} {options.StartingCoinType}" : string.Empty;
 
     private async Task<IResult> AccountAsync(HttpContext context, string action)
     {
@@ -531,18 +525,20 @@ internal sealed class Portal(
 
     private async Task<IResult> StatusAsync(HttpContext context)
     {
-        return Results.Json(new { ready = await this.IsKeyAcceptedAsync(context.RequestAborted).ConfigureAwait(false), startingCoins = this.StartingCoinsText });
+        var probe = await this.ProbeKeyAsync(this.ApiKey, context.RequestAborted).ConfigureAwait(false);
+        return Results.Json(new { ready = probe.Accepted, startingCoins = probe.WelcomeCoins });
     }
 
-    // Ready means the game server accepts the saved key with the roles the website actually needs (Operator, plus CashShop when StartingCoins > 0).
+    // Ready means the game server accepts the saved key with the role the website needs: Operator. The key can't give coins; the
+    // game server gives a new account its welcome coins itself, and says here how many (empty: none).
     private async Task<bool> IsKeyAcceptedAsync(CancellationToken cancellationToken)
         => (await this.ProbeKeyAsync(this.ApiKey, cancellationToken).ConfigureAwait(false)).Accepted;
 
-    private async Task<(bool Accepted, bool Temporary, int StatusCode, string? MissingRole)> ProbeKeyAsync(string? key, CancellationToken cancellationToken)
+    private async Task<(bool Accepted, bool Temporary, int StatusCode, string? MissingRole, string WelcomeCoins)> ProbeKeyAsync(string? key, CancellationToken cancellationToken)
     {
         if (string.IsNullOrEmpty(key))
         {
-            return (false, false, 401, null);
+            return (false, false, 401, null, string.Empty);
         }
 
         try
@@ -550,7 +546,7 @@ internal sealed class Portal(
             using var check = await http.SendAsync(this.ApiRequest(HttpMethod.Get, "api/website/key-check", apiKey: key), cancellationToken).ConfigureAwait(false);
             if (!check.IsSuccessStatusCode)
             {
-                return (false, (int)check.StatusCode >= 500, (int)check.StatusCode, null);
+                return (false, (int)check.StatusCode >= 500, (int)check.StatusCode, null, string.Empty);
             }
 
             var body = await check.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
@@ -562,19 +558,14 @@ internal sealed class Portal(
             var hasOperator = roles.Contains("Operator") || roles.Contains("Administrator");
             if (!hasOperator)
             {
-                return (false, false, 403, "Operator");
+                return (false, false, 403, "Operator", string.Empty);
             }
 
-            if (options.StartingCoins > 0 && !roles.Contains("CashShop") && !roles.Contains("Administrator"))
-            {
-                return (false, false, 403, "CashShop");
-            }
-
-            return (true, false, 200, null);
+            return (true, false, 200, null, ReadString(doc.RootElement, "welcomeCoins"));
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
-            return (false, true, 503, null);
+            return (false, true, 503, null, string.Empty);
         }
     }
 
@@ -624,7 +615,7 @@ internal sealed class Portal(
         var apiKey = this.ApiKey;
         if (string.IsNullOrEmpty(apiKey))
         {
-            return Results.Json(new { error = "Registration isn't set up yet. Ask the host to finish first-run setup or open the admin panel (http://127.0.0.1:8095/server-control) and use API keys to create an Operator + CashShop key." }, statusCode: 503);
+            return Results.Json(new { error = "Registration isn't set up yet. Ask the host to finish first-run setup or open the admin panel (http://127.0.0.1:8095/server-control) and use API keys to create an Operator key." }, statusCode: 503);
         }
 
         var address = context.Connection.RemoteIpAddress ?? IPAddress.None;
@@ -639,27 +630,23 @@ internal sealed class Portal(
             return Results.Json(new { error = "The account name needs 3 to 10 ASCII letters or digits (A-Z, a-z, 0-9)." }, statusCode: 400);
         }
 
-        var welcomeReference = $"welcome-{loginName.ToLowerInvariant()}";
         using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, "api/accounts", new { loginName, password = request.Password, eMail = request.EMail }, apiKey), context.RequestAborted).ConfigureAwait(false);
         switch (response.StatusCode)
         {
             case HttpStatusCode.Created:
                 break;
             case HttpStatusCode.Conflict:
-                if (options.StartingCoins > 0)
+                // With the account's password it is the same player's second try: the game server then gives the welcome coins
+                // which the account missed. It checks the password itself, and never gives them twice.
+                using (var second = await http.SendAsync(this.ApiRequest(HttpMethod.Post, "api/website/account/welcome-coins", new { loginName, password = request.Password, page = 0 }, apiKey), context.RequestAborted).ConfigureAwait(false))
                 {
-                    using var verify = await http.SendAsync(this.ApiRequest(HttpMethod.Post, "api/website/account/overview", new { loginName, password = request.Password, page = 0 }, apiKey), context.RequestAborted).ConfigureAwait(false);
-                    if (verify.IsSuccessStatusCode)
+                    if (second.IsSuccessStatusCode)
                     {
-                        var retryGrant = new { coinType = options.StartingCoinType, amount = options.StartingCoins, reason = "Welcome coins", reference = welcomeReference };
-                        using var retried = await http.SendAsync(this.ApiRequest(HttpMethod.Post, $"api/accounts/{Uri.EscapeDataString(loginName)}/cash-shop/grants", retryGrant, apiKey), context.RequestAborted).ConfigureAwait(false);
-                        if (retried.IsSuccessStatusCode)
+                        var (coins, coinsFailed) = await ReadWelcomeCoinsAsync(second, context.RequestAborted).ConfigureAwait(false);
+                        if (coins.Length > 0 || coinsFailed)
                         {
-                            return Results.Json(new { created = true, recovered = true, coins = this.StartingCoinsText });
+                            return Results.Json(new { created = true, recovered = true, coins, coinsFailed });
                         }
-
-                        logger.LogWarning("Welcome coins retry for {Account} failed: {Status}", loginName, retried.StatusCode);
-                        return Results.Json(new { error = "Your account exists, but the welcome coins couldn't be granted right now. Try again in a moment." }, statusCode: 502);
                     }
                 }
 
@@ -672,20 +659,32 @@ internal sealed class Portal(
                 return Results.Json(new { error = "The game server didn't accept the registration. Ask the host to check the API key." }, statusCode: 502);
         }
 
-        if (options.StartingCoins > 0)
+        var given = await ReadWelcomeCoinsAsync(response, context.RequestAborted).ConfigureAwait(false);
+        if (given.CoinsFailed)
         {
-            var grant = new { coinType = options.StartingCoinType, amount = options.StartingCoins, reason = "Welcome coins", reference = welcomeReference };
-            using var granted = await http.SendAsync(this.ApiRequest(HttpMethod.Post, $"api/accounts/{Uri.EscapeDataString(loginName)}/cash-shop/grants", grant, apiKey), context.RequestAborted).ConfigureAwait(false);
-            if (!granted.IsSuccessStatusCode)
-            {
-                logger.LogWarning("Welcome coins for {Account} failed: {Status}", loginName, granted.StatusCode);
-                return Results.Json(new { created = true, coins = (string?)null, grantFailed = true, warning = "Account created, but the welcome coins couldn't be granted right now. Submit the form again to retry." });
-            }
+            logger.LogWarning("The game server made account {Account}, but couldn't give its welcome coins.", loginName);
         }
 
         logger.LogInformation("Registered account {Account} from {Address}.", loginName, address);
-        return Results.Json(new { created = true, coins = this.StartingCoinsText });
+        return Results.Json(new { created = true, coins = given.Coins, coinsFailed = given.CoinsFailed });
     }
+
+    /// <summary>Reads what the game server gave: the amount and coin type (empty: none), and whether giving it failed.</summary>
+    private static async Task<(string Coins, bool CoinsFailed)> ReadWelcomeCoinsAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false));
+            return (ReadString(document.RootElement, "coins"), document.RootElement.TryGetProperty("coinsFailed", out var failed) && failed.ValueKind == JsonValueKind.True);
+        }
+        catch (JsonException)
+        {
+            return (string.Empty, false);
+        }
+    }
+
+    private static string ReadString(JsonElement element, string name) =>
+        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString()! : string.Empty;
 
     private static async Task<string?> ReadApiErrorAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {
@@ -1546,7 +1545,7 @@ internal sealed class Portal(
     {
         if (string.IsNullOrEmpty(this.ApiKey))
         {
-            return Results.Json(new { error = "Accounts aren't set up yet. Ask the host to finish first-run setup or open the admin panel (http://127.0.0.1:8095/server-control) and use API keys to create an Operator + CashShop key." }, statusCode: 503);
+            return Results.Json(new { error = "Accounts aren't set up yet. Ask the host to finish first-run setup or open the admin panel (http://127.0.0.1:8095/server-control) and use API keys to create an Operator key." }, statusCode: 503);
         }
 
         if (this.HasRejectedAdminAuthHeader(context)
