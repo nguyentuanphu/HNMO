@@ -2249,6 +2249,9 @@
   <data name="DiscordInvalidId" xml:space="preserve">
     <value>“{0}”不是有效的 Discord ID。</value>
   </data>
+  <data name="DiscordInvalidWebhookUrl" xml:space="preserve">
+    <value>{0} 的 Discord Webhook URL 必须使用 discord.com、discordapp.com、ptb.discord.com 或 canary.discord.com 上的 https://，且路径为 /api/webhooks/&lt;id&gt;/&lt;token&gt;。</value>
+  </data>
   <data name="DiscordDefinedElsewhere" xml:space="preserve">
     <value>此项由环境变量或其他配置来源设置，其优先级高于本页面。</value>
   </data>
