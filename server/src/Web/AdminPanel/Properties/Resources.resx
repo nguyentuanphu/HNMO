@@ -2254,6 +2254,9 @@
   <data name="DiscordInvalidId" xml:space="preserve">
     <value>'{0}' isn't a valid identifier of Discord.</value>
   </data>
+  <data name="DiscordInvalidWebhookUrl" xml:space="preserve">
+    <value>The Discord webhook URL for {0} must use https:// on discord.com, discordapp.com, ptb.discord.com, or canary.discord.com with path /api/webhooks/&lt;id&gt;/&lt;token&gt;.</value>
+  </data>
   <data name="DiscordDefinedElsewhere" xml:space="preserve">
     <value>Set by an environment variable or another configuration source, which takes precedence over this page.</value>
   </data>
@@ -5145,12 +5148,6 @@ On your account page, open Security and paste this code to confirm your new emai
   <data name="PageHelpTextWorlds" xml:space="preserve">
     <value>Create and manage isolated multi-world / multi-realm game servers, templates, Sydney scheduled opening countdowns, and safe character transfers.</value>
   </data>
-  <data name="PageHelpHintLanguageEn" xml:space="preserve">
-    <value>Switch admin labels on this page to English.</value>
-  </data>
-  <data name="PageHelpHintLanguageVi" xml:space="preserve">
-    <value>Switch admin labels on this page to Vietnamese.</value>
-  </data>
   <data name="PageHelpHintAdd" xml:space="preserve">
     <value>Add a new entry or item to this list.</value>
   </data>
@@ -5984,5 +5981,17 @@ On your account page, open Security and paste this code to confirm your new emai
   </data>
   <data name="EditAccountReadOnlyBanner" xml:space="preserve">
     <value>Read-only view. Only an Administrator can save changes.</value>
+  </data>
+  <data name="RawEditorWarningBanner" xml:space="preserve">
+    <value>This edits the database directly. Back up first; changes are logged.</value>
+  </data>
+  <data name="RawEditorUseInstead" xml:space="preserve">
+    <value>Use {0} instead</value>
+  </data>
+  <data name="NavAdvancedRawData" xml:space="preserve">
+    <value>Advanced: raw data</value>
+  </data>
+  <data name="NavShowAdvancedTools" xml:space="preserve">
+    <value>Show advanced tools</value>
   </data>
 </root>

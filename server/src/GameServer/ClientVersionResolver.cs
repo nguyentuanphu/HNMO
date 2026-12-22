@@ -58,6 +58,11 @@ public static class ClientVersionResolver
     /// <returns>The resolved client version.</returns>
     public static ClientVersion Resolve(Span<byte> version)
     {
+        if (version.Length < 5)
+        {
+            return DefaultVersion;
+        }
+
         var versionValue = CalculateVersionValue(version);
         if (Versions.TryGetValue(versionValue, out var clientVersion))
         {

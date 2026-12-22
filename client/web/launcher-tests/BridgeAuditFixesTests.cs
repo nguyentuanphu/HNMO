@@ -15,6 +15,7 @@ using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using HNMO.Interfaces;
+using HNMO.Network;
 using HNMO.Web;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -460,7 +461,7 @@ public sealed class BridgeAuditFixesTests
             Environment.SetEnvironmentVariable("HNMO_CLOUDFLARED_PATH", exePath);
 
             using var svc = new CloudflaredTunnelService(root, NullLogger.Instance);
-            var (ok, _, error, _) = await svc.StartAsync(18080, "named", namedTunnelArg, "https://play.example.com", CancellationToken.None);
+            var (ok, _, error, _, _) = await svc.StartAsync(18080, "named", namedTunnelArg, "https://play.example.com", CancellationToken.None);
             Assert.That(ok, Is.True, error);
 
             var deadline = DateTime.UtcNow.AddSeconds(5);
@@ -578,6 +579,62 @@ public sealed class BridgeAuditFixesTests
         }
 
         Assert.That(got429, Is.True, "Repeated logins for one single account from an external IP must still be throttled");
+    }
+
+    // A player behind a reverse proxy or tunnel on this computer (cloudflared, tailscale serve, Caddy, nginx): the request
+    // comes from loopback with X-Forwarded-For, which has no port, so the browser's port is 0. The relay's PROXY line
+    // must still be one the game server's bridge listener reads, with the forwarded address as the source.
+    [Test]
+    public async Task RelayThroughLoopbackReverseProxySendsAReadablePROXYLineAsync()
+    {
+        // The game port P, and a fake bridge listener at P + the default offset (the Realm catalog has no snapshot here).
+        TcpListener? fake = null;
+        var gamePort = 0;
+        for (var attempt = 0; attempt < 50 && fake is null; attempt++)
+        {
+            var candidate = Random.Shared.Next(20_000, 40_000);
+            var listener = new TcpListener(IPAddress.Loopback, candidate + ProxyHeader.DefaultBridgePortOffset);
+            try
+            {
+                listener.Start();
+                fake = listener;
+                gamePort = candidate;
+            }
+            catch (SocketException)
+            {
+            }
+        }
+
+        Assert.That(fake, Is.Not.Null, "no free port for the fake bridge listener");
+        try
+        {
+            // Without the test's explicit KnownProxies: loopback is trusted by default, as on a host.
+            await using var bridge = await StartBridgeProcessAsync(classicEnabled: false, trustLoopbackExplicitly: false);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            var accepted = Task.Run(
+                async () =>
+                {
+                    // The readiness probes may dial other ports; this listener only gets the relay of this test.
+                    using var socket = await fake!.AcceptSocketAsync(timeout.Token);
+                    return await ProxyHeader.ReadRequiredAsync(socket, TimeSpan.FromSeconds(5), timeout.Token);
+                },
+                timeout.Token);
+
+            using var ws = new System.Net.WebSockets.ClientWebSocket();
+            ws.Options.SetRequestHeader("X-Forwarded-For", "203.0.113.77");
+            var relay = new Uri($"ws://{bridge.BaseUri.Authority}/relay?host=127.0.0.1&port={gamePort}");
+            await ws.ConnectAsync(relay, timeout.Token);
+
+            var (source, failure) = await accepted;
+            Assert.That(failure, Is.EqualTo(ProxyHeader.Failure.None), "the game server's bridge listener refused the relay's PROXY line");
+            Assert.That(source, Is.Not.Null);
+            Assert.That(source!.Address, Is.EqualTo(IPAddress.Parse("203.0.113.77")), "the forwarded address is the player's");
+            Assert.That(source.Port, Is.EqualTo(0), "X-Forwarded-For has no port");
+        }
+        finally
+        {
+            fake!.Stop();
+        }
     }
 
     [Test]
@@ -1354,7 +1411,7 @@ public sealed class BridgeAuditFixesTests
         }
     }
 
-    private static async Task<BridgeProcess> StartBridgeProcessAsync(bool classicEnabled)
+    private static async Task<BridgeProcess> StartBridgeProcessAsync(bool classicEnabled, bool trustLoopbackExplicitly = true)
     {
         var bridgeDll = typeof(UpdateApplier).Assembly.Location;
         var root = Path.Combine(Path.GetTempPath(), "hnmo-bridge-test-" + Guid.NewGuid().ToString("N"));
@@ -1399,9 +1456,14 @@ public sealed class BridgeAuditFixesTests
         psi.ArgumentList.Add($"--Portal:ApiBaseUrl=http://127.0.0.1:{deadAdminPort}");
         psi.ArgumentList.Add($"--HNMO:WebRoot={webRoot}");
         psi.ArgumentList.Add($"--HNMO:DataPath={dataRoot}");
-        psi.ArgumentList.Add("--HNMO:KnownProxies=127.0.0.1");
+        if (trustLoopbackExplicitly)
+        {
+            psi.ArgumentList.Add("--HNMO:KnownProxies=127.0.0.1");
+        }
+
         psi.Environment["HNMO_SETTINGS_FILE"] = settingsPath;
         psi.Environment["HNMO_DEVELOPER_HUB"] = "off";
+        psi.Environment.Remove(ProxyHeader.BridgePortOffsetVariable);
 
         var proc = Process.Start(psi)!;
         var baseUri = new Uri($"http://127.0.0.1:{webPort}/");

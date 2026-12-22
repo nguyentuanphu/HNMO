@@ -388,11 +388,11 @@ check "missing R2 secrets: exit 2" "$RC" 2; contains "missing R2 secrets: names 
 # others, their manifests stored as manifest-<target>.json before manifest.json; HNMO_REQUIRE_PER_OS=1 needs all four.
 per_os_build() { # <downloads dir> <version> <target> [signing key, with the tools copy of the signed section]
   local f="$1/per-os/$3/HNMO"; rm -rf "$f"; mkdir -p "$f/server" "$f/web/wwwroot/js"
-  printf 'one' > "$f/server/a.dll"; printf 'only %s' "$3" > "$f/server/os-$3.dll"; printf 'bundle' > "$f/web/wwwroot/js/main.min.js"
+  printf 'bundle' > "$f/web/wwwroot/js/main.min.js"
   case "$3" in
-    win-x64) printf 'startup' > "$f/server/HNMO.Startup.dll"; printf 'exe' > "$f/server/HNMO.Startup.exe"; printf 'web' > "$f/web/HNMO.exe" ;;
-    macos) printf 'startup' > "$f/server/HNMO.Startup.dll"; printf 'web' > "$f/web/HNMO.dll" ;;
-    *) printf 'startup' > "$f/server/HNMO.Startup.dll"; printf 'elf' > "$f/server/HNMO.Startup"; printf 'web' > "$f/web/HNMO" ;;
+    win-x64) printf 'exe' > "$f/server/HNMO.Startup.exe"; printf 'web' > "$f/web/HNMO.exe"; printf 'only %s' "$3" > "$f/server/os-$3.bin"; printf 'native' > "$f/server/HNMO.Security.Native.dll" ;;
+    macos) printf 'one' > "$f/server/a.dll"; printf 'only %s' "$3" > "$f/server/os-$3.dll"; printf 'startup' > "$f/server/HNMO.Startup.dll"; printf 'web' > "$f/web/HNMO.dll" ;;
+    *) printf 'elf' > "$f/server/HNMO.Startup"; printf 'web' > "$f/web/HNMO"; printf 'only %s' "$3" > "$f/server/os-$3.bin" ;;
   esac
   python3 - "${PER_OS_TOOLS:-$tools}/write-update-manifest.py" "$f" "$2" "$3" <<'PY'
 import importlib.util, sys
@@ -429,8 +429,9 @@ per_os_build "$tmp/p1/dl" 1.0.2 linux-arm64
 check "per-OS: all four: exit 0" "$RC" 0
 check "per-OS: manifest.json is still the last object of the release" "$(puts | grep '^releases/1.0.2/' | tail -1)" "releases/1.0.2/manifest.json"
 for t in win-x64 macos linux-x64 linux-arm64; do
+  os_file="server/os-$t.bin"; [ "$t" = macos ] && os_file="server/os-$t.dll"
   check "per-OS: manifest-$t.json is the $t folder's manifest, same bytes" "$(cmp -s "$FAKE_R2/bkt/releases/1.0.2/manifest-$t.json" "$tmp/p1/dl/per-os/$t/HNMO/manifest.json" && echo same)" same
-  h="$(sha256sum "$tmp/p1/dl/per-os/$t/HNMO/server/os-$t.dll" | cut -d' ' -f1)"
+  h="$(sha256sum "$tmp/p1/dl/per-os/$t/HNMO/$os_file" | cut -d' ' -f1)"
   check "per-OS: the $t-only file is in files/ (an update to it can be downloaded)" "$([ -f "$FAKE_R2/bkt/files/$h" ] && echo yes)" yes
 done
 check "per-OS: every per-OS manifest is written before manifest.json" "$(puts | awk '/^releases\/1.0.2\/manifest.json$/ {m=NR} /^releases\/1.0.2\/manifest-/ {if (!m) n++} END {print n}')" 4
@@ -451,7 +452,7 @@ export FAKE_R2="$tmp/r2-os2"; mkdir -p "$FAKE_R2/bkt"
 build "$tmp/p2" 1.0.2; per_os_build "$tmp/p2/dl" 1.0.2 linux-x64; rm -rf "$tmp/p2/dl/per-os/linux-arm64"; mv "$tmp/p2/dl/per-os/linux-x64" "$tmp/p2/dl/per-os/linux-arm64"
 upload "$tmp/p2" 1.0.2
 check "per-OS: the linux-x64 package in the linux-arm64 place: exit 4" "$RC" 4; check "wrong target: nothing written" "$(puts | wc -l)" 0
-build "$tmp/p3" 1.0.2; per_os_build "$tmp/p3/dl" 1.0.2 win-x64; printf 'tampered' > "$tmp/p3/dl/per-os/win-x64/HNMO/server/os-win-x64.dll"
+build "$tmp/p3" 1.0.2; per_os_build "$tmp/p3/dl" 1.0.2 win-x64; printf 'tampered' > "$tmp/p3/dl/per-os/win-x64/HNMO/server/os-win-x64.bin"
 upload "$tmp/p3" 1.0.2
 check "per-OS: a changed file in a per-OS package: exit 4" "$RC" 4; check "changed per-OS file: nothing written" "$(puts | wc -l)" 0
 build "$tmp/p4" 1.0.2; per_os_build "$tmp/p4/dl" 1.0.3 win-x64
@@ -477,6 +478,12 @@ if command -v openssl > /dev/null; then
     check "signed per-OS: the $t signature goes up right before its manifest" "$(puts | grep -A1 "^releases/1.0.6/manifest-$t.json.sig$" | tail -1)" "releases/1.0.6/manifest-$t.json"
   done
   check "signed per-OS: manifest.json last" "$(puts | grep '^releases/1.0.6/' | tail -1)" "releases/1.0.6/manifest.json"
+  # Negative: a single-file win-x64 package with a loose managed DLL must fail verification and write nothing.
+  printf 'loose' > "$tmp/ps/dl/per-os/win-x64/HNMO/server/HNMO.GameLogic.dll"
+  : > "$FAKE_R2/_puts.log"; upload "$tmp/ps" 1.0.6 HNMO_REQUIRE_SIGNED_RELEASE=1 HNMO_REQUIRE_PER_OS=1
+  check "signed per-OS: loose managed DLL on win-x64 refused (exit 5)" "$RC" 5
+  check "signed per-OS: loose managed DLL writes nothing" "$(puts | wc -l)" 0
+  rm -f "$tmp/ps/dl/per-os/win-x64/HNMO/server/HNMO.GameLogic.dll"
   unset PER_OS_TOOLS UPLOADER
 fi
 

@@ -360,7 +360,10 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// <inheritdoc/>
     public StateMachine PlayerState { get; } = new(GameLogic.PlayerState.Initial);
 
-    // TODO: TradeContext-object?
+    /// <summary>
+    /// Gets or sets the current trade session.
+    /// </summary>
+    public TradeSession? TradeSession { get; set; }
 
     /// <inheritdoc/>
     public ITrader? TradingPartner { get; set; }
@@ -1507,6 +1510,15 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// </summary>
     public async ValueTask RemoveFromGameAsync()
     {
+        try
+        {
+            await this.CloseTradeIfNeededAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogError(ex, "Error while closing trade during removal of player {Player} from game; continuing.", this);
+        }
+
         if (this.Party is { } party)
         {
             await party.LeaveTemporarilyAsync(this).ConfigureAwait(false);
@@ -3060,10 +3072,20 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     private async ValueTask CloseTradeIfNeededAsync()
     {
         if (this.PlayerState.CurrentState == GameLogic.PlayerState.TradeButtonPressed
-            || this.PlayerState.CurrentState == GameLogic.PlayerState.TradeOpened)
+            || this.PlayerState.CurrentState == GameLogic.PlayerState.TradeOpened
+            || this.PlayerState.CurrentState == GameLogic.PlayerState.TradeRequested)
         {
             var cancelAction = new TradeCancelAction();
             await cancelAction.CancelTradeAsync(this).ConfigureAwait(false);
+        }
+        else if (this.TradeSession is { } session)
+        {
+            session.TryClose();
+            if (ReferenceEquals(this.TradeSession, session))
+            {
+                this.TradeSession = null;
+                this.TradingPartner = null;
+            }
         }
     }
 

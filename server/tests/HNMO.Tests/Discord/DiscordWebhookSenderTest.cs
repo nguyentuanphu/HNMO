@@ -15,7 +15,7 @@ using HNMO.Discord;
 [TestFixture]
 public class DiscordWebhookSenderTest
 {
-    private static readonly Uri WebhookUrl = new("https://discord.example/api/webhooks/1/token");
+    private static readonly Uri WebhookUrl = new("https://discord.com/api/webhooks/1/fake-test-token");
 
     /// <summary>
     /// Tests that a message is posted with its embed, and that mentions are disabled.

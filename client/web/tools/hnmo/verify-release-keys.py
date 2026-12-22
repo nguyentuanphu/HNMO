@@ -2,7 +2,9 @@
 """Release guard: verifies embedded public keys across built release binaries match the production key.
 
 Checks:
-  1. Server assembly `<folder>/server/HNMO.Integrity.dll` embedded resource `HNMO.Integrity.integrity-pub.pem`.
+  1. Server assembly `<folder>/server/HNMO.Integrity.dll` (loose and/or bundled inside SingleFileHost
+     `<folder>/server/HNMO.Startup.exe` or `<folder>/server/HNMO.Startup`) embedded resource
+     `HNMO.Integrity.integrity-pub.pem`.
   2. Desktop launcher `<client-dir>/HNMO.exe` (both SingleFileHost bundle and loose `HNMO.dll`) embedded resource
      `HNMO.ClientLauncher.integrity-pub.pem`.
   3. Desktop game `<client-dir>/game/HNMO-game.exe` embedded SPKI PEM public key block.
@@ -371,17 +373,39 @@ def verify_release_keys(
 
     checked: list[str] = []
     for folder in server_folders:
-        integrity_dll = folder / 'server' / 'HNMO.Integrity.dll'
-        if not integrity_dll.is_file():
-            raise ReleaseKeyError(f'Missing server integrity assembly: {integrity_dll}')
-        verify_clr_binary_key(
-            integrity_dll.read_bytes(),
-            str(integrity_dll),
-            'HNMO.Integrity.integrity-pub.pem',
-            expected_der,
-            expected_kid,
-        )
-        checked.append(str(integrity_dll))
+        server_dir = folder / 'server'
+        integrity_dll = server_dir / 'HNMO.Integrity.dll'
+        found_server_integrity = False
+        if integrity_dll.is_file():
+            verify_clr_binary_key(
+                integrity_dll.read_bytes(),
+                str(integrity_dll),
+                'HNMO.Integrity.integrity-pub.pem',
+                expected_der,
+                expected_kid,
+            )
+            checked.append(str(integrity_dll))
+            found_server_integrity = True
+        for host_name in ('HNMO.Startup.exe', 'HNMO.Startup'):
+            host_path = server_dir / host_name
+            if not host_path.is_file():
+                continue
+            bundled_integrity = extract_single_file_entry(host_path.read_bytes(), 'HNMO.Integrity.dll')
+            if bundled_integrity is not None:
+                verify_clr_binary_key(
+                    bundled_integrity,
+                    f'{host_path}:HNMO.Integrity.dll',
+                    'HNMO.Integrity.integrity-pub.pem',
+                    expected_der,
+                    expected_kid,
+                )
+                checked.append(f'{host_path}:HNMO.Integrity.dll')
+                found_server_integrity = True
+        if not found_server_integrity:
+            raise ReleaseKeyError(
+                f'Missing server integrity assembly in {server_dir} '
+                f'(checked HNMO.Integrity.dll and SingleFileHost bundles HNMO.Startup.exe / HNMO.Startup)'
+            )
 
     launcher_exe = client_dir / 'HNMO.exe'
     launcher_dll = client_dir / 'HNMO.dll'

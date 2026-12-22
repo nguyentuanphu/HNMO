@@ -12,7 +12,9 @@ using Npgsql;
 /// </summary>
 public sealed class PostgresArenaShared : IArenaShared
 {
-    private const string Schema = """
+    /// <summary>DDL for the shared Arena, online player, licensed login, and cross-whisper tables.</summary>
+    internal const string SchemaSql = """
+        CREATE SCHEMA IF NOT EXISTS data;
         CREATE TABLE IF NOT EXISTS data."HnmoArenaAccount" (
             "Login" text PRIMARY KEY,
             "Points" integer NOT NULL DEFAULT 0,
@@ -444,7 +446,7 @@ public sealed class PostgresArenaShared : IArenaShared
             {
                 if (!this._schemaReady)
                 {
-                    using var command = new NpgsqlCommand(Schema, connection);
+                    using var command = new NpgsqlCommand(SchemaSql, connection);
                     command.ExecuteNonQuery();
                     this._schemaReady = true;
                 }

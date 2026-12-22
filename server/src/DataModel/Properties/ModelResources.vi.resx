@@ -3550,4 +3550,12 @@
   <data name="Resources_SystemConfiguration_Name_Caption" xml:space="preserve"><value>Cấu hình hệ thống_Name</value></data>
   <data name="Resources_SystemConfiguration_ReadConsoleInput_Description_Caption" xml:space="preserve"><value>Cấu hình hệ thống_Đầu vào bảng điều khiển đọc_Mô tả</value></data>
   <data name="Resources_SystemConfiguration_ReadConsoleInput_Name_Caption" xml:space="preserve"><value>Cấu hình hệ thống_Đầu vào bảng điều khiển đọc_Name</value></data>
+  <data name="GensMember_TypeCaption" xml:space="preserve"><value>Thành viên Gens</value></data>
+  <data name="GensMember_TypeCaptionPlural" xml:space="preserve"><value>Thành viên Gens</value></data>
+  <data name="CashShopStorageItem_TypeCaption" xml:space="preserve"><value>Vật phẩm kho Cash Shop</value></data>
+  <data name="CashShopStorageItem_TypeCaptionPlural" xml:space="preserve"><value>Vật phẩm kho Cash Shop</value></data>
+  <data name="CastleSiegeData_TypeCaption" xml:space="preserve"><value>Dữ liệu Công Thành Chiến</value></data>
+  <data name="CastleSiegeData_TypeCaptionPlural" xml:space="preserve"><value>Dữ liệu Công Thành Chiến</value></data>
+  <data name="CrywolfData_TypeCaption" xml:space="preserve"><value>Dữ liệu Crywolf</value></data>
+  <data name="CrywolfData_TypeCaptionPlural" xml:space="preserve"><value>Dữ liệu Crywolf</value></data>
 </root>

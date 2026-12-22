@@ -37,6 +37,11 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
             return (error.Value, null);
         }
 
+        if (this.ValidateMix(items, player, socketSlot) is { } validationError)
+        {
+            return (validationError, null);
+        }
+
         player.Logger.LogInformation("Crafting success chance: {successRate} %", successRate);
 
         if (!await this._castleSiegeTaxProvider.TryPayChaosCostAsync(player, price).ConfigureAwait(false))
@@ -132,6 +137,15 @@ public abstract class BaseItemCraftingHandler : IItemCraftingHandler
     /// <param name="requiredItems">The required items.</param>
     /// <returns>The calculated price of the crafting.</returns>
     protected abstract int GetPrice(byte successRate, IList<CraftingRequiredItemLink> requiredItems);
+
+    /// <summary>
+    /// Validates mix parameters (such as <paramref name="socketSlot"/>) before Zen is charged or ingredients are consumed.
+    /// </summary>
+    /// <param name="requiredItems">The required items.</param>
+    /// <param name="player">The player.</param>
+    /// <param name="socketSlot">The slot of the socket.</param>
+    /// <returns>An error <see cref="CraftingResult"/> if invalid; otherwise <c>null</c>.</returns>
+    protected virtual CraftingResult? ValidateMix(IList<CraftingRequiredItemLink> requiredItems, Player player, byte socketSlot) => null;
 
     /// <summary>
     /// Creates the result items or modifies referenced required items as a result.
