@@ -21,6 +21,8 @@ internal class AttackableNpcTests
 
     private ManualClock _clock = null!;
 
+    private RecordingRandomSource _random = null!;
+
     private TestLogger _logger = null!;
 
     private GameMap _map = null!;
@@ -29,6 +31,7 @@ internal class AttackableNpcTests
     public void SetUp()
     {
         this._clock = new();
+        this._random = new(1);
         this._logger = new();
         this._map = new(new Model.GameMapDefinition { Id = Guid.NewGuid(), TerrainData = CreateTerrain() }, logger: this._logger);
     }
@@ -48,15 +51,36 @@ internal class AttackableNpcTests
 
         // The tile 11/10 is a wall.
         Assert.That(places, Is.EquivalentTo(new[] { new Point(10, 10), new Point(12, 10) }));
+        Assert.That(this._random.Draws, Has.Count.EqualTo(100));
     }
 
-    /// <summary>A fixed place is taken as it is, even if nobody could walk there.</summary>
+    /// <summary>A fixed place is taken as it is, even if nobody could walk there. It costs no random number.</summary>
     [Test]
     public async Task FixedPlaceAsync()
     {
         using var npc = this.CreateNpc(area => (area.X1, area.X2) = (11, 11));
         await npc.SpawnAsync().ConfigureAwait(false);
-        Assert.That(npc.Position, Is.EqualTo(new Point(11, 10)));
+        Assert.That((npc.Position, this._random.Draws.Count), Is.EqualTo((new Point(11, 10), 0)));
+    }
+
+    /// <summary>A walkable fixed place costs no random number either.</summary>
+    [Test]
+    public async Task WalkableFixedPlaceAsync()
+    {
+        using var npc = await this.SpawnAsync(area => area.X2 = 10).ConfigureAwait(false);
+        Assert.That((npc.Position, this._random.Draws.Count), Is.EqualTo((new Point(10, 10), 0)));
+    }
+
+    /// <summary>It's time for the drops one second after the death, once for each death.</summary>
+    [Test]
+    public async Task DropsAfterASecondAsync()
+    {
+        using var npc = await this.KillAsync().ConfigureAwait(false);
+        this._clock.Advance(999);
+        await Task.Delay(20).ConfigureAwait(false);
+        Assert.That(npc.Drops, Is.Empty);
+        this._clock.Advance(1);
+        Assert.That(() => npc.Drops.ToArray(), Is.EqualTo(npc.Deaths).After(3000, 5));
     }
 
     /// <summary>Hits take health; who dealt how much is known in the order of the first hit. Pets count for their owner.</summary>
@@ -220,13 +244,16 @@ internal class AttackableNpcTests
         change?.Invoke(area);
         var definition = MonsterAttributeTests.CreateDefinition((Stats.MaximumHealth, 100));
         definition.RespawnDelay = TimeSpan.FromSeconds(5);
-        return new TestNpc(area, definition, this._map, this._clock);
+        return new TestNpc(area, definition, this._map, this._clock, this._random);
     }
 
     /// <summary>Something which can be attacked and remembers its deaths.</summary>
-    private sealed class TestNpc(MonsterSpawnArea area, MonsterDefinition definition, GameMap map, IClock clock) : AttackableNpcBase(area, definition, map, clock)
+    private sealed class TestNpc(MonsterSpawnArea area, MonsterDefinition definition, GameMap map, IClock clock, IRandomizer randomizer)
+        : AttackableNpcBase(area, definition, map, clock, randomizer)
     {
         public List<DeathInformation> Deaths { get; } = [];
+
+        public List<DeathInformation> Drops { get; } = [];
 
         public Action? OnDeath { get; set; }
 
@@ -234,6 +261,12 @@ internal class AttackableNpcTests
         {
             this.Deaths.Add(death);
             this.OnDeath?.Invoke();
+            return default;
+        }
+
+        protected override ValueTask OnDropAsync(DeathInformation death)
+        {
+            this.Drops.Add(death);
             return default;
         }
     }

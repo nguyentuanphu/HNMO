@@ -36,10 +36,12 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
     /// <param name="definition">The kind of character.</param>
     /// <param name="map">The map.</param>
     /// <param name="clock">The clock; by default the one of the system.</param>
-    protected AttackableNpcBase(MonsterSpawnArea spawnArea, MonsterDefinition definition, GameMap map, IClock? clock = null)
+    /// <param name="randomizer">The random source; by default the static one.</param>
+    protected AttackableNpcBase(MonsterSpawnArea spawnArea, MonsterDefinition definition, GameMap map, IClock? clock = null, IRandomizer? randomizer = null)
         : base(spawnArea, definition, map)
     {
         this._clock = clock ?? SystemClock.Instance;
+        this.Randomizer = randomizer ?? Rand.GetRandomizer();
         this.Attributes = new MonsterAttributeHolder(definition, spawnArea.MaximumHealthOverride);
         this.CombatAttributes = new CombatAttributes(this.Attributes);
     }
@@ -94,6 +96,9 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
 
     /// <summary>Gets the attributes as the formulas of a fight read them.</summary>
     protected CombatAttributes CombatAttributes { get; }
+
+    /// <summary>Gets the random source.</summary>
+    protected IRandomizer Randomizer { get; }
 
     private int MaximumHealth => Math.Max(1, (int)this.Attributes[Stats.MaximumHealth]);
 
@@ -182,7 +187,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
         var area = new TileArea(this.SpawnArea.X1, this.SpawnArea.Y1, this.SpawnArea.X2, this.SpawnArea.Y2);
         return this.SpawnArea.IsPoint()
             ? new Point(area.X1, area.Y1)
-            : this.CurrentMap.Terrain.RandomWalkableCoordinate(area) ?? new Point(area.X1, area.Y1);
+            : this.CurrentMap.Terrain.RandomWalkableCoordinate(area, this.Randomizer) ?? new Point(area.X1, area.Y1);
     }
 
     private void Revive()
