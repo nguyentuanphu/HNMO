@@ -11,6 +11,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using HNMO.ClientLauncher.Core;
 
 [TestFixture]
@@ -612,6 +613,10 @@ public sealed class AvaloniaUiLayoutTests
         ClientSettings.Save(new ClientSettings(), settings);
         File.SetAttributes(catalog, FileAttributes.ReadOnly);
         File.SetAttributes(settings, FileAttributes.ReadOnly);
+
+        // As in the program: what goes on in the background comes back to the window's thread, not to any other.
+        var context = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new AvaloniaSynchronizationContext());
         try
         {
             var win = new MainWindow(
@@ -644,6 +649,7 @@ public sealed class AvaloniaUiLayoutTests
         }
         finally
         {
+            SynchronizationContext.SetSynchronizationContext(context);
             File.SetAttributes(catalog, FileAttributes.Normal);
             File.SetAttributes(settings, FileAttributes.Normal);
             for (var i = 0; ; i++)
