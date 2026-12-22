@@ -34,6 +34,12 @@ public sealed class GridStorage<TItem>
     /// <summary>Gets the extensions, in search order.</summary>
     public IReadOnlyList<GridStorage<TItem>> Extensions { get; }
 
+    /// <summary>Gets the slots of the cells which no item covers, row by row, and then those of each extension.</summary>
+    public IEnumerable<int> FreeSlots =>
+        Enumerable.Range(this.Layout.FirstGridSlot, this.Layout.SlotCount - this.Layout.SingleSlotCount)
+            .Where(slot => !this._occupied[slot - this.Layout.FirstSlot])
+            .Concat(this.Extensions.SelectMany(extension => extension.FreeSlots));
+
     /// <summary>Determines whether this storage itself, without its extensions, has a slot.</summary>
     /// <param name="slot">The slot number.</param>
     /// <returns><c>true</c> if it has.</returns>
@@ -100,6 +106,58 @@ public sealed class GridStorage<TItem>
         }
 
         return this.Extensions.Select(extension => extension.FindFreeSlot(item)).FirstOrDefault(slot => slot is not null);
+    }
+
+    /// <summary>Finds items by a condition, in the order of their slots, and then in each extension.</summary>
+    /// <param name="condition">The condition.</param>
+    /// <returns>The items.</returns>
+    public IEnumerable<TItem> FindItems(Func<TItem, bool> condition)
+    {
+        return this._items.OfType<TItem>().Where(condition).Concat(this.Extensions.SelectMany(extension => extension.FindItems(condition)));
+    }
+
+    /// <summary>Removes all items, here and in each extension.</summary>
+    public void Clear()
+    {
+        Array.Clear(this._items);
+        Array.Clear(this._occupied);
+        foreach (var extension in this.Extensions)
+        {
+            extension.Clear();
+        }
+    }
+
+    /// <summary>
+    /// Moves all items of another storage, without those of its extensions, to the first places which fit.
+    /// When one of them doesn't fit, both storages stay as they were.
+    /// </summary>
+    /// <param name="source">The other storage.</param>
+    /// <returns><c>true</c> if the items were moved.</returns>
+    public bool TryTakeAll(GridStorage<TItem> source)
+    {
+        var originalSlots = Enumerable.Range(source.Layout.FirstSlot, source.Layout.SlotCount)
+            .Where(slot => source._items[slot - source.Layout.FirstSlot] is not null)
+            .ToArray();
+        var items = originalSlots.Select(slot => source.Remove(slot)!).ToArray();
+        var newSlots = new List<int>();
+        foreach (var item in items)
+        {
+            if (this.FindFreeSlot(item) is not { } slot)
+            {
+                newSlots.ForEach(taken => this.Remove(taken));
+                foreach (var (originalSlot, original) in originalSlots.Zip(items))
+                {
+                    source.TryPlace(originalSlot, original);
+                }
+
+                return false;
+            }
+
+            this.TryPlace(slot, item);
+            newSlots.Add(slot);
+        }
+
+        return true;
     }
 
     private GridStorage<TItem>? FindOwner(int slot)

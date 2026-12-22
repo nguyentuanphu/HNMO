@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic.Tests;
 
+using HNMO.Pathfinding;
+
 /// <summary>
 /// Tests which tiles can see each other.
 /// </summary>
@@ -16,22 +18,22 @@ internal class LineOfSightTests
     [Test]
     public void NeighboursSeeEachOtherThroughASealedCorner()
     {
-        Assert.That(SealedCorner().Build().HasLineOfSight((10, 10), (11, 11)), Is.True);
+        Assert.That(SealedCorner().Build().HasLineOfSight(new(10, 10), new(11, 11)), Is.True);
     }
 
     /// <summary>GL-LIFE-012, second case.</summary>
     [Test]
     public void SealedCornerBlocksFartherTiles()
     {
-        Assert.That(SealedCorner().Build().HasLineOfSight((10, 10), (12, 12)), Is.False);
-        Assert.That(SealedCorner().Build().HasLineOfSight((9, 9), (11, 11)), Is.False, "The corner is next to the target");
+        Assert.That(SealedCorner().Build().HasLineOfSight(new(10, 10), new(12, 12)), Is.False);
+        Assert.That(SealedCorner().Build().HasLineOfSight(new(9, 9), new(11, 11)), Is.False, "The corner is next to the target");
     }
 
     [Test]
     public void CornerWithOneWallIsOpen()
     {
-        Assert.That(new TerrainBuilder().Set(11, 10, Wall).Build().HasLineOfSight((10, 10), (12, 12)), Is.True);
-        Assert.That(new TerrainBuilder().Set(10, 11, Wall).Build().HasLineOfSight((10, 10), (12, 12)), Is.True);
+        Assert.That(new TerrainBuilder().Set(11, 10, Wall).Build().HasLineOfSight(new(10, 10), new(12, 12)), Is.True);
+        Assert.That(new TerrainBuilder().Set(10, 11, Wall).Build().HasLineOfSight(new(10, 10), new(12, 12)), Is.True);
     }
 
     /// <summary>GL-LIFE-012, third case, and the sight part of GL-LIFE-011.</summary>
@@ -48,7 +50,7 @@ internal class LineOfSightTests
     [TestCase(255, false)]
     public void OnlyWallsBlock(byte flags, bool expected)
     {
-        Assert.That(new TerrainBuilder().Set(11, 10, flags).Build().HasLineOfSight((10, 10), (12, 10)), Is.EqualTo(expected));
+        Assert.That(new TerrainBuilder().Set(11, 10, flags).Build().HasLineOfSight(new(10, 10), new(12, 10)), Is.EqualTo(expected));
     }
 
     [Test]
@@ -56,8 +58,8 @@ internal class LineOfSightTests
     {
         var terrain = new TerrainBuilder().Set(10, 10, Wall).Set(20, 13, Wall).Build();
 
-        Assert.That(terrain.HasLineOfSight((10, 10), (20, 13)), Is.True);
-        Assert.That(terrain.HasLineOfSight((10, 10), (10, 10)), Is.True);
+        Assert.That(terrain.HasLineOfSight(new(10, 10), new(20, 13)), Is.True);
+        Assert.That(terrain.HasLineOfSight(new(10, 10), new(10, 10)), Is.True);
     }
 
     [Test]
@@ -71,8 +73,8 @@ internal class LineOfSightTests
             var horizontal = new TerrainBuilder().Set(wall, across, Wall).Build();
             var vertical = new TerrainBuilder().Set(across, wall, Wall).Build();
 
-            Assert.That(horizontal.HasLineOfSight(((byte)start, (byte)across), ((byte)(start + length), (byte)across)), Is.EqualTo(expected));
-            Assert.That(vertical.HasLineOfSight(((byte)across, (byte)start), ((byte)across, (byte)(start + length))), Is.EqualTo(expected));
+            Assert.That(horizontal.HasLineOfSight(new((byte)start, (byte)across), new((byte)(start + length), (byte)across)), Is.EqualTo(expected));
+            Assert.That(vertical.HasLineOfSight(new((byte)across, (byte)start), new((byte)across, (byte)(start + length))), Is.EqualTo(expected));
         }
     }
 
@@ -91,8 +93,8 @@ internal class LineOfSightTests
             var after = builder.Build();
             for (var pair = 0; pair < 2000; pair++)
             {
-                var from = ((byte)input.Next(256), (byte)input.Next(256));
-                var to = ((byte)Math.Clamp(from.Item1 + input.Next(-20, 21), 0, 255), (byte)Math.Clamp(from.Item2 + input.Next(-20, 21), 0, 255));
+                var from = new Point((byte)input.Next(256), (byte)input.Next(256));
+                var to = new Point((byte)Math.Clamp(from.X + input.Next(-20, 21), 0, 255), (byte)Math.Clamp(from.Y + input.Next(-20, 21), 0, 255));
                 var sight = before.HasLineOfSight(from, to);
                 var sightAfter = after.HasLineOfSight(from, to);
 
@@ -113,11 +115,11 @@ internal class LineOfSightTests
         var terrain = new GameMapTerrain(null);
         var input = new Random(8);
 
-        Assert.That(terrain.HasLineOfSight((0, 0), (255, 255)), Is.True);
-        Assert.That(terrain.HasLineOfSight((0, 255), (255, 0)), Is.True);
+        Assert.That(terrain.HasLineOfSight(new(0, 0), new(255, 255)), Is.True);
+        Assert.That(terrain.HasLineOfSight(new(0, 255), new(255, 0)), Is.True);
         for (var i = 0; i < 5000; i++)
         {
-            Assert.That(terrain.HasLineOfSight(((byte)input.Next(256), (byte)input.Next(256)), ((byte)input.Next(256), (byte)input.Next(256))), Is.True);
+            Assert.That(terrain.HasLineOfSight(new((byte)input.Next(256), (byte)input.Next(256)), new((byte)input.Next(256), (byte)input.Next(256))), Is.True);
         }
     }
 
@@ -127,9 +129,9 @@ internal class LineOfSightTests
     [Test]
     public void SlantedLineStepsDiagonallyOnATie()
     {
-        Assert.That(FindCrossedTiles((14, 12)), Is.EqualTo(new[] { (11, 11), (12, 11), (13, 12) }));
-        Assert.That(FindCrossedTiles((12, 14)), Is.EqualTo(new[] { (11, 11), (11, 12), (12, 13) }));
-        Assert.That(FindCrossedTiles((14, 8)), Is.EqualTo(new[] { (11, 9), (12, 9), (13, 8) }));
+        Assert.That(FindCrossedTiles(new(14, 12)), Is.EqualTo(new[] { (11, 11), (12, 11), (13, 12) }));
+        Assert.That(FindCrossedTiles(new(12, 14)), Is.EqualTo(new[] { (11, 11), (11, 12), (12, 13) }));
+        Assert.That(FindCrossedTiles(new(14, 8)), Is.EqualTo(new[] { (11, 9), (12, 9), (13, 8) }));
     }
 
     /// <summary>GL-LIFE-021.</summary>
@@ -138,14 +140,14 @@ internal class LineOfSightTests
     {
         var terrain = new TerrainBuilder().Set(11, 11, Wall).Build();
 
-        Assert.That(terrain.HasLineOfSight((10, 10), (12, 11)), Is.False);
-        Assert.That(terrain.HasLineOfSight((12, 11), (10, 10)), Is.False);
+        Assert.That(terrain.HasLineOfSight(new(10, 10), new(12, 11)), Is.False);
+        Assert.That(terrain.HasLineOfSight(new(12, 11), new(10, 10)), Is.False);
     }
 
-    private static List<(int X, int Y)> FindCrossedTiles((byte X, byte Y) target)
+    private static List<(int X, int Y)> FindCrossedTiles(Point target)
     {
         var tiles = Enumerable.Range(8, 8).SelectMany(x => Enumerable.Range(8, 8).Select(y => (x, y)));
-        return tiles.Where(tile => !new TerrainBuilder().Set(tile.x, tile.y, Wall).Build().HasLineOfSight((10, 10), target)).ToList();
+        return tiles.Where(tile => !new TerrainBuilder().Set(tile.x, tile.y, Wall).Build().HasLineOfSight(new(10, 10), target)).ToList();
     }
 
     private static TerrainBuilder SealedCorner() => new TerrainBuilder().Set(11, 10, Wall).Set(10, 11, Wall);

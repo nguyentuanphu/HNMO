@@ -173,6 +173,111 @@ internal class GridStorageTests
         }
     }
 
+    [Test]
+    public void FreeSlotsAreTheOpenCellsOfTheGridAndThenOfEachExtension()
+    {
+        var storage = InventoryWithExtensions(2);
+        Assert.That(storage.FreeSlots, Is.EqualTo(Enumerable.Range(12, 128)));
+
+        storage.TryPlace(EquipmentSlots.ArmorSlot, new Box(1, 1));
+        storage.TryPlace(12, new Box(2, 2));
+        storage.TryPlace(77, new Box(1, 1));
+        storage.TryPlace(15, new Box(0, 1));
+
+        Assert.That(storage.FreeSlots, Is.EqualTo(Enumerable.Range(12, 128).Except([12, 13, 20, 21, 77])), "An item without cells leaves its slot open here");
+    }
+
+    [Test]
+    public void ItemsAreFoundInSlotOrderAndThenInEachExtension()
+    {
+        var storage = InventoryWithExtensions(1);
+        var (worn, bag, other, extended) = (new Box(1, 1), new Box(1, 1), new Box(1, 2), new Box(1, 1));
+        storage.TryPlace(76, extended);
+        storage.TryPlace(40, bag);
+        storage.TryPlace(30, other);
+        storage.TryPlace(3, worn);
+
+        Assert.That(storage.FindItems(item => item.Height == 1), Is.EqualTo(new[] { worn, bag, extended }).Using<Box>(ReferenceEquals));
+        Assert.That(storage.FindItems(item => item.Height == 9), Is.Empty);
+    }
+
+    [Test]
+    public void ClearEmptiesTheExtensionsToo()
+    {
+        var storage = InventoryWithExtensions(1);
+        storage.TryPlace(3, new Box(2, 2));
+        storage.TryPlace(40, new Box(2, 2));
+        storage.TryPlace(80, new Box(2, 2));
+
+        storage.Clear();
+
+        Assert.That(storage.FindItems(_ => true), Is.Empty);
+        Assert.That(storage.FreeSlots, Is.EqualTo(Enumerable.Range(12, 96)));
+        Assert.That(storage.GetItem(3), Is.Null);
+    }
+
+    [Test]
+    public void AllItemsMoveToTheFirstPlacesWhichFit()
+    {
+        var source = new GridStorage<Box>(StorageLayout.Temporary);
+        var target = InventoryWithExtensions(1);
+        var (first, second) = (new Box(2, 2), new Box(1, 1));
+        source.TryPlace(20, second);
+        source.TryPlace(5, first);
+        target.TryPlace(12, new Box(1, 1));
+
+        Assert.That(target.TryTakeAll(source), Is.True);
+        Assert.That(source.FindItems(_ => true), Is.Empty);
+        Assert.That(source.FreeSlots.Count(), Is.EqualTo(32));
+        Assert.That(target.GetItem(13), Is.SameAs(first));
+        Assert.That(target.GetItem(15), Is.SameAs(second));
+    }
+
+    /// <summary>Compares slots and cells of both storages before and after, for as long as the target has room.</summary>
+    [Test]
+    public void NothingMovesWhenOneItemDoesNotFit()
+    {
+        var input = new Random(77);
+        var (moved, refused) = (0, 0);
+        for (var round = 0; round < 1200; round++)
+        {
+            var source = new GridStorage<Box>(StorageLayout.Temporary);
+            var target = new GridStorage<Box>(StorageLayout.Temporary);
+            FillRandomly(source, input, input.Next(1, 7));
+            FillRandomly(target, input, input.Next(0, 9));
+            var before = (Snapshot(source), Snapshot(target));
+            var count = source.FindItems(_ => true).Count() + target.FindItems(_ => true).Count();
+
+            if (target.TryTakeAll(source))
+            {
+                Assert.That(source.FindItems(_ => true), Is.Empty);
+                Assert.That(target.FindItems(_ => true).Count(), Is.EqualTo(count));
+                moved++;
+            }
+            else
+            {
+                Assert.That((Snapshot(source), Snapshot(target)), Is.EqualTo(before));
+                refused++;
+            }
+        }
+
+        Assert.That(Math.Min(moved, refused), Is.GreaterThan(50));
+    }
+
+    private static void FillRandomly(GridStorage<Box> storage, Random input, int attempts)
+    {
+        for (var i = 0; i < attempts; i++)
+        {
+            storage.TryPlace(input.Next(32), new Box(input.Next(1, 5), input.Next(1, 4)));
+        }
+    }
+
+    private static string Snapshot(GridStorage<Box> storage)
+    {
+        var items = Enumerable.Range(0, 32).Select(slot => storage.GetItem(slot) is { } item ? $"{slot}:{item.Width}x{item.Height}" : null);
+        return string.Join(' ', items.Where(text => text is not null)) + " | " + string.Join(' ', storage.FreeSlots);
+    }
+
     private static List<int>? Cells(StorageLayout[] grids, int slot, Box item)
     {
         var grid = grids.FirstOrDefault(layout => slot >= layout.FirstSlot && slot < layout.FirstSlot + layout.SlotCount);

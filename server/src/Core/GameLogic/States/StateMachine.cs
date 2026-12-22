@@ -1,0 +1,95 @@
+// <copyright file="StateMachine.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic;
+
+using System.Threading;
+
+/// <summary>
+/// Moves between states, one transition at a time.
+/// </summary>
+public sealed class StateMachine
+{
+    private readonly SemaphoreSlim _turn = new(1, 1);
+    private readonly AsyncLocal<Transition?> _surroundingTransition = new();
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="StateMachine"/> class.
+    /// </summary>
+    /// <param name="initialState">The first state.</param>
+    public StateMachine(State initialState)
+    {
+        this.CurrentState = initialState;
+    }
+
+    /// <summary>Occurs before a transition. A handler can cancel it, or start another transition.</summary>
+    public event EventHandler<StateChangingEventArgs>? StateChanging;
+
+    /// <summary>Occurs after a transition.</summary>
+    public event EventHandler<StateChangedEventArgs>? StateChanged;
+
+    /// <summary>Gets the current state.</summary>
+    public State CurrentState { get; private set; }
+
+    /// <summary>Gets a value indicating whether the current state is final.</summary>
+    public bool Finished => this.CurrentState.PossibleTransitions.Count == 0;
+
+    /// <summary>Moves to another state, if the current one allows it and no handler cancels.</summary>
+    /// <param name="nextState">The wanted state.</param>
+    /// <returns><c>true</c> if the transition happened.</returns>
+    public async ValueTask<bool> TryAdvanceToAsync(State nextState)
+    {
+        if (this._surroundingTransition.Value is { IsRunning: true })
+        {
+            // A handler of the running transition calls. Waiting for that transition would never end.
+            return this.TryAdvance(nextState);
+        }
+
+        await this._turn.WaitAsync().ConfigureAwait(false);
+        var transition = new Transition();
+        this._surroundingTransition.Value = transition;
+        try
+        {
+            return this.TryAdvance(nextState);
+        }
+        finally
+        {
+            transition.End();
+            this._surroundingTransition.Value = null;
+            this._turn.Release();
+        }
+    }
+
+    private bool TryAdvance(State nextState)
+    {
+        var previousState = this.CurrentState;
+        if (!previousState.PossibleTransitions.Contains(nextState))
+        {
+            return false;
+        }
+
+        var changing = new StateChangingEventArgs(previousState, nextState);
+        this.StateChanging?.Invoke(this, changing);
+        if (changing.Cancel)
+        {
+            return false;
+        }
+
+        this.CurrentState = nextState;
+        this.StateChanged?.Invoke(this, new StateChangedEventArgs(previousState, nextState));
+        return true;
+    }
+
+    /// <summary>
+    /// Marks the calls which come from handlers. Tasks which a handler leaves behind keep seeing it, so it has to end.
+    /// </summary>
+    private sealed class Transition
+    {
+        private volatile bool _hasEnded;
+
+        public bool IsRunning => !this._hasEnded;
+
+        public void End() => this._hasEnded = true;
+    }
+}
