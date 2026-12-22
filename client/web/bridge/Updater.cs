@@ -221,6 +221,8 @@ internal sealed class HnmoUpdater
 
     private const string NotNewerProblem = "is not newer than the installed";
 
+    private string SettingsFile => Path.Combine(this._saveDir, HostSettingsStore.FileName);
+
     /// <summary>Gets the version of this HNMO folder (version.json), or the program's own.</summary>
     public string CurrentVersion => ReadVersion(this._root) ?? typeof(HnmoUpdater).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
 
@@ -362,6 +364,12 @@ internal sealed class HnmoUpdater
             if (this.IsBackupRestoreActive())
             {
                 return (false, "Cannot start an update while a backup restore is in progress. Try again once the restore completes. / Không thể cập nhật trong khi đang khôi phục bản sao lưu.");
+            }
+
+            // Asked before HNMO stops: it goes on with the settings it last read, but no version starts with a damaged file.
+            if (HostSettingsStore.IsUnreadable(this.SettingsFile))
+            {
+                return (false, HostSettingsUnreadableException.Both);
             }
 
             if (!IsNewer(this._latest, this.CurrentVersion)
@@ -1252,6 +1260,7 @@ internal sealed class HnmoUpdater
                 throw new InvalidOperationException("Cannot install an update while a backup restore is in progress. Nothing was changed. / Không thể cài đặt bản cập nhật khi đang khôi phục bản sao lưu.");
             }
 
+            HostSettingsStore.ThrowIfUnreadable(this.SettingsFile, HostSettingsStore.StartBusyWait);
             CopyFolder(AppContext.BaseDirectory, runner);
             lock (this._gate)
             {
@@ -1610,10 +1619,11 @@ internal static class UpdateApplier
             return 0;
         }
 
-        if (HostSettingsStore.IsUnreadable(settingsPath))
+        // A file which another program only holds for a moment is no reason to keep a version which doesn't start.
+        if (HostSettingsStore.IsUnreadable(settingsPath, HostSettingsStore.StartBusyWait))
         {
             // The old version couldn't read the file either, and one before 1.0.8 would write default settings over it. The
-            // new version hasn't touched the save game: it stays, and starts once the file is good again.
+            // new version stays, and starts once the file is good again.
             Confirm(plan);
             Log($"HNMO {plan.ToVersion} is installed but doesn't start: {HostSettingsUnreadableException.Both}");
             WriteResult(saveDir, "failed", $"HNMO {plan.ToVersion} is installed. {HostSettingsUnreadableException.En}");
