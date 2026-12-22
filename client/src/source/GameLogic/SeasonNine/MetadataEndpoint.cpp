@@ -403,9 +403,9 @@ std::string DescribeMetadataEndpointError(MetadataEndpointError error)
     switch (error)
     {
     case MetadataEndpointError::BadScheme:
-        return "config.ini WebScheme must be https or http. / WebScheme trong config.ini phải là https hoặc http.";
+        return "client.ini WebScheme must be https or http. / WebScheme trong client.ini phải là https hoặc http.";
     case MetadataEndpointError::BadPort:
-        return "config.ini WebPort must be 1-65535 (or left out). / WebPort trong config.ini phải từ 1 đến 65535 "
+        return "client.ini WebPort must be 1-65535 (or left out). / WebPort trong client.ini phải từ 1 đến 65535 "
                "(hoặc bỏ trống).";
     case MetadataEndpointError::BadHost:
         return "The server address is not a valid host name or IP address. / Địa chỉ máy chủ không phải tên máy hay "
@@ -414,7 +414,7 @@ std::string DescribeMetadataEndpointError(MetadataEndpointError error)
         return "WebScheme=http is allowed only for a server on this computer; use https. / WebScheme=http chỉ dùng "
                "được cho máy chủ trên chính máy này; hãy dùng https.";
     case MetadataEndpointError::CaFileMissing:
-        return "config.ini WebCaFile names no file. / Không tìm thấy tệp WebCaFile trong config.ini.";
+        return "client.ini WebCaFile names no file. / Không tìm thấy tệp WebCaFile trong client.ini.";
     case MetadataEndpointError::None:
     default:
         return {};
