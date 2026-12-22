@@ -584,7 +584,7 @@ internal sealed class HostWindowForm : Form
         eventsCard.AddRow(this._eventsLabel);
         var eventsBtns = NewFlow();
         var timetableBtn = this.ActionButton("event-timetable", "Change the event timetable (admin panel)", "Đổi lịch sự kiện (trang quản trị)", ButtonKind.Normal);
-        timetableBtn.Click += (_, _) => this.RunLocal("event-timetable", this.T("Opened the event timetable.", "Đã mở lịch sự kiện."), this._tray.OpenEventTimetable);
+        timetableBtn.Click += (_, _) => this.RunLocal("event-timetable", this.T("Opened the admin panel.", "Đã mở trang quản trị."), this._tray.OpenAdminPanel);
         eventsBtns.Controls.Add(timetableBtn);
         eventsCard.AddRow(eventsBtns);
         AddRow(events, eventsCard);
@@ -2046,7 +2046,7 @@ internal sealed class HostWindowForm : Form
             this.T("Backing up… this can take a few minutes", "Đang sao lưu… có thể mất vài phút"),
             async () =>
             {
-                var result = await this._tray.PostJsonDetailedAsync("/api/control/backup", new { }).ConfigureAwait(true);
+                var result = await this._tray.PostJsonDetailedAsync("/api/control/backup", new { manual = true }).ConfigureAwait(true);
                 if (!result.IsSuccess)
                 {
                     return (false, result.ErrorMessage);
