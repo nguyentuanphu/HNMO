@@ -358,6 +358,26 @@ public sealed class AdminGoogleAuthTests
     }
 
     /// <summary>
+    /// Verifies Google OAuth sign-in preserves safe deep-link <c>returnUrl</c> targets
+    /// (<c>host-profile</c> for D6 Hub link page and <c>timetable</c> for D7 event timetable).
+    /// </summary>
+    /// <param name="returnUrl">The requested relative route.</param>
+    /// <returns>The async test task.</returns>
+    [TestCase("host-profile")]
+    [TestCase("timetable")]
+    public async Task GoogleSignInPreservesDeepLinkReturnUrlAsync(string returnUrl)
+    {
+        await using var harness = await TestHarness.StartAsync(useDirectModelB: true).ConfigureAwait(false);
+        var user = await harness.CreateUserAsync("admin-deeplink", AdminRoles.Administrator).ConfigureAwait(false);
+        await harness.ExternalLogins.BindDirectAsync(user.Id, ExternalLoginProviders.Google, "sub-deeplink", "deeplink@example.com", user.Id).ConfigureAwait(false);
+        harness.MockUpstream.NextIdentity = new MockGoogleIdentity("sub-deeplink", "deeplink@example.com", EmailVerified: true);
+
+        var (res, _) = await harness.ExecuteFullGoogleFlowAsync(fromAfar: false, returnUrl: returnUrl).ConfigureAwait(false);
+        Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+        Assert.That(res.Headers.Location?.ToString(), Is.EqualTo($"/{returnUrl}"));
+    }
+
+    /// <summary>
     /// NC-5 + Positive RBAC &amp; Multi-Realm:
     /// Remote logins require <c>amr == "mfa"</c> (or valid <c>hnmo_admin_trusted</c>), disabled/locked/unlinked users
     /// fail immediately (<c>SecurityStamp</c> rotated), K3 protects <see cref="HostSettings.HostAdminUserId"/>,
