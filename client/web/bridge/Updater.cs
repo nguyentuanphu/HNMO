@@ -422,6 +422,30 @@ internal sealed class HnmoUpdater
         }
     }
 
+    /// <summary>Asks as a free host, after the hub refused this licence. It has its own ten seconds.</summary>
+    /// <returns>The answer; <c>null</c> when there is none, so the host sees the refusal and not "unreachable".</returns>
+    private async Task<HttpResponseMessage?> AskAsFreeHostAsync(string url, object request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromSeconds(10));
+            var response = await this._clients.CreateClient().PostAsJsonAsync(url, request, timeout.Token).ConfigureAwait(false);
+            if ((int)response.StatusCode < 500)
+            {
+                return response;
+            }
+
+            response.Dispose();
+        }
+        catch (Exception ex) when (ex is HttpRequestException || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            // The refusal stands.
+        }
+
+        return null;
+    }
+
     /// <summary>Refuses an offer: nothing of it is kept, and the host sees why.</summary>
     /// <param name="problem">Why.</param>
     private void RefuseOffer(string problem)
@@ -802,12 +826,12 @@ internal sealed class HnmoUpdater
             this.RememberFolderLimits(firstResponse.StatusCode, answer, firstResponse.Headers.Date);
             var refusal = firstResponse.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound ? HubRefusal(firstResponse.StatusCode, answer) : null;
             using var secondResponse = refusal is not null && hasLicence
-                ? await this._clients.CreateClient().PostAsJsonAsync(url, freeRequest, timeout.Token).ConfigureAwait(false)
+                ? await this.AskAsFreeHostAsync(url, freeRequest, cancellationToken).ConfigureAwait(false)
                 : null;
             var response = secondResponse ?? firstResponse;
             if (secondResponse is not null)
             {
-                answer = await secondResponse.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
+                answer = await secondResponse.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
             }
 
             if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound)

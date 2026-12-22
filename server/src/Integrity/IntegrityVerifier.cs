@@ -209,13 +209,24 @@ public static class IntegrityVerifier
     {
         var manifestPath = Path.Combine(manifestDir, ManifestFileName);
         var signaturePath = Path.Combine(manifestDir, SignatureFileName);
-        byte[]? manifestBytes = File.Exists(manifestPath) ? File.ReadAllBytes(manifestPath) : null;
+        byte[]? manifestBytes;
+        byte[]? signatureText;
+        try
+        {
+            manifestBytes = PackageCheck.ReadOrNull(manifestPath);
+            signatureText = PackageCheck.ReadOrNull(signaturePath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return new IntegrityResult(IntegrityStatus.Ok, "HNMO integrity: the signed manifest is held by another program and couldn't be read.", [], UnreadableFiles: [ManifestFileName]);
+        }
+
         byte[]? signature = null;
-        if (File.Exists(signaturePath))
+        if (signatureText is not null)
         {
             try
             {
-                signature = Convert.FromBase64String(File.ReadAllText(signaturePath).Trim());
+                signature = Convert.FromBase64String(Encoding.UTF8.GetString(signatureText).Trim('\uFEFF', ' ', '\r', '\n', '\t'));
             }
             catch (FormatException)
             {
@@ -233,13 +244,15 @@ public static class IntegrityVerifier
             }
         }
 
-        byte[]? ReadContentFile(string relativePath)
-        {
-            var full = Path.GetFullPath(Path.Combine(contentRoot, relativePath));
-            return File.Exists(full) ? File.ReadAllBytes(full) : null;
-        }
-
-        return Verify(manifestBytes, signature, publicKeyPem, ReadContentFile);
+        var unreadable = new List<string>();
+        var result = VerifyHashes(
+            manifestBytes,
+            signature,
+            publicKeyPem,
+            relativePath => PackageCheck.HashOrNull(Path.GetFullPath(Path.Combine(contentRoot, relativePath))),
+            IntegritySignatureMode.RawManifest,
+            unreadable);
+        return unreadable.Count > 0 ? result with { UnreadableFiles = unreadable } : result;
     }
 
     /// <summary>
@@ -270,6 +283,15 @@ public static class IntegrityVerifier
         byte[] publicKeyPem,
         Func<string, byte[]?> readFile,
         IntegritySignatureMode mode)
+        => VerifyHashes(manifestBytes, signature, publicKeyPem, path => readFile(path) is { } bytes ? SHA256.HashData(bytes) : null, mode, unreadableFiles: null);
+
+    private static IntegrityResult VerifyHashes(
+        byte[]? manifestBytes,
+        byte[]? signature,
+        byte[] publicKeyPem,
+        Func<string, byte[]?> hashFile,
+        IntegritySignatureMode mode,
+        ICollection<string>? unreadableFiles)
     {
         if (manifestBytes is null || manifestBytes.Length == 0 || signature is null || signature.Length == 0)
         {
@@ -293,7 +315,7 @@ public static class IntegrityVerifier
             return new IntegrityResult(IntegrityStatus.ManifestInvalid, "HNMO integrity: the signed manifest lists no files.", Array.Empty<string>());
         }
 
-        var coreResult = SecurityManifestVerifier.Verify(manifestBytes, signature, publicKeyPem, readFile, mode);
+        var coreResult = SecurityManifestVerifier.VerifyHashes(manifestBytes, signature, publicKeyPem, hashFile, mode, unreadableFiles: unreadableFiles);
         return new IntegrityResult(
             MapStatus(coreResult.Status),
             coreResult.Message,

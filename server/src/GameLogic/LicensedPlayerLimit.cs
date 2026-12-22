@@ -28,6 +28,9 @@ public static class LicensedPlayerLimit
     private static readonly Dictionary<string, Player?> Admitted = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Lock Sync = new();
     private static readonly Lock ElsewhereSync = new();
+
+    // The limit in force and the one it was derived from belong together: read and written as a pair.
+    private static readonly Lock LimitSync = new();
     private const int NoneDerived = -1;
     private static readonly TimeSpan LicenceReloadInterval = TimeSpan.FromSeconds(30);
     private static int _maximum = DefaultMaximum;
@@ -61,8 +64,12 @@ public static class LicensedPlayerLimit
         get => ResolveEffectiveMaximum(DateTime.UtcNow);
         set
         {
-            Volatile.Write(ref _derivedMaximum, NoneDerived);
-            Volatile.Write(ref _maximum, Math.Max(1, value));
+            lock (LimitSync)
+            {
+                _derivedMaximum = NoneDerived;
+                _maximum = Math.Max(1, value);
+            }
+
             NotifyMaximumChanged(ResolveEffectiveMaximum(DateTime.UtcNow));
         }
     }
@@ -321,8 +328,12 @@ public static class LicensedPlayerLimit
         var now = nowUtc ?? DateTime.UtcNow;
         var limits = EvaluateSource(now);
         var (derived, licensee, hasEntitlement, isWaiting) = (limits.Maximum, limits.Licensee, limits.HasEntitlement, limits.IsWaiting);
-        Volatile.Write(ref _derivedMaximum, derived);
-        Volatile.Write(ref _maximum, derived);
+        lock (LimitSync)
+        {
+            _derivedMaximum = derived;
+            _maximum = derived;
+        }
+
         HasVerifiedEntitlement = hasEntitlement;
         IsWaitingForConfirmation = isWaiting;
         Reason = limits.Reason;
@@ -345,16 +356,26 @@ public static class LicensedPlayerLimit
         var limits = EvaluateSource(nowUtc);
         var (derived, licensee, hasEntitlement, isWaiting) = (limits.Maximum, limits.Licensee, limits.HasEntitlement, limits.IsWaiting);
         query = limits.Query;
-        var current = Volatile.Read(ref _maximum);
-        var effective = Bound(current, derived);
-        if (_hasVerificationContext || current > DefaultMaximum)
+        int effective;
+        bool isKept;
+        lock (LimitSync)
         {
-            if (effective == derived)
+            var current = _maximum;
+            effective = Bound(current, derived);
+            isKept = _hasVerificationContext || current > DefaultMaximum;
+            if (isKept)
             {
-                Volatile.Write(ref _derivedMaximum, derived);
-            }
+                if (effective == derived)
+                {
+                    _derivedMaximum = derived;
+                }
 
-            Volatile.Write(ref _maximum, effective);
+                _maximum = effective;
+            }
+        }
+
+        if (isKept)
+        {
             HasVerifiedEntitlement = hasEntitlement;
             IsWaitingForConfirmation = isWaiting;
             Reason = limits.Reason;
@@ -395,8 +416,12 @@ public static class LicensedPlayerLimit
         _hasVerificationContext = false;
         ConfigureLicenceReader(null);
         LicenceHighWaterStore.ClearReadCache();
-        Volatile.Write(ref _derivedMaximum, NoneDerived);
-        Volatile.Write(ref _maximum, DefaultMaximum);
+        lock (LimitSync)
+        {
+            _derivedMaximum = NoneDerived;
+            _maximum = DefaultMaximum;
+        }
+
         HasVerifiedEntitlement = false;
         IsWaitingForConfirmation = false;
         Reason = EntitlementReason.NoLicence;
@@ -407,12 +432,15 @@ public static class LicensedPlayerLimit
     private static int ResolveEffectiveMaximum(DateTime nowUtc)
     {
         var derived = EvaluateSource(nowUtc).Maximum;
-        return FolderSeat.IsBlocked ? 0 : Bound(Volatile.Read(ref _maximum), derived);
+        lock (LimitSync)
+        {
+            return FolderSeat.IsBlocked ? 0 : Bound(_maximum, derived);
+        }
     }
 
     /// <summary>
     /// The limit in force. One that was derived here follows the licence in both directions, so it comes back by itself when the
-    /// reason it fell for is over; any other value is only ever lowered to what the licence allows.
+    /// reason it fell for is over; any other value is only ever lowered to what the licence allows. Called under <see cref="LimitSync"/>.
     /// </summary>
     private static int Bound(int current, int derived)
     {
@@ -421,7 +449,7 @@ public static class LicensedPlayerLimit
             return current;
         }
 
-        return current == Volatile.Read(ref _derivedMaximum) ? derived : Math.Min(current, derived);
+        return current == _derivedMaximum ? derived : Math.Min(current, derived);
     }
 
     /// <summary>
@@ -464,7 +492,8 @@ public static class LicensedPlayerLimit
         var integrity = _integrityStatusProvider?.Invoke() ?? IntegrityStatus.Ok;
         if (integrity is IntegrityStatus.SignatureInvalid or IntegrityStatus.ManifestInvalid or IntegrityStatus.FileMismatch)
         {
-            return SourceLimits.Free(EntitlementReason.PackageChanged);
+            // The library is one of the listed files: when it alone is gone, the host needs the hint about the virus scanner.
+            return SourceLimits.Free(EntitlementAuthority.IsLibraryMissing ? EntitlementReason.LibraryMissing : EntitlementReason.PackageChanged);
         }
 
         var bytes = _licenceBytes ?? (DeveloperHub.LicenceFile is { Length: > 0 } text ? Encoding.UTF8.GetBytes(text) : null);

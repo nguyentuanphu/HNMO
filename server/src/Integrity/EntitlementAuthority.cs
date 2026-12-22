@@ -18,6 +18,8 @@ public static class EntitlementAuthority
 {
     private static readonly Lock Sync = new();
     private static readonly TimeSpan CheckInterval = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan RoutineCheckInterval = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan LibraryInterval = TimeSpan.FromSeconds(10);
     private static SecurityIntegrityStatus? _package;
     private static long _nextPackageCheck;
     private static long _nextLibraryCheck;
@@ -25,7 +27,7 @@ public static class EntitlementAuthority
 
     /// <summary>
     /// Gets a value indicating whether this release brought the library for this system, but it isn't there or is one of
-    /// an earlier release. Looked for again once a minute, so a repaired folder needs no restart.
+    /// an earlier release. Looked for again every ten seconds, so a repaired folder needs no restart.
     /// </summary>
     public static bool IsLibraryMissing
     {
@@ -36,7 +38,7 @@ public static class EntitlementAuthority
                 return false;
             }
 
-            return !(IsDue(ref _nextLibraryCheck) && IntegrityVerifier.TryFindNativeLibraryAgain());
+            return !(IsDue(ref _nextLibraryCheck, LibraryInterval) && IntegrityVerifier.TryFindNativeLibraryAgain());
         }
     }
 
@@ -119,7 +121,7 @@ public static class EntitlementAuthority
     {
         if (IntegrityVerifier.IsPackagedBuild
             && IntegrityVerifier.GetSecurityBridge().HasEntitlementRules
-            && IsDue(ref _nextPackageCheck)
+            && IsDue(ref _nextPackageCheck, CheckInterval)
             && Interlocked.Exchange(ref _isChecking, 1) == 0)
         {
             _ = Task.Run(() =>
@@ -132,6 +134,12 @@ public static class EntitlementAuthority
                         lock (Sync)
                         {
                             _package = result;
+                        }
+
+                        // The program looks every minute too; what needs a second look soon is a folder being repaired.
+                        if (result is SecurityIntegrityStatus.Ok or SecurityIntegrityStatus.Unsigned)
+                        {
+                            Volatile.Write(ref _nextPackageCheck, Environment.TickCount64 + (long)RoutineCheckInterval.TotalMilliseconds);
                         }
                     }
                 }
@@ -151,10 +159,10 @@ public static class EntitlementAuthority
     private static SecurityIntegrityStatus Stricter(SecurityIntegrityStatus known, SecurityIntegrityStatus? own)
         => own is not { } result || known is not (SecurityIntegrityStatus.Ok or SecurityIntegrityStatus.Unsigned) ? known : result;
 
-    private static bool IsDue(ref long next)
+    private static bool IsDue(ref long next, TimeSpan interval)
     {
         var now = Environment.TickCount64;
         var planned = Volatile.Read(ref next);
-        return now >= planned && Interlocked.CompareExchange(ref next, now + (long)CheckInterval.TotalMilliseconds, planned) == planned;
+        return now >= planned && Interlocked.CompareExchange(ref next, now + (long)interval.TotalMilliseconds, planned) == planned;
     }
 }

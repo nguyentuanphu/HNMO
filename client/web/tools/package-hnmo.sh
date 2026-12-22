@@ -133,7 +133,8 @@ fi
 # The native security library (HNMO.Security.Native) for the systems of this package. It has to be there before the programs
 # are built: they get the list of the systems which really have it (HnmoNativeRequiredRids), so that only a package which came
 # with the library misses it later. HNMO_BUILD_NATIVE_SECURITY=1 builds it, or stops here when it can't be had; without the
-# switch, libraries which are already built are taken along.
+# switch the package has none: one left over from an earlier build must not get into a release. Each library has to have the
+# current checks and the key of this package; the one for this computer then checks the finished package (at the end).
 native_lib_name_for_rid() {
   case "$1" in
     win-*) echo "HNMO.Security.Native.dll" ;;
@@ -163,8 +164,14 @@ if [ "${HNMO_BUILD_NATIVE_SECURITY:-0}" = 1 ] && [ "$RUNTIME" != portable ] && [
 fi
 native_required=()
 missing_native=()
+native_package_key="${_HNMO_TEST_KEY:-$WEB/tools/hnmo/integrity-pub.pem}"
 for nrid in "${native_rids[@]}"; do
-  if [ -f "$(native_lib_path_for_rid "$nrid")" ]; then
+  if [ "${HNMO_BUILD_NATIVE_SECURITY:-0}" != 1 ]; then
+    if [ -f "$(native_lib_path_for_rid "$nrid")" ]; then
+      echo "Not taking the security library for $nrid which is already built: HNMO_BUILD_NATIVE_SECURITY isn't 1"
+    fi
+  elif [ -f "$(native_lib_path_for_rid "$nrid")" ]; then
+    python3 "$WEB/tools/hnmo/check-native-library.py" "$(native_lib_path_for_rid "$nrid")" --key "$native_package_key"
     native_required+=("$nrid")
   else
     missing_native+=("$nrid/$(native_lib_name_for_rid "$nrid") ($(native_lib_path_for_rid "$nrid"))")
@@ -849,6 +856,9 @@ if [ -n "${HNMO_SIGNING_KEY_FILE:-}${HNMO_SIGNING_KEY:-}" ] || [ "${HNMO_OFFICIA
   sign_args=(sign --folder "$OUT" --target "$RUNTIME")
   [ -n "${HNMO_TRUSTED_PUBLIC_KEY:-}" ] && sign_args+=(--trusted-public-key "$HNMO_TRUSTED_PUBLIC_KEY")
   python3 "$WEB/tools/package-signing.py" "${sign_args[@]}"
+  if [ "${#native_required[@]}" -gt 0 ]; then
+    python3 "$WEB/tools/hnmo/check-native-library.py" --package "$OUT" "$RUNTIME"
+  fi
 else
   echo "WARNING: no signing key (HNMO_SIGNING_KEY / HNMO_SIGNING_KEY_FILE) — this is an UNSIGNED dev build; the server will start with an integrity warning."
 fi

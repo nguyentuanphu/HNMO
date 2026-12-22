@@ -54,6 +54,10 @@ public static partial class DeveloperHub
             && (known is null || received.Revision > known.Revision))
         {
             state.WithdrawalList = received.Document;
+
+            // The unsigned word from before ends with the first signed list; what the hub signed for this very licence stays.
+            var signedId = state.HeartbeatWithdrawnExtras ? state.HeartbeatLicenceId : null;
+            state.WithdrawnLicences.RemoveAll(id => !received.LicenceIds.Contains(id) && !string.Equals(id, signedId, StringComparison.Ordinal));
             return true;
         }
 
@@ -96,7 +100,13 @@ public static partial class DeveloperHub
                 .Where(id => id.ValueKind == JsonValueKind.String)
                 .Select(id => id.GetString()!)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var list = new WithdrawalList(document, testKey, root.GetProperty("revision").GetInt64(), issued.UtcDateTime, ids);
+            var revision = root.GetProperty("revision").GetInt64();
+            if (revision < 1)
+            {
+                return null;
+            }
+
+            var list = new WithdrawalList(document, testKey, revision, issued.UtcDateTime, ids);
             Volatile.Write(ref _openedWithdrawals, list);
             return list;
         }

@@ -55,6 +55,23 @@ public partial class LicenceConcurrencyL6Tests
         Assert.That(LicensedPlayerLimit.ReevaluateAndEnforce(DateTime.UtcNow), Is.EqualTo(hasList ? 50 : 10));
     }
 
+    /// <summary>The first signed list without this licence ends an unsigned "revoked" from before; what the hub signed for the licence itself stays.</summary>
+    /// <param name="isSigned">Whether the licence was withdrawn by a signed answer too.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task SignedWithdrawals_EndAnEarlierUnsignedWordAsync(bool isSigned)
+    {
+        this.UsePlan(ListedId);
+        Assert.That(await this.WeeklyAsync(null, isRevoked: true).ConfigureAwait(false), Is.True);
+        if (isSigned)
+        {
+            DeveloperHub.ChangeState(s => (s.HeartbeatLicenceId, s.HeartbeatWithdrawnExtras) = (ListedId, true));
+        }
+
+        Assert.That(await this.WeeklyAsync(this.SignWithdrawals(6, [])).ConfigureAwait(false), Is.EqualTo(isSigned));
+        Assert.That(LicensedPlayerLimit.ReevaluateAndEnforce(DateTime.UtcNow), Is.EqualTo(isSigned ? 10 : 50));
+    }
+
     /// <summary>A list which isn't genuine or can't be read takes nothing from the host.</summary>
     [Test]
     public async Task SignedWithdrawals_NotGenuineChangesNothingAsync()
@@ -65,7 +82,7 @@ public partial class LicenceConcurrencyL6Tests
         var foreign = this.SignWithdrawals(9, [ListedId]);
         this._hubPriv = ownKey;
         var licenceEnvelope = JsonNode.Parse(DeveloperHub.LicenceFile!);
-        foreach (var document in new[] { foreign, licenceEnvelope, JsonNode.Parse("{}"), JsonValue.Create("text"), new JsonArray(), this.SignDocument("""{"v":1,"revision":9,"withdrawn":["lic-listed"]}"""), this.SignDocument("""{"v":2,"revision":9,"issued":"2026-12-22T00:00:00Z","withdrawn":["lic-listed"]}""") })
+        foreach (var document in new[] { foreign, this.SignWithdrawals(0, [ListedId]), licenceEnvelope, JsonNode.Parse("{}"), JsonValue.Create("text"), new JsonArray(), this.SignDocument("""{"v":1,"revision":9,"withdrawn":["lic-listed"]}"""), this.SignDocument("""{"v":2,"revision":9,"issued":"2026-12-22T00:00:00Z","withdrawn":["lic-listed"]}""") })
         {
             Assert.That(await this.WeeklyAsync(document).ConfigureAwait(false), Is.False, document!.ToJsonString());
             Assert.That(DeveloperHub.ReadState().WithdrawalList, Is.Null);

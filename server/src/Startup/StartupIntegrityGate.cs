@@ -8,9 +8,8 @@ using HNMO.Integrity;
 
 /// <summary>
 /// Evaluates build integrity and stamp validation at startup according to <c>Integrity:OnMismatch</c>.
-/// Fails closed on tampered signatures, invalid manifests, invalid build stamps, and unsigned builds when
-/// <c>RequireSigned</c> is enabled, while keeping <see cref="IntegrityStatus.FileMismatch"/> online capped at
-/// 10 players with an admin warning.
+/// A changed package starts too, as the free server with a warning. Refused are only changed credit files, and what the host's own
+/// <c>RequireSigned</c> and <c>RequireNative</c> settings ask to refuse.
 /// </summary>
 internal static class StartupIntegrityGate
 {

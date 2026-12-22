@@ -324,6 +324,17 @@ public class UpdaterTests
             Assert.That(questions[1].ContainsKey("licence") || questions[1].ContainsKey("licenceId"), Is.False, "nothing of the refused licence goes along");
             Assert.That(questions[1]["machineId"]!.GetValue<string>(), Is.EqualTo("aaaa1111bbbb2222"));
 
+            // 3c) The second question gets no answer: the host still sees that the hub refused the licence.
+            foreach (var isThrown in new[] { false, true })
+            {
+                var brokenHandler = new StubHubHandler(async (req, ct) => (await req.Content!.ReadAsStringAsync(ct).ConfigureAwait(false)).Contains("\"licence\"", StringComparison.Ordinal)
+                    ? new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = new StringContent("""{"error":"forbidden","reason":"withdrawn"}""") }
+                    : isThrown ? throw new HttpRequestException("offline") : new HttpResponseMessage(HttpStatusCode.BadGateway));
+                var brokenUpdater = new HnmoUpdater(root, save, 8080, 8095, new StubClientFactory(brokenHandler), NullLogger.Instance, () => "aaaa1111bbbb2222", () => "cccc3333dddd4444");
+                Assert.That((await brokenUpdater.StatusAsync(true, CancellationToken.None).ConfigureAwait(false)).Available, Is.False);
+                Assert.That(brokenUpdater.LastCheck.Kind, Is.EqualTo("refused"));
+            }
+
             // 4) Valid licence: /api/update-check returns files + token; only hub-returned changed files are fetched with Bearer token.
             var newBytes = Encoding.UTF8.GetBytes("updated-dll-v2");
             var newHash = Convert.ToHexString(SHA256.HashData(newBytes)).ToLowerInvariant();

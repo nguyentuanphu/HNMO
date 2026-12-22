@@ -209,6 +209,47 @@ public class NativeSecurityV2Tests
         Expect(SecurityIntegrityStatus.Ok, "put back");
     }
 
+    /// <summary>A file another program holds is no change: nothing is thrown at the server, and a file which did change is still found.</summary>
+    [Test]
+    public void HeldFilesAreNoChange()
+    {
+        using var native = OpenLibrary(out var testKey);
+        var signer = testKey ?? this._key;
+        var held = Path.Combine(this._folder, "held.html");
+        var other = Path.Combine(this._folder, "other.html");
+        File.WriteAllText(held, "program");
+        File.WriteAllText(other, "program");
+        var hash = Convert.ToHexString(SHA256.HashData("program"u8)).ToLowerInvariant();
+        var list = Encoding.UTF8.GetBytes($$"""{"buildStamp":"test","files":[{"path":"held.html","sha256":"{{hash}}","role":"credit"},{"path":"other.html","sha256":"{{hash}}"}]}""");
+        var listFile = Path.Combine(this._folder, SecurityManifestVerifier.ManifestFileName);
+        File.WriteAllBytes(listFile, list);
+        File.WriteAllText(Path.Combine(this._folder, SecurityManifestVerifier.SignatureFileName), Convert.ToBase64String(SignBytes(list, signer)));
+
+        IntegrityResult Look() => IntegrityVerifier.VerifyFolder(this._folder, this._folder, Pem(signer));
+
+        using (new FileStream(held, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            var result = Look();
+            Assert.That((result.Status, result.IsIncomplete), Is.EqualTo((IntegrityStatus.Ok, true)));
+            Assert.That(result.UnreadableFiles, Is.EqualTo(new[] { "held.html" }));
+            Assert.Throws<IOException>(() => PackageCheck.Check(this._folder, this._folder, Pem(signer)));
+            Assert.That(native?.CheckPackage(this._folder, this._folder), Is.Null, "the library has no answer either");
+
+            File.WriteAllText(other, "changed");
+            Assert.That(Look().MismatchedFiles, Is.EqualTo(new[] { "other.html (changed)" }));
+            Assert.That(PackageCheck.Check(this._folder, this._folder, Pem(signer)), Is.EqualTo(SecurityIntegrityStatus.FileMismatch));
+            File.WriteAllText(other, "program");
+        }
+
+        using (new FileStream(listFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.That(Look().IsIncomplete, Is.True, "the list itself");
+        }
+
+        var free = Look();
+        Assert.That((free.Status, free.IsIncomplete), Is.EqualTo((IntegrityStatus.Ok, false)));
+    }
+
     /// <summary>The stricter of two answers counts, whichever comes first.</summary>
     [Test]
     public void StricterAnswerCounts()

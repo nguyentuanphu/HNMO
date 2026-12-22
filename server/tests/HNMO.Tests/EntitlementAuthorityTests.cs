@@ -132,6 +132,19 @@ public class EntitlementAuthorityTests
         });
     }
 
+    /// <summary>The library is one of the listed files: when it is gone, the host reads about the library, not about changed files.</summary>
+    /// <param name="isRequired">Whether the release brought the library.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public void MissingLibraryIsAChangedFileToo(bool isRequired)
+    {
+        Assume.That(IntegrityVerifier.GetSecurityBridge().HasEntitlementRules, Is.False);
+        EntitlementAuthority.IsRequiredForTests = isRequired;
+        LicensedPlayerLimit.ConfigureBuildIntegrity(() => IntegrityStatus.FileMismatch);
+        Assert.That(LicensedPlayerLimit.ReevaluateAndEnforce(Now), Is.EqualTo(10));
+        Assert.That(LicensedPlayerLimit.Reason, Is.EqualTo(isRequired ? EntitlementReason.LibraryMissing : EntitlementReason.PackageChanged));
+    }
+
     /// <summary>A free server without a licence keeps its ten players, whatever the library says.</summary>
     [Test]
     public void FreeServer()

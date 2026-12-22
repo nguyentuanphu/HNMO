@@ -657,6 +657,23 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         var cachedResult = IntegrityVerifier.VerifyFolder(serverDir, contentRoot, publicKeyPem);
         var cachedAtUtc = DateTime.UtcNow;
         var runtimeCreditShutdownScheduled = 0;
+        var isUnreadableNoted = false;
+        NoteUnreadable(cachedResult);
+
+        void NoteUnreadable(IntegrityResult result)
+        {
+            var isHeld = result.UnreadableFiles is { Count: > 0 };
+            if (isHeld && !isUnreadableNoted)
+            {
+                var files = string.Join(", ", result.UnreadableFiles!.Take(5));
+                this._logger.Warning(
+                    "HNMO integrity: another program (a virus scanner or a backup?) holds {Files}, so HNMO couldn't check them. HNMO goes on and checks again every minute. / Một chương trình khác (phần mềm diệt virus hoặc sao lưu?) đang giữ {Files} nên HNMO chưa kiểm tra được. HNMO vẫn chạy và kiểm tra lại mỗi phút.",
+                    files,
+                    files);
+            }
+
+            isUnreadableNoted = isHeld;
+        }
 
         IntegrityStatus CheckIntegrity()
         {
@@ -666,8 +683,15 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                 var refresh = StartupIntegrityGate.VerifyRuntimeRefresh(
                     () => IntegrityVerifier.VerifyFolder(serverDir, contentRoot, publicKeyPem),
                     isPackagedBuild);
-                cachedResult = refresh.Result;
                 cachedAtUtc = now;
+                NoteUnreadable(refresh.Result);
+                if (refresh.Result.IsIncomplete && cachedResult.Status != IntegrityStatus.Ok)
+                {
+                    // What couldn't be read now doesn't undo what an earlier look found.
+                    return cachedResult.Status;
+                }
+
+                cachedResult = refresh.Result;
                 DeveloperHub.Integrity = refresh.TelemetryStatus;
                 DeveloperHub.CreditTamperDetected = refresh.CreditTamperConfirmed;
                 DeveloperHub.CreditTamperFiles = refresh.CreditTamperFiles ?? string.Empty;
