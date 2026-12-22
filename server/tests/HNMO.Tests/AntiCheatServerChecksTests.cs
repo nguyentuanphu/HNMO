@@ -208,6 +208,35 @@ public class AntiCheatServerChecksTests
             .Verify(v => v.SendBanNoticeAsync(It.IsAny<string>()), isBannedDevice ? Times.Once : Times.Never);
     }
 
+    /// <summary>The login by ticket (web game, launcher) refuses a banned device too, without using up the ticket.</summary>
+    /// <param name="isBannedDevice">Whether the player's device is the banned one.</param>
+    /// <returns>The task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ABannedDeviceCantLogInByTicketAsync(bool isBannedDevice)
+    {
+        var bans = new BanManagerService(new InMemoryHnmoPlayerStateRowBackend());
+        bans.Issue(BanTargetKind.DeviceBan, DeviceId, "Repeated abuse", "Vi phạm nhiều lần", "host", DateTime.UtcNow, null);
+        using var context = CreateServerContext();
+        var player = new DevicePlayer(context, isBannedDevice ? DeviceId : Guid.NewGuid().ToString("D"));
+        await player.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+        var redeemed = 0;
+
+        await new LoginAction(bans).LoginWithTicketAsync(
+            player,
+            "someone",
+            "ticket",
+            () =>
+            {
+                redeemed++;
+                return ValueTask.FromResult(false);
+            }).ConfigureAwait(false);
+
+        Assert.That(redeemed, Is.EqualTo(isBannedDevice ? 0 : 1));
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IHnmoBanNoticeViewPlugIn>()!)
+            .Verify(v => v.SendBanNoticeAsync(It.IsAny<string>()), isBannedDevice ? Times.Once : Times.Never);
+    }
+
     private static byte[] CreateDevicePacket(string deviceId)
     {
         var data = new byte[HnmoClientDevice.Length];

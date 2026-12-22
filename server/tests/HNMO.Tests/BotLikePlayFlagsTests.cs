@@ -324,6 +324,42 @@ public class BotLikePlayFlagsTests
     }
 
     /// <summary>
+    /// Check 4 at the login itself, with a settings file from before the limit per computer had its own mode: its "block"
+    /// was meant for addresses, so the fourth window of one computer stays connected and is marked.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task FourthWindowWithOldSettingsStaysAndIsFlaggedAsync()
+    {
+        var path = LoginLimitsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+        var before = File.Exists(path) ? await File.ReadAllTextAsync(path).ConfigureAwait(false) : null;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllTextAsync(path, """{"MaxWindowsPerIp":3,"MaxWindowsPerPc":3,"OverLimitMode":"block","ExemptHostPc":true,"Exceptions":[]}""").ConfigureAwait(false);
+            for (var i = 1; i <= 4; i++)
+            {
+                Assert.That(this.Store.ListPlayFlags(), Is.Empty, $"before window {i}");
+                var player = await this.CreatePlayerAsync($"login{i}", $"203.0.113.{100 + i}", "computer-old").ConfigureAwait(false);
+                await this._plugIn.PlayerStateChangedAsync(player, PlayerState.LoginScreen, PlayerState.Authenticated).ConfigureAwait(false);
+                this.AssertConnectedAndUnbanned(player);
+            }
+
+            var flag = this.Store.ListPlayFlags().Single();
+            Assert.That((flag.Account, flag.Signal), Is.EqualTo(("login4", AntiCheatSignal.MultiWindow)));
+            Assert.That((flag.PcWindows, flag.PcMaxWindows), Is.EqualTo((4, 3)));
+        }
+        finally
+        {
+            File.Delete(path);
+            if (before is not null)
+            {
+                await File.WriteAllTextAsync(path, before).ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>
     /// Check 4: a family or a dormitory behind one address, clients which don't say their computer, and a second window
     /// within the limit are never flagged, also not when the other window was flagged for its attacks.
     /// </summary>
