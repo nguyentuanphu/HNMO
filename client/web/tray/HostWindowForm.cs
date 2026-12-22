@@ -210,6 +210,7 @@ internal sealed class HostWindowForm : Form
         this._tray = tray;
         this.SuspendLayout();
         this.Text = "HNMO";
+        this.Icon = HnmoLogo.WindowIcon;
         this.AutoScaleDimensions = new SizeF(96F, 96F);
         this.AutoScaleMode = AutoScaleMode.Dpi;
         this.MinimumSize = new Size(800, 600);
@@ -265,7 +266,16 @@ internal sealed class HostWindowForm : Form
             UseMnemonic = false,
             Margin = new Padding(0),
         };
-        titleRow.Controls.AddRange([this._statusBadgeLabel, this._serverTitleLabel]);
+        var logo = new PictureBox
+        {
+            Image = HnmoLogo.Picture,
+            SizeMode = PictureBoxSizeMode.Zoom,
+            Size = new Size(34, 34),
+            BackColor = Color.Transparent,
+            Margin = new Padding(0, 0, 10, 0),
+            AccessibleName = "HNMO",
+        };
+        titleRow.Controls.AddRange([logo, this._statusBadgeLabel, this._serverTitleLabel]);
         AddRow(this._headerPanel, titleRow);
 
         this._metaLabel = NewText(this.FormatMetaText(), 9f, TextMuted);
@@ -298,6 +308,9 @@ internal sealed class HostWindowForm : Form
         restartBtn.Click += async (_, _) => await this.RestartHnmoAsync().ConfigureAwait(true);
         var stopBtn = this.ActionButton("stop-hnmo", "■ Stop HNMO", "■ Tắt HNMO", ButtonKind.Danger);
         stopBtn.Click += async (_, _) => await this.StopHnmoAsync().ConfigureAwait(true);
+        var updateBtn = this.ActionButton(UpdateKey, "⇧ Check for updates", "⇧ Kiểm tra cập nhật", ButtonKind.Normal);
+        updateBtn.Margin = new Padding(12, 0, 6, 6);
+        updateBtn.Click += async (_, _) => await this.CheckAndUpdateHnmoAsync().ConfigureAwait(true);
         this._actionStatusLabel = new Label
         {
             AutoSize = true,
@@ -308,7 +321,7 @@ internal sealed class HostWindowForm : Form
             Margin = new Padding(8, 8, 0, 0),
             Text = string.Empty,
         };
-        this._headerActionsPanel.Controls.AddRange([adminBtn, gameBtn, startBtn, restartBtn, stopBtn, this._actionStatusLabel]);
+        this._headerActionsPanel.Controls.AddRange([adminBtn, gameBtn, startBtn, restartBtn, stopBtn, updateBtn, this._actionStatusLabel]);
         AddRow(this._headerPanel, this._headerActionsPanel);
 
         // ---------- Banners ----------
@@ -1299,6 +1312,13 @@ internal sealed class HostWindowForm : Form
         "settings-language", // owner 21 Dec: EN / VI can be switched before the host account exists
     };
 
+    /// <summary>The key of the update button.</summary>
+    internal const string UpdateKey = "update-hnmo";
+
+    /// <summary>Gets or sets the answer to the update question in tests, instead of the dialog.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal Func<string, bool>? ConfirmForTest { get; set; }
+
     /// <summary>Gets the texts of the "create the host account first" hints shown in locked sections.</summary>
     internal IReadOnlyList<string> LockHintTexts => this._lockHints.Select(l => l.Text).ToList();
 
@@ -2057,6 +2077,162 @@ internal sealed class HostWindowForm : Form
                 return (stopped, stopped ? null : this._tray.LastActionError);
             },
             this.T("HNMO stopped. Press Start HNMO to start it again.", "HNMO đã tắt. Bấm Bật HNMO để chạy lại.")).ConfigureAwait(true);
+    }
+
+    /// <summary>
+    /// The update button (owner 22 Dec 2026, i376): asks the Hub for the newest version, asks the host, then lets HNMO
+    /// download and install it. HNMO closes itself and this window for the installation and opens both again.
+    /// </summary>
+    /// <returns>The task.</returns>
+    internal async Task CheckAndUpdateHnmoAsync()
+    {
+        TrayState.TrayUpdateStatus? offer = null;
+        await this.RunActionAsync(
+            UpdateKey,
+            this.T("Checking for a new version…", "Đang kiểm tra bản mới…"),
+            async () =>
+            {
+                offer = TrayState.ParseUpdateStatus(await this._tray.GetJsonAsync("/api/control/update?check=1", TrayTimeouts.Action).ConfigureAwait(true));
+                if (offer is null)
+                {
+                    return (false, this.T("Could not check for updates. Try again in a minute.", "Chưa kiểm tra được bản mới. Hãy thử lại sau một phút."));
+                }
+
+                this.ApplyUpdateStatus(offer);
+                if (offer.OfferProblem is { Length: > 0 })
+                {
+                    return (false, this.T(
+                        "The offered update was refused: it is not a valid signed HNMO release. HNMO stays on this version.",
+                        "Bản cập nhật bị từ chối vì không phải bản HNMO có chữ ký hợp lệ. HNMO giữ phiên bản hiện tại."));
+                }
+
+                return (true, offer.IsRunning
+                    ? this.T("An update is already running.", "Đang có một bản cập nhật chạy rồi.")
+                    : offer.Available
+                    ? this.T($"HNMO {offer.Latest} is available.", $"Đã có HNMO {offer.Latest}.")
+                    : this.T($"HNMO {offer.Current}: no newer version found.", $"HNMO {offer.Current}: chưa có bản mới hơn."));
+            },
+            string.Empty).ConfigureAwait(true);
+
+        if (this.IsDisposed || offer is null || offer.OfferProblem is { Length: > 0 } || (!offer.Available && !offer.IsRunning))
+        {
+            return;
+        }
+
+        if (!offer.IsRunning)
+        {
+            if (!this.TryBeginDialog(UpdateKey))
+            {
+                return;
+            }
+
+            bool yes;
+            try
+            {
+                var question = TrayState.UpdateConfirmText(offer.Latest!, this._totalOnline, this.CurrentLanguage);
+                yes = this.ConfirmForTest is { } answer ? answer(question) : this.ConfirmAction(question, "HNMO");
+            }
+            finally
+            {
+                this.EndDialog(UpdateKey);
+            }
+
+            if (!yes)
+            {
+                return;
+            }
+        }
+
+        await this.RunActionAsync(
+            UpdateKey,
+            this.T("Starting the update…", "Đang bắt đầu cập nhật…"),
+            () => this.StartAndFollowUpdateAsync(start: !offer.IsRunning),
+            this.T(
+                "Installing the update: HNMO and this window close and open again by themselves in a few minutes.",
+                "Đang cài bản mới: HNMO và cửa sổ này sẽ tự đóng rồi tự mở lại sau vài phút.")).ConfigureAwait(true);
+    }
+
+    /// <summary>Shows a new version on the update button (read about once a minute, without asking the Hub).</summary>
+    /// <param name="status">The launcher's update status.</param>
+    internal void ApplyUpdateStatus(TrayState.TrayUpdateStatus status)
+    {
+        if (this.IsDisposed || !this._actionButtons.TryGetValue(UpdateKey, out var buttons))
+        {
+            return;
+        }
+
+        if (status.IsRunning)
+        {
+            this.SetActionText(UpdateKey, "⇧ Updating…", "⇧ Đang cập nhật…");
+        }
+        else if (status.Available)
+        {
+            this.SetActionText(UpdateKey, $"⇧ Update to {status.Latest}", $"⇧ Cập nhật lên {status.Latest}");
+        }
+        else
+        {
+            this.SetActionText(UpdateKey, "⇧ Check for updates", "⇧ Kiểm tra cập nhật");
+        }
+
+        var kind = status.Available || status.IsRunning ? ButtonKind.Primary : ButtonKind.Normal;
+        foreach (var button in buttons)
+        {
+            StyleButton(button, kind);
+        }
+    }
+
+    private async Task<(bool Ok, string? Message)> StartAndFollowUpdateAsync(bool start)
+    {
+        if (start)
+        {
+            var (ok, message) = await this.PostAsync("/api/control/update", new { }).ConfigureAwait(true);
+            if (!ok)
+            {
+                return (false, message);
+            }
+        }
+
+        var installing = false;
+        var unreadable = 0;
+        while (!this.IsDisposed)
+        {
+            await Task.Delay(OperationPollInterval).ConfigureAwait(true);
+            if (this.IsDisposed)
+            {
+                break;
+            }
+
+            var status = TrayState.ParseUpdateStatus(await this._tray.GetJsonAsync("/api/control/update").ConfigureAwait(true));
+            if (status is null)
+            {
+                // HNMO stops for the installation: no answer is expected then.
+                if (installing)
+                {
+                    return (true, null);
+                }
+
+                if (++unreadable >= 5)
+                {
+                    return (false, this.T("The progress of the update could not be read. Check the HNMO version in the admin panel.", "Không đọc được tiến độ cập nhật. Hãy xem phiên bản HNMO trong trang quản trị."));
+                }
+
+                continue;
+            }
+
+            unreadable = 0;
+            this.ApplyUpdateStatus(status);
+            if (!status.IsRunning)
+            {
+                return status.State == "done"
+                    ? (true, this.T($"HNMO {status.Current} is installed.", $"Đã cài HNMO {status.Current}."))
+                    : (false, this.T("The update did not finish; HNMO stays on this version. ", "Cập nhật chưa xong, HNMO giữ phiên bản hiện tại. ") + status.Message);
+            }
+
+            installing = status.State == "installing";
+            this.ShowActionStatus(TrayState.UpdateProgressText(status, this.CurrentLanguage), TextMuted);
+        }
+
+        return (true, null);
     }
 
     private async Task RealmActionAsync(string season, string name, string action)
