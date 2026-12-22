@@ -417,7 +417,7 @@ public sealed class TestToolsService : IDisposable
     /// <returns>Updated snapshot.</returns>
     public TestModeSpeedSnapshot SetTestSpeed(int speedMultiplier, bool fastClickToMove, bool isHostCaller, string? actor = null)
     {
-        this.EnsureTestToolsAllowed();
+        EnsureTestModeEnabled();
         if (!TestModeSpeedController.Default.TryUpdate(speedMultiplier, fastClickToMove, isHostCaller, actor ?? "host", out var error))
         {
             throw new InvalidOperationException(error ?? "Unable to update test-mode speed.");
@@ -432,7 +432,7 @@ public sealed class TestToolsService : IDisposable
     /// <returns>Reset snapshot.</returns>
     public TestModeSpeedSnapshot ResetTestSpeed(bool isHostCaller, string? actor = null)
     {
-        this.EnsureTestToolsAllowed();
+        EnsureTestModeEnabled();
         if (!TestModeSpeedController.Default.Reset(isHostCaller, actor ?? "host", out var error))
         {
             throw new InvalidOperationException(error ?? "Unable to reset test-mode speed.");
@@ -441,12 +441,18 @@ public sealed class TestToolsService : IDisposable
         return TestModeSpeedController.Default.GetSnapshot();
     }
 
-    private void EnsureTestToolsAllowed()
+    /// <summary>The speed needs Test mode only: whatever else is switched off, the host can always turn it off.</summary>
+    private static void EnsureTestModeEnabled()
     {
         if (!AdminPanelEnvironment.AreTestToolsAvailable)
         {
             throw new InvalidOperationException("Test tools are only available when Test mode is enabled.");
         }
+    }
+
+    private void EnsureTestToolsAllowed()
+    {
+        EnsureTestModeEnabled();
 
         if (!this._featureGate.IsFeatureAllowed("scale-bots:test-bots"))
         {

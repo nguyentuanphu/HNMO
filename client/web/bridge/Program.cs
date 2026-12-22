@@ -1193,8 +1193,8 @@ app.Map("/relay", async context =>
         return;
     }
 
+    var browser = HostOnly.RelayedBrowser(context);
     using var socket = await context.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false);
-    var browser = context.Connection.RemoteIpAddress is { } remoteAddress ? new IPEndPoint(remoteAddress, context.Connection.RemotePort) : null;
     await RelayAsync(socket, decision, encrypted, browser, context.RequestAborted).ConfigureAwait(false);
 }).RequireRateLimiting("relay-upgrade");
 

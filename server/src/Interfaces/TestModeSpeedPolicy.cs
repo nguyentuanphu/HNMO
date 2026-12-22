@@ -4,8 +4,6 @@
 
 namespace HNMO.Interfaces;
 
-using System.Net;
-
 /// <summary>Snapshot of the host-only test-mode speed and fast click-to-move settings.</summary>
 /// <param name="IsTestModeEnabled">Whether the server was started in Test mode (<c>-demo</c>).</param>
 /// <param name="SpeedMultiplier">Active game speed multiplier (<c>1</c> when off, or <c>2..100</c>).</param>
@@ -18,11 +16,12 @@ public sealed record TestModeSpeedSnapshot(
 /// <summary>Audit entry recorded whenever test-mode speed settings change or a blocked attempt occurs.</summary>
 /// <param name="TimestampUtc">UTC timestamp of the event.</param>
 /// <param name="Actor">Caller or account name associated with the action.</param>
-/// <param name="Action">Short action identifier (<c>update</c>, <c>reset</c>, <c>blocked</c>).</param>
+/// <param name="Action">Short action identifier (<c>update</c>, <c>use</c>, <c>blocked</c>).</param>
 /// <param name="SpeedMultiplier">Requested or effective speed multiplier.</param>
 /// <param name="FastClickToMove">Requested or active fast click-to-move flag.</param>
 /// <param name="Accepted">Whether the action or player usage was allowed.</param>
-/// <param name="Details">Human-readable summary of the change or refusal reason.</param>
+/// <param name="Details">Human-readable summary of the change or refusal reason (English, for the logs).</param>
+/// <param name="DetailsVi">The same summary in Vietnamese (for the admin panel).</param>
 public sealed record TestModeSpeedAuditEntry(
     DateTime TimestampUtc,
     string Actor,
@@ -30,7 +29,8 @@ public sealed record TestModeSpeedAuditEntry(
     int SpeedMultiplier,
     bool FastClickToMove,
     bool Accepted,
-    string Details);
+    string Details,
+    string DetailsVi);
 
 /// <summary>Outcome of evaluating test-mode speed eligibility for a specific connected player.</summary>
 /// <param name="Allowed">Whether test-mode acceleration may apply to this player.</param>
@@ -45,9 +45,13 @@ public sealed record PlayerTestSpeedDecision(
 
 /// <summary>
 /// Enforces test-mode-only game speed (<c>x2..x100</c>) and fast click-to-move rules (i230):
-/// strictly off by default, requires Test mode, host-only loopback origin, eligible test account
-/// (never real accounts), and logs every state change and blocked attempt.
+/// strictly off by default, requires Test mode, a player on the host computer with an eligible test account
+/// (never real accounts), and logs every change, use and blocked attempt.
 /// </summary>
+/// <remarks>
+/// Test mode is the server program's <c>-demo</c> start argument, and nothing else: its database lives in memory and is
+/// gone when the program stops. The settings live in memory too, so a restart always starts with <c>1x</c> and off.
+/// </remarks>
 public sealed class TestModeSpeedController
 {
     /// <summary>Default off multiplier (<c>1x</c> normal speed).</summary>
@@ -77,7 +81,10 @@ public sealed class TestModeSpeedController
     private readonly TimeProvider _timeProvider;
     private readonly Dictionary<string, DateTime> _lastBlockedAuditByKey = new(StringComparer.OrdinalIgnoreCase);
 
-    private bool _isTestModeEnabled;
+    private readonly HashSet<string> _usedByLogin = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Read without the lock by the walk, attack and monster code of every server: it has to cost nothing there.</summary>
+    private volatile bool _isTestModeEnabled;
     private int _speedMultiplier = OffMultiplier;
     private bool _fastClickToMove;
 
@@ -98,42 +105,14 @@ public sealed class TestModeSpeedController
     /// <summary>Gets or sets an optional callback invoked whenever an audit entry is recorded.</summary>
     public Action<TestModeSpeedAuditEntry>? AuditSink { get; set; }
 
-    /// <summary>Gets whether Test mode is currently enabled.</summary>
-    public bool IsTestModeEnabled
-    {
-        get
-        {
-            lock (this._gate)
-            {
-                return this._isTestModeEnabled;
-            }
-        }
-    }
+    /// <summary>Gets a value indicating whether Test mode is currently enabled.</summary>
+    public bool IsTestModeEnabled => this._isTestModeEnabled;
 
     /// <summary>Checks whether <paramref name="multiplier"/> is off (<c>1</c>) or within <c>2..100</c>.</summary>
     /// <param name="multiplier">Requested multiplier.</param>
     /// <returns><c>true</c> if valid.</returns>
     public static bool IsValidMultiplier(int multiplier) =>
         multiplier == OffMultiplier || (multiplier >= MinMultiplier && multiplier <= MaxMultiplier);
-
-    /// <summary>Checks whether <paramref name="remoteIpOrEndPoint"/> represents the local host loopback interface.</summary>
-    /// <param name="remoteIpOrEndPoint">Raw IP or <c>host:port</c> endpoint string.</param>
-    /// <returns><c>true</c> only when parsed to a loopback IP address.</returns>
-    public static bool IsHostLoopback(string? remoteIpOrEndPoint)
-    {
-        if (string.IsNullOrWhiteSpace(remoteIpOrEndPoint))
-        {
-            return false;
-        }
-
-        var trimmed = remoteIpOrEndPoint.Trim();
-        if (IPEndPoint.TryParse(trimmed, out var endPoint))
-        {
-            return IsLoopbackAddress(endPoint.Address);
-        }
-
-        return IPAddress.TryParse(trimmed.Trim('[', ']'), out var address) && IsLoopbackAddress(address);
-    }
 
     /// <summary>
     /// Sets whether Test mode (<c>-demo</c>) is active and resets speed overrides back to off (<c>1x</c>, no fast click-to-move).
@@ -182,6 +161,7 @@ public sealed class TestModeSpeedController
             this._fastClickToMove = false;
             this._audit.Clear();
             this._lastBlockedAuditByKey.Clear();
+            this._usedByLogin.Clear();
         }
     }
 
@@ -195,13 +175,7 @@ public sealed class TestModeSpeedController
             return false;
         }
 
-        bool enabled;
-        lock (this._gate)
-        {
-            enabled = this._isTestModeEnabled;
-        }
-
-        if (!enabled)
+        if (!this._isTestModeEnabled)
         {
             return false;
         }
@@ -232,17 +206,17 @@ public sealed class TestModeSpeedController
             if (!this._isTestModeEnabled)
             {
                 error = "Test mode is off.";
-                entry = this.RecordLocked(who, "blocked", OffMultiplier, false, accepted: false, "Refused test-speed change because Test mode is off.");
+                entry = this.RecordLocked(who, "blocked", OffMultiplier, false, accepted: false, "Refused a test speed change: Test mode is off.", "Từ chối đổi tốc độ thử: chế độ thử nghiệm đang tắt.");
             }
             else if (!isHostCaller)
             {
                 error = "Host computer only.";
-                entry = this.RecordLocked(who, "blocked", speedMultiplier, fastClickToMove, accepted: false, "Refused test-speed change from non-host caller.");
+                entry = this.RecordLocked(who, "blocked", speedMultiplier, fastClickToMove, accepted: false, "Refused a test speed change which did not come from the host computer.", "Từ chối đổi tốc độ thử: yêu cầu không đến từ chính máy chủ.");
             }
             else if (!IsValidMultiplier(speedMultiplier))
             {
                 error = "Speed multiplier must be 1 (off) or between 2 and 100.";
-                entry = this.RecordLocked(who, "blocked", speedMultiplier, fastClickToMove, accepted: false, $"Refused invalid speed multiplier {speedMultiplier}x (allowed: 1 or 2..100).");
+                entry = this.RecordLocked(who, "blocked", speedMultiplier, fastClickToMove, accepted: false, $"Refused the speed x{speedMultiplier} (allowed: 1 = off, or 2 to 100).", $"Từ chối tốc độ x{speedMultiplier} (chỉ nhận 1 = tắt, hoặc từ 2 đến 100).");
             }
             else
             {
@@ -255,7 +229,8 @@ public sealed class TestModeSpeedController
                     speedMultiplier,
                     fastClickToMove,
                     accepted: true,
-                    $"Updated test speed to {speedMultiplier}x and fast click-to-move={(fastClickToMove ? "on" : "off")}.");
+                    $"Test speed set to x{speedMultiplier}{(speedMultiplier == OffMultiplier ? " (off)" : string.Empty)}, fast click-to-move {(fastClickToMove ? "on" : "off")}.",
+                    $"Đặt tốc độ thử x{speedMultiplier}{(speedMultiplier == OffMultiplier ? " (tắt)" : string.Empty)}, nhấp chuột di chuyển nhanh {(fastClickToMove ? "bật" : "tắt")}.");
             }
         }
 
@@ -276,39 +251,34 @@ public sealed class TestModeSpeedController
 
     /// <summary>
     /// Evaluates whether a connected player may use accelerated test speed or fast click-to-move.
-    /// Real accounts, remote IPs, and non-test servers always receive <c>Allowed = false, EffectiveMultiplier = 1, FastClickToMove = false</c>.
+    /// Real accounts, players who are not on the host computer, and servers without Test mode always get
+    /// <c>Allowed = false, EffectiveMultiplier = 1, FastClickToMove = false</c>.
     /// </summary>
     /// <param name="loginName">Authenticated account login name.</param>
-    /// <param name="remoteIpOrEndPoint">Remote endpoint or IP address of the connection.</param>
-    /// <param name="logIfBlocked">Whether blocked evaluations should be audited when test features are active or explicitly queried.</param>
+    /// <param name="isOnHostComputer">Whether the server knows that this player sits at the host computer.</param>
+    /// <param name="logIfBlocked">Whether a refusal is an attempt worth an entry (a plain walk of another player is not).</param>
     /// <returns>Evaluation decision.</returns>
-    public PlayerTestSpeedDecision EvaluatePlayer(string? loginName, string? remoteIpOrEndPoint, bool logIfBlocked = false)
+    public PlayerTestSpeedDecision EvaluatePlayer(string? loginName, bool isOnHostComputer, bool logIfBlocked = false)
     {
-        bool testMode;
+        if (!this._isTestModeEnabled)
+        {
+            // A normal server: nothing about test features ever reaches its activity log.
+            return new PlayerTestSpeedDecision(false, OffMultiplier, false, "test_mode_off");
+        }
+
         int multiplier;
         bool fastClick;
         lock (this._gate)
         {
-            testMode = this._isTestModeEnabled;
             multiplier = this._speedMultiplier;
             fastClick = this._fastClickToMove;
         }
 
-        if (!testMode)
+        if (!isOnHostComputer)
         {
             if (logIfBlocked)
             {
-                this.RecordBlockedUsage(loginName ?? "(none)", OffMultiplier, false, "test_mode_off", "Blocked test-mode speed check while Test mode is off.");
-            }
-
-            return new PlayerTestSpeedDecision(false, OffMultiplier, false, "test_mode_off");
-        }
-
-        if (!IsHostLoopback(remoteIpOrEndPoint))
-        {
-            if (logIfBlocked || multiplier >= MinMultiplier || fastClick)
-            {
-                this.RecordBlockedUsage(loginName ?? "(none)", multiplier, fastClick, "host_only", $"Blocked test-mode speed for non-host endpoint '{remoteIpOrEndPoint ?? "(none)"}'.");
+                this.RecordBlockedUsage(loginName, multiplier, fastClick, "host_only", "Refused the test speed-up: the player is not on the host computer.", "Từ chối tăng tốc thử nghiệm: người chơi không ngồi tại máy chủ.");
             }
 
             return new PlayerTestSpeedDecision(false, OffMultiplier, false, "host_only");
@@ -316,9 +286,9 @@ public sealed class TestModeSpeedController
 
         if (!this.IsEligibleTestAccount(loginName))
         {
-            if (logIfBlocked || multiplier >= MinMultiplier || fastClick)
+            if (logIfBlocked)
             {
-                this.RecordBlockedUsage(loginName ?? "(none)", multiplier, fastClick, "real_account", $"Blocked test-mode speed for non-test / real account '{loginName ?? "(none)"}'.");
+                this.RecordBlockedUsage(loginName, multiplier, fastClick, "real_account", "Refused the test speed-up: not a test account.", "Từ chối tăng tốc thử nghiệm: không phải tài khoản thử.");
             }
 
             return new PlayerTestSpeedDecision(false, OffMultiplier, false, "real_account");
@@ -327,11 +297,50 @@ public sealed class TestModeSpeedController
         return new PlayerTestSpeedDecision(true, multiplier, fastClick, null);
     }
 
-    private static bool IsLoopbackAddress(IPAddress address) =>
-        IPAddress.IsLoopback(address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address);
-
-    private void RecordBlockedUsage(string actor, int multiplier, bool fastClick, string reasonCode, string details)
+    /// <summary>Records that a test account used the speed-up; it counts as such until the server program stops.</summary>
+    /// <param name="loginName">The test account.</param>
+    /// <param name="multiplier">The speed it plays at.</param>
+    /// <param name="fastClickToMove">Whether it was a fast click-to-move.</param>
+    /// <param name="details">What happened, in English.</param>
+    /// <param name="detailsVi">What happened, in Vietnamese.</param>
+    public void RecordUse(string? loginName, int multiplier, bool fastClickToMove, string details, string detailsVi)
     {
+        if (!this._isTestModeEnabled || string.IsNullOrWhiteSpace(loginName))
+        {
+            return;
+        }
+
+        TestModeSpeedAuditEntry entry;
+        Action<TestModeSpeedAuditEntry>? sink;
+        lock (this._gate)
+        {
+            sink = this.AuditSink;
+            this._usedByLogin.Add(loginName.Trim());
+            entry = this.RecordLocked(loginName.Trim(), "use", multiplier, fastClickToMove, accepted: true, details, detailsVi);
+        }
+
+        sink?.Invoke(entry);
+    }
+
+    /// <summary>Whether a test account used the speed-up since the server program started.</summary>
+    /// <param name="loginName">The account.</param>
+    /// <returns><c>true</c> when it did.</returns>
+    public bool HasUsedSpeedUp(string? loginName)
+    {
+        if (!this._isTestModeEnabled || string.IsNullOrWhiteSpace(loginName))
+        {
+            return false;
+        }
+
+        lock (this._gate)
+        {
+            return this._usedByLogin.Contains(loginName.Trim());
+        }
+    }
+
+    private void RecordBlockedUsage(string? loginName, int multiplier, bool fastClick, string reasonCode, string details, string detailsVi)
+    {
+        var actor = string.IsNullOrWhiteSpace(loginName) ? "(none)" : loginName.Trim();
         TestModeSpeedAuditEntry? emitted = null;
         Action<TestModeSpeedAuditEntry>? sink;
         var now = this._timeProvider.GetUtcNow().UtcDateTime;
@@ -343,8 +352,13 @@ public sealed class TestModeSpeedController
             if (!this._lastBlockedAuditByKey.TryGetValue(dedupeKey, out var previous)
                 || (now - previous).TotalSeconds >= 5)
             {
+                if (this._lastBlockedAuditByKey.Count >= MaxAuditEntries)
+                {
+                    this._lastBlockedAuditByKey.Clear();
+                }
+
                 this._lastBlockedAuditByKey[dedupeKey] = now;
-                emitted = this.RecordLocked(actor, "blocked", multiplier, fastClick, accepted: false, details);
+                emitted = this.RecordLocked(actor, "blocked", multiplier, fastClick, accepted: false, details, detailsVi);
             }
         }
 
@@ -354,7 +368,7 @@ public sealed class TestModeSpeedController
         }
     }
 
-    private TestModeSpeedAuditEntry RecordLocked(string actor, string action, int multiplier, bool fastClick, bool accepted, string details)
+    private TestModeSpeedAuditEntry RecordLocked(string actor, string action, int multiplier, bool fastClick, bool accepted, string details, string detailsVi)
     {
         var entry = new TestModeSpeedAuditEntry(
             this._timeProvider.GetUtcNow().UtcDateTime,
@@ -363,7 +377,8 @@ public sealed class TestModeSpeedController
             multiplier,
             fastClick,
             accepted,
-            details);
+            details,
+            detailsVi);
         this._audit.Add(entry);
         if (this._audit.Count > MaxAuditEntries)
         {

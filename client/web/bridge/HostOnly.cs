@@ -14,6 +14,9 @@ internal static class HostOnly
     private static readonly string[] ForwardingHeaders =
     [
         "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "Forwarded", "X-Real-IP", "CF-Connecting-IP", "True-Client-IP", "Via",
+
+        // What the forwarded headers middleware leaves of the first three once it has used them.
+        "X-Original-For", "X-Original-Host", "X-Original-Proto",
     ];
 
     public const string HostTokenCookieName = "hnmo_host_token";
@@ -97,6 +100,22 @@ internal static class HostOnly
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// The address the relay tells the game server for a browser's connection. A connection from this computer which isn't
+    /// the host's own browser came through a proxy or tunnel here: its port is 0, so the game server doesn't take the
+    /// player for the host (i230).
+    /// </summary>
+    public static IPEndPoint? RelayedBrowser(HttpContext context)
+    {
+        if (context.Connection.RemoteIpAddress is not { } address)
+        {
+            return null;
+        }
+
+        var mapped = address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
+        return new IPEndPoint(address, IPAddress.IsLoopback(mapped) && !IsHostRequest(context) ? 0 : context.Connection.RemotePort);
     }
 
     // The same-site iframe makes its own same-origin requests to the launcher. A remote gateway

@@ -10,7 +10,6 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using HNMO.DataModel.Configuration;
-using HNMO.Interfaces;
 using HNMO.Pathfinding;
 using HNMO.PlugIns;
 
@@ -220,12 +219,16 @@ public class SpeedHackDetectPlugIn : IFeaturePlugIn, ISupportCustomConfiguration
     /// </summary>
     /// <param name="player">The player.</param>
     /// <returns><c>true</c> if the player is controlled by the server; otherwise, <c>false</c>.</returns>
-    private static bool IsBypassed(Player player) =>
-        IsServerControlled(player)
-        || (TestModeSpeedController.Default.EvaluatePlayer(player.Account?.LoginName, (player as IHasIpAddress)?.IpAddress) is { Allowed: true } decision
-            && (decision.EffectiveMultiplier >= TestModeSpeedController.MinMultiplier || decision.FastClickToMove));
-
     private static bool IsServerControlled(Player player) => player is Offline.OfflinePlayer;
+
+    /// <summary>
+    /// Determines whether the checks leave a player alone: server-side players, and the host's own test player while its
+    /// test speed is running (i230).
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <returns><c>true</c> if the player isn't checked; otherwise, <c>false</c>.</returns>
+    private static bool IsBypassed(Player player) =>
+        IsServerControlled(player) || TestModeGameSpeed.IsExemptFromSpeedChecks(player);
 
     private SpeedHackState GetState(Player player)
     {

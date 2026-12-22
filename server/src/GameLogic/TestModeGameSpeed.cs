@@ -1,0 +1,282 @@
+// <copyright file="TestModeGameSpeed.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic;
+
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
+using System.Threading;
+using HNMO.GameLogic.Bots;
+using HNMO.Interfaces;
+
+/// <summary>
+/// Applies the host's test speed (<see cref="TestModeSpeedController"/>) to the game: which player and which map runs
+/// faster, and by how much.
+/// </summary>
+/// <remarks>
+/// What runs faster is the play on a map: the test players' walking and attacking, and there the normal monsters'
+/// walking, attacking and respawning. Everything on the clock stays as it is: buffs, poison and other effects, recovery,
+/// potion and skill cooldowns, items on the ground, item and VIP expiry, events, bosses' schedules, daily limits,
+/// missions, saving.
+/// A map only runs faster while nobody but the host's own test players is on it (bots don't count). As soon as a real
+/// account, or a test account from another computer, stands on it, the map and the test players on it go back to normal.
+/// On a server without Test mode every method returns at once.
+/// </remarks>
+public static class TestModeGameSpeed
+{
+    /// <summary>The block reason while another player is on the map.</summary>
+    public const string OtherPlayerOnMap = "other_player_on_map";
+
+    /// <summary>The shortest pause between two actions of a monster: x100 must not flood the server with monster ticks.</summary>
+    public static readonly TimeSpan MinimumMonsterPause = TimeSpan.FromMilliseconds(50);
+
+    /// <summary>
+    /// The shortest time a killed monster stays away. Its loot falls a second after the kill, where the monster is then:
+    /// it must not have come back elsewhere before that.
+    /// </summary>
+    public static readonly TimeSpan MinimumRespawnDelay = TimeSpan.FromMilliseconds(1500);
+
+    /// <summary>The shortest time a monster takes for a tile.</summary>
+    public static readonly TimeSpan MinimumStepDelay = TimeSpan.FromMilliseconds(5);
+
+    /// <summary>
+    /// How long the speed checks still leave a test player alone after the speed-up ended: its client learns of the end a
+    /// little later, and what it sent meanwhile is no cheating.
+    /// </summary>
+    private static readonly TimeSpan SpeedCheckGrace = TimeSpan.FromSeconds(6);
+
+    private static readonly ConditionalWeakTable<Player, PlayerState> PlayerStates = new();
+
+    private static readonly ConditionalWeakTable<GameMap, MapState> MapStates = new();
+
+    /// <summary>Gets or sets how long the look at a map's players is good for.</summary>
+    internal static TimeSpan MapCheckInterval { get; set; } = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>
+    /// Decides what the speed-up is for a player now.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <param name="logIfBlocked">Whether a refusal is logged as an attempt.</param>
+    /// <returns>The decision.</returns>
+    public static PlayerTestSpeedDecision Evaluate(Player player, bool logIfBlocked = false)
+    {
+        var controller = TestModeSpeedController.Default;
+        var decision = controller.EvaluatePlayer(player.Account?.LoginName, IsOnHostComputer(player), logIfBlocked);
+        if (!decision.Allowed)
+        {
+            return decision;
+        }
+
+        if (decision.EffectiveMultiplier >= TestModeSpeedController.MinMultiplier
+            && player.CurrentMap is { } map
+            && !IsOnlyForHostTests(map))
+        {
+            decision = decision with { EffectiveMultiplier = TestModeSpeedController.OffMultiplier, BlockReason = OtherPlayerOnMap };
+        }
+
+        NoteUse(player, decision.EffectiveMultiplier);
+        return decision;
+    }
+
+    /// <summary>
+    /// Gets how much faster a player walks and attacks now.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <returns>1 for normal speed, else 2 to 100.</returns>
+    public static int GetMultiplier(Player player)
+        => TestModeSpeedController.Default.IsTestModeEnabled ? Evaluate(player).EffectiveMultiplier : TestModeSpeedController.OffMultiplier;
+
+    /// <summary>
+    /// Gets how much faster the monsters of a map are now.
+    /// </summary>
+    /// <param name="map">The map.</param>
+    /// <returns>1 for normal speed, else 2 to 100.</returns>
+    public static int GetMultiplier(GameMap? map)
+    {
+        var controller = TestModeSpeedController.Default;
+        if (!controller.IsTestModeEnabled || map is null)
+        {
+            return TestModeSpeedController.OffMultiplier;
+        }
+
+        var multiplier = controller.GetSnapshot().SpeedMultiplier;
+        return multiplier >= TestModeSpeedController.MinMultiplier && IsOnlyForHostTests(map)
+            ? multiplier
+            : TestModeSpeedController.OffMultiplier;
+    }
+
+    /// <summary>
+    /// Shortens a time of a map's monsters by its speed.
+    /// </summary>
+    /// <param name="map">The map.</param>
+    /// <param name="normal">The normal time.</param>
+    /// <param name="minimum">The shortest time (a normal time below it stays as it is).</param>
+    /// <returns>The time to use.</returns>
+    public static TimeSpan Scale(GameMap? map, TimeSpan normal, TimeSpan minimum)
+    {
+        var multiplier = GetMultiplier(map);
+        if (multiplier < TestModeSpeedController.MinMultiplier || normal <= minimum)
+        {
+            return normal;
+        }
+
+        var scaled = normal / multiplier;
+        return scaled < minimum ? minimum : scaled;
+    }
+
+    /// <summary>
+    /// Whether the speed checks leave a player alone: only a test player on the host computer whose speed-up is really
+    /// running, and a few seconds after it ended.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <returns><c>true</c> when its walks and attacks aren't checked.</returns>
+    public static bool IsExemptFromSpeedChecks(Player player)
+    {
+        if (!TestModeSpeedController.Default.IsTestModeEnabled)
+        {
+            return false;
+        }
+
+        if (GetMultiplier(player) >= TestModeSpeedController.MinMultiplier)
+        {
+            return true;
+        }
+
+        return PlayerStates.TryGetValue(player, out var state)
+            && Volatile.Read(ref state.LastAccelerated) is var last and not 0
+            && Stopwatch.GetElapsedTime(last) < SpeedCheckGrace;
+    }
+
+    /// <summary>
+    /// Whether goods must not go from one player to the other: one of them is a test account which used the speed-up, the
+    /// other one is a real account.
+    /// </summary>
+    /// <param name="one">A player.</param>
+    /// <param name="other">Another player.</param>
+    /// <returns><c>true</c> when they can't trade, sell or pick up each other's things.</returns>
+    public static bool MustNotExchangeGoods(Player? one, Player? other)
+    {
+        var controller = TestModeSpeedController.Default;
+        if (!controller.IsTestModeEnabled || one is null || other is null || ReferenceEquals(one, other))
+        {
+            return false;
+        }
+
+        var (first, second) = (one.Account?.LoginName, other.Account?.LoginName);
+        return (controller.HasUsedSpeedUp(first) && !controller.IsEligibleTestAccount(second))
+            || (controller.HasUsedSpeedUp(second) && !controller.IsEligibleTestAccount(first));
+    }
+
+    /// <summary>
+    /// Whether one of the players who dropped or earned something is a test account which used the speed-up.
+    /// </summary>
+    /// <param name="players">The dropper or the owners.</param>
+    /// <returns><c>true</c> when real accounts must not get it (see <see cref="MayTake"/>).</returns>
+    public static bool IsFromSpeedUp(IEnumerable<object?>? players)
+    {
+        var controller = TestModeSpeedController.Default;
+        return controller.IsTestModeEnabled
+            && players is not null
+            && players.OfType<Player>().Any(player => controller.HasUsedSpeedUp(player.Account?.LoginName));
+    }
+
+    /// <summary>
+    /// Whether a player may take something from the ground which came from the speed-up.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <returns><c>true</c> for test accounts only.</returns>
+    public static bool MayTake(Player player) => TestModeSpeedController.Default.IsEligibleTestAccount(player.Account?.LoginName);
+
+    /// <summary>
+    /// Tells a player why the exchange was refused (see <see cref="MustNotExchangeGoods"/>).
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <returns>The task.</returns>
+    public static ValueTask ShowExchangeRefusedAsync(Player player)
+        => player.ShowBlueMessageAsync(player.Culture.TwoLetterISOLanguageName == "vi"
+            ? "Tài khoản thử đã dùng tăng tốc không thể trao đổi vật phẩm với người chơi thật."
+            : "A test account which used the speed-up can't exchange items with real players.");
+
+    private static bool IsOnHostComputer(Player player) => (player as IHasHostComputerOrigin)?.IsOnHostComputer is true;
+
+    private static bool IsOnlyForHostTests(GameMap map)
+    {
+        var state = MapStates.GetOrCreateValue(map);
+        lock (state)
+        {
+            if (state.CheckedAt == 0 || Stopwatch.GetElapsedTime(state.CheckedAt) >= MapCheckInterval)
+            {
+                state.IsOnlyForHostTests = LookAtPlayers(map);
+                state.CheckedAt = Stopwatch.GetTimestamp();
+            }
+
+            return state.IsOnlyForHostTests;
+        }
+    }
+
+    private static bool LookAtPlayers(GameMap map)
+    {
+        var controller = TestModeSpeedController.Default;
+        var hasTestPlayer = false;
+        foreach (var player in map.GetPlayers())
+        {
+            if (player.IsTemplatePlayer || BotFairnessRules.IsBot(player))
+            {
+                continue;
+            }
+
+            if (!controller.EvaluatePlayer(player.Account?.LoginName, IsOnHostComputer(player)).Allowed)
+            {
+                return false;
+            }
+
+            hasTestPlayer = true;
+        }
+
+        return hasTestPlayer;
+    }
+
+    private static void NoteUse(Player player, int multiplier)
+    {
+        if (multiplier < TestModeSpeedController.MinMultiplier)
+        {
+            if (PlayerStates.TryGetValue(player, out var known))
+            {
+                Volatile.Write(ref known.LoggedMultiplier, multiplier);
+            }
+
+            return;
+        }
+
+        var state = PlayerStates.GetOrCreateValue(player);
+        Volatile.Write(ref state.LastAccelerated, Stopwatch.GetTimestamp());
+        if (Interlocked.Exchange(ref state.LoggedMultiplier, multiplier) == multiplier)
+        {
+            return;
+        }
+
+        var character = player.SelectedCharacter?.Name;
+        var map = player.CurrentMap?.Definition.Number;
+        TestModeSpeedController.Default.RecordUse(
+            player.Account?.LoginName,
+            multiplier,
+            fastClickToMove: false,
+            $"{character} plays at test speed x{multiplier} (map {map}).",
+            $"{character} đang chơi ở tốc độ thử x{multiplier} (bản đồ {map}).");
+    }
+
+    private sealed class PlayerState
+    {
+        public long LastAccelerated;
+
+        public int LoggedMultiplier;
+    }
+
+    private sealed class MapState
+    {
+        public long CheckedAt { get; set; }
+
+        public bool IsOnlyForHostTests { get; set; }
+    }
+}

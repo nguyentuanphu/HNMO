@@ -184,8 +184,7 @@ public sealed class AntiCheatPlugIn :
             return;
         }
 
-        if (TestModeSpeedController.Default.EvaluatePlayer(player.Account?.LoginName, (player as IHasIpAddress)?.IpAddress) is { Allowed: true } speedDecision
-            && (speedDecision.EffectiveMultiplier >= TestModeSpeedController.MinMultiplier || speedDecision.FastClickToMove))
+        if (TestModeGameSpeed.IsExemptFromSpeedChecks(player))
         {
             return;
         }

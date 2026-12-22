@@ -206,7 +206,7 @@ export interface SettingsActions {
   /** Returns to the server selection screen. */
   switchServer?: () => void;
   /** Host-only Test mode speed state (hidden off-host, off test mode, or on real accounts). */
-  testSpeedState?: () => { visible: boolean; speedMultiplier: number; fastClickToMove: boolean };
+  testSpeedState?: () => { visible: boolean; speedMultiplier: number; waiting: boolean; fastClickToMove: boolean };
   /** Host-only Test mode speed update request. */
   testSpeedChanged?: (next: { speedMultiplier: number; fastClickToMove: boolean }) => void;
 }
@@ -815,7 +815,11 @@ export class SettingsWindow {
       const labels = vi ? TEST_SPEED_LABELS_VI : TEST_SPEED_LABELS_EN;
       const presetIdx = TEST_SPEED_VALUES.indexOf(ts.speedMultiplier as typeof TEST_SPEED_VALUES[number]);
       if (this.extras.testSpeedValue) {
-        this.extras.testSpeedValue.textContent = presetIdx >= 0 ? labels[presetIdx] : `x${ts.speedMultiplier}`;
+        const chosen = presetIdx >= 0 ? labels[presetIdx] : `x${ts.speedMultiplier}`;
+        this.extras.testSpeedValue.textContent = ts.waiting ? `${chosen} ${vi ? '(đang chờ)' : '(waiting)'}` : chosen;
+        this.extras.testSpeedValue.title = ts.waiting
+          ? (vi ? 'Có người chơi khác trên bản đồ này: bản đồ đang chạy tốc độ thường.' : 'Another player is on this map: it runs at normal speed.')
+          : '';
       }
       this.extras.testSpeedList?.classList.toggle('hidden', this.model.open_dropdown !== TEST_SPEED_DROPDOWN);
       this.extras.testSpeedOptions.forEach((opt, i) => opt.classList.toggle('selected', i === presetIdx));

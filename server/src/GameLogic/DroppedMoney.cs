@@ -39,6 +39,7 @@ public sealed class DroppedMoney : AsyncDisposable, ILocateable
     {
         this.Amount = amount;
         this._shares = shares ?? [];
+        this.IsFromTestSpeedUp = TestModeGameSpeed.IsFromSpeedUp(this._shares.Select(share => share.Player));
         this._pickupLock = new();
         this.Position = position;
         this.CurrentMap = map;
@@ -49,6 +50,12 @@ public sealed class DroppedMoney : AsyncDisposable, ILocateable
     /// Gets the money item.
     /// </summary>
     public uint Amount { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether a test account which used the test speed-up earned it (i230): real accounts can't
+    /// pick it up.
+    /// </summary>
+    public bool IsFromTestSpeedUp { get; init; }
 
     /// <inheritdoc />
     public Point Position { get; set; }
@@ -74,6 +81,10 @@ public sealed class DroppedMoney : AsyncDisposable, ILocateable
     public async ValueTask<bool> TryPickUpByAsync(Player player)
     {
         player.Logger.LogDebug("Player {0} tries to pick up {1}", player, this);
+        if (this.IsFromTestSpeedUp && !TestModeGameSpeed.MayTake(player))
+        {
+            return false;
+        }
 
         using (await this._pickupLock.LockAsync().ConfigureAwait(false))
         {

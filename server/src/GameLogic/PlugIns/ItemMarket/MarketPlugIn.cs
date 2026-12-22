@@ -194,6 +194,12 @@ public sealed class MarketPlugIn :
             return;
         }
 
+        if (TestModeSpeedController.Default.HasUsedSpeedUp(login))
+        {
+            await this.NotifyAsync(player, "TestSpeedUp", "A test account which used the speed-up can't trade on the Item Market.", "Tài khoản thử đã dùng tăng tốc không thể mua bán trên Chợ Vật Phẩm.").ConfigureAwait(false);
+            return;
+        }
+
         if (!IsReadyForAccountFeatureAction(player))
         {
             await this.NotifyAsync(player, "BusyState", "Finish trading, NPC dialog, or duel before using Item Market.", "Vui lòng đóng giao dịch, NPC hoặc đấu trường trước khi dùng Chợ Vật Phẩm.").ConfigureAwait(false);
@@ -345,6 +351,12 @@ public sealed class MarketPlugIn :
         var login = player.Account?.LoginName;
         if (string.IsNullOrWhiteSpace(login) || player.Account is null)
         {
+            return;
+        }
+
+        if (TestModeSpeedController.Default.HasUsedSpeedUp(login))
+        {
+            await this.NotifyAsync(player, "TestSpeedUp", "A test account which used the speed-up can't trade on the Item Market.", "Tài khoản thử đã dùng tăng tốc không thể mua bán trên Chợ Vật Phẩm.").ConfigureAwait(false);
             return;
         }
 

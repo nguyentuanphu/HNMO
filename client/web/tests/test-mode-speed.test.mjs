@@ -100,6 +100,57 @@ test('TestModeSpeedController refuses real accounts, public hosts, and disabled 
   assert.equal(hostCtrl.effectiveFastClickToMove(), false);
 });
 
+const answer = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+const on = (speedMultiplier, extra = {}) => ({ available: true, eligible: true, speedMultiplier, chosenMultiplier: 50, fastClickToMove: false, blockReason: null, ...extra });
+const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+test('the game follows the server: normal speed while another player is on the map', async () => {
+  const ctrl = new TestModeSpeedController(() => 'localhost');
+  const answers = [on(50), on(1, { blockReason: 'other_player_on_map' })];
+  let calls = 0;
+  ctrl.watch('qatest1', 's6', async () => answer(answers[Math.min(calls++, answers.length - 1)]), 5);
+  await pause(3);
+  assert.equal(ctrl.effectiveMultiplier(), 50);
+  await pause(40);
+  assert.ok(calls >= 2);
+  assert.equal(ctrl.effectiveMultiplier(), 1);
+  assert.deepEqual(ctrl.uiState, { visible: true, speedMultiplier: 50, waiting: true, fastClickToMove: false });
+
+  ctrl.resetSession();
+  const after = calls;
+  await pause(30);
+  assert.equal(calls, after, 'no more questions after the session');
+  assert.equal(ctrl.uiState.visible, false);
+});
+
+test('a normal server or a real account is asked once', async () => {
+  for (const blockReason of ['test_mode_off', 'real_account', 'host_only']) {
+    const ctrl = new TestModeSpeedController(() => 'localhost');
+    let calls = 0;
+    ctrl.watch('alice', 's9', async () => { calls++; return answer({ available: false, eligible: false, blockReason }, blockReason === 'host_only' ? 403 : 200); }, 2);
+    await pause(30);
+    assert.equal(calls, 1, blockReason);
+    assert.equal(ctrl.effectiveMultiplier(), 1);
+  }
+});
+
+test('an old answer changes nothing', async () => {
+  const ctrl = new TestModeSpeedController(() => 'localhost');
+  await ctrl.refresh('qatest1', 's6', async () => answer(on(1)));
+  let release;
+  const slow = ctrl.refresh('qatest1', 's6', () => new Promise((resolve) => { release = () => resolve(answer(on(1))); }));
+  await ctrl.update({ speedMultiplier: 50, fastClickToMove: false }, async () => answer(on(50)));
+  release();
+  await slow;
+  assert.equal(ctrl.effectiveMultiplier(), 50, 'a poll sent before the change');
+
+  const late = ctrl.refresh('qatest1', 's6', () => new Promise((resolve) => { release = () => resolve(answer(on(100))); }));
+  ctrl.resetSession();
+  release();
+  await late;
+  assert.equal(ctrl.effectiveMultiplier(), 1, 'an answer after the session ended');
+});
+
 test('Web client fast click-to-move & Settings UI wiring stays strictly host-gated', () => {
   const mainSrc = fs.readFileSync(path.join(webRoot, 'src/main.ts'), 'utf8');
   assert.match(mainSrc, /testSpeed\.effectiveFastClickToMove\(\)/);

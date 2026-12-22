@@ -198,34 +198,10 @@ internal sealed class Portal(
 
     internal HttpClient TestSpeedHttp => http;
 
-    internal ILogger TestSpeedLogger => logger;
-
     internal string? TryGetSessionLogin(HttpContext context) =>
         this._sessions.TryGet(context.Request.Cookies[WebsiteSessions.CookieName], out var session)
             ? session.LoginName
             : null;
-
-    internal IReadOnlyList<(string Season, string BaseUrl, string? ApiKey)> GetAllTestSpeedTargets()
-    {
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var list = new List<(string, string, string?)>();
-
-        void AddTarget(string season, string? url)
-        {
-            if (string.IsNullOrWhiteSpace(url)) return;
-            var normalized = url.TrimEnd('/');
-            if (seen.Add(normalized))
-            {
-                list.Add((season, normalized, this.ResolveApiKeyForSeason(season)));
-            }
-        }
-
-        AddTarget(HnmoSeasonInstance.SeasonSix, options.EffectiveApiBaseUrl);
-        AddTarget(HnmoSeasonInstance.SeasonNine, options.ResolveSecondaryApiBaseUrl?.Invoke(HnmoSeasonInstance.SeasonNine) ?? options.SeasonNineApiBaseUrl?.Invoke());
-        AddTarget(HnmoSeasonInstance.Arena, options.ResolveSecondaryApiBaseUrl?.Invoke(HnmoSeasonInstance.Arena) ?? options.ArenaApiBaseUrl?.Invoke());
-        AddTarget(HnmoSeasonInstance.Classic, options.ResolveSecondaryApiBaseUrl?.Invoke(HnmoSeasonInstance.Classic) ?? options.ClassicApiBaseUrl?.Invoke());
-        return list;
-    }
 
     private string StartingCoinsText => options.StartingCoins > 0 ? $"{options.StartingCoins} {options.StartingCoinType}" : string.Empty;
 

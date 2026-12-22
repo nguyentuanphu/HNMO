@@ -159,10 +159,7 @@ internal sealed class PlayerMovement : IDisposable
         }
 
         var distance = target.EuclideanDistanceTo(this._player.Position);
-        var fastDecision = TestModeSpeedController.Default.EvaluatePlayer(
-            this._player.Account?.LoginName,
-            (this._player as IHasIpAddress)?.IpAddress,
-            logIfBlocked: distance > MaxStandardInstantMoveDistance);
+        var fastDecision = TestModeGameSpeed.Evaluate(this._player, logIfBlocked: distance > MaxStandardInstantMoveDistance);
         var usingFastClick = fastDecision.Allowed && fastDecision.FastClickToMove;
 
         if (distance > MaxStandardInstantMoveDistance && !usingFastClick)
@@ -177,16 +174,23 @@ internal sealed class PlayerMovement : IDisposable
             return false;
         }
 
-        if (usingFastClick && !currentMap.Terrain.WalkMap[target.X, target.Y])
+        if (usingFastClick && (!this._player.IsAlive || !currentMap.Terrain.WalkMap[target.X, target.Y]))
         {
-            this._player.Logger.LogDebug("MoveByClientRequestAsync: Fast click-to-move target {0} is not walkable.", target);
+            this._player.Logger.LogDebug("MoveByClientRequestAsync: Fast click-to-move target {0} is not walkable (or the player is dead).", target);
             await this.RejectWalkAndResynchronizeClientAsync().ConfigureAwait(false);
             return false;
         }
 
         if (usingFastClick)
         {
-            this._player.Logger.LogInformation("Test-mode fast click-to-move for {0} to {1}.", this._player, target);
+            var name = this._player.SelectedCharacter?.Name;
+            var mapNumber = currentMap.Definition.Number;
+            TestModeSpeedController.Default.RecordUse(
+                this._player.Account?.LoginName,
+                fastDecision.EffectiveMultiplier,
+                fastClickToMove: true,
+                $"{name}: fast click-to-move from {this._player.Position} to {target} (map {mapNumber}).",
+                $"{name}: nhấp chuột di chuyển nhanh từ {this._player.Position} đến {target} (bản đồ {mapNumber}).");
         }
 
         await this.MoveAsync(target).ConfigureAwait(false);
@@ -702,15 +706,8 @@ internal sealed class PlayerMovement : IDisposable
         var tileDistance = step is { } walkingStep ? walkingStep.From.EuclideanDistanceTo(walkingStep.To) : 1.0;
         var movementMilliseconds = terrainScale * Math.Max(1.0, tileDistance) / speed * referenceFrameTimeMilliseconds;
 
-        var speedDecision = TestModeSpeedController.Default.EvaluatePlayer(
-            this._player.Account?.LoginName,
-            (this._player as IHasIpAddress)?.IpAddress);
-        if (speedDecision.Allowed && speedDecision.EffectiveMultiplier >= TestModeSpeedController.MinMultiplier)
-        {
-            movementMilliseconds = Math.Max(1.0, movementMilliseconds / speedDecision.EffectiveMultiplier);
-        }
-
-        return TimeSpan.FromMilliseconds(movementMilliseconds);
+        // Test mode (i230): 1 for everybody but the host's own test players.
+        return TimeSpan.FromMilliseconds(movementMilliseconds / TestModeGameSpeed.GetMultiplier(this._player));
     }
 
     private double GetClientMovementSpeed(Point? position = null)

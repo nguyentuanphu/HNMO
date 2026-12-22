@@ -34,6 +34,13 @@ public class BuyRequestAction
             return;
         }
 
+        if (TestModeGameSpeed.MustNotExchangeGoods(player, requestedPlayer))
+        {
+            await TestModeGameSpeed.ShowExchangeRefusedAsync(player).ConfigureAwait(false);
+            await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.ItemBlock, null)).ConfigureAwait(false);
+            return;
+        }
+
         if (player.BackupInventory is not null || requestedPlayer.BackupInventory is not null)
         {
             // A trade or a crafting window of the buyer or the seller is open: a cancel (or a disconnect)

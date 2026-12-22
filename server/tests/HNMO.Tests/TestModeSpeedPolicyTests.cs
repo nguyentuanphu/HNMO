@@ -5,15 +5,25 @@
 namespace HNMO.Tests;
 
 using System.IO;
+using System.Net;
+using System.Threading;
+using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
+using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.PlayerActions.Trade;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Views;
+using HNMO.GameServer.RemoteView;
 using HNMO.Interfaces;
+using HNMO.Network;
 using HNMO.Pathfinding;
 using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
+using BasicModel = HNMO.Persistence.BasicModel;
 using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 using NUnit.Framework;
 
 /// <summary>
@@ -32,6 +42,7 @@ public sealed class TestModeSpeedPolicyTests
     {
         this._tempRegistry = Path.Combine(Path.GetTempPath(), $"hnmo-i230-reg-{Guid.NewGuid():N}.json");
         TestAccountRegistry.RegistryPathForTests = () => this._tempRegistry;
+        TestModeGameSpeed.MapCheckInterval = TimeSpan.Zero;
         TestModeSpeedController.Default.ClearForTests();
         TestModeSpeedController.Default.ConfigureTestMode(false);
         TestModeSpeedController.Default.AuditSink = null;
@@ -44,6 +55,7 @@ public sealed class TestModeSpeedPolicyTests
         TestModeSpeedController.Default.ClearForTests();
         TestModeSpeedController.Default.ConfigureTestMode(false);
         TestModeSpeedController.Default.AuditSink = null;
+        TestModeGameSpeed.MapCheckInterval = TimeSpan.FromMilliseconds(250);
         TestAccountRegistry.Clear(this._tempRegistry);
         TestAccountRegistry.RegistryPathForTests = null;
         if (File.Exists(this._tempRegistry))
@@ -107,7 +119,7 @@ public sealed class TestModeSpeedPolicyTests
         Assert.That(okErr, Is.Null);
 
         // Test account on loopback host receives 100x + fast click-to-move.
-        var testLoopback = controller.EvaluatePlayer("qatest1", "127.0.0.1");
+        var testLoopback = controller.EvaluatePlayer("qatest1", isOnHostComputer: true);
         Assert.Multiple(() =>
         {
             Assert.That(testLoopback.Allowed, Is.True);
@@ -115,13 +127,13 @@ public sealed class TestModeSpeedPolicyTests
             Assert.That(testLoopback.FastClickToMove, Is.True);
         });
 
-        // Seeded -demo test account on IPv6 loopback also works.
-        var seededLoopback = controller.EvaluatePlayer("testgm", "::1");
+        // A seeded -demo test account works too.
+        var seededLoopback = controller.EvaluatePlayer("testgm", isOnHostComputer: true);
         Assert.That(seededLoopback.Allowed, Is.True);
         Assert.That(seededLoopback.EffectiveMultiplier, Is.EqualTo(100));
 
         // Non-host remote IP with a test account is strictly blocked and logged.
-        var remoteTest = controller.EvaluatePlayer("qatest1", "198.51.100.25");
+        var remoteTest = controller.EvaluatePlayer("qatest1", isOnHostComputer: false, logIfBlocked: true);
         Assert.Multiple(() =>
         {
             Assert.That(remoteTest.Allowed, Is.False);
@@ -131,7 +143,7 @@ public sealed class TestModeSpeedPolicyTests
         });
 
         // Real account on localhost is NEVER accelerated and NEVER gets fast click-to-move, even while 100x is active.
-        var realLoopback = controller.EvaluatePlayer("alice", "127.0.0.1");
+        var realLoopback = controller.EvaluatePlayer("alice", isOnHostComputer: true, logIfBlocked: true);
         Assert.Multiple(() =>
         {
             Assert.That(realLoopback.Allowed, Is.False);
@@ -144,79 +156,294 @@ public sealed class TestModeSpeedPolicyTests
         Assert.That(sinkEntries.Count(e => e.Action == "blocked" && !e.Accepted), Is.GreaterThanOrEqualTo(5));
     }
 
-    /// <summary>Verifies <see cref="PlayerMovement"/> and <see cref="SpeedHackDetectPlugIn"/> honor test accounts and reject real accounts.</summary>
+    /// <summary>The host's test player clicks anywhere and is there; a real player's long move is refused and logged.</summary>
     /// <returns>The test task.</returns>
     [Test]
-    public async Task PlayerMovementAndSpeedChecksHonorTestAccountAndRejectRealAccountAsync()
+    public async Task FastClickToMoveIsForTheHostsTestPlayerOnlyAsync()
     {
-        var gameConfiguration = PlayerTestHelper.CreateGameConfiguration();
-        var mapInitializer = new MapInitializer(gameConfiguration, new NullLogger<MapInitializer>(), NullDropGenerator.Instance, null);
-        var gameContext = new GameContext(
-            gameConfiguration,
-            new InMemoryPersistenceContextProvider(),
-            mapInitializer,
-            new NullLoggerFactory(),
-            new PlugInManager(null, new NullLoggerFactory(), null, null),
-            NullDropGenerator.Instance,
-            new ConfigurationChangeMediator());
-        mapInitializer.PlugInManager = gameContext.PlugInManager;
-        mapInitializer.PathFinderPool = gameContext.PathFinderPool;
-
-        TestAccountRegistry.Register(["qatest1"], this._tempRegistry);
-        TestModeSpeedController.Default.ConfigureTestMode(true);
-        Assert.That(TestModeSpeedController.Default.TryUpdate(50, fastClickToMove: true, isHostCaller: true, actor: "host", out _), Is.True);
-
-        var testPlayer = await CreateLoopbackPlayerAsync(gameContext, "qatest1", "127.0.0.1").ConfigureAwait(false);
-        var realPlayer = await CreateLoopbackPlayerAsync(gameContext, "alice", "127.0.0.1").ConfigureAwait(false);
-
-        testPlayer.Position = new Point(125, 125);
-        realPlayer.Position = new Point(125, 125);
-
-        // Long-distance fast click-to-move (> 8 tiles) succeeds for test account on walkable coordinate,
-        // and is rejected + blocked for real account.
-        var farTarget = new Point(145, 140);
-        var testMoved = await testPlayer.MoveByClientRequestAsync(farTarget).ConfigureAwait(false);
-        var realMoved = await realPlayer.MoveByClientRequestAsync(farTarget).ConfigureAwait(false);
-
-        Assert.Multiple(() =>
+        var context = GameContextTestHelper.CreateGameContext();
+        this.TurnOn(1, fastClick: true);
+        var testPlayer = await CreatePlayerAsync(context, "qatest1").ConfigureAwait(false);
+        var realPlayer = await CreatePlayerAsync(context, "alice").ConfigureAwait(false);
+        var remoteTestPlayer = await CreatePlayerAsync(context, "test1", isOnHostComputer: false).ConfigureAwait(false);
+        var map = testPlayer.CurrentMap!;
+        var start = new Point(125, 125);
+        var target = new Point(145, 140);
+        var wall = new Point(150, 150);
+        foreach (var player in new[] { testPlayer, realPlayer, remoteTestPlayer })
         {
-            Assert.That(testMoved, Is.True);
-            Assert.That(testPlayer.Position, Is.EqualTo(farTarget));
-            Assert.That(realMoved, Is.False);
-            Assert.That(realPlayer.Position, Is.EqualTo(new Point(125, 125)));
-        });
+            player.Position = start;
+        }
 
-        // SpeedHackDetectPlugIn exempts accelerated host test account, never real account.
-        var speedPlugin = new SpeedHackDetectPlugIn
+        map.Terrain.WalkMap[start.X, start.Y] = true;
+        map.Terrain.WalkMap[target.X, target.Y] = true;
+        map.Terrain.WalkMap[wall.X, wall.Y] = false;
+
+        Assert.That(await testPlayer.MoveByClientRequestAsync(wall).ConfigureAwait(false), Is.False, "a wall is no destination");
+        Assert.That(testPlayer.Position, Is.EqualTo(start));
+        Assert.That(await testPlayer.MoveByClientRequestAsync(target).ConfigureAwait(false), Is.True);
+        Assert.That(testPlayer.Position, Is.EqualTo(target));
+
+        foreach (var player in new[] { realPlayer, remoteTestPlayer })
         {
-            Configuration = new SpeedHackDetectConfiguration
-            {
-                EnforceWalkSpeed = true,
-                EnforceAttackSpeed = true,
-            },
-        };
-        var testArgs = new SpeedHackCheckEventArgs();
-        await speedPlugin.AttackCheatCheckAsync(testPlayer, null, testArgs).ConfigureAwait(false);
-        Assert.That(testArgs.Severity, Is.EqualTo(SpeedHackViolationSeverity.None));
+            Assert.That(await player.MoveByClientRequestAsync(target).ConfigureAwait(false), Is.False);
+            Assert.That(player.Position, Is.EqualTo(start));
+        }
 
         var audit = TestModeSpeedController.Default.GetAuditEntries();
+        Assert.That(audit.Count(e => e.Action == "use" && e.Actor == "qatest1" && e.FastClickToMove), Is.EqualTo(1), "each use is logged");
         Assert.That(audit.Any(e => !e.Accepted && e.Actor == "alice"), Is.True);
+        Assert.That(audit.Any(e => !e.Accepted && e.Actor == "test1"), Is.True);
     }
 
-    private static async Task<LoopbackTestPlayer> CreateLoopbackPlayerAsync(
-        IGameContext gameContext,
-        string loginName,
-        string ipAddress)
+    /// <summary>Without Test mode nobody moves far at once, short moves still work, and nothing is written about test features.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task ANormalServerKnowsNoFastMoveAndLogsNothingAsync()
     {
-        var player = new LoopbackTestPlayer(gameContext, ipAddress);
+        var context = GameContextTestHelper.CreateGameContext();
+        var player = await CreatePlayerAsync(context, "test1").ConfigureAwait(false);
+        var start = new Point(125, 125);
+        var near = new Point(129, 125);
+        var far = new Point(145, 140);
+        player.Position = start;
+        foreach (var point in new[] { start, near, far })
+        {
+            player.CurrentMap!.Terrain.WalkMap[point.X, point.Y] = true;
+        }
+
+        Assert.That(await player.MoveByClientRequestAsync(far).ConfigureAwait(false), Is.False);
+        Assert.That(player.Position, Is.EqualTo(start));
+        Assert.That(await player.MoveByClientRequestAsync(near).ConfigureAwait(false), Is.True, "a skill's own short move");
+        Assert.That(TestModeGameSpeed.GetMultiplier(player), Is.EqualTo(1));
+        Assert.That(TestModeSpeedController.Default.GetAuditEntries(), Is.Empty);
+    }
+
+    /// <summary>A map runs faster only while the host's test players are alone on it; bots don't count.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task AMapWithAnotherPlayerRunsAtNormalSpeedAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        this.TurnOn(50);
+        var testPlayer = await CreatePlayerAsync(context, "qatest1").ConfigureAwait(false);
+        var map = testPlayer.CurrentMap!;
+        var normal = TimeSpan.FromSeconds(10);
+        Assert.That(TestModeGameSpeed.GetMultiplier(testPlayer), Is.EqualTo(50));
+        Assert.That(TestModeGameSpeed.GetMultiplier(map), Is.EqualTo(50));
+        Assert.That(TestModeGameSpeed.Scale(map, normal, TestModeGameSpeed.MinimumRespawnDelay), Is.EqualTo(TestModeGameSpeed.MinimumRespawnDelay), "never faster than the shortest time");
+        Assert.That(TestModeGameSpeed.Scale(map, normal, TestModeGameSpeed.MinimumMonsterPause), Is.EqualTo(TimeSpan.FromMilliseconds(200)));
+
+        var bot = await CreatePlayerAsync(context, "bot1", isBot: true).ConfigureAwait(false);
+        Assert.That(TestModeGameSpeed.GetMultiplier(map), Is.EqualTo(50), "a bot is no player");
+
+        foreach (var (login, isOnHost) in new[] { ("alice", true), ("test2", false) })
+        {
+            var other = await CreatePlayerAsync(context, login, isOnHost).ConfigureAwait(false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(TestModeGameSpeed.GetMultiplier(map), Is.EqualTo(1), login);
+                Assert.That(TestModeGameSpeed.GetMultiplier(testPlayer), Is.EqualTo(1), login);
+                Assert.That(TestModeGameSpeed.GetMultiplier(other), Is.EqualTo(1), login);
+                Assert.That(TestModeGameSpeed.Evaluate(testPlayer).BlockReason, Is.EqualTo(TestModeGameSpeed.OtherPlayerOnMap), login);
+                Assert.That(TestModeGameSpeed.Scale(map, normal, TestModeGameSpeed.MinimumRespawnDelay), Is.EqualTo(normal), login);
+            });
+            await map.RemoveAsync(other).ConfigureAwait(false);
+            Assert.That(TestModeGameSpeed.GetMultiplier(map), Is.EqualTo(50), "it goes on when the other one left");
+        }
+
+        await map.RemoveAsync(testPlayer).ConfigureAwait(false);
+        Assert.That(TestModeGameSpeed.GetMultiplier(map), Is.EqualTo(1), "nobody there");
+        Assert.That(bot.CurrentMap, Is.Not.Null);
+    }
+
+    /// <summary>The activity log gets one entry when the speed starts to apply, and none for other players who just play.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task TheUseIsLoggedOnceAndOtherPlayersAreNotAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        this.TurnOn(20);
+        var testPlayer = await CreatePlayerAsync(context, "qatest1").ConfigureAwait(false);
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.That(TestModeGameSpeed.GetMultiplier(testPlayer), Is.EqualTo(20));
+        }
+
+        var realPlayer = await CreatePlayerAsync(context, "alice", isOnHostComputer: false).ConfigureAwait(false);
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.That(TestModeGameSpeed.GetMultiplier(realPlayer), Is.EqualTo(1));
+        }
+
+        var audit = TestModeSpeedController.Default.GetAuditEntries();
+        Assert.That(audit.Count(e => e.Action == "use" && e.Actor == "qatest1" && e.SpeedMultiplier == 20), Is.EqualTo(1));
+        Assert.That(audit.Any(e => e.Actor == "alice"), Is.False);
+        Assert.That(audit.All(e => e.Details.Length > 0 && e.DetailsVi.Length > 0 && e.Details != e.DetailsVi), Is.True);
+    }
+
+    /// <summary>The speed checks leave only the accelerated test player alone.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task TheSpeedChecksStillWatchEverybodyElseAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        var testPlayer = await CreatePlayerAsync(context, "qatest1").ConfigureAwait(false);
+        this.TurnOn(1, fastClick: true);
+        Assert.That(TestModeGameSpeed.IsExemptFromSpeedChecks(testPlayer), Is.False, "fast click-to-move alone makes nobody faster");
+
+        this.TurnOn(50);
+        Assert.That(TestModeGameSpeed.IsExemptFromSpeedChecks(testPlayer), Is.True);
+
+        var realPlayer = await CreatePlayerAsync(context, "alice").ConfigureAwait(false);
+        Assert.That(TestModeGameSpeed.IsExemptFromSpeedChecks(realPlayer), Is.False);
+        Assert.That(TestModeGameSpeed.GetMultiplier(testPlayer), Is.EqualTo(1));
+        Assert.That(TestModeGameSpeed.IsExemptFromSpeedChecks(testPlayer), Is.True, "its client learns of the end a little later");
+
+        TestModeSpeedController.Default.ConfigureTestMode(false);
+        Assert.That(TestModeGameSpeed.IsExemptFromSpeedChecks(testPlayer), Is.False);
+    }
+
+    /// <summary>What a test account got with the speed-up stays among test accounts.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task ARealAccountGetsNothingFromTheSpeedUpAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        this.TurnOn(50);
+        var testPlayer = await CreatePlayerAsync(context, "test1").ConfigureAwait(false);
+        var otherTestPlayer = await CreatePlayerAsync(context, "test2").ConfigureAwait(false);
+        Assert.That(TestModeGameSpeed.IsFromSpeedUp([testPlayer]), Is.False, "not used yet");
+        Assert.That(TestModeGameSpeed.GetMultiplier(testPlayer), Is.EqualTo(50));
+        var realPlayer = await CreatePlayerAsync(context, "alice").ConfigureAwait(false);
+
+        var definition = new BasicModel.ItemDefinition { Group = 14, Number = 13, Name = "Jewel", Width = 1, Height = 1, Durability = 1 };
+        var dropped = new DroppedItem(new BasicModel.Item { Definition = definition, Durability = 1 }, realPlayer.Position, realPlayer.CurrentMap!, testPlayer);
+        var money = new DroppedMoney(100, realPlayer.Position, realPlayer.CurrentMap!, [new MoneyShare(testPlayer, 100)]);
+        Assert.Multiple(() =>
+        {
+            Assert.That(dropped.IsFromTestSpeedUp, Is.True);
+            Assert.That(money.IsFromTestSpeedUp, Is.True);
+            Assert.That(TestModeGameSpeed.MustNotExchangeGoods(testPlayer, realPlayer), Is.True);
+            Assert.That(TestModeGameSpeed.MustNotExchangeGoods(realPlayer, testPlayer), Is.True);
+            Assert.That(TestModeGameSpeed.MustNotExchangeGoods(testPlayer, otherTestPlayer), Is.False);
+        });
+        Assert.That((await dropped.TryPickUpByAsync(realPlayer).ConfigureAwait(false)).Success, Is.False);
+        Assert.That(await money.TryPickUpByAsync(realPlayer).ConfigureAwait(false), Is.False);
+
+        // The speed off doesn't make it clean again.
+        this.TurnOn(1);
+        Assert.That(await new TradeRequestAction().RequestTradeAsync(testPlayer, realPlayer).ConfigureAwait(false), Is.False);
+        Assert.That(await new TradeRequestAction().RequestTradeAsync(testPlayer, otherTestPlayer).ConfigureAwait(false), Is.True);
+        Assert.That((await dropped.TryPickUpByAsync(testPlayer).ConfigureAwait(false)).Success, Is.True);
+    }
+
+    /// <summary>A monster acts faster while the speed is on, and slows down again by itself.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task MonstersFollowTheSpeedAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        var testPlayer = await CreatePlayerAsync(context, "qatest1").ConfigureAwait(false);
+        var map = testPlayer.CurrentMap!;
+        var definition = new BasicModel.MonsterDefinition { Number = 0, Designation = "Monster", AttackDelay = TimeSpan.FromMilliseconds(400), MoveDelay = TimeSpan.FromMilliseconds(400) };
+        definition.Attributes.Add(new BasicModel.MonsterAttribute { AttributeDefinition = Stats.MaximumHealth, Value = 1000 });
+        var area = new MonsterSpawnArea { MonsterDefinition = definition, GameMap = map.Definition, X1 = 180, X2 = 180, Y1 = 130, Y2 = 130, Quantity = 1 };
+        using var intelligence = new CountingIntelligence();
+        await using var monster = new Monster(area, definition, map, NullDropGenerator.Instance, intelligence, context.PlugInManager, context.PathFinderPool);
+        monster.Initialize();
+        monster.OnSpawn();
+        await map.AddAsync(monster).ConfigureAwait(false);
+        await monster.AddObserverAsync(testPlayer).ConfigureAwait(false);
+
+        this.TurnOn(100);
+        await Task.Delay(1000).ConfigureAwait(false);
+        intelligence.Reset();
+        await Task.Delay(2000).ConfigureAwait(false);
+        var fast = intelligence.Ticks;
+
+        this.TurnOn(1);
+        await Task.Delay(300).ConfigureAwait(false);
+        intelligence.Reset();
+        await Task.Delay(2000).ConfigureAwait(false);
+        var normal = intelligence.Ticks;
+
+        Assert.That(normal, Is.LessThanOrEqualTo(7), "a pause of 400 ms");
+        Assert.That(fast, Is.GreaterThan(12).And.LessThanOrEqualTo(45), "a pause of 50 ms, the shortest one");
+    }
+
+    /// <summary>Only an address from the web bridge with the browser's port is the host's computer.</summary>
+    /// <param name="address">The address.</param>
+    /// <param name="port">The port.</param>
+    /// <param name="expected">Whether it is the host.</param>
+    [TestCase("127.0.0.1", 51234, true)]
+    [TestCase("::1", 51234, true)]
+    [TestCase("127.0.0.1", 0, false)]
+    [TestCase("198.51.100.25", 51234, false)]
+    public void TheHostComputerIsKnownByTheBridgesAddress(string address, int port, bool expected)
+        => Assert.That(RemotePlayer.IsHostEndPoint(new IPEndPoint(IPAddress.Parse(address), port)), Is.EqualTo(expected));
+
+    /// <summary>A direct connection from this computer may be a tunnel: it doesn't count as the host.</summary>
+    [Test]
+    public void ADirectLocalConnectionIsNotTheHost()
+    {
+        var context = new Mock<IGameServerContext>();
+        context.Setup(c => c.PersistenceContextProvider).Returns(new Mock<HNMO.Persistence.IPersistenceContextProvider>().Object);
+        context.Setup(c => c.Configuration).Returns(new GameConfiguration());
+        context.Setup(c => c.PlugInManager).Returns(new PlugInManager(null, new NullLoggerFactory(), null, null));
+        context.Setup(c => c.LoggerFactory).Returns(new NullLoggerFactory());
+        var local = new IPEndPoint(IPAddress.Loopback, 51234);
+        using var relayed = new Connection(new DuplexPipe(), null, null, NullLogger<Connection>.Instance, local);
+        using var unknown = new Connection(new DuplexPipe(), null, null, NullLogger<Connection>.Instance);
+        var version = default(HNMO.Network.PlugIns.ClientVersion);
+        var host = new RemotePlayer(context.Object, relayed, version);
+        var direct = new RemotePlayer(context.Object, unknown, version);
+
+        Assert.That(relayed.IsRelayed, Is.True);
+        Assert.That(host.IsOnHostComputer, Is.True);
+        Assert.That(unknown.IsRelayed, Is.False);
+        Assert.That(direct.IsOnHostComputer, Is.False);
+    }
+
+    private static async Task<HostTestPlayer> CreatePlayerAsync(IGameContext gameContext, string loginName, bool isOnHostComputer = true, bool isBot = false)
+    {
+        var player = new HostTestPlayer(gameContext, isOnHostComputer);
         await PlayerTestHelper.EnterWorldAsync(player, PlayerTestHelper.CreateCharacter(gameContext)).ConfigureAwait(false);
-        player.Account = new Account { LoginName = loginName, State = AccountState.Normal };
+        player.Account!.LoginName = loginName;
+        player.Account.IsBot = isBot;
+        if (player.CurrentMap!.GetPlayers().All(p => p != player))
+        {
+            await player.CurrentMap.AddAsync(player).ConfigureAwait(false);
+        }
+
         return player;
     }
 
-    private sealed class LoopbackTestPlayer(IGameContext gameContext, string ipAddress) : Player(gameContext), IHasIpAddress
+    private void TurnOn(int multiplier, bool fastClick = false)
     {
-        public string? IpAddress { get; } = ipAddress;
+        TestAccountRegistry.Register(["qatest1"], this._tempRegistry);
+        TestModeSpeedController.Default.ConfigureTestMode(true);
+        Assert.That(TestModeSpeedController.Default.TryUpdate(multiplier, fastClick, isHostCaller: true, actor: "host", out _), Is.True);
+    }
+
+    private sealed class CountingIntelligence : BasicMonsterIntelligence
+    {
+        private int _ticks;
+
+        public int Ticks => Volatile.Read(ref this._ticks);
+
+        public void Reset() => Volatile.Write(ref this._ticks, 0);
+
+        protected override ValueTask<bool> CanAttackAsync()
+        {
+            Interlocked.Increment(ref this._ticks);
+            return ValueTask.FromResult(false);
+        }
+    }
+
+    private sealed class HostTestPlayer(IGameContext gameContext, bool isOnHostComputer) : Player(gameContext), IHasHostComputerOrigin
+    {
+        public bool IsOnHostComputer { get; } = isOnHostComputer;
 
         protected override ICustomPlugInContainer<IViewPlugIn> CreateViewPlugInContainer() => new MockViewPlugInContainer();
     }

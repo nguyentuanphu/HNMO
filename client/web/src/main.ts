@@ -802,10 +802,8 @@ ui.canvas.addEventListener('pointerdown', (event) => {
   if (!cell) return;
   state.combat?.cancel();
   state.ground?.cancel();
-  if (testSpeed.effectiveFastClickToMove()) {
-    if (state.online) state.online.fastWalkTo(cell);
-    else hero.placeAt(cell.x, cell.y);
-  } else if (state.online) state.online.walkTo(cell);
+  if (state.online && testSpeed.effectiveFastClickToMove()) state.online.fastWalkTo(cell);
+  else if (state.online) state.online.walkTo(cell);
   else hero.walk(findPath(state.world!.flags, hero.cell, cell));
 });
 window.addEventListener('pointerup', (event) => {
@@ -1042,13 +1040,13 @@ function frame(now: number): void {
   if (fpsTime >= 1) { currentFps = Math.round(frames / fpsTime); ui.fps.textContent = `${currentFps} fps`; frames = 0; fpsTime = 0; }
   // The performance report measures the frame's parts while it records (game/perfRecorder.ts).
   const rec = perfRecorder.recording ? perfRecorder : null;
-  step(dt, rec);
+  step(dt, rec, rawDt);
   if (rec) rec.endFrame(now);
   requestAnimationFrame(frame);
 }
 
-/** One frame's work: the world moves on by `dt` seconds and is drawn. */
-function step(dt: number, rec: PerfRecorder | null): void {
+/** One frame's work: the world moves on by `dt` seconds and is drawn. The interface keeps the real time (`uiDt`) while a test speed runs. */
+function step(dt: number, rec: PerfRecorder | null, uiDt = dt): void {
   rec?.beginFrame();
   if (state.hero) {
     state.hero.update(dt, state.world!);
@@ -1065,11 +1063,11 @@ function step(dt: number, rec: PerfRecorder | null): void {
     keepSparkles?.();
     rec?.lap('effects');
     state.autoPlay?.update();
-    mapBanner.update(dt);
+    mapBanner.update(uiDt);
     if (state.online && state.hero && state.world) {
       const hero = state.hero, world = state.world;
       const index = hero.cell.y * TERRAIN_SIZE + hero.cell.x;
-      if (state.indoorFade) updateIndoorFade(state.indoorFade, world.mapping.layer1[index] ?? 0, dt);
+      if (state.indoorFade) updateIndoorFade(state.indoorFade, world.mapping.layer1[index] ?? 0, uiDt);
       // The keys the walk loops over (one less for a locked walk), so the footsteps keep time with the feet.
       const numKeys = hero.model.skeleton.actions[hero.action] ? loopKeyCount(hero.model.skeleton, hero.action) : 0;
       sounds.frame(state.mapNumber, hero, world.mapping.layer1[index] ?? 0, (world.flags[index] & TerrainFlag.SAFEZONE) !== 0, numKeys);
@@ -1079,7 +1077,7 @@ function step(dt: number, rec: PerfRecorder | null): void {
     state.settingsWindow?.refreshStats();
     state.autoPlaySparkles?.update();
     if (state.autoPlayBar && state.hero && state.mapNumber !== null) state.autoPlayBar.set(mapName(state.mapNumber), state.hero.cell, state.autoPlay?.active ?? false);
-    state.overlay?.update(dt);
+    state.overlay?.update(uiDt);
     state.miniMap?.update();
     state.gates?.update();
     state.hud?.updateCooldowns();
@@ -1180,7 +1178,7 @@ function step(dt: number, rec: PerfRecorder | null): void {
     updateLabels();
     rec?.lap('camera');
   } else {
-    characterStage?.update(dt);
+    characterStage?.update(uiDt);
   }
   renderer.render(scene, camera);
   rec?.lap('render');
@@ -2234,7 +2232,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   meter.stage(0.05);
   // Scope skill cooldowns by (realm, account, character) before enterWorld and hydrate any server snapshot (C2 F5 62).
   skillCooldowns.setScope(`${columnOf(server)}:${server.id}`, settings.username, character.name);
-  void testSpeed.refresh(settings.username, columnOf(server));
+  testSpeed.watch(settings.username, columnOf(server));
   connection.onPacket((bytes) => {
     const snapshot = parseServerCooldownsPacket(bytes);
     if (snapshot !== null) {
@@ -4702,11 +4700,7 @@ gameOptionsWindow = settingsWindow = setUpSettings(
     canSwitchSession: () => Boolean(state.switchCharacter && !document.getElementById('hud')?.hidden),
     switchCharacter: () => { state.switchCharacter?.(); },
     switchServer: () => { state.switchServer?.(); },
-    testSpeedState: () => ({
-      visible: testSpeed.isHostUiAllowed(),
-      speedMultiplier: testSpeed.effectiveMultiplier(),
-      fastClickToMove: testSpeed.effectiveFastClickToMove(),
-    }),
+    testSpeedState: () => testSpeed.uiState,
     testSpeedChanged: (next) => { void testSpeed.update(next); },
   },
 );

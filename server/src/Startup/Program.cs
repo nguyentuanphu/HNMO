@@ -893,7 +893,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                     TimestampUtc = entry.TimestampUtc,
                     Kind = HNMO.GameLogic.PlugIns.ActivityLog.ActivityKind.Administration,
                     Account = entry.Actor,
-                    Details = entry.Details,
+                    Details = $"{entry.Details} / {entry.DetailsVi}",
                 });
             };
             builder.AddAdminPanel(includeMapApp: true);

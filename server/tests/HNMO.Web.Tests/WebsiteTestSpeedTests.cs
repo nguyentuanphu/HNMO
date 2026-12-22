@@ -6,15 +6,19 @@ namespace HNMO.Web.Tests;
 
 using System.Net;
 using System.Security.Claims;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic;
+using HNMO.GameLogic.Views;
 using HNMO.Interfaces;
 using HNMO.Persistence.InMemory;
+using HNMO.PlugIns;
 using HNMO.Web.AdminPanel;
 using HNMO.Web.AdminPanel.API;
-using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 using NUnit.Framework;
 
 /// <summary>
@@ -45,74 +49,117 @@ public sealed class WebsiteTestSpeedTests
     }
 
     [Test]
-    public void ControllerRefusesWhenTestModeIsOffOrCallerIsRemote()
+    public async Task ControllerRefusesWithoutTestModeAndFromAnotherComputerAsync()
     {
-        var persistence = new InMemoryPersistenceContextProvider();
-        using var service = new TestToolsService(persistence);
-
+        using var service = new TestToolsService(new InMemoryPersistenceContextProvider());
         Assert.Throws<InvalidOperationException>(() => service.SetTestSpeed(10, true, isHostCaller: true));
 
-        var offController = CreateController(isDemo: false, remoteIp: IPAddress.Loopback);
-        var offPost = offController.Update(new TestSpeedUpdateRequest(10, true, "test0")) as ObjectResult;
-        Assert.That(offPost?.StatusCode, Is.EqualTo(StatusCodes.Status403Forbidden));
+        var player = CreatePlayer("test0", isOnHostComputer: true);
+        var request = new TestSpeedUpdateRequest(10, true, "test0");
+        Assert.That(StatusOf(await CreateController(IPAddress.Loopback, player).UpdateAsync(request).ConfigureAwait(false)), Is.EqualTo(StatusCodes.Status403Forbidden));
 
-        AdminPanelEnvironment.AreTestToolsAvailable = true;
-        TestModeSpeedController.Default.ConfigureTestMode(true);
+        TurnTestModeOn();
+        var remote = CreateController(IPAddress.Parse("198.51.100.44"), player);
+        Assert.That(StatusOf(await remote.GetStatusAsync("test0").ConfigureAwait(false)), Is.EqualTo(StatusCodes.Status403Forbidden));
+        Assert.That(StatusOf(await remote.UpdateAsync(request).ConfigureAwait(false)), Is.EqualTo(StatusCodes.Status403Forbidden));
 
-        var remoteController = CreateController(isDemo: true, remoteIp: IPAddress.Parse("198.51.100.44"));
-        var remoteGet = remoteController.GetStatus("test0") as ObjectResult;
-        var remotePost = remoteController.Update(new TestSpeedUpdateRequest(10, true, "test0")) as ObjectResult;
-        Assert.Multiple(() =>
+        // Forwarded by the public website, which runs on this computer.
+        var website = CreateController(IPAddress.Loopback, player);
+        website.Request.Headers[WebsitePrefixMiddleware.HeaderName] = "/admin";
+        Assert.That(StatusOf(await website.GetStatusAsync("test0").ConfigureAwait(false)), Is.EqualTo(StatusCodes.Status403Forbidden));
+        Assert.That(StatusOf(await website.UpdateAsync(request).ConfigureAwait(false)), Is.EqualTo(StatusCodes.Status403Forbidden));
+        Assert.That(TestModeSpeedController.Default.GetSnapshot().SpeedMultiplier, Is.EqualTo(1));
+    }
+
+    /// <summary>The login name in the request is a claim: the account must be playing here, on the host computer.</summary>
+    [Test]
+    public async Task ALoginNameAloneChangesNothingAsync()
+    {
+        TurnTestModeOn();
+        var remoteTester = CreatePlayer("test1", isOnHostComputer: false);
+        var realPlayer = CreatePlayer("alice", isOnHostComputer: true);
+        var controller = CreateController(IPAddress.Loopback, remoteTester, realPlayer);
+        foreach (var login in new[] { "test0", "test1", "alice", null })
         {
-            Assert.That(remoteGet?.StatusCode, Is.EqualTo(StatusCodes.Status403Forbidden));
-            Assert.That(remotePost?.StatusCode, Is.EqualTo(StatusCodes.Status403Forbidden));
-        });
+            var result = await controller.UpdateAsync(new TestSpeedUpdateRequest(25, true, login)).ConfigureAwait(false);
+            Assert.That(StatusOf(result), Is.EqualTo(StatusCodes.Status403Forbidden), login ?? "(none)");
+            var status = await controller.GetStatusAsync(login).ConfigureAwait(false) as OkObjectResult;
+            Assert.That(status?.Value?.ToString(), Does.Contain("eligible = False").And.Contain("speedMultiplier = 1"), login ?? "(none)");
+        }
+
+        Assert.That(TestModeSpeedController.Default.GetSnapshot().SpeedMultiplier, Is.EqualTo(1));
+        Assert.That(TestModeSpeedController.Default.GetSnapshot().FastClickToMove, Is.False);
     }
 
     [Test]
-    public void HostTestModeSupportsMultiplierRange2To100AndBlocksRealAccounts()
+    public async Task TheHostsTestPlayerChangesTheSpeedAsync()
+    {
+        TurnTestModeOn();
+        var controller = CreateController(IPAddress.Loopback, CreatePlayer("test0", isOnHostComputer: true));
+
+        Assert.That(await controller.UpdateAsync(new TestSpeedUpdateRequest(101, false, "test0")).ConfigureAwait(false), Is.InstanceOf<BadRequestObjectResult>());
+        var changed = await controller.UpdateAsync(new TestSpeedUpdateRequest(40, true, "test0")).ConfigureAwait(false) as OkObjectResult;
+        Assert.That(changed?.Value?.ToString(), Does.Contain("eligible = True").And.Contain("speedMultiplier = 40"));
+
+        var entries = TestModeSpeedController.Default.GetAuditEntries().Count;
+        var status = await controller.GetStatusAsync("test0").ConfigureAwait(false) as OkObjectResult;
+        Assert.That(status?.Value?.ToString(), Does.Contain("eligible = True").And.Contain("chosenMultiplier = 40"));
+        Assert.That(TestModeSpeedController.Default.GetAuditEntries(), Has.Count.EqualTo(entries), "reading is no use");
+    }
+
+    /// <summary>The host can turn the speed off even when the test bots are switched off by the feature policy.</summary>
+    [Test]
+    public void TheHostCanAlwaysTurnItOff()
+    {
+        TurnTestModeOn();
+        var gate = new Mock<IHubFeatureGate>();
+        gate.Setup(g => g.IsFeatureAllowed(It.IsAny<string>())).Returns(false);
+        using var service = new TestToolsService(new InMemoryPersistenceContextProvider(), featureGate: gate.Object);
+        Assert.That(service.SetTestSpeed(40, true, isHostCaller: true).SpeedMultiplier, Is.EqualTo(40));
+        Assert.That(service.ResetTestSpeed(isHostCaller: true).SpeedMultiplier, Is.EqualTo(1));
+        Assert.Throws<InvalidOperationException>(() => service.SetTestSpeed(40, true, isHostCaller: false));
+    }
+
+    private static int? StatusOf(IActionResult result) => (result as ObjectResult)?.StatusCode;
+
+    private static void TurnTestModeOn()
     {
         AdminPanelEnvironment.AreTestToolsAvailable = true;
         TestModeSpeedController.Default.ConfigureTestMode(true);
-
-        var persistence = new InMemoryPersistenceContextProvider();
-        using var service = new TestToolsService(persistence);
-        var hostController = CreateController(isDemo: true, remoteIp: IPAddress.Loopback);
-
-        // Host update out-of-range fails with 400.
-        Assert.That(hostController.Update(new TestSpeedUpdateRequest(101, false, "test0")), Is.InstanceOf<BadRequestObjectResult>());
-
-        // Host update with a real account is strictly forbidden (403).
-        var realPost = hostController.Update(new TestSpeedUpdateRequest(25, true, "alice")) as ObjectResult;
-        Assert.That(realPost?.StatusCode, Is.EqualTo(StatusCodes.Status403Forbidden));
-
-        // Host service update to x40 + fast click-to-move succeeds and persists in memory until reset.
-        var snap = service.SetTestSpeed(40, fastClickToMove: true, isHostCaller: true, actor: "host-panel");
-        Assert.Multiple(() =>
-        {
-            Assert.That(snap.SpeedMultiplier, Is.EqualTo(40));
-            Assert.That(snap.FastClickToMove, Is.True);
-        });
-
-        // GET for seeded test account returns eligible + 40x; GET for real account fails closed.
-        var testStatus = hostController.GetStatus("test0") as OkObjectResult;
-        var realStatus = hostController.GetStatus("alice") as OkObjectResult;
-        Assert.That(testStatus?.Value?.ToString(), Does.Contain("eligible = True"));
-        Assert.That(testStatus?.Value?.ToString(), Does.Contain("speedMultiplier = 40"));
-        Assert.That(realStatus?.Value?.ToString(), Does.Contain("eligible = False"));
-        Assert.That(realStatus?.Value?.ToString(), Does.Contain("speedMultiplier = 1"));
     }
 
-    private static WebsiteTestSpeedController CreateController(bool isDemo, IPAddress remoteIp)
+    private static Player CreatePlayer(string loginName, bool isOnHostComputer)
     {
-        var controller = new WebsiteTestSpeedController(
-            NullLogger<WebsiteTestSpeedController>.Instance,
-            new AdminAuditSettings { IsDemo = isDemo });
+        var context = new Mock<IGameContext>();
+        context.Setup(c => c.PersistenceContextProvider).Returns(new InMemoryPersistenceContextProvider());
+        context.Setup(c => c.Configuration).Returns(new HNMO.DataModel.Configuration.GameConfiguration());
+        context.Setup(c => c.PlugInManager).Returns(new PlugInManager(null, NullLoggerFactory.Instance, null, null));
+        context.Setup(c => c.LoggerFactory).Returns(NullLoggerFactory.Instance);
+        return new HostTestPlayer(context.Object, isOnHostComputer) { Account = new Account { LoginName = loginName } };
+    }
+
+    private static WebsiteTestSpeedController CreateController(IPAddress remoteIp, params Player[] players)
+    {
+        var context = new Mock<IGameServerContext>();
+        context.Setup(c => c.GetPlayersAsync()).Returns(() => ValueTask.FromResult<IList<Player>>(players.ToList()));
+        var server = new Mock<IManageableServer>();
+        server.As<IGameServerContextProvider>().Setup(s => s.Context).Returns(context.Object);
+        var servers = new Mock<IServerProvider>();
+        servers.Setup(s => s.Servers).Returns([server.Object]);
         var http = new DefaultHttpContext();
         http.Connection.RemoteIpAddress = remoteIp;
         http.Request.Host = new HostString("localhost", 8095);
         http.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, "host")], "TestAuth"));
-        controller.ControllerContext = new ControllerContext { HttpContext = http };
-        return controller;
+        return new WebsiteTestSpeedController(NullLogger<WebsiteTestSpeedController>.Instance, servers.Object)
+        {
+            ControllerContext = new ControllerContext { HttpContext = http },
+        };
+    }
+
+    private sealed class HostTestPlayer(IGameContext gameContext, bool isOnHostComputer) : Player(gameContext), IHasHostComputerOrigin
+    {
+        public bool IsOnHostComputer { get; } = isOnHostComputer;
+
+        protected override ICustomPlugInContainer<IViewPlugIn> CreateViewPlugInContainer() => new Mock<ICustomPlugInContainer<IViewPlugIn>>().Object;
     }
 }

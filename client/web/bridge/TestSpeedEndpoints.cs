@@ -2,12 +2,16 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 
+/// <summary>
+/// The test speed (i230) for the settings window of the host's own browser: only this computer is answered, and only the
+/// Realm the player is in is asked. Whether the account may have it is the game server's decision.
+/// </summary>
 internal static class TestSpeedEndpoints
 {
     public static void Map(WebApplication app, Portal portal)
     {
         app.MapGet("/portal/test-speed", (Func<HttpContext, Task<IResult>>)(context => GetAsync(context, portal)));
-        app.MapPost("/portal/test-speed", (Func<HttpContext, Task<IResult>>)(context => UpdateAsync(context, portal)));
+        app.MapPost("/portal/test-speed", (Func<HttpContext, Task<IResult>>)(context => UpdateAsync(context, portal))).RequireRateLimiting("per-visitor");
     }
 
     private static async Task<IResult> GetAsync(HttpContext context, Portal portal)
@@ -82,42 +86,24 @@ internal static class TestSpeedEndpoints
             loginName = effectiveLogin,
         };
 
-        if (!portal.TryResolveTargetApiBaseUrl(context, allowSecondary: true, out var primaryBaseOverride, out var primarySeason, out var seasonError))
+        if (!portal.TryResolveTargetApiBaseUrl(context, allowSecondary: true, out var baseUrlOverride, out var season, out var seasonError))
         {
             return seasonError!;
         }
 
-        // Apply to all active host realms so S6.3, S9, Arena, and Classic stay consistent on this host.
-        var targets = portal.GetAllTestSpeedTargets();
-        IResult? preferredResult = null;
-        foreach (var target in targets)
+        try
         {
-            try
-            {
-                using var req = portal.ApiRequest(HttpMethod.Post, "api/website/test-speed", payload, apiKey: target.ApiKey, baseUrl: target.BaseUrl);
-                using var response = await portal.TestSpeedHttp.SendAsync(req, context.RequestAborted).ConfigureAwait(false);
-                var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
-                var isPreferred = string.Equals(target.Season, primarySeason, StringComparison.OrdinalIgnoreCase)
-                    || (primaryBaseOverride is null && target.Season == "s6");
-                if (isPreferred || preferredResult is null)
-                {
-                    if (text.StartsWith('{'))
-                    {
-                        preferredResult = Results.Content(text, "application/json", statusCode: (int)response.StatusCode);
-                    }
-                    else
-                    {
-                        preferredResult = Results.StatusCode((int)response.StatusCode);
-                    }
-                }
-            }
-            catch (HttpRequestException ex)
-            {
-                portal.TestSpeedLogger.LogDebug(ex, "Skipping offline realm {Season} while syncing test-mode speed.", target.Season);
-            }
+            using var req = portal.ApiRequest(HttpMethod.Post, "api/website/test-speed", payload, apiKey: portal.ResolveApiKeyForSeason(season), baseUrl: baseUrlOverride);
+            using var response = await portal.TestSpeedHttp.SendAsync(req, context.RequestAborted).ConfigureAwait(false);
+            var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
+            return text.StartsWith('{')
+                ? Results.Content(text, "application/json", statusCode: (int)response.StatusCode)
+                : Results.StatusCode((int)response.StatusCode);
         }
-
-        return preferredResult ?? Results.Json(new { error = "server_unavailable" }, statusCode: 502);
+        catch (HttpRequestException)
+        {
+            return Results.Json(new { error = "server_unavailable" }, statusCode: 502);
+        }
     }
 
     private sealed record TestSpeedClientRequest(int SpeedMultiplier, bool FastClickToMove, string? LoginName = null);

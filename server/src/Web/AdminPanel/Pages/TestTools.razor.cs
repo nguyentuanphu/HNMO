@@ -45,7 +45,9 @@ public partial class TestTools : ComponentBase
     protected override void OnInitialized()
     {
         var httpContext = this.Services.GetService<IHttpContextAccessor>()?.HttpContext;
-        this._isHostComputer = HostComputerRequest.IsFromHostComputer(httpContext);
+        this._isHostComputer = httpContext is not null
+            && HostComputerRequest.IsFromHostComputer(httpContext)
+            && !WebsitePrefixMiddleware.IsThroughWebsite(httpContext.Request);
         this.RefreshSpeedState();
 
         var persistence = this.Services.GetService<IPersistenceContextProvider>();
@@ -119,6 +121,13 @@ public partial class TestTools : ComponentBase
         this.RefreshSpeedState();
         this._message = L($"Deleted {deleted} test account(s) and stopped all bots.", $"Đã xoá {deleted} tài khoản thử và dừng toàn bộ bot.");
     }
+
+    private static string ActionLabel(string action) => action switch
+    {
+        "update" => L("changed", "thay đổi"),
+        "use" => L("used", "đã dùng"),
+        _ => L("refused", "từ chối"),
+    };
 
     private void SelectSpeedPreset(int multiplier)
     {

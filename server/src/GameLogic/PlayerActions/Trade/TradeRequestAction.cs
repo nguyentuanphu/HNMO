@@ -60,6 +60,12 @@ public class TradeRequestAction
             return false;
         }
 
+        if (TestModeGameSpeed.MustNotExchangeGoods(player as Player, partner as Player))
+        {
+            await TestModeGameSpeed.ShowExchangeRefusedAsync((Player)player).ConfigureAwait(false);
+            return false;
+        }
+
         if (partner is Player targetPlayer && PlugIns.Qol.QolPlugIn.AreRequestsBlocked(targetPlayer))
         {
             if (player is Player requesterPlayer)
