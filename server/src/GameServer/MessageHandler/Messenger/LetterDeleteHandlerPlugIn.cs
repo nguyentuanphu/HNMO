@@ -31,6 +31,11 @@ internal class LetterDeleteHandlerPlugIn : IPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (packet.Length < LetterDeleteRequest.Length)
+        {
+            return;
+        }
+
         if (packet.Span[3] != 0)
         {
             player.Logger.LogWarning("Player {0} Unknown Letter Delete Request: {1}", player.SelectedCharacter?.Name, packet.Span.AsString());

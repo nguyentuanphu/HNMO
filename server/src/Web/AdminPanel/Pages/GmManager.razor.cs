@@ -35,7 +35,6 @@ public partial class GmManager
     private string _assignReason = string.Empty;
     private bool _promoteOffline = true;
     private GmPermission _selectedPermissions = GmPermission.Announce | GmPermission.MoveSummonGoto | GmPermission.InspectInventory;
-    private bool _isVi;
     private bool _busy;
     private bool _isLoading = true;
     private bool _accessDenied;
@@ -47,11 +46,8 @@ public partial class GmManager
     [Inject]
     private GmManagerOperations Operations { get; set; } = null!;
 
-    /// <inheritdoc />
-    protected override void OnInitialized()
-    {
-        this._isVi = string.Equals(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
-    }
+    private static bool IsVi =>
+        string.Equals(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName, "vi", StringComparison.OrdinalIgnoreCase);
 
     /// <inheritdoc />
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -76,9 +72,7 @@ public partial class GmManager
         return sydney.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
     }
 
-    private string L(string en, string vi) => this._isVi ? vi : en;
-
-    private void SetLanguage(bool vi) => this._isVi = vi;
+    private string L(string en, string vi) => IsVi ? vi : en;
 
     private bool HasPermission(GmPermission flag) => (this._selectedPermissions & flag) == flag;
 

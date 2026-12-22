@@ -36,6 +36,59 @@ public sealed class WebsiteController(
     HostBrandState? brandState = null,
     IHubFeatureGate? featureGate = null) : ControllerBase
 {
+    private static readonly HashSet<string> DefaultMainWorldNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "World 1 — Origin",
+        "Thế giới 1 — Khởi Nguyên",
+        "World 1",
+        "Thế giới 1",
+    };
+
+    private static bool IsUncustomizedMainWorldName(string? value) =>
+        string.IsNullOrWhiteSpace(value) || DefaultMainWorldNames.Contains(value.Trim());
+
+    private async ValueTask<string> ResolveEffectiveHostBrandNameAsync(HostSettings? hostSettings, CancellationToken cancellationToken)
+    {
+        if (!(featureGate ?? HubFeatureGate.Default).IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId))
+        {
+            return string.Empty;
+        }
+
+        if (hostSettingsService is null)
+        {
+            var envBrandName = HostBrandSettings.SanitizeName(hostSettings?.Brand?.Name);
+            if (!string.IsNullOrWhiteSpace(envBrandName))
+            {
+                return envBrandName;
+            }
+        }
+
+        var snapshot = await HostBrandResolver.LoadAsync(hostSettingsService, persistence, brandState, featureGate, cancellationToken).ConfigureAwait(false);
+        return HostBrandSettings.SanitizeName(snapshot.Brand.Name);
+    }
+
+    private static void ApplyHostBrandToDefaultMainWorld(IReadOnlyList<WorldPublicSummary> worlds, string configuredBrandName)
+    {
+        if (string.IsNullOrWhiteSpace(configuredBrandName))
+        {
+            return;
+        }
+
+        foreach (var world in worlds)
+        {
+            if (!string.Equals(world.WorldId, "main", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (IsUncustomizedMainWorldName(world.NameEn) && IsUncustomizedMainWorldName(world.NameVi))
+            {
+                world.NameEn = configuredBrandName;
+                world.NameVi = configuredBrandName;
+            }
+        }
+    }
+
     /// <summary>Serves the uploaded host brand logo bytes with validated raster MIME type and nosniff header.</summary>
     /// <returns>The sanitized logo image, or 404 when white-labeling is disabled or no uploaded logo exists.</returns>
     [HttpGet("brand-logo")]
@@ -103,15 +156,17 @@ public sealed class WebsiteController(
     /// <summary>Reads configured worlds grouped with their sub-servers and Sydney opening times.</summary>
     /// <returns>Grouped worlds list filtered to enabled playable seasons.</returns>
     [HttpGet("worlds")]
-    public IActionResult GetWorlds()
+    public async ValueTask<IActionResult> GetWorldsAsync()
     {
         var registry = worldRegistry ?? CreateDefaultWorldRegistry();
         var registered = servers.Values.OfType<IGameServer>().OrderBy(s => s.Id).ToArray();
         var hostSettings = this.LoadHostSettings();
+        var ct = this.HttpContext?.RequestAborted ?? CancellationToken.None;
         var worlds = registry.BuildGroupedSnapshot(registered, DateTimeOffset.UtcNow, GetPublicPlayerCount)
             .Where(w => HnmoSeasonInstance.TryParse(w.Season, out var canonical)
                 && HnmoSeasonInstance.IsEnabled(hostSettings, canonical))
             .ToArray();
+        ApplyHostBrandToDefaultMainWorld(worlds, await this.ResolveEffectiveHostBrandNameAsync(hostSettings, ct).ConfigureAwait(false));
         if (this.HttpContext is not null)
         {
             this.Response.Headers.CacheControl = "no-store";
@@ -157,15 +212,9 @@ public sealed class WebsiteController(
 
         var whiteLabelAllowed = (featureGate ?? HubFeatureGate.Default).IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId);
         var snapshot = await HostBrandResolver.LoadAsync(hostSettingsService, persistence, brandState, featureGate, ct).ConfigureAwait(false);
-        var hasBrandName = !string.IsNullOrWhiteSpace(snapshot.Brand.Name);
-        var fallbackServerName = whiteLabelAllowed ? (started.FirstOrDefault()?.Description ?? registered.FirstOrDefault()?.Description) : null;
         var name = !whiteLabelAllowed
             ? HostBrandSettings.DefaultName
-            : (hasBrandName
-                ? snapshot.EffectiveName
-                : (fallbackServerName is { Length: > 0 } runningDesc
-                    ? HostBrandSettings.SanitizeName(runningDesc) is { Length: > 0 } cleanDesc ? cleanDesc : snapshot.EffectiveName
-                    : snapshot.EffectiveName));
+            : snapshot.EffectiveName;
         var description = !whiteLabelAllowed
             ? string.Empty
             : (!string.IsNullOrWhiteSpace(snapshot.Brand.EffectiveShortDescription)
@@ -383,7 +432,7 @@ public sealed class WebsiteController(
     /// <summary>Reads current rates, maps, classes and event rules without account data.</summary>
     /// <returns>A fresh snapshot, or 503 while no game server is available.</returns>
     [HttpGet]
-    public IActionResult Get()
+    public async ValueTask<IActionResult> GetAsync()
     {
         var running = servers.Values.OfType<GameServer>().OrderBy(server => server.Context.Id).ToArray();
         if (running.Length == 0)
@@ -392,8 +441,14 @@ public sealed class WebsiteController(
         }
 
         var nowUtc = DateTimeOffset.UtcNow;
+        var ct = this.HttpContext?.RequestAborted ?? CancellationToken.None;
+        var configuredBrandName = await this.ResolveEffectiveHostBrandNameAsync(this.TryLoadHostSettings(), ct).ConfigureAwait(false);
+        var brandName = string.IsNullOrWhiteSpace(configuredBrandName) ? HostBrandSettings.DefaultName : configuredBrandName;
+        var fallbackWorldNameEn = string.IsNullOrWhiteSpace(configuredBrandName) ? "World 1" : configuredBrandName;
+        var fallbackWorldNameVi = string.IsNullOrWhiteSpace(configuredBrandName) ? "Thế giới 1" : configuredBrandName;
         var registry = worldRegistry ?? CreateDefaultWorldRegistry();
         var worlds = registry.BuildGroupedSnapshot(running.Cast<IGameServer>(), nowUtc, GetPublicPlayerCount);
+        ApplyHostBrandToDefaultMainWorld(worlds, configuredBrandName);
         var worldByServerId = worlds
             .SelectMany(w => w.Servers.Select(s => (ServerId: s.Id, World: w)))
             .GroupBy(x => x.ServerId)
@@ -409,6 +464,7 @@ public sealed class WebsiteController(
         return this.Ok(new
         {
             updatedAt = nowUtc,
+            brandName,
             worlds,
             servers = running.Select(server =>
             {
@@ -423,8 +479,8 @@ public sealed class WebsiteController(
                     vipOnly = GameServerRateStore.IsVipOnly(context),
                     pvpEnabled = context.PvpEnabled,
                     worldId = ownerWorld?.WorldId ?? "main",
-                    worldNameEn = ownerWorld?.NameEn ?? "World 1",
-                    worldNameVi = ownerWorld?.NameVi ?? "Thế giới 1",
+                    worldNameEn = ownerWorld?.NameEn ?? fallbackWorldNameEn,
+                    worldNameVi = ownerWorld?.NameVi ?? fallbackWorldNameVi,
                     season = ownerWorld?.Season ?? defaultSeason.ToKey(),
                     seasonBadge = ownerWorld?.SeasonBadge ?? defaultSeason.ToBadge(),
                     isOpen = ownerWorld?.IsOpen ?? true,

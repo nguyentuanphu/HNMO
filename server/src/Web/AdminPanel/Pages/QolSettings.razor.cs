@@ -26,7 +26,6 @@ public partial class QolSettings : ComponentBase
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
-    private bool _isVi;
     private string? _statusMessage;
     private bool _statusIsError;
 
@@ -42,16 +41,13 @@ public partial class QolSettings : ComponentBase
     [Inject]
     private ILogger<QolSettings> Logger { get; set; } = null!;
 
+    private static bool IsVi =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
     /// <inheritdoc />
-    protected override async Task OnInitializedAsync()
-    {
-        this._isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
-        await this.LoadAsync().ConfigureAwait(true);
-    }
+    protected override async Task OnInitializedAsync() => await this.LoadAsync().ConfigureAwait(true);
 
-    private string L(string en, string vi) => this._isVi ? vi : en;
-
-    private void SetLanguage(bool vi) => this._isVi = vi;
+    private string L(string en, string vi) => IsVi ? vi : en;
 
     private void ReloadState()
     {

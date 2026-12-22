@@ -211,7 +211,7 @@ class ClientIntegrityManifestTests(unittest.TestCase):
             ('Data/hnmo.pak.manifest.json.sig', b'{"schemaVersion":1,"algorithm":"Ed25519","keyId":"0000000000000000","signature":"AAAA"}'),
             ('README.txt', b'HNMO readme'),
             ('version.txt', b'1.0.8\n'),
-            ('fonts/arial.ttf', b'font-bytes'),
+            ('licenses/DejaVuSans-LICENSE', b'license-bytes'),
             ('config.ini', b'[LOGIN]\nVersion=1.00.00\n'),
             ('hnmo-server.json', b'{"host":"example"}'),
         ):
@@ -246,7 +246,7 @@ class ClientIntegrityManifestTests(unittest.TestCase):
             self.assertIn(credit_path, by_path)
             self.assertEqual(by_path[credit_path].get('role'), 'credit')
         self.assertIn('README.txt', by_path)
-        self.assertIn('fonts/arial.ttf', by_path)
+        self.assertIn('licenses/DejaVuSans-LICENSE', by_path)
         self.assertNotIn('config.ini', by_path)
         self.assertNotIn('hnmo-server.json', by_path)
 
@@ -268,6 +268,16 @@ class ClientIntegrityManifestTests(unittest.TestCase):
             f.write(b'tampered-game-exe')
         with self.assertRaises(ps.VerifyError):
             ps.verify_client_integrity(self.client_dir, [self.pub1], expected_version='1.0.8')
+
+    def test_client_integrity_rejects_loose_fonts_and_icons(self) -> None:
+        for rel in ('fonts/arial.ttf', 'HNMOIcon.png', 'HNMO.ico'):
+            full = os.path.join(self.client_dir, rel)
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            with open(full, 'wb') as f:
+                f.write(b'bad')
+            with self.assertRaises(ps.VerifyError):
+                ps.client_integrity_files(self.client_dir)
+            os.remove(full)
 
     def test_remote_signer_uses_client_integrity_kind_and_domain_prefix(self) -> None:
         from unittest.mock import patch

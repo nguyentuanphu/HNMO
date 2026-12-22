@@ -347,7 +347,6 @@ if (launcherOptions.Enabled && await GameLauncher.IsPortOpenAsync(launcherOption
                 : adminControl;
             GameLauncher.OpenBrowser(openUrl);
         }
-
         Console.WriteLine($"Open {adminControl}");
         return;
     }
@@ -613,19 +612,7 @@ string? LiveSeasonAdminUrl(int offset, Func<HostSettings?, bool> enabledSelector
 string? LiveSeasonNineAdminUrl() => launcherOptions.SeasonNineDataAvailable
     ? LiveSeasonAdminUrl(1, s => s!.SeasonNineEnabled, launcherOptions.SeasonNineEnabled, launcherOptions.SeasonNineAdminUrl)
     : null;
-string? LiveArenaAdminUrl()
-{
-    var live = LoadLiveSettings();
-    var s6 = live?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
-    var s9 = (live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled) && launcherOptions.SeasonNineDataAvailable;
-    var classic = live?.ClassicEnabled ?? launcherOptions.ClassicEnabled;
-    if (!HnmoSeasonInstance.HasArenaDependencies(s6, s9, classic))
-    {
-        return null;
-    }
-
-    return LiveSeasonAdminUrl(2, s => s!.ArenaEnabled, launcherOptions.ArenaEnabled, launcherOptions.ArenaAdminUrl);
-}
+string? LiveArenaAdminUrl() => Program.ResolveArenaAdminUrl(LoadLiveSettings, launcherOptions);
 string? LiveClassicAdminUrl() => LiveSeasonAdminUrl(3, s => s!.ClassicEnabled, launcherOptions.ClassicEnabled, launcherOptions.ClassicAdminUrl);
 portalOptions.SeasonNineApiBaseUrl = LiveSeasonNineAdminUrl;
 portalOptions.ArenaApiBaseUrl = LiveArenaAdminUrl;
@@ -1467,6 +1454,31 @@ static async ValueTask CloseQuietlyAsync(WebSocket socket, WebSocketCloseStatus 
 
 internal partial class Program
 {
+    internal static string? ResolveArenaAdminUrl(
+        Func<HostSettings?> loadLiveSettings,
+        LauncherOptions launcherOptions)
+    {
+        var live = loadLiveSettings();
+        var s6 = live?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
+        var s9 = (live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled) && launcherOptions.SeasonNineDataAvailable;
+        var classic = live?.ClassicEnabled ?? launcherOptions.ClassicEnabled;
+        var arena = live?.ArenaEnabled ?? launcherOptions.ArenaEnabled;
+        if (!arena || !HnmoSeasonInstance.HasArenaDependencies(s6, s9, classic))
+        {
+            return null;
+        }
+
+        if (live is { AdminPort: > 0 })
+        {
+            return new UriBuilder(launcherOptions.AdminUrl)
+            {
+                Port = live.AdminPort + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Arena),
+            }.Uri.ToString().TrimEnd('/');
+        }
+
+        return launcherOptions.ArenaAdminUrl;
+    }
+
     internal static Func<string, string?> BuildSecondaryApiBaseUrlResolver(
         Func<HostSettings?> loadLiveSettings,
         LauncherOptions launcherOptions,

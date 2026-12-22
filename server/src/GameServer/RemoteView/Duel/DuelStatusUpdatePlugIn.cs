@@ -40,7 +40,9 @@ public class DuelStatusUpdatePlugIn : IDuelStatusUpdatePlugIn
         int WritePacket()
         {
             var length = DuelStatusRef.Length;
-            var packet = new DuelStatusRef(connection.Output.GetSpan(length)[..length]);
+            var span = connection.Output.GetSpan(length)[..length];
+            span.Clear();
+            var packet = new DuelStatusRef(span);
             for (int i = 0; i < duelRooms.Length; i++)
             {
                 var duelRoom = duelRooms[i];

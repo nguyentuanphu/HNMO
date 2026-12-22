@@ -464,7 +464,7 @@ public partial class ServerControl : ComponentBase, IDisposable
     }
 
     private async Task CreateBackupAsync() =>
-        await this.PostActionAsync("/api/control/backup", L("Backup created.", "Đã tạo bản sao lưu.")).ConfigureAwait(true);
+        await this.PostActionAsync("/api/control/backup", L("Backup created.", "Đã tạo bản sao lưu."), new { manual = true }).ConfigureAwait(true);
 
     private async Task ConfirmRestoreAsync()
     {

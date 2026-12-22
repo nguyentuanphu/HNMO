@@ -1460,13 +1460,13 @@
     <value>Ви хочете об'єднати ваші речі?</value>
   </data>
   <data name="Valhalla" xml:space="preserve">
-    <value>Валгалла</value>
+    <value>Світ 1</value>
   </data>
   <data name="Helheim" xml:space="preserve">
-    <value>Хельхайм</value>
+    <value>Світ 2</value>
   </data>
   <data name="Midgard" xml:space="preserve">
-    <value>Мідгард</value>
+    <value>Світ 3</value>
   </data>
   <data name="Kara" xml:space="preserve">
     <value>Кара</value>
@@ -1526,7 +1526,7 @@
     <value>тому може статися втрата даних.</value>
   </data>
   <data name="Since Helheim server" xml:space="preserve">
-    <value>Оскільки сервер Helheim</value>
+    <value>Оскільки PvP-сервер</value>
   </data>
   <data name="tends to be crowded" xml:space="preserve">
     <value>має тенденцію бути багатолюдним</value>

@@ -22,7 +22,7 @@ class CheckClientNamesTests(unittest.TestCase):
             zp = make_zip(Path(tmp) / "HNMO-client.zip", {
                 "HNMO-client/HNMO Launcher.exe": "HNMO Launcher".encode("utf-16-le"),
                 "HNMO-client/game/HNMO-game.exe": b"mz",
-                "HNMO-client/HNMOIcon.png": b"png",
+                "HNMO-client/licenses/DejaVuSans-LICENSE": b"license",
                 "HNMO-client/README.txt": b"Errors are written to HNMO-error.log.",
             })
             self.assertEqual(mod.main([str(zp)]), 0)
@@ -34,6 +34,12 @@ class CheckClientNamesTests(unittest.TestCase):
             self.assertEqual(mod.main([str(make_zip(root / "bad2.zip", {"HNMO-client/MuError.log": b"err"}))]), 1)
             self.assertEqual(mod.main([str(make_zip(root / "bad3.zip", {"HNMO-client/HNMO Launcher.exe": "MU Game Client Launcher".encode("utf-16-le")}))]), 1)
             self.assertEqual(mod.main([str(make_zip(root / "bad4.zip", {"HNMO-client/HNMO Launcher.exe": "127.127.127.127".encode("utf-16-le")}))]), 1)
+            self.assertEqual(mod.main([str(make_zip(root / "bad5.zip", {"HNMO-client/HNMOIcon.png": b"png"}))]), 1)
+            self.assertEqual(mod.main([str(make_zip(root / "bad6.zip", {"HNMO-client/HNMO.ico": b"ico"}))]), 1)
+            self.assertEqual(mod.main([str(make_zip(root / "bad7.zip", {"HNMO-client/fonts/DejaVuSans.ttf": b"ttf"}))]), 1)
+            self.assertEqual(mod.main([str(make_zip(root / "bad8.zip", {"fonts/DejaVuSans.ttf": b"ttf"}))]), 1)
+            self.assertEqual(mod.main([str(make_zip(root / "bad9.zip", {"HNMO.app/Contents/Resources/fonts/NotoSansJP-Regular.otf": b"otf"}))]), 1)
+            self.assertEqual(mod.main([str(make_zip(root / "bad10.zip", {"HNMO-client/game/custom.ttf": b"ttf"}))]), 1)
 
 
 if __name__ == "__main__":
