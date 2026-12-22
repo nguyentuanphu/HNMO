@@ -519,13 +519,11 @@ public sealed class RemoteSeasonSwitchPolicyTests
                 new SeasonSwitchEntry("s6", "turn-off", false, "global", [], "Bug in S6", "Lỗi ở S6", null, now, "owner"),
             ]);
 
-        // S6+S9 enabled without Classic -> turning S6 off breaks (S6 && S9), so Arena is blocked by Hub dependency.
-        var arenaBlockedMissingPair = SeasonSwitchEvaluator.EvaluateStartBlock(onlyS6Off, "arena", s6Enabled: true, s9Enabled: true, classicEnabled: false, now, MachineId);
-        Assert.That(arenaBlockedMissingPair.Blocked, Is.True);
-        Assert.That(arenaBlockedMissingPair.BlockedByArenaDependency, Is.True);
-        Assert.That(arenaBlockedMissingPair.ReasonKey, Is.EqualTo(SeasonSwitchEvaluator.ArenaDependencyReasonKey));
+        // S6+S9 enabled without Classic -> turning S6 off leaves S9 startable, so Arena is still allowed.
+        var arenaAllowedWithS9Only = SeasonSwitchEvaluator.EvaluateStartBlock(onlyS6Off, "arena", s6Enabled: true, s9Enabled: true, classicEnabled: false, now, MachineId);
+        Assert.That(arenaAllowedWithS9Only.Blocked, Is.False);
 
-        // Classic enabled -> turning Classic off leaves Arena without its base season -> Arena blocked by Hub dependency.
+        // Classic enabled -> turning Classic off leaves Arena without any base season -> Arena blocked by Hub dependency.
         var onlyClassicOff = onlyS6Off with
         {
             SeasonSwitches =
@@ -548,6 +546,26 @@ public sealed class RemoteSeasonSwitchPolicyTests
             ],
         };
         Assert.That(SeasonSwitchEvaluator.EvaluateStartBlock(s6AndS9Off, "arena", s6Enabled: true, s9Enabled: true, classicEnabled: true, now, MachineId).Blocked, Is.False);
+
+        // Classic, S6, and S9 all off (Classic disabled + S6/S9 switched off, or all three switched off) -> Arena blocked by Hub dependency.
+        var arenaBlockedS6AndS9OffNoClassic = SeasonSwitchEvaluator.EvaluateStartBlock(s6AndS9Off, "arena", s6Enabled: true, s9Enabled: true, classicEnabled: false, now, MachineId);
+        Assert.That(arenaBlockedS6AndS9OffNoClassic.Blocked, Is.True);
+        Assert.That(arenaBlockedS6AndS9OffNoClassic.BlockedByArenaDependency, Is.True);
+        Assert.That(arenaBlockedS6AndS9OffNoClassic.ReasonKey, Is.EqualTo(SeasonSwitchEvaluator.ArenaDependencyReasonKey));
+
+        var allBaseSeasonsOff = onlyS6Off with
+        {
+            SeasonSwitches =
+            [
+                new SeasonSwitchEntry("classic", "turn-off", false, "global", [], "Bug in Classic", "Lỗi Classic", null, now, "owner"),
+                new SeasonSwitchEntry("s6", "turn-off", false, "global", [], "Bug in S6", "Lỗi ở S6", null, now, "owner"),
+                new SeasonSwitchEntry("s9", "turn-off", false, "global", [], "Bug in S9", "Lỗi ở S9", null, now, "owner"),
+            ],
+        };
+        var arenaBlockedAllOff = SeasonSwitchEvaluator.EvaluateStartBlock(allBaseSeasonsOff, "arena", s6Enabled: true, s9Enabled: true, classicEnabled: true, now, MachineId);
+        Assert.That(arenaBlockedAllOff.Blocked, Is.True);
+        Assert.That(arenaBlockedAllOff.BlockedByArenaDependency, Is.True);
+        Assert.That(arenaBlockedAllOff.ReasonKey, Is.EqualTo(SeasonSwitchEvaluator.ArenaDependencyReasonKey));
 
         // Banner variants: still running vs stopped.
         var runningBanner = SeasonSwitchEvaluator.BuildBanners(onlyS6Off, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "s6" }, now, MachineId).Single();

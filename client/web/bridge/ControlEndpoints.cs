@@ -2438,7 +2438,7 @@ internal static class ControlEndpoints
     {
         var live = preloaded ?? LoadLiveSettings(options, saveDir);
         var s6On = live?.SeasonSixEnabled ?? launcher?.IsSeasonSixEnabled() ?? options.SeasonSixEnabled;
-        var s9On = live?.SeasonNineEnabled ?? launcher?.IsSeasonNineEnabled() ?? options.SeasonNineEnabled;
+        var s9On = (live?.SeasonNineEnabled ?? launcher?.IsSeasonNineEnabled() ?? options.SeasonNineEnabled) && options.SeasonNineDataAvailable;
         var classicOn = live?.ClassicEnabled ?? launcher?.IsClassicEnabled() ?? options.ClassicEnabled;
         var arenaOn = (live?.ArenaEnabled ?? launcher?.IsArenaEnabled() ?? options.ArenaEnabled)
             && HnmoSeasonInstance.HasArenaDependencies(s6On, s9On, classicOn);

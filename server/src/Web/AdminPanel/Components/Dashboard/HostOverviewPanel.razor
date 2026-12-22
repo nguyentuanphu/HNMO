@@ -25,7 +25,7 @@ else
     @if (o.ArenaDisabledByRuleNotice)
     {
         <div class="alert alert-warning" role="alert" id="host-arena-rule-notice">
-            @L("Legacy 1.0.7 settings had Arena enabled while neither Classic nor both Season 6.3 and Season 9 were on. Per the 1.0.8 rule (\"Arena requires Classic or both Season 6.3 and Season 9 to be enabled.\"), Arena is held off until you enable Classic or both seasons, or save Host Settings.", "Cấu hình 1.0.7 cũ đang bật Đấu trường (Arena) khi chưa bật Classic hoặc cả Season 6.3 và Season 9. Theo quy tắc 1.0.8 (\"Đấu trường yêu cầu bật Classic hoặc cả Season 6.3 và Season 9.\"), Đấu trường tạm giữ ở trạng thái tắt cho đến khi bạn bật Classic hoặc cả hai season, hoặc lưu lại Cài đặt máy chủ.")
+            @L("Legacy 1.0.7 settings had Arena enabled while no other season (Season 6.3, Season 9 or Classic) was on. Per the 1.0.8 rule (\"Arena needs one other season on: Season 6.3, Season 9 or Classic.\"), Arena is held off until you enable another season, or save Host Settings.", "Cấu hình 1.0.7 cũ đang bật Đấu trường (Arena) khi không có season nào khác (Season 6.3, Season 9 hoặc Classic) đang bật. Theo quy tắc 1.0.8 (\"Đấu trường (Arena) cần bật thêm một season khác: Season 6.3, Season 9 hoặc Classic.\"), Đấu trường tạm giữ ở trạng thái tắt cho đến khi bạn bật thêm một season khác, hoặc lưu lại Cài đặt máy chủ.")
         </div>
     }
     @if (o.SharedAccountOutage is { } outage)
