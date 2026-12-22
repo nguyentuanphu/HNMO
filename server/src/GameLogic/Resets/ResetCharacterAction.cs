@@ -96,18 +96,23 @@ public class ResetCharacterAction
         this._player.Attributes[Stats.Level] = configuration.LevelAfterReset;
         this._player.SelectedCharacter.Experience = 0;
         this.UpdateStats(configuration, resetProgression);
-        if (configuration.MoveHome)
-        {
-            await this.MoveHomeAsync().ConfigureAwait(false);
-        }
-
+        var homeGate = configuration.MoveHome ? await this.GetHomeGateAsync().ConfigureAwait(false) : null;
         if (configuration.LogOut)
         {
+            if (homeGate is { } gate)
+            {
+                this.SavePositionAt(gate.Gate, gate.Map);
+            }
+
             await this._logoutAction.LogoutAsync(this._player, LogoutType.BackToCharacterSelection).ConfigureAwait(false);
         }
         else
         {
             await this.UpdateClientStatsAsync(configuration).ConfigureAwait(false);
+            if (homeGate is { } gate)
+            {
+                await this._player.WarpToAsync(gate.Gate).ConfigureAwait(false);
+            }
         }
     }
 
@@ -207,18 +212,25 @@ public class ResetCharacterAction
         }
     }
 
-    private async ValueTask MoveHomeAsync()
+    private async ValueTask<(ExitGate Gate, GameMap Map)?> GetHomeGateAsync()
     {
         var homeMapDef = this._player.SelectedCharacter!.CharacterClass!.HomeMap;
         if (homeMapDef is { }
             && await this._player.GameContext.GetMapAsync((ushort)homeMapDef.Number).ConfigureAwait(false) is { SafeZoneSpawnGate: { } spawnGate } homeMap)
         {
-            var homePoint = spawnGate.GetRandomWalkablePoint(homeMap.Terrain);
-            this._player.SelectedCharacter.PositionX = homePoint.X;
-            this._player.SelectedCharacter.PositionY = homePoint.Y;
-            this._player.SelectedCharacter.CurrentMap = spawnGate.Map;
-            this._player.Rotation = spawnGate.Direction;
+            return (spawnGate, homeMap);
         }
+
+        return null;
+    }
+
+    private void SavePositionAt(ExitGate gate, GameMap map)
+    {
+        var point = gate.GetRandomWalkablePoint(map.Terrain);
+        this._player.SelectedCharacter!.PositionX = point.X;
+        this._player.SelectedCharacter.PositionY = point.Y;
+        this._player.SelectedCharacter.CurrentMap = gate.Map;
+        this._player.Rotation = gate.Direction;
     }
 
     private async ValueTask UpdateClientStatsAsync(ResetConfiguration configuration)
