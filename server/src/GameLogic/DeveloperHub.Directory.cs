@@ -64,7 +64,7 @@ public static partial class DeveloperHub
 
         try
         {
-            var stored = HnmoStateStore.Open(hnmoStateFilePath)?.ReadSection<PhoneReachSettingsRecord>(PhoneReachSection, DirectoryJsonOptions);
+            var stored = HnmoStateStore.OpenShared(hnmoStateFilePath)?.ReadSection<PhoneReachSettingsRecord>(PhoneReachSection, DirectoryJsonOptions);
             return stored is null
                 ? (false, string.Empty, string.Empty)
                 : (stored.PublicDirectoryOptIn, stored.TunnelUrl?.Trim() ?? string.Empty, stored.PublicDirectoryLabel?.Trim() ?? string.Empty);

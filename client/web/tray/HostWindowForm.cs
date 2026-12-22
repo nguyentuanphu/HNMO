@@ -564,7 +564,7 @@ internal sealed class HostWindowForm : Form
         (this._tailscaleAddressLabel, var copyTs) = this.AddressRow(addrCard, "copy-tailscale");
         copyTs.Click += (_, _) => this.CopyAddress(this._tailscaleUrl);
         var testRow = NewFlow();
-        var testBtn = this.ActionButton("test-outside", "Test from outside", "Kiểm tra từ bên ngoài", ButtonKind.Normal);
+        var testBtn = this.ActionButton("test-outside", "Check connection", "Kiểm tra kết nối", ButtonKind.Normal);
         testBtn.Click += async (_, _) => await this.TestFromOutsideAsync().ConfigureAwait(true);
         testRow.Controls.Add(testBtn);
         addrCard.AddRow(testRow);
@@ -2354,7 +2354,7 @@ internal sealed class HostWindowForm : Form
     {
         await this.RunActionAsync(
             "test-outside",
-            this.T("Testing from outside…", "Đang kiểm tra từ bên ngoài…"),
+            this.T("Checking connection…", "Đang kiểm tra kết nối…"),
             async () =>
             {
                 var res = await this._tray.PostJsonDetailedAsync("/api/control/host-window/test-outside", new { }).ConfigureAwait(true);
