@@ -405,6 +405,20 @@ internal sealed class TrayAppContext : ApplicationContext
         TryOpenSafeWebUrl($"{baseUrl}/login");
     }
 
+    /// <summary>Opens the admin Hub link page (admin sign-in runs first automatically if needed).</summary>
+    public void OpenAdminHubLinkPage()
+    {
+        var baseUrl = TrayState.AdminUrl(TrayState.ReadPorts(this._rootDir).AdminPort).TrimEnd('/');
+        TryOpenSafeWebUrl($"{baseUrl}/host-profile#host-hub-link");
+    }
+
+    /// <summary>Opens the admin event timetable page.</summary>
+    public void OpenAdminTimetablePage()
+    {
+        var baseUrl = TrayState.AdminUrl(TrayState.ReadPorts(this._rootDir).AdminPort).TrimEnd('/');
+        TryOpenSafeWebUrl($"{baseUrl}/timetable");
+    }
+
     public void OpenLog()
     {
         var logFile = Path.Combine(this._rootDir, "save", "logs", "launcher.log");
@@ -642,7 +656,7 @@ internal sealed class TrayAppContext : ApplicationContext
     public async Task ConfirmStopAsync()
     {
         var answer = MessageBox.Show(
-            TrayState.L("Stop the game for everyone?", "Tắt game cho mọi người?"),
+            TrayState.HnmoActionConfirmText("stop", this._controlForm?.TotalOnline, this.Settings.Language),
             "HNMO",
             MessageBoxButtons.YesNo,
             MessageBoxIcon.Question);
