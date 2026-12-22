@@ -1489,12 +1489,36 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         => UpdateApplier.IsSaveRestorePending(Path.GetFullPath(Path.Combine(this.SaveFullPath, "..")))
             ?? UpdateApplier.IsSaveRestorePending(Path.GetFullPath(Path.Combine(contentRoot, "..")));
 
-    private bool HasServerBinary()
+    internal bool HasServerBinary()
     {
         var serverDirectory = this.Full(options.ServerPath);
         var exe = Path.Combine(serverDirectory, OperatingSystem.IsWindows() ? options.ServerProgram + ".exe" : options.ServerProgram);
         var dll = Path.Combine(serverDirectory, options.ServerProgram + ".dll");
         return File.Exists(exe) || File.Exists(dll) || File.Exists(Path.Combine(serverDirectory, options.ServerProgram));
+    }
+
+    internal IReadOnlyList<string> GetStoppedPermittedRealms()
+    {
+        var liveSettings = this.EffectiveHostSettings();
+        var bootPlan = this.CreateAdmissionService().EvaluateBoot(liveSettings);
+        var stopped = new List<string>();
+        if (bootPlan.PermittedSeasons.Contains(HnmoSeasonInstance.SeasonSix)
+            && this._server is not { HasExited: false })
+        {
+            stopped.Add(HnmoSeasonInstance.SeasonSix);
+        }
+
+        foreach (var sec in this._secondary)
+        {
+            if (sec.Enabled()
+                && bootPlan.PermittedSeasons.Contains(sec.Season)
+                && sec.Process is not { HasExited: false })
+            {
+                stopped.Add(sec.Season);
+            }
+        }
+
+        return stopped;
     }
 
     internal (bool Allowed, string MessageKey, string MessageEn, string MessageVi) CheckStopRealm(string season)

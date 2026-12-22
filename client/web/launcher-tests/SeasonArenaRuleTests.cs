@@ -588,10 +588,43 @@ public sealed class SeasonArenaRuleTests
             using var doc = JsonDocument.Parse(json);
             Assert.Multiple(() =>
             {
-                Assert.That(doc.RootElement.GetProperty("reachable").GetBoolean(), Is.True);
-                Assert.That(doc.RootElement.GetProperty("en").GetString(), Does.Contain(s9Port.ToString()));
-                Assert.That(doc.RootElement.GetProperty("vi").GetString(), Does.Contain(s9Port.ToString()));
+                Assert.That(doc.RootElement.GetProperty("reachable").GetBoolean(), Is.False);
+                Assert.That(doc.RootElement.GetProperty("lanOnly").GetBoolean(), Is.True);
+                Assert.That(doc.RootElement.GetProperty("en").GetString(), Does.Contain("home network only").And.Contain(s9Port.ToString()));
+                Assert.That(doc.RootElement.GetProperty("vi").GetString(), Does.Contain("mạng nhà").And.Contain(s9Port.ToString()));
             });
+
+            // With a public IP, test-outside probes webPort and the S9 primary connect port (s9Port).
+            var probed = new List<(string Host, int Port)>();
+            HostSettingsStore.Save(settingsPath, new HostSettings
+            {
+                SeasonSixEnabled = false,
+                SeasonNineEnabled = true,
+                GameAddress = "203.0.113.10",
+                WebPort = webPort,
+                ConnectServerPort = s6Port,
+                AdminPort = 18095,
+            });
+            ControlEndpoints.ProbeTcpForTests = (host, port, _) =>
+            {
+                probed.Add((host, port));
+                return Task.FromResult(true);
+            };
+            try
+            {
+                using var pubResp = await client.PostAsJsonAsync("/api/control/host-window/test-outside", new { }).ConfigureAwait(false);
+                Assert.That(pubResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                using var pubDoc = JsonDocument.Parse(await pubResp.Content.ReadAsStringAsync().ConfigureAwait(false));
+                Assert.Multiple(() =>
+                {
+                    Assert.That(pubDoc.RootElement.GetProperty("reachable").GetBoolean(), Is.True);
+                    Assert.That(probed, Is.EqualTo(new[] { ("203.0.113.10", webPort), ("203.0.113.10", s9Port) }));
+                });
+            }
+            finally
+            {
+                ControlEndpoints.ProbeTcpForTests = null;
+            }
 
             await app.StopAsync().ConfigureAwait(false);
         }
