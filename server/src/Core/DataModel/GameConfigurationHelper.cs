@@ -72,7 +72,8 @@ public static class GameConfigurationHelper
         [typeof(EnterGate)] = x => x.Maps.SelectMany(m => m.EnterGates),
         [typeof(BattleZoneDefinition)] = x => x.Maps.Select(m => m.BattleZone).OfType<BattleZoneDefinition>(),
         [typeof(GameMapTerrainVariant)] = x => x.Maps.SelectMany(m => m.TerrainVariants),
-        [typeof(MonsterSpawnArea)] = x => x.Maps.SelectMany(m => m.MonsterSpawns),
+        [typeof(MonsterSpawnArea)] = x => x.Maps.SelectMany(m => m.MonsterSpawns)
+            .Concat(x.MiniGameDefinitions.SelectMany(g => g.ChangeEvents).Select(e => e.SpawnArea).OfType<MonsterSpawnArea>()),
         [typeof(AttributeRequirement)] = x => x.Maps.SelectMany(m => m.MapRequirements)
             .Concat(x.Items.SelectMany(i => i.Requirements))
             .Concat(x.Skills.SelectMany(s => s.Requirements))
@@ -84,6 +85,11 @@ public static class GameConfigurationHelper
         [typeof(QuestDefinition)] = x => x.Monsters.SelectMany(m => m.Quests),
         [typeof(Skill)] = x => x.Skills,
         [typeof(WarpInfo)] = x => x.WarpList,
+        [typeof(MiniGameDefinition)] = x => x.MiniGameDefinitions,
+        [typeof(MiniGameReward)] = x => x.MiniGameDefinitions.SelectMany(g => g.Rewards),
+        [typeof(MiniGameSpawnWave)] = x => x.MiniGameDefinitions.SelectMany(g => g.SpawnWaves),
+        [typeof(MiniGameChangeEvent)] = x => x.MiniGameDefinitions.SelectMany(g => g.ChangeEvents),
+        [typeof(MiniGameTerrainChange)] = x => x.MiniGameDefinitions.SelectMany(g => g.ChangeEvents).SelectMany(e => e.TerrainChanges),
     };
 
     /// <summary>Gets all objects of a type.</summary>

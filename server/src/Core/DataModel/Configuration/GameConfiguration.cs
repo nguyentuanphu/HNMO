@@ -8,10 +8,15 @@ using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration.Items;
 
 /// <summary>
-/// The configuration of the game. So far it only has collections of types which are already written.
+/// The configuration of the game. So far it only has the members whose types are already written.
 /// </summary>
+[AggregateRoot]
 public partial class GameConfiguration
 {
+    /// <summary>Gets or sets the configuration of duels.</summary>
+    [MemberOfAggregate]
+    public virtual DuelConfiguration? DuelConfiguration { get; set; }
+
     /// <summary>Gets the mixes of jewels.</summary>
     [MemberOfAggregate]
     public virtual ICollection<JewelMix> JewelMixes { get; protected set; } = null!;
@@ -95,4 +100,16 @@ public partial class GameConfiguration
     /// <summary>Gets the global base values of attributes.</summary>
     [MemberOfAggregate]
     public virtual ICollection<ConstValueAttribute> GlobalBaseAttributeValues { get; protected set; } = null!;
+
+    /// <summary>Gets the definitions of the mini games.</summary>
+    [MemberOfAggregate]
+    public virtual ICollection<MiniGameDefinition> MiniGameDefinitions { get; protected set; } = null!;
+
+    /// <summary>Gets or sets the configuration of the castle siege.</summary>
+    [MemberOfAggregate]
+    public virtual CastleSiegeConfiguration? CastleSiegeConfiguration { get; set; }
+
+    /// <summary>Gets or sets the configuration of the cash shop.</summary>
+    [MemberOfAggregate]
+    public virtual CashShopConfiguration? CashShopConfiguration { get; set; }
 }

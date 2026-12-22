@@ -119,6 +119,7 @@ internal class TestConfiguration : GameConfiguration
         this.MagicEffects = [];
         this.Maps = [];
         this.MasterSkillRoots = [];
+        this.MiniGameDefinitions = [];
         this.Monsters = [];
         this.Skills = [];
         this.WarpList = [];
@@ -184,6 +185,23 @@ internal class TestItemDropGroup : ItemDropItemGroup
     public override ItemDropItemGroup Clone(GameConfiguration gameConfiguration)
     {
         var clone = new TestItemDropGroup();
+        clone.AssignValuesOf(this, gameConfiguration);
+        return clone;
+    }
+}
+
+/// <summary>A package with collections.</summary>
+internal class TestPackage : CashShopPackage
+{
+    public TestPackage()
+    {
+        this.Products = [];
+    }
+
+    /// <inheritdoc />
+    public override CashShopPackage Clone(GameConfiguration gameConfiguration)
+    {
+        var clone = new TestPackage();
         clone.AssignValuesOf(this, gameConfiguration);
         return clone;
     }

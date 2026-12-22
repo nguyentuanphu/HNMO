@@ -55,6 +55,26 @@ Configuration.SkillTarget : int
     ImplicitPlayer=7
 Configuration.SkillTargetRestriction : int
     Undefined=0 Self=1 Party=2 Player=3
+Configuration.CastleSiegeJoinSide : byte
+    None=0 Defense=1 Attack1=2 Attack2=3 Attack3=4
+Configuration.CastleSiegeMagicEffectNumber : short
+    Defense=14 Attack1=15 Attack2=16 Attack3=17
+Configuration.CastleSiegeState : byte
+    Idle1=0 RegisterGuild=1 Idle2=2 RegisterMark=3 Idle3=4 Notify=5 Ready=6 Start=7 End=8 EndCycle=9
+Configuration.CastleSiegeUpgradeType : byte
+    Undefined=0 Defense=1 Regen=2 Life=3
+Configuration.KillTarget : int
+    AnyObject=0 AnyMonster=1 Specific=2
+Configuration.MiniGameMapCreationPolicy : int
+    OnePerParty=0 OnePerPlayer=1 Shared=2
+Configuration.MiniGameRewardType : int
+    Undefined=0 Money=1 Experience=2 ExperiencePerRemainingSeconds=3 Item=4 ItemDrop=5 Score=6
+Configuration.MiniGameSuccessFlags : int [Flags]
+    None=0 Winner=1 WinningParty=2 WinnerOrInWinningParty=4 Loser=8 Alive=16 Dead=32 WinnerExists=64 WinnerNotExists=128
+Configuration.MiniGameType : int
+    Undefined=0 DevilSquare=1 BloodCastle=2 ChaosCastle=3 IllusionTemple=4 Doppelganger=5 Kanturu=6 ImperialGuardian=7
+Configuration.TerrainAttributeType : int
+    Safezone=1 Character=2 Blocked=4 NoGround=8 Water=16
 Entities.HeroState : int
     New=0 Hero=1 LightHero=2 Normal=3 PlayerKillWarning=4 PlayerKiller1stStage=5 PlayerKiller2ndStage=6
 Entities.CharacterStatus : int

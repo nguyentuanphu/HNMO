@@ -1,7 +1,7 @@
 # The contract of the types of this project: names, types, nullability, accessors, defaults, attributes and methods.
 # Databases and generated code depend on every line. A type starts in the first column, its members are indented.
 #
-# "<<" marks a member which is still missing, and names the type it waits for. As soon as that type exists, a test fails.
+# "<<" marks a member which is still missing, and names the types it waits for. As soon as one of them exists, a test fails until its name is removed here.
 # When a marked member is added, the test fails until its mark is removed here.
 # A marked ": Interface" goes into the first line of its type when it is added.
 # "<< later slice" waits for no type. It has to go together with the last other mark of its type.
@@ -21,6 +21,10 @@ Attributes.PowerUpDefinitionValue
     MaximumValue float?
     public SimpleElement GetSimpleValueElement(float durabilityFactor = 1)
     public override string ToString()
+
+Composition.AggregateRootAttribute : Attribute
+    [AttributeUsage(Class)]
+    public AggregateRootAttribute()
 
 Composition.MemberOfAggregateAttribute : Attribute
     [AttributeUsage(Property)]
@@ -71,6 +75,115 @@ Configuration.Buff
     MinimumLevel int?
     MaximumLevel int?
 
+Configuration.CashShopConfiguration
+    [Cloneable]
+    public CashShopConfiguration()
+    ScriptSaleZone short
+    ScriptYear short
+    ScriptYearId short
+    BannerSaleZone short
+    BannerYear short
+    BannerYearId short
+    Packages ICollection<CashShopPackage> virtual protected-set [MemberOfAggregate]
+
+Configuration.CashShopPackage
+    [Cloneable]
+    public CashShopPackage()
+    PackageSequence int
+    Name LocalizedString = ""
+    Price int
+    CoinType CashShopCoinType
+    IsForSale bool
+    IsGiftable bool
+    IsBundle bool
+    Products ICollection<CashShopProduct> virtual protected-set [MemberOfAggregate]
+    public override string ToString()
+
+Configuration.CashShopProduct
+    [Cloneable]
+    public CashShopProduct()
+    ProductSequence int
+    PriceSequence int
+    Price int
+    ItemDefinition ItemDefinition? virtual
+    ItemLevel byte
+    Quantity int = 1
+    Duration TimeSpan
+    public override string ToString()
+
+Configuration.CastleSiegeConfiguration
+    [Cloneable]
+    public CastleSiegeConfiguration()
+    Enabled bool
+    CrownHoldTimeSeconds int = 30
+    RegisterMinLevel int = 200
+    RegisterMinMembers int = 20
+    SignOfLordItemDefinition ItemDefinition? virtual
+    SignOfLordItemLevel byte = 3
+    ParticipantRewardMinSeconds int
+    MaxAttackingGuilds int = 3
+    GuildScoreCastleSiege int
+    GuildScoreCastleSiegeMembers int
+    GateBuyPrice int
+    StatueBuyPrice int
+    GateRepairCostPerHealthPoint int = 5
+    StatueRepairCostPerHealthPoint int = 3
+    RepairCostPerUpgradeLevel int = 1000000
+    CastleSiegeMapDefinition GameMapDefinition? virtual
+    LandOfTrialsMapDefinition GameMapDefinition? virtual
+    RewardItemDefinition ItemDefinition? virtual
+    StateSchedule ICollection<CastleSiegeStateScheduleEntry> virtual protected-set [MemberOfAggregate]
+    NpcDefinitions ICollection<CastleSiegeNpcDefinition> virtual protected-set [MemberOfAggregate]
+    GateDefenseUpgrades ICollection<CastleSiegeUpgradeDefinition> virtual protected-set [MemberOfAggregate]
+    GateLifeUpgrades ICollection<CastleSiegeUpgradeDefinition> virtual protected-set [MemberOfAggregate]
+    StatueDefenseUpgrades ICollection<CastleSiegeUpgradeDefinition> virtual protected-set [MemberOfAggregate]
+    StatueLifeUpgrades ICollection<CastleSiegeUpgradeDefinition> virtual protected-set [MemberOfAggregate]
+    StatueRegenUpgrades ICollection<CastleSiegeUpgradeDefinition> virtual protected-set [MemberOfAggregate]
+    AttackMachineZones ICollection<CastleSiegeZoneDefinition> virtual protected-set [MemberOfAggregate]
+    DefenseMachineZones ICollection<CastleSiegeZoneDefinition> virtual protected-set [MemberOfAggregate]
+    DefenseRespawnArea CastleSiegeZoneDefinition? virtual [MemberOfAggregate]
+    AttackRespawnArea CastleSiegeZoneDefinition? virtual [MemberOfAggregate]
+    public override string ToString()  << ModelResourceProvider
+
+Configuration.CastleSiegeNpcDefinition
+    [Cloneable]
+    public CastleSiegeNpcDefinition()
+    MonsterDefinition MonsterDefinition? virtual
+    InstanceId byte
+    IsPersistedToDatabase bool
+    DefaultSide CastleSiegeJoinSide
+    SpawnX byte
+    SpawnY byte
+    Direction Direction
+    public override string ToString()  << Properties.Resources
+
+Configuration.CastleSiegeStateScheduleEntry
+    [Cloneable]
+    public CastleSiegeStateScheduleEntry()
+    State CastleSiegeState
+    DayOfWeek DayOfWeek
+    Hour byte
+    Minute byte
+    public override string ToString()  << Properties.Resources, ModelResourceProvider, CultureHelper
+
+Configuration.CastleSiegeUpgradeDefinition
+    [Cloneable]
+    public CastleSiegeUpgradeDefinition()
+    Level byte
+    RequiredJewelOfGuardianCount int
+    RequiredZen int
+    Value int
+    public override string ToString()  << Properties.Resources
+
+Configuration.CastleSiegeZoneDefinition
+    [Cloneable]
+    public CastleSiegeZoneDefinition()
+    X1 byte
+    Y1 byte
+    X2 byte
+    Y2 byte
+    public override string ToString()  << Properties.Resources
+
 Configuration.CharacterClass
     [Cloneable]
     public CharacterClass()
@@ -108,6 +221,26 @@ Configuration.DropItemGroup
     PossibleItems ICollection<ItemDefinition> virtual protected-set
     public override string ToString()
 
+Configuration.DuelArea
+    [Cloneable]
+    public DuelArea()
+    Index short
+    FirstPlayerGate ExitGate? virtual
+    SecondPlayerGate ExitGate? virtual
+    SpectatorsGate ExitGate? virtual
+    public override string ToString()
+
+Configuration.DuelConfiguration
+    [Cloneable]
+    public DuelConfiguration()
+    MaximumScore int
+    EntranceFee int
+    MinimumCharacterLevel int
+    MaximumSpectatorsPerDuelRoom int
+    Exit ExitGate? virtual
+    DuelAreas ICollection<DuelArea> virtual protected-set [MemberOfAggregate]
+    public override string ToString()  << Properties.Resources
+
 Configuration.EnterGate : Gate
     [Cloneable]
     public EnterGate()
@@ -125,7 +258,7 @@ Configuration.ExitGate : Gate
     public override string ToString()
 
 Configuration.GameConfiguration
-    [AggregateRoot]  << AggregateRootAttribute
+    [AggregateRoot]
     [Cloneable]  << later slice
     public GameConfiguration()
     MaximumLevel short  << later slice
@@ -158,7 +291,7 @@ Configuration.GameConfiguration
     DamagePerOneItemDurability double  << later slice
     DamagePerOnePetDurability double  << later slice
     HitsPerOneItemDurability double  << later slice
-    DuelConfiguration DuelConfiguration? virtual [MemberOfAggregate]  << DuelConfiguration
+    DuelConfiguration DuelConfiguration? virtual [MemberOfAggregate]
     JewelMixes ICollection<JewelMix> virtual protected-set [MemberOfAggregate]
     WarpList ICollection<WarpInfo> virtual protected-set [MemberOfAggregate]
     DropItemGroups ICollection<DropItemGroup> virtual protected-set [MemberOfAggregate]
@@ -181,9 +314,9 @@ Configuration.GameConfiguration
     GlobalAttributeCombinations ICollection<AttributeRelationship> virtual protected-set [MemberOfAggregate]
     GlobalBaseAttributeValues ICollection<ConstValueAttribute> virtual protected-set [MemberOfAggregate]
     PlugInConfigurations ICollection<PlugInConfiguration> virtual protected-set [MemberOfAggregate]  << PlugInConfiguration
-    MiniGameDefinitions ICollection<MiniGameDefinition> virtual protected-set [MemberOfAggregate]  << MiniGameDefinition
-    CastleSiegeConfiguration CastleSiegeConfiguration? virtual [MemberOfAggregate]  << CastleSiegeConfiguration
-    CashShopConfiguration CashShopConfiguration? virtual [MemberOfAggregate]  << CashShopConfiguration
+    MiniGameDefinitions ICollection<MiniGameDefinition> virtual protected-set [MemberOfAggregate]
+    CastleSiegeConfiguration CastleSiegeConfiguration? virtual [MemberOfAggregate]
+    CashShopConfiguration CashShopConfiguration? virtual [MemberOfAggregate]
     public override string ToString()  << ModelResourceProvider
 
 Configuration.GameMapDefinition
@@ -602,6 +735,87 @@ Configuration.MasterSkillRoot
     Name LocalizedString
     public override string? ToString()
 
+Configuration.MiniGameChangeEvent
+    [Cloneable]
+    public MiniGameChangeEvent()
+    Index int
+    Description LocalizedString
+    Message LocalizedString
+    Target KillTarget
+    MinimumTargetLevel short?
+    NumberOfKills short
+    MultiplyKillsByPlayers bool
+    TargetDefinition MonsterDefinition? virtual
+    SpawnArea MonsterSpawnArea? virtual [MemberOfAggregate]
+    TerrainChanges ICollection<MiniGameTerrainChange> virtual protected-set [MemberOfAggregate]
+    public override string ToString()
+
+Configuration.MiniGameDefinition
+    [Cloneable]
+    public MiniGameDefinition()
+    Type MiniGameType
+    Name LocalizedString
+    IsActive bool = true
+    IntroducedIn GameVersion
+    Description LocalizedString
+    GameLevel byte
+    MapCreationPolicy MiniGameMapCreationPolicy
+    EnterDuration TimeSpan
+    GameDuration TimeSpan
+    ExitDuration TimeSpan
+    MaximumPlayerCount int
+    MinimumPlayerCount int
+    SaveRankingStatistics bool
+    RequiresMasterClass bool
+    MinimumCharacterLevel int
+    MaximumCharacterLevel int
+    MinimumSpecialCharacterLevel int
+    MaximumSpecialCharacterLevel int
+    TicketItemLevel int
+    EntranceFee int
+    ArePlayerKillersAllowedToEnter bool
+    AllowParty bool
+    Entrance ExitGate? virtual [Required]
+    TicketItem ItemDefinition? virtual
+    FreeTicketItem ItemDefinition? virtual
+    Rewards ICollection<MiniGameReward> virtual protected-set [MemberOfAggregate]
+    SpawnWaves ICollection<MiniGameSpawnWave> virtual protected-set [MemberOfAggregate]
+    ChangeEvents ICollection<MiniGameChangeEvent> virtual protected-set [MemberOfAggregate]
+    public override string ToString()
+
+Configuration.MiniGameReward
+    [Cloneable]
+    public MiniGameReward()
+    Rank int?
+    RewardType MiniGameRewardType
+    RewardAmount int
+    RequiredSuccess MiniGameSuccessFlags
+    ItemReward DropItemGroup? virtual
+    RequiredKill MonsterDefinition? virtual
+    public override string ToString()
+
+Configuration.MiniGameSpawnWave
+    [Cloneable]
+    public MiniGameSpawnWave()
+    WaveNumber byte
+    Description LocalizedString
+    Message LocalizedString
+    StartTime TimeSpan
+    EndTime TimeSpan
+    public override string ToString()  << Properties.Resources
+
+Configuration.MiniGameTerrainChange
+    [Cloneable]
+    public MiniGameTerrainChange()
+    TerrainAttribute TerrainAttributeType
+    SetTerrainAttribute bool
+    IsClientUpdateRequired bool
+    StartX byte
+    StartY byte
+    EndX byte
+    EndY byte
+    public override string ToString()  << Properties.Resources, ModelResourceProvider
+
 Configuration.MonsterAttribute
     [Cloneable]
     public MonsterAttribute()
@@ -788,6 +1002,83 @@ Configuration.WarpInfo
     Gate ExitGate? virtual [Required]
     public override string? ToString()
 
+Entities.CashShopCoinGrant
+    [AggregateRoot]
+    public CashShopCoinGrant()
+    Id Guid
+    AccountId Guid
+    CoinType CashShopCoinType
+    Amount int
+    Reason string?
+    GrantedBy string?
+    Reference string?
+    CreatedAt DateTime
+    AppliedAt DateTime?
+
+Entities.CashShopStorageItem
+    [AggregateRoot]
+    public CashShopStorageItem()
+    Id Guid
+    AccountId Guid
+    ProductSequence int
+    PriceSequence int
+    IsGift bool
+    GiftSenderName string?
+    GiftMessage string?
+    AddedAt DateTime
+
+Entities.CastleSiegeData
+    [AggregateRoot]
+    public CastleSiegeData()
+    Id Guid
+    OwnerGuildId Guid?
+    IsOccupied bool
+    TaxChaos byte
+    TaxStore byte
+    TaxHunt int
+    IsHuntZoneEnabled bool
+    TributeMoney long
+    NpcStates ICollection<CastleSiegeNpcState> virtual protected-set [MemberOfAggregate]
+    Guilds ICollection<CastleSiegeGuild> virtual protected-set [MemberOfAggregate]
+    public override string ToString()
+
+Entities.CastleSiegeGuild
+    public CastleSiegeGuild()
+    Id Guid
+    GuildId Guid
+    GuildName string = ""
+    Side CastleSiegeJoinSide
+    Score int
+    IsAllianceMaster bool
+
+Entities.CastleSiegeGuildRegistration
+    [AggregateRoot]
+    public CastleSiegeGuildRegistration()
+    Id Guid
+    GuildId Guid
+    GuildName string = ""
+    Marks int
+    RegistrationOrder int
+    public override string ToString()
+
+Entities.CastleSiegeNpcState
+    public CastleSiegeNpcState()
+    Id Guid
+    MonsterNumber short
+    InstanceId byte
+    DefenseLevel byte
+    RegenLevel byte
+    LifeLevel byte
+    CurrentHp int
+    public override string ToString()
+
+Entities.CastleSiegePendingReward
+    [AggregateRoot]
+    public CastleSiegePendingReward()
+    Id Guid
+    CharacterId Guid
+    ItemDefinitionId Guid
+
 Entities.Character
     public Character()
     Id Guid
@@ -899,6 +1190,15 @@ Entities.SkillEntry : INotifyPropertyChanged
     PowerUpChancePvp IElement? [Transient]
     Attributes IAttributeSystem? [Transient]
     public override string ToString()
+
+Statistics.MiniGameRankingEntry
+    public MiniGameRankingEntry()
+    GameInstanceId Guid
+    Timestamp DateTime?
+    Score int
+    Rank int
+    Character Character? virtual [Required]
+    MiniGame MiniGameDefinition? virtual [Required]
 
 Validation.LessThanOrEqualToAttribute : ValidationAttribute
     [AttributeUsage(Property, AllowMultiple = false)]

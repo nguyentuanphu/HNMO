@@ -8,6 +8,7 @@ using System.IO;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using HNMO.Annotations;
+using HNMO.DataModel.Composition;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 
@@ -32,7 +33,7 @@ internal class ContractTests
     private static IEnumerable<string> AwaitedTypes => Types.Values
         .SelectMany(x => x)
         .Where(x => x.Contains(MissingMark))
-        .Select(x => x[(x.IndexOf(MissingMark, StringComparison.Ordinal) + MissingMark.Length)..])
+        .SelectMany(x => x[(x.IndexOf(MissingMark, StringComparison.Ordinal) + MissingMark.Length)..].Split(", "))
         .Where(x => x != LaterSlice)
         .Distinct();
 
@@ -60,8 +61,7 @@ internal class ContractTests
     {
         Assert.That(AwaitedTypes, Is.EquivalentTo(new[]
         {
-            "AggregateRootAttribute", "CashShopConfiguration", "CastleSiegeConfiguration", "DuelConfiguration", "LetterHeader", "MiniGameDefinition",
-            "ModelResourceProvider", "PlugInConfiguration", "Properties.Resources",
+            "CultureHelper", "LetterHeader", "ModelResourceProvider", "PlugInConfiguration", "Properties.Resources",
         }));
     }
 
@@ -102,6 +102,14 @@ internal class ContractTests
         Assert.That(attributes.Where(x => !x.IsSealed), Is.Empty);
     }
 
+    /// <summary>A class which inherits from a marked one is marked too.</summary>
+    [Test]
+    public void InheritedClassesAreAggregateRootsToo()
+    {
+        Assert.That(typeof(TestConfiguration).IsDefined(typeof(AggregateRootAttribute), true), Is.True);
+        Assert.That(typeof(TestMonster).IsDefined(typeof(AggregateRootAttribute), true), Is.False);
+    }
+
     [TestCaseSource(nameof(EnumHeaders))]
     public void EnumMembersMatchTheCatalog(string header)
     {
@@ -115,7 +123,7 @@ internal class ContractTests
     {
         var types = typeof(Item).Assembly.GetExportedTypes().Where(x => x.IsClass && !typeof(Attribute).IsAssignableFrom(x) && !(x.IsAbstract && x.IsSealed) && !ContractText.IsRecord(x)).ToList();
 
-        Assert.That(types, Has.Count.EqualTo(64));
+        Assert.That(types, Has.Count.EqualTo(87));
         Assert.That(types.Where(x => x.IsSealed || x.IsAbstract || x.GetConstructor(Type.EmptyTypes) is null), Is.Empty);
     }
 
@@ -142,6 +150,9 @@ internal class ContractTests
         Assert.That((int)GameVersion.Season6Episode3, Is.EqualTo(603000));
         Assert.That(Enum.GetValues<GameVersion>().Max(), Is.EqualTo(GameVersion.Season6Episode3));
         Assert.That(InventoryConstants.PentagramSlot, Is.EqualTo(236));
+        var arena = new TestConfiguration { DuelConfiguration = new() };
+        arena.Maps.Add(new() { BattleZone = new() });
+        Assert.That(new object?[] { arena.DuelConfiguration, arena.Maps.Single().BattleZone }, Has.None.Null);
         Assert.That(new Item(), Has.Property(nameof(Item.PentagramElement)).EqualTo(0).And.Property(nameof(Item.PentagramErrtels)).Null);
     }
 
@@ -152,8 +163,7 @@ internal class ContractTests
 
     private static string EnumHeader(Type type)
     {
-        var underlying = Enum.GetUnderlyingType(type) == typeof(byte) ? "byte" : Enum.GetUnderlyingType(type) == typeof(int) ? "int" : "?";
-        return $"{type.FullName!["HNMO.DataModel.".Length..]} : {underlying}{(type.IsDefined(typeof(FlagsAttribute), false) ? " [Flags]" : string.Empty)}";
+        return $"{type.FullName!["HNMO.DataModel.".Length..]} : {ContractText.Keywords[Enum.GetUnderlyingType(type)]}{(type.IsDefined(typeof(FlagsAttribute), false) ? " [Flags]" : string.Empty)}";
     }
 
     /// <summary>The order of attributes has no meaning.</summary>

@@ -28,7 +28,7 @@ internal class CloningTests
     [Test]
     public void AllConfigurationTypesCanBeCloned()
     {
-        Assert.That(CloneableTypes.Count(), Is.EqualTo(58));
+        Assert.That(CloneableTypes.Count(), Is.EqualTo(73));
     }
 
     /// <summary>
@@ -50,6 +50,12 @@ internal class CloningTests
             foreach (var property in single.Where(x => seed % 8 == 7 && RandomModel.CanBeNull(x)))
             {
                 property.SetValue(source, null);
+            }
+
+            // Whether an object is not found must not depend on the random numbers.
+            foreach (var property in single.Where(x => seed % 8 == 5 && IsReference(x)))
+            {
+                property.SetValue(source, RandomModel.CreateEmpty(property.PropertyType));
             }
 
             var before = properties.ToDictionary(x => x, x => ElementOf(x) is null ? x.GetValue(target) : ((IEnumerable)x.GetValue(target)!).Cast<object>().ToList());
@@ -112,7 +118,8 @@ internal class CloningTests
     /// <summary>
     /// Clones lose objects which they own, even within the same configuration.
     /// For the simple settings of a crafting, the area settings and the master definition of a skill, the ground and the goals
-    /// of a battle zone and the item of a reward, this is always so, because the configuration has no list of their types.
+    /// of a battle zone, the item of a reward and the areas of the castle siege in which players appear again, this is always so,
+    /// because the configuration has no list of their types.
     /// The effect of a buff is lost if it belongs only to the buff, because only the effects of the configuration are listed.
     /// The text gives the rule and the list of types, but does not name this result, so it is unconfirmed.
     /// </summary>
@@ -131,6 +138,7 @@ internal class CloningTests
         Assert.That(lost.Select(x => $"{x.DeclaringType!.Name}.{x.Name}"), Is.EquivalentTo(new[]
         {
             "BattleZoneDefinition.Ground", "BattleZoneDefinition.LeftGoal", "BattleZoneDefinition.RightGoal",
+            "CastleSiegeConfiguration.AttackRespawnArea", "CastleSiegeConfiguration.DefenseRespawnArea",
             "ItemCrafting.SimpleCraftingSettings", "QuestReward.ItemReward", "Skill.AreaSkillSettings", "Skill.MasterDefinition",
         }));
     }
@@ -160,6 +168,41 @@ internal class CloningTests
         Assert.That((powerUp.TargetAttribute, powerUp.Boost), Is.EqualTo((attribute, (PowerUpDefinitionValue?)null)));
         var buff = newMonster.Buffs.Single();
         Assert.That((buff.MaximumLevel, buff.MagicEffectDefinition), Is.EqualTo(((int?)7, (MagicEffectDefinition?)null)));
+    }
+
+    /// <summary>The products and zones are not listed, so they are cloned. They refer to the objects of the configuration.</summary>
+    [Test]
+    public void ShopAndSiegeAreAssignedWithTheirParts()
+    {
+        var item = new ItemDefinition();
+        var monster = new MonsterDefinition();
+        var configuration = new TestConfiguration();
+        configuration.Items.Add(item);
+        configuration.Monsters.Add(monster);
+        var package = new TestPackage { Name = "Package A", PackageSequence = 7 };
+        package.Products.Add(new() { ItemDefinition = item, Quantity = 5 });
+        var shop = (CashShopConfiguration)RandomModel.CreateEmpty(typeof(CashShopConfiguration));
+        shop.Packages.Add(package);
+        var siege = (CastleSiegeConfiguration)RandomModel.CreateEmpty(typeof(CastleSiegeConfiguration));
+        siege.NpcDefinitions.Add(new() { MonsterDefinition = monster, InstanceId = 8 });
+        siege.AttackMachineZones.Add(new() { X1 = 9 });
+
+        var newShop = (CashShopConfiguration)RandomModel.CreateEmpty(typeof(CashShopConfiguration));
+        newShop.AssignValuesOf(shop, configuration);
+        var newSiege = (CastleSiegeConfiguration)RandomModel.CreateEmpty(typeof(CastleSiegeConfiguration));
+        newSiege.AssignValuesOf(siege, configuration);
+
+        var newPackage = newShop.Packages.Single();
+        Assert.That(newPackage, Is.Not.SameAs(package));
+        Assert.That((newPackage.Name.Value, newPackage.PackageSequence), Is.EqualTo(("Package A", 7)));
+        var newProduct = newPackage.Products.Single();
+        Assert.That(newProduct, Is.Not.SameAs(package.Products.Single()));
+        Assert.That((newProduct.ItemDefinition, newProduct.Quantity), Is.EqualTo((item, 5)));
+        var newNpc = newSiege.NpcDefinitions.Single();
+        Assert.That(newNpc, Is.Not.SameAs(siege.NpcDefinitions.Single()));
+        Assert.That((newNpc.MonsterDefinition, newNpc.InstanceId), Is.EqualTo((monster, (byte)8)));
+        Assert.That(newSiege.AttackMachineZones.Single(), Is.Not.SameAs(siege.AttackMachineZones.Single()).And.Property("X1").EqualTo(9));
+        Assert.That(newSiege.DefenseMachineZones, Is.Empty);
     }
 
     /// <summary>Clones refer to the objects of the new configuration, not to those of the old one.</summary>
@@ -480,6 +523,9 @@ internal class CloningTests
         configuration.MagicEffects.Add(effect);
         configuration.Maps.Add((GameMapDefinition)RandomModel.CreateEmpty(typeof(GameMapDefinition)));
         configuration.Monsters.Add(new());
+        var game = (MiniGameDefinition)RandomModel.CreateEmpty(typeof(MiniGameDefinition));
+        game.ChangeEvents.Add((MiniGameChangeEvent)RandomModel.CreateEmpty(typeof(MiniGameChangeEvent)));
+        configuration.MiniGameDefinitions.Add(game);
 
         Assert.That(configuration.GetObjectsOf<SkillComboDefinition>(), Is.EqualTo(new[] { combo }));
         Assert.That(configuration.GetObjectsOf<SkillComboStep>(), Is.EqualTo(combo.Steps));
@@ -487,6 +533,27 @@ internal class CloningTests
         Assert.That(configuration.GetObjectsOf<SimpleElement>(), Is.Empty);
         Assert.That(configuration.GetObjectsOf<BattleZoneDefinition>(), Is.Empty);
         Assert.That(configuration.GetObjectsOf<ItemStorage>(), Is.Empty);
+        Assert.That(configuration.GetObjectsOf<MonsterSpawnArea>(), Is.Empty);
+    }
+
+    /// <summary>The areas of the maps come before those of the mini games.</summary>
+    [Test]
+    public void AreasOfMiniGamesAreListedToo()
+    {
+        var configuration = new TestConfiguration();
+        var ofMap = new MonsterSpawnArea();
+        var ofGame = new MonsterSpawnArea();
+        var changeEvent = (MiniGameChangeEvent)RandomModel.CreateEmpty(typeof(MiniGameChangeEvent));
+        changeEvent.SpawnArea = ofGame;
+        var game = (MiniGameDefinition)RandomModel.CreateEmpty(typeof(MiniGameDefinition));
+        game.ChangeEvents.Add(changeEvent);
+        configuration.MiniGameDefinitions.Add(game);
+        var map = (GameMapDefinition)RandomModel.CreateEmpty(typeof(GameMapDefinition));
+        map.MonsterSpawns.Add(ofMap);
+        configuration.Maps.Add(map);
+
+        Assert.That(configuration.GetObjectsOf<MonsterSpawnArea>(), Is.EqualTo(new[] { ofMap, ofGame }));
+        Assert.That(configuration.GetObjectOfConfig(ofGame), Is.SameAs(ofGame));
     }
 
     /// <summary>The drop groups of the items are apart from those of the configuration.</summary>
@@ -507,9 +574,7 @@ internal class CloningTests
         Assert.That(configuration.GetObjectOfConfig((object)ofItem), Is.SameAs(ofItem));
     }
 
-    /// <summary>
-    /// DM-054, with other types than the one of the vector which is not registered, because that one does not exist yet.
-    /// </summary>
+    /// <summary>DM-054, with more types which are not registered.</summary>
     [Test]
     public void ObjectsAreFoundByTheirBaseTypeOrTheirOwnType()
     {
@@ -526,7 +591,12 @@ internal class CloningTests
         Assert.That(configuration.GetObjectOfConfig((object)new OwnOptionType { Id = optionType.Id }), Is.SameAs(optionType));
         Assert.That(configuration.GetObjectOfConfig((object)new ItemDefinition()), Is.Null);
         Assert.That(configuration.GetObjectOfConfig((object)new Item()), Is.Null);
-        object[] unregistered = [new Buff(), new SimpleCraftingSettings(), new ItemCraftingRequiredItem(), new ItemCraftingResultItem(), new MasterSkillDefinition(), new Rectangle(), new QuestReward()];
+        configuration.DuelConfiguration = new();
+        configuration.CastleSiegeConfiguration = new();
+        configuration.CashShopConfiguration = new();
+        object[] ofConfiguration = [configuration.DuelConfiguration, configuration.CastleSiegeConfiguration, configuration.CashShopConfiguration];
+        Assert.That(ofConfiguration.Select(configuration.GetObjectOfConfig), Has.All.Null);
+        object[] unregistered = [new DuelArea(), new CashShopPackage(), new CastleSiegeZoneDefinition(), new Buff(), new SimpleCraftingSettings(), new ItemCraftingRequiredItem(), new ItemCraftingResultItem(), new MasterSkillDefinition(), new Rectangle(), new QuestReward()];
         Assert.That(unregistered.Select(configuration.GetObjectOfConfig), Has.All.Null);
         Assert.That(configuration.GetObjectOfConfig((object?)null), Is.Null);
         Assert.That(() => configuration.GetObjectOfConfig(new object()), Throws.TypeOf<NullReferenceException>());
@@ -714,6 +784,7 @@ internal class CloningTests
                 : type == typeof(Item) ? new TestItem()
                 : type == typeof(IncreasableItemOption) ? new TestOption()
                 : type == typeof(ItemCraftingRequiredItem) ? new TestRequiredItem()
+                : type == typeof(CashShopPackage) ? new TestPackage()
                 : Activator.CreateInstance(type)!;
             foreach (var property in type.GetProperties())
             {

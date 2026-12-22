@@ -8,6 +8,7 @@ using System.Globalization;
 using System.Reflection;
 using HNMO.Annotations;
 using HNMO.DataModel.Configuration;
+using HNMO.Interfaces;
 
 /// <summary>
 /// Writes the public surface of a type in the form of the catalog files.
@@ -16,9 +17,7 @@ internal static class ContractText
 {
     private const BindingFlags Declared = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
-    private static readonly NullabilityInfoContext Nullability = new();
-
-    private static readonly Dictionary<Type, string> Keywords = new()
+    public static readonly IReadOnlyDictionary<Type, string> Keywords = new Dictionary<Type, string>
     {
         [typeof(bool)] = "bool",
         [typeof(byte)] = "byte",
@@ -31,6 +30,8 @@ internal static class ContractText
         [typeof(object)] = "object",
         [typeof(void)] = "void",
     };
+
+    private static readonly NullabilityInfoContext Nullability = new();
 
     public static string Header(Type type)
     {
@@ -253,6 +254,7 @@ internal static class ContractText
         null => "null",
         bool flag => flag ? "true" : "false",
         string text => $"\"{text}\"",
+        LocalizedString text => $"\"{text.Value}\"",
         _ => Convert.ToString(value, CultureInfo.InvariantCulture)!,
     };
 }
