@@ -141,7 +141,9 @@ public sealed class MultiVaultPlugIn :
         {
             // The open window shows the new page.
             var size = player.Account.IsVaultExtended ? InventoryConstants.WarehouseSize * 2 : InventoryConstants.WarehouseSize;
-            player.Vault = new Storage(size, vault);
+            var vaultStorage = new Storage(size, vault, throwOnOverflow: false);
+            await StorageOverflowHandler.HandleVaultOverflowAsync(player, vaultStorage).ConfigureAwait(false);
+            player.Vault = vaultStorage;
             await player.InvokeViewPlugInAsync<IShowVaultPlugIn>(p => p.ShowVaultAsync()).ConfigureAwait(false);
         }
 

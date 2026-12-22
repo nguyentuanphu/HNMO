@@ -14,6 +14,20 @@ using HNMO.Interfaces;
 /// </summary>
 public interface IPlayerContext : IContext
 {
+    /// <summary>Gets a value indicating whether feature-state row writes can share this context's database transaction.</summary>
+    bool SupportsTransactionalFeatureStateWrites => false;
+
+    /// <summary>Saves pending context changes alongside feature-state row upserts and deletes in one transaction when supported.</summary>
+    /// <param name="upserts">Feature rows to upsert.</param>
+    /// <param name="deletes">Feature row keys to delete.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns><c>true</c> if committed; otherwise <c>false</c>.</returns>
+    ValueTask<bool> SaveChangesWithFeatureStatesAsync(
+        IReadOnlyList<HnmoFeatureRow> upserts,
+        IReadOnlyList<(string Feature, string ScopeId)> deletes,
+        CancellationToken cancellationToken = default)
+        => this.SaveChangesAsync(cancellationToken);
+
     /// <summary>
     /// Gets the letter body by the id of its header.
     /// </summary>

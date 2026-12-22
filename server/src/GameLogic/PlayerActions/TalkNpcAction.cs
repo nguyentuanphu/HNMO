@@ -130,7 +130,9 @@ public class TalkNpcAction
             case NpcWindow.VaultStorage:
                 player.Account!.Vault ??= player.PersistenceContext.CreateNew<ItemStorage>();
                 var warehouseSize = player.Account.IsVaultExtended ? InventoryConstants.WarehouseSize * 2 : InventoryConstants.WarehouseSize;
-                player.Vault = new Storage(warehouseSize, player.Account.Vault);
+                var vaultStorage = new Storage(warehouseSize, player.Account.Vault, throwOnOverflow: false);
+                await StorageOverflowHandler.HandleVaultOverflowAsync(player, vaultStorage).ConfigureAwait(false);
+                player.Vault = vaultStorage;
                 player.Logger.LogInformation("[vault] Server sending ShowVaultAsync for {Player} ({Count} items) at {TimeUtc:O}.", player.Name, player.Vault.ItemStorage.Items.Count, DateTime.UtcNow);
                 await player.InvokeViewPlugInAsync<IShowVaultPlugIn>(p => p.ShowVaultAsync()).ConfigureAwait(false);
                 break;
