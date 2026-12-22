@@ -104,7 +104,7 @@ public sealed class ResetStore
         data.Months = data.Months.ToDictionary(p => p.Key, p => new Dictionary<string, int>(p.Value, StringComparer.Ordinal), StringComparer.Ordinal);
         if (this._charSync.LoadOrMigrate(this._rowBackend, FeatureCharacters, data.Characters, JsonOptions))
         {
-            this._stateStore.WriteSection(SectionKey, new ResetStoreData { Months = data.Months, Log = data.Log }, JsonOptions);
+            this._stateStore.WriteSectionAfterMove(SectionKey, new ResetStoreData { Months = data.Months, Log = data.Log }, JsonOptions);
         }
 
         return data;
