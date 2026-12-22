@@ -7,6 +7,7 @@ namespace HNMO.Web.Tests;
 using System.IO;
 using System.Text.Json;
 using System.Threading;
+using Bunit;
 using HNMO.DataModel;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
@@ -16,9 +17,14 @@ using HNMO.Persistence.InMemory;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Services;
+using HNMO.Web.Shared.Components.Modal;
+using HNMO.Web.Shared.Components.Toast;
+using HNMO.Web.Shared.Services;
+using HNMO.Web.Tests.AdminAuth;
 using HNMO.Web.Tests.Mcp;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
@@ -132,6 +138,29 @@ public class WelcomeCoinsTests
         Assert.That(await this.GrantsAsync(this._shared, "newbie").ConfigureAwait(false), Has.Count.EqualTo(1));
     }
 
+    /// <summary>
+    /// An administrator renamed the account: signing up again gives nothing more, and a new player who takes the free name
+    /// gets the coins too.
+    /// </summary>
+    [Test]
+    public async Task RenamedAccountGetsThemOnceAndItsOldNameIsNoTrapAsync()
+    {
+        await this.RegisterAsync("oldname").ConfigureAwait(false);
+        using (var context = this._shared.CreateNewPlayerContext(this._configuration))
+        {
+            (await context.GetAccountByLoginNameAsync("oldname").ConfigureAwait(false))!.LoginName = "renamed";
+            await context.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        Assert.That((await this.AskAgainAsync("renamed", "secret1").ConfigureAwait(false)).Coins, Is.EqualTo("1000 WCoinC"));
+        var newcomer = await this.RegisterAsync("oldname").ConfigureAwait(false);
+        Assert.That((newcomer.Coins, newcomer.CoinsFailed), Is.EqualTo(("1000 WCoinC", false)));
+        Assert.That((await this.AskAgainAsync("oldname", "secret1").ConfigureAwait(false)).Coins, Is.EqualTo("1000 WCoinC"));
+
+        Assert.That(await this.GrantsAsync(this._shared, "renamed").ConfigureAwait(false), Has.Count.EqualTo(1));
+        Assert.That(await this.GrantsAsync(this._shared, "oldname").ConfigureAwait(false), Has.Count.EqualTo(1));
+    }
+
     /// <summary>The second try needs the player's password: the website's key alone gives nobody coins.</summary>
     [Test]
     public async Task SecondTryNeedsThePasswordAsync()
@@ -168,6 +197,41 @@ public class WelcomeCoinsTests
 
         Assert.That(answer.Coins, Is.Empty);
         Assert.That(await this.GrantsAsync(this._shared, "someone").ConfigureAwait(false), Is.Empty);
+    }
+
+    /// <summary>The panel's own dialog gives them too, and tells the administrator when that failed.</summary>
+    /// <param name="settingsReadable">Whether the settings can be read.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task PanelDialogSaysWhenTheyFailedAsync(bool settingsReadable)
+    {
+        if (!settingsReadable)
+        {
+            await File.WriteAllTextAsync(this.SettingsPath, "{ broken").ConfigureAwait(false);
+        }
+
+        var source = new Mock<IDataSource<GameConfiguration>>();
+        source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(this._configuration);
+        var toasts = new Mock<IToastService>();
+        using var bunit = new BunitContext();
+        bunit.JSInterop.Mode = JSRuntimeMode.Loose;
+        var modals = new ModalService();
+        bunit.Services.AddSingleton(modals);
+        bunit.Services.AddSingleton<IModalService>(modals);
+        bunit.Services.AddSingleton<IChangeNotificationService, ChangeNotificationService>();
+        var container = bunit.Render<ModalContainer>();
+        var service = new AccountService(new AccountDataSource(NullLogger<DataSourceBase<Account>>.Instance, this._shared, source.Object), modals, AdminOperationTestServices.CreateExecutor(), toasts.Object);
+        Task dialog = null!;
+        await container.InvokeAsync(() => { dialog = service.CreateNewInModalDialogAsync(); }).ConfigureAwait(false);
+        container.WaitForAssertion(() => Assert.That(container.FindAll("input#LoginName"), Has.Count.EqualTo(1)));
+        container.Find("input#LoginName").Change("newbie");
+        container.Find("input#Password").Change("secret1");
+        container.Find("input#SecurityCode").Change("sec01");
+        container.Find("form").Submit();
+        await dialog.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+
+        Assert.That(await this.GrantsAsync(this._shared, "newbie").ConfigureAwait(false), Has.Count.EqualTo(settingsReadable ? 1 : 0));
+        toasts.Verify(t => t.ShowWarning(It.Is<string>(text => text.Contains("newbie")), It.IsAny<string?>()), settingsReadable ? Times.Never() : Times.Once());
     }
 
     private void Offer(int amount, string coinType = "WCoinC") => File.WriteAllText(this.SettingsPath, JsonSerializer.Serialize(new { WelcomeCoins = amount, WelcomeCoinType = coinType }));

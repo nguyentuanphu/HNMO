@@ -22,7 +22,8 @@ public static class PostgresMissedWelcomeCoins
     /// <summary>The name of this job among the jobs which run only once.</summary>
     internal const string JobName = "missed-welcome-coins-2026-12";
 
-    private const string SchemaSql = """
+    /// <summary>The table of the jobs which run only once; a snapshot of the database is restored with it.</summary>
+    internal const string SchemaSql = """
         CREATE SCHEMA IF NOT EXISTS hnmo;
         CREATE TABLE IF NOT EXISTS hnmo.one_time_job (
             name text PRIMARY KEY,
@@ -46,6 +47,20 @@ public static class PostgresMissedWelcomeCoins
               WHERE given."AccountId" = account."Id" AND given."Reference" LIKE 'welcome-%')
         ON CONFLICT ("Reference") DO NOTHING;
         """;
+
+    /// <summary>
+    /// Marks the job as done on a database which was made anew: nobody there missed anything. A backup file restored into
+    /// it keeps the balances, but not who got coins, so the job would give them a second time.
+    /// </summary>
+    /// <param name="connectionString">The connection string of the new database.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    public static async Task SkipOnNewDatabaseAsync(string connectionString, CancellationToken cancellationToken = default)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var command = new NpgsqlCommand($"{SchemaSql} INSERT INTO hnmo.one_time_job (name, done_utc) VALUES ('{JobName}', now()) ON CONFLICT (name) DO NOTHING;", connection);
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
 
     /// <summary>Runs the job when it hasn't run on this database yet.</summary>
     /// <param name="connectionString">The connection string of the shared account database.</param>

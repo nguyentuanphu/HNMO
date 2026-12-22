@@ -445,15 +445,17 @@ internal sealed class SharedAccountWriteAuthorityPostgresTests
         Assert.That(((ObjectResult)answer).Value, Is.EqualTo(new HNMO.Web.AdminPanel.Services.WelcomeCoinResult(string.Empty, true)));
         Assert.That(await CountAccountsAsync(connection, "Newbie").ConfigureAwait(false), Is.EqualTo(1));
 
-        await ExecuteScalarAsync(connection, "DROP TRIGGER refuse_grant ON data.\"CashShopCoinGrant\"; SELECT 1::bigint;").ConfigureAwait(false);
-        for (var i = 0; i < 2; i++)
+        async Task<HNMO.Web.AdminPanel.Services.WelcomeCoinResult> AskAgainAsync()
         {
             using var context = store.CreateNewPlayerContext(config);
             var account = await context.GetAccountByLoginNameAsync("Newbie", "secret1").ConfigureAwait(false);
-            var second = await HNMO.Web.AdminPanel.Services.WelcomeCoins.GiveMissedAsync(context, account!, CancellationToken.None).ConfigureAwait(false);
-            Assert.That(second, Is.EqualTo(new HNMO.Web.AdminPanel.Services.WelcomeCoinResult("1000 WCoinC", false)));
+            return await HNMO.Web.AdminPanel.Services.WelcomeCoins.GiveMissedAsync(context, account!, CancellationToken.None).ConfigureAwait(false);
         }
 
+        Assert.That(await AskAgainAsync().ConfigureAwait(false), Is.EqualTo(new HNMO.Web.AdminPanel.Services.WelcomeCoinResult(string.Empty, true)), "a second try which fails says so");
+        await ExecuteScalarAsync(connection, "DROP TRIGGER refuse_grant ON data.\"CashShopCoinGrant\"; SELECT 1::bigint;").ConfigureAwait(false);
+        var together = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => Task.Run(AskAgainAsync))).ConfigureAwait(false);
+        Assert.That(together, Is.All.EqualTo(new HNMO.Web.AdminPanel.Services.WelcomeCoinResult("1000 WCoinC", false)), "second tries at the same time all see the coins");
         Assert.That(await ExecuteScalarAsync(connection, "SELECT count(*) FROM data.\"CashShopCoinGrant\"").ConfigureAwait(false), Is.EqualTo(1));
     }
 

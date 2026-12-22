@@ -64,7 +64,8 @@ public class WelcomeCoinsPortalTests
 
     /// <summary>
     /// The name exists: with its password it is the player's second try, and the server gives what was missed; with a
-    /// wrong password, or when nothing was missed, the name is taken.
+    /// wrong password, or when nothing was missed, the name is taken. When the server can't answer, the page never tells
+    /// players that somebody else has their account.
     /// </summary>
     /// <param name="second">The server's status for the second try.</param>
     /// <param name="answer">The server's answer.</param>
@@ -74,7 +75,8 @@ public class WelcomeCoinsPortalTests
     [TestCase(HttpStatusCode.OK, Failed, HttpStatusCode.OK, true)]
     [TestCase(HttpStatusCode.OK, Nothing, HttpStatusCode.Conflict, false)]
     [TestCase(HttpStatusCode.Unauthorized, """{"error":"login"}""", HttpStatusCode.Conflict, false)]
-    [TestCase(HttpStatusCode.InternalServerError, "", HttpStatusCode.Conflict, false)]
+    [TestCase(HttpStatusCode.InternalServerError, "", HttpStatusCode.ServiceUnavailable, false)]
+    [TestCase(HttpStatusCode.ServiceUnavailable, "", HttpStatusCode.ServiceUnavailable, false)]
     public async Task SecondTryAsync(HttpStatusCode second, string answer, HttpStatusCode expected, bool failed)
     {
         var backend = new Backend(HttpStatusCode.Conflict, string.Empty, second, answer);

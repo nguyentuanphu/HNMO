@@ -21,7 +21,11 @@ async function openRegistration(page: Page, language: 'en' | 'vi', startingCoins
   return state;
 }
 
-const failed = { en: /account is ready.*coins/i, vi: /tài khoản.*coin/i };
+const failed = {
+  en: 'Your account is ready, but its welcome coins could not be given. Press "Create account" again to get them, or sign in and play.',
+  vi: 'Tài khoản đã sẵn sàng, nhưng chưa nhận được coin chào mừng. Bấm "Tạo tài khoản" lần nữa để nhận, hoặc đăng nhập và chơi.',
+};
+const submit = { en: 'Create account', vi: 'Tạo tài khoản' };
 for (const language of ['en', 'vi'] as const) {
   test(`coins which can't be given: the page says so, and the second try works (${language})`, async ({ page }) => {
     const state = await openRegistration(page, language, '1000 WCoinC');
@@ -32,7 +36,7 @@ for (const language of ['en', 'vi'] as const) {
     await page.locator('#registerForm button[type=submit]').click();
 
     await expect(page.locator('#registerMessage')).toHaveText(failed[language]);
-    await expect(page.locator('#registerForm')).toBeVisible();
+    await expect(page.locator('#registerForm button[type=submit]')).toHaveText(submit[language]);
     if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/coins-failed-${language}.png` });
 
     await page.locator('#registerForm button[type=submit]').click();

@@ -236,6 +236,13 @@ public partial class HostSettingsPage
         return errors;
     }
 
+    /// <summary>The welcome coins have their own card: an amount set there while this page was open stays.</summary>
+    private void KeepWelcomeCoins()
+    {
+        var saved = this.SettingsService.Load();
+        this._settings!.WelcomeCoins = saved.WelcomeCoins;
+        this._settings.WelcomeCoinType = saved.WelcomeCoinType;
+    }
 
     private async Task SaveAsync()
     {
@@ -308,6 +315,7 @@ public partial class HostSettingsPage
             var savedTimeZoneId = this._settings.TimeZoneId;
             var savedGameAddress = this._settings.GameAddress;
             var savedGameAddressRefreshSeconds = this._settings.GameAddressRefreshSeconds;
+            this.KeepWelcomeCoins();
             await this.SettingsService.SaveAsync(this._settings, this._newDatabasePassword).ConfigureAwait(true);
             AdminHostBranding.Invalidate();
             this._settings.ArenaAutoDisabledOnLoad = false;
@@ -392,6 +400,7 @@ public partial class HostSettingsPage
 
         try
         {
+            this.KeepWelcomeCoins();
             await this.SettingsService.SaveAsync(this._settings, this._newDatabasePassword).ConfigureAwait(true);
             if (this.ServiceProvider.GetService<IAdminAuditRepository>() is { } audit)
             {

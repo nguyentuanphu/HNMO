@@ -175,12 +175,15 @@ public class AccountService : IDataService<Account>, ISupportDataChangedNotifica
                         item.State = accountParameters.State;
                         item.SecurityCode = accountParameters.SecurityCode;
                         item.RegistrationDate = DateTime.UtcNow;
-                        if (context is IPlayerContext newAccountContext)
+                        var welcome = context is IPlayerContext newAccountContext
+                            ? await HNMO.Web.AdminPanel.Services.WelcomeCoins.AddToNewAccountAsync(newAccountContext, item).ConfigureAwait(false)
+                            : null;
+                        await context.SaveChangesAsync().ConfigureAwait(false);
+                        if (welcome is { CoinsFailed: true })
                         {
-                            await HNMO.Web.AdminPanel.Services.WelcomeCoins.AddToNewAccountAsync(newAccountContext, item).ConfigureAwait(false);
+                            this._toastService.ShowWarning(string.Format(Resources.AccountCreatedWithoutWelcomeCoins, item.LoginName));
                         }
 
-                        await context.SaveChangesAsync().ConfigureAwait(false);
                         this.DataChanged?.Invoke(this, EventArgs.Empty);
                         return true;
                     },

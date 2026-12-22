@@ -648,6 +648,12 @@ internal sealed class Portal(
                             return Results.Json(new { created = true, recovered = true, coins, coinsFailed });
                         }
                     }
+                    else if ((int)second.StatusCode >= 500)
+                    {
+                        // Not known whether it is this player's own account, so never say that somebody else has the name.
+                        logger.LogWarning("The welcome coins of an existing account could not be checked: {Status}", second.StatusCode);
+                        return Results.Json(new { error = "Accounts are not available right now. Try again later." }, statusCode: 503);
+                    }
                 }
 
                 return Results.Json(new { error = "That account name is taken." }, statusCode: 409);

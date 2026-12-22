@@ -87,6 +87,9 @@
   <data name="CharacterNameDuplicate" xml:space="preserve">
     <value>Tên nhân vật này đã tồn tại.</value>
   </data>
+  <data name="AccountCreatedWithoutWelcomeCoins" xml:space="preserve">
+    <value>Đã tạo tài khoản '{0}', nhưng chưa tặng được coin chào mừng.</value>
+  </data>
   <data name="NameRestrictedByRule" xml:space="preserve">
     <value>Tên trùng quy tắc từ bị cấm '{0}' ({1}).</value>
   </data>

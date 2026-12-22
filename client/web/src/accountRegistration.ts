@@ -13,7 +13,7 @@ const copy = {
   googleNew: ['Choose an account name and password to finish creating your account with Google.', 'Chọn tên tài khoản và mật khẩu để hoàn tất tạo tài khoản bằng Google.'],
   googleKnown: ['This Google account is already linked. Sign in below, or set a new game password with Google.', 'Tài khoản Google này đã liên kết. Đăng nhập bên dưới, hoặc đặt mật khẩu game mới bằng Google.'],
   newPassword: ['New game password', 'Mật khẩu game mới'], setPassword: ['Set password and open profile', 'Đặt mật khẩu và mở hồ sơ'],
-  coinsFailed: ['Your account is ready, but its welcome coins could not be given. Press "Create an account" again to get them, or sign in and play.', 'Tài khoản đã sẵn sàng, nhưng chưa nhận được coin chào mừng. Bấm "Tạo tài khoản" lần nữa để nhận, hoặc đăng nhập và chơi.'],
+  coinsFailed: ['Your account is ready, but its welcome coins could not be given. Press "Create account" again to get them, or sign in and play.', 'Tài khoản đã sẵn sàng, nhưng chưa nhận được coin chào mừng. Bấm "Tạo tài khoản" lần nữa để nhận, hoặc đăng nhập và chơi.'],
   startingCoins: ['New accounts receive {0} for the cash shop.', 'Tài khoản mới nhận {0} để dùng trong cửa hàng coin.'],
 } as const;
 class RegistrationError extends Error { constructor(readonly key: 'error' | 'unavailable' | 'busy' | 'taken') { super(key); } }

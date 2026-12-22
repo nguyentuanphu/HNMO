@@ -14,7 +14,8 @@ using HNMO.Web.AdminPanel.Operations;
 /// <summary>
 /// The welcome coins of a new player account (i393). The server gives them itself, in the save which makes the account:
 /// the amount and coin type come from the host's settings, never from the caller, so the website's key needs no right
-/// to give coins. The reference <c>welcome-{login}</c> is unique, so an account never gets them twice.
+/// to give coins. The reference <c>welcome-{login}</c> is unique, so an account never gets them twice. A renamed account
+/// keeps its reference; a new account which takes the free name gets one of its own.
 /// </summary>
 public static class WelcomeCoins
 {
@@ -26,6 +27,8 @@ public static class WelcomeCoins
 
     /// <summary>The reason, as the coin history shows it (the website's text from before).</summary>
     public const string Reason = "Welcome coins";
+
+    private const string ReferencePrefix = "welcome-";
 
     /// <summary>How long after signing up a missed gift can still be asked for by signing up again.</summary>
     internal static readonly TimeSpan SecondTryPeriod = TimeSpan.FromHours(24);
@@ -59,7 +62,7 @@ public static class WelcomeCoins
     /// <summary>The unique reference of an account's welcome coins, the same as the website used before.</summary>
     /// <param name="loginName">The login name.</param>
     /// <returns>The reference.</returns>
-    public static string Reference(string loginName) => $"welcome-{loginName.ToLowerInvariant()}";
+    public static string Reference(string loginName) => ReferencePrefix + loginName.ToLowerInvariant();
 
     /// <summary>Adds the coins of a new account to its context; the caller saves both together.</summary>
     /// <param name="context">The context which made the account.</param>
@@ -83,14 +86,7 @@ public static class WelcomeCoins
             return new WelcomeCoinResult(string.Empty, false);
         }
 
-        // A renamed account keeps its reference. Its old name is free again, but a second grant with it can't be saved.
-        if (await context.GetCashShopCoinGrantByReferenceAsync(Reference(account.LoginName), cancellationToken).ConfigureAwait(false) is not null)
-        {
-            return new WelcomeCoinResult(string.Empty, true);
-        }
-
-        Add(context, account, offer);
-        return new WelcomeCoinResult(offer.ToString(), false);
+        return await AddAsync(context, account, offer, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -103,11 +99,9 @@ public static class WelcomeCoins
     /// <returns>What the account has got.</returns>
     public static async ValueTask<WelcomeCoinResult> GiveMissedAsync(IPlayerContext context, Account account, CancellationToken cancellationToken)
     {
-        if (await context.GetCashShopCoinGrantByReferenceAsync(Reference(account.LoginName), cancellationToken).ConfigureAwait(false) is { } existing)
+        if (await FindGivenAsync(context, account, cancellationToken).ConfigureAwait(false) is { } existing)
         {
-            return existing.AccountId == account.GetId()
-                ? new WelcomeCoinResult(new Offer(existing.Amount, existing.CoinType).ToString(), false)
-                : new WelcomeCoinResult(string.Empty, true);
+            return existing;
         }
 
         if (account.IsBot || account.IsTemplate || account.State != AccountState.Normal
@@ -122,27 +116,55 @@ public static class WelcomeCoins
             return new WelcomeCoinResult(string.Empty, true);
         }
 
-        if (offer.Amount > 0)
+        if (offer.Amount == 0)
         {
-            Add(context, account, offer);
-            if (!await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
-            {
-                return new WelcomeCoinResult(string.Empty, true);
-            }
+            return new WelcomeCoinResult(string.Empty, false);
         }
 
-        return new WelcomeCoinResult(offer.ToString(), false);
+        var welcome = await AddAsync(context, account, offer, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false) ? welcome : new WelcomeCoinResult(string.Empty, true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Another try at the same time may have given them: the unique reference then refuses this one.
+            return await FindGivenAsync(context, account, cancellationToken).ConfigureAwait(false) ?? new WelcomeCoinResult(string.Empty, true);
+        }
     }
 
-    private static void Add(IContext context, Account account, Offer offer)
+    /// <summary>What the account got as welcome coins, also under a name it had before; <c>null</c> when it got none.</summary>
+    private static async ValueTask<WelcomeCoinResult?> FindGivenAsync(IPlayerContext context, Account account, CancellationToken cancellationToken)
     {
+        var grants = await context.GetLatestCashShopCoinGrantsAsync(account.GetId(), int.MaxValue, cancellationToken).ConfigureAwait(false);
+        return grants.FirstOrDefault(grant => grant.Reference?.StartsWith(ReferencePrefix, StringComparison.Ordinal) is true) is { } given
+            ? new WelcomeCoinResult(new Offer(given.Amount, given.CoinType).ToString(), false)
+            : null;
+    }
+
+    /// <summary>Adds the coins to the context. When another try has given them since the last look, nothing is added.</summary>
+    private static async ValueTask<WelcomeCoinResult> AddAsync(IPlayerContext context, Account account, Offer offer, CancellationToken cancellationToken)
+    {
+        var reference = Reference(account.LoginName);
+        if (await context.GetCashShopCoinGrantByReferenceAsync(reference, cancellationToken).ConfigureAwait(false) is { } existing)
+        {
+            if (existing.AccountId == account.GetId())
+            {
+                return new WelcomeCoinResult(new Offer(existing.Amount, existing.CoinType).ToString(), false);
+            }
+
+            // An account which had this name before keeps the reference.
+            reference = $"{reference}-{account.GetId():N}";
+        }
+
         var grant = context.CreateNew<CashShopCoinGrant>();
         grant.AccountId = account.GetId();
         grant.CoinType = offer.CoinType;
         grant.Amount = offer.Amount;
         grant.Reason = Reason;
-        grant.Reference = Reference(account.LoginName);
+        grant.Reference = reference;
         grant.GrantedBy = GrantedBy;
         grant.CreatedAt = DateTime.UtcNow;
+        return new WelcomeCoinResult(offer.ToString(), false);
     }
 }
