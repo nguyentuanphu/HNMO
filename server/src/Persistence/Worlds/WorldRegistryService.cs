@@ -49,8 +49,8 @@ public sealed class WorldRegistryService
     }
 
     /// <summary>
-    /// Gets a value indicating whether a character can be moved to another world. It stays off until the copy in the
-    /// target world has everything of the character (items, Zen, stats, skills, quests); only tests switch it on.
+    /// Gets a value indicating whether a character can be moved or copied to another world. It stays off until the copy in
+    /// the target world has everything of the character (items, Zen, stats, skills, quests); only tests switch it on.
     /// </summary>
     public bool IsCharacterTransferAvailable { get; init; }
 
@@ -234,6 +234,11 @@ public sealed class WorldRegistryService
         if (string.IsNullOrWhiteSpace(request.NewWorldId))
         {
             throw new ArgumentException("NewWorldId is required.", nameof(request));
+        }
+
+        if (request.Mode == WorldTemplateMode.CopiedCharacters && !this.IsCharacterTransferAvailable)
+        {
+            throw new NotSupportedException("Copying characters to another world isn't available yet. All characters stay where they are.");
         }
 
         var newId = request.NewWorldId.Trim();

@@ -132,6 +132,11 @@ public sealed class WorldsOperations(
             new { request.SourceWorldId, request.NewWorldId, request.DatabaseName, request.Mode, request.OpeningSydneyText, request.TransferEnabled },
             async _ =>
             {
+                if (request.Mode == WorldTemplateMode.CopiedCharacters && !worldRegistry.IsCharacterTransferAvailable)
+                {
+                    throw new AdminOperationException("Copying characters to another world isn't available yet. All characters stay where they are.", AdminOperationErrorKind.Conflict);
+                }
+
                 if (worldRegistry.GetWorldContextProvider(request.SourceWorldId) is null && string.Equals(request.SourceWorldId, "main", StringComparison.OrdinalIgnoreCase))
                 {
                     worldRegistry.RegisterWorldContextProvider("main", persistenceProvider);
@@ -142,7 +147,7 @@ public sealed class WorldsOperations(
             },
             cancellationToken);
 
-    /// <summary>Gets a value indicating whether characters can be moved to another world.</summary>
+    /// <summary>Gets a value indicating whether characters can be moved or copied to another world.</summary>
     public bool IsCharacterTransferAvailable => worldRegistry.IsCharacterTransferAvailable;
 
     /// <summary>Performs a one-off character transfer between two isolated world databases.</summary>

@@ -118,6 +118,26 @@ public sealed class WorldsPageTests
         Assert.That(refusal!.Message, Does.Contain("isn't available yet"));
     }
 
+    /// <summary>
+    /// A new world can't take over the characters of its template yet: the page says so, the choice is off, and the operation refuses.
+    /// </summary>
+    [Test]
+    public void CopyingCharactersToANewWorldSaysThatItIsNotAvailableYet()
+    {
+        var cut = this._context.Render<Worlds>();
+        Assert.That(cut.Find("#copyNotAvailable").TextContent, Does.Contain("isn't available yet"));
+        Assert.That(cut.FindAll("option").Single(o => o.GetAttribute("value") == nameof(WorldTemplateMode.CopiedCharacters)).HasAttribute("disabled"), Is.True);
+
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+        cut.Render();
+        Assert.That(cut.Find("#copyNotAvailable").TextContent, Does.Contain("Chưa thể sao chép nhân vật"));
+
+        var operations = this._context.Services.GetRequiredService<WorldsOperations>();
+        var refusal = Assert.ThrowsAsync<AdminOperationException>(async () => await operations.CreateFromTemplateAsync(
+            new WorldTemplateCreateRequest { SourceWorldId = "main", NewWorldId = "s2", Mode = WorldTemplateMode.CopiedCharacters }).ConfigureAwait(false));
+        Assert.That(refusal!.Message, Does.Contain("isn't available yet"));
+    }
+
     /// <summary>Verifies <see cref="WebsiteController.GetWorldsAsync"/> exposes grouped world snapshots.</summary>
     /// <returns>A task.</returns>
     [Test]

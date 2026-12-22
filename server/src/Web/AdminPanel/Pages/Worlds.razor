@@ -15,7 +15,7 @@
 <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextWorlds">
     <ul class="mb-0 mt-1">
         <li>@this.T("Each World represents a separate database with its own rates, event schedule, server list, and online player counter.", "Mỗi Thế giới đại diện cho một cơ sở dữ liệu riêng với tỷ lệ EXP/Rớt đồ, lịch sự kiện, danh sách sub-server và số người chơi riêng.")</li>
-        <li>@this.T("Use 'Create world from template' to clone settings into a new Fresh or CopiedCharacters world, optionally locked until a Sydney opening time.", "Dùng 'Tạo thế giới từ mẫu' để sao chép cấu hình sang thế giới mới (Trắng hoàn toàn hoặc Sao chép nhân vật), có thể khóa tới giờ mở cửa Sydney.")</li>
+        <li>@this.T("Use 'Create world from template' to clone settings into a new Fresh or CopiedCharacters world, optionally locked until a Sydney opening time. Copying characters isn't available yet.", "Dùng 'Tạo thế giới từ mẫu' để sao chép cấu hình sang thế giới mới (Trắng hoàn toàn hoặc Sao chép nhân vật), có thể khóa tới giờ mở cửa Sydney. Hiện chưa sao chép được nhân vật.")</li>
         <li>@this.T("Use 'One-off character transfer' to move an eligible character once between worlds when transfers are enabled on the target world. This isn't available yet.", "Dùng 'Chuyển nhân vật 1 lần' để chuyển nhân vật hợp lệ đúng một lần sang thế giới đích khi thế giới đích bật cho phép chuyển. Hiện chưa dùng được.")</li>
     </ul>
 </PageHelp>
@@ -284,8 +284,14 @@ else
                         <label class="form-label" title="@this.T("Whether characters start fresh or are copied", "Chọn khởi đầu trắng hay sao chép nhân vật")">@this.T("Character Roster Mode", "Chế độ Nhân vật")</label>
                         <select class="form-select" @bind="this._templateRequest.Mode">
                             <option value="@WorldTemplateMode.Fresh">@this.T("Fresh (empty characters)", "Trắng (nhân vật mới hoàn toàn)")</option>
-                            <option value="@WorldTemplateMode.CopiedCharacters">@this.T("CopiedCharacters (clone roster)", "Sao chép nhân vật từ mẫu")</option>
+                            <option value="@WorldTemplateMode.CopiedCharacters" disabled="@(!this.Operations.IsCharacterTransferAvailable)">@this.T("CopiedCharacters (clone roster)", "Sao chép nhân vật từ mẫu")</option>
                         </select>
+                        @if (!this.Operations.IsCharacterTransferAvailable)
+                        {
+                            <div class="form-text" id="copyNotAvailable">
+                                @this.T("Copying characters to another world isn't available yet. It comes in a later version. All characters stay where they are.", "Chưa thể sao chép nhân vật sang thế giới khác. Tính năng này sẽ có ở phiên bản sau. Mọi nhân vật vẫn ở nguyên chỗ cũ.")
+                            </div>
+                        }
                     </div>
                     <div class="col-md-6">
                         <label class="form-label" title="@this.T("Optional opening timestamp in Sydney time (yyyy-MM-dd HH:mm)", "Thời điểm mở cửa theo giờ Sydney (yyyy-MM-dd HH:mm)")">@this.T("Opening Date (Sydney)", "Ngày mở (Sydney)")</label>
