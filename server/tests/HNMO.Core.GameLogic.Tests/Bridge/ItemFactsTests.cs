@@ -33,6 +33,7 @@ internal class ItemFactsTests
     [TestCase(13, new[] { 8 }, "")]
     [TestCase(13, new[] { 9 }, "jewelry")]
     [TestCase(13, new[] { 10, 11 }, "jewelry")]
+    [TestCase(13, new[] { 11 }, "jewelry")]
     [TestCase(14, new int[0], "")]
     public void KindsAreFound(byte group, int[] slots, string expected)
     {
@@ -112,6 +113,11 @@ internal class ItemFactsTests
         option.PowerUpDefinition = hasOwnEffect ? option.PowerUpDefinition : null;
         Assert.That(Facts(Item(Definition(10, 11), 0, (option, 2))).HealthRecoveryOptionLevel, Is.EqualTo(2));
     }
+
+    /// <summary>The option for the recovery of health doesn't need levels.</summary>
+    [Test]
+    public void HealthRecoveryOptionWithoutLevels()
+        => Assert.That(Facts(Item(Definition(10, 11), 0, (Option(ItemOptionTypes.Option, Stats.HealthRecoveryMultiplier, 0.01f), 1))).HealthRecoveryOptionLevel, Is.EqualTo(1));
 
     /// <summary>One skill doesn't raise the price.</summary>
     /// <param name="hasSkill">If set to <c>true</c>, the item has its skill.</param>

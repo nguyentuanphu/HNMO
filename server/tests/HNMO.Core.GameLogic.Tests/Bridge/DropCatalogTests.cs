@@ -83,6 +83,24 @@ internal class DropCatalogTests
         Assert.That(result.Sets.Select(x => (x.IsAncient, x.BonusOption?.Kind, x.BonusOption?.Levels.Count)), Is.EqualTo(new[] { (false, (ItemOptionKind?)null, (int?)null), (true, ItemOptionKind.AncientBonus, 2) }));
     }
 
+    /// <summary>Each type of options has its kind. All others are the same for drops.</summary>
+    [Test]
+    public void KindsOfOptions()
+    {
+        (ItemOptionType Type, ItemOptionKind Kind)[] kinds =
+        [
+            (ItemOptionTypes.Option, ItemOptionKind.Option), (ItemOptionTypes.Luck, ItemOptionKind.Luck), (ItemOptionTypes.Excellent, ItemOptionKind.Excellent),
+            (ItemOptionTypes.Wing, ItemOptionKind.Wing), (ItemOptionTypes.AncientBonus, ItemOptionKind.AncientBonus), (ItemOptionTypes.GuardianOption, ItemOptionKind.Guardian),
+            (ItemOptionTypes.HarmonyOption, ItemOptionKind.Harmony), (ItemOptionTypes.SocketOption, ItemOptionKind.Socket), (ItemOptionTypes.AncientOption, ItemOptionKind.Other),
+        ];
+        var definition = Definition(3);
+        definition.PossibleItemOptions.Add(Options([.. kinds.Select(x => Option(x.Type))]));
+        definition.PossibleItemOptions.Single().PossibleOptions.Add(new Model.IncreasableItemOption { Id = Guid.NewGuid() });
+        this._configuration.Items.Add(definition);
+        var options = new DropCatalog(this._configuration).Configuration.Items.Single().OptionPools.Single().Options;
+        Assert.That(options.Select(x => x.Kind), Is.EqualTo(kinds.Select(x => x.Kind).Append(ItemOptionKind.Other)));
+    }
+
     /// <summary>A monster and its groups refer to each other.</summary>
     [Test]
     public void MonstersAreHandedOn()
