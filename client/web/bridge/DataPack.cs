@@ -228,7 +228,9 @@ internal sealed class DataPackArchive : IDisposable
         string packsDirectory,
         DataPackArchive? fallbackCas = null,
         long maxDecompressedCacheBytes = DefaultMaxDecompressedCacheBytes,
-        long maxDecompressedEntryBytes = DefaultMaxDecompressedEntryBytes)
+        long maxDecompressedEntryBytes = DefaultMaxDecompressedEntryBytes,
+        bool skipUnreadablePacks = false,
+        ILogger? logger = null)
     {
         if (!Directory.Exists(packsDirectory))
         {
@@ -251,28 +253,49 @@ internal sealed class DataPackArchive : IDisposable
         {
             foreach (var packFile in packFiles)
             {
-                var parsed = HpkCodec.ReadPack(packFile, verifyBodyHash: false);
-                var handle = File.OpenHandle(packFile, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.RandomAccess);
-                handles.Add(handle);
-                parsedPacks.Add((parsed, handle));
-
-                if (parsed.Format == HpkFormat.Hpk2)
+                SafeFileHandle? handle = null;
+                try
                 {
-                    foreach (var blob in parsed.Blobs)
+                    var parsed = HpkCodec.ReadPack(packFile, verifyBodyHash: false);
+                    handle = File.OpenHandle(packFile, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.RandomAccess);
+                    handles.Add(handle);
+                    parsedPacks.Add((parsed, handle));
+
+                    if (parsed.Format == HpkFormat.Hpk2)
                     {
-                        if (!blob.Flags.HasFlag(HpkBlobFlags.External))
+                        foreach (var blob in parsed.Blobs)
                         {
-                            localBlobs.TryAdd(
-                                blob.ContentHash,
-                                new LocalBlobLocation(
-                                    handle,
-                                    blob.Offset,
-                                    blob.CompressedLength,
-                                    blob.UncompressedLength,
-                                    blob.Compression));
+                            if (!blob.Flags.HasFlag(HpkBlobFlags.External))
+                            {
+                                localBlobs.TryAdd(
+                                    blob.ContentHash,
+                                    new LocalBlobLocation(
+                                        handle,
+                                        blob.Offset,
+                                        blob.CompressedLength,
+                                        blob.UncompressedLength,
+                                        blob.Compression));
+                            }
                         }
                     }
                 }
+                catch (Exception ex) when (skipUnreadablePacks && ex is InvalidDataException or IOException)
+                {
+                    if (handle is not null)
+                    {
+                        handles.Remove(handle);
+                        handle.Dispose();
+                    }
+
+                    var skipMessage =
+                        $"Skipping unreadable or corrupt Season 9 data pack '{packFile}': {ex.Message}. / Bỏ qua gói dữ liệu Season 9 bị lỗi hoặc không đọc được '{packFile}': {ex.Message}.";
+                    logger?.LogWarning(ex, "{Message}", skipMessage);
+                }
+            }
+
+            if (parsedPacks.Count == 0)
+            {
+                return null;
             }
 
             Dictionary<HpkSha256, LocalBlobLocation>? siblingBlobs = null;
@@ -280,6 +303,9 @@ internal sealed class DataPackArchive : IDisposable
 
             foreach (var (parsed, handle) in parsedPacks)
             {
+                var packEntries = new List<(string LowerPath, PackEntry Entry)>(parsed.Entries.Count);
+                var skipPack = false;
+
                 foreach (var entry in parsed.Entries)
                 {
                     var resolvedHandle = handle;
@@ -300,8 +326,18 @@ internal sealed class DataPackArchive : IDisposable
                             ref siblingLoaded,
                             out var loc))
                         {
-                            throw new InvalidDataException(
-                                $"Missing external CAS blob {entry.ContentHash.ToHexString()} referenced by '{entry.OriginalPath}' in '{parsed.FilePath}'.");
+                            var missingMessage =
+                                $"Missing external CAS blob {entry.ContentHash.ToHexString()} referenced by '{entry.OriginalPath}' in '{parsed.FilePath}'.";
+                            if (!skipUnreadablePacks)
+                            {
+                                throw new InvalidDataException(missingMessage);
+                            }
+
+                            var skipMessage =
+                                $"Skipping unreadable or corrupt Season 9 data pack '{parsed.FilePath}': {missingMessage}. / Bỏ qua gói dữ liệu Season 9 bị lỗi hoặc không đọc được '{parsed.FilePath}': {missingMessage}.";
+                            logger?.LogWarning("{Message}", skipMessage);
+                            skipPack = true;
+                            break;
                         }
 
                         resolvedHandle = loc.Handle;
@@ -315,19 +351,41 @@ internal sealed class DataPackArchive : IDisposable
                         ? $"\"sha256-{entry.ContentHash.ToHexPrefix(16)}-z\""
                         : entry.ETag;
 
-                    entries[entry.LowerPath] = new PackEntry(
-                        resolvedHandle,
-                        offset,
-                        uncompressedLength,
-                        entry.OriginalPath,
-                        entry.ETag,
-                        entry.ContentType,
-                        compressedLength,
-                        compression,
-                        entry.ContentHash,
-                        parsed.Format == HpkFormat.Hpk2,
-                        compressedETag);
+                    packEntries.Add((
+                        entry.LowerPath,
+                        new PackEntry(
+                            resolvedHandle,
+                            offset,
+                            uncompressedLength,
+                            entry.OriginalPath,
+                            entry.ETag,
+                            entry.ContentType,
+                            compressedLength,
+                            compression,
+                            entry.ContentHash,
+                            parsed.Format == HpkFormat.Hpk2,
+                            compressedETag)));
                 }
+
+                if (skipPack)
+                {
+                    continue;
+                }
+
+                foreach (var (lowerPath, packEntry) in packEntries)
+                {
+                    entries[lowerPath] = packEntry;
+                }
+            }
+
+            if (entries.Count == 0 && skipUnreadablePacks)
+            {
+                foreach (var handle in handles)
+                {
+                    handle.Dispose();
+                }
+
+                return null;
             }
 
             return new DataPackArchive(

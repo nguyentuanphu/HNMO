@@ -461,9 +461,44 @@ public class SignedUpdateTests
         held!.Dispose();
         Assert.That(UpdateApplier.IsRunnerInUse(this._root), Is.False, "its end (any end) lets go");
 
-        using var first = UpdateApplier.HoldStartLock(this._root, TimeSpan.Zero);
+        using var first = UpdateApplier.HoldStartLock(this._root, TimeSpan.Zero, out var firstFailure);
         Assert.That(first, Is.Not.Null);
-        Assert.That(UpdateApplier.HoldStartLock(this._root, TimeSpan.FromMilliseconds(300)), Is.Null, "a second start waits for the first (S3)");
+        Assert.That(firstFailure, Is.Null);
+        Assert.That(UpdateApplier.HoldStartLock(this._root, TimeSpan.FromMilliseconds(300), out var contentionFailure), Is.Null, "a second start waits for the first (S3)");
+        Assert.That(contentionFailure, Is.Not.Null);
+        Assert.That(UpdateApplier.IsLockContention(contentionFailure!), Is.True);
+        Assert.That(
+            UpdateApplier.FormatStartLockFailureMessage(this._root, contentionFailure),
+            Does.Contain("Another start of HNMO is checking an update right now"));
+        first!.Dispose();
+
+        // When the lock file itself cannot be written (e.g. permission/read-only error), report that instead of another start.
+        var lockPath = Path.Combine(this._save, "updates", UpdateApplier.StartLockFileName);
+        if (OperatingSystem.IsWindows())
+        {
+            File.SetAttributes(lockPath, FileAttributes.ReadOnly);
+            try
+            {
+                Assert.That(UpdateApplier.HoldStartLock(this._root, TimeSpan.FromSeconds(5), out var unwritableFailure), Is.Null);
+                Assert.That(unwritableFailure, Is.TypeOf<UnauthorizedAccessException>());
+                Assert.That(UpdateApplier.IsLockContention(unwritableFailure!), Is.False);
+                var unwritableMsg = UpdateApplier.FormatStartLockFailureMessage(this._root, unwritableFailure);
+                Assert.That(unwritableMsg, Does.Contain("Cannot write the HNMO start lock file"));
+                Assert.That(unwritableMsg, Does.Contain("Không thể ghi tệp khóa khởi động HNMO"));
+                Assert.That(unwritableMsg, Does.Not.Contain("Another start of HNMO is checking an update"));
+            }
+            finally
+            {
+                File.SetAttributes(lockPath, FileAttributes.Normal);
+            }
+        }
+        else
+        {
+            var ioMsg = UpdateApplier.FormatStartLockFailureMessage(this._root, new UnauthorizedAccessException("Access denied"));
+            Assert.That(ioMsg, Does.Contain("Cannot write the HNMO start lock file"));
+            Assert.That(ioMsg, Does.Not.Contain("Another start of HNMO is checking an update"));
+        }
+
         Assert.That(UpdateApplier.TrayInstanceKey(this._root), Is.EqualTo(HNMO.Tray.TrayState.SingleInstanceKey(this._root)), "the tray the installer waits for");
     }
 

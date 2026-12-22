@@ -1,6 +1,7 @@
 using System.Text;
 using HNMO.Packaging;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 
 namespace HNMO.Launcher.Tests;
@@ -571,6 +572,87 @@ public class DataPackHpk2Tests
             Assert.That(ctx.Response.StatusCode, Is.EqualTo(StatusCodes.Status206PartialContent));
             Assert.That(ctx.Response.ContentType, Is.EqualTo("audio/mp4"));
             Assert.That(body.ToArray(), Is.EqualTo(m4aPayload[5..15]));
+        }
+    }
+
+    [Test]
+    public async Task OpenSeasonNineFiles_SkipsCorruptOrUnreadablePackWithEnViWarningAndKeepsValidPacks()
+    {
+        var dataDir = Path.Combine(this._root, "Data");
+        var baseSourceDir = Path.Combine(this._root, "BaseSource");
+        Directory.CreateDirectory(Path.Combine(baseSourceDir, "World1"));
+        File.WriteAllBytes(Path.Combine(baseSourceDir, "World1", "base.bmd"), "base-data"u8.ToArray());
+        DataPackArchive.BuildPacks(baseSourceDir, Path.Combine(dataDir, "packs"), allowlistPath: null);
+
+        var s9SourceDir = Path.Combine(this._root, "S9Source");
+        Directory.CreateDirectory(Path.Combine(s9SourceDir, "World92"));
+        var s9Payload = "season9-valid-world92"u8.ToArray();
+        File.WriteAllBytes(Path.Combine(s9SourceDir, "World92", "terrain92.bmd"), s9Payload);
+        var s9PacksDir = Path.Combine(dataDir, "packs", "s9");
+        DataPackArchive.BuildPacks(s9SourceDir, s9PacksDir, allowlistPath: null);
+
+        // Add a corrupt Season 9 pack alongside the valid one.
+        var corruptPackPath = Path.Combine(s9PacksDir, "zz_corrupt_s9.hpk");
+        File.WriteAllBytes(corruptPackPath, "NOT-AN-HPK-PACK"u8.ToArray());
+
+        var logger = new RecordingLogger();
+        using var baseFiles = new GameFiles(dataDir, logger);
+        using var s9Files = DataLayoutMigration.OpenSeasonNineFiles(dataDir, null, this._root, baseFiles, logger);
+
+        Assert.That(s9Files, Is.Not.Null);
+        Assert.That(s9Files!.UsingPacks, Is.True);
+        Assert.That(s9Files.PackCount, Is.EqualTo(1));
+
+        var body = new MemoryStream();
+        var ctx = new DefaultHttpContext { Response = { Body = body } };
+        ctx.Request.Method = HttpMethods.Get;
+        Assert.That(await s9Files.TryServeAsync(ctx, "World92/terrain92.bmd"), Is.True);
+        Assert.That(body.ToArray(), Is.EqualTo(s9Payload));
+
+        Assert.That(
+            logger.Messages.Any(m =>
+                m.Level == LogLevel.Warning
+                && m.Message.Contains("Skipping unreadable or corrupt Season 9 data pack", StringComparison.Ordinal)
+                && m.Message.Contains("Bỏ qua gói dữ liệu Season 9 bị lỗi hoặc không đọc được", StringComparison.Ordinal)
+                && m.Message.Contains("zz_corrupt_s9.hpk", StringComparison.Ordinal)),
+            Is.True,
+            $"Expected EN/VI warning for skipped corrupt S9 pack, got: {string.Join(" | ", logger.Messages.Select(m => m.Message))}");
+
+        // When only corrupt S9 packs exist (and no loose S9 files), startup continues with s9Files == null.
+        var allCorruptDataDir = Path.Combine(this._root, "AllCorruptData");
+        DataPackArchive.BuildPacks(baseSourceDir, Path.Combine(allCorruptDataDir, "packs"), allowlistPath: null);
+        var allCorruptS9Packs = Path.Combine(allCorruptDataDir, "packs", "s9");
+        Directory.CreateDirectory(allCorruptS9Packs);
+        File.WriteAllBytes(Path.Combine(allCorruptS9Packs, "only_corrupt.hpk"), new byte[12]);
+
+        var logger2 = new RecordingLogger();
+        using var baseFiles2 = new GameFiles(allCorruptDataDir, logger2);
+        using var s9Files2 = DataLayoutMigration.OpenSeasonNineFiles(allCorruptDataDir, null, this._root, baseFiles2, logger2);
+        Assert.That(s9Files2, Is.Null);
+        Assert.That(
+            logger2.Messages.Any(m =>
+                m.Level == LogLevel.Warning
+                && m.Message.Contains("only_corrupt.hpk", StringComparison.Ordinal)
+                && m.Message.Contains("Bỏ qua gói dữ liệu Season 9 bị lỗi hoặc không đọc được", StringComparison.Ordinal)),
+            Is.True);
+    }
+
+    private sealed class RecordingLogger : ILogger
+    {
+        public List<(LogLevel Level, string Message)> Messages { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            this.Messages.Add((logLevel, formatter(state, exception)));
         }
     }
 }

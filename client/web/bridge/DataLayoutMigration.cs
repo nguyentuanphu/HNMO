@@ -114,7 +114,14 @@ internal static class DataLayoutMigration
 
             if (HasPackFiles(configuredRoot))
             {
-                return GameFiles.FromPacksDirectory(configuredRoot, logger, gameFiles);
+                var configuredFiles = GameFiles.FromPacksDirectory(configuredRoot, logger, gameFiles, skipUnreadablePacks: true);
+                if (!configuredFiles.UsingPacks)
+                {
+                    configuredFiles.Dispose();
+                    return null;
+                }
+
+                return configuredFiles;
             }
 
             return HasAnyFiles(configuredRoot)
@@ -143,15 +150,24 @@ internal static class DataLayoutMigration
                     Path.Combine(legacyS9Path, PacksFolderName),
                     logger,
                     gameFiles,
-                    looseRoot: legacyS9Path);
+                    looseRoot: legacyS9Path,
+                    skipUnreadablePacks: true);
             }
 
-            return GameFiles.FromPacksDirectory(
+            var s9Files = GameFiles.FromPacksDirectory(
                 s9PacksPath,
                 logger,
                 gameFiles,
                 looseRoot: s9LoosePath,
-                fallback: legacyFallback);
+                fallback: legacyFallback,
+                skipUnreadablePacks: true);
+            if (!s9Files.UsingPacks && !HasAnyFiles(s9LoosePath) && !hasLegacyS9)
+            {
+                s9Files.Dispose();
+                return null;
+            }
+
+            return s9Files;
         }
 
         if (hasLegacyS9)
@@ -164,7 +180,8 @@ internal static class DataLayoutMigration
                 Path.Combine(legacyS9Path, PacksFolderName),
                 logger,
                 gameFiles,
-                looseRoot: legacyS9Path);
+                looseRoot: legacyS9Path,
+                skipUnreadablePacks: true);
         }
 
         return null;

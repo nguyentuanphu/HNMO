@@ -172,8 +172,8 @@ public partial class HostSettingsPage
     private string SeasonSwitchTitle(string season) =>
         season == HnmoSeasonInstance.SeasonNine && !this.SeasonNineDataAvailable
             ? L(
-                "The Season 9 data pack (Data_S9) is not included in this installation, so Season 9 cannot be enabled.",
-                "Gói dữ liệu Season 9 (Data_S9) chưa có trong bản cài đặt này nên không thể bật Season 9.")
+                "The Season 9 data pack (Data/packs/s9) is not included in this installation, so Season 9 cannot be enabled.",
+                "Gói dữ liệu Season 9 (Data/packs/s9) chưa có trong bản cài đặt này nên không thể bật Season 9.")
             : !this.IsSeasonSwitchDisabledByHubLimit(season)
                 ? Resources.SeasonsEnableLabel
                 : season == HnmoSeasonInstance.Arena
@@ -251,8 +251,8 @@ public partial class HostSettingsPage
         if (this._settings.SeasonNineEnabled && !this.SeasonNineDataAvailable)
         {
             this._errors.Add(L(
-                "The Season 9 data pack (Data_S9) is not included in this installation, so Season 9 cannot be enabled.",
-                "Gói dữ liệu Season 9 (Data_S9) chưa có trong bản cài đặt này nên không thể bật Season 9."));
+                "The Season 9 data pack (Data/packs/s9) is not included in this installation, so Season 9 cannot be enabled.",
+                "Gói dữ liệu Season 9 (Data/packs/s9) chưa có trong bản cài đặt này nên không thể bật Season 9."));
             return;
         }
         this._settings.TimeZoneId = this._settings.TimeZoneId?.Trim() ?? string.Empty;
