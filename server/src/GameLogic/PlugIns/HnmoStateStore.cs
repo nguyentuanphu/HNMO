@@ -824,9 +824,11 @@ public sealed class HnmoStateStore
             }
         }
 
+        // Saves after the repair which this store has seen already are older than what waits in its memory.
+        var seen = file.Repair?.Id == this._repair?.Id ? this._repair?.SavedSince ?? [] : [];
         foreach (var (key, isNewer) in this._notSavedYet.ToList())
         {
-            if (file.Repair?.SavedSince.Contains(key, StringComparer.Ordinal) == true)
+            if (file.Repair?.SavedSince.Except(seen, StringComparer.Ordinal).Contains(key, StringComparer.Ordinal) == true)
             {
                 this._notSavedYet.Remove(key);
             }
