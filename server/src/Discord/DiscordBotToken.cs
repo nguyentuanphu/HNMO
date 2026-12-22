@@ -4,6 +4,7 @@
 
 namespace HNMO.Discord;
 
+using System.Globalization;
 using System.Text;
 
 /// <summary>
@@ -31,7 +32,8 @@ public static class DiscordBotToken
         padded = padded.PadRight(padded.Length + ((4 - (padded.Length % 4)) % 4), '=');
         var bytes = new byte[padded.Length];
         if (!Convert.TryFromBase64String(padded, bytes, out var length)
-            || !ulong.TryParse(Encoding.ASCII.GetString(bytes, 0, length), out var id))
+            || !ulong.TryParse(Encoding.ASCII.GetString(bytes, 0, length), NumberStyles.None, CultureInfo.InvariantCulture, out var id)
+            || id == 0)
         {
             return null;
         }

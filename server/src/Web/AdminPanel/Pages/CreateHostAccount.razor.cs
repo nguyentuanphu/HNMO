@@ -25,8 +25,34 @@ public partial class CreateHostAccount : IAsyncDisposable
     private bool _isVi;
     private bool _isFromAfar;
     private bool _redirecting;
+    private bool _dbReady;
+    private bool _openOffline;
+    private bool _hubDisabled;
+    private string? _initialErrorCode;
+    private string? _initialReasonCode;
+    private string? _initialStatusMessage;
     private string _localCreateUrl = "http://127.0.0.1:8095/create-host-account";
     private IJSObjectReference? _module;
+
+    /// <summary>Gets or sets an optional Google/Hub error code returned on callback redirect.</summary>
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "error")]
+    public string? ErrorQuery { get; set; }
+
+    /// <summary>Gets or sets an optional allow-listed short Google verification failure code.</summary>
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "reason")]
+    public string? ReasonQuery { get; set; }
+
+    /// <summary>Gets or sets an optional query flag (<c>1</c>/<c>true</c>) to open the offline local form immediately.</summary>
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "offline")]
+    public string? OfflineQuery { get; set; }
+
+    /// <summary>Gets or sets an optional UI language override (<c>en</c>/<c>vi</c>) for initial SSR rendering.</summary>
+    [Parameter]
+    [SupplyParameterFromQuery(Name = "lang")]
+    public string? LangQuery { get; set; }
 
     [Inject]
     private IServiceProvider ServiceProvider { get; set; } = null!;
@@ -52,7 +78,32 @@ public partial class CreateHostAccount : IAsyncDisposable
     protected override async Task OnInitializedAsync()
     {
         await base.OnInitializedAsync().ConfigureAwait(true);
-        this._isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+        this._isVi = string.Equals(this.LangQuery, "vi", StringComparison.OrdinalIgnoreCase)
+            || (!string.Equals(this.LangQuery, "en", StringComparison.OrdinalIgnoreCase)
+                && CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase));
+        this._hubDisabled = DeveloperHubAddress.Url.Length == 0;
+        this._openOffline = this._hubDisabled
+            || string.Equals(this.OfflineQuery, "1", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(this.OfflineQuery, "true", StringComparison.OrdinalIgnoreCase);
+        if (!string.IsNullOrWhiteSpace(this.ErrorQuery))
+        {
+            this._initialErrorCode = this.ErrorQuery.Trim();
+            var isVerifyError = string.Equals(this._initialErrorCode, "google-verify-failed", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(this._initialErrorCode, "google-exchange-failed", StringComparison.OrdinalIgnoreCase);
+            this._initialReasonCode = isVerifyError
+                ? AdminGoogleAuthService.NormalizeVerifyReasonCode(this.ReasonQuery)
+                : null;
+            this._initialStatusMessage = AdminGoogleAuthService.GetLocalizedHubErrorMessage(
+                this._initialErrorCode,
+                this._isVi,
+                this._initialReasonCode);
+            if (isVerifyError
+                || string.Equals(this._initialErrorCode, "google-unavailable", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(this._initialErrorCode, "unavailable", StringComparison.OrdinalIgnoreCase))
+            {
+                this._openOffline = true;
+            }
+        }
 
         if (this.AuditSettings?.IsDemo is true)
         {
@@ -73,6 +124,7 @@ public partial class CreateHostAccount : IAsyncDisposable
         if (firstHostService is not null)
         {
             var state = await firstHostService.GetStateAsync().ConfigureAwait(true);
+            this._dbReady = state.DatabaseReady;
             if (state.DatabaseReady && !state.NeedsFirstAccount)
             {
                 // 1.0.7 -> 1.0.8 upgrade: only write marker once DB confirms an existing account (never from AnyUserExistsAsync contention).

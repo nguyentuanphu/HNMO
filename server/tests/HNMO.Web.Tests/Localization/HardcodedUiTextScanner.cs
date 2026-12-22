@@ -25,7 +25,7 @@ internal static partial class HardcodedUiTextScanner
     internal static readonly IReadOnlySet<string> AllowedWords = new HashSet<string>(StringComparer.Ordinal)
     {
         // Product, brand, protocols, units and formats.
-        "HNMO", "PostgreSQL", "Discord", "UTC", "VND", "KB", "MB", "CSV", "QR", "2FA", "ID", "URL", "Ctrl+K",
+        "HNMO", "PostgreSQL", "Discord", "PayOS", "UTC", "VND", "KB", "MB", "CSV", "QR", "2FA", "ID", "URL", "Ctrl+K",
         "ftp", "https", "http", "Sydney", "EN", "VI", "English",
 
         // Game terms which the Vietnamese texts keep as they are.

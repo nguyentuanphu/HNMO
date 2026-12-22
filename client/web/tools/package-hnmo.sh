@@ -112,6 +112,7 @@ mkdir -p "$OUT"
 NET_MAJOR="$(sed -n 's#.*<TargetFramework>net\([0-9]*\)\..*#\1#p' "$WEB/bridge/HNMO.Web.csproj" | head -1)"
 NET_MAJOR="${NET_MAJOR:-10}"
 OBF_TARGETS="$WEB/tools/hnmo/HnmoObfuscar.targets"
+STARTUP_OBF_TARGETS="$WEB/tools/hnmo/HnmoStartupBundleObfuscar.targets"
 OBF_RUNNER="$WEB/tools/hnmo/run-obfuscar.mjs"
 HNMO_PACKAGED_PROPS=(-p:HnmoPackagedBuild=true)
 if [ "${HNMO_OFFICIAL_RELEASE:-0}" = 1 ]; then
@@ -162,15 +163,55 @@ if [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; then
     # The runtime's own licence texts stay with it (ThirdPartyNotices, LICENSE).
   done
 else
-  # Per-OS archive: publish server/ and web/ self-contained with native apphosts so 1.0.7 -> 1.0.8
+  # Per-OS archive: publish server/ and web/ self-contained single-file with native apphosts so 1.0.7 -> 1.0.8
   # upgrades, Run keys, services, shortcuts and the stripped-env updater runner all keep working without DOTNET_ROOT.
+  STARTUP_OBF_ARGS=()
+  STARTUP_OBF_STAMP=""
+  if [ "${HNMO_SKIP_OBFUSCAR:-0}" != 1 ]; then
+    STARTUP_OBF_CONFIG="$WEB/tools/hnmo/obfuscar.xml.in"
+    if [ ! -f "$STARTUP_OBF_TARGETS" ]; then
+      echo "ERROR: missing pre-bundle Obfuscar targets file: $STARTUP_OBF_TARGETS" >&2
+      exit 1
+    fi
+    if [ ! -f "$STARTUP_OBF_CONFIG" ]; then
+      echo "ERROR: missing Obfuscar config template: $STARTUP_OBF_CONFIG" >&2
+      exit 1
+    fi
+    if [ ! -f "$OBF_RUNNER" ]; then
+      echo "ERROR: missing Obfuscar runner: $OBF_RUNNER" >&2
+      exit 1
+    fi
+    STARTUP_OBF_STAMP="$BUILD_META_DIR/hnmo-startup-obf.stamp"
+    rm -f "$STARTUP_OBF_STAMP"
+    STARTUP_OBF_TARGETS_MSBUILD="$STARTUP_OBF_TARGETS"
+    STARTUP_OBF_CONFIG_MSBUILD="$STARTUP_OBF_CONFIG"
+    STARTUP_OBF_STAMP_MSBUILD="$STARTUP_OBF_STAMP"
+    if command -v cygpath >/dev/null 2>&1; then
+      STARTUP_OBF_TARGETS_MSBUILD="$(cygpath -m "$STARTUP_OBF_TARGETS")"
+      STARTUP_OBF_CONFIG_MSBUILD="$(cygpath -m "$STARTUP_OBF_CONFIG")"
+      STARTUP_OBF_STAMP_MSBUILD="$(cygpath -m "$STARTUP_OBF_STAMP")"
+    fi
+    STARTUP_OBF_ARGS=(
+      "-p:CustomAfterMicrosoftCommonTargets=$STARTUP_OBF_TARGETS_MSBUILD"
+      "-p:HnmoObfuscateStartupBundle=true"
+      "-p:HnmoObfuscarConfig=$STARTUP_OBF_CONFIG_MSBUILD"
+      "-p:HnmoObfuscarStampFile=$STARTUP_OBF_STAMP_MSBUILD"
+    )
+  fi
   dotnet publish "$SERVER_SOURCE/src/Startup/HNMO.Startup.csproj" -c Release -r "$RUNTIME" --self-contained \
-    -p:PublishSingleFile=false \
+    -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
+    "${STARTUP_OBF_ARGS[@]}" \
     -p:DebugType=none -p:DebugSymbols=false -p:GenerateDocumentationFile=false \
     -p:AllowedReferenceRelatedFileExtensions=.no-related-files \
     "${HNMO_PACKAGED_PROPS[@]}" \
     -p:SatelliteResourceLanguages=en%3Bvi \
     -o "$OUT/server" -v quiet
+  if [ "${HNMO_SKIP_OBFUSCAR:-0}" != 1 ]; then
+    if [ ! -s "$STARTUP_OBF_STAMP" ] || ! tr -d '\r' < "$STARTUP_OBF_STAMP" | grep -qxF 'HNMO.Startup.dll'; then
+      echo "ERROR: pre-bundle Obfuscar did not run for HNMO.Startup (missing or invalid stamp: $STARTUP_OBF_STAMP)." >&2
+      exit 1
+    fi
+  fi
   BRIDGE_OBF_ARGS=()
   if [ "${HNMO_SKIP_OBFUSCAR:-0}" != 1 ]; then
     BRIDGE_OBF_ARGS=(
@@ -252,14 +293,34 @@ elif [ -f "$NATIVE_PREBUILT" ]; then
   cp -f "$NATIVE_PREBUILT" "$OUT/server/$native_lib_name"
 fi
 
-# Layer 3 hardening: obfuscate server assemblies (and bridge/tray) cleanly via modular Obfuscar templates.
-if [ "${HNMO_SKIP_OBFUSCAR:-0}" != 1 ]; then
+# Layer 3 hardening: obfuscate loose server and bridge assemblies for portable/macos via modular Obfuscar templates.
+# Per-OS builds obfuscate HNMO.Startup and HNMO.Web assemblies pre-bundle via MSBuild targets above.
+assert_no_loose_server_artifacts() {
+  if [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; then
+    return 0
+  fi
+  local out_server="${OUT%/}/server"
+  local leaked=""
+  if [ -d "$out_server" ]; then
+    if [[ "$RUNTIME" == win-* ]]; then
+      leaked="$(find "$out_server" \( -type f -o -type l \) \( -iname '*.dll' -o -iname 'HNMO.Startup.deps.json' -o -iname 'HNMO.Startup.runtimeconfig.json' \) ! -path "$out_server/HNMO.Security.Native.dll" -print)"
+    else
+      leaked="$(find "$out_server" \( -type f -o -type l \) \( -iname '*.dll' -o -iname 'HNMO.Startup.deps.json' -o -iname 'HNMO.Startup.runtimeconfig.json' \) -print)"
+    fi
+  fi
+  if [ -n "$leaked" ]; then
+    echo "ERROR: loose server assembly or startup config leaked into single-file package ($RUNTIME) — refusing to ship:" >&2
+    echo "$leaked" >&2
+    exit 1
+  fi
+}
+if [ "${HNMO_SKIP_OBFUSCAR:-0}" != 1 ] && { [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; }; then
   echo "Obfuscating server assemblies (Obfuscar)"
   node "$OBF_RUNNER" --config "$WEB/tools/hnmo/obfuscar.xml.in" --in-dir "$OUT/server" --net-major "$NET_MAJOR"
-  if [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; then
-    echo "Obfuscating web bridge assembly (Obfuscar)"
-    node "$OBF_RUNNER" --config "$WEB/tools/hnmo/obfuscar-bridge.xml.in" --in-dir "$OUT/web" --net-major "$NET_MAJOR"
-  fi
+  echo "Obfuscating web bridge assembly (Obfuscar)"
+  node "$OBF_RUNNER" --config "$WEB/tools/hnmo/obfuscar-bridge.xml.in" --in-dir "$OUT/web" --net-major "$NET_MAJOR"
+else
+  assert_no_loose_server_artifacts
 fi
 
 # Strip any precompressed .br/.gz copies from server/wwwroot and pack ItemEditor icons into items.zip.
@@ -629,6 +690,7 @@ if [ -n "$LEAKED_ARTIFACTS" ]; then
   echo "$LEAKED_ARTIFACTS" >&2
   exit 1
 fi
+assert_no_loose_server_artifacts
 # S9 leak guard and editor-junk check on the finished folder: loose files, zips (nested too) and the Data/packs/*.hpk indexes.
 # HNMO.zip and HNMO-macos.zip are made by the workflow, which should run this same script on them.
 python3 "$WEB/tools/hnmo/check-s9-leak.py" --reject-editor-files "$OUT"

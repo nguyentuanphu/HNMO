@@ -322,7 +322,8 @@ public sealed partial class MainWindow : Window
                 seasonOption.Port,
                 workDir,
                 username,
-                ticket);
+                ticket,
+                this._selectedServer.Name);
             var proc = this._processStarter(startInfo);
             return proc is not null || this._processStarter != GameLauncher.StartGameClient;
         }

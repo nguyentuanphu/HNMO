@@ -79,8 +79,10 @@ public sealed class GmManagerPageTests
             Assert.That(cut.Markup, Does.Contain("WebGM"));
             Assert.That(cut.FindAll("button").All(b => !string.IsNullOrWhiteSpace(b.GetAttribute("title"))), Is.True);
 
-            cut.FindAll("button").First(b => b.TextContent.Trim() == "VI").Click();
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+            cut.Render();
             Assert.That(cut.Markup, Does.Contain("Quản lý GM"));
+            Assert.That(cut.FindAll("button").Any(b => b.TextContent.Trim() is "VI" or "Tiếng Việt"), Is.False);
         }
         finally
         {

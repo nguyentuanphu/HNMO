@@ -11,6 +11,7 @@
     return;
 }
 
+<RawEditorBanner ModelType="@this.Type" EntityId="@this.Id" ShowWarning="@this.CanWrite" />
 <EditShell HelpText="@HelpResources.PageHelpTextEditAccount" Model="@this.Model" ModelType="@this.Type" PersistenceContext="@this.PersistenceContext" IsOwningContext="@this.IsOwningContext" IsReadOnly="@(!this.CanWrite)" SaveContextAsync="@(this.CanWrite ? this.SaveFromChildAsync : null)" DownloadMarkup="@this.DownloadMarkup" EditorsMarkup="@this.GetEditorsMarkup()">
     @if (!this.CanWrite)
     {

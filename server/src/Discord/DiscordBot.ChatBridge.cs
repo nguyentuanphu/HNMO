@@ -137,7 +137,7 @@ public sealed partial class DiscordBot
         }
         catch (Exception ex)
         {
-            this._logger.LogError(ex, "Error when answering the Discord command {command}.", command.Data.Name);
+            this._logger.LogError("Error when answering the Discord command {command}: {error}", command.Data.Name, this.Redact(ex));
             await this.AnswerFailureAsync(command, true).ConfigureAwait(false);
         }
     }
@@ -344,7 +344,7 @@ public sealed partial class DiscordBot
         }
         catch (Exception ex)
         {
-            this._logger.LogWarning(ex, "The hosted channels of guilds couldn't be created. Has the bot the permission to manage channels?");
+            this._logger.LogWarning("The hosted channels of guilds couldn't be created. Has the bot the permission to manage channels? {error}", this.Redact(ex));
         }
     }
 
@@ -368,7 +368,7 @@ public sealed partial class DiscordBot
         }
         catch (Exception ex)
         {
-            this._logger.LogError(ex, "Error when mirroring a chat message of the game to Discord.");
+            this._logger.LogError("Error when mirroring a chat message of the game to Discord: {error}", this.Redact(ex));
         }
     }
 
@@ -414,7 +414,7 @@ public sealed partial class DiscordBot
             }
             catch (Exception ex)
             {
-                this._logger.LogWarning(ex, "A Discord message couldn't be sent to the chat of the game.");
+                this._logger.LogWarning("A Discord message couldn't be sent to the chat of the game: {error}", this.Redact(ex));
             }
         });
 
@@ -432,7 +432,7 @@ public sealed partial class DiscordBot
         }
         catch (Exception ex)
         {
-            this._logger.LogError(ex, "Error when removing the bindings of guild chats.");
+            this._logger.LogError("Error when removing the bindings of guild chats: {error}", this.Redact(ex));
         }
     }
 
@@ -444,7 +444,7 @@ public sealed partial class DiscordBot
         }
         catch (Exception ex)
         {
-            this._logger.LogError(ex, "The bindings of guild chats couldn't be loaded.");
+            this._logger.LogError("The bindings of guild chats couldn't be loaded: {error}", this.Redact(ex));
         }
     }
 
@@ -479,7 +479,7 @@ public sealed partial class DiscordBot
         }
         catch (Exception ex)
         {
-            this._logger.LogWarning(ex, "The guild masters of the hosted channels couldn't be determined.");
+            this._logger.LogWarning("The guild masters of the hosted channels couldn't be determined: {error}", this.Redact(ex));
             return;
         }
 
@@ -543,7 +543,7 @@ public sealed partial class DiscordBot
         }
         catch (Exception ex)
         {
-            this._logger.LogWarning(ex, "The members of the Discord channel {channel} couldn't be synchronized. Has the bot the permission to manage it?", channel.Name);
+            this._logger.LogWarning("The members of the Discord channel {channel} couldn't be synchronized. Has the bot the permission to manage it? {error}", channel.Name, this.Redact(ex));
         }
 
         return true;

@@ -254,6 +254,10 @@ public static class ProxyHeader
     /// <summary>
     /// Reads the source of a line, e.g. "PROXY TCP4 203.0.113.7 127.0.0.1 51234 44405".
     /// </summary>
+    /// <remarks>
+    /// The source port may be 0 (the protocol allows it): a player who comes through a reverse proxy or tunnel on the
+    /// host's computer has only an address (X-Forwarded-For carries no port). The destination port is 1 to 65535.
+    /// </remarks>
     /// <param name="line">The line without its end.</param>
     /// <returns>The source; <c>null</c> for "UNKNOWN" or a wrong line.</returns>
     public static IPEndPoint? Parse(string line)
@@ -261,7 +265,7 @@ public static class ProxyHeader
         var parts = line.Split(' ');
         if (parts.Length != 6 || parts[0] != "PROXY" || parts[1] is not ("TCP4" or "TCP6")
             || !IPAddress.TryParse(parts[2], out var address) || !IPAddress.TryParse(parts[3], out var destination)
-            || !TryParsePort(parts[4], out var port) || !TryParsePort(parts[5], out _))
+            || !TryParsePort(parts[4], 0, out var port) || !TryParsePort(parts[5], 1, out _))
         {
             return null;
         }
@@ -281,10 +285,17 @@ public static class ProxyHeader
     /// <param name="source">The player's address.</param>
     /// <param name="destination">The server's address.</param>
     /// <returns>The line with its end.</returns>
+    /// <remarks>
+    /// The line is always one <see cref="Parse"/> reads back: source port 0 (a player behind a reverse proxy or tunnel)
+    /// is written as it is, IPv4-mapped IPv6 as IPv4, an IPv6 scope id ("%12") is dropped (the protocol has no place for
+    /// it), and a destination of the other family becomes that family's loopback.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">The destination port is 0.</exception>
     public static byte[] Line(IPEndPoint source, IPEndPoint destination)
     {
-        var from = source.Address.IsIPv4MappedToIPv6 ? source.Address.MapToIPv4() : source.Address;
-        var to = destination.Address.IsIPv4MappedToIPv6 ? destination.Address.MapToIPv4() : destination.Address;
+        ArgumentOutOfRangeException.ThrowIfLessThan(destination.Port, 1, nameof(destination));
+        var from = WithoutScope(source.Address.IsIPv4MappedToIPv6 ? source.Address.MapToIPv4() : source.Address);
+        var to = WithoutScope(destination.Address.IsIPv4MappedToIPv6 ? destination.Address.MapToIPv4() : destination.Address);
         if (from.AddressFamily != to.AddressFamily)
         {
             to = from.AddressFamily == AddressFamily.InterNetwork ? IPAddress.Loopback : IPAddress.IPv6Loopback;
@@ -293,9 +304,15 @@ public static class ProxyHeader
         var family = from.AddressFamily == AddressFamily.InterNetworkV6 ? "TCP6" : "TCP4";
         return Encoding.ASCII.GetBytes(string.Create(CultureInfo.InvariantCulture, $"PROXY {family} {from} {to} {source.Port} {destination.Port}\r\n"));
     }
-    private static bool TryParsePort(string text, out int port)
+
+    private static IPAddress WithoutScope(IPAddress address)
     {
-        return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out port) && port is > 0 and <= IPEndPoint.MaxPort;
+        return address.AddressFamily == AddressFamily.InterNetworkV6 && address.ScopeId != 0 ? new IPAddress(address.GetAddressBytes()) : address;
+    }
+
+    private static bool TryParsePort(string text, int minimum, out int port)
+    {
+        return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out port) && port >= minimum && port <= IPEndPoint.MaxPort;
     }
 
     private static string Shorten(string text) => text.Length <= 20 ? text : text[..20] + "...";

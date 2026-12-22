@@ -24,7 +24,7 @@ internal class SellItemToNpcHandlerPlugIn : IPacketHandlerPlugIn
     private readonly SellItemToNpcAction _sellAction = new();
 
     /// <inheritdoc/>
-    public bool IsEncryptionExpected => false;
+    public bool IsEncryptionExpected => true;
 
     /// <inheritdoc/>
     public byte Key => SellItemToNpcRequest.Code;

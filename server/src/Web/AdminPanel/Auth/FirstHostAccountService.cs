@@ -56,6 +56,14 @@ public enum HostAccountStatus
 public sealed record HostAccountCreation(HostAccountStatus Status, string? WebsiteKey = null);
 
 /// <summary>
+/// The result of creating the first passwordless host Administrator linked to a verified Google account.
+/// </summary>
+/// <param name="Status">How it went.</param>
+/// <param name="User">The created Administrator user when <paramref name="Status"/> is <see cref="HostAccountStatus.Done"/>.</param>
+/// <param name="WebsiteKey">The plain-text website API key generated once for <c>save/api-key.txt</c>, or <c>null</c>.</param>
+public sealed record HostGoogleAccountCreation(HostAccountStatus Status, AdminUser? User = null, string? WebsiteKey = null);
+
+/// <summary>
 /// The state the host's control page needs to decide whether to show the first-account form.
 /// </summary>
 /// <param name="DatabaseReady">Whether the admin users can be read yet.</param>
@@ -209,7 +217,7 @@ public sealed class FirstHostAccountService
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The result.</returns>
     public async Task<HostAccountStatus> CreateFirstAsync(string? name, string? email, string? password, string? confirmation, CancellationToken cancellationToken = default)
-        => (await this.CreateAsync(name, email, password, confirmation, withWebsiteKey: false, cancellationToken).ConfigureAwait(false)).Status;
+        => (await this.CreateAsync(name, email, password, confirmation, withWebsiteKey: false, allowMissingEmail: false, cancellationToken).ConfigureAwait(false)).Status;
 
     /// <summary>
     /// Creates the first Administrator like <see cref="CreateFirstAsync"/> and, after it, one Administrator API key which the
@@ -222,9 +230,191 @@ public sealed class FirstHostAccountService
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The result, with the key in plain text when one was made (shown once, only to the launcher).</returns>
     public Task<HostAccountCreation> CreateFirstWithWebsiteKeyAsync(string? name, string? email, string? password, string? confirmation, CancellationToken cancellationToken = default)
-        => this.CreateAsync(name, email, password, confirmation, withWebsiteKey: true, cancellationToken);
+        => this.CreateAsync(name, email, password, confirmation, withWebsiteKey: true, allowMissingEmail: false, cancellationToken);
 
-    private async Task<HostAccountCreation> CreateAsync(string? name, string? email, string? password, string? confirmation, bool withWebsiteKey, CancellationToken cancellationToken)
+    /// <summary>
+    /// Creates the first Administrator from the minimal loopback browser form where e-mail is omitted (collected later in the setup wizard).
+    /// Non-empty e-mail values are still validated strictly.
+    /// </summary>
+    /// <param name="name">The login name.</param>
+    /// <param name="email">Optional private e-mail address.</param>
+    /// <param name="password">The password.</param>
+    /// <param name="confirmation">The password again.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The result with the one-time website API key when created.</returns>
+    internal Task<HostAccountCreation> CreateFirstBrowserWithWebsiteKeyAsync(string? name, string? email, string? password, string? confirmation, CancellationToken cancellationToken = default)
+        => this.CreateAsync(name, email, password, confirmation, withWebsiteKey: true, allowMissingEmail: true, cancellationToken);
+
+    /// <summary>
+    /// Derives a valid login name from a verified Google email address for passwordless first-host creation.
+    /// </summary>
+    /// <param name="verifiedEmail">The verified email address.</param>
+    /// <returns>A sanitized login name passing <see cref="IsValidName"/>.</returns>
+    public static string DeriveGoogleLoginName(string? verifiedEmail)
+    {
+        var raw = (verifiedEmail ?? string.Empty).Trim();
+        var at = raw.IndexOf('@', StringComparison.Ordinal);
+        var local = at > 0 ? raw[..at] : raw;
+        var plus = local.IndexOf('+', StringComparison.Ordinal);
+        if (plus > 0)
+        {
+            local = local[..plus];
+        }
+
+        var filtered = new string(local.Where(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-').ToArray()).Trim('.', '-', '_');
+        if (filtered.Length > 64)
+        {
+            filtered = filtered[..64].TrimEnd('.', '-', '_');
+        }
+
+        return IsValidName(filtered) ? filtered : "admin";
+    }
+
+    /// <summary>
+    /// Creates the first passwordless Administrator account bound to a verified Google subject and creates the
+    /// website connection API key. Rolls back the user record if external login binding fails.
+    /// </summary>
+    /// <param name="verifiedEmail">The verified email returned by the HNMO Hub OIDC relay.</param>
+    /// <param name="providerSubject">The immutable verified Google subject.</param>
+    /// <param name="externalLogins">The external login repository.</param>
+    /// <param name="saveDir">The save directory holding <c>host-account-ready.json</c>.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The creation outcome including the created user and one-time website API key.</returns>
+    public async Task<HostGoogleAccountCreation> CreateFirstGoogleWithWebsiteKeyAsync(
+        string? verifiedEmail,
+        string? providerSubject,
+        IAdminUserExternalLoginRepository externalLogins,
+        string? saveDir,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(externalLogins);
+
+        if (this.IsRateLimited())
+        {
+            return new(HostAccountStatus.RateLimited);
+        }
+
+        var email = verifiedEmail?.Trim();
+        var subject = providerSubject?.Trim();
+        if (!IsValidEmail(email))
+        {
+            return new(HostAccountStatus.InvalidEmail);
+        }
+
+        if (string.IsNullOrEmpty(subject))
+        {
+            return new(HostAccountStatus.Failed);
+        }
+
+        var loginName = DeriveGoogleLoginName(email);
+
+        await this._gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (HostAccountReadyMarker.IsReady(saveDir))
+            {
+                return new(HostAccountStatus.NotAllowed);
+            }
+
+            if (!await this._users.EnsureStorageAsync(cancellationToken).ConfigureAwait(false)
+                || !await externalLogins.EnsureStorageAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return new(HostAccountStatus.DatabaseNotReady);
+            }
+
+            // Re-checked inside the gate so concurrent Google and local setup requests cannot both succeed.
+            if (!await this._setupMode.IsActiveAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return new(HostAccountStatus.NotAllowed);
+            }
+
+            using var scope = this._scopes.CreateScope();
+            var userManager = scope.ServiceProvider.GetRequiredService<UserManager<AdminUser>>();
+            var user = new AdminUser
+            {
+                LoginName = loginName,
+                Email = email,
+                PasswordHash = string.Empty,
+                Roles = AdminRoles.Administrator,
+            };
+
+            var createResult = await userManager.CreateAsync(user).ConfigureAwait(false);
+            if (!createResult.Succeeded)
+            {
+                this._logger.LogWarning("The first Google host account could not be created: {Errors}", string.Join(' ', createResult.Errors.Select(e => e.Code)));
+                return new(HostAccountStatus.Failed);
+            }
+
+            AdminExternalLoginMutationResult bind;
+            try
+            {
+                bind = await externalLogins.BindDirectAsync(
+                    user.Id,
+                    ExternalLoginProviders.Google,
+                    subject,
+                    email!,
+                    user.Id,
+                    cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                await this.TryRollbackGoogleHostUserAsync(scope.ServiceProvider, userManager, user, "bind cancelled").ConfigureAwait(false);
+                throw;
+            }
+            catch (Exception ex)
+            {
+                await this.TryRollbackGoogleHostUserAsync(scope.ServiceProvider, userManager, user, "bind threw exception").ConfigureAwait(false);
+                this._logger.LogWarning(ex, "The first Google host account could not be bound due to an unexpected error.");
+                return new(HostAccountStatus.Failed);
+            }
+
+            if (bind.Status != AdminExternalLoginMutationStatus.Succeeded)
+            {
+                await this.TryRollbackGoogleHostUserAsync(scope.ServiceProvider, userManager, user, $"bind returned {bind.Status}").ConfigureAwait(false);
+                this._logger.LogWarning("The first Google host account could not be bound: {Status}", bind.Status);
+                return new(HostAccountStatus.Failed);
+            }
+
+            this._availability.NotifyUserCreated();
+            var disabledKeys = await this._setupMode.DisableApiKeysAsync(cancellationToken).ConfigureAwait(false);
+            this._logger.LogInformation("The first passwordless Google host account '{LoginName}' was created ({DisabledKeys} API key(s) of the setup mode disabled).", user.LoginName, disabledKeys);
+            var websiteKey = await this.TryCreateWebsiteKeyAsync(cancellationToken).ConfigureAwait(false);
+            return new(HostAccountStatus.Done, user, websiteKey);
+        }
+        finally
+        {
+            this._gate.Release();
+        }
+    }
+
+    private async Task TryRollbackGoogleHostUserAsync(
+        IServiceProvider services,
+        UserManager<AdminUser> userManager,
+        AdminUser user,
+        string reason)
+    {
+        try
+        {
+            var userStore = services.GetService<IUserStore<AdminUser>>();
+            var deleteResult = userStore is not null
+                ? await userStore.DeleteAsync(user, CancellationToken.None).ConfigureAwait(false)
+                : await userManager.DeleteAsync(user).ConfigureAwait(false);
+            if (!deleteResult.Succeeded)
+            {
+                this._logger.LogError(
+                    "Could not roll back first Google host user '{UserId}' ({Reason}): {Errors}",
+                    user.Id,
+                    reason,
+                    string.Join(' ', deleteResult.Errors.Select(e => e.Code)));
+            }
+        }
+        catch (Exception ex)
+        {
+            this._logger.LogError(ex, "Could not roll back first Google host user '{UserId}' ({Reason}).", user.Id, reason);
+        }
+    }
+
+    private async Task<HostAccountCreation> CreateAsync(string? name, string? email, string? password, string? confirmation, bool withWebsiteKey, bool allowMissingEmail, CancellationToken cancellationToken)
     {
         if (this.IsRateLimited())
         {
@@ -232,13 +422,13 @@ public sealed class FirstHostAccountService
         }
 
         name = name?.Trim();
-        email = email?.Trim();
+        email = string.IsNullOrWhiteSpace(email) ? null : email.Trim();
         if (!IsValidName(name))
         {
             return new(HostAccountStatus.InvalidName);
         }
 
-        if (!IsValidEmail(email))
+        if (!(allowMissingEmail && email is null) && !IsValidEmail(email))
         {
             return new(HostAccountStatus.InvalidEmail);
         }
