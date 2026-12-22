@@ -31,6 +31,8 @@ public class ObjectExtensionsTests
     public void NumberIsFound()
     {
         Assert.That(new Stored.CharacterClass { Number = 1 }.GetNumber(), Is.EqualTo(1));
+        Assert.That(new BasicModel.ItemDefinition { Id = Identifier, Name = "Kris", Number = 0 }.GetNumber(), Is.Zero);
+        Assert.That(new { Number = (byte)0 }.GetNumber(), Is.Zero);
         Assert.That(new { Number = (short)-5 }.GetNumber(), Is.EqualTo(-5));
         Assert.That(new { Number = (ushort)65535 }.GetNumber(), Is.EqualTo(65535));
         Assert.That(new { Number = 70000 }.GetNumber(), Is.EqualTo(70000));
@@ -44,6 +46,7 @@ public class ObjectExtensionsTests
     public void NameIsFound()
     {
         Assert.That(new Stored.CharacterClass { Name = "Dark Wizard" }.GetName(), Is.EqualTo("Dark Wizard"));
+        Assert.That(new BasicModel.ItemDefinition { Name = "Kris" }.GetName(), Is.EqualTo("Kris"));
         Assert.That(new { Description = "d", Designation = "g", Caption = "c", Name = "n" }.GetName(), Is.EqualTo("n"));
         Assert.That(new { Description = "d", Designation = "g", Caption = "c" }.GetName(), Is.EqualTo("c"));
         Assert.That(new { Description = "d", Designation = "g" }.GetName(), Is.EqualTo("g"));

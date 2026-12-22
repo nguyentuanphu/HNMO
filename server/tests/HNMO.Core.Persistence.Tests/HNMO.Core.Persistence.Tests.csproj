@@ -39,6 +39,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Core\Persistence\HNMO.Core.Persistence.csproj" />
+    <ProjectReference Include="..\..\src\Core\Persistence.SourceGenerator\HNMO.Core.Persistence.SourceGenerator.csproj" />
   </ItemGroup>
 
 </Project>

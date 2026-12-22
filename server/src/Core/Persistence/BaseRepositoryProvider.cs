@@ -10,6 +10,7 @@ using System.Threading;
 public abstract class BaseRepositoryProvider : IRepositoryProvider
 {
     private readonly Dictionary<Type, IRepository> _repositories = [];
+    private readonly Dictionary<Type, IRepository> _repositoriesOfModel = [];
     private readonly Lock _lock = new();
     private volatile bool _isInitialized;
 
@@ -17,7 +18,8 @@ public abstract class BaseRepositoryProvider : IRepositoryProvider
     public virtual IRepository? GetRepository(Type objectType)
     {
         this.EnsureInitialized();
-        return GetTypesOfSameName(objectType).Select(this._repositories.GetValueOrDefault).FirstOrDefault(x => x is not null);
+        return GetTypesOfSameName(objectType).Select(this._repositories.GetValueOrDefault).FirstOrDefault(x => x is not null)
+               ?? this._repositoriesOfModel.GetValueOrDefault(objectType);
     }
 
     /// <inheritdoc />
@@ -36,17 +38,19 @@ public abstract class BaseRepositoryProvider : IRepositoryProvider
             _ => throw new RepositoryNotFoundException(typeof(T), typeof(TRepository)),
         };
 
-    /// <summary>Registers all repositories. It is called once.</summary>
+    /// <summary>Registers all repositories. It is called once and must not ask this provider for a repository.</summary>
     protected abstract void Initialize();
 
-    /// <summary>Registers a repository for a stored type and for the type of the model with the same name.</summary>
-    /// <param name="type">The type of its objects.</param>
+    /// <summary>Registers a repository. It is meant for <see cref="Initialize"/> only, because it doesn't lock.</summary>
+    /// <param name="type">The type of its objects. A type of the model with the same name gives this repository, too, if it has no own one.</param>
     /// <param name="repository">The repository.</param>
+    /// <remarks>Unconfirmed: the name of the method, and that the first one counts if several stored types belong to the same type of the model.</remarks>
     protected void RegisterRepository(Type type, IRepository repository)
     {
-        foreach (var registeredType in GetTypesOfSameName(type))
+        this._repositories[type] = repository;
+        foreach (var modelType in GetTypesOfSameName(type).Skip(1))
         {
-            this._repositories[registeredType] = repository;
+            this._repositoriesOfModel.TryAdd(modelType, repository);
         }
     }
 

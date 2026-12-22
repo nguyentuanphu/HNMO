@@ -8,6 +8,7 @@ using System.Threading;
 
 /// <summary>Gives and deletes stored objects of one type.</summary>
 /// <typeparam name="T">The type.</typeparam>
+/// <remarks>Unconfirmed: the types and the cancellation tokens of these methods. The spec has only their names.</remarks>
 public interface IRepository<T> : IRepository
     where T : class
 {

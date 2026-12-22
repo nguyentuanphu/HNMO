@@ -13,7 +13,7 @@ using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Configuration.Quests;
 using HNMO.DataModel.Entities;
 
-/// <summary>Tests the <see cref="TypeHelper"/> with the vectors TYP-01 and TYP-02. TYP-03 needs the stored classes.</summary>
+/// <summary>Tests the <see cref="TypeHelper"/> with the vectors TYP-01 and TYP-02. TYP-03 is in the <see cref="StoredCloneTests"/>.</summary>
 [TestFixture]
 public class TypeHelperTests
 {
@@ -41,6 +41,11 @@ public class TypeHelperTests
     [TestCase(typeof(Stored.ConstValueAttribute), true)]
     [TestCase(typeof(Stored.PlugInConfiguration), true, Description = "Only the name counts.")]
     [TestCase(typeof(Stored.PlugInConfigurationExtra), false)]
+    [TestCase(typeof(BasicModel.MonsterDefinition), true)]
+    [TestCase(typeof(BasicModel.ConstValueAttribute), true)]
+    [TestCase(typeof(BasicModel.StatAttribute), false)]
+    [TestCase(typeof(BasicModel.CharacterClass), true)]
+    [TestCase(typeof(CharacterClassOfTests), false, Description = "Only the type directly below counts.")]
     public void ConfigurationTypes(Type type, bool expected) => Assert.That(type.IsConfigurationType(), Is.EqualTo(expected));
 
     /// <summary>The stored type is the one whose direct base is the type of the model.</summary>
@@ -64,6 +69,36 @@ public class TypeHelperTests
             Assert.That(TypeHelper.GetPersistentTypeOf(first, typeof(Thing)), Is.EqualTo(first.GetType("First.Thing")).And.Not.Null);
             Assert.That(TypeHelper.GetPersistentTypeOf(second, typeof(Thing)), Is.EqualTo(second.GetType("Second.Thing")).And.Not.Null);
         }
+    }
+
+    /// <summary>TYP-02: Each assembly has its own registry.</summary>
+    [Test]
+    public void RegistriesAreSeparate()
+    {
+        var first = CreateAssembly("FirstWithRegistry", typeof(Registry));
+        var second = CreateAssembly("SecondWithRegistry", typeof(OtherRegistry));
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.That(TypeHelper.GetPersistentTypeOf(first, typeof(Thing)), Is.EqualTo(typeof(Stored.Thing)));
+            Assert.That(TypeHelper.GetPersistentTypeOf(second, typeof(Thing)), Is.EqualTo(typeof(Other.Thing)));
+        }
+    }
+
+    /// <summary>A type which is further below isn't a stored type.</summary>
+    [Test]
+    public void OnlyTheDirectBaseCounts()
+    {
+        Assert.That(TypeHelper.GetPersistentTypeOf(typeof(TypeHelperTests).Assembly, typeof(DataModel.Entities.Account)), Is.Null);
+        Assert.That(typeof(AccountOfTests).BaseType!.BaseType, Is.EqualTo(typeof(DataModel.Entities.Account)));
+    }
+
+    /// <summary>The factory of a registry has no arguments, so it isn't used when there are some.</summary>
+    [Test]
+    public void ArgumentsAreNotLostWithARegistry()
+    {
+        var assembly = CreateAssembly("WithArguments", typeof(ValueRegistry));
+        var definition = new AttributeDefinition(Guid.NewGuid(), "Level", string.Empty);
+        Assert.That(((ConstValueAttribute)TypeHelper.CreateNew(assembly, typeof(ConstValueAttribute), 2.5f, definition)).Value, Is.EqualTo(2.5f));
     }
 
     /// <summary>The registry of the assembly is asked before its types are searched.</summary>
@@ -111,4 +146,24 @@ public class TypeHelperTests
         /// <inheritdoc />
         public IReadOnlyList<PersistentType> Types { get; } = [new PersistentType<Stored.Thing>(() => Created)];
     }
+
+    /// <summary>The registry of another assembly.</summary>
+    public sealed class OtherRegistry : IPersistentTypeRegistry
+    {
+        /// <inheritdoc />
+        public IReadOnlyList<PersistentType> Types { get; } = [new PersistentType<Other.Thing>(() => new Other.Thing())];
+    }
+
+    /// <summary>A registry with a type whose factory gives another value.</summary>
+    public sealed class ValueRegistry : IPersistentTypeRegistry
+    {
+        /// <inheritdoc />
+        public IReadOnlyList<PersistentType> Types { get; } = [new PersistentType<Stored.ConstValueAttribute>(() => new Stored.ConstValueAttribute(1, new AttributeDefinition()))];
+    }
+
+    /// <summary>Is two steps above the model.</summary>
+    public class CharacterClassOfTests : BasicModel.CharacterClass;
+
+    /// <summary>Is two steps above the model.</summary>
+    public class AccountOfTests : BasicModel.Account;
 }

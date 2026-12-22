@@ -21,7 +21,7 @@ public class AdapterTests
         var raw = new List<string>();
         var adapter = new CollectionAdapter<string, string>(raw);
         var changes = new List<string>();
-        adapter.CollectionChanged += (sender, args) => changes.Add(Describe(sender == adapter, args));
+        adapter.CollectionChanged += (sender, args) => changes.Add($"{Describe(sender == adapter, args)} ={raw.Count}");
 
         adapter.Add("alpha");
         adapter.Add("beta");
@@ -33,7 +33,7 @@ public class AdapterTests
         adapter.Add("gamma");
         Assert.That(adapter.Remove("delta"), Is.False);
         Assert.That(adapter.Remove("gamma"), Is.True);
-        Assert.That(changes, Is.EqualTo(new[] { "True Add +alpha -", "True Add +beta -", "True Remove + -alpha,beta", "True Add +gamma -", "True Remove + -gamma" }));
+        Assert.That(changes, Is.EqualTo(new[] { "True Add +alpha - =1", "True Add +beta - =2", "True Remove + -alpha,beta =0", "True Add +gamma - =1", "True Remove + -gamma =0" }), "A change is told after it was made.");
     }
 
     /// <summary>ADP-02: Other objects than the stored ones are never in the collection and can't be added.</summary>
@@ -120,6 +120,7 @@ public class AdapterTests
         Assert.That(value, Is.SameAs(this._first));
         adapter[1] = this._second;
         Assert.That(raw, Has.Count.EqualTo(2));
+        Assert.That(adapter, Has.Count.EqualTo(2));
         Assert.That(adapter[1], Is.SameAs(this._first));
         Assert.That(adapter.Remove(1), Is.True);
         Assert.That(raw, Has.Count.EqualTo(1));
@@ -190,6 +191,9 @@ public class AdapterTests
         adapter.Clear();
         Assert.That(text, Is.Empty);
         Assert.That(adapter, Has.Count.Zero);
+        text = "unchanged";
+        adapter.Clear();
+        Assert.That(text, Is.Empty, "Clearing always writes, also without values.");
     }
 
     /// <summary>Empty parts are skipped, the separator can be another one, and the culture doesn't matter.</summary>

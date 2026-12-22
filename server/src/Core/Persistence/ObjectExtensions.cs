@@ -21,8 +21,8 @@ public static class ObjectExtensions
     /// <param name="item">The object.</param>
     /// <returns>The name.</returns>
     /// <remarks>
-    /// Unconfirmed: properties without a text are skipped. The spec also mentions an own text for a quest state and for a constant value,
-    /// but not what it says.
+    /// Unconfirmed: properties without a text are skipped. The spec also mentions attribute definitions, constant values and quest states
+    /// as special cases, but not what they give. A definition gives its designation here, and the two others their usual text.
     /// </remarks>
     public static string GetName(this object item)
         => NameProperties.Select(x => GetText(GetValue(item, x))).FirstOrDefault(x => !string.IsNullOrEmpty(x)) ?? item.ToString() ?? string.Empty;

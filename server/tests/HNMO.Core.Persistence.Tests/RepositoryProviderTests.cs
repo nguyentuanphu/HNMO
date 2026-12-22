@@ -40,6 +40,34 @@ public class RepositoryProviderTests
         Assert.That(provider.GetRepository(requested), isFound ? Is.SameAs(provider.Repository) : Is.Null);
     }
 
+    /// <summary>REP-02 with the real classes.</summary>
+    [Test]
+    public void RepositoryOfTheAccountsIsFound()
+    {
+        var provider = new Provider(typeof(BasicModel.Account));
+        Assert.That(provider.GetRepository(typeof(DataModel.Entities.Account)), Is.SameAs(provider.Repository));
+        Assert.That(provider.GetRepository<DataModel.Entities.Account>(), Is.TypeOf<RepositoryAdapter<DataModel.Entities.Account>>());
+        Assert.That(provider.GetRepository(typeof(BasicModel.Character)), Is.Null);
+    }
+
+    /// <summary>A repository never answers for another stored type of the same name, and the registered type itself comes first.</summary>
+    /// <param name="registered">The registered types.</param>
+    /// <param name="requested">The requested type.</param>
+    /// <param name="expected">The index of the expected repository, or -1.</param>
+    [TestCase(new[] { typeof(Stored.Thing) }, typeof(Other.Thing), -1)]
+    [TestCase(new[] { typeof(Thing), typeof(Stored.Thing) }, typeof(Thing), 0)]
+    [TestCase(new[] { typeof(Stored.Thing), typeof(Thing) }, typeof(Thing), 1)]
+    [TestCase(new[] { typeof(Thing), typeof(Stored.Thing) }, typeof(Stored.Thing), 1)]
+    [TestCase(new[] { typeof(Stored.Thing), typeof(Third.Thing) }, typeof(Stored.Thing), 0)]
+    [TestCase(new[] { typeof(Stored.Thing), typeof(Third.Thing) }, typeof(Third.Thing), 1)]
+    [TestCase(new[] { typeof(Thing) }, typeof(Third.Thing), 0, Description = "Two steps down.")]
+    [TestCase(new[] { typeof(Third.Thing) }, typeof(Thing), 0, Description = "Two steps up.")]
+    public void EachStoredTypeHasItsOwnRepository(Type[] registered, Type requested, int expected)
+    {
+        var provider = new Provider(registered);
+        Assert.That(provider.GetRepository(requested), expected < 0 ? Is.Null : Is.SameAs(provider.Repositories[expected]));
+    }
+
     /// <summary>REP-02: The generic request gives an adapter, which hands everything on.</summary>
     /// <returns>The task.</returns>
     [Test]
@@ -87,11 +115,13 @@ public class RepositoryProviderTests
         Assert.That(typeof(RepositoryNotFoundException).BaseType, Is.EqualTo(typeof(Exception)));
     }
 
-    private sealed class Provider(Type registered) : BaseRepositoryProvider
+    private sealed class Provider(params Type[] registered) : BaseRepositoryProvider
     {
         private int _initializations;
 
-        public ThingRepository Repository { get; } = new();
+        public ThingRepository[] Repositories { get; } = [.. registered.Select(_ => new ThingRepository())];
+
+        public ThingRepository Repository => this.Repositories[0];
 
         public int Initializations => this._initializations;
 
@@ -99,7 +129,10 @@ public class RepositoryProviderTests
         {
             Interlocked.Increment(ref this._initializations);
             Thread.Sleep(1);
-            this.RegisterRepository(registered, this.Repository);
+            for (var i = 0; i < registered.Length; i++)
+            {
+                this.RegisterRepository(registered[i], this.Repositories[i]);
+            }
         }
     }
 
