@@ -92,6 +92,19 @@ public static class PlayerTestHelper
     }
 
     /// <summary>
+    /// Gets a test player who enters the world with the specified character.
+    /// </summary>
+    /// <param name="gameContext">The game context.</param>
+    /// <param name="character">The character.</param>
+    /// <returns>The test player.</returns>
+    public static async ValueTask<Player> CreatePlayerAsync(IGameContext gameContext, Character character)
+    {
+        var player = new TestPlayer(gameContext);
+        await EnterWorldAsync(player, character).ConfigureAwait(false);
+        return player;
+    }
+
+    /// <summary>
     /// Creates a character of a minimal character class on the map with the number 0, which is sufficient for test players.
     /// </summary>
     /// <param name="gameContext">The game context.</param>

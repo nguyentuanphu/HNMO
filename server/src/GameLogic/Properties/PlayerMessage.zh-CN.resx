@@ -42,4 +42,19 @@
   <data name="TimedBoostStarted" xml:space="preserve">
     <value>你的{0}已生效，直到时间结束，离线时也会计时。</value>
   </data>
+  <data name="TalismanPlaceSaved" xml:space="preserve">
+    <value>位置已保存。再次使用护身符即可返回。</value>
+  </data>
+  <data name="TalismanNoPlaceOfDeath" xml:space="preserve">
+    <value>目前没有可返回的死亡地点。</value>
+  </data>
+  <data name="TalismanNotUsableHere" xml:space="preserve">
+    <value>无法在此处使用护身符。</value>
+  </data>
+  <data name="CashShopGoblinPointsReceived" xml:space="preserve">
+    <value>您获得了 {0} 点哥布林点数。</value>
+  </data>
+  <data name="TalismanAlreadyInUse" xml:space="preserve">
+    <value>另一个移动护身符正在使用中。</value>
+  </data>
 </root>

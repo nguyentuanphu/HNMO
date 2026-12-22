@@ -17,6 +17,7 @@ import type { MonsterCatalog } from './monsterData.js';
 import { buxConvert } from '../formats.js';
 import { hellasTooltipLines } from './kalima.js';
 import { pentagramTooltipFor } from './pentagram.js';
+import { talismanTooltipLines } from './talismans.js';
 import { currentLanguage } from '../i18n.js';
 import { SOCKET_EMPTY, socketBytes } from './socketBytes.js';
 import { realmFeatures } from './seasonNineClient.js';
@@ -1450,6 +1451,7 @@ export function tooltipLines(item: Item, character: TooltipCharacter | null = nu
   writer.writeLayoutLines('name');
   writer.writeLayoutLines('itemCases');
   writer.writeDescription(false);
+  writer.lines.push(...talismanTooltipLines(item).map((text) => line(text, 'blue')));
   writer.writeLayoutLines('description');
   writer.writeLayoutLines('classes');
   optionLines(item, context, slots, writer.lines);

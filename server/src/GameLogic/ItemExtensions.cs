@@ -83,6 +83,14 @@ public static class ItemExtensions
     }
 
     /// <summary>
+    /// Determines whether the item gives its power-ups while it's in the bag, like the figurines and charms of the
+    /// cash shop: it can't be worn, but has power-ups.
+    /// </summary>
+    /// <param name="item">The item.</param>
+    /// <returns><c>true</c>, if the item gives its power-ups in the bag; otherwise, <c>false</c>.</returns>
+    public static bool IsBagCharm(this Item item) => item.Definition is { ItemSlot: null } definition && definition.BasePowerUpAttributes?.Count > 0;
+
+    /// <summary>
     /// Determines whether this instance is ancient.
     /// </summary>
     /// <param name="item">The item.</param>

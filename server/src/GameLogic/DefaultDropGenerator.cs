@@ -127,7 +127,8 @@ public partial class DefaultDropGenerator : IDropGenerator
             money = (uint)Math.Max(1, Math.Round(money * totalZenMult));
         }
 
-        var totalItemMult = mapItemMult * bonusItemMult * serverDropMult;
+        var ownItemMult = 1.0f + Math.Max(0, player.Attributes?[Stats.ItemDropRateBonus] ?? 0);
+        var totalItemMult = mapItemMult * bonusItemMult * serverDropMult * ownItemMult;
         if (totalItemMult > 1.0001)
         {
             var extraRolls = (int)Math.Floor(totalItemMult - 1.0);

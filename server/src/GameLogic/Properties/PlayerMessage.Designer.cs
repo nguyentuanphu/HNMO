@@ -3383,5 +3383,20 @@ namespace HNMO.GameLogic.Properties {
                 return ResourceManager.GetString("TimedBoostStarted", resourceCulture);
             }
         }
+
+        /// <summary>Gets the localized TalismanPlaceSaved text.</summary>
+        public static string TalismanPlaceSaved => ResourceManager.GetString("TalismanPlaceSaved", resourceCulture);
+
+        /// <summary>Gets the localized TalismanNoPlaceOfDeath text.</summary>
+        public static string TalismanNoPlaceOfDeath => ResourceManager.GetString("TalismanNoPlaceOfDeath", resourceCulture);
+
+        /// <summary>Gets the localized TalismanNotUsableHere text.</summary>
+        public static string TalismanNotUsableHere => ResourceManager.GetString("TalismanNotUsableHere", resourceCulture);
+
+        /// <summary>Gets the localized TalismanAlreadyInUse text.</summary>
+        public static string TalismanAlreadyInUse => ResourceManager.GetString("TalismanAlreadyInUse", resourceCulture);
+
+        /// <summary>Gets the localized CashShopGoblinPointsReceived text.</summary>
+        public static string CashShopGoblinPointsReceived => ResourceManager.GetString("CashShopGoblinPointsReceived", resourceCulture);
     }
 }

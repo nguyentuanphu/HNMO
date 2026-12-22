@@ -54,7 +54,7 @@ public class CashShopCatalogPageTests
 
         var configuration = new BasicModel.CashShopConfiguration { ScriptSaleZone = 512, ScriptYear = 2012, ScriptYearId = 84 };
         configuration.Packages.Add(CreatePackage(10, "Jewel bundle", isForSale: true, new ItemDefinition(), TimeSpan.Zero));
-        configuration.Packages.Add(CreatePackage(20, "Pet for a day", isForSale: false, new ItemDefinition(), TimeSpan.FromDays(1)));
+        configuration.Packages.Add(CreatePackage(20, "Pet for a day", isForSale: false, new ItemDefinition { Durability = 5 }, TimeSpan.FromDays(1)));
         this._gameConfiguration = new BasicModel.GameConfiguration { CashShopConfiguration = configuration };
         this._gameConfiguration.PlugInConfigurations.Add(new BasicModel.PlugInConfiguration
         {

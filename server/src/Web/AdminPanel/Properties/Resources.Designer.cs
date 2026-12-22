@@ -17125,5 +17125,8 @@ namespace HNMO.Web.AdminPanel.Properties {
 
         /// <summary>Looks up a localized string.</summary>
         public static string NavShowAdvancedTools => ResourceManager.GetString("NavShowAdvancedTools", resourceCulture)!;
+
+        /// <summary>Gets the localized AccountCoinHistoryPackageBonus text.</summary>
+        public static string AccountCoinHistoryPackageBonus => ResourceManager.GetString("AccountCoinHistoryPackageBonus", resourceCulture);
     }
 }

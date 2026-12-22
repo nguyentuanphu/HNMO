@@ -175,6 +175,11 @@ public class Stats
     public static AttributeDefinition ItemDurabilityProtection { get; } = new(new Guid("7232B55F-9680-41F7-98AC-3172E66FCABE"), "Item Durability Protection", "If it's greater than 0, the equipped items of the player, except pets, don't lose durability. It's set by the Talisman of Item Protection.");
 
     /// <summary>
+    /// Gets the item drop rate bonus attribute definition, e.g. 0.2 for 20 % more item drops by the Worn Horseshoe.
+    /// </summary>
+    public static AttributeDefinition ItemDropRateBonus { get; } = new(new Guid("5C1D7E0B-6E0A-4B7B-9A52-3D0B8C1F6A74"), "Item Drop Rate Bonus", "The bonus of the item drops of monsters killed by the player, e.g. 0.2 for 20 % more item drops. It's set by the Worn Horseshoe.");
+
+    /// <summary>
     /// Gets the current health attribute definition.
     /// </summary>
     public static AttributeDefinition CurrentHealth { get; } = new(new Guid("20686FFD-7A96-4BE2-9889-2A4DD9FF5A25"), "Current Health", string.Empty);

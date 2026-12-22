@@ -1236,4 +1236,19 @@ Inventory Extensions: {18}</value>
   <data name="TimedBoostStarted" xml:space="preserve">
     <value>Your {0} is active until its time runs out, also while you are offline.</value>
   </data>
+  <data name="TalismanPlaceSaved" xml:space="preserve">
+    <value>The place was saved. Use the talisman again to return to it.</value>
+  </data>
+  <data name="TalismanNoPlaceOfDeath" xml:space="preserve">
+    <value>There is no place of death to return to yet.</value>
+  </data>
+  <data name="TalismanNotUsableHere" xml:space="preserve">
+    <value>You can't use the talisman here.</value>
+  </data>
+  <data name="CashShopGoblinPointsReceived" xml:space="preserve">
+    <value>You received {0} Goblin Points.</value>
+  </data>
+  <data name="TalismanAlreadyInUse" xml:space="preserve">
+    <value>Another Talisman of Mobility is already in use.</value>
+  </data>
 </root>

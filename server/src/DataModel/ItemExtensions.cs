@@ -139,6 +139,12 @@ public static class ItemExtensions
             return 1;
         }
 
+        if (definition is { Group: 13, Number: 70 })
+        {
+            // The Talisman of Mobility: its durability is the step (save the place, return), not a number of pieces.
+            return 1;
+        }
+
         return Math.Clamp(StackLimit?.Invoke(item) ?? definition.Durability, 1, byte.MaxValue);
     }
 
