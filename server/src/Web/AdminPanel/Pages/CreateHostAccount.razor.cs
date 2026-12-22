@@ -22,7 +22,6 @@ public partial class CreateHostAccount : IAsyncDisposable
 {
     private const string ScriptPath = "./_content/HNMO.Web.AdminPanel/js/createHostAccount.js";
 
-    private bool _isVi;
     private bool _isFromAfar;
     private bool _redirecting;
     private bool _dbReady;
@@ -49,11 +48,6 @@ public partial class CreateHostAccount : IAsyncDisposable
     [SupplyParameterFromQuery(Name = "offline")]
     public string? OfflineQuery { get; set; }
 
-    /// <summary>Gets or sets an optional UI language override (<c>en</c>/<c>vi</c>) for initial SSR rendering.</summary>
-    [Parameter]
-    [SupplyParameterFromQuery(Name = "lang")]
-    public string? LangQuery { get; set; }
-
     [Inject]
     private IServiceProvider ServiceProvider { get; set; } = null!;
 
@@ -72,15 +66,14 @@ public partial class CreateHostAccount : IAsyncDisposable
     [Inject]
     private ILogger<CreateHostAccount> Logger { get; set; } = null!;
 
+    private static bool IsVi => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
     private Operations.AdminAuditSettings? AuditSettings => this.ServiceProvider.GetService<Operations.AdminAuditSettings>();
 
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
         await base.OnInitializedAsync().ConfigureAwait(true);
-        this._isVi = string.Equals(this.LangQuery, "vi", StringComparison.OrdinalIgnoreCase)
-            || (!string.Equals(this.LangQuery, "en", StringComparison.OrdinalIgnoreCase)
-                && CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase));
         this._hubDisabled = DeveloperHubAddress.Url.Length == 0;
         this._openOffline = this._hubDisabled
             || string.Equals(this.OfflineQuery, "1", StringComparison.OrdinalIgnoreCase)
@@ -95,7 +88,7 @@ public partial class CreateHostAccount : IAsyncDisposable
                 : null;
             this._initialStatusMessage = AdminGoogleAuthService.GetLocalizedHubErrorMessage(
                 this._initialErrorCode,
-                this._isVi,
+                IsVi,
                 this._initialReasonCode);
             if (isVerifyError
                 || string.Equals(this._initialErrorCode, "google-unavailable", StringComparison.OrdinalIgnoreCase)

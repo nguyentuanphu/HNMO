@@ -8,9 +8,10 @@ const script = readFileSync(new URL('../../../server/src/Web/AdminPanel/Scripts/
 test('create-host-account page exposes English and Vietnamese translations only and legacy /control UI is gone', () => {
   assert.equal(existsSync(new URL('../public/control.html', import.meta.url)), false);
   assert.equal(existsSync(new URL('../src/controlPage.ts', import.meta.url)), false);
-  assert.match(razor, /\bid="langEn"/);
-  assert.match(razor, /\bid="langVi"/);
-  assert.doesNotMatch(razor, /\bid="lang(?:De|Zh)"/);
+  // The login layout has no language switch, so the page shows the shared one instead of its own buttons.
+  assert.equal([...razor.matchAll(/<LanguageSwitch \/>/g)].length, 1);
+  assert.doesNotMatch(razor + script, /\blang(?:En|Vi|De|Zh)\b/);
+  assert.doesNotMatch(script, /hnmo_lang/);
 
   const copyBlock = script.slice(script.indexOf('const COPY'), script.indexOf('interface HostClaimWindow'));
   const definedKeys = new Set([...copyBlock.matchAll(/^\s*([a-zA-Z0-9_]+):\s*\[/gm)].map(m => m[1]));
