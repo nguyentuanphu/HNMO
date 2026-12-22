@@ -15,6 +15,8 @@ internal sealed record HostWindowCountdownDto(int Minutes);
 
 internal sealed record HostRecentEvent(string Time, string Message);
 
+internal sealed record HostWindowStartupInfo(string Stage, int Percent, string Phase, string Text, bool FirstRun, int ElapsedSeconds, string? Error);
+
 internal static class HostRecentEvents
 {
     private const int MaxEntries = 24;
@@ -884,16 +886,14 @@ internal static class ControlEndpoints
                 hostAccountReady,
                 startup = snap is null
                     ? null
-                    : new
-                    {
-                        stage = snap.Stage.ToString().ToLowerInvariant(),
-                        percent = snap.Stage is StartupStage.Ready or StartupStage.Idle ? 100 : Math.Clamp(snap.Percent, 0, 99),
-                        phase = snap.Stage is StartupStage.Ready or StartupStage.Idle ? "ready" : GameLauncher.PhaseKey(snap.Phase),
-                        text = snap.Text,
-                        firstRun = snap.FirstRun,
-                        elapsedSeconds = (int)Math.Max(0, snap.Elapsed.TotalSeconds),
-                        error = snap.Error,
-                    },
+                    : new HostWindowStartupInfo(
+                        snap.Stage.ToString().ToLowerInvariant(),
+                        snap.Stage is StartupStage.Ready or StartupStage.Idle ? 100 : Math.Clamp(snap.Percent, 0, 99),
+                        snap.Stage is StartupStage.Ready or StartupStage.Idle ? "ready" : GameLauncher.PhaseKey(snap.Phase),
+                        snap.Text,
+                        snap.FirstRun,
+                        (int)Math.Max(0, snap.Elapsed.TotalSeconds),
+                        snap.Error),
             });
         });
 
