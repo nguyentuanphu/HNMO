@@ -1872,6 +1872,30 @@ internal static class ControlEndpoints
                 : Results.NotFound(new { ok = false, message = "Snapshot not found. / Không tìm thấy bản chụp khôi phục." });
         });
 
+        app.MapGet("/api/control/old-worlds", async (HttpContext ctx) => HasHostToken(ctx)
+            ? Results.Ok(new { oldWorlds = launcher is null ? [] : await launcher.ListOldWorldsAsync(ctx.RequestAborted).ConfigureAwait(false) })
+            : Forbidden());
+
+        app.MapPost("/api/control/old-worlds/delete", async (HttpContext ctx, OldWorldDeleteRequest req) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            try
+            {
+                return launcher is not null && await launcher.DeleteOldWorldAsync(req.Name, hostStopping).ConfigureAwait(false)
+                    ? Results.Ok(new { ok = true, message = "The old copy was deleted. / Đã xoá bản cũ." })
+                    : Results.NotFound(new { ok = false, message = "There's no such old copy. / Không có bản cũ này.", messageEn = "There's no such old copy.", messageVi = "Không có bản cũ này." });
+            }
+            catch (InvalidOperationException ex)
+            {
+                logger.LogWarning(ex, "The old copy {Name} couldn't be deleted.", req.Name);
+                return Results.Conflict(new { ok = false, message = "The old copy couldn't be deleted; the log says why. / Chưa xoá được bản cũ; nhật ký có ghi lý do.", messageEn = "The old copy couldn't be deleted; the log says why.", messageVi = "Chưa xoá được bản cũ; nhật ký có ghi lý do." });
+            }
+        });
+
         app.MapGet("/api/control/updates", async (HttpContext ctx) =>
         {
             if (!HasHostToken(ctx))

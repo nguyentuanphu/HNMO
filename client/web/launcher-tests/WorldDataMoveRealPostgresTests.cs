@@ -49,6 +49,11 @@ public sealed class WorldDataMoveRealPostgresTests
                         Console.WriteLine("HNMO-MOVE {\"step\":\"done\",\"done\":0,\"total\":0,\"result\":{\"ok\":false,\"reason\":\"" + behavior + "\"}}");
                         return 1;
                     }
+                    // The server program creates its database at the first start.
+                    var create = new ProcessStartInfo(cfg[1], "-h 127.0.0.1 -p " + cfg[2] + " -U postgres -d postgres -q -c \"CREATE DATABASE hnmo\"");
+                    create.UseShellExecute = false;
+                    create.EnvironmentVariables["PGPASSWORD"] = Environment.GetEnvironmentVariable("DB_ADMIN_PW");
+                    using (var psql = Process.Start(create)) { psql.WaitForExit(); }
                     var psi = new ProcessStartInfo(cfg[1], "-h 127.0.0.1 -p " + cfg[2] + " -U postgres -d hnmo -v ON_ERROR_STOP=1 -q -f moved.sql");
                     psi.UseShellExecute = false;
                     psi.EnvironmentVariables["PGPASSWORD"] = Environment.GetEnvironmentVariable("DB_ADMIN_PW");
@@ -302,6 +307,49 @@ public sealed class WorldDataMoveRealPostgresTests
         });
     }
 
+    /// <summary>Only the copies which were set aside are listed, and only they can be deleted.</summary>
+    [Test]
+    public async Task OnlyOldWorldsAreListedAndDeletedAsync()
+    {
+        await using var host = await Host.CreateAsync(seasonSix: true).ConfigureAwait(false);
+        await host.StartAsync().ConfigureAwait(false);
+        foreach (var name in new[] { "hnmo_old_20261222120000", "hnmo_s6_old_20261222130000", "hnmo_s6_old_20261399000000", "hnmo_s6_old_copy", "other_old_20261222120000" })
+        {
+            await host.ExecAsync($"CREATE DATABASE {name};").ConfigureAwait(false);
+        }
+
+        var list = await host.Launcher.ListOldWorldsAsync(CancellationToken.None).ConfigureAwait(false);
+        Assert.That(list.Select(old => (old.Name, old.IsSeasonSixOnly)), Is.EqualTo(new[] { ("hnmo_s6_old_20261222130000", true), ("hnmo_old_20261222120000", false) }));
+        Assert.That(list.Select(old => old.SizeBytes), Is.All.Positive);
+        foreach (var name in new[] { "hnmo", "hnmo_s6", "hnmo_s6_old_copy", "other_old_20261222120000", "x\"; DROP DATABASE hnmo; --" })
+        {
+            Assert.That(await host.Launcher.DeleteOldWorldAsync(name, CancellationToken.None).ConfigureAwait(false), Is.False, name);
+        }
+
+        Assert.That(await host.Launcher.DeleteOldWorldAsync(list[0].Name, CancellationToken.None).ConfigureAwait(false), Is.True);
+        Assert.That((await host.Launcher.ListOldWorldsAsync(CancellationToken.None).ConfigureAwait(false)).Single().Name, Is.EqualTo("hnmo_old_20261222120000"));
+    }
+
+    /// <summary>A new installation begins in the new mode at its first start, and stays there.</summary>
+    [Test]
+    public async Task ANewInstallationBeginsInTheNewModeAsync()
+    {
+        await using var host = await Host.CreateAsync(seasonSix: true, newInstall: true).ConfigureAwait(false);
+        await host.StartAsync().ConfigureAwait(false);
+        var first = host.Events();
+        Assert.Multiple(() =>
+        {
+            Assert.That(first.Take(2), Is.EqualTo(new[] { "START shared", "MOVE s6 1" }));
+            Assert.That(first.Skip(2), Is.EquivalentTo(new[] { "START s6", "START s9" }));
+            Assert.That(host.Settings().StandaloneSharedHostMode, Is.True);
+            Assert.That(host.Launcher.DescribeWorldDataMove(), Is.Null);
+        });
+        await host.StopAsync().ConfigureAwait(false);
+        host.ClearEvents();
+        await host.StartAsync().ConfigureAwait(false);
+        Assert.That(host.Events(), Is.EquivalentTo(new[] { "START shared", "START s6", "START s9" }));
+    }
+
     /// <summary>A shared host which doesn't start costs the host nothing.</summary>
     [Test]
     public async Task WithoutTheSharedHostTheGamesOpenInTheOldModeAsync()
@@ -532,7 +580,7 @@ public sealed class WorldDataMoveRealPostgresTests
 
         public string SettingsPath => Path.Combine(this.SaveDir, HostSettingsStore.FileName);
 
-        public static async Task<Host> CreateAsync(bool seasonSix)
+        public static async Task<Host> CreateAsync(bool seasonSix, bool newInstall = false)
         {
             var bin = Lifecycle.PostgresBin();
             var folder = Lifecycle.NewTempFolder("hnmo-move");
@@ -572,6 +620,12 @@ public sealed class WorldDataMoveRealPostgresTests
             };
             var host = new Host(bin, folder, options);
 
+            if (newInstall)
+            {
+                options.MovesWorldData = true;
+                return host;
+            }
+
             // A save of the old mode: one start without the move, and then the world of Season 6.3.
             await host.StartAsync().ConfigureAwait(false);
             await Lifecycle.ExecSqlAsync(bin, database, "postgres", "SELECT 1;").ConfigureAwait(false);
@@ -607,6 +661,8 @@ public sealed class WorldDataMoveRealPostgresTests
             Assert.That(settings, Is.Not.Null);
             return settings!;
         }
+
+        public Task ExecAsync(string sql) => Lifecycle.ExecSqlAsync(this._bin, this.Options.DatabasePort, "postgres", sql);
 
         public async Task StartAsync()
         {

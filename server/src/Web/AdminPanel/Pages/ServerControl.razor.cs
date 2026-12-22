@@ -29,6 +29,8 @@ public partial class ServerControl : ComponentBase, IDisposable
     private ControlStatusDto? _status;
     private List<PortStatusDto> _ports = [];
     private string? _confirmRestoreFile;
+    private IReadOnlyList<OldWorldDto> _oldWorlds = [];
+    private OldWorldDto? _confirmDeleteOldWorld;
     private string? _restoreAnywayFile;
     private string? _lastMessageKey;
     private string? _error;
@@ -94,6 +96,7 @@ public partial class ServerControl : ComponentBase, IDisposable
         }
 
         await this.RefreshAsync(false).ConfigureAwait(true);
+        await this.LoadOldWorldsAsync().ConfigureAwait(true);
         _ = this.PollAsync();
     }
 
@@ -596,6 +599,44 @@ public partial class ServerControl : ComponentBase, IDisposable
                 null => null,
             };
 
+    private static string OldWorldTime(OldWorldDto old)
+        => ControlOperations.FormatSydneyTime(new DateTimeOffset(DateTime.SpecifyKind(old.AtUtc, DateTimeKind.Utc)))[..16];
+
+    private async Task LoadOldWorldsAsync()
+    {
+        if (this._status is null)
+        {
+            return;
+        }
+
+        try
+        {
+            using var request = CreateLauncherRequest(HttpMethod.Get, "/api/control/old-worlds");
+            using var response = await this.Http.SendAsync(request, this._stop.Token).ConfigureAwait(true);
+            this._oldWorlds = response.IsSuccessStatusCode
+                && await response.Content.ReadAsStringAsync(this._stop.Token).ConfigureAwait(true) is { Length: > 0 } json
+                && System.Text.Json.JsonSerializer.Deserialize<OldWorldsDto>(json, System.Text.Json.JsonSerializerOptions.Web)?.OldWorlds is { } oldWorlds
+                    ? oldWorlds
+                    : [];
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            this._oldWorlds = [];
+        }
+    }
+
+    private async Task DeleteOldWorldAsync()
+    {
+        if (this._confirmDeleteOldWorld is not { } old)
+        {
+            return;
+        }
+
+        this._confirmDeleteOldWorld = null;
+        await this.PostActionAsync("/api/control/old-worlds/delete", L("The old copy was deleted.", "Đã xoá bản cũ."), new { name = old.Name }).ConfigureAwait(true);
+        await this.LoadOldWorldsAsync().ConfigureAwait(true);
+    }
+
     private async Task RollbackSnapshotAsync(string snapshotId) =>
         await this.PostActionAsync(
             "/api/control/restore-snapshots/rollback",
@@ -757,6 +798,10 @@ public partial class ServerControl : ComponentBase, IDisposable
     private sealed record SecondaryDto(string Season, string Name, bool Enabled, bool Running, string? DownReason);
 
     private sealed record BackupDto(string FileName, long SizeBytes, IReadOnlyList<string>? Databases = null, bool? SeparateSeasonSix = null);
+
+    private sealed record OldWorldsDto(IReadOnlyList<OldWorldDto>? OldWorlds);
+
+    private sealed record OldWorldDto(string Name, bool IsSeasonSixOnly, DateTime AtUtc, long SizeBytes);
 
     private sealed record DiskDto(long FreeMb);
 

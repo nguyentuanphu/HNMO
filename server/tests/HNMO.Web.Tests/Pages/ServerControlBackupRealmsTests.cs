@@ -87,6 +87,26 @@ public sealed class ServerControlBackupRealmsTests
         Assert.That(handler.RestoreBodies[1], Does.Contain("\"allowMissingRealms\":true").And.Contain("hnmo-backup-20261219-140000.zip"));
     }
 
+    /// <summary>The copies which HNMO kept are listed with date and size; one is only deleted after a second click.</summary>
+    [Test]
+    public void OldWorldsAreListedAndDeletedOnlyAfterAsking()
+    {
+        var handler = new LauncherStub();
+        using var context = NewContext();
+        using var client = new HttpClient(handler);
+        var page = context.Render<ServerControl>(p => p.Add(c => c.Client, client));
+        page.WaitForState(() => page.FindAll(".server-control-old-world").Count == 2, TimeSpan.FromSeconds(10));
+        var rows = page.FindAll(".server-control-old-world").Select(row => row.TextContent).ToList();
+        Assert.That(rows[0], Does.Contain("2026-12-23 00:12").And.Contain("Season 6.3 and the accounts").And.Contain("12.0 MB"));
+        Assert.That(rows[1], Does.Contain("2026-12-22 23:00").And.Not.Contain("accounts"));
+
+        page.FindAll(".server-control-old-world button")[1].Click();
+        Assert.That(handler.Deleted, Is.Empty);
+        page.Find("#server-control-old-world-yes").Click();
+        page.WaitForState(() => page.FindAll(".server-control-old-world").Count == 1, TimeSpan.FromSeconds(10));
+        Assert.That(handler.Deleted, Is.EqualTo(new[] { "hnmo_s6_old_20261222120000" }));
+    }
+
     private static BunitContext NewContext()
     {
         var context = new BunitContext();
@@ -99,6 +119,8 @@ public sealed class ServerControlBackupRealmsTests
     private sealed class LauncherStub : HttpMessageHandler
     {
         public List<string> RestoreBodies { get; } = [];
+
+        public List<string> Deleted { get; } = [];
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -113,6 +135,23 @@ public sealed class ServerControlBackupRealmsTests
                 return body.Contains("allowMissingRealms\":true", StringComparison.Ordinal)
                     ? Json(HttpStatusCode.OK, """{"ok":true,"dbRestored":true,"message":"Backup and database restored."}""")
                     : Json(HttpStatusCode.Conflict, """{"ok":false,"messageKey":"restoreMissingRealms","message":"This backup has no copy of hnmo_s9.","missingDatabases":["hnmo_s9"]}""");
+            }
+
+            if (request.RequestUri!.AbsolutePath == "/api/control/old-worlds/delete")
+            {
+                using var body = System.Text.Json.JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken).ConfigureAwait(false));
+                this.Deleted.Add(body.RootElement.GetProperty("name").GetString()!);
+                return Json(HttpStatusCode.OK, """{"ok":true}""");
+            }
+
+            if (request.RequestUri.AbsolutePath == "/api/control/old-worlds")
+            {
+                var rows = new[]
+                {
+                    """{"name":"hnmo_old_20261222131200","isSeasonSixOnly":false,"atUtc":"2026-12-22T13:12:00Z","sizeBytes":12582912}""",
+                    """{"name":"hnmo_s6_old_20261222120000","isSeasonSixOnly":true,"atUtc":"2026-12-22T12:00:00Z","sizeBytes":1048576}""",
+                };
+                return Json(HttpStatusCode.OK, $$"""{"oldWorlds":[{{string.Join(',', rows.Where(row => !this.Deleted.Any(row.Contains)))}}]}""");
             }
 
             return Json(HttpStatusCode.OK, Status);

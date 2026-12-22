@@ -70,6 +70,8 @@ using HNMO.Interfaces;
 [JsonSerializable(typeof(WorldDataMoveState))]
 [JsonSerializable(typeof(WorldDataMoveReport))]
 [JsonSerializable(typeof(WorldDataMoveView))]
+[JsonSerializable(typeof(OldWorldDeleteRequest))]
+[JsonSerializable(typeof(IReadOnlyList<OldWorldView>))]
 [JsonSerializable(typeof(HostWindowStartupInfo))]
 [JsonSerializable(typeof(UpdateFile))]
 [JsonSerializable(typeof(UpdateManifest))]
