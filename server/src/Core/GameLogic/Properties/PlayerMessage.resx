@@ -1,0 +1,1279 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AccountChatBannedResult" xml:space="preserve">
+    <value>The account {0} can't chat for {1} minutes.</value>
+    <comment>{0} = account, {1} = minutes</comment>
+  </data>
+  <data name="AccountHasBeenBanned" xml:space="preserve">
+    <value>The account {0} has been banned.</value>
+    <comment>{0} = account</comment>
+  </data>
+  <data name="AccountNotFound" xml:space="preserve">
+    <value>There is no account {0}.</value>
+    <comment>{0} = account</comment>
+  </data>
+  <data name="AccountOfHasBeenBanned" xml:space="preserve">
+    <value>The account of {0} has been banned.</value>
+    <comment>{0} = character</comment>
+  </data>
+  <data name="AccountPropertyNotFound" xml:space="preserve">
+    <value>An account has no value called {0}.</value>
+    <comment>{0} = name</comment>
+  </data>
+  <data name="AddingMultiplePointsWhileMiniGameNotAllowed" xml:space="preserve">
+    <value>You can't add several points at once during an event.</value>
+  </data>
+  <data name="AllianceChatMirrored" xml:space="preserve">
+    <value>The chat of your alliance is mirrored to Discord. Members who linked their Discord user can read and write it there.</value>
+  </data>
+  <data name="AlreadyInDuel" xml:space="preserve">
+    <value>You are already in a duel.</value>
+  </data>
+  <data name="ArgumentInvalidType" xml:space="preserve">
+    <value>The value {0} is not valid for {1}.</value>
+    <comment>{0} = value, {1} = argument</comment>
+  </data>
+  <data name="AtlansNoRiding" xml:space="preserve">
+    <value>You can't ride this mount in Atlans.</value>
+  </data>
+  <data name="AttributeNotAvailable" xml:space="preserve">
+    <value>Your character has no attribute {0}.</value>
+    <comment>{0} = attribute</comment>
+  </data>
+  <data name="AvailableLanguagesCaption" xml:space="preserve">
+    <value>You can choose these languages: {0}</value>
+    <comment>{0} = list</comment>
+  </data>
+  <data name="AwardMoneyFailByFullInventory" xml:space="preserve">
+    <value>You can't receive {0} Zen because you already carry too much.</value>
+    <comment>{0} = amount</comment>
+  </data>
+  <data name="BloodCastleArchangelAquiredMessageFormat" xml:space="preserve">
+    <value>{0} has picked up the archangel's weapon.</value>
+    <comment>{0} = character</comment>
+  </data>
+  <data name="BloodCastleCrystalStatusDestroyed" xml:space="preserve">
+    <value>The crystal statue is destroyed.</value>
+  </data>
+  <data name="CantDeleteGuildMember" xml:space="preserve">
+    <value>You can't delete a character who is in a guild.</value>
+  </data>
+  <data name="CantEnterEventWithItem" xml:space="preserve">
+    <value>You can't enter the event while you wear {0}.</value>
+    <comment>{0} = item</comment>
+  </data>
+  <data name="CantEquipItemDuringEvent" xml:space="preserve">
+    <value>You can't put on this item during the event.</value>
+  </data>
+  <data name="CantResetStatsNotInSafezone" xml:space="preserve">
+    <value>You can only reset your stats in a safe zone.</value>
+  </data>
+  <data name="CantResetStatsWithEquippedItems" xml:space="preserve">
+    <value>Take off all items before you reset your stats.</value>
+  </data>
+  <data name="CantResetStatsWithOpenedWindows" xml:space="preserve">
+    <value>Close all windows before you reset your stats.</value>
+  </data>
+  <data name="CantResetWithOpenedWindows" xml:space="preserve">
+    <value>Close all windows before you reset.</value>
+  </data>
+  <data name="CashShopCharacterClassUnlocked" xml:space="preserve">
+    <value>You can now create characters of the class {0}.</value>
+    <comment>{0} = class</comment>
+  </data>
+  <data name="CashShopInventoryExtended" xml:space="preserve">
+    <value>Your inventory has more space now.</value>
+  </data>
+  <data name="CashShopVaultExtended" xml:space="preserve">
+    <value>Your vault has more space now.</value>
+  </data>
+  <data name="CharacterHasNoStatAttribute" xml:space="preserve">
+    <value>This character has no stat {0}.</value>
+    <comment>{0} = stat</comment>
+  </data>
+  <data name="CharacterInfoAccountNameFormat" xml:space="preserve">
+    <value>Account: {0}</value>
+    <comment>{0} = account</comment>
+  </data>
+  <data name="CharacterInfoFormat" xml:space="preserve">
+    <value>{0}: {1}</value>
+    <comment>{0} = name of the value, {1} = value</comment>
+  </data>
+  <data name="CharacterNameAlreadyExists" xml:space="preserve">
+    <value>This name is already taken.</value>
+  </data>
+  <data name="CharacterNameIsRequired" xml:space="preserve">
+    <value>Please enter the name of a character.</value>
+  </data>
+  <data name="CharacterNameRequired" xml:space="preserve">
+    <value>The name of the character is missing.</value>
+  </data>
+  <data name="CharacterNotFound" xml:space="preserve">
+    <value>There is no character {0}.</value>
+    <comment>{0} = character</comment>
+  </data>
+  <data name="CharacterNotStrongEnoughMessage" xml:space="preserve">
+    <value>Your level is too low for this place.</value>
+  </data>
+  <data name="CharacterTooStrongMessage" xml:space="preserve">
+    <value>Your level is too high for this place.</value>
+  </data>
+  <data name="CharacterWithNameAlreadyExists" xml:space="preserve">
+    <value>There is already a character {0}.</value>
+    <comment>{0} = character</comment>
+  </data>
+  <data name="ChatBanMinutesRemaining" xml:space="preserve">
+    <value>You can chat again in {0} minutes.</value>
+    <comment>{0} = minutes</comment>
+  </data>
+  <data name="ChatBanRemoved" xml:space="preserve">
+    <value>The account {0} can chat again.</value>
+    <comment>{0} = account</comment>
+  </data>
+  <data name="ChatBanSecondsRemaining" xml:space="preserve">
+    <value>You can chat again in {0} seconds.</value>
+    <comment>{0} = seconds</comment>
+  </data>
+  <data name="ChatSpamWarning" xml:space="preserve">
+    <value>You are writing too fast. Please wait a moment.</value>
+  </data>
+  <data name="CommandDoesNotExist" xml:space="preserve">
+    <value>There is no command {0}.</value>
+    <comment>{0} = command</comment>
+  </data>
+  <data name="CommandExtensionsArgumentInvalidType" xml:space="preserve">
+    <value>The value of {0} has the wrong form. It needs: {1}</value>
+    <comment>{0} = argument, {1} = type</comment>
+  </data>
+  <data name="CommandExtensionsInvalidArgumentCount" xml:space="preserve">
+    <value>The number of values is wrong. Use it like this: {0}</value>
+    <comment>{0} = usage</comment>
+  </data>
+  <data name="CommandExtensions_RequiredArgumentMissing" xml:space="preserve">
+    <value>The value {0} is missing.</value>
+    <comment>{0} = argument</comment>
+  </data>
+  <data name="CommandNeedsArguments" xml:space="preserve">
+    <value>This command needs more information. Use it like this: {0}</value>
+    <comment>{0} = usage</comment>
+  </data>
+  <data name="CommandResultPlayerDisconnected" xml:space="preserve">
+    <value>{0} has been disconnected.</value>
+    <comment>{0} = character</comment>
+  </data>
+  <data name="CrywolfAltarCooldown" xml:space="preserve">
+    <value>This altar can't be used yet. Please wait a moment.</value>
+  </data>
+  <data name="CrywolfAltarNotAvailable" xml:space="preserve">
+    <value>This altar can't be used now.</value>
+  </data>
+  <data name="CrywolfAttackStartsInMinutes" xml:space="preserve">
+    <value>The attack on Crywolf starts in {0} minutes.</value>
+    <comment>{0} = minutes</comment>
+  </data>
+  <data name="CrywolfAttackStartsInSeconds" xml:space="preserve">
+    <value>The attack on Crywolf starts in {0} seconds.</value>
+    <comment>{0} = seconds</comment>
+  </data>
+  <data name="CrywolfBalgassAlive" xml:space="preserve">
+    <value>Balgass is still alive.</value>
+  </data>
+  <data name="CrywolfBalgassAppeared" xml:space="preserve">
+    <value>Balgass has appeared!</value>
+  </data>
+  <data name="CrywolfBalgassDefeated" xml:space="preserve">
+    <value>Balgass has been defeated!</value>
+  </data>
+  <data name="CrywolfBalgassKilled" xml:space="preserve">
+    <value>{0} has killed Balgass!</value>
+    <comment>{0} = character</comment>
+  </data>
+  <data name="CrywolfBarrierCreated" xml:space="preserve">
+    <value>The barrier around the wolf statue is up.</value>
+  </data>
+  <data name="CrywolfBarrierDisappeared" xml:space="preserve">
+    <value>The barrier around the wolf statue is gone.</value>
+  </data>
+  <data name="CrywolfBarrierStatus" xml:space="preserve">
+    <value>Strength of the barrier: {0} %</value>
+    <comment>{0} = percent</comment>
+  </data>
+  <data name="CrywolfBattleOnOtherServer" xml:space="preserve">
+    <value>The battle for Crywolf takes place on server {0}.</value>
+    <comment>{0} = server</comment>
+  </data>
+  <data name="CrywolfContractAttempt" xml:space="preserve">
+    <value>You begin a contract with the altar. Don't move.</value>
+  </data>
+  <data name="CrywolfContractAttemptInfo" xml:space="preserve">
+    <value>{0} begins a contract with altar {1}.</value>
+    <comment>{0} = character, {1} = altar</comment>
+  </data>
+  <data name="CrywolfContractCancelled" xml:space="preserve">
+    <value>The contract with the altar was broken off.</value>
+  </data>
+  <data name="CrywolfContractMounted" xml:space="preserve">
+    <value>Get off your mount before you begin a contract.</value>
+  </data>
+  <data name="CrywolfContractRequirement" xml:space="preserve">
+    <value>Only elves from level {0} can make a contract with an altar.</value>
+    <comment>{0} = level</comment>
+  </data>
+  <data name="CrywolfContractValid" xml:space="preserve">
+    <value>Your contract with the altar is valid. Stay here and protect it.</value>
+  </data>
+  <data name="CrywolfContractValidToOthers" xml:space="preserve">
+    <value>{0} now protects altar {1}.</value>
+    <comment>{0} = character, {1} = altar</comment>
+  </data>
+  <data name="CrywolfContractWrongPosition" xml:space="preserve">
+    <value>Stand on the altar to begin a contract.</value>
+  </data>
+  <data name="CrywolfContractsStartInMinutes" xml:space="preserve">
+    <value>The altars open in {0} minutes.</value>
+    <comment>{0} = minutes</comment>
+  </data>
+  <data name="CrywolfContractsStartInSeconds" xml:space="preserve">
+    <value>The altars open in {0} seconds.</value>
+    <comment>{0} = seconds</comment>
+  </data>
+  <data name="CrywolfCurrentScore" xml:space="preserve">
+    <value>Your score: {0}</value>
+    <comment>{0} = score</comment>
+  </data>
+  <data name="CrywolfDarkElfKilled" xml:space="preserve">
+    <value>{0} has killed a dark elf.</value>
+    <comment>{0} = character</comment>
+  </data>
+  <data name="CrywolfDefenseFailed" xml:space="preserve">
+    <value>Crywolf has fallen.</value>
+  </data>
+  <data name="CrywolfDefenseSucceeded" xml:space="preserve">
+    <value>Crywolf has been defended!</value>
+  </data>
+  <data name="CrywolfNoAltarContracted" xml:space="preserve">
+    <value>No elf protects an altar. The wolf statue has no barrier.</value>
+  </data>
+  <data name="CrywolfNotActive" xml:space="preserve">
+    <value>There is no battle for Crywolf now.</value>
+  </data>
+  <data name="CrywolfNotify1" xml:space="preserve">
+    <value>The army of Balgass is moving towards Crywolf.</value>
+  </data>
+  <data name="CrywolfNotify2" xml:space="preserve">
+    <value>Crywolf needs defenders. Elves, go to the altars!</value>
+  </data>
+  <data name="CrywolfProceeds" xml:space="preserve">
+    <value>The battle for Crywolf goes on. Time left: {0} minutes</value>
+    <comment>{0} = minutes</comment>
+  </data>
+  <data name="CrywolfRankResult" xml:space="preserve">
+    <value>Your rank: {0}. You get {1} experience.</value>
+    <comment>{0} = rank, {1} = experience</comment>
+  </data>
+  <data name="CrywolfReady" xml:space="preserve">
+    <value>Get ready to defend Crywolf.</value>
+  </data>
+  <data name="CrywolfRunsOnOtherServer" xml:space="preserve">
+    <value>The event of Crywolf already runs on another server.</value>
+  </data>
+  <data name="CrywolfStart" xml:space="preserve">
+    <value>The battle for Crywolf has begun!</value>
+  </data>
+  <data name="CrywolfStatueAttack" xml:space="preserve">
+    <value>The wolf statue is under attack!</value>
+  </data>
+  <data name="DatabaseInterruptedLogInAgain" xml:space="preserve">
+    <value>The connection to the database was interrupted. Please log in again.</value>
+  </data>
+  <data name="DisconnectedByAdmin" xml:space="preserve">
+    <value>An administrator has disconnected you.</value>
+  </data>
+  <data name="DisconnectedByGameMaster" xml:space="preserve">
+    <value>A game master has disconnected you.</value>
+  </data>
+  <data name="DiscordLinkCode" xml:space="preserve">
+    <value>Your code to link Discord is {0}. In Discord, choose the command /link of the bot from the list and enter the code within {1} minutes.</value>
+    <comment>{0} = code, {1} = minutes</comment>
+  </data>
+  <data name="DiscordLinkCodeCooldown" xml:space="preserve">
+    <value>Please wait {0} seconds before you ask for a new code.</value>
+    <comment>{0} = seconds</comment>
+  </data>
+  <data name="DiscordLinked" xml:space="preserve">
+    <value>Your account is linked to the Discord user {0}, who appears as {1}. Use /discord unlink to remove the link.</value>
+    <comment>{0} = user, {1} = shown name</comment>
+  </data>
+  <data name="DiscordNotLinked" xml:space="preserve">
+    <value>Your account isn't linked to Discord. Use /discord link to get a code for linking.</value>
+  </data>
+  <data name="DiscordNotifications" xml:space="preserve">
+    <value>Direct messages in Discord about: {0}. Turn them on or off with /discord notify login, letter or friend.</value>
+    <comment>{0} = list</comment>
+  </data>
+  <data name="DiscordUnlinked" xml:space="preserve">
+    <value>Your account isn't linked to Discord anymore.</value>
+  </data>
+  <data name="DoppelgangerIceWalkerAppeared" xml:space="preserve">
+    <value>The ice walker has appeared!</value>
+  </data>
+  <data name="DoppelgangerIceWalkerEscaped" xml:space="preserve">
+    <value>The ice walker has escaped.</value>
+  </data>
+  <data name="DoppelgangerIceWalkerKilled" xml:space="preserve">
+    <value>The ice walker has been killed.</value>
+  </data>
+  <data name="DuelBattleBeginsInSecondsFormat" xml:space="preserve">
+    <value>The duel begins in {0} seconds.</value>
+    <comment>{0} = seconds</comment>
+  </data>
+  <data name="DuelChannelIsFull" xml:space="preserve">
+    <value>This duel already has the most spectators possible.</value>
+  </data>
+  <data name="DuelRequestMustBeOnSameMap" xml:space="preserve">
+    <value>Both players must be on the same map for a duel.</value>
+  </data>
+  <data name="DurationMustBeLongerThan0" xml:space="preserve">
+    <value>The duration must be longer than 0.</value>
+  </data>
+  <data name="EquipmentHasChangedMessage" xml:space="preserve">
+    <value>Your equipment has changed. Please try again.</value>
+  </data>
+  <data name="ErrorDuringSendingLetter" xml:space="preserve">
+    <value>The letter couldn't be sent.</value>
+  </data>
+  <data name="EventMapCreatedOnEntranceWithoutTimetable" xml:space="preserve">
+    <value>The map of this event opens when somebody enters, so it needs no timetable.</value>
+  </data>
+  <data name="EventNotImplementedYet" xml:space="preserve">
+    <value>This event doesn't exist yet.</value>
+  </data>
+  <data name="GensBattleZoneMembersOnly" xml:space="preserve">
+    <value>Only members of a gens can enter this battle zone.</value>
+  </data>
+  <data name="GensContributionGainedFormat" xml:space="preserve">
+    <value>You have gained {0} contribution points.</value>
+    <comment>{0} = points</comment>
+  </data>
+  <data name="GensContributionLostFormat" xml:space="preserve">
+    <value>You have lost {0} contribution points.</value>
+    <comment>{0} = points</comment>
+  </data>
+  <data name="GensKillAbuseLimitFormat" xml:space="preserve">
+    <value>You have beaten {0} too often. You get no more contribution points for it.</value>
+    <comment>{0} = character</comment>
+  </data>
+  <data name="GensKillAbuseWarningFormat" xml:space="preserve">
+    <value>You have beaten {0} several times. Soon you will get no more contribution points for it.</value>
+    <comment>{0} = character</comment>
+  </data>
+  <data name="GensNoPartyInBattleZone" xml:space="preserve">
+    <value>Parties aren't possible in the battle zone.</value>
+  </data>
+  <data name="GensNoPartyWithOtherGens" xml:space="preserve">
+    <value>You can't be in a party with members of the other gens.</value>
+  </data>
+  <data name="GensPartyLeftInBattleZone" xml:space="preserve">
+    <value>You have left your party, because parties aren't possible in the battle zone.</value>
+  </data>
+  <data name="GensRequiredToCreateGuild" xml:space="preserve">
+    <value>You must belong to a gens to create a guild.</value>
+  </data>
+  <data name="GoblinPointsForPlayTime" xml:space="preserve">
+    <value>You get {0} Goblin Points for your play time.</value>
+    <comment>{0} = points</comment>
+  </data>
+  <data name="GuildChatMirrored" xml:space="preserve">
+    <value>The chat of your guild is mirrored to Discord. Members who linked their Discord user can read and write it there.</value>
+  </data>
+  <data name="GuildDisconnectResult" xml:space="preserve">
+    <value>{0} members of the guild {1} have been disconnected.</value>
+    <comment>{0} = number, {1} = guild</comment>
+  </data>
+  <data name="GuildNotFound" xml:space="preserve">
+    <value>There is no guild {0}.</value>
+    <comment>{0} = guild</comment>
+  </data>
+  <data name="GuildOwnsCastleCantDisband" xml:space="preserve">
+    <value>Your guild owns the castle and can't be given up now.</value>
+  </data>
+  <data name="HappyHourEventHasBeenStarted" xml:space="preserve">
+    <value>Happy hour has begun!</value>
+  </data>
+  <data name="HostUpdateRestartInMinutes" xml:space="preserve">
+    <value>The server restarts for an update in {0} minutes.</value>
+    <comment>{0} = minutes</comment>
+  </data>
+  <data name="HostUpdateRestartNow" xml:space="preserve">
+    <value>The server now restarts for an update. Please come back in a few minutes.</value>
+  </data>
+  <data name="IllusionTempleBattleStartedMessage" xml:space="preserve">
+    <value>The battle in the illusion temple has begun!</value>
+  </data>
+  <data name="IllusionTempleRelicDroppedFormat" xml:space="preserve">
+    <value>{0} has lost the relic.</value>
+    <comment>{0} = character</comment>
+  </data>
+  <data name="IllusionTempleRelicPickedUpFormat" xml:space="preserve">
+    <value>{0} has the relic now.</value>
+    <comment>{0} = character</comment>
+  </data>
+  <data name="IllusionTempleScoreFormat" xml:space="preserve">
+    <value>{0} has brought the relic back. Score: {1} : {2}</value>
+    <comment>{0} = character, {1} = points of the first team, {2} = points of the second team</comment>
+  </data>
+  <data name="IllusionTempleStatueSpawnedMessage" xml:space="preserve">
+    <value>The statue with the relic has appeared!</value>
+  </data>
+  <data name="ImperialGuardianLevelTooLow" xml:space="preserve">
+    <value>You need at least level {0} for the empire guardians.</value>
+    <comment>{0} = level</comment>
+  </data>
+  <data name="InvalidCharacterLevel" xml:space="preserve">
+    <value>The level must be between {0} and {1}.</value>
+    <comment>{0} = minimum, {1} = maximum</comment>
+  </data>
+  <data name="InvalidLevelUpPoints" xml:space="preserve">
+    <value>The number of points must be between {0} and {1}.</value>
+    <comment>{0} = minimum, {1} = maximum</comment>
+  </data>
+  <data name="InvalidLostMap" xml:space="preserve">
+    <value>This lost map isn't valid.</value>
+  </data>
+  <data name="InvalidMasterLevelUpPoints" xml:space="preserve">
+    <value>The number of master points must be between {0} and {1}.</value>
+    <comment>{0} = minimum, {1} = maximum</comment>
+  </data>
+  <data name="InvalidMerchantId" xml:space="preserve">
+    <value>{0} isn't a valid number of a merchant.</value>
+    <comment>{0} = number</comment>
+  </data>
+  <data name="InvalidMoneyAmount" xml:space="preserve">
+    <value>The amount must be between {0} and {1}.</value>
+    <comment>{0} = minimum, {1} = maximum</comment>
+  </data>
+  <data name="InvalidResetsAmount" xml:space="preserve">
+    <value>The number of resets must be 0 or higher.</value>
+  </data>
+  <data name="InvalidResetsWithLimits" xml:space="preserve">
+    <value>The number of resets must be between {0} and {1}.</value>
+    <comment>{0} = minimum, {1} = maximum</comment>
+  </data>
+  <data name="InvalidStatValue" xml:space="preserve">
+    <value>{0} isn't a valid value.</value>
+    <comment>{0} = value</comment>
+  </data>
+  <data name="InvalidStatValueRange" xml:space="preserve">
+    <value>The value must be between {0} and {1}.</value>
+    <comment>{0} = minimum, {1} = maximum</comment>
+  </data>
+  <data name="InvasionMonsterDefeated" xml:space="preserve">
+    <value>{0} has defeated {1}!</value>
+    <comment>{0} = character, {1} = monster</comment>
+  </data>
+  <data name="InventoryFull" xml:space="preserve">
+    <value>Your inventory is full.</value>
+  </data>
+  <data name="InventoryNotEnoughSpace" xml:space="preserve">
+    <value>Your inventory hasn't enough space.</value>
+  </data>
+  <data name="ItemBoxRequiresLevel" xml:space="preserve">
+    <value>You need at least level {0} to open this box.</value>
+    <comment>{0} = level</comment>
+  </data>
+  <data name="ItemCannotBeDropped" xml:space="preserve">
+    <value>This item can't be dropped.</value>
+  </data>
+  <data name="ItemCannotBeRepaired" xml:space="preserve">
+    <value>This item can't be repaired.</value>
+  </data>
+  <data name="ItemCannotBeSoldInPersonalStore" xml:space="preserve">
+    <value>This item can't be sold in your own shop.</value>
+  </data>
+  <data name="ItemCannotBeSoldToNpc" xml:space="preserve">
+    <value>This item can't be sold to merchants.</value>
+  </data>
+  <data name="ItemCannotBeStored" xml:space="preserve">
+    <value>This item can't be put into the vault.</value>
+  </data>
+  <data name="ItemCannotBeTraded" xml:space="preserve">
+    <value>This item can't be traded.</value>
+  </data>
+  <data name="ItemCreatedResult" xml:space="preserve">
+    <value>Created: {0}</value>
+    <comment>{0} = item</comment>
+  </data>
+  <data name="ItemDoesNotBelongToYou" xml:space="preserve">
+    <value>This item doesn't belong to you.</value>
+  </data>
+  <data name="ItemEffectNotFound" xml:space="preserve">
+    <value>The effect of this item is missing in the configuration.</value>
+  </data>
+  <data name="ItemGroupNumberNotExists" xml:space="preserve">
+    <value>There is no item with group {0} and number {1}.</value>
+    <comment>{0} = group, {1} = number</comment>
+  </data>
+  <data name="ItemIsBoundToInventoryOfCharacter" xml:space="preserve">
+    <value>This item is bound to the inventory of your character.</value>
+  </data>
+  <data name="ItemLevelExceeded" xml:space="preserve">
+    <value>The level of this item can be {0} at most.</value>
+    <comment>{0} = level</comment>
+  </data>
+  <data name="ItemUnknown" xml:space="preserve">
+    <value>This item is unknown.</value>
+  </data>
+  <data name="KalimaEntranceNotFound" xml:space="preserve">
+    <value>There is no way into Kalima for you.</value>
+  </data>
+  <data name="KanturuBarrierOpening" xml:space="preserve">
+    <value>The barrier in Kanturu opens.</value>
+  </data>
+  <data name="KanturuBothMayaHandsAppeared" xml:space="preserve">
+    <value>Both hands of Maya have appeared!</value>
+  </data>
+  <data name="KanturuDefeat" xml:space="preserve">
+    <value>The battle in Kanturu is lost.</value>
+  </data>
+  <data name="KanturuMayaHandsFallen" xml:space="preserve">
+    <value>The hands of Maya have been destroyed!</value>
+  </data>
+  <data name="KanturuMayaLeftHandAppeared" xml:space="preserve">
+    <value>The left hand of Maya has appeared!</value>
+  </data>
+  <data name="KanturuMayaRightHandAppeared" xml:space="preserve">
+    <value>The right hand of Maya has appeared!</value>
+  </data>
+  <data name="KanturuMayaRises" xml:space="preserve">
+    <value>Maya awakes!</value>
+  </data>
+  <data name="KanturuNightmareAppeared" xml:space="preserve">
+    <value>Nightmare has appeared!</value>
+  </data>
+  <data name="KanturuNightmareGuardiansAppeared" xml:space="preserve">
+    <value>The guardians of Nightmare have appeared!</value>
+  </data>
+  <data name="KanturuNightmareTeleport2" xml:space="preserve">
+    <value>Nightmare flees to a second place!</value>
+  </data>
+  <data name="KanturuNightmareTeleport3" xml:space="preserve">
+    <value>Nightmare flees to a third place!</value>
+  </data>
+  <data name="KanturuNightmareTeleport4" xml:space="preserve">
+    <value>Nightmare flees to its last place!</value>
+  </data>
+  <data name="KanturuPhase1Cleared" xml:space="preserve">
+    <value>The first part of the battle is won!</value>
+  </data>
+  <data name="KanturuPhase1Start" xml:space="preserve">
+    <value>The first part of the battle begins. Kill all monsters!</value>
+  </data>
+  <data name="KanturuPhase2Cleared" xml:space="preserve">
+    <value>The second part of the battle is won!</value>
+  </data>
+  <data name="KanturuPhase2Start" xml:space="preserve">
+    <value>The second part of the battle begins. Kill all monsters!</value>
+  </data>
+  <data name="KanturuPhase3Start" xml:space="preserve">
+    <value>The third part of the battle begins. Kill all monsters!</value>
+  </data>
+  <data name="KanturuRequiredItemDestroyed" xml:space="preserve">
+    <value>The item which you need for Kanturu is broken.</value>
+  </data>
+  <data name="KanturuTowerClosed" xml:space="preserve">
+    <value>The tower of Kanturu is closed.</value>
+  </data>
+  <data name="KanturuTowerClosingWarning" xml:space="preserve">
+    <value>The tower of Kanturu closes in {0} minutes.</value>
+    <comment>{0} = minutes</comment>
+  </data>
+  <data name="KanturuTowerConquered" xml:space="preserve">
+    <value>The tower of Kanturu is open for {0} hours.</value>
+    <comment>{0} = hours</comment>
+  </data>
+  <data name="KanturuVictory" xml:space="preserve">
+    <value>Nightmare is defeated. The battle in Kanturu is won!</value>
+  </data>
+  <data name="KillAllMonstersFormat" xml:space="preserve">
+    <value>Kill all monsters! {0} are left.</value>
+    <comment>{0} = number</comment>
+  </data>
+  <data name="LanguageChanged" xml:space="preserve">
+    <value>Your language is now {0}.</value>
+    <comment>{0} = language</comment>
+  </data>
+  <data name="LetterInvalid" xml:space="preserve">
+    <value>This letter isn't valid.</value>
+  </data>
+  <data name="LevelInformation" xml:space="preserve">
+    <value>Level: {0}</value>
+    <comment>{0} = level</comment>
+  </data>
+  <data name="LevelTooLowToEnterMap" xml:space="preserve">
+    <value>You need at least level {0} to enter this map.</value>
+    <comment>{0} = level</comment>
+  </data>
+  <data name="LevelUpCongrats" xml:space="preserve">
+    <value>Congratulations, you have reached level {0}!</value>
+    <comment>{0} = level</comment>
+  </data>
+  <data name="LevelUpPointsInfo" xml:space="preserve">
+    <value>Free points: {0}</value>
+    <comment>{0} = points</comment>
+  </data>
+  <data name="LoginAttemptWarning" xml:space="preserve">
+    <value>Somebody else has tried to log in to your account.</value>
+  </data>
+  <data name="LoginNameRequired" xml:space="preserve">
+    <value>Please enter the name of an account.</value>
+  </data>
+  <data name="MapIsNotActive" xml:space="preserve">
+    <value>This map isn't open.</value>
+  </data>
+  <data name="MapNotFound" xml:space="preserve">
+    <value>There is no map {0}.</value>
+    <comment>{0} = map</comment>
+  </data>
+  <data name="MasterLevelInfo" xml:space="preserve">
+    <value>Master level: {0}</value>
+    <comment>{0} = level</comment>
+  </data>
+  <data name="MasterLevelUpCongrats" xml:space="preserve">
+    <value>Congratulations, you have reached master level {0}!</value>
+    <comment>{0} = level</comment>
+  </data>
+  <data name="MasterLevelUpPointsInfo" xml:space="preserve">
+    <value>Free master points: {0}</value>
+    <comment>{0} = points</comment>
+  </data>
+  <data name="MaximumAttributeValueReachedFormat" xml:space="preserve">
+    <value>{0} can't be higher than {1}.</value>
+    <comment>{0} = stat, {1} = maximum</comment>
+  </data>
+  <data name="MaximumResetsReached" xml:space="preserve">
+    <value>You have reached the highest number of resets: {0}</value>
+    <comment>{0} = maximum</comment>
+  </data>
+  <data name="MiniGameCantStartWithLessThanPlayers" xml:space="preserve">
+    <value>The event needs at least {0} players and doesn't start.</value>
+    <comment>{0} = number</comment>
+  </data>
+  <data name="MiniGameCharacterLevelTooHighFormat" xml:space="preserve">
+    <value>Your level is too high for {0}. The highest level is {1}.</value>
+    <comment>{0} = event, {1} = level</comment>
+  </data>
+  <data name="MiniGameCharacterLevelTooLowFormat" xml:space="preserve">
+    <value>Your level is too low for {0}. You need at least level {1}.</value>
+    <comment>{0} = event, {1} = level</comment>
+  </data>
+  <data name="MiniGameEnterFailed" xml:space="preserve">
+    <value>You couldn't enter the event.</value>
+  </data>
+  <data name="MiniGameEntranceFeeRequiredFormat" xml:space="preserve">
+    <value>You need {0} Zen to enter {1}.</value>
+    <comment>{0} = amount, {1} = event</comment>
+  </data>
+  <data name="MiniGameForceRestartFormat" xml:space="preserve">
+    <value>{0} is ended and starts again.</value>
+    <comment>{0} = event</comment>
+  </data>
+  <data name="MiniGameForceStartInitiatedFormat" xml:space="preserve">
+    <value>{0} is being started.</value>
+    <comment>{0} = event</comment>
+  </data>
+  <data name="MiniGameForceStartUnavailableFormat" xml:space="preserve">
+    <value>{0} can't be started now.</value>
+    <comment>{0} = event</comment>
+  </data>
+  <data name="MiniGameNotConfigured" xml:space="preserve">
+    <value>This event isn't set up on this server.</value>
+  </data>
+  <data name="MiniGameNotDuringGuildWar" xml:space="preserve">
+    <value>You can't enter an event during a guild war.</value>
+  </data>
+  <data name="MiniGameNotOpenFormat" xml:space="preserve">
+    <value>{0} isn't open now.</value>
+    <comment>{0} = event</comment>
+  </data>
+  <data name="MiniGamePlayerKillersCantEnter" xml:space="preserve">
+    <value>Player killers can't enter this event.</value>
+  </data>
+  <data name="MiniGameStartsInMinutesFormat" xml:space="preserve">
+    <value>{0} starts in {1} minutes.</value>
+    <comment>{0} = event, {1} = minutes</comment>
+  </data>
+  <data name="MiniGameTicketRequired" xml:space="preserve">
+    <value>You need the right ticket to enter.</value>
+  </data>
+  <data name="MissingMapRequirement" xml:space="preserve">
+    <value>You are missing something to enter this map: {0}</value>
+    <comment>{0} = requirement</comment>
+  </data>
+  <data name="MoneyInfo" xml:space="preserve">
+    <value>Zen: {0}</value>
+    <comment>{0} = amount</comment>
+  </data>
+  <data name="MonsterCreatedByGameMaster" xml:space="preserve">
+    <value>{0} has been created. Its number is {1}.</value>
+    <comment>{0} = monster, {1} = number of the object</comment>
+  </data>
+  <data name="MonsterNotFoundById" xml:space="preserve">
+    <value>There is no monster with the number {0} on this map.</value>
+    <comment>{0} = number of the object</comment>
+  </data>
+  <data name="MonsterNotFoundByNumber" xml:space="preserve">
+    <value>There is no kind of monster with the number {0}.</value>
+    <comment>{0} = number of the kind</comment>
+  </data>
+  <data name="MossGambleDisabled" xml:space="preserve">
+    <value>The merchant sells nothing now. Come back later.</value>
+  </data>
+  <data name="MossGambleWon" xml:space="preserve">
+    <value>{0} was lucky at the merchant and got: {1}</value>
+    <comment>{0} = character, {1} = item</comment>
+  </data>
+  <data name="MovedByGameMaster" xml:space="preserve">
+    <value>A game master has moved you.</value>
+  </data>
+  <data name="MovedPlayerResult" xml:space="preserve">
+    <value>{0} is now on {1} at {2}, {3}.</value>
+    <comment>{0} = character, {1} = map, {2} = x, {3} = y</comment>
+  </data>
+  <data name="MuHelperAlreadyRunning" xml:space="preserve">
+    <value>The helper is already running.</value>
+  </data>
+  <data name="MuHelperCantHandleStatus" xml:space="preserve">
+    <value>The helper can't be changed now.</value>
+  </data>
+  <data name="MuHelperIsDisabled" xml:space="preserve">
+    <value>The helper is switched off on this server.</value>
+  </data>
+  <data name="MuHelperMaximumLevel" xml:space="preserve">
+    <value>The helper only works up to level {0}.</value>
+    <comment>{0} = level</comment>
+  </data>
+  <data name="MuHelperMinimumLevel" xml:space="preserve">
+    <value>The helper works from level {0}.</value>
+    <comment>{0} = level</comment>
+  </data>
+  <data name="MuHelperRequiresMoney" xml:space="preserve">
+    <value>You need {0} Zen for the helper.</value>
+    <comment>{0} = amount</comment>
+  </data>
+  <data name="NameRequired" xml:space="preserve">
+    <value>A name is missing.</value>
+  </data>
+  <data name="NextResetInfoCompactNoItem" xml:space="preserve">
+    <value>Next reset: level {0}, {1} Zen</value>
+    <comment>{0} = level, {1} = amount</comment>
+  </data>
+  <data name="NextResetInfoCompactWithItem" xml:space="preserve">
+    <value>Next reset: level {0}, {1} Zen, {2} x {3}</value>
+    <comment>{0} = level, {1} = amount, {2} = number of items, {3} = item</comment>
+  </data>
+  <data name="NoDuelDuringGuildWar" xml:space="preserve">
+    <value>You can't duel during a guild war.</value>
+  </data>
+  <data name="NoDuelDuringMiniGame" xml:space="preserve">
+    <value>You can't duel during an event.</value>
+  </data>
+  <data name="NoDuelDuringSelfDefense" xml:space="preserve">
+    <value>You can't duel while a self-defense is active.</value>
+  </data>
+  <data name="NoDuelWhileBeingPlayerKiller" xml:space="preserve">
+    <value>You can't duel as a player killer.</value>
+  </data>
+  <data name="NoDuelWithOpenedNpcDialog" xml:space="preserve">
+    <value>Close the window of the NPC before a duel.</value>
+  </data>
+  <data name="NoDuelWithPlayerKiller" xml:space="preserve">
+    <value>You can't duel with a player killer.</value>
+  </data>
+  <data name="NoDuelWithWrongState" xml:space="preserve">
+    <value>A duel isn't possible now.</value>
+  </data>
+  <data name="NoItemToRepair" xml:space="preserve">
+    <value>There is nothing to repair.</value>
+  </data>
+  <data name="NoKalimaGateInKalima" xml:space="preserve">
+    <value>You can't open a gate to Kalima inside Kalima.</value>
+  </data>
+  <data name="NoKalimaGateInSafezone" xml:space="preserve">
+    <value>You can't open a gate to Kalima in a safe zone.</value>
+  </data>
+  <data name="NoKalimaGateOnEventMap" xml:space="preserve">
+    <value>You can't open a gate to Kalima on an event map.</value>
+  </data>
+  <data name="NoWarehouseNpcFound" xml:space="preserve">
+    <value>The vault keeper is missing in the configuration.</value>
+  </data>
+  <data name="NotEnoughItemsForReset" xml:space="preserve">
+    <value>You need {0} x {1} for a reset.</value>
+    <comment>{0} = number, {1} = item</comment>
+  </data>
+  <data name="NotEnoughItemsForStatReset" xml:space="preserve">
+    <value>You need {0} x {1} to reset your stats.</value>
+    <comment>{0} = number, {1} = item</comment>
+  </data>
+  <data name="NotEnoughLevelUpPointsAvailable" xml:space="preserve">
+    <value>You don't have enough free points.</value>
+  </data>
+  <data name="NotEnoughMoney" xml:space="preserve">
+    <value>You don't have enough Zen.</value>
+  </data>
+  <data name="NotEnoughMoneyForReset" xml:space="preserve">
+    <value>You need {0} Zen for a reset.</value>
+    <comment>{0} = amount</comment>
+  </data>
+  <data name="NotEnoughMoneyForStatReset" xml:space="preserve">
+    <value>You need {0} Zen to reset your stats.</value>
+    <comment>{0} = amount</comment>
+  </data>
+  <data name="NotEnoughMoneyToEnter" xml:space="preserve">
+    <value>You don't have enough Zen to enter.</value>
+  </data>
+  <data name="NotEnoughMoneyToProceed" xml:space="preserve">
+    <value>You need {0} Zen to go on.</value>
+    <comment>{0} = amount</comment>
+  </data>
+  <data name="NotEnoughMoneyToRepair" xml:space="preserve">
+    <value>You don't have enough Zen for the repair.</value>
+  </data>
+  <data name="NotEnoughMoneyToSendLetter" xml:space="preserve">
+    <value>You don't have enough Zen to send a letter.</value>
+  </data>
+  <data name="NotEnteredTheGame" xml:space="preserve">
+    <value>You haven't entered the game yet.</value>
+  </data>
+  <data name="NpcIsNotMerchant" xml:space="preserve">
+    <value>This NPC is not a merchant.</value>
+  </data>
+  <data name="NpcNotFoundById" xml:space="preserve">
+    <value>There is no NPC with the number {0} on this map.</value>
+    <comment>{0} = number of the object</comment>
+  </data>
+  <data name="NpcRemovedById" xml:space="preserve">
+    <value>The NPC with the number {0} has been removed.</value>
+    <comment>{0} = number of the object</comment>
+  </data>
+  <data name="OfflineLevelingAlreadyActive" xml:space="preserve">
+    <value>This character is already playing offline.</value>
+  </data>
+  <data name="OfflineLevelingFailed" xml:space="preserve">
+    <value>Playing offline couldn't be started.</value>
+  </data>
+  <data name="OfflineLevelingInMiniGame" xml:space="preserve">
+    <value>You can't play offline during an event.</value>
+  </data>
+  <data name="OfflineLevelingMuHelperNotRunning" xml:space="preserve">
+    <value>Start the helper first. Then you can play offline.</value>
+  </data>
+  <data name="OfflineLevelingMustBeAlive" xml:space="preserve">
+    <value>You must be alive to play offline.</value>
+  </data>
+  <data name="OfflineLevelingNoCharacterSelected" xml:space="preserve">
+    <value>Choose a character first.</value>
+  </data>
+  <data name="OfflineLevelingNotOnMap" xml:space="preserve">
+    <value>You must be on a map to play offline.</value>
+  </data>
+  <data name="OfflineLevelingStarted" xml:space="preserve">
+    <value>Your character goes on playing offline. You can close the game now.</value>
+  </data>
+  <data name="OfflineWhisperPrefix" xml:space="preserve">
+    <value>[While you were away]</value>
+  </data>
+  <data name="OfflineWhisperReceiverFull" xml:space="preserve">
+    <value>{0} is not in the game and can't store more messages.</value>
+    <comment>{0} = character</comment>
+  </data>
+  <data name="OfflineWhisperStored" xml:space="preserve">
+    <value>{0} is not in the game and will see your message later.</value>
+    <comment>{0} = character</comment>
+  </data>
+  <data name="OnlineCountInfo" xml:space="preserve">
+    <value>Players in the game: {0}</value>
+    <comment>{0} = number</comment>
+  </data>
+  <data name="OpenStorePlayerNotFound" xml:space="preserve">
+    <value>The player of this shop isn't here anymore.</value>
+  </data>
+  <data name="OtherPlayerAlreadyInDuel" xml:space="preserve">
+    <value>{0} is already in a duel.</value>
+    <comment>{0} = character</comment>
+  </data>
+  <data name="PartyNotPossibleDuringEvent" xml:space="preserve">
+    <value>Parties aren't possible during this event.</value>
+  </data>
+  <data name="PentagramReloadPage" xml:space="preserve">
+    <value>Something has changed. Please open this page again.</value>
+  </data>
+  <data name="PickupLimitReached" xml:space="preserve">
+    <value>You already have the most of these items that you can carry: {0}</value>
+    <comment>{0} = maximum</comment>
+  </data>
+  <data name="PkClearCommandOnlyForGameMasters" xml:space="preserve">
+    <value>Only game masters can use this command for others.</value>
+  </data>
+  <data name="PkClearOnlyClearOwnPk" xml:space="preserve">
+    <value>You can only clear your own murders.</value>
+  </data>
+  <data name="PkClearTargetNotPlayerKiller" xml:space="preserve">
+    <value>{0} is not a player killer.</value>
+    <comment>{0} = character</comment>
+  </data>
+  <data name="PkClearYouAreNotPlayerKiller" xml:space="preserve">
+    <value>You are not a player killer.</value>
+  </data>
+  <data name="PkClearedResult" xml:space="preserve">
+    <value>The murders of {0} have been cleared.</value>
+    <comment>{0} = character</comment>
+  </data>
+  <data name="PkStatusClearedByGameMaster" xml:space="preserve">
+    <value>A game master has cleared your murders.</value>
+  </data>
+  <data name="PlayerEnteredGameMessage" xml:space="preserve">
+    <value>{0} has entered the game.</value>
+    <comment>{0} = character</comment>
+  </data>
+  <data name="PlayerIsAlreadyInParty" xml:space="preserve">
+    <value>{0} is already in a party.</value>
+    <comment>{0} = character</comment>
+  </data>
+  <data name="PlayerKillCountMustBePositive" xml:space="preserve">
+    <value>The number of murders must be higher than 0.</value>
+  </data>
+  <data name="PlayerKillLevelRangeError" xml:space="preserve">
+    <value>The stage must be between {0} and {1}.</value>
+    <comment>{0} = minimum, {1} = maximum</comment>
+  </data>
+  <data name="PlayerKillStateChangeResult" xml:space="preserve">
+    <value>{0} now has the state {1} with {2} murders.</value>
+    <comment>{0} = character, {1} = state, {2} = number</comment>
+  </data>
+  <data name="PlayerKillersCantUseNpcShops" xml:space="preserve">
+    <value>Merchants don't serve player killers.</value>
+  </data>
+  <data name="PlayerNamesDontMatch" xml:space="preserve">
+    <value>The name of the player isn't right.</value>
+  </data>
+  <data name="PlayerShopCloseToChangePrices" xml:space="preserve">
+    <value>Close your shop before you change prices.</value>
+  </data>
+  <data name="PlayerShopCoinsPaid" xml:space="preserve">
+    <value>You have paid {0} {1}.</value>
+    <comment>{0} = amount, {1} = currency</comment>
+  </data>
+  <data name="PlayerShopCoinsReceived" xml:space="preserve">
+    <value>You have received {0} {1}.</value>
+    <comment>{0} = amount, {1} = currency</comment>
+  </data>
+  <data name="PlayerShopCurrencyNotAllowed" xml:space="preserve">
+    <value>Shops on this server can't use {0}.</value>
+    <comment>{0} = currency</comment>
+  </data>
+  <data name="PlayerShopIsEmpty" xml:space="preserve">
+    <value>There are no items in your shop.</value>
+  </data>
+  <data name="PlayerShopItemPriceNotPayableExactly" xml:space="preserve">
+    <value>You can't pay exactly {0} with your items.</value>
+    <comment>{0} = price</comment>
+  </data>
+  <data name="PlayerShopNotEnoughCurrency" xml:space="preserve">
+    <value>You don't have enough {0}. You need {1}.</value>
+    <comment>{0} = currency, {1} = amount</comment>
+  </data>
+  <data name="PlayerShopPriceCommandUsage" xml:space="preserve">
+    <value>Use it like this: {0}</value>
+    <comment>{0} = usage</comment>
+  </data>
+  <data name="PlayerShopPriceItemNotFound" xml:space="preserve">
+    <value>There is no item in slot {0} of your shop.</value>
+    <comment>{0} = slot</comment>
+  </data>
+  <data name="PlayerShopPriceLevelTooLow" xml:space="preserve">
+    <value>You need at least level {0} for your own shop.</value>
+    <comment>{0} = level</comment>
+  </data>
+  <data name="PlayerShopPriceListEntry" xml:space="preserve">
+    <value>{0}: {1} - {2} {3}</value>
+    <comment>{0} = slot, {1} = item, {2} = amount, {3} = currency</comment>
+  </data>
+  <data name="PlayerShopPriceListEntryWithoutPrice" xml:space="preserve">
+    <value>{0}: {1} - no price</value>
+    <comment>{0} = slot, {1} = item</comment>
+  </data>
+  <data name="PlayerShopPriceRemoved" xml:space="preserve">
+    <value>{0} has no price anymore.</value>
+    <comment>{0} = item</comment>
+  </data>
+  <data name="PlayerShopPriceSet" xml:space="preserve">
+    <value>{0} now costs {1} {2}.</value>
+    <comment>{0} = item, {1} = amount, {2} = currency</comment>
+  </data>
+  <data name="PlayerShopPriceTooHigh" xml:space="preserve">
+    <value>The price can be {0} at most.</value>
+    <comment>{0} = maximum</comment>
+  </data>
+  <data name="PlayerShopUnknownCurrency" xml:space="preserve">
+    <value>There is no currency {0}. You can use: {1}</value>
+    <comment>{0} = currency, {1} = list</comment>
+  </data>
+  <data name="PlayerStoreNotOpen" xml:space="preserve">
+    <value>This shop isn't open.</value>
+  </data>
+  <data name="RaklionBattleFailed" xml:space="preserve">
+    <value>The battle against Selupan is lost.</value>
+  </data>
+  <data name="RaklionDurationHoursMinutes" xml:space="preserve">
+    <value>{0} hours and {1} minutes</value>
+    <comment>{0} = hours, {1} = minutes</comment>
+  </data>
+  <data name="RaklionDurationMinutes" xml:space="preserve">
+    <value>{0} minutes</value>
+    <comment>{0} = minutes</comment>
+  </data>
+  <data name="RaklionHatcheryClosed" xml:space="preserve">
+    <value>The gate to the hatchery has closed.</value>
+  </data>
+  <data name="RaklionHatcheryIsClosed" xml:space="preserve">
+    <value>The hatchery is closed now.</value>
+  </data>
+  <data name="RaklionHatcheryOpened" xml:space="preserve">
+    <value>The gate to the hatchery is open!</value>
+  </data>
+  <data name="RaklionHatcheryOpensIn" xml:space="preserve">
+    <value>The hatchery opens in {0}.</value>
+    <comment>{0} = duration</comment>
+  </data>
+  <data name="RaklionSelupanAppeared" xml:space="preserve">
+    <value>Selupan has appeared!</value>
+  </data>
+  <data name="RaklionSelupanDefeated" xml:space="preserve">
+    <value>Selupan has been defeated!</value>
+  </data>
+  <data name="RequestedLanguageNotFound" xml:space="preserve">
+    <value>There is no language {0}.</value>
+    <comment>{0} = language</comment>
+  </data>
+  <data name="RequestedPlayerForParty" xml:space="preserve">
+    <value>You have asked {0} to join your party.</value>
+    <comment>{0} = character</comment>
+  </data>
+  <data name="RequiredArgumentNotUsed" xml:space="preserve">
+    <value>The value {0} is needed.</value>
+    <comment>{0} = argument</comment>
+  </data>
+  <data name="RequiredLevelForReset" xml:space="preserve">
+    <value>You need level {0} for a reset.</value>
+    <comment>{0} = level</comment>
+  </data>
+  <data name="RequiredLevelForStatReset" xml:space="preserve">
+    <value>You need level {0} to reset your stats.</value>
+    <comment>{0} = level</comment>
+  </data>
+  <data name="ResetNotConfigured" xml:space="preserve">
+    <value>Resets aren't set up on this server.</value>
+  </data>
+  <data name="ResetNotEnabled" xml:space="preserve">
+    <value>Resets are switched off on this server.</value>
+  </data>
+  <data name="ResetSystemInactive" xml:space="preserve">
+    <value>Resets aren't active now.</value>
+  </data>
+  <data name="ResetsInfo" xml:space="preserve">
+    <value>Resets: {0}</value>
+    <comment>{0} = number</comment>
+  </data>
+  <data name="SelectedItemIsNotStackedJewel" xml:space="preserve">
+    <value>This item is not a bundle of jewels.</value>
+  </data>
+  <data name="SelfDefenseDiminishesFormat" xml:space="preserve">
+    <value>The self-defense of {0} against {1} is over.</value>
+    <comment>{0} = defender, {1} = attacker</comment>
+  </data>
+  <data name="SelfDefenseInitiatedFormat" xml:space="preserve">
+    <value>{0} may now defend against {1}.</value>
+    <comment>{0} = defender, {1} = attacker</comment>
+  </data>
+  <data name="SellerInventoryFull" xml:space="preserve">
+    <value>The seller has no space left.</value>
+  </data>
+  <data name="SetLevelResult" xml:space="preserve">
+    <value>{0} now has level {1}.</value>
+    <comment>{0} = character, {1} = level</comment>
+  </data>
+  <data name="SetLevelUpPointsResult" xml:space="preserve">
+    <value>{0} now has {1} free points.</value>
+    <comment>{0} = character, {1} = points</comment>
+  </data>
+  <data name="SetMasterLevelResult" xml:space="preserve">
+    <value>{0} now has master level {1}.</value>
+    <comment>{0} = character, {1} = level</comment>
+  </data>
+  <data name="SetMasterLevelUpPointsResult" xml:space="preserve">
+    <value>{0} now has {1} free master points.</value>
+    <comment>{0} = character, {1} = points</comment>
+  </data>
+  <data name="SetMoneyResult" xml:space="preserve">
+    <value>{0} now has {1} Zen.</value>
+    <comment>{0} = character, {1} = amount</comment>
+  </data>
+  <data name="SetResetsResult" xml:space="preserve">
+    <value>{0} now has {1} resets.</value>
+    <comment>{0} = character, {1} = number</comment>
+  </data>
+  <data name="SetStatResult" xml:space="preserve">
+    <value>{0} of {1} is now {2}.</value>
+    <comment>{0} = stat, {1} = character, {2} = value</comment>
+  </data>
+  <data name="ShopCurrencyGoblinPoints" xml:space="preserve">
+    <value>Goblin Points</value>
+  </data>
+  <data name="ShopCurrencyWCoinC" xml:space="preserve">
+    <value>WCoin (C)</value>
+  </data>
+  <data name="ShopCurrencyWCoinP" xml:space="preserve">
+    <value>WCoin (P)</value>
+  </data>
+  <data name="ShopCurrencyZen" xml:space="preserve">
+    <value>Zen</value>
+  </data>
+  <data name="SkillLearned" xml:space="preserve">
+    <value>You have learned {0}.</value>
+    <comment>{0} = skill</comment>
+  </data>
+  <data name="SkipWaitAnnouncedFormat" xml:space="preserve">
+    <value>{0} has skipped the wait. It starts in {1} seconds.</value>
+    <comment>{0} = character, {1} = seconds</comment>
+  </data>
+  <data name="SkipWaitNotInMiniGame" xml:space="preserve">
+    <value>You are not in an event.</value>
+  </data>
+  <data name="SkipWaitNothingToSkip" xml:space="preserve">
+    <value>There is nothing to wait for now.</value>
+  </data>
+  <data name="SkipWaitRequested" xml:space="preserve">
+    <value>You want to skip the wait. All players in the event must agree.</value>
+  </data>
+  <data name="SpeedHackWarning" xml:space="preserve">
+    <value>You are moving or attacking too fast. Please switch off programs which change the speed of the game.</value>
+  </data>
+  <data name="StackedJewelNotFound" xml:space="preserve">
+    <value>There is no bundle of jewels here.</value>
+  </data>
+  <data name="StatPointInfo" xml:space="preserve">
+    <value>{0}: {1}</value>
+    <comment>{0} = stat, {1} = value</comment>
+  </data>
+  <data name="StatResetChatCommandDisabled" xml:space="preserve">
+    <value>The command for resetting stats is switched off.</value>
+  </data>
+  <data name="StatResetNotConfigured" xml:space="preserve">
+    <value>Resetting stats isn't set up on this server.</value>
+  </data>
+  <data name="StatResetNotEnabled" xml:space="preserve">
+    <value>Resetting stats is switched off on this server.</value>
+  </data>
+  <data name="StatsResetSuccessfully" xml:space="preserve">
+    <value>Your stats have been reset. You have {0} free points now.</value>
+    <comment>{0} = points</comment>
+  </data>
+  <data name="SummonPartyCanceled" xml:space="preserve">
+    <value>Calling the party was broken off.</value>
+  </data>
+  <data name="SummonPartyCountdownFormat" xml:space="preserve">
+    <value>Your party is called in {0} seconds.</value>
+    <comment>{0} = seconds</comment>
+  </data>
+  <data name="TalkingNotImplementedFormat" xml:space="preserve">
+    <value>{0} has nothing to say yet.</value>
+    <comment>{0} = NPC</comment>
+  </data>
+  <data name="TemporaryBanByGameMaster" xml:space="preserve">
+    <value>A game master has banned you for a while.</value>
+  </data>
+  <data name="TheVaultIsLocked" xml:space="preserve">
+    <value>The vault is locked.</value>
+  </data>
+  <data name="TradeMoneyExceedsMaximum" xml:space="preserve">
+    <value>This is more Zen than the other player can carry.</value>
+  </data>
+  <data name="TradePartnerNotFound" xml:space="preserve">
+    <value>The other player isn't here anymore.</value>
+  </data>
+  <data name="UnbanAccountOfCharacterResult" xml:space="preserve">
+    <value>The account of {0} is no longer banned.</value>
+    <comment>{0} = character</comment>
+  </data>
+  <data name="UnbanAccountResult" xml:space="preserve">
+    <value>The account {0} is no longer banned.</value>
+    <comment>{0} = account</comment>
+  </data>
+  <data name="UncheckTradeAcceptButtonFirst" xml:space="preserve">
+    <value>Take back your agreement before you change the trade.</value>
+  </data>
+  <data name="UndefinedGateNpc" xml:space="preserve">
+    <value>This NPC leads nowhere.</value>
+  </data>
+  <data name="UnexpectedErrorDuringClosingTrade" xml:space="preserve">
+    <value>There was an error at the end of the trade. The trade was cancelled.</value>
+  </data>
+  <data name="UnknownAttribute" xml:space="preserve">
+    <value>There is no attribute {0}.</value>
+    <comment>{0} = attribute</comment>
+  </data>
+  <data name="UnknownWarpIndex" xml:space="preserve">
+    <value>There is no warp destination {0}.</value>
+    <comment>{0} = number</comment>
+  </data>
+  <data name="UsingThisItemNotImplemented" xml:space="preserve">
+    <value>This item can't be used yet.</value>
+  </data>
+  <data name="VipActiveNotice" xml:space="preserve">
+    <value>Your VIP time runs until {0}.</value>
+    <comment>{0} = date</comment>
+  </data>
+  <data name="VipExpiringNotice" xml:space="preserve">
+    <value>Your VIP time ends in {0} days.</value>
+    <comment>{0} = days</comment>
+  </data>
+  <data name="WorldChatMessage" xml:space="preserve">
+    <value>[World] {0}: {1}</value>
+    <comment>{0} = character, {1} = message</comment>
+  </data>
+  <data name="WrongSecurityCode" xml:space="preserve">
+    <value>The security code is wrong.</value>
+  </data>
+  <data name="YouAreChatBanned" xml:space="preserve">
+    <value>You can't chat now.</value>
+  </data>
+  <data name="YouAreNotPartyMaster" xml:space="preserve">
+    <value>Only the leader of the party can do this.</value>
+  </data>
+  <data name="YouCantWearThisItem" xml:space="preserve">
+    <value>You can't wear this item.</value>
+  </data>
+  <data name="YouGotKilledBy" xml:space="preserve">
+    <value>You were killed by {0}.</value>
+    <comment>{0} = character</comment>
+  </data>
+  <data name="YouLackOfJewels" xml:space="preserve">
+    <value>You don't have enough jewels.</value>
+  </data>
+  <data name="YourChatBanRemovedByGameMaster" xml:space="preserve">
+    <value>A game master has allowed you to chat again.</value>
+  </data>
+</root>
