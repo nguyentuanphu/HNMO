@@ -18,7 +18,7 @@ public interface IGameServerInstanceManager
     ValueTask RemoveGameServerAsync(byte serverId);
 
     /// <summary>Restarts all game servers.</summary>
-    /// <param name="onDatabaseInit">If set to <c>true</c>, the reason is that the database was initialized.</param>
+    /// <param name="onDatabaseInit">Unconfirmed, because only its name is specified: if set to <c>true</c>, the reason is that the database was initialized.</param>
     /// <returns>The task.</returns>
     /// <exception cref="RestartInProgressException">Another restart is running.</exception>
     /// <exception cref="GameServerRestartException">At least one server didn't start in time.</exception>
