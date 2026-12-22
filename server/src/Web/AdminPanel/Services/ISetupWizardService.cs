@@ -348,6 +348,13 @@ public sealed class SetupWizardChecklistState
             : new(value, StringComparer.Ordinal);
     }
 
+    /// <summary>Gets or sets the seasons whose own checklist from before the shared one was taken over.</summary>
+    public HashSet<string> TakenOverSeasons { get; set; } = [];
+
+    /// <summary>Gets a value indicating whether the host did anything here yet.</summary>
+    [JsonIgnore]
+    public bool HasProgress => this.WizardCompleted || this.WizardDismissed || this.PendingFirstRunAutoOpen || this.CompletedCount > 0;
+
     /// <summary>Gets the count of completed checklist items (0–5).</summary>
     [JsonIgnore]
     public int CompletedCount =>

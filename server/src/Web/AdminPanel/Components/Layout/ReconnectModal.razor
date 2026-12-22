@@ -9,6 +9,11 @@
             <div></div>
             <div></div>
         </div>
+        <p id="components-season-switch-note" hidden>
+            @(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi"
+                ? "Season của trang này đang khởi động lại một lần để các season mới chạy được. Thường mất dưới một phút. Trang sẽ tự quay lại, bạn không cần làm gì."
+                : "This page's season restarts once so that the newly enabled seasons can run. It usually takes less than a minute. The page comes back by itself; you don't need to do anything.")
+        </p>
         <p class="components-reconnect-first-attempt-visible">
             @Resources.ReconnectJoining
         </p>

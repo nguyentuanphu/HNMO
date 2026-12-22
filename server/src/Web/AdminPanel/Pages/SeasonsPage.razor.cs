@@ -24,7 +24,12 @@ using Microsoft.Extensions.DependencyInjection;
 /// </summary>
 public partial class SeasonsPage : IDisposable
 {
-    private sealed record RealmLiveStatus(string Season, string State, int? ElapsedSeconds, bool FirstStartNote, string? DownReason, string? LastError);
+    private static readonly TimeSpan SwitchTimeout = TimeSpan.FromMinutes(15);
+
+    private sealed record RealmLiveStatus(string Season, string State, int? ElapsedSeconds, bool FirstStartNote, string? DownReason, string? LastError, bool Waiting = false)
+    {
+        public bool IsComingUp => this.Waiting || this.State is "starting" or "restarting";
+    }
 
     private HostSettings? _settings;
     private HostSettings? _initialSettingsSnapshot;
@@ -38,6 +43,7 @@ public partial class SeasonsPage : IDisposable
     private bool _initialClassic;
     private bool _needsRestart;
     private bool _confirmRestart;
+    private bool _switching;
     private bool _arenaAutoDisabledNotice;
     private CancellationTokenSource? _pollCts;
     private HostHubLinkStatus _hubLinkStatus = new(false, null, null, [], null, "Not linked");
@@ -195,7 +201,7 @@ public partial class SeasonsPage : IDisposable
     {
         var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
         var startingNames = this._realmStatuses.Values
-            .Where(r => r.State is "starting" or "restarting")
+            .Where(r => r.IsComingUp)
             .Select(r => r.Season.ToLowerInvariant() switch
             {
                 HnmoSeasonInstance.Classic => isVi ? "Cổ điển 0.97d" : "Classic 0.97d",
@@ -240,9 +246,53 @@ public partial class SeasonsPage : IDisposable
         this._panels = SeasonPanels.ForRequest(HnmoSeasonInstance.Current, this._settings, this.Navigation.BaseUri, this.Navigation.Uri);
     }
 
+    private bool CanOpenPanel(string season) =>
+        !this._realmStatuses.TryGetValue(season, out var live) || RealmPanelState.CanOpenPanel(live.State, live.ElapsedSeconds);
+
+    private string? ProgressText(string season)
+    {
+        if (this._settings is null)
+        {
+            return null;
+        }
+
+        var state = this._realmStatuses.TryGetValue(season, out var live) ? live.State : null;
+        if (state is "starting" or "restarting")
+        {
+            var seconds = live!.ElapsedSeconds is { } elapsed ? $" ({elapsed}s)" : string.Empty;
+            return L(
+                $"Starting{seconds}. The first start of a season takes a few minutes. You can stay on this page.",
+                $"Đang khởi động{seconds}. Lần khởi động đầu tiên của một season mất vài phút. Bạn cứ ở lại trang này.");
+        }
+
+        if (live?.Waiting is true)
+        {
+            return L("Waiting for its turn to start...", "Đang chờ đến lượt khởi động...");
+        }
+
+        if (!this._switching)
+        {
+            return null;
+        }
+
+        var wasOn = season switch
+        {
+            HnmoSeasonInstance.SeasonNine => this._initialSeasonNine,
+            HnmoSeasonInstance.Arena => this._initialArena,
+            HnmoSeasonInstance.Classic => this._initialClassic,
+            _ => this._initialSeasonSix,
+        };
+        var isOn = HnmoSeasonInstance.IsEnabled(this._settings, season);
+        return isOn && !wasOn && state is not "ready"
+            ? L("Waiting for its turn to start...", "Đang chờ đến lượt khởi động...")
+            : !isOn && wasOn && state is not "off"
+                ? L("Saving and stopping...", "Đang lưu và dừng...")
+                : null;
+    }
+
     private async Task SaveAsync()
     {
-        if (!this.IsHostComputer || this._settings is null)
+        if (this._switching || !this.IsHostComputer || this._settings is null)
         {
             return;
         }
@@ -307,9 +357,16 @@ public partial class SeasonsPage : IDisposable
             && int.TryParse(Environment.GetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName), out var launcherPort)
             && launcherPort is >= 1 and <= 65535)
         {
+            // The launcher answers when every season is up or down, which takes minutes at a first start. The page shows
+            // the progress meanwhile.
+            this._switching = true;
+            this.RefreshPanels();
+            RealmPanelStates.NotifyChanged();
+            this.EnsurePollingIfStarting();
+            await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(false);
             try
             {
-                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+                using var http = new HttpClient { Timeout = SwitchTimeout };
                 using var req = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{launcherPort}/api/control/seasons/sync");
                 if (Environment.GetEnvironmentVariable("HNMO_HOST_SETUP_TOKEN") is { Length: > 0 } hostToken)
                 {
@@ -324,12 +381,17 @@ public partial class SeasonsPage : IDisposable
                     var refusal = TryExtractLauncherError(body)
                         ?? L("Could not sync realm settings with the launcher.", "Không thể đồng bộ cài đặt realm với trình khởi chạy.");
                     this._errors.Add(refusal);
-                    await this.SettingsService.SaveAsync(previousDiskSettings, newDatabasePassword: null).ConfigureAwait(false);
+                    await this.PutSwitchesBackAsync(previousDiskSettings).ConfigureAwait(false);
                 }
             }
             catch
             {
                 // Fall back to restart notice if launcher isn't reachable.
+            }
+            finally
+            {
+                this._switching = false;
+                RealmPanelStates.NotifyChanged();
             }
         }
 
@@ -352,6 +414,20 @@ public partial class SeasonsPage : IDisposable
         }
         await this.FetchRealmStatusesAsync().ConfigureAwait(true);
         this.EnsurePollingIfStarting();
+    }
+
+    /// <summary>
+    /// Puts the season switches back after the launcher refused them. Only the switches: the host may have saved something
+    /// else while the seasons were starting.
+    /// </summary>
+    private async Task PutSwitchesBackAsync(HostSettings previous)
+    {
+        var settings = this.SettingsService.Load();
+        settings.SeasonSixEnabled = previous.SeasonSixEnabled;
+        settings.SeasonNineEnabled = previous.SeasonNineEnabled;
+        settings.ArenaEnabled = previous.ArenaEnabled;
+        settings.ClassicEnabled = previous.ClassicEnabled;
+        await this.SettingsService.SaveAsync(settings, newDatabasePassword: null).ConfigureAwait(false);
     }
 
     private async Task RestartRealmAsync(string season)
@@ -579,7 +655,7 @@ public partial class SeasonsPage : IDisposable
                 var firstStart = item.TryGetProperty("firstStartNote", out var fEl) && fEl.ValueKind == JsonValueKind.True;
                 var downReason = item.TryGetProperty("downReason", out var dEl) && dEl.ValueKind == JsonValueKind.String ? dEl.GetString() : null;
                 var lastError = item.TryGetProperty("lastError", out var lEl) && lEl.ValueKind == JsonValueKind.String ? lEl.GetString() : null;
-                updated[season] = new RealmLiveStatus(season, state, elapsed, firstStart, downReason, lastError);
+                updated[season] = new RealmLiveStatus(season, state, elapsed, firstStart, downReason, lastError, item.TryGetProperty("waiting", out var wEl) && wEl.ValueKind == JsonValueKind.True);
             }
 
             this._realmStatuses = updated;
@@ -591,7 +667,7 @@ public partial class SeasonsPage : IDisposable
 
     private void EnsurePollingIfStarting()
     {
-        var anyStarting = this._realmStatuses.Values.Any(r => r.State is "starting" or "restarting");
+        var anyStarting = this._switching || this._realmStatuses.Values.Any(r => r.IsComingUp);
         if (!anyStarting)
         {
             this._pollCts?.Cancel();
@@ -616,7 +692,7 @@ public partial class SeasonsPage : IDisposable
                 {
                     await this.FetchRealmStatusesAsync().ConfigureAwait(false);
                     await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(false);
-                    if (!this._realmStatuses.Values.Any(r => r.State is "starting" or "restarting"))
+                    if (!this._switching && !this._realmStatuses.Values.Any(r => r.IsComingUp))
                     {
                         break;
                     }

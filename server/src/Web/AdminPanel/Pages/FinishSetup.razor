@@ -43,6 +43,8 @@ else
         }
     </nav>
 
+    <SeasonStartProgress />
+
     @if (this._errors.Count > 0)
     {
         <div class="alert alert-danger" id="wizard-errors" role="alert">
@@ -271,6 +273,7 @@ else
                     </div>
                 </div>
 
+                @this.SavingBar(1)
                 <div class="d-flex flex-wrap gap-2">
                     <button type="button"
                             class="btn btn-outline-primary"
@@ -337,6 +340,7 @@ else
                     </div>
                 </div>
 
+                @this.SavingBar(2)
                 <div class="d-flex flex-wrap gap-2">
                     <button type="button"
                             class="btn btn-outline-secondary"
@@ -568,6 +572,7 @@ else
                     }
                 </div>
 
+                @this.SavingBar(3)
                 <div class="d-flex flex-wrap gap-2">
                     <button type="button"
                             class="btn btn-outline-secondary"
@@ -757,6 +762,7 @@ else
                     </div>
                 </div>
 
+                @this.SavingBar(4)
                 <div class="d-flex flex-wrap gap-2">
                     <button type="button"
                             class="btn btn-outline-secondary"
@@ -926,4 +932,21 @@ else
             </div>
         </section>
     }
+}
+
+@code {
+    /// <summary>Shows that a step is being saved, right above its buttons.</summary>
+    private RenderFragment SavingBar(int step) => @<text>
+        @if (this._busy)
+        {
+            <div class="mb-2" id="wizard-saving" role="status">
+                <div class="progress mb-1" style="height: 0.6rem;">
+                    <div class="progress-bar progress-bar-striped progress-bar-animated w-100"></div>
+                </div>
+                <div class="small">@(step == 1
+                    ? L("Saving and starting the seasons. This takes a few seconds.", "Đang lưu và khởi động các season. Việc này mất vài giây.")
+                    : L("Working on it. This takes a few seconds.", "Đang xử lý. Việc này mất vài giây."))</div>
+            </div>
+        }
+    </text>;
 }
