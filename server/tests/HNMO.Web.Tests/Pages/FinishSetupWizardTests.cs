@@ -200,6 +200,8 @@ public sealed class FinishSetupWizardTests : IDisposable
 
         cut.WaitForElement("#wizard-step-1");
         Assert.That(cut.Find("#wizard-hub-status").TextContent, Is.EqualTo("Not linked"));
+        Assert.That(cut.FindAll("#wizard-hub-tier-info"), Has.Count.EqualTo(1));
+        Assert.That(cut.FindAll("#wizard-hub-tier-linked"), Is.Empty);
         Assert.That(cut.Find("#wizard-seasons-count").TextContent, Does.Contain("1 / 1"));
 
         // Selecting Classic 0.97d alongside Season 6.3 before Hub linking triggers limit explanation.
@@ -217,6 +219,8 @@ public sealed class FinishSetupWizardTests : IDisposable
         hubAdapter.CompleteOnNextPoll = true;
         cut.Find("#wizard-hub-link-poll").Click();
         cut.WaitForAssertion(() => Assert.That(cut.Find("#wizard-hub-status").TextContent, Is.EqualTo("Linked")));
+        Assert.That(cut.FindAll("#wizard-hub-tier-info"), Is.Empty, "a linked host is not told to link");
+        Assert.That(cut.Find("#wizard-hub-tier-linked").TextContent, Does.Contain("Season 6.3, Season 9, Arena, and Classic 0.97d"));
 
         Assert.That(cut.Find("#wizard-hub-email").TextContent, Is.EqualTo("h***@example.invalid"));
         Assert.That(cut.Find("#wizard-seasons-count").TextContent, Does.Contain("2 / 4"));
@@ -242,6 +246,8 @@ public sealed class FinishSetupWizardTests : IDisposable
         cut.WaitForElement("#wizard-hub-unlink");
         cut.Find("#wizard-hub-unlink").Click();
         cut.WaitForAssertion(() => Assert.That(cut.Find("#wizard-hub-status").TextContent, Is.EqualTo("Not linked")));
+        Assert.That(cut.FindAll("#wizard-hub-tier-info"), Has.Count.EqualTo(1));
+        Assert.That(cut.FindAll("#wizard-hub-tier-linked"), Is.Empty);
 
         // Remote caller sees host-computer restriction, cannot mutate active seasons, and remote Save refreshes Hub status.
         var remoteHost = this.CreateHarness(isHostComputer: false, hubAdapter: hubAdapter);
