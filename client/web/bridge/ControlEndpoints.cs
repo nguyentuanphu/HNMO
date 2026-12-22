@@ -1948,7 +1948,6 @@ internal static class ControlEndpoints
         RealmReadiness? readiness,
         bool seasonNineDataAvailable = true)
     {
-        _ = launcher;
         var settingsPath = options.SettingsFilePath;
         var live = !string.IsNullOrWhiteSpace(settingsPath) && File.Exists(settingsPath)
             ? HostSettingsStore.TryLoad(settingsPath)
@@ -1958,6 +1957,14 @@ internal static class ControlEndpoints
         var s9Enabled = live?.SeasonNineEnabled ?? options.SeasonNineEnabled;
         var s9Effective = s9Enabled && seasonNineDataAvailable;
         var classicEnabled = live?.ClassicEnabled ?? options.ClassicEnabled;
+
+        // Season 6.3 is on but stays off (no Hub link, empty): another season is the primary one. The game would call it
+        // first and never reach the season which runs.
+        if (s6Enabled && (s9Effective || classicEnabled))
+        {
+            s6Enabled = (launcher?.PrimarySeason ?? options.PrimarySeason(live)) == HnmoSeasonInstance.SeasonSix;
+        }
+
         var arenaEnabled = (live?.ArenaEnabled ?? options.ArenaEnabled) && HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Effective, classicEnabled);
 
         var connectBase = live?.ConnectServerPort ?? options.ConnectServerPort;

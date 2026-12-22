@@ -711,6 +711,9 @@ public static class HostSettingsStore
     /// </summary>
     public static Func<string, bool>? HubLinkReader { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether this is a server program, which follows <see cref="PrimarySeasonFile"/>.</summary>
+    public static bool FollowsLauncher { get; set; }
+
     private static void ApplyGrandfatherAdmissionState(HostSettings loaded, string settingsPath, JsonElement root)
     {
         _ = root;
@@ -724,6 +727,7 @@ public static class HostSettingsStore
         var verifiedSeasons = GrandfatherSealStore.EvaluateOrRecordFirstStart(dir);
         loaded.OnlyOldSeason = GrandfatherSealStore.GetOnlyOldSeason(dir);
         loaded.HubLinkCheck = HubLinkReader is { } reader ? () => reader(dir) : null;
+        loaded.LaunchedPrimaryCheck = FollowsLauncher ? () => PrimarySeasonFile.Read(dir)?.Season : null;
         if (verifiedSeasons.Length > 1)
         {
             loaded.GrandfatheredMultiSeason = true;

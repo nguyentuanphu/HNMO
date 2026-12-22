@@ -102,6 +102,57 @@ public sealed class PrimarySeasonAddressTests
         }
     }
 
+    /// <summary>The web game calls the first open season of this list: one which stays off must not be in it.</summary>
+    [TestCase("s9", "s6,s9", "s9")]
+    [TestCase("classic", "s6,classic", "classic")]
+    [TestCase("s6", "s6,s9", "s6")]
+    [TestCase("s6,s9", "s6,s9", "s6")]
+    public void TheWebGameIsNotSentToASeasonWhichStaysOff(string old, string on, string runs)
+    {
+        var options = this.CreateOptions(old, on, true);
+        var launcher = new GameLauncher(options, this._folder, new StubLifetime(), NullLogger<GameLauncher>.Instance);
+        foreach (var asked in new[] { launcher, null })
+        {
+            var seasons = JsonSerializer.SerializeToElement(ControlEndpoints.BuildSeasonsPayload(options, asked, null));
+            var isOpen = runs == "s6";
+            Assert.That(seasons.GetProperty("s6").GetBoolean(), Is.EqualTo(isOpen));
+            Assert.That(seasons.GetProperty("connect").GetProperty("s6").ValueKind, Is.EqualTo(isOpen ? JsonValueKind.Number : JsonValueKind.Null));
+            Assert.That(seasons.GetProperty("connect").GetProperty(on.Split(',')[1]).ValueKind, Is.EqualTo(JsonValueKind.Number));
+        }
+
+        Assert.That(launcher.AdminPortsOfSeasonsWhichShouldRun(), Is.EqualTo(old.Split(',').Select(s => AdminPort + HnmoSeasonInstance.AdminPortOffsetFor(s))));
+    }
+
+    /// <summary>
+    /// The host links the Hub while Season 9 runs and Season 6.3 is off: the addresses follow once Season 6.3 runs, in the
+    /// launcher and in the server program, which reads the launcher's file.
+    /// </summary>
+    [Test]
+    public async Task AfterLinkingTheHubTheRunningSeasonStaysPrimaryAsync()
+    {
+        var options = this.CreateOptions("s9", "s6,s9", true);
+        var save = Path.Combine(this._folder, "save");
+        string Server()
+        {
+            var settings = HostSettingsStore.TryLoad(options.SettingsFilePath!)!;
+            settings.HubLinkCheck = () => true;
+            settings.LaunchedPrimaryCheck = () => PrimarySeasonFile.Read(save)?.Season;
+            return settings.GetPrimarySeason();
+        }
+
+        using var stop = new CancellationTokenSource();
+        var writer = PrimarySeasonWriter.RunAsync(save, () => "s9", () => AdminPort + 1, NullLogger.Instance, stop.Token);
+        await Task.Delay(500);
+        Assert.That(PrimarySeasonFile.Read(save), Is.EqualTo(("s9", AdminPort + 1)));
+        Assert.That(Server(), Is.EqualTo("s9"));
+        PrimarySeasonFile.Write(save, "s6", AdminPort);
+        Assert.That(Server(), Is.EqualTo("s6"));
+        await stop.CancelAsync();
+        await writer;
+        Assert.That(PrimarySeasonFile.Read(save), Is.Null, "a stopped launcher leaves no file");
+        Assert.That(Server(), Is.EqualTo("s6"));
+    }
+
     private LauncherOptions CreateOptions(string old, string on, bool hasSeasonNineData)
     {
         var seasons = on.Split(',');

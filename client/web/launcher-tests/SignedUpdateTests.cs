@@ -709,6 +709,15 @@ public class SignedUpdateTests
             await down;
         }
 
+        using (var soon = new CancellationTokenSource(TimeSpan.FromSeconds(2)))
+        {
+            var secondSeason = FakeHnmo.FreePort();
+            var half = UpdateApplier.ConfirmWhenHealthyAsync(this._root, web.Port, () => admin.Port, soon.Token, () => [admin.Port, secondSeason]);
+            await Task.Delay(1000);
+            Assert.That(await UpdateApplier.IsHealthyAsync(web.Port, installerPort, null, null), Is.False, "another season which should run doesn't answer");
+            await half;
+        }
+
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(40));
         var loop = UpdateApplier.ConfirmWhenHealthyAsync(this._root, web.Port, () => admin.Port, stop.Token);
         var until = DateTime.UtcNow.AddSeconds(10);
@@ -723,6 +732,32 @@ public class SignedUpdateTests
         installer.Dispose();
         Assert.That(await loop, Is.EqualTo(folder));
         Assert.That(await UpdateApplier.IsHealthyAsync(web.Port, installerPort, null, null), Is.False, "closed again");
+    }
+
+    /// <summary>The host starts Season 6.3 while the installer waits: it gets its port at once and keeps it.</summary>
+    [Test]
+    public async Task ASeasonWhichStartsGetsTheInstallersPortAsync()
+    {
+        var port = FakeHnmo.FreePort();
+        await using var installerPort = new InstallerAdminPort();
+        try
+        {
+            Assert.That(await installerPort.UpdateAsync(port, 1), Is.Null);
+            Assert.That(installerPort.IsOpen, Is.True);
+            await InstallerAdminPort.ReleaseAsync(port);
+            using var season = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, port);
+            season.Start();
+            Assert.That(await installerPort.UpdateAsync(port, 1), Is.Null, "never asked for again");
+            Assert.That(installerPort.IsOpen, Is.False);
+
+            InstallerAdminPort.ResetForTest();
+            Assert.That(await installerPort.UpdateAsync(port, 1), Does.Contain(port.ToString(System.Globalization.CultureInfo.InvariantCulture)), "held by another program: said, not thrown");
+            Assert.That(installerPort.IsOpen, Is.False);
+        }
+        finally
+        {
+            InstallerAdminPort.ResetForTest();
+        }
     }
 
     [Test]

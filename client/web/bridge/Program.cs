@@ -296,6 +296,7 @@ if (launcherOptions.Enabled || File.Exists(settingsPath))
     launcherOptions.GameAddress = hostSettings.GameAddress;
     launcherOptions.GameAddressRefreshSeconds = hostSettings.GameAddressRefreshSeconds;
     launcherOptions.OpenBrowserUrl = hostSettings.OpenBrowserUrl;
+    HostSettingsStore.HubLinkReader = saveDir => new HNMO.Integrity.SeasonAdmissionService(saveDir).GetLinkStatus().IsLinked;
     portalOptions.ApiBaseUrl = launcherOptions.PrimaryAdminUrl;
     portalOptions.ConnectServerPort = launcherOptions.PrimaryConnectServerPort;
 
@@ -319,7 +320,6 @@ if (launcherOptions.Enabled || File.Exists(settingsPath))
 portalOptions.SettingsFilePath = launcherOptions.SettingsFilePath;
 portalOptions.ConnectServerPort = launcherOptions.PrimaryConnectServerPort;
 
-HostSettingsStore.HubLinkReader = saveDir => new HNMO.Integrity.SeasonAdmissionService(saveDir).GetLinkStatus().IsLinked;
 HostSettings? LoadLiveSettings() => File.Exists(settingsPath) ? HostSettingsStore.TryLoad(settingsPath) : null;
 
 string AdminAt(int offset, int? overridePort = null)
@@ -536,7 +536,19 @@ app.Lifetime.ApplicationStarted.Register(() =>
 if (!isToolCommand)
 {
     int ConfirmAdminPort() => Uri.TryCreate(ResolvePrimaryAdminUrl(), UriKind.Absolute, out var confirmAdmin) ? confirmAdmin.Port : 8095;
-    app.Lifetime.ApplicationStarted.Register(() => _ = Task.Run(() => UpdateApplier.ConfirmWhenHealthyAsync(hnmoFolder, launcherOptions.WebPort, ConfirmAdminPort, app.Lifetime.ApplicationStopping)));
+    app.Lifetime.ApplicationStarted.Register(() => _ = Task.Run(() => UpdateApplier.ConfirmWhenHealthyAsync(hnmoFolder, launcherOptions.WebPort, ConfirmAdminPort, app.Lifetime.ApplicationStopping, launcherOfAddresses is { } seasons ? seasons.AdminPortsOfSeasonsWhichShouldRun : null)));
+
+    // The programs which only read files (the tray icon, start-hnmo.sh, the server programs) learn the primary season here.
+    if (launcherOptions.Enabled && Path.GetDirectoryName(Path.GetFullPath(settingsPath)) is { } saveFolder)
+    {
+        PrimarySeasonFile.Delete(saveFolder);
+        app.Lifetime.ApplicationStarted.Register(() => _ = Task.Run(() => PrimarySeasonWriter.RunAsync(
+            saveFolder,
+            () => ResolvePrimarySeason(LoadLiveSettings()),
+            ConfirmAdminPort,
+            app.Logger,
+            app.Lifetime.ApplicationStopping)));
+    }
 }
 var contentRoot = app.Environment.ContentRootPath;
 var webRoot = Path.GetFullPath(Path.Combine(contentRoot, (HasArg("--HNMO:WebRoot") ? app.Configuration["HNMO:WebRoot"] : hostSettings?.WebRoot) ?? app.Configuration["HNMO:WebRoot"] ?? "../public"));

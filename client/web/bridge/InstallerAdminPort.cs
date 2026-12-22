@@ -14,6 +14,10 @@ using Microsoft.AspNetCore.Hosting;
 /// </summary>
 internal sealed class InstallerAdminPort : IAsyncDisposable
 {
+    private static readonly SemaphoreSlim Gate = new(1, 1);
+    private static InstallerAdminPort? _open;
+    private static int _releasedPort;
+
     private WebApplication? _app;
     private int _port;
     private int _adminPort;
@@ -21,24 +25,73 @@ internal sealed class InstallerAdminPort : IAsyncDisposable
     /// <summary>Gets a value indicating whether the port is open.</summary>
     public bool IsOpen => this._app is not null;
 
+    /// <summary>
+    /// Gives the port back to a season which starts on it now; it isn't opened again while this program runs. The season
+    /// answers the installer itself then.
+    /// </summary>
+    /// <param name="port">The season's admin port.</param>
+    /// <returns>The task.</returns>
+    public static async Task ReleaseAsync(int port)
+    {
+        await Gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            _releasedPort = port;
+            if (_open is { } open && open._port == port)
+            {
+                await open.CloseAsync().ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            Gate.Release();
+        }
+    }
+
     /// <summary>Opens or closes the port.</summary>
     /// <param name="plannedPort">The port the installer waits for; 0 when no installer waits.</param>
     /// <param name="adminPort">The port of the admin panel.</param>
-    /// <returns>The task.</returns>
-    public async Task UpdateAsync(int plannedPort, int adminPort)
+    /// <returns>What the update log should say when the port can't be opened; otherwise <c>null</c>.</returns>
+    public async Task<string?> UpdateAsync(int plannedPort, int adminPort)
     {
-        this._adminPort = adminPort;
-        var port = plannedPort == adminPort ? 0 : plannedPort;
-        if (port == this._port)
+        await Gate.WaitAsync().ConfigureAwait(false);
+        try
         {
-            return;
-        }
+            this._adminPort = adminPort;
+            var port = plannedPort == adminPort || plannedPort == _releasedPort || plannedPort is < 1 or > 65535 ? 0 : plannedPort;
+            if (port == this._port)
+            {
+                return null;
+            }
 
-        await this.DisposeAsync().ConfigureAwait(false);
-        if (port is < 1 or > 65535)
-        {
-            return;
+            await this.CloseAsync().ConfigureAwait(false);
+            return port == 0 ? null : await this.OpenAsync(port).ConfigureAwait(false);
         }
+        finally
+        {
+            Gate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        await Gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            await this.CloseAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            Gate.Release();
+        }
+    }
+
+    /// <summary>Forgets a released port (tests).</summary>
+    internal static void ResetForTest() => _releasedPort = 0;
+
+    private async Task<string?> OpenAsync(int port)
+    {
 
         var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions());
         builder.WebHost.UseKestrelCore().ConfigureKestrel(options => options.Listen(IPAddress.Loopback, port));
@@ -63,16 +116,18 @@ internal sealed class InstallerAdminPort : IAsyncDisposable
             await app.StartAsync().ConfigureAwait(false);
             this._app = app;
             this._port = port;
+            _open = this;
+            return null;
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is IOException or System.Net.Sockets.SocketException)
         {
-            // Another program answers there, for example Season 6.3's own admin panel.
+            // Another program has it (if it answers, the installer is content), or the system keeps it.
             await app.DisposeAsync().ConfigureAwait(false);
+            return $"The installer waits for port {port}, which another program holds or the system keeps ({ex.Message}).";
         }
     }
 
-    /// <inheritdoc />
-    public async ValueTask DisposeAsync()
+    private async Task CloseAsync()
     {
         var app = this._app;
         this._app = null;

@@ -1135,8 +1135,8 @@ internal sealed class Portal(
         var classicEnabled = hostSettings.ClassicEnabled;
         var arenaEnabled = hostSettings.ArenaEnabled
             && HNMO.Interfaces.HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Enabled, classicEnabled);
-        var connectPort = HNMO.Interfaces.HnmoSeasonInstance.ConnectPortFor(
-            HNMO.Interfaces.HnmoSeasonInstance.SeasonSix,
+        var connectPort = options.ResolveConnectServerPort?.Invoke() ?? HNMO.Interfaces.HnmoSeasonInstance.ConnectPortFor(
+            hostSettings.GetPrimarySeason(),
             hostSettings.ConnectServerPort is >= 1 and <= 65535 ? hostSettings.ConnectServerPort : options.ConnectServerPort);
         var effectiveReadiness = this.WebReadiness ?? readiness;
         var seasons = new List<object>();

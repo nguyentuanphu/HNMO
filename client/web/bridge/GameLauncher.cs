@@ -254,7 +254,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     /// <summary>
     /// Gets the season whose admin panel and game port HNMO shows: the first one which is on and may run. A season which
     /// the start left off (no Hub link, or its old characters couldn't be checked) isn't it while another one runs, also
-    /// when the host has linked the Hub since then and not started that season yet.
+    /// when the host has linked the Hub since then and that season is still starting or doesn't start.
     /// </summary>
     internal string PrimarySeason
     {
@@ -263,16 +263,43 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             var settings = this.EffectiveHostSettings();
             settings.HubLinkCheck = () => this.CreateAdmissionService().GetLinkStatus().IsLinked;
             var primary = options.PrimarySeason(settings);
-            var reason = primary == HnmoSeasonInstance.SeasonSix ? this._downReason : this.FindSecondary(primary)?.DownReason;
-            if (reason is not (SeasonAdmissionRules.HubLinkRequiredDownReason or SeasonAdmissionRules.GrandfatherProbeFailedDownReason)
-                || this.IsRealmRunningUnlocked(primary))
+            if (this.IsRealmRunningUnlocked(primary))
             {
+                this._leftOffSeasons.TryRemove(primary, out _);
                 return primary;
             }
 
-            return HnmoSeasonInstance.EnabledPlayableSeasons(settings)
-                .FirstOrDefault(s => s != HnmoSeasonInstance.Arena && this.IsRealmRunningUnlocked(s)) ?? primary;
+            if (this.IsLeftOff(primary))
+            {
+                this._leftOffSeasons[primary] = true;
+            }
+
+            return this._leftOffSeasons.ContainsKey(primary)
+                ? HnmoSeasonInstance.EnabledPlayableSeasons(settings)
+                    .FirstOrDefault(s => s != HnmoSeasonInstance.Arena && this.IsRealmRunningUnlocked(s)) ?? primary
+                : primary;
         }
+    }
+
+    // The seasons the start left off which haven't run since.
+    private readonly ConcurrentDictionary<string, bool> _leftOffSeasons = new(StringComparer.OrdinalIgnoreCase);
+
+    private bool IsLeftOff(string season) =>
+        (season == HnmoSeasonInstance.SeasonSix ? this._downReason : this.FindSecondary(season)?.DownReason)
+            is SeasonAdmissionRules.HubLinkRequiredDownReason or SeasonAdmissionRules.GrandfatherProbeFailedDownReason;
+
+    /// <summary>
+    /// Gets the admin panel ports of all seasons which should run now: they are on, the start permits them, and it didn't
+    /// leave them off. An update counts as good only when all of them answer.
+    /// </summary>
+    /// <returns>The ports.</returns>
+    internal IReadOnlyList<int> AdminPortsOfSeasonsWhichShouldRun()
+    {
+        var settings = this.EffectiveHostSettings();
+        var permitted = this.EvaluateBootAdmission(settings).PermittedSeasons;
+        return [.. HnmoSeasonInstance.EnabledPlayableSeasons(settings)
+            .Where(s => permitted.Contains(s) && !this.IsLeftOff(s))
+            .Select(s => new Uri(SecondaryAdminUrl(options, HnmoSeasonInstance.AdminPortOffsetFor(s))).Port)];
     }
 
     private string SeasonSixAdminUrl() => SecondaryAdminUrl(options, 0);
@@ -2799,6 +2826,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 {
                     var s6ConnectPort = LoadLiveHostSettings(options)?.ConnectServerPort ?? options.ConnectServerPort;
                     var s6AdminPort = Uri.TryCreate(this.SeasonSixAdminUrl(), UriKind.Absolute, out var s6AdminUri) ? s6AdminUri.Port : 0;
+                    await InstallerAdminPort.ReleaseAsync(s6AdminPort).ConfigureAwait(false);
                     if (await IsAnyPortOpenAsync(s6ConnectPort, s6AdminPort, cancellationToken).ConfigureAwait(false))
                     {
                         var portEn = $"Another program uses Season 6.3 port ({s6ConnectPort}/{s6AdminPort}).";
@@ -3136,6 +3164,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 {
                     var connectPort = LoadLiveHostSettings(options)?.ConnectServerPort ?? options.ConnectServerPort;
                     var adminPort = Uri.TryCreate(this.SeasonSixAdminUrl(), UriKind.Absolute, out var s6PostAdminUri) ? s6PostAdminUri.Port : 0;
+                    await InstallerAdminPort.ReleaseAsync(adminPort).ConfigureAwait(false);
                     if (await IsAnyPortOpenAsync(connectPort, adminPort, cancellationToken).ConfigureAwait(false))
                     {
                         var portEn = $"Another program uses Season 6.3 port ({connectPort}/{adminPort}).";
@@ -7256,6 +7285,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
                 var adminUrl = this.SeasonSixAdminUrl();
                 var adminPort = Uri.TryCreate(adminUrl, UriKind.Absolute, out var adminUri) ? adminUri.Port : 0;
+                await InstallerAdminPort.ReleaseAsync(adminPort).ConfigureAwait(false);
                 if (adminPort > 0 && await IsPortOpenAsync(adminPort, linked.Token).ConfigureAwait(false))
                 {
                     var owner = PortOwner.Describe(adminPort);

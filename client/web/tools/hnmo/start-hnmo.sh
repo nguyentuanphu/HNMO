@@ -36,10 +36,19 @@ if [ -z "$foreground" ] && [ -f save/hnmo-settings.json ] && grep -qiE '"Console
   foreground=1
 fi
 
+# The admin panel's port: of the season which runs (HNMO writes "s9 8096" there), otherwise from the settings.
+read_admin_port() {
+  local port
+  port="$(sed -n 's/^[a-z0-9]* \([0-9][0-9]*\)$/\1/p' save/primary-season 2>/dev/null | head -1)"
+  if [ -z "$port" ]; then
+    port="$(sed -n 's/.*"AdminPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1)"
+  fi
+  echo "${port:-8095}"
+}
+
 print_host_signup_urls() {
   local admin_port token frag admin_url
-  admin_port="$(sed -n 's/.*"AdminPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1)"
-  admin_port="${admin_port:-8095}"
+  admin_port="$(read_admin_port)"
   admin_url="http://127.0.0.1:$admin_port/create-host-account"
   token=""
   if [ -r save/host-setup.token ]; then
@@ -55,8 +64,7 @@ print_host_signup_urls() {
 
 show_gui_ready_dialog() {
   local admin_port token frag target_url primary_btn later_btn title msg fallback_notice is_vi
-  admin_port="$(sed -n 's/.*"AdminPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1)"
-  admin_port="${admin_port:-8095}"
+  admin_port="$(read_admin_port)"
   is_vi=""
   case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
     vi*) is_vi=1 ;;
@@ -178,8 +186,7 @@ if [ -z "$foreground" ]; then
       echo "HNMO is already running (PID $existing_pid). Run ./stop-hnmo.sh to stop it."
       echo "HNMO đang chạy sẵn (PID $existing_pid). Dùng ./stop-hnmo.sh nếu muốn tắt."
       if [ -f save/host-account-ready.json ]; then
-        admin_port="$(sed -n 's/.*"AdminPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1)"
-        admin_port="${admin_port:-8095}"
+        admin_port="$(read_admin_port)"
         echo "Admin panel: http://127.0.0.1:$admin_port/server-control"
       else
         print_host_signup_urls
@@ -265,12 +272,12 @@ if [ -z "$foreground" ]; then
     if [ -n "${HNMO_SKIP_READY_WAIT:-}" ]; then
       if kill -0 "$child" 2>/dev/null; then gui_ready=1; fi
     else
-      admin_port="$(sed -n 's/.*"AdminPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1)"
-      admin_port="${admin_port:-8095}"
+      admin_port="$(read_admin_port)"
       gui_wait="${HNMO_GUI_WAIT_SECONDS:-300}"
       case "$gui_wait" in ''|*[!0-9]*) gui_wait=300 ;; esac
       gui_ticks=$(( gui_wait * 2 ))
       while [ "$gui_ticks" -gt 0 ] && kill -0 "$child" 2>/dev/null; do
+        admin_port="$(read_admin_port)"
         if is_admin_ready "$admin_port"; then
           gui_ready=1
           break

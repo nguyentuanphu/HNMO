@@ -155,7 +155,7 @@ import type { Character } from './game/characters.js';
 import type { EquipmentAppearance, EquipmentSlotName } from './game/items.js';
 import type { CharacterListEntry } from './net/session.js';
 import { Connection } from './net/connection.js';
-import { effectiveSeasonSixConnect, homeReturnRealm, realmDiscovery, refreshInitialDiscovery, routeOf, travelFallbackRealm, type RealmDiscovery, type RealmKey } from './net/realmDiscovery.js';
+import { effectiveSeasonSixConnect, hasOpenRealm, homeReturnRealm, realmDiscovery, refreshInitialDiscovery, routeOf, travelFallbackRealm, type RealmDiscovery, type RealmKey } from './net/realmDiscovery.js';
 import { read } from './net/packets.js';
 import { clearResumePlan, loadResumePlan, Reconnector, saveResumePlan, type ResumePlan } from './net/reconnect.js';
 import { ReconnectDialog, type ReconnectStep } from './ui/reconnectDialog.js';
@@ -1897,7 +1897,15 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
   seasonSixConnect = effectiveConnect;
   const [seasonSixServers, serverMeta] = s6Disabled
     ? [[] as Awaited<ReturnType<typeof fetchServerList>>, new Map<number, WebsiteServerMeta>()]
-    : await Promise.all([fetchServerList(settings.relay, effectiveConnect), fetchServerMetadata()]);
+    : await Promise.all([
+      // Season 6.3 doesn't answer: a visitor still gets in where another season is open.
+      fetchServerList(settings.relay, effectiveConnect).catch(async (error: unknown): Promise<Awaited<ReturnType<typeof fetchServerList>>> => {
+        if (!resume && !go) await whenSettled(discovery, 8_600);
+        if (resume || go || !hasOpenRealm(discovery)) throw error;
+        return [];
+      }),
+      fetchServerMetadata(),
+    ]);
   const base: SeasonServer[] = seasonSixServers.map((s) => ({ ...s, connect: effectiveConnect, season: serverMeta.get(s.id)?.season ?? 's6', meta: serverMeta.get(s.id) }));
   // A ticket aimed at somewhere: that place or an error, never another server.
   if (resume) {

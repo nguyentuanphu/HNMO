@@ -266,6 +266,13 @@ public sealed class HostSettings
     internal Func<bool>? HubLinkCheck { get; set; }
 
     /// <summary>
+    /// Gets or sets how a server program asks for the primary season the launcher has written down
+    /// (<see cref="PrimarySeasonFile"/>); not set in the launcher itself.
+    /// </summary>
+    [JsonIgnore]
+    internal Func<string?>? LaunchedPrimaryCheck { get; set; }
+
+    /// <summary>
     /// Gets or sets unrecognized JSON extension properties so save/load round-trips preserve future flags.
     /// </summary>
     [JsonExtensionData]
@@ -512,6 +519,7 @@ public sealed class HostSettings
         OnlyOldSeason = this.OnlyOldSeason,
         IsSeasonNineDataMissing = this.IsSeasonNineDataMissing,
         HubLinkCheck = this.HubLinkCheck,
+        LaunchedPrimaryCheck = this.LaunchedPrimaryCheck,
     };
 
     /// <summary>
@@ -529,11 +537,13 @@ public sealed class HostSettings
         }
 
         var withoutLink = HnmoSeasonInstance.SeasonsWithoutHubLink(this);
-        return withoutLink.Contains(first)
-            || withoutLink.FirstOrDefault(s => s != HnmoSeasonInstance.Arena) is not { } running
-            || this.HubLinkCheck?.Invoke() is true // then every season which is on runs
-                ? first
-                : running;
+        if (withoutLink.Contains(first) || withoutLink.FirstOrDefault(s => s != HnmoSeasonInstance.Arena) is not { } running)
+        {
+            return first;
+        }
+
+        // Linked: every season which is on runs, but one the start had left off only once the host starts it.
+        return this.HubLinkCheck?.Invoke() is true && this.LaunchedPrimaryCheck?.Invoke() != running ? first : running;
     }
 
     private string GetFirstSeasonWhichIsOn() =>

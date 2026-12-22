@@ -2045,7 +2045,12 @@ internal static class UpdateApplier
     /// have old characters, and so which one runs. The installer (the one of the old version) still waits for the port in
     /// its plan; see <see cref="InstallerAdminPort"/>.
     /// </remarks>
-    internal static async Task<string?> ConfirmWhenHealthyAsync(string root, int webPort, Func<int> resolveAdminPort, CancellationToken cancellationToken)
+    internal static async Task<string?> ConfirmWhenHealthyAsync(
+        string root,
+        int webPort,
+        Func<int> resolveAdminPort,
+        CancellationToken cancellationToken,
+        Func<IReadOnlyList<int>>? resolveAllAdminPorts = null)
     {
         await using var installerPort = new InstallerAdminPort();
         var delay = TimeSpan.FromSeconds(5);
@@ -2061,7 +2066,21 @@ internal static class UpdateApplier
             var adminPort = resolveAdminPort();
             var (extraTcpPorts, extraAdminPorts) = ResolveExtraHostPorts(saveDir, adminPort);
             var (healthy, warnings) = await CheckHealthAsync(webPort, adminPort, extraAdminPorts, extraTcpPorts).ConfigureAwait(false);
-            await installerPort.UpdateAsync(healthy && IsRunnerInUse(root) ? ReadPlannedAdminPort(folder) : 0, adminPort).ConfigureAwait(false);
+            try
+            {
+                // Its answer there means "the update is good": only when every season which should run answers.
+                var answer = healthy && IsRunnerInUse(root) && await DoAllAnswerAsync(resolveAllAdminPorts?.Invoke() ?? []).ConfigureAwait(false);
+                if (await installerPort.UpdateAsync(answer ? ReadPlannedAdminPort(folder) : 0, adminPort).ConfigureAwait(false) is { } problem)
+                {
+                    AppendUpdateLog(saveDir, problem);
+                }
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                // Never ends this loop: without it nothing confirms the update.
+                AppendUpdateLog(saveDir, $"Answering the installer failed ({ex.GetType().Name}: {ex.Message}); tried again.");
+            }
+
             if (healthy)
             {
                 using var startLock = HoldStartLock(root, TimeSpan.FromSeconds(2)); // N-a: not while a start looks
@@ -2134,16 +2153,28 @@ internal static class UpdateApplier
             && File.Exists(Path.Combine(folder, JournalFileName)));
     }
 
-    private static int ReadPlannedAdminPort(string updateFolder)
+    private static int ReadPlannedAdminPort(string updateFolder) => ReadPlan(updateFolder)?.AdminPort ?? 0;
+
+    private static async Task<bool> DoAllAnswerAsync(IReadOnlyList<int> adminPorts)
     {
-        try
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+        foreach (var port in adminPorts)
         {
-            return JsonSerializer.Deserialize<UpdatePlan>(File.ReadAllText(Path.Combine(updateFolder, "plan.json")))?.AdminPort ?? 0;
+            try
+            {
+                using var answer = await http.GetAsync($"http://127.0.0.1:{port}/").ConfigureAwait(false);
+                if ((int)answer.StatusCode >= 500)
+                {
+                    return false;
+                }
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                return false;
+            }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-        {
-            return 0;
-        }
+
+        return true;
     }
 
     private static void ConfirmFolder(string updateFolder)

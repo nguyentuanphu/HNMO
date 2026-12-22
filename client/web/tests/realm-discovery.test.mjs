@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const load = (file) => import(pathToFileURL(path.resolve(__dirname, '../public/js/net', file)).href);
-const { INITIAL_DISCOVERY_BUDGET_MS, RealmDiscovery, effectiveSeasonSixConnect, homeReturnRealm, parseSeasons, parseSeasonSix, refreshInitialDiscovery, routeOf, travelFallbackRealm, validPort } = await load('realmDiscovery.js');
+const { INITIAL_DISCOVERY_BUDGET_MS, RealmDiscovery, effectiveSeasonSixConnect, hasOpenRealm, homeReturnRealm, parseSeasons, parseSeasonSix, refreshInitialDiscovery, routeOf, travelFallbackRealm, validPort } = await load('realmDiscovery.js');
 const { RealmServers, realmOfServer } = await load('realmServers.js');
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
@@ -530,4 +530,12 @@ test('i324: S9 + Arena and Classic + Arena keep non-null port-0 baseline so Aren
   assert.doesNotMatch(mainSrc, /seasonSixConnect = s6Disabled \? null/);
   assert.match(mainSrc, /realm: homeReturnRealm\(home!\.column, s6Disabled\)/);
   assert.match(mainSrc, /const realm = travelFallbackRealm\(want\.column, want\.realm\);/);
+});
+
+test('Season 6.3 does not answer: the list goes on with another open season, and only then', () => {
+  const discovery = (open) => ({ view: (key) => ({ state: key === open ? 'active' : 'disabled', stale: false }) });
+  for (const key of ['s9', 'arena', 'classic']) assert.equal(hasOpenRealm(discovery(key)), true, key);
+  assert.equal(hasOpenRealm(discovery('none')), false);
+  const mainSrc = fs.readFileSync(path.resolve(__dirname, '../src/main.ts'), 'utf8');
+  assert.match(mainSrc, /if \(resume \|\| go \|\| !hasOpenRealm\(discovery\)\) throw error;/, 'a reconnect and a journey keep their error');
 });

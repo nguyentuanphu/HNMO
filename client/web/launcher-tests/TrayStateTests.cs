@@ -122,6 +122,13 @@ public class TrayStateTests
                 Path.Combine(dir, "save", "hnmo-settings.json"),
                 """{"WebPort":18081,"AdminPort":8095,"SeasonSixEnabled":false,"SeasonNineEnabled":false,"ArenaEnabled":false,"ClassicEnabled":true}""");
             Assert.That(TrayState.ReadPorts(dir), Is.EqualTo((18081, 8098)));
+
+            // The launcher's word on the season which runs comes first; a broken file counts as none.
+            HNMO.Interfaces.PrimarySeasonFile.Write(Path.Combine(dir, "save"), "s9", 8096);
+            Assert.That(TrayState.ReadPorts(dir), Is.EqualTo((18081, 8096)));
+            File.WriteAllText(Path.Combine(dir, "save", HNMO.Interfaces.PrimarySeasonFile.FileName), "s9 x");
+            Assert.That(TrayState.ReadPorts(dir), Is.EqualTo((18081, 8098)));
+            Assert.That(HNMO.Interfaces.PrimarySeasonFile.Read(Path.Combine(dir, "save")), Is.Null);
         }
         finally
         {
