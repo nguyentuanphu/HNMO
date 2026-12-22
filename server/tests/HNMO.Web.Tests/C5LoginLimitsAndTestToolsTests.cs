@@ -138,6 +138,8 @@ public sealed class C5LoginLimitsAndTestToolsTests
             page.Find("#login-limits-ip").Change("4");
             page.Find("#login-limits-pc").Change("2");
             page.Find("#login-limits-mode").Change("block");
+            Assert.That(page.Find("#login-limits-pc-mode").GetAttribute("value"), Is.EqualTo("log"), "blocking per PC is the host's choice");
+            page.Find("#login-limits-pc-mode").Change("block");
             page.Find("#login-limits-exempt-host").Change(false);
             await page.Find("#login-limits-save").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
 
@@ -158,6 +160,7 @@ public sealed class C5LoginLimitsAndTestToolsTests
             Assert.That(acConfig.MaxConnectionsPerIp, Is.EqualTo(4));
             Assert.That(acConfig.ExemptLoopbackFromIpLimit, Is.False);
             Assert.That(acConfig.IpLimitLogOnly, Is.False);
+            Assert.That(HNMO.Interfaces.LoginLimitsStore.Load(tempFile).PcOverLimitMode, Is.EqualTo("block"));
 
             Assert.That(page.Find("#login-limits-anticheat-status").TextContent, Does.Contain("Active"));
         }

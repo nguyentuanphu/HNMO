@@ -5858,15 +5858,15 @@
       <Caption>HNMO client device</Caption>
       <Length>40</Length>
       <Direction>ClientToServer</Direction>
-      <SentWhen>The web game has connected to the game server, just before it logs in.</SentWhen>
-      <CausedReaction>The server remembers which browser the connection belongs to, for the window limit per computer. It sends no answer.</CausedReaction>
+      <SentWhen>The game has connected to the game server, just before it logs in.</SentWhen>
+      <CausedReaction>The server remembers which browser or desktop client the connection belongs to, for the window limit per computer. It sends no answer.</CausedReaction>
       <Fields>
         <Field>
           <Index>4</Index>
           <Type>String</Type>
           <Length>36</Length>
           <Name>DeviceId</Name>
-          <Description>The random id which the browser keeps, as a UUID.</Description>
+          <Description>The random id which the browser or the desktop client keeps, as a UUID.</Description>
         </Field>
       </Fields>
     </Packet>

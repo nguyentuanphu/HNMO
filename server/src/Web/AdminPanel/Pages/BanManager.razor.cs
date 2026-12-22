@@ -55,7 +55,8 @@ public partial class BanManager
         }
 
         if (!string.IsNullOrWhiteSpace(this.QueryKind)
-            && Enum.TryParse<BanTargetKind>(this.QueryKind, ignoreCase: true, out var parsedKind))
+            && Enum.TryParse<BanTargetKind>(this.QueryKind, ignoreCase: true, out var parsedKind)
+            && Enum.IsDefined(parsedKind))
         {
             this._kind = parsedKind;
         }

@@ -411,6 +411,7 @@ public sealed class AntiCheatPlugIn :
                 MaxWindowsPerPc = 0,
                 ExemptHostPc = cfg.ExemptLoopbackFromIpLimit,
                 OverLimitMode = cfg.IpLimitLogOnly ? "log" : "block",
+                PcOverLimitMode = "log",
             };
     }
 

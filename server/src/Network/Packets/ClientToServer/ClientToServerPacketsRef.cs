@@ -23015,8 +23015,8 @@ public readonly ref struct HnmoMuRummyCommandRef
 
 
 /// <summary>
-/// Is sent by the client when: The web game has connected to the game server, just before it logs in.
-/// Causes reaction on server side: The server remembers which browser the connection belongs to, for the window limit per computer. It sends no answer.
+/// Is sent by the client when: The game has connected to the game server, just before it logs in.
+/// Causes reaction on server side: The server remembers which browser or desktop client the connection belongs to, for the window limit per computer. It sends no answer.
 /// </summary>
 public readonly ref struct HnmoClientDeviceRef
 {
@@ -23076,7 +23076,7 @@ public readonly ref struct HnmoClientDeviceRef
     public C1HeaderWithSubCodeRef Header => new (this._data);
 
     /// <summary>
-    /// Gets or sets the random id which the browser keeps, as a UUID.
+    /// Gets or sets the random id which the browser or the desktop client keeps, as a UUID.
     /// </summary>
     public string DeviceId
     {

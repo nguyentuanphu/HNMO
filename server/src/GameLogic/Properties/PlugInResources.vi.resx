@@ -2311,7 +2311,7 @@
     <value>Xử lý mã thiết bị</value>
   </data>
   <data name="HnmoClientDeviceHandlerPlugIn_Description" xml:space="preserve">
-    <value>Ghi nhớ người chơi kết nối từ trình duyệt nào, để áp dụng giới hạn cửa sổ trên mỗi máy.</value>
+    <value>Ghi nhớ người chơi kết nối từ trình duyệt hay ứng dụng máy tính nào, để áp dụng giới hạn cửa sổ trên mỗi máy.</value>
   </data>
   <data name="IllusionTempleStartPlugIn_Name" xml:space="preserve">
     <value>Đền Ảo Ảnh</value>

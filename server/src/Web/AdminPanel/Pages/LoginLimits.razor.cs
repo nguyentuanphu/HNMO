@@ -165,7 +165,7 @@ public partial class LoginLimits : ComponentBase
                 TimestampUtc = DateTime.UtcNow,
                 Kind = HNMO.GameLogic.PlugIns.ActivityLog.ActivityKind.Administration,
                 Account = "host",
-                Details = $"Updated login limits: perIp={this._settings.MaxWindowsPerIp}, perPc={this._settings.MaxWindowsPerPc}, mode={this._settings.OverLimitMode}, exemptHost={this._settings.ExemptHostPc}, exceptions={this._settings.Exceptions.Count}.",
+                Details = $"Updated login limits: perIp={this._settings.MaxWindowsPerIp}, perPc={this._settings.MaxWindowsPerPc}, mode={this._settings.OverLimitMode}, pcMode={this._settings.PcOverLimitMode}, exemptHost={this._settings.ExemptHostPc}, exceptions={this._settings.Exceptions.Count}.",
             });
 
             var hasAnyCap = this._settings.MaxWindowsPerIp > 0 || this._settings.MaxWindowsPerPc > 0;

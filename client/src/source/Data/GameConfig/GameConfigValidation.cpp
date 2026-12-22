@@ -5,9 +5,20 @@
 
 #include <algorithm>
 #include <cwctype>
+#include <random>
 
 namespace GameConfigValidation
 {
+namespace
+{
+constexpr std::size_t DeviceIdLength = 36;
+
+constexpr bool IsDeviceIdDash(std::size_t position)
+{
+    return position == 8 || position == 13 || position == 18 || position == 23;
+}
+} // namespace
+
 int ValidateServerPort(int value, int defaultPort)
 {
     return value > 0 && value <= 65535 ? value : defaultPort;
@@ -162,6 +173,53 @@ std::string NormalizeDesktopUiLocaleUtf8(std::string_view locale)
         return "vi";
     }
     return "en";
+}
+
+bool IsDeviceId(std::wstring_view text)
+{
+    if (text.size() != DeviceIdLength)
+    {
+        return false;
+    }
+
+    bool hasDigit = false;
+    for (std::size_t i = 0; i < text.size(); ++i)
+    {
+        const wchar_t c = text[i];
+        if (IsDeviceIdDash(i))
+        {
+            if (c != L'-')
+            {
+                return false;
+            }
+            continue;
+        }
+
+        const bool isHex = (c >= L'0' && c <= L'9') || (c >= L'a' && c <= L'f') || (c >= L'A' && c <= L'F');
+        if (!isHex)
+        {
+            return false;
+        }
+        hasDigit = hasDigit || c != L'0';
+    }
+    return hasDigit;
+}
+
+std::wstring CreateDeviceId()
+{
+    static constexpr wchar_t Hex[] = L"0123456789abcdef";
+    std::random_device random;
+    std::wstring id(DeviceIdLength, L'-');
+    for (std::size_t i = 0; i < id.size(); ++i)
+    {
+        if (!IsDeviceIdDash(i))
+        {
+            id[i] = Hex[random() & 0x0Fu];
+        }
+    }
+    id[14] = L'4';                          // version 4: random
+    id[19] = Hex[8u | (random() & 0x03u)];  // variant
+    return id;
 }
 
 std::filesystem::path ResolveConfigPath(const std::filesystem::path& executableDirectory, const char* overridePath)

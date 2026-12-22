@@ -2097,7 +2097,7 @@
     <value>Client device handler</value>
   </data>
   <data name="HnmoClientDeviceHandlerPlugIn_Description" xml:space="preserve">
-    <value>Remembers which browser a player connects from, for the window limit per computer.</value>
+    <value>Remembers which browser or desktop client a player connects from, for the window limit per computer.</value>
   </data>
   <data name="IllusionTempleStartPlugIn_Name" xml:space="preserve">
     <value>Illusion Temple</value>

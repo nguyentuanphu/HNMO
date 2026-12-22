@@ -2,11 +2,11 @@
 
 ## Is sent when
 
-The web game has connected to the game server, just before it logs in.
+The game has connected to the game server, just before it logs in.
 
 ## Causes the following actions on the server side
 
-The server remembers which browser the connection belongs to, for the window limit per computer. It sends no answer.
+The server remembers which browser or desktop client the connection belongs to, for the window limit per computer. It sends no answer.
 
 ## Structure
 
@@ -16,4 +16,4 @@ The server remembers which browser the connection belongs to, for the window lim
 | 1 | 1 |    Byte   |   40   | Packet header - length of the packet |
 | 2 | 1 |    Byte   | 0xF5  | Packet header - packet type identifier |
 | 3 | 1 |    Byte   | 0x6E  | Packet header - sub packet type identifier |
-| 4 | 36 | String |  | DeviceId; The random id which the browser keeps, as a UUID. |
+| 4 | 36 | String |  | DeviceId; The random id which the browser or the desktop client keeps, as a UUID. |

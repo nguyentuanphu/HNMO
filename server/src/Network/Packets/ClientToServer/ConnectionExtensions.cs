@@ -7311,10 +7311,10 @@ public static class ConnectionExtensions
     /// Sends a <see cref="HnmoClientDevice" /> to this connection.
     /// </summary>
     /// <param name="connection">The connection.</param>
-    /// <param name="deviceId">The random id which the browser keeps, as a UUID.</param>
+    /// <param name="deviceId">The random id which the browser or the desktop client keeps, as a UUID.</param>
     /// <remarks>
-    /// Is sent by the client when: The web game has connected to the game server, just before it logs in.
-    /// Causes reaction on server side: The server remembers which browser the connection belongs to, for the window limit per computer. It sends no answer.
+    /// Is sent by the client when: The game has connected to the game server, just before it logs in.
+    /// Causes reaction on server side: The server remembers which browser or desktop client the connection belongs to, for the window limit per computer. It sends no answer.
     /// </remarks>
     public static async ValueTask SendHnmoClientDeviceAsync(this IConnection? connection, string @deviceId)
     {

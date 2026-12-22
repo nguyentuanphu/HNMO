@@ -78,6 +78,9 @@ public:
     // The Realm the player last entered ("s6", "s9", "arena"; empty before the first). Written at once.
     std::wstring GetLastRealm() const { return m_lastRealm; }
     void SetLastRealm(const std::wstring& realm);
+    // The random id of this computer that a login sends to the server. The first call makes it and writes it at once;
+    // empty when it cannot be kept, because an id that changes with every start would say nothing.
+    std::wstring GetOrCreateDeviceId();
 
     void SetServerIP(const std::wstring& ip);
     void SetServerPort(int port);

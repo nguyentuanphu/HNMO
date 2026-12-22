@@ -12,7 +12,7 @@ using HNMO.Network.PlugIns;
 using HNMO.PlugIns;
 
 /// <summary>
-/// Packet handler for the client's device id (<see cref="HnmoClientDevice"/>), which the web game sends just before the
+/// Packet handler for the client's device id (<see cref="HnmoClientDevice"/>), which both games send just before the
 /// login. The window limit per computer and device bans use it; a client which sends none is never limited by them.
 /// </summary>
 [PlugIn]

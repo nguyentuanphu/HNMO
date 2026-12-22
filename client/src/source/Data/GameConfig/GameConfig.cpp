@@ -440,6 +440,24 @@ void GameConfig::SetServerPort(int port)
     m_serverPort = GameConfigValidation::ValidateServerPort(port, CfgDefaults::CfgDefaultServerPort);
 }
 
+std::wstring GameConfig::GetOrCreateDeviceId()
+{
+    using namespace CfgSections;
+    using namespace CfgKeys;
+
+    const auto read = [this] { return ReadString(CfgSectionConnectionSettings, CfgKeyDeviceId, L""); };
+    if (const std::wstring saved = read(); GameConfigValidation::IsDeviceId(saved))
+    {
+        return saved;
+    }
+
+    WriteString(CfgSectionConnectionSettings, CfgKeyDeviceId, GameConfigValidation::CreateDeviceId());
+
+    // What the file holds now counts: another window may have written its own at the same moment.
+    const std::wstring kept = read();
+    return GameConfigValidation::IsDeviceId(kept) ? kept : std::wstring();
+}
+
 void GameConfig::SetLastRealm(const std::wstring& realm)
 {
     if (realm == m_lastRealm)

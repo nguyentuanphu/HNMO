@@ -4993,8 +4993,8 @@ public class PacketStructureTests
         const string testString = "TestData";
         var calculatedSize = HnmoMuRummyCommandRef.GetRequiredSize(testString);
         var expectedMinSize = Encoding.UTF8.GetByteCount(testString) + 1 + 4;
-        
-        Assert.That(calculatedSize, Is.GreaterThanOrEqualTo(expectedMinSize), 
+
+        Assert.That(calculatedSize, Is.GreaterThanOrEqualTo(expectedMinSize),
             "GetRequiredSize calculation incorrect for string field");
     }
 

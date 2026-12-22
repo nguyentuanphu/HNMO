@@ -76,11 +76,19 @@
                 <input id="login-limits-pc" type="number" class="form-control" min="0" max="500" @bind="this._settings.MaxWindowsPerPc" />
             </div>
             <div class="col-md-4">
-                <label class="form-label" for="login-limits-mode">@L("When over limit", "Khi vượt giới hạn")</label>
+                <label class="form-label" for="login-limits-mode">@L("When over the limit per IP", "Khi vượt giới hạn mỗi IP")</label>
                 <select id="login-limits-mode" class="form-select" @bind="this._settings.OverLimitMode">
                     <option value="block">@L("Block and tell player why", "Chặn và báo lý do cho người chơi")</option>
                     <option value="log">@L("Allow and write to log", "Cho phép và ghi vào nhật ký")</option>
                 </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="login-limits-pc-mode">@L("When over the limit per PC", "Khi vượt giới hạn mỗi máy")</label>
+                <select id="login-limits-pc-mode" class="form-select" @bind="this._settings.PcOverLimitMode">
+                    <option value="log">@L("Allow and mark the player for review", "Cho phép và đánh dấu người chơi để xem lại")</option>
+                    <option value="block">@L("Block and tell player why", "Chặn và báo lý do cho người chơi")</option>
+                </select>
+                <div class="form-text">@L("Windows of the web game in one browser are counted together, and windows of the desktop client on one computer. The two are counted separately.", "Các cửa sổ game web trong cùng một trình duyệt được đếm chung, các cửa sổ ứng dụng máy tính trên cùng một máy cũng vậy. Hai loại này được đếm riêng.")</div>
             </div>
         </div>
         <div class="form-check mt-3">

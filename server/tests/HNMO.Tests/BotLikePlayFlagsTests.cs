@@ -439,8 +439,8 @@ public class BotLikePlayFlagsTests
         var player = await this.CreatePlayerAsync("told").ConfigureAwait(false);
         await this.AttackAsync(player, this.Configuration.BotLikeSampleWindow + 1, _ => AttackMs).ConfigureAwait(false);
 
-        TestContext.Out.WriteLine(string.Join("\n", messages));
-        Assert.That(messages.Single(m => m.Contains("told1", StringComparison.Ordinal)), Does.Contain("told1").And.Contain(signal).And.Contain(note));
+        // Besides "told1 entered the game", exactly one message.
+        Assert.That(messages.Single(m => m.StartsWith('[')), Does.Contain("told1 (told)").And.Contain(signal).And.Contain(note));
     }
 
     /// <summary>A state file which can't be written doesn't stop the attack or the packet which raised the flag.</summary>

@@ -44,6 +44,11 @@ std::wstring ValidateRenderBackend(const std::wstring& value, const std::wstring
 std::wstring NormalizeDesktopUiLocale(std::wstring_view locale);
 std::string NormalizeDesktopUiLocaleUtf8(std::string_view locale);
 
+// Whether `text` is an id as CreateDeviceId makes it: 8-4-4-4-12 hexadecimal digits, not all zero.
+bool IsDeviceId(std::wstring_view text);
+// A new random id (UUID version 4, lower case).
+std::wstring CreateDeviceId();
+
 // config.ini beside the executable, or `overridePath` when it is set and not empty (developer
 // builds pass MU_CONFIG_PATH here, so a scripted client can run with settings of its own).
 std::filesystem::path ResolveConfigPath(const std::filesystem::path& executableDirectory, const char* overridePath);

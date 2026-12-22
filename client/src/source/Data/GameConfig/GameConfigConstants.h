@@ -44,6 +44,8 @@ namespace CfgKeys
     inline constexpr wchar_t CfgKeyLocalWebHttp[] = L"LocalWebHttp";
     // The Realm the player last entered ("s6", "s9", "arena"): the login screen shows its scene until the Realm is known.
     inline constexpr wchar_t CfgKeyLastRealm[]  = L"LastRealm";
+    // A random id of this computer's player, made at the first login. The server counts the game windows of one computer with it.
+    inline constexpr wchar_t CfgKeyDeviceId[]   = L"DeviceId";
     inline constexpr wchar_t CfgKeyServerRole[] = L"ServerRole"; // optional: connect | game (default: by port range)
 
     // UI

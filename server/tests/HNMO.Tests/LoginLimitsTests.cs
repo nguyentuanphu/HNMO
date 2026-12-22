@@ -4,6 +4,7 @@
 
 namespace HNMO.Tests;
 
+using System.IO;
 using HNMO.Interfaces;
 using NUnit.Framework;
 
@@ -54,6 +55,58 @@ public class LoginLimitsTests
         Assert.That(decision.Allowed, Is.True);
         Assert.That(decision.Exceeded, Is.True);
         Assert.That(decision.ShouldLog, Is.True);
+    }
+
+    /// <summary>Too many windows of one computer are only marked unless the host chose to block them; the limit per IP keeps its own choice.</summary>
+    /// <param name="ipMode">What happens over the limit per IP.</param>
+    /// <param name="pcMode">What happens over the limit per PC, or null for a host who never chose.</param>
+    /// <param name="otherSameIp">Other windows of the address.</param>
+    /// <param name="isAllowed">Whether the player may enter.</param>
+    /// <param name="reason">What the reason names.</param>
+    [TestCase("block", null, 3, true, "per PC")]
+    [TestCase("block", "log", 3, true, "per PC")]
+    [TestCase("log", "block", 3, false, "per PC")]
+    [TestCase("log", "block", 5, false, "per PC")]
+    [TestCase("block", "log", 5, false, "per IP")]
+    [TestCase("block", "block", 5, false, "per IP")]
+    [TestCase("log", "log", 5, true, "per IP")]
+    public void EachLimitHasItsOwnMode(string ipMode, string? pcMode, int otherSameIp, bool isAllowed, string reason)
+    {
+        var settings = new LoginLimitsSettings { MaxWindowsPerIp = 5, MaxWindowsPerPc = 3, OverLimitMode = ipMode };
+        if (pcMode is not null)
+        {
+            settings.PcOverLimitMode = pcMode;
+        }
+
+        var decision = LoginLimitsStore.Evaluate(settings, "198.51.100.10", "pc-1", otherSameIp, 3);
+        Assert.That(decision.Exceeded, Is.True);
+        Assert.That(decision.Allowed, Is.EqualTo(isAllowed));
+        Assert.That(decision.ReasonEn, Does.Contain(reason));
+        Assert.That(decision.ReasonVi, Does.Contain(reason == "per PC" ? "máy tính" : "địa chỉ IP"));
+    }
+
+    /// <summary>A settings file from before the choice per PC doesn't start to block players after an update; the choice is kept once made.</summary>
+    [Test]
+    public void OldSettingsFileOnlyMarksPerPc()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"hnmo-i224-limits-{Guid.NewGuid():N}.json");
+        try
+        {
+            File.WriteAllText(path, """{"MaxWindowsPerIp":10,"MaxWindowsPerPc":3,"OverLimitMode":"block","ExemptHostPc":true,"Exceptions":[]}""");
+            var settings = LoginLimitsStore.Load(path);
+            Assert.That(settings.MaxWindowsPerIp, Is.EqualTo(10), "the file was read");
+            var decision = LoginLimitsStore.Evaluate(settings, "198.51.100.10", "pc-1", 3, 3);
+            Assert.That(decision.Exceeded, Is.True);
+            Assert.That(decision.Allowed, Is.True);
+
+            settings.PcOverLimitMode = "block";
+            LoginLimitsStore.Save(path, settings);
+            Assert.That(LoginLimitsStore.Evaluate(LoginLimitsStore.Load(path), "198.51.100.10", "pc-1", 3, 3).Allowed, Is.False);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     [Test]

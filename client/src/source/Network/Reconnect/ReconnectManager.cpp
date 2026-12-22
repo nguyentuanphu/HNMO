@@ -9,6 +9,7 @@
 #include "Network/EndpointForLog.h"
 #include "Network/Reconnect/Rediscovery.h"
 #include "Network/Reconnect/StandbyCheck.h"
+#include "Network/Server/ClientDeviceId.h"
 #include "Network/Server/ConnectionInfoPacket.h"
 #include "Network/Server/WSclient.h"   // SocketClient, ConnectForLogin, DeleteSocket,
                                        // ResetClientToLoginScene, protocol states
@@ -406,6 +407,7 @@ void ReconnectManager::UpdateConnecting()
         wcscpy_s(LogInID, _countof(LogInID), m_username);
         SyncSkillCooldownAccount(LogInID);
         CurrentProtocolState = REQUEST_LOG_IN;
+        SendClientDeviceId();
         SocketClient->ToGameServer()->SendLogin(m_username, m_password, Version, Serial);
 
         EnterPhase(Phase::LoggingIn);
