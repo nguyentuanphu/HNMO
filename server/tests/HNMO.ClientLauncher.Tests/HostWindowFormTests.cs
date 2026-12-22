@@ -1535,11 +1535,11 @@ public class HostWindowFormTests
             form.UpdateStatus(TrayStatus.Ready);
             form.ApplySummaryError("HTTP 500");
 
-            Assert.That(form.ActionButtons["maintenance"][0].Text, Does.Contain("Unknown"));
-            Assert.That(form.ActionButtons["maintenance"][0].Text, Does.Not.Contain("Off"));
+            Assert.That(GetPrivateField<Label>(form, "_maintenancePill").Text, Does.Contain("Unknown"));
+            Assert.That(GetPrivateField<Label>(form, "_maintenancePill").Text, Does.Not.Contain("Off"));
             Assert.That(form.ActionButtons["maintenance"].All(b => !b.Enabled), Is.True);
-            Assert.That(form.ActionButtons["weekend-boost"][0].Text, Does.Contain("Unknown"));
-            Assert.That(form.ActionButtons["weekend-boost"][0].Text, Does.Not.Contain("Off"));
+            Assert.That(GetPrivateField<Label>(form, "_boostPill").Text, Does.Contain("Unknown"));
+            Assert.That(GetPrivateField<Label>(form, "_boostPill").Text, Does.Not.Contain("Off"));
             Assert.That(form.ActionButtons["weekend-boost"].All(b => !b.Enabled), Is.True);
             Assert.That(GetPrivateField<Label>(form, "_maintenanceStateLabel").Text, Does.Not.Contain("off"));
             Assert.That(GetPrivateField<Label>(form, "_boostStateLabel").Text, Does.Not.Contain("off"));
@@ -1560,26 +1560,104 @@ public class HostWindowFormTests
             form.UpdateStatus(TrayStatus.Ready);
             form.ApplySummary(CreateSampleSummary(maintenanceMode: true, weekendBoost: true));
 
-            Assert.That(form.ActionButtons["maintenance"][0].Text, Does.Contain("ON — turn off"));
-            Assert.That(form.ActionButtons["weekend-boost"][0].Text, Does.Contain("ON — turn off"));
+            AssertSwitch(form, "maintenance", "_maintenancePill", "On", "Turn off");
+            AssertSwitch(form, "weekend-boost", "_boostPill", "On", "Turn off");
 
             form.ApplySummaryError("HTTP 500");
-            Assert.That(form.ActionButtons["maintenance"][0].Text, Does.Contain("ON — turn off"));
-            Assert.That(form.ActionButtons["weekend-boost"][0].Text, Does.Contain("ON — turn off"));
+            AssertSwitch(form, "maintenance", "_maintenancePill", "On", "Turn off");
+            AssertSwitch(form, "weekend-boost", "_boostPill", "On", "Turn off");
 
             using var emptySnapsDoc = JsonDocument.Parse("""{ "maintenanceMode": false, "weekendBoost": false, "snapshots": [] }""");
             form.ApplySummary(emptySnapsDoc.RootElement);
-            Assert.That(form.ActionButtons["maintenance"][0].Text, Does.Contain("ON — turn off"));
-            Assert.That(form.ActionButtons["weekend-boost"][0].Text, Does.Contain("ON — turn off"));
+            AssertSwitch(form, "maintenance", "_maintenancePill", "On", "Turn off");
+            AssertSwitch(form, "weekend-boost", "_boostPill", "On", "Turn off");
 
             form.ApplyToggleState("maintenance", false);
             form.ApplyToggleState("weekend-boost", false);
-            Assert.That(form.ActionButtons["maintenance"][0].Text, Does.Contain("Off — turn on"));
-            Assert.That(form.ActionButtons["weekend-boost"][0].Text, Does.Contain("Off — turn on"));
+            AssertSwitch(form, "maintenance", "_maintenancePill", "Off", "Turn on");
+            AssertSwitch(form, "weekend-boost", "_boostPill", "Off", "Turn on");
         }
         finally
         {
             TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>Owner 23 Dec: what is on now is a status beside the name; the button only says what a click does.</summary>
+    /// <param name="language">The UI language (<c>en</c> or <c>vi</c>).</param>
+    /// <param name="on">The status text when on.</param>
+    /// <param name="off">The status text when off.</param>
+    /// <param name="turnOn">The button text when off.</param>
+    /// <param name="turnOff">The button text when on.</param>
+    [TestCase("en", "On", "Off", "Turn on", "Turn off")]
+    [TestCase("vi", "Đang bật", "Đang tắt", "Bật", "Tắt")]
+    public void MaintenanceAndBoost_ShowTheirStatusApartFromTheButton(string language, string on, string off, string turnOn, string turnOff)
+    {
+        using var form = CreateForm(language, out var tempDir);
+        try
+        {
+            form.UpdateStatus(TrayStatus.Ready);
+            foreach (var isOn in new[] { false, true, false })
+            {
+                form.ApplySummary(CreateSampleSummary(maintenanceMode: isOn, weekendBoost: isOn));
+                AssertSwitch(form, "maintenance", "_maintenancePill", isOn ? on : off, isOn ? turnOff : turnOn);
+                AssertSwitch(form, "weekend-boost", "_boostPill", isOn ? on : off, isOn ? turnOff : turnOn);
+            }
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>Owner 23 Dec: the lists flickered, because every status read (1.5 s) built all rows anew. Now only the texts change.</summary>
+    [Test]
+    public void StatusReads_KeepTheRows_AndUpdateTheirTexts()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        try
+        {
+            form.UpdateStatus(TrayStatus.Ready);
+            form.ApplySummary(Summary("starting", 7, 0));
+            var realmRows = GetPrivateField<Control>(form, "_realmsRowsPanel").Controls.Cast<Control>().ToList();
+            var seasonRows = GetPrivateField<Control>(form, "_seasonRowsPanel").Controls.Cast<Control>().ToList();
+            var backupRows = GetPrivateField<Control>(form, "_backupsRowsPanel").Controls.Cast<Control>().ToList();
+            var playerRows = GetPrivateField<Control>(form, "_playersRowsPanel").Controls.Cast<Control>().ToList();
+            Assert.That(Texts(realmRows), Does.Contain("Starting (7s)"));
+
+            form.ApplySummary(Summary("starting", 9, 0));
+            Assert.That(Texts(realmRows), Does.Contain("Starting (9s)"));
+            Assert.That(form.ActionButtons["realm-stop:arena"].All(b => b.Enabled), Is.True);
+
+            form.ApplySummary(Summary("ready", null, 3));
+            Assert.That(Texts(realmRows), Does.Contain("3 players online").And.Not.Contain("Starting ("));
+            Assert.That(Texts(seasonRows), Does.Contain("3 players online"), "the Seasons section follows too");
+
+            Assert.That(GetPrivateField<Control>(form, "_realmsRowsPanel").Controls, Is.EqualTo(realmRows), "same rows");
+            Assert.That(GetPrivateField<Control>(form, "_seasonRowsPanel").Controls, Is.EqualTo(seasonRows), "same rows");
+            Assert.That(GetPrivateField<Control>(form, "_backupsRowsPanel").Controls, Is.EqualTo(backupRows), "same rows");
+            Assert.That(GetPrivateField<Control>(form, "_playersRowsPanel").Controls, Is.EqualTo(playerRows), "same rows");
+
+            form.ApplySummary(Summary("stopped", null, 0, "port in use"));
+            Assert.That(Texts(GetPrivateField<Control>(form, "_realmsRowsPanel").Controls.Cast<Control>()), Does.Contain("port in use"), "a new line builds the rows anew");
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+
+        static string Texts(IEnumerable<Control> rows) => string.Join('\n', rows.SelectMany(DescendantsOf<Label>).Select(l => l.Text));
+
+        static JsonElement Summary(string state, int? elapsed, int online, string? downReason = null)
+        {
+            var node = System.Text.Json.Nodes.JsonNode.Parse(CreateSampleSummary().GetRawText())!;
+            var arena = node["realmStatuses"]![2]!;
+            arena["state"] = state;
+            arena["elapsedSeconds"] = elapsed;
+            arena["onlineCount"] = online;
+            arena["downReason"] = downReason;
+            using var doc = JsonDocument.Parse(node.ToJsonString());
+            return doc.RootElement.Clone();
         }
     }
 
@@ -1626,6 +1704,12 @@ public class HostWindowFormTests
         catch (IOException)
         {
         }
+    }
+
+    private static void AssertSwitch(HostWindowForm form, string key, string pillField, string status, string button)
+    {
+        Assert.That(GetPrivateField<Label>(form, pillField).Text, Is.EqualTo("●  " + status), key);
+        Assert.That(form.ActionButtons[key].Select(b => b.Text), Is.EqualTo(new[] { button }), key);
     }
 
     private static JsonElement CreateSampleSummary(
