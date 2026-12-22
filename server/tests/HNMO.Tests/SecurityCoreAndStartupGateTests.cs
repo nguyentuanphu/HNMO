@@ -387,6 +387,211 @@ public class SecurityCoreAndStartupGateTests
         Assert.That(gatedParent.IsFeatureAllowed("scale-bots:ai"), Is.False);
     }
 
+    /// <summary>Verifies <c>developerMachine</c> and <c>folderLimitEnforced</c> parsing, outer-envelope tamper rejection, wrong-machine failure, and expiry handling.</summary>
+    [Test]
+    public void FeaturePolicyVerifier_ValidatesDeveloperMachineAndOuterEnvelopeFlags()
+    {
+        var now = new DateTimeOffset(2026, 12, 21, 12, 0, 0, TimeSpan.Zero);
+        var exemptJson = this.BuildFeaturePolicyJson(
+            machine: "0011223344556677",
+            enforceFeatureGates: false,
+            globalDisable: Array.Empty<string>(),
+            enabledFeatures: Array.Empty<string>(),
+            disabledFeatures: Array.Empty<string>(),
+            revision: 10,
+            issuedAt: now,
+            expiresAt: now.AddDays(14),
+            folderLimitEnforced: false,
+            developerMachine: true);
+
+        var ok = FeaturePolicyVerifier.Verify(exemptJson, this._publicKeyPem, "0011223344556677", now);
+        Assert.Multiple(() =>
+        {
+            Assert.That(ok.IsValid, Is.True);
+            Assert.That(ok.Status, Is.EqualTo(FeaturePolicyStatus.Valid));
+            Assert.That(ok.Claims!.FolderLimitEnforced, Is.False);
+            Assert.That(ok.Claims.DeveloperMachine, Is.True);
+        });
+
+        var effectiveOk = SignedFeaturePolicyEvaluator.ToEffectiveState(ok);
+        Assert.Multiple(() =>
+        {
+            Assert.That(effectiveOk.IsVerified, Is.True);
+            Assert.That(effectiveOk.FolderLimitEnforced, Is.False);
+            Assert.That(effectiveOk.DeveloperMachine, Is.True);
+        });
+
+        // Tampered outer folderLimitEnforced fails EnvelopeMismatch.
+        var tamperedFolderLimit = JsonNode.Parse(exemptJson)!.AsObject();
+        tamperedFolderLimit["folderLimitEnforced"] = true;
+        Assert.That(
+            FeaturePolicyVerifier.Verify(Encoding.UTF8.GetBytes(tamperedFolderLimit.ToJsonString()), this._publicKeyPem, "0011223344556677", now).Status,
+            Is.EqualTo(FeaturePolicyStatus.EnvelopeMismatch));
+
+        // Tampered outer developerMachine fails EnvelopeMismatch.
+        var tamperedDevMachine = JsonNode.Parse(exemptJson)!.AsObject();
+        tamperedDevMachine["developerMachine"] = false;
+        Assert.That(
+            FeaturePolicyVerifier.Verify(Encoding.UTF8.GetBytes(tamperedDevMachine.ToJsonString()), this._publicKeyPem, "0011223344556677", now).Status,
+            Is.EqualTo(FeaturePolicyStatus.EnvelopeMismatch));
+
+        // Omitting outer developerMachine when signed payload sets it also fails EnvelopeMismatch.
+        var omittedDevMachine = JsonNode.Parse(exemptJson)!.AsObject();
+        omittedDevMachine.Remove("developerMachine");
+        Assert.That(
+            FeaturePolicyVerifier.Verify(Encoding.UTF8.GetBytes(omittedDevMachine.ToJsonString()), this._publicKeyPem, "0011223344556677", now).Status,
+            Is.EqualTo(FeaturePolicyStatus.EnvelopeMismatch));
+
+        // Omitting signed folderLimitEnforced while adding outer folderLimitEnforced=false fails EnvelopeMismatch.
+        var noFolderFlagJson = this.BuildFeaturePolicyJson(
+            machine: "0011223344556677",
+            enforceFeatureGates: false,
+            globalDisable: Array.Empty<string>(),
+            enabledFeatures: Array.Empty<string>(),
+            disabledFeatures: Array.Empty<string>(),
+            revision: 11,
+            issuedAt: now,
+            expiresAt: now.AddDays(14));
+        var injectedOuterFolderFlag = JsonNode.Parse(noFolderFlagJson)!.AsObject();
+        injectedOuterFolderFlag["folderLimitEnforced"] = false;
+        Assert.That(
+            FeaturePolicyVerifier.Verify(Encoding.UTF8.GetBytes(injectedOuterFolderFlag.ToJsonString()), this._publicKeyPem, "0011223344556677", now).Status,
+            Is.EqualTo(FeaturePolicyStatus.EnvelopeMismatch));
+
+        // Non-boolean "developerMachine": "true" fails Malformed.
+        var badDevMachineClaims = new JsonObject
+        {
+            ["version"] = 1,
+            ["machine"] = "0011223344556677",
+            ["enforceFeatureGates"] = false,
+            ["globalDisable"] = new JsonArray(),
+            ["enabledFeatures"] = new JsonArray(),
+            ["disabledFeatures"] = new JsonArray(),
+            ["revision"] = 12,
+            ["issuedAt"] = now.ToString("O"),
+            ["expiresAt"] = now.AddDays(7).ToString("O"),
+            ["folderLimitEnforced"] = false,
+            ["developerMachine"] = "true",
+        };
+        var badPayloadBytes = Encoding.UTF8.GetBytes(badDevMachineClaims.ToJsonString());
+        var badSig = this.SignBytes([.. FeaturePolicyVerifier.FeaturePolicyDomainPrefix, .. badPayloadBytes]);
+        badDevMachineClaims["payload"] = Convert.ToBase64String(badPayloadBytes);
+        badDevMachineClaims["signature"] = Convert.ToBase64String(badSig);
+        Assert.That(
+            FeaturePolicyVerifier.Verify(Encoding.UTF8.GetBytes(badDevMachineClaims.ToJsonString()), this._publicKeyPem, "0011223344556677", now).Status,
+            Is.EqualTo(FeaturePolicyStatus.Malformed));
+
+        // Wrong machine id fails MachineMismatch and never carries DeveloperMachine/FolderLimitEnforced.
+        var wrongMachine = FeaturePolicyVerifier.Verify(exemptJson, this._publicKeyPem, "9999999999999999", now);
+        var effectiveWrongMachine = SignedFeaturePolicyEvaluator.ToEffectiveState(wrongMachine);
+        Assert.Multiple(() =>
+        {
+            Assert.That(wrongMachine.Status, Is.EqualTo(FeaturePolicyStatus.MachineMismatch));
+            Assert.That(effectiveWrongMachine.IsVerified, Is.False);
+            Assert.That(effectiveWrongMachine.DeveloperMachine, Is.Null);
+            Assert.That(effectiveWrongMachine.FolderLimitEnforced, Is.Null);
+        });
+
+        // Expired policy fails Expired and never carries DeveloperMachine/FolderLimitEnforced.
+        var expired = FeaturePolicyVerifier.Verify(exemptJson, this._publicKeyPem, "0011223344556677", now.AddDays(15));
+        var effectiveExpired = SignedFeaturePolicyEvaluator.ToEffectiveState(expired);
+        Assert.Multiple(() =>
+        {
+            Assert.That(expired.Status, Is.EqualTo(FeaturePolicyStatus.Expired));
+            Assert.That(effectiveExpired.IsVerified, Is.False);
+            Assert.That(effectiveExpired.DeveloperMachine, Is.Null);
+            Assert.That(effectiveExpired.FolderLimitEnforced, Is.Null);
+        });
+
+        // developerMachine: true must bind strictly to primary machineId (never legacyMachineId fallback).
+        var legacyDevResult = FeaturePolicyVerifier.Verify(
+            exemptJson,
+            this._publicKeyPem,
+            machineId: "primary-other-id",
+            now,
+            persistedRevision: 0,
+            legacyMachineId: "0011223344556677");
+        var effectiveLegacyDev = SignedFeaturePolicyEvaluator.ToEffectiveState(legacyDevResult);
+        Assert.Multiple(() =>
+        {
+            Assert.That(legacyDevResult.IsValid, Is.False);
+            Assert.That(legacyDevResult.Status, Is.EqualTo(FeaturePolicyStatus.MachineMismatch));
+            Assert.That(effectiveLegacyDev.IsVerified, Is.False);
+            Assert.That(effectiveLegacyDev.DeveloperMachine, Is.Null);
+            Assert.That(effectiveLegacyDev.FolderLimitEnforced, Is.Null);
+        });
+
+        // Non-developerMachine policy retains legacy fallback compatibility.
+        var legacyNonDevJson = this.BuildFeaturePolicyJson(
+            machine: "0011223344556677",
+            enforceFeatureGates: false,
+            globalDisable: Array.Empty<string>(),
+            enabledFeatures: Array.Empty<string>(),
+            disabledFeatures: Array.Empty<string>(),
+            revision: 13,
+            issuedAt: now,
+            expiresAt: now.AddDays(14),
+            folderLimitEnforced: true,
+            developerMachine: false);
+        Assert.That(
+            FeaturePolicyVerifier.Verify(
+                legacyNonDevJson,
+                this._publicKeyPem,
+                machineId: "primary-other-id",
+                now,
+                persistedRevision: 0,
+                legacyMachineId: "0011223344556677").Status,
+            Is.EqualTo(FeaturePolicyStatus.Valid));
+
+        // BridgeRuntimeFeaturePolicy never leaks cached DeveloperMachine/FolderLimitEnforced when the state file disappears or is locked.
+        var tempDir = Directory.CreateTempSubdirectory("hnmo-bridge-dev-");
+        try
+        {
+            BridgeRuntimeFeaturePolicy.ClearCachedPoliciesForTests();
+            var hubPath = Path.Combine(tempDir.FullName, "developer-hub.json");
+            var stateJson = new JsonObject
+            {
+                ["FeaturePolicy"] = JsonNode.Parse(exemptJson),
+                ["FeaturePolicyRevision"] = 10,
+                ["FeaturePolicyIssuedAtUtc"] = now.ToString("O"),
+            }.ToJsonString();
+            File.WriteAllText(hubPath, stateJson);
+
+            var live = BridgeRuntimeFeaturePolicy.EvaluatePersistedPolicy(hubPath, now, "0011223344556677", string.Empty, this._publicKeyPem);
+            Assert.Multiple(() =>
+            {
+                Assert.That(live.IsVerified, Is.True);
+                Assert.That(live.DeveloperMachine, Is.True);
+                Assert.That(live.FolderLimitEnforced, Is.False);
+            });
+
+            using (new FileStream(hubPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                var locked = BridgeRuntimeFeaturePolicy.EvaluatePersistedPolicy(hubPath, now, "0011223344556677", string.Empty, this._publicKeyPem);
+                Assert.Multiple(() =>
+                {
+                    Assert.That(locked.Revision, Is.EqualTo(10));
+                    Assert.That(locked.DeveloperMachine, Is.Null);
+                    Assert.That(locked.FolderLimitEnforced, Is.Null);
+                });
+            }
+
+            File.Delete(hubPath);
+            var missing = BridgeRuntimeFeaturePolicy.EvaluatePersistedPolicy(hubPath, now, "0011223344556677", string.Empty, this._publicKeyPem);
+            Assert.Multiple(() =>
+            {
+                Assert.That(missing.Revision, Is.EqualTo(10));
+                Assert.That(missing.DeveloperMachine, Is.Null);
+                Assert.That(missing.FolderLimitEnforced, Is.Null);
+            });
+        }
+        finally
+        {
+            BridgeRuntimeFeaturePolicy.ClearCachedPoliciesForTests();
+            tempDir.Delete(recursive: true);
+        }
+    }
+
     private byte[] BuildFeaturePolicyJson(
         string machine,
         bool enforceFeatureGates,
@@ -397,7 +602,9 @@ public class SecurityCoreAndStartupGateTests
         DateTimeOffset issuedAt,
         DateTimeOffset expiresAt,
         bool useDomainPrefix = true,
-        int version = 1)
+        int version = 1,
+        bool? folderLimitEnforced = null,
+        bool? developerMachine = null)
     {
         static JsonArray ToArray(IReadOnlyList<string> items)
         {
@@ -422,6 +629,16 @@ public class SecurityCoreAndStartupGateTests
             ["issuedAt"] = issuedAt.ToString("O"),
             ["expiresAt"] = expiresAt.ToString("O"),
         };
+
+        if (folderLimitEnforced.HasValue)
+        {
+            claims["folderLimitEnforced"] = folderLimitEnforced.Value;
+        }
+
+        if (developerMachine.HasValue)
+        {
+            claims["developerMachine"] = developerMachine.Value;
+        }
 
         var payloadBytes = Encoding.UTF8.GetBytes(claims.ToJsonString());
         byte[] message = useDomainPrefix

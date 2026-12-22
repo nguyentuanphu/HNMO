@@ -522,15 +522,31 @@ internal sealed class DataPackArchive : IDisposable
         string packsDirectory,
         List<SafeFileHandle> handles)
     {
-        var fullPacksDir = Path.GetFullPath(packsDirectory);
-        var dataFolder = Path.GetDirectoryName(fullPacksDir);
-        var rootFolder = dataFolder is not null ? Path.GetDirectoryName(dataFolder) : null;
-        if (rootFolder is null)
+        var fullPacksDir = Path.GetFullPath(packsDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var parentDir = Path.GetDirectoryName(fullPacksDir);
+        if (parentDir is null)
         {
             return null;
         }
 
-        var siblingPacksDir = Path.GetFullPath(Path.Combine(rootFolder, "Data", "packs"));
+        string siblingPacksDir;
+        if (string.Equals(Path.GetFileName(parentDir), "packs", StringComparison.OrdinalIgnoreCase))
+        {
+            // Single-host layout: Data/packs/s9 -> parent Data/packs.
+            siblingPacksDir = Path.GetFullPath(parentDir);
+        }
+        else
+        {
+            // Legacy standalone layout: Data_S9/packs -> ../Data/packs.
+            var rootFolder = Path.GetDirectoryName(parentDir);
+            if (rootFolder is null)
+            {
+                return null;
+            }
+
+            siblingPacksDir = Path.GetFullPath(Path.Combine(rootFolder, "Data", "packs"));
+        }
+
         if (string.Equals(siblingPacksDir, fullPacksDir, StringComparison.OrdinalIgnoreCase) || !Directory.Exists(siblingPacksDir))
         {
             return null;

@@ -4,11 +4,13 @@
 
 namespace HNMO.GameLogic;
 
+using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Threading;
 using HNMO.GameLogic.PlugIns;
 
 /// <summary>Opt-in Hub directory synchronization (<c>POST/DELETE /api/directory</c>) gated by <c>directory:*</c>.</summary>
@@ -23,7 +25,7 @@ public static partial class DeveloperHub
     /// <param name="Name">Server display name shown in the directory.</param>
     /// <param name="ConnectUrl">Public <c>https://</c> web game URL (tunnel URL or configured public domain).</param>
     /// <param name="Code">Preferred short join code slug.</param>
-    /// <param name="Seasons">Active seasons (for example <c>["s6"]</c>).</param>
+    /// <param name="Seasons">The seasons that run and take players now (for example <c>["s6"]</c>); none: the entry is hidden.</param>
     /// <param name="OnlinePlayers">Current online player count.</param>
     /// <param name="MaxPlayers">Configured player limit.</param>
     /// <param name="Region">Display region tag.</param>
@@ -44,7 +46,7 @@ public static partial class DeveloperHub
     /// <param name="Listed">Whether the server is currently listed on the Hub.</param>
     /// <param name="Code">Assigned Hub short code, if any.</param>
     /// <param name="ShortUrl">Short join URL (<c>hnmo.au/j/&lt;code&gt;</c>), suppressed if <c>directory:join-links</c> is disabled.</param>
-    /// <param name="Status">Diagnostic status (<c>ok</c>, <c>off</c>, <c>not-opted-in</c>, <c>feature-disabled</c>, <c>no-request</c>, <c>invalid-url</c>, or HTTP/network error).</param>
+    /// <param name="Status">Diagnostic status (<c>ok</c>, <c>off</c>, <c>not-opted-in</c>, <c>feature-disabled</c>, <c>no-seasons</c>, <c>delisted</c>, <c>delist-failed</c>, <c>no-request</c>, <c>invalid-url</c>, or HTTP/network error).</param>
     public sealed record DirectorySyncResult(
         bool Ok,
         bool Listed,
@@ -76,20 +78,62 @@ public static partial class DeveloperHub
     }
 
     /// <summary>
-    /// Synchronizes (<c>POST /api/directory</c>) or delists (<c>DELETE /api/directory</c>) this host on the Hub directory.
-    /// Makes zero network calls when <see cref="Url"/> is off, or when non-opted-in / <c>directory:listing</c> is disallowed
-    /// and the host is not currently listed.
+    /// Reads the opt-in like <see cref="ReadDirectoryOptIn"/>, but says when it isn't known: the state file is there and
+    /// can't be read, or its section is damaged. A caller must not take that for "opted out" (it would take a listed
+    /// server off the list).
+    /// </summary>
+    /// <param name="hnmoStateFilePath">Path to <c>hnmo-state.json</c>.</param>
+    /// <param name="settings">The stored opt-in flag, tunnel URL, and label/code hint.</param>
+    /// <returns><c>false</c>, when the choice isn't known.</returns>
+    public static bool TryReadDirectoryOptIn(string? hnmoStateFilePath, out (bool OptIn, string TunnelUrl, string Label) settings)
+    {
+        settings = ReadDirectoryOptIn(hnmoStateFilePath);
+        if (settings.OptIn || HnmoStateStore.ResolveSharedStateFilePath(hnmoStateFilePath) is not { } file || !System.IO.File.Exists(file))
+        {
+            return true;
+        }
+
+        if (HnmoStateStore.TryReadSections(file) is not { } sections)
+        {
+            return false;
+        }
+
+        if (!sections.TryGetValue(PhoneReachSection, out var section) || section.ValueKind == JsonValueKind.Null)
+        {
+            return true;
+        }
+
+        try
+        {
+            return section.Deserialize<PhoneReachSettingsRecord>(DirectoryJsonOptions) is not null;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Synchronizes (<c>POST /api/directory</c>) or deletes (<c>DELETE /api/directory</c>) this host's entry of the Hub directory.
+    /// Deletes when the host isn't opted in or <c>directory:listing</c> is disallowed: that also gives up the host's short
+    /// code. When no season runs, the entry is only hidden and keeps its code. Makes zero network calls when
+    /// <see cref="Url"/> is off, or when there is no entry to delete or to hide.
     /// </summary>
     /// <param name="input">Directory registration payload and opt-in status.</param>
     /// <param name="featureGate">Optional unified feature gate (defaults to <see cref="HubFeatureGate.Default"/>).</param>
     /// <param name="client">Optional <see cref="HttpClient"/> for tests.</param>
+    /// <param name="cancellationToken">Ends the request early (the program is stopping).</param>
+    /// <param name="utcNow">The time now (UTC), for tests.</param>
     /// <returns>Sync outcome.</returns>
     public static async Task<DirectorySyncResult> SyncDirectoryAsync(
         DirectorySyncInput input,
         IHubFeatureGate? featureGate = null,
-        HttpClient? client = null)
+        HttpClient? client = null,
+        CancellationToken cancellationToken = default,
+        DateTime? utcNow = null)
     {
         ArgumentNullException.ThrowIfNull(input);
+        var now = utcNow ?? DateTime.UtcNow;
 
         var hub = Url;
         if (hub.Length == 0)
@@ -102,9 +146,16 @@ public static partial class DeveloperHub
         var joinLinksAllowed = gate.IsFeatureAllowed("directory:join-links");
         var state = ReadState();
 
+        // Never a season as a stand-in: an entry without a running season is hidden.
+        var seasons = (input.Seasons ?? [])
+            .Where(season => !string.IsNullOrWhiteSpace(season))
+            .Select(season => season.Trim().ToLowerInvariant())
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        var hasEntry = state.DirectoryListed || state.DirectoryHidden;
         if (!input.OptIn || !listingAllowed)
         {
-            if (!state.DirectoryListed)
+            if (!hasEntry)
             {
                 return new DirectorySyncResult(false, false, Status: !listingAllowed ? "feature-disabled" : "not-opted-in");
             }
@@ -125,17 +176,25 @@ public static partial class DeveloperHub
                 delistBody["legacyMachine"] = LegacyMachineId;
             }
 
-            var (delOk, _, _, _) = await SendDirectoryRequestAsync(HttpMethod.Delete, $"{hub}/api/directory", delistBody, client).ConfigureAwait(false);
+            var (delOk, _, _, _) = await SendDirectoryRequestAsync(HttpMethod.Delete, $"{hub}/api/directory", delistBody, client, now, cancellationToken).ConfigureAwait(false);
             if (delOk)
             {
                 ChangeState(s =>
                 {
                     s.DirectoryListed = false;
-                    s.DirectorySyncedUtc = DateTime.UtcNow;
+                    s.DirectoryHidden = false;
+                    s.DirectoryCode = null;
+                    s.DirectorySeasons = [];
+                    s.DirectorySyncedUtc = now;
                 });
             }
 
             return new DirectorySyncResult(delOk, !delOk && state.DirectoryListed, Status: delOk ? "delisted" : "delist-failed");
+        }
+
+        if (seasons.Count == 0 && !hasEntry)
+        {
+            return new DirectorySyncResult(false, false, Status: "no-seasons");
         }
 
         if (MachineId.Length == 0 || state.Request is not { Id.Length: > 0, Token.Length: > 0 } request)
@@ -143,6 +202,7 @@ public static partial class DeveloperHub
             return new DirectorySyncResult(false, false, Status: "no-request");
         }
 
+        // Also needed to hide the entry: without an address the hub would delete it, and the short code with it.
         if (!TryNormalizePublicHttpsUrl(input.ConnectUrl, out var connectUrl))
         {
             return new DirectorySyncResult(false, state.DirectoryListed, Status: "invalid-url");
@@ -155,12 +215,12 @@ public static partial class DeveloperHub
         }
 
         var seasonsArray = new JsonArray();
-        foreach (var season in (input.Seasons is { Count: > 0 } s ? s : ["s6"]).Distinct(StringComparer.OrdinalIgnoreCase))
+        foreach (var season in seasons)
         {
-            seasonsArray.Add(season.Trim().ToLowerInvariant());
+            seasonsArray.Add(season);
         }
 
-        var code = BuildDirectoryShortCode(input.Code, cleanName, MachineId);
+        var code = BuildDirectoryShortCode(string.IsNullOrWhiteSpace(input.Code) ? state.DirectoryCode : input.Code, cleanName, MachineId);
         var message = new JsonObject
         {
             ["machine"] = MachineId,
@@ -174,7 +234,7 @@ public static partial class DeveloperHub
             ["seasons"] = seasonsArray,
             ["onlinePlayers"] = Math.Clamp(input.OnlinePlayers, 0, 100_000),
             ["maxPlayers"] = Math.Clamp(input.MaxPlayers, 1, 100_000),
-            ["listed"] = true,
+            ["listed"] = seasons.Count > 0,
         };
         if (LegacyMachineId.Length > 0 && !string.Equals(LegacyMachineId, MachineId, StringComparison.OrdinalIgnoreCase))
         {
@@ -186,7 +246,7 @@ public static partial class DeveloperHub
             message["folder"] = FolderCode;
         }
 
-        var (ok, statusCode, answer, _) = await SendDirectoryRequestAsync(HttpMethod.Post, $"{hub}/api/directory", message, client).ConfigureAwait(false);
+        var (ok, statusCode, answer, _) = await SendDirectoryRequestAsync(HttpMethod.Post, $"{hub}/api/directory", message, client, now, cancellationToken).ConfigureAwait(false);
         if (!ok)
         {
             var err = answer?["error"] is JsonValue ev && ev.TryGetValue<string>(out var codeText) ? codeText : $"http-{statusCode}";
@@ -201,11 +261,14 @@ public static partial class DeveloperHub
         var returnedCode = answer?["code"] is JsonValue cv && cv.TryGetValue<string>(out var rc) ? rc : code;
         var rawShortUrl = answer?["shortUrl"] is JsonValue sv && sv.TryGetValue<string>(out var rs) ? rs : null;
         var shortUrl = joinLinksAllowed ? rawShortUrl : null;
-        var listed = answer?["listed"] is not JsonValue lv || !lv.TryGetValue<bool>(out var lval) || lval;
+        var listed = seasons.Count > 0 && (answer?["listed"] is not JsonValue lv || !lv.TryGetValue<bool>(out var lval) || lval);
         ChangeState(s =>
         {
             s.DirectoryListed = listed;
-            s.DirectorySyncedUtc = DateTime.UtcNow;
+            s.DirectoryHidden = !listed;
+            s.DirectoryCode = returnedCode;
+            s.DirectorySeasons = seasons;
+            s.DirectorySyncedUtc = now;
         });
         return new DirectorySyncResult(true, listed, returnedCode, shortUrl, "ok");
     }
@@ -289,14 +352,29 @@ public static partial class DeveloperHub
         HttpMethod method,
         string url,
         JsonObject payload,
-        HttpClient? client)
+        HttpClient? client,
+        DateTime now,
+        CancellationToken cancellationToken)
     {
+        if (method == HttpMethod.Post)
+        {
+            // The hub counts the reports of all programs of the folder, also those it refuses. It doesn't count a DELETE.
+            ChangeState(s => s.DirectoryCallsUtc = [.. s.DirectoryCallsUtc.Where(t => t <= now && now - t < TimeSpan.FromHours(1)), now]);
+        }
+
         try
         {
             using var request = new HttpRequestMessage(method, url) { Content = JsonContent.Create(payload) };
-            using var response = await (client ?? DefaultClient).SendAsync(request).ConfigureAwait(false);
-            var text = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+            using var response = await (client ?? DefaultClient).SendAsync(request, cancellationToken).ConfigureAwait(false);
+            var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
             var answer = TryParse(text);
+            if (response.StatusCode == HttpStatusCode.TooManyRequests)
+            {
+                var wait = response.Headers.RetryAfter is { } header ? header.Delta ?? (header.Date - now) : null;
+                var seconds = Math.Clamp(wait?.TotalSeconds ?? 3600, 60, TimeSpan.FromDays(1).TotalSeconds);
+                ChangeState(s => s.DirectoryNextUtc = now.AddSeconds(seconds));
+            }
+
             return (response.IsSuccessStatusCode, (int)response.StatusCode, answer, response.IsSuccessStatusCode ? string.Empty : text);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)

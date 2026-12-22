@@ -558,23 +558,37 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             ? StatusCodes.Status400BadRequest
             : StatusCodes.Status409Conflict;
 
-    private DetailedLifecycleOutcome BuildAdmissionFailureOutcome(SeasonAdmissionDecision decision, IEnumerable<string>? blockedSeasons = null)
+    private static string ResolveAdmissionDownReason(string reasonKey) => reasonKey switch
+    {
+        SeasonAdmissionRules.HubLinkRequiredErrorKey => SeasonAdmissionRules.HubLinkRequiredDownReason,
+        SeasonAdmissionRules.GrandfatherProbeFailedErrorKey => SeasonAdmissionRules.GrandfatherProbeFailedDownReason,
+        _ => reasonKey,
+    };
+
+    private DetailedLifecycleOutcome BuildAdmissionFailureOutcome(
+        SeasonAdmissionDecision decision,
+        IEnumerable<string>? blockedSeasons = null,
+        IReadOnlySet<string>? unknownProbeSeasons = null)
     {
         this.LastError = decision.ReasonEn;
-        if (decision.ReasonKey == SeasonAdmissionRules.HubLinkRequiredErrorKey && blockedSeasons is not null)
+        if (decision.ReasonKey is SeasonAdmissionRules.HubLinkRequiredErrorKey or SeasonAdmissionRules.GrandfatherProbeFailedErrorKey
+            && blockedSeasons is not null)
         {
             foreach (var season in blockedSeasons)
             {
+                var downReason = unknownProbeSeasons is not null && unknownProbeSeasons.Contains(season)
+                    ? SeasonAdmissionRules.GrandfatherProbeFailedDownReason
+                    : ResolveAdmissionDownReason(decision.ReasonKey);
                 if (string.Equals(season, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase))
                 {
                     if (this._server is not { HasExited: false })
                     {
-                        this._downReason = SeasonAdmissionRules.HubLinkRequiredDownReason;
+                        this._downReason = downReason;
                     }
                 }
                 else if (this.FindSecondary(season) is { } sec && sec.Process is not { HasExited: false })
                 {
-                    sec.DownReason = SeasonAdmissionRules.HubLinkRequiredDownReason;
+                    sec.DownReason = downReason;
                 }
             }
         }
@@ -684,12 +698,13 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             }
 
             Pre108RealmDatabaseProbe.Register(this.BuildOwnerConnectionString(currentSettings));
-            _ = GrandfatherSealStore.EvaluateOrRecordFirstStart(this.SaveFullPath);
-            if (!GrandfatherSealStore.IsChecked(this.SaveFullPath))
+            var evalResult = GrandfatherSealStore.EvaluateOrRecordFirstStartWithStatus(this.SaveFullPath);
+            if (!evalResult.SealWritten)
             {
                 logger.LogWarning(
-                    "Could not record the pre-1.0.8 grandfather seal for '{SaveDir}'; the probe will retry on the next start.",
-                    this.SaveFullPath);
+                    "Could not record the pre-1.0.8 grandfather seal for '{SaveDir}' (unknown realms: {UnknownRealms}); the probe will retry on the next start.",
+                    this.SaveFullPath,
+                    evalResult.UnknownSeasons.Length > 0 ? string.Join(", ", evalResult.UnknownSeasons) : "none");
             }
 
             var liveSettings = this.EffectiveHostSettings();
@@ -722,16 +737,37 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
     private void ApplyUnpermittedBootDownReasons(SeasonAdmissionBootPlan bootPlan)
     {
-        if (bootPlan.Decision.Allowed || bootPlan.Decision.ReasonKey != SeasonAdmissionRules.HubLinkRequiredErrorKey)
+        var unknown = bootPlan.UnknownProbeSeasons;
+        var hasHubLimit = !bootPlan.Decision.Allowed && bootPlan.Decision.ReasonKey == SeasonAdmissionRules.HubLinkRequiredErrorKey;
+        if (!hasHubLimit && unknown is not { Count: > 0 })
         {
             return;
+        }
+
+        if (this.IsSeasonSixEnabled()
+            && !bootPlan.PermittedSeasons.Contains(HnmoSeasonInstance.SeasonSix)
+            && this._server is not { HasExited: false }
+            && unknown is not null
+            && unknown.Contains(HnmoSeasonInstance.SeasonSix))
+        {
+            this._downReason = SeasonAdmissionRules.GrandfatherProbeFailedDownReason;
+            this._lastPrimaryError = SeasonAdmissionRules.GrandfatherProbeFailedMessageEn;
+            this.LastError = SeasonAdmissionRules.GrandfatherProbeFailedMessageEn;
         }
 
         foreach (var sec in this._secondary)
         {
             if (sec.Enabled() && !bootPlan.PermittedSeasons.Contains(sec.Season) && sec.Process is not { HasExited: false })
             {
-                sec.DownReason = SeasonAdmissionRules.HubLinkRequiredDownReason;
+                if (unknown is not null && unknown.Contains(sec.Season))
+                {
+                    sec.DownReason = SeasonAdmissionRules.GrandfatherProbeFailedDownReason;
+                    sec.LastError = SeasonAdmissionRules.GrandfatherProbeFailedMessageEn;
+                }
+                else if (hasHubLimit)
+                {
+                    sec.DownReason = SeasonAdmissionRules.HubLinkRequiredDownReason;
+                }
             }
         }
     }
@@ -1438,8 +1474,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             return (
                 false,
                 "s9DataMissing",
-                "The Season 9 data pack (Data_S9) is missing from this build.",
-                "Thiếu gói dữ liệu Season 9 (Data_S9) trong bản cài đặt này.");
+                "The Season 9 data pack (Data/packs/s9) is missing from this build.",
+                "Thiếu gói dữ liệu Season 9 (Data/packs/s9) trong bản cài đặt này.");
         }
 
         if (normalized == HnmoSeasonInstance.SeasonSix && !s6Enabled)
@@ -2367,8 +2403,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
             if (s9DataMissing)
             {
-                const string errEn = "Season 9 data pack (Data_S9) is not installed in this folder; Season 9 cannot start.";
-                const string errVi = "Thiếu gói dữ liệu Season 9 (Data_S9) trong bản cài đặt này.";
+                const string errEn = "Season 9 data pack (Data/packs/s9) is not installed in this folder; Season 9 cannot start.";
+                const string errVi = "Thiếu gói dữ liệu Season 9 (Data/packs/s9) trong bản cài đặt này.";
                 if (this.FindSecondary(HnmoSeasonInstance.SeasonNine) is { } s9Prog && s9Prog.Process is not { HasExited: false })
                 {
                     s9Prog.DownReason = "missing-data";
@@ -3704,10 +3740,13 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 logger.LogWarning("Season admission refused starting servers: {Reason}", bootPlan.Decision.ReasonEn);
                 return this.BuildAdmissionFailureOutcome(
                     bootPlan.Decision,
-                    [HnmoSeasonInstance.SeasonSix, .. this._secondary.Where(s => s.Enabled()).Select(s => s.Season)]);
+                    [HnmoSeasonInstance.SeasonSix, .. this._secondary.Where(s => s.Enabled()).Select(s => s.Season)],
+                    bootPlan.UnknownProbeSeasons);
             }
 
-            if (this.OverrideAdmissionServiceForTest is not null || GrandfatherSealStore.IsChecked(this.SaveFullPath))
+            if (this.OverrideAdmissionServiceForTest is not null
+                || GrandfatherSealStore.IsChecked(this.SaveFullPath)
+                || bootPlan.UnknownProbeSeasons is { Count: > 0 })
             {
                 this.ApplyUnpermittedBootDownReasons(bootPlan);
             }
@@ -3723,8 +3762,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             this._intentionalStop = false;
             this._primaryIntentionalStop = false;
             this._serverZeroExitCount = 0;
-            this._downReason = null;
-            this._lastPrimaryError = null;
+            if (bootPlan.PermittedSeasons.Contains(HnmoSeasonInstance.SeasonSix)
+                || this._downReason != SeasonAdmissionRules.GrandfatherProbeFailedDownReason)
+            {
+                this._downReason = null;
+                this._lastPrimaryError = null;
+            }
             CancellationTokenSource linked;
             lock (this._cancelGate)
             {
@@ -3849,10 +3892,13 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 logger.LogWarning("Season admission refused restarting servers: {Reason}", bootPlan.Decision.ReasonEn);
                 return this.BuildAdmissionFailureOutcome(
                     bootPlan.Decision,
-                    [HnmoSeasonInstance.SeasonSix, .. this._secondary.Where(s => s.Enabled()).Select(s => s.Season)]);
+                    [HnmoSeasonInstance.SeasonSix, .. this._secondary.Where(s => s.Enabled()).Select(s => s.Season)],
+                    bootPlan.UnknownProbeSeasons);
             }
 
-            if (this.OverrideAdmissionServiceForTest is not null || GrandfatherSealStore.IsChecked(this.SaveFullPath))
+            if (this.OverrideAdmissionServiceForTest is not null
+                || GrandfatherSealStore.IsChecked(this.SaveFullPath)
+                || bootPlan.UnknownProbeSeasons is { Count: > 0 })
             {
                 this.ApplyUnpermittedBootDownReasons(bootPlan);
             }
@@ -5404,7 +5450,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             {
                 return this.BuildAdmissionFailureOutcome(
                     bootPlan.Decision,
-                    [HnmoSeasonInstance.SeasonSix, .. this._secondary.Where(s => s.Enabled()).Select(s => s.Season)]);
+                    [HnmoSeasonInstance.SeasonSix, .. this._secondary.Where(s => s.Enabled()).Select(s => s.Season)],
+                    bootPlan.UnknownProbeSeasons);
             }
 
             s6Enabled = s6Enabled && bootPlan.PermittedSeasons.Contains(HnmoSeasonInstance.SeasonSix);
@@ -5483,10 +5530,27 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     await this.StopNowUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);
                     return this.BuildAdmissionFailureOutcome(
                         bootPlan.Decision,
-                        [HnmoSeasonInstance.SeasonSix, .. this._secondary.Where(s => s.Enabled()).Select(s => s.Season)]);
+                        [HnmoSeasonInstance.SeasonSix, .. this._secondary.Where(s => s.Enabled()).Select(s => s.Season)],
+                        bootPlan.UnknownProbeSeasons);
                 }
 
                 s6Enabled = this.IsSeasonSixEnabled() && bootPlan.PermittedSeasons.Contains(HnmoSeasonInstance.SeasonSix);
+                if (!s6Enabled
+                    && this.IsSeasonSixEnabled()
+                    && bootPlan.UnknownProbeSeasons is not null
+                    && bootPlan.UnknownProbeSeasons.Contains(HnmoSeasonInstance.SeasonSix))
+                {
+                    if (this._server is not { HasExited: false })
+                    {
+                        this._downReason = SeasonAdmissionRules.GrandfatherProbeFailedDownReason;
+                    }
+
+                    this._lastPrimaryError = SeasonAdmissionRules.GrandfatherProbeFailedMessageEn;
+                    this.LastError = SeasonAdmissionRules.GrandfatherProbeFailedMessageEn;
+                    logger.LogWarning(
+                        "Season 6.3 skipped on unattended boot because its database could not be checked: {Reason}",
+                        SeasonAdmissionRules.GrandfatherProbeFailedMessageEn);
+                }
                 if (s6Enabled)
                 {
                     var s6SwitchBlockAfterProbe = this.CheckSeasonSwitchStartBlocked(HnmoSeasonInstance.SeasonSix);
@@ -5528,9 +5592,15 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     return this.BuildPortInUseOutcome(connectPort);
                 }
 
+                if (s6Enabled && this._downReason is SeasonAdmissionRules.HubLinkRequiredDownReason or SeasonAdmissionRules.GrandfatherProbeFailedDownReason)
+                {
+                    this._downReason = null;
+                }
+
                 foreach (var sec in this._secondary)
                 {
-                    if (sec.DownReason == SeasonAdmissionRules.HubLinkRequiredDownReason && bootPlan.PermittedSeasons.Contains(sec.Season))
+                    if (sec.DownReason is SeasonAdmissionRules.HubLinkRequiredDownReason or SeasonAdmissionRules.GrandfatherProbeFailedDownReason
+                        && bootPlan.PermittedSeasons.Contains(sec.Season))
                     {
                         sec.DownReason = null;
                     }
@@ -5591,8 +5661,20 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
                 if (!bootPlan.PermittedSeasons.Contains(sec.Season))
                 {
-                    sec.DownReason = SeasonAdmissionRules.HubLinkRequiredDownReason;
-                    logger.LogWarning("{Name} skipped on unattended boot due to unlinked 1-season limit: {Reason}", sec.Name, bootPlan.Decision.ReasonEn);
+                    if (bootPlan.UnknownProbeSeasons is not null && bootPlan.UnknownProbeSeasons.Contains(sec.Season))
+                    {
+                        sec.DownReason = SeasonAdmissionRules.GrandfatherProbeFailedDownReason;
+                        sec.LastError = SeasonAdmissionRules.GrandfatherProbeFailedMessageEn;
+                        logger.LogWarning(
+                            "{Name} skipped on unattended boot because its database could not be checked: {Reason}",
+                            sec.Name,
+                            SeasonAdmissionRules.GrandfatherProbeFailedMessageEn);
+                    }
+                    else
+                    {
+                        sec.DownReason = SeasonAdmissionRules.HubLinkRequiredDownReason;
+                        logger.LogWarning("{Name} skipped on unattended boot due to unlinked 1-season limit: {Reason}", sec.Name, bootPlan.Decision.ReasonEn);
+                    }
                     continue;
                 }
 
@@ -6677,11 +6759,11 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
         if (secondary.Season == HnmoSeasonInstance.SeasonNine && !options.SeasonNineDataAvailable)
         {
-            var err = "Season 9 data pack (Data_S9) is not installed in this folder; Season 9 cannot start.";
+            var err = "Season 9 data pack (Data/packs/s9) is not installed in this folder; Season 9 cannot start.";
             secondary.DownReason = "missing-data";
             secondary.LastError = err;
             logger.LogWarning("{Message}", err);
-            return DetailedLifecycleOutcome.Failure(StatusCodes.Status400BadRequest, "s9DataMissing", err, "Thiếu gói dữ liệu Season 9 (Data_S9) trong bản cài đặt này.");
+            return DetailedLifecycleOutcome.Failure(StatusCodes.Status400BadRequest, "s9DataMissing", err, "Thiếu gói dữ liệu Season 9 (Data/packs/s9) trong bản cài đặt này.");
         }
 
         var port = secondary.ConnectPort();
@@ -6779,6 +6861,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
                 start.Environment["DB_ADMIN_PW"] = options.DatabasePassword;
                 start.Environment[HnmoSeasonInstance.EnvironmentVariableName] = secondary.Season;
+                start.Environment["HNMO_S9_DATA_AVAILABLE"] = options.SeasonNineDataAvailable ? "1" : "0";
                 ServerStartArguments.ApplyEnvironment(start.Environment, gameAddress, refreshSeconds);
                 if (options.HostSetupToken.Length > 0)
                 {
@@ -7185,9 +7268,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             var willAutoRestart = (decision.ShouldRestart || shouldSelfHealZeroExit) && preCrashAdmission.Allowed;
             if (!willAutoRestart && (decision.ShouldRestart || shouldSelfHealZeroExit))
             {
-                this._downReason = preCrashAdmission.ReasonKey == SeasonAdmissionRules.HubLinkRequiredErrorKey
-                    ? SeasonAdmissionRules.HubLinkRequiredDownReason
-                    : preCrashAdmission.ReasonKey;
+                this._downReason = ResolveAdmissionDownReason(preCrashAdmission.ReasonKey);
                 logger.LogWarning("Season admission refused crash auto-restart for Season 6.3: {Reason}", preCrashAdmission.ReasonEn);
             }
 
@@ -7250,9 +7331,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                         var primaryAdmission = this.EvaluateRealmStartOrBoot(this.EffectiveHostSettings(), HnmoSeasonInstance.SeasonSix, runningForCrash);
                         if (!primaryAdmission.Allowed)
                         {
-                            this._downReason = primaryAdmission.ReasonKey == SeasonAdmissionRules.HubLinkRequiredErrorKey
-                                ? SeasonAdmissionRules.HubLinkRequiredDownReason
-                                : primaryAdmission.ReasonKey;
+                            this._downReason = ResolveAdmissionDownReason(primaryAdmission.ReasonKey);
                             this.LastError = primaryAdmission.ReasonEn;
                             this._lastPrimaryError = primaryAdmission.ReasonEn;
                             logger.LogWarning("Season admission refused crash auto-restart for Season 6.3: {Reason}", primaryAdmission.ReasonEn);
@@ -7551,9 +7630,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         var arenaAdmission = this.EvaluateRealmStartOrBoot(this.EffectiveHostSettings(), HnmoSeasonInstance.Arena, running);
         if (!arenaAdmission.Allowed)
         {
-            arena.DownReason = arenaAdmission.ReasonKey == SeasonAdmissionRules.HubLinkRequiredErrorKey
-                ? SeasonAdmissionRules.HubLinkRequiredDownReason
-                : arenaAdmission.ReasonKey;
+            arena.DownReason = ResolveAdmissionDownReason(arenaAdmission.ReasonKey);
             arena.LastError = arenaAdmission.ReasonEn;
             logger.LogWarning("Season admission refused crash auto-restart for {Name}: {Reason}", arena.Name, arenaAdmission.ReasonEn);
             return;
@@ -7606,9 +7683,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 var admission = this.EvaluateRealmStartOrBoot(this.EffectiveHostSettings(), secondary.Season, running);
                 if (!admission.Allowed)
                 {
-                    secondary.DownReason = admission.ReasonKey == SeasonAdmissionRules.HubLinkRequiredErrorKey
-                        ? SeasonAdmissionRules.HubLinkRequiredDownReason
-                        : admission.ReasonKey;
+                    secondary.DownReason = ResolveAdmissionDownReason(admission.ReasonKey);
                     secondary.LastError = admission.ReasonEn;
                     logger.LogWarning("Season admission refused crash auto-restart for {Name}: {Reason}", secondary.Name, admission.ReasonEn);
                     return;
@@ -7762,9 +7837,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             string? refusalVi = null;
             if (wantAutoRestart && !preCrashAdmission.Allowed)
             {
-                secondary.DownReason = preCrashAdmission.ReasonKey == SeasonAdmissionRules.HubLinkRequiredErrorKey
-                    ? SeasonAdmissionRules.HubLinkRequiredDownReason
-                    : preCrashAdmission.ReasonKey;
+                secondary.DownReason = ResolveAdmissionDownReason(preCrashAdmission.ReasonKey);
                 refusalEn = preCrashAdmission.ReasonEn;
                 refusalVi = preCrashAdmission.ReasonVi;
                 logger.LogWarning("Season admission refused crash auto-restart for {Name}: {Reason}", secondary.Name, preCrashAdmission.ReasonEn);

@@ -23,12 +23,15 @@ case "${1:-}" in
 esac
 
 foreground="${HNMO_FOREGROUND:-${HNMO_WINDOW:-}}"
+gui_mode="${HNMO_GUI:-}"
 if [ -n "$cli" ]; then foreground=1; fi
 for arg in "$@"; do
   case "$arg" in
     --foreground|--window|--console) foreground=1 ;;
+    --gui) gui_mode=1 ;;
   esac
 done
+unset HNMO_GUI
 if [ -z "$foreground" ] && [ -f save/hnmo-settings.json ] && grep -qiE '"ConsoleWindow"[[:space:]]*:[[:space:]]*true' save/hnmo-settings.json 2>/dev/null; then
   foreground=1
 fi
@@ -50,6 +53,122 @@ print_host_signup_urls() {
   echo "Offline host sign-up: ${admin_url}?offline=1${frag}"
 }
 
+show_gui_ready_dialog() {
+  local admin_port token frag target_url primary_btn later_btn title msg fallback_notice is_vi
+  admin_port="$(sed -n 's/.*"AdminPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1)"
+  admin_port="${admin_port:-8095}"
+  is_vi=""
+  case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
+    vi*) is_vi=1 ;;
+  esac
+  title="HNMO"
+  if [ -n "$is_vi" ]; then
+    later_btn="Để sau"
+  else
+    later_btn="Later"
+  fi
+  if [ -f save/host-account-ready.json ]; then
+    target_url="http://127.0.0.1:$admin_port/server-control"
+    if [ -n "$is_vi" ]; then
+      primary_btn="Mở trang quản trị"
+    else
+      primary_btn="Open admin panel"
+    fi
+    msg="HNMO is ready. Open the admin panel to manage your server? / HNMO đã sẵn sàng. Mở trang quản trị để quản lý máy chủ?"
+    fallback_notice="HNMO is ready. Run 'hnmo' in a terminal to see the admin panel address. / HNMO đã sẵn sàng. Hãy chạy 'hnmo' trong terminal để xem địa chỉ trang quản trị."
+  else
+    token=""
+    if [ -r save/host-setup.token ]; then
+      token="$(tr -d '[:space:]' < save/host-setup.token 2>/dev/null || true)"
+    fi
+    frag=""
+    if [ -n "$token" ]; then
+      frag="#host=$token"
+    fi
+    target_url="http://127.0.0.1:$admin_port/create-host-account${frag}"
+    if [ -n "$is_vi" ]; then
+      primary_btn="Đăng ký làm host"
+    else
+      primary_btn="Sign up as host"
+    fi
+    msg="HNMO is ready. Sign up as host to finish setup (Google or offline account). / HNMO đã sẵn sàng. Đăng ký làm host để hoàn tất thiết lập (Google hoặc tài khoản ngoại tuyến)."
+    fallback_notice="HNMO is ready. Run 'hnmo' in a terminal to print your host sign-up link. / HNMO đã sẵn sàng. Hãy chạy 'hnmo' trong terminal để xem liên kết đăng ký host."
+  fi
+
+  local osascript_bin="${HNMO_OSASCRIPT:-}"
+  if [ -n "$osascript_bin" ] || { [ "$(uname -s)" = "Darwin" ] && command -v osascript >/dev/null 2>&1; }; then
+    osascript_bin="${osascript_bin:-osascript}"
+    local choice
+    choice="$("$osascript_bin" -e "button returned of (display dialog \"$msg\" with title \"$title\" buttons {\"$later_btn\", \"$primary_btn\"} default button \"$primary_btn\" cancel button \"$later_btn\")" 2>/dev/null || true)"
+    if [ "$choice" = "$primary_btn" ]; then
+      "${HNMO_OPEN_BIN:-open}" "$target_url" >/dev/null 2>&1 || true
+    fi
+    return 0
+  fi
+
+  local zenity_bin="${HNMO_ZENITY:-zenity}"
+  local kdialog_bin="${HNMO_KDIALOG:-kdialog}"
+  local notify_bin="${HNMO_NOTIFY_SEND:-notify-send}"
+  local xdg_open_bin="${HNMO_XDG_OPEN:-xdg-open}"
+  if command -v "$zenity_bin" >/dev/null 2>&1; then
+    if "$zenity_bin" --question --title="$title" --text="$msg" --ok-label="$primary_btn" --cancel-label="$later_btn" >/dev/null 2>&1; then
+      "$xdg_open_bin" "$target_url" >/dev/null 2>&1 || true
+    fi
+  elif command -v "$kdialog_bin" >/dev/null 2>&1; then
+    if "$kdialog_bin" --title "$title" --yesno "$msg" --yes-label "$primary_btn" --no-label "$later_btn" >/dev/null 2>&1; then
+      "$xdg_open_bin" "$target_url" >/dev/null 2>&1 || true
+    fi
+  elif command -v "$notify_bin" >/dev/null 2>&1; then
+    "$notify_bin" "$title" "$fallback_notice" >/dev/null 2>&1 || true
+  fi
+}
+
+is_admin_ready() {
+  local port="$1"
+  local curl_bin="${HNMO_CURL:-curl}"
+  local wget_bin="${HNMO_WGET:-wget}"
+  local nc_bin="${HNMO_NC:-nc}"
+  if command -v "$curl_bin" >/dev/null 2>&1; then
+    "$curl_bin" -sf "http://127.0.0.1:$port/" >/dev/null 2>&1
+    return $?
+  elif command -v "$wget_bin" >/dev/null 2>&1; then
+    "$wget_bin" -qO- "http://127.0.0.1:$port/" >/dev/null 2>&1
+    return $?
+  elif command -v "$nc_bin" >/dev/null 2>&1; then
+    "$nc_bin" -z 127.0.0.1 "$port" >/dev/null 2>&1
+    return $?
+  elif command -v python3 >/dev/null 2>&1; then
+    python3 -c "import socket,sys; s=socket.socket(); s.settimeout(1); sys.exit(0 if s.connect_ex(('127.0.0.1', int(sys.argv[1])))==0 else 1)" "$port" 2>/dev/null
+    return $?
+  else
+    (exec 3<>"/dev/tcp/127.0.0.1/$port") >/dev/null 2>&1
+    return $?
+  fi
+}
+
+show_gui_error_dialog() {
+  local title msg osascript_bin zenity_bin kdialog_bin notify_bin
+  title="HNMO"
+  msg="HNMO did not become ready in time or stopped during start. Check save/logs/console.log for details. / HNMO chưa sẵn sàng kịp hoặc đã dừng khi khởi động. Xem save/logs/console.log để biết chi tiết."
+  osascript_bin="${HNMO_OSASCRIPT:-}"
+  if [ -n "$osascript_bin" ] || { [ "$(uname -s)" = "Darwin" ] && command -v osascript >/dev/null 2>&1; }; then
+    osascript_bin="${osascript_bin:-osascript}"
+    "$osascript_bin" -e "display alert \"$title\" message \"$msg\" giving up after 60" >/dev/null 2>&1 || true
+    return 0
+  fi
+
+  zenity_bin="${HNMO_ZENITY:-zenity}"
+  kdialog_bin="${HNMO_KDIALOG:-kdialog}"
+  notify_bin="${HNMO_NOTIFY_SEND:-notify-send}"
+  if command -v "$zenity_bin" >/dev/null 2>&1; then
+    "$zenity_bin" --error --title="$title" --text="$msg" >/dev/null 2>&1 || true
+  elif command -v "$kdialog_bin" >/dev/null 2>&1; then
+    "$kdialog_bin" --title "$title" --error "$msg" >/dev/null 2>&1 || true
+  elif command -v "$notify_bin" >/dev/null 2>&1; then
+    "$notify_bin" "$title" "$msg" >/dev/null 2>&1 || true
+  fi
+}
+
 if [ -z "$foreground" ]; then
   mkdir -p save/logs
   if [ -f save/hnmo.pid ]; then
@@ -63,6 +182,9 @@ if [ -z "$foreground" ]; then
         echo "Admin panel: http://127.0.0.1:$admin_port/server-control"
       else
         print_host_signup_urls
+      fi
+      if [ "$gui_mode" = "1" ]; then
+        show_gui_ready_dialog
       fi
       exit 0
     fi
@@ -116,6 +238,31 @@ if [ -z "$foreground" ]; then
     else
       echo "Sign-up link is not ready yet; run ./start-hnmo.sh again in a few seconds to print it."
       echo "Liên kết đăng ký chưa sẵn sàng; hãy chạy lại ./start-hnmo.sh sau vài giây để hiển thị."
+    fi
+  fi
+  if [ "$gui_mode" = "1" ]; then
+    gui_ready=""
+    if [ -n "${HNMO_SKIP_READY_WAIT:-}" ]; then
+      if kill -0 "$child" 2>/dev/null; then gui_ready=1; fi
+    else
+      admin_port="$(sed -n 's/.*"AdminPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1)"
+      admin_port="${admin_port:-8095}"
+      gui_wait="${HNMO_GUI_WAIT_SECONDS:-300}"
+      case "$gui_wait" in ''|*[!0-9]*) gui_wait=300 ;; esac
+      gui_ticks=$(( gui_wait * 2 ))
+      while [ "$gui_ticks" -gt 0 ] && kill -0 "$child" 2>/dev/null; do
+        if is_admin_ready "$admin_port"; then
+          gui_ready=1
+          break
+        fi
+        sleep 0.5
+        gui_ticks=$((gui_ticks - 1))
+      done
+    fi
+    if [ -n "$gui_ready" ] && kill -0 "$child" 2>/dev/null; then
+      show_gui_ready_dialog
+    else
+      show_gui_error_dialog
     fi
   fi
   echo "HNMO is starting in the background (no browser opens automatically). Check save/logs/console.log for progress and the sign-up / admin address."
