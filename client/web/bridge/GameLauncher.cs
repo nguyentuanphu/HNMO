@@ -3265,28 +3265,6 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             || string.Equals(env, "yes", StringComparison.OrdinalIgnoreCase);
     }
 
-    internal void OpenStartingPageOnce()
-    {
-        if (!this.ShouldOpenBrowserOnStart || Interlocked.Exchange(ref this._earlyOpenRequested, 1) != 0)
-        {
-            return;
-        }
-
-        var url = this.WithHostSecret($"http://localhost:{options.WebPort}{StartingPage.PagePath}");
-        this._earlyOpen = Task.Run(() => this.OpenBrowserForTest(url, logger));
-    }
-
-    // The pages this program opens itself carry the host secret after the # (i072): it never reaches a server or a log, and
-    // the page trades it for the host cookie (/api/control/claim), then removes it from the address and the history.
-    // Nothing else hands the secret out, so a reverse proxy on this computer gives a visitor no way into the control page.
-    private string? WithHostSecret(string? url)
-        => url is { Length: > 0 } && options.HostSetupToken.Length > 0 ? $"{url}#host={options.HostSetupToken}" : url;
-
-    internal async Task<bool> EarlyOpenSucceededAsync()
-    {
-        return this._earlyOpen is { } attempt && await attempt.ConfigureAwait(false);
-    }
-
     public async Task StartGameAsync(CancellationToken cancellationToken = default) =>
         await this.StartGameDetailedAsync(cancellationToken).ConfigureAwait(false);
 
