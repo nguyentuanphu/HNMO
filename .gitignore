@@ -13,3 +13,7 @@ server/src/Web/AdminPanel/wwwroot/js/world-editor.js.map
 # Screenshots are test output: never commit them (owner, 19 Dec 2026).
 docs/screenshots/
 client/web/docs/screenshots/
+
+# Developer-machine server runtime state files
+server/src/Startup/hnmo-state.json*
+server/src/Startup/hnmo-worlds.json
