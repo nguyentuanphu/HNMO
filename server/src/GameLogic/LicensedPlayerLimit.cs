@@ -495,7 +495,7 @@ public static class LicensedPlayerLimit
         var bytes = Encoding.UTF8.GetBytes(licenceText);
         var there = _boundLicenseEvaluator?.Invoke(bytes, today, boundTo) ?? PlayerLicense.CheckWithEmbeddedKeys(bytes, boundTo, today);
         return there.IsValid
-            ? (there, nowUtc - since >= TimeSpan.FromDays(DeveloperHub.HubOfflineGraceDays) && !DeveloperHub.IsComputerConfirmed(licenceText))
+            ? (there, DeveloperHub.SteadyNow(nowUtc) - since >= TimeSpan.FromDays(DeveloperHub.HubOfflineGraceDays) && !DeveloperHub.IsComputerConfirmed(licenceText))
             : null;
     }
 

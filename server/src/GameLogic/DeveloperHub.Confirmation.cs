@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic;
 
 using System.IO;
+using System.Threading;
 using HNMO.Interfaces;
 
 /// <summary>
@@ -19,7 +20,14 @@ public static partial class DeveloperHub
     /// <summary>How long a first use on this computer that couldn't be noted waits for the next try.</summary>
     private static readonly TimeSpan NewComputerNoteInterval = TimeSpan.FromMinutes(5);
 
+    /// <summary>How long this program has to run on until a clock that jumped ahead counts: by then it was put right, not wrong.</summary>
+    private static readonly TimeSpan ClockJumpWait = TimeSpan.FromDays(1);
+
+    private static readonly Lock ClockLock = new();
     private static (DateTime Utc, long Tick)? _hubContactBegan;
+    private static (DateTime Utc, long Tick)? _steadyClock;
+    private static long? _clockAheadSinceTick;
+    private static long _tickOffsetForTests;
     private static NewComputerUse? _newComputerUse;
 
     /// <summary>
@@ -27,7 +35,47 @@ public static partial class DeveloperHub
     /// counts again once a try of this run failed, too.
     /// </summary>
     /// <param name="nowUtc">The time now.</param>
-    public static void BeginHubContact(DateTime nowUtc) => _hubContactBegan = (nowUtc, Environment.TickCount64);
+    public static void BeginHubContact(DateTime nowUtc)
+    {
+        lock (ClockLock)
+        {
+            _hubContactBegan = _steadyClock = (nowUtc, RunTick);
+            _clockAheadSinceTick = null;
+        }
+    }
+
+    /// <summary>
+    /// The time for what a clock that jumps ahead while this program runs must not end: it goes on steadily from the start of the
+    /// program. After a day of running the computer's clock counts, so the day follows a corrected clock.
+    /// </summary>
+    /// <param name="nowUtc">The time now, by this computer's clock.</param>
+    /// <returns>The time; never later than <paramref name="nowUtc"/>.</returns>
+    public static DateTime SteadyNow(DateTime nowUtc)
+    {
+        lock (ClockLock)
+        {
+            if (_steadyClock is not { } clock)
+            {
+                return nowUtc;
+            }
+
+            var tick = RunTick;
+            var steady = clock.Utc.AddMilliseconds(tick - clock.Tick);
+            if (nowUtc - steady <= ClockTolerance)
+            {
+                _clockAheadSinceTick = null;
+                return nowUtc;
+            }
+
+            if (tick - (_clockAheadSinceTick ??= tick) < ClockJumpWait.TotalMilliseconds)
+            {
+                return steady;
+            }
+
+            (_steadyClock, _clockAheadSinceTick) = ((nowUtc, tick), null);
+            return nowUtc;
+        }
+    }
 
     /// <summary>Since when the hub couldn't confirm the plan, by this computer's clock.</summary>
     /// <param name="licenceFile">The licence file's text.</param>
@@ -95,20 +143,14 @@ public static partial class DeveloperHub
     /// <summary>
     /// The day a licence's end is compared with. Where this computer's clock and the hub's signed time disagree, the one which
     /// leaves the licence valid counts; a licence that ended by the hub's own time has ended. A clock that jumps ahead while this
-    /// program runs doesn't end one either.
+    /// program runs doesn't end one either (<see cref="SteadyNow"/>).
     /// </summary>
     /// <param name="licenceFile">The licence file's text.</param>
     /// <param name="nowUtc">The time now, by this computer's clock.</param>
     /// <returns>The day.</returns>
     public static DateOnly LicenceDay(string? licenceFile, DateTime nowUtc)
     {
-        if (_hubContactBegan is { } began
-            && began.Utc.AddMilliseconds(Environment.TickCount64 - began.Tick) is var steady
-            && nowUtc - steady > ClockTolerance)
-        {
-            nowUtc = steady;
-        }
-
+        nowUtc = SteadyNow(nowUtc);
         if (StoredRecordOf(licenceFile) is not { } record)
         {
             return DateOnly.FromDateTime(nowUtc);
@@ -140,6 +182,7 @@ public static partial class DeveloperHub
         }
 
         var (state, machine) = (ReadState(), CurrentMachine);
+        MoveOwnNoteWithTheClock(id, machine, nowUtc);
         var (inState, inStore, inMemory) = FirstUsesNoted(state, id, machine, nowUtc);
 
         // This computer's own notes were only made for a folder with a confirmation: they stand for it when the state file is lost.
@@ -148,24 +191,27 @@ public static partial class DeveloperHub
             return null;
         }
 
+        var isFirstNote = inState is null && inStore is null && inMemory is null;
         var since = new[] { inState, inStore, inMemory }.Min() ?? nowUtc;
-        var isTriedLately = inMemory is not null && Environment.TickCount64 - _newComputerUse!.NotedTick < NewComputerNoteInterval.TotalMilliseconds;
+        var isTriedLately = inMemory is not null && RunTick - _newComputerUse!.NotedTick < NewComputerNoteInterval.TotalMilliseconds;
         if ((inState is not null && inStore is not null) || isTriedLately)
         {
             return since;
         }
 
         // Also kept in memory: where neither place can be written, the days still count.
+        var own = OwnNote(id, machine);
+        var (firstTick, misnoted) = (isFirstNote ? RunTick : own?.FirstTick, isFirstNote ? null : own?.MisnotedUtc);
         var notBefore = NotBefore(state, id, machine);
         if (inStore is null
-            && LicenceHighWaterStore.NoteNewComputer(id, machine, AsUtc(since), notBefore is { } day ? AsUtc(day) : null, StateFolderKey) is { } stored
+            && LicenceHighWaterStore.NoteNewComputer(id, machine, AsUtc(since), notBefore is { } day ? AsUtc(day) : null, StateFolderKey, misnoted is { } wrong ? AsUtc(wrong) : null) is { } stored
             && stored.UtcDateTime < since)
         {
             // Another realm of the folder was first.
-            since = stored.UtcDateTime;
+            (since, firstTick) = (stored.UtcDateTime, null);
         }
 
-        _newComputerUse = new(id, machine, StateFile, since, Environment.TickCount64);
+        _newComputerUse = new(id, machine, StateFile, since, RunTick, firstTick, misnoted);
         if (inState is null)
         {
             try
@@ -205,10 +251,23 @@ public static partial class DeveloperHub
             : null;
 
     /// <summary>Forgets when this program started; for tests.</summary>
-    internal static void ResetHubContact() => _hubContactBegan = null;
+    internal static void ResetHubContact()
+    {
+        lock (ClockLock)
+        {
+            (_hubContactBegan, _steadyClock, _clockAheadSinceTick, _tickOffsetForTests) = (null, null, null, 0);
+        }
+    }
+
+    /// <summary>Lets this program run for longer without waiting; for tests.</summary>
+    /// <param name="time">The time it ran.</param>
+    internal static void RunOnForTests(TimeSpan time) => _tickOffsetForTests += (long)time.TotalMilliseconds;
 
     /// <summary>Forgets the first use on this computer kept in memory, like a restart; for tests.</summary>
     internal static void ResetNewComputerUse() => _newComputerUse = null;
+
+    /// <summary>Counts while the computer runs, whatever its clock says.</summary>
+    private static long RunTick => Environment.TickCount64 + _tickOffsetForTests;
 
     private static string CurrentMachine => MachineId.Length > 0 ? MachineId : HostMachineIdentity.MachineId;
 
@@ -241,19 +300,40 @@ public static partial class DeveloperHub
         return new[] { inState, inStore, inMemory }.Min();
     }
 
+    private static NewComputerUse? OwnNote(string id, string machine)
+        => _newComputerUse is { } use && use.Id == id && use.Machine == machine && use.StateFile == StateFile ? use : null;
+
+    /// <summary>
+    /// How long ago this run noted the first use is known without the clock. When the clock was changed since, the note moves with it,
+    /// in every place it was written to.
+    /// </summary>
+    private static void MoveOwnNoteWithTheClock(string id, string machine, DateTime nowUtc)
+    {
+        if (_hubContactBegan is not null
+            && OwnNote(id, machine) is { FirstTick: { } firstTick } own
+            && nowUtc.AddMilliseconds(firstTick - RunTick) is var since
+            && (since - own.SinceUtc).Duration() > ClockTolerance)
+        {
+            _newComputerUse = own with { SinceUtc = since, MisnotedUtc = own.SinceUtc, NotedTick = RunTick - (long)NewComputerNoteInterval.TotalMilliseconds };
+        }
+    }
+
     /// <summary>The first use on this computer as the save folder, the computer and this run know it; only usable notes.</summary>
     private static (DateTime? InState, DateTime? InStore, DateTime? InMemory) FirstUsesNoted(DeveloperHubState state, string id, string machine, DateTime nowUtc)
     {
         var notBefore = NotBefore(state, id, machine);
         var isConfirmedInFolder = ConfirmedHubUtcOf(state, id) is not null || IsNotedInState(state, id, machine);
         var record = LicenceHighWaterStore.ReadCached(id, machine).Record;
+        var use = OwnNote(id, machine);
         var isRecordUsable = isConfirmedInFolder || (record?.NewComputerFolder is { } folder && folder == StateFolderKey);
-        return (
-            IsNotedInState(state, id, machine) ? Usable(state.NewComputerSinceUtc) : null,
-            isRecordUsable ? Usable(record?.NewComputerSinceUtc?.UtcDateTime) : null,
-            _newComputerUse is { } use && use.Id == id && use.Machine == machine && use.StateFile == StateFile ? Usable(use.SinceUtc) : null);
+        var inState = IsNotedInState(state, id, machine) ? Usable(state.NewComputerSinceUtc) : null;
+        var inStore = isRecordUsable ? Usable(record?.NewComputerSinceUtc?.UtcDateTime) : null;
 
-        DateTime? Usable(DateTime? since) => since <= nowUtc && !(since < notBefore && nowUtc >= notBefore) ? since : null;
+        // What another realm noted is only remembered for when it can't be read any more: that realm may have put it right.
+        var isRemembered = use is not null && (use.FirstTick is not null || (inState is null && inStore is null));
+        return (inState, inStore, isRemembered ? Usable(use!.SinceUtc) : null);
+
+        DateTime? Usable(DateTime? since) => since <= nowUtc && !(since < notBefore && nowUtc >= notBefore) && since != use?.MisnotedUtc ? since : null;
     }
 
     private static LicenceHighWaterStore.LicenceHighWaterRecord? StoredRecordOf(string? licenceFile)
@@ -262,7 +342,7 @@ public static partial class DeveloperHub
     private static bool IsFirstTryPending()
         => Url.Length > 0
             && _hubContactBegan is { } began
-            && Environment.TickCount64 - began.Tick < FirstTryWait.TotalMilliseconds
+            && RunTick - began.Tick < FirstTryWait.TotalMilliseconds
             && (ReadState().LastHubFailedUtc is not { } failed || failed < began.Utc);
 
     /// <summary>
@@ -299,5 +379,12 @@ public static partial class DeveloperHub
     }
 
     /// <summary>A first use of a licence on this computer.</summary>
-    private sealed record NewComputerUse(string Id, string Machine, string? StateFile, DateTime SinceUtc, long NotedTick);
+    /// <param name="Id">The licence.</param>
+    /// <param name="Machine">The computer.</param>
+    /// <param name="StateFile">The state file of the folder.</param>
+    /// <param name="SinceUtc">The first use.</param>
+    /// <param name="NotedTick">When it was last tried to write it down.</param>
+    /// <param name="FirstTick">When it was, if this run noted it first.</param>
+    /// <param name="MisnotedUtc">What this run wrote down before the clock was changed.</param>
+    private sealed record NewComputerUse(string Id, string Machine, string? StateFile, DateTime SinceUtc, long NotedTick, long? FirstTick, DateTime? MisnotedUtc);
 }

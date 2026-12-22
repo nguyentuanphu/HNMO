@@ -256,6 +256,33 @@ public partial class LicenceConcurrencyL6Tests
         Assert.That(LicensedPlayerLimit.ApplyLicence(licence, now), Is.EqualTo(10), "ended by the hub's time");
     }
 
+    /// <summary>
+    /// The day follows a corrected clock: one that was far behind at the start counts after a day of running, also when it is
+    /// corrected again later; a jump back counts at once, and the day is never behind the hub's time.
+    /// </summary>
+    [Test]
+    public void LicenceDay_FollowsACorrectedClock()
+    {
+        var licence = $$"""{"payload":"{{Convert.ToBase64String("""{"id":"lic-day"}"""u8)}}"}""";
+        var right = new DateTime(2026, 12, 20, 12, 0, 0, DateTimeKind.Utc);
+        var behind = right.AddDays(-300);
+        DeveloperHub.BeginHubContact(behind);
+        Assert.That(DeveloperHub.LicenceDay(licence, right), Is.EqualTo(DateOnly.FromDateTime(behind)));
+        DeveloperHub.RunOnForTests(TimeSpan.FromHours(23));
+        Assert.That(DeveloperHub.LicenceDay(licence, right.AddHours(23)), Is.EqualTo(DateOnly.FromDateTime(behind.AddHours(23))));
+        DeveloperHub.RunOnForTests(TimeSpan.FromHours(2));
+        Assert.That(DeveloperHub.LicenceDay(licence, right.AddHours(25)), Is.EqualTo(DateOnly.FromDateTime(right.AddHours(25))), "after a day of running");
+
+        Assert.That(DeveloperHub.LicenceDay(licence, right.AddYears(1)), Is.EqualTo(DateOnly.FromDateTime(right.AddHours(25))), "a new jump waits as well");
+        Assert.That(DeveloperHub.LicenceDay(licence, right.AddHours(26)), Is.EqualTo(DateOnly.FromDateTime(right.AddHours(25))));
+        DeveloperHub.RunOnForTests(TimeSpan.FromHours(30));
+        Assert.That(DeveloperHub.LicenceDay(licence, right.AddHours(55)), Is.EqualTo(DateOnly.FromDateTime(right.AddHours(55))));
+
+        DeveloperHub.BeginHubContact(behind);
+        Assert.That(LicenceHighWaterStore.TryAdvance("lic-day", RealMachine, right, localUtc: right), Is.True);
+        Assert.That(DeveloperHub.LicenceDay(licence, right.AddHours(1)), Is.EqualTo(DateOnly.FromDateTime(right)), "never behind the hub's time");
+    }
+
     /// <summary>A computer that sleeps for longer than the 14 days with a failed try noted wakes up with its plan, before any new try.</summary>
     /// <param name="hasRecord">Whether the hub confirmed the plan on this computer before (the computer's record then has the note, too).</param>
     [TestCase(false)]
