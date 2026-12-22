@@ -30,6 +30,11 @@ public interface IPersistenceContextProvider
     /// <returns>The context.</returns>
     IContext CreateNewTradeContext();
 
+    /// <summary>Creates a context for the account of a player.</summary>
+    /// <param name="gameConfiguration">The configuration of the game.</param>
+    /// <returns>The context.</returns>
+    IPlayerContext CreateNewPlayerContext(GameConfiguration gameConfiguration);
+
     /// <summary>Creates a context for the friends.</summary>
     /// <returns>The context.</returns>
     IFriendServerContext CreateNewFriendServerContext();

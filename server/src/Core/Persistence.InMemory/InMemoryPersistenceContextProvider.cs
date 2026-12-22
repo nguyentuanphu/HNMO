@@ -18,6 +18,10 @@ public class InMemoryPersistenceContextProvider(IConfigurationChangePublisher? c
     /// <summary>Gets or sets the publisher which is told about the configuration with each save.</summary>
     public IConfigurationChangePublisher? ChangePublisher { get; set; } = changePublisher;
 
+    /// <summary>Gets or sets what writes the state of a feature, which is saved together with an operation of an account. New contexts use it.</summary>
+    /// <remarks>HNMO has its own store for these states, which is connected here.</remarks>
+    public Action<FeatureStateWrite>? FeatureStateWriter { get; set; }
+
     /// <inheritdoc />
     public IRepositoryProvider RepositoryProvider => this._repositoryProvider;
 
@@ -32,6 +36,9 @@ public class InMemoryPersistenceContextProvider(IConfigurationChangePublisher? c
 
     /// <inheritdoc />
     public IContext CreateNewTradeContext() => new InMemoryContext(this._repositoryProvider);
+
+    /// <inheritdoc />
+    public IPlayerContext CreateNewPlayerContext(GameConfiguration gameConfiguration) => new PlayerInMemoryContext(this._repositoryProvider, this.FeatureStateWriter);
 
     /// <inheritdoc />
     public IFriendServerContext CreateNewFriendServerContext() => new FriendServerInMemoryContext(this._repositoryProvider);

@@ -13,6 +13,9 @@ public class InMemoryRepositoryProvider : BaseRepositoryProvider
     private readonly ConcurrentDictionary<Type, IMemoryRepository> _memoryRepositories = [];
     private readonly Lock _creationLock = new();
 
+    /// <summary>Gets the lock for operations of accounts, which have to follow each other in all contexts.</summary>
+    internal SemaphoreSlim AccountLock { get; } = new(1, 1);
+
     /// <summary>Gets the repositories which are in use.</summary>
     internal IEnumerable<IMemoryRepository> MemoryRepositories => this._memoryRepositories.Values;
 
