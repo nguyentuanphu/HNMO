@@ -23,6 +23,7 @@ MACOS_JOBS = frozenset({
     'pack-macos-folder',
     'macos-package',
     'macos-start',
+    'client-macos',
     'release-macos',
 })
 
@@ -213,7 +214,7 @@ class WorkflowStructureTests(unittest.TestCase):
         self.assertTrue(MACOS_JOBS.issubset(stdlib_jobs.keys()))
         self.assertEqual(
             find_macos_runner_jobs(stdlib_jobs),
-            {'postgres-macos', 'macos-package', 'macos-start'},
+            {'postgres-macos', 'macos-package', 'macos-start', 'client-macos'},
         )
 
         for job_name in NON_MACOS_PIPELINE_JOBS:
@@ -273,6 +274,30 @@ class WorkflowStructureTests(unittest.TestCase):
         self.assertIn('verify-macos-zip.py', mirror_script)
         rel_mac_closure = transitive_needs(needs_map, 'release-macos')
         self.assertTrue({'sign-macos', 'macos-package', 'macos-start'}.issubset(rel_mac_closure))
+
+    def test_macos_client_build_follows_the_macos_rules_and_holds_no_secret(self) -> None:
+        _, jobs = parse_workflow_jobs_stdlib(PACKAGE_WORKFLOW.read_text(encoding='utf-8'))
+        raw = str(jobs['client-macos']['raw'])
+        self.assertEqual(jobs['client-macos']['needs'], ['changes'])
+        self.assertEqual(jobs['client-macos']['environment'], '')
+        self.assertNotIn('secrets.', raw)
+
+        def condition(name: str) -> str:
+            return re.search(r'^    if: (.*)$', str(jobs[name]['raw']), re.MULTILINE).group(1)  # type: ignore[union-attr]
+
+        self.assertEqual(condition('client-macos'), condition('postgres-macos'))
+        for step in (
+            'submodules: recursive',
+            'cmake --preset macos-arm64',
+            '-DOPENSSL_USE_STATIC_LIBS=TRUE',
+            'libturbojpeg.a',
+            'HNMO.ClientLauncher.MacOs.Tests.csproj',
+            'test_package_client_macos.py',
+            'package-client-macos.sh',
+            'check-client-names.py HNMO-client-macos.zip',
+            'check-s9-leak.py HNMO-client-macos.zip',
+        ):
+            self.assertIn(step, raw)
 
     def test_desktop_client_windows_job_does_not_need_macos(self) -> None:
         raw = DESKTOP_WORKFLOW.read_text(encoding='utf-8')

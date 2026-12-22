@@ -1008,6 +1008,75 @@ jobs:
           path: HNMO-macos.zip
           retention-days: 14
 
+  # The macOS desktop game client (HNMO-client-macos.zip: HNMO.app with the launcher, the game and its data), Apple
+  # silicon only, unsigned (sign-client-macos signs it on main). Same rules as the other macOS jobs, and nothing of
+  # Windows or Linux waits for it. desktop-client.yml builds the same C++ target, but only on pull requests and without
+  # a cache, so there is nothing to reuse.
+  client-macos:
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.needs_macos == 'true') }}
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Install build tools
+        run: |
+          missing=()
+          for formula in cmake ninja openssl@3 jpeg-turbo brotli glslang spirv-cross cryptopp ffmpeg; do
+            brew list --formula "$formula" >/dev/null 2>&1 || missing+=("$formula")
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            brew install --quiet "${missing[@]}"
+          fi
+      - name: Build the game (player build)
+        working-directory: client
+        run: |
+          set -euo pipefail
+          # OpenSSL and libjpeg-turbo go into the program itself: a player's Mac has no Homebrew.
+          # package-client-macos.sh fails when any program still needs a library of this machine.
+          args=(-DBUILD_TESTING=OFF -DOPENSSL_USE_STATIC_LIBS=TRUE
+            "-DTURBOJPEG_LIBRARY=$(brew --prefix jpeg-turbo)/lib/libturbojpeg.a")
+          if [ "$GITHUB_REF" = refs/heads/main ]; then args+=(-DMU_OFFICIAL_RELEASE=ON); fi
+          cmake --preset macos-arm64 "${args[@]}"
+          cmake --build --preset macos-arm64-release
+      - name: Test and publish the launcher
+        run: |
+          set -euo pipefail
+          dotnet test server/tests/HNMO.ClientLauncher.MacOs.Tests/HNMO.ClientLauncher.MacOs.Tests.csproj -c Release -p:ci=true
+          dotnet publish server/src/ClientLauncher.MacOs/HNMO.ClientLauncher.MacOs.csproj -c Release -r osx-arm64 --self-contained \
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:ci=true -o macos-launcher-out
+      - name: Assemble, pack and check HNMO-client-macos.zip
+        run: |
+          set -euo pipefail
+          python3 client/web/tools/hnmo/test_package_client_macos.py -v
+          version="$(tr -d '[:space:]' < VERSION)"
+          client/web/tools/hnmo/package-client-macos.sh -b client/out/build/macos-arm64/src/Release \
+            -l macos-launcher-out -v "$version" -o macos-client-out
+          rm -rf macos-client-out/HNMO.app
+          cd macos-client-out
+          python3 ../client/web/tools/hnmo/check-client-names.py HNMO-client-macos.zip
+          python3 ../client/web/tools/hnmo/check-s9-leak.py HNMO-client-macos.zip
+          shasum -a 256 -c HNMO-client-macos.zip.sha256
+          {
+            echo "### HNMO desktop client (macOS)"
+            echo "HNMO-client-macos.zip: $(( $(stat -f %z HNMO-client-macos.zip) / 1048576 )) MB, SHA-256 $(cut -d' ' -f1 HNMO-client-macos.zip.sha256)"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HNMO-client-macos
+          path: |
+            macos-client-out/HNMO-client-macos.zip
+            macos-client-out/HNMO-client-macos.zip.sha256
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
   linux-start:
     needs: pack-per-os-archives
     if: ${{ !cancelled() && needs.pack-per-os-archives.result == 'success' }}

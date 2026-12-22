@@ -58,6 +58,15 @@ cat "$filler" > "$tmp/end.txt"
 printf 'server/src/ClientLauncher/Program.cs\n' >> "$tmp/end.txt"
 run_gate_file "large list (>200 KB) with match at end" "$tmp/end.txt" "true"
 
+# 2b. What the macOS game client is built from besides client/src (its .NET library lives inside the game bundle).
+for path in client/ClientLibrary/ConnectionManager.cs client/ConstantsReplacer/Program.cs client/tools/ResxGen/Program.cs \
+  server/src/Network/Connection.cs server/src/PlugIns/PlugInManager.cs server/src/Directory.Packages.props .gitmodules; do
+  printf 'README.md\n%s\n' "$path" > "$tmp/one.txt"
+  run_gate_file "${path//\//_}" "$tmp/one.txt" "true"
+done
+printf 'server/src/GameLogic/Player.cs\nclient/docs/item-data.md\n' > "$tmp/other.txt"
+run_gate_file "server game logic and docs only" "$tmp/other.txt" "false"
+
 # 3. Non-empty list with no match -> false.
 run_gate_file "large list (>200 KB) with no match" "$filler" "false"
 
