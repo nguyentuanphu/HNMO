@@ -281,7 +281,10 @@ public static class GrandfatherSealStore
         return [];
     }
 
-    /// <summary>Looks for this folder's seal: this version's in every directory first, then the one 1.0.8 wrote.</summary>
+    /// <summary>
+    /// Looks for this folder's seal: this version's in every directory first, then the one 1.0.8 wrote. A finished one counts before
+    /// the note of an unfinished check: a host who went back to 1.0.8 may have finished it there.
+    /// </summary>
     /// <param name="normalizedSaveDir">The save folder.</param>
     /// <param name="useUnix">Whether the Unix format is used.</param>
     /// <param name="record">The verified record, if any.</param>
@@ -291,6 +294,7 @@ public static class GrandfatherSealStore
     {
         record = null;
         isPreviousFormat = false;
+        SealRecord? unfinished = null;
         var exists = false;
         foreach (var directory in ResolveStoreDirectories())
         {
@@ -310,7 +314,12 @@ public static class GrandfatherSealStore
             if (TryBuildEntropy(directory, normalizedSaveDir, useUnix, allowCreateSecret: false) is { } entropy
                 && TryReadVerifiedRecord(path, entropy, useUnix, CurrentVersion, out record))
             {
-                return true;
+                if (record is { Checked: true })
+                {
+                    return true;
+                }
+
+                unfinished ??= record;
             }
         }
 
@@ -323,14 +332,15 @@ public static class GrandfatherSealStore
             }
 
             exists = true;
-            if (TryReadVerifiedRecord(path, BuildPreviousEntropy(normalizedSaveDir), useUnix, PreviousVersion, out record))
+            if (TryReadVerifiedRecord(path, BuildPreviousEntropy(normalizedSaveDir), useUnix, PreviousVersion, out record)
+                && (unfinished is null || record is { Checked: true }))
             {
                 isPreviousFormat = true;
                 return true;
             }
         }
 
-        record = null;
+        record = unfinished;
         return exists;
     }
 
@@ -345,6 +355,17 @@ public static class GrandfatherSealStore
                 return false;
             }
 
+            // The realms of a folder start together: one after the other, so none replaces what another has just finished.
+            try
+            {
+                UnixStatePathGuard.EnsureDirectory0700(directory);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                continue;
+            }
+
+            using var turn = SharedStateFile.Lock(path + ".check"); // The file's own lock is taken while it is written.
             var exists = File.Exists(path);
             var entropy = TryBuildEntropy(directory, normalizedSaveDir, useUnix, allowCreateSecret: !exists);
             if (exists && (entropy is null || !TryReadVerifiedRecord(path, entropy, useUnix, CurrentVersion, out var current) || current is not { Checked: false }))

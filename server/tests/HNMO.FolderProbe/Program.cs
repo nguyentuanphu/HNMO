@@ -4,6 +4,7 @@
 
 using System;
 using System.IO;
+using System.Reflection;
 using System.Text.Json;
 using System.Threading;
 using HNMO.GameLogic;
@@ -19,6 +20,8 @@ using HNMO.Interfaces;
 //   seat-fallback <blockedDir> <machine> <folder> <stopPath> <barrierPath> [allowed]
 //       waits, then prints whether the folder has a seat ("1" or "0") although its seats can't be written, and holds it until
 //       the file <stopPath> is there. <allowed>: the folders of the plan (without it: no licence, so 1).
+//   grandfather <storeDir> <saveDir> <found> <unknown> <barrierPath>
+//       waits, then makes the first-start check of the folder's seasons (comma-separated lists of what its databases told).
 // Commands of the state file tests (one program of the folder each):
 //   state-count <file> <ownSection> <rounds> <barrierPath>
 //       waits, then writes its own section and adds one to the section "shared", <rounds> times.
@@ -69,6 +72,14 @@ switch (command)
             Thread.Sleep(20);
         }
 
+        return 0;
+    case "grandfather":
+        typeof(GrandfatherSealStore).GetProperty("StoreDirectoryOverrideForTests", BindingFlags.Static | BindingFlags.NonPublic)!.SetValue(null, args[1]);
+        var databases = new Pre108ProbeResult(
+            args[3].Split(',', StringSplitOptions.RemoveEmptyEntries),
+            args[4].Split(',', StringSplitOptions.RemoveEmptyEntries));
+        WaitFor(args[5]);
+        Console.WriteLine(string.Join(',', GrandfatherSealStore.EvaluateOrRecordFirstStartWithStatus(args[2], null, _ => databases).GrantedSeasons));
         return 0;
     case "state-count":
         var counting = HnmoStateStore.OpenShared(args[1])!;

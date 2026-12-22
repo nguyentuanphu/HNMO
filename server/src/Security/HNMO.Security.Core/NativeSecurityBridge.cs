@@ -100,22 +100,15 @@ public sealed unsafe class NativeSecurityBridge : IDisposable
         }
         else
         {
-            if (NativeLibrary.TryLoad(NativeLibraryName, typeof(NativeSecurityBridge).Assembly, DllImportSearchPath.ApplicationDirectory, out var adjacent))
-            {
-                handle = AcceptOrFree(adjacent, ref sawInvalidCandidate);
-            }
-
-            if (handle == 0)
-            {
-                handle = ProbeLibraryWithRequiredExports(
-                    GetDefaultCandidatePaths(includeBaseDirectory: false),
-                    File.Exists,
-                    static path => NativeLibrary.TryLoad(path, out var loaded) ? loaded : 0,
-                    NativeLibrary.Free,
-                    HasRequiredExports,
-                    out var sawInvalidDefault);
-                sawInvalidCandidate |= sawInvalidDefault;
-            }
+            // By its full path only. Without one, the system's folders are searched too, and a program published as a single
+            // file doesn't look in its own folder at all.
+            handle = ProbeLibraryWithRequiredExports(
+                GetDefaultCandidatePaths(),
+                File.Exists,
+                static path => NativeLibrary.TryLoad(path, out var loaded) ? loaded : 0,
+                NativeLibrary.Free,
+                HasRequiredExports,
+                out sawInvalidCandidate);
         }
 
         if (requireNative && handle == 0)
@@ -617,9 +610,8 @@ public sealed unsafe class NativeSecurityBridge : IDisposable
     }
 
     /// <summary>Returns the default filesystem probe paths searched for <c>HNMO.Security.Native</c>.</summary>
-    /// <param name="includeBaseDirectory">Whether to include the root <see cref="AppContext.BaseDirectory"/> candidate.</param>
     /// <returns>Ordered candidate file paths relative to <see cref="AppContext.BaseDirectory"/>.</returns>
-    internal static IReadOnlyList<string> GetDefaultCandidatePaths(bool includeBaseDirectory = true)
+    internal static IReadOnlyList<string> GetDefaultCandidatePaths()
     {
         var baseDir = AppContext.BaseDirectory;
         var nativeFileName = RuntimeInformation.IsOSPlatform(OSPlatform.Windows)
@@ -630,16 +622,13 @@ public sealed unsafe class NativeSecurityBridge : IDisposable
 
         var portableRid = NativeRequirement.CurrentRid;
 
-        var paths = new List<string>(4);
-        if (includeBaseDirectory)
-        {
-            paths.Add(Path.Combine(baseDir, nativeFileName));
-        }
-
-        paths.Add(Path.Combine(baseDir, "Native", nativeFileName));
-        paths.Add(Path.Combine(baseDir, "runtimes", RuntimeInformation.RuntimeIdentifier, "native", nativeFileName));
-        paths.Add(Path.Combine(baseDir, "runtimes", portableRid, "native", nativeFileName));
-        return paths;
+        return
+        [
+            Path.Combine(baseDir, nativeFileName),
+            Path.Combine(baseDir, "Native", nativeFileName),
+            Path.Combine(baseDir, "runtimes", RuntimeInformation.RuntimeIdentifier, "native", nativeFileName),
+            Path.Combine(baseDir, "runtimes", portableRid, "native", nativeFileName),
+        ];
     }
 
     private static bool HasRequiredExports(nint handle)
