@@ -212,4 +212,67 @@ else
     {
         <p class="text-muted" id="bank-empty">@L("Nothing here.", "Không có gì.")</p>
     }
+
+    @if (this._parked.Count > 0)
+    {
+        <div class="card mt-4" id="bank-parked">
+            <div class="card-header">
+                <strong>@L("Transfers needing review", "Khoản chuyển cần kiểm tra")</strong>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>@L("When (Sydney)", "Thời gian (Sydney)")</th>
+                                <th>@L("Provider", "Nguồn")</th>
+                                <th class="text-end">@L("Amount", "Số tiền")</th>
+                                <th>@L("Memo / Ref", "Nội dung / Mã")</th>
+                                <th>@L("Reason", "Lý do")</th>
+                                <th>@L("Account", "Tài khoản")</th>
+                                <th>@L("Status", "Trạng thái")</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var p in this._parked.Take(200))
+                            {
+                                <tr class="bank-parked-row" data-parked-id="@p.Id">
+                                    <td class="small">@Sydney(p.CreatedUtc)</td>
+                                    <td class="small">@p.Provider</td>
+                                    <td class="text-end">@p.AmountVnd.ToString("N0") @p.Currency</td>
+                                    <td class="small">
+                                        <div><code>@p.Message</code></div>
+                                        @if (!string.IsNullOrWhiteSpace(p.TransactionReference))
+                                        {
+                                            <div class="text-muted"><code>@p.TransactionReference</code></div>
+                                        }
+                                    </td>
+                                    <td class="small">@ParkedReasonLabel(p.Reason)</td>
+                                    <td style="min-width:130px">
+                                        @if (p.Status == BankTopUpParkedStatus.NeedsReview)
+                                        {
+                                            <input class="form-control form-control-sm bank-parked-login" maxlength="10" placeholder="@L("Login", "Tên TK")" value="@this.GetParkedLogin(p.Id)" @onchange="e => this.SetParkedLogin(p.Id, e.Value?.ToString())" />
+                                        }
+                                        else
+                                        {
+                                            <span>@(p.ResolvedLogin ?? p.SuggestedLogin ?? "-")</span>
+                                        }
+                                    </td>
+                                    <td class="small">@ParkedStatusLabel(p.Status)@(p.ResolvedBy.Length > 0 ? $" · {p.ResolvedBy} {Sydney(p.ResolvedUtc)}" : string.Empty)</td>
+                                    <td class="text-nowrap">
+                                        @if (p.Status == BankTopUpParkedStatus.NeedsReview)
+                                        {
+                                            <button type="button" class="btn btn-sm btn-success bank-parked-resolve" disabled="@this._busy" title="@L("Credit this transfer to the entered account", "Cộng coin khoản này vào tài khoản đã nhập")" @onclick="() => this.ResolveParkedAsync(p.Id)">@L("Credit", "Cộng coin")</button>
+                                            <button type="button" class="btn btn-sm btn-outline-secondary bank-parked-dismiss" disabled="@this._busy" title="@L("Dismiss without crediting coins", "Bỏ qua, không cộng coin")" @onclick="() => this.DismissParkedAsync(p.Id)">@L("Dismiss", "Bỏ qua")</button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    }
 }

@@ -41,6 +41,13 @@ public static class SharedPersistenceResolver
         IPersistenceContextProvider realmPersistence,
         ISharedPersistenceContextProvider? explicitShared = null,
         IHnmoPlayerStateRowBackend? fallbackRows = null)
+        => ResolveForSeason(realmPersistence, explicitShared, fallbackRows, HnmoSeasonInstance.IsSecondary);
+
+    internal static ISharedPersistenceContextProvider ResolveForSeason(
+        IPersistenceContextProvider realmPersistence,
+        ISharedPersistenceContextProvider? explicitShared,
+        IHnmoPlayerStateRowBackend? fallbackRows,
+        bool isSecondary)
     {
         ArgumentNullException.ThrowIfNull(realmPersistence);
         if (explicitShared is not null)
@@ -58,7 +65,7 @@ public static class SharedPersistenceResolver
             return new PersistenceAdapter(sharedProvider, fallbackRows);
         }
 
-        if (HnmoSeasonInstance.IsSecondary)
+        if (isSecondary && !realmPersistence.IsInMemory)
         {
             throw new InvalidOperationException("Shared account store is unavailable on secondary realms; refusing fallback to realm database.");
         }

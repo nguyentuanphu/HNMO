@@ -788,6 +788,7 @@ body.hnmo-modern-hud > #touchMore { display: none !important; }
   bottom: max(160px, calc(env(safe-area-inset-bottom, 0px) + 156px));
   width: min(210px, 28vw);
   min-width: 170px;
+  max-height: calc(100vh - 134px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   box-sizing: border-box;
   background: rgba(9, 12, 20, 0.45);
   border: 1px solid rgba(255, 255, 255, 0.1);
@@ -795,6 +796,13 @@ body.hnmo-modern-hud > #touchMore { display: none !important; }
   padding: 4px 16px 4px 6px;
   display: grid;
   gap: 3px;
+}
+/* On landscape mobile / short viewports, dock the open chat panel beside the joystick and above the ticker so it stays clear of the top-left hero card (HP/MP bars & Safe Zone badge). */
+@media (min-width: 520px) and (max-height: 520px) {
+  .mh-chat {
+    left: max(116px, calc(env(safe-area-inset-left, 0px) + 114px));
+    bottom: max(48px, calc(env(safe-area-inset-bottom, 0px) + 44px));
+  }
 }
 .mh-chat-resize {
   position: absolute;

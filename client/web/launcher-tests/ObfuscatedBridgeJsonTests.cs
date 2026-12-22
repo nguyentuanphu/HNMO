@@ -7,6 +7,7 @@ namespace HNMO.Launcher.Tests;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using HNMO.Interfaces;
@@ -163,6 +164,10 @@ public sealed class ObfuscatedBridgeJsonTests
             };
             psi.Environment["HNMO_HOST_SETUP_TOKEN"] = Secret;
 
+            // Backups are encrypted; the key of this computer must not be used or created by a test.
+            var backupKey = RandomNumberGenerator.GetBytes(BackupCrypto.KeySizeBytes);
+            psi.Environment[BackupCrypto.KeyEnvironmentVariableName] = Convert.ToBase64String(backupKey);
+
             using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start obfuscated HNMO.dll");
             var stdout = new StringBuilder();
             var stderr = new StringBuilder();
@@ -270,6 +275,21 @@ public sealed class ObfuscatedBridgeJsonTests
                     using var sDoc = JsonDocument.Parse(summaryBody);
                     var firstMsg = sDoc.RootElement.GetProperty("recentEvents")[0].GetProperty("message").GetString();
                     Assert.That(firstMsg, Is.EqualTo(expectedMsg), $"{endpoint} ({enabled})");
+                }
+
+                // The manual flag of a backup, which protects it from the retention, is written and read by the release build, too.
+                foreach (var isManual in new[] { true, false })
+                {
+                    using var backupContent = isManual ? new StringContent("{\"manual\":true}", Encoding.UTF8, "application/json") : null;
+                    using var backupResp = await http.PostAsync("/api/control/backup", backupContent);
+                    var backupBody = await backupResp.Content.ReadAsStringAsync();
+                    Assert.That(backupResp.StatusCode, Is.EqualTo(HttpStatusCode.OK), backupBody);
+                    using var backupDoc = JsonDocument.Parse(backupBody);
+                    var fileName = backupDoc.RootElement.GetProperty("backup").GetProperty("fileName").GetString()!;
+                    var backupPath = Directory.GetFiles(tmpDir, fileName, SearchOption.AllDirectories).Single();
+                    Assert.That(BackupCrypto.IsEncryptedFile(backupPath), Is.True);
+                    Assert.That(ControlOperations.ReadBackupContents(backupPath, backupKey)!.Manual, Is.EqualTo(isManual));
+                    await Task.Delay(1100); // the name of a backup has its time in seconds
                 }
 
                 Assert.That(stdout.ToString(), Does.Not.Contain("NotSupportedException"));

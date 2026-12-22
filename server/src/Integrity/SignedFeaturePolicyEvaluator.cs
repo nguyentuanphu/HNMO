@@ -46,13 +46,15 @@ public static class SignedFeaturePolicyEvaluator
     /// <param name="lastVerifiedDisabledFeatures">Previously verified <c>disabledFeatures</c> list persisted alongside revision state.</param>
     /// <param name="persistedRevision">Persisted monotonic policy revision (<c>0</c> when never linked).</param>
     /// <param name="hasPersistedPolicyHistory">True when persisted state indicates the host previously had a verified policy or clock high-water mark.</param>
+    /// <param name="lastVerifiedSeasonSwitches">Previously verified <c>seasonSwitches</c> retained across tamper, rollback, or corrupt-file states.</param>
     /// <returns>Safe non-throwing effective policy state.</returns>
     public static EffectiveFeaturePolicyState ToEffectiveState(
         FeaturePolicyValidationResult result,
         IReadOnlyList<string>? lastVerifiedGlobalDisable,
         IReadOnlyList<string>? lastVerifiedDisabledFeatures,
         long persistedRevision = 0,
-        bool hasPersistedPolicyHistory = false)
+        bool hasPersistedPolicyHistory = false,
+        IReadOnlyList<SeasonSwitchEntry>? lastVerifiedSeasonSwitches = null)
     {
         if (result.Status == FeaturePolicyStatus.Valid && result.IsValid && result.Claims is { } claims)
         {
@@ -67,11 +69,15 @@ public static class SignedFeaturePolicyEvaluator
                 IssuedAt: claims.IssuedAt,
                 ExpiresAt: claims.ExpiresAt,
                 Message: result.Message,
-                FolderLimitEnforced: claims.FolderLimitEnforced);
+                FolderLimitEnforced: claims.FolderLimitEnforced,
+                SeasonSwitches: claims.SeasonSwitches ?? []);
         }
 
         var retainedGlobal = NormalizeFeatureList(lastVerifiedGlobalDisable);
         var retainedDisabled = NormalizeFeatureList(lastVerifiedDisabledFeatures);
+        IReadOnlyList<SeasonSwitchEntry> retainedSwitches = lastVerifiedSeasonSwitches is { Count: > 0 }
+            ? lastVerifiedSeasonSwitches
+            : [];
 
         if (result.Status == FeaturePolicyStatus.Expired && result.Claims is { } expiredClaims)
         {
@@ -87,11 +93,12 @@ public static class SignedFeaturePolicyEvaluator
                     Revision: 0,
                     IssuedAt: null,
                     ExpiresAt: null,
-                    Message: $"Persisted expired policy revision {expiredClaims.Revision} is older than persisted revision {persistedRevision}; keeping feature gates off while retaining verified kill-switches.");
+                    Message: $"Persisted expired policy revision {expiredClaims.Revision} is older than persisted revision {persistedRevision}; keeping feature gates off while retaining verified kill-switches.",
+                    SeasonSwitches: retainedSwitches);
             }
 
             // Signature, outer envelope, and machine binding verified even past TTL: preserve explicit verified Hub kills
-            // only, while keeping EnforceFeatureGates off and clearing expired EnabledFeatures so expiry never locks hosts out.
+            // and season switches only, while keeping EnforceFeatureGates off and clearing expired EnabledFeatures so expiry never locks hosts out.
             return new EffectiveFeaturePolicyState(
                 Status: FeaturePolicyStatus.Expired,
                 IsVerified: false,
@@ -102,13 +109,15 @@ public static class SignedFeaturePolicyEvaluator
                 Revision: expiredClaims.Revision,
                 IssuedAt: expiredClaims.IssuedAt,
                 ExpiresAt: expiredClaims.ExpiresAt,
-                Message: result.Message);
+                Message: result.Message,
+                SeasonSwitches: expiredClaims.SeasonSwitches ?? []);
         }
 
         var hasHistory = hasPersistedPolicyHistory
             || persistedRevision > 0
             || retainedGlobal.Count > 0
-            || retainedDisabled.Count > 0;
+            || retainedDisabled.Count > 0
+            || retainedSwitches.Count > 0;
         if (result.Status == FeaturePolicyStatus.Missing && !hasHistory)
         {
             return new EffectiveFeaturePolicyState(
@@ -121,7 +130,8 @@ public static class SignedFeaturePolicyEvaluator
                 Revision: 0,
                 IssuedAt: null,
                 ExpiresAt: null,
-                Message: result.Message);
+                Message: result.Message,
+                SeasonSwitches: []);
         }
 
         return new EffectiveFeaturePolicyState(
@@ -134,7 +144,8 @@ public static class SignedFeaturePolicyEvaluator
             Revision: 0,
             IssuedAt: null,
             ExpiresAt: null,
-            Message: result.Message);
+            Message: result.Message,
+            SeasonSwitches: retainedSwitches);
     }
 
     /// <summary>
@@ -182,6 +193,7 @@ public static class SignedFeaturePolicyEvaluator
     /// <param name="lastVerifiedGlobalDisable">Persisted last-verified <c>globalDisable</c> list.</param>
     /// <param name="lastVerifiedDisabledFeatures">Persisted last-verified <c>disabledFeatures</c> list.</param>
     /// <param name="stateCorrupt">True when the persisted state file on disk failed to parse (tampered <c>developer-hub.json</c>).</param>
+    /// <param name="lastVerifiedSeasonSwitches">Optional last-verified <c>seasonSwitches</c> list retained across tamper/corrupt-state conditions.</param>
     /// <returns>Effective runtime policy state.</returns>
     public static EffectiveFeaturePolicyState EvaluateEffective(
         JsonNode? policyNode,
@@ -193,11 +205,13 @@ public static class SignedFeaturePolicyEvaluator
         long persistedRevision,
         IReadOnlyList<string>? lastVerifiedGlobalDisable = null,
         IReadOnlyList<string>? lastVerifiedDisabledFeatures = null,
-        bool stateCorrupt = false)
+        bool stateCorrupt = false,
+        IReadOnlyList<SeasonSwitchEntry>? lastVerifiedSeasonSwitches = null)
     {
         var hasHistory = persistedRevision > 0
             || (lastVerifiedGlobalDisable is { Count: > 0 })
             || (lastVerifiedDisabledFeatures is { Count: > 0 })
+            || (lastVerifiedSeasonSwitches is { Count: > 0 })
             || persistedClockHighWaterUtc is not null;
 
         if (stateCorrupt)
@@ -210,7 +224,8 @@ public static class SignedFeaturePolicyEvaluator
                 lastVerifiedGlobalDisable,
                 lastVerifiedDisabledFeatures,
                 persistedRevision,
-                hasPersistedPolicyHistory: true);
+                hasPersistedPolicyHistory: true,
+                lastVerifiedSeasonSwitches: lastVerifiedSeasonSwitches);
         }
 
         if (policyNode is null)
@@ -226,7 +241,8 @@ public static class SignedFeaturePolicyEvaluator
                 lastVerifiedGlobalDisable,
                 lastVerifiedDisabledFeatures,
                 persistedRevision,
-                hasHistory);
+                hasHistory,
+                lastVerifiedSeasonSwitches: lastVerifiedSeasonSwitches);
         }
 
         if (policyNode is not JsonObject policyObj)
@@ -239,7 +255,8 @@ public static class SignedFeaturePolicyEvaluator
                 lastVerifiedGlobalDisable,
                 lastVerifiedDisabledFeatures,
                 persistedRevision,
-                hasPersistedPolicyHistory: true);
+                hasPersistedPolicyHistory: true,
+                lastVerifiedSeasonSwitches: lastVerifiedSeasonSwitches);
         }
 
         var keyPem = overridePublicKeyPem is { Length: > 0 }
@@ -262,7 +279,8 @@ public static class SignedFeaturePolicyEvaluator
             lastVerifiedGlobalDisable,
             lastVerifiedDisabledFeatures,
             persistedRevision,
-            hasHistory);
+            hasHistory,
+            lastVerifiedSeasonSwitches: lastVerifiedSeasonSwitches);
     }
 
     /// <summary>

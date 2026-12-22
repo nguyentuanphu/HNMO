@@ -88,6 +88,12 @@ public class DeleteCharacterAction
             return CharacterDeleteResult.Unsuccessful;
         }
 
+        if (PlayerShopCurrencies.PlayerStorePendingSaleStore.HasPendingForCharacter(character.Id, player.Logger))
+        {
+            player.Logger.LogWarning("Refused deleting character {Character} ({CharacterId}): pending personal-store coin sale or corrupt reservation row exists.", character.Name, character.Id);
+            return CharacterDeleteResult.Unsuccessful;
+        }
+
         player.Account.Characters.Remove(character);
         player.GameContext.PlugInManager.GetPlugInPoint<ICharacterDeletedPlugIn>()?.CharacterDeleted(player, character);
         await player.PersistenceContext.DeleteAsync(character).ConfigureAwait(false);

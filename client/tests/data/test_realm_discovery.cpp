@@ -588,7 +588,48 @@ TEST_CASE("S9-only discovery hides disabled S6 tab and prefers SeasonNine withou
         "connect": { "s6": null, "s9": null, "arena": null }
     })");
     REQUIRE(bothDisabled.ok);
+    CHECK(RealmTabsToShow(bothDisabled).empty());
     CHECK_FALSE(PreferredDesktopRealm(bothDisabled).has_value());
+}
+
+TEST_CASE("Disabled S9 tab is hidden both when S6 is active and when S6 is disabled [data][season]")
+{
+    const auto s6Only = ParseSeasonsJson(R"({
+        "s6": true,
+        "s9": false,
+        "connect": { "s6": 44406, "s9": null, "arena": null }
+    })");
+    REQUIRE(s6Only.ok);
+    CHECK(s6Only.s6.state == RealmState::Active);
+    CHECK(s6Only.s9.state == RealmState::Disabled);
+    CHECK(RealmTabsToShow(s6Only) == std::vector<RealmKey>{RealmKey::SeasonSix});
+    CHECK(PreferredDesktopRealm(s6Only) == RealmKey::SeasonSix);
+
+    const auto s6AndClassic = ParseSeasonsJson(R"({
+        "s6": true,
+        "s9": false,
+        "classic": true,
+        "connect": { "s6": 44406, "s9": 44506, "classic": 44706, "arena": null }
+    })");
+    REQUIRE(s6AndClassic.ok);
+    CHECK(s6AndClassic.s9.state == RealmState::Disabled);
+    CHECK(RealmTabsToShow(s6AndClassic) == std::vector<RealmKey>{RealmKey::SeasonSix, RealmKey::Classic});
+
+    const auto bothDisabled = ParseSeasonsJson(R"({
+        "s6": false,
+        "s9": false,
+        "connect": { "s6": null, "s9": null, "arena": null }
+    })");
+    REQUIRE(bothDisabled.ok);
+    CHECK(RealmTabsToShow(bothDisabled).empty());
+
+    const auto bothActive = ParseSeasonsJson(kValidSeasons);
+    REQUIRE(bothActive.ok);
+    CHECK(RealmTabsToShow(bothActive) == std::vector<RealmKey>{RealmKey::SeasonSix, RealmKey::SeasonNine});
+
+    auto s9Unknown = bothActive;
+    s9Unknown.s9.state = RealmState::Unknown;
+    CHECK(RealmTabsToShow(s9Unknown) == std::vector<RealmKey>{RealmKey::SeasonSix, RealmKey::SeasonNine});
 }
 
 TEST_CASE("ParseSeasonsJson parses optional active Classic 0.97d realm and includes Classic tab [data][season]")

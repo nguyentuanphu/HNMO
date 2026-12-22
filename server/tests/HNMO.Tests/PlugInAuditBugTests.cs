@@ -167,16 +167,15 @@ public class PlugInAuditBugTests
     }
 
     /// <summary>
-    /// The entity framework context throws instead of returning false when a save is rejected: the clear must be undone
-    /// the same way (master skills, points, coins, zen, receipt), the player is told, and a later successful save
-    /// leaves exactly the restored master skills and no coin receipt.
+    /// A pre-commit <see cref="PersistenceConflictException"/> (and deterministic EF <see cref="InvalidOperationException"/>)
+    /// undoes the master skill reset (skills, points, coins, zen, receipt), tells the player, and leaves a later successful save clean.
     /// </summary>
     [Test]
     public async ValueTask JewelBankClearMasterThrowingSaveRestoresStateAndLaterSaveIsCleanAsync()
     {
         var stateFile = Path.Combine(this._tempDir, "state.json");
         var jbCfg = new JewelBankConfiguration { FileName = stateFile, AllowClearMasterSkills = true, ClearMasterZen = 1000, ClearMasterCoins = 50, ClearMasterCoinType = CashShopCoinType.WCoinC };
-        var gameContext = this.CreateFailingSaveGameContext(out var rawProvider, SaveMode.Throw);
+        var gameContext = this.CreateFailingSaveGameContext(out var rawProvider, SaveMode.Conflict);
         var plugIn = new JewelBankPlugIn { Configuration = jbCfg };
         gameContext.PlugInManager.RegisterPlugInAtPlugInPoint<GameLogic.PlugIns.IPlayerStateChangedPlugIn>(plugIn);
 
@@ -580,6 +579,7 @@ public class PlugInAuditBugTests
     private enum SaveMode
     {
         ReturnFalse,
+        Conflict,
         Throw,
         ThrowTimeout,
         Pass,
@@ -619,6 +619,7 @@ public class PlugInAuditBugTests
                 // The entity framework context throws when the database rejects a save (e.g. a value too long for its column).
                 return this.Mode switch
                 {
+                    SaveMode.Conflict => throw new PersistenceConflictException(new InvalidOperationException("Simulated pre-commit conflict.")),
                     SaveMode.Throw => throw new InvalidOperationException("Simulated database save failure."),
                     SaveMode.ThrowTimeout => throw new TimeoutException("Simulated lost commit acknowledgement."),
                     _ => new ValueTask<bool>(false),

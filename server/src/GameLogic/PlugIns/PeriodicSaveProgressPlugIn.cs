@@ -60,6 +60,10 @@ public class PeriodicSaveProgressPlugIn : IPeriodicTaskPlugIn, ISupportCustomCon
             }
 
             logger.LogDebug("Finished periodical save without errors.");
+
+            await PlayerShopCurrencies.PlayerStorePendingSaleReconciler.ReconcileAsync(
+                gameContext,
+                PlayerShopCurrencies.PlayerStorePendingSaleReconciler.DefaultMinAgeForRelease).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
