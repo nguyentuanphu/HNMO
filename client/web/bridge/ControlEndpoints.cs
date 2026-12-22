@@ -1510,7 +1510,7 @@ internal static class ControlEndpoints
 
                 var cfg = MaintenanceSettings.Load(saveDir);
                 var databaseDump = dumped && File.Exists(dumpPath); // the updater starts no update without it (SF1)
-                var backup = ControlOperations.CreateBackupZip(saveDir, databaseDump ? dumpPath : null);
+                var backup = ControlOperations.CreateBackupZip(saveDir, databaseDump ? dumpPath : null, isManual: true);
                 var summary = ControlOperations.ApplyBackupRetention(saveDir, cfg.BackupKeepDaily, cfg.BackupKeepWeekly, cfg.BackupKeepMonthly);
                 HostRecentEvents.Record(databaseDump ? $"Manual backup completed ({backup.FileName}, DB dump included)." : $"Manual backup completed ({backup.FileName}, config only).", options.SettingsFilePath);
                 return Results.Ok(new { backup, summary, databaseDump });

@@ -206,6 +206,8 @@ public static class TrayState
 
     public static string AdminUrl(int adminPort) => $"http://127.0.0.1:{adminPort}/";
 
+    public static string TimetableUrl(int adminPort) => $"http://127.0.0.1:{adminPort}/timetable";
+
     public static string LogUrl(int adminPort) => $"http://127.0.0.1:{adminPort}/server-log";
 
     /// <summary>The launcher's exit code when it stops because it couldn't go back from an update by itself (UpdateApplier.RollBackStoppedExitCode).</summary>

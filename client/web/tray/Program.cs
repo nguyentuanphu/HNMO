@@ -374,6 +374,8 @@ internal sealed class TrayAppContext : ApplicationContext
 
     public void OpenAdminPanel() => OpenUrl(TrayState.AdminUrl(TrayState.ReadPorts(this._rootDir).AdminPort));
 
+    public void OpenEventTimetable() => OpenUrl(TrayState.TimetableUrl(TrayState.ReadPorts(this._rootDir).AdminPort));
+
     /// <summary>Opens the first-run host account page (with the host setup key) on 127.0.0.1.</summary>
     public void OpenCreateHostAccountPage() =>
         TryOpenSafeWebUrl(TrayState.CreateHostAccountUrl(TrayState.ReadPorts(this._rootDir).WebPort, TrayState.ReadHostToken(this._rootDir)));

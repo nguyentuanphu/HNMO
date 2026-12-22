@@ -42,6 +42,7 @@ public class TrayStateTests
     {
         Assert.That(TrayState.GameUrl(8080), Is.EqualTo("http://localhost:8080/"));
         Assert.That(TrayState.AdminUrl(8095), Is.EqualTo("http://127.0.0.1:8095/"));
+        Assert.That(TrayState.TimetableUrl(8095), Is.EqualTo("http://127.0.0.1:8095/timetable"));
         Assert.That(TrayState.LogUrl(8095), Is.EqualTo("http://127.0.0.1:8095/server-log"));
         Assert.That(TrayState.ControlUrl(8080, null), Is.EqualTo("http://localhost:8080/control"));
         Assert.That(TrayState.ControlUrl(8080, "abc123"), Is.EqualTo("http://localhost:8080/control#host=abc123"));
@@ -399,6 +400,34 @@ public class TrayStateTests
         foreach (var realm in new[] { "Season 6.3", "Season 9", "Arena", "Classic 0.97d" })
         {
             Assert.That(TrayState.RealmActionConfirmText("stop", realm, 0, "en"), Is.EqualTo($"Stop {realm}? No players are online there."));
+        }
+    }
+
+    /// <summary>i356: TimetableUrl deep-links to /timetable on the active primary realm's admin port.</summary>
+    [Test]
+    public void TimetableUrlDeepLinksAcrossRealmConfigurations()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "hnmo-timetable-url-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(dir, "save"));
+        try
+        {
+            var settingsFile = Path.Combine(dir, "save", "hnmo-settings.json");
+
+            // S6.3 (default) and S6.3 + Arena both route primary admin to port 8095.
+            File.WriteAllText(settingsFile, """{"AdminPort":8095,"SeasonSixEnabled":true,"ArenaEnabled":true}""");
+            Assert.That(TrayState.TimetableUrl(TrayState.ReadPorts(dir).AdminPort), Is.EqualTo("http://127.0.0.1:8095/timetable"));
+
+            // S9-only routes primary admin to port 8096.
+            File.WriteAllText(settingsFile, """{"AdminPort":8095,"SeasonSixEnabled":false,"SeasonNineEnabled":true}""");
+            Assert.That(TrayState.TimetableUrl(TrayState.ReadPorts(dir).AdminPort), Is.EqualTo("http://127.0.0.1:8096/timetable"));
+
+            // Classic-only routes primary admin to port 8098.
+            File.WriteAllText(settingsFile, """{"AdminPort":8095,"SeasonSixEnabled":false,"SeasonNineEnabled":false,"ClassicEnabled":true}""");
+            Assert.That(TrayState.TimetableUrl(TrayState.ReadPorts(dir).AdminPort), Is.EqualTo("http://127.0.0.1:8098/timetable"));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
         }
     }
 }
