@@ -24,7 +24,7 @@ public static class FolderSeat
     private static Timer? _timer;
     private static FolderSeatStatus _status = FolderSeatStatus.Off;
     private static bool _directoryFailed;
-    private static FileStream? _fallbackSlotLock;
+    private static IDisposable? _fallbackSlotLock;
     private static int _fallbackSlotIndex = -1;
 
     /// <summary>Optional fallback lock directory override (tests only).</summary>
@@ -138,6 +138,12 @@ public static class FolderSeat
         }
     }
 
+    /// <summary>The name of a computer-wide fallback slot.</summary>
+    /// <param name="machineId">This computer's id.</param>
+    /// <param name="index">The slot, from 0.</param>
+    /// <returns>The name.</returns>
+    internal static string SlotNameOf(string machineId, int index) => $"hnmo-seat-{machineId}-{index}";
+
     private static bool TryAcquireOrKeepFallbackSlot(string machineId, int allowed)
     {
         var slots = Math.Max(1, allowed);
@@ -150,6 +156,28 @@ public static class FolderSeat
 
             // Allowed shrunk below the held slot index; release and re-acquire within [0, slots).
             ReleaseFallbackLock();
+        }
+
+        if (FallbackDirectoryOverrideForTests is null)
+        {
+            // Asked of the system itself first: it needs no writable folder, so only another folder that really runs blocks this one.
+            var isAvailable = false;
+            for (var i = 0; i < slots; i++)
+            {
+                var outcome = ComputerWideSlot.TryTake(SlotNameOf(machineId, i), out var slot);
+                if (outcome == ComputerWideSlot.Outcome.Taken)
+                {
+                    (_fallbackSlotLock, _fallbackSlotIndex) = (slot, i);
+                    return true;
+                }
+
+                isAvailable |= outcome == ComputerWideSlot.Outcome.HeldElsewhere;
+            }
+
+            if (isAvailable)
+            {
+                return false;
+            }
         }
 
         var dir = FallbackDirectoryOverrideForTests ?? ResolveFallbackDirectory();
