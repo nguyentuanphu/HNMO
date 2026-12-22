@@ -46,12 +46,41 @@ internal class TradeRuleTests
         var rich = new TradeOffer(MaximumMoney, 1_000_000_000);
         var other = new TradeOffer(1_500_000_000, 0);
         Assert.That(TradeOffer.Finish(rich, other, MaximumMoney), Is.EqualTo((false, rich, other)));
+        Assert.That(TradeOffer.Finish(other, rich, MaximumMoney), Is.EqualTo((false, other, rich)));
+        Assert.That(TradeOffer.Finish(rich, rich, MaximumMoney), Is.EqualTo((false, rich, rich)));
     }
 
     /// <summary>The limit also counts for a player who gets nothing.</summary>
     [Test]
     public void TradeAboveTheLimit()
-        => Assert.That(TradeOffer.Finish(new(MaximumMoney + 1, 5), new(0, 0), MaximumMoney).Succeeded, Is.False);
+    {
+        Assert.That(TradeOffer.Finish(new(MaximumMoney + 1, 5), new(0, 0), MaximumMoney).Succeeded, Is.False);
+        Assert.That(TradeOffer.Finish(new(0, 0), new(MaximumMoney + 1, 5), MaximumMoney).Succeeded, Is.False);
+    }
+
+    /// <summary>Money never appears or disappears, whichever side has more, and nobody gets more than the limit.</summary>
+    [Test]
+    public void ATradeKeepsTheSumOfTheMoney()
+    {
+        var random = new Random(808);
+        for (var i = 0; i < 20_000; i++)
+        {
+            var first = new TradeOffer(random.Next(MaximumMoney + 1), random.Next(MaximumMoney + 1));
+            var second = new TradeOffer(random.Next(MaximumMoney + 1), random.Next(MaximumMoney + 1));
+            var result = TradeOffer.Finish(first, second, MaximumMoney);
+            var mirrored = TradeOffer.Finish(second, first, MaximumMoney);
+
+            Assert.That(mirrored, Is.EqualTo((result.Succeeded, result.Second, result.First)));
+            Assert.That(result.Succeeded, Is.EqualTo((long)first.Money + second.TradingMoney <= MaximumMoney && (long)second.Money + first.TradingMoney <= MaximumMoney));
+            Assert.That(Sum(result.First) + Sum(result.Second), Is.EqualTo(Sum(first) + Sum(second)));
+            if (!result.Succeeded)
+            {
+                Assert.That((result.First, result.Second), Is.EqualTo((first, second)));
+            }
+        }
+
+        static long Sum(TradeOffer offer) => (long)offer.Money + offer.TradingMoney;
+    }
 
     /// <summary>
     /// A store needs level 6, a price for each item and no item with a harmony option (STORE-OPEN-001). It can be empty.
