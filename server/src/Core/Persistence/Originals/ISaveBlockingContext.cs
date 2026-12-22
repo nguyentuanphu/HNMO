@@ -5,7 +5,7 @@
 namespace HNMO.Persistence;
 
 /// <summary>A context which can be told not to save anymore.</summary>
-/// <remarks>The project has its own version of this file, which replaces this one when the parts are joined.</remarks>
+/// <remarks>HNMO has its own file for this. It stands in for it, so that the project can be built and tested alone.</remarks>
 public interface ISaveBlockingContext
 {
     /// <summary>Gets a value indicating whether the context doesn't save anymore.</summary>

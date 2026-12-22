@@ -30,6 +30,14 @@ public interface IPersistenceContextProvider
     /// <returns>The context.</returns>
     IContext CreateNewTradeContext();
 
+    /// <summary>Creates a context for the friends.</summary>
+    /// <returns>The context.</returns>
+    IFriendServerContext CreateNewFriendServerContext();
+
+    /// <summary>Creates a context for the guilds.</summary>
+    /// <returns>The context.</returns>
+    IGuildServerContext CreateNewGuildContext();
+
     /// <summary>Creates a context with which objects of one type are edited.</summary>
     /// <param name="editType">The type.</param>
     /// <param name="useCache">If set to <c>true</c>, the objects of the configuration come from the cache.</param>

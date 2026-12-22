@@ -34,6 +34,12 @@ public class InMemoryPersistenceContextProvider(IConfigurationChangePublisher? c
     public IContext CreateNewTradeContext() => new InMemoryContext(this._repositoryProvider);
 
     /// <inheritdoc />
+    public IFriendServerContext CreateNewFriendServerContext() => new FriendServerInMemoryContext(this._repositoryProvider);
+
+    /// <inheritdoc />
+    public IGuildServerContext CreateNewGuildContext() => new GuildServerInMemoryContext(this._repositoryProvider);
+
+    /// <inheritdoc />
     public IContext CreateNewTypedContext(Type editType, bool useCache, GameConfiguration? gameConfiguration = null)
     {
         var context = new InMemoryContext(this._repositoryProvider);
