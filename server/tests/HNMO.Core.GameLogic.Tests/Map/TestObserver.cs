@@ -61,23 +61,15 @@ internal sealed class TestObserver : ObservableObject, IBucketMapObserver, ILoca
     /// <inheritdoc />
     public ValueTask ShowHitAsync(IAttackable target, HitInfo hitInfo)
     {
-        lock (this._lock)
-        {
-            this._log.Add($"hit {target.Id} {hitInfo.HealthDamage}");
-        }
-
-        return default;
+        var id = target.Id;
+        return this.WriteAsync($"hit {id} {hitInfo.HealthDamage}", () => this.ExpectVisible(id, "was hit"));
     }
 
     /// <inheritdoc />
     public ValueTask ObjectGotKilledAsync(IAttackable killedObject, IAttacker? killerObject)
     {
-        lock (this._lock)
-        {
-            this._log.Add($"killed {killedObject.Id}");
-        }
-
-        return default;
+        var id = killedObject.Id;
+        return this.WriteAsync($"killed {id}{(killerObject is null ? string.Empty : $" by {killerObject.Id}")}", () => this.ExpectVisible(id, "died"));
     }
 
     /// <inheritdoc />
@@ -109,6 +101,14 @@ internal sealed class TestObserver : ObservableObject, IBucketMapObserver, ILoca
                 this.Mistakes.Add($"{id} moved, but it isn't visible");
             }
         });
+    }
+
+    private void ExpectVisible(ushort id, string what)
+    {
+        if (!this.Visible.Contains(id))
+        {
+            this.Mistakes.Add($"{id} {what}, but it isn't visible");
+        }
     }
 
     private ValueTask AppearAsync(string kind, IEnumerable<ushort> ids, bool isNew)

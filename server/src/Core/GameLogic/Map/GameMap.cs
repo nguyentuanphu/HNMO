@@ -72,8 +72,17 @@ public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaO
                 throw new InvalidOperationException("The drop was made for another map, or it was already on the ground.");
             }
 
-            change = this.Place(obj);
             presence.Map = this;
+            try
+            {
+                change = this.Place(obj);
+            }
+            catch
+            {
+                presence.Map = null;
+                throw;
+            }
+
             (obj as MapDrop)?.OnAdded();
             told = this.TellPlugIns(() => this.ObjectAdded, obj, change);
         }
@@ -129,6 +138,32 @@ public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaO
     /// <returns><c>false</c> if the object isn't on the map.</returns>
     public ValueTask<bool> UpdatePositionAsync(ILocateable obj, MoveNotice notice = MoveNotice.Nobody)
         => ShowAsync(this._areaOfInterest.Move(obj, null, MoveType.Walk, notice));
+
+    /// <summary>Takes an object out of everybody's view and puts it back as new, with the same number. Plug-ins aren't told.</summary>
+    /// <param name="obj">The object.</param>
+    /// <param name="change">Changes the object, also its position, while nobody sees it. It must not use the map.</param>
+    /// <returns><c>false</c> if the object isn't on the map. It isn't changed then.</returns>
+    internal async ValueTask<bool> ReturnAsync(ILocateable obj, Action change)
+    {
+        var presence = MapPresence.Of(obj);
+        AreaChange leaving;
+        AreaChange coming;
+        lock (presence.Gate)
+        {
+            if (presence.Map != this || this._areaOfInterest.Remove(obj) is not { } removal)
+            {
+                return false;
+            }
+
+            leaving = removal;
+            change();
+            coming = this._areaOfInterest.Add(obj);
+        }
+
+        await leaving.ShowAsync().ConfigureAwait(false);
+        await coming.ShowAsync().ConfigureAwait(false);
+        return true;
+    }
 
     private static async ValueTask<bool> ShowAsync(AreaChange? change)
     {

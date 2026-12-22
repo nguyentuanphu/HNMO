@@ -15,8 +15,13 @@ using Microsoft.Extensions.Logging;
 /// Somebody who isn't a player and can be attacked. It dies and, if its area says so, comes back after a while.
 /// </summary>
 /// <remarks>
-/// Unconfirmed: it keeps its number when it comes back, what doesn't come back stays on the map for a second after its
-/// death, and a last hit only counts with the health which was left.
+/// The object isn't usable anymore after <see cref="Dispose()"/>. Whoever disposes it while it lives has to take it off the map.
+/// <para>
+/// Unconfirmed: it keeps its number when it comes back; plug-ins of the map only hear of its first appearance; what doesn't come
+/// back stays on the map for a second after its death; only the damage of players counts, and the last hit only with the health
+/// which was left; a maximum of health below 1 counts as 1; a fixed place is taken even if nobody can walk there, and so is
+/// the first corner of an area without a walkable tile.
+/// </para>
 /// </remarks>
 public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisposable
 {
@@ -28,7 +33,14 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
     private readonly CancellationTokenSource _disposed = new();
 
     // The order of the first hits matters when the experience is shared.
-    private readonly List<DamageDealt<ICombatant>> _damages = [];
+    // A player who left the game isn't kept in memory.
+    private readonly List<(WeakReference<ICombatant> Attacker, long Damage)> _damages = [];
+
+    // Filled under the lock, so that everything is shown in the order in which it happened.
+    private readonly WorkQueue _views = new();
+    private readonly MapPresence _presence;
+    private readonly MonsterCombatAttributes _combatAttributes;
+    private DeathInformation? _lastDeath;
     private int _health;
 
     /// <summary>Initializes a new instance of the <see cref="AttackableNpcBase"/> class. It isn't on the map before <see cref="SpawnAsync"/>.</summary>
@@ -43,14 +55,15 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
         this._clock = clock ?? SystemClock.Instance;
         this.Randomizer = randomizer ?? Rand.GetRandomizer();
         this.Attributes = new MonsterAttributeHolder(definition, spawnArea.MaximumHealthOverride);
-        this.CombatAttributes = new CombatAttributes(this.Attributes);
+        this._combatAttributes = new(this);
+        this._presence = MapPresence.Of(this);
     }
 
     /// <summary>Gets the attributes.</summary>
     public MonsterAttributeHolder Attributes { get; }
 
     /// <inheritdoc />
-    ICombatAttributes ICombatant.Attributes => this.CombatAttributes;
+    ICombatAttributes ICombatant.Attributes => this._combatAttributes;
 
     /// <inheritdoc />
     public virtual CombatantKind Kind => CombatantKind.Monster;
@@ -70,8 +83,8 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
         }
     }
 
-    /// <inheritdoc />
-    public bool IsAlive => this.CurrentHealth > 0;
+    /// <summary>Gets a value indicating whether it is on the map and alive.</summary>
+    public bool IsAlive => this.CurrentHealth > 0 && this.IsOnMap;
 
     /// <inheritdoc />
     public bool IsInSafezone => this.CurrentMap.Terrain.SafezoneMap[this.Position.X, this.Position.Y];
@@ -80,36 +93,61 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
     public bool IsTeleporting => false;
 
     /// <inheritdoc />
-    public DeathInformation? LastDeath { get; private set; }
+    public DeathInformation? LastDeath
+    {
+        get
+        {
+            lock (this._lock)
+            {
+                return this._lastDeath;
+            }
+        }
+    }
 
-    /// <summary>Gets the damage of each player in this life, in the order of their first hits.</summary>
+    /// <summary>Gets the damage of each player in this life, in the order of their first hits, without those who aren't in memory anymore.</summary>
     public IReadOnlyList<DamageDealt<ICombatant>> Damages
     {
         get
         {
             lock (this._lock)
             {
-                return [.. this._damages];
+                return this.GetDamages();
             }
         }
     }
 
-    /// <summary>Gets the attributes as the formulas of a fight read them.</summary>
-    protected CombatAttributes CombatAttributes { get; }
-
     /// <summary>Gets the random source.</summary>
     protected IRandomizer Randomizer { get; }
+
+    private bool IsOnMap => this._presence.Map == this.CurrentMap;
 
     private int MaximumHealth => Math.Max(1, (int)this.Attributes[Stats.MaximumHealth]);
 
     /// <summary>Brings it to the map for the first time.</summary>
+    /// <remarks>
+    /// Unconfirmed: if a plug-in changes the maximum of health when it comes to the map, it begins with the new maximum.
+    /// </remarks>
     /// <returns>The task.</returns>
+    /// <exception cref="InvalidOperationException">It's already on the map.</exception>
     public async ValueTask SpawnAsync()
     {
+        if (this.IsOnMap)
+        {
+            throw new InvalidOperationException("The monster is already on the map.");
+        }
+
         this.Position = this.SelectPlace();
-        this.Rotation = this.SpawnArea.Direction;
         this.Revive();
+        var health = this.CurrentHealth;
         await this.CurrentMap.AddAsync(this).ConfigureAwait(false);
+        var maximum = this.MaximumHealth;
+        lock (this._lock)
+        {
+            if (this._health == health)
+            {
+                this._health = maximum;
+            }
+        }
     }
 
     /// <inheritdoc />
@@ -131,11 +169,14 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
     /// <inheritdoc />
     public async ValueTask TakeHitAsync(HitResult hit, ICombatant attacker)
     {
+        // It's shown what killed it. Unconfirmed: this is the owner for a pet, but the summoned monster itself.
+        var killer = (attacker.Kind == CombatantKind.Pet ? attacker.Owner : attacker) as IAttacker;
         var responsible = attacker.Kind is CombatantKind.Pet or CombatantKind.SummonedMonster ? attacker.Owner ?? attacker : attacker;
         DeathInformation? death = null;
+        TaskCompletionSource shown;
         lock (this._lock)
         {
-            if (this._health <= 0)
+            if (this._health <= 0 || !this.IsOnMap)
             {
                 return;
             }
@@ -143,17 +184,20 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
             var damage = (int)Math.Min(this._health, hit.Hit.HealthDamage);
             this._health -= damage;
             this.CountDamage(responsible, damage);
+            shown = this._views.Add(() => this.ForEachWorldObserverAsync<IShowHitPlugIn>(x => x.ShowHitAsync(this, hit.Hit), false));
             if (this._health == 0)
             {
-                death = new(responsible, hit.Hit, [.. this._damages]);
-                this.LastDeath = death;
+                death = new(responsible, hit.Hit, this.GetDamages(), this.Position);
+                this._lastDeath = death;
+                shown = this._views.Add(() => this.ForEachWorldObserverAsync<IObjectGotKilledPlugIn>(x => x.ObjectGotKilledAsync(this, killer), false));
             }
         }
 
-        await this.ForEachWorldObserverAsync<IShowHitPlugIn>(x => x.ShowHitAsync(this, hit.Hit), false).ConfigureAwait(false);
+        this._views.Start();
+        await WorkQueue.WaitAsync(shown).ConfigureAwait(false);
         if (death is not null)
         {
-            await this.DieAsync(death, attacker as IAttacker).ConfigureAwait(false);
+            await this.DieAsync(death).ConfigureAwait(false);
         }
     }
 
@@ -164,7 +208,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
         GC.SuppressFinalize(this);
     }
 
-    /// <summary>Is called once for each death, after it was shown. An error is logged.</summary>
+    /// <summary>Is called once for each death, before it can come back. An error is logged.</summary>
     /// <param name="death">What is known about the death.</param>
     /// <returns>The task.</returns>
     protected virtual ValueTask OnKilledAsync(DeathInformation death) => default;
@@ -178,7 +222,13 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
     /// <param name="disposing">Always <c>true</c>.</param>
     protected virtual void Dispose(bool disposing)
     {
+        // In this order, it can't come back to life in between.
         this._disposed.Cancel();
+        lock (this._lock)
+        {
+            this._health = 0;
+        }
+
         this.Attributes.Dispose();
     }
 
@@ -192,12 +242,28 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
 
     private void Revive()
     {
+        this.Rotation = this.SpawnArea.Direction;
         var maximum = this.MaximumHealth;
         lock (this._lock)
         {
             this._damages.Clear();
-            this._health = maximum;
+            this._lastDeath = null;
+            this._health = this._disposed.IsCancellationRequested ? 0 : maximum;
         }
+    }
+
+    private List<DamageDealt<ICombatant>> GetDamages()
+    {
+        var result = new List<DamageDealt<ICombatant>>();
+        foreach (var (reference, damage) in this._damages)
+        {
+            if (reference.TryGetTarget(out var attacker))
+            {
+                result.Add(new(attacker, null, damage));
+            }
+        }
+
+        return result;
     }
 
     private void CountDamage(ICombatant attacker, int damage)
@@ -207,50 +273,60 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
             return;
         }
 
-        var index = this._damages.FindIndex(x => x.Attacker == attacker);
+        var index = this._damages.FindIndex(x => x.Attacker.TryGetTarget(out var known) && known == attacker);
         if (index < 0)
         {
-            this._damages.Add(new(attacker, null, damage));
+            this._damages.Add((new(attacker), damage));
         }
         else
         {
-            this._damages[index] = this._damages[index] with { Damage = this._damages[index].Damage + damage };
+            this._damages[index] = (this._damages[index].Attacker, this._damages[index].Damage + damage);
         }
     }
 
-    private async ValueTask DieAsync(DeathInformation death, IAttacker? killer)
+    private async ValueTask DieAsync(DeathInformation death)
     {
-        await this.ForEachWorldObserverAsync<IObjectGotKilledPlugIn>(x => x.ObjectGotKilledAsync(this, killer), false).ConfigureAwait(false);
-        var isReturning = this.SpawnArea.SpawnTrigger == SpawnTrigger.Automatic;
-        _ = this.RunLoggedAsync(async () =>
+        // Both times count from the death, no matter how long the plug-ins take.
+        var dropTime = this._clock.Delay(DropDelay, this._disposed.Token);
+        var returnTime = this.SpawnArea.SpawnTrigger == SpawnTrigger.Automatic
+            ? this._clock.Delay(this.Definition.RespawnDelay, this._disposed.Token)
+            : null;
+        await this.RunLoggedAsync(() => this.OnKilledAsync(death)).ConfigureAwait(false);
+        _ = this.RunLoggedAsync(() => this.EndAsync(death, dropTime, returnTime is null));
+        if (returnTime is not null)
         {
-            await this._clock.Delay(DropDelay, this._disposed.Token).ConfigureAwait(false);
-            await this.RunLoggedAsync(() => this.OnDropAsync(death)).ConfigureAwait(false);
-            if (!isReturning)
+            _ = this.RunLoggedAsync(() => this.ReturnAsync(returnTime));
+        }
+    }
+
+#pragma warning disable VSTHRD003 // Both wait for a time of the clock, which doesn't need any thread.
+    private async ValueTask EndAsync(DeathInformation death, Task dropTime, bool isLeaving)
+    {
+        try
+        {
+            await dropTime.ConfigureAwait(false);
+            await this.OnDropAsync(death).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (isLeaving)
             {
                 await this.CurrentMap.RemoveAsync(this).ConfigureAwait(false);
             }
-        });
-        if (isReturning)
-        {
-            _ = this.RunLoggedAsync(this.ReturnAsync);
         }
-
-        await this.RunLoggedAsync(() => this.OnKilledAsync(death)).ConfigureAwait(false);
     }
 
-    private async ValueTask ReturnAsync()
+    private async ValueTask ReturnAsync(Task returnTime)
     {
-        await this._clock.Delay(this.Definition.RespawnDelay, this._disposed.Token).ConfigureAwait(false);
-
-        // It moves while it's still dead, so that nobody can hit it on the way. If it isn't on the map anymore, it stays away.
-        if (await this.CurrentMap.MoveAsync(this, this.SelectPlace(), MoveType.Teleport, MoveNotice.Nobody).ConfigureAwait(false))
+        await returnTime.ConfigureAwait(false);
+        var place = this.SelectPlace();
+        await this.CurrentMap.ReturnAsync(this, () =>
         {
-            this.Rotation = this.SpawnArea.Direction;
+            this.Position = place;
             this.Revive();
-            await this.ForEachWorldObserverAsync<INewNpcsInScopePlugIn>(x => x.NewNpcsInScopeAsync([this], true), false).ConfigureAwait(false);
-        }
+        }).ConfigureAwait(false);
     }
+#pragma warning restore VSTHRD003
 
     private async Task RunLoggedAsync(Func<ValueTask> action)
     {
@@ -264,7 +340,16 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
         }
         catch (Exception exception)
         {
-            this.CurrentMap.Logger.LogError(exception, "An error after the death of monster {Number}.", this.Definition.Number);
+            this.CurrentMap.Logger.LogError(exception, "An error after the death of monster {Number}, at its drops or at its return.", this.Definition.Number);
         }
+    }
+
+    /// <summary>The attributes for the formulas of a fight. The current health isn't in the attribute system.</summary>
+    private sealed class MonsterCombatAttributes(AttackableNpcBase owner) : ICombatAttributes
+    {
+        private readonly CombatAttributes _attributes = new(owner.Attributes);
+
+        public float this[CombatAttribute attribute]
+            => attribute == CombatAttribute.CurrentHealth ? owner.CurrentHealth : this._attributes[attribute];
     }
 }

@@ -11,7 +11,7 @@ public interface IObjectGotKilledPlugIn : IViewPlugIn
 {
     /// <summary>Shows a death.</summary>
     /// <param name="killedObject">Who died.</param>
-    /// <param name="killerObject">Who killed them, or <c>null</c> if it wasn't anybody on the map.</param>
+    /// <param name="killerObject">Who killed them, or <c>null</c> if it wasn't anybody who can be on a map. For a pet it's its owner.</param>
     /// <returns>The task.</returns>
     ValueTask ObjectGotKilledAsync(IAttackable killedObject, IAttacker? killerObject);
 }

@@ -22,6 +22,9 @@ internal sealed class NumberedObject(ILocateable obj) : IIdentifiable
     /// <summary>Gets the number which the object had.</summary>
     public ushort Id { get; } = obj.Id;
 
+    /// <summary>Gets a value indicating whether the object was dead. Whoever came to it at that moment doesn't see it.</summary>
+    public bool WasDead { get; } = obj is IAttackable { IsAlive: false };
+
     /// <summary>Gets a value indicating whether the object still has this number.</summary>
     public bool IsCurrent => this.Object.Id == this.Id;
 }

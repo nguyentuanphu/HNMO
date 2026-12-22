@@ -8,6 +8,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Tests.Map;
+using HNMO.GameLogic.Views.World;
 using HNMO.Pathfinding;
 using Model = HNMO.Persistence.BasicModel;
 
@@ -157,13 +158,16 @@ internal class AttackableNpcTests
         using var npc = await this.SpawnAsync().ConfigureAwait(false);
         observer.TakeLog();
         await npc.TakeHitAsync(Hit(100), this._player).ConfigureAwait(false);
-        Assert.That(observer.TakeLog(), Is.EqualTo(new[] { $"hit {npc.Id} 100", $"killed {npc.Id}" }));
+        Assert.That(observer.TakeLog(), Is.EqualTo(new[] { $"hit {npc.Id} 100", $"killed {npc.Id}" }), "The killer isn't on the map.");
         var late = new TestObserver { Position = new Point(10, 10) };
         await this._map.AddAsync(late).ConfigureAwait(false);
         Assert.That(late.TakeLog(), Is.Empty, "Whoever comes later doesn't see the dead monster.");
         this._clock.Advance(5000);
-        var log = new List<string>();
-        Assert.That(() => { log.AddRange(observer.TakeLog()); return log.Contains($"npc {npc.Id} new"); }, Is.True.After(3000, 5));
+        await WaitForReturnAsync(npc).ConfigureAwait(false);
+        await FlushAsync(observer, late).ConfigureAwait(false);
+        Assert.That(observer.TakeLog(), Is.EqualTo(new[] { $"out {npc.Id}", $"npc {npc.Id} new" }));
+        Assert.That(late.TakeLog(), Is.EqualTo(new[] { $"npc {npc.Id} new" }));
+        Assert.That(observer.Mistakes.Concat(late.Mistakes), Is.Empty);
     }
 
     /// <summary>Only what appears automatically comes back. Everything else leaves the map.</summary>
@@ -173,7 +177,34 @@ internal class AttackableNpcTests
         using var npc = await this.KillAsync(area => area.SpawnTrigger = SpawnTrigger.OnceAtEventStart).ConfigureAwait(false);
         this._clock.Advance(60_000);
         Assert.That(() => this._map.GetObject(MapObjectNumbers.FirstObjectNumber), Is.Null.After(3000, 5));
-        Assert.That(npc.IsAlive, Is.False);
+        Assert.That((npc.IsAlive, npc.Drops.Count), Is.EqualTo((false, 1)));
+    }
+
+    /// <summary>What doesn't come back lies on the map for a second. An error with its drops changes nothing.</summary>
+    [TestCase(SpawnTrigger.AutomaticDuringEvent)]
+    [TestCase(SpawnTrigger.AutomaticDuringWave)]
+    [TestCase(SpawnTrigger.ManuallyForEvent)]
+    public async Task LeavesAfterASecondAsync(SpawnTrigger trigger)
+    {
+        using var npc = await this.SpawnAsync(area => area.SpawnTrigger = trigger).ConfigureAwait(false);
+        npc.OnDrop = () => throw new NotSupportedException();
+        await npc.TakeHitAsync(Hit(100), this._player).ConfigureAwait(false);
+        this._clock.Advance(999);
+        await Task.Delay(20).ConfigureAwait(false);
+        Assert.That(this._map.GetObject(npc.Id), Is.SameAs(npc));
+        this._clock.Advance(1);
+        Assert.That(() => this._map.GetObject(MapObjectNumbers.FirstObjectNumber), Is.Null.After(3000, 5));
+        Assert.That(this._logger.Errors, Has.One.InstanceOf<NotSupportedException>());
+    }
+
+    /// <summary>It also leaves the map if it's disposed before.</summary>
+    [Test]
+    public async Task DisposedWhileDeadAsync()
+    {
+        using var npc = await this.KillAsync(area => area.SpawnTrigger = SpawnTrigger.OnceAtEventStart).ConfigureAwait(false);
+        npc.Dispose();
+        Assert.That(() => this._map.GetObject(MapObjectNumbers.FirstObjectNumber), Is.Null.After(3000, 5));
+        Assert.That(npc.Drops, Is.Empty);
     }
 
     /// <summary>What was taken off the map while it was dead stays away.</summary>
@@ -214,6 +245,241 @@ internal class AttackableNpcTests
         Assert.That(npc.CurrentHealth, Is.EqualTo(7));
     }
 
+    /// <summary>What isn't on the map or was disposed takes no hits, for example of a poison which still works.</summary>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task GoneTakesNoHitsAsync(bool dispose)
+    {
+        using var npc = await this.SpawnAsync().ConfigureAwait(false);
+        if (dispose)
+        {
+            npc.Dispose();
+        }
+        else
+        {
+            await this._map.RemoveAsync(npc).ConfigureAwait(false);
+        }
+
+        await npc.TakeHitAsync(Hit(100), this._player).ConfigureAwait(false);
+        Assert.That((npc.IsAlive, npc.Deaths.Count, npc.LastDeath), Is.EqualTo((false, 0, (DeathInformation?)null)));
+    }
+
+    /// <summary>Poison takes a share of the current health (gamelogic-core 5.5.3).</summary>
+    [Test]
+    public async Task PoisonHurtsAsync()
+    {
+        using var npc = await this.SpawnAsync().ConfigureAwait(false);
+        var attacker = TestCombatant.Player(new() { { CombatAttribute.PoisonDamageMultiplier, 0.03f } });
+        _ = new LateDamage(this._clock, this._random).PoisonAsync(npc, attacker, TimeSpan.FromSeconds(4));
+        this._clock.Advance(3000);
+        Assert.That(() => npc.CurrentHealth, Is.EqualTo(97).After(3000, 5));
+    }
+
+    /// <summary>The attributes of a fight know the current health.</summary>
+    [Test]
+    public async Task FightKnowsTheHealthAsync()
+    {
+        using var npc = await this.SpawnAsync().ConfigureAwait(false);
+        await npc.TakeHitAsync(Hit(30), this._player).ConfigureAwait(false);
+        var attributes = ((ICombatant)npc).Attributes;
+        Assert.That((attributes[CombatAttribute.CurrentHealth], attributes[CombatAttribute.MaximumHealth]), Is.EqualTo((70f, 100f)));
+    }
+
+    /// <summary>Hits at the same time are shown in the order in which they took health, and the death comes last.</summary>
+    [Test]
+    public async Task HitsAreShownInOrderAsync()
+    {
+        var observer = await this.AddObserverAsync().ConfigureAwait(false);
+        for (var i = 0; i < 300; i++)
+        {
+            using var npc = await this.SpawnAsync().ConfigureAwait(false);
+            var id = npc.Id;
+            observer.TakeLog();
+            await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => Task.Run(async () => await npc.TakeHitAsync(Hit(30), this._player).ConfigureAwait(false)))).WaitAsync(Limit).ConfigureAwait(false);
+            await FlushAsync(observer).ConfigureAwait(false);
+            Assert.That(observer.TakeLog(), Is.EqualTo(new[] { $"hit {id} 30", $"hit {id} 30", $"hit {id} 30", $"hit {id} 30", $"killed {id}" }));
+            await this._map.RemoveAsync(npc).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>A slow client sees everything in its order, also what died meanwhile.</summary>
+    [Test]
+    public async Task SlowClientAsync()
+    {
+        var observer = await this.AddObserverAsync().ConfigureAwait(false);
+        var goOn = new TaskCompletionSource();
+        observer.BeforeView = async () => await goOn.Task.ConfigureAwait(false);
+        using var npc = await this.KillAsync().ConfigureAwait(false);
+        this._clock.Advance(5000);
+        await WaitForReturnAsync(npc).ConfigureAwait(false);
+        goOn.SetResult();
+        await FlushAsync(observer).ConfigureAwait(false);
+        Assert.That(observer.TakeLog(), Is.EqualTo(new[] { $"npc {npc.Id} new", $"hit {npc.Id} 1000", $"killed {npc.Id}", $"out {npc.Id}", $"npc {npc.Id} new" }));
+        Assert.That(observer.Mistakes, Is.Empty);
+    }
+
+    /// <summary>Whoever comes to a dead monster and goes again hears nothing about it.</summary>
+    [Test]
+    public async Task VisitorOfADeadOneAsync()
+    {
+        using var npc = await this.KillAsync().ConfigureAwait(false);
+        var visitor = await this.AddObserverAsync().ConfigureAwait(false);
+        await this._map.MoveAsync(visitor, new Point(200, 200), MoveType.Walk).ConfigureAwait(false);
+        await FlushAsync(visitor).ConfigureAwait(false);
+        Assert.That(visitor.TakeLog().Where(x => !x.StartsWith("moved", StringComparison.Ordinal)), Is.Empty);
+    }
+
+    /// <summary>Observers who come and go while monsters return and leave see each of them once, and none stays which is gone.</summary>
+    [Test]
+    public async Task ManyReturnsAtTheSameTimeAsync()
+    {
+        var observers = new List<TestObserver>();
+        for (var i = 0; i < 4; i++)
+        {
+            observers.Add(await this.AddObserverAsync().ConfigureAwait(false));
+        }
+
+        for (var i = 0; i < 300; i++)
+        {
+            using var npc = await this.KillAsync(area => (area.X1, area.X2) = (10, 60)).ConfigureAwait(false);
+            await Task.WhenAll(
+                Task.Run(() => this._clock.Advance(5000)),
+                Task.Run(async () => await this._map.MoveAsync(observers[0], new Point(200, 200), MoveType.Teleport).ConfigureAwait(false)),
+                Task.Run(async () => await this._map.MoveAsync(observers[1], new Point(40, 10), MoveType.Teleport).ConfigureAwait(false)),
+                Task.Run(async () => await (i % 2 == 0 ? this._map.RemoveAsync(npc) : default).ConfigureAwait(false))).WaitAsync(Limit).ConfigureAwait(false);
+            await this._map.RemoveAsync(npc).ConfigureAwait(false);
+            await this._map.MoveAsync(observers[0], new Point(10, 10), MoveType.Teleport).ConfigureAwait(false);
+            await this._map.MoveAsync(observers[1], new Point(10, 10), MoveType.Teleport).ConfigureAwait(false);
+            await FlushAsync([.. observers]).ConfigureAwait(false);
+            Assert.That(observers.SelectMany(x => x.Mistakes).Concat(observers.SelectMany(x => x.Visible).Select(x => $"{x} stays")), Is.Empty, $"Round {i}");
+        }
+    }
+
+    /// <summary>It returns to another place of its area and looks in the direction of the area again.</summary>
+    [Test]
+    public async Task ReturnsToARandomPlaceAsync()
+    {
+        using var npc = await this.SpawnAsync().ConfigureAwait(false);
+        var places = new HashSet<Point>();
+        for (var i = 0; i < 40; i++)
+        {
+            npc.Rotation = Direction.North;
+            await npc.TakeHitAsync(Hit(100), this._player).ConfigureAwait(false);
+            this._clock.Advance(5000);
+            await WaitForReturnAsync(npc).ConfigureAwait(false);
+            places.Add(npc.Position);
+            Assert.That(npc.Rotation, Is.EqualTo(Direction.South));
+        }
+
+        Assert.That(places, Has.Count.EqualTo(2));
+    }
+
+    /// <summary>What is known about a death: the player behind it, and where it was, also if it returns before its drops.</summary>
+    [Test]
+    public async Task DeathInformationAsync()
+    {
+        using var npc = await this.SpawnAsync().ConfigureAwait(false);
+        npc.Definition.RespawnDelay = TimeSpan.Zero;
+        var place = npc.Position;
+        npc.OnDeath = () => Assert.That((npc.IsAlive, npc.LastDeath), Is.EqualTo((false, npc.Deaths[^1])));
+        await npc.TakeHitAsync(Hit(100), new TestCombatant(CombatantKind.Pet) { Owner = this._player }).ConfigureAwait(false);
+        this._clock.Advance(1000);
+        Assert.That(() => npc.Drops.Count, Is.EqualTo(1).After(3000, 5));
+        Assert.That((npc.Drops[0].Killer, npc.Drops[0].Position), Is.EqualTo((this._player, place)));
+        await WaitForReturnAsync(npc).ConfigureAwait(false);
+        Assert.That(npc.LastDeath, Is.Null, "It doesn't keep the players in memory.");
+        Assert.That(this._logger.Errors, Is.Empty);
+    }
+
+    /// <summary>For the kill of a pet, its owner is shown.</summary>
+    [Test]
+    public async Task OwnerIsShownAsKillerAsync()
+    {
+        var observer = await this.AddObserverAsync().ConfigureAwait(false);
+        using var owner = await this.SpawnAsync().ConfigureAwait(false);
+        using var npc = await this.SpawnAsync().ConfigureAwait(false);
+        await npc.TakeHitAsync(Hit(100), new TestCombatant(CombatantKind.Pet) { Owner = owner }).ConfigureAwait(false);
+        await FlushAsync(observer).ConfigureAwait(false);
+        Assert.That(observer.TakeLog(), Has.Member($"killed {npc.Id} by {owner.Id}"));
+    }
+
+    /// <summary>A player who left the game isn't kept in memory by the damage which they dealt.</summary>
+    [Test]
+    public async Task DamageDoesNotKeepPlayersAsync()
+    {
+        using var npc = await this.SpawnAsync().ConfigureAwait(false);
+        await HitAsync().ConfigureAwait(false);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.That((npc.Damages.Count, npc.CurrentHealth), Is.EqualTo((0, 90)));
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        Task HitAsync() => Task.Run(async () => await npc.TakeHitAsync(Hit(10), TestCombatant.Player()).ConfigureAwait(false));
+    }
+
+    /// <summary>A plug-in which raises the maximum when it comes to the map raises its health, too.</summary>
+    [Test]
+    public async Task PlugInRaisesTheHealthAsync()
+    {
+        this._map.ObjectAdded += x =>
+        {
+            ((TestNpc)x.Item).Attributes.AddElement(new AttributeSystem.SimpleElement(1.25f, AttributeSystem.AggregateType.Multiplicate), Stats.MaximumHealth);
+            return default;
+        };
+        using var npc = await this.SpawnAsync().ConfigureAwait(false);
+        Assert.That(npc.CurrentHealth, Is.EqualTo(125));
+    }
+
+    /// <summary>It can't come to the map a second time, and trying it changes nothing.</summary>
+    [Test]
+    public async Task SecondSpawnAsync()
+    {
+        using var npc = await this.SpawnAsync().ConfigureAwait(false);
+        await npc.TakeHitAsync(Hit(60), this._player).ConfigureAwait(false);
+        Assert.That(async () => await npc.SpawnAsync().ConfigureAwait(false), Throws.InvalidOperationException);
+        Assert.That((npc.CurrentHealth, this._random.Draws.Count), Is.EqualTo((40, 1)));
+    }
+
+    /// <summary>Without a walkable tile it appears in the first corner, and without a maximum of health it has 1.</summary>
+    [Test]
+    public async Task IncompleteConfigurationAsync()
+    {
+        using var npc = await this.SpawnAsync(area => (area.X1, area.X2, area.Y2, area.Y1, area.MaximumHealthOverride) = (20, 21, 9, 9, 0)).ConfigureAwait(false);
+        Assert.That((npc.Position, npc.CurrentHealth), Is.EqualTo((new Point(20, 9), 1)));
+    }
+
+    /// <summary>A walkable tile of the safezone belongs to the area, too.</summary>
+    [Test]
+    public async Task SafezoneAsync()
+    {
+        using var npc = await this.SpawnAsync(area => (area.X1, area.X2, area.Y1, area.Y2) = (29, 31, 9, 9)).ConfigureAwait(false);
+        Assert.That((npc.Position, npc.IsInSafezone), Is.EqualTo((new Point(30, 9), true)));
+        using var other = await this.SpawnAsync().ConfigureAwait(false);
+        Assert.That(other.IsInSafezone, Is.False);
+    }
+
+    private static async Task FlushAsync(params TestObserver[] observers)
+    {
+        foreach (var observer in observers)
+        {
+            await observer.InvokeViewPlugInAsync<IObjectMovedPlugIn>(_ => default).AsTask().WaitAsync(Limit).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task WaitForReturnAsync(TestNpc npc)
+    {
+        for (var i = 0; i < 3000 && !npc.IsAlive; i++)
+        {
+            await Task.Delay(1).ConfigureAwait(false);
+        }
+
+        // The views are queued in the same step in which it comes back to life.
+        Assert.That(npc.IsAlive, Is.True);
+        await npc.CurrentMap.MoveAsync(npc, npc.Position, MoveType.Walk, MoveNotice.Nobody).ConfigureAwait(false);
+        await Task.Delay(5).ConfigureAwait(false);
+    }
+
     private static HitResult Hit(uint damage) => new(new HitInfo(damage, 0, DamageAttributes.Undefined));
 
     private static byte[] CreateTerrain()
@@ -221,6 +487,20 @@ internal class AttackableNpcTests
         // Three bytes of header, then a byte for each tile, row by row. 4 is a wall.
         var result = new byte[3 + (256 * 256)];
         result[3 + (10 * 256) + 11] = 4;
+
+        // Row 9 has walls at 20 and 21, a tile of the safezone at 30 and walls at 29 and 31.
+        result[3 + (9 * 256) + 20] = 4;
+        result[3 + (9 * 256) + 21] = 4;
+        result[3 + (9 * 256) + 29] = 4;
+        result[3 + (9 * 256) + 30] = 1;
+        result[3 + (9 * 256) + 31] = 4;
+        return result;
+    }
+
+    private async Task<TestObserver> AddObserverAsync()
+    {
+        var result = new TestObserver { Position = new Point(10, 10) };
+        await this._map.AddAsync(result).ConfigureAwait(false);
         return result;
     }
 
@@ -249,13 +529,15 @@ internal class AttackableNpcTests
 
     /// <summary>Something which can be attacked and remembers its deaths.</summary>
     private sealed class TestNpc(MonsterSpawnArea area, MonsterDefinition definition, GameMap map, IClock clock, IRandomizer randomizer)
-        : AttackableNpcBase(area, definition, map, clock, randomizer)
+        : AttackableNpcBase(area, definition, map, clock, randomizer), IAttacker
     {
         public List<DeathInformation> Deaths { get; } = [];
 
         public List<DeathInformation> Drops { get; } = [];
 
         public Action? OnDeath { get; set; }
+
+        public Action? OnDrop { get; set; }
 
         protected override ValueTask OnKilledAsync(DeathInformation death)
         {
@@ -267,6 +549,7 @@ internal class AttackableNpcTests
         protected override ValueTask OnDropAsync(DeathInformation death)
         {
             this.Drops.Add(death);
+            this.OnDrop?.Invoke();
             return default;
         }
     }

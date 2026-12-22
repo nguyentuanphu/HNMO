@@ -32,6 +32,18 @@ internal class MonsterAttributeTests
             Is.All.EqualTo(1f));
     }
 
+    /// <summary>GL-COMBAT-022 with the real attributes: 250 damage take 250 health and no shield, and one random number is drawn.</summary>
+    [Test]
+    public void HitGoesPastTheShield()
+    {
+        using var attributes = new MonsterAttributeHolder(CreateDefinition((Stats.ShieldBypassChance, 5)));
+        var monster = new TestCombatant(CombatantKind.Monster) { RealmView = new CombatAttributes(attributes) };
+        var player = TestCombatant.Player(new() { { CombatAttribute.CurrentShield, 3000 }, { CombatAttribute.CurrentHealth, 1000 }, { CombatAttribute.MaximumHealth, 1000 } });
+        var random = new ScriptedRandomSource(0.73);
+        var hit = HitSplit.Split(new(250), monster, player, null, random).Hit;
+        Assert.That((hit.HealthDamage, hit.ShieldDamage, random.Draws.Count, attributes[Stats.ShieldBypassChance]), Is.EqualTo((250u, 0u, 1, 1f)));
+    }
+
     /// <summary>A trap always goes past the shield, too.</summary>
     [Test]
     public void TrapBypassesTheShield()

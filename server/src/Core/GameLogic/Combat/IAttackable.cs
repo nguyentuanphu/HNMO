@@ -9,9 +9,9 @@ namespace HNMO.GameLogic;
 /// </summary>
 public interface IAttackable : ILocateable, ICombatTarget
 {
-    /// <summary>Gets a value indicating whether a teleport is running. Nobody can be hit meanwhile.</summary>
+    /// <summary>Gets a value indicating whether a teleport is running. A walk stops then.</summary>
     bool IsTeleporting { get; }
 
-    /// <summary>Gets what is known about the last death, or <c>null</c> if there was none.</summary>
+    /// <summary>Gets what is known about the last death. A monster forgets it when it comes back to life.</summary>
     DeathInformation? LastDeath { get; }
 }

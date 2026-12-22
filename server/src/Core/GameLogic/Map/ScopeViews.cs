@@ -25,11 +25,12 @@ internal static class ScopeViews
     /// <returns>The task.</returns>
     public static async ValueTask AppearAsync(IWorldObserver observer, IReadOnlyCollection<NumberedObject> objects, ISet<ushort> notShown, bool isNew)
     {
-        // What has already left the map again would be shown with a wrong number.
+        // What has already left the map again would be shown with a wrong number. Unconfirmed: a dead monster isn't shown to
+        // those who come to it, because this view has no way to say that it's dead. They see it when it comes back.
         var current = new List<ILocateable>();
         foreach (var obj in objects)
         {
-            if (obj.IsCurrent)
+            if (obj.IsCurrent && !(obj.WasDead && obj.Object is NonPlayerCharacter))
             {
                 current.Add(obj.Object);
             }
@@ -39,8 +40,7 @@ internal static class ScopeViews
             }
         }
 
-        // Whoever comes to a dead monster doesn't see it. It's shown when it comes back.
-        if (current.OfType<NonPlayerCharacter>().Where(x => x is not IAttackable { IsAlive: false }).ToList() is { Count: > 0 } npcs)
+        if (current.OfType<NonPlayerCharacter>().ToList() is { Count: > 0 } npcs)
         {
             await observer.ShowAsync<INewNpcsInScopePlugIn>(x => x.NewNpcsInScopeAsync(npcs, isNew)).ConfigureAwait(false);
         }
