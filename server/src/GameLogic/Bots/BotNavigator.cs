@@ -330,6 +330,19 @@ internal sealed class BotNavigator : AsyncDisposable
     private Point _destination;
     private bool _hasDestination;
     private DateTimeOffset _lastWarpUtc = DateTimeOffset.MinValue;
+
+    /// <summary>
+    /// The time (UTC ticks) of the last free warp home for an errand, a shopping or buff trip.
+    /// </summary>
+    private long _errandWarpTicks;
+
+    /// <summary>
+    /// The time (UTC ticks) of the warp home whose errand is done, so it holds the bot in town no longer
+    /// (see <see cref="IsInWarpCooldown"/>). Written in the MU Helper tick and read in the navigation
+    /// tick, hence only accessed through <see cref="Volatile"/>.
+    /// </summary>
+    private long _doneErrandWarpTicks;
+
     private DateTimeOffset _nextFollowWarpSearchUtc = DateTimeOffset.MinValue;
     private DateTimeOffset _lastHumanYieldUtc = DateTimeOffset.MinValue;
     private Point _lastPosition;
@@ -792,6 +805,14 @@ internal sealed class BotNavigator : AsyncDisposable
     /// <returns><c>true</c>, if the bot is on a shopping trip.</returns>
     internal ValueTask<bool> TryShopAsync(GameMap map)
         => this.TryShoppingAsync(map, map.Terrain.SafezoneMap[this._player.Position.X, this._player.Position.Y], CancellationToken.None);
+
+    /// <summary>
+    /// Runs one step of a buff trip, starting one if it is due and the bot needs it.
+    /// </summary>
+    /// <param name="map">The current map.</param>
+    /// <returns><c>true</c>, if the bot is on a buff trip.</returns>
+    internal ValueTask<bool> TryGetBuffAsync(GameMap map)
+        => this.TryBuffTripAsync(map, map.Terrain.SafezoneMap[this._player.Position.X, this._player.Position.Y], CancellationToken.None);
 
     /// <summary>
     /// Gets the legal warp entries to a map which the bot could hunt through, each with the level of the
@@ -1377,7 +1398,8 @@ internal sealed class BotNavigator : AsyncDisposable
             // not-thread-safe persistence context. The same rule as for every other bot-initiated mutation,
             // see PendingBotActions. The jewels are spent right after the trade, in the same tick.
             var fareReserve = this._shoppingFareReserve;
-            this._player.PendingBotActions.Enqueue(() => this.TradeAndUpgradeAsync(map, target, fareReserve));
+            var errandWarpTicks = this._errandWarpTicks;
+            this._player.PendingBotActions.Enqueue(() => this.TradeAndUpgradeAsync(map, target, fareReserve, errandWarpTicks));
 
             this._shoppingTarget = null;
             this._player.IsOnShoppingTrip = false;
@@ -1408,6 +1430,7 @@ internal sealed class BotNavigator : AsyncDisposable
                 this._travelPath = null;
                 this._hasDestination = false;
                 this._lastWarpUtc = this._timeProvider.GetUtcNow();
+                this._errandWarpTicks = this._lastWarpUtc.UtcTicks;
                 this._nextShoppingCheckUtc = DateTime.UtcNow; // start the trip on the new map right away
                 this._player.Logger.LogDebug("Bot '{Name}' warps home to {Map} for a shopping trip - no merchant on its map.", this._player.Name, homeMap.Name);
                 await this._player.WarpToAsync(homeGate).ConfigureAwait(false);
@@ -1444,12 +1467,15 @@ internal sealed class BotNavigator : AsyncDisposable
     /// <param name="map">The current map.</param>
     /// <param name="merchantPosition">The position of the merchant.</param>
     /// <param name="fareReserve">The Zen the potion purchases leave untouched.</param>
-    private async ValueTask TradeAndUpgradeAsync(GameMap map, Point merchantPosition, long fareReserve)
+    /// <param name="errandWarpTicks">The time of the last warp home for an errand (see <see cref="IsInWarpCooldown"/>).</param>
+    private async ValueTask TradeAndUpgradeAsync(GameMap map, Point merchantPosition, long fareReserve, long errandWarpTicks)
     {
         if (await BotShoppingHandler.TryTradeAsync(this._player, map, merchantPosition, fareReserve).ConfigureAwait(false))
         {
             await BotJewelHandler.TryUpgradeGearAsync(this._player).ConfigureAwait(false);
         }
+
+        Volatile.Write(ref this._doneErrandWarpTicks, errandWarpTicks);
     }
 
     /// <summary>
@@ -1486,7 +1512,8 @@ internal sealed class BotNavigator : AsyncDisposable
             // The dialog itself runs in the MU Helper tick, not here: it pauses the combat AI on the
             // next tick and applies the effect to the character, a player-state mutation which must run
             // where all other bot mutations run (see PendingBotActions).
-            this._player.PendingBotActions.Enqueue(() => this.ClaimBuffAsync(map, target));
+            var errandWarpTicks = this._errandWarpTicks;
+            this._player.PendingBotActions.Enqueue(() => this.ClaimBuffAsync(map, target, errandWarpTicks));
 
             this._buffTarget = null;
             this._player.IsOnBuffTrip = false;
@@ -1518,6 +1545,7 @@ internal sealed class BotNavigator : AsyncDisposable
                 this._travelPath = null;
                 this._hasDestination = false;
                 this._lastWarpUtc = this._timeProvider.GetUtcNow();
+                this._errandWarpTicks = this._lastWarpUtc.UtcTicks;
                 this._nextBuffCheckUtc = DateTime.UtcNow; // start the trip on the new map right away
                 this._player.Logger.LogDebug("Bot '{Name}' warps home to {Map} for its buff - no buff NPC on its map.", this._player.Name, homeMap.Name);
                 await this._player.WarpToAsync(homeGate).ConfigureAwait(false);
@@ -1550,9 +1578,11 @@ internal sealed class BotNavigator : AsyncDisposable
     /// </summary>
     /// <param name="map">The current map.</param>
     /// <param name="buffNpcPosition">The position of the buff NPC.</param>
-    private async ValueTask ClaimBuffAsync(GameMap map, Point buffNpcPosition)
+    /// <param name="errandWarpTicks">The time of the last warp home for an errand (see <see cref="IsInWarpCooldown"/>).</param>
+    private async ValueTask ClaimBuffAsync(GameMap map, Point buffNpcPosition, long errandWarpTicks)
     {
         await BotBuffHandler.TryRequestBuffAsync(this._player, map, buffNpcPosition).ConfigureAwait(false);
+        Volatile.Write(ref this._doneErrandWarpTicks, errandWarpTicks);
     }
 
     /// <summary>
@@ -1605,7 +1635,7 @@ internal sealed class BotNavigator : AsyncDisposable
 
         if (BotChaosMachineHandler.FindChaosMachinePosition(map) is not { } goblinPosition)
         {
-            if (this._timeProvider.GetUtcNow() - this._lastWarpUtc < WarpCooldown)
+            if (this.IsInWarpCooldown())
             {
                 // Just warped (e.g. to its hunting map): wait, rather than bouncing between maps.
                 return false;
@@ -1927,6 +1957,20 @@ internal sealed class BotNavigator : AsyncDisposable
     }
 
     /// <summary>
+    /// Determines whether the bot warped too recently to warp to another map on its own.
+    /// </summary>
+    /// <returns><c>true</c>, if the cooldown of its last warp is still running.</returns>
+    /// <remarks>
+    /// The cooldown keeps a bot from hopping between hunting grounds. The free warp home for an errand is
+    /// no such hop: counting it kept the bot among the weakest monsters of its starter map for the rest of
+    /// the three minutes, every ten to fifteen minutes again. It ends when the errand is done and not
+    /// before, so that a bot which finds nothing to do in town can't warp back and forth, paying each time.
+    /// </remarks>
+    private bool IsInWarpCooldown()
+        => this._timeProvider.GetUtcNow() - this._lastWarpUtc < WarpCooldown
+           && Volatile.Read(ref this._doneErrandWarpTicks) != this._lastWarpUtc.UtcTicks;
+
+    /// <summary>
     /// Warps to the map that offers the strongest monsters this bot can still safely handle, so it
     /// earns the best experience without being slaughtered. It arrives at the destination safezone
     /// and walks out to a hunting ground like a real player.
@@ -1964,7 +2008,7 @@ internal sealed class BotNavigator : AsyncDisposable
         var mapIsBarren = DateTime.UtcNow - this._player.LastAttackUtc > BarrenMapDuration;
 
         if ((plainLevel < this.GetMinWarpLevel() && !mustEscape && !mapIsBarren)
-            || this._timeProvider.GetUtcNow() - this._lastWarpUtc < WarpCooldown)
+            || this.IsInWarpCooldown())
         {
             return false;
         }

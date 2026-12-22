@@ -9,6 +9,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
+using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Bots;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Offline;
@@ -82,6 +83,61 @@ public class BotErrandTest
         Assert.That(fixture.Bot.Money, Is.Zero);
     }
 
+    /// <summary>
+    /// A bot which warped home for an errand heads back out as soon as the errand is done, instead of
+    /// waiting for the cooldown of that warp among the weakest monsters. Until then the cooldown holds, so
+    /// a bot can't warp back and forth without doing anything in town.
+    /// </summary>
+    /// <param name="isBuffTrip">Whether the errand is a buff trip; otherwise, it's a shopping trip.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async ValueTask BotHeadsBackOutRightAfterTheErrandAsync(bool isBuffTrip)
+    {
+        var fixture = await CreateAsync(10 * Fare).ConfigureAwait(false);
+        if (isBuffTrip)
+        {
+            await AddBuffNpcAsync(fixture).ConfigureAwait(false);
+        }
+
+        var huntingMap = new GameMap(fixture.HuntingMap, TimeSpan.FromMinutes(1), 8);
+        fixture.PutTo(huntingMap, new Point(203, 203));
+        Assert.That(await RunErrandAsync(huntingMap).ConfigureAwait(false), Is.True);
+        Assert.That(fixture.Bot.SelectedCharacter!.CurrentMap, Is.SameAs(fixture.HomeMap.Definition), "the bot warps home for the errand");
+
+        fixture.PutTo(fixture.HomeMap, MerchantPosition);
+        fixture.TimeProvider.Advance(TimeSpan.FromSeconds(5));
+        Assert.That(await RunErrandAsync(fixture.HomeMap).ConfigureAwait(false), Is.True);
+        Assert.That(await RunErrandAsync(fixture.HomeMap).ConfigureAwait(false), Is.True);
+        Assert.That(await fixture.Navigator.TryEscapeOrWarpAsync().ConfigureAwait(false), Is.False, "the errand is not done yet");
+
+        await fixture.Bot.DrainPendingBotActionsAsync().ConfigureAwait(false);
+
+        Assert.That(await fixture.Navigator.TryEscapeOrWarpAsync().ConfigureAwait(false), Is.True);
+        Assert.That(fixture.Bot.SelectedCharacter.CurrentMap, Is.SameAs(fixture.HuntingMap));
+
+        ValueTask<bool> RunErrandAsync(GameMap map)
+            => isBuffTrip ? fixture.Navigator.TryGetBuffAsync(map) : fixture.Navigator.TryShopAsync(map);
+    }
+
+    /// <summary>
+    /// An errand on the map the bot is on anyway leaves the cooldown of its last warp alone: going
+    /// shopping must not let it hop between hunting grounds sooner.
+    /// </summary>
+    [Test]
+    public async ValueTask ErrandWithoutWarpKeepsTheCooldownAsync()
+    {
+        var fixture = await CreateAsync(10 * Fare).ConfigureAwait(false);
+        Assert.That(await fixture.Navigator.TryEscapeOrWarpAsync().ConfigureAwait(false), Is.True);
+        fixture.PutTo(fixture.HomeMap, MerchantPosition);
+        fixture.TimeProvider.Advance(TimeSpan.FromMinutes(1));
+
+        await fixture.ShopAsync().ConfigureAwait(false);
+
+        Assert.That(await fixture.Navigator.TryEscapeOrWarpAsync().ConfigureAwait(false), Is.False);
+        fixture.TimeProvider.Advance(TimeSpan.FromMinutes(2));
+        Assert.That(await fixture.Navigator.TryEscapeOrWarpAsync().ConfigureAwait(false), Is.True);
+    }
+
     private static async ValueTask<Fixture> CreateAsync(int money)
     {
         var gameContext = GameContextTestHelper.CreateGameContext();
@@ -105,7 +161,7 @@ public class BotErrandTest
         await AddMerchantAsync(homeMap).ConfigureAwait(false);
 
         var bot = await BotMapFloorTest.CreateHunterAsync(gameContext).ConfigureAwait(false);
-        bot.SelectedCharacter!.CharacterClass!.HomeMap = homeMap.Definition;
+        bot.SelectedCharacter!.CharacterClass = new HNMO.Persistence.BasicModel.CharacterClass { HomeMap = homeMap.Definition };
         bot.Money = money;
         var timeProvider = new BotMapFloorTest.ManualTimeProvider(Start);
         var fixture = new Fixture(bot, new BotNavigator(bot, timeProvider), timeProvider, homeMap, huntingMap);
@@ -120,6 +176,20 @@ public class BotErrandTest
         store.Setup(s => s.Items).Returns(new List<Item> { CreatePotion(ItemConstants.SmallHealingPotion, 0), CreatePotion(ItemConstants.SmallManaPotion, 1) });
         var definition = new HNMO.Persistence.BasicModel.MonsterDefinition { Id = Guid.NewGuid(), ObjectKind = NpcObjectKind.PassiveNpc, MerchantStore = store.Object };
         await AddNpcAsync(map, definition).ConfigureAwait(false);
+    }
+
+    private static async ValueTask AddBuffNpcAsync(Fixture fixture)
+    {
+        var boost = new HNMO.Persistence.BasicModel.PowerUpDefinitionValue();
+        boost.ConstantValue.Value = 10;
+        var duration = new HNMO.Persistence.BasicModel.PowerUpDefinitionValue();
+        duration.ConstantValue.Value = 60;
+        var effect = new HNMO.Persistence.BasicModel.MagicEffectDefinition { Id = Guid.NewGuid(), Number = 3, Duration = duration };
+        effect.PowerUpDefinitions.Add(new HNMO.Persistence.BasicModel.PowerUpDefinition { TargetAttribute = Stats.DefenseBase, Boost = boost });
+        var definition = new HNMO.Persistence.BasicModel.MonsterDefinition { Id = Guid.NewGuid(), Number = 257, ObjectKind = NpcObjectKind.PassiveNpc, NpcWindow = NpcWindow.NpcDialog };
+        definition.Buffs.Add(new HNMO.Persistence.BasicModel.Buff { MagicEffectDefinition = effect });
+        fixture.Bot.GameContext.Configuration.Monsters.Add(definition);
+        await AddNpcAsync(fixture.HomeMap, definition).ConfigureAwait(false);
     }
 
     private static async ValueTask AddNpcAsync(GameMap map, MonsterDefinition definition)
