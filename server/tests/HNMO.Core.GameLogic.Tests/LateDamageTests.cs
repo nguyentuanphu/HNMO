@@ -221,6 +221,22 @@ internal class LateDamageTests
         Assert.That(this._clock.Delays.Distinct(), Is.EqualTo(new[] { 1000.0 }));
     }
 
+    /// <summary>An effect is over at its end, so that no tick falls on that moment.</summary>
+    [TestCase(1000, 0)]
+    [TestCase(3000, 2)]
+    [TestCase(3001, 3)]
+    public void NoTickAtTheVeryEnd(int milliseconds, int ticks)
+    {
+        var target = CreatePlayerWithHealth(5000);
+        _ = this.Create().BleedAsync(target, TestCombatant.Player(), 10, TimeSpan.FromMilliseconds(milliseconds));
+        for (var tick = 0; tick < 5; tick++)
+        {
+            this._clock.Advance(1000);
+        }
+
+        Assert.That(target.Hits, Has.Count.EqualTo(ticks));
+    }
+
     [TestCase(0f)]
     [TestCase(-5f)]
     public void WithoutDamageNobodyBleeds(float damage)

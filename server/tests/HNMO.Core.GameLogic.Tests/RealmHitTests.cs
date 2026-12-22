@@ -41,6 +41,19 @@ internal class RealmHitTests
         Assert.That(DamageCalculator.CalculateDamage(attack with { Defender = TestCombatant.Monster() }, new ScriptedRandomSource()).Damage, Is.EqualTo(1000));
     }
 
+    /// <summary>The damage of the pentagram is added before the half is taken.</summary>
+    [Test]
+    public void ChaosCastleAlsoHalvesElementalDamage()
+    {
+        var attack = CreateAttack(RealmKind.SeasonNine) with
+        {
+            IsInChaosCastle = true,
+            Pentagrams = new(PentagramElement.Fire, new FixedOptions(), PentagramElement.Undefined, null),
+        };
+
+        Assert.That(DamageCalculator.CalculateDamage(attack, new ScriptedRandomSource()).Damage, Is.EqualTo(550));
+    }
+
     /// <summary>The first half is taken before the bonus of a combo, the second one after it.</summary>
     [Test]
     public void ComboLiesBetweenBothHalves()
