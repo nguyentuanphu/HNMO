@@ -507,6 +507,67 @@ public sealed class WorldDataMoveRealPostgresTests
         Assert.That(host.Events()[1], Does.StartWith("MOVE s6"));
     }
 
+    /// <summary>
+    /// The installer goes back to the old version before it confirmed the update: the old version finds its data as before,
+    /// also on a host without Season 6.3 data, and the next update still changes the mode.
+    /// </summary>
+    /// <param name="hasSeasonSixData">Whether there's a world of Season 6.3 (which is switched off then).</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task AnUpdateWhichIsTakenBackChangesNothingAsync(bool hasSeasonSixData)
+    {
+        await using var host = await Host.CreateAsync(seasonSix: false, newInstall: !hasSeasonSixData).ConfigureAwait(false);
+        host.Launcher.IsUpdateConfirmedForTests = () => false;
+        using var cancel = new CancellationTokenSource();
+        var start = host.Launcher.StartGameDetailedAsync(cancel.Token);
+        for (var i = 0; i < 600 && !host.Events().Contains("START shared"); i++)
+        {
+            await Task.Delay(100).ConfigureAwait(false);
+        }
+
+        await Task.Delay(2500).ConfigureAwait(false);
+        await cancel.CancelAsync().ConfigureAwait(false);
+        try
+        {
+            await start.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(host.Events(), Has.None.StartsWith("MOVE"));
+            Assert.That(host.Events().Contains("START s9"), Is.EqualTo(hasSeasonSixData), "without data to move, the games wait for the installer");
+        });
+        await host.StopAsync().ConfigureAwait(false);
+
+        // The old version doesn't know the mode, and leaves it out when it writes the settings.
+        void UseVersion(bool isOld)
+        {
+            host.Options.MovesWorldData = !isOld;
+            host.Launcher.IsUpdateConfirmedForTests = () => true;
+            host.ClearEvents();
+        }
+
+        UseVersion(isOld: true);
+        var settings = host.Settings();
+        settings.StandaloneSharedHostMode = false;
+        HostSettingsStore.Save(host.SettingsPath, settings);
+        host.Options.StandaloneSharedHostMode = false;
+        await host.StartAsync().ConfigureAwait(false);
+        Assert.That(host.Events(), Is.EqualTo(new[] { "START s9" }));
+        await host.StopAsync().ConfigureAwait(false);
+
+        UseVersion(isOld: false);
+        await host.StartAsync().ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(host.Events(), Is.EqualTo(hasSeasonSixData ? new[] { "START shared", "START s9" } : ["START shared", "MOVE s6 1", "START s9"]));
+            Assert.That(host.Settings().StandaloneSharedHostMode, Is.True);
+        });
+    }
+
     /// <summary>A start which the host stops before the move isn't a try.</summary>
     [Test]
     public async Task AStoppedStartIsNoTryAsync()

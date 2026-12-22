@@ -92,8 +92,8 @@ public class HostUpdateI301Al2Tests
             Assert.That(zeroTopo.ExtraTcpPorts, Is.EqualTo(new[] { 55432, 44406 }));
         });
 
-        // S9-only + Arena must ignore Arena because Classic is off and S6+S9 are not both enabled.
-        var s9OnlyWithInvalidArena = new HostSettings
+        // One other season is enough for the Arena, also Season 9 alone.
+        var s9WithArena = new HostSettings
         {
             StandaloneSharedHostMode = true,
             AdminPort = 18095,
@@ -105,7 +105,7 @@ public class HostUpdateI301Al2Tests
             ClassicEnabled = false,
         };
 
-        var s9Topo = UpdateApplier.ResolveHostPortTopology(s9OnlyWithInvalidArena);
+        var s9Topo = UpdateApplier.ResolveHostPortTopology(s9WithArena);
         Assert.Multiple(() =>
         {
             Assert.That(s9Topo.IsZeroSeasonSharedHost, Is.False);
@@ -114,8 +114,30 @@ public class HostUpdateI301Al2Tests
             Assert.That(s9Topo.Realms.Select(r => (r.Season, r.AdminPort, r.GamePortOffset)), Is.EqualTo(new[]
             {
                 ("s9", 18096, 100),
+                ("arena", 18097, 200),
             }));
-            Assert.That(s9Topo.ExtraAdminPorts, Is.EqualTo(new[] { 18096 }));
+            Assert.That(s9Topo.ExtraAdminPorts, Is.EqualTo(new[] { 18096, 18097 }));
+        });
+
+        // The Arena alone stays off: its players come from another season.
+        var arenaAlone = new HostSettings
+        {
+            StandaloneSharedHostMode = true,
+            AdminPort = 18095,
+            ConnectServerPort = 44406,
+            DatabasePort = 55432,
+            SeasonSixEnabled = false,
+            SeasonNineEnabled = false,
+            ArenaEnabled = true,
+            ClassicEnabled = false,
+        };
+
+        var arenaTopo = UpdateApplier.ResolveHostPortTopology(arenaAlone);
+        Assert.Multiple(() =>
+        {
+            Assert.That(arenaTopo.IsZeroSeasonSharedHost, Is.True);
+            Assert.That(arenaTopo.Realms, Is.Empty);
+            Assert.That(arenaTopo.ExtraAdminPorts, Is.Empty);
         });
 
         // Classic + Arena satisfies HnmoSeasonInstance.HasArenaDependencies(s6: false, s9: false, classic: true).

@@ -298,7 +298,7 @@ public class I301Al4LauncherSplitTests
             Assert.That(connect.GetProperty("classic").GetInt32(), Is.EqualTo(44706));
         });
 
-        // With S6 off and Classic on, Arena stays active via HasArenaDependencies (Classic || (S6 && S9)).
+        // With S6 off and Classic on, Arena stays active via HasArenaDependencies (S6 || S9 || Classic).
         var noS6WithClassic = new LauncherOptions
         {
             StandaloneSharedHostMode = true,
@@ -319,7 +319,7 @@ public class I301Al4LauncherSplitTests
             Assert.That(noS6ClassicConnect.GetProperty("classic").GetInt32(), Is.EqualTo(44706));
         });
 
-        // With both S6 and Classic off, Arena is gated off while S9 keeps its split offset.
+        // Season 9 alone is enough for the Arena; both keep their split offsets.
         var s9OnlyOptions = new LauncherOptions
         {
             StandaloneSharedHostMode = true,
@@ -336,7 +336,7 @@ public class I301Al4LauncherSplitTests
         {
             Assert.That(s9OnlyConnect.GetProperty("s6").ValueKind, Is.EqualTo(JsonValueKind.Null));
             Assert.That(s9OnlyConnect.GetProperty("s9").GetInt32(), Is.EqualTo(44506));
-            Assert.That(s9OnlyConnect.GetProperty("arena").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(s9OnlyConnect.GetProperty("arena").GetInt32(), Is.EqualTo(44606));
             Assert.That(s9OnlyConnect.GetProperty("classic").ValueKind, Is.EqualTo(JsonValueKind.Null));
         });
     }
