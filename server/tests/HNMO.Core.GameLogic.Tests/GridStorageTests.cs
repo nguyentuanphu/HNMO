@@ -45,6 +45,30 @@ internal class GridStorageTests
         Assert.That(storage.FindFreeSlot(new Box(1, 1)), Is.EqualTo(12));
     }
 
+    [TestCase(0, 1)]
+    [TestCase(1, 0)]
+    [TestCase(0, 0)]
+    public void SlotOfAnItemWithoutCellsIsTaken(int width, int height)
+    {
+        var storage = InventoryWithExtensions(1);
+        foreach (var slot in new[] { 12, 97 })
+        {
+            var first = new Box(width, height);
+            Assert.That(storage.TryPlace(slot, first), Is.True);
+            foreach (var second in new[] { new Box(1, 1), new Box(0, 1), new Box(0, 0) })
+            {
+                Assert.That(storage.Fits(slot, second), Is.False);
+                Assert.That(storage.TryPlace(slot, second), Is.False);
+            }
+
+            Assert.That(storage.GetItem(slot), Is.SameAs(first));
+        }
+
+        Assert.That(storage.FindFreeSlot(new Box(1, 1)), Is.EqualTo(13));
+        Assert.That(storage.Remove(12), Is.Not.Null);
+        Assert.That(storage.FindFreeSlot(new Box(1, 1)), Is.EqualTo(12));
+    }
+
     [Test]
     public void OnlyTheFirstCellHoldsTheItem()
     {

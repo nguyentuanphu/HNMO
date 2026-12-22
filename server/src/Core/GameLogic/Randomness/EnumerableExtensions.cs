@@ -14,7 +14,7 @@ public static class EnumerableExtensions
     /// </summary>
     /// <typeparam name="T">The type of the elements.</typeparam>
     /// <param name="list">The list.</param>
-    /// <param name="randomizer">The random source; by default the one of the current thread.</param>
+    /// <param name="randomizer">The random source; by default the static one.</param>
     /// <returns>The element, or the default value when the list is empty.</returns>
     public static T? SelectRandom<T>(this IReadOnlyList<T> list, IRandomizer? randomizer = null)
     {
@@ -27,7 +27,7 @@ public static class EnumerableExtensions
     /// <typeparam name="T">The type of the elements.</typeparam>
     /// <param name="list">The list.</param>
     /// <param name="weights">The weight of each element, in the same order.</param>
-    /// <param name="randomizer">The random source; by default the one of the current thread.</param>
+    /// <param name="randomizer">The random source; by default the static one.</param>
     /// <returns>The element, or the default value (without a draw) when the list is empty or the number of weights differs.</returns>
     public static T? SelectWeightedRandom<T>(this IEnumerable<T> list, IEnumerable<int> weights, IRandomizer? randomizer = null)
     {

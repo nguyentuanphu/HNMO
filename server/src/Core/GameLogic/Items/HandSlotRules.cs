@@ -5,7 +5,7 @@
 namespace HNMO.GameLogic;
 
 /// <summary>
-/// Decides which items can be held at the same time.
+/// Decides which items can be held at the same time. Items without a definition of wearable slots exclude nothing.
 /// </summary>
 public static class HandSlotRules
 {
@@ -16,7 +16,7 @@ public static class HandSlotRules
     /// <returns><c>true</c> if the items exclude each other.</returns>
     public static bool Conflicts(int slot, IHandItem item, IHandItem? otherHand)
     {
-        return otherHand is not null && slot switch
+        return otherHand is { HasWearableSlots: true } && item.HasWearableSlots && slot switch
         {
             EquipmentSlots.LeftHandSlot => NeedsBothHands(item) && !otherHand.IsAmmunition,
             EquipmentSlots.RightHandSlot => (item.IsShield || item.FitsEitherHand) && NeedsBothHands(otherHand),

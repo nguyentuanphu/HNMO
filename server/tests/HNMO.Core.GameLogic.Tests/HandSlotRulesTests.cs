@@ -45,5 +45,21 @@ internal class HandSlotRulesTests
         }
     }
 
-    private sealed record HandItem(int Width, bool IsShield, bool IsAmmunition, bool FitsEitherHand) : IHandItem;
+    [Test]
+    public void ItemWithoutWearableSlotsNeverConflicts()
+    {
+        foreach (var item in new[] { TwoHanded, Sword, Shield, Arrows })
+        {
+            foreach (var other in new[] { TwoHanded, Sword, Shield, Arrows })
+            {
+                foreach (var slot in new[] { EquipmentSlots.LeftHandSlot, EquipmentSlots.RightHandSlot })
+                {
+                    Assert.That(HandSlotRules.Conflicts(slot, item with { HasWearableSlots = false }, other), Is.False);
+                    Assert.That(HandSlotRules.Conflicts(slot, item, other with { HasWearableSlots = false }), Is.False);
+                }
+            }
+        }
+    }
+
+    private sealed record HandItem(int Width, bool IsShield, bool IsAmmunition, bool FitsEitherHand, bool HasWearableSlots = true) : IHandItem;
 }

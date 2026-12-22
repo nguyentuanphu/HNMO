@@ -15,6 +15,9 @@ internal class GameMapTerrainTests
     private const int HeaderLength = 3;
     private const int TileCount = 256 * 256;
 
+    /// <summary>Stands for a tile which the data doesn't cover: not walkable, not safe, and it doesn't block sight.</summary>
+    private const byte Uncovered = 2;
+
     /// <summary>GL-LIFE-011, except for the sight, which <see cref="LineOfSightTests"/> covers.</summary>
     [Test]
     public void TileFlagsDecideWalkingAndSafety()
@@ -28,9 +31,29 @@ internal class GameMapTerrainTests
     }
 
     [Test]
-    public void NoDataIsAnOpenMapWithoutSafezone()
+    public void NoDataOpensTheFirstHalfOfTheMap()
     {
-        AssertTiles(new GameMapTerrain(null), new byte[TileCount]);
+        var terrain = new GameMapTerrain(null);
+
+        AssertTiles(terrain, Covered(new byte[32_767]));
+        Assert.That(terrain.WalkMap[254, 127], Is.True);
+        Assert.That(terrain.WalkMap[255, 127], Is.False);
+        Assert.That(terrain.WalkMap[0, 128], Is.False);
+        Assert.That(terrain.AnyWalkableCoordinate(), Is.EqualTo(new Point(0, 0)));
+        Assert.That(CountOpenTiles(terrain), Is.EqualTo(32_767));
+        Assert.That(terrain.HasLineOfSight(new(3, 200), new(90, 255)), Is.True, "Uncovered tiles don't block sight");
+    }
+
+    [TestCase(3, 0)]
+    [TestCase(10, 7)]
+    public void OnlyCoveredTilesAreWalkable(int length, int expected)
+    {
+        var terrain = new GameMapTerrain(new byte[length]);
+
+        AssertTiles(terrain, Covered(new byte[expected]));
+        Assert.That(CountOpenTiles(terrain), Is.EqualTo(expected));
+        Assert.That(terrain.AnyWalkableCoordinate(), Is.EqualTo(expected == 0 ? (Point?)null : new Point(0, 0)));
+        Assert.That(terrain.HasLineOfSight(new(0, 0), new(255, 255)), Is.True);
     }
 
     [TestCase(0)]
@@ -66,7 +89,7 @@ internal class GameMapTerrainTests
                 data[i] = input.Next(3) == 0 ? data[i] : (byte)(data[i] & 1);
             }
 
-            var expected = new byte[TileCount];
+            var expected = Covered([]);
             for (var i = 0; i < tileBytes; i++)
             {
                 expected[i % TileCount] = data[HeaderLength + i];
@@ -81,13 +104,26 @@ internal class GameMapTerrainTests
     {
         var terrain = TerrainBuilder.Filled(4).Build();
         terrain.LoadTerrainData([0, 0, 0, 1]);
-        var expected = new byte[TileCount];
-        expected[0] = 1;
-        AssertTiles(terrain, expected);
+        AssertTiles(terrain, Covered([1]));
         Assert.That(terrain.HasLineOfSight(new(10, 10), new(50, 90)), Is.True);
 
         terrain.LoadTerrainData(null);
-        AssertTiles(terrain, new byte[TileCount]);
+        AssertTiles(terrain, Covered(new byte[32_767]));
+    }
+
+    [Test]
+    public void RejectedDataLeavesTheMapAsItWas()
+    {
+        var terrain = TerrainBuilder.Filled(4).Set(7, 9, 1).Set(8, 9, 0).Build();
+        var expected = Enumerable.Repeat((byte)4, TileCount).ToArray();
+        expected[(9 * 256) + 7] = 1;
+        expected[(9 * 256) + 8] = 0;
+
+        Assert.That(() => terrain.LoadTerrainData(new byte[2]), Throws.InstanceOf<ArgumentOutOfRangeException>());
+        AssertTiles(terrain, expected);
+        Assert.That(terrain.AnyWalkableCoordinate(), Is.EqualTo(new Point(7, 9)));
+        Assert.That(terrain.RandomWalkableCoordinate(), Is.EqualTo(new Point(8, 9)));
+        Assert.That(terrain.HasLineOfSight(new(10, 10), new(50, 90)), Is.False);
     }
 
     [Test]
@@ -126,6 +162,16 @@ internal class GameMapTerrainTests
 
         terrain.Set(90, 7, 1).Set(90, 5, 1).Set(91, 0, 1);
         Assert.That(terrain.Build().AnyWalkableCoordinate(), Is.EqualTo(new Point(90, 5)));
+    }
+
+    private static byte[] Covered(byte[] tiles) => [.. tiles, .. Enumerable.Repeat(Uncovered, TileCount - tiles.Length)];
+
+    /// <summary>Takes the number from the range of the draw. A list without tiles costs no draw.</summary>
+    private static int CountOpenTiles(GameMapTerrain terrain)
+    {
+        var random = new ScriptedRandomSource(0);
+        terrain.RandomWalkableCoordinate(random);
+        return random.Draws.Count == 0 ? 0 : int.Parse(random.Draws[0]["int 0..".Length..], System.Globalization.CultureInfo.InvariantCulture);
     }
 
     private static void AssertTiles(GameMapTerrain terrain, byte[] flags)

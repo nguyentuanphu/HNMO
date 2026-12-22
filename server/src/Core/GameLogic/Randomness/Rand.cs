@@ -5,16 +5,15 @@
 namespace HNMO.GameLogic;
 
 /// <summary>
-/// Static access to a random source of the current thread, for callers which have no source injected.
+/// Static access to a random source, for callers which have no source injected.
 /// </summary>
 public static class Rand
 {
-    [ThreadStatic]
-    private static SystemRandomSource? _current;
+    private static readonly IRandomSource Source = new SourceOfEachThread();
 
-    /// <summary>Gets the random source of the current thread.</summary>
-    /// <returns>The source. Don't hand it to another thread.</returns>
-    public static IRandomSource GetRandomizer() => _current ??= new SystemRandomSource(new Random());
+    /// <summary>Gets the static random source.</summary>
+    /// <returns>The source. It can be kept, and used by several threads at once.</returns>
+    public static IRandomSource GetRandomizer() => Source;
 
     /// <inheritdoc cref="IRandomizer.NextRandomBool()"/>
     public static bool NextRandomBool() => GetRandomizer().NextRandomBool();
@@ -39,4 +38,19 @@ public static class Rand
 
     /// <inheritdoc cref="IRandomizer.NextDouble()"/>
     public static double NextDouble() => GetRandomizer().NextDouble();
+
+    /// <summary>Draws from the generator of the thread which calls, because a generator can't be shared.</summary>
+    private sealed class SourceOfEachThread : RandomSourceBase
+    {
+        [ThreadStatic]
+        private static Random? _random;
+
+        private static Random Generator => _random ??= new Random();
+
+        /// <inheritdoc />
+        public override int NextInt(int min, int max) => Generator.Next(min, max);
+
+        /// <inheritdoc />
+        public override double NextDouble() => Generator.NextDouble();
+    }
 }
