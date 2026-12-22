@@ -237,9 +237,11 @@ public sealed class I313B7B8EconomyAndRealmTests
                 Assert.That(seller.Account.WCoinC, Is.EqualTo(50 + updatedContract.NetSellerProceeds), $"Seller proceeds credited once ({realm}).");
             });
 
-            // 2. Save failure while placing Zen into consignment withdraws contract and restores Zen.
+            // 2. Pre-commit save failure while placing Zen into consignment withdraws contract and restores Zen.
             var saveFails = true;
-            CashShopActionsTest.SaveFailingContext.Install(seller, () => saveFails);
+            CoinConcurrencyD5BatchATests.SaveOutcomeProxy.Install(
+                seller,
+                onSave: () => saveFails ? ValueTask.FromException<bool>(new PersistenceConflictException(new InvalidOperationException("conflict"))) : null);
             await plugIn.HandlePacketAsync(
                 seller,
                 1,
@@ -575,8 +577,11 @@ public sealed class I313B7B8EconomyAndRealmTests
 
             Assert.That(streamed, Is.True);
             Assert.That(streamedSqlDbs, Is.EquivalentTo(allDatabases));
-            Assert.That(await File.ReadAllTextAsync(settingsFile).ConfigureAwait(false), Does.Contain("\"version\":\"1.0.8\""));
-            Assert.That(await File.ReadAllTextAsync(settingsFile).ConfigureAwait(false), Does.Not.Contain("mutated"));
+            using (var restoredSettings = JsonDocument.Parse(await File.ReadAllTextAsync(settingsFile).ConfigureAwait(false)))
+            {
+                Assert.That(restoredSettings.RootElement.GetProperty("version").GetString(), Is.EqualTo("1.0.8"));
+                Assert.That(restoredSettings.RootElement.TryGetProperty("mutated", out _), Is.False);
+            }
 
             using var restoredCtx = targetProvider.CreateNewContext();
             var restoredConfig = (await restoredCtx.GetAsync<BasicModel.GameConfiguration>().ConfigureAwait(false)).Single();
@@ -596,7 +601,10 @@ public sealed class I313B7B8EconomyAndRealmTests
             ControlOperations.SnapshotLiveSaveFiles(realmDir, runDir);
             await File.WriteAllTextAsync(settingsFile, "{\"corrupted\":true}").ConfigureAwait(false);
             ControlOperations.RollbackLiveSaveFilesFromSnapshot(realmDir, runDir);
-            Assert.That(await File.ReadAllTextAsync(settingsFile).ConfigureAwait(false), Does.Contain("\"version\":\"1.0.8\""));
+            using (var rolledBackSettings = JsonDocument.Parse(await File.ReadAllTextAsync(settingsFile).ConfigureAwait(false)))
+            {
+                Assert.That(rolledBackSettings.RootElement.GetProperty("version").GetString(), Is.EqualTo("1.0.8"));
+            }
         }
     }
 
