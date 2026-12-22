@@ -248,7 +248,12 @@ public sealed class WebsiteController(
         var s9Port = OffsetPort(s6Port, HnmoSeasonInstance.SeasonNinePortOffset, 44506);
         var arenaPort = OffsetPort(s6Port, HnmoSeasonInstance.ArenaPortOffset, 44606);
         var classicPort = OffsetPort(s6Port, HnmoSeasonInstance.ClassicPortOffset, 44706);
-        var connectPort = HnmoSeasonInstance.GetPrimarySeason(effectiveSettings) switch
+        var seasonNineDataAvailable = Environment.GetEnvironmentVariable("HNMO_S9_DATA_AVAILABLE") != "0";
+        var s6Enabled = effectiveSettings.SeasonSixEnabled;
+        var s9Enabled = effectiveSettings.SeasonNineEnabled && seasonNineDataAvailable;
+        var classicEnabled = HnmoSeasonInstance.SupportsClassicStandalone && effectiveSettings.ClassicEnabled;
+        var arenaEnabled = effectiveSettings.ArenaEnabled && HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Enabled, classicEnabled);
+        var connectPort = HnmoSeasonInstance.GetPrimarySeason(s6Enabled, s9Enabled, classicEnabled) switch
         {
             HnmoSeasonInstance.SeasonNine => s9Port,
             HnmoSeasonInstance.Arena => arenaPort,
@@ -257,11 +262,6 @@ public sealed class WebsiteController(
         };
         var serverId = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name))).ToLowerInvariant()[..16];
         var version = ReadAppVersion();
-
-        var s6Enabled = effectiveSettings.SeasonSixEnabled;
-        var s9Enabled = effectiveSettings.SeasonNineEnabled;
-        var classicEnabled = HnmoSeasonInstance.SupportsClassicStandalone && effectiveSettings.ClassicEnabled;
-        var arenaEnabled = effectiveSettings.ArenaEnabled && HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Enabled, classicEnabled);
         var currentSeason = HnmoSeasonInstance.Current;
         var includeAllDefaultCatalog = configuredHostSettings is null;
         bool SeasonOnline(string key, bool enabled) =>
