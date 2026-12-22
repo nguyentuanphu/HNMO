@@ -1187,6 +1187,113 @@ public class HostWindowFormTests
         }
     }
 
+    /// <summary>
+    /// Owner, 22 Dec: many buttons had nearly the colour of the background. Every button needs an outline or a fill which
+    /// stands out (3:1) and a readable text (4.5:1). The left menu is a menu, not a button row.
+    /// </summary>
+    /// <param name="language">The UI language (<c>en</c> or <c>vi</c>).</param>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void Buttons_StandOutFromTheBackground(string language)
+    {
+        using var form = CreateForm(language, out var tempDir);
+        try
+        {
+            form.UpdateStatus(TrayStatus.Ready);
+            form.ApplySummary(CreateSampleSummary());
+            var menu = GetPrivateField<Control>(form, "_navPanel");
+            var buttons = DescendantsOf<Button>(form).Where(b => !menu.Contains(b)).ToList();
+
+            Assert.That(buttons, Has.Count.GreaterThan(20));
+            Assert.Multiple(() =>
+            {
+                foreach (var button in buttons)
+                {
+                    var name = $"{language}: '{button.Text}' ({button.AccessibleName})";
+                    var background = BackgroundOf(button);
+                    if (button.Enabled)
+                    {
+                        var visible = Math.Max(Contrast(button.FlatAppearance.BorderColor, background), Contrast(button.BackColor, background));
+                        Assert.That(visible, Is.GreaterThanOrEqualTo(3.0), name);
+                    }
+
+                    Assert.That(Contrast(button.ForeColor, button.BackColor), Is.GreaterThanOrEqualTo(4.5), name);
+                    var enabled = button.Enabled;
+                    foreach (var state in new[] { true, false })
+                    {
+                        button.Enabled = state;
+                        Assert.That(BrightestContrast(button), Is.GreaterThanOrEqualTo(4.0), $"{name}, as painted, enabled: {state}");
+                    }
+
+                    button.Enabled = enabled;
+                }
+
+                // The dialogs make their buttons with the same method, some of them light green.
+                using var green = (Button)typeof(HostWindowForm).GetMethod("CreateButton", BindingFlags.Static | BindingFlags.NonPublic)!
+                    .Invoke(null, ["Back up now", Color.FromArgb(158, 214, 174), Color.FromArgb(24, 32, 25), Color.FromArgb(158, 214, 174)])!;
+                form.Controls.Add(green);
+                green.Size = green.PreferredSize;
+                green.Enabled = false;
+                Assert.That(BrightestContrast(green), Is.GreaterThanOrEqualTo(4.0), "a light green button, disabled");
+
+                var boxes = DescendantsOf<CheckBox>(form).ToList();
+                Assert.That(boxes, Has.Count.GreaterThan(5));
+                foreach (var box in boxes)
+                {
+                    box.Enabled = false;
+                    Assert.That(BrightestContrast(box, left: 20), Is.GreaterThanOrEqualTo(4.0), $"{language}: check box '{box.Text}', disabled");
+                }
+            });
+        }
+        finally
+        {
+            Directory.Delete(tempDir, true);
+        }
+    }
+
+    private static Color BackgroundOf(Control control)
+    {
+        var parent = control.Parent;
+        while (parent is { BackColor.A: < 255, Parent: not null })
+        {
+            parent = parent.Parent;
+        }
+
+        return parent!.BackColor;
+    }
+
+    /// <summary>The best contrast to the fill which is really painted inside the control, without its outline or box.</summary>
+    private static double BrightestContrast(Control button, int left = 3)
+    {
+        using var picture = new Bitmap(button.Width, button.Height);
+        button.DrawToBitmap(picture, new Rectangle(Point.Empty, button.Size));
+        var fill = picture.GetPixel(button.Width - 4, 3);
+        var best = 1.0;
+        for (var x = left; x < button.Width - 3; x++)
+        {
+            for (var y = 3; y < button.Height - 3; y++)
+            {
+                best = Math.Max(best, Contrast(picture.GetPixel(x, y), fill));
+            }
+        }
+
+        return best;
+    }
+
+    private static double Contrast(Color first, Color second)
+    {
+        static double Channel(byte value)
+        {
+            var part = value / 255.0;
+            return part <= 0.03928 ? part / 12.92 : Math.Pow((part + 0.055) / 1.055, 2.4);
+        }
+
+        static double Luminance(Color color) => (0.2126 * Channel(color.R)) + (0.7152 * Channel(color.G)) + (0.0722 * Channel(color.B));
+
+        var (light, dark) = (Math.Max(Luminance(first), Luminance(second)), Math.Min(Luminance(first), Luminance(second)));
+        return (light + 0.05) / (dark + 0.05);
+    }
+
     private static HostWindowForm CreateForm(string language, out string tempDir)
     {
         tempDir = Path.Combine(Path.GetTempPath(), "hnmo-host-form-test-" + Guid.NewGuid().ToString("N"));
