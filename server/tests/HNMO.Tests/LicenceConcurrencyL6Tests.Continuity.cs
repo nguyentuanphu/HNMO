@@ -282,6 +282,38 @@ public partial class LicenceConcurrencyL6Tests
         Assert.That(ComputerWideSlot.TryTake(FolderSeat.SlotNameOf(machine, 0), "other", out _), Is.EqualTo(ComputerWideSlot.Outcome.HeldElsewhere));
     }
 
+    /// <summary>A folder that got two seats of the plan gives the higher one back at the next beat, so another folder can have it.</summary>
+    [Test]
+    public void FolderSeat_NoWritableFolder_KeepsOnlyOneSeat()
+    {
+        if (OperatingSystem.IsMacOS())
+        {
+            Assert.Ignore("macOS has no computer-wide slots; the fallback folder is used there.");
+        }
+
+        var machine = Guid.NewGuid().ToString("N")[..16];
+        var blocker = Path.Combine(this._tempDir.FullName, "seats-blocker");
+        File.WriteAllText(blocker, "x");
+        var plan = new PlayerLicense(true, 50, "Host", null, "ok", Folders: 2);
+        DeveloperHub.LicenceFile = "plan";
+        LicensedPlayerLimit.ConfigureBuildIntegrity(() => IntegrityStatus.Ok, (_, _) => plan);
+        FolderSeat.Configure(new FolderSeats(blocker, machine, "aaaa", this._tempDir.FullName), null);
+        var (lower, higher) = (FolderSeat.SlotNameOf(machine, 0), FolderSeat.SlotNameOf(machine, 1));
+
+        Assert.That(ComputerWideSlot.TryTake(lower, "bbbb", out var other), Is.EqualTo(ComputerWideSlot.Outcome.Taken));
+        Assert.That(FolderSeat.Evaluate(DateTime.UtcNow).HasSeat, Is.True);
+        other!.Dispose();
+
+        // Another realm of this folder took the lower one.
+        Assert.That(ComputerWideSlot.TryTake(lower, "aaaa", out var realm), Is.EqualTo(ComputerWideSlot.Outcome.Taken));
+        Assert.That(ComputerWideSlot.TryTake(higher, "bbbb", out _), Is.EqualTo(ComputerWideSlot.Outcome.HeldElsewhere));
+        Assert.That(FolderSeat.Evaluate(DateTime.UtcNow).HasSeat, Is.True);
+        Assert.That(ComputerWideSlot.TryTake(higher, "bbbb", out var free), Is.EqualTo(ComputerWideSlot.Outcome.Taken));
+        free!.Dispose();
+        realm!.Dispose();
+        Assert.That(ComputerWideSlot.TryTake(lower, "bbbb", out _), Is.EqualTo(ComputerWideSlot.Outcome.HeldElsewhere), "the folder still has the lower one");
+    }
+
     /// <summary>When the replacement licence can't be installed, the licence in use keeps working.</summary>
     [Test]
     public async Task LegacyMove_NotInstalled_KeepsTheLicenceInUseAsync()

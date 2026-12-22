@@ -18,7 +18,7 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 public static class FolderSeat
 {
-    private const int FallbackSlotAttempts = 5;
+    private const int FallbackSlotAttempts = 10;
     private static readonly Lock Sync = new();
     private static FolderSeats? _seats;
     private static ILogger? _logger;
@@ -229,6 +229,7 @@ public static class FolderSeat
         {
             if (_fallbackSlotIndex >= 0 && _fallbackSlotIndex < slots)
             {
+                JoinLowerSlot(seats);
                 return true;
             }
 
@@ -241,9 +242,10 @@ public static class FolderSeat
             // Asked of the system itself first: it needs no writable folder, so only another folder that really runs blocks this one.
             for (var attempt = 1; ; attempt++)
             {
-                var outcome = TrySlots(seats, slots);
+                var outcome = TrySlots(seats, slots, isLastAttempt: attempt == FallbackSlotAttempts);
                 if (outcome == ComputerWideSlot.Outcome.Taken)
                 {
+                    JoinLowerSlot(seats);
                     return true;
                 }
 
@@ -279,8 +281,11 @@ public static class FolderSeat
         }
     }
 
-    /// <summary>Joins the slot this folder's other realms hold, or takes a free one.</summary>
-    private static ComputerWideSlot.Outcome TrySlots(FolderSeats seats, int slots)
+    /// <summary>
+    /// Joins the slot this folder's other realms hold, or takes a free one. A slot that is held without being known as another
+    /// folder's may be the one a realm of this folder is just taking: only the last attempt goes on to the next slot then.
+    /// </summary>
+    private static ComputerWideSlot.Outcome TrySlots(FolderSeats seats, int slots, bool isLastAttempt)
     {
         for (var i = 0; i < slots; i++)
         {
@@ -301,10 +306,30 @@ public static class FolderSeat
                 return outcome;
             }
 
-            result = outcome == ComputerWideSlot.Outcome.HeldElsewhere ? outcome : result;
+            if (outcome == ComputerWideSlot.Outcome.HeldElsewhere)
+            {
+                result = outcome;
+                if (!isLastAttempt && !ComputerWideSlot.IsAnotherFolders(SlotNameOf(seats.MachineId, i), seats.FolderCode))
+                {
+                    break;
+                }
+            }
         }
 
         return result;
+    }
+
+    /// <summary>A folder needs one slot: when its other realms hold a lower one, this realm joins it and gives its own back.</summary>
+    private static void JoinLowerSlot(FolderSeats seats)
+    {
+        for (var i = 0; i < _fallbackSlotIndex; i++)
+        {
+            if (ComputerWideSlot.TryShare(SlotNameOf(seats.MachineId, i), seats.FolderCode, out var shared))
+            {
+                _fallbackSlotLock?.Dispose();
+                (_fallbackSlotLock, _fallbackSlotIndex) = (shared, i);
+            }
+        }
     }
 
     /// <summary>

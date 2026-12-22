@@ -6,6 +6,7 @@ using System;
 using System.IO;
 using System.Threading;
 using HNMO.GameLogic;
+using HNMO.Integrity;
 using HNMO.Interfaces;
 
 // Commands of the folder tests (one real process each; the folder tests start several at once):
@@ -13,9 +14,9 @@ using HNMO.Interfaces;
 //       waits until the given time, then prints the folder's install id (made if there is none).
 //   seats <dir> <machine> <folder> <allowed> <rounds> <goAtUtcTicks | barrierPath> [startedUtcTicks]
 //       waits, then beats <rounds> times as fast as it can; prints "round,holds,own-file-exists,since" per round.
-//   seat-fallback <blockedDir> <machine> <folder> <stopPath> <barrierPath>
+//   seat-fallback <blockedDir> <machine> <folder> <stopPath> <barrierPath> [allowed]
 //       waits, then prints whether the folder has a seat ("1" or "0") although its seats can't be written, and holds it until
-//       the file <stopPath> is there.
+//       the file <stopPath> is there. <allowed>: the folders of the plan (without it: no licence, so 1).
 // Commands of the obfuscation tests (see JsonRoundTripProbe):
 //   json-discord <assembly> <sourceDir>
 //   json-client-update <assembly> <sourceDir> <workDir>
@@ -44,6 +45,13 @@ switch (command)
         return 0;
     case "seat-fallback":
         FolderSeat.Configure(new FolderSeats(args[1], args[2], args[3], "/probe/" + args[3]), null);
+        if (args.Length > 6)
+        {
+            var plan = new PlayerLicense(true, 50, "probe", null, "ok", Folders: int.Parse(args[6]));
+            DeveloperHub.LicenceFile = "probe";
+            LicensedPlayerLimit.ConfigureBuildIntegrity(() => IntegrityStatus.Ok, (_, _) => plan);
+        }
+
         WaitFor(args[5]);
         Console.WriteLine(FolderSeat.Evaluate(DateTime.UtcNow).HasSeat ? "1" : "0");
         while (!File.Exists(args[4]))
