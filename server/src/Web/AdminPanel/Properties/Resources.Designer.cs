@@ -16190,20 +16190,6 @@ namespace HNMO.Web.AdminPanel.Properties {
         }
 
         /// <summary>Looks up a localized string.</summary>
-        public static string PageHelpHintLanguageEn {
-            get {
-                return ResourceManager.GetString("PageHelpHintLanguageEn", resourceCulture);
-            }
-        }
-
-        /// <summary>Looks up a localized string.</summary>
-        public static string PageHelpHintLanguageVi {
-            get {
-                return ResourceManager.GetString("PageHelpHintLanguageVi", resourceCulture);
-            }
-        }
-
-        /// <summary>Looks up a localized string.</summary>
         public static string PageHelpHintAdd {
             get {
                 return ResourceManager.GetString("PageHelpHintAdd", resourceCulture);
