@@ -1,0 +1,111 @@
+// <copyright file="ExperienceAward.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic;
+
+using HNMO.GameLogic.Views.Character;
+
+/// <summary>
+/// Adds gained experience to characters and raises their levels.
+/// </summary>
+public sealed class ExperienceAward
+{
+    private readonly LevelingRules _rules;
+    private readonly long[] _normalTable;
+    private readonly long[] _masterTable;
+
+    /// <summary>Initializes a new instance of the <see cref="ExperienceAward"/> class.</summary>
+    /// <param name="rules">The level limits.</param>
+    public ExperienceAward(LevelingRules rules)
+    {
+        this._rules = rules;
+        this._normalTable = ExperienceTables.CreateNormal(rules.MaximumLevel);
+        this._masterTable = ExperienceTables.CreateMaster(rules.MaximumMasterLevel);
+    }
+
+    /// <summary>
+    /// Determines whether a character gains master experience instead of normal experience. An effective
+    /// maximum level below the maximum level isn't enough for it.
+    /// </summary>
+    /// <param name="rules">The level limits.</param>
+    /// <param name="state">The character.</param>
+    /// <returns><c>true</c> for master experience.</returns>
+    public static bool IsMasterExperience(LevelingRules rules, LevelingState state)
+    {
+        return state.IsMasterClass && state.Level >= rules.MaximumLevel;
+    }
+
+    /// <summary>Adds experience of the kind which the character currently gains.</summary>
+    /// <param name="state">The character.</param>
+    /// <param name="experience">The gained experience. Zero and negative values change nothing.</param>
+    /// <param name="monsterLevel">The level of the killed monster, or <c>null</c> when the experience isn't from a kill.</param>
+    /// <returns>The result.</returns>
+    public LevelingProgress Add(LevelingState state, int experience, float? monsterLevel)
+    {
+        var gained = Math.Max(experience, 0);
+        return IsMasterExperience(this._rules, state)
+            ? this.AddMaster(state, gained, monsterLevel)
+            : this.AddNormal(state, gained);
+    }
+
+    private static LevelingProgress Nothing(ExperienceType reason, LevelingState state, long gained) => new(reason, state, 0, gained, 0, 0);
+
+    private LevelingProgress AddNormal(LevelingState state, long gained)
+    {
+        if (state.Level >= this._rules.EffectiveMaximumLevel)
+        {
+            return Nothing(ExperienceType.MaxLevelReached, state, gained);
+        }
+
+        var level = state.Level;
+        var experience = state.Experience;
+        var remaining = gained;
+        var canRise = true;
+        while (canRise && remaining > 0)
+        {
+            // Reaching the needed experience exactly doesn't raise the level yet.
+            var missing = this._normalTable[level + 1] - experience;
+            var rises = remaining > missing;
+            var added = rises ? missing : remaining;
+            experience += added;
+            remaining -= added;
+            level += rises ? 1 : 0;
+            canRise = !this._rules.PreventExperienceOverflow && level < this._rules.EffectiveMaximumLevel;
+        }
+
+        var gainedLevels = level - state.Level;
+        return new(
+            ExperienceType.Normal,
+            state with { Level = level, Experience = experience },
+            gained - remaining,
+            remaining,
+            gainedLevels,
+            gainedLevels * state.PointsPerLevelUp);
+    }
+
+    private LevelingProgress AddMaster(LevelingState state, long gained, float? monsterLevel)
+    {
+        if (state.MasterLevel >= this._rules.MaximumMasterLevel)
+        {
+            return Nothing(ExperienceType.MaxMasterLevelReached, state, gained);
+        }
+
+        if (monsterLevel < this._rules.MinimumMonsterLevelForMasterExperience)
+        {
+            return Nothing(ExperienceType.MonsterLevelTooLowForMasterExperience, state, gained);
+        }
+
+        // One gain raises the master level at most once. What is above the needed experience is lost.
+        var missing = this._masterTable[state.MasterLevel + 1] - state.MasterExperience;
+        var rises = gained > 0 && gained > missing;
+        var added = rises ? missing : gained;
+        return new(
+            ExperienceType.Master,
+            state with { MasterLevel = state.MasterLevel + (rises ? 1 : 0), MasterExperience = state.MasterExperience + added },
+            added,
+            gained - added,
+            rises ? 1 : 0,
+            rises ? (int)state.MasterPointsPerLevelUp : 0);
+    }
+}
