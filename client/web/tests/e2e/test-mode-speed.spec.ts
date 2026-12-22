@@ -1,5 +1,8 @@
 // The test speed (i230) in the real game: the host's own test player picks x10 in the settings window, walks much faster,
 // and another player sees it arrive at the same place, so the server agrees with it.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { enterWorld, ensureLorenciaSafeZone, expectNoPageErrors, walkIntoView } from './helpers.js';
 
@@ -48,6 +51,18 @@ const seenAt = (page: Page, name: string) => page.evaluate((name) => {
 }, name);
 const speed = (page: Page) => page.evaluate(() => (window as unknown as { __game: SpeedGame }).__game.debug.testSpeed.effectiveMultiplier());
 
+/** Makes the browser the host's own one, like the button "Open the game as host" of the test tools page. */
+async function openAsHost(page: Page): Promise<void> {
+  // The web client which runs here keeps it in its save folder.
+  const file = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../save/host-setup.token');
+  const secret = (process.env.HNMO_HOST_SETUP_TOKEN ?? (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '')).trim();
+  expect(secret.length, 'the secret of the running web client').toBeGreaterThan(0);
+  const claimed = page.waitForResponse((response) => response.url().endsWith('/api/control/claim'));
+  await page.goto(`/#host=${secret}`);
+  expect((await claimed).status()).toBeLessThan(300);
+  expect(new URL(page.url()).hash).toBe('');
+}
+
 async function chooseSpeed(page: Page, label: string): Promise<void> {
   const row = page.locator(`${WINDOW} #hnmo_test_speed`);
   await row.locator('.option-dropdown-value').click();
@@ -58,9 +73,11 @@ test('the host\'s test player walks faster at x10 and the server agrees', async 
   test.setTimeout(10 * 60_000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  await openAsHost(page);
   await enterWorld(page, 'test5');
   await ensureLorenciaSafeZone(page);
   const other = await (await browser.newContext()).newPage();
+  await openAsHost(other);
   await enterWorld(other, 'test6');
   await ensureLorenciaSafeZone(other);
 

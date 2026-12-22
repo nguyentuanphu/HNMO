@@ -184,6 +184,17 @@ public static class TestModeGameSpeed
     }
 
     /// <summary>
+    /// Whether something was earned while the speed-up was running: one of the earners plays faster now or did so a few
+    /// seconds ago. What a party earns at normal speed belongs to all its members, also when one plays a test account.
+    /// </summary>
+    /// <param name="earners">The players who earned it.</param>
+    /// <returns><c>true</c> when real accounts must not get it (see <see cref="MayTake"/>).</returns>
+    public static bool IsEarnedAtSpeed(IEnumerable<object?>? earners)
+        => TestModeSpeedController.Default.IsTestModeEnabled
+           && earners is not null
+           && earners.OfType<Player>().Any(IsExemptFromSpeedChecks);
+
+    /// <summary>
     /// Whether a player may take something from the ground which came from the speed-up.
     /// </summary>
     /// <param name="player">The player.</param>

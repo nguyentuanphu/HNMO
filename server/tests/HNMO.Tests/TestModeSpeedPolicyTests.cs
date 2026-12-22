@@ -397,6 +397,78 @@ public sealed class TestModeSpeedPolicyTests
         Assert.That(TestModeSpeedController.Default.HasUsedSpeedUp("alice"), Is.False);
     }
 
+    /// <summary>Money from the speed-up isn't shared with a real member of the party, however it is paid.</summary>
+    /// <param name="way">How the money comes: from an item box, as shares on the ground, or paid at once.</param>
+    /// <returns>The test task.</returns>
+    [TestCase("box")]
+    [TestCase("ground")]
+    [TestCase("direct")]
+    public async Task ARealPartyMemberGetsNoMoneyFromTheSpeedUpAsync(string way)
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        this.TurnOn(50);
+        var testPlayer = await CreatePlayerAsync(context, "test1").ConfigureAwait(false);
+        Assert.That(TestModeGameSpeed.GetMultiplier(testPlayer), Is.EqualTo(50));
+        var realPlayer = await CreatePlayerAsync(context, "alice").ConfigureAwait(false);
+        realPlayer.Position = testPlayer.Position;
+        using var party = new Party(context.PartyManager, 5, NullLogger<Party>.Instance);
+        await party.AddAsync(testPlayer).ConfigureAwait(false);
+        await party.AddAsync(realPlayer).ConfigureAwait(false);
+        await testPlayer.AddObserverAsync(realPlayer).ConfigureAwait(false);
+        var (testBefore, realBefore) = (testPlayer.Money, realPlayer.Money);
+
+        MoneyShare[] shares = [new(testPlayer, 500), new(realPlayer, 500)];
+        if (way == "direct")
+        {
+            await party.DistributeMoneyAfterKillAsync(testPlayer, testPlayer, shares).ConfigureAwait(false);
+        }
+        else
+        {
+            var money = way == "box"
+                ? new DroppedMoney(1000, testPlayer.Position, testPlayer.CurrentMap!) { IsFromTestSpeedUp = TestModeGameSpeed.IsFromSpeedUp([testPlayer]) }
+                : new DroppedMoney(1000, testPlayer.Position, testPlayer.CurrentMap!, shares);
+            Assert.That(await money.TryPickUpByAsync(testPlayer).ConfigureAwait(false), Is.True);
+        }
+
+        Assert.That(realPlayer.Money, Is.EqualTo(realBefore));
+        Assert.That(testPlayer.Money, Is.GreaterThan(testBefore));
+    }
+
+    /// <summary>What a party earns at normal speed belongs to its real members too, though a test account plays with them.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task ARealPlayerKeepsWhatWasEarnedAtNormalSpeedAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        this.TurnOn(1);
+        var testPlayer = await CreatePlayerAsync(context, "test1").ConfigureAwait(false);
+        var realPlayer = await CreatePlayerAsync(context, "alice").ConfigureAwait(false);
+        TestModeSpeedController.Default.RecordUse("test2", 50, fastClickToMove: false, string.Empty, string.Empty);
+
+        var definition = new BasicModel.ItemDefinition { Group = 14, Number = 13, Name = "Jewel", Width = 1, Height = 1, Durability = 1 };
+        var dropped = new DroppedItem(new BasicModel.Item { Definition = definition, Durability = 1 }, realPlayer.Position, realPlayer.CurrentMap!, null, [testPlayer, realPlayer]);
+        Assert.That(dropped.IsFromTestSpeedUp, Is.False);
+        Assert.That((await dropped.TryPickUpByAsync(realPlayer).ConfigureAwait(false)).Success, Is.True);
+    }
+
+    /// <summary>Test accounts which stop being ones still can't give anything to real accounts.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task FormerTestAccountsStayMarkedAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        this.TurnOn(50);
+        var former = await CreatePlayerAsync(context, "qatest1").ConfigureAwait(false);
+        var realPlayer = await CreatePlayerAsync(context, "alice").ConfigureAwait(false);
+        TestModeSpeedController.Default.KeepUsed(["qatest1"]);
+        Assert.That(TestModeSpeedController.Default.HasUsedSpeedUp("qatest1"), Is.False, "nobody used the speed-up");
+
+        TestModeSpeedController.Default.RecordUse("test1", 50, fastClickToMove: false, string.Empty, string.Empty);
+        TestModeSpeedController.Default.KeepUsed(TestAccountRegistry.List(this._tempRegistry));
+        TestAccountRegistry.Clear(this._tempRegistry);
+        Assert.That(TestModeGameSpeed.MustNotExchangeGoods(former, realPlayer), Is.True);
+    }
+
     /// <summary>A monster acts faster while the speed is on, and slows down again by itself.</summary>
     /// <returns>The test task.</returns>
     [Test]

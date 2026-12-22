@@ -351,6 +351,21 @@ public sealed class TestModeSpeedController
         return this.IsEligibleTestAccount(loginName);
     }
 
+    /// <summary>
+    /// Keeps the test accounts in mind which may own something from the speed-up, before they stop being test accounts.
+    /// </summary>
+    /// <param name="loginNames">All test accounts.</param>
+    public void KeepUsed(IEnumerable<string> loginNames)
+    {
+        lock (this._gate)
+        {
+            if (this._usedByLogin.Count > 0)
+            {
+                this._usedByLogin.UnionWith(loginNames);
+            }
+        }
+    }
+
     private void RecordBlockedUsage(string? loginName, int multiplier, bool fastClick, string reasonCode, string details, string detailsVi)
     {
         var actor = string.IsNullOrWhiteSpace(loginName) ? "(none)" : loginName.Trim();

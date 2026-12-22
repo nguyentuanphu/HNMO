@@ -30,7 +30,7 @@ public class RelayedBrowserTests
             context.Request.Headers[header] = "198.51.100.25";
         }
 
-        const string secret = "0123456789abcdef0123456789abcdef";
+        var secret = new string('c', 64);
         if (hasHostCookie)
         {
             context.Request.Headers.Cookie = $"{HostOnly.HostTokenCookieName}={secret}";

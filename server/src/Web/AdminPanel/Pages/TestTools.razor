@@ -163,6 +163,10 @@ else
                     @L("For test accounts that play in the web game on this computer. Off after every start; every change and use is in the activity log. Faster: walking, attacking and the normal monsters around you (walking, attacking, coming back). Not faster: buffs, cooldowns, recovery, items on the ground, expiry dates, events and daily limits. While another player is on the same map, that map runs at normal speed.",
                        "Dành cho tài khoản thử chơi bản web trên chính máy này. Luôn tắt sau mỗi lần khởi động; mọi thay đổi và lần dùng đều được ghi nhật ký. Nhanh hơn: đi lại, đánh và quái thường quanh bạn (đi, đánh, hồi sinh). Không nhanh hơn: buff, thời gian hồi chiêu, hồi phục, đồ rơi dưới đất, hạn sử dụng, sự kiện và giới hạn ngày. Khi có người chơi khác trên cùng bản đồ, bản đồ đó chạy tốc độ thường.")
                 </p>
+                <p class="mb-2">
+                    <a class="btn btn-sm btn-success" id="test-tools-play-as-host" href="@HNMO.Web.AdminPanel.Auth.HostSetupEndpoints.PlayAsHostPath.TrimStart('/')" target="_blank" rel="noopener" title="@L("Open the web game in this browser as the host", "Mở game web trong trình duyệt này với tư cách chủ máy")">@L("Open the game as host", "Mở game với tư cách chủ máy")</a>
+                    <span class="small text-muted ms-2">@L("Open the game with this button once after each start of HNMO, then log in with a test account. Without it the game doesn't know that you are the host, and the speed-up stays off.", "Hãy mở game bằng nút này một lần sau mỗi lần bật HNMO, rồi đăng nhập bằng tài khoản thử. Nếu không, game không biết bạn là chủ máy và tăng tốc sẽ không hoạt động.")</span>
+                </p>
                 <div class="row g-2 align-items-end mb-2">
                     <div class="col-md-4">
                         <label class="form-label small" for="tt-speed-multiplier">@L("Game speed multiplier (1 = off, 2–100)", "Hệ số tốc độ (1 = tắt, 2–100)")</label>

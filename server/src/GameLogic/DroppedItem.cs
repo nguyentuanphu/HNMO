@@ -72,7 +72,7 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
         this._owners = owners;
         this._namedOwners = owners?.ToList();
         this._wasItemPersisted = wasItemPersisted;
-        this.IsFromTestSpeedUp = TestModeGameSpeed.IsFromSpeedUp(dropper is null ? this._namedOwners : [dropper, .. this._namedOwners ?? []]);
+        this.IsFromTestSpeedUp = TestModeGameSpeed.IsFromSpeedUp([dropper]) || TestModeGameSpeed.IsEarnedAtSpeed(this._namedOwners);
         this._removeTimer = new Timer(this.DisposeAndDelete, null, (int)map.ItemDropDuration.TotalMilliseconds, Timeout.Infinite);
     }
 
@@ -82,8 +82,8 @@ public sealed class DroppedItem : AsyncDisposable, ILocateable
     public Item Item { get; }
 
     /// <summary>
-    /// Gets a value indicating whether a test account which used the test speed-up dropped or earned it (i230): real
-    /// accounts can't pick it up.
+    /// Gets a value indicating whether a test account which used the test speed-up dropped it, or it was earned while the
+    /// speed-up was running (i230): real accounts can't pick it up.
     /// </summary>
     public bool IsFromTestSpeedUp { get; }
 

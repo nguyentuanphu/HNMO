@@ -169,6 +169,49 @@ public sealed class WebsiteTestSpeedTests
         Assert.Throws<InvalidOperationException>(() => service.SetTestSpeed(40, true, isHostCaller: false));
     }
 
+    /// <summary>Only the host's own browser is sent into the game with the launcher's secret, and only in Test mode.</summary>
+    /// <param name="testMode">Whether the server runs in Test mode.</param>
+    /// <param name="address">The address of the browser.</param>
+    /// <param name="host">The host name in the request.</param>
+    /// <param name="header">A header of a proxy or a browser.</param>
+    /// <param name="value">Its value.</param>
+    /// <param name="sent">Whether the browser is sent into the game.</param>
+    [TestCase(true, "127.0.0.1", "127.0.0.1", null, null, true)]
+    [TestCase(true, "127.0.0.1", "127.0.0.1", "Sec-Fetch-Site", "same-origin", true)]
+    [TestCase(true, "127.0.0.1", "127.0.0.1", "Sec-Fetch-Site", "cross-site", false)]
+    [TestCase(true, "127.0.0.1", "127.0.0.1", "X-Forwarded-For", "198.51.100.44", false)]
+    [TestCase(true, "127.0.0.1", "play.example.test", null, null, false)]
+    [TestCase(true, "198.51.100.44", "127.0.0.1", null, null, false)]
+    [TestCase(false, "127.0.0.1", "127.0.0.1", null, null, false)]
+    public async Task TheTestToolsPageOpensTheGameAsTheHostAsync(bool testMode, string address, string host, string? header, string? value, bool sent)
+    {
+        var secret = new string('b', 64);
+        var (previousSecret, previousPort) = (Environment.GetEnvironmentVariable(HostSetupEndpoints.TokenVariableName), Environment.GetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName));
+        try
+        {
+            Environment.SetEnvironmentVariable(HostSetupEndpoints.TokenVariableName, secret);
+            Environment.SetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName, "18080");
+            AdminPanelEnvironment.AreTestToolsAvailable = testMode;
+            await using var services = new ServiceCollection().AddLogging().BuildServiceProvider();
+            var http = new DefaultHttpContext { RequestServices = services };
+            http.Connection.RemoteIpAddress = IPAddress.Parse(address);
+            http.Request.Host = new HostString(host, 8095);
+            if (header is not null)
+            {
+                http.Request.Headers[header] = value;
+            }
+
+            await HostSetupEndpoints.PlayAsHost(http).ExecuteAsync(http).ConfigureAwait(false);
+            Assert.That(http.Response.StatusCode, Is.EqualTo(sent ? StatusCodes.Status302Found : StatusCodes.Status403Forbidden));
+            Assert.That(http.Response.Headers.Location.ToString(), Is.EqualTo(sent ? $"http://localhost:18080/#host={secret}" : string.Empty));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(HostSetupEndpoints.TokenVariableName, previousSecret);
+            Environment.SetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName, previousPort);
+        }
+    }
+
     private static int? StatusOf(IActionResult result) => (result as ObjectResult)?.StatusCode;
 
     private static void TurnTestModeOn()

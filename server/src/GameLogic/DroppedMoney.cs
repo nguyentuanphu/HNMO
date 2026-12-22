@@ -39,7 +39,7 @@ public sealed class DroppedMoney : AsyncDisposable, ILocateable
     {
         this.Amount = amount;
         this._shares = shares ?? [];
-        this.IsFromTestSpeedUp = TestModeGameSpeed.IsFromSpeedUp(this._shares.Select(share => share.Player));
+        this.IsFromTestSpeedUp = TestModeGameSpeed.IsEarnedAtSpeed(this._shares.Select(share => share.Player));
         this._pickupLock = new();
         this.Position = position;
         this.CurrentMap = map;
@@ -52,8 +52,8 @@ public sealed class DroppedMoney : AsyncDisposable, ILocateable
     public uint Amount { get; }
 
     /// <summary>
-    /// Gets a value indicating whether a test account which used the test speed-up earned it (i230): real accounts can't
-    /// pick it up.
+    /// Gets a value indicating whether it was earned while the test speed-up was running (i230): real accounts can't pick
+    /// it up and get no part of it.
     /// </summary>
     public bool IsFromTestSpeedUp { get; init; }
 
@@ -167,12 +167,14 @@ public sealed class DroppedMoney : AsyncDisposable, ILocateable
         // keeps members who idle in town out of the split, but whoever picks the money up is right
         // there. Otherwise a party member picking up money in a safezone, with nobody else eligible,
         // could never take it.
-        bool IsEligible(Player member) => member == player || party.IsEligibleForMoney(member, player);
+        bool IsEligible(Player member) =>
+            member == player
+            || (party.IsEligibleForMoney(member, player) && (!this.IsFromTestSpeedUp || TestModeGameSpeed.MayTake(member)));
 
         var earnedByThisParty = this._shares.Any(share => IsEligible(share.Player));
         var shares = earnedByThisParty
             ? this._shares
-            : MoneyDistribution.CreateEqualShares(this.Amount, party.PartyList.OfType<Player>().ToList());
+            : MoneyDistribution.CreateEqualShares(this.Amount, party.PartyList.OfType<Player>().Where(member => !this.IsFromTestSpeedUp || IsEligible(member)).ToList());
 
         var received = MoneyDistribution.TryPayShares(shares, IsEligible);
         if (!received)

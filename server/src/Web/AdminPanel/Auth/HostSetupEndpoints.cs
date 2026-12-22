@@ -8,6 +8,7 @@ using System.IO;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using HNMO.Interfaces;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Authentication;
@@ -50,6 +51,9 @@ public static class HostSetupEndpoints
     /// <summary>The path of the browser loopback first host account creation endpoint.</summary>
     public const string BrowserFirstAccountPath = "/api/host-setup/browser-first-account";
 
+    /// <summary>The path which opens the web game as the host, from the test tools page (i230).</summary>
+    public const string PlayAsHostPath = "/api/test-tools/play";
+
     private const int MaxBrowserBodyBytes = 8 * 1024;
 
     /// <summary>
@@ -59,6 +63,7 @@ public static class HostSetupEndpoints
     /// <returns>The same builder.</returns>
     public static IEndpointRouteBuilder MapHostSetupEndpoints(this IEndpointRouteBuilder endpoints)
     {
+        endpoints.MapGet(PlayAsHostPath, PlayAsHost).RequireAuthorization(AdminPolicies.Administrator);
         endpoints.MapPost(
                 BrowserClaimPath,
                 (HttpContext context) =>
@@ -738,6 +743,27 @@ public static class HostSetupEndpoints
             ? service.CreateOneTimeSignInToken(request.Name.Trim())
             : null;
         return ToResult(created.Status, created.WebsiteKey, signInToken);
+    }
+
+    /// <summary>
+    /// Sends the host's browser to the web game. The launcher's secret stands behind the '#', so it reaches no server and
+    /// no log; the game takes it out of the address and gets the host's cookie for it.
+    /// </summary>
+    /// <param name="context">The HTTP request context.</param>
+    /// <returns>The redirect; 403 for anyone who isn't at the host computer, and without Test mode.</returns>
+    internal static IResult PlayAsHost(HttpContext context)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        var secret = Environment.GetEnvironmentVariable(TokenVariableName);
+        if (!AdminPanelEnvironment.AreTestToolsAvailable || string.IsNullOrEmpty(secret) || !HostSetupBrowserGuard.IsHostBrowserRequest(context))
+        {
+            return Results.StatusCode(StatusCodes.Status403Forbidden);
+        }
+
+        var port = int.TryParse(Environment.GetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName), out var given) && given is > 0 and <= 65535
+            ? given
+            : HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory))?.WebPort ?? 8080;
+        return Results.Redirect($"http://localhost:{port}/#host={secret}");
     }
 
     internal static async Task<IResult> HandleBrowserFirstAccountAsync(

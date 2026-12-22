@@ -5,6 +5,7 @@ import { getMissingAssetCount, getMissingAssets, type MissingAssetEntry } from '
 import { setHostTimeZone } from './hostTimeZone.js';
 import { availableLanguages, currentLanguage, initLanguage, onLanguageChange, savedLanguage, setLanguage, translate, type Language } from './i18n.js';
 import { loadGameName } from './gameName.js';
+import { claimHost } from './hostClaim.js';
 import { appendSeasonToUrl, readLaunchParamsFromUrl, type LaunchSeasonKey } from './launchSeason.js';
 import { installMobileBridge } from './mobileBridge.js';
 import * as THREE from 'three';
@@ -172,6 +173,8 @@ import { HNMO_BUILD_STAMP, HNMO_PROJECT_ID } from './build.js';
 console.log(`HNMO build ${HNMO_BUILD_STAMP} (project ${HNMO_PROJECT_ID})`);
 
 // The game's name players see (set in the admin panel): wait for /game-name.json before updating title or heading.
+// Before anything connects: the server knows the host's own browser by the cookie which this fetches.
+await claimHost();
 void loadGameName();
 
 // The language (English by default): EN and VN buttons and a list of the other languages, on the

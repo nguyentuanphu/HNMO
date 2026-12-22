@@ -393,6 +393,7 @@ public sealed class TestToolsService : IDisposable
             await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }
 
+        TestModeSpeedController.Default.KeepUsed(testLogins);
         TestAccountRegistry.Clear(this._registryPath);
         TestModeSpeedController.Default.Reset(isHostCaller: true, actor: "host", out _);
         RecordAudit($"Deleted all test data ({deleted} test/GM account(s) removed; real accounts untouched).");

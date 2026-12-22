@@ -109,7 +109,7 @@ internal static class HostOnly
     /// <summary>
     /// The address the relay tells the game server for a browser's connection. A connection from this computer which isn't
     /// the host's own browser gets port 0, so the game server doesn't take the player for the host (i230). The host's browser
-    /// is known by the cookie which the control page gives it.
+    /// is known by the cookie which it gets when the test tools page opens the game.
     /// </summary>
     public static IPEndPoint? RelayedBrowser(HttpContext context, string hostToken)
     {
