@@ -263,13 +263,15 @@ public class HnmoStateStoreSharedFileTests
     }
 
     /// <summary>A program which starts without the file and its backup knows nothing: the running one keeps all.</summary>
-    [Test]
-    public void ProgramStartingWithoutAnyStateDoesNotEmptyTheRunningOne()
+    /// <param name="deleted">Whether the file is deleted instead of damaged.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ProgramStartingWithoutAnyStateDoesNotEmptyTheRunningOne(bool deleted)
     {
         var seasonSix = new HnmoStateStore(this._file);
         seasonSix.WriteSection("bank", 4, Options);
         seasonSix.WriteSection("guilds", 5, Options);
-        this.Damage(deleted: false);
+        this.Damage(deleted);
         File.Delete(this._file + ".bak");
 
         new HnmoStateStore(this._file).WriteSection("host", "nine", Options);
@@ -277,6 +279,32 @@ public class HnmoStateStoreSharedFileTests
         Assert.That(seasonSix.ReadSection<int>("bank", Options), Is.EqualTo(4));
         seasonSix.WriteSection("news", 1, Options);
         this.AssertFile(("bank", "4"), ("guilds", "5"), ("host", "\"nine\""), ("news", "1"));
+    }
+
+    /// <summary>While the backup can't be read, a program with an old memory must not repair the file: the backup may be newer.</summary>
+    [Test]
+    public void FileIsNotRepairedWhileTheBackupCannotBeRead()
+    {
+        var seasonNine = new HnmoStateStore(this._file);
+        seasonNine.WriteSection("bank", 1, Options);
+        var seasonSix = new HnmoStateStore(this._file);
+        seasonSix.WriteSection("bank", 8, Options);
+        seasonSix.WriteSection("bank", 9, Options);
+        this.Damage(deleted: false);
+
+        // A folder in the backup's place can't be read as a file on any system.
+        var aside = this._file + ".aside";
+        File.Move(this._file + ".bak", aside);
+        Directory.CreateDirectory(this._file + ".bak");
+        Assert.That(() => seasonNine.WriteSection("host", 1, Options), Throws.InstanceOf<IOException>());
+        var starting = new HnmoStateStore(this._file);
+        Assert.That(() => starting.WriteSection("host", 1, Options), Throws.InstanceOf<IOException>());
+
+        Directory.Delete(this._file + ".bak");
+        File.Move(aside, this._file + ".bak");
+        starting.WriteSection("host", 2, Options);
+        this.AssertFile(("bank", "8"), ("host", "2"));
+        Assert.That(seasonSix.ReadSection<int>("bank", Options), Is.EqualTo(9));
     }
 
     /// <summary>A file which was read while another program wrote it in place looks damaged once, not for good.</summary>

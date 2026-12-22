@@ -688,22 +688,23 @@ public sealed class HnmoStateStore
             // program can have done it meanwhile.
             using var fileLock = this.TakeFileLock();
             file = ReadFilePatiently(this._filePath, this._legacySectionKey);
+            var canSave = fileLock is not null && file.Outcome != ReadOutcome.Unreadable;
             if (file.Outcome == ReadOutcome.Loaded)
             {
                 this.TakeOver(file);
             }
             else
             {
-                this.LoadBackup(file, canRepair: fileLock is not null && file.Outcome != ReadOutcome.Unreadable);
+                canSave = this.LoadBackup(file, canSave);
             }
 
             var migrated = file.IsLegacyFormat;
             if (hasLegacyFiles)
             {
-                migrated |= this.MigrateLegacyFilesLocked(canSave: fileLock is not null && file.Outcome != ReadOutcome.Unreadable);
+                migrated |= this.MigrateLegacyFilesLocked(canSave);
             }
 
-            if (migrated && fileLock is not null && file.Outcome != ReadOutcome.Unreadable)
+            if (migrated && canSave)
             {
                 this.WriteFile(this._sections, this._notSavedYet.Keys);
             }
@@ -711,11 +712,12 @@ public sealed class HnmoStateStore
     }
 
     /// <summary>Takes the sections of the <c>.bak</c> file, and writes them in the place of a damaged or missing state file.</summary>
-    private void LoadBackup(ReadResult file, bool canRepair)
+    /// <returns>Whether the state file may be written: not while the backup, which may hold the newest state, can't be read.</returns>
+    private bool LoadBackup(ReadResult file, bool canRepair)
     {
         if (file.Outcome == ReadOutcome.Missing && !File.Exists(this.BackupFilePath))
         {
-            return;
+            return canRepair;
         }
 
         Warn($"HNMO state file {this._filePath}: {file.Outcome}; its backup is used. {file.Error?.Message}");
@@ -724,23 +726,27 @@ public sealed class HnmoStateStore
         if (!canRepair)
         {
             this._sections = ReadFilePatiently(this.BackupFilePath, this._legacySectionKey).Sections ?? this._sections;
-            return;
-        }
-
-        if (!this.TakeNewestState())
-        {
-            // Nothing to write; the damaged file is kept for the host, too.
-            TryCopyQuietly(this._filePath, this._filePath + ".broken");
-            return;
+            return false;
         }
 
         try
         {
-            this.WriteFile(this._sections, []);
+            if (this.TakeNewestState())
+            {
+                this.WriteFile(this._sections, []);
+            }
+            else
+            {
+                // Nothing to write; the damaged file is kept for the host, too.
+                TryCopyQuietly(this._filePath, this._filePath + ".broken");
+            }
+
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Warn($"HNMO state file {this._filePath} can't be repaired now: {ex.Message}");
+            return false;
         }
     }
 
@@ -749,9 +755,15 @@ public sealed class HnmoStateStore
     /// or the backup when other programs saved since), and marks the next save as a repair.
     /// </summary>
     /// <returns><c>false</c> when there is no state at all.</returns>
+    /// <exception cref="IOException">The backup can't be read now; it may be newer than the memory.</exception>
     private bool TakeNewestState()
     {
         var backup = ReadFilePatiently(this.BackupFilePath, this._legacySectionKey);
+        if (backup.Outcome == ReadOutcome.Unreadable)
+        {
+            throw new IOException($"The state file '{this._filePath}' can't be repaired now, because its backup can't be read.", backup.Error);
+        }
+
         if (backup.Outcome == ReadOutcome.Loaded && !(backup.Version!.Value.WrittenUtc <= this._knownUtc))
         {
             var (version, isDamaged) = (this._version, this._isFileDamaged);
@@ -761,7 +773,7 @@ public sealed class HnmoStateStore
         else if (this._knownUtc is null)
         {
             // Another program can know more than this one, which knows nothing.
-            this._repair = this._isFileDamaged ? new FileRepair { Id = NewStamp() } : null;
+            this._repair = new FileRepair { Id = NewStamp() };
             return false;
         }
 
@@ -901,6 +913,11 @@ public sealed class HnmoStateStore
                 this._isFileDamaged = true;
                 break;
             case ReadOutcome.Missing:
+                if (this._version is not null)
+                {
+                    Warn($"HNMO state file {this._filePath} is gone; the program goes on with the state in its memory.");
+                }
+
                 this._version = null;
                 this._isFileDamaged = false;
                 break;
