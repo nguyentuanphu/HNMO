@@ -105,17 +105,9 @@ test('website-shell.css defines non-overridable !important rules for #hnmo-dev-c
   }
 });
 
-test('starting.html renders EN/VI credit footer and startingPage.ts updates it on language toggle without innerHTML', () => {
-  const html = fs.readFileSync(path.join(webRoot, 'public', 'starting.html'), 'utf8');
-  const script = fs.readFileSync(path.join(webRoot, 'src', 'startingPage.ts'), 'utf8');
-  assert.match(html, /<footer[^>]*id="hnmo-dev-credit"[^>]*class="[^"]*\bhnmo-dev-credit\b[^"]*"[^>]*>/);
-  assert.ok(html.includes(EN_CREDIT), 'starting.html missing EN credit');
-  assert.ok(script.includes(EN_CREDIT), 'startingPage.ts missing EN credit');
-  assert.ok(script.includes(VI_CREDIT), 'startingPage.ts missing VI credit');
-  assert.match(script, /credit:\s*['"]Powered by HNMO, developed by HenryN/);
-  assert.match(script, /credit:\s*['"]Vận hành bởi HNMO, phát triển bởi HenryN/);
-  assert.doesNotMatch(html, /innerHTML/);
-  assert.doesNotMatch(script, /innerHTML/);
+test('starting.html and startingPage.ts are removed (i349 launcher-only first run)', () => {
+  assert.equal(fs.existsSync(path.join(webRoot, 'public', 'starting.html')), false);
+  assert.equal(fs.existsSync(path.join(webRoot, 'src', 'startingPage.ts')), false);
 });
 
 test('CreateHostAccount (LoginLayout) and control-recovery.html render EN/VI credit with "developed by HenryN"', () => {

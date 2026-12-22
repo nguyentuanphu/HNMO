@@ -79,15 +79,18 @@ try {
   while ([DateTime]::UtcNow -lt $deadline) {
     Write-Host "Readiness attempt $([DateTime]::UtcNow.ToString('o'))"
     $game = Get-ProbeResponse "http://127.0.0.1:8080/index.html"
-    $progress = Get-ProbeResponse "http://127.0.0.1:8080/starting/progress" -ReadJson
+    $tokenPath = Join-Path $folder "save\host-setup.token"
+    $summaryHeaders = @{}
+    if (Test-Path -LiteralPath $tokenPath -PathType Leaf) {
+      $summaryHeaders["X-HNMO-Host-Token"] = (Get-Content -LiteralPath $tokenPath -Raw).Trim()
+    }
+    $summaryProbe = Get-ProbeResponse "http://127.0.0.1:8080/api/control/host-window/summary" -Headers $summaryHeaders -ReadJson
     $panel = Get-ProbeResponse "http://127.0.0.1:8095/"
 
     $gameReady = $game.Status -eq 200 -and $game.MediaType -eq "text/html"
-    $startup = $progress.Payload
-    $launcherFailed = $startup.Failed -is [bool] -and $startup.Failed
-    $launcherReady = $startup.Ready -is [bool] -and $startup.Ready -and
-      $startup.Failed -is [bool] -and -not $startup.Failed -and
-      $startup.Phase -eq "ready"
+    $startup = if ($summaryProbe.Payload) { $summaryProbe.Payload.startup } else { $null }
+    $launcherFailed = $startup -and ($startup.stage -eq "failed")
+    $launcherReady = $startup -and ($startup.stage -in @("ready", "idle"))
 
     $adminReady = $panel.Status -eq 200 -and $panel.MediaType -eq "text/html"
     $target = $panel.Target
