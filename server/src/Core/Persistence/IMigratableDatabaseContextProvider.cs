@@ -42,8 +42,8 @@ public interface IMigratableDatabaseContextProvider : IPersistenceContextProvide
 
     /// <summary>Removes all data and makes the database anew.</summary>
     /// <param name="recreate">Unconfirmed, also its name: a flag which is set by default. The database in memory doesn't use it.</param>
-    /// <returns>The task.</returns>
-    Task ReCreateDatabaseAsync(bool recreate = true);
+    /// <returns>A handle which is disposed when the first data is written (section 4.4).</returns>
+    Task<IDisposable> ReCreateDatabaseAsync(bool recreate = true);
 
     /// <summary>Forgets the objects which were loaded.</summary>
     void ResetCache();

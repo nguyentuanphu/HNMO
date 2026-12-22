@@ -79,10 +79,10 @@ public class InMemoryPersistenceContextProvider(IConfigurationChangePublisher? c
 
     /// <inheritdoc />
     /// <remarks>Contexts which exist already keep the old objects.</remarks>
-    public Task ReCreateDatabaseAsync(bool recreate = true)
+    public Task<IDisposable> ReCreateDatabaseAsync(bool recreate = true)
     {
         this._repositoryProvider = new();
-        return Task.CompletedTask;
+        return Task.FromResult<IDisposable>(new Handle());
     }
 
     /// <inheritdoc />
@@ -104,6 +104,14 @@ public class InMemoryPersistenceContextProvider(IConfigurationChangePublisher? c
         catch
         {
             // The spec wants that errors are ignored.
+        }
+    }
+
+    /// <summary>Nothing has to wait for the data in memory.</summary>
+    private sealed class Handle : IDisposable
+    {
+        public void Dispose()
+        {
         }
     }
 }
