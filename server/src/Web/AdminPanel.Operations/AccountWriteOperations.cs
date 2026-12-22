@@ -14,6 +14,7 @@ using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Services;
 
 /// <summary>Creates accounts and changes offline accounts without exposing credentials.</summary>
 /// <param name="persistence">The persistence provider.</param>
@@ -82,6 +83,11 @@ public sealed class AccountWriteOperations(
                     account.PasswordHash = BCrypt.Net.BCrypt.HashPassword(password);
                     account.State = AccountState.Normal;
                     account.RegistrationDate = DateTime.UtcNow;
+
+                    // The server gives the welcome coins itself, in the save which makes the account. Coins which can't be
+                    // given never keep a player out: the account is then made without them, and the answer says so.
+                    var welcome = await WelcomeCoins.AddToNewAccountAsync(context, account, cancellationToken).ConfigureAwait(false);
+
                     try
                     {
                         await SaveAsync(context, cancellationToken).ConfigureAwait(false);
@@ -97,7 +103,7 @@ public sealed class AccountWriteOperations(
                         throw;
                     }
 
-                    return AdminReadResult.From(new { status = "created", loginName });
+                    return AdminReadResult.From(new { status = "created", loginName, coins = welcome.Coins, coinsFailed = welcome.CoinsFailed });
                 }
                 finally
                 {

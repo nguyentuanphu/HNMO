@@ -175,6 +175,11 @@ public class AccountService : IDataService<Account>, ISupportDataChangedNotifica
                         item.State = accountParameters.State;
                         item.SecurityCode = accountParameters.SecurityCode;
                         item.RegistrationDate = DateTime.UtcNow;
+                        if (context is IPlayerContext newAccountContext)
+                        {
+                            await HNMO.Web.AdminPanel.Services.WelcomeCoins.AddToNewAccountAsync(newAccountContext, item).ConfigureAwait(false);
+                        }
+
                         await context.SaveChangesAsync().ConfigureAwait(false);
                         this.DataChanged?.Invoke(this, EventArgs.Empty);
                         return true;

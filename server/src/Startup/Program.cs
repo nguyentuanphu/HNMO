@@ -1525,6 +1525,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             await this.MoveSeasonNinePortsAsync().ConfigureAwait(false);
             await this.UseSharedAccountsAsync(loggerFactory, cancellationToken: CancellationToken.None).ConfigureAwait(false);
             await this.RecoverSharedCoinsAsync(contextProvider).ConfigureAwait(false);
+            await this.GiveMissedWelcomeCoinsAsync().ConfigureAwait(false);
         }
 
         await this.ReadSystemConfigurationAsync(contextProvider).ConfigureAwait(false);
@@ -1592,6 +1593,43 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         await sharedStore.EnsureSharedSchemaMigratedAsync(cancellationToken).ConfigureAwait(false);
         SharedAccountStore.Current = sharedStore;
         this._logger.Information("{Season}: accounts and coins are shared with Season 6.3 (database {Database}).", SeasonLabel, builder.Database);
+    }
+
+    /// <summary>
+    /// Once after the update to 1.0.8: the player accounts made since 11 December 2026 which got no welcome coins get
+    /// them now (i393). A failure never stops the server; the next start tries again.
+    /// </summary>
+    private async Task GiveMissedWelcomeCoinsAsync()
+    {
+        if (PersistenceContextProvider.ResolveConnectionString() is not { Length: > 0 } connectionString)
+        {
+            return;
+        }
+
+        if (HNMO.Web.AdminPanel.Services.WelcomeCoins.ReadOffer() is not { } offer)
+        {
+            this._logger.Warning("The host settings could not be read, so missed welcome coins wait for the next start.");
+            return;
+        }
+
+        try
+        {
+            var given = await PostgresMissedWelcomeCoins.GiveOnceAsync(
+                ConnectionConfigurator.SharedDatabaseConnectionString(connectionString, ConnectionConfigurator.HostSetsPoolSize<EntityDataContext>()),
+                offer.Amount,
+                offer.CoinType,
+                HNMO.Web.AdminPanel.Services.WelcomeCoins.GrantedBy,
+                HNMO.Web.AdminPanel.Services.WelcomeCoins.Reason,
+                HNMO.Persistence.Initialization.Updates.TestAccountsCleanup.SeededLoginNames.Concat(TestAccountRegistry.List())).ConfigureAwait(false);
+            if (given > 0)
+            {
+                this._logger.Information("{Count} accounts made since 11 December 2026 got the welcome coins they had missed ({Offer} each).", given, offer);
+            }
+        }
+        catch (Exception ex)
+        {
+            this._logger.Warning(ex, "Missed welcome coins could not be given; the next start tries again.");
+        }
     }
 
     private async Task RecoverSharedCoinsAsync(IPersistenceContextProvider contextProvider)
