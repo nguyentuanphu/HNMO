@@ -738,7 +738,7 @@ internal class CloningTests
             : null;
     }
 
-    private static bool IsReference(PropertyInfo property) => property.GetMethod!.IsVirtual && !property.PropertyType.IsValueType;
+    private static bool IsReference(PropertyInfo property) => property.GetMethod is { IsVirtual: true, IsFinal: false } && !property.PropertyType.IsValueType;
 
     private static bool IsNeverFound(PropertyInfo property)
     {

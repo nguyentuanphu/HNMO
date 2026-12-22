@@ -9,7 +9,7 @@ namespace HNMO.DataModel.Configuration;
 /// </summary>
 [AggregateRoot]
 [Cloneable]
-public partial class GameClientDefinition
+public partial class GameClientDefinition : IGameClientVersion
 {
     /// <summary>Gets or sets the season.</summary>
     public byte Season { get; set; }
@@ -25,6 +25,12 @@ public partial class GameClientDefinition
 
     /// <summary>Gets or sets the description.</summary>
     public string Description { get; set; } = string.Empty;
+
+    /// <inheritdoc />
+    byte[] IGameClientVersion.Version => this.Version ?? throw new InvalidOperationException("Version not initialized.");
+
+    /// <inheritdoc />
+    byte[] IGameClientVersion.Serial => this.Serial ?? throw new InvalidOperationException("Serial not initialized.");
 
     /// <inheritdoc />
     public override string ToString() => this.Description;

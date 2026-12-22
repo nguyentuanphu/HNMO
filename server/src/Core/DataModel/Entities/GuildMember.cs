@@ -26,4 +26,7 @@ public class GuildMember
 
     /// <summary>Gets or sets the id of the guild.</summary>
     public Guid GuildId { get; set; }
+
+    /// <summary>Gets or sets the position in the guild.</summary>
+    public GuildPosition Status { get; set; }
 }

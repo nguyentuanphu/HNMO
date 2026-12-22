@@ -9,7 +9,7 @@ namespace HNMO.DataModel.Configuration;
 /// </summary>
 [AggregateRoot]
 [Cloneable]
-public partial class ConnectServerDefinition
+public partial class ConnectServerDefinition : IConnectServerSettings
 {
     /// <summary>Gets or sets the id.</summary>
     public Guid Id { get; set; }
@@ -65,6 +65,12 @@ public partial class ConnectServerDefinition
 
     /// <summary>Gets or sets the maximum number of requests of the server list.</summary>
     public int MaxServerListRequests { get; set; }
+
+    /// <inheritdoc />
+    IGameClientVersion IConnectServerSettings.Client => this.Client ?? throw new InvalidOperationException("ConnectServerDefinition.Client not initialized.");
+
+    /// <inheritdoc />
+    byte[] IConnectServerSettings.CurrentPatchVersion => this.CurrentPatchVersion ?? throw new InvalidOperationException("Patch Version is not initialized");
 
     /// <summary>Sets the usual values. The ids, the description, the client and the port of the listener stay as they are.</summary>
     public void InitializeDefaults()

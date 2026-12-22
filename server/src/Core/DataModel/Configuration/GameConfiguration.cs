@@ -5,10 +5,11 @@
 namespace HNMO.DataModel.Configuration;
 
 using HNMO.AttributeSystem;
+using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration.Items;
 
 /// <summary>
-/// The configuration of the game. Its plug-in configurations are still missing.
+/// The configuration of the game.
 /// </summary>
 [AggregateRoot]
 [Cloneable]
@@ -191,6 +192,10 @@ public partial class GameConfiguration
     /// <summary>Gets the global base values of attributes.</summary>
     [MemberOfAggregate]
     public virtual ICollection<ConstValueAttribute> GlobalBaseAttributeValues { get; protected set; } = null!;
+
+    /// <summary>Gets the configurations of the plug-ins.</summary>
+    [MemberOfAggregate]
+    public virtual ICollection<PlugInConfiguration> PlugInConfigurations { get; protected set; } = null!;
 
     /// <summary>Gets the definitions of the mini games.</summary>
     [MemberOfAggregate]

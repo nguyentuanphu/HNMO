@@ -6,6 +6,7 @@ namespace HNMO.DataModel;
 
 using System.Collections;
 using HNMO.AttributeSystem;
+using HNMO.Core.PlugIns;
 using HNMO.DataModel.Attributes;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
@@ -18,7 +19,7 @@ using HNMO.DataModel.Entities;
 public static class GameConfigurationHelper
 {
     /// <summary>
-    /// The functions which list all objects of a type. The configurations of plug-ins are still missing.
+    /// The functions which list all objects of a type.
     /// </summary>
     public static readonly IReadOnlyDictionary<Type, Func<GameConfiguration, IEnumerable>> Enumerables = new Dictionary<Type, Func<GameConfiguration, IEnumerable>>
     {
@@ -67,6 +68,7 @@ public static class GameConfigurationHelper
             .OfType<PowerUpDefinitionValue>(),
         [typeof(SimpleElement)] = x => x.GetObjectsOf<PowerUpDefinitionValue>().Select(v => v.ConstantValue).OfType<SimpleElement>(),
         [typeof(MasterSkillRoot)] = x => x.MasterSkillRoots,
+        [typeof(PlugInConfiguration)] = x => x.PlugInConfigurations,
         [typeof(GameMapDefinition)] = x => x.Maps,
         [typeof(ExitGate)] = x => x.Maps.SelectMany(m => m.ExitGates),
         [typeof(EnterGate)] = x => x.Maps.SelectMany(m => m.EnterGates),

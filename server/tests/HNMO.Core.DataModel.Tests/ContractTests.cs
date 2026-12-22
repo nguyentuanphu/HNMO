@@ -53,7 +53,7 @@ internal class ContractTests
         Assert.That(types.Where(x => x.IsEnum).Select(EnumHeader), Is.EquivalentTo(Enums.Keys));
     }
 
-    /// <summary>DM-059 for the attributes and the slot numbers. The marks of the secret properties wait for their attribute.</summary>
+    /// <summary>DM-059 for the attributes and the slot numbers.</summary>
     /// <param name="header">The first line of the type in the catalog.</param>
     [TestCaseSource(nameof(TypeHeaders))]
     public void MembersMatchTheCatalog(string header)
@@ -68,8 +68,7 @@ internal class ContractTests
     {
         Assert.That(AwaitedTypes, Is.EquivalentTo(new[]
         {
-            "ClientLanguage", "GuildPosition", "IConnectServerSettings", "IGameClientVersion", "Interfaces.Guild", "IpResolverType",
-            "LetterHeader", "PlugInConfiguration", "SecretAttribute",
+            "IpResolverType", "Network.PlugIns.ClientLanguage",
         }));
     }
 

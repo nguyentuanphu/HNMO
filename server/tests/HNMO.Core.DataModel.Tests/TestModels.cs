@@ -121,6 +121,7 @@ internal class TestConfiguration : GameConfiguration
         this.MasterSkillRoots = [];
         this.MiniGameDefinitions = [];
         this.Monsters = [];
+        this.PlugInConfigurations = [];
         this.Skills = [];
         this.WarpList = [];
     }

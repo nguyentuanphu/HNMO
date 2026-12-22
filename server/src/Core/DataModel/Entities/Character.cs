@@ -106,6 +106,10 @@ public class Character
     [MemberOfAggregate]
     public virtual ICollection<CharacterQuestState> QuestStates { get; protected set; } = null!;
 
+    /// <summary>Gets the letters.</summary>
+    [MemberOfAggregate]
+    public virtual IList<LetterHeader> Letters { get; protected set; } = null!;
+
     /// <summary>Gets the effects which end at a certain time.</summary>
     [MemberOfAggregate]
     public virtual ICollection<CharacterTimedEffect> TimedEffects { get; protected set; } = null!;

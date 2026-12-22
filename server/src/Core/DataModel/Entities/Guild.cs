@@ -5,14 +5,17 @@
 namespace HNMO.DataModel.Entities;
 
 /// <summary>
-/// A guild. Its base class with the name is still missing.
+/// A guild.
 /// </summary>
 [AggregateRoot]
-public class Guild
+public class Guild : Interfaces.Guild
 {
     /// <summary>Gets or sets the id.</summary>
     public Guid Id { get; set; }
 
     /// <summary>Gets the members.</summary>
     public virtual ICollection<GuildMember> Members { get; protected set; } = null!;
+
+    /// <inheritdoc />
+    public override string ToString() => this.Name ?? "<Guild>";
 }

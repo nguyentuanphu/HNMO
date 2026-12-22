@@ -6,6 +6,7 @@ namespace HNMO.DataModel.Entities;
 
 using System.ComponentModel;
 using HNMO.AttributeSystem;
+using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
 
 /// <summary>
@@ -19,9 +20,11 @@ public class Account
     public string LoginName { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the hash of the password.</summary>
+    [Secret]
     public string PasswordHash { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the security code.</summary>
+    [Secret]
     public string SecurityCode { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the e-mail address.</summary>
@@ -49,6 +52,7 @@ public class Account
 
     /// <summary>Gets or sets the password of the vault.</summary>
     [HiddenAtCreation]
+    [Secret]
     public string VaultPassword { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the vault.</summary>
