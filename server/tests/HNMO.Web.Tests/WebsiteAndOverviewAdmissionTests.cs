@@ -80,7 +80,7 @@ public sealed class WebsiteAndOverviewAdmissionTests
             var seasonKeys = json.GetProperty("seasons").EnumerateArray().Select(s => s.GetProperty("id").GetString()).ToArray();
             Assert.That(seasonKeys, Is.EqualTo(new[] { expectedKey }), $"LauncherInfo must expose only [{expectedKey}] when S6 disabled");
 
-            var worldsResult = controller.GetWorlds() as OkObjectResult;
+            var worldsResult = await controller.GetWorldsAsync() as OkObjectResult;
             Assert.That(worldsResult, Is.Not.Null);
             var worldsJson = JsonSerializer.SerializeToElement(worldsResult!.Value, webJson);
             var worldKeys = worldsJson.GetProperty("worlds").EnumerateArray().Select(w => w.GetProperty("season").GetString()).ToArray();

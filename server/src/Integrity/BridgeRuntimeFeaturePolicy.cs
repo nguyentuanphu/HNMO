@@ -141,6 +141,10 @@ public static class BridgeRuntimeFeaturePolicy
                 overridePublicKeyPem: overridePublicKeyPem);
         }
 
+        IReadOnlyList<SeasonSwitchEntry>? cachedSwitches = LastValidPolicyByFile.TryGetValue(fullPath, out var priorValid)
+            ? priorValid.SeasonSwitches
+            : null;
+
         JsonObject? root;
         try
         {
@@ -158,7 +162,8 @@ public static class BridgeRuntimeFeaturePolicy
                     0,
                     null,
                     null,
-                    stateCorrupt: true);
+                    stateCorrupt: true,
+                    lastVerifiedSeasonSwitches: cachedSwitches);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -202,7 +207,8 @@ public static class BridgeRuntimeFeaturePolicy
                 prevRev,
                 prevGlobal,
                 prevDisabled,
-                stateCorrupt: true);
+                stateCorrupt: true,
+                lastVerifiedSeasonSwitches: cachedSwitches);
         }
 
         var policyNode = root["FeaturePolicy"] ?? root["featurePolicy"];
@@ -210,6 +216,8 @@ public static class BridgeRuntimeFeaturePolicy
         var clockHw = TryParseIsoUtc((root["FeaturePolicyClockHighWaterUtc"] ?? root["featurePolicyClockHighWaterUtc"])?.GetValue<string?>());
         var lastGlobal = ReadStringArray(root["LastVerifiedGlobalDisable"] ?? root["lastVerifiedGlobalDisable"]);
         var lastDisabled = ReadStringArray(root["LastVerifiedDisabledFeatures"] ?? root["lastVerifiedDisabledFeatures"]);
+        var persistedSwitches = ReadSeasonSwitches(root["LastVerifiedSeasonSwitches"] ?? root["lastVerifiedSeasonSwitches"]);
+        var mergedSwitches = MergeSeasonSwitches(cachedSwitches, persistedSwitches);
 
         var evaluated = SignedFeaturePolicyEvaluator.EvaluateEffective(
             policyNode,
@@ -221,7 +229,8 @@ public static class BridgeRuntimeFeaturePolicy
             rev,
             lastGlobal,
             lastDisabled,
-            stateCorrupt: false);
+            stateCorrupt: false,
+            lastVerifiedSeasonSwitches: mergedSwitches);
 
         if (evaluated.IsVerified || evaluated.Status == FeaturePolicyStatus.Expired)
         {
@@ -391,5 +400,68 @@ public static class BridgeRuntimeFeaturePolicy
         }
 
         return result;
+    }
+
+    private static IReadOnlyList<SeasonSwitchEntry> ReadSeasonSwitches(JsonNode? node)
+    {
+        if (node is not JsonArray array || array.Count == 0)
+        {
+            return [];
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<List<SeasonSwitchEntry>>(
+                array.ToJsonString(),
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? [];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
+
+    private static IReadOnlyList<SeasonSwitchEntry> MergeSeasonSwitches(
+        IReadOnlyList<SeasonSwitchEntry>? preferred,
+        IReadOnlyList<SeasonSwitchEntry>? fallback)
+    {
+        if ((preferred is null || preferred.Count == 0) && (fallback is null || fallback.Count == 0))
+        {
+            return [];
+        }
+
+        var bySeason = new Dictionary<string, SeasonSwitchEntry>(StringComparer.OrdinalIgnoreCase);
+        if (fallback is not null)
+        {
+            foreach (var entry in fallback)
+            {
+                if (entry is not null && !string.IsNullOrWhiteSpace(entry.Season))
+                {
+                    bySeason[entry.Season] = entry;
+                }
+            }
+        }
+
+        if (preferred is not null)
+        {
+            foreach (var entry in preferred)
+            {
+                if (entry is not null && !string.IsNullOrWhiteSpace(entry.Season))
+                {
+                    bySeason[entry.Season] = entry;
+                }
+            }
+        }
+
+        var ordered = new List<SeasonSwitchEntry>(bySeason.Count);
+        foreach (var season in SeasonSwitchEntry.CanonicalSeasons)
+        {
+            if (bySeason.TryGetValue(season, out var entry))
+            {
+                ordered.Add(entry);
+            }
+        }
+
+        return ordered;
     }
 }
