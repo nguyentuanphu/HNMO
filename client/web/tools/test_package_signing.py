@@ -684,7 +684,6 @@ class CreditAllowlistTests(unittest.TestCase):
         'home.html', 'index.html', 'account.html', 'topup.html', 'information.html',
         'guide.html', 'calculator.html', 'tracker.html', 'jewel-history.html', 'pvp-history.html',
     )
-    BRIDGE_CREDIT_HTML = ('control-recovery.html',)
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -732,7 +731,7 @@ class CreditAllowlistTests(unittest.TestCase):
             'save/brand.json',
             'save/custom-page.html',
         ]
-        for html in self.PUBLIC_CREDIT_HTML + self.BRIDGE_CREDIT_HTML:
+        for html in self.PUBLIC_CREDIT_HTML:
             extra_files.append(f'web/wwwroot/{html}')
         for rel in extra_files:
             path = folder / rel
@@ -780,7 +779,7 @@ class CreditAllowlistTests(unittest.TestCase):
                     'web/wwwroot/js/websiteThemeEntry.min.js',
                     'web/wwwroot/js/calculator.min.js',
                     'web/wwwroot/js/chunk-ABCD1234.js',
-                    *(f'web/wwwroot/{h}' for h in self.PUBLIC_CREDIT_HTML + self.BRIDGE_CREDIT_HTML),
+                    *(f'web/wwwroot/{h}' for h in self.PUBLIC_CREDIT_HTML),
                     *credit_extra,
                 }
                 for rel in sorted(expected_credit):

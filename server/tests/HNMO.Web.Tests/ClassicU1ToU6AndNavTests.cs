@@ -470,7 +470,7 @@ public sealed class ClassicU1ToU6AndNavTests
               "serviceInstalled": false,
               "backupTotalBytes": 0,
               "backups": [],
-              "disk": {"freeMb": 10240},
+              "disk": {"totalDriveBytes": 107374182400, "freeDriveBytes": 10737418240},
               "ports": {"web": 8080, "admin": 8098, "connectServer": 44706, "database": 5432},
               "realmStatuses": [
                 {"season":"s6","name":"Season 6.3","enabled":false,"running":false,"webReady":false,"state":"off","firstStartNote":false},

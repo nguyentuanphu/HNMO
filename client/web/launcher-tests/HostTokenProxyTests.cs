@@ -23,7 +23,6 @@ public class HostTokenProxyTests
     {
         var webRoot = Path.Combine(Path.GetTempPath(), "hnmo-hosttoken-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(webRoot);
-        await File.WriteAllTextAsync(Path.Combine(webRoot, "control-recovery.html"), "<!doctype html><title>recovery</title>");
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
         builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -39,9 +38,9 @@ public class HostTokenProxyTests
             using var handler = new HttpClientHandler { CookieContainer = new CookieContainer(), UseCookies = true, AllowAutoRedirect = false };
             using var visitor = new HttpClient(handler) { BaseAddress = new Uri(address) };
 
-            // The page loads (it is static), but no longer carries the secret.
+            // The control page is gone, and no answer carries the secret.
             var page = await visitor.GetAsync("/control");
-            Assert.That(page.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(page.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
             Assert.That(page.Headers.TryGetValues("Set-Cookie", out var pageCookies) ? pageCookies : [], Is.Empty);
 
             // Without the secret: no status/ports/settings/update/stop/logs/start/client-update/tunnel.
@@ -75,7 +74,7 @@ public class HostTokenProxyTests
                 Assert.That((await visitor.SendAsync(proxied)).StatusCode, Is.EqualTo(HttpStatusCode.Forbidden), hdrName);
             }
 
-            // HNMO's own link: the page trades the secret for the cookie, then status, settings and logs open.
+            // A program of this computer trades the secret for the cookie, then status, settings and logs open.
             using (var claim = new HttpRequestMessage(HttpMethod.Post, "/api/control/claim"))
             {
                 claim.Headers.Add(HostSetupSecret.HeaderName, Secret);

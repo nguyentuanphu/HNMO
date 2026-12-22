@@ -34,13 +34,16 @@ public sealed class BuildSeasonsPayloadTests
         });
     }
 
-    /// <summary>Verifies <c>s9</c>, <c>chat.s9</c>, and dependent <c>arena</c> are disabled when <c>Data_S9</c> is unavailable.</summary>
+    /// <summary>
+    /// Verifies <c>s9</c>, <c>chat.s9</c>, and dependent <c>arena</c> are disabled when <c>Data_S9</c> is unavailable
+    /// and Season 9 is Arena's only other season (i324: Arena needs any one of S6.3, S9 or Classic).
+    /// </summary>
     [Test]
     public void BuildSeasonsPayload_EnabledSeasonNineWithoutDataPack_ReportsFalseAndNullChatAndDisablesArena()
     {
         var options = new LauncherOptions
         {
-            SeasonSixEnabled = true,
+            SeasonSixEnabled = false,
             SeasonNineEnabled = true,
             ArenaEnabled = true,
             ClassicEnabled = false,

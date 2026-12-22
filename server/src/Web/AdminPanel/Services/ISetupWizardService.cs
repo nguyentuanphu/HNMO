@@ -14,7 +14,7 @@ using HNMO.Interfaces;
 
 /// <summary>
 /// Orchestrates loading, step validation/saving, Hub account link actions, skip/resume,
-/// and checklist synchronization for the post-login <c>/finish-setup</c> wizard.
+/// and checklist synchronization for the post-login <c>/finish-setup</c> 5-step wizard.
 /// </summary>
 public interface ISetupWizardService
 {
@@ -26,20 +26,20 @@ public interface ISetupWizardService
     /// <param name="state">The state to save.</param>
     void SaveChecklist(SetupWizardChecklistState state);
 
-    /// <summary>Loads the full 3-step wizard snapshot.</summary>
+    /// <summary>Loads the full 5-step wizard snapshot.</summary>
     /// <param name="isHostComputer">Whether the request originates directly from the host computer.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The loaded wizard snapshot.</returns>
     Task<SetupWizardSnapshot> LoadAsync(bool isHostComputer, CancellationToken cancellationToken = default);
 
-    /// <summary>Validates and saves Step 1 (Name &amp; Identity) and updates the checklist.</summary>
+    /// <summary>Validates and saves Step 2 (Brand &amp; Identity) and updates the checklist.</summary>
     /// <param name="draft">The brand draft.</param>
     /// <param name="isVi">Whether Vietnamese messages should be returned.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>Validation errors, or empty when saved.</returns>
     Task<IReadOnlyList<string>> SaveStep1BrandAsync(SetupWizardBrandDraft draft, bool isVi, CancellationToken cancellationToken = default);
 
-    /// <summary>Validates and saves Step 1 (Public Address &amp; optional Outbound Email) and updates the checklist.</summary>
+    /// <summary>Validates and saves Step 3 (Public Address &amp; optional Outbound Email) and updates the checklist.</summary>
     /// <param name="draft">The network and SMTP draft.</param>
     /// <param name="isHostComputer">Whether the caller is on the host computer.</param>
     /// <param name="isVi">Whether Vietnamese messages should be returned.</param>
@@ -55,7 +55,7 @@ public interface ISetupWizardService
     /// Safely checks website reachability and whether each enabled season's game port is open
     /// for the configured address (strictly SSRF-safe, bounded timeouts, no proxy/redirects).
     /// </summary>
-    /// <param name="network">Step 1 network settings (public address and internal web port).</param>
+    /// <param name="network">Step 3 network settings (public address and internal web port).</param>
     /// <param name="seasons">Active season flags determining which game ports to check.</param>
     /// <param name="isVi">Whether Vietnamese messages should be used.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
@@ -66,35 +66,35 @@ public interface ISetupWizardService
         bool isVi,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Sends a Step 1 optional SMTP verification test email to <paramref name="recipientEmail"/>.</summary>
+    /// <summary>Sends a Step 3 optional SMTP verification test email to <paramref name="recipientEmail"/>.</summary>
     /// <param name="recipientEmail">The destination email address.</param>
     /// <param name="isVi">Whether Vietnamese messages should be used.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The test send outcome.</returns>
     Task<SetupWizardSmtpTestResult> TestStep2SmtpAsync(string recipientEmail, bool isVi, CancellationToken cancellationToken = default);
 
-    /// <summary>Refreshes Step 2 Hub account link status.</summary>
+    /// <summary>Refreshes Step 1 Hub account link status.</summary>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The latest link status.</returns>
     Task<SetupWizardHubLinkStatus> RefreshHubLinkStatusAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>Starts a Step 2 Hub account PKCE sign-in flow.</summary>
+    /// <summary>Starts a Step 1 Hub account PKCE sign-in flow.</summary>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The start result.</returns>
     Task<SetupWizardHubLinkStartResult> StartHubLinkAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>Polls an active Step 2 Hub account link session.</summary>
+    /// <summary>Polls an active Step 1 Hub account link session.</summary>
     /// <param name="sessionId">The session identifier.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The poll result.</returns>
     Task<SetupWizardHubLinkPollResult> PollHubLinkAsync(string sessionId, CancellationToken cancellationToken = default);
 
-    /// <summary>Unlinks the Step 2 Hub account from this folder.</summary>
+    /// <summary>Unlinks the Step 1 Hub account from this folder.</summary>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The unlink result.</returns>
     Task<SetupWizardHubLinkUnlinkResult> UnlinkHubLinkAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>Validates and saves Step 2 active seasons and updates the checklist.</summary>
+    /// <summary>Validates and saves Step 1 active seasons and updates the checklist.</summary>
     /// <param name="draft">The seasons draft.</param>
     /// <param name="hubLink">Current Hub account link status.</param>
     /// <param name="isHostComputer">Whether the caller is on the host computer.</param>
@@ -108,17 +108,6 @@ public interface ISetupWizardService
         bool isVi,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Validates and saves Step 3 (Payments, Bank QR &amp; VIP) and updates the checklist.</summary>
-    /// <param name="draft">The payments draft.</param>
-    /// <param name="isVi">Whether Vietnamese messages should be returned.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>Validation errors, or empty when saved.</returns>
-    Task<IReadOnlyList<string>> SaveStep4PaymentsAsync(SetupWizardPaymentsDraft draft, bool isVi, CancellationToken cancellationToken = default);
-
-    /// <summary>Updates the VietQR preview SVG on <paramref name="draft"/> from its bank fields.</summary>
-    /// <param name="draft">The payments draft to update.</param>
-    void RefreshVietQrPreview(SetupWizardPaymentsDraft draft);
-
     /// <summary>
     /// Computes the server's Authorised JavaScript origins and Redirect URIs dynamically
     /// from <paramref name="publicAddress"/> and <paramref name="webPort"/> for the host's
@@ -130,10 +119,10 @@ public interface ISetupWizardService
     SetupWizardPlayerGoogleOAuthEndpoints ComputePlayerGoogleOAuthEndpoints(string? publicAddress, int webPort);
 
     /// <summary>
-    /// Validates and saves Step 3 optional player Google Sign-Up settings (<see cref="WebsiteConfiguration.GoogleClientId"/>)
+    /// Validates and saves Step 4 optional player Google Sign-In settings (<see cref="WebsiteConfiguration.GoogleClientId"/>)
     /// without ever offering or falling back to HNMO Hub's Google client.
     /// </summary>
-    /// <param name="draft">The player Google sign-up draft.</param>
+    /// <param name="draft">The player Google sign-in draft.</param>
     /// <param name="isVi">Whether Vietnamese messages should be returned.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>Validation errors, or empty when saved or skipped.</returns>
@@ -146,8 +135,8 @@ public interface ISetupWizardService
     /// Validates the host's own player Google OAuth Client ID and checks whether the local website portal
     /// exposes it at <c>/website/settings</c> / <c>/portal/google</c> (without using Hub's Google client).
     /// </summary>
-    /// <param name="draft">The player Google sign-up draft.</param>
-    /// <param name="network">Step 2 network settings (used for local portal port).</param>
+    /// <param name="draft">The player Google sign-in draft.</param>
+    /// <param name="network">Step 3 network settings (used for local portal port).</param>
     /// <param name="isVi">Whether Vietnamese messages should be returned.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>Test validation outcome.</returns>
@@ -157,15 +146,20 @@ public interface ISetupWizardService
         bool isVi,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Persists the current wizard step (1–3) for resume support.</summary>
-    /// <param name="step">The step index (1–3).</param>
+    /// <summary>Marks Step 5 (Safety &amp; backup review) complete in the checklist.</summary>
+    /// <param name="reviewed">Whether safety readiness was reviewed.</param>
+    /// <returns>The updated checklist state.</returns>
+    SetupWizardChecklistState SaveStep5Safety(bool reviewed = true);
+
+    /// <summary>Persists the current wizard step (1–5) for resume support.</summary>
+    /// <param name="step">The step index (1–5).</param>
     /// <returns>The updated checklist state.</returns>
     SetupWizardChecklistState SetCurrentStep(int step);
 
-    /// <summary>Marks the wizard completed and synchronizes checklist completion.</summary>
-    /// <param name="syncAllCompletedSteps">Whether to mark all 5 checklist items complete on finish.</param>
+    /// <summary>Marks the wizard finished without force-checking skipped checklist items.</summary>
+    /// <param name="syncAllCompletedSteps">Retained for compatibility; skipped checklist items are never force-checked.</param>
     /// <returns>The updated checklist state.</returns>
-    SetupWizardChecklistState CompleteWizard(bool syncAllCompletedSteps = true);
+    SetupWizardChecklistState CompleteWizard(bool syncAllCompletedSteps = false);
 
     /// <summary>Marks the wizard skipped/dismissed without clearing saved progress.</summary>
     /// <returns>The updated checklist state.</returns>
@@ -175,8 +169,16 @@ public interface ISetupWizardService
     /// <returns>The updated checklist state.</returns>
     SetupWizardChecklistState ResumeWizard();
 
+    /// <summary>Marks a one-time post-account-creation auto-open of <c>/finish-setup</c> as pending.</summary>
+    /// <returns>The updated checklist state.</returns>
+    SetupWizardChecklistState MarkFirstRunAutoOpenPending();
+
+    /// <summary>Clears the one-time first-run auto-open flag once the wizard has opened.</summary>
+    /// <returns>The updated checklist state.</returns>
+    SetupWizardChecklistState ConsumeFirstRunAutoOpen();
+
     /// <summary>Toggles an individual checklist item and persists immediately.</summary>
-    /// <param name="key">The checklist key (<c>gameName</c>, <c>webAddress</c>, <c>seasons</c>, <c>payments</c>, or <c>email</c>).</param>
+    /// <param name="key">The checklist key (<c>seasons</c>, <c>gameName</c>, <c>webAddress</c>, <c>email</c>, <c>safety</c>, or legacy <c>payments</c>).</param>
     /// <param name="value">The new checked value.</param>
     /// <returns>The updated checklist state.</returns>
     SetupWizardChecklistState ToggleChecklistItem(string key, bool value);
@@ -241,25 +243,7 @@ public interface ISetupWizardSeasonsAdapter
 }
 
 /// <summary>
-/// Adapter seam for Step 3 Payments, Bank QR &amp; VIP settings.
-/// </summary>
-public interface ISetupWizardPaymentsAdapter
-{
-    /// <summary>Loads current Bank Top-Up (VietQR) and VIP settings.</summary>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The payments draft.</returns>
-    Task<SetupWizardPaymentsDraft> LoadAsync(CancellationToken cancellationToken = default);
-
-    /// <summary>Validates and saves Bank Top-Up (VietQR) and VIP settings.</summary>
-    /// <param name="draft">The payments draft.</param>
-    /// <param name="isVi">Whether Vietnamese messages should be returned.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>Validation errors, or empty when saved.</returns>
-    Task<IReadOnlyList<string>> SaveAsync(SetupWizardPaymentsDraft draft, bool isVi, CancellationToken cancellationToken = default);
-}
-
-/// <summary>
-/// Adapter seam for testing Step 3 optional player Google Sign-Up without external network calls.
+/// Adapter seam for testing Step 4 optional player Google Sign-In without external network calls.
 /// </summary>
 public interface ISetupWizardPlayerGoogleTester
 {
@@ -302,6 +286,8 @@ public interface ISetupWizardReachabilityProber
 /// </summary>
 public sealed class SetupWizardChecklistState
 {
+    private HashSet<string> _dismissedHints = new(StringComparer.Ordinal);
+
     /// <summary>Gets or sets a value indicating whether brand and identity have been configured.</summary>
     public bool GameName { get; set; }
 
@@ -311,19 +297,25 @@ public sealed class SetupWizardChecklistState
     /// <summary>Gets or sets a value indicating whether active seasons have been configured.</summary>
     public bool Seasons { get; set; }
 
-    /// <summary>Gets or sets a value indicating whether payments, VietQR, or VIP have been configured.</summary>
+    /// <summary>Gets or sets a value indicating whether payments, VietQR, or VIP have been configured (retained for backward-compatible JSON deserialization only; never gates wizard completion).</summary>
     public bool Payments { get; set; }
 
     /// <summary>Gets or sets a value indicating whether outbound SMTP email has been configured.</summary>
     public bool Email { get; set; }
 
-    /// <summary>Gets or sets a value indicating whether the 3-step setup wizard was finished.</summary>
+    /// <summary>Gets or sets a value indicating whether safety and backup readiness have been reviewed.</summary>
+    public bool Safety { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the 5-step setup wizard was finished.</summary>
     public bool WizardCompleted { get; set; }
 
     /// <summary>Gets or sets a value indicating whether the host skipped or dismissed the setup wizard prompt.</summary>
     public bool WizardDismissed { get; set; }
 
-    /// <summary>Gets or sets the last visited wizard step (1–3) for resume support.</summary>
+    /// <summary>Gets or sets a value indicating whether a first-run host account creation should auto-open <c>/finish-setup</c> once.</summary>
+    public bool PendingFirstRunAutoOpen { get; set; }
+
+    /// <summary>Gets or sets the last visited wizard step (1–5) for resume support.</summary>
     public int CurrentStep { get; set; } = 1;
 
     /// <summary>
@@ -344,18 +336,34 @@ public sealed class SetupWizardChecklistState
     /// <summary>Gets or sets the UTC timestamp when the wizard was skipped or dismissed.</summary>
     public DateTime? DismissedAtUtc { get; set; }
 
+    /// <summary>
+    /// Gets or sets checklist item keys that the administrator explicitly unchecked,
+    /// preventing auto-configured hints from flipping them back on reload.
+    /// </summary>
+    public HashSet<string> DismissedHints
+    {
+        get => this._dismissedHints;
+        set => this._dismissedHints = value is null
+            ? new(StringComparer.Ordinal)
+            : new(value, StringComparer.Ordinal);
+    }
+
     /// <summary>Gets the count of completed checklist items (0–5).</summary>
     [JsonIgnore]
     public int CompletedCount =>
-        (this.GameName ? 1 : 0)
+        (this.Seasons ? 1 : 0)
+        + (this.GameName ? 1 : 0)
         + (this.WebAddress ? 1 : 0)
-        + (this.Seasons ? 1 : 0)
-        + (this.Payments ? 1 : 0)
-        + (this.Email ? 1 : 0);
+        + (this.Email ? 1 : 0)
+        + (this.Safety ? 1 : 0);
 
     /// <summary>Gets a value indicating whether the dashboard should highlight the wizard launch prompt.</summary>
     [JsonIgnore]
     public bool ShouldPromptWizard => !this.WizardCompleted && !this.WizardDismissed;
+
+    /// <summary>Gets a value indicating whether Dashboard should auto-open the wizard right after first host account creation.</summary>
+    [JsonIgnore]
+    public bool ShouldAutoOpenOnFirstRun => this.PendingFirstRunAutoOpen && this.ShouldPromptWizard;
 
     /// <summary>Creates a shallow copy of this checklist state.</summary>
     /// <returns>A cloned instance.</returns>
@@ -366,14 +374,17 @@ public sealed class SetupWizardChecklistState
         Seasons = this.Seasons,
         Payments = this.Payments,
         Email = this.Email,
+        Safety = this.Safety,
         WizardCompleted = this.WizardCompleted,
         WizardDismissed = this.WizardDismissed,
-        CurrentStep = Math.Clamp(this.CurrentStep, 1, 3),
+        PendingFirstRunAutoOpen = this.PendingFirstRunAutoOpen,
+        CurrentStep = Math.Clamp(this.CurrentStep, 1, 5),
         ClassicSelected = this.ClassicSelected,
         PlayerGoogleSkipped = this.PlayerGoogleSkipped,
         PlayerGoogleConfigured = this.PlayerGoogleConfigured,
         CompletedAtUtc = this.CompletedAtUtc,
         DismissedAtUtc = this.DismissedAtUtc,
+        DismissedHints = new(this.DismissedHints, StringComparer.Ordinal),
     };
 }
 
@@ -530,79 +541,48 @@ public sealed class SetupWizardSeasonsDraft
         + (this.ClassicEnabled ? 1 : 0);
 }
 
-/// <summary>Step 3 draft model for Bank Top-Ups (VietQR) and VIP Tiers.</summary>
-public sealed class SetupWizardPaymentsDraft
-{
-    /// <summary>Gets or sets a value indicating whether bank transfer top-ups (VietQR) are active.</summary>
-    public bool BankTopUpsEnabled { get; set; }
-
-    /// <summary>Gets or sets the primary bank BIN (6 digits).</summary>
-    public string BankBin { get; set; } = string.Empty;
-
-    /// <summary>Gets or sets the primary bank account number.</summary>
-    public string BankAccountNumber { get; set; } = string.Empty;
-
-    /// <summary>Gets or sets the default bank account holder name.</summary>
-    public string BankAccountHolder { get; set; } = string.Empty;
-
-    /// <summary>Gets or sets the VND amount per coin.</summary>
-    public int VndPerCoin { get; set; } = 1000;
-
-    /// <summary>Gets or sets the minimum top-up in VND.</summary>
-    public int MinimumVnd { get; set; } = 10000;
-
-    /// <summary>Gets or sets the coin currency granted for bank top-ups.</summary>
-    public CashShopCoinType BankCoinType { get; set; } = CashShopCoinType.WCoinC;
-
-    /// <summary>Gets or sets the 2–10 character transfer description prefix.</summary>
-    public string TransferPrefix { get; set; } = "HNMO";
-
-    /// <summary>Gets or sets the number of additional bank accounts preserved on the full Bank Top-ups page.</summary>
-    public int ExtraBankAccountCount { get; set; }
-
-    /// <summary>Gets or sets the rendered VietQR preview SVG markup, when bank details are valid.</summary>
-    public string? PreviewQrSvg { get; set; }
-
-    /// <summary>Gets or sets the caption shown beneath the VietQR preview.</summary>
-    public string PreviewQrCaption { get; set; } = string.Empty;
-
-    /// <summary>Gets or sets a value indicating whether the VIP Tiers &amp; Coins plug-in is enabled.</summary>
-    public bool VipEnabled { get; set; }
-
-    /// <summary>Gets or sets the count of configured VIP tiers.</summary>
-    public int VipLevelCount { get; set; }
-
-    /// <summary>Gets or sets the localized summary of configured VIP tiers.</summary>
-    public string VipSummaryText { get; set; } = string.Empty;
-}
-
-/// <summary>Combined snapshot loaded by the <c>/finish-setup</c> wizard.</summary>
+/// <summary>Combined snapshot loaded by the <c>/finish-setup</c> 5-step wizard.</summary>
 public sealed class SetupWizardSnapshot
 {
     /// <summary>Gets or sets the shared checklist and wizard progress state.</summary>
     public SetupWizardChecklistState Checklist { get; set; } = new();
 
-    /// <summary>Gets or sets Step 1 brand fields.</summary>
-    public SetupWizardBrandDraft Brand { get; set; } = new();
-
-    /// <summary>Gets or sets Step 2 public address and SMTP fields.</summary>
-    public SetupWizardNetworkAndMailDraft NetworkAndMail { get; set; } = new();
-
-    /// <summary>Gets or sets Step 3 Hub account link status.</summary>
+    /// <summary>Gets or sets Step 1 Hub account link status.</summary>
     public SetupWizardHubLinkStatus HubLink { get; set; } = new(false, null, null, [], null, "unlinked", false);
 
-    /// <summary>Gets or sets Step 3 seasons selection.</summary>
+    /// <summary>Gets or sets Step 1 seasons selection.</summary>
     public SetupWizardSeasonsDraft Seasons { get; set; } = new();
 
-    /// <summary>Gets or sets Step 3 optional player Google Sign-Up settings.</summary>
+    /// <summary>Gets or sets Step 2 brand fields.</summary>
+    public SetupWizardBrandDraft Brand { get; set; } = new();
+
+    /// <summary>Gets or sets Step 3 public address and SMTP fields.</summary>
+    public SetupWizardNetworkAndMailDraft NetworkAndMail { get; set; } = new();
+
+    /// <summary>Gets or sets Step 4 optional player Google Sign-In settings.</summary>
     public SetupWizardPlayerGoogleDraft PlayerGoogle { get; set; } = new();
 
-    /// <summary>Gets or sets Step 3 payments, VietQR, and VIP settings.</summary>
-    public SetupWizardPaymentsDraft Payments { get; set; } = new();
+    /// <summary>Gets or sets Step 5 safety and backup readiness summary.</summary>
+    public SetupWizardSafetyStatus Safety { get; set; } = new(false, null, null, 0, false, false);
 
     /// <summary>Gets or sets a value indicating whether the request came directly from the host computer.</summary>
     public bool IsHostComputer { get; set; }
 }
+
+/// <summary>Step 5 safety and backup readiness summary shown before completing the wizard.</summary>
+/// <param name="HasBackup">Whether at least one backup archive was found in the host save folder.</param>
+/// <param name="LastBackupFileName">Newest backup archive filename, if any.</param>
+/// <param name="LastBackupCreatedSydney">Formatted Sydney timestamp of the newest backup, if any.</param>
+/// <param name="LastBackupSizeBytes">Size in bytes of the newest backup, if any.</param>
+/// <param name="TwoFactorEnabled">Whether the current signed-in admin has 2FA enabled.</param>
+/// <param name="HasAdminContext">Whether an admin account context was available to inspect.</param>
+public sealed record SetupWizardSafetyStatus(
+    bool HasBackup,
+    string? LastBackupFileName,
+    string? LastBackupCreatedSydney,
+    long LastBackupSizeBytes,
+    bool TwoFactorEnabled,
+    bool HasAdminContext);
 
 /// <summary>Result of sending an optional SMTP verification test message.</summary>
 /// <param name="Succeeded">Whether the SMTP send succeeded.</param>

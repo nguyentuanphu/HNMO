@@ -99,8 +99,11 @@ public partial class Licence : ComponentBase, IDisposable
     /// <summary>Gets a value indicating whether the paid plans are shown: on a paid plan or while a payment waits.</summary>
     private bool ShowPlans => !this.IsFree || this.Waiting;
 
+    /// <summary>Gets a value indicating whether this computer holds a verified developer-machine exemption from the folder limit.</summary>
+    private bool DeveloperMachineExempt => DeveloperHub.IsDeveloperMachineExempt();
+
     /// <summary>Gets a value indicating whether the HNMO developer keeps folders to the plan's count on this computer.</summary>
-    private bool FolderLimitOn => DeveloperHub.FolderLimitEnforced(DateTime.UtcNow);
+    private bool FolderLimitOn => DeveloperHub.FolderLimitEnforced();
 
     /// <inheritdoc />
     public void Dispose()
