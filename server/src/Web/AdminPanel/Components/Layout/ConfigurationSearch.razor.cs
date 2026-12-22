@@ -234,7 +234,7 @@ public partial class ConfigurationSearch : IDisposable
     {
         this._searchEntries = Array.Empty<ConfigurationSearchEntry>();
         this._searchResults.Clear();
-        await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(false);
+        await this._language.InvokeAsync(this.InvokeAsync, this.StateHasChanged).ConfigureAwait(false);
     }
 
     private async Task UpdateSearchResultsAsync()

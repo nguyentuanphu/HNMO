@@ -22,7 +22,7 @@ using Microsoft.Extensions.DependencyInjection;
 /// </summary>
 public partial class CloudflareTunnelCard : ComponentBase, IDisposable
 {
-    private readonly PageLanguage _language = new();
+    private readonly HNMO.Web.Shared.Services.PageLanguage _language = new();
 
     private CloudflaredTunnelStatusDto? _status;
     private string _mode = "quick";

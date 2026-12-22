@@ -29,7 +29,7 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 public partial class Index : IDisposable
 {
-    private readonly PageLanguage _language = new();
+    private readonly HNMO.Web.Shared.Services.PageLanguage _language = new();
 
     private IList<IManageableServer> _servers = [];
 

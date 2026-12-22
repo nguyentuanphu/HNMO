@@ -40,6 +40,8 @@
 </table>
 
 @code {
+    private readonly HNMO.Web.Shared.Services.PageLanguage _language = new();
+
 
     /// <summary>
     /// Gets or sets the map controller.
@@ -123,6 +125,6 @@
 
     private void OnPlayersChanged(object? sender, EventArgs e)
     {
-        _ = this.InvokeAsync(this.StateHasChanged);
+        _ = this._language.InvokeAsync(this.InvokeAsync, this.StateHasChanged);
     }
 }

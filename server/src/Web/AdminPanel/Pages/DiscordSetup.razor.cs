@@ -33,7 +33,7 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 public partial class DiscordSetup : IDisposable
 {
-    private readonly PageLanguage _language = new();
+    private readonly HNMO.Web.Shared.Services.PageLanguage _language = new();
 
     /// <summary>
     /// Keeps status refreshes from creating excessive Discord requests.

@@ -523,7 +523,7 @@ public partial class NavMenu : IDisposable
 
         try
         {
-            await this.InvokeAsync(() =>
+            await this._language.InvokeAsync(this.InvokeAsync, () =>
             {
                 if (this._isDisposed)
                 {

@@ -180,6 +180,32 @@ public class IndexPageTests
         }
     }
 
+    /// <summary>The chart of the online players is drawn again every five minutes from the background; it keeps the page's language.</summary>
+    [Test]
+    public void TheOnlinePlayersChartKeepsItsLanguage()
+    {
+        var (culture, uiCulture) = (CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture);
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+            using var context = CreateContext(isAdministrator: false);
+            var chart = context.Render<HNMO.Web.AdminPanel.Components.Dashboard.OnlinePlayersChart>();
+            var title = chart.Find("h2").TextContent;
+            var draws = chart.RenderCount;
+
+            CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+            Assert.That(title, Is.Not.EqualTo(Resources.DashboardOnlineHistory));
+            context.Services.GetRequiredService<OnlinePlayerHistory>().TakeSample();
+
+            chart.WaitForState(() => chart.RenderCount > draws);
+            Assert.That(chart.Find("h2").TextContent, Is.EqualTo(title));
+        }
+        finally
+        {
+            (CultureInfo.CurrentCulture, CultureInfo.CurrentUICulture) = (culture, uiCulture);
+        }
+    }
+
     /// <summary>The host section (the former Host page, i045) is on the Dashboard for administrators only.</summary>
     /// <param name="isAdministrator">Whether the person is an Administrator.</param>
     [TestCase(true)]

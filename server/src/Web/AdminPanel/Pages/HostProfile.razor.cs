@@ -32,7 +32,7 @@ using QRCoder;
 /// </summary>
 public partial class HostProfile : ComponentBase, IDisposable
 {
-    private readonly PageLanguage _language = new();
+    private readonly HNMO.Web.Shared.Services.PageLanguage _language = new();
 
     private const string PhoneReachSection = "hostPhoneReach";
     private HostBrandSettings _brand = new();
