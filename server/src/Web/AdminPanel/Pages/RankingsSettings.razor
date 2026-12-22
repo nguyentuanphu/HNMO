@@ -17,20 +17,6 @@
         <li>@this.L("Cache duration keeps database queries light when many players open the leaderboard simultaneously.", "Thời gian lưu đệm giúp giảm tải truy vấn cơ sở dữ liệu khi nhiều người mở bảng xếp hạng cùng lúc.")</li>
     </ul>
 </PageHelp>
-    <div class="btn-group btn-group-sm" role="group" aria-label="Language">
-        <button type="button"
-                class="btn @(this._isVi ? "btn-outline-secondary" : "btn-primary")"
-                title="Switch interface to English"
-                @onclick="() => this.SetLanguage(false)">
-            EN
-        </button>
-        <button type="button"
-                class="btn @(this._isVi ? "btn-primary" : "btn-outline-secondary")"
-                title="Chuyển giao diện sang tiếng Việt"
-                @onclick="() => this.SetLanguage(true)">
-            VI
-        </button>
-    </div>
 </div>
 
 

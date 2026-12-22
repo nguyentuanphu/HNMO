@@ -19,6 +19,11 @@ public interface IPersistenceContextProvider
     IRepositoryProvider RepositoryProvider { get; }
 
     /// <summary>
+    /// Gets a value indicating whether this provider is backed by an in-memory store (demo/tests) rather than a persistent database.
+    /// </summary>
+    bool IsInMemory => false;
+
+    /// <summary>
     /// Creates a new context which doesn't use any caching.
     /// </summary>
     /// <returns>The newly created context.</returns>

@@ -8,12 +8,15 @@ using System.Globalization;
 using System.IO;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic;
 using HNMO.GameLogic.ServerImporter;
 using HNMO.Persistence;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components.Toast;
 using HNMO.Web.Shared.Services;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
@@ -48,9 +51,9 @@ public partial class ImportServer : ComponentBase
     private LegacyImportPreview? _preview;
     private List<LegacyImportBackupSnapshot> _backups = [];
     private string _backupDirectory = string.Empty;
-    private bool _isVi;
     private bool _isBusy;
     private string? _statusMessage;
+    private string? _statusDetail;
     private bool _statusIsError;
 
     [Inject]
@@ -68,27 +71,65 @@ public partial class ImportServer : ComponentBase
     [Inject]
     private ILogger<ImportServer> Logger { get; set; } = null!;
 
+    [Inject]
+    private IServiceProvider ServiceProvider { get; set; } = null!;
+
+    private bool IsHostComputer =>
+        this.ServiceProvider.GetService<IHttpContextAccessor>()?.HttpContext is { } http
+        && HostComputerRequest.IsFromHostComputer(http);
+
+    private static bool IsVi =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
     /// <inheritdoc />
     protected override void OnInitialized()
     {
-        this._isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+        if (!this.IsHostComputer)
+        {
+            return;
+        }
         var savePath = this.HostSettingsService.Load().SavePath;
         this._backupDirectory = Path.GetFullPath(Path.Combine(string.IsNullOrWhiteSpace(savePath) ? "../save" : savePath, "import-backups"));
         this.RefreshBackups();
     }
 
-    private string L(string en, string vi) => this._isVi ? vi : en;
-
-    private void SetLanguage(bool vi) => this._isVi = vi;
+    private string L(string en, string vi) => IsVi ? vi : en;
 
     private void RefreshBackups()
     {
         this._backups = LegacyImportBackupSnapshot.ListAll(this._backupDirectory);
     }
 
+    private string ScrubImportError(string message) =>
+        FolderSeatStatus.ScrubPaths(
+            message,
+            this._options.FolderPath,
+            this._backupDirectory,
+            this.HostSettingsService.SettingsFilePath);
+
+    private void SetStatusError(string rawMessage, bool showToast = false)
+    {
+        var scrubbed = this.ScrubImportError(rawMessage);
+        this._statusIsError = true;
+        this._statusMessage = scrubbed;
+        this._statusDetail = this.IsHostComputer && !string.Equals(scrubbed, rawMessage, StringComparison.Ordinal)
+            ? rawMessage
+            : null;
+        if (showToast)
+        {
+            this.ToastService.ShowError(scrubbed);
+        }
+    }
+
     private async Task RunDryRunAsync()
     {
+        if (!this.IsHostComputer)
+        {
+            return;
+        }
+
         this._statusMessage = null;
+        this._statusDetail = null;
         this._statusIsError = false;
 
         var hasFolder = !string.IsNullOrWhiteSpace(this._options.FolderPath);
@@ -104,10 +145,13 @@ public partial class ImportServer : ComponentBase
 
         if (hasFolder && !Directory.Exists(this._options.FolderPath.Trim()))
         {
+            var trimmedFolder = this._options.FolderPath.Trim();
+            var folderName = FolderSeatStatus.DisplayNameOf(trimmedFolder);
             this._statusIsError = true;
             this._statusMessage = this.L(
-                $"Folder not found: {this._options.FolderPath}",
-                $"Không tìm thấy thư mục: {this._options.FolderPath}");
+                $"Folder not found: {folderName}",
+                $"Không tìm thấy thư mục: {folderName}");
+            this._statusDetail = FolderSeatStatus.LooksLikeFullPath(trimmedFolder) ? trimmedFolder : null;
             return;
         }
 
@@ -150,9 +194,7 @@ public partial class ImportServer : ComponentBase
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Dry-run server import failed.");
-            this._statusIsError = true;
-            this._statusMessage = ex.Message;
-            this.ToastService.ShowError(ex.Message);
+            this.SetStatusError(ex.Message, showToast: true);
         }
         finally
         {
@@ -162,13 +204,14 @@ public partial class ImportServer : ComponentBase
 
     private async Task ApplyImportAsync()
     {
-        if (this._preview is null)
+        if (!this.IsHostComputer || this._preview is null)
         {
             return;
         }
 
         this._isBusy = true;
         this._statusMessage = null;
+        this._statusDetail = null;
         this._statusIsError = false;
         try
         {
@@ -194,9 +237,7 @@ public partial class ImportServer : ComponentBase
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Server import apply failed.");
-            this._statusIsError = true;
-            this._statusMessage = ex.Message;
-            this.ToastService.ShowError(ex.Message);
+            this.SetStatusError(ex.Message, showToast: true);
         }
         finally
         {
@@ -206,8 +247,14 @@ public partial class ImportServer : ComponentBase
 
     private async Task UndoBackupAsync(string backupId)
     {
+        if (!this.IsHostComputer)
+        {
+            return;
+        }
+
         this._isBusy = true;
         this._statusMessage = null;
+        this._statusDetail = null;
         this._statusIsError = false;
         try
         {
@@ -231,9 +278,7 @@ public partial class ImportServer : ComponentBase
         catch (Exception ex)
         {
             this.Logger.LogError(ex, "Undo backup {BackupId} failed.", backupId);
-            this._statusIsError = true;
-            this._statusMessage = ex.Message;
-            this.ToastService.ShowError(ex.Message);
+            this.SetStatusError(ex.Message, showToast: true);
         }
         finally
         {

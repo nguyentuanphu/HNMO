@@ -66,7 +66,7 @@ START
   The log (what the old window showed): the admin panel's "Server log" page, or
   save/logs (launcher.log, server.log, database.log).
 
-  The website opens in your browser at http://localhost:8080/ when it's ready: server
+  When HNMO is ready, open the website in your browser at http://localhost:8080/: server
   information, rankings, the event schedule, accounts. The game loads in the background;
   "Enter the game" starts it (also at http://localhost:8080/index.html). The very
   first start sets up the save game and takes up to a few minutes.
@@ -83,7 +83,9 @@ PLAY ON IPHONE (TAILSCALE)
   Open System Settings → Privacy & Security and choose Open Anyway for Start HNMO.
   (Tiếng Việt: Mở Cài đặt hệ thống → Quyền riêng tư & Bảo mật → Vẫn mở cho Start HNMO.)
   Admin panel (Server control): http://127.0.0.1:8095/server-control (Start/Stop/Restart each realm and service, logs, backups, startup).
-  On Windows, right-click the HNMO icon next to the clock > Open the admin panel. On first run, HNMO opens http://127.0.0.1:8095/create-host-account; if the admin panel cannot start, http://localhost:8080/control opens the recovery page (otherwise it redirects straight to Server control).
+  On Windows, right-click the HNMO icon next to the clock > Open the admin panel (or click Sign up in the HNMO host window on first run). On first run, the sign-up link opens http://127.0.0.1:8095/create-host-account.
+  If a restore or an update stopped halfway and the realms can't start: on Windows press "Get my data back" in the HNMO window; on Linux/macOS run ./start-hnmo.sh --rescue while HNMO is running.
+  (Tiếng Việt: Nếu khôi phục hoặc cập nhật bị dừng giữa chừng: trên Windows bấm "Lấy lại dữ liệu" trong cửa sổ HNMO; trên Linux/macOS chạy ./start-hnmo.sh --rescue khi HNMO đang chạy.)
   Windows 11 "Smart App Control blocked a file": Windows marks everything that came from
   the internet. Before unzipping: right-click HNMO.zip, Properties, tick "Unblock", OK,
   then Extract All again. Already unzipped: open PowerShell in the HNMO folder and run
@@ -102,10 +104,10 @@ ACCOUNTS AND COINS
   - Create an account: new accounts get free cash shop coins.
   - My coins: shows an account's coins.
   First, once, on the host computer:
-    1. On first start, HNMO opens http://127.0.0.1:8095/create-host-account in your browser (via the starting progress page) to
-       create the host account: sign in with Google first, or expand the offline option for a name and password of 12 or more
-       characters. Nothing is made for you. Once created, it signs you in and opens the setup wizard
-       (http://127.0.0.1:8095/finish-setup), where e-mail, contact, game address, and server brand are configured.
+    1. On first start, no browser opens automatically. On Windows, click "Sign up" (or the offline host link) in the HNMO host window;
+       on Linux/macOS, open the sign-up link printed in your terminal (run ./start-hnmo.sh to print it) to create the host account:
+       sign in with Google first, or use the offline link for a name and password of 12 or more characters. Nothing is made for you.
+       Once created, it signs you in and opens the setup wizard (http://127.0.0.1:8095/finish-setup), where e-mail, contact, game address, and server brand are configured.
        No browser on this computer? With HNMO running: ./start-hnmo.sh --create-admin --email you@example.com
        (Start HNMO.bat --create-admin --email ... on Windows); it asks for the password. A lost password:
        ./start-hnmo.sh --reset-admin-password (only works on this computer, as the user that started HNMO).
@@ -142,11 +144,12 @@ UPDATES
   What happened is in save/logs/update.log; the backup is in save/backups.
 
 PLAYERS AT ONCE
-  The Free plan lets up to 10 players be in the game at once, Season 6.3, Season 9 and the
-  Arena together (an account playing in two of them counts once). A paid plan raises that:
-  admin panel, "Server plan". A plan file from the owner (license.hnmo) works too: put it
-  next to "Start HNMO" and restart. The server's log says what it allows ("HNMO license: ...")
-  and this computer's id, which the owner needs for a plan tied to this computer.
+  The Community plan lets up to 10 players be in the game at once, Season 6.3, Season 9,
+  the Arena and Classic 0.97d together (an account playing in two of them counts once);
+  see "Server plan" in the admin panel. A plan file from the owner (license.hnmo) works too:
+  put it next to "Start HNMO" and restart. The server's log says what it allows
+  ("HNMO license: ...") and this computer's id, which the owner needs for a plan tied to
+  this computer.
 
 PLAY WITH FRIENDS
   One person runs this folder (the host); friends need only a web browser.

@@ -167,16 +167,15 @@ public class PlugInAuditBugTests
     }
 
     /// <summary>
-    /// The entity framework context throws instead of returning false when a save is rejected: the clear must be undone
-    /// the same way (master skills, points, coins, zen, receipt), the player is told, and a later successful save
-    /// leaves exactly the restored master skills and no coin receipt.
+    /// A pre-commit <see cref="PersistenceConflictException"/> (and deterministic EF <see cref="InvalidOperationException"/>)
+    /// undoes the master skill reset (skills, points, coins, zen, receipt), tells the player, and leaves a later successful save clean.
     /// </summary>
     [Test]
     public async ValueTask JewelBankClearMasterThrowingSaveRestoresStateAndLaterSaveIsCleanAsync()
     {
         var stateFile = Path.Combine(this._tempDir, "state.json");
         var jbCfg = new JewelBankConfiguration { FileName = stateFile, AllowClearMasterSkills = true, ClearMasterZen = 1000, ClearMasterCoins = 50, ClearMasterCoinType = CashShopCoinType.WCoinC };
-        var gameContext = this.CreateFailingSaveGameContext(out var rawProvider, SaveMode.Throw);
+        var gameContext = this.CreateFailingSaveGameContext(out var rawProvider, SaveMode.Conflict);
         var plugIn = new JewelBankPlugIn { Configuration = jbCfg };
         gameContext.PlugInManager.RegisterPlugInAtPlugInPoint<GameLogic.PlugIns.IPlayerStateChangedPlugIn>(plugIn);
 
@@ -306,15 +305,33 @@ public class PlugInAuditBugTests
         var accountId = player.Account.GetId();
         var opA = Guid.NewGuid();
         var opB = Guid.NewGuid();
+        var gateDisconnect = false;
+        var noticeEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseDisconnect = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!)
+            .Setup(v => v.ShowMessageAsync(It.IsAny<string>(), It.IsAny<MessageType>()))
+            .Returns(async () =>
+            {
+                if (System.Threading.Volatile.Read(ref gateDisconnect))
+                {
+                    System.Threading.Volatile.Write(ref gateDisconnect, false);
+                    noticeEntered.TrySetResult();
+                    await releaseDisconnect.Task.ConfigureAwait(false);
+                }
+            });
+
         AssetOperationCommitter.SetUncertainForTests(accountId, opA, DateTime.UtcNow);
         try
         {
             await plugIn.ClearMasterSkillsAsync(player, fromPanel: true).ConfigureAwait(false);
 
             // Even if MarkOutcomeLost is invoked with a second operation ID while opA is active, opA stays protected.
+            // Gate DisconnectWithoutSave's ShowMessageAsync so SelectedCharacter stays attached until after SavesDisabled is tested.
+            System.Threading.Volatile.Write(ref gateDisconnect, true);
             AssetOperationCommitter.MarkOutcomeLost(
                 player,
                 new AssetOperationRequest(opB, accountId, "clear-master", AssetOperationCommitter.PayloadHash("b"), "jewel-bank", "test", []));
+            await noticeEntered.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
             AssetOperationCommitter.ClearUncertain(accountId, opB);
 
             var uncertainAfterClearB = AssetOperationCommitter.IsUncertain(accountId);
@@ -335,11 +352,20 @@ public class PlugInAuditBugTests
                 Assert.That(character.LearnedSkills.Count(s => s.Skill?.MasterDefinition is not null), Is.EqualTo(1));
             });
 
+            releaseDisconnect.TrySetResult();
+            if (player.DisconnectWithoutSaveTask is { } disconnectTask)
+            {
+                await disconnectTask.ConfigureAwait(false);
+            }
+
+            Assert.That(character.Inventory!.Money, Is.EqualTo(5000));
+
             using var verifyCtx = rawProvider.CreateNewContext();
             Assert.That(await verifyCtx.GetAsync<CashShopCoinGrant>().ConfigureAwait(false), Is.Empty);
         }
         finally
         {
+            releaseDisconnect.TrySetResult();
             if (player.DisconnectWithoutSaveTask is { } disconnectTask)
             {
                 await disconnectTask.ConfigureAwait(false);
@@ -553,6 +579,7 @@ public class PlugInAuditBugTests
     private enum SaveMode
     {
         ReturnFalse,
+        Conflict,
         Throw,
         ThrowTimeout,
         Pass,
@@ -592,6 +619,7 @@ public class PlugInAuditBugTests
                 // The entity framework context throws when the database rejects a save (e.g. a value too long for its column).
                 return this.Mode switch
                 {
+                    SaveMode.Conflict => throw new PersistenceConflictException(new InvalidOperationException("Simulated pre-commit conflict.")),
                     SaveMode.Throw => throw new InvalidOperationException("Simulated database save failure."),
                     SaveMode.ThrowTimeout => throw new TimeoutException("Simulated lost commit acknowledgement."),
                     _ => new ValueTask<bool>(false),

@@ -45,7 +45,13 @@ public partial class Index : IDisposable
 
     private string _selectedTimeZoneId = string.Empty;
 
-    private string? _timeZoneNotice;
+    private bool _timeZoneSaved;
+
+    private string? TimeZoneNotice => this._timeZoneSaved
+        ? CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+            ? "Đã lưu múi giờ. Hãy khởi động lại các máy chủ game để áp dụng lịch mới."
+            : "Timezone saved. Restart the game servers for schedule changes to take effect."
+        : null;
 
     private WeeklyAdminGiftReport? _weeklyAdminGifts;
     private string? _auditChainWarning;
@@ -57,6 +63,19 @@ public partial class Index : IDisposable
     private bool _showBannedWordsMigrationNotice;
 
     private IReadOnlyCollection<TimeZoneInfo> _timeZones = [];
+
+    private AdminUserUiPreferencesService? _uiPrefs;
+
+    private string? _currentUserKey;
+
+    private bool _isAdministrator;
+
+    private bool _showAdvancedTools;
+
+    private bool _isDisposed;
+
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
 
     [Inject]
     private IServerProvider ServerProvider { get; set; } = null!;
@@ -76,6 +95,12 @@ public partial class Index : IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
+        this._isDisposed = true;
+        if (this._uiPrefs is not null)
+        {
+            this._uiPrefs.Changed -= this.OnUiPreferencesChanged;
+        }
+
         this.ServerProvider.PropertyChanged -= this.OnServerProviderPropertyChanged;
         this.UnsubscribeFromServers();
     }
@@ -98,12 +123,26 @@ public partial class Index : IDisposable
         await base.OnInitializedAsync().ConfigureAwait(true);
         this.ServerProvider.PropertyChanged += this.OnServerProviderPropertyChanged;
         this.SubscribeToServers();
+        this._uiPrefs = this.ServiceProvider.GetService<AdminUserUiPreferencesService>();
+        if (this._uiPrefs is not null)
+        {
+            this._uiPrefs.Changed += this.OnUiPreferencesChanged;
+        }
+
+        await this.RefreshAdvancedToolsPreferenceAsync().ConfigureAwait(true);
 
         // The game servers are only available in the all-in-one deployment.
         this._isGlobalMessageAvailable = this.ServiceProvider.GetService<IDictionary<int, IGameServer>>() is not null;
         this._hubLinkStatus = this.ServiceProvider.GetService<IHostHubLinkService>()?.GetOfflineStatus()
             ?? DeveloperHub.IsHostLinkedToHub();
 
+        this.LoadChecklist();
+        if (await this.TryAutoOpenWizardAsync().ConfigureAwait(true))
+        {
+            return;
+        }
+
+        await this.ApplyConfiguredChecklistHintsAsync().ConfigureAwait(true);
         await this.LoadWeeklyAdminGiftsAsync().ConfigureAwait(true);
         await this.CheckAuditChainAsync().ConfigureAwait(true);
         await this.LoadBannedWordsNoticeAsync().ConfigureAwait(true);
@@ -287,9 +326,23 @@ public partial class Index : IDisposable
     }
 
     /// <summary>
-    /// Gets the shortcuts to the most used parts of the game configuration.
+    /// Gets the shortcuts to purpose-built configuration pages shown on the dashboard by default.
     /// </summary>
     private static IEnumerable<(string Caption, string Href, string Icon)> GameConfigurationLinks
+    {
+        get
+        {
+            yield return (Resources.MerchantStores, "merchants/", "oi-cart");
+            yield return (Resources.CashShopCatalog, "cash-shop-catalog", "oi-credit-card");
+            yield return (Resources.ItemDrops, "edit-item-drops", "oi-data-transfer-download");
+            yield return (Resources.Plugins, "plugins", "oi-puzzle-piece");
+        }
+    }
+
+    /// <summary>
+    /// Gets the raw configuration editor shortcuts, shown only when an Administrator enables "Show advanced tools".
+    /// </summary>
+    private static IEnumerable<(string Caption, string Href, string Icon)> RawGameConfigurationLinks
     {
         get
         {
@@ -300,10 +353,45 @@ public partial class Index : IDisposable
             yield return (Resources.Skills, Grid<DataModel.Configuration.Skill>(), "oi-bolt");
             yield return (Resources.CharacterClasses, Grid<DataModel.Configuration.CharacterClass>(), "oi-people");
             yield return (Resources.GameMaps, Grid<DataModel.Configuration.GameMapDefinition>(), "oi-map");
-            yield return (Resources.MerchantStores, "merchants/", "oi-cart");
-            yield return (Resources.CashShopCatalog, "cash-shop-catalog", "oi-credit-card");
-            yield return (Resources.ItemDrops, "edit-item-drops", "oi-data-transfer-download");
-            yield return (Resources.Plugins, "plugins", "oi-puzzle-piece");
+        }
+    }
+
+    private async Task RefreshAdvancedToolsPreferenceAsync()
+    {
+        var authTask = this.AuthenticationStateTask
+            ?? this.ServiceProvider.GetService<AuthenticationStateProvider>()?.GetAuthenticationStateAsync();
+        if (authTask is null)
+        {
+            this._currentUserKey = null;
+            this._isAdministrator = false;
+            this._showAdvancedTools = false;
+            return;
+        }
+
+        var state = await authTask.ConfigureAwait(true);
+        var authorization = this.ServiceProvider.GetService<IAuthorizationService>();
+        this._isAdministrator = state.User.Identity?.IsAuthenticated is true
+            && authorization is not null
+            && (await authorization.AuthorizeAsync(state.User, null, AdminPolicies.Administrator).ConfigureAwait(true)).Succeeded;
+        this._currentUserKey = AdminUserUiPreferencesService.ResolveUserKey(state.User);
+        this._showAdvancedTools = this._isAdministrator && (this._uiPrefs?.GetShowAdvancedTools(this._currentUserKey) ?? false);
+    }
+
+    private void OnUiPreferencesChanged(string userKey)
+    {
+        if (this._isDisposed || !string.Equals(userKey, this._currentUserKey, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        this._showAdvancedTools = this._isAdministrator && (this._uiPrefs?.GetShowAdvancedTools(userKey) ?? false);
+        try
+        {
+            _ = this.InvokeAsync(this.StateHasChanged);
+        }
+        catch (ObjectDisposedException)
+        {
+            // The circuit was closed before the callback ran.
         }
     }
 
@@ -384,6 +472,7 @@ public partial class Index : IDisposable
 
         this._isLoadingStatistics = false;
         this.LoadChecklist();
+        await this.ApplyConfiguredChecklistHintsAsync().ConfigureAwait(true);
         this.LoadTimeZone();
     }
 
@@ -429,13 +518,95 @@ public partial class Index : IDisposable
                 HostSettingsStore.Save(path, settings);
             }
 
-            this._timeZoneNotice = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
-                ? "Đã lưu múi giờ. Hãy khởi động lại các máy chủ game để áp dụng lịch mới."
-                : "Timezone saved. Restart the game servers for schedule changes to take effect.";
+            this._timeZoneSaved = true;
         }
         catch (Exception ex)
         {
             this.Logger.LogWarning(ex, "Couldn't save the host timezone.");
+        }
+    }
+
+    private static bool IsWelcomeWizardQuery(string uri)
+    {
+        var queryIndex = uri.IndexOf('?', StringComparison.Ordinal);
+        if (queryIndex < 0)
+        {
+            return false;
+        }
+
+        var query = uri[(queryIndex + 1)..];
+        var fragmentIndex = query.IndexOf('#', StringComparison.Ordinal);
+        if (fragmentIndex >= 0)
+        {
+            query = query[..fragmentIndex];
+        }
+
+        foreach (var part in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (part.Equals("welcome=1", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private async Task<bool> TryAutoOpenWizardAsync()
+    {
+        if (AdminNavigationPreferences.NormalizeRoute(this.Navigation.ToBaseRelativePath(this.Navigation.Uri)) == "host")
+        {
+            return false;
+        }
+
+        var shouldAutoOpen = this._checklist.ShouldAutoOpenOnFirstRun
+            || (this._checklist.ShouldPromptWizard && IsWelcomeWizardQuery(this.Navigation.Uri));
+        if (!shouldAutoOpen)
+        {
+            return false;
+        }
+
+        if (this.ServiceProvider.GetService<AuthenticationStateProvider>() is not { } authState
+            || this.ServiceProvider.GetService<IAuthorizationService>() is not { } authorization)
+        {
+            return false;
+        }
+
+        var user = (await authState.GetAuthenticationStateAsync().ConfigureAwait(true)).User;
+        if (!(await authorization.AuthorizeAsync(user, AdminPolicies.Administrator).ConfigureAwait(true)).Succeeded)
+        {
+            return false;
+        }
+
+        if (this._checklist.PendingFirstRunAutoOpen)
+        {
+            if (this.ServiceProvider.GetService<ISetupWizardService>() is { } wizard)
+            {
+                this._checklist = wizard.ConsumeFirstRunAutoOpen();
+            }
+            else
+            {
+                this._checklist.PendingFirstRunAutoOpen = false;
+                this.PersistChecklistFallback();
+            }
+        }
+
+        this.Navigation.NavigateTo("finish-setup", replace: true);
+        return true;
+    }
+
+    private async Task ApplyConfiguredChecklistHintsAsync()
+    {
+        try
+        {
+            if (this.ServiceProvider.GetService<ISetupWizardService>() is SetupWizardService concrete)
+            {
+                this._checklist = await concrete.LoadEffectiveChecklistAsync().ConfigureAwait(true);
+            }
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogWarning(ex, "Couldn't refresh finish-setup checklist hints.");
         }
     }
 
@@ -457,6 +628,7 @@ public partial class Index : IDisposable
             if (row is not null)
             {
                 this._checklist = JsonSerializer.Deserialize<SetupWizardChecklistState>(row.PayloadJson) ?? new SetupWizardChecklistState();
+                this._checklist.CurrentStep = Math.Clamp(this._checklist.CurrentStep, 1, 5);
             }
         }
         catch (Exception ex)
@@ -465,28 +637,61 @@ public partial class Index : IDisposable
         }
     }
 
-    private void ToggleChecklistItem(string key, bool value)
+    private async Task<bool> IsAdministratorAsync()
     {
+        if (this.ServiceProvider.GetService<AuthenticationStateProvider>() is not { } authState
+            || this.ServiceProvider.GetService<IAuthorizationService>() is not { } authorization)
+        {
+            return false;
+        }
+
+        var user = (await authState.GetAuthenticationStateAsync().ConfigureAwait(true)).User;
+        return (await authorization.AuthorizeAsync(user, AdminPolicies.Administrator).ConfigureAwait(true)).Succeeded;
+    }
+
+    private async Task ToggleChecklistItem(string key, bool value)
+    {
+        if (!await this.IsAdministratorAsync().ConfigureAwait(true))
+        {
+            return;
+        }
+
         if (this.ServiceProvider.GetService<ISetupWizardService>() is { } wizard)
         {
             this._checklist = wizard.ToggleChecklistItem(key, value);
+            await this.ApplyConfiguredChecklistHintsAsync().ConfigureAwait(true);
             return;
         }
 
         switch (key)
         {
-            case "gameName": this._checklist.GameName = value; break;
-            case "webAddress": this._checklist.WebAddress = value; break;
+            case "gameName":
+                this._checklist.GameName = value;
+                SetupWizardService.UpdateDismissedHint(this._checklist, "gameName", value);
+                break;
+            case "webAddress":
+                this._checklist.WebAddress = value;
+                SetupWizardService.UpdateDismissedHint(this._checklist, "webAddress", value);
+                break;
             case "seasons": this._checklist.Seasons = value; break;
             case "payments": this._checklist.Payments = value; break;
-            case "email": this._checklist.Email = value; break;
+            case "email":
+                this._checklist.Email = value;
+                SetupWizardService.UpdateDismissedHint(this._checklist, "email", value);
+                break;
+            case "safety": this._checklist.Safety = value; break;
         }
 
         this.PersistChecklistFallback();
     }
 
-    private void DismissSetupWizard()
+    private async Task DismissSetupWizard()
     {
+        if (!await this.IsAdministratorAsync().ConfigureAwait(true))
+        {
+            return;
+        }
+
         if (this.ServiceProvider.GetService<ISetupWizardService>() is { } wizard)
         {
             this._checklist = wizard.DismissWizard();
@@ -494,6 +699,7 @@ public partial class Index : IDisposable
         }
 
         this._checklist.WizardDismissed = true;
+        this._checklist.PendingFirstRunAutoOpen = false;
         this._checklist.DismissedAtUtc = DateTime.UtcNow;
         this.PersistChecklistFallback();
     }

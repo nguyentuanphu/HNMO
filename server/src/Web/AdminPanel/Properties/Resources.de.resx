@@ -2169,6 +2169,9 @@
   <data name="DiscordInvalidId" xml:space="preserve">
     <value>'{0}' ist keine gültige Kennung von Discord.</value>
   </data>
+  <data name="DiscordInvalidWebhookUrl" xml:space="preserve">
+    <value>Die Discord-Webhook-URL für {0} muss https:// auf discord.com, discordapp.com, ptb.discord.com oder canary.discord.com mit dem Pfad /api/webhooks/&lt;id&gt;/&lt;token&gt; verwenden.</value>
+  </data>
   <data name="DiscordDefinedElsewhere" xml:space="preserve">
     <value>Durch eine Umgebungsvariable oder eine andere Konfigurationsquelle festgelegt, die Vorrang vor dieser Seite hat.</value>
   </data>
@@ -2965,6 +2968,6 @@
     <value>Offline-/Unverknüpft-Limit: Deaktiviere zuerst andere aktive Seasons oder verknüpfe dein HNMO-Hub-Konto (Google), um alle 4 Seasons kostenlos freizuschalten.</value>
   </data>
   <data name="SeasonsHubLimitArenaHint" xml:space="preserve">
-    <value>Arena benötigt sowohl Season 6.3 als auch Season 9. Verknüpfe dein HNMO-Hub-Konto (Google), um mehrere Seasons kostenlos gleichzeitig zu starten.</value>
+    <value>Arena benötigt eine weitere aktive Season: Season 6.3, Season 9 oder Classic. Verknüpfe dein HNMO-Hub-Konto (Google), um mehrere Seasons kostenlos gleichzeitig zu starten.</value>
   </data>
 </root>

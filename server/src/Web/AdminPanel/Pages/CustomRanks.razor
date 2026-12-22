@@ -13,10 +13,6 @@
         <li>@L("CustomRanksPlugIn is OFF by default until you turn it ON and save.", "CustomRanksPlugIn mặc định TẮT cho tới khi bạn bật và lưu ở đây.")</li>
     </ul>
 </PageHelp>
-    <div class="btn-group btn-group-sm" role="group" aria-label="@L("Language", "Ngôn ngữ")">
-        <button type="button" class="btn @(!this._isVi ? "btn-primary" : "btn-outline-secondary")" @onclick="() => this.SetLanguage(false)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintLanguageEn">English</button>
-        <button type="button" class="btn @(this._isVi ? "btn-primary" : "btn-outline-secondary")" @onclick="() => this.SetLanguage(true)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintLanguageVi">Tiếng Việt</button>
-    </div>
 </div>
 
 @if (this._isLoading)

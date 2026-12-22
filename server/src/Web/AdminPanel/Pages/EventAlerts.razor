@@ -13,10 +13,6 @@
         <li>@L("EventAlertsPlugIn is OFF by default until you turn it ON and save.", "EventAlertsPlugIn mặc định TẮT cho tới khi bạn bật và lưu.")</li>
     </ul>
 </PageHelp>
-    <div class="btn-group btn-group-sm" role="group" aria-label="@L("Language", "Ngôn ngữ")">
-        <button type="button" class="btn @(!this._isVi ? "btn-primary" : "btn-outline-secondary")" @onclick="() => this.SetLanguage(false)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintLanguageEn">English</button>
-        <button type="button" class="btn @(this._isVi ? "btn-primary" : "btn-outline-secondary")" @onclick="() => this.SetLanguage(true)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintLanguageVi">Tiếng Việt</button>
-    </div>
 </div>
 
 @if (this._isLoading)
@@ -55,8 +51,19 @@ else if (this._configuration is { } cfg)
                            title="@L("Optional Discord channel Webhook URL (kept secret; masked input).", "Discord Webhook URL tùy chọn (được bảo mật và che kín).")">
                         @L("Discord Webhook URL (Optional)", "Discord Webhook URL (Tùy chọn)")
                     </label>
-                    <input id="eaDiscordUrl" type="password" autocomplete="off" class="form-control form-control-sm"
-                           @bind="cfg.DiscordWebhookUrl" placeholder="https://discord.com/api/webhooks/..." />
+                    <div class="input-group input-group-sm">
+                        <input id="eaDiscordUrl" type="password" autocomplete="off" class="form-control"
+                               @bind="this._newDiscordWebhookUrl"
+                               placeholder="@(this._hasDiscordWebhook && !this._removeDiscordWebhook ? this.L("Saved (leave blank to keep)", "Đã lưu (để trống để giữ nguyên)") : this.L("Enter webhook URL", "Nhập URL webhook"))" />
+                        @if (this._hasDiscordWebhook && !this._removeDiscordWebhook)
+                        {
+                            <button type="button" class="btn btn-outline-danger" id="eaDiscordRemove" @onclick="this.StageRemoveDiscordWebhook">@this.L("Remove", "Xoá")</button>
+                        }
+                    </div>
+                    @if (this._removeDiscordWebhook)
+                    {
+                        <div class="form-text text-warning">@this.L("Will be removed when you click Save Settings.", "Sẽ bị xoá khi bạn bấm Lưu Cài Đặt.")</div>
+                    }
                 </div>
                 <div class="col-md-3">
                     <label class="form-label mb-1" for="eaDiscordLang">@L("Discord Language", "Ngôn Ngữ Discord")</label>
@@ -128,7 +135,7 @@ else if (this._configuration is { } cfg)
                         {
                             <tr>
                                 <td>@FormatSydney(log.SentAtUtc)</td>
-                                <td>@(this._isVi ? log.TitleVi : log.TitleEn)</td>
+                                <td>@(IsVi ? log.TitleVi : log.TitleEn)</td>
                                 <td>@log.PushSucceeded / @(log.PushSucceeded + log.PushFailed)</td>
                                 <td>@(log.DiscordPosted ? L("Sent", "Đã gửi") : "-")</td>
                             </tr>

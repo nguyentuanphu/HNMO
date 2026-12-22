@@ -14,6 +14,35 @@ using Microsoft.EntityFrameworkCore;
 /// </summary>
 public static class AdminRbacMigration
 {
+    /// <summary>DDL for the <c>admin</c> RBAC tables (<c>Role</c>, <c>RoleGrant</c>, <c>UserRole</c>, <c>KeyRole</c>).</summary>
+    internal const string SchemaSql = """
+        CREATE SCHEMA IF NOT EXISTS admin;
+        CREATE TABLE IF NOT EXISTS admin."Role" (
+            "Id" uuid PRIMARY KEY,
+            "Name" character varying(64) NOT NULL,
+            "Description" character varying(256) NOT NULL DEFAULT '',
+            "IsBuiltIn" boolean NOT NULL DEFAULT false,
+            "CreatedAt" timestamp with time zone NOT NULL
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS "IX_Role_Name" ON admin."Role" ("Name");
+        CREATE TABLE IF NOT EXISTS admin."RoleGrant" (
+            "RoleId" uuid NOT NULL REFERENCES admin."Role"("Id") ON DELETE CASCADE,
+            "PermissionId" character varying(64) NOT NULL,
+            "Level" integer NOT NULL,
+            PRIMARY KEY ("RoleId", "PermissionId")
+        );
+        CREATE TABLE IF NOT EXISTS admin."UserRole" (
+            "UserId" uuid NOT NULL,
+            "RoleId" uuid NOT NULL REFERENCES admin."Role"("Id") ON DELETE CASCADE,
+            PRIMARY KEY ("UserId", "RoleId")
+        );
+        CREATE TABLE IF NOT EXISTS admin."KeyRole" (
+            "KeyId" uuid NOT NULL,
+            "RoleId" uuid NOT NULL REFERENCES admin."Role"("Id") ON DELETE CASCADE,
+            PRIMARY KEY ("KeyId", "RoleId")
+        );
+        """;
+
     /// <summary>Creates the RBAC tables if missing, seeds built-in roles, and imports legacy CSV roles once.</summary>
     /// <param name="context">The admin panel database context.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
@@ -22,35 +51,7 @@ public static class AdminRbacMigration
     {
         if (context.Database.IsNpgsql())
         {
-            await context.Database.ExecuteSqlRawAsync(
-                """
-                CREATE SCHEMA IF NOT EXISTS admin;
-                CREATE TABLE IF NOT EXISTS admin."Role" (
-                    "Id" uuid PRIMARY KEY,
-                    "Name" character varying(64) NOT NULL,
-                    "Description" character varying(256) NOT NULL DEFAULT '',
-                    "IsBuiltIn" boolean NOT NULL DEFAULT false,
-                    "CreatedAt" timestamp with time zone NOT NULL
-                );
-                CREATE UNIQUE INDEX IF NOT EXISTS "IX_Role_Name" ON admin."Role" ("Name");
-                CREATE TABLE IF NOT EXISTS admin."RoleGrant" (
-                    "RoleId" uuid NOT NULL REFERENCES admin."Role"("Id") ON DELETE CASCADE,
-                    "PermissionId" character varying(64) NOT NULL,
-                    "Level" integer NOT NULL,
-                    PRIMARY KEY ("RoleId", "PermissionId")
-                );
-                CREATE TABLE IF NOT EXISTS admin."UserRole" (
-                    "UserId" uuid NOT NULL,
-                    "RoleId" uuid NOT NULL REFERENCES admin."Role"("Id") ON DELETE CASCADE,
-                    PRIMARY KEY ("UserId", "RoleId")
-                );
-                CREATE TABLE IF NOT EXISTS admin."KeyRole" (
-                    "KeyId" uuid NOT NULL,
-                    "RoleId" uuid NOT NULL REFERENCES admin."Role"("Id") ON DELETE CASCADE,
-                    PRIMARY KEY ("KeyId", "RoleId")
-                );
-                """,
-                cancellationToken).ConfigureAwait(false);
+            await context.Database.ExecuteSqlRawAsync(SchemaSql, cancellationToken).ConfigureAwait(false);
         }
 
         await SeedAndMigrateDataAsync(context, cancellationToken).ConfigureAwait(false);

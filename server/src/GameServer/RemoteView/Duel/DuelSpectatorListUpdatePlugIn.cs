@@ -40,7 +40,9 @@ public class DuelSpectatorListUpdatePlugIn : IDuelSpectatorListUpdatePlugIn
         int WritePacket()
         {
             var length = DuelSpectatorListRef.Length;
-            var packet = new DuelSpectatorListRef(connection.Output.GetSpan(length)[..length]);
+            var span = connection.Output.GetSpan(length)[..length];
+            span.Clear();
+            var packet = new DuelSpectatorListRef(span);
             for (int i = 0; i < spectators.Count; i++)
             {
                 var spectator = spectators[i];

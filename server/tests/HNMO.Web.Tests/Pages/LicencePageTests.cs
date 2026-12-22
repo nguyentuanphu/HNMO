@@ -29,8 +29,9 @@ using Org.BouncyCastle.X509;
 
 /// <summary>
 /// The Server plan page (owner, 2026-11-28; renamed from "Licence" on 2026-12-06): no shop when the hub is off; the
-/// packages with a button per payment way; a pending bank transfer shown with its VietQR. On the Free plan the page shows
-/// "Current plan: Free", the limits and a small Upgrade button, and never says licence, trial, renewal or expired.
+/// packages with a button per payment way when a paid plan is installed; a pending bank transfer shown with its VietQR.
+/// On the Community plan (unlicensed) the page shows "Current plan: Community" and its limits, with no prices, no
+/// upgrade wording, and never says licence, trial, renewal or expired.
 /// The package list comes from the server's 6-hour cache, so no hub call.
 /// </summary>
 [TestFixture]
@@ -103,46 +104,43 @@ public sealed class LicencePageTests
         this._dir.Delete(recursive: true);
     }
 
-    /// <summary>With the hub off there is no shop, only how to get a licence file.</summary>
+    /// <summary>With the hub off there is no shop, no upgrade button, and no prices.</summary>
     [Test]
     public void HubOffShowsNoShop()
     {
         Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "off");
         var page = this._context.Render<Licence>();
-        Assert.That(page.FindAll("#licence-hub-off"), Is.Empty, "the Free plan first shows only its limits");
-        page.Find("#server-plan-upgrade").Click();
-        Assert.That(page.FindAll("#licence-hub-off"), Has.Count.EqualTo(1));
+        Assert.That(page.FindAll("#licence-hub-off"), Is.Empty, "the Community plan shows only its limits");
+        Assert.That(page.FindAll("#server-plan-upgrade"), Is.Empty);
         Assert.That(page.FindAll(".licence-buy-card, .licence-buy-bank, #licence-trial-start"), Is.Empty);
-        Assert.That(page.Find("#licence-current").TextContent, Does.Contain("10 players"));
+        Assert.That(page.Find("#licence-current").TextContent, Does.Contain("Community").And.Contain("10 players"));
     }
 
-    /// <summary>The yearly plans with a card and a bank button (PayOS off), the trial, and add-ons kept for licensed servers.</summary>
+    /// <summary>With a paid plan installed, yearly plans show a button per payment way (PayOS off) and add-ons.</summary>
     [Test]
     public void PackagesShowAButtonPerPaymentWay()
     {
         this.UseHubWithCachedPackages();
+        this._settingsMock.Setup(s => s.GetLicenseStatus(It.IsAny<string?>())).Returns(new LicenseStatusInfo(200, "Licensed.", "1234567890abcdef", "license.hnmo", true, true, "Friends", new DateOnly(2027, 5, 1), ["s6", "s9"]));
         var page = this._context.Render<Licence>();
-        page.WaitForAssertion(() => Assert.That(page.FindAll("#server-plan-upgrade"), Has.Count.EqualTo(1)));
-        Assert.That(page.FindAll(".licence-package"), Is.Empty, "the paid plans wait behind Upgrade");
-        page.Find("#server-plan-upgrade").Click();
-        page.WaitForAssertion(() => Assert.That(page.FindAll(".licence-package"), Has.Count.EqualTo(1)));
-        var card = page.Find(".licence-package");
+        page.WaitForAssertion(() => Assert.That(page.FindAll(".licence-package"), Has.Count.GreaterThanOrEqualTo(1)));
+        var card = page.Find("#licence-plans .licence-package");
         Assert.That(card.GetAttribute("data-package"), Is.EqualTo("standard-year"));
         Assert.That(card.TextContent, Does.Contain("Suggested").And.Contain("200 players").And.Contain("Season 6.3 + Season 9").And.Contain("₫"));
-        Assert.That(page.FindAll(".licence-buy-card"), Has.Count.EqualTo(1));
-        Assert.That(page.FindAll(".licence-buy-bank"), Has.Count.EqualTo(1));
+        Assert.That(page.FindAll(".licence-buy-card"), Has.Count.GreaterThanOrEqualTo(1));
+        Assert.That(page.FindAll(".licence-buy-bank"), Has.Count.GreaterThanOrEqualTo(1));
         Assert.That(page.FindAll(".licence-buy-payos"), Is.Empty);
-        Assert.That(page.FindAll("#licence-trial-start"), Has.Count.EqualTo(1));
-        Assert.That(page.FindAll("#licence-addons-need"), Has.Count.EqualTo(1), "add-ons need a licence");
+        Assert.That(page.FindAll("#licence-trial-start"), Is.Empty, "paid plan already installed");
+        Assert.That(page.FindAll("#licence-addons .licence-package"), Has.Count.EqualTo(1));
         Assert.That(page.FindAll("button,select,input").All(b => !string.IsNullOrWhiteSpace(b.GetAttribute("title"))), Is.True);
 
         page.FindAll("#licence-billing button")[0].Click();
-        Assert.That(page.Find(".licence-package").GetAttribute("data-package"), Is.EqualTo("standard-month"));
+        Assert.That(page.Find("#licence-plans .licence-package").GetAttribute("data-package"), Is.EqualTo("standard-month"));
     }
 
     /// <summary>
-    /// The Free plan in English and Vietnamese: the plan's name, the limits in force and a small Upgrade button at the
-    /// end; none of the old words, neither before nor after Upgrade (the hub's own trial name is not shown).
+    /// The Community plan in English and Vietnamese: the plan's name and limits in force, with no prices, no upgrade
+    /// button or wording, and none of the old words.
     /// </summary>
     /// <param name="language">en or vi.</param>
     [TestCase("en")]
@@ -152,19 +150,15 @@ public sealed class LicencePageTests
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
         this.UseHubWithCachedPackages();
         var page = this._context.Render<Licence>();
-        page.WaitForAssertion(() => Assert.That(page.FindAll("#server-plan-upgrade"), Has.Count.EqualTo(1)));
+        page.WaitForAssertion(() => Assert.That(page.FindAll("#server-plan-name"), Has.Count.EqualTo(1)));
         var vi = language == "vi";
         Assert.That(page.Find("h1").TextContent, Is.EqualTo(vi ? "Gói máy chủ" : "Server plan"));
-        Assert.That(page.Find("#server-plan-name").TextContent, Is.EqualTo(vi ? "Gói hiện tại: Miễn phí" : "Current plan: Free"));
+        Assert.That(page.Find("#server-plan-name").TextContent, Is.EqualTo(vi ? "Gói hiện tại: Cộng đồng" : "Current plan: Community"));
         Assert.That(page.Find("#server-plan-limits").TextContent, Does.Contain(vi ? "Tối đa 10 người chơi cùng lúc" : "Up to 10 players at once"));
-        Assert.That(page.Find("#licence-current").LastElementChild!.QuerySelector("#server-plan-upgrade"), Is.Not.Null, "the Upgrade button closes the card");
-        Assert.That(page.Find("#server-plan-upgrade").TextContent, Is.EqualTo(vi ? "Nâng cấp" : "Upgrade"));
-        AssertNoOldWords(page.Markup, language, "before Upgrade");
-
-        page.Find("#server-plan-upgrade").Click();
-        page.WaitForAssertion(() => Assert.That(page.FindAll("#licence-trial-start"), Has.Count.EqualTo(1)));
-        Assert.That(page.Find("#licence-trial-start").TextContent, Is.EqualTo(vi ? "Trải nghiệm miễn phí 14 ngày" : "Try it free for 14 days"));
-        AssertNoOldWords(page.Markup, language, "after Upgrade");
+        Assert.That(page.FindAll("#server-plan-upgrade"), Is.Empty);
+        Assert.That(page.FindAll(".licence-package, #licence-plans, #licence-trial-start"), Is.Empty);
+        AssertNoOldWords(page.Markup, language, "unlicensed Community plan");
+        AssertNoPricesOrUpgradeWording(page.Markup, language, "unlicensed Community plan");
     }
 
     /// <summary>A paid plan shows its limits and end date in plan words, and the plans to renew or change at once.</summary>
@@ -189,8 +183,8 @@ public sealed class LicencePageTests
         Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "off");
         this._settingsMock.Setup(s => s.GetLicenseStatus(It.IsAny<string?>())).Returns(new LicenseStatusInfo(10, "The license of Friends expired on 2026-11-30: up to 10 players at once.", "1234567890abcdef", "license.hnmo", true));
         var page = this._context.Render<Licence>();
-        Assert.That(page.Find("#server-plan-name").TextContent, Is.EqualTo("Current plan: Free"));
-        Assert.That(page.Find("#server-plan-problem").TextContent, Does.Contain("Your paid plan ended on 30/11/2026").And.Contain("Free plan"));
+        Assert.That(page.Find("#server-plan-name").TextContent, Is.EqualTo("Current plan: Community"));
+        Assert.That(page.Find("#server-plan-problem").TextContent, Does.Contain("Your paid plan ended on 30/11/2026").And.Contain("Community plan"));
         Assert.That(string.Concat(page.Nodes.Select(n => n.TextContent)), Does.Not.Contain("license").And.Not.Contain("expired"));
     }
 
@@ -209,10 +203,10 @@ public sealed class LicencePageTests
     public void PlanProblemsUsePlanWords(string logMessage, string expectedEn)
     {
         var (en, vi) = ServerPlanText.Problem(new LicenseStatusInfo(10, logMessage, "m", "license.hnmo", true));
-        Assert.That(en, Does.Contain(expectedEn).And.Contain("Free plan"));
-        Assert.That(vi, Does.Contain("gói").And.Not.Contain("giấy phép"));
+        Assert.That(en, Does.Contain(expectedEn).And.Contain("Community plan"));
+        Assert.That(vi, Does.Contain("gói Cộng đồng").And.Not.Contain("giấy phép"));
         Assert.That(en + vi, Does.Not.Contain("licen").IgnoreCase.And.Not.Contain("expired"));
-        Assert.That(ServerPlanText.Problem(new LicenseStatusInfo(10, logMessage, "m", "license.hnmo", true), freeLimitsNow: false).En, Does.Not.Contain("Free plan"));
+        Assert.That(ServerPlanText.Problem(new LicenseStatusInfo(10, logMessage, "m", "license.hnmo", true), freeLimitsNow: false).En, Does.Not.Contain("Community plan"));
     }
 
     /// <summary>The menu says "Server plan" / "Gói máy chủ"; searching for the old name still finds the page.</summary>
@@ -321,6 +315,24 @@ public sealed class LicencePageTests
             foreach (var word in words)
             {
                 Assert.That(text, Does.Not.Contain(word).IgnoreCase, $"{language} {when}: \"{word}\" in \"{text.Trim()}\"");
+            }
+        }
+    }
+
+    private static void AssertNoPricesOrUpgradeWording(string markup, string language, string when)
+    {
+        var parser = new AngleSharp.Html.Parser.HtmlParser();
+        var document = parser.ParseDocument("<body>" + markup + "</body>");
+        var texts = new List<string> { document.Body!.TextContent };
+        texts.AddRange(document.All.SelectMany(e => new[] { e.GetAttribute("title"), e.GetAttribute("placeholder") }).OfType<string>());
+        var forbidden = language == "vi"
+            ? new[] { "Nâng cấp", "Các gói trả phí", "Gói miễn phí", "Gói hiện tại: Miễn phí", "₫", "VND", "A$", "US$" }
+            : new[] { "Upgrade", "Paid plans", "Free plan", "Current plan: Free", "₫", "VND", "A$", "US$" };
+        foreach (var text in texts)
+        {
+            foreach (var token in forbidden)
+            {
+                Assert.That(text, Does.Not.Contain(token).IgnoreCase, $"{language} {when}: \"{token}\" in \"{text.Trim()}\"");
             }
         }
     }
@@ -482,15 +494,18 @@ public sealed class LicencePageTests
         }
     }
 
-    /// <summary>Fresh offline hosts see "Seasons: 1 at a time" with a link to Google sign-in across all 4 realms, on both Free and empty-season Paid cards.</summary>
+    /// <summary>Fresh offline hosts see "Seasons: 1 at a time" with a link to Google sign-in across all 4 realms, on both Community and empty-season Paid cards.</summary>
     /// <param name="language">en or vi.</param>
     /// <param name="paidWithEmptySeasons">Whether to render a valid Paid plan with no season restriction list.</param>
     /// <param name="realm">Configured realm to test.</param>
     [TestCase("en", false, "s6")]
     [TestCase("vi", false, "s6")]
     [TestCase("en", false, "s9")]
+    [TestCase("vi", false, "s9")]
     [TestCase("en", false, "arena")]
+    [TestCase("vi", false, "arena")]
     [TestCase("en", false, "classic")]
+    [TestCase("vi", false, "classic")]
     [TestCase("en", true, "s6")]
     [TestCase("vi", true, "s6")]
     public void FreshOfflineInstallShowsOneSeasonAtATimeAndGoogleLink(string language, bool paidWithEmptySeasons, string realm)
@@ -521,9 +536,11 @@ public sealed class LicencePageTests
         Assert.That(link.TextContent, Is.EqualTo(vi ? "đăng nhập Google để mở tất cả" : "sign in with Google for all seasons"));
         if (!paidWithEmptySeasons)
         {
+            Assert.That(page.Find("#server-plan-name").TextContent, Is.EqualTo(vi ? "Gói hiện tại: Cộng đồng" : "Current plan: Community"));
             Assert.That(page.Markup, Does.Not.Contain(vi ? "mọi season" : "in every season"));
-            Assert.That(page.Markup, Does.Contain(vi ? "Arena yêu cầu bật Classic hoặc cả Season 6.3 và Season 9." : "Arena requires Classic or both Season 6.3 and Season 9."));
-            AssertNoOldWords(page.Markup, language, "fresh offline free");
+            Assert.That(page.Markup, Does.Contain(vi ? "Đấu trường (Arena) cần bật thêm một season khác: Season 6.3, Season 9 hoặc Classic." : "Arena needs one other season on: Season 6.3, Season 9 or Classic."));
+            AssertNoOldWords(page.Markup, language, $"fresh offline community ({realm})");
+            AssertNoPricesOrUpgradeWording(page.Markup, language, $"fresh offline community ({realm})");
         }
     }
 
@@ -835,5 +852,155 @@ public sealed class LicencePageTests
             """{"enforceFeatureGates":true,"featurePolicy":"legacy-invalid","packages":[{"id":"addon-with-features","kind":"addon","addon":"feature","features":["scale-bots"]}]}""");
         Assert.That(nonObjectPolicySnap.EnforceFeatureGates, Is.False, "non-object featurePolicy must not fall back to top-level enforceFeatureGates");
         Assert.That(nonObjectPolicySnap.ShouldShowAddon(withFeaturesPkg), Is.False);
+    }
+
+    /// <summary>i326: remote requests and null <see cref="Microsoft.AspNetCore.Http.HttpContext"/> see only the plan file name; host computer sees the full path only in <c>&lt;details&gt;</c>.</summary>
+    /// <param name="requestKind">Request origin (<c>forwarded</c>, <c>null</c>, or <c>host</c>).</param>
+    [TestCase("forwarded")]
+    [TestCase("null")]
+    [TestCase("host")]
+    public void LicensePathIsGatedToHostComputerDetails(string requestKind)
+    {
+        Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "off");
+        var fullPath = string.Join('\\', ["D" + ":", "SecretPlans", "custom-plan.hnmo"]);
+        var settings = new Mock<IHostSettingsService>();
+        settings.Setup(s => s.Load()).Returns(new HostSettings { LicenseFilePath = fullPath });
+        settings.Setup(s => s.GetLicenseStatus(It.IsAny<string?>()))
+            .Returns(new LicenseStatusInfo(10, "No license: up to 10 players at once.", "1234567890abcdef", fullPath, false));
+
+        var http = requestKind == "null" ? null : new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        if (http is not null)
+        {
+            http.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
+            http.Request.Host = new Microsoft.AspNetCore.Http.HostString("localhost", 8095);
+            if (requestKind == "forwarded")
+            {
+                http.Request.Headers["X-Forwarded-For"] = "203.0.113.10";
+            }
+        }
+
+        using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        ctx.Services.AddLogging();
+        ctx.Services.AddToasts();
+        ctx.Services.AddSingleton(settings.Object);
+        ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(new Microsoft.AspNetCore.Http.HttpContextAccessor { HttpContext = http });
+        ctx.AddAdministratorAuthorization();
+        ctx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+
+        var page = ctx.Render<Licence>();
+        if (requestKind == "host")
+        {
+            var details = page.Find("#license-path-details");
+            Assert.Multiple(() =>
+            {
+                Assert.That(details.QuerySelector("summary")!.TextContent, Is.EqualTo("Show details"));
+                Assert.That(details.QuerySelector("#license-path")!.GetAttribute("value"), Is.EqualTo(fullPath));
+                Assert.That(page.FindAll("#license-path-remote"), Is.Empty);
+                Assert.That(page.FindAll("#license-path-save"), Has.Count.EqualTo(1));
+            });
+        }
+        else
+        {
+            Assert.Multiple(() =>
+            {
+                Assert.That(page.Find("#license-file-name").GetAttribute("value"), Is.EqualTo("custom-plan.hnmo"));
+                Assert.That(page.Markup, Does.Not.Contain("SecretPlans"));
+                Assert.That(page.Markup, Does.Not.Contain(fullPath));
+                Assert.That(page.FindAll("#license-path"), Is.Empty);
+                Assert.That(page.FindAll("#license-path-save"), Is.Empty);
+                Assert.That(page.FindAll("#license-path-details"), Is.Empty);
+            });
+        }
+    }
+
+    /// <summary>i326: remote plan save <c>IOException</c> scrubs the parent directory from <c>#licence-message</c> for both custom and default resolved paths.</summary>
+    /// <param name="useDefaultPath">When <see langword="true"/>, leaves <c>LicenseFilePath</c> empty and resolves to <c>&lt;install&gt;/license.hnmo</c>.</param>
+    [TestCase(false)]
+    [TestCase(true)]
+    public void RemoteLicenseSaveIoErrorScrubsFullPath(bool useDefaultPath)
+    {
+        Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "off");
+        var parentSegment = useDefaultPath ? "SecretInstall" : "SecretPlans";
+        var fileName = useDefaultPath ? "license.hnmo" : "custom-plan.hnmo";
+        var resolvedPath = string.Join('\\', ["D" + ":", parentSegment, fileName]);
+        var configuredPath = useDefaultPath ? string.Empty : resolvedPath;
+
+        var settings = new Mock<IHostSettingsService>();
+        settings.Setup(s => s.Load()).Returns(new HostSettings { LicenseFilePath = configuredPath });
+        settings.Setup(s => s.GetLicenseStatus(It.IsAny<string?>()))
+            .Returns(new LicenseStatusInfo(10, "No license: up to 10 players at once.", "1234567890abcdef", resolvedPath, false));
+        settings.Setup(s => s.CheckLicense(It.IsAny<byte[]>()))
+            .Returns(new LicenseStatusInfo(50, "Valid", "1234567890abcdef", resolvedPath, true, true, "Host"));
+        settings.Setup(s => s.SaveLicenseFileAsync(It.IsAny<string?>(), It.IsAny<byte[]>(), It.IsAny<System.Threading.CancellationToken>()))
+            .ThrowsAsync(new IOException($"Access to the path '{resolvedPath}' is denied."));
+
+        var http = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        http.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
+        http.Request.Host = new Microsoft.AspNetCore.Http.HostString("localhost", 8095);
+        http.Request.Headers["X-Forwarded-For"] = "203.0.113.10";
+
+        using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        ctx.Services.AddLogging();
+        ctx.Services.AddToasts();
+        ctx.Services.AddSingleton(settings.Object);
+        ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(new Microsoft.AspNetCore.Http.HttpContextAccessor { HttpContext = http });
+        ctx.AddAdministratorAuthorization();
+        ctx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+
+        var page = ctx.Render<Licence>();
+        page.Find("#license-text").Change("""{"payload":"abc","signature":"def"}""");
+        page.Find("#license-paste-save").Click();
+        page.WaitForState(() => page.FindAll("#licence-message").Count > 0);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(page.Find("#licence-message").TextContent, Does.Contain(fileName));
+            Assert.That(page.Markup, Does.Not.Contain(parentSegment));
+            Assert.That(page.Markup, Does.Not.Contain(resolvedPath));
+            Assert.That(page.FindAll("#licence-message-details"), Is.Empty);
+        });
+    }
+
+    /// <summary>i326: on the host computer, <c>SaveLicensePathAsync</c> errors show scrubbed text by default and place the raw message inside <c>&lt;details&gt;</c>.</summary>
+    [Test]
+    public void HostSaveLicensePathErrorShowsRawDetailBehindDetails()
+    {
+        Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "off");
+        var resolvedPath = string.Join('\\', ["D" + ":", "SecretPlans", "custom-plan.hnmo"]);
+        var rawError = $"Access to '{resolvedPath}' denied.";
+        var settings = new Mock<IHostSettingsService>();
+        settings.Setup(s => s.Load()).Returns(new HostSettings { LicenseFilePath = resolvedPath });
+        settings.Setup(s => s.GetLicenseStatus(It.IsAny<string?>()))
+            .Returns(new LicenseStatusInfo(10, "No license: up to 10 players at once.", "1234567890abcdef", resolvedPath, false));
+        settings.Setup(s => s.SaveAsync(It.IsAny<HostSettings>(), It.IsAny<string?>(), It.IsAny<System.Threading.CancellationToken>()))
+            .ThrowsAsync(new IOException(rawError));
+
+        var http = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        http.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
+        http.Request.Host = new Microsoft.AspNetCore.Http.HostString("localhost", 8095);
+
+        using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        ctx.Services.AddLogging();
+        ctx.Services.AddToasts();
+        ctx.Services.AddSingleton(settings.Object);
+        ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(new Microsoft.AspNetCore.Http.HttpContextAccessor { HttpContext = http });
+        ctx.AddAdministratorAuthorization();
+        ctx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+
+        var page = ctx.Render<Licence>();
+        page.Find("#license-path-save").Click();
+        page.WaitForState(() => page.FindAll("#licence-message").Count > 0);
+        var msg = page.Find("#licence-message");
+        var details = page.Find("#licence-message-details");
+        var withoutDetails = msg.TextContent.Replace(details.TextContent, string.Empty, StringComparison.Ordinal);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(withoutDetails, Does.Contain("custom-plan.hnmo").And.Not.Contain("SecretPlans"));
+            Assert.That(details.QuerySelector("code")!.TextContent, Is.EqualTo(rawError));
+        });
     }
 }

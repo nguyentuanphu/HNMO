@@ -268,7 +268,7 @@ public sealed class ClassicU1ToU6AndNavTests
         Assert.That(captions, Has.Some.Contains("Kris Classic"));
         Assert.That(captions, Has.None.Contains("||").And.None.Contains("@src="));
 
-        // Verify WebsiteController.Get() emits clean localized strings (never raw .Value containing || / @src=).
+        // Verify WebsiteController.GetAsync() emits clean localized strings (never raw .Value containing || / @src=).
         var gsDef = configContext.CreateNew<GameServerDefinition>();
         gsDef.ServerID = 0;
         gsDef.Description = "Classic Server";
@@ -294,7 +294,7 @@ public sealed class ClassicU1ToU6AndNavTests
         var controller = new WebsiteController(
             new Dictionary<int, IGameServer> { [0] = gameServer },
             persistence: persistence);
-        var ok = controller.Get() as OkObjectResult;
+        var ok = await controller.GetAsync().ConfigureAwait(false) as OkObjectResult;
         Assert.That(ok, Is.Not.Null);
         var payloadJson = JsonSerializer.Serialize(ok!.Value);
         Assert.That(payloadJson, Does.Contain("Lorencia"));
@@ -470,7 +470,7 @@ public sealed class ClassicU1ToU6AndNavTests
               "serviceInstalled": false,
               "backupTotalBytes": 0,
               "backups": [],
-              "disk": {"freeMb": 10240},
+              "disk": {"totalDriveBytes": 107374182400, "freeDriveBytes": 10737418240},
               "ports": {"web": 8080, "admin": 8098, "connectServer": 44706, "database": 5432},
               "realmStatuses": [
                 {"season":"s6","name":"Season 6.3","enabled":false,"running":false,"webReady":false,"state":"off","firstStartNote":false},
@@ -585,8 +585,13 @@ public sealed class ClassicU1ToU6AndNavTests
                 await ClickGroupToggleWithRetryAsync(menu, ".hn-nav-group__toggle[aria-expanded='false']").ConfigureAwait(false);
             }
 
+            var expectedRenderedGroups = new[]
+            {
+                "dashboard", "profile", "shared", "players", "shops", "events",
+                "rules", "items", "world", "system", "help",
+            };
             var renderedGroups = menu.FindAll("[data-nav-group]").Select(e => e.GetAttribute("data-nav-group")).ToList();
-            Assert.That(renderedGroups, Is.EqualTo(expectedGroups), $"All 12 groups must appear in {season}");
+            Assert.That(renderedGroups, Is.EqualTo(expectedRenderedGroups), $"All 11 non-empty groups must appear in {season}");
 
             var renderedLinks = menu.FindAll("a.nav-link")
                 .Select(a => AdminNavigationPreferences.NormalizeRoute(a.GetAttribute("href")))

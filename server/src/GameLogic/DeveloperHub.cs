@@ -275,6 +275,40 @@ public static partial class DeveloperHub
     }
 
     /// <summary>
+    /// Gets a value indicating whether this computer carries a verified, active Hub-signed developer-machine
+    /// exemption from the folder limit (<c>developerMachine: true</c> and <c>folderLimitEnforced: false</c>)
+    /// while the Hub is enabled and reachable. Uses the shared live-clock feature-policy cache.
+    /// Environment variables such as <c>HNMO_TEST_HOST</c> or <c>HNMO_DEV_SKIP_FOLDER_SEAT</c> are ignored.
+    /// </summary>
+    /// <returns><c>true</c> only when a verified, non-expired policy for this machine exempts it.</returns>
+    public static bool IsDeveloperMachineExempt()
+        => EvaluateFolderLimit().DeveloperMachineExempt;
+
+    /// <summary>
+    /// Gets a value indicating whether this computer carries a verified, active Hub-signed developer-machine
+    /// exemption from the folder limit (<c>developerMachine: true</c> and <c>folderLimitEnforced: false</c>)
+    /// while the Hub is enabled and reachable. Environment variables such as <c>HNMO_TEST_HOST</c> or
+    /// <c>HNMO_DEV_SKIP_FOLDER_SEAT</c> are ignored.
+    /// </summary>
+    /// <param name="nowUtc">The current UTC time.</param>
+    /// <returns><c>true</c> only when a verified, non-expired policy for this machine exempts it.</returns>
+    public static bool IsDeveloperMachineExempt(DateTime nowUtc)
+        => EvaluateFolderLimit(nowUtc).DeveloperMachineExempt;
+
+    private static bool IsDeveloperMachineExempt(HNMO.Integrity.EffectiveFeaturePolicyState policy)
+        => policy.IsVerified && policy.DeveloperMachine == true && policy.FolderLimitEnforced == false;
+
+    /// <summary>
+    /// Gets a value indicating whether the folder limit holds (default ON: 1 folder on the free tier,
+    /// <c>1 + addFolders</c> with a valid signed licence). Only a verified Hub-signed feature policy
+    /// explicitly setting <c>folderLimitEnforced: false</c> while the Hub is enabled and reachable relaxes it.
+    /// Uses the shared live-clock feature-policy cache.
+    /// </summary>
+    /// <returns><c>true</c>, if the limit holds.</returns>
+    public static bool FolderLimitEnforced()
+        => EvaluateFolderLimit().FolderLimitEnforced;
+
+    /// <summary>
     /// Gets a value indicating whether the folder limit holds (default ON: 1 folder on the free tier,
     /// <c>1 + addFolders</c> with a valid signed licence). Only a verified Hub-signed feature policy
     /// explicitly setting <c>folderLimitEnforced: false</c> while the Hub is enabled and reachable relaxes it.
@@ -282,14 +316,30 @@ public static partial class DeveloperHub
     /// <param name="nowUtc">The time.</param>
     /// <returns><c>true</c>, if the limit holds.</returns>
     public static bool FolderLimitEnforced(DateTime nowUtc)
+        => EvaluateFolderLimit(nowUtc).FolderLimitEnforced;
+
+    /// <summary>Evaluates folder-limit enforcement and developer-machine exemption from a single live-clock policy evaluation.</summary>
+    /// <returns>The combined enforcement and exemption flags.</returns>
+    internal static (bool FolderLimitEnforced, bool DeveloperMachineExempt) EvaluateFolderLimit()
+        => EvaluateFolderLimitCore(DateTime.UtcNow, useLiveCache: true);
+
+    /// <summary>Evaluates folder-limit enforcement and developer-machine exemption from a single policy evaluation at <paramref name="nowUtc"/>.</summary>
+    /// <param name="nowUtc">The UTC timestamp to evaluate at.</param>
+    /// <returns>The combined enforcement and exemption flags.</returns>
+    internal static (bool FolderLimitEnforced, bool DeveloperMachineExempt) EvaluateFolderLimit(DateTime nowUtc)
+        => EvaluateFolderLimitCore(nowUtc, useLiveCache: false);
+
+    private static (bool FolderLimitEnforced, bool DeveloperMachineExempt) EvaluateFolderLimitCore(DateTime nowUtc, bool useLiveCache)
     {
         if (Url.Length == 0 || IsHubUnreachablePastGrace(nowUtc))
         {
-            return true;
+            return (true, false);
         }
 
-        var policy = EvaluateFeaturePolicy(nowUtc);
-        return !(policy.IsVerified && policy.FolderLimitEnforced == false);
+        var policy = useLiveCache ? EvaluateFeaturePolicy() : EvaluateFeaturePolicy(nowUtc);
+        var exempt = IsDeveloperMachineExempt(policy);
+        var enforced = !exempt && !(policy.IsVerified && policy.FolderLimitEnforced == false);
+        return (enforced, exempt);
     }
 
     /// <summary>Keeps the hub's folder limit switch from a JSON object response (ignores empty or non-object bodies).</summary>
@@ -348,6 +398,9 @@ public static partial class DeveloperHub
             state.FeaturePolicyReceivedUtc = acceptedReceivedIso;
             state.LastVerifiedGlobalDisable = acceptedClaims is not null ? [.. acceptedClaims.GlobalDisable] : [];
             state.LastVerifiedDisabledFeatures = acceptedClaims is not null ? [.. acceptedClaims.DisabledFeatures] : [];
+            state.LastVerifiedSeasonSwitches = acceptedClaims?.SeasonSwitches is { Count: > 0 } acceptedSwitches
+                ? [.. acceptedSwitches]
+                : [];
         }
 
         if (nextClockHighWaterIso is not null)
@@ -359,7 +412,7 @@ public static partial class DeveloperHub
         {
             lock (StateLock)
             {
-                RememberVerifiedKillsLocked(StateFile, state);
+                RememberVerifiedKillsLocked(StateFile, state, acceptedClaims?.SeasonSwitches ?? []);
                 Interlocked.Increment(ref _policyCacheEpoch);
                 _cachedFeaturePolicy = null;
             }
@@ -399,6 +452,7 @@ public static partial class DeveloperHub
         DeveloperHubState state;
         bool isCorrupt = false;
         (IReadOnlyList<string> GlobalDisable, IReadOnlyList<string> DisabledFeatures) cachedKills;
+        IReadOnlyList<HNMO.Security.Core.SeasonSwitchEntry>? cachedSeasonSwitches = null;
         string? file;
         string machineId;
         string legacyMachineId;
@@ -472,10 +526,6 @@ public static partial class DeveloperHub
                             }
 
                             state = JsonSerializer.Deserialize<DeveloperHubState>(utf8) ?? new DeveloperHubState();
-                            if (state.FeaturePolicy is null)
-                            {
-                                LastVerifiedPoliciesByStore.Remove(StateKeyOf(file));
-                            }
                         }
                         catch (JsonException)
                         {
@@ -506,6 +556,10 @@ public static partial class DeveloperHub
             }
 
             LastVerifiedKillsByStore.TryGetValue(StateKeyOf(file), out cachedKills);
+            if (LastVerifiedPoliciesByStore.TryGetValue(StateKeyOf(file), out var priorPolicy))
+            {
+                cachedSeasonSwitches = priorPolicy.LastVerifiedSeasonSwitches;
+            }
         }
 
         var clockHw = DateTimeOffset.TryParse(
@@ -517,6 +571,7 @@ public static partial class DeveloperHub
             : (DateTimeOffset?)null;
         var mergedGlobal = MergeFeatureLists(state.LastVerifiedGlobalDisable, cachedKills.GlobalDisable);
         var mergedDisabled = MergeFeatureLists(state.LastVerifiedDisabledFeatures, cachedKills.DisabledFeatures);
+        var mergedSeasonSwitches = MergeSeasonSwitches(cachedSeasonSwitches, state.LastVerifiedSeasonSwitches);
         var effective = HNMO.Integrity.SignedFeaturePolicyEvaluator.EvaluateEffective(
             state.FeaturePolicy,
             machineId,
@@ -527,7 +582,8 @@ public static partial class DeveloperHub
             state.FeaturePolicyRevision,
             mergedGlobal,
             mergedDisabled,
-            isCorrupt);
+            isCorrupt,
+            mergedSeasonSwitches);
 
         if (!isCorrupt && (effective.IsVerified || effective.Status == HNMO.Security.Core.FeaturePolicyStatus.Expired))
         {
@@ -537,13 +593,7 @@ public static partial class DeveloperHub
                 LastVerifiedKillsByStore[key] = (effective.GlobalDisable, effective.DisabledFeatures);
                 if (state.FeaturePolicy is not null)
                 {
-                    LastVerifiedPoliciesByStore[key] = PersistedPolicySnapshot.FromState(state);
-                }
-
-                if (!useSharedCache)
-                {
-                    Interlocked.Increment(ref _policyCacheEpoch);
-                    _cachedFeaturePolicy = null;
+                    LastVerifiedPoliciesByStore[key] = PersistedPolicySnapshot.FromState(state, effective.SeasonSwitches ?? []);
                 }
             }
         }
@@ -554,6 +604,16 @@ public static partial class DeveloperHub
             var validUntil = effective.Status == HNMO.Security.Core.FeaturePolicyStatus.Valid && effective.ExpiresAt is { } exp
                 ? (exp <= utcOffset ? utcOffset.AddTicks(-1) : (exp <= maxValidUntil ? exp.AddTicks(-1) : maxValidUntil))
                 : maxValidUntil;
+            if (effective.SeasonSwitches is { Count: > 0 } seasonSwitches)
+            {
+                for (int i = 0; i < seasonSwitches.Count; i++)
+                {
+                    if (seasonSwitches[i].Until is { } until && until > utcOffset && until <= validUntil)
+                    {
+                        validUntil = until.AddTicks(-1);
+                    }
+                }
+            }
 
             lock (StateLock)
             {
@@ -1075,10 +1135,16 @@ public static partial class DeveloperHub
 
     private static string StateKeyOf(string? file) => file is null ? "<memory>" : Path.GetFullPath(file);
 
-    private static void RememberVerifiedKillsLocked(string? file, DeveloperHubState state)
+    private static void RememberVerifiedKillsLocked(
+        string? file,
+        DeveloperHubState state,
+        IReadOnlyList<HNMO.Security.Core.SeasonSwitchEntry>? verifiedSeasonSwitches = null)
     {
         var key = StateKeyOf(file);
-        if (state.FeaturePolicyRevision > 0 || state.LastVerifiedGlobalDisable.Count > 0 || state.LastVerifiedDisabledFeatures.Count > 0)
+        if (state.FeaturePolicyRevision > 0
+            || state.LastVerifiedGlobalDisable.Count > 0
+            || state.LastVerifiedDisabledFeatures.Count > 0
+            || state.LastVerifiedSeasonSwitches.Count > 0)
         {
             LastVerifiedKillsByStore[key] = ([.. state.LastVerifiedGlobalDisable], [.. state.LastVerifiedDisabledFeatures]);
         }
@@ -1089,12 +1155,53 @@ public static partial class DeveloperHub
 
         if (state.FeaturePolicy is not null)
         {
-            LastVerifiedPoliciesByStore[key] = PersistedPolicySnapshot.FromState(state);
+            var effectiveSwitches = verifiedSeasonSwitches ?? state.LastVerifiedSeasonSwitches;
+            LastVerifiedPoliciesByStore[key] = PersistedPolicySnapshot.FromState(state, effectiveSwitches);
         }
-        else if (state.FeaturePolicyRevision == 0 && state.LastVerifiedGlobalDisable.Count == 0 && state.LastVerifiedDisabledFeatures.Count == 0)
+        else if (state.FeaturePolicyRevision == 0
+            && state.LastVerifiedGlobalDisable.Count == 0
+            && state.LastVerifiedDisabledFeatures.Count == 0
+            && state.LastVerifiedSeasonSwitches.Count == 0)
         {
             LastVerifiedPoliciesByStore.Remove(key);
         }
+    }
+
+    private static IReadOnlyList<HNMO.Security.Core.SeasonSwitchEntry> MergeSeasonSwitches(
+        IReadOnlyList<HNMO.Security.Core.SeasonSwitchEntry>? preferred,
+        IReadOnlyList<HNMO.Security.Core.SeasonSwitchEntry>? fallback)
+    {
+        if ((preferred is null || preferred.Count == 0) && (fallback is null || fallback.Count == 0))
+        {
+            return [];
+        }
+
+        var bySeason = new Dictionary<string, HNMO.Security.Core.SeasonSwitchEntry>(StringComparer.OrdinalIgnoreCase);
+        if (fallback is not null)
+        {
+            foreach (var entry in fallback)
+            {
+                if (entry is not null && !string.IsNullOrWhiteSpace(entry.Season))
+                {
+                    bySeason[entry.Season] = entry;
+                }
+            }
+        }
+
+        if (preferred is not null)
+        {
+            foreach (var entry in preferred)
+            {
+                if (entry is not null && !string.IsNullOrWhiteSpace(entry.Season))
+                {
+                    bySeason[entry.Season] = entry;
+                }
+            }
+        }
+
+        return bySeason.Values
+            .OrderBy(e => HNMO.Security.Core.SeasonSwitchEntry.GetCanonicalOrder(e.Season))
+            .ToList();
     }
 
     private static IReadOnlyList<string> MergeFeatureLists(IReadOnlyList<string>? primary, IReadOnlyList<string>? secondary)
@@ -1320,15 +1427,19 @@ public static partial class DeveloperHub
         long FeaturePolicyRevision,
         string? FeaturePolicyClockHighWaterUtc,
         IReadOnlyList<string> LastVerifiedGlobalDisable,
-        IReadOnlyList<string> LastVerifiedDisabledFeatures)
+        IReadOnlyList<string> LastVerifiedDisabledFeatures,
+        IReadOnlyList<HNMO.Security.Core.SeasonSwitchEntry>? LastVerifiedSeasonSwitches = null)
     {
-        public static PersistedPolicySnapshot FromState(DeveloperHubState state)
+        public static PersistedPolicySnapshot FromState(
+            DeveloperHubState state,
+            IReadOnlyList<HNMO.Security.Core.SeasonSwitchEntry>? seasonSwitches = null)
             => new(
                 state.FeaturePolicy?.DeepClone().AsObject(),
                 state.FeaturePolicyRevision,
                 state.FeaturePolicyClockHighWaterUtc,
                 [.. state.LastVerifiedGlobalDisable],
-                [.. state.LastVerifiedDisabledFeatures]);
+                [.. state.LastVerifiedDisabledFeatures],
+                seasonSwitches is { Count: > 0 } ? [.. seasonSwitches] : []);
 
         public DeveloperHubState ToState()
             => new()
@@ -1338,6 +1449,7 @@ public static partial class DeveloperHub
                 FeaturePolicyClockHighWaterUtc = this.FeaturePolicyClockHighWaterUtc,
                 LastVerifiedGlobalDisable = [.. this.LastVerifiedGlobalDisable],
                 LastVerifiedDisabledFeatures = [.. this.LastVerifiedDisabledFeatures],
+                LastVerifiedSeasonSwitches = this.LastVerifiedSeasonSwitches is { Count: > 0 } ? [.. this.LastVerifiedSeasonSwitches] : [],
             };
     }
 }

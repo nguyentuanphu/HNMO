@@ -108,7 +108,8 @@ public sealed class Pre108UpgradeFirstBootAdmissionTests
             Assert.That(onDisk.ArenaEnabled, Is.True);
         });
 
-        Assert.That((await env.Launcher.StopGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        var stopOutcome = await env.Launcher.StopGameOutcomeAsync().ConfigureAwait(false);
+        Assert.That(stopOutcome.State, Is.EqualTo(RealmOperationState.Done), stopOutcome.MessageEn);
     }
 
     [Test]
@@ -192,7 +193,8 @@ public sealed class Pre108UpgradeFirstBootAdmissionTests
             env.Logger.Messages.Any(m => m.Contains("falling back to primary season", StringComparison.OrdinalIgnoreCase)),
             Is.False);
 
-        Assert.That((await env.Launcher.StopGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        var stopOutcome = await env.Launcher.StopGameOutcomeAsync().ConfigureAwait(false);
+        Assert.That(stopOutcome.State, Is.EqualTo(RealmOperationState.Done), stopOutcome.MessageEn);
     }
 
     [Test]

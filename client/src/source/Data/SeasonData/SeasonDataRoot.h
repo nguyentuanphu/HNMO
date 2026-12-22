@@ -113,6 +113,7 @@ class HnmoPak;
     const std::filesystem::path& dataDir = L"Data",
     bool requirePak = false);
 void SetPakForTests(HnmoPak pak);
+void SetPakRootForTests(const std::filesystem::path& clientRoot);
 void ResetPakForTests();
 [[nodiscard]] bool IsPakActive();
 [[nodiscard]] bool PakContains(std::wstring_view path);

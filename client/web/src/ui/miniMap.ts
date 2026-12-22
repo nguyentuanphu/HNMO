@@ -164,8 +164,18 @@ const FLIPS_CSS = `
 .corner-tr { transform: scaleX(-1); }
 .corner-bl { transform: scaleY(-1); }
 .corner-br { transform: rotate(180deg); }
-.close { left: 604px !important; top: 6px !important; width: 28px !important; height: 28px !important; z-index: 30; }
 `;
+
+/** Computes .close geometry in 640x480 reference pixels so the rendered touch target is >= 44x44 CSS px on any viewport. */
+export function miniMapCloseCss(screen: { scaleX: number; scaleY: number }): string {
+  const sx = screen.scaleX > 0 ? screen.scaleX : 1;
+  const sy = screen.scaleY > 0 ? screen.scaleY : 1;
+  const w = Math.max(30, Math.ceil(44 / sx));
+  const h = Math.max(28, Math.ceil(44 / sy));
+  const left = Math.max(0, Math.floor(640 - w - 6 / sx));
+  const top = Math.max(0, Math.ceil(6 / sy));
+  return `.close { left: ${left}px !important; top: ${top}px !important; width: ${w}px !important; height: ${h}px !important; z-index: 30; }`;
+}
 
 const pictureCache = new Map<string, Promise<string | null>>();
 // The world's mini_map picture as an object URL for the .map <img>.
@@ -201,6 +211,7 @@ export class MiniMap {
   private loadedMap: number | null = null;
   private switching = false;
   private prefetchedMap: number | null = null;
+  private closeStyleEl: HTMLStyleElement | null = null;
   private readonly model: MiniMapModel;
 
   constructor(private readonly opts: MiniMapOptions) {
@@ -248,14 +259,16 @@ export class MiniMap {
     doc.host.style.zIndex = '19';
     const style = document.createElement('style');
     style.textContent = FLIPS_CSS;
-    doc.host.shadowRoot?.append(style);
+    this.closeStyleEl = document.createElement('style');
+    this.closeStyleEl.textContent = miniMapCloseCss(this.screen());
+    doc.host.shadowRoot?.append(style, this.closeStyleEl);
     const isVi = document.documentElement.lang === 'vi';
     const legend = document.createElement('div');
     legend.className = 'hnmo-minimap-legend';
     legend.style.cssText = 'position:fixed;left:12px;top:12px;display:flex;gap:12px;align-items:center;padding:6px 10px;border-radius:6px;background:rgba(12,15,24,0.82);border:1px solid rgba(212,175,95,0.45);color:#eee3c4;font:600 12px/1.2 sans-serif;pointer-events:none;z-index:25;';
     legend.innerHTML = isVi
-      ? '<span><b style="color:#ffd86b">▲</b> Bạn</span><span><b style="color:#78d6ff">●</b> NPC</span><span><b style="color:#b8ff85">◆</b> Cổng</span>'
-      : '<span><b style="color:#ffd86b">▲</b> You</span><span><b style="color:#78d6ff">●</b> NPC</span><span><b style="color:#b8ff85">◆</b> Gate</span>';
+      ? '<span><b style="color:#ffd86b">▲</b> Bạn</span><span><b style="color:#63d488">●</b> NPC</span><span><b style="color:#78d6ff">◆</b> Cổng</span>'
+      : '<span><b style="color:#ffd86b">▲</b> You</span><span><b style="color:#63d488">●</b> NPC</span><span><b style="color:#78d6ff">◆</b> Gate</span>';
     doc.host.shadowRoot?.append(legend);
     this.doc = doc;
     this.lastKey = '';
@@ -266,6 +279,7 @@ export class MiniMap {
     if (!this.doc) return;
     this.doc.close();
     this.doc = null;
+    this.closeStyleEl = null;
     this.model.hint_visible = false;
     this.opts.closed?.();
   }
@@ -286,6 +300,7 @@ export class MiniMap {
     const key = `${hero.cell.x},${hero.cell.y},${screen.width},${screen.height},${this.hudBand().join(',')}`;
     if (key !== this.lastKey) {
       this.lastKey = key;
+      if (this.closeStyleEl) this.closeStyleEl.textContent = miniMapCloseCss(screen);
       this.syncScreen(screen);
       this.syncClips(screen);
       this.syncMap(screen, hero);

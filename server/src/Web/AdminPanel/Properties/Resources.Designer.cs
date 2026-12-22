@@ -3877,6 +3877,15 @@ namespace HNMO.Web.AdminPanel.Properties {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to The Discord webhook URL for {0} must use https:// on discord.com, discordapp.com, ptb.discord.com, or canary.discord.com with path /api/webhooks/&lt;id&gt;/&lt;token&gt;..
+        /// </summary>
+        public static string DiscordInvalidWebhookUrl {
+            get {
+                return ResourceManager.GetString("DiscordInvalidWebhookUrl", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Invite the bot.
         /// </summary>
         public static string DiscordInviteBot {
@@ -16181,20 +16190,6 @@ namespace HNMO.Web.AdminPanel.Properties {
         }
 
         /// <summary>Looks up a localized string.</summary>
-        public static string PageHelpHintLanguageEn {
-            get {
-                return ResourceManager.GetString("PageHelpHintLanguageEn", resourceCulture);
-            }
-        }
-
-        /// <summary>Looks up a localized string.</summary>
-        public static string PageHelpHintLanguageVi {
-            get {
-                return ResourceManager.GetString("PageHelpHintLanguageVi", resourceCulture);
-            }
-        }
-
-        /// <summary>Looks up a localized string.</summary>
         public static string PageHelpHintAdd {
             get {
                 return ResourceManager.GetString("PageHelpHintAdd", resourceCulture);
@@ -16240,6 +16235,20 @@ namespace HNMO.Web.AdminPanel.Properties {
         public static string AccountCoinHistoryEscrow {
             get {
                 return ResourceManager.GetString("AccountCoinHistoryEscrow", resourceCulture);
+            }
+        }
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string AccountCoinHistoryCashShopPurchase {
+            get {
+                return ResourceManager.GetString("AccountCoinHistoryCashShopPurchase", resourceCulture);
+            }
+        }
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string AccountCoinHistoryVipRefund {
+            get {
+                return ResourceManager.GetString("AccountCoinHistoryVipRefund", resourceCulture);
             }
         }
 
@@ -16866,6 +16875,12 @@ namespace HNMO.Web.AdminPanel.Properties {
         public static string GoogleSignInErrorAccountDisabled => ResourceManager.GetString("GoogleSignInErrorAccountDisabled", resourceCulture)!;
 
         /// <summary>Looks up a localized string.</summary>
+        public static string GoogleSignInErrorHubAccountDisabled => ResourceManager.GetString("GoogleSignInErrorHubAccountDisabled", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleSignInErrorMachineOwned => ResourceManager.GetString("GoogleSignInErrorMachineOwned", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
         public static string GoogleSignInErrorLockedOut => ResourceManager.GetString("GoogleSignInErrorLockedOut", resourceCulture)!;
 
         /// <summary>Looks up a localized string.</summary>
@@ -17114,9 +17129,24 @@ namespace HNMO.Web.AdminPanel.Properties {
         public static string SeasonsHubLimitArenaHint => ResourceManager.GetString("SeasonsHubLimitArenaHint", resourceCulture)!;
 
         /// <summary>Looks up a localized string.</summary>
+        public static string SeasonsGrandfatherProbeFailedHint => ResourceManager.GetString("SeasonsGrandfatherProbeFailedHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
         public static string RawEditorTypeNotAllowed => ResourceManager.GetString("RawEditorTypeNotAllowed", resourceCulture)!;
 
         /// <summary>Looks up a localized string.</summary>
         public static string EditAccountReadOnlyBanner => ResourceManager.GetString("EditAccountReadOnlyBanner", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string RawEditorWarningBanner => ResourceManager.GetString("RawEditorWarningBanner", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string RawEditorUseInstead => ResourceManager.GetString("RawEditorUseInstead", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string NavAdvancedRawData => ResourceManager.GetString("NavAdvancedRawData", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string NavShowAdvancedTools => ResourceManager.GetString("NavShowAdvancedTools", resourceCulture)!;
     }
 }

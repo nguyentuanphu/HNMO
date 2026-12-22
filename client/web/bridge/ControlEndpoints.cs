@@ -13,7 +13,11 @@ internal sealed record HostWindowToggleDto(bool Enabled);
 
 internal sealed record HostWindowCountdownDto(int Minutes);
 
+internal sealed record ControlBackupRequest(bool? Manual = null);
+
 internal sealed record HostRecentEvent(string Time, string Message);
+
+internal sealed record HostWindowStartupInfo(string Stage, int Percent, string Phase, string Text, bool FirstRun, int ElapsedSeconds, string? Error);
 
 internal static class HostRecentEvents
 {
@@ -205,11 +209,10 @@ internal sealed record ControlServiceRequest(string Action);
 
 // InstallId: the host's choice for a backup from another HNMO folder, "takeBackup" or "keepThisFolder" (none: a backup of
 // this folder; a backup from another folder is then refused with 409 installIdChoiceRequired).
-internal sealed record ControlRestoreRequest(string FileName, string? InstallId = null, bool AllowMissingRealms = false);
+internal sealed record ControlRestoreRequest(string FileName, string? InstallId = null, bool AllowMissingRealms = false, bool AllowLegacyUnverified = false);
 
-internal sealed record ControlSnapshotActionRequest(string SnapshotId);
+internal sealed record ControlSnapshotActionRequest(string SnapshotId, bool Confirm = false);
 
-internal sealed record ControlRouteDecision(string? RedirectUrl, string? HtmlFile);
 
 internal static class ControlEndpoints
 {
@@ -293,23 +296,6 @@ internal static class ControlEndpoints
 
         return null;
     }
-    internal static async Task<ControlRouteDecision> ResolveControlPageAsync(
-        bool launcherEnabled,
-        bool hostAccountReady,
-        string adminUrl,
-        Func<string, Task<bool>> probeAdminAsync)
-    {
-        _ = launcherEnabled;
-        if (await probeAdminAsync(adminUrl).ConfigureAwait(false)
-            && Uri.TryCreate(adminUrl, UriKind.Absolute, out var adminUri))
-        {
-            var path = hostAccountReady ? "/server-control" : "/create-host-account";
-            var target = new UriBuilder(adminUri) { Path = path, Query = string.Empty, Fragment = string.Empty }.Uri.AbsoluteUri;
-            return new ControlRouteDecision(target, null);
-        }
-
-        return new ControlRouteDecision(null, "control-recovery.html");
-    }
 
     public static void Map(
         WebApplication app,
@@ -337,52 +323,8 @@ internal static class ControlEndpoints
 
         static IResult Forbidden() => Results.StatusCode(StatusCodes.Status403Forbidden);
 
-        async Task<IResult> SendControlAsync(HttpContext ctx, string fileName = "control-recovery.html")
-        {
-            var path = Path.Combine(webRoot, fileName);
-            if (!File.Exists(path))
-            {
-                return Results.NotFound();
-            }
-
-            ctx.Response.Headers.CacheControl = "no-store";
-            ctx.Response.ContentType = "text/html; charset=utf-8";
-            await ctx.Response.SendFileAsync(path, ctx.RequestAborted).ConfigureAwait(false);
-            return Results.Empty;
-        }
-
-        async Task HandleControlPageAsync(HttpContext ctx)
-        {
-            if (!IsLoopback(ctx))
-            {
-                await Forbidden().ExecuteAsync(ctx).ConfigureAwait(false);
-                return;
-            }
-
-            var decision = await ResolveControlPageAsync(
-                options.Enabled,
-                File.Exists(hostAccountReadyMarker),
-                launcher?.PrimaryAdminUrl ?? options.PrimaryAdminUrl,
-                url => ProbeHttpAsync(http, url, ctx.RequestAborted)).ConfigureAwait(false);
-            if (decision.RedirectUrl is not null)
-            {
-                ctx.Response.Headers.CacheControl = "no-store";
-                // Never forward #host= or any query/fragment secret in a 302 redirect.
-                await Results.Redirect(decision.RedirectUrl).ExecuteAsync(ctx).ConfigureAwait(false);
-                return;
-            }
-
-            ctx.Response.Headers.ContentSecurityPolicy = "frame-ancestors 'none'";
-            var pageResult = await SendControlAsync(ctx, decision.HtmlFile!).ConfigureAwait(false);
-            await pageResult.ExecuteAsync(ctx).ConfigureAwait(false);
-        }
-
-        app.MapGet("/control", HandleControlPageAsync);
-        app.MapGet("/control/{**rest}", HandleControlPageAsync);
-
-        // The host's way in (i072). HNMO's own window, tray and start scripts open /control#host=<secret> (the part after
-        // # never reaches a server or a log); the page sends the secret here and gets it back as a cookie. A page load never
-        // hands the secret out, so a reverse proxy on this computer, through which every visitor looks local, gives nothing away.
+        // The host's way in (i072): a program of this computer sends the secret here and gets it back as a cookie. A page load
+        // never hands the secret out, so a reverse proxy on this computer, through which every visitor looks local, gives nothing away.
         app.MapPost("/api/control/claim", (HttpContext ctx) =>
         {
             if (!IsLoopback(ctx)
@@ -443,6 +385,7 @@ internal static class ControlEndpoints
             var tailscaleQrSvg = tailscaleUrl is null ? null : HNMO.Web.TailscaleHelper.BuildQrSvg(tailscaleUrl);
             var hubLinked = launcher?.IsHubAccountLinked()
                 ?? new HNMO.Integrity.SeasonAdmissionService(saveDir).GetLinkStatus().IsLinked;
+            var seasonSwitches = ResolveSeasonSwitchBanners(launcher, saveDir);
             return Results.Ok(new
             {
                 webGame = s6Readiness?.WebReady ?? true,
@@ -451,6 +394,8 @@ internal static class ControlEndpoints
                 desktopReady = s6Readiness?.DesktopReady,
                 hubLinked,
                 maxConcurrentSeasons = SeasonAdmissionRules.MaxPlayableSeasons(hubLinked),
+                hubSeasonSwitchActive = seasonSwitches.Count > 0,
+                seasonSwitches,
                 realms = readiness?.All() ?? [],
                 realmStatuses = launcher?.RealmStatusSnapshots() ?? [],
                 tailscaleUrl,
@@ -515,10 +460,39 @@ internal static class ControlEndpoints
                 ("game", primaryConnect),
                 ("database", options.DatabasePort),
             };
-            if (primaryConnect != 44405)
+            var hostSettings = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
+                ? HostSettingsStore.TryLoad(options.SettingsFilePath)
+                : null;
+            var s6Enabled = hostSettings?.SeasonSixEnabled ?? options.SeasonSixEnabled;
+            var s9Enabled = hostSettings?.SeasonNineEnabled ?? options.SeasonNineEnabled;
+            var classicEnabled = hostSettings?.ClassicEnabled ?? options.ClassicEnabled;
+            var arenaEnabled = (hostSettings?.ArenaEnabled ?? options.ArenaEnabled)
+                && HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Enabled, classicEnabled);
+            var connectBase = hostSettings?.ConnectServerPort is >= 1 and <= 65535
+                ? hostSettings.ConnectServerPort
+                : (options.ConnectServerPort is >= 1 and <= 65535 ? options.ConnectServerPort : 44406);
+
+            void AddConfiguredRealmPort(string seasonKey, bool enabled)
             {
-                ports.Insert(3, ("classic", 44405));
+                if (!enabled)
+                {
+                    return;
+                }
+
+                var readyPort = readiness?.Get(seasonKey).ConnectServerPort;
+                var port = readyPort is >= 1 and <= 65535
+                    ? readyPort.Value
+                    : HnmoSeasonInstance.ConnectPortFor(seasonKey, connectBase);
+                if (!ports.Any(p => p.Port == port))
+                {
+                    ports.Add((seasonKey, port));
+                }
             }
+
+            AddConfiguredRealmPort(HnmoSeasonInstance.SeasonSix, s6Enabled);
+            AddConfiguredRealmPort(HnmoSeasonInstance.SeasonNine, s9Enabled);
+            AddConfiguredRealmPort(HnmoSeasonInstance.Arena, arenaEnabled);
+            AddConfiguredRealmPort(HnmoSeasonInstance.Classic, classicEnabled);
 
             // The effective endpoints of every Realm (their snapshots): the players' port and the bridge port of each.
             foreach (var realm in readiness?.All() ?? [])
@@ -853,8 +827,15 @@ internal static class ControlEndpoints
                         ? legacyName
                         : hostBrand.EffectiveName);
 
+            var snap = launcher?.GetStartupSnapshot();
+            var seasonSwitches = ResolveSeasonSwitchBanners(launcher, saveDir);
+            var interruptedRestore = launcher is { IsRestoreInProgress: false }
+                ? launcher.PruneAndListPendingSnapshots().FirstOrDefault(static s => s.CanRollback)
+                : null;
             return Results.Ok(new
             {
+                interruptedRestoreId = interruptedRestore?.Id,
+                interruptedRestoreTime = interruptedRestore?.CreatedSydney,
                 gameName,
                 logoUrl = hostBrand.EffectiveWebsiteLogoUrl,
                 accentColor = hostBrand.AccentColor,
@@ -870,6 +851,8 @@ internal static class ControlEndpoints
                 disk,
                 ramUsedMb = workingSetMb,
                 realmStatuses,
+                hubSeasonSwitchActive = seasonSwitches.Count > 0,
+                seasonSwitches,
                 snapshots,
                 backups,
                 lastBackup = backups.FirstOrDefault(),
@@ -880,6 +863,16 @@ internal static class ControlEndpoints
                 lastShutdown = launcher?.LastShutdown ?? GameLauncher.TryReadLastShutdown(saveDir),
                 realmSwitches,
                 hostAccountReady,
+                startup = snap is null
+                    ? null
+                    : new HostWindowStartupInfo(
+                        snap.Stage.ToString().ToLowerInvariant(),
+                        snap.Stage is StartupStage.Ready or StartupStage.Idle ? 100 : Math.Clamp(snap.Percent, 0, 99),
+                        snap.Stage is StartupStage.Ready or StartupStage.Idle ? "ready" : GameLauncher.PhaseKey(snap.Phase),
+                        snap.Text,
+                        snap.FirstRun,
+                        (int)Math.Max(0, snap.Elapsed.TotalSeconds),
+                        snap.Error),
             });
         });
 
@@ -1161,6 +1154,18 @@ internal static class ControlEndpoints
                 });
             }
 
+            var formattedWebEndpoint = FormatHostPort(addr, options.WebPort);
+            if (await IsNonPublicHostAsync(addr, ctx.RequestAborted).ConfigureAwait(false))
+            {
+                return Results.Ok(new
+                {
+                    reachable = false,
+                    lanOnly = true,
+                    en = $"{addr} is a home network only address (private LAN, CGNAT, or Tailscale). Outside players cannot join directly over the internet with this address. Friends on the same Wi-Fi/LAN or Tailscale can join at {formattedWebEndpoint} (game port {primaryConnectPort}). For direct internet play, set your public IP or domain in Host Settings.",
+                    vi = $"{addr} là địa chỉ chỉ dùng trong mạng nhà (LAN nội bộ, CGNAT hoặc Tailscale). Người chơi bên ngoài không thể vào thẳng qua internet bằng địa chỉ này. Bạn bè cùng Wi-Fi/LAN hoặc qua Tailscale có thể vào tại {formattedWebEndpoint} (cổng game {primaryConnectPort}). Để chơi thẳng qua internet, hãy đặt IP hoặc tên miền công khai trong Cài đặt máy chủ.",
+                });
+            }
+
             var webOk = await ProbeTcpAsync(addr, options.WebPort, ctx.RequestAborted).ConfigureAwait(false);
             var csOk = await ProbeTcpAsync(addr, primaryConnectPort, ctx.RequestAborted).ConfigureAwait(false);
             var reachable = webOk && csOk;
@@ -1168,10 +1173,10 @@ internal static class ControlEndpoints
             {
                 reachable,
                 en = reachable
-                    ? $"Outside players can join directly at {addr}:{options.WebPort} (game port {primaryConnectPort} is open; no Tailscale needed)."
+                    ? $"Outside players can join directly at {formattedWebEndpoint} (game port {primaryConnectPort} is open; no Tailscale needed)."
                     : $"Outside players cannot reach {addr} yet (web {options.WebPort}: {(webOk ? "open" : "closed")}, game {primaryConnectPort}: {(csOk ? "open" : "closed")}). Forward those TCP ports on your router/VPS firewall and allow them in Windows Firewall.",
                 vi = reachable
-                    ? $"Người chơi bên ngoài có thể vào thẳng qua {addr}:{options.WebPort} (cổng game {primaryConnectPort} đang mở; không cần Tailscale)."
+                    ? $"Người chơi bên ngoài có thể vào thẳng qua {formattedWebEndpoint} (cổng game {primaryConnectPort} đang mở; không cần Tailscale)."
                     : $"Người chơi bên ngoài chưa kết nối được tới {addr} (web {options.WebPort}: {(webOk ? "mở" : "đóng")}, game {primaryConnectPort}: {(csOk ? "mở" : "đóng")}). Hãy mở các cổng TCP này trên router/tường lửa VPS và cho phép qua Windows Firewall.",
             });
         });
@@ -1256,6 +1261,20 @@ internal static class ControlEndpoints
         if (launcher is not null)
         {
             launcher.IsUpdateInProgress = () => updater.IsBusy;
+            updater.OnFeaturePolicyUpdated = () => _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await launcher.ApplyActiveSeasonSwitchesAsync(hostStopping).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (hostStopping.IsCancellationRequested)
+                {
+                }
+                catch (Exception ex)
+                {
+                    logger.LogWarning(ex, "Applying active Hub season switches failed.");
+                }
+            });
         }
 
         // The host update flow (owner, 12 Dec 2026; HostUpdateService.cs): a weekly look at the latest file, the banners and
@@ -1485,6 +1504,7 @@ internal static class ControlEndpoints
                 return Forbidden();
             }
 
+            var isManual = await ReadManualBackupFlagAsync(ctx).ConfigureAwait(false);
             Directory.CreateDirectory(saveDir);
             var dumpPath = Path.Combine(saveDir, "backup-db.sql.tmp");
             try
@@ -1504,9 +1524,10 @@ internal static class ControlEndpoints
 
                 var cfg = MaintenanceSettings.Load(saveDir);
                 var databaseDump = dumped && File.Exists(dumpPath); // the updater starts no update without it (SF1)
-                var backup = ControlOperations.CreateBackupZip(saveDir, databaseDump ? dumpPath : null);
+                var backup = ControlOperations.CreateBackupZip(saveDir, databaseDump ? dumpPath : null, isManual: isManual);
                 var summary = ControlOperations.ApplyBackupRetention(saveDir, cfg.BackupKeepDaily, cfg.BackupKeepWeekly, cfg.BackupKeepMonthly);
-                HostRecentEvents.Record(databaseDump ? $"Manual backup completed ({backup.FileName}, DB dump included)." : $"Manual backup completed ({backup.FileName}, config only).", options.SettingsFilePath);
+                var backupKind = isManual ? "Manual backup" : "Backup";
+                HostRecentEvents.Record(databaseDump ? $"{backupKind} completed ({backup.FileName}, DB dump included)." : $"{backupKind} completed ({backup.FileName}, config only).", options.SettingsFilePath);
                 return Results.Ok(new { backup, summary, databaseDump });
             }
             catch (Exception ex)
@@ -1595,7 +1616,8 @@ internal static class ControlEndpoints
                         choice,
                         allowDatabaseRestore: options.Enabled,
                         CancellationToken.None,
-                        allowMissingRealms: req.AllowMissingRealms).ConfigureAwait(false);
+                        allowMissingRealms: req.AllowMissingRealms,
+                        allowLegacyUnverified: req.AllowLegacyUnverified).ConfigureAwait(false);
                     if (!outcome.Ok)
                     {
                         return Results.Json(
@@ -1612,7 +1634,10 @@ internal static class ControlEndpoints
                         saveDir,
                         req.FileName,
                         choice,
-                        onOpenDatabaseSql: null).ConfigureAwait(false);
+                        onOpenDatabaseSql: null,
+                        externalSnapshotRunDirectory: null,
+                        encryptionKey: null,
+                        allowLegacyUnverified: req.AllowLegacyUnverified).ConfigureAwait(false);
                 }
 
                 logger.LogInformation("Restored {File} (install id choice: {Choice}, dbRestored: {DbRestored}).", req.FileName, choice, dbRestored);
@@ -1625,8 +1650,43 @@ internal static class ControlEndpoints
                     UpdateApplier.SaveRestored(Path.GetFullPath(Path.Combine(contentRoot, "..")), req.FileName, fromOtherFolder);
                 }
 
+                var restarted = false;
+                string message;
+                if (launcher is not null && launcher.HasServerBinary())
+                {
+                    var startOutcome = await launcher.StartGameCoreAsync(CancellationToken.None).ConfigureAwait(false);
+                    var stoppedRealms = startOutcome.Ok ? launcher.GetStoppedPermittedRealms() : [];
+                    restarted = startOutcome.Ok && stoppedRealms.Count == 0;
+                    if (restarted)
+                    {
+                        message = dbRestored
+                            ? "Backup and database restored. Realms restarted."
+                            : "Save files restored. Realms restarted.";
+                    }
+                    else if (startOutcome.Ok)
+                    {
+                        var missingNames = string.Join(", ", stoppedRealms);
+                        message = dbRestored
+                            ? $"Backup and database restored, but some realms did not stay up ({missingNames}). Check status and restart the stopped realm(s)."
+                            : $"Save files restored, but some realms did not stay up ({missingNames}). Check status and restart the stopped realm(s).";
+                    }
+                    else
+                    {
+                        var reason = string.IsNullOrWhiteSpace(startOutcome.MessageEn) ? startOutcome.Error : startOutcome.MessageEn;
+                        message = dbRestored
+                            ? $"Backup and database restored, but realms could not be restarted automatically ({reason}). Restart HNMO to play."
+                            : $"Save files restored, but realms could not be restarted automatically ({reason}). Restart HNMO to play.";
+                    }
+                }
+                else
+                {
+                    message = dbRestored
+                        ? "Backup and database restored. Restart HNMO to play."
+                        : "Save files restored. Restart HNMO to use the restored save.";
+                }
+
                 HostRecentEvents.Record(dbRestored ? $"Restored backup and database from {req.FileName}." : $"Restored configuration files from {req.FileName}.", options.SettingsFilePath);
-                return Results.Ok(new { ok = true, dbRestored, message = dbRestored ? "Backup and database restored. Start HNMO to play." : "Save files restored. Start HNMO to use the restored save." });
+                return Results.Ok(new { ok = true, dbRestored, restarted, message });
             }
             catch (Exception ex)
             {
@@ -1706,6 +1766,19 @@ internal static class ControlEndpoints
             if (launcher?.IsRestoreInProgress == true)
             {
                 return Results.Conflict(new { ok = false, message = "Cannot discard snapshot while restore is in progress. / Không thể xoá bản chụp trong khi đang khôi phục." });
+            }
+
+            // It can be the only complete copy of the game data (i369), so it is never deleted by one click.
+            if (!req.Confirm
+                && ControlOperations.ResolveRestoreSnapshotDirectory(saveDir, req.SnapshotId) is { } rescueDir
+                && ControlOperations.IsRollbackEligibleManifest(ControlOperations.TryReadRestoreSnapshotManifest(rescueDir)))
+            {
+                return Results.Conflict(new
+                {
+                    ok = false,
+                    messageKey = "discardNeedsConfirm",
+                    message = "This is the copy of your game data from before the restore. Confirm that you want to delete it for good. / Đây là bản dữ liệu game trước khi khôi phục. Hãy xác nhận nếu muốn xóa hẳn.",
+                });
             }
 
             return ControlOperations.DiscardRestoreSnapshot(saveDir, req.SnapshotId)
@@ -1976,6 +2049,12 @@ internal static class ControlEndpoints
             return Results.Conflict(new { message = ex.Message, messageKey = "installIdChoiceRequired", fromOtherFolder = true });
         }
 
+        if (ex is LegacyBackupUnverifiedException)
+        {
+            logger.LogWarning("Restore awaiting confirmation for older unverified backup: {Message}", ex.Message);
+            return Results.Conflict(new { ok = false, message = ex.Message, messageKey = "legacyBackupUnverified", legacyUnverified = true });
+        }
+
         if (ex is HNMO.Web.RestoreMissingRealmsException missing)
         {
             logger.LogWarning("Restore refused: the backup has no copy of {Databases}.", string.Join(", ", missing.Databases));
@@ -2031,12 +2110,139 @@ internal static class ControlEndpoints
         }
     }
 
+    internal static Func<string, int, CancellationToken, Task<bool>>? ProbeTcpForTests { get; set; }
+
+    internal static Func<string, CancellationToken, Task<IPAddress[]>>? ResolveDnsForTests { get; set; }
+
+    internal static string FormatHostPort(string host, int port)
+    {
+        var trimmed = host.Trim();
+        if (trimmed.StartsWith('[') && trimmed.EndsWith(']') && trimmed.Length > 2)
+        {
+            return $"{trimmed}:{port}";
+        }
+
+        return IPAddress.TryParse(trimmed, out var ip) && ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6
+            ? $"[{trimmed}]:{port}"
+            : $"{trimmed}:{port}";
+    }
+
+    internal static async Task<bool> IsNonPublicHostAsync(string? address, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(address))
+        {
+            return false;
+        }
+
+        var trimmed = address.Trim();
+        if (trimmed.StartsWith('[') && trimmed.EndsWith(']') && trimmed.Length > 2)
+        {
+            trimmed = trimmed[1..^1];
+        }
+
+        if (trimmed.Equals("localhost", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (IPAddress.TryParse(trimmed, out var parsed))
+        {
+            return IsNonPublicIp(parsed);
+        }
+
+        try
+        {
+            var resolver = ResolveDnsForTests ?? ((h, ct) => Dns.GetHostAddressesAsync(h, ct));
+            var ips = await resolver(trimmed, cancellationToken).ConfigureAwait(false);
+            if (ips.Length > 0 && ips.Any(IsNonPublicIp))
+            {
+                return true;
+            }
+        }
+        catch
+        {
+            if (trimmed.EndsWith(".local", StringComparison.OrdinalIgnoreCase)
+                || trimmed.EndsWith(".ts.net", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    internal static bool IsNonPublicAddress(string? address)
+    {
+        if (string.IsNullOrWhiteSpace(address))
+        {
+            return false;
+        }
+
+        var trimmed = address.Trim();
+        if (trimmed.StartsWith('[') && trimmed.EndsWith(']') && trimmed.Length > 2)
+        {
+            trimmed = trimmed[1..^1];
+        }
+
+        if (trimmed.Equals("localhost", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return IPAddress.TryParse(trimmed, out var ip) && IsNonPublicIp(ip);
+    }
+
+    internal static bool IsNonPublicIp(IPAddress ip)
+    {
+        if (ip.IsIPv4MappedToIPv6)
+        {
+            ip = ip.MapToIPv4();
+        }
+
+        if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+        {
+            var b = ip.GetAddressBytes();
+            return b[0] == 10                                      // 10.0.0.0/8
+                || (b[0] == 172 && b[1] >= 16 && b[1] <= 31)       // 172.16.0.0/12
+                || (b[0] == 192 && b[1] == 168)                    // 192.168.0.0/16
+                || (b[0] == 100 && b[1] >= 64 && b[1] <= 127)      // 100.64.0.0/10 (CGNAT)
+                || b[0] == 127                                     // 127.0.0.0/8 (loopback)
+                || (b[0] == 169 && b[1] == 254)                    // 169.254.0.0/16 (link-local)
+                || b[0] == 0;                                      // 0.0.0.0/8
+        }
+
+        if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6)
+        {
+            if (IPAddress.IsLoopback(ip) || ip.Equals(IPAddress.IPv6None))
+            {
+                return true;
+            }
+
+            var b = ip.GetAddressBytes();
+            return (b[0] & 0xfe) == 0xfc                           // fc00::/7 (unique local)
+                || (b[0] == 0xfe && (b[1] & 0xc0) == 0x80);        // fe80::/10 (link-local)
+        }
+
+        return false;
+    }
+
     private static async Task<bool> ProbeTcpAsync(string host, int port, CancellationToken cancellationToken)
     {
+        var probeHost = host.Trim();
+        if (probeHost.StartsWith('[') && probeHost.EndsWith(']') && probeHost.Length > 2)
+        {
+            probeHost = probeHost[1..^1];
+        }
+
+        if (ProbeTcpForTests is { } hook)
+        {
+            return await hook(probeHost, port, cancellationToken).ConfigureAwait(false);
+        }
+
         try
         {
             using var client = new TcpClient();
-            await client.ConnectAsync(host, port, cancellationToken).AsTask().WaitAsync(TimeSpan.FromMilliseconds(500), cancellationToken).ConfigureAwait(false);
+            await client.ConnectAsync(probeHost, port, cancellationToken).AsTask().WaitAsync(TimeSpan.FromMilliseconds(500), cancellationToken).ConfigureAwait(false);
             return true;
         }
         catch
@@ -2148,6 +2354,29 @@ internal static class ControlEndpoints
         return HostSettingsStore.TryLoad(path);
     }
 
+    private static IReadOnlyList<HNMO.Integrity.SeasonSwitchBanner> ResolveSeasonSwitchBanners(GameLauncher? launcher, string saveDir)
+    {
+        if (launcher is not null)
+        {
+            return launcher.GetSeasonSwitchBanners();
+        }
+
+        var machineId = HostMachineIdentity.MachineId;
+        var legacyMachineId = HostMachineIdentity.LegacyMachineId;
+        var nowUtc = DateTimeOffset.UtcNow;
+        var policy = HNMO.Integrity.BridgeRuntimeFeaturePolicy.EvaluatePersistedPolicy(
+            Path.Combine(saveDir, HubFolderLimits.StateFileName),
+            nowUtc,
+            machineId,
+            legacyMachineId);
+        return HNMO.Integrity.SeasonSwitchEvaluator.BuildBanners(
+            policy,
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+            nowUtc,
+            machineId,
+            legacyMachineId);
+    }
+
     private static string RealmAdminUrl(LauncherOptions options, HostSettings? live, string season)
     {
         var basePort = live?.AdminPort is > 0 and <= 65535
@@ -2165,7 +2394,7 @@ internal static class ControlEndpoints
     {
         var live = preloaded ?? LoadLiveSettings(options, saveDir);
         var s6On = live?.SeasonSixEnabled ?? launcher?.IsSeasonSixEnabled() ?? options.SeasonSixEnabled;
-        var s9On = live?.SeasonNineEnabled ?? launcher?.IsSeasonNineEnabled() ?? options.SeasonNineEnabled;
+        var s9On = (live?.SeasonNineEnabled ?? launcher?.IsSeasonNineEnabled() ?? options.SeasonNineEnabled) && options.SeasonNineDataAvailable;
         var classicOn = live?.ClassicEnabled ?? launcher?.IsClassicEnabled() ?? options.ClassicEnabled;
         var arenaOn = (live?.ArenaEnabled ?? launcher?.IsArenaEnabled() ?? options.ArenaEnabled)
             && HnmoSeasonInstance.HasArenaDependencies(s6On, s9On, classicOn);
@@ -2435,6 +2664,44 @@ internal static class ControlEndpoints
             ? dir
             : null;
 
+    private static string GetBundleExtractDir(string contentRoot)
+    {
+        var trimmed = contentRoot.TrimEnd('/', '\\');
+        if ((contentRoot.Contains('/') && !contentRoot.Contains('\\'))
+            || (contentRoot.StartsWith('/') && !contentRoot.StartsWith("//", StringComparison.Ordinal)))
+        {
+            var sepIndex = trimmed.LastIndexOf('/');
+            var parentDir = sepIndex > 0 ? trimmed[..sepIndex] : sepIndex == 0 ? string.Empty : trimmed;
+            return $"{parentDir}/save/bundle-extract";
+        }
+
+        var osParent = Path.GetDirectoryName(trimmed);
+        if (string.IsNullOrEmpty(osParent))
+        {
+            osParent = trimmed;
+        }
+
+        return Path.Combine(osParent, "save", "bundle-extract");
+    }
+
+    private static string EscapeSystemdEnvValue(string value) =>
+        value
+            .Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("\"", "\\\"", StringComparison.Ordinal)
+            .Replace("%", "%%", StringComparison.Ordinal);
+
+    private static string EscapeDesktopExecArg(string value)
+    {
+        // XDG Desktop Entry Exec requires double-quoted escaping plus string-layer backslash escaping.
+        var execEscaped = value
+            .Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("\"", "\\\"", StringComparison.Ordinal)
+            .Replace("$", "\\$", StringComparison.Ordinal)
+            .Replace("`", "\\`", StringComparison.Ordinal)
+            .Replace("%", "%%", StringComparison.Ordinal);
+        return execEscaped.Replace("\\", "\\\\", StringComparison.Ordinal);
+    }
+
     /// <summary>Builds the command string written to the Windows HKCU Run registry value.</summary>
     internal static string BuildWindowsRunValue(string contentRoot, string? processPath = null)
     {
@@ -2449,11 +2716,18 @@ internal static class ControlEndpoints
     {
         var (exe, argsPrefix) = BuildLaunchTarget(contentRoot, processPath);
         var dotnetRoot = GetBundledDotnetRoot(exe);
-        var execLine = string.IsNullOrEmpty(argsPrefix)
+        var bundleExtractDir = GetBundleExtractDir(contentRoot);
+        var envArgs = new List<string>();
+        if (dotnetRoot is not null)
+        {
+            envArgs.Add($"\"DOTNET_ROOT={dotnetRoot}\"");
+        }
+
+        envArgs.Add($"\"{EscapeDesktopExecArg($"DOTNET_BUNDLE_EXTRACT_BASE_DIR={bundleExtractDir}")}\"");
+        var target = string.IsNullOrEmpty(argsPrefix)
             ? $"\"{exe}\""
-            : dotnetRoot is not null
-                ? $"\"/usr/bin/env\" \"DOTNET_ROOT={dotnetRoot}\" \"{exe}\" {argsPrefix.TrimEnd()}"
-                : $"\"{exe}\" {argsPrefix.TrimEnd()}";
+            : $"\"{exe}\" {argsPrefix.TrimEnd()}";
+        var execLine = $"\"/usr/bin/env\" {string.Join(' ', envArgs)} {target}";
         return $"[Desktop Entry]\nType=Application\nName=HNMO\nExec={execLine}\nPath={contentRoot}\nTerminal=false\n";
     }
 
@@ -2469,9 +2743,15 @@ internal static class ControlEndpoints
 
         var argsXml = string.Concat(args.Select(a => $"<string>{System.Security.SecurityElement.Escape(a)}</string>"));
         var dotnetRoot = GetBundledDotnetRoot(exe);
-        var envXml = dotnetRoot is not null
-            ? $"<key>EnvironmentVariables</key><dict><key>DOTNET_ROOT</key><string>{System.Security.SecurityElement.Escape(dotnetRoot)}</string></dict>"
-            : string.Empty;
+        var bundleExtractDir = GetBundleExtractDir(contentRoot);
+        var envVars = new System.Text.StringBuilder();
+        if (dotnetRoot is not null)
+        {
+            envVars.Append($"<key>DOTNET_ROOT</key><string>{System.Security.SecurityElement.Escape(dotnetRoot)}</string>");
+        }
+
+        envVars.Append($"<key>DOTNET_BUNDLE_EXTRACT_BASE_DIR</key><string>{System.Security.SecurityElement.Escape(bundleExtractDir)}</string>");
+        var envXml = $"<key>EnvironmentVariables</key><dict>{envVars}</dict>";
         return $"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict><key>Label</key><string>com.hnmo.launcher</string><key>ProgramArguments</key><array>{argsXml}</array>{envXml}<key>WorkingDirectory</key><string>{System.Security.SecurityElement.Escape(contentRoot)}</string><key>RunAtLoad</key><true/></dict></plist>\n";
     }
 
@@ -2480,8 +2760,15 @@ internal static class ControlEndpoints
     {
         var (exe, argsPrefix) = BuildLaunchTarget(contentRoot, processPath);
         var dotnetRoot = GetBundledDotnetRoot(exe);
-        var envLine = dotnetRoot is not null ? $"Environment=\"DOTNET_ROOT={dotnetRoot}\"\n" : string.Empty;
-        return $"[Unit]\nDescription=HNMO Game Server & Web Bridge\nAfter=network.target\n\n[Service]\nWorkingDirectory={contentRoot}\n{envLine}ExecStart=\"{exe}\" {argsPrefix}--contentRoot \"{contentRoot}\" --service\nRestart=on-failure\nTimeoutStopSec=200\nKillMode=mixed\n\n[Install]\nWantedBy=default.target\n";
+        var bundleExtractDir = GetBundleExtractDir(contentRoot);
+        var envLines = new System.Text.StringBuilder();
+        if (dotnetRoot is not null)
+        {
+            envLines.Append($"Environment=\"DOTNET_ROOT={dotnetRoot}\"\n");
+        }
+
+        envLines.Append($"Environment=\"DOTNET_BUNDLE_EXTRACT_BASE_DIR={EscapeSystemdEnvValue(bundleExtractDir)}\"\n");
+        return $"[Unit]\nDescription=HNMO Game Server & Web Bridge\nAfter=network.target\n\n[Service]\nWorkingDirectory={contentRoot}\n{envLines}ExecStart=\"{exe}\" {argsPrefix}--contentRoot \"{contentRoot}\" --service\nRestart=on-failure\nTimeoutStopSec=200\nKillMode=mixed\n\n[Install]\nWantedBy=default.target\n";
     }
 
     internal static string BuildWindowsServiceBinPath(string contentRoot, string? processPath = null)
@@ -2552,6 +2839,31 @@ internal static class ControlEndpoints
         {
             throw new InvalidOperationException("Administrator permission prompt was cancelled.", ex);
         }
+    }
+
+    private static async Task<bool> ReadManualBackupFlagAsync(HttpContext ctx)
+    {
+        if (bool.TryParse(ctx.Request.Query["manual"].FirstOrDefault(), out var queryManual))
+        {
+            return queryManual;
+        }
+
+        if (ctx.Request.HasJsonContentType() && ctx.Request.ContentLength is null or > 0)
+        {
+            try
+            {
+                var body = await ctx.Request.ReadFromJsonAsync<ControlBackupRequest>(ctx.RequestAborted).ConfigureAwait(false);
+                if (body?.Manual is { } bodyManual)
+                {
+                    return bodyManual;
+                }
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+            {
+            }
+        }
+
+        return false;
     }
 
     private static void RunSystemTool(string fileName, string arguments)

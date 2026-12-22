@@ -235,6 +235,117 @@ internal class PostgresBootstrapTests
         }
     }
 
+    /// <summary>
+    /// Verifies DatabaseSnapshotService's maintenance-DB lock and PostgresBootstrap's lock share the exact same
+    /// PostgreSQL database OID scope and therefore mutually exclude each other.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task SnapshotLockAndBootstrapLockMutuallyExcludeOnSameDatabaseScopeAsync()
+    {
+        if (Environment.GetEnvironmentVariable("HNMO_TEST_POSTGRES") != "1")
+        {
+            Assert.Ignore("Needs a PostgreSQL database; set HNMO_TEST_POSTGRES=1.");
+        }
+
+        if (!ConnectionConfigurator.IsInitialized)
+        {
+            ConnectionConfigurator.Initialize(new ConfigFileDatabaseConnectionStringProvider());
+        }
+
+        var targetCs = PersistenceContextProvider.ResolveConnectionString()!;
+        var maintenanceCs = DatabaseMigrationLockKey.BuildMaintenanceLockConnectionString(targetCs);
+        var snapshotLockHeld = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseSnapshotLock = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var bootstrapEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var snapshotTask = DatabaseMigrationLockKey.WithLockAsync(
+            targetCs,
+            DatabaseMigrationLockKey.MigrationPurpose,
+            async _ =>
+            {
+                snapshotLockHeld.SetResult();
+                await releaseSnapshotLock.Task.ConfigureAwait(false);
+            },
+            CancellationToken.None,
+            lockConnectionString: maintenanceCs);
+
+        await snapshotLockHeld.Task.ConfigureAwait(false);
+        var bootstrapTask = PostgresBootstrap.WithDatabaseBootstrapLockAsync(
+            targetCs,
+            _ =>
+            {
+                bootstrapEntered.SetResult();
+                return Task.CompletedTask;
+            },
+            CancellationToken.None);
+
+        var enteredWhileHeld = await Task.WhenAny(bootstrapEntered.Task, Task.Delay(300)).ConfigureAwait(false) == bootstrapEntered.Task;
+        releaseSnapshotLock.SetResult();
+        await Task.WhenAll(snapshotTask, bootstrapTask).ConfigureAwait(false);
+
+        Assert.That(enteredWhileHeld, Is.False, "bootstrap lock must block until snapshot maintenance-DB lock is released");
+        Assert.That(bootstrapEntered.Task.IsCompletedSuccessfully, Is.True);
+    }
+
+    /// <summary>
+    /// Verifies that <see cref="PostgresBootstrap.GetSnapshotPrefix"/> produces distinct, deterministic prefixes
+    /// for 20+ character database names sharing the same leading prefix, keeps temporary database names within
+    /// PostgreSQL's 63-byte identifier limit, and prevents <c>_old_</c>/<c>_rst_</c> cross-matching.
+    /// </summary>
+    [Test]
+    public void SnapshotPrefix_LongSharedPrefixNames_AreDistinctAndWithinPgLimit()
+    {
+        const string baseDb = "very_long_host_database_name";
+        const string s9Db = "very_long_host_database_name_s9";
+        const string arenaDb = "very_long_host_database_name_arena";
+        const string classicDb = "very_long_host_database_name_classic";
+
+        var prefixes = new[]
+        {
+            PostgresBootstrap.GetSnapshotPrefix(baseDb),
+            PostgresBootstrap.GetSnapshotPrefix(s9Db),
+            PostgresBootstrap.GetSnapshotPrefix(arenaDb),
+            PostgresBootstrap.GetSnapshotPrefix(classicDb),
+        };
+
+        Assert.That(prefixes.Distinct(StringComparer.Ordinal).Count(), Is.EqualTo(4));
+        Assert.That(PostgresBootstrap.GetSnapshotPrefix(baseDb), Is.EqualTo(prefixes[0]));
+
+        var hex32 = new string('a', 32);
+        foreach (var prefix in prefixes)
+        {
+            Assert.That(System.Text.Encoding.UTF8.GetByteCount($"{prefix}_old_{hex32}"), Is.LessThanOrEqualTo(63));
+            Assert.That(System.Text.Encoding.UTF8.GetByteCount($"{prefix}_rst_{hex32}"), Is.LessThanOrEqualTo(63));
+        }
+
+        var baseOld = $"{prefixes[0]}_old_{hex32}";
+        var s9Old = $"{prefixes[1]}_old_{hex32}";
+        var baseRst = $"{prefixes[0]}_rst_{hex32}";
+        var s9Rst = $"{prefixes[1]}_rst_{hex32}";
+
+        Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget(baseOld, baseDb), Is.True);
+        Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget(baseOld, s9Db), Is.False);
+        Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget(s9Old, baseDb), Is.False);
+        Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget(s9Old, s9Db), Is.True);
+
+        Assert.That(PostgresBootstrap.IsStagingSnapshotDatabaseForTarget(baseRst, baseDb), Is.True);
+        Assert.That(PostgresBootstrap.IsStagingSnapshotDatabaseForTarget(baseRst, s9Db), Is.False);
+        Assert.That(PostgresBootstrap.IsStagingSnapshotDatabaseForTarget(s9Rst, baseDb), Is.False);
+        Assert.That(PostgresBootstrap.IsStagingSnapshotDatabaseForTarget(s9Rst, s9Db), Is.True);
+
+        // Legacy 20-char / unhashed prefix copies must not match any target so they are never restored or deleted.
+        var legacyBaseOld = $"very_long_host_datab_old_{hex32}";
+        var legacyBaseRst = $"very_long_host_datab_rst_{hex32}";
+        var legacyShortOld = $"hnmo_s9_old_{hex32}";
+        Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget(legacyBaseOld, baseDb), Is.False);
+        Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget(legacyBaseOld, s9Db), Is.False);
+        Assert.That(PostgresBootstrap.IsStagingSnapshotDatabaseForTarget(legacyBaseRst, baseDb), Is.False);
+        Assert.That(PostgresBootstrap.IsStagingSnapshotDatabaseForTarget(legacyBaseRst, s9Db), Is.False);
+        Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget(legacyShortOld, "hnmo_s9"), Is.False);
+        Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget(legacyShortOld, "hnmo"), Is.False);
+    }
+
     private static PostgresException MissingDatabase()
         => new("database \"hnmo_s9\" does not exist", "FATAL", "FATAL", PostgresErrorCodes.InvalidCatalogName);
 }
