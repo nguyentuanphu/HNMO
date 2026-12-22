@@ -1724,6 +1724,7 @@ internal sealed class HostWindowForm : Form
                 Margin = new Padding(14, 7, 0, 4),
                 UseMnemonic = false,
             };
+            box.Paint += PaintDisabledCheckText;
             box.Click += async (_, _) => await this.ToggleRealmEnabledAsync(sw, box).ConfigureAwait(true);
             this._realmSwitchBoxes[season] = box;
             buttons.Controls.Add(box);
@@ -2104,11 +2105,7 @@ internal sealed class HostWindowForm : Form
         var kind = status.Available || status.IsRunning ? ButtonKind.Primary : ButtonKind.Normal;
         foreach (var button in buttons)
         {
-            button.Tag = kind;
-            if (button.Enabled)
-            {
-                StyleButton(button, kind);
-            }
+            StyleButton(button, kind);
         }
     }
 
@@ -3268,27 +3265,12 @@ internal sealed class HostWindowForm : Form
     {
         var btn = CreateButton(this.T(en, vi), BgButton, TextLight, ButtonBorder);
         StyleButton(btn, kind);
-        btn.Tag = kind;
         if (localize)
         {
             this._localized[btn] = (en, vi);
         }
 
         btn.AccessibleName = key;
-        btn.EnabledChanged += (_, _) =>
-        {
-            // Flat buttons keep their colours when disabled; make "not possible now" obvious.
-            if (btn.Enabled)
-            {
-                StyleButton(btn, btn.Tag is ButtonKind current ? current : kind);
-            }
-            else
-            {
-                btn.BackColor = BgCardInner;
-                btn.ForeColor = TextMuted;
-                btn.FlatAppearance.BorderColor = DisabledBorder;
-            }
-        };
         this.RegisterAction(key, btn);
         return btn;
     }
@@ -3356,6 +3338,7 @@ internal sealed class HostWindowForm : Form
             Margin = new Padding(0, 3, 0, 3),
         };
         this.Loc(box, en, vi);
+        box.Paint += PaintDisabledCheckText;
         box.CheckedChanged += (_, _) =>
         {
             apply(box.Checked);
@@ -3596,12 +3579,15 @@ internal sealed class HostWindowForm : Form
         };
         btn.FlatAppearance.BorderColor = border;
         btn.FlatAppearance.BorderSize = 1;
-        btn.Paint += PaintDisabledText;
+        btn.Paint += PaintDisabledButton;
         return btn;
     }
 
-    /// <summary>Windows writes the text of a disabled button nearly black, which can't be read on the dark window.</summary>
-    private static void PaintDisabledText(object? sender, PaintEventArgs e)
+    /// <summary>
+    /// Every disabled button gets the same quiet look. Windows would keep the colours of the enabled button and write its
+    /// text nearly black, which can't be read on the dark window.
+    /// </summary>
+    private static void PaintDisabledButton(object? sender, PaintEventArgs e)
     {
         if (sender is not Button { Enabled: false } btn)
         {
@@ -3609,8 +3595,14 @@ internal sealed class HostWindowForm : Form
         }
 
         var inside = Rectangle.Inflate(btn.ClientRectangle, -1, -1);
-        using var back = new SolidBrush(btn.BackColor);
-        e.Graphics.FillRectangle(back, inside);
+        using var back = new SolidBrush(BgCardInner);
+        e.Graphics.FillRectangle(back, btn.ClientRectangle);
+        if (btn.FlatAppearance.BorderSize > 0)
+        {
+            using var border = new Pen(DisabledBorder);
+            e.Graphics.DrawRectangle(border, 0, 0, btn.Width - 1, btn.Height - 1);
+        }
+
         TextRenderer.DrawText(
             e.Graphics,
             btn.Text,
@@ -3618,6 +3610,33 @@ internal sealed class HostWindowForm : Form
             inside,
             TextMuted,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+    }
+
+    /// <summary>The same for the text of a disabled check box; its box is drawn by Windows.</summary>
+    private static void PaintDisabledCheckText(object? sender, PaintEventArgs e)
+    {
+        if (sender is not CheckBox { Enabled: false } box)
+        {
+            return;
+        }
+
+        var parent = box.Parent;
+        while (parent is { BackColor.A: < 255, Parent: not null })
+        {
+            parent = parent.Parent;
+        }
+
+        var glyph = CheckBoxRenderer.GetGlyphSize(e.Graphics, System.Windows.Forms.VisualStyles.CheckBoxState.UncheckedDisabled).Width + 2;
+        var text = new Rectangle(glyph, 0, box.Width - glyph, box.Height);
+        using var back = new SolidBrush(parent?.BackColor ?? BgCard);
+        e.Graphics.FillRectangle(back, text);
+        TextRenderer.DrawText(
+            e.Graphics,
+            box.Text,
+            box.Font,
+            text,
+            TextMuted,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
     }
 
     private static void StyleButton(Button btn, ButtonKind kind)

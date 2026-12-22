@@ -1329,7 +1329,30 @@ public class HostWindowFormTests
                     }
 
                     Assert.That(Contrast(button.ForeColor, button.BackColor), Is.GreaterThanOrEqualTo(4.5), name);
-                    Assert.That(BrightestContrast(button), Is.GreaterThanOrEqualTo(4.0), $"{name}, as painted, enabled: {button.Enabled}");
+                    var enabled = button.Enabled;
+                    foreach (var state in new[] { true, false })
+                    {
+                        button.Enabled = state;
+                        Assert.That(BrightestContrast(button), Is.GreaterThanOrEqualTo(4.0), $"{name}, as painted, enabled: {state}");
+                    }
+
+                    button.Enabled = enabled;
+                }
+
+                // The dialogs make their buttons with the same method, some of them light green.
+                using var green = (Button)typeof(HostWindowForm).GetMethod("CreateButton", BindingFlags.Static | BindingFlags.NonPublic)!
+                    .Invoke(null, ["Back up now", Color.FromArgb(158, 214, 174), Color.FromArgb(24, 32, 25), Color.FromArgb(158, 214, 174)])!;
+                form.Controls.Add(green);
+                green.Size = green.PreferredSize;
+                green.Enabled = false;
+                Assert.That(BrightestContrast(green), Is.GreaterThanOrEqualTo(4.0), "a light green button, disabled");
+
+                var boxes = DescendantsOf<CheckBox>(form).ToList();
+                Assert.That(boxes, Has.Count.GreaterThan(5));
+                foreach (var box in boxes)
+                {
+                    box.Enabled = false;
+                    Assert.That(BrightestContrast(box, left: 20), Is.GreaterThanOrEqualTo(4.0), $"{language}: check box '{box.Text}', disabled");
                 }
             });
         }
@@ -1350,17 +1373,18 @@ public class HostWindowFormTests
         return parent!.BackColor;
     }
 
-    /// <summary>The best contrast to the fill which is really painted inside the button, without its outline.</summary>
-    private static double BrightestContrast(Button button)
+    /// <summary>The best contrast to the fill which is really painted inside the control, without its outline or box.</summary>
+    private static double BrightestContrast(Control button, int left = 3)
     {
         using var picture = new Bitmap(button.Width, button.Height);
         button.DrawToBitmap(picture, new Rectangle(Point.Empty, button.Size));
+        var fill = picture.GetPixel(button.Width - 4, 3);
         var best = 1.0;
-        for (var x = 3; x < button.Width - 3; x++)
+        for (var x = left; x < button.Width - 3; x++)
         {
             for (var y = 3; y < button.Height - 3; y++)
             {
-                best = Math.Max(best, Contrast(picture.GetPixel(x, y), button.BackColor));
+                best = Math.Max(best, Contrast(picture.GetPixel(x, y), fill));
             }
         }
 
