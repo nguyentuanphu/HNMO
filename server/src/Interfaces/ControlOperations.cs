@@ -258,9 +258,7 @@ public static class ControlOperations
             return Array.Empty<BackupInfo>();
         }
 
-        return Directory.GetFiles(backupsDir, "*.zip", SearchOption.TopDirectoryOnly)
-            .Select(path => new FileInfo(path))
-            .OrderByDescending(f => f.LastWriteTimeUtc)
+        return EnumerateBackupsNewestFirst(backupsDir)
             .Select(f => new BackupInfo(
                 f.Name,
                 f.Length,
@@ -269,6 +267,12 @@ public static class ControlOperations
                 ReadBackupDatabases(f.FullName)))
             .ToArray();
     }
+
+    private static IEnumerable<FileInfo> EnumerateBackupsNewestFirst(string backupsDir) =>
+        Directory.GetFiles(backupsDir, "*.zip", SearchOption.TopDirectoryOnly)
+            .Select(path => new FileInfo(path))
+            .OrderByDescending(f => f.LastWriteTimeUtc)
+            .ThenByDescending(f => f.Name, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The name of the small entry in a backup that lists its realm databases (i273).</summary>
     public const string BackupContentsEntryName = "backup-contents.json";
@@ -1012,10 +1016,7 @@ public static class ControlOperations
             return new BackupRetentionSummary(0, 0, 0);
         }
 
-        var files = Directory.GetFiles(backupsDir, "*.zip", SearchOption.TopDirectoryOnly)
-            .Select(p => new FileInfo(p))
-            .OrderByDescending(f => f.LastWriteTimeUtc)
-            .ToList();
+        var files = EnumerateBackupsNewestFirst(backupsDir).ToList();
         if (files.Count == 0)
         {
             return new BackupRetentionSummary(0, 0, 0);
