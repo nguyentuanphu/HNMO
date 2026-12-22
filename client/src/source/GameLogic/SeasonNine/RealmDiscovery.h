@@ -42,7 +42,7 @@ enum class RealmFailureKind
     BadPort,
     DuplicatePort,
     WrongTarget,
-    /// The desktop client has no such realm in this release (the Arena): nothing is fetched or dialled.
+    /// The target realm is not supported by this client: nothing is fetched or dialled.
     Unsupported,
     /// The TLS handshake or the certificate check failed (untrusted, expired, wrong name, TLS older than 1.2).
     Tls,
@@ -157,21 +157,21 @@ std::string DescribeMetadataFailure(RealmFailureKind kind);
 /// True only when `discovery.ok` and `realm` is in `RealmState::Active` with a valid port (`1..65535`).
 bool CanDialRealm(const SeasonsDiscoveryResult& discovery, RealmKey realm);
 
-/// Whether the desktop client can enter `realm`. The Arena is not in this release (its worlds and metadata are the web
-/// game's only), so it is never shown, dialled or asked for, also when the server offers it.
+/// Whether the desktop client can enter `realm`. All four realms (`SeasonSix`, `SeasonNine`, `Classic`, `Arena`)
+/// are supported on desktop; `Classic` and `Arena` are advertised only when the host enables them (`RealmState::Active`).
 bool IsRealmSupportedOnDesktop(RealmKey realm);
 
 /// The realm tabs of the server choice for a valid discovery: active realms supported on desktop (Season 6.3 is
-/// omitted when disabled; Season 9 is shown disabled when off alongside Season 6.3), never a realm the desktop client
-/// can't enter. Empty without a valid discovery.
+/// omitted when disabled; Season 9 is shown disabled when off alongside Season 6.3; Classic and Arena appear only
+/// when active). Empty without a valid discovery.
 std::vector<RealmKey> RealmTabsToShow(const SeasonsDiscoveryResult& discovery);
 
 /// Returns the preferred active desktop realm (`SeasonSix` when active, otherwise `SeasonNine`, otherwise `Classic`).
 std::optional<RealmKey> PreferredDesktopRealm(const SeasonsDiscoveryResult& discovery);
 
 /// The realm whose connect server listens on `connectPort` in a valid discovery (an active realm only), such as
-/// Season 9 for a client started on the Season 9 connect port without the realm tab; nullopt when no active realm
-/// has that port, the realm is not supported on the desktop (the Arena), or the discovery is not valid.
+/// Season 9 or Arena for a client started on that realm's connect port without the realm tab; nullopt when no active
+/// realm has that port, the realm is not supported on the desktop, or the discovery is not valid.
 std::optional<RealmKey> FindRealmOfConnectPort(const SeasonsDiscoveryResult& discovery, uint16_t connectPort);
 
 /// Finds the world `season` (`s6`, `s9`, `arena`, `classic`) owning `serverId` in a valid snapshot; returns `std::nullopt` otherwise.

@@ -1480,13 +1480,13 @@
     <value>Möchten Sie Ihre Gegenstände kombinieren?</value>
   </data>
   <data name="Valhalla" xml:space="preserve">
-    <value>Walhalla</value>
+    <value>Welt 1</value>
   </data>
   <data name="Helheim" xml:space="preserve">
-    <value>Helheim</value>
+    <value>Welt 2</value>
   </data>
   <data name="Midgard" xml:space="preserve">
-    <value>Midgard</value>
+    <value>Welt 3</value>
   </data>
   <data name="Kara" xml:space="preserve">
     <value>Kara</value>
@@ -1546,7 +1546,7 @@
     <value>daher kann es zu Datenverlusten kommen.</value>
   </data>
   <data name="Since Helheim server" xml:space="preserve">
-    <value>Da der Server Helheim</value>
+    <value>Da der PvP-Server</value>
   </data>
   <data name="tends to be crowded" xml:space="preserve">
     <value>neigt dazu, überfüllt zu sein</value>
