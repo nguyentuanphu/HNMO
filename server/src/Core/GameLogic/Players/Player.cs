@@ -615,6 +615,18 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         }
     }
 
+    /// <summary>Waits until the player has left and is saved, also if somebody else has begun with it. Inside of what has to end before, it doesn't wait.</summary>
+    /// <returns>The task.</returns>
+    internal async ValueTask WaitForSaveAsync()
+    {
+        if (!this.IsInsideOfOwnWork)
+        {
+#pragma warning disable VSTHRD003 // Another caller does it, and it doesn't need this one.
+            await this._gone.Task.ConfigureAwait(false);
+#pragma warning restore VSTHRD003
+        }
+    }
+
     /// <summary>Gives the player what a killed monster brings besides experience.</summary>
     /// <param name="striker">What struck the blow.</param>
     /// <param name="monsterLevel">The level of the monster.</param>

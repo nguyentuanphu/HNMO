@@ -17,28 +17,8 @@ using Model = HNMO.Persistence.BasicModel;
 
 /// <summary>Tests a running game.</summary>
 [TestFixture]
-internal class GameContextTests
+internal class GameContextTests : GameContextTestBase
 {
-    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(10);
-
-    private PlayerWorld _world = null!;
-    private GameContext _game = null!;
-
-    /// <summary>Makes a game.</summary>
-    [SetUp]
-    public void SetUp()
-    {
-        this._world = new();
-        this._world.Configuration.MaximumLevel = 400;
-        this._world.Configuration.MaximumMasterLevel = 200;
-        this._game = this.Create();
-    }
-
-    /// <summary>Ends it.</summary>
-    /// <returns>The task.</returns>
-    [TearDown]
-    public async Task TearDownAsync() => await this._game.DisposeAsync().AsTask().WaitAsync(Limit).ConfigureAwait(false);
-
     /// <summary>A map is made once, also if several need it at the same time, and all wait for its monsters.</summary>
     [Test]
     public async Task MapIsMadeOnceAsync()
@@ -46,7 +26,7 @@ internal class GameContextTests
         var gate = new TaskCompletionSource();
         var maps = new Maps { Work = _ => new(gate.Task) };
         await using var game = this.Create(maps);
-        var definition = this._world.FirstMap.Definition;
+        var definition = this.World.FirstMap.Definition;
         var requests = Enumerable.Range(0, 5).Select(_ => game.GetMapAsync(definition).AsTask()).ToList();
         Assert.That((requests.Exists(x => x.IsCompleted), game.Maps.Count), Is.EqualTo((false, 0)));
         gate.SetResult();
@@ -59,14 +39,14 @@ internal class GameContextTests
     [Test]
     public async Task DifferentMapsAsync()
     {
-        var first = await this._game.GetMapAsync(Map(5)).ConfigureAwait(false);
-        var second = await this._game.GetMapAsync(Map(5, 1)).ConfigureAwait(false);
+        var first = await this.Game.GetMapAsync(Map(5)).ConfigureAwait(false);
+        var second = await this.Game.GetMapAsync(Map(5, 1)).ConfigureAwait(false);
         var off = Map(6);
         off.IsActive = false;
-        Assert.That(await this._game.GetMapAsync(off).ConfigureAwait(false), Is.Null);
+        Assert.That(await this.Game.GetMapAsync(off).ConfigureAwait(false), Is.Null);
         Assert.That((first, second), Is.Not.EqualTo((second, first)));
-        Assert.That(await this._game.GetMapAsync(Map(5)).ConfigureAwait(false), Is.SameAs(first));
-        Assert.That(this._game.Maps, Is.EquivalentTo(new[] { first, second }));
+        Assert.That(await this.Game.GetMapAsync(Map(5)).ConfigureAwait(false), Is.SameAs(first));
+        Assert.That(this.Game.Maps, Is.EquivalentTo(new[] { first, second }));
     }
 
     /// <summary>If a map can't be made, that's logged, and the next one tries again.</summary>
@@ -76,7 +56,7 @@ internal class GameContextTests
         var maps = new Maps { Work = _ => throw new InvalidOperationException("Test") };
         await using var game = this.Create(maps);
         Assert.That(await game.GetMapAsync(Map(5)).ConfigureAwait(false), Is.Null);
-        Assert.That((this._world.Logger.Errors.Single()?.Message, game.Maps.Count), Is.EqualTo(("Test", 0)));
+        Assert.That((this.World.Logger.Errors.Single()?.Message, game.Maps.Count), Is.EqualTo(("Test", 0)));
         maps.Work = _ => default;
         Assert.That(await game.GetMapAsync(Map(5)).ConfigureAwait(false), Is.Not.Null);
     }
@@ -91,18 +71,20 @@ internal class GameContextTests
         {
             Work = async map =>
             {
-                monster = new(new Model.MonsterSpawnArea { X1 = 20, X2 = 20, Y1 = 20, Y2 = 20 }, Npc(1), map, RealmKind.SeasonSix, clock: this._world.Clock);
+                monster = new(new Model.MonsterSpawnArea { X1 = 20, X2 = 20, Y1 = 20, Y2 = 20 }, Npc(1), map, RealmKind.SeasonSix, clock: this.World.Clock);
                 await monster.SpawnAsync().ConfigureAwait(false);
                 await gate.Task.ConfigureAwait(false);
             },
         };
         var game = this.Create(maps);
         var request = game.GetMapAsync(Map(5)).AsTask();
-        await game.DisposeAsync().AsTask().WaitAsync(Limit).ConfigureAwait(false);
-        Assert.That(monster!.IsAlive, Is.True);
+        var end = game.DisposeAsync().AsTask();
+        await Task.Delay(100).ConfigureAwait(false);
+        Assert.That((monster!.IsAlive, end.IsCompleted), Is.EqualTo((true, false)));
         gate.SetResult();
+        await end.WaitAsync(Limit).ConfigureAwait(false);
+        Assert.That(monster.IsAlive, Is.False);
         Assert.That(await request.WaitAsync(Limit).ConfigureAwait(false), Is.Null);
-        Assert.That(() => monster.IsAlive, Is.False.After(2000, 5));
         Assert.That(await game.GetMapAsync(Map(6)).ConfigureAwait(false), Is.Null);
         Assert.That(game.TryAddPlayer(new Player(game, new PlayerViews())), Is.False);
     }
@@ -133,7 +115,7 @@ internal class GameContextTests
         Add(NpcObjectKind.Monster, trigger: SpawnTrigger.OnceAtEventStart);
         Add(NpcObjectKind.Monster, quantity: 0);
         definition.MonsterSpawns.Add(new Model.MonsterSpawnArea { Id = Guid.NewGuid(), Quantity = 1 });
-        var map = await this._game.GetMapAsync(definition).ConfigureAwait(false);
+        var map = await this.Game.GetMapAsync(definition).ConfigureAwait(false);
         var npcs = map!.GetObjects().OfType<NonPlayerCharacter>().OrderBy(x => x.Definition.Number).ToList();
         Assert.That(npcs.Select(x => (x.Definition.Number, x.GetType())), Is.EqualTo(new (short, Type)[]
         {
@@ -142,9 +124,62 @@ internal class GameContextTests
         }));
         Assert.That(npcs.Select(x => (x.Position.X is >= 60 and <= 90, x.Rotation, x.CurrentMap == map)), Is.All.EqualTo((true, Direction.North, true)));
         Assert.That(npcs.OfType<AttackableNpcBase>().Select(x => x is { IsAlive: true, Rewards: not null, Drops: not null }), Is.All.True);
-        Assert.That(this._world.Logger.Errors, Is.Empty);
-        await this._game.DisposeAsync().ConfigureAwait(false);
+        Assert.That(this.World.Logger.Errors, Is.Empty);
+        await this.Game.DisposeAsync().ConfigureAwait(false);
         Assert.That(npcs.OfType<AttackableNpcBase>().Select(x => x.IsAlive), Is.All.False);
+    }
+
+    /// <summary>Each kind uses the clock of the game and the random source of its map maker, and stands anywhere in its area.</summary>
+    /// <param name="kind">The kind.</param>
+    /// <param name="delays">The number of times which run for it from the begin.</param>
+    /// <param name="draws">Whether its place is drawn.</param>
+    [TestCase(NpcObjectKind.Monster, 1, true)]
+    [TestCase(NpcObjectKind.Trap, 1, false)]
+    [TestCase(NpcObjectKind.PassiveNpc, 0, true)]
+    [TestCase(NpcObjectKind.Destructible, 0, true)]
+    public async Task ClockAndRandomAsync(NpcObjectKind kind, int delays, bool draws)
+    {
+        var random = new RecordingRandomSource(1);
+        await using var game = this.Create();
+        var maps = new MapInitializer(game, random: random);
+        var definition = Map(5);
+        var npc = Npc(1);
+        npc.ObjectKind = kind;
+        definition.MonsterSpawns.Add(new Model.MonsterSpawnArea { Id = Guid.NewGuid(), MonsterDefinition = npc, X1 = 60, X2 = 90, Y1 = 60, Y2 = 90, Quantity = 1 });
+        var map = maps.CreateMap(definition);
+        await maps.InitializeAsync(map).ConfigureAwait(false);
+        Assert.That((this.World.Clock.RunningDelays, random.Draws.Count > 0), Is.EqualTo((delays, draws)));
+        if (map.GetObjects().Single() is AttackableNpcBase attackable)
+        {
+            var before = this.World.Clock.RunningDelays;
+            await attackable.TakeHitAsync(new(new HitInfo(5000, 0, DamageAttributes.Undefined)), TestCombatant.Player()).ConfigureAwait(false);
+            Assert.That(() => (attackable.IsAlive, this.World.Clock.RunningDelays >= Math.Max(1, before)), Is.EqualTo((false, true)).After(2000, 5));
+        }
+
+        map.GetObjects().OfType<IDisposable>().ToList().ForEach(x => x.Dispose());
+    }
+
+    /// <summary>The map maker is told whether everybody who hurt a monster gets a part of the experience.</summary>
+    /// <param name="isShared">Whether that's so.</param>
+    [Test]
+    public async Task SharedExperienceAsync([Values] bool isShared)
+    {
+        await using var game = this.Create();
+        var (first, second) = (await this.EnterAsync().ConfigureAwait(false), await this.EnterAsync().ConfigureAwait(false));
+        var maps = new MapInitializer(this.Game, isShared);
+        var definition = Map(5);
+        definition.MonsterSpawns.Add(new Model.MonsterSpawnArea { Id = Guid.NewGuid(), MonsterDefinition = Npc(1, (Stats.Level, 50)), X1 = 60, X2 = 60, Y1 = 60, Y2 = 60, Quantity = 1 });
+        var map = maps.CreateMap(definition);
+        await maps.InitializeAsync(map).ConfigureAwait(false);
+        var monster = map.GetObjects().OfType<Monster>().Single();
+        this.World.Configuration.ExperienceRate = 1;
+        first.Attributes!.AddElement(new SimpleElement(1, AggregateType.AddRaw), Stats.ExperienceRate);
+        second.Attributes!.AddElement(new SimpleElement(1, AggregateType.AddRaw), Stats.ExperienceRate);
+        await monster.TakeHitAsync(new(new HitInfo(60, 0, DamageAttributes.Undefined)), first).ConfigureAwait(false);
+        await monster.TakeHitAsync(new(new HitInfo(60, 0, DamageAttributes.Undefined)), second).ConfigureAwait(false);
+        Assert.That(() => second.SelectedCharacter!.Experience, Is.GreaterThan(0).After(2000, 5));
+        Assert.That(first.SelectedCharacter!.Experience > 0, Is.EqualTo(isShared));
+        monster.Dispose();
     }
 
     /// <summary>One who can't come doesn't stop the others.</summary>
@@ -159,9 +194,9 @@ internal class GameContextTests
             definition.MonsterSpawns.Add(new Model.MonsterSpawnArea { Id = Guid.NewGuid(), MonsterDefinition = npc, X1 = 60, X2 = 60, Y1 = 60, Y2 = 60, Quantity = 1 });
         }
 
-        var map = await this._game.GetMapAsync(definition).ConfigureAwait(false);
-        Assert.That((map!.GetObjects().Count, this._world.Logger.Errors.Single()), Is.EqualTo((1, (Exception?)this._world.Logger.Errors[0])));
-        Assert.That(this._world.Logger.Errors[0], Is.InstanceOf<NotSupportedException>());
+        var map = await this.Game.GetMapAsync(definition).ConfigureAwait(false);
+        Assert.That((map!.GetObjects().Count, this.World.Logger.Errors.Single()), Is.EqualTo((1, (Exception?)this.World.Logger.Errors[0])));
+        Assert.That(this.World.Logger.Errors[0], Is.InstanceOf<NotSupportedException>());
     }
 
     /// <summary>A guard hunts outlaws. The stored behaviour decides, or else the kind. An unknown one is logged.</summary>
@@ -177,6 +212,8 @@ internal class GameContextTests
     [TestCase(NpcObjectKind.Guard, "HNMO.GameLogic.NPC.BasicMonsterIntelligence", false, 0)]
     [TestCase(NpcObjectKind.Guard, "Something", true, 1)]
     [TestCase(NpcObjectKind.Monster, "Something", false, 1)]
+    [TestCase(NpcObjectKind.Trap, null, false, 0)]
+    [TestCase(NpcObjectKind.Trap, "Something", false, 1)]
     public async Task BehaviourAsync(NpcObjectKind kind, string? intelligence, bool attacksOutlawOnly, int logs)
     {
         var definition = Map(5);
@@ -184,11 +221,11 @@ internal class GameContextTests
         (npc.ObjectKind, npc.IntelligenceTypeName, npc.ViewRange, npc.AttackRange) = (kind, intelligence, 5, 3);
         (npc.MoveDelay, npc.AttackDelay) = (TimeSpan.FromMilliseconds(400), TimeSpan.FromMilliseconds(1000));
         definition.MonsterSpawns.Add(new Model.MonsterSpawnArea { Id = Guid.NewGuid(), MonsterDefinition = npc, X1 = 60, X2 = 60, Y1 = 60, Y2 = 60, Quantity = 1 });
-        var map = await this._game.GetMapAsync(definition).ConfigureAwait(false);
+        var map = await this.Game.GetMapAsync(definition).ConfigureAwait(false);
         var target = new TestTarget(61, 60) { CurrentMap = map };
         await map!.AddAsync(target).ConfigureAwait(false);
         await this.PassAsync(4000).ConfigureAwait(false);
-        Assert.That((target.Hits.IsEmpty, this._world.Logger.Errors.Count), Is.EqualTo((attacksOutlawOnly, logs)));
+        Assert.That((target.Hits.IsEmpty, this.World.Logger.Errors.Count), Is.EqualTo((attacksOutlawOnly, logs)));
         target.IsOutlaw = true;
         await this.PassAsync(4000).ConfigureAwait(false);
         Assert.That(target.Hits, Is.Not.Empty);
@@ -199,9 +236,9 @@ internal class GameContextTests
     public async Task MapPlugInsAsync()
     {
         var plugIn = new MapPlugIn();
-        this._world.PlugInManager.RegisterPlugInAtPlugInPoint<IObjectAddedToMapPlugIn>(plugIn);
-        this._world.PlugInManager.RegisterPlugInAtPlugInPoint<IObjectRemovedFromMapPlugIn>(plugIn);
-        var map = await this._game.GetMapAsync(Map(5)).ConfigureAwait(false);
+        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IObjectAddedToMapPlugIn>(plugIn);
+        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IObjectRemovedFromMapPlugIn>(plugIn);
+        var map = await this.Game.GetMapAsync(Map(5)).ConfigureAwait(false);
         var target = new TestTarget(61, 60) { CurrentMap = map };
         await map!.AddAsync(target).ConfigureAwait(false);
         await map.RemoveAsync(target).ConfigureAwait(false);
@@ -213,15 +250,15 @@ internal class GameContextTests
     public async Task PlayersAsync()
     {
         var player = await this.EnterAsync().ConfigureAwait(false);
-        Assert.That(this._game.TryAddPlayer(player), Is.False);
-        Assert.That((this._game.PlayerCount, (await this._game.GetPlayersAsync().ConfigureAwait(false)).Single()), Is.EqualTo((1, player)));
-        Assert.That(new[] { "Tester", "TESTER", "Test", "login" }.Select(this._game.GetPlayerByCharacterName), Is.EqualTo(new[] { player, player, null, null }));
-        Assert.That(new[] { "login", "LOGIN", "Tester" }.Select(this._game.GetPlayerByLoginName), Is.EqualTo(new[] { player, null, null }));
+        Assert.That(this.Game.TryAddPlayer(player), Is.False);
+        Assert.That((this.Game.PlayerCount, (await this.Game.GetPlayersAsync().ConfigureAwait(false)).Single()), Is.EqualTo((1, player)));
+        Assert.That(new[] { "Tester", "TESTER", "Test", "login" }.Select(this.Game.GetPlayerByCharacterName), Is.EqualTo(new[] { player, player, null, null }));
+        Assert.That(new[] { "login", "LOGIN", "Tester" }.Select(this.Game.GetPlayerByLoginName), Is.EqualTo(new[] { player, null, null }));
         await player.RemoveFromGameAsync().ConfigureAwait(false);
-        Assert.That((this._game.GetPlayerByCharacterName("Tester"), this._game.GetPlayerByLoginName("login")), Is.EqualTo(((Player?)null, player)));
+        Assert.That((this.Game.GetPlayerByCharacterName("Tester"), this.Game.GetPlayerByLoginName("login")), Is.EqualTo(((Player?)null, player)));
         await player.DisconnectAsync().ConfigureAwait(false);
-        Assert.That(() => (this._game.PlayerCount, this._game.GetPlayerByLoginName("login")), Is.EqualTo((0, (Player?)null)).After(2000, 5));
-        Assert.That((this._game.TryAddPlayer(player), this._game.PlayerCount), Is.EqualTo((false, 0)));
+        Assert.That(() => (this.Game.PlayerCount, this.Game.GetPlayerByLoginName("login")), Is.EqualTo((0, (Player?)null)).After(2000, 5));
+        Assert.That((this.Game.TryAddPlayer(player), this.Game.PlayerCount), Is.EqualTo((false, 0)));
         await player.DisposeAsync().ConfigureAwait(false);
     }
 
@@ -230,7 +267,7 @@ internal class GameContextTests
     public async Task EndDisconnectsPlayersAsync()
     {
         var player = await this.EnterAsync().ConfigureAwait(false);
-        await this._game.DisposeAsync().AsTask().WaitAsync(Limit).ConfigureAwait(false);
+        await this.Game.DisposeAsync().AsTask().WaitAsync(Limit).ConfigureAwait(false);
         Assert.That((player.CurrentMap, player.SelectedCharacter), Is.EqualTo(((GameMap?)null, (Model.Character?)null)));
         await player.DisposeAsync().ConfigureAwait(false);
     }
@@ -242,24 +279,24 @@ internal class GameContextTests
     [TestCase(500, 500)]
     public async Task RecoveryAsync(int stored, int expected)
     {
-        this._world.Configuration.RecoveryInterval = stored;
-        this._world.Class.BaseAttributeValues.Add(new Model.ConstValueAttribute(1000, Tests.Bridge.ModelBuilder.Stored(Stats.MaximumHealth)) { Id = Guid.NewGuid() });
-        this._world.Class.BaseAttributeValues.Add(new Model.ConstValueAttribute(70, Tests.Bridge.ModelBuilder.Stored(Stats.HealthRecoveryAbsolute)) { Id = Guid.NewGuid() });
+        this.World.Configuration.RecoveryInterval = stored;
+        this.World.Class.BaseAttributeValues.Add(new Model.ConstValueAttribute(1000, Tests.Bridge.ModelBuilder.Stored(Stats.MaximumHealth)) { Id = Guid.NewGuid() });
+        this.World.Class.BaseAttributeValues.Add(new Model.ConstValueAttribute(70, Tests.Bridge.ModelBuilder.Stored(Stats.HealthRecoveryAbsolute)) { Id = Guid.NewGuid() });
         var player = await this.EnterAsync().ConfigureAwait(false);
         float Health() => player.Attributes![Stats.CurrentHealth];
         await this.PassAsync(expected).ConfigureAwait(false);
         Assert.That(Health(), Is.EqualTo(50));
-        this._game.ResumePeriodicTasks();
-        this._game.ResumePeriodicTasks();
+        this.Game.ResumePeriodicTasks();
+        this.Game.ResumePeriodicTasks();
         await this.PassAsync(expected - 1, 1).ConfigureAwait(false);
         Assert.That(Health(), Is.EqualTo(50));
         await this.PassAsync(1, 1).ConfigureAwait(false);
         Assert.That(Health, Is.EqualTo(50 + (70 * expected * 2 / 7000f)).Within(0.01).After(2000, 5));
-        this._game.StopPeriodicTasks();
+        this.Game.StopPeriodicTasks();
         var health = Health();
         await this.PassAsync(expected * 2).ConfigureAwait(false);
         Assert.That(Health(), Is.EqualTo(health));
-        this._game.ResumePeriodicTasks();
+        this.Game.ResumePeriodicTasks();
         await this.PassAsync(expected).ConfigureAwait(false);
         Assert.That(Health, Is.GreaterThan(health).After(2000, 5));
     }
@@ -268,17 +305,25 @@ internal class GameContextTests
     [Test]
     public async Task EachSecondAsync()
     {
-        this._world.Class.BaseAttributeValues.Add(new Model.ConstValueAttribute(60, Tests.Bridge.ModelBuilder.Stored(Stats.MaximumShield)) { Id = Guid.NewGuid() });
+        this.World.Class.BaseAttributeValues.Add(new Model.ConstValueAttribute(60, Tests.Bridge.ModelBuilder.Stored(Stats.MaximumShield)) { Id = Guid.NewGuid() });
         var player = await this.EnterAsync().ConfigureAwait(false);
         var other = await this.EnterAsync().ConfigureAwait(false);
-        this._game.ResumePeriodicTasks();
-        this._game.SelfDefense.OnHit(new(CombatantKind.Player, other), new(CombatantKind.Player, player), new(new(), new()), 1, 0, false);
-        Assert.That(this._game.SelfDefense.CanArrangeDuel(player, other), Is.False);
+        this.Game.ResumePeriodicTasks();
+        this.Game.SelfDefense.OnHit(new(CombatantKind.Player, other), new(CombatantKind.Player, player), new(new(), new()), 1, 0, false);
+        Assert.That(this.Game.SelfDefense.CanArrangeDuel(player, other), Is.False);
         await this.PassAsync(1000).ConfigureAwait(false);
         await this.PassAsync(1000).ConfigureAwait(false);
         Assert.That(() => player.Attributes![Stats.ShieldRecoveryHiatus], Is.GreaterThan(0).After(2000, 5));
-        await this.PassAsync(1000, 60).ConfigureAwait(false);
-        Assert.That(() => this._game.SelfDefense.RemoveExpired(), Is.Empty.After(200));
+        var views = new[] { (PlayerViews)player.ViewPlugIns, (PlayerViews)other.ViewPlugIns };
+        views[0].TakeLog();
+        views[1].TakeLog();
+        await this.PassAsync(61_000, 61).ConfigureAwait(false);
+        await Task.Delay(100).ConfigureAwait(false);
+        Assert.That(views.Select(x => x.TakeLog().Count(line => line.StartsWith("BlueNormal", StringComparison.Ordinal))), Is.EqualTo(new[] { 1, 1 }));
+        Assert.That(this.Game.SelfDefense.RemoveExpired(), Is.Empty);
+        Assert.That((this.Game.PartyManager.CreateParty(player, other) is not null, player.Attributes![Stats.NearbyPartyMemberCount]), Is.EqualTo((true, 0f)));
+        await this.PassAsync(1000).ConfigureAwait(false);
+        Assert.That(() => player.Attributes![Stats.NearbyPartyMemberCount], Is.EqualTo(1).After(2000, 5));
     }
 
     /// <summary>The periodic tasks are called every second, an error stops nothing, and nothing comes after the end.</summary>
@@ -286,8 +331,8 @@ internal class GameContextTests
     public async Task PeriodicTasksAsync()
     {
         var plugIn = new TaskPlugIn();
-        this._world.PlugInManager.RegisterPlugInAtPlugInPoint<IPeriodicTaskPlugIn>(plugIn);
-        this._game.ResumePeriodicTasks();
+        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IPeriodicTaskPlugIn>(plugIn);
+        this.Game.ResumePeriodicTasks();
         for (var i = 1; i <= 3; i++)
         {
             await this.PassAsync(999, 1).ConfigureAwait(false);
@@ -298,9 +343,9 @@ internal class GameContextTests
             plugIn.Work = () => throw new InvalidOperationException("Test");
         }
 
-        Assert.That(plugIn.Calls, Is.All.SameAs(this._game));
-        await this._game.DisposeAsync().ConfigureAwait(false);
-        this._game.ResumePeriodicTasks();
+        Assert.That(plugIn.Calls, Is.All.SameAs(this.Game));
+        await this.Game.DisposeAsync().ConfigureAwait(false);
+        this.Game.ResumePeriodicTasks();
         await this.PassAsync(3000).ConfigureAwait(false);
         Assert.That(plugIn.Calls, Has.Count.EqualTo(3));
     }
@@ -314,13 +359,13 @@ internal class GameContextTests
         {
             if (plugIn.Calls.Count == 1)
             {
-                this._world.Clock.Advance(400);
+                this.World.Clock.Advance(400);
             }
 
             return default;
         };
-        this._world.PlugInManager.RegisterPlugInAtPlugInPoint<IPeriodicTaskPlugIn>(plugIn);
-        this._game.ResumePeriodicTasks();
+        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IPeriodicTaskPlugIn>(plugIn);
+        this.Game.ResumePeriodicTasks();
         await this.PassAsync(1000, 1).ConfigureAwait(false);
         Assert.That(() => plugIn.Calls.Count, Is.EqualTo(1).After(2000, 5));
         await this.PassAsync(599, 1).ConfigureAwait(false);
@@ -335,11 +380,11 @@ internal class GameContextTests
     {
         var gate = new TaskCompletionSource();
         var plugIn = new TaskPlugIn { Work = () => new(gate.Task) };
-        this._world.PlugInManager.RegisterPlugInAtPlugInPoint<IPeriodicTaskPlugIn>(plugIn);
-        this._game.ResumePeriodicTasks();
+        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IPeriodicTaskPlugIn>(plugIn);
+        this.Game.ResumePeriodicTasks();
         await this.PassAsync(1000).ConfigureAwait(false);
-        this._game.StopPeriodicTasks();
-        this._game.ResumePeriodicTasks();
+        this.Game.StopPeriodicTasks();
+        this.Game.ResumePeriodicTasks();
         await this.PassAsync(3000).ConfigureAwait(false);
         Assert.That(plugIn.Calls, Has.Count.EqualTo(1));
         gate.SetResult();
@@ -351,15 +396,15 @@ internal class GameContextTests
     [Test]
     public void LevelsFollowTheConfiguration()
     {
-        var before = this._game.Leveling;
-        Assert.That(this._game.Leveling, Is.SameAs(before));
-        (this._world.Configuration.MaximumLevel, this._world.Configuration.MaximumMasterLevel) = (350, 0);
-        (this._world.Configuration.MinimumMonsterLevelForMasterExperience, this._world.Configuration.PreventExperienceOverflow) = (255, true);
-        Assert.That(this._game.Leveling.Rules, Is.EqualTo(new LevelingRules(350, 0, 255, null, true)));
-        this._game.EffectiveMaximumLevel = 300;
-        Assert.That(this._game.Leveling.Rules.EffectiveMaximumLevel, Is.EqualTo(300));
-        this._game.EffectiveMaximumLevel = 380;
-        Assert.That(this._game.Leveling.Rules.EffectiveMaximumLevel, Is.EqualTo(350));
+        var before = this.Game.Leveling;
+        Assert.That(this.Game.Leveling, Is.SameAs(before));
+        (this.World.Configuration.MaximumLevel, this.World.Configuration.MaximumMasterLevel) = (350, 0);
+        (this.World.Configuration.MinimumMonsterLevelForMasterExperience, this.World.Configuration.PreventExperienceOverflow) = (255, true);
+        Assert.That(this.Game.Leveling.Rules, Is.EqualTo(new LevelingRules(350, 0, 255, null, true)));
+        this.Game.EffectiveMaximumLevel = 300;
+        Assert.That(this.Game.Leveling.Rules.EffectiveMaximumLevel, Is.EqualTo(300));
+        this.Game.EffectiveMaximumLevel = 380;
+        Assert.That(this.Game.Leveling.Rules.EffectiveMaximumLevel, Is.EqualTo(350));
     }
 
     /// <summary>The rates follow the configuration, and the rules for outlaws the realm.</summary>
@@ -372,7 +417,7 @@ internal class GameContextTests
     public async Task RealmAsync(RealmKind realm, int points)
     {
         await using var game = this.Create(realm: realm);
-        (this._world.Configuration.ExperienceRate, this._world.Configuration.MasterExperienceRate) = (3, 2);
+        (this.World.Configuration.ExperienceRate, this.World.Configuration.MasterExperienceRate) = (3, 2);
         Assert.That((game.Realm, game.ExperienceRates), Is.EqualTo((realm, new ServerExperienceRates(3, 2))));
         Assert.That(game.OutlawRules.AddUnprovokedKill(new(DataModel.Entities.HeroState.Normal, 0, 0)).RemainingSeconds, Is.EqualTo(points));
     }
@@ -381,81 +426,22 @@ internal class GameContextTests
     [Test]
     public void Drops()
     {
-        var before = this._game.DropCatalog;
-        Assert.That(this._game.DropCatalog, Is.SameAs(before));
-        this._game.RefreshDrops();
-        Assert.That(this._game.DropCatalog, Is.Not.SameAs(before));
+        var before = this.Game.DropCatalog;
+        Assert.That(this.Game.DropCatalog, Is.SameAs(before));
+        this.Game.RefreshDrops();
+        Assert.That(this.Game.DropCatalog, Is.Not.SameAs(before));
     }
 
     /// <summary>A feature is found by its type as long as it's switched on.</summary>
     [Test]
     public void Features()
     {
-        Assert.That(this._game.FeaturePlugIns.GetPlugIn<TestFeature>(), Is.Null);
+        Assert.That(this.Game.FeaturePlugIns.GetPlugIn<TestFeature>(), Is.Null);
         var feature = new TestFeature();
-        this._world.PlugInManager.RegisterPlugInAtPlugInPoint<IFeaturePlugIn>(feature);
-        Assert.That((this._game.FeaturePlugIns.GetPlugIn<TestFeature>(), this._game.FeaturePlugIns.GetPlugIn<OtherFeature>()), Is.EqualTo((feature, (OtherFeature?)null)));
-        this._world.PlugInManager.DeactivatePlugIn<TestFeature>();
-        Assert.That(this._game.FeaturePlugIns.GetPlugIn<TestFeature>(), Is.Null);
-    }
-
-    private static Model.MonsterDefinition Npc(short number, params (AttributeDefinition Attribute, float Value)[] values)
-    {
-        var result = (Model.MonsterDefinition)MonsterAttributeTests.CreateDefinition([(Stats.MaximumHealth, 100), .. values]);
-        (result.Number, result.MoveDelay, result.AttackDelay, result.RespawnDelay) = (number, TimeSpan.FromHours(1), TimeSpan.FromHours(1), TimeSpan.FromHours(1));
-        return result;
-    }
-
-    private static Model.GameMapDefinition Map(short number, int discriminator = 0) => new()
-    {
-        Id = Guid.NewGuid(), Number = number, Discriminator = discriminator, TerrainData = new byte[3 + (256 * 256)], ExpMultiplier = 1,
-    };
-
-    private GameContext Create(IMapInitializer? maps = null, RealmKind realm = RealmKind.SeasonSix)
-        => maps is null
-            ? new(this._world.Configuration, this._world.PersistenceContextProvider, this._world.PlugInManager, this._world, realm, this._world.Clock)
-            : new(this._world.Configuration, this._world.PersistenceContextProvider, this._world.PlugInManager, this._world, realm, this._world.Clock) { MapInitializer = maps };
-
-    private async Task<Player> EnterAsync()
-    {
-        var views = new PlayerViews();
-        var player = new Player(this._game, views);
-        views.Player = player;
-        Assert.That(this._game.TryAddPlayer(player), Is.True);
-        foreach (var state in new[] { PlayerState.LoginScreen, PlayerState.Authenticated, PlayerState.CharacterSelection })
-        {
-            await player.PlayerState.TryAdvanceToAsync(state).ConfigureAwait(false);
-        }
-
-        player.Account = new Model.Account { Id = Guid.NewGuid(), LoginName = "login" };
-        Assert.That(await player.EnterWorldAsync(this._world.Character()).ConfigureAwait(false), Is.True);
-        return player;
-    }
-
-    private async Task PassAsync(int milliseconds, int steps = 10)
-    {
-        for (var i = 0; i < steps; i++)
-        {
-            this._world.Clock.Advance(milliseconds / (double)steps);
-            await Task.Delay(10).ConfigureAwait(false);
-        }
-    }
-
-    private sealed class Maps : IMapInitializer
-    {
-        private int _count;
-
-        public int Count => this._count;
-
-        public Func<GameMap, ValueTask> Work { get; set; } = _ => default;
-
-        public GameMap CreateMap(GameMapDefinition definition)
-        {
-            Interlocked.Increment(ref this._count);
-            return new(definition);
-        }
-
-        public ValueTask InitializeAsync(GameMap map) => this.Work(map);
+        this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IFeaturePlugIn>(feature);
+        Assert.That((this.Game.FeaturePlugIns.GetPlugIn<TestFeature>(), this.Game.FeaturePlugIns.GetPlugIn<OtherFeature>()), Is.EqualTo((feature, (OtherFeature?)null)));
+        this.World.PlugInManager.DeactivatePlugIn<TestFeature>();
+        Assert.That(this.Game.FeaturePlugIns.GetPlugIn<TestFeature>(), Is.Null);
     }
 
     [System.Runtime.InteropServices.Guid("0B9C6A5E-52B1-4C43-9B0B-1A6F0D9E7C11")]

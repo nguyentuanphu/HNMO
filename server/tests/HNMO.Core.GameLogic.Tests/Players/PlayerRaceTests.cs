@@ -201,6 +201,57 @@ internal class PlayerRaceTests
         }).ConfigureAwait(false);
     }
 
+    /// <summary>Within its own turn a player gets experience at once.</summary>
+    [Test]
+    public async Task ExperienceWithinOwnTurnAsync()
+    {
+        var (player, _) = await this._world.EnterAsync(this.CreateCharacter()).ConfigureAwait(false);
+        await player.RunPersistenceExclusiveAsync(async () =>
+        {
+            await player.AddExperienceAsync(10).ConfigureAwait(false);
+            Assert.That(player.SelectedCharacter!.Experience, Is.EqualTo(10));
+        }).ConfigureAwait(false);
+        await player.DisposeAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>Experience which comes during a turn is in the next save, also in one of the same turn. The player sees it afterwards.</summary>
+    [Test]
+    public async Task ExperienceBeforeASaveAsync()
+    {
+        var (player, views) = await this._world.EnterAsync(this.CreateCharacter()).ConfigureAwait(false);
+        var log = new List<string>();
+        await player.RunPersistenceExclusiveAsync(async () =>
+        {
+            await RunOutsideAsync(() => player.AddExperienceAsync(10)).ConfigureAwait(false);
+            Assert.That(player.SelectedCharacter!.Experience, Is.Zero);
+            await player.SaveProgressAsync().ConfigureAwait(false);
+            Assert.That(player.SelectedCharacter.Experience, Is.EqualTo(10));
+        }).ConfigureAwait(false);
+        Assert.That(
+            () =>
+            {
+                log.AddRange(views.TakeLog());
+                return log;
+            },
+            Has.Count.EqualTo(1).After(2000, 5));
+        await player.DisposeAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>A change which fails doesn't disturb the one whose turn it is.</summary>
+    [Test]
+    public async Task FailedChangeAsync()
+    {
+        this._world.OutlawRules = new BrokenRules();
+        var (player, _) = await this._world.EnterAsync(this.CreateCharacter()).ConfigureAwait(false);
+        this._world.Clock.Advance(2000);
+        await player.RunPersistenceExclusiveAsync(() => RunOutsideAsync(player.RegenerateAsync)).ConfigureAwait(false);
+        Assert.That(() => this._world.Logger.Errors.Count, Is.EqualTo(1).After(2000, 5));
+        Assert.That(this._world.Logger.Errors.Single(), Is.InstanceOf<NotSupportedException>());
+        this._world.Logger.Errors.Clear();
+        await player.DisposeAsync().ConfigureAwait(false);
+        this._world.Logger.Errors.Clear();
+    }
+
     /// <summary>Who dies while leaving is stored where the dead return, not at the place of the death.</summary>
     [Test]
     public async Task DiesWhileLeavingAsync()
@@ -251,6 +302,17 @@ internal class PlayerRaceTests
         Assert.That(() => state.SavesAtTheEnd, Is.EqualTo(1).After(2000, 5));
     }
 
+    private static async ValueTask RunOutsideAsync(Func<ValueTask> work)
+    {
+        Task task;
+        using (ExecutionContext.SuppressFlow())
+        {
+            task = Task.Run(async () => await work().ConfigureAwait(false));
+        }
+
+        await task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+    }
+
     private static HitResult Hit(uint health) => new(new HitInfo(health, 0, DamageAttributes.Undefined));
 
     private Model.Character CreateCharacter(HeroState state = HeroState.Normal)
@@ -267,5 +329,14 @@ internal class PlayerRaceTests
         await Task.Delay(5).ConfigureAwait(false);
         this._world.Clock.Advance(Player.ReturnDelay.TotalMilliseconds);
         Assert.That(() => (player.IsAlive, player.PlayerState.CurrentState), Is.EqualTo((true, PlayerState.EnteredWorld)).After(1000, 5));
+    }
+
+    private sealed class BrokenRules : IOutlawRules
+    {
+        public HeroStatus AddUnprovokedKill(HeroStatus status) => throw new NotSupportedException();
+
+        public HeroStatus AddMonsterKill(HeroStatus status, int monsterLevel, bool isSummoned = false) => throw new NotSupportedException();
+
+        public HeroStatus Elapse(HeroStatus status, int seconds) => throw new NotSupportedException();
     }
 }

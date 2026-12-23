@@ -141,6 +141,101 @@ internal class SkillEffectsTests
         Assert.That(target.Attributes[Stats.DefenseBase], Is.EqualTo(expected));
     }
 
+    /// <summary>A hit leaves nothing behind in the attributes of the attacker.</summary>
+    [Test]
+    public async Task NothingStaysAtTheAttackerAsync()
+    {
+        var target = await this.SpawnAsync().ConfigureAwait(false);
+        var powerUp = ModelBuilder.PowerUp(Stats.DefenseBase, -10);
+        powerUp.Boost!.RelatedValues.Add(new Model.AttributeRelationship(ModelBuilder.Stored(Stats.DefenseBase), -0.1f, ModelBuilder.Stored(Stats.TotalEnergy)) { Id = Guid.NewGuid() });
+        var attributes = new CountingAttributes(this._attributes);
+        var effects = new SkillEffects(attributes, this._world.Clock, new ScriptedRandomSource());
+        await effects.ApplyAsync(Skill(Effect(58, 10, powerUp)).ToAttackSkill(), this._attacker, target, Hit).ConfigureAwait(false);
+        Assert.That((attributes.Element.Added, attributes.Element.Listeners), Is.EqualTo((1, 0)));
+    }
+
+    /// <summary>A boost keeps the way in which it's put together with other values.</summary>
+    [Test]
+    public async Task AggregateTypeAsync()
+    {
+        var target = await this.SpawnAsync((Stats.DefenseBase, 100)).ConfigureAwait(false);
+        var powerUp = ModelBuilder.PowerUp(Stats.DefenseBase, 0.5f);
+        powerUp.Boost!.ConstantValue.AggregateType = AggregateType.Multiplicate;
+        await this.ApplyAsync(Skill(Effect(58, 10, powerUp)), target, new()).ConfigureAwait(false);
+        Assert.That(target.Attributes[Stats.DefenseBase], Is.EqualTo(50));
+    }
+
+    /// <summary>Players have their own divisor of the level. Without the setting for it, no level shortens an effect.</summary>
+    /// <param name="depends">The setting.</param>
+    /// <param name="expected">The expected seconds.</param>
+    [TestCase(true, 6)]
+    [TestCase(false, 10)]
+    public async Task DurationForPlayersAsync(bool depends, int expected)
+    {
+        this._world.Class.BaseAttributeValues.Add(new Model.ConstValueAttribute(80, ModelBuilder.Stored(Stats.Level)) { Id = Guid.NewGuid() });
+        var (player, _) = await this._world.EnterAsync().ConfigureAwait(false);
+        var level = player.Attributes![Stats.Level];
+        var effect = Effect(61, 10, ModelBuilder.PowerUp(Stats.DefenseBase, 1));
+        (effect.DurationDependsOnTargetLevel, effect.PlayerTargetLevelDivisor, effect.MonsterTargetLevelDivisor) = (depends, level / 4, level);
+        await this.ApplyAsync(Skill(effect), player, new()).ConfigureAwait(false);
+        Assert.That(player.MagicEffectList.ActiveEffects.Single().Duration, Is.EqualTo(TimeSpan.FromSeconds(expected)));
+        await player.DisposeAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>First the target is pushed, and then it gets the effect. The chance is drawn also for an effect which would be too short.</summary>
+    [Test]
+    public async Task OrderAsync()
+    {
+        var target = await this.SpawnAsync().ConfigureAwait(false);
+        var effect = Effect(61, 0.5f, ModelBuilder.PowerUp(Stats.IsStunned, 1));
+        effect.Chance = Value(0.7f);
+        var random = new ScriptedRandomSource(1, 1, 0, 0.5);
+        await this.ApplyAsync(Skill(effect, Stats.LightningResistance), target, random).ConfigureAwait(false);
+        Assert.That(random.Draws, Is.EqualTo(new[] { "double", "int -1..2", "int -1..2", "double" }));
+        Assert.That((target.Position, target.HasEffect(61)), Is.EqualTo((new Point(101, 100), false)));
+    }
+
+    /// <summary>The target bleeds from the damage of the hit, and gets the hit before the effect.</summary>
+    /// <param name="attacker">Who attacks.</param>
+    [TestCase(CombatantKind.Monster)]
+    [TestCase(CombatantKind.Player)]
+    public async Task HitComesFirstAsync(CombatantKind attacker)
+    {
+        var skill = Skill(Effect(74, 10, ModelBuilder.PowerUp(Stats.IsBleeding, 1)));
+        var target = new TestTarget(100, 100, attacker == CombatantKind.Player ? CombatantKind.Monster : CombatantKind.Player) { CurrentMap = this._world.FirstMap };
+        var hadEffect = false;
+        target.OnHit = () =>
+        {
+            hadEffect = target.MagicEffectList.ActiveEffects.Any();
+            return default;
+        };
+        await this._world.FirstMap.AddAsync(target).ConfigureAwait(false);
+        (AttributeDefinition, float)[] values = [(Stats.MinimumPhysBaseDmg, 50), (Stats.MaximumPhysBaseDmg, 50), (Stats.AttackRatePvm, 1000), (Stats.AttackRatePvp, 1000), (Stats.SkillMultiplier, 1)];
+        if (attacker == CombatantKind.Player)
+        {
+            foreach (var (attribute, value) in values.Append((Stats.AttackDamageIncrease, 1)))
+            {
+                this._world.Class.BaseAttributeValues.Add(new Model.ConstValueAttribute(value, ModelBuilder.Stored(attribute)) { Id = Guid.NewGuid() });
+            }
+
+            var (player, _) = await this._world.EnterAsync().ConfigureAwait(false);
+            await player.AttackAsync(target, skill.ToAttackSkill()).ConfigureAwait(false);
+            await player.DisposeAsync().ConfigureAwait(false);
+        }
+        else
+        {
+            var definition = MonsterAttributeTests.CreateDefinition([(Stats.MaximumHealth, 1000), .. values]);
+            (definition.MoveDelay, definition.AttackDelay, definition.AttackSkill) = (TimeSpan.FromHours(1), TimeSpan.FromHours(1), skill);
+            var monster = new Monster(new Model.MonsterSpawnArea { X1 = 101, X2 = 101, Y1 = 100, Y2 = 100 }, definition, this._world.FirstMap, RealmKind.SeasonSix, clock: this._world.Clock);
+            this._monsters.Add(monster);
+            await monster.SpawnAsync().ConfigureAwait(false);
+            await monster.AttackAsync(target).ConfigureAwait(false);
+        }
+
+        Assert.That(() => target.MagicEffectList.ActiveEffects.Any(), Is.True.After(2000, 5));
+        Assert.That((hadEffect, target.Hits.Count), Is.EqualTo((false, 1)));
+    }
+
     /// <summary>Poison takes a part of the health every three seconds.</summary>
     [Test]
     public async Task PoisonAsync()
@@ -148,6 +243,20 @@ internal class SkillEffectsTests
         var target = await this.SpawnAsync().ConfigureAwait(false);
         await this.ApplyAsync(Skill(Effect(55, 10, ModelBuilder.PowerUp(Stats.IsPoisoned, 1))), target, new()).ConfigureAwait(false);
         Assert.That(target.MagicEffectList.ActiveEffects.Single(), Is.InstanceOf<PoisonMagicEffect>());
+        this._world.Clock.Advance(3000);
+        Assert.That(() => target.CurrentHealth, Is.EqualTo(970).After(2000, 5));
+    }
+
+    /// <summary>The poison of a trap follows the clock of the trap.</summary>
+    [Test]
+    public async Task PoisonOfTrapAsync()
+    {
+        var target = await this.SpawnAsync().ConfigureAwait(false);
+        var definition = MonsterAttributeTests.CreateDefinition((Stats.PoisonDamageMultiplier, 0.03f));
+        definition.AttackSkill = Skill(Effect(55, 10, ModelBuilder.PowerUp(Stats.IsPoisoned, 1)));
+        using var trap = new Trap(new Model.MonsterSpawnArea { X1 = 101, X2 = 101, Y1 = 100, Y2 = 100 }, definition, this._world.FirstMap, RealmKind.SeasonSix, clock: this._world.Clock);
+        await trap.AttackAsync(target).ConfigureAwait(false);
+        Assert.That(() => target.HasEffect(55), Is.True.After(2000, 5));
         this._world.Clock.Advance(3000);
         Assert.That(() => target.CurrentHealth, Is.EqualTo(970).After(2000, 5));
     }
