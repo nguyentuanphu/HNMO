@@ -30,13 +30,14 @@ internal class DuelTests
 
     private readonly List<(Player Player, PlayerViews Views)> _all = [];
     private readonly DuelActions _actions = new();
+    private TestDuelRules _rules = null!;
     private PlayerWorld _world = null!;
     private Model.DuelConfiguration _settings = null!;
 
     [SetUp]
     public async Task SetUpAsync()
     {
-        this._world = new();
+        this._world = new() { DuelRules = this._rules = new() };
         this._world.Class.BaseAttributeValues.Add(new Model.ConstValueAttribute(100, ModelBuilder.Stored(Stats.MaximumHealth)) { Id = Guid.NewGuid() });
         this._world.Configuration.DuelConfiguration = this._settings = new()
         {
@@ -117,6 +118,14 @@ internal class DuelTests
     [TestCase("level", "duel FailedByTooLowLevel B")]
     [TestCase("money", "duel FailedByNotEnoughMoney B")]
     [TestCase("rooms", "duel FailedByNoFreeRoom B")]
+    [TestCase("bot", "duel Refused B")]
+    [TestCase("offline", "duel Refused B")]
+    [TestCase("closed", "B wants no questions of A.")]
+    [TestCase("own closed", "")]
+    [TestCase("own event", "NoDuelDuringMiniGame")]
+    [TestCase("other event", "")]
+    [TestCase("own battle", "in a battle.")]
+    [TestCase("other battle", "in a battle.")]
     [TestCase("first stage", "")]
     [TestCase("exact money", "")]
     public async Task ConditionsAsync(string reason, string? expected)
@@ -157,6 +166,30 @@ internal class DuelTests
                 break;
             case "exact money":
                 target.TryRemoveMoney(200);
+                break;
+            case "bot":
+                target.Account!.IsBot = true;
+                break;
+            case "offline":
+                this._rules.Unattended.Add(target);
+                break;
+            case "closed":
+                this._rules.Closed.Add(target);
+                break;
+            case "own closed":
+                this._rules.Closed.Add(this[0]);
+                break;
+            case "own event":
+                this._rules.InMiniGame.Add(this[0]);
+                break;
+            case "other event":
+                this._rules.InMiniGame.Add(target);
+                break;
+            case "own battle":
+                this._rules.InBattle.Add(this[0]);
+                break;
+            case "other battle":
+                this._rules.InBattle.Add(target);
                 break;
             case "rooms":
                 await this._actions.HandleDuelRequestAsync(this[2], this[3]).ConfigureAwait(false);
@@ -273,7 +306,6 @@ internal class DuelTests
     }
 
     /// <summary>Kills count, also the last one, without any penalty. After ten seconds both leave.</summary>
-    /// <remarks>DUEL-SCORE-WIN-001, with three points.</remarks>
     [Test]
     public async Task WinAsync()
     {
@@ -1062,7 +1094,123 @@ internal class DuelTests
         Assert.That((this[0].Party, this[3].Party, this[3].PlayerState.CurrentState), Is.EqualTo(((Party?)null, (Party?)null, PlayerState.EnteredWorld)));
     }
 
-    /// <summary>If the other player has no money left after the check, the first one gets back the fee (DUEL-FEE-REFUND-001).</summary>
+    /// <summary>With nine to seven points, the next kill wins, and the duel ends (DUEL-SCORE-WIN-001).</summary>
+    [Test]
+    public async Task TenPointsAsync()
+    {
+        this._settings.MaximumScore = 10;
+        var room = await this.FightAsync().ConfigureAwait(false);
+        for (var i = 0; i < 16; i++)
+        {
+            await this.KillAsync(i < 9 ? 0 : 1, i < 9 ? 1 : 0).ConfigureAwait(false);
+        }
+
+        Assert.That((room.State, room.Score.Requester, room.Score.Opponent), Is.EqualTo((DuelState.DuelStarted, 9, 7)));
+        await this.KillAsync(0, 1).ConfigureAwait(false);
+        Assert.That((room.State, room.Score.Requester, room.Score.Opponent), Is.EqualTo((DuelState.DuelFinished, 10, 7)));
+    }
+
+    /// <summary>If the requester has no money left, before or after the check, the one who answers keeps the fee or gets it back (DUEL-FEE-REFUND-001).</summary>
+    /// <param name="hasPaid">Whether the one who answers has paid already.</param>
+    [Test]
+    public async Task RefundWithNumbersAsync([Values] bool hasPaid)
+    {
+        this._settings.EntranceFee = 30000;
+        this._world.Configuration.MaximumInventoryMoney = 100000;
+        Assert.That(this[0].TryAddMoney(39500) && this[1].TryAddMoney(49500), Is.True);
+        await this._actions.HandleDuelRequestAsync(this[0], this[1]).ConfigureAwait(false);
+        var room = this[0].DuelRoom!;
+        await this.TakeViewsAsync().ConfigureAwait(false);
+        if (hasPaid)
+        {
+            this._all[1].Views.OnMoney = () =>
+            {
+                this._all[1].Views.OnMoney = null;
+                this[0].TryRemoveMoney(30000);
+            };
+        }
+        else
+        {
+            this[0].TryRemoveMoney(30000);
+        }
+
+        await this._actions.HandleDuelResponseAsync(this[1], this[0], true).ConfigureAwait(false);
+        Assert.That((this[0].Money, this[1].Money, room.State), Is.EqualTo((10000, 50000, DuelState.DuelStartFailed)));
+        await this.AssertViewsAsync(0, hasPaid ? "duel FailedByError B" : "duel FailedByNotEnoughMoney B").ConfigureAwait(false);
+    }
+
+    /// <summary>The rules are the same in all realms.</summary>
+    /// <param name="realm">The realm.</param>
+    [Test]
+    public async Task RealmsAsync([Values] RealmKind realm)
+    {
+        this._world.Realm = realm;
+        var room = await this.FightAsync().ConfigureAwait(false);
+        Assert.That((room.State, this[0].Money, this[1].Money), Is.EqualTo((DuelState.DuelStarted, 200, 200)));
+        await this.KillAsync(0, 1).ConfigureAwait(false);
+        Assert.That(room.Score.Requester, Is.EqualTo(1));
+        await this._actions.HandleStopDuelRequestAsync(this[0]).ConfigureAwait(false);
+        Assert.That(room.State, Is.Not.EqualTo(DuelState.DuelStarted));
+    }
+
+    /// <summary>The dead don't fight. Their state only follows a little later.</summary>
+    /// <param name="who">Who is dead.</param>
+    /// <param name="isAnswer">Whether it happens before the answer.</param>
+    [Test]
+    public async Task DeadAsync([Values(0, 1)] int who, [Values] bool isAnswer)
+    {
+        if (isAnswer)
+        {
+            await this._actions.HandleDuelRequestAsync(this[0], this[1]).ConfigureAwait(false);
+        }
+
+        var room = this[0].DuelRoom;
+        await this.TakeViewsAsync().ConfigureAwait(false);
+        this[who].Attributes![Stats.CurrentHealth] = 0;
+        Assert.That((this[who].IsAlive, this[who].PlayerState.CurrentState), Is.EqualTo((false, PlayerState.EnteredWorld)));
+        await (isAnswer ? this._actions.HandleDuelResponseAsync(this[1], this[0], true) : this._actions.HandleDuelRequestAsync(this[0], this[1])).ConfigureAwait(false);
+        await this.AssertViewsAsync(isAnswer ? 1 : 0, PlayerMessage.NoDuelWithWrongState).ConfigureAwait(false);
+        Assert.That((this[0].DuelRoom, this[0].Money, room?.State), Is.EqualTo(((DuelRoom?)null, 500, isAnswer ? DuelState.DuelStartFailed : (DuelState?)null)));
+    }
+
+    /// <summary>If there are many reasons, the first one of the list is shown.</summary>
+    [Test]
+    public async Task OrderOfAllReasonsAsync()
+    {
+        var (own, other) = (this[0].SelectedCharacter!, this[1].SelectedCharacter!);
+        this._rules.Unattended.Add(this[1]);
+        this._rules.Closed.Add(this[1]);
+        this._rules.InMiniGame.Add(this[0]);
+        this._rules.InBattle.Add(this[1]);
+        own.State = other.State = HeroState.PlayerKiller2ndStage;
+        this._world.SelfDefense.OnHit(new(CombatantKind.Player, this[1]), new(CombatantKind.Player, this[0]), new(new(), new()), 1, 0, false);
+        this[1].Attributes![Stats.Level] = 29;
+        this[1].TryRemoveMoney(300);
+        (string Expected, Action Remove)[] steps =
+        [
+            ("duel Refused B", () => this._rules.Unattended.Clear()),
+            ("B wants no questions of A.", () => this._rules.Closed.Clear()),
+            (PlayerMessage.NoDuelDuringMiniGame, () => this._rules.InMiniGame.Clear()),
+            (PlayerMessage.NoDuelWhileBeingPlayerKiller, () => own.State = HeroState.Normal),
+            (PlayerMessage.NoDuelWithPlayerKiller, () => other.State = HeroState.Normal),
+            ("in a battle.", () => this._rules.InBattle.Clear()),
+            (PlayerMessage.NoDuelDuringSelfDefense, () => this._world.Clock.Advance(3_600_000)),
+            ("duel FailedByTooLowLevel B", () => this[1].Attributes![Stats.Level] = 30),
+            ("duel FailedByNotEnoughMoney B", () => this[1].TryAddMoney(300)),
+        ];
+        foreach (var (expected, remove) in steps)
+        {
+            await this.TakeViewsAsync().ConfigureAwait(false);
+            await this._actions.HandleDuelRequestAsync(this[0], this[1]).ConfigureAwait(false);
+            await this.AssertViewsAsync(0, expected).ConfigureAwait(false);
+            remove();
+        }
+
+        await this._actions.HandleDuelRequestAsync(this[0], this[1]).ConfigureAwait(false);
+        Assert.That(this[0].DuelRoom, Is.Not.Null);
+    }
+
+    /// <summary>If the other player has no money left after the check, the first one gets back the fee.</summary>
     [Test]
     public async Task RefundAsync()
     {

@@ -75,6 +75,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         this._persistence.Saving += this.WritePlace;
         this._left.SetResult();
         this._movement = new(this, this._lock, gameContext.Clock);
+        this.MuHelper = new(this);
     }
 
     /// <summary>Occurs once, when the player has left the game and the connection has to be closed.</summary>
@@ -137,6 +138,9 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
 
     /// <inheritdoc />
     public int TradingMoney { get; private set; }
+
+    /// <summary>Gets what lets the helper of the client play.</summary>
+    public MuHelper.MuHelper MuHelper { get; }
 
     /// <summary>Gets the room in which the player fights or watches a duel, also while it's only a question.</summary>
     public DuelRoom? DuelRoom => this._duelRoom;
@@ -1001,6 +1005,10 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         }
 
         this._movement.Die();
+        if (this.MuHelper.End())
+        {
+            this.MuHelper.ShowEnd();
+        }
 
         // The time counts from the death. What the attacker holds, such as its turn to change stored data, isn't passed on:
         // two players who kill each other would otherwise wait for each other.
@@ -1387,12 +1395,18 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         this.Disturb();
         var leaving = this._currentMap?.Remove(this);
         this._currentMap = null;
+        var hasHelperEnded = this.MuHelper.End();
         var summon = Interlocked.Exchange(ref this._summon, null);
         return async () =>
         {
             if (leaving is not null)
             {
                 await leaving().ConfigureAwait(false);
+            }
+
+            if (hasHelperEnded)
+            {
+                this.MuHelper.ShowEnd();
             }
 
             await RemoveSummonAsync(summon).ConfigureAwait(false);

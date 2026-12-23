@@ -15,8 +15,8 @@ using HNMO.GameLogic.Views.Inventory;
 
 /// <summary>Everything a client can ask for about duels.</summary>
 /// <remarks>
-/// Missing until their parts are there: offline players and bots, players who don't want any requests, mini games, guild wars and the
-/// battles of the arena.
+/// Missing until their parts are there, see <see cref="IDuelRules"/>: offline players, players who don't want any requests, mini games and
+/// the battles of the arena.
 /// </remarks>
 public class DuelActions
 {
@@ -35,6 +35,19 @@ public class DuelActions
         if (target.DuelRoom is not null)
         {
             player.ShowMessage(string.Format(CultureInfo.InvariantCulture, PlayerMessage.OtherPlayerAlreadyInDuel, target.Name));
+            return;
+        }
+
+        var rules = player.GameContext.DuelRules;
+        if (target.Account?.IsBot is true || rules.IsUnattended(target))
+        {
+            Show(player, DuelStartResult.Refused, target);
+            return;
+        }
+
+        if (rules.GetRequestRefusal(player, target) is { } refusal)
+        {
+            player.ShowMessage(refusal);
             return;
         }
 
@@ -194,14 +207,18 @@ public class DuelActions
             return DuelStartResult.FailedByError;
         }
 
+        // The state of the dead follows a little later.
+        var rules = player.GameContext.DuelRules;
         var states = new[] { player.PlayerState.CurrentState, target.PlayerState.CurrentState };
         var message = player.CurrentMap is null || player.CurrentMap != target.CurrentMap ? PlayerMessage.DuelRequestMustBeOnSameMap
+            : rules.IsInMiniGame(player) ? PlayerMessage.NoDuelDuringMiniGame
             : character.State >= HeroState.PlayerKiller2ndStage ? PlayerMessage.NoDuelWhileBeingPlayerKiller
             : targetCharacter.State >= HeroState.PlayerKiller2ndStage ? PlayerMessage.NoDuelWithPlayerKiller
             : player.IsInGuildWar || target.IsInGuildWar ? PlayerMessage.NoDuelDuringGuildWar
+            : rules.GetBattleRefusal(player, target) is { } refusal ? refusal
             : !player.GameContext.SelfDefense.CanArrangeDuel(player, target) ? PlayerMessage.NoDuelDuringSelfDefense
             : states.Contains(PlayerState.NpcDialogOpened) ? PlayerMessage.NoDuelWithOpenedNpcDialog
-            : states.Any(x => x != PlayerState.EnteredWorld) ? PlayerMessage.NoDuelWithWrongState
+            : states.Any(x => x != PlayerState.EnteredWorld) || !player.IsAlive || !target.IsAlive ? PlayerMessage.NoDuelWithWrongState
             : null;
         if (message is not null)
         {

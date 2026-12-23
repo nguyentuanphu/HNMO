@@ -212,6 +212,9 @@ public class GameContext : IGameContext, IAsyncDisposable
     /// <inheritdoc />
     public IChatRules ChatRules { get; init; } = GameLogic.ChatRules.Instance;
 
+    /// <inheritdoc />
+    public IDuelRules DuelRules { get; init; } = GameLogic.DuelRules.Instance;
+
     /// <summary>Gets or sets the level at which normal experience stops, if it's below the highest one.</summary>
     public int? EffectiveMaximumLevel { get; set; }
 

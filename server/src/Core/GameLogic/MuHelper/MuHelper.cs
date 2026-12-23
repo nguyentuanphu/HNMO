@@ -1,0 +1,178 @@
+// <copyright file="MuHelper.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic.MuHelper;
+
+using System.Globalization;
+using System.Threading;
+using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Properties;
+using HNMO.GameLogic.Views.MuHelper;
+
+/// <summary>Lets the helper of the client play, as long as the player pays for it. The client itself does what the helper does.</summary>
+/// <remarks>
+/// As before, it keeps the settings which there were when the player came, and a helper which costs nothing stops after the first
+/// interval. Unconfirmed: the texts for the reasons, that a VIP is known by <see cref="Stats.IsVip"/>, that only a running helper shows
+/// its end, and that a negative price or no interval is never used.
+/// </remarks>
+public class MuHelper : IAsyncDisposable
+{
+    private readonly Player _player;
+    private readonly MuHelperConfiguration? _configuration;
+    private readonly Lock _lock = new();
+    private Run? _run;
+
+    /// <summary>Initializes a new instance of the <see cref="MuHelper"/> class.</summary>
+    /// <param name="player">The player.</param>
+    public MuHelper(Player player)
+    {
+        this._player = player;
+        this._configuration = new FeaturePlugInContainer(player.GameContext.PlugInManager).GetPlugIn<MuHelperFeaturePlugIn>()?.Configuration;
+    }
+
+    /// <summary>Gets a value which says whether it plays.</summary>
+    public MuHelperStatus Status => Volatile.Read(ref this._run) is null ? MuHelperStatus.Disabled : MuHelperStatus.Enabled;
+
+    /// <summary>Gets what was paid the last time. The client is told it at the start, too.</summary>
+    public int LastPayment { get; private set; }
+
+    /// <summary>Starts it, if the player may use it and can pay for the first interval. Otherwise the player is told why not.</summary>
+    /// <returns><c>false</c> if it wasn't started.</returns>
+    public ValueTask<bool> TryStartAsync()
+    {
+        string? refusal;
+        lock (this._lock)
+        {
+            refusal = this.Start();
+        }
+
+        if (refusal is not null)
+        {
+            this._player.ShowMessage(refusal);
+        }
+
+        return new(refusal is null);
+    }
+
+    /// <summary>Stops it.</summary>
+    /// <returns>The task.</returns>
+    public ValueTask StopAsync()
+    {
+        if (this.End())
+        {
+            this.ShowEnd();
+        }
+
+        return default;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        await this.StopAsync().ConfigureAwait(false);
+        GC.SuppressFinalize(this);
+    }
+
+    /// <summary>Stops it without telling the player. It takes no lock, so it can be called under any.</summary>
+    /// <returns><c>false</c> if it didn't run.</returns>
+    internal bool End()
+    {
+        var run = Interlocked.Exchange(ref this._run, null);
+        run?.Work.Stop();
+        return run is not null;
+    }
+
+    /// <summary>Tells the player that it has stopped, unless the player is on the way to another map or out of the game.</summary>
+    internal void ShowEnd()
+    {
+        if (this._player.PlayerState.CurrentState == PlayerState.EnteredWorld)
+        {
+            this._player.Show<IMuHelperStatusUpdatePlugIn>(x => x.StopAsync());
+        }
+    }
+
+    /// <summary>Starts it.</summary>
+    /// <returns>Why it can't be started; <c>null</c> if it runs.</returns>
+    private string? Start()
+    {
+        if (this._configuration is not { Enabled: true } configuration || configuration.PayInterval <= TimeSpan.Zero)
+        {
+            return PlayerMessage.MuHelperIsDisabled;
+        }
+
+        if (this.Status == MuHelperStatus.Enabled)
+        {
+            return PlayerMessage.MuHelperAlreadyRunning;
+        }
+
+        if (!this.IsPossible() || this._player.IsInSafezone || this._player.Attributes is not { } attributes)
+        {
+            return PlayerMessage.MuHelperCantHandleStatus;
+        }
+
+        var level = (int)attributes[Stats.Level];
+        var minimum = configuration.GetMinimumLevel(attributes[Stats.IsVip] > 0);
+        if (level < minimum)
+        {
+            return string.Format(CultureInfo.InvariantCulture, PlayerMessage.MuHelperMinimumLevel, minimum);
+        }
+
+        if (level > configuration.MaxLevel)
+        {
+            return string.Format(CultureInfo.InvariantCulture, PlayerMessage.MuHelperMaximumLevel, configuration.MaxLevel);
+        }
+
+        var clock = this._player.GameContext.Clock;
+        var start = clock.UtcNow;
+        var cost = Math.Max(0, MuHelperZenCostCalculator.Calculate(this._player, configuration, start));
+        if (!this._player.TryRemoveMoney(cost))
+        {
+            return string.Format(CultureInfo.InvariantCulture, PlayerMessage.MuHelperRequiresMoney, cost);
+        }
+
+        this.LastPayment = cost;
+        Run run = null!;
+        run = new(new(clock, this._player.Logger, () => configuration.PayInterval, () => this.CollectAsync(run, configuration)), start);
+        run.Work.Start();
+        this._player.Show<IMuHelperStatusUpdatePlugIn>(x => x.StartAsync());
+        Volatile.Write(ref this._run, run);
+
+        // Whoever dies or leaves the map changes that first, and stops the helper afterwards. So one of both sees the other.
+        if (!this.IsPossible() && this.End())
+        {
+            this._player.TryRemoveMoney(-cost);
+            this.ShowEnd();
+            return PlayerMessage.MuHelperCantHandleStatus;
+        }
+
+        return null;
+    }
+
+    private bool IsPossible() => this._player is { IsAlive: true, CurrentMap: not null, IsLeaving: false } && this._player.PlayerState.CurrentState == PlayerState.EnteredWorld;
+
+    /// <summary>Takes the money for the next interval, or stops.</summary>
+    private ValueTask CollectAsync(Run run, MuHelperConfiguration configuration)
+    {
+        lock (this._lock)
+        {
+            if (Volatile.Read(ref this._run) != run)
+            {
+                return default;
+            }
+
+            var amount = MuHelperZenCostCalculator.Calculate(this._player, configuration, run.Start);
+            if (amount > 0 && this._player.TryRemoveMoney(amount))
+            {
+                this.LastPayment = amount;
+                this._player.Show<IMuHelperStatusUpdatePlugIn>(x => x.ConsumeMoneyAsync((uint)amount));
+                return default;
+            }
+        }
+
+        return this.StopAsync();
+    }
+
+    /// <summary>The time from one start to the next stop.</summary>
+    private sealed record Run(PeriodicWork Work, DateTime Start);
+}

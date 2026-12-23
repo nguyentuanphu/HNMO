@@ -108,6 +108,9 @@ public interface IGameContext
     /// <summary>Gets the rules of HNMO about chatting.</summary>
     IChatRules ChatRules { get; }
 
+    /// <summary>Gets what other parts of the game say about duels.</summary>
+    IDuelRules DuelRules { get; }
+
     /// <summary>Gets all players of this moment, also those who are just leaving.</summary>
     /// <returns>The players.</returns>
     ValueTask<IReadOnlyList<Player>> GetPlayersAsync();
