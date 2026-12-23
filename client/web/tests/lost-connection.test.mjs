@@ -11,6 +11,21 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const web = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const load = (file) => import(pathToFileURL(path.join(web, 'public/js', file)).href);
 
+test('the kept plan remembers whether auto play was on', async () => {
+  const { loadResumePlan, saveResumePlan } = await load('net/reconnect.js');
+  const kept = new Map();
+  globalThis.sessionStorage = { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value), removeItem: (key) => kept.delete(key) };
+  try {
+    const plan = { account: 'a', relay: 'ws://x/relay', connect: { host: 'h', port: 1 }, column: 's6', serverId: 0, character: 'c', attempt: 0, lostAt: Date.now() };
+    saveResumePlan({ ...plan, autoPlay: true });
+    assert.equal(loadResumePlan('a').autoPlay, true);
+    saveResumePlan(plan);
+    assert.equal(loadResumePlan('a').autoPlay, false);
+  } finally {
+    delete globalThis.sessionStorage;
+  }
+});
+
 test('a link that has beaten and falls silent is lost; one that never beat is not judged', async () => {
   const { LinkWatch, SILENCE_LIMIT_MS } = await load('net/linkWatch.js');
   let now = 0;

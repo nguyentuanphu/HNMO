@@ -21,6 +21,8 @@ export interface ResumePlan {
   attempt: number;
   /** When the connection was lost (ms since 1970). */
   lostAt: number;
+  /** Auto play was on: it starts again back in the world (a phone locked for a minute loses its connection). */
+  autoPlay?: boolean;
 }
 
 /** The waits before the first tries, in seconds: at once, then growing; every later try waits the last one. */
@@ -71,7 +73,7 @@ export function loadResumePlan(account?: string, now = Date.now()): ResumePlan |
     if (now - (raw.savedAt ?? raw.lostAt) > PLAN_LIFETIME_MS) { clearResumePlan(); return null; }
     if (account !== undefined && raw.account.toLowerCase() !== account.toLowerCase()) return null;
     const { account: a, relay, connect, column, serverId, character, attempt, lostAt } = raw as ResumePlan;
-    return { account: a, relay, connect, column, serverId, character, attempt, lostAt };
+    return { account: a, relay, connect, column, serverId, character, attempt, lostAt, autoPlay: raw.autoPlay === true };
   } catch {
     return null;
   }

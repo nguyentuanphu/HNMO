@@ -110,8 +110,13 @@ test('a dropped connection shows the reconnect box and comes back to the same se
   const hero = await page.evaluate(() => (window as unknown as Win).__game.hero?.name ?? '');
   expect(hero).not.toBe('');
 
-  // The network drops the game connection (the relay closes both ends).
-  await page.evaluate(() => { (window as unknown as Win).__beforeDrop = true; });
+  // The network drops the game connection (the relay closes both ends) while auto play is on (held on: this is a town).
+  await page.evaluate(() => {
+    const w = window as unknown as Win & { __game: { autoPlay: { active: boolean; update(): void } } };
+    w.__beforeDrop = true;
+    w.__game.autoPlay.update = () => undefined;
+    w.__game.autoPlay.active = true;
+  });
   holdTicket = true;
   relay.drop();
   const box = page.locator('.reconnect-dialog');
@@ -132,6 +137,8 @@ test('a dropped connection shows the reconnect box and comes back to the same se
   expect(relay.ticketLogins).toBeGreaterThan(0);
   await expect(page.locator('.reconnect-dialog')).toHaveCount(0);
   await expect.poll(() => chatText(page), { timeout: 30_000 }).toContain('Reconnected: the connection to the server was lost.');
+  // Auto play is asked for again by itself; in a town the game says why it doesn't start.
+  await expect.poll(() => chatText(page), { timeout: 30_000 }).toContain('Auto play can’t start in a safe zone.');
   // The ticket and the plan are gone from the address and the tab's storage.
   expect(await page.evaluate(() => location.hash)).toBe('');
   expect(await page.evaluate(() => sessionStorage.getItem('hnmo.reconnect'))).toBeNull();

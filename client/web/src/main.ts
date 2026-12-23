@@ -2177,7 +2177,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     if (leavingPage) return;
     const again = resuming; // lost again on the way back: the next try, not the first
     resuming = null;
-    const plan: ResumePlan = { ...comeBack, character: comeBack.character || again?.character || '', attempt: attemptAfterLoss(again, cameBack, performance.now()), lostAt: Date.now() };
+    const plan: ResumePlan = { ...comeBack, character: comeBack.character || again?.character || '', attempt: attemptAfterLoss(again, cameBack, performance.now()), lostAt: Date.now(), autoPlay: again ? again.autoPlay : state.autoPlay?.active ?? false };
     if (!connection.closedByGame && !closedByServer) { startReconnect(plan); return; }
     setStatus('');
     void askHowToGoOn(plan, [kickMessage ?? LOSS_TEXTS.disconnected]);
@@ -4179,7 +4179,9 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   // Back after a lost connection: the box goes, and a line in the chat says what happened.
   if (resuming) {
     chat.add('Reconnected: the connection to the server was lost.', 'system');
+    const { autoPlay: wasPlaying } = resuming;
     endResume();
+    if (wasPlaying) autoPlay.requestStart();
   }
   const measurePing = () => {
     const start = performance.now();
