@@ -843,6 +843,9 @@ async function compileDocument(name: string): Promise<PreparedDocument> {
   const xml = new DOMParser().parseFromString(text.replace(/&nbsp;/g, '&#160;'), 'text/html');
   const templateName = xml.body.getAttribute('template');
   if (templateName) await applyTemplate(xml, templateName);
+  // The desktop fits a scaled panel's one-line text in a layer of its own (base.rcss, .fit-line). Here the text's outer
+  // layer is fitted (nativeText.ts), which needs the text as its only child.
+  for (const line of xml.querySelectorAll('.sharp-text > .text-fit.fit-line:only-child')) line.replaceWith(...line.childNodes);
   for (const img of xml.querySelectorAll('img[src]')) {
     const src = img.getAttribute('src') ?? '';
     if (GAME_IMAGE.test(src)) { img.setAttribute('data-rml-src', src); img.removeAttribute('src'); }
