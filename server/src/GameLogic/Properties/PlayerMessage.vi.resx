@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <resheader name="resmimetype">
     <value>text/microsoft-resx</value>
@@ -1267,6 +1267,7 @@ Mở rộng hành trang: {18}</value>
   </data>
   <data name="VaultAlreadyExtended" xml:space="preserve">
     <value>Kho đồ của bạn đã được mở rộng rồi.</value>
+  </data>
   <data name="SkillIsSwitchedOff" xml:space="preserve">
     <value>Kỹ năng {0} đang tắt trên máy chủ này.</value>
   </data>

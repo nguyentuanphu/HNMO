@@ -1376,6 +1376,7 @@ Inventory Extensions: {18}</value>
   </data>
   <data name="VaultAlreadyExtended" xml:space="preserve">
     <value>Your vault is already extended.</value>
+  </data>
   <data name="SkillIsSwitchedOff" xml:space="preserve">
     <value>The skill {0} is switched off on this server.</value>
   </data>

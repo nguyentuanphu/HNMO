@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <!-- 
     Microsoft ResX Schema 
@@ -2899,6 +2899,7 @@
   </data>
   <data name="VaultExpansionCertificateConsumeHandlerPlugIn_Description" xml:space="preserve">
     <value>Extends the vault of the account when a player uses a Vault Expansion Certificate from the inventory.</value>
+  </data>
   <data name="PlayerRulesPlugIn_Name" xml:space="preserve">
     <value>Player rules</value>
   </data>
