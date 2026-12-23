@@ -139,7 +139,7 @@ else
             </button>
         </div>
         <div class="card-body pb-0">
-            <p class="form-text">@L("The experience of a killed monster is multiplied by this and then shared among the members near it.", "Kinh nghiệm của quái bị giết được nhân với số này rồi chia cho các thành viên ở gần.")</p>
+            <p class="form-text">@L("The experience of a killed monster is multiplied by this and then shared among the members near it.", "Kinh nghiệm của quái bị giết được nhân với số này rồi chia cho các thành viên ở gần.") @L("This counts only while rate tuning is enabled above.", "Chỉ có tác dụng khi cân chỉnh tỉ lệ ở trên đang bật.")</p>
         </div>
         <div class="table-responsive">
             <table class="table table-sm table-striped mb-0">
@@ -156,7 +156,7 @@ else
                         <tr @key="entry">
                             <td>@entry.PartySize</td>
                             <td>
-                                <input type="number" class="form-control form-control-sm" min="100" max="@MaximumPartyPercent" id="@($"rt-party-{entry.PartySize}")"
+                                <input type="number" class="form-control form-control-sm" min="1" max="@MaximumPartyPercent" id="@($"rt-party-{entry.PartySize}")"
                                        aria-label="@L("Experience (%)", "Kinh nghiệm (%)")"
                                        @bind="entry.ExpPercent" />
                             </td>

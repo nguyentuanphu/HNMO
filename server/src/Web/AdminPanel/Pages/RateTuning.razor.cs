@@ -69,7 +69,7 @@ public partial class RateTuning : ComponentBase
     {
         foreach (var entry in this._partyBonuses)
         {
-            entry.ExpPercent = Math.Clamp(entry.ExpPercent, 100, MaximumPartyPercent);
+            entry.ExpPercent = Math.Clamp(entry.ExpPercent, 1, MaximumPartyPercent);
             entry.DifferentClassesExpPercent = Math.Clamp(entry.DifferentClassesExpPercent, 0, MaximumPartyPercent);
         }
 
