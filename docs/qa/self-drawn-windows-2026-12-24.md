@@ -2,7 +2,7 @@
 
 This list names every window of the desktop client that still draws something of our own instead of the game's own
 picture. Fixed so far: the Season 9 character screen (section 1) and the HNMO
-windows (sections 2a and 2b) and the 25 windows of section 3.
+windows (sections 2a and 2b), the 25 windows of section 3 and 51 of the 52 windows of section 4.
 
 **How the pictures were made.** The desktop client was not running: it cannot run on the machine this was made on. The
 pictures are drawn from the window's own files (RML and RCSS) and the art files with `client/tools/rml_preview.py`, a
@@ -25,7 +25,7 @@ the program's icon (`client/src/bin/HNMOIcon.png`, `HNMOIcon1024.png`, `icon1.ic
 | HNMO windows whose style sheet did not load (2a): fixed | 18 | only frame and buttons |
 | HNMO windows with our own rows (2b): fixed | 7 | only frame and buttons |
 | Season 9 windows on the right frame, inside ours (3): fixed | 25 | yes |
-| Season 9 windows fully our own (4) | 52 | 51 yes, the rest no picture found |
+| Season 9 windows fully our own (4): 51 fixed, one left | 52 | 51 yes, the rest no picture found |
 | Flat parts in Season 6.3, Arena and Classic (5) | 12 | mostly no: flat in the game too |
 
 ## 1. Season 9 character screen: fixed
@@ -269,8 +269,27 @@ patches under "Before" are gradients that the drawing tool cannot show):
 
 ## 4. Season 9: fully our own drawing
 
-The Season 9 theme has no sheet for these, so all of the frame, buttons and fields are drawn by us. In Season 6.3,
+The Season 9 theme had no sheet for these, so all of the frame, buttons and fields were drawn by us. In Season 6.3,
 Arena and Classic the same windows use the game's pictures ("6.3 art"), unless section 5 names them.
+
+**Now 51 of the 52 look as in Season 6.3** (`[Looks]` in `themes/s9/theme.ini`): the game's 6.3 frame, buttons and
+scrollbars, which are in the Season 9 data too (test: `client/tests/ui/test_s9_window_parts.cpp`, every picture is looked
+up there). Parts that are flat in 6.3 (section 5) are flat here too. The one left is the start screen, which belongs to
+the look "Modern" only. The pictures in the table show the windows **before**.
+
+After (the client's own interface engine, made-up contents):
+
+![](self-drawn-windows-2026-12-24/s9-looks-a.jpg)
+
+![](self-drawn-windows-2026-12-24/s9-looks-b.jpg)
+
+White patches are places of live 3D pictures or of a picture the game names while it runs, which the drawing tool does
+not have. The red rows of the Illusion Temple are the original's mark for the player's own row; the made-up contents mark
+every row.
+
+**Not the closest original yet:** where the table names a "Season 9 frame", Season 9 has a window of its own. Those windows
+show the 6.3 one for now. **Not tried:** any of the 51 in the running client, above all the parts that are always on
+screen beside the Season 9 main bar (chat, party, buffs, durability, helper bar).
 
 | Window | Where the player sees it | Drawn by | Original in the data | Picture |
 | --- | --- | --- | --- | --- |
@@ -330,7 +349,8 @@ Arena and Classic the same windows use the game's pictures ("6.3 art"), unless s
 ## 5. Season 6.3, Arena and Classic: what is drawn flat
 
 These themes use the game's pictures. What is left are flat colours. For all but the first three, the sheet follows what the
-game itself drew without a picture. Season 9 shows the same parts in the colours of `modern`.
+game itself drew without a picture. Season 9 shows the parts of section 4's windows the same way, the others in the
+colours of `modern`.
 
 | Part | Where the player sees it | Drawn by | Original in the data | Picture |
 | --- | --- | --- | --- | --- |

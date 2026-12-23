@@ -9,7 +9,9 @@
 #include "RmlLayoutFixture.h"
 #include "UI/RmlBridge/RmlTheme.h"
 #include "UI/RmlBridge/S9ThemeLayout.h"
+#include "UI/RmlBridge/ThemeInheritance.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <regex>
 #include <string>
@@ -193,6 +195,62 @@ TEST_CASE("a Season 9 window's own parts are the game's pictures, inside its fra
                 CHECK(at.y >= -0.5f);
                 CHECK(at.y + extent.y <= size.y + 0.5f);
             }
+        }
+        document->Close();
+        fixture.Refresh();
+    }
+}
+
+TEST_CASE("the windows Season 9 takes from the 6.3 interface have their pictures in the Season 9 data [ui][data][season]")
+{
+    const std::filesystem::path root = MU_RMLUI_DIR;
+    const Bridge::ThemeInheritance season(root / "themes/s9");
+    const auto looks = season.Section("Looks");
+    CHECK(looks.size() > 40);
+    const std::regex source(R"rcss(src:\s*"([^"]+)\.(tga|jpg)")rcss");
+    const std::regex link(R"rcss(href="([^"]+\.(?:rcss|rml))")rcss");
+    UI::Tests::RmlLayoutFixture fixture;
+    fixture.Configure({1024, 768}, 100);
+    for (const auto& [name, look] : looks)
+    {
+        CAPTURE(name);
+        CHECK_FALSE(season.GetSetting("S9Documents", name).has_value());
+        const Bridge::ThemeInheritance theme(root / "themes" / look.value);
+        REQUIRE(theme.IsValid());
+
+        int pictures = 0;
+        std::vector<std::string> files{name};
+        for (size_t at = 0; at < files.size(); ++at)
+        {
+            CAPTURE(files[at]);
+            const std::filesystem::path file = theme.ResolveFile(files[at]).value_or(root / files[at]);
+            REQUIRE(std::filesystem::exists(file));
+            const std::string text = UI::Tests::ReadFile(file);
+            for (auto it = std::sregex_iterator(text.begin(), text.end(), link); it != std::sregex_iterator(); ++it)
+                if (std::find(files.begin(), files.end(), (*it)[1].str()) == files.end())
+                    files.push_back((*it)[1].str());
+            for (auto it = std::sregex_iterator(text.begin(), text.end(), source); it != std::sregex_iterator(); ++it)
+            {
+                // Relative to a sheet in RmlUi/themes/<theme>/, as "../../../newui_x"; the data's own folder is Data.
+                const std::string path = std::filesystem::path("data/interface/rmlui/themes/x/" + (*it)[1].str())
+                                             .lexically_normal()
+                                             .generic_string();
+                const std::string picture =
+                    UI::Tests::Lower(path.substr(path.find('/') + 1)) + ((*it)[2].str() == "tga" ? ".ozt" : ".ozj");
+                CAPTURE(picture);
+                CHECK(UI::Tests::SeasonNineFiles().count(picture) == 1);
+                ++pictures;
+            }
+        }
+        CHECK(pictures > 0);
+
+        Rml::ElementDocument* document = fixture.Load(look.value, name.substr(0, name.find('.')));
+        Rml::ElementList elements;
+        document->QuerySelectorAll(elements, "*");
+        for (Rml::Element* element : elements)
+        {
+            CAPTURE(element->GetAddress());
+            CHECK(PropertyText(*element, "decorator").find("gradient") == std::string::npos);
         }
         document->Close();
         fixture.Refresh();

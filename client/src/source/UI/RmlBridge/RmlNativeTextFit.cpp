@@ -419,14 +419,11 @@ void FitNativeTextToBoxes(Rml::Context* context)
             changed.insert(document);
     }
 
-    if (ThemeUsesNativeTextSize())
+    for (int i = 0; i < context->GetNumDocuments(); ++i)
     {
-        for (int i = 0; i < context->GetNumDocuments(); ++i)
-        {
-            Rml::ElementDocument* document = context->GetDocument(i);
-            if (document->IsVisible() && FitNativeSubtree(document))
-                changed.insert(document);
-        }
+        Rml::ElementDocument* document = context->GetDocument(i);
+        if (document->IsVisible() && ThemeUsesNativeTextSize(document) && FitNativeSubtree(document))
+            changed.insert(document);
     }
     for (Rml::ElementDocument* document : changed)
         document->UpdateDocument();

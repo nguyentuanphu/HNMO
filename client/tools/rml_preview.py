@@ -1049,6 +1049,10 @@ def find_document(document, chain):
 def render(document, theme, states, window, ui_scale, out_dir, background):
     width, height = window
     chain = theme_chain(RMLUI_ROOT / "themes" / theme)
+    # RmlTheme.cpp's ThemeForDocument(): a document the theme draws with another theme's whole look.
+    look = theme_setting(chain, "Looks", f"{pathlib.Path(document).stem}.rml")
+    if look:
+        chain = theme_chain(RMLUI_ROOT / "themes" / look.lower())
     ratio = dp_ratio(width, height, ui_scale)
     textures = Textures(out_dir)
     converter = StylesheetConverter(chain, load_tokens(chain), ratio, textures)
