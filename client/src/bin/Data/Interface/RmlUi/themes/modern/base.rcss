@@ -600,6 +600,11 @@ body {
 	justify-content: center;
 }
 
+/* A one-line text which must stay inside its box: put it in a span of these classes inside the layer
+   which has the font size. It is centred, and the bridge draws it smaller when it is wider than
+   --fit-w (reference px), however long a translation or a wide font makes it (RmlNativeTextFit.h). */
+.text-fit.fit-line { display: block; white-space: nowrap; margin-left: auto; margin-right: auto; width: calc(var(--fit-w, 0px) * var(--root-scale, 1)); }
+
 .anchor-top-left {
 	position: absolute;
 	left: 0;

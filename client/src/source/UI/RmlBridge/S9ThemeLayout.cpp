@@ -261,6 +261,47 @@ std::string CaptionFromHint(std::string hint)
     return escaped;
 }
 
+// A caption longer than this doesn't fit a button on one line at a readable size.
+constexpr size_t LongestOneLineCaption = 16;
+
+// A long caption's two lines, split at the space nearest to its middle.
+std::optional<std::pair<std::string, std::string>> CaptionLines(const std::string& text)
+{
+    if (text.size() <= LongestOneLineCaption)
+        return std::nullopt;
+    const size_t middle = text.size() / 2;
+    const size_t before = text.rfind(' ', middle);
+    const size_t after = text.find(' ', middle);
+    if (before == std::string::npos && after == std::string::npos)
+        return std::nullopt;
+    const bool first = after == std::string::npos || (before != std::string::npos && middle - before <= after - middle);
+    const size_t split = first ? before : after;
+    return std::pair{text.substr(0, split), text.substr(split + 1)};
+}
+
+// Two lines share the button's height, in one size at which the longer one fits its width. Returns whether the
+// button could be measured: on its first frames it may have no box or no font yet.
+bool SetTwoLineCaption(Rml::Element* button, const std::pair<std::string, std::string>& lines)
+{
+    const float height = button->GetBox().GetSize(Rml::BoxArea::Padding).y;
+    const float room = button->GetBox().GetSize(Rml::BoxArea::Content).x;
+    const float currentPx = button->GetComputedValues().font_size();
+    const float width = static_cast<float>(std::max(Rml::ElementUtilities::GetStringWidth(button, lines.first),
+                                                    Rml::ElementUtilities::GetStringWidth(button, lines.second)));
+    if (height <= 0.f || room <= 0.f || width <= 0.f)
+        return false;
+
+    // The field's own top margin was for one line.
+    button->SetProperty("box-sizing", "border-box");
+    button->SetProperty("height", Number(height) + "px");
+    button->SetProperty("padding-top", Number(height * 0.08f) + "px");
+    button->SetProperty("padding-bottom", "0px");
+    button->SetProperty("font-size", Number(std::min(height * 0.38f, currentPx * room / width)) + "px");
+    const std::string line = "<span style=\"display: block; white-space: nowrap; line-height: " + Number(height * 0.42f) + "px;\">";
+    button->SetInnerRML(line + lines.first + "</span>" + line + lines.second + "</span>");
+    return true;
+}
+
 // The Flash player's gap between a text field's box and its words, on each side.
 constexpr float TextGutter = 2.f;
 
@@ -923,8 +964,13 @@ void FitS9Texts(Rml::Context* context)
         if (hint == caption.hint)
             continue;
         caption.hint = hint;
-        if (const std::string text = CaptionFromHint(hint); !text.empty())
+        const std::string text = CaptionFromHint(hint);
+        if (text.empty())
+            continue;
+        if (const auto lines = CaptionLines(text); !lines)
             element->SetInnerRML(text);
+        else if (!SetTwoLineCaption(element, *lines))
+            caption.hint.clear(); // again next frame
     }
 
     auto& targets = FitTargets();

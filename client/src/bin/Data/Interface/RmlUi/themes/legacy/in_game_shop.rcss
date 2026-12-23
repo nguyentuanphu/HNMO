@@ -37,6 +37,14 @@
 .igs-zone-label, .igs-category-label, .igs-storage-tab-label { color: #b5b5b5; }
 .selected .igs-zone-label, .selected .igs-category-label, .selected .igs-storage-tab-label { color: #ffffff; }
 .igs-zone-label, .igs-category-label { font-weight: bold; }
+/* The widths the one-line texts are kept in (base.rcss, .fit-line). */
+.igs-zone { --fit-w: 54px; }
+.igs-category { --fit-w: 65px; }
+.igs-package-name, .igs-package-price { --fit-w: 90px; }
+.igs-btn { --fit-w: 46px; }
+.igs-storage-tab { --fit-w: 43px; }
+#igs_storage_header_name { --fit-w: 94px; }
+#igs_storage_header_period { --fit-w: 34px; }
 
 /* The zones: 76 x 23 tabs a unit apart from (95, 0). */
 #igs_zones { position: absolute; left: 95px; top: 0; display: flex; pointer-events: none; }

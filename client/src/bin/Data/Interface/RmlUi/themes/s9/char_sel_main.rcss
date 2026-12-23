@@ -71,6 +71,8 @@
 	position: absolute;
 	display: block;
 	width: 54dp;
+	box-sizing: border-box;
+	padding: 0 4dp;
 	height: 30dp;
 	bottom: 11dp;
 	line-height: 30dp;

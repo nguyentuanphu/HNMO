@@ -184,3 +184,39 @@ TEST_CASE("text-fit fits an element created after the first pass [ui][text-fit]"
     CHECK(addedElement->GetComputedValues().font_size() < 40.f);
     CHECK(TextWidth(addedElement) <= addedElement->GetBox().GetSize(Rml::BoxArea::Content).x + 1.f);
 }
+
+TEST_CASE("fit-line keeps a centred label of a scaled panel inside its box [ui][text-fit]")
+{
+    TextFitFixture fixture;
+    for (const char* theme : {"legacy", "modern"})
+    {
+        for (const float rootScale : {1.f, 2.f})
+        {
+            CAPTURE(theme);
+            CAPTURE(rootScale);
+            UI::RmlBridge::SetActiveThemeName(theme);
+            auto* document = fixture.LoadMarkup(
+                std::string("<rml><head><link type=\"text/rcss\" href=\"Data/Interface/RmlUi/themes/") + theme +
+                "/base.rcss\"/><style>body { margin: 0; font-family: 'Liberation Sans'; } #box { position: absolute; "
+                "width: 49px; height: 20px; --fit-w: 43px; --root-scale: " +
+                std::to_string(rootScale) +
+                "; }</style></head><body><div id=\"box\"><span class=\"sharp-text sharp-middle sharp-centre\" "
+                "style=\"font-size: 16px;\"><span id=\"fit\" class=\"text-fit fit-line\">Gift Inventory</span></span>"
+                "</div></body></rml>");
+            UI::RmlBridge::FitNativeTextToBoxes(fixture.context);
+
+            Rml::Element* label = document->GetElementById("fit");
+            CHECK(label->GetBox().GetSize(Rml::BoxArea::Content).x == doctest::Approx(43.f * rootScale));
+            CHECK(TextWidth(label) <= 43.f * rootScale + 1.f);
+            // It stands on the middle of the 49 wide box.
+            const float middle = label->GetAbsoluteOffset(Rml::BoxArea::Content).x + 43.f * rootScale / 2.f;
+            CHECK(middle == doctest::Approx(24.5f));
+
+            label->SetInnerRML("Gift");
+            fixture.Refresh();
+            UI::RmlBridge::FitNativeTextToBoxes(fixture.context);
+            CHECK(FontSize(document) == doctest::Approx(16.f));
+            document->Close();
+        }
+    }
+}

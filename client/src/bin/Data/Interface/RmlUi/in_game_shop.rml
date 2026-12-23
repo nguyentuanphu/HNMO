@@ -15,13 +15,13 @@
 		<!-- The sales zones across the top, the categories of the selected zone down the left. -->
 		<div id="igs_zones">
 			<div class="igs-zone" data-for="z, i : zones" data-class-selected="z.selected" data-event-click="igs_zone(i)">
-				<span class="sharp-text sharp-middle sharp-centre igs-zone-label" data-style-font-size="text_px + 'px'">{{z.name}}</span>
+				<span class="sharp-text sharp-middle sharp-centre igs-zone-label" data-style-font-size="text_px + 'px'"><span class="text-fit fit-line">{{z.name}}</span></span>
 			</div>
 		</div>
 		<div id="igs_categories">
 			<div class="igs-category" data-for="c, i : categories" data-class-selected="c.selected" data-event-click="igs_category(i)">
 				<div class="igs-category-deco"></div>
-				<span class="sharp-text sharp-middle sharp-centre igs-category-label" data-style-font-size="text_px + 'px'">{{c.name}}</span>
+				<span class="sharp-text sharp-middle sharp-centre igs-category-label" data-style-font-size="text_px + 'px'"><span class="text-fit fit-line">{{c.name}}</span></span>
 			</div>
 			<div class="igs-categories-end" data-if="categories.size > 0"></div>
 		</div>
@@ -33,13 +33,13 @@
 				<div class="igs-package-logo"></div>
 				<div class="igs-package-item"></div>
 				<div class="igs-package-name" data-if="p.shown">
-					<span class="sharp-text sharp-middle sharp-centre" data-style-font-size="text_px + 'px'">{{p.name}}</span>
+					<span class="sharp-text sharp-middle sharp-centre" data-style-font-size="text_px + 'px'"><span class="text-fit fit-line">{{p.name}}</span></span>
 				</div>
 				<div class="igs-package-price" data-if="p.shown">
-					<span class="sharp-text sharp-middle sharp-centre" data-style-font-size="text_px + 'px'">{{p.price}}</span>
+					<span class="sharp-text sharp-middle sharp-centre" data-style-font-size="text_px + 'px'"><span class="text-fit fit-line">{{p.price}}</span></span>
 				</div>
 				<div class="igs-btn igs-buy" data-if="p.shown" data-event-click="igs_buy(i)">
-					<span class="sharp-text sharp-middle sharp-centre igs-btn-label" data-style-font-size="text_px + 'px'">{{buy_label}}</span>
+					<span class="sharp-text sharp-middle sharp-centre igs-btn-label" data-style-font-size="text_px + 'px'"><span class="text-fit fit-line">{{buy_label}}</span></span>
 				</div>
 			</div>
 		</div>
@@ -75,14 +75,14 @@
 		<div id="igs_storage_tabs">
 			<div class="igs-storage-tab" data-for="t, i : storage_tabs" data-class-selected="t.selected" data-class-gift="i == 1"
 			     data-event-click="igs_storage_tab(i)">
-				<span class="sharp-text sharp-middle sharp-centre igs-storage-tab-label" data-style-font-size="text_px + 'px'">{{t.name}}</span>
+				<span class="sharp-text sharp-middle sharp-centre igs-storage-tab-label" data-style-font-size="text_px + 'px'"><span class="text-fit fit-line">{{t.name}}</span></span>
 			</div>
 		</div>
 		<div id="igs_storage_header_name" class="igs-storage-header">
-			<span class="sharp-text sharp-middle sharp-centre" data-style-font-size="text_px + 'px'">{{item_name_label}}</span>
+			<span class="sharp-text sharp-middle sharp-centre" data-style-font-size="text_px + 'px'"><span class="text-fit fit-line">{{item_name_label}}</span></span>
 		</div>
 		<div id="igs_storage_header_period" class="igs-storage-header">
-			<span class="sharp-text sharp-middle sharp-centre" data-style-font-size="text_px + 'px'">{{duration_label}}</span>
+			<span class="sharp-text sharp-middle sharp-centre" data-style-font-size="text_px + 'px'"><span class="text-fit fit-line">{{duration_label}}</span></span>
 		</div>
 		<!-- 9 rows of 13 units, the native box's own m_iNumRenderLine times its line step. -->
 		<div id="igs_storage_list" class="scroll-pane igs-pane counter-scaled"
@@ -106,7 +106,7 @@
 		</div>
 		<div id="igs_storage_next" class="igs-storage-page-btn" data-event-click="igs_storage_page(1)"></div>
 		<div id="igs_use" class="igs-btn" data-event-click="igs_use">
-			<span class="sharp-text sharp-middle sharp-centre igs-btn-label" data-style-font-size="text_px + 'px'">{{use_label}}</span>
+			<span class="sharp-text sharp-middle sharp-centre igs-btn-label" data-style-font-size="text_px + 'px'"><span class="text-fit fit-line">{{use_label}}</span></span>
 		</div>
 
 		<div id="igs_close" data-event-click="igs_close" data-attr-data-hint="close_hint"></div>
