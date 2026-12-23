@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.Tests.NPC;
 
 using System.Runtime.InteropServices;
+using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
@@ -187,6 +188,18 @@ internal class KillDropsTests
         await this.KillAsync(one, this.Group(this._axe), this.Group(SpecialItemType.Money)).ConfigureAwait(false);
         Assert.That(this.Drops, Has.Count.EqualTo(2).After(2000, 5));
         Assert.That(this.Drops().Select(x => x.Owners), Is.EqualTo(new[] { new[] { two, one }, new[] { two, one } }));
+    }
+
+    /// <summary>Money lies where the monster died, and only the player who killed it may take it.</summary>
+    [Test]
+    public async Task OwnerOfMoneyAsync()
+    {
+        var player = await this.EnterAsync().ConfigureAwait(false);
+        await this.KillAsync(player, this.Group(SpecialItemType.Money)).ConfigureAwait(false);
+        Assert.That(this.Drops, Has.Count.EqualTo(1).After(2000, 5));
+        var money = (DroppedMoney)this.Drops().Single();
+        Assert.That(money.Owners, Is.EqualTo(new[] { player }));
+        Assert.That(money.Position, Is.EqualTo(new Point(101, 100)));
     }
 
     /// <summary>After a change of the configuration, the new one counts.</summary>

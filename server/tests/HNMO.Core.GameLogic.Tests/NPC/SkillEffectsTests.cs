@@ -256,6 +256,8 @@ internal class SkillEffectsTests
         }
 
         Assert.That(() => target.HasEffect(61), Is.True.After(2000, 5));
+        this._world.Clock.Advance(2000);
+        Assert.That(() => target.HasEffect(61), Is.False.After(500, 5));
     }
 
     private static Model.PowerUpDefinitionValue Value(float value)

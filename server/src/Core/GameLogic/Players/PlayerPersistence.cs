@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic;
 
+using System.Collections.Concurrent;
 using System.Threading;
 using HNMO.Persistence;
 using Microsoft.Extensions.Logging;
@@ -21,6 +22,8 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
 {
     private readonly SemaphoreSlim _turn = new(1, 1);
     private readonly AsyncLocal<Work?> _surroundingWork = new();
+    private readonly ConcurrentQueue<Action> _changes = [];
+    private readonly Lock _changing = new();
     private int _isBlocked;
 
     /// <summary>Occurs before each save, within the turn, to write what isn't kept in the stored data all the time.</summary>
@@ -55,7 +58,7 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
             await this._turn.WaitAsync().ConfigureAwait(false);
 
             // A task which is started by the work gets this mark too. When the work has ended, it doesn't count any more.
-            mark = new(this._turn);
+            mark = new(this.EndTurn);
             this._surroundingWork.Value = mark;
         }
 
@@ -82,6 +85,7 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
 
             try
             {
+                this.MakeChanges();
                 this.Saving?.Invoke();
                 if (await context.SaveChangesAsync().ConfigureAwait(false))
                 {
@@ -117,8 +121,73 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
     /// <inheritdoc />
     public void Dispose() => this._turn.Dispose();
 
+    /// <summary>
+    /// Makes a short change as one step for everybody who works with the stored data or saves it. If somebody does so now, it
+    /// follows as soon as possible, at the latest at the end of the turn or before the next save. So nobody has to wait, also
+    /// two players who change each other within their own turns.
+    /// </summary>
+    /// <param name="change">The change. It must not wait for anything.</param>
+    /// <returns>A task which ends with the change. Don't wait for it within the turn of another player.</returns>
+    internal Task PostAsync(Action change)
+    {
+        var made = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        this._changes.Enqueue(() =>
+        {
+            try
+            {
+                change();
+                made.SetResult();
+            }
+#pragma warning disable CA1031 // It belongs to whoever wanted the change, and not to whoever has the turn.
+            catch (Exception ex)
+#pragma warning restore CA1031
+            {
+                made.SetException(ex);
+            }
+        });
+        if (this.IsInside)
+        {
+            this.MakeChanges();
+        }
+        else
+        {
+            this.MakeLateChanges();
+        }
+
+        return made.Task;
+    }
+
+    private void EndTurn()
+    {
+        this.MakeChanges();
+        this._turn.Release();
+        this.MakeLateChanges();
+    }
+
+    /// <summary>Makes the changes which came too late for the one who had the turn. If somebody else has it now, they belong to that one.</summary>
+    private void MakeLateChanges()
+    {
+        while (!this._changes.IsEmpty && this._turn.Wait(0))
+        {
+            this.MakeChanges();
+            this._turn.Release();
+        }
+    }
+
+    /// <summary>Makes the waiting changes. The caller has the turn.</summary>
+    private void MakeChanges()
+    {
+        lock (this._changing)
+        {
+            while (this._changes.TryDequeue(out var change))
+            {
+                change();
+            }
+        }
+    }
+
     /// <summary>One turn. It ends with the last work which runs in it.</summary>
-    private sealed class Work(SemaphoreSlim turn)
+    private sealed class Work(Action end)
     {
         private readonly Lock _lock = new();
         private int _running = 1;
@@ -158,7 +227,7 @@ public sealed class PlayerPersistence(IPlayerContext context, ILogger logger) : 
                 }
             }
 
-            turn.Release();
+            end();
         }
     }
 }

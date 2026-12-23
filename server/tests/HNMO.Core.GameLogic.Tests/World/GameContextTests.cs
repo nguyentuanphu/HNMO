@@ -264,6 +264,23 @@ internal class GameContextTests
         Assert.That(Health, Is.GreaterThan(health).After(2000, 5));
     }
 
+    /// <summary>Each second, the shield comes closer to its recovery, and both players hear when a self-defense ends.</summary>
+    [Test]
+    public async Task EachSecondAsync()
+    {
+        this._world.Class.BaseAttributeValues.Add(new Model.ConstValueAttribute(60, Tests.Bridge.ModelBuilder.Stored(Stats.MaximumShield)) { Id = Guid.NewGuid() });
+        var player = await this.EnterAsync().ConfigureAwait(false);
+        var other = await this.EnterAsync().ConfigureAwait(false);
+        this._game.ResumePeriodicTasks();
+        this._game.SelfDefense.OnHit(new(CombatantKind.Player, other), new(CombatantKind.Player, player), new(new(), new()), 1, 0, false);
+        Assert.That(this._game.SelfDefense.CanArrangeDuel(player, other), Is.False);
+        await this.PassAsync(1000).ConfigureAwait(false);
+        await this.PassAsync(1000).ConfigureAwait(false);
+        Assert.That(() => player.Attributes![Stats.ShieldRecoveryHiatus], Is.GreaterThan(0).After(2000, 5));
+        await this.PassAsync(1000, 60).ConfigureAwait(false);
+        Assert.That(() => this._game.SelfDefense.RemoveExpired(), Is.Empty.After(200));
+    }
+
     /// <summary>The periodic tasks are called every second, an error stops nothing, and nothing comes after the end.</summary>
     [Test]
     public async Task PeriodicTasksAsync()
@@ -286,6 +303,30 @@ internal class GameContextTests
         this._game.ResumePeriodicTasks();
         await this.PassAsync(3000).ConfigureAwait(false);
         Assert.That(plugIn.Calls, Has.Count.EqualTo(3));
+    }
+
+    /// <summary>The time which a task needs belongs to its interval.</summary>
+    [Test]
+    public async Task SlowPeriodicTaskAsync()
+    {
+        var plugIn = new TaskPlugIn();
+        plugIn.Work = () =>
+        {
+            if (plugIn.Calls.Count == 1)
+            {
+                this._world.Clock.Advance(400);
+            }
+
+            return default;
+        };
+        this._world.PlugInManager.RegisterPlugInAtPlugInPoint<IPeriodicTaskPlugIn>(plugIn);
+        this._game.ResumePeriodicTasks();
+        await this.PassAsync(1000, 1).ConfigureAwait(false);
+        Assert.That(() => plugIn.Calls.Count, Is.EqualTo(1).After(2000, 5));
+        await this.PassAsync(599, 1).ConfigureAwait(false);
+        Assert.That(plugIn.Calls, Has.Count.EqualTo(1));
+        await this.PassAsync(1, 1).ConfigureAwait(false);
+        Assert.That(() => plugIn.Calls.Count, Is.EqualTo(2).After(2000, 5));
     }
 
     /// <summary>After a stop and a new begin, a task which still runs isn't called a second time meanwhile.</summary>

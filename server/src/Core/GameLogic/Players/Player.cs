@@ -242,6 +242,9 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
     /// <summary>Gets a value indicating whether the caller is a part of what is just changing the stored data of this player.</summary>
     internal bool IsChangingStoredData => this._persistence.IsInside;
 
+    /// <summary>Gets a value indicating whether the caller is a part of something which has to end before the player can leave.</summary>
+    private bool IsInsideOfOwnWork => this._persistence.IsInside || WorkQueue.IsInside || this._leavingFlow.Value is { Task.IsCompleted: false };
+
     // Late damage can arrive when the player has already left the world.
     private PlayerFight Fight => this._fight ?? throw new InvalidOperationException("No character was in the world yet.");
 
@@ -417,7 +420,7 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         var duel = this._duelRoom is { State: not DuelState.DuelRequested, Exit: { } exit } room && room.Area.FirstPlayerGate?.Map is { } duelMap && this.IsOnTheWayTo(duelMap)
             ? await this.SelectPlaceAsync(exit).ConfigureAwait(false)
             : null;
-        var returnPlace = duel ?? (this.LastDeath is null ? null : await this.SelectReturnPlaceAsync().ConfigureAwait(false));
+        var origin = (Map: (GameMap?)null, this.Position);
         lock (this._lock)
         {
             loaded = this._loaded is { IsLeaving: false } current ? current : null;
@@ -430,17 +433,9 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
             {
                 loaded.IsLeaving = true;
                 left = this._left = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                origin = (this._currentMap, this.Position);
                 leaving = this.LeaveMap();
                 this._destination = null;
-
-                // Whoever leaves while dead is stored where it would have returned.
-                if ((duel is not null || loaded.Fight.LastDeath is not null) && returnPlace is { } place)
-                {
-                    this._place = place.Map.Definition;
-                    this.Position = place.Position;
-                }
-
-                this.ReviveIfDead();
             }
         }
 
@@ -454,6 +449,22 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         try
         {
             await this.RunLoggedAsync(leaving).ConfigureAwait(false);
+
+            // Whoever leaves while dead is stored where it would have returned. Nobody dies any more outside of a map.
+            await this.RunLoggedAsync(async () => duel ??= loaded.Fight.LastDeath is null || origin.Map is null
+                ? null
+                : await this.SelectReturnPlaceAsync(origin.Map, origin.Position).ConfigureAwait(false)).ConfigureAwait(false);
+            lock (this._lock)
+            {
+                if (duel is { } place)
+                {
+                    this._place = place.Map.Definition;
+                    this.Position = place.Position;
+                }
+
+                this.ReviveIfDead();
+            }
+
             await this.CancelTradeAsync().ConfigureAwait(false);
             this._duelRoom?.Leave(this);
             this.GameContext.PartyManager.OnMemberLeft(this, loaded.Character.Id, Volatile.Read(ref this._isDisconnected) != 0);
@@ -603,13 +614,29 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
     public async ValueTask DisposeAsync()
     {
         await this.DisconnectAsync().ConfigureAwait(false);
-        await this.WaitUnlessInsideAsync(this._gone).ConfigureAwait(false);
-        this._movement.Dispose();
+        if (this._gone.Task.IsCompleted || !this.IsInsideOfOwnWork)
+        {
+            await EndAsync().ConfigureAwait(false);
+        }
+        else
+        {
+            // Somebody else is taking the player out, and has to wait for the caller. The rest follows after the save.
+            ThreadPool.UnsafeQueueUserWorkItem(_ => _ = this.RunLoggedAsync(EndAsync), null);
+        }
 
-        // The turns aren't disposed: a late save has nothing to do, but it must not fail.
-        this._persistence.TryBlockSaves();
-        this.PersistenceContext.Dispose();
         GC.SuppressFinalize(this);
+
+        async ValueTask EndAsync()
+        {
+#pragma warning disable VSTHRD003 // It ends without the caller.
+            await this._gone.Task.ConfigureAwait(false);
+#pragma warning restore VSTHRD003
+            this._movement.Dispose();
+
+            // The turns aren't disposed: a late save has nothing to do, but it must not fail.
+            this._persistence.TryBlockSaves();
+            this.PersistenceContext.Dispose();
+        }
     }
 
     /// <summary>Gives the player what a killed monster brings besides experience.</summary>
@@ -818,6 +845,34 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
     /// <param name="change">Gets the new status.</param>
     internal void ChangeHeroStatus(Func<HeroStatus, HeroStatus> change) => this._loaded?.Progress.ChangeStatus(change);
 
+    /// <summary>
+    /// Makes a short change as one step for everybody who works with the stored data of this player or saves it, without waiting
+    /// for them: what they do can need the caller.
+    /// </summary>
+    /// <param name="change">The change. It must not wait for anything.</param>
+    /// <param name="then">What follows, for example the views. It's only awaited if the change could be made at once.</param>
+    /// <returns>The task.</returns>
+    internal ValueTask ChangeStoredDataAsync(Action change, Func<ValueTask> then)
+    {
+        var made = this._persistence.PostAsync(change);
+        if (made.IsCompleted)
+        {
+            return FinishAsync();
+        }
+
+        // What the caller holds, such as its turn to change stored data, isn't passed on.
+        ThreadPool.UnsafeQueueUserWorkItem(_ => _ = this.RunLoggedAsync(FinishAsync), null);
+        return default;
+
+        async ValueTask FinishAsync()
+        {
+#pragma warning disable VSTHRD003 // It ends without the caller.
+            await made.ConfigureAwait(false);
+#pragma warning restore VSTHRD003
+            await then().ConfigureAwait(false);
+        }
+    }
+
     /// <summary>Does something whose failure is only logged.</summary>
     /// <param name="action">What has to be done.</param>
     /// <returns>The task.</returns>
@@ -844,6 +899,8 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         {
             return;
         }
+
+        this._movement.Die();
 
         // The time counts from the death. What the attacker holds, such as its turn to change stored data, isn't passed on:
         // two players who kill each other would otherwise wait for each other.
@@ -876,7 +933,7 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
     /// <summary>Waits until the player has left, but not inside of what has to end before.</summary>
     private async ValueTask WaitUnlessInsideAsync(TaskCompletionSource left)
     {
-        if (!this._persistence.IsInside && !WorkQueue.IsInside && this._leavingFlow.Value is not { Task.IsCompleted: false })
+        if (!this.IsInsideOfOwnWork)
         {
 #pragma warning disable VSTHRD003 // Another caller does it, and it doesn't need this one.
             await left.Task.ConfigureAwait(false);
@@ -900,24 +957,59 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         return new(character, attributes, inventory, shop, new(StorageLayout.Temporary, new TemporaryItemStorage()), fight, attack, progress);
     }
 
+    /// <summary>Lets the state follow whether the player lives.</summary>
+    private async ValueTask UpdateStateOfLifeAsync()
+    {
+        // The player can come back to life, leave or die again meanwhile. Whoever changes the state last sees it here.
+        while (true)
+        {
+            var state = this.PlayerState.CurrentState;
+            var isDead = this._loaded is { IsLeaving: false } loaded && loaded.Fight.LastDeath is not null;
+            if (isDead == (state == GameLogic.PlayerState.Dead) || state == GameLogic.PlayerState.ChangingMap || state == GameLogic.PlayerState.CharacterSelection)
+            {
+                return;
+            }
+
+            // Only from two states somebody can die, so everything else ends before.
+            var isChanged = isDead && await this.TryAdvanceAsync(GameLogic.PlayerState.Dead).ConfigureAwait(false);
+            if (!isChanged && state != GameLogic.PlayerState.EnteredWorld)
+            {
+                await this.RunLoggedAsync(async () => isChanged = await this.PlayerState.TryAdvanceFromAsync([state], GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false)).ConfigureAwait(false);
+            }
+
+            if (!isChanged)
+            {
+                return;
+            }
+        }
+    }
+
 #pragma warning disable VSTHRD003 // The notice is already running, and the time of the clock doesn't need any thread.
     private async ValueTask DieAsync(Loaded loaded, DeathInformation death, Task hitNotice, Task time)
     {
-        await this.CancelTradeAsync().ConfigureAwait(false);
-
-        // Only from these two states somebody can die, so everything else ends before.
-        if (!await this.TryAdvanceAsync(GameLogic.PlayerState.Dead).ConfigureAwait(false)
-            && this._loaded == loaded
-            && await this.TryAdvanceAsync(GameLogic.PlayerState.EnteredWorld).ConfigureAwait(false))
+        // Something else, such as a warp, can bring the player back to life at any time. Then nothing of this may touch it any more.
+        bool IsDead() => this._loaded == loaded && loaded.Fight.LastDeath == death;
+        if (IsDead())
         {
-            await this.TryAdvanceAsync(GameLogic.PlayerState.Dead).ConfigureAwait(false);
+            await this.CancelTradeAsync().ConfigureAwait(false);
         }
 
-        this.LastPartyRequester = null;
-        PlayerKilling.OnKilled(this, death.Killer);
-        this.CloseVault();
-        await this.RunLoggedAsync(() => this.RunPersistenceExclusiveAsync(() => this._loaded == loaded ? this.PutBackItemsAsync(loaded) : default)).ConfigureAwait(false);
-        await this.RunLoggedAsync(loaded.Fight.MagicEffects.ClearEffectsAfterDeathAsync).ConfigureAwait(false);
+        await this.UpdateStateOfLifeAsync().ConfigureAwait(false);
+        lock (this._lock)
+        {
+            if (IsDead())
+            {
+                this.LastPartyRequester = null;
+                this.Vault = null;
+            }
+        }
+
+        await this.RunLoggedAsync(() => this.RunPersistenceExclusiveAsync(() => IsDead() ? this.PutBackItemsAsync(loaded) : default)).ConfigureAwait(false);
+        if (IsDead())
+        {
+            await this.RunLoggedAsync(loaded.Fight.MagicEffects.ClearEffectsAfterDeathAsync).ConfigureAwait(false);
+        }
+
         await hitNotice.ConfigureAwait(false);
         if (this.GameContext.PlugInManager.GetPlugInPoint<IAttackableGotKilledPlugIn>() is { } plugIn)
         {
@@ -938,10 +1030,12 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         }
 
         var own = args.Gate is { } gate ? await this.SelectPlaceAsync(gate).ConfigureAwait(false) : null;
-        if ((own ?? await this.SelectReturnPlaceAsync().ConfigureAwait(false)) is not { } selected)
+        if (own is null && this.CurrentMap is null)
         {
             return;
         }
+
+        var selected = own ?? await this.SelectReturnPlaceAsync(this.CurrentMap!, this.Position).ConfigureAwait(false);
 
         var destination = new Destination(selected.Map);
         Func<ValueTask> leaving;
@@ -983,13 +1077,8 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
     /// Unconfirmed: at a random spawn gate of the safe map, which is the current one if none is configured. Two draws select the
     /// gate and its tile. Without any, it's the place of the death.
     /// </remarks>
-    private async ValueTask<(GameMap Map, Point Position)?> SelectReturnPlaceAsync()
+    private async ValueTask<(GameMap Map, Point Position)> SelectReturnPlaceAsync(GameMap current, Point position)
     {
-        if (this.CurrentMap is not { } current)
-        {
-            return null;
-        }
-
         var map = current;
         if (current.Definition.SafezoneMap is { } safe)
         {
@@ -997,9 +1086,9 @@ public class Player : ObservableObject, IBucketMapObserver, ILocateable, ISuppor
         }
 
         var gate = map.Definition.ExitGates.Where(x => x.IsSpawnGate).ToList().SelectRandom(this._random);
-        return gate is not null && map.Terrain.RandomWalkableCoordinate(new TileArea(gate.X1, gate.Y1, gate.X2, gate.Y2), this._random) is { } position
-            ? (map, position)
-            : (current, this.Position);
+        return gate is not null && map.Terrain.RandomWalkableCoordinate(new TileArea(gate.X1, gate.Y1, gate.X2, gate.Y2), this._random) is { } free
+            ? (map, free)
+            : (current, position);
     }
 
     /// <summary>Ends the character and saves it, as one step for everybody who changes stored data.</summary>

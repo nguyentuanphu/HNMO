@@ -223,6 +223,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
         }
 
         this.OnHit(attacker.Kind == CombatantKind.Pet ? responsible : attacker);
+        PlayerKilling.OnHit(this, attacker, hit.Hit);
         if (change is not null)
         {
             await change.ShowAsync().ConfigureAwait(false);

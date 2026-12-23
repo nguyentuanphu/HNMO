@@ -262,6 +262,131 @@ internal class TradeTests
         }
     }
 
+    /// <summary>If two players ask each other at the same moment, one of them succeeds.</summary>
+    [Test]
+    public async Task RequestEachOtherAsync()
+    {
+        for (var i = 0; i < 300; i++)
+        {
+            using var barrier = new Barrier(2);
+            var results = await Task.WhenAll(new[] { (0, 1), (1, 0) }.Select(x => Task.Run(() =>
+            {
+                barrier.SignalAndWait();
+                return RequestAsync(this[x.Item1], this[x.Item2]).AsTask();
+            }))).ConfigureAwait(false);
+            Assert.That(results.Count(x => x), Is.EqualTo(1), $"Round {i}");
+            await new TradeCancelAction().CancelTradeAsync(this[0]).ConfigureAwait(false);
+            this.AssertFree();
+        }
+    }
+
+    /// <summary>Nobody stays in a trade with somebody who leaves while it's asked.</summary>
+    [Test]
+    public async Task LeavesAtTheRequestAsync()
+    {
+        var leaving = ValueTask.CompletedTask;
+        this[1].PlayerState.StateChanged += (_, e) => leaving = e.Current == PlayerState.TradeRequested ? this[1].DisconnectAsync() : leaving;
+        Assert.That(await RequestAsync(this[0], this[1]).ConfigureAwait(false), Is.False);
+        await leaving.ConfigureAwait(false);
+        Assert.That((this[0].PlayerState.CurrentState, this[0].TradeSession, this[1].TradeSession), Is.EqualTo((PlayerState.EnteredWorld, (TradeSession?)null, (TradeSession?)null)));
+    }
+
+    /// <summary>If the asking player isn't ready for the trade any more, a yes ends it for both.</summary>
+    [Test]
+    public async Task AcceptedTooLateAsync()
+    {
+        await RequestAsync(this[0], this[1]).ConfigureAwait(false);
+        await this[0].PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+        await AcceptAsync(this[1], true).ConfigureAwait(false);
+        this.AssertFree();
+    }
+
+    /// <summary>
+    /// The asking player cancels in one packet while the other one accepts in another. Neither waits for the other forever, and the next
+    /// trade of the one who has cancelled isn't disturbed.
+    /// </summary>
+    [Test]
+    public async Task CancelledWhileAcceptedAsync()
+    {
+        await RequestAsync(this[0], this[1]).ConfigureAwait(false);
+        var session = this[0].TradeSession!;
+        Task accepting = null!;
+        await this[0].HandlePacketExclusiveAsync(async () =>
+        {
+            using (ExecutionContext.SuppressFlow())
+            {
+                accepting = Task.Run(() => this[1].HandlePacketExclusiveAsync(() => AcceptAsync(this[1], true)).AsTask());
+            }
+
+            Assert.That(() => session.IsPending, Is.False.After(2000, 5));
+            await Task.Delay(30).ConfigureAwait(false);
+            await new TradeCancelAction().CancelTradeAsync(this[0]).ConfigureAwait(false);
+            Assert.That(await RequestAsync(this[0], this[2]).ConfigureAwait(false), Is.True);
+        }).AsTask().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        await accepting.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        Assert.That(() => this[1].PlayerState.CurrentState, Is.EqualTo(PlayerState.EnteredWorld).After(2000, 5));
+        Assert.That((this[1].TradeSession, this[0].TradingPartner, this[0].BackupInventory), Is.EqualTo(((TradeSession?)null, this[2], (BackupItemStorage?)null)));
+    }
+
+    /// <summary>Who cancels while the exchange is saved comes too late. Both are told that it succeeded, and only that.</summary>
+    [Test]
+    public async Task CancelledWhileSavedAsync()
+    {
+        var cancelling = Task.CompletedTask;
+        this._world.TradeSaver = new ObservedSaver(() => cancelling = Task.Run(() => new TradeCancelAction().CancelTradeAsync(this[1]).AsTask()));
+        await this.OpenAsync().ConfigureAwait(false);
+        await OfferAsync(this[0], 100).ConfigureAwait(false);
+        await PressAsync(this[0]).ConfigureAwait(false);
+        this.TakeViews();
+        await PressAsync(this[1]).ConfigureAwait(false);
+        await cancelling.ConfigureAwait(false);
+        this.AssertFree();
+        Assert.That((this[0].Money, this[1].Money), Is.EqualTo((400, 600)));
+        Thread.Sleep(50);
+        foreach (var (_, views) in this._all.Take(2))
+        {
+            Assert.That(views.TakeLog().Where(x => x.StartsWith("trade", StringComparison.Ordinal) && !x.Contains("button", StringComparison.Ordinal)), Is.EqualTo(new[] { $"trade {TradeResult.Success}" }));
+        }
+    }
+
+    /// <summary>Somebody takes the agreement back and cancels while the exchange waits for its turn. The cancellation isn't forgotten.</summary>
+    [Test]
+    public async Task CancelledBeforeTheExchangeAsync()
+    {
+        await this.OpenAsync().ConfigureAwait(false);
+        await PressAsync(this[0]).ConfigureAwait(false);
+        Task pressing = null!;
+        await this[0].HandlePacketExclusiveAsync(async () =>
+        {
+            using (ExecutionContext.SuppressFlow())
+            {
+                pressing = Task.Run(() => PressAsync(this[1]).AsTask());
+            }
+
+            Assert.That(() => this[1].PlayerState.CurrentState, Is.EqualTo(PlayerState.TradeButtonPressed).After(2000, 5));
+            await Task.Delay(50).ConfigureAwait(false);
+            await PressAsync(this[0], TradeButtonState.Unchecked).ConfigureAwait(false);
+            await new TradeCancelAction().CancelTradeAsync(this[0]).ConfigureAwait(false);
+        }).ConfigureAwait(false);
+        await pressing.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        this.AssertFree();
+    }
+
+    /// <summary>With somebody who isn't saved any more, nothing is exchanged.</summary>
+    [Test]
+    public async Task PartnerIsNotSavedAsync()
+    {
+        this._world.TradeSaver = new FailingSaver(TradeSaveResult.Saved);
+        await this.OpenAsync().ConfigureAwait(false);
+        await OfferAsync(this[0], 100).ConfigureAwait(false);
+        await PressAsync(this[0]).ConfigureAwait(false);
+        var pressing = ValueTask.CompletedTask;
+        this[0].PlayerState.StateChanging += (_, e) => pressing = e.Next == PlayerState.Disconnected ? PressAsync(this[1]) : pressing;
+        await this[0].DisconnectWithoutSaveAsync().ConfigureAwait(false);
+        await pressing.ConfigureAwait(false);
+        Assert.That(() => (this[1].PlayerState.CurrentState, this[1].Money), Is.EqualTo((PlayerState.EnteredWorld, 500)).After(2000, 5));
+    }
+
     /// <summary>Items which were left from an earlier craft go back to the bag, before the place is used for the trade.</summary>
     [Test]
     public async Task EarlierItemsAsync()

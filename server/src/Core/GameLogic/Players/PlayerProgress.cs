@@ -5,7 +5,6 @@
 namespace HNMO.GameLogic;
 
 using System.Globalization;
-using System.Threading;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.NPC;
@@ -22,8 +21,6 @@ using HNMO.Interfaces;
 /// </remarks>
 internal sealed class PlayerProgress
 {
-    // It's taken before the lock of the fight.
-    private readonly Lock _lock = new();
     private readonly Player _player;
     private readonly Character _character;
     private readonly ItemAwareAttributeSystem _attributes;
@@ -58,55 +55,64 @@ internal sealed class PlayerProgress
     /// <summary>Adds experience of the kind which the character currently gains.</summary>
     /// <param name="experience">The experience.</param>
     /// <param name="killed">What was killed for it, if anything.</param>
-    /// <returns>The task.</returns>
-    public async ValueTask AddExperienceAsync(int experience, IAttackable? killed)
+    /// <returns>A task which doesn't wait for somebody who currently works with the stored data. The experience follows then.</returns>
+    public ValueTask AddExperienceAsync(int experience, IAttackable? killed)
     {
-        LevelingProgress progress;
-        lock (this._lock)
-        {
-            progress = this._player.GameContext.Leveling.Add(this.State, experience, (killed as AttackableNpcBase)?.Attributes[Stats.Level]);
-            this._character.Experience = progress.State.Experience;
-            this._character.MasterExperience = progress.State.MasterExperience;
-            if (progress.GainedLevels > 0)
+        LevelingProgress progress = null!;
+        return this._player.ChangeStoredDataAsync(
+            () =>
             {
-                this.Raise(progress);
-            }
+                progress = this._player.GameContext.Leveling.Add(this.State, experience, (killed as AttackableNpcBase)?.Attributes[Stats.Level]);
+                this._character.Experience = progress.State.Experience;
+                this._character.MasterExperience = progress.State.MasterExperience;
+                if (progress.GainedLevels > 0)
+                {
+                    this.Raise(progress);
+                }
 
-            var gained = (int)Math.Clamp(progress.AddedExperience, int.MinValue, int.MaxValue);
-            this.Queue<IAddExperiencePlugIn>(x => x.AddExperienceAsync(gained, killed, progress.Type));
-            if (progress.GainedLevels > 0)
+                var gained = (int)Math.Clamp(progress.AddedExperience, int.MinValue, int.MaxValue);
+                this.Queue<IAddExperiencePlugIn>(x => x.AddExperienceAsync(gained, killed, progress.Type));
+                if (progress.GainedLevels > 0)
+                {
+                    this.QueueLevel(progress);
+                }
+            },
+            async () =>
             {
-                this.QueueLevel(progress);
-            }
-        }
-
-        MapPresence.Of(this._player).Views.Start();
-        if (progress.GainedLevels > 0)
-        {
-            await this.TellOthersAsync<IShowEffectPlugIn>(x => x.ShowEffectAsync(this._player, EffectType.LevelUp)).ConfigureAwait(false);
-            await this.TellPlugInsAsync(progress.Type == ExperienceType.Master).ConfigureAwait(false);
-        }
+                MapPresence.Of(this._player).Views.Start();
+                if (progress.GainedLevels > 0)
+                {
+                    await this.TellOthersAsync<IShowEffectPlugIn>(x => x.ShowEffectAsync(this._player, EffectType.LevelUp)).ConfigureAwait(false);
+                    await this.TellPlugInsAsync(progress.Type == ExperienceType.Master).ConfigureAwait(false);
+                }
+            });
     }
 
     /// <summary>Changes whether the character is a hero or an outlaw. Everybody sees a new state.</summary>
     /// <param name="change">Gets the new status.</param>
     public void ChangeStatus(Func<HeroStatus, HeroStatus> change)
     {
-        lock (this._lock)
-        {
-            var old = new HeroStatus(this._character.State, this._character.StateRemainingSeconds, this._character.PlayerKillCount);
-            var status = change(old);
-            (this._character.State, this._character.StateRemainingSeconds, this._character.PlayerKillCount) = status;
-            if (status.State == old.State)
+        var isNew = false;
+        _ = this._player.RunLoggedAsync(() => this._player.ChangeStoredDataAsync(
+            () =>
             {
-                return;
-            }
-
-            this.Queue<IUpdateCharacterHeroStatePlugIn>(x => x.UpdateCharacterHeroStateAsync(this._player));
-        }
-
-        MapPresence.Of(this._player).Views.Start();
-        _ = this._player.RunLoggedAsync(() => this.TellOthersAsync<IUpdateCharacterHeroStatePlugIn>(x => x.UpdateCharacterHeroStateAsync(this._player)));
+                var old = new HeroStatus(this._character.State, this._character.StateRemainingSeconds, this._character.PlayerKillCount);
+                var status = change(old);
+                (this._character.State, this._character.StateRemainingSeconds, this._character.PlayerKillCount) = status;
+                isNew = status.State != old.State;
+                if (isNew)
+                {
+                    this.Queue<IUpdateCharacterHeroStatePlugIn>(x => x.UpdateCharacterHeroStateAsync(this._player));
+                }
+            },
+            async () =>
+            {
+                if (isNew)
+                {
+                    MapPresence.Of(this._player).Views.Start();
+                    await this.TellOthersAsync<IUpdateCharacterHeroStatePlugIn>(x => x.UpdateCharacterHeroStateAsync(this._player)).ConfigureAwait(false);
+                }
+            }));
     }
 
     /// <summary>Lets time pass for a hero or an outlaw. Don't call it twice at the same time.</summary>

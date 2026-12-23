@@ -224,6 +224,10 @@ public class Storage : IStorage
     /// <param name="isAdded">Whether the money is added to the current one.</param>
     /// <returns><c>true</c> if every item is back in its slot.</returns>
     /// <exception cref="AggregateException">A listener failed, but everything is back.</exception>
+    /// <remarks>
+    /// An item which isn't in the list goes away, because after a trade which fails it belongs to somebody else. So while there is
+    /// a backup of the bag, nothing may come into it from another part of the same storage, such as the personal shop.
+    /// </remarks>
     internal bool Restore(IReadOnlyList<(Item Item, byte Slot, double Durability)> items, int money, bool isAdded = false)
     {
         List<(Item Item, byte Slot)> removed;

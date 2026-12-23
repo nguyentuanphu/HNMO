@@ -1105,7 +1105,7 @@
     <comment>{0} = defender, {1} = attacker</comment>
   </data>
   <data name="SelfDefenseInitiatedFormat" xml:space="preserve">
-    <value>{0} may now defend against {1}.</value>
+    <value>{0} has attacked. {1} may now defend.</value>
     <comment>{0} = defender, {1} = attacker</comment>
   </data>
   <data name="SellerInventoryFull" xml:space="preserve">

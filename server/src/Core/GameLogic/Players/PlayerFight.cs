@@ -115,6 +115,7 @@ internal sealed class PlayerFight : IDisposable
         var responsible = attacker.Kind is CombatantKind.Pet or CombatantKind.SummonedMonster ? attacker.Owner ?? attacker : attacker;
         var killer = (attacker.Kind == CombatantKind.Pet ? responsible : attacker) as IAttacker;
         DeathInformation? death = null;
+        var isUnprovoked = false;
         PlayerHitResult result;
         AreaChange? change;
 
@@ -139,6 +140,7 @@ internal sealed class PlayerFight : IDisposable
                     this._attributes[Stats.CurrentHealth] = 0;
                     death = new(responsible, hit.Hit, [], this._player.Position) { Striker = attacker.Kind };
                     this._lastDeath = death;
+                    isUnprovoked = PlayerKilling.IsUnprovoked(this._player, responsible);
                 }
             }
 
@@ -160,6 +162,11 @@ internal sealed class PlayerFight : IDisposable
         this.WearOff(ItemWear.SelectArmorSlot(this._random), ItemWear.GetArmorLoss(this.CombatAttributes[CombatAttribute.DurabilityReductionFactor]));
         this._presence.Views.Start();
         PlayerKilling.OnHit(this._player, attacker, hit.Hit);
+        if (death is not null)
+        {
+            PlayerKilling.OnKilled(this._player, responsible, isUnprovoked);
+        }
+
         var hitNotice = this._player.GameContext.PlugInManager.GetPlugInPoint<IAttackableGotHitPlugIn>() is { } plugIn
             ? this._player.RunLoggedAsync(() => plugIn.AttackableGotHitAsync(this._player, attacker, hit.Hit))
             : Task.CompletedTask;
@@ -267,18 +274,15 @@ internal sealed class PlayerFight : IDisposable
         }
     }
 
-    /// <summary>Gives the player what it recovers for a killed monster.</summary>
+    /// <summary>Gives the player what it recovers for a killed monster. The dead get it too, but stay dead.</summary>
     /// <param name="striker">What struck the blow. Only an own blow counts.</param>
     public void RecoverAfterKill(CombatantKind striker)
     {
         lock (this._lock)
         {
-            if (this.IsAlive)
+            foreach (var recovery in Recoveries)
             {
-                foreach (var recovery in Recoveries)
-                {
-                    this.Change(recovery.Current, KillRegeneration.Regenerate(this.GetState(recovery.Current, recovery.Maximum, recovery.KillMultiplier, recovery.KillAbsolute), striker));
-                }
+                this.Change(recovery.Current, KillRegeneration.Regenerate(this.GetState(recovery.Current, recovery.Maximum, recovery.KillMultiplier, recovery.KillAbsolute), striker));
             }
         }
 

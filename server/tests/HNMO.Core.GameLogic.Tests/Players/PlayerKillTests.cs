@@ -10,6 +10,7 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Tests.Bridge;
 using HNMO.GameLogic.Tests.NPC;
 using Model = HNMO.Persistence.BasicModel;
@@ -465,6 +466,39 @@ internal class PlayerKillTests
         await victim.DisposeAsync().ConfigureAwait(false);
     }
 
+    /// <summary>A hit on a summoned monster gives its owner the right of self-defense, but not against the owner.</summary>
+    [Test]
+    public async Task SummonedMonsterIsHitAsync()
+    {
+        await this.EnterAsync().ConfigureAwait(false);
+        var (owner, _) = await this._world.EnterAsync(this.CreateCharacter()).ConfigureAwait(false);
+        var monster = await this.SpawnAsync(20, summoner: owner).ConfigureAwait(false);
+        await monster.TakeHitAsync(Hit(1), owner).ConfigureAwait(false);
+        await monster.TakeHitAsync(Hit(1), TestCombatant.Monster()).ConfigureAwait(false);
+        Assert.That(this._world.SelfDefense.CanArrangeDuel(this._player, owner), Is.True);
+        await monster.TakeHitAsync(Hit(1), this._player).ConfigureAwait(false);
+        Assert.That(this._world.SelfDefense.IsActive(this._player, owner), Is.True);
+        await owner.DisposeAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>The aggressor stands first when a self-defense begins, and the victim when it ends. The victim reads it first.</summary>
+    [Test]
+    public async Task SelfDefenseTextsAsync()
+    {
+        await this.EnterAsync().ConfigureAwait(false);
+        var character = this.CreateCharacter();
+        character.Name = "Victim";
+        var (victim, victimViews) = await this._world.EnterAsync(character).ConfigureAwait(false);
+        this._views.TakeLog();
+        await victim.TakeHitAsync(Hit(1), this._player).ConfigureAwait(false);
+        await Task.Delay(50).ConfigureAwait(false);
+        var begin = $"BlueNormal: {string.Format(null, PlayerMessage.SelfDefenseInitiatedFormat, "Tester", "Victim")}";
+        Assert.That(this._views.TakeLog(), Has.One.EqualTo(begin));
+        Assert.That(victimViews.TakeLog(), Has.One.EqualTo(begin));
+        Assert.That(begin, Does.EndWith("Tester has attacked. Victim may now defend."));
+        await victim.DisposeAsync().ConfigureAwait(false);
+    }
+
     /// <summary>Whoever dies by its own doing is no outlaw, and isn't told that somebody killed it.</summary>
     [Test]
     public async Task OwnDeathAsync()
@@ -524,6 +558,98 @@ internal class PlayerKillTests
         Assert.That(() => this._views.TakeLog().Where(x => x.StartsWith("me is", StringComparison.Ordinal)), Is.EqualTo(new[] { "me is PlayerKillWarning", "me is Normal" }).After(50));
     }
 
+    /// <summary>A killed summoned monster takes no points away.</summary>
+    [Test]
+    public async Task OutlawKillsASummonedMonsterAsync()
+    {
+        var character = this.CreateCharacter();
+        character.State = HeroState.PlayerKiller1stStage;
+        character.StateRemainingSeconds = 10_810;
+        await this.EnterAsync(character: character).ConfigureAwait(false);
+        var monster = await this.SpawnAsync(12, summoner: TestCombatant.Monster()).ConfigureAwait(false);
+        await monster.TakeHitAsync(Hit(500), this._player).ConfigureAwait(false);
+        Assert.That((monster.IsAlive, character.StateRemainingSeconds), Is.EqualTo((false, 10_810)));
+    }
+
+    /// <summary>None of many changes of the status at the same time gets lost.</summary>
+    [Test]
+    public async Task ManyKillsOfPlayersAsync()
+    {
+        await this.EnterAsync().ConfigureAwait(false);
+        var victims = new List<Player>();
+        for (var i = 0; i < 100; i++)
+        {
+            victims.Add((await this._world.EnterAsync(this.CreateCharacter()).ConfigureAwait(false)).Player);
+        }
+
+        await Task.WhenAll(victims.Select(x => Task.Run(() => x.TakeHitAsync(Hit(500), this._player).AsTask()))).ConfigureAwait(false);
+        Assert.That(() => this._player.SelectedCharacter!.PlayerKillCount, Is.EqualTo(100).After(2000, 5));
+        foreach (var victim in victims)
+        {
+            await victim.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Each value recovers at a kill by its own settings, also of a killer who is dead already. It stays dead.</summary>
+    /// <param name="isDead">Whether the killer is dead.</param>
+    [Test]
+    public async Task RecoveryAfterAKillAsync([Values] bool isDead)
+    {
+        this.SetBaseValue(Stats.AbilityAfterMonsterKillAbsolute, 3);
+        this.SetBaseValue(Stats.ShieldAfterMonsterKillAbsolute, 4);
+        await this.EnterAsync(200).ConfigureAwait(false);
+        await this._player.TakeHitAsync(Hit(isDead ? 500u : 20u), TestCombatant.Monster()).ConfigureAwait(false);
+        await this.KillAsync(1).ConfigureAwait(false);
+        Assert.That(
+            new[] { Stats.CurrentHealth, Stats.CurrentMana, Stats.CurrentAbility, Stats.CurrentShield }.Select(x => this._player.Attributes![x]),
+            Is.EqualTo(new[] { isDead ? 7f : 37f, 28f, 3f, 4f }));
+        Assert.That(this._player.IsAlive, Is.EqualTo(!isDead));
+    }
+
+    /// <summary>A plug-in hears of the experience which the player really got, after the draw.</summary>
+    [Test]
+    public async Task GainedExperienceIsToldAsync()
+    {
+        this.SetBaseValue(Stats.RandomExperienceMinMultiplier, 5);
+        this.SetBaseValue(Stats.RandomExperienceMaxMultiplier, 5);
+        var plugIn = new ExperiencePlugIn();
+        this._world.PlugInManager.RegisterPlugInAtPlugInPoint<IPlayerGainedExperiencePlugIn>(plugIn);
+        await this.EnterAsync().ConfigureAwait(false);
+        await this.KillAsync(20).ConfigureAwait(false);
+        var gained = this._player.SelectedCharacter!.Experience;
+        Assert.That((plugIn.Log.Single(x => x.StartsWith("gained", StringComparison.Ordinal)), gained > 0), Is.EqualTo(($"gained {gained}", true)));
+    }
+
+    /// <summary>For master experience, the master rate of the character counts.</summary>
+    [Test]
+    public async Task MasterRateOfTheCharacterAsync()
+    {
+        this._world.Class.IsMasterClass = true;
+        await this.EnterAsync(400).ConfigureAwait(false);
+        await this.KillAsync(100).ConfigureAwait(false);
+        var single = this._player.SelectedCharacter!.MasterExperience;
+        await this._player.DisposeAsync().ConfigureAwait(false);
+        this.SetBaseValue(Stats.MasterExperienceRate, 1);
+        await this.EnterAsync(400).ConfigureAwait(false);
+        await this.KillAsync(100).ConfigureAwait(false);
+        Assert.That((double)this._player.SelectedCharacter!.MasterExperience, Is.EqualTo(single * 2).Within(1).And.GreaterThan(0));
+    }
+
+    /// <summary>If the experience is shared by damage, the sum of all is returned.</summary>
+    [Test]
+    public async Task SumOfSharedExperienceAsync()
+    {
+        await this.EnterAsync().ConfigureAwait(false);
+        var (other, _) = await this._world.EnterAsync(this.CreateCharacter()).ConfigureAwait(false);
+        var monster = await this.SpawnAsync(20).ConfigureAwait(false);
+        var rewards = new KillRewards(this._world, true, new RecordingRandomSource(1));
+        var sum = await rewards.GiveAsync(monster, new(this._player, new HitInfo(60, 0, default), [new(this._player, null, 60), new(other, null, 40)], default)).ConfigureAwait(false);
+        var gained = this.GetExperience(this._player, other);
+        Assert.That(gained, Is.All.GreaterThan(0));
+        Assert.That(sum, Is.EqualTo(gained.Sum()));
+        await other.DisposeAsync().ConfigureAwait(false);
+    }
+
     /// <summary>A hero slowly becomes normal.</summary>
     [Test]
     public async Task HeroFadesAsync()
@@ -536,6 +662,9 @@ internal class PlayerKillTests
         await this._player.RegenerateAsync().ConfigureAwait(false);
         Assert.That((character.StateRemainingSeconds, character.State), Is.EqualTo((3599, HeroState.LightHero)));
     }
+
+    private void SetBaseValue(AttributeDefinition attribute, float value)
+        => this._world.Class.BaseAttributeValues.Add(new Model.ConstValueAttribute(value, ModelBuilder.Stored(attribute)) { Id = Guid.NewGuid() });
 
     private static Model.AttributeRelationship Relation(AttributeDefinition input) => new()
     {

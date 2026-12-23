@@ -958,7 +958,7 @@
     <value>Quyền tự vệ của {0} trước {1} đã hết.</value>
   </data>
   <data name="SelfDefenseInitiatedFormat" xml:space="preserve">
-    <value>{0} bây giờ được tự vệ trước {1}.</value>
+    <value>{0} đã tấn công. {1} bây giờ được tự vệ.</value>
   </data>
   <data name="SellerInventoryFull" xml:space="preserve">
     <value>Người bán không còn chỗ trống.</value>

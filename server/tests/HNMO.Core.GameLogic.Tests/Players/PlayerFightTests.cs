@@ -255,11 +255,13 @@ internal class PlayerFightTests
     }
 
     /// <summary>A character which was stored without health comes into the world alive.</summary>
-    [Test]
-    public async Task StoredDeadAsync()
+    /// <param name="health">The stored health. Less than one point isn't enough to live.</param>
+    [TestCase(0)]
+    [TestCase(0.5f)]
+    public async Task StoredDeadAsync(float health)
     {
         var character = this.CreateCharacter();
-        character.Attributes.Single(x => x.Definition == Stats.CurrentHealth).Value = 0;
+        character.Attributes.Single(x => x.Definition == Stats.CurrentHealth).Value = health;
         await this.EnterAsync(character).ConfigureAwait(false);
         Assert.That((this.Health, this._player.IsAlive), Is.EqualTo((100f, true)));
     }
@@ -569,6 +571,17 @@ internal class PlayerFightTests
         Assert.That((this._player.Position, this._player.IsWalking), Is.EqualTo((new Point(101, 100), false)));
     }
 
+    /// <summary>The death ends a walk at once, and not at its next step.</summary>
+    [Test]
+    public async Task DeathEndsTheWalkAsync()
+    {
+        await this.EnterAsync().ConfigureAwait(false);
+        await this.WalkAsync().ConfigureAwait(false);
+        Assert.That(this._player.IsWalking, Is.True);
+        await this._player.TakeHitAsync(Hit(500), Attacker()).ConfigureAwait(false);
+        Assert.That(this._player.IsWalking, Is.False);
+    }
+
     /// <summary>After a deadly hit no step follows, whenever it comes.</summary>
     [Test]
     public async Task NoStepAfterTheDeathAsync()
@@ -605,6 +618,77 @@ internal class PlayerFightTests
         goOn.SetResult();
         await hit.ConfigureAwait(false);
         Assert.That(() => plugIn.Log, Is.EqualTo(new[] { "hit 500", "killed" }).After(2000, 5));
+    }
+
+    /// <summary>The time until the return counts from the death, even if what follows the death takes a while.</summary>
+    [Test]
+    public async Task ReturnTimeAsync()
+    {
+        var goOn = new TaskCompletionSource();
+        this._world.PlugInManager.RegisterPlugInAtPlugInPoint<IAttackableGotHitPlugIn>(new FightPlugIn { OnHit = () => new(goOn.Task) });
+        await this.EnterAsync().ConfigureAwait(false);
+        var hit = this._player.TakeHitAsync(Hit(500), Attacker()).AsTask();
+        this._world.Clock.Advance(Player.ReturnDelay.TotalMilliseconds);
+        await Task.Delay(30).ConfigureAwait(false);
+        Assert.That(this._player.IsAlive, Is.False);
+        goOn.SetResult();
+        await hit.ConfigureAwait(false);
+        Assert.That(() => this._player.IsAlive, Is.True.After(2000, 5));
+    }
+
+    /// <summary>Hits, healing and recovery at the same time don't lose anything.</summary>
+    [Test]
+    public async Task ManyChangesOfHealthAsync()
+    {
+        this.SetBaseValue(Stats.MaximumHealth, 1_000_000);
+        var character = this.CreateCharacter();
+        character.Attributes.Single(a => a.Definition == Stats.CurrentHealth).Value = 500_000;
+        await this.EnterAsync(character).ConfigureAwait(false);
+        await Task.WhenAll(Enumerable.Range(0, 4).Select(x => Task.Run(async () =>
+        {
+            for (var i = 0; i < 1000; i++)
+            {
+                if (x % 2 == 0)
+                {
+                    await this._player.TakeHitAsync(Hit(3), Attacker()).ConfigureAwait(false);
+                }
+                else
+                {
+                    this._player.Heal(5);
+                }
+            }
+        }))).ConfigureAwait(false);
+        Assert.That(this.Health, Is.EqualTo(504_000));
+    }
+
+    /// <summary>The dead lose no shield.</summary>
+    [Test]
+    public async Task ShieldOfTheDeadAsync()
+    {
+        await this.EnterAsync().ConfigureAwait(false);
+        await this.DieAsync().ConfigureAwait(false);
+        var shield = this.Shield;
+        this._player.BurnShield(50);
+        Assert.That((this.Shield, shield > 0), Is.EqualTo((shield, true)));
+    }
+
+    /// <summary>The ability recovers by its own settings in three seconds, and the health in five instead of seven while resting.</summary>
+    /// <param name="isResting">Whether the player rests.</param>
+    /// <param name="health">The recovered health after one second.</param>
+    [TestCase(false, 10)]
+    [TestCase(true, 14)]
+    public async Task RecoversWhileRestingAsync(bool isResting, float health)
+    {
+        this.SetBaseValue(Stats.MaximumAbility, 1000);
+        this.SetBaseValue(Stats.AbilityRecoveryAbsolute, 9);
+        this.SetBaseValue(Stats.HealthRecoveryAbsolute, 70);
+        this.SetBaseValue(Stats.IsResting, isResting ? 1 : 0);
+        await this.EnterAsync().ConfigureAwait(false);
+        await this._player.TakeHitAsync(Hit(50), Attacker()).ConfigureAwait(false);
+        this._world.Clock.Advance(1000);
+        await this._player.RegenerateAsync().ConfigureAwait(false);
+        Assert.That(this._player.Attributes![Stats.CurrentAbility], Is.EqualTo(3).Within(0.01));
+        Assert.That(this.Health, Is.EqualTo(50 + health).Within(0.01));
     }
 
     /// <summary>Less than one point of health isn't enough to live.</summary>

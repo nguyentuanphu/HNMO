@@ -29,7 +29,7 @@ public class GameContext : IGameContext, IAsyncDisposable
     private readonly ILogger _logger;
     private readonly PeriodicWork _tasks;
     private readonly PeriodicWork _recovery;
-    private readonly PeriodicWork _parties;
+    private readonly PeriodicWork _eachSecond;
     private IMapInitializer? _mapInitializer;
     private ExperienceAward? _leveling;
     private DropCatalog? _dropCatalog;
@@ -65,7 +65,7 @@ public class GameContext : IGameContext, IAsyncDisposable
         this.FeaturePlugIns = new(plugInManager);
         this._tasks = new(this.Clock, this._logger, () => TaskInterval, () => this.PlugInManager.GetPlugInPoint<IPeriodicTaskPlugIn>()?.ExecuteTaskAsync(this) ?? default);
         this._recovery = new(this.Clock, this._logger, this.GetRecoveryInterval, this.RecoverAsync);
-        this._parties = new(this.Clock, this._logger, () => TaskInterval, this.PartyManager.UpdateAsync);
+        this._eachSecond = new(this.Clock, this._logger, () => TaskInterval, this.UpdateEachSecondAsync);
     }
 
     /// <inheritdoc />
@@ -296,7 +296,7 @@ public class GameContext : IGameContext, IAsyncDisposable
         {
             this._tasks.Stop();
             this._recovery.Stop();
-            this._parties.Stop();
+            this._eachSecond.Stop();
         }
     }
 
@@ -309,7 +309,7 @@ public class GameContext : IGameContext, IAsyncDisposable
             {
                 this._tasks.Start();
                 this._recovery.Start();
-                this._parties.Start();
+                this._eachSecond.Start();
             }
         }
     }
@@ -328,11 +328,11 @@ public class GameContext : IGameContext, IAsyncDisposable
             this._isDisposed = true;
             this._tasks.Stop();
             this._recovery.Stop();
-            this._parties.Stop();
+            this._eachSecond.Stop();
         }
 
 #pragma warning disable VSTHRD003 // Nobody who runs them waits for the end of the game.
-        await Task.WhenAll(this._tasks.End, this._recovery.End, this._parties.End).ConfigureAwait(false);
+        await Task.WhenAll(this._tasks.End, this._recovery.End, this._eachSecond.End).ConfigureAwait(false);
 #pragma warning restore VSTHRD003
         await Task.WhenAll(this.Players.Select(this.DisconnectAsync)).ConfigureAwait(false);
         foreach (var map in this.Maps)
@@ -415,6 +415,21 @@ public class GameContext : IGameContext, IAsyncDisposable
 
     private TimeSpan GetRecoveryInterval()
         => TimeSpan.FromMilliseconds(this.Configuration.RecoveryInterval > 0 ? this.Configuration.RecoveryInterval : DefaultRecoveryInterval);
+
+    private ValueTask UpdateEachSecondAsync()
+    {
+        foreach (var player in this.Players)
+        {
+            player.UpdateShieldRecovery();
+        }
+
+        foreach (var notice in this.SelfDefense.RemoveExpired())
+        {
+            PlayerKilling.Tell(notice);
+        }
+
+        return this.PartyManager.UpdateAsync();
+    }
 
     private async ValueTask RecoverAsync()
     {

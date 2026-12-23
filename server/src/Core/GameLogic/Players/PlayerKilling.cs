@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic;
 
 using System.Globalization;
+using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Views;
 using HNMO.Interfaces;
@@ -13,20 +14,21 @@ using HNMO.Interfaces;
 /// <remarks>Not here yet: duels, guilds, gens, mini games, the castle siege and maps without a penalty.</remarks>
 internal static class PlayerKilling
 {
-    /// <summary>Notes a hit. The victim may defend then.</summary>
-    /// <param name="victim">The player who was hit.</param>
+    /// <summary>Notes a hit. The victim may defend then: the player who was hit, or the owner of a summoned monster which was hit.</summary>
+    /// <param name="target">What was hit.</param>
     /// <param name="attacker">What hit it.</param>
     /// <param name="hit">The hit.</param>
-    public static void OnHit(Player victim, ICombatant attacker, HitInfo hit)
+    public static void OnHit(ICombatant target, ICombatant attacker, HitInfo hit)
     {
-        if ((attacker as Player ?? attacker.Owner as Player) is not { } aggressor)
+        if ((attacker as Player ?? attacker.Owner as Player) is not { } aggressor
+            || (target as Player ?? target.Owner as Player) is not { } victim)
         {
             return;
         }
 
         var notice = victim.GameContext.SelfDefense.OnHit(
             new(attacker.Kind, aggressor),
-            new(CombatantKind.Player, victim),
+            new(target.Kind, victim),
             GetSituation(aggressor, victim),
             hit.HealthDamage,
             hit.ShieldDamage,
@@ -37,23 +39,32 @@ internal static class PlayerKilling
         }
     }
 
-    /// <summary>Makes the killer of a player an outlaw, unless it was justified.</summary>
+    /// <summary>Determines whether a kill makes the killer an outlaw. It has to be asked at the deadly hit, because both players can leave right after it.</summary>
     /// <param name="killed">The killed player.</param>
     /// <param name="killer">The killer.</param>
-    public static void OnKilled(Player killed, ICombatant killer)
+    /// <returns><c>false</c> if the killer isn't a player, or if it was justified. It waits for no lock of a player or of a duel.</returns>
+    public static bool IsUnprovoked(Player killed, ICombatant killer)
+        => killer is Player player
+           && player != killed
+           && !GetSituation(player, killed).IsKillWithoutPenalty(player.GameContext.SelfDefense.IsJustifiedKill(player, killed, GetState(killed)));
+
+    /// <summary>Makes the killer of a player an outlaw, unless it was justified. The killed one is told who it was.</summary>
+    /// <param name="killed">The killed player.</param>
+    /// <param name="killer">The killer.</param>
+    /// <param name="isUnprovoked">The result of <see cref="IsUnprovoked"/>.</param>
+    public static void OnKilled(Player killed, ICombatant killer, bool isUnprovoked)
     {
         if (killer is not Player player || player == killed)
         {
             return;
         }
 
-        var state = killed.SelectedCharacter?.State ?? default;
-        if (!GetSituation(player, killed).IsKillWithoutPenalty(player.GameContext.SelfDefense.IsJustifiedKill(player, killed, state)))
+        if (isUnprovoked)
         {
             player.ChangeHeroStatus(player.GameContext.OutlawRules.AddUnprovokedKill);
         }
 
-        Show(killed, string.Format(CultureInfo.InvariantCulture, PlayerMessage.YouGotKilledBy, player.SelectedCharacter?.Name));
+        Show(killed, string.Format(CultureInfo.InvariantCulture, PlayerMessage.YouGotKilledBy, player.Name));
     }
 
     /// <summary>Tells both players that a self-defense begins or ends.</summary>
@@ -61,19 +72,21 @@ internal static class PlayerKilling
     public static void Tell(SelfDefenseNotice<Player> notice)
     {
         var format = notice.IsStart ? PlayerMessage.SelfDefenseInitiatedFormat : PlayerMessage.SelfDefenseDiminishesFormat;
-        var text = string.Format(CultureInfo.InvariantCulture, format, notice.Victim.SelectedCharacter?.Name, notice.Aggressor.SelectedCharacter?.Name);
+        var text = string.Format(CultureInfo.InvariantCulture, format, [.. notice.TextParameters.Select(x => x.Name)]);
         foreach (var receiver in notice.Receivers)
         {
             Show(receiver, text);
         }
     }
 
+    private static HeroState GetState(Player player) => player.SelectedCharacter?.State ?? default;
+
     private static PvpSituation GetSituation(Player aggressor, Player victim)
         => new(GetParticipant(aggressor), GetParticipant(victim));
 
-    private static PvpParticipant GetParticipant(Player player) => new(player.SelectedCharacter?.State ?? default)
+    private static PvpParticipant GetParticipant(Player player) => new(GetState(player))
     {
-        // The last kill can end the duel before it's looked at.
+        // Also while the result of the duel is shown.
         Duel = player.DuelRoom is { State: DuelState.DuelStarted or DuelState.DuelFinished } room && room.GetOpponent(player) is not null ? room : null,
     };
 

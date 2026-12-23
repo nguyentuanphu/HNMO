@@ -25,7 +25,7 @@ internal sealed class PlayerMovement : IWalkerSubject, IDisposable
     private readonly Lock _gate;
     private readonly Walker _walker;
     private readonly PositionCorrections _corrections;
-    private readonly ConcurrentQueue<AreaChange> _steps = [];
+    private readonly ConcurrentQueue<(AreaChange Change, WalkingStep Step)> _steps = [];
     private int _clientIsElsewhere;
 
     /// <summary>Initializes a new instance of the <see cref="PlayerMovement"/> class.</summary>
@@ -211,6 +211,9 @@ internal sealed class PlayerMovement : IWalkerSubject, IDisposable
         this._corrections.Reset();
     }
 
+    /// <summary>Ends the walk at the death.</summary>
+    public void Die() => this.Halt();
+
     /// <summary>Forgets that the client walked before it had a map.</summary>
     public void ForgetEarlyWalk() => Volatile.Write(ref this._clientIsElsewhere, 0);
 
@@ -229,7 +232,7 @@ internal sealed class PlayerMovement : IWalkerSubject, IDisposable
                 this._player.Rotation = step.Direction;
             })) is { } change)
         {
-            this._steps.Enqueue(change);
+            this._steps.Enqueue((change, step));
         }
     }
 
@@ -239,10 +242,11 @@ internal sealed class PlayerMovement : IWalkerSubject, IDisposable
     /// <inheritdoc />
     public async ValueTask OnStepPerformedAsync(WalkingStep step, TimeSpan delay)
     {
-        while (this._steps.TryDequeue(out var change))
+        // More than one can wait, if showing the last one took a while.
+        while (this._steps.TryDequeue(out var performed))
         {
-            await change.ShowAsync().ConfigureAwait(false);
-            this._player.GameContext.PlugInManager.GetPlugInPoint<IWalkStepPlugIn>()?.WalkStepPerformed(this._player, step, delay);
+            await performed.Change.ShowAsync().ConfigureAwait(false);
+            this._player.GameContext.PlugInManager.GetPlugInPoint<IWalkStepPlugIn>()?.WalkStepPerformed(this._player, performed.Step, delay);
         }
     }
 

@@ -13,7 +13,7 @@ public sealed class KillDrops
 {
     private readonly IGameContext _gameContext;
     private readonly IRandomizer? _random;
-    private (DropCatalog Catalog, DefaultDropGenerator Generator)? _last;
+    private volatile CatalogGenerator? _last;
 
     /// <summary>Initializes a new instance of the <see cref="KillDrops"/> class.</summary>
     /// <param name="gameContext">The game.</param>
@@ -86,7 +86,7 @@ public sealed class KillDrops
         }
 
         var generator = new DefaultDropGenerator(catalog.Configuration, this._random);
-        this._last = (catalog, generator);
+        this._last = new(catalog, generator);
         return generator;
     }
 
@@ -120,4 +120,7 @@ public sealed class KillDrops
             await after.MonsterItemDroppedAsync(monster, player, drop).ConfigureAwait(false);
         }
     }
+
+    /// <summary>One object, so that nobody sees only a half of it.</summary>
+    private sealed record CatalogGenerator(DropCatalog Catalog, DefaultDropGenerator Generator);
 }

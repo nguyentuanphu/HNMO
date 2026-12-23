@@ -30,7 +30,9 @@ public sealed class DuelRoom
     private readonly TaskCompletionSource _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly LatestViews _healthViews = new();
     private volatile IReadOnlyList<Player> _spectators = [];
-    private DuelState _state = DuelState.DuelRequested;
+
+    // It's only changed under the lock, but read without it: whoever reads it can have the lock of a fight.
+    private volatile DuelState _state = DuelState.DuelRequested;
     private DuelScore _score;
     private Player? _winner;
 
@@ -63,16 +65,7 @@ public sealed class DuelRoom
     public Player Opponent { get; }
 
     /// <summary>Gets the state.</summary>
-    public DuelState State
-    {
-        get
-        {
-            lock (this._lock)
-            {
-                return this._state;
-            }
-        }
-    }
+    public DuelState State => this._state;
 
     /// <summary>Gets the score.</summary>
     public DuelScore Score
