@@ -22,6 +22,7 @@ public class GameMapTerrain
     private const byte SafezoneGridValue = 0x80;
     private const int AttemptsNearPoint = 21;
 
+    private readonly bool[,] _openedSafezones = new bool[SideLength, SideLength];
     private Point[] _openTiles = [];
     private Point? _firstSafeTile;
 
@@ -59,6 +60,7 @@ public class GameMapTerrain
     {
         var tiles = terrainData is null ? new byte[OpenTilesWithoutData] : terrainData.AsSpan(HeaderLength);
         Array.Clear(this.AttributeMap);
+        Array.Clear(this._openedSafezones);
         for (var i = 0; i < tiles.Length; i++)
         {
             this.AttributeMap[i % SideLength, (i / SideLength) % SideLength] = tiles[i];
@@ -198,6 +200,11 @@ public class GameMapTerrain
             (false, true) => (byte)(current & SafezoneFlag),
             _ => (byte)(current & ~flags),
         };
+        if ((current & SafezoneFlag) != (this.AttributeMap[x, y] & SafezoneFlag))
+        {
+            this._openedSafezones[x, y] = !isSet;
+        }
+
         this.SetWalkable(x, y, this.HasOnlyWalkableFlags(x, y));
     }
 
@@ -205,7 +212,7 @@ public class GameMapTerrain
     /// <param name="point">The tile.</param>
     /// <returns><c>true</c> if it was loaded as a safezone, and no event has taken that away.</returns>
     /// <remarks>Unconfirmed: that an event can take it away. Otherwise nobody could fight in a chaos castle.</remarks>
-    public bool IsSafe(Point point) => this.SafezoneMap[point.X, point.Y] && (this.AttributeMap[point.X, point.Y] & SafezoneFlag) != 0;
+    public bool IsSafe(Point point) => this.SafezoneMap[point.X, point.Y] && !this._openedSafezones[point.X, point.Y];
 
     /// <summary>Determines whether walls block the straight line between two tiles.</summary>
     /// <param name="from">The first tile.</param>

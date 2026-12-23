@@ -210,6 +210,26 @@ internal class GameMapTerrainTests
 
         Assert.That((terrain.AttributeMap[4, 6], terrain.SafezoneMap[4, 6], terrain.AIgrid[4, 6]), Is.EqualTo(((byte)1, false, (byte)1)));
         Assert.That((terrain.AttributeMap[5, 6], terrain.SafezoneMap[5, 6], terrain.AIgrid[5, 6]), Is.EqualTo(((byte)0, true, (byte)129)));
+        Assert.That((terrain.IsSafe(new(4, 6)), terrain.IsSafe(new(5, 6))), Is.EqualTo((false, false)));
+    }
+
+    /// <summary>Whoever takes the flag away opens a safezone. With the flag, or after a reload, it protects again.</summary>
+    [Test]
+    public void OpenSafezone()
+    {
+        var terrain = TerrainBuilder.Filled(1).Build();
+        var tile = new Point(5, 6);
+        terrain.ApplyTerrainAttribute(5, 6, 4, true);
+        terrain.ApplyTerrainAttribute(5, 6, 4, false);
+        Assert.That(terrain.IsSafe(tile), Is.True);
+        terrain.ApplyTerrainAttribute(5, 6, 1, false);
+        terrain.ApplyTerrainAttribute(5, 6, 1, false);
+        Assert.That((terrain.IsSafe(tile), terrain.IsSafe(new(6, 6))), Is.EqualTo((false, true)));
+        terrain.ApplyTerrainAttribute(5, 6, 1, true);
+        Assert.That(terrain.IsSafe(tile), Is.True);
+        terrain.ApplyTerrainAttribute(5, 6, 1, false);
+        terrain.LoadTerrainData([.. new byte[HeaderLength], .. Enumerable.Repeat((byte)1, TileCount)]);
+        Assert.That(terrain.IsSafe(tile), Is.True);
     }
 
     [TestCase(29, 8, false, 21, false)]
