@@ -243,7 +243,7 @@ internal class DropItemTests : ActionTestBase
         var (box, _) = this.Box(true);
         box.Durability = 5;
         await this.AddAsync(Bag, box, 3).ConfigureAwait(false);
-        await this.DropAsync(Bag, "durability 2", $"effect {ItemDropEffect.Fireworks} 100/100", $"dropped {Bag} False").ConfigureAwait(false);
+        await this.DropAsync(Bag, "durability 2 by use", $"effect {ItemDropEffect.Fireworks} 100/100", $"dropped {Bag} False").ConfigureAwait(false);
         Assert.That((this.Player.Inventory!.GetItem(Bag)?.Durability, this.Drops().Count), Is.EqualTo((2d, 1)));
     }
 
