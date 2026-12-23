@@ -11,9 +11,14 @@ using HNMO.Network.Packets.ServerToClient;
 /// <summary>
 /// Describes hits for the client.
 /// </summary>
-/// <remarks>Unconfirmed: which kind of damage belongs to which attribute, and that the first one in the order of the packet wins if there are several. A combo has no mark of its own.</remarks>
 internal static class HitDescription
 {
+    private const byte FullStatus = 250;
+
+    private const byte UnknownStatus = 0xFF;
+
+    private const ushort HitShockMark = 0x8000;
+
     /// <summary>Gets the code of the packet which shows a hit.</summary>
     /// <param name="version">The version of the client.</param>
     /// <returns>The code.</returns>
@@ -27,6 +32,27 @@ internal static class HitDescription
         { Language: ClientLanguage.Thai } => 0xD2,
         _ => 0x11,
     };
+
+    /// <summary>Gets the number of the target, with the mark of a hit shock.</summary>
+    /// <param name="hit">The hit.</param>
+    /// <param name="id">The number of the target.</param>
+    /// <returns>The number for the packet.</returns>
+    public static ushort Mark(this HitInfo hit, ushort id) => hit.CausesHitShock ? (ushort)(id | HitShockMark) : id;
+
+    /// <summary>Checks whether the client shows triple damage. It does so for a combo too.</summary>
+    /// <param name="attributes">Describes the hit.</param>
+    /// <returns><c>true</c> if it does.</returns>
+    public static bool IsShownAsTriple(this DamageAttributes attributes) => (attributes & (DamageAttributes.Triple | DamageAttributes.Combo)) != 0;
+
+    /// <summary>Gets how much of the health or shield is left.</summary>
+    /// <param name="current">What is left.</param>
+    /// <param name="maximum">The highest value.</param>
+    /// <returns>A number up to 250; 255 if there is no highest value.</returns>
+    /// <remarks>Unconfirmed: more than the highest value counts as all of it.</remarks>
+    public static byte GetStatus(float current, float maximum)
+        => maximum == 0 || float.IsNaN(maximum) ? UnknownStatus
+            : current > 0 ? (byte)Math.Clamp(Math.Round((double)current / maximum * FullStatus, MidpointRounding.AwayFromZero), 0, FullStatus)
+            : (byte)0;
 
     /// <summary>Gets the kind of damage, which gives the number its color.</summary>
     /// <param name="attributes">Describes the hit.</param>

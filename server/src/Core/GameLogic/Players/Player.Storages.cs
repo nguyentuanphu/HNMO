@@ -293,7 +293,7 @@ public partial class Player
     /// <remarks>Unconfirmed: the player itself isn't told, and it's also shown when a change is taken back.</remarks>
     private void OnEquippedItemsChanged(object? sender, EquippedItemsChangedEventArgs e)
     {
-        this._appearanceNotices.Add(() => this.ForEachWorldObserverAsync<IAppearanceChangedPlugIn>(x => x.AppearanceChangedAsync(this, e.Item, e.IsEquipped), false));
+        this._appearanceNotices.Add(() => this.ForEachWorldObserverAsync<IAppearanceChangedPlugIn>(x => x.AppearanceChangedAsync(this, e.Item, e.Slot, e.IsEquipped), false));
         this._appearanceNotices.Start();
     }
 }

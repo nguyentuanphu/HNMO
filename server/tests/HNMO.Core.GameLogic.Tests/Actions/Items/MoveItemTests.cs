@@ -141,7 +141,7 @@ internal class MoveItemTests : ActionTestBase
         await this.MoveAsync(Bag, 20).ConfigureAwait(false);
         var seen = new List<string>();
         Assert.That(() => Collect(views, seen).Count, Is.GreaterThanOrEqualTo(2).After(2000, 10));
-        Assert.That(seen.Select(x => x[(x.IndexOf(' ', StringComparison.Ordinal) + 1)..]), Is.EqualTo(new[] { "wears thing", "takes off thing" }));
+        Assert.That(seen.Select(x => x[(x.IndexOf(' ', StringComparison.Ordinal) + 1)..]), Is.EqualTo(new[] { "wears thing 2", "takes off thing 2" }));
         await other.DisposeAsync().ConfigureAwait(false);
     }
 
@@ -504,7 +504,7 @@ internal class MoveItemTests : ActionTestBase
 
     private static List<string> Collect(PlayerViews views, List<string> seen)
     {
-        seen.AddRange(views.TakeLog().Where(x => x.EndsWith("thing", StringComparison.Ordinal)));
+        seen.AddRange(views.TakeLog().Where(x => x.Contains(" thing ", StringComparison.Ordinal)));
         return seen;
     }
 

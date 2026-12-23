@@ -198,7 +198,7 @@ internal sealed class PlayerFight : IDisposable
 
         async ValueTask ShowAsync(IWorldObserver observer)
         {
-            await observer.ShowAsync<IShowHitPlugIn>(x => x.ShowHitAsync(this._player, hit.Hit)).ConfigureAwait(false);
+            await observer.ShowAsync<IShowHitPlugIn>(x => x.ShowHitAsync(this._player, hit.ShownHit)).ConfigureAwait(false);
             if (result.ShowsShieldBurst)
             {
                 await observer.ShowAsync<IShowEffectPlugIn>(x => x.ShowEffectAsync(this._player, EffectType.ShieldBurst)).ConfigureAwait(false);

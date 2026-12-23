@@ -22,6 +22,8 @@ using HNMO.Network.Packets.ServerToClient;
 [Guid("7402B7AA-1DCA-437A-A5D1-1B54C54EC0FC")]
 public class PetBehaviourChangedViewPlugIn(RemotePlayer player) : IPetBehaviourChangedViewPlugIn
 {
+    private const ushort NoTarget = 0xFFFF;
+
     /// <inheritdoc />
     public ValueTask PetBehaviourChangedAsync(Item pet, PetBehaviour behaviour, IAttackable? target)
     {
@@ -32,6 +34,6 @@ public class PetBehaviourChangedViewPlugIn(RemotePlayer player) : IPetBehaviourC
             PetBehaviour.AttackTarget => PetCommandMode.AttackTarget,
             _ => PetCommandMode.Normal,
         };
-        return player.Connection.SendPetModeAsync(mode, target.GetId(player), pet.GetPetType());
+        return player.Connection.SendPetModeAsync(mode, target?.GetId(player) ?? NoTarget, pet.GetPetType());
     }
 }

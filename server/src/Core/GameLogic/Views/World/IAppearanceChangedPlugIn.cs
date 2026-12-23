@@ -13,8 +13,9 @@ public interface IAppearanceChangedPlugIn : IViewPlugIn
 {
     /// <summary>Shows the change.</summary>
     /// <param name="changedPlayer">The player.</param>
-    /// <param name="changedItem">The item.</param>
+    /// <param name="changedItem">The item. When it's shown, it can already be in another slot.</param>
+    /// <param name="itemSlot">The slot in which it is or was worn.</param>
     /// <param name="isEquipped">Whether it was put on; otherwise it was taken off.</param>
     /// <returns>The task.</returns>
-    ValueTask AppearanceChangedAsync(Player changedPlayer, Item changedItem, bool isEquipped);
+    ValueTask AppearanceChangedAsync(Player changedPlayer, Item changedItem, byte itemSlot, bool isEquipped);
 }

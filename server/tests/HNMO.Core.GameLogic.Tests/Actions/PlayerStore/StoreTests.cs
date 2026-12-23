@@ -133,7 +133,7 @@ internal class StoreTests : ActionTestBase
         await this.AssertViewsAsync(isExpected ? ["store of me open: Shop"] : [], isExpected ? ["store of A open: Shop"] : []).ConfigureAwait(false);
     }
 
-    /// <summary>Whoever comes near learns which players have a store.</summary>
+    /// <summary>Whoever comes near learns from the view of the players which of them have a store, so the game doesn't show it a second time.</summary>
     [Test]
     public async Task NewObserverAsync()
     {
@@ -145,7 +145,7 @@ internal class StoreTests : ActionTestBase
         await this._buyer.WarpToAsync(PlayerWorld.Gate(this.World.FirstMap, 101, 101, 101, 101)).ConfigureAwait(false);
         await this._buyer.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
         await Task.Delay(30).ConfigureAwait(false);
-        Assert.That(this._buyerViews.TakeLog(), Has.One.EqualTo("stores A"));
+        Assert.That(this._buyerViews.TakeLog(), Has.One.EqualTo("me,other here").And.None.StartsWith("stores"));
         Assert.That(this.Views.TakeLog(), Has.None.StartsWith("stores"));
     }
 
