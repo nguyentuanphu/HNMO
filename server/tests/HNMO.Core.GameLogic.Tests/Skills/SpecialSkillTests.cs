@@ -296,10 +296,12 @@ internal sealed class SpecialSkillTests : SkillUseTestBase
     /// <param name="isMember">Whether it's a member.</param>
     /// <param name="distance">How far it's away.</param>
     /// <param name="isMoved">Whether it's teleported.</param>
-    [TestCase(true, 8, true)]
-    [TestCase(true, 9, false)]
-    [TestCase(false, 8, false)]
-    public async Task TeleportAllyAsync(bool isMember, byte distance, bool isMoved)
+    /// <param name="hasOtherParty">Whether the player is in a party with somebody else.</param>
+    [TestCase(true, 8, true, false)]
+    [TestCase(true, 9, false, false)]
+    [TestCase(false, 8, false, false)]
+    [TestCase(false, 8, false, true)]
+    public async Task TeleportAllyAsync(bool isMember, int distance, bool isMoved, bool hasOtherParty)
     {
         this.Learn(15, SkillType.Other, 6);
         var (other, views) = await this.EnterAsync("B", (byte)(100 - distance), 100).ConfigureAwait(false);
@@ -307,6 +309,13 @@ internal sealed class SpecialSkillTests : SkillUseTestBase
         if (isMember)
         {
             this.World.PartyManager.CreateParty(this.Player, other);
+        }
+
+        var (third, _) = await this.EnterAsync("C", 200, 200).ConfigureAwait(false);
+        await using var thirdGone = third.ConfigureAwait(false);
+        if (hasOtherParty)
+        {
+            this.World.PartyManager.CreateParty(this.Player, third);
         }
 
         await new WizardTeleportAction().TryTeleportTargetWithSkillAsync(this.Player, other.Id, new(103, 100)).ConfigureAwait(false);
