@@ -6,6 +6,7 @@ namespace HNMO.GameServer;
 
 using System.IO.Pipelines;
 using System.Net;
+using System.Net.Sockets;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
@@ -44,6 +45,7 @@ public class DefaultTcpGameServerListener : IGameServerListener
     private readonly TimeSpan? _idleTimeout;
     private readonly PreAuthIpGate _preAuthIpGate;
     private Listener? _listener;
+    private CancellationTokenSource? _starting;
     private BridgeListenerHost? _bridgeListener;
     private IDisposable? _registration;
     private volatile string? _advertisedHost;
@@ -119,6 +121,9 @@ public class DefaultTcpGameServerListener : IGameServerListener
 
     private ClientVersion ClientVersion => new(this._endPoint.Client!.Season, this._endPoint.Client.Episode, this._endPoint.Client.Language);
 
+    /// <summary>Gets or sets how often a taken port is tried again (68 seconds together, see <see cref="BridgeListenerHost.RetryDelay"/>).</summary>
+    internal static int BindRetries { get; set; } = 17;
+
     /// <summary>
     /// Gets the port on which the listener listens.
     /// </summary>
@@ -158,7 +163,7 @@ public class DefaultTcpGameServerListener : IGameServerListener
 
         // Bind primary socket, WebSocket bridge listener, and EndpointRegistry first so a slow/blocked
         // external public-IP lookup never stalls listener readiness or ConnectServer startup.
-        this._listener.Start();
+        await this.BindAsync(this._listener, port).ConfigureAwait(false);
         this._bridgeListener?.Stop();
         this._bridgeListener = this.StartBridgeListener(port);
         this._registration?.Dispose();
@@ -194,6 +199,10 @@ public class DefaultTcpGameServerListener : IGameServerListener
         this._logger.LogInformation("Server listener started.");
     }
 
+    /// <summary>Whether the players' port is open (for tests).</summary>
+    /// <returns><c>true</c> when it is open.</returns>
+    internal bool IsListening() => this._listener is { IsBound: true };
+
     /// <inheritdoc/>
     public void Stop()
     {
@@ -202,6 +211,9 @@ public class DefaultTcpGameServerListener : IGameServerListener
             configurableIpResolver.ConfigurationChanged -= this.OnResolverConfigurationChanged;
             configurableIpResolver.AddressChanged -= this.OnResolverAddressChanged;
         }
+
+        // A start which still waits for its port ends, too.
+        this._starting?.Cancel();
 
         var port = this.ListenerPort;
         this._gameContext.LoggedInPlayerCountChanged -= this.OnLoggedInPlayerCountChanged;
@@ -223,6 +235,42 @@ public class DefaultTcpGameServerListener : IGameServerListener
 
         this._logger.LogInformation($"Stopped listener on port {port}.");
         this.EncryptionFactoryPlugIn = null;
+    }
+
+    /// <summary>
+    /// Opens the players' port. While something else holds it (on Linux also for a minute the port of a connection which
+    /// was closed before), it is tried again, up to <see cref="BindRetries"/> times.
+    /// </summary>
+    private async ValueTask BindAsync(Listener listener, int port)
+    {
+        var starting = new CancellationTokenSource(); // not disposed: a stop may cancel it at any moment
+        this._starting = starting;
+        try
+        {
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    listener.Start();
+                    return;
+                }
+                catch (SocketException ex) when (ex.SocketErrorCode == SocketError.AddressAlreadyInUse && attempt <= BindRetries)
+                {
+                    var delay = BridgeListenerHost.RetryDelay(attempt);
+                    this._logger.LogWarning(
+                        "Game server port {Port} is already in use (attempt {Attempt}/{MaxAttempts}); retrying in {DelayMs} ms.",
+                        port,
+                        attempt,
+                        BindRetries + 1,
+                        (int)delay.TotalMilliseconds);
+                    await Task.Delay(delay, starting.Token).ConfigureAwait(false);
+                }
+            }
+        }
+        finally
+        {
+            this._starting = null;
+        }
     }
 
 #pragma warning disable VSTHRD100 // Exceptions are handled.
