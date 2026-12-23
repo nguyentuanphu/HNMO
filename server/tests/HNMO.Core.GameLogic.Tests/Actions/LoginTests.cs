@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.Tests.Actions;
 
+using System.Reflection;
 using HNMO.AttributeSystem;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
@@ -204,6 +205,10 @@ internal sealed class LoginTests
     public async Task TemplateAsync()
     {
         await this.StoreAsync(x => x.IsTemplate = true).ConfigureAwait(false);
+        var proxy = DispatchProxy.Create<IPersistenceContextProvider, FailingProvider>();
+        var provider = (FailingProvider)(object)proxy;
+        (provider.Root, provider.Inner) = (provider, this._world.PersistenceContextProvider);
+        this._world.PersistenceContextProvider = proxy;
         var names = new HashSet<string>();
         for (var i = 0; i < 2; i++)
         {
@@ -227,6 +232,7 @@ internal sealed class LoginTests
         }
 
         Assert.That(names, Has.Count.EqualTo(2));
+        Assert.That(provider.Log, Does.Not.Contain(nameof(IContext.SaveChangesAsync)));
         using var context = this._world.PersistenceContextProvider.CreateNewPlayerContext(this._world.Configuration);
         var stored = await context.GetAccountByLoginNameAsync(Name).ConfigureAwait(false);
         Assert.That((stored!.Characters.Single().Name, stored.Characters.Single().LevelUpPoints), Is.EqualTo(("Tester", 0)));
