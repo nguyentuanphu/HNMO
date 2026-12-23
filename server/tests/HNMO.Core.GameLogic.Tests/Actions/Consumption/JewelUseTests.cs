@@ -373,5 +373,9 @@ internal class JewelUseTests : ConsumptionTestBase
             this.Defaults.Add($"{defaultChance}");
             return life;
         }
+
+        public int GetEffectiveCraftingRate(Player player, byte craftingNumber, int successRate) => successRate;
+
+        public ValueTask AnnounceCraftingAsync(Player player, DataModel.Entities.Item item) => default;
     }
 }

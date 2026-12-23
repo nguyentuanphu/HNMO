@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.Tests.Actions;
 
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.ItemCrafting;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Views;
 using HNMO.Interfaces;
@@ -24,6 +25,9 @@ internal sealed class TestRestrictions : IPlayerRestrictions
     /// <summary>Gets the slots with a pending sale.</summary>
     public HashSet<byte> Sales { get; } = [];
 
+    /// <summary>Gets the numbers of the recipes which don't exist.</summary>
+    public HashSet<byte> MissingCraftings { get; } = [];
+
     /// <summary>Gets the windows which don't exist.</summary>
     public HashSet<NpcWindow> MissingWindows { get; } = [];
 
@@ -35,6 +39,12 @@ internal sealed class TestRestrictions : IPlayerRestrictions
 
     /// <inheritdoc />
     public bool IsBound(Item item) => this.Bound.Contains(item);
+
+    /// <inheritdoc />
+    public void Bind(Item item) => this.Bound.Add(item);
+
+    /// <inheritdoc />
+    public bool IsCraftingAllowed(RealmKind realm, ItemCrafting crafting) => !this.MissingCraftings.Contains(crafting.Number);
 
     /// <inheritdoc />
     public bool IsSalePending(Player player, byte slot) => this.Sales.Contains(slot);

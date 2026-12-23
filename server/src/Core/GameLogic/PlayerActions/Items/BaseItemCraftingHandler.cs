@@ -1,0 +1,217 @@
+// <copyright file="BaseItemCraftingHandler.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic.PlayerActions.Items;
+
+using HNMO.DataModel;
+using HNMO.DataModel.Configuration.ItemCrafting;
+using HNMO.DataModel.Configuration.Items;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic.Bridge;
+using HNMO.GameLogic.Crafting;
+using HNMO.GameLogic.PlayerActions.Craftings;
+using HNMO.GameLogic.Views.NPC;
+using Microsoft.Extensions.Logging;
+
+/// <summary>The steps which are the same for all recipes.</summary>
+public abstract class BaseItemCraftingHandler : IItemCraftingHandler
+{
+    private const byte TalismanGroup = 14;
+    private const short TalismanOfLuckNumber = 53;
+
+    /// <summary>Gets or sets the number of the recipe, by which the host changes its chance.</summary>
+    internal byte CraftingNumber { get; set; }
+
+    /// <summary>Finds the items which the recipe requires.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="items">The items.</param>
+    /// <param name="successRateByItems">The chance in percent.</param>
+    /// <returns>Why the items don't fit; <c>null</c> if they do.</returns>
+    public abstract CraftingResult? TryGetRequiredItems(Player player, out IList<CraftingRequiredItemLink> items, out byte successRateByItems);
+
+    /// <summary>Finds the items which the recipe requires, and the price.</summary>
+    /// <param name="player">The player.</param>
+    /// <returns>Why the items don't fit, or <c>null</c>, the items, the chance in percent and the price.</returns>
+    public (CraftingResult? Error, IList<CraftingRequiredItemLink> Items, byte SuccessRate, int Price) GetRequiredItemsAndPrice(Player player)
+        => this.TryGetRequiredItems(player, out var items, out var successRate) is { } error
+            ? (error, items, 0, 0)
+            : (null, items, successRate, this.GetPrice(successRate, items));
+
+    /// <inheritdoc />
+    public async ValueTask<(CraftingResult Result, Item? Item)> DoMixAsync(Player player, byte socketSlot)
+    {
+        if (player.TemporaryStorage is not { } window)
+        {
+            return (CraftingResult.IncorrectMixItems, null);
+        }
+
+        var (error, items, successRate, price) = this.GetRequiredItemsAndPrice(player);
+        if ((error ?? this.ValidateMix(items, player, socketSlot)) is { } failure)
+        {
+            return (failure, null);
+        }
+
+        // Unconfirmed: what the host changes doesn't change the price.
+        var effectiveRate = Math.Clamp(player.GameContext.RateTuning.GetEffectiveCraftingRate(player, this.CraftingNumber, successRate), 0, 100);
+        if (!await player.GameContext.CastleSiegeTaxes.TryPayChaosCostAsync(player, price).ConfigureAwait(false))
+        {
+            return (CraftingResult.NotEnoughMoney, null);
+        }
+
+        var isBound = items.SelectMany(x => x.Items).Any(player.GameContext.Restrictions.IsBound);
+        var isSuccess = player.Random.NextRandomBool(effectiveRate);
+
+        // The new item can depend on the used up ones, and these may lose their options when they are deleted.
+        var usedUp = await ChangeItemsAsync(player, window, items, isSuccess).ConfigureAwait(false);
+        var results = isSuccess ? this.CreateOrModifyResultItems(items, player, socketSlot, successRate) : [];
+        foreach (var item in results.Except(window.Items).ToList())
+        {
+            if (!await window.AddItemAsync(item).ConfigureAwait(false))
+            {
+                player.Logger.LogError("There is no place for the new item {Item}.", item);
+            }
+        }
+
+        foreach (var item in usedUp)
+        {
+            await player.PersistenceContext.DeleteAsync(item).ConfigureAwait(false);
+        }
+
+        if (isBound)
+        {
+            items.SelectMany(x => x.Items).Except(usedUp).Union(results).ToList().ForEach(player.GameContext.Restrictions.Bind);
+        }
+
+        return isSuccess ? (CraftingResult.Success, results.Count > 0 ? results[0] : null) : (CraftingResult.Failed, null);
+    }
+
+    /// <summary>Counts pieces.</summary>
+    /// <param name="items">The items.</param>
+    /// <returns>The pieces of all stacks, and one for each other item.</returns>
+    protected static int CountPieces(IEnumerable<Item> items) => items.Sum(GetPieces);
+
+    /// <summary>Gets the pieces of one stack.</summary>
+    /// <param name="item">The item.</param>
+    /// <returns>The pieces; 1 for an item which can't be stacked.</returns>
+    protected static int GetPieces(Item item) => item.IsStackable() ? item.Durability() : 1;
+
+    /// <summary>Determines whether an item is a Talisman of Luck.</summary>
+    /// <param name="item">The item.</param>
+    /// <returns><c>true</c>, if it is.</returns>
+    protected static bool IsTalismanOfLuck(Item item) => item.Definition is { Group: TalismanGroup, Number: TalismanOfLuckNumber };
+
+    /// <summary>Makes a link for talismans, which disappear.</summary>
+    /// <param name="talismans">The talismans.</param>
+    /// <returns>The link.</returns>
+    protected static CraftingRequiredItemLink LinkTalismans(IEnumerable<Item> talismans) => new(talismans, new TransientItemCraftingRequiredItem());
+
+    /// <summary>Gets the options of some types which an item can have.</summary>
+    /// <param name="item">The item.</param>
+    /// <param name="types">The types.</param>
+    /// <returns>The options.</returns>
+    protected static List<IncreasableItemOption> GetPossibleOptions(Item item, params ItemOptionType[] types)
+        => [.. item.Definition!.PossibleItemOptions.SelectMany(x => x.PossibleOptions).Where(x => types.Any(type => type.Id == x.OptionType?.Id))];
+
+    /// <summary>Adds an option to an item.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="item">The item.</param>
+    /// <param name="option">The option.</param>
+    /// <param name="level">Its level.</param>
+    /// <returns>The link between them.</returns>
+    protected static ItemOptionLink AddOption(Player player, Item item, IncreasableItemOption option, int level = 0)
+    {
+        var link = player.PersistenceContext.CreateNew<ItemOptionLink>();
+        (link.ItemOption, link.Level) = (option, level);
+        item.ItemOptions.Add(link);
+        return link;
+    }
+
+    /// <summary>Makes a new item, which isn't in the window yet.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="definition">The kind of item.</param>
+    /// <param name="level">The level.</param>
+    /// <param name="durability">The durability; <c>null</c> for the whole one.</param>
+    /// <returns>The item.</returns>
+    protected static Item CreateItem(Player player, ItemDefinition definition, byte level = 0, byte? durability = null)
+    {
+        var item = player.PersistenceContext.CreateNew<Item>();
+        (item.Definition, item.Level) = (definition, level);
+        item.Durability = durability ?? player.GameContext.ItemPrices.GetMaximumDurability(item);
+        return item;
+    }
+
+    /// <summary>Gets the price.</summary>
+    /// <param name="successRate">The chance in percent.</param>
+    /// <param name="requiredItems">The items.</param>
+    /// <returns>The price.</returns>
+    protected abstract int GetPrice(byte successRate, IList<CraftingRequiredItemLink> requiredItems);
+
+    /// <summary>Makes the results. The used up items aren't in the window any more, but they still have their values.</summary>
+    /// <param name="requiredItems">The items.</param>
+    /// <param name="player">The player.</param>
+    /// <param name="socketSlot">The socket.</param>
+    /// <param name="successRate">The chance in percent.</param>
+    /// <returns>The new and the changed items. The first one is shown.</returns>
+    protected abstract IReadOnlyList<Item> CreateOrModifyResultItems(IList<CraftingRequiredItemLink> requiredItems, Player player, byte socketSlot, byte successRate);
+
+    /// <summary>Checks the rest before something is paid.</summary>
+    /// <param name="requiredItems">The items.</param>
+    /// <param name="player">The player.</param>
+    /// <param name="socketSlot">The socket.</param>
+    /// <returns>Why it isn't possible; <c>null</c> if it is.</returns>
+    protected virtual CraftingResult? ValidateMix(IList<CraftingRequiredItemLink> requiredItems, Player player, byte socketSlot) => null;
+
+    /// <summary>Does to the items in the window what the recipe says.</summary>
+    /// <returns>The items which are gone. They aren't deleted yet.</returns>
+    private static async ValueTask<IReadOnlyList<Item>> ChangeItemsAsync(Player player, IStorage window, IList<CraftingRequiredItemLink> links, bool isSuccess)
+    {
+        var usedUp = new List<Item>();
+        var isProtected = links
+            .Where(x => !isSuccess && x.ItemRequirement.FailResult == MixResult.DisappearAndProtectReferencedItems && x.Items.Any())
+            .Select(x => x.ItemRequirement.Reference)
+            .ToHashSet();
+        foreach (var link in links)
+        {
+            var result = isSuccess ? link.ItemRequirement.SuccessResult : link.ItemRequirement.FailResult;
+            if (result == MixResult.StaysAsIs
+                || (result != MixResult.DisappearAndProtectReferencedItems && isProtected.Contains(link.ItemRequirement.Reference)))
+            {
+                continue;
+            }
+
+            foreach (var item in link.Items)
+            {
+                // Missing: the spec has no rule for failed third wings. They are treated like the first ones.
+                if (result is MixResult.ChaosWeaponAndFirstWingsDowngradedRandom or MixResult.ThirdWingsDowngradedRandom)
+                {
+                    await DowngradeAsync(player, item).ConfigureAwait(false);
+                }
+                else if (await window.RemoveItemAsync(item).ConfigureAwait(false))
+                {
+                    usedUp.Add(item);
+                }
+            }
+        }
+
+        return usedUp;
+    }
+
+    private static async ValueTask DowngradeAsync(Player player, Item item)
+    {
+        var luck = item.ItemOptions.Where(x => x.ItemOption.GetKind() == ItemOptionKind.Luck).ToList();
+        var left = new ItemDowngrade(item.Level, item.HasSkill, luck.Count > 0).Apply(player.Random);
+        (item.Level, item.HasSkill) = ((byte)left.Level, left.HasSkill);
+        if (!left.HasLuck)
+        {
+            foreach (var link in luck)
+            {
+                item.ItemOptions.Remove(link);
+                await player.PersistenceContext.DeleteAsync(link).ConfigureAwait(false);
+            }
+        }
+
+        // Unconfirmed: a lower level can't hold the old durability.
+        item.Durability = Math.Min(item.Durability, player.GameContext.ItemPrices.GetMaximumDurability(item));
+    }
+}

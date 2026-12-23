@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.Bridge;
 
+using HNMO.DataModel;
 using HNMO.DataModel.Entities;
 using Microsoft.Extensions.Logging;
 
@@ -23,6 +24,12 @@ public sealed class ItemPrices(ItemPriceCalculator calculator, IItemStatSettings
     /// <param name="item">The item.</param>
     /// <returns>The price, never below 0; <c>null</c> if it can't be calculated.</returns>
     public long? GetSellingPrice(Item item) => this.Get(item, calculator.CalculateSellingPrice);
+
+    /// <summary>Gets the value of an item for the chance of a recipe. Some kinds have a fixed one, which counts for each piece.</summary>
+    /// <param name="item">The item.</param>
+    /// <returns>The value; <c>null</c> if it can't be calculated.</returns>
+    public long? GetCraftingReferencePrice(Item item)
+        => item.Definition?.PriceDefinition?.CraftingReferencePrice is { } price ? price * (item.IsStackable() ? item.Durability() : 1) : this.GetBuyingPrice(item);
 
     /// <summary>Gets the price to repair an item.</summary>
     /// <param name="item">The item.</param>

@@ -4,7 +4,9 @@
 
 namespace HNMO.GameLogic;
 
-/// <summary>Changes no chances. It stands here until the original part of HNMO takes its place.</summary>
+using HNMO.DataModel.Entities;
+
+/// <summary>Changes no chances and announces nothing. It stands here until the original part of HNMO takes its place.</summary>
 public sealed class RateTuning : IRateTuning
 {
     /// <summary>Gets the instance.</summary>
@@ -15,4 +17,10 @@ public sealed class RateTuning : IRateTuning
 
     /// <inheritdoc />
     public (double Chance, int? MaximumLevel) GetEffectiveLifeOptionSettings(Player player, double defaultChance) => (defaultChance, null);
+
+    /// <inheritdoc />
+    public int GetEffectiveCraftingRate(Player player, byte craftingNumber, int successRate) => successRate;
+
+    /// <inheritdoc />
+    public ValueTask AnnounceCraftingAsync(Player player, Item item) => default;
 }

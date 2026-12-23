@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic;
 
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.ItemCrafting;
 using HNMO.DataModel.Entities;
 
 /// <summary>What a player may not do because of the realm, the account or the origin of an item.</summary>
@@ -29,6 +30,16 @@ public interface IPlayerRestrictions
     /// <param name="item">The item.</param>
     /// <returns><c>true</c> if it's bound.</returns>
     bool IsBound(Item item);
+
+    /// <summary>Lets an item always stay with its account, because it was made of one which does.</summary>
+    /// <param name="item">The item.</param>
+    void Bind(Item item);
+
+    /// <summary>Checks whether a realm has a recipe.</summary>
+    /// <param name="realm">The realm.</param>
+    /// <param name="crafting">The recipe.</param>
+    /// <returns><c>false</c> if it doesn't.</returns>
+    bool IsCraftingAllowed(RealmKind realm, ItemCrafting crafting);
 
     /// <summary>Checks whether the sale of an item isn't finished yet.</summary>
     /// <param name="player">The seller.</param>

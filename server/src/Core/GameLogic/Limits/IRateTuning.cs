@@ -4,7 +4,9 @@
 
 namespace HNMO.GameLogic;
 
-/// <summary>Knows how the host has changed the chances of jewels.</summary>
+using HNMO.DataModel.Entities;
+
+/// <summary>Knows how the host has changed the chances of jewels and recipes.</summary>
 /// <remarks>The settings themselves are an original part of HNMO.</remarks>
 public interface IRateTuning
 {
@@ -20,4 +22,17 @@ public interface IRateTuning
     /// <param name="defaultChance">The chance without the changes, from 0 to 1.</param>
     /// <returns>The chance and the highest level of the option; <c>null</c> if only the option itself limits it.</returns>
     (double Chance, int? MaximumLevel) GetEffectiveLifeOptionSettings(Player player, double defaultChance);
+
+    /// <summary>Gets the chance to combine items.</summary>
+    /// <param name="player">The player.</param>
+    /// <param name="craftingNumber">The number of the recipe.</param>
+    /// <param name="successRate">The chance in percent without the changes.</param>
+    /// <returns>The chance in percent.</returns>
+    int GetEffectiveCraftingRate(Player player, byte craftingNumber, int successRate);
+
+    /// <summary>Tells everybody of an item which was made by combining, if the host wants that for its level.</summary>
+    /// <param name="player">The player who made it.</param>
+    /// <param name="item">The item.</param>
+    /// <returns>The task.</returns>
+    ValueTask AnnounceCraftingAsync(Player player, Item item);
 }

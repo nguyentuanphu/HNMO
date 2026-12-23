@@ -6,6 +6,7 @@ namespace HNMO.GameLogic;
 
 using System.Globalization;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.ItemCrafting;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Properties;
 
@@ -34,6 +35,16 @@ public sealed class PlayerRestrictions : IPlayerRestrictions
 
     /// <inheritdoc />
     public bool IsBound(Item item) => false;
+
+    /// <inheritdoc />
+    public void Bind(Item item)
+    {
+        // Nothing is bound here.
+    }
+
+    /// <inheritdoc />
+    /// <remarks>Missing: what the plan of a season leaves out.</remarks>
+    public bool IsCraftingAllowed(RealmKind realm, ItemCrafting crafting) => realm != RealmKind.Classic || crafting.Number is (>= 1 and <= 8) or 11;
 
     /// <inheritdoc />
     public bool IsSalePending(Player player, byte slot) => false;
