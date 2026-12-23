@@ -3425,5 +3425,14 @@ namespace HNMO.GameLogic.Properties {
                 return ResourceManager.GetString("LordsMixLimitReached", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Take all items out of the Castle Senior&apos;s mix box first..
+        /// </summary>
+        public static string CastleSeniorMixBoxNotEmpty {
+            get {
+                return ResourceManager.GetString("CastleSeniorMixBoxNotEmpty", resourceCulture);
+            }
+        }
     }
 }

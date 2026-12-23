@@ -1260,4 +1260,7 @@ Extensões de inventário: {18}</value>
   <data name="LordsMixLimitReached" xml:space="preserve">
     <value>O limite do Lord's Mix foi atingido; ele pode ser usado novamente no próximo período.</value>
   </data>
+  <data name="CastleSeniorMixBoxNotEmpty" xml:space="preserve">
+    <value>Esvazie primeiro a caixa de combinação do Castle Senior.</value>
+  </data>
 </root>

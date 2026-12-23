@@ -123,7 +123,7 @@ public class LordsMixCraftingTest
     {
         var fixture = await CreateFixtureAsync().ConfigureAwait(false);
 
-        await LordsMixCrafting.CountSuccessfulMixAsync(fixture.Context, Today).ConfigureAwait(false);
+        Assert.That(await LordsMixCrafting.TryReserveMixAsync(fixture.Context, Today).ConfigureAwait(false), Is.True);
 
         using var persistenceContext = fixture.PersistenceContextProvider.CreateNewContext();
         var persistentData = await persistenceContext.GetByIdAsync<CastleSiegeData>(fixture.Context.SiegeData.Id).ConfigureAwait(false);
@@ -172,7 +172,7 @@ public class LordsMixCraftingTest
         fixture.Context.Configuration.LordsMixLimitPeriod = LordsMixLimitPeriod.Day;
         await SetPersistedCountAsync(fixture, 3, Today.AddDays(-1)).ConfigureAwait(false);
 
-        await LordsMixCrafting.CountSuccessfulMixAsync(fixture.Context, Today).ConfigureAwait(false);
+        Assert.That(await LordsMixCrafting.TryReserveMixAsync(fixture.Context, Today).ConfigureAwait(false), Is.True);
 
         Assert.That(fixture.Context.SiegeData.LordsMixCount, Is.EqualTo(1));
         Assert.That(fixture.Context.SiegeData.LordsMixCountDate, Is.EqualTo(Today));
@@ -189,7 +189,7 @@ public class LordsMixCraftingTest
         var fixture = await CreateFixtureAsync().ConfigureAwait(false);
         var otherGameServer = await CreateContextOfAnotherGameServerAsync(fixture).ConfigureAwait(false);
 
-        await LordsMixCrafting.CountSuccessfulMixAsync(otherGameServer, Today).ConfigureAwait(false);
+        Assert.That(await LordsMixCrafting.TryReserveMixAsync(otherGameServer, Today).ConfigureAwait(false), Is.True);
         var result = await LordsMixCrafting.CheckPreconditionsAsync(fixture.Owner, fixture.Context, Today).ConfigureAwait(false);
 
         Assert.That(result, Is.EqualTo(CraftingResult.Failed));
@@ -205,7 +205,7 @@ public class LordsMixCraftingTest
         var fixture = await CreateFixtureAsync().ConfigureAwait(false);
         var otherGameServer = await CreateContextOfAnotherGameServerAsync(fixture).ConfigureAwait(false);
 
-        await LordsMixCrafting.CountSuccessfulMixAsync(otherGameServer, Today).ConfigureAwait(false);
+        Assert.That(await LordsMixCrafting.TryReserveMixAsync(otherGameServer, Today).ConfigureAwait(false), Is.True);
         await fixture.Context.SaveOwnerAsync().ConfigureAwait(false);
 
         using var persistenceContext = fixture.PersistenceContextProvider.CreateNewContext();

@@ -134,6 +134,27 @@ internal class Version097dDataInitializationTests
     }
 
     /// <summary>
+    /// The update of the fruit levels does nothing in a Classic database which has no chaos machine anymore.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task ClassicFruitUpdateSupportsAMissingChaosMachineAsync()
+    {
+        var contextProvider = new InMemoryPersistenceContextProvider();
+        await new Version097d.DataInitialization(contextProvider, new NullLoggerFactory()).CreateInitialDataAsync(1, true).ConfigureAwait(false);
+        using var context = contextProvider.CreateNewContext();
+        var config = (await context.GetAsync<GameConfiguration>().ConfigureAwait(false)).Single();
+        config.WeightedValueTables.Clear();
+        foreach (var machine in config.Monsters.Where(m => m.NpcWindow == NpcWindow.ChaosMachine))
+        {
+            machine.NpcWindow = NpcWindow.Undefined;
+        }
+
+        Assert.That(async () => await new Updates.ClassicFruitLevelTableUpdatePlugIn().ApplyUpdateAsync(context, config).ConfigureAwait(false), Throws.Nothing);
+        Assert.That(config.WeightedValueTables, Is.Empty);
+    }
+
+    /// <summary>
     /// Unknown-version (<see cref="GameVersion.Unknown"/>) and post-0.97d items and monsters
     /// must start inactive by default in <see cref="Version097d.DataInitialization"/> (C3).
     /// </summary>

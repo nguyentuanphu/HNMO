@@ -67,8 +67,9 @@ public class ItemCraftAction
         {
             result = await craftingHandler.DoMixAsync(player, socketSlot).ConfigureAwait(false);
         }
-        catch
+        catch (Exception ex)
         {
+            player.Logger.LogError(ex, "The crafting {Crafting} of player {Player} failed.", crafting.Name, player);
             result = (CraftingResult.LackingMixItems, null);
         }
 

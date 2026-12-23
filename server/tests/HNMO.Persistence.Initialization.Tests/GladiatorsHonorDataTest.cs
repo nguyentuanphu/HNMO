@@ -44,6 +44,25 @@ internal class GladiatorsHonorDataTest
         Assert.That(addedItem.IsTradable, Is.False);
     }
 
+    /// <summary>
+    /// Tests that the update only adds the Gladiator's Honor: other buff items which the server owner deleted stay deleted.
+    /// </summary>
+    [Test]
+    public async Task UpdateKeepsOtherBuffItemsDeletedAsync()
+    {
+        var (context, gameConfiguration) = await CreateSeason6ConfigurationAsync().ConfigureAwait(false);
+        using var _ = context;
+        gameConfiguration.Items.Remove(gameConfiguration.Items.Single(IsGladiatorsHonor));
+        gameConfiguration.Items.Remove(gameConfiguration.Items.Single(item => item is { Group: 13, Number: 43 }));
+        gameConfiguration.Items.Remove(gameConfiguration.Items.Single(item => item is { Group: 14, Number: 72 }));
+        var itemCount = gameConfiguration.Items.Count;
+
+        await new AddGladiatorsHonorUpdatePlugIn().ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+
+        Assert.That(gameConfiguration.Items.Count(IsGladiatorsHonor), Is.EqualTo(1));
+        Assert.That(gameConfiguration.Items, Has.Count.EqualTo(itemCount + 1));
+    }
+
     private static bool IsGladiatorsHonor(ItemDefinition item) => item is { Group: 13, Number: 95 };
 
     private static async Task<(IContext Context, GameConfiguration GameConfiguration)> CreateSeason6ConfigurationAsync()

@@ -552,6 +552,11 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
     /// </summary>
     public IShopStorage? ShopStorage => this._storages.ShopStorage;
 
+    /// <summary>
+    /// Gets the lock which keeps the operations at the castle senior apart from moving items into its mix box.
+    /// </summary>
+    internal AsyncLock CastleSeniorBoxLock { get; } = new();
+
     /// <inheritdoc/>
     public BackupItemStorage? BackupInventory
     {

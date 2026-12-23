@@ -1338,5 +1338,23 @@ namespace HNMO.Persistence.Initialization.Properties {
                 return ResourceManager.GetString("AddLordsMixUpdatePlugIn_Description", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Classic 0.97d: fruit level table.
+        /// </summary>
+        public static string ClassicFruitLevelTableUpdatePlugIn_Name {
+            get {
+                return ResourceManager.GetString("ClassicFruitLevelTableUpdatePlugIn_Name", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Moves the chances of the fruit levels (0 to 4) of the fruit crafting from the code into a table which can be changed in the admin panel. The chances stay the same..
+        /// </summary>
+        public static string ClassicFruitLevelTableUpdatePlugIn_Description {
+            get {
+                return ResourceManager.GetString("ClassicFruitLevelTableUpdatePlugIn_Description", resourceCulture);
+            }
+        }
     }
 }

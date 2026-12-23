@@ -63,8 +63,7 @@ public class FixChaosMixesPlugInSeason6 : FixChaosMixesPlugInBase
 
         if (installedVersion < this.Version)
         {
-            var goblinCraftings = gameConfiguration.Monsters.Single(m => m.NpcWindow == NpcWindow.ChaosMachine).ItemCraftings;
-            ApplyFruitCraftingUpdate(context, gameConfiguration, goblinCraftings);
+            ApplyFruitCraftingUpdate(context, gameConfiguration);
         }
     }
 
@@ -358,7 +357,7 @@ public class FixChaosMixesPlugInSeason6 : FixChaosMixesPlugInBase
             fruitSettings.MoneyPerFinalSuccessPercentage = 0;
         }
 
-        ApplyFruitCraftingUpdate(context, gameConfiguration, goblinCraftings);
+        ApplyFruitCraftingUpdate(context, gameConfiguration);
 
         // Small, Medium, and Large Shield Potion craftings
         for (int i = 30; i <= 32; i++)
@@ -442,18 +441,27 @@ public class FixChaosMixesPlugInSeason6 : FixChaosMixesPlugInBase
     /// <remarks>
     /// The handler of the second wings has nothing to do with fruits. Before the level table, the crafting handler selected
     /// the fruit level from 0 to 4 by fixed weights and ignored the level range of the result item; the table keeps these
-    /// weights. A crafting which already has a level table keeps it.
+    /// weights. A crafting which already has a level table keeps it, and so do other results than fruits their levels.
+    /// A server may have several chaos machines, or none.
     /// </remarks>
     /// <param name="context">The context.</param>
     /// <param name="gameConfiguration">The game configuration.</param>
-    /// <param name="goblinCraftings">The craftings of the chaos goblin.</param>
-    internal static void ApplyFruitCraftingUpdate(IContext context, GameConfiguration gameConfiguration, ICollection<ItemCrafting> goblinCraftings)
+    internal static void ApplyFruitCraftingUpdate(IContext context, GameConfiguration gameConfiguration)
     {
-        if (goblinCraftings.FirstOrDefault(c => c.Number == 6) is not { } fruitCrafting)
+        var fruitCraftings = gameConfiguration.Monsters
+            .Where(m => m.NpcWindow == NpcWindow.ChaosMachine)
+            .SelectMany(m => m.ItemCraftings)
+            .Where(c => c.Number == 6)
+            .Distinct()
+            .ToList();
+        foreach (var fruitCrafting in fruitCraftings)
         {
-            return;
+            ApplyFruitCraftingUpdate(context, gameConfiguration, fruitCrafting);
         }
+    }
 
+    private static void ApplyFruitCraftingUpdate(IContext context, GameConfiguration gameConfiguration, ItemCrafting fruitCrafting)
+    {
         if (fruitCrafting.ItemCraftingHandlerClassName == typeof(SecondWingsCrafting).FullName)
         {
             fruitCrafting.ItemCraftingHandlerClassName = string.Empty;
@@ -464,8 +472,16 @@ public class FixChaosMixesPlugInSeason6 : FixChaosMixesPlugInBase
             return;
         }
 
+        var fruits = settings.ResultItems
+            .Where(r => r.ItemDefinition is { } item && item.Group == GameLogic.ItemConstants.Fruits.Group && item.Number == GameLogic.ItemConstants.Fruits.Number)
+            .ToList();
+        if (fruits.Count == 0)
+        {
+            return;
+        }
+
         settings.ResultItemLevelTable = VersionSeasonSix.ChaosMixes.GetOrCreateFruitLevelTable(context, gameConfiguration);
-        foreach (var resultItem in settings.ResultItems)
+        foreach (var resultItem in fruits)
         {
             resultItem.RandomMinimumLevel = 0;
             resultItem.RandomMaximumLevel = VersionSeasonSix.ChaosMixes.FruitMaximumLevel;

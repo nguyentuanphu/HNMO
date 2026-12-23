@@ -68,6 +68,20 @@ public class LocalizedUpdatePlugInNameTest
         AssertLocalized(new AddLordsMixUpdatePlugIn(), culture, expectedName);
     }
 
+    /// <summary>
+    /// Tests the name and description of the update which adds the fruit level table to Classic.
+    /// </summary>
+    /// <param name="culture">The culture of the user interface.</param>
+    /// <param name="expectedName">The expected name.</param>
+    [TestCase("en", "Classic 0.97d: fruit level table")]
+    [TestCase("vi", "Classic 0.97d: bảng cấp trái cây")]
+    [TestCase("de", "Classic 0.97d: Tabelle der Fruchtstufen")]
+    [TestCase("zh-CN", "Classic 0.97d：果实等级表")]
+    public void ClassicFruitUpdateIsLocalized(string culture, string expectedName)
+    {
+        AssertLocalized(new ClassicFruitLevelTableUpdatePlugIn(), culture, expectedName);
+    }
+
     private static void AssertLocalized(UpdatePlugInBase updatePlugIn, string culture, string expectedName)
     {
         var previousCulture = CultureInfo.CurrentUICulture;

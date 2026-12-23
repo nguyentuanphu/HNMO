@@ -16,7 +16,8 @@ using HNMO.GameLogic.Views.NPC;
 /// </summary>
 /// <remarks>
 /// Its required items, price and results are configured in the <see cref="SimpleCraftingSettings"/>, like for other
-/// simple craftings. The number of successful mixes is counted in <see cref="DataModel.Entities.CastleSiegeData.LordsMixCount"/>:
+/// simple craftings. A mix is counted before it's paid, and the count is taken back
+/// when it doesn't succeed. The number of mixes is stored in <see cref="DataModel.Entities.CastleSiegeData.LordsMixCount"/>:
 /// per day, a count of an earlier day doesn't count (in the server's time zone); per siege cycle, the castle siege resets it
 /// when a siege ends.
 /// </remarks>
@@ -59,27 +60,33 @@ public class LordsMixCrafting : SimpleItemCraftingHandler
     }
 
     /// <summary>
-    /// Counts a successful Lord's Mix in the castle siege data and saves it.
+    /// Counts a Lord's Mix in the database, if the limit of the period isn't reached yet. Several game servers and
+    /// requests at the same time can't exceed the limit together.
     /// </summary>
     /// <param name="context">The castle siege context.</param>
     /// <param name="today">The current date, in the server's time zone.</param>
-    internal static async ValueTask CountSuccessfulMixAsync(CastleSiegeContext context, DateTime today)
+    /// <returns><c>true</c>, if the mix was counted; otherwise, <c>false</c>.</returns>
+    internal static async ValueTask<bool> TryReserveMixAsync(CastleSiegeContext context, DateTime today)
     {
-        await context.ExecutionLock.WaitAsync().ConfigureAwait(false);
-        try
-        {
-            // Another game server may have counted a mix since this one loaded the count.
-            await context.LoadLordsMixCountAsync().ConfigureAwait(false);
-            context.SiegeData.LordsMixCount = GetCurrentCount(context, today) + 1;
+        var limit = context.Configuration.LordsMixLimit;
+        using var persistenceContext = context.CreatePlayerContext();
+        return await persistenceContext.TryCountLordsMixAsync(
+                context.SiegeData.Id,
+                limit > 0 ? limit : int.MaxValue,
+                context.Configuration.LordsMixLimitPeriod == LordsMixLimitPeriod.Day,
+                ToStoredDate(today))
+            .ConfigureAwait(false);
+    }
 
-            // The calendar date of the server's time zone, stored with the UTC kind which the database requires.
-            context.SiegeData.LordsMixCountDate = DateTime.SpecifyKind(today.Date, DateTimeKind.Utc);
-            await context.SaveLordsMixCountAsync().ConfigureAwait(false);
-        }
-        finally
-        {
-            context.ExecutionLock.Release();
-        }
+    /// <summary>
+    /// Takes back a count of <see cref="TryReserveMixAsync"/>, because the mix didn't succeed.
+    /// </summary>
+    /// <param name="context">The castle siege context.</param>
+    /// <param name="today">The date with which the mix was counted.</param>
+    internal static async ValueTask ReleaseMixAsync(CastleSiegeContext context, DateTime today)
+    {
+        using var persistenceContext = context.CreatePlayerContext();
+        await persistenceContext.ReleaseLordsMixAsync(context.SiegeData.Id, ToStoredDate(today)).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -89,18 +96,29 @@ public class LordsMixCrafting : SimpleItemCraftingHandler
     }
 
     /// <inheritdoc />
-    protected override async ValueTask<List<Item>> CreateOrModifyResultItemsAsync(IList<CraftingRequiredItemLink> requiredItems, Player player, byte socketSlot, byte successRate)
+    protected override async ValueTask<(CraftingResult? Error, Func<ValueTask>? Release)> ReserveAsync(Player player)
     {
-        var resultItems = await base.CreateOrModifyResultItemsAsync(requiredItems, player, socketSlot, successRate).ConfigureAwait(false);
-        if (resultItems.Count > 0 && CastleSiegeContextResolver.GetContext(player) is { } context)
+        if (CastleSiegeContextResolver.GetContext(player) is not { } context)
         {
-            await CountSuccessfulMixAsync(context, GetToday(player)).ConfigureAwait(false);
+            return (CraftingResult.Failed, null);
         }
 
-        return resultItems;
+        var today = GetToday(player);
+        if (!await TryReserveMixAsync(context, today).ConfigureAwait(false))
+        {
+            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.LordsMixLimitReached)).ConfigureAwait(false);
+            return (CraftingResult.Failed, null);
+        }
+
+        return (null, () => ReleaseMixAsync(context, today));
     }
 
     private static DateTime GetToday(Player player) => TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, player.GameContext.ServerTimeZone).Date;
+
+    /// <summary>
+    /// Gets the calendar date of the server's time zone with the UTC kind, which the database requires.
+    /// </summary>
+    private static DateTime ToStoredDate(DateTime today) => DateTime.SpecifyKind(today.Date, DateTimeKind.Utc);
 
     private static async ValueTask<bool> IsLimitReachedAsync(CastleSiegeContext context, DateTime today)
     {

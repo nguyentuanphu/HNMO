@@ -129,9 +129,7 @@ internal class BuffItems : InitializerBase
             this.CreateItem(13, 81, 1, 1, () => ItemNames.TalismanOfGuardian, MagicEffectNumber.TalismanOfGuardian, DeathPenaltyTalismanSubType, TalismanDuration, false, Boost.Add(Stats.DeathPenaltyProtection, 1f)),
             this.CreateItem(13, 82, 1, 1, () => ItemNames.TalismanOfItemProtection, MagicEffectNumber.TalismanOfItemProtection, ItemProtectionTalismanSubType, TalismanDuration, false, Boost.Add(Stats.ItemDurabilityProtection, 1f)),
 
-            // The Gladiator's Honor, which can only be used in Vulcanus and only increases the experience there.
-            // The game client doesn't define its duration, so it lasts like a seal.
-            this.CreateItem(13, 95, 1, 1, () => ItemNames.GladiatorsHonor, MagicEffectNumber.GladiatorsHonor, GladiatorsHonorSubType, SealDuration, false, Boost.Add(Stats.VulcanusExperienceRate, GladiatorsHonorExperienceRate)),
+            this.CreateGladiatorsHonor(),
 
             // Auras, which increase the maximum by the character level.
             this.CreateItem(13, 104, 1, 1, () => ItemNames.MaxAgBoostAura, MagicEffectNumber.MaxAbilityBoostAura, 58, AuraDuration, false, Boost.PerLevel(Stats.MaximumAbility, 1f)),
@@ -157,6 +155,16 @@ internal class BuffItems : InitializerBase
         };
 
         return items.OfType<ItemDefinition>().ToList();
+    }
+
+    /// <summary>
+    /// Creates the Gladiator's Honor with its effect, if it doesn't exist yet. It can only be used in Vulcanus and only
+    /// increases the experience there. The game client doesn't define its duration, so it lasts like a seal.
+    /// </summary>
+    /// <returns>The created item; <c>null</c>, if it already exists.</returns>
+    internal ItemDefinition? CreateGladiatorsHonor()
+    {
+        return this.CreateItem(13, 95, 1, 1, () => ItemNames.GladiatorsHonor, MagicEffectNumber.GladiatorsHonor, GladiatorsHonorSubType, SealDuration, false, Boost.Add(Stats.VulcanusExperienceRate, GladiatorsHonorExperienceRate));
     }
 
     private ItemDefinition? CreateItem(byte group, short number, byte width, byte height, Expression<Func<string>> name, MagicEffectNumber effectNumber, byte subType, TimeSpan duration, bool stopByDeath, params Boost[] boosts)

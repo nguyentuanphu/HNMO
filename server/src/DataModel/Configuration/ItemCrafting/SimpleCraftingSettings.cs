@@ -121,7 +121,7 @@ public partial class SimpleCraftingSettings
     /// </summary>
     /// <remarks>
     /// Values above the <see cref="Items.ItemDefinition.MaximumSockets"/> of the item are never selected.
-    /// If <c>null</c>, the number is selected uniformly between 1 and the maximum sockets of the item, like for a drop.
+    /// If <c>null</c>, the result item gets no sockets.
     /// </remarks>
     public virtual WeightedValueTable? ResultItemSocketCountTable { get; set; }
 

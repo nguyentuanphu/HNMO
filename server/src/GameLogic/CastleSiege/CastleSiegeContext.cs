@@ -9,6 +9,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.CastleSiege.NPC;
 using HNMO.GameLogic.Views.CastleSiege;
+using HNMO.Persistence;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
@@ -377,6 +378,12 @@ public class CastleSiegeContext : IEventStateProvider
             this.SiegeData.LordsMixCountDate = persistentData.LordsMixCountDate;
         }
     }
+
+    /// <summary>
+    /// Creates a new persistence context for the operations of the <see cref="IPlayerContext"/> on the castle siege data.
+    /// </summary>
+    /// <returns>The created context, which has to be disposed by the caller.</returns>
+    internal IPlayerContext CreatePlayerContext() => this._gameContext.PersistenceContextProvider.CreateNewPlayerContext(this._gameContext.Configuration);
 
     /// <summary>
     /// Saves only the Lord's Mix count and its date. <see cref="SaveOwnerAsync"/> doesn't save them, so that the owner

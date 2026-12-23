@@ -17,8 +17,7 @@ using HNMO.Persistence.Initialization.VersionSeasonSix.Items;
 /// </summary>
 /// <remarks>
 /// The number, the required items and the price are the ones of the Season 6 client (mix 18 of the castle senior).
-/// The result list is the one of a fan guide (guiamuonline.com/lordmix, 2010) which matches mixes of Global MU Online
-/// in videos of 2013 to 2019: excellent weapons and armor with two to four excellent options, and a few normal ones.
+/// The result list is the one of a fan guide of 2010 which matches mixes in videos of 2013 to 2019: excellent weapons and armor with two to four excellent options, and a few normal ones.
 /// Rage Fighter items aren't in that list.
 /// </remarks>
 internal static class LordsMix

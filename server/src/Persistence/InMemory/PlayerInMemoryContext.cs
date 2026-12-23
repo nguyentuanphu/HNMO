@@ -20,6 +20,7 @@ public class PlayerInMemoryContext : InMemoryContext, IPlayerContext
     // All contexts of one in-memory database share this lock / fixed-size lock stripe table.
     private static readonly ConditionalWeakTable<InMemoryRepositoryProvider, AsyncLock> LinkLocks = new();
     private static readonly ConditionalWeakTable<InMemoryRepositoryProvider, AsyncLock[]> AccountCoinLocks = new();
+    private static readonly ConditionalWeakTable<InMemoryRepositoryProvider, AsyncLock> LordsMixLocks = new();
 
     /// <summary>
     /// Initializes a new instance of the <see cref="PlayerInMemoryContext"/> class.
@@ -494,6 +495,39 @@ public class PlayerInMemoryContext : InMemoryContext, IPlayerContext
                               || (binding.GuildId == allianceMasterGuildId && binding.Scope == DataModel.Entities.GuildChatScope.Alliance))
             .Cast<DataModel.Entities.GuildChatBinding>()
             .ToList();
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<bool> TryCountLordsMixAsync(Guid siegeDataId, int limit, bool isLimitPerDay, DateTime day, CancellationToken cancellationToken = default)
+    {
+        using var l = await LordsMixLocks.GetValue(this.Provider, _ => new AsyncLock()).LockAsync(cancellationToken).ConfigureAwait(false);
+        if (await this.GetByIdAsync<CastleSiegeData>(siegeDataId, cancellationToken).ConfigureAwait(false) is not { } data)
+        {
+            return false;
+        }
+
+        var count = isLimitPerDay && data.LordsMixCountDate != day ? 0 : data.LordsMixCount;
+        if (count >= limit)
+        {
+            return false;
+        }
+
+        data.LordsMixCount = count + 1;
+        data.LordsMixCountDate = day;
+        await this.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask ReleaseLordsMixAsync(Guid siegeDataId, DateTime day, CancellationToken cancellationToken = default)
+    {
+        using var l = await LordsMixLocks.GetValue(this.Provider, _ => new AsyncLock()).LockAsync(cancellationToken).ConfigureAwait(false);
+        if (await this.GetByIdAsync<CastleSiegeData>(siegeDataId, cancellationToken).ConfigureAwait(false) is { LordsMixCount: > 0 } data
+            && data.LordsMixCountDate == day)
+        {
+            data.LordsMixCount--;
+            await this.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
     }
 
     /// <inheritdoc />

@@ -83,6 +83,90 @@ internal class FruitCraftingTest
         Assert.That(settings.ResultItems.Single().RandomMaximumLevel, Is.EqualTo(2));
     }
 
+    /// <summary>
+    /// Tests that the update repairs the fruit crafting of every chaos machine of a server which has two of them.
+    /// </summary>
+    [Test]
+    public async Task UpdateSupportsTwoChaosMachinesAsync()
+    {
+        var (context, gameConfiguration) = await CreateSeason6ConfigurationAsync().ConfigureAwait(false);
+        using var _ = context;
+        var crafting = GetFruitCrafting(gameConfiguration);
+        crafting.SimpleCraftingSettings!.ResultItemLevelTable = null;
+        var secondCrafting = context.CreateNew<ItemCrafting>();
+        secondCrafting.Number = FruitCraftingNumber;
+        secondCrafting.ItemCraftingHandlerClassName = string.Empty;
+        secondCrafting.SimpleCraftingSettings = context.CreateNew<SimpleCraftingSettings>();
+        var secondFruit = context.CreateNew<ItemCraftingResultItem>();
+        secondFruit.ItemDefinition = crafting.SimpleCraftingSettings.ResultItems.Single().ItemDefinition;
+        secondCrafting.SimpleCraftingSettings.ResultItems.Add(secondFruit);
+        var secondMachine = context.CreateNew<MonsterDefinition>();
+        secondMachine.NpcWindow = NpcWindow.ChaosMachine;
+        secondMachine.ItemCraftings.Add(secondCrafting);
+        gameConfiguration.Monsters.Add(secondMachine);
+
+        await ApplyFromFirstVersionAsync(context, gameConfiguration).ConfigureAwait(false);
+
+        AssertFruitCrafting(crafting);
+        AssertFruitCrafting(secondCrafting);
+    }
+
+    /// <summary>
+    /// Tests that the update does nothing on a server without a chaos machine or without the fruit crafting.
+    /// </summary>
+    /// <param name="hasMachine">Whether there is a chaos machine.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task UpdateSupportsAMissingFruitCraftingAsync(bool hasMachine)
+    {
+        var (context, gameConfiguration) = await CreateSeason6ConfigurationAsync().ConfigureAwait(false);
+        using var _ = context;
+        var machine = gameConfiguration.Monsters.Single(m => m.NpcWindow == NpcWindow.ChaosMachine);
+        machine.ItemCraftings.Remove(GetFruitCrafting(gameConfiguration));
+        machine.NpcWindow = hasMachine ? NpcWindow.ChaosMachine : NpcWindow.Undefined;
+
+        Assert.That(async () => await ApplyFromFirstVersionAsync(context, gameConfiguration).ConfigureAwait(false), Throws.Nothing);
+    }
+
+    /// <summary>
+    /// Tests that the update only changes the levels of the fruits, not the ones of other results of the server owner.
+    /// </summary>
+    /// <param name="hasFruit">Whether the crafting still creates fruits.</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task UpdateKeepsLevelsOfOtherResultsAsync(bool hasFruit)
+    {
+        var (context, gameConfiguration) = await CreateSeason6ConfigurationAsync().ConfigureAwait(false);
+        using var _ = context;
+        var settings = GetFruitCrafting(gameConfiguration).SimpleCraftingSettings!;
+        settings.ResultItemLevelTable = null;
+        var fruit = settings.ResultItems.Single();
+        fruit.RandomMaximumLevel = 0;
+        var ownResult = context.CreateNew<ItemCraftingResultItem>();
+        ownResult.ItemDefinition = gameConfiguration.Items.First(i => i is { Group: 0, Number: 0 });
+        ownResult.RandomMinimumLevel = 7;
+        ownResult.RandomMaximumLevel = 9;
+        settings.ResultItems.Add(ownResult);
+        if (!hasFruit)
+        {
+            settings.ResultItems.Remove(fruit);
+        }
+
+        await ApplyFromFirstVersionAsync(context, gameConfiguration).ConfigureAwait(false);
+
+        Assert.That(ownResult.RandomMinimumLevel, Is.EqualTo(7));
+        Assert.That(ownResult.RandomMaximumLevel, Is.EqualTo(9));
+        Assert.That(settings.ResultItemLevelTable, hasFruit ? Is.Not.Null : Is.Null);
+        Assert.That(fruit.RandomMaximumLevel, Is.EqualTo(hasFruit ? 4 : 0));
+    }
+
+    private static async Task ApplyFromFirstVersionAsync(IContext context, GameConfiguration gameConfiguration)
+    {
+        var update = new FixChaosMixesPlugInSeason6();
+        (await GetInstalledEntryAsync(context, update).ConfigureAwait(false)).Version = 1;
+        await update.ApplyUpdateAsync(context, gameConfiguration).ConfigureAwait(false);
+    }
+
     private static void AssertFruitCrafting(ItemCrafting crafting)
     {
         var settings = crafting.SimpleCraftingSettings!;

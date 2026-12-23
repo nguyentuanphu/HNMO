@@ -407,6 +407,27 @@ public interface IPlayerContext : IContext
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Atomically counts one Lord's Mix in the castle siege data, if the limit isn't reached yet. The limit holds for
+    /// all game servers which use the same database.
+    /// </summary>
+    /// <param name="siegeDataId">The identifier of the castle siege data.</param>
+    /// <param name="limit">The maximum count.</param>
+    /// <param name="isLimitPerDay">If set to <c>true</c>, a count of another day starts again at zero.</param>
+    /// <param name="day">The calendar date of the mix, with the UTC kind.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns><c>true</c>, if the mix was counted; <c>false</c>, if the limit is reached.</returns>
+    ValueTask<bool> TryCountLordsMixAsync(Guid siegeDataId, int limit, bool isLimitPerDay, DateTime day, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Atomically takes back one count of <see cref="TryCountLordsMixAsync"/>, if the count still belongs to its day.
+    /// </summary>
+    /// <param name="siegeDataId">The identifier of the castle siege data.</param>
+    /// <param name="day">The calendar date with which the mix was counted.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The task.</returns>
+    ValueTask ReleaseLordsMixAsync(Guid siegeDataId, DateTime day, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Atomically consumes an unexpired link code and replaces the user's previous link.
     /// A rejected code must leave every existing link unchanged.
     /// </summary>

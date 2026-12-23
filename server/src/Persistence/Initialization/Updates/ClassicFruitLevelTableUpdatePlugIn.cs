@@ -17,21 +17,15 @@ using HNMO.PlugIns;
 /// existing Classic database would have the level 0.
 /// </remarks>
 [PlugIn]
-[Display(Name = PlugInName, Description = PlugInDescription)]
+[Display(Name = nameof(PlugInResources.ClassicFruitLevelTableUpdatePlugIn_Name), Description = nameof(PlugInResources.ClassicFruitLevelTableUpdatePlugIn_Description), ResourceType = typeof(PlugInResources))]
 [Guid("5B0E3C1A-9F6D-4E27-8D43-2C7A61F0B597")]
 public class ClassicFruitLevelTableUpdatePlugIn : UpdatePlugInBase
 {
-    /// <summary>The plug-in name.</summary>
-    internal const string PlugInName = "Classic 0.97d: fruit level table";
-
-    /// <summary>The plug-in description.</summary>
-    internal const string PlugInDescription = "Moves the chances of the fruit levels (0 to 4) of the fruit crafting from the code into a table which can be changed in the admin panel. The chances stay the same.";
+    /// <inheritdoc />
+    public override string Name => PlugInResources.ClassicFruitLevelTableUpdatePlugIn_Name;
 
     /// <inheritdoc />
-    public override string Name => PlugInName;
-
-    /// <inheritdoc />
-    public override string Description => PlugInDescription;
+    public override string Description => PlugInResources.ClassicFruitLevelTableUpdatePlugIn_Description;
 
     /// <inheritdoc />
     public override string DataInitializationKey => Version097d.DataInitialization.Id;
@@ -45,11 +39,7 @@ public class ClassicFruitLevelTableUpdatePlugIn : UpdatePlugInBase
     /// <inheritdoc />
     protected override ValueTask ApplyAsync(IContext context, GameConfiguration gameConfiguration)
     {
-        if (gameConfiguration.Monsters.FirstOrDefault(m => m.NpcWindow == NpcWindow.ChaosMachine) is { } chaosGoblin)
-        {
-            FixChaosMixesPlugInSeason6.ApplyFruitCraftingUpdate(context, gameConfiguration, chaosGoblin.ItemCraftings);
-        }
-
+        FixChaosMixesPlugInSeason6.ApplyFruitCraftingUpdate(context, gameConfiguration);
         return ValueTask.CompletedTask;
     }
 }

@@ -555,4 +555,10 @@
   <data name="AddGladiatorsHonorUpdatePlugIn_Name" xml:space="preserve">
     <value>添加角斗士的荣耀</value>
   </data>
+  <data name="ClassicFruitLevelTableUpdatePlugIn_Name" xml:space="preserve">
+    <value>Classic 0.97d：果实等级表</value>
+  </data>
+  <data name="ClassicFruitLevelTableUpdatePlugIn_Description" xml:space="preserve">
+    <value>将果实合成的果实等级（0 到 4）概率从代码移到可在管理面板中修改的表格中。概率保持不变。</value>
+  </data>
 </root>

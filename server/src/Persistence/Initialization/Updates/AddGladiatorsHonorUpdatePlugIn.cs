@@ -35,15 +35,19 @@ public class AddGladiatorsHonorUpdatePlugIn : UpdatePlugInBase
 
     /// <inheritdoc />
     /// <remarks>
-    /// The item gets the item rule flags, and it's created by the initializer of the buff items.
+    /// The item gets the item rule flags, and it's created by the initializer of the buff items. Other buff items aren't
+    /// created again, because the server owner may have deleted them.
     /// </remarks>
     public override IEnumerable<UpdateDependency> DependsOn => [typeof(AddItemRuleFlagsPlugIn).GUID, typeof(AddBuffItemsUpdatePlugIn).GUID];
 
     /// <inheritdoc />
     protected override ValueTask ApplyAsync(IContext context, GameConfiguration gameConfiguration)
     {
-        var addedItems = new BuffItems(context, gameConfiguration).CreateItems();
-        ItemRules.Apply(addedItems);
+        if (new BuffItems(context, gameConfiguration).CreateGladiatorsHonor() is { } addedItem)
+        {
+            ItemRules.Apply([addedItem]);
+        }
+
         return ValueTask.CompletedTask;
     }
 }
