@@ -153,6 +153,7 @@ internal sealed class SkillListTests : ConsumptionTestBase
     [TestCase(10, 5, 20, 20, 5)]
     [TestCase(10, 0, 2, 2, 0)]
     [TestCase(10, 5, 0, 0, 5, "root")]
+    [TestCase(10, 5, 0, 0, 5, "rank")]
     [TestCase(10, 5, 0, 0, 5, "class")]
     [TestCase(10, 5, 0, 0, 5, "master")]
     [TestCase(10, 5, 0, 0, 5, "required")]
@@ -162,7 +163,7 @@ internal sealed class SkillListTests : ConsumptionTestBase
     {
         this.World.Class.IsMasterClass = refusal != "master";
         this.World.Realm = refusal == "realm" ? RealmKind.Classic : RealmKind.SeasonSix;
-        var (first, second) = (this.Master(301, 1), this.Master(302, 2));
+        var (first, second) = (this.Master(301, refusal == "rank" ? (byte)2 : (byte)1), this.Master(302, 2));
         second.MasterDefinition!.MinimumLevel = 2;
         switch (refusal)
         {
@@ -205,6 +206,23 @@ internal sealed class SkillListTests : ConsumptionTestBase
         await this.Player.RemoveFromGameAsync().ConfigureAwait(false);
         await new AddMasterPointAction().AddMasterPointAsync(this.Player, 301).ConfigureAwait(false);
         Assert.That(character.MasterLevelUpPoints, Is.EqualTo(1));
+    }
+
+    /// <summary>The definition says how the value of a passive skill counts.</summary>
+    [Test]
+    public async Task FactorAsync()
+    {
+        this.World.Class.IsMasterClass = true;
+        var skill = this.Master(301, 1, type: SkillType.PassiveBoost);
+        (skill.MasterDefinition!.TargetAttribute, skill.MasterDefinition.Aggregation) = (ModelBuilder.Stored(Stats.MaximumHealth), AggregateType.Multiplicate);
+        var character = this.World.Character();
+        character.MasterLevelUpPoints = 1;
+        await this.ReplaceAsync(character, true).ConfigureAwait(false);
+        this.Player.Attributes!.AddElement(new SimpleElement(100, AggregateType.AddRaw), Stats.MaximumHealth);
+        var before = this.Maximum().Health;
+        await new AddMasterPointAction().AddMasterPointAsync(this.Player, 301).ConfigureAwait(false);
+        Assert.That((before, this.Maximum().Health), Is.EqualTo((before, before * 2)));
+        Assert.That(before, Is.GreaterThanOrEqualTo(100));
     }
 
     /// <summary>A scroll teaches its skill once. The class and the values of the character must be enough.</summary>
