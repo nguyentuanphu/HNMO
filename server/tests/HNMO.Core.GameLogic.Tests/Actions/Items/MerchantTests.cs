@@ -16,6 +16,7 @@ using HNMO.GameLogic.Properties;
 using HNMO.GameLogic.Tests.Bridge;
 using HNMO.GameLogic.Tests.Players;
 using HNMO.Interfaces;
+using HNMO.Persistence;
 using Model = HNMO.Persistence.BasicModel;
 
 /// <summary>Tests what players buy from merchants, sell to them and let them repair.</summary>
@@ -57,7 +58,10 @@ internal class MerchantTests : ActionTestBase
         Assert.That(await taxes.TryPayChaosCostAsync(this.Player, 2).ConfigureAwait(false), Is.False);
         Assert.That(await taxes.TryPayStoreCostAsync(this.Player, -5).ConfigureAwait(false), Is.False);
         Assert.That(await taxes.TryPayStoreCostAsync(this.Player, 1L << 32).ConfigureAwait(false), Is.False);
-        Assert.That((this.Player.Money, received), Is.EqualTo((1, 9L)));
+        this.Money = int.MaxValue;
+        Assert.That(await taxes.TryPayStoreCostAsync(this.Player, 1L << 32).ConfigureAwait(false), Is.False);
+        Assert.That(await taxes.TryPayStoreCostAsync(this.Player, int.MaxValue).ConfigureAwait(false), Is.False);
+        Assert.That((this.Player.Money, received), Is.EqualTo((int.MaxValue, 9L)));
     }
 
     /// <summary>Nothing is bought or paid if something is missing. The player learns why.</summary>
@@ -128,14 +132,44 @@ internal class MerchantTests : ActionTestBase
         Assert.That(plugIn.Sales, Is.EqualTo(new[] { ((ItemDefinition?)kind, (double)durability, npc) }));
     }
 
+    /// <summary>A sold item is deleted for good.</summary>
+    [Test]
+    public async Task SoldItemIsDeletedAsync()
+    {
+        var provider = await this.ReplacePlayerAsync().ConfigureAwait(false);
+        this.World.Configuration.MaximumInventoryMoney = 10_000;
+        await this.AddAsync(Bag, this.Equipment(), 50).ConfigureAwait(false);
+        await this.TalkToMerchantAsync().ConfigureAwait(false);
+        provider.Log.Clear();
+        await new SellItemToNpcAction().SellItemAsync(this.Player, Bag).ConfigureAwait(false);
+        Assert.That(provider.Log, Is.EqualTo(new[] { nameof(IContext.DeleteAsync) }));
+    }
+
+    /// <summary>An item whose value was set below zero is sold for nothing.</summary>
+    [Test]
+    public async Task ValueBelowZeroAsync()
+    {
+        var kind = this.Equipment();
+        (kind.Value, kind.DropLevel) = (-500, 0);
+        await this.AddAsync(Bag, kind, 50).ConfigureAwait(false);
+        await this.TalkToMerchantAsync().ConfigureAwait(false);
+        await new SellItemToNpcAction().SellItemAsync(this.Player, Bag).ConfigureAwait(false);
+        Assert.That(this.Player.Money, Is.GreaterThanOrEqualTo(500));
+    }
+
     /// <summary>What can't be sold stays.</summary>
     /// <param name="reason">The reason.</param>
     [Test]
-    public async Task NotSoldAsync([Values("worn", "empty", "unsellable", "bound", "locked", "maximum", "dialog", "other dialog", "dead", "outlaw", "price")] string reason)
+    public async Task NotSoldAsync([Values("worn", "pentagram", "empty", "unsellable", "bound", "locked", "maximum", "dialog", "other dialog", "dead", "outlaw", "price")] string reason)
     {
         this.World.Configuration.MaximumInventoryMoney = reason == "maximum" ? 1499 : 1500;
-        var kind = this.Equipment();
-        var slot = reason == "worn" ? (byte)0 : Bag;
+        var kind = this.Equipment(reason == "pentagram" ? EquipmentSlots.PentagramSlot : (byte)0);
+        var slot = reason switch
+        {
+            "worn" => (byte)0,
+            "pentagram" => EquipmentSlots.PentagramSlot,
+            _ => Bag,
+        };
         var item = await this.AddAsync(slot, kind, 50).ConfigureAwait(false);
         if (reason != "dialog")
         {
@@ -214,7 +248,7 @@ internal class MerchantTests : ActionTestBase
     /// <summary>Not everything can be repaired by everybody.</summary>
     /// <param name="reason">Why it can't.</param>
     [Test]
-    public async Task NotRepairedAsync([Values("money", "unrepairable", "amount", "ammunition", "pet", "pet at a merchant", "outlaw", "vault", "dead", "empty")] string reason)
+    public async Task NotRepairedAsync([Values("money", "unrepairable", "amount", "ammunition", "pet", "pet at a merchant", "outlaw", "vault", "dead", "asked", "empty")] string reason)
     {
         this.Money = reason == "money" ? 659 : 660;
         var kind = reason == "amount" ? this.Kind() : this.Equipment();
@@ -241,6 +275,11 @@ internal class MerchantTests : ActionTestBase
             await this.KillAsync().ConfigureAwait(false);
         }
 
+        else if (reason == "asked")
+        {
+            await this.Player.PlayerState.TryAdvanceToAsync(PlayerState.PartyRequest).ConfigureAwait(false);
+        }
+
         this.Views.TakeLog();
         var money = this.Player.Money;
         await new ItemRepairAction().RepairItemAsync(this.Player, (byte)(reason == "empty" ? Bag + 1 : Bag)).ConfigureAwait(false);
@@ -249,7 +288,7 @@ internal class MerchantTests : ActionTestBase
         {
             "money" => new[] { TooPoor },
             "outlaw" => [$"BlueNormal: {PlayerMessage.PlayerKillersCantUseNpcShops}"],
-            "vault" or "dead" or "empty" => [],
+            "vault" or "dead" or "asked" or "empty" => [],
             _ => [$"BlueNormal: {PlayerMessage.ItemCannotBeRepaired}"],
         }));
     }

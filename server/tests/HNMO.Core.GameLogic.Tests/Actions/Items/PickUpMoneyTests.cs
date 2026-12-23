@@ -137,6 +137,10 @@ internal class PickUpMoneyTests : ActionTestBase
         var drop = await this.DropAsync(1, new(100, 100), null).ConfigureAwait(false);
         await this.PickUpAsync(this.Player, drop).ConfigureAwait(false);
         Assert.That(this.World.FirstMap.GetDrop(drop.Id), Is.EqualTo(drop), "Nobody got anything.");
+
+        this.Player.Inventory!.ItemStorage.Money = 1100;
+        await this.PickUpAsync(this.Player, drop).ConfigureAwait(false);
+        Assert.That(this.Player.Money, Is.EqualTo(1100), "The maximum was lowered. Nothing is taken away.");
     }
 
     /// <summary>The party shares by the experience which each one got. What one can't take isn't given to the others.</summary>

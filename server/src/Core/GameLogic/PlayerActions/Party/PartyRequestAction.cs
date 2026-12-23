@@ -25,7 +25,7 @@ public class PartyRequestAction
     /// </remarks>
     public async ValueTask HandlePartyRequestAsync(Player player, Player toRequest)
     {
-        if (player == toRequest || player.IsInDuel || toRequest.IsInDuel)
+        if (player == toRequest)
         {
             return;
         }
@@ -38,6 +38,11 @@ public class PartyRequestAction
             {
                 return;
             }
+        }
+
+        if (player.IsInDuel || toRequest.IsInDuel)
+        {
+            return;
         }
 
         if (toRequest.Party is not null || toRequest.LastPartyRequester is not null)
