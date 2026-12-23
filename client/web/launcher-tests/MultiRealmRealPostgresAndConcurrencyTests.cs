@@ -1731,6 +1731,8 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
                 static void AppendEvent(string path, string line) {
                     for (int attempt = 0; attempt < 100; attempt++) {
                         try {
+                            // Only FileShare.None keeps a second writer out on Linux too; two servers stopping at once lost a line.
+                            using (var gate = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
                             using (var fs = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read))
                             using (var sw = new StreamWriter(fs, Encoding.UTF8)) {
                                 sw.WriteLine(line);
