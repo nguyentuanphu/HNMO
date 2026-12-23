@@ -10,7 +10,7 @@ const source = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
 /** What each `if` on a key asks for: the key, and whether each modifier must be down (true), up (false) or doesn't matter. */
 function shortcuts() {
   const found = [];
-  source.split('\n').forEach((line, index) => {
+  source.split(/\r?\n/).forEach((line, index) => {
     const key = /event\.key(?:\.toLowerCase\(\))? === '([a-z]|F\d+)'/.exec(line);
     if (!key || !/toggle\(\)|toggleGuide|toggleTab|\{$/.test(line)) return;
     const modifier = (name) => line.includes(`!event.${name}`) ? false : line.includes(`event.${name}`) ? true : undefined;

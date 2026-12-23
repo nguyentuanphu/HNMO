@@ -982,6 +982,8 @@ interface Realm {
   id: number;
   description?: string;
   season?: "s6" | "s9" | "classic" | "arena";
+  /** The season whose own program sent this entry; empty for the main program (its worlds may be of another season). */
+  program?: "s6" | "s9" | "classic" | "arena";
   vipOnly?: boolean;
   pvpEnabled?: boolean;
   players: number;
@@ -1008,6 +1010,8 @@ interface WorldGroup {
   worldId: string;
   /** "s6" or "s9"; a server from before worlds had a season sends none (Season 6.3). */
   season?: string;
+  /** As Realm.program. */
+  program?: string;
   seasonBadge?: string;
   nameEn: string;
   nameVi: string;
@@ -1272,7 +1276,9 @@ function render(): void {
       const optgroup = document.createElement("optgroup");
       optgroup.label = worldName;
       for (const srv of world.servers) {
-        optgroup.append(new Option(`${worldName} · ${world.seasonBadge ?? "S6.3"} · ${t("all")} ${serverNumber(srv.id)}`, serverKey(world.season, srv.id)));
+        const option = new Option(`${worldName} · ${world.seasonBadge ?? "S6.3"} · ${t("all")} ${serverNumber(srv.id)}`, serverKey(world.season, srv.id));
+        option.dataset.program = world.program ?? "";
+        optgroup.append(option);
       }
       select.add(optgroup);
 
@@ -1319,6 +1325,7 @@ function render(): void {
   } else {
     for (const realm of snapshot?.servers ?? []) {
       const option = new Option(`${t("all")} ${serverNumber(realm.id)}`, serverKey(realm.season, realm.id));
+      option.dataset.program = realm.program ?? "";
       select.add(option);
     }
   }
@@ -1406,12 +1413,12 @@ async function refresh(): Promise<void> {
               if (!extraRes.ok) return;
               const extra = (await extraRes.json()) as Snapshot;
               if (Array.isArray(extra?.servers)) {
-                for (const s of extra.servers) extraServers.push({ ...s, season: extraKey });
+                for (const s of extra.servers) extraServers.push({ ...s, season: extraKey, program: extraKey });
               }
               if (Array.isArray(extra?.worlds)) {
                 for (const w of extra.worlds) {
                   if (!mergedWorlds.some((existing) => existing.worldId === w.worldId && (existing.season ?? "s6") === extraKey)) {
-                    mergedWorlds.push({ ...w, season: extraKey });
+                    mergedWorlds.push({ ...w, season: extraKey, program: extraKey });
                   }
                 }
               }

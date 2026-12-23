@@ -189,7 +189,7 @@ const NARROW_CSS = `
 #group_col { min-width: max-content; }
 /* A long world's text may take the whole screen, past the panel. */
 .narrow #group_col { min-width: 0; max-width: calc(100vw - ${2 * SCREEN_MARGIN}px); }
-.groups-wide .server-group-btn { width: var(--group-btn-width); }
+.groups-wide .server-group-btn { width: var(--group-btn-width); max-width: none; }
 .groups-wide .server-group-btn .button-label { font-size: calc(1em * var(--group-text-scale, 1)); }
 `;
 
