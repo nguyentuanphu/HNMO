@@ -5,6 +5,8 @@
 namespace HNMO.GameLogic;
 
 using HNMO.GameLogic.GuildWar;
+using HNMO.GameLogic.PlayerActions.Guild;
+using HNMO.GameLogic.Views.Guild;
 using HNMO.Interfaces;
 
 /// <content>The guild of the character.</content>
@@ -12,6 +14,7 @@ public partial class Player
 {
     private volatile GuildMemberStatus? _guildStatus;
     private volatile GuildWarContext? _guildWarContext;
+    private GuildRelationshipQuestion? _guildRelationshipQuestion;
 
     /// <summary>
     /// Gets or sets the guild and the position of the character; <c>null</c> without a guild. The guild server tells it after the
@@ -52,6 +55,18 @@ public partial class Player
     /// <summary>Gets a value indicating whether the player fights in a war between guilds, or is asked for one, or has asked.</summary>
     public bool IsInGuildWar => this._guildWarContext is { State: not GuildWarState.Ended };
 
+    /// <summary>Gets a value indicating whether another guild master waits for an answer about a relation of the guilds.</summary>
+    internal bool HasGuildRelationshipQuestion
+    {
+        get
+        {
+            lock (this._lock)
+            {
+                return this._guildRelationshipQuestion is { IsOpen: true };
+            }
+        }
+    }
+
     /// <summary>Gets a value indicating whether the player leads a guild.</summary>
     internal bool IsGuildMaster => this._guildStatus?.Position == GuildPosition.GuildMaster;
 
@@ -66,6 +81,41 @@ public partial class Player
     /// <returns><c>true</c> if so.</returns>
     public bool IsGuildRival(Player other)
         => this._guildStatus is { } own && other._guildStatus is { } status && this.GameContext is IGameServerContext server && server.AreGuildsRival(own.GuildId, status.GuildId);
+
+    /// <summary>Notes the question of another guild master, if there is no other one.</summary>
+    /// <param name="question">The question.</param>
+    /// <returns><c>true</c>, if the player can be asked.</returns>
+    internal bool TryAskForGuildRelationship(GuildRelationshipQuestion question)
+    {
+        lock (this._lock)
+        {
+            if (this._guildRelationshipQuestion is { IsOpen: true } || !this.IsGuildMaster)
+            {
+                return false;
+            }
+
+            this._guildRelationshipQuestion = question;
+            return true;
+        }
+    }
+
+    /// <summary>Gets the question of another guild master and forgets it.</summary>
+    /// <param name="relationshipType">The kind of relation which the answer names.</param>
+    /// <param name="requestType">Whether it should begin or end, as the answer says.</param>
+    /// <returns>The question; <c>null</c> if there is no such one.</returns>
+    internal GuildRelationshipQuestion? TakeGuildRelationshipQuestion(GuildRelationshipType relationshipType, GuildRelationshipRequestType requestType)
+    {
+        lock (this._lock)
+        {
+            if (this._guildRelationshipQuestion is not { IsOpen: true } question || question.RelationshipType != relationshipType || question.RequestType != requestType)
+            {
+                return null;
+            }
+
+            this._guildRelationshipQuestion = null;
+            return question;
+        }
+    }
 
     /// <summary>Enters a war between guilds. Only the war calls it.</summary>
     /// <param name="context">The war.</param>

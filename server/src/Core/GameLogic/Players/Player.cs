@@ -1393,6 +1393,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             this.BackupInventory = null;
             this.LastPartyRequester = null;
             this.LastGuildRequester = null;
+            this._guildRelationshipQuestion = null;
             this._guildStatus = null;
             this._guildWarContext = null;
             this.TradeSession = null;

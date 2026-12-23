@@ -31,6 +31,7 @@ internal class PlugInPointIdTests
         [typeof(IMonsterItemDroppedPlugIn)] = "0AA658CC-0716-455E-800F-7275EEAD6752",
         [typeof(IGuildCreatingPlugIn)] = "2D7F5B19-E863-4C21-8A4D-9F0C3E6B7D58",
         [typeof(IGuildJoinRequestingPlugIn)] = "8E4A1D63-2C95-4B07-A3F8-6D2B9E5C1A70",
+        [typeof(IGuildRelationshipRequestingPlugIn)] = "7D2C6A5F-91E4-4B38-8C0B-52F7A3E61D94",
         [typeof(IPartyRequestingPlugIn)] = "5B9E2C81-4A37-4F60-9D12-8C3E7A1B6F24",
         [typeof(IMonsterItemDropPlugIn)] = "2E90D8A9-96BD-41FF-82B9-7A9D97CE817E",
         [typeof(IMonsterMoneyDroppedPlugIn)] = "6F2B8C1D-5E4A-4F9B-A3D7-0C1E2B3A4D5F",

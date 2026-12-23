@@ -11,7 +11,7 @@ using HNMO.Interfaces;
 /// <content>What the client is told about guilds.</content>
 internal sealed partial class PlayerViews : IShowGuildCreateResultPlugIn, IShowGuildCreationDialogPlugIn, IShowGuildInfoPlugIn, IShowGuildListPlugIn,
     IGuildKickResultPlugIn, IGuildJoinResponsePlugIn, IShowGuildJoinRequestPlugIn, IShowGuildWarRequestPlugIn, IShowShowGuildWarRequestResultPlugIn,
-    IShowGuildWarDeclaredPlugIn, IGuildWarScoreUpdatePlugIn, IShowGuildWarResultPlugIn
+    IShowGuildWarDeclaredPlugIn, IGuildWarScoreUpdatePlugIn, IShowGuildWarResultPlugIn, IGuildRelationshipChangeResultPlugIn, IShowGuildRelationshipRequestPlugIn
 {
     /// <inheritdoc />
     public ValueTask ShowGuildCreateResultAsync(GuildCreateErrorDetail errorDetail) => this.Write($"guild {errorDetail}");
@@ -53,4 +53,16 @@ internal sealed partial class PlayerViews : IShowGuildCreateResultPlugIn, IShowG
 
     /// <inheritdoc />
     public ValueTask ShowResultAsync(string hostileGuildName, GuildWarResult result) => this.Write($"{result} against {hostileGuildName}");
+
+    /// <inheritdoc />
+    public ValueTask ShowResultAsync(GuildRelationshipType relationshipType, GuildRelationshipRequestType requestType, GuildRelationshipChangeResultType resultType, ushort? guildMasterId)
+        => this.Write($"{requestType} {relationshipType} {resultType} {guildMasterId}".TrimEnd());
+
+    /// <inheritdoc />
+    public ValueTask ShowRemoveResultAsync(bool result, GuildRelationshipType relationshipType = GuildRelationshipType.Alliance, GuildRelationshipRequestType requestType = GuildRelationshipRequestType.Leave)
+        => this.Write($"{requestType} {relationshipType} {result}");
+
+    /// <inheritdoc />
+    public ValueTask ShowRequestAsync(Player requestingGuildMaster, GuildRelationshipType relationshipType, GuildRelationshipRequestType requestType)
+        => this.Write($"{requestType} {relationshipType} with {requestingGuildMaster.Name}?");
 }
