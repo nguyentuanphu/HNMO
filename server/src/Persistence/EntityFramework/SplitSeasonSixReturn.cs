@@ -21,7 +21,7 @@ using Npgsql;
 /// </summary>
 /// <remarks>
 /// The shared database keeps what was its own in the new mode: the accounts with their passwords, states and coins, the
-/// coins which are still to be paid, bans and e-mails. All else comes from the realm's database. An account which was
+/// coins which are still to be paid, bans and e-mails, and its part of the activity log. All else comes from the realm's database. An account which was
 /// created in the new mode has another id there, so the rows get the id of the shared account of the same name.
 /// Nothing is lost: both databases are kept as old copies.
 /// </remarks>
@@ -37,7 +37,14 @@ public static class SplitSeasonSixReturn
     /// <summary>The rows of features which the shared database owns in the new mode.</summary>
     private static readonly string SharedFeatureSql =
         "(feature IN (" + string.Join(", ", SplitSeasonSixMigrator.SharedOnlyFeatures.Select(static f => $"'{f}'"))
-        + ") OR feature LIKE 'moderation.%' OR feature LIKE 'website.email.%')";
+        + ", 'host.setupChecklist') OR feature LIKE 'moderation.%' OR feature LIKE 'website.email.%')";
+
+    /// <summary>
+    /// The rows which the Shared Host wrote since the move and Season 6.3 doesn't have, first of all its part of the activity
+    /// log: they stay. An older row which Season 6.3 doesn't have was deleted there.
+    /// </summary>
+    private const string WrittenSinceMoveSql =
+        "t.updated_at_utc > (SELECT m.started_at_utc FROM hnmo.hnmo_split_migration m WHERE m.migration_id = '" + SplitSeasonSixMigrator.MigrationId + "')";
 
     /// <summary>Brings the world back. All programs of the games and the admin panel have to be stopped.</summary>
     /// <param name="sharedConnectionString">The connection string of the shared database (<c>hnmo</c>).</param>
@@ -378,7 +385,7 @@ public static class SplitSeasonSixReturn
             var where = table switch
             {
                 { Schema: "data", Name: "Account" or "CashShopCoinGrant" or "AssetOperation" } => null,
-                { Schema: "hnmo", Name: "player_feature_state" or "archived_feature_state" } => $"NOT {SharedFeatureSql}",
+                { Schema: "hnmo", Name: "player_feature_state" or "archived_feature_state" } => $"NOT {SharedFeatureSql} AND NOT ({WrittenSinceMoveSql} AND NOT EXISTS (SELECT 1 FROM {table.Staged} r WHERE r.feature = t.feature AND r.scope_id = t.scope_id))",
                 { Schema: "data", Name: "ItemStorage" } => """NOT EXISTS (SELECT 1 FROM kept_account k WHERE k.vault_id = t."Id")""",
                 { Schema: "data", Name: "Item" } => """NOT EXISTS (SELECT 1 FROM data."ItemStorage" s WHERE s."Id" = t."ItemStorageId")""",
                 { Schema: "data" } when table.Has("AccountId") => """NOT EXISTS (SELECT 1 FROM kept_account k WHERE k.id = t."AccountId")""",

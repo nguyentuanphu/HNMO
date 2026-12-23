@@ -43,13 +43,13 @@ public class AdminNavScopeTests
     {
         foreach (var group in AdminNavCatalog.Groups.Where(g => g.Id is "profile" or "shared" or "help"))
         {
-            foreach (var entry in group.Entries.Where(e => e.Route is not ("topup-milestones" or "vip" or "coins-currencies" or "updates" or "db-log-retention" or "bug-reports")))
+            foreach (var entry in group.Entries.Where(e => e.Route is not ("topup-milestones" or "stripe" or "vip" or "coins-currencies" or "updates" or "db-log-retention" or "bug-reports")))
             {
                 Assert.That(entry.Scope, Is.EqualTo(AdminNavScope.Shared), entry.Route);
             }
         }
 
-        foreach (var route in new[] { "banned-words", "event-alerts", "topup-milestones", "vip", "updates", "db-log-retention", "bug-reports", "guilds", "servers", "plugins", "setup" })
+        foreach (var route in new[] { "banned-words", "event-alerts", "topup-milestones", "stripe", "vip", "updates", "db-log-retention", "bug-reports", "guilds", "servers", "plugins", "setup" })
         {
             Assert.That(AdminNavCatalog.FindByRoute(route)!.Scope, Is.EqualTo(AdminNavScope.ThisSeason), route);
         }

@@ -107,6 +107,13 @@ public partial class TopUpMilestones : ComponentBase
         await this.LoadAsync().ConfigureAwait(true);
     }
 
+    /// <summary>What the accounts have topped up belongs to each season; the Shared Host has none of it.</summary>
+    private static TopUpMilestoneStore? OpenStore(string? fileName) =>
+        HNMO.Interfaces.HnmoSeasonInstance.IsStandaloneSharedHostEnabled()
+            ? null
+            : new TopUpMilestoneEngine(new TopUpMilestonesConfiguration(), TopUpMilestoneStore.Open(fileName))
+                .CountPaid(BankTopUpOutbox.For(HNMO.Interfaces.HnmoStateOwnership.PaidTopUpsSection)).Store;
+
     private static string L(string en, string vi, string de, string zh) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName switch
         {
@@ -182,7 +189,7 @@ public partial class TopUpMilestones : ComponentBase
 
             this._isActive = isActive;
             this._configuration = saved ?? new TopUpMilestonesConfiguration();
-            this._store = TopUpMilestoneStore.Open(this._configuration.FileName);
+            this._store = OpenStore(this._configuration.FileName);
             this._stepDrafts = this._configuration.Steps
                 .OrderBy(s => s.ThresholdVnd)
                 .Select(s => new StepDraft
@@ -289,7 +296,7 @@ public partial class TopUpMilestones : ComponentBase
                 }
             }
 
-            this._store = TopUpMilestoneStore.Open(this._configuration.FileName);
+            this._store = OpenStore(this._configuration.FileName);
             this.RefreshAccounts();
             this.ToastService.ShowSuccess(L("Top-up milestone settings saved.", "Đã lưu cài đặt thưởng mốc nạp.", "Aufladestufen gespeichert.", "已保存充值里程碑设置。"));
         }

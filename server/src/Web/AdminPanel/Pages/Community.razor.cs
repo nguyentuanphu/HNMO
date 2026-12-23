@@ -172,6 +172,9 @@ public partial class Community : ComponentBase
         await base.OnInitializedAsync().ConfigureAwait(true);
     }
 
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
     private string Local(DateTime? utc) => utc is { } value && this._engine is { } engine
         ? engine.ToLocal(value).ToString("ddd d MMM yyyy HH:mm", CultureInfo.CurrentUICulture)
         : "-";
@@ -212,7 +215,7 @@ public partial class Community : ComponentBase
             this._events.AddRange(configuration.Events.Select(e => new EventRow(e, this._nextKey++)));
             this._dropItemsText = string.Join("; ", configuration.Drops.Items);
             this._dropMapsText = string.Join(", ", configuration.Drops.Maps);
-            this._engine = new CommunityEngine(configuration, CommunityStore.Open(configuration.FileName));
+            this._engine = HNMO.Interfaces.HnmoSeasonInstance.IsStandaloneSharedHostEnabled() ? null : new CommunityEngine(configuration, CommunityStore.Open(configuration.FileName));
         }
         catch (Exception ex)
         {

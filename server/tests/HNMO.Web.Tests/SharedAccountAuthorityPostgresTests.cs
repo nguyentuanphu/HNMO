@@ -369,6 +369,57 @@ public sealed class SharedAccountAuthorityPostgresTests
     }
 
     /// <summary>
+    /// Confirmations of one top-up at the same moment add its coins once: several on the Shared Host's list, and one of an
+    /// old copy in a season's own file, which has its own lock, so only the database can refuse it.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task TopUpConfirmedTwiceAtTheSameMomentIsPaidOnceAsync()
+    {
+        var env = await this.CreateTwoDatabaseEnvAsync("tu").ConfigureAwait(false);
+        using var scope = ConnectionConfigurator.UseTemporarily(new SingleDatabaseSettingProvider(env.S9Conn));
+        var configSource = ConfigSource(env.S9Config);
+        await new AccountWriteOperations(env.S9Provider, configSource, new LoginServer(), AdminOperationTestServices.CreateExecutor("panel"))
+            .CreateAsync("richhero", "Pass1234!", "rich@example.test", CancellationToken.None).ConfigureAwait(false);
+        var bank = new BankTopUpConfiguration { AccountName = "A", Accounts = [new BankTopUpAccount { Bin = "970436", Number = "0123456789" }], VndPerCoin = 100, MinimumVnd = 10_000, TransferPrefix = "HNMO" };
+        var folder = Directory.CreateTempSubdirectory("hnmo-topup-pg-");
+        try
+        {
+            for (var round = 0; round < 5; round++)
+            {
+                var file = Path.Combine(folder.FullName, $"shared{round}", HnmoStateStore.StateFileName);
+                var copy = Path.Combine(folder.FullName, $"copy{round}", HnmoStateStore.StateFileName);
+                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+                var (topUp, _) = BankTopUpPendingStore.Open(file).Create("richhero", 50_000, 500, bank.Accounts[0], "HNMO", "0123456789abcdef", DateTime.UtcNow);
+                File.Copy(file, copy);
+                BankTopUpService Service(string path) => new(new CashShopCoinService(env.S9Provider, configSource), NullLogger<BankTopUpService>.Instance, BankTopUpPendingStore.Open(path));
+
+                using var start = new ManualResetEventSlim();
+                var confirmations = new[] { file, file, copy, copy }
+                    .Select(path => Task.Run(async () =>
+                    {
+                        var service = Service(path);
+                        start.Wait();
+                        return await service.ConfirmPendingAsync(topUp!.Id, bank, "host").ConfigureAwait(false);
+                    }))
+                    .ToList();
+                start.Set();
+                var results = await Task.WhenAll(confirmations).ConfigureAwait(false);
+                Assert.That(results.Count(r => r == BankTopUpResult.Credited), Is.EqualTo(1), string.Join(", ", results));
+                Assert.That(results.Where(r => r != BankTopUpResult.Credited), Is.All.EqualTo(BankTopUpResult.AlreadyCredited));
+                Assert.That(
+                    await ExecuteScalarAsync(env.SharedConn, """SELECT coalesce(sum("Amount"), 0)::int FROM data."CashShopCoinGrant";""").ConfigureAwait(false),
+                    Is.EqualTo(500 * (round + 1)));
+            }
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>
     /// Case 5: Concurrent registrations of the same login AND concurrent case variants (<c>CaseUser</c> vs <c>caseuser</c>)
     /// on real PostgreSQL must result in exactly one winner and one shared <c>Account</c> row.
     /// </summary>

@@ -60,7 +60,6 @@ public static class AdminNavAccess
     {
         "access-denied",
         "accounts/{LoginName}/cash-shop",
-        "accounts/{LoginName}/links",
         "config-updates",
         "create-host-account",
         "error",
@@ -71,7 +70,6 @@ public static class AdminNavAccess
         "login",
         "not-found",
         "server-log",
-        "stripe",
     };
 
     /// <summary>

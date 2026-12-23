@@ -916,7 +916,19 @@ app.MapGet("/manifest.webmanifest", async (HttpContext context) =>
 // the body and the webhooks' key headers; the admin panel checks the keys.
 string CurrentTopUpBase() => ResolveGameNameBaseUrl() + "/api/topup/";
 var topUpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
-MapTopUpRoutes(app, portalOptions, topUpClient, ResolveGameNameBaseUrl);
+var topUpReports = new TopUpReportKeeper(
+    Path.Combine(startingLauncher.SaveFullPath, TopUpReportKeeper.FolderName),
+    topUpClient,
+    ResolveGameNameBaseUrl,
+    app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("TopUpReports"));
+app.Lifetime.ApplicationStarted.Register(() => _ = topUpReports.StartAsync(app.Lifetime.ApplicationStopping));
+MapTopUpRoutes(
+    app,
+    portalOptions,
+    topUpClient,
+    ResolveGameNameBaseUrl,
+    () => LoadLiveSettings()?.StandaloneSharedHostMode ?? launcherOptions.StandaloneSharedHostMode,
+    topUpReports);
 
 // The game page lets the performance report (Settings, "Performance report") sample the page's own
 // scripts with the JS Self-Profiling API, which a page may only do when its response allows it.
@@ -1545,11 +1557,16 @@ internal partial class Program
         WebApplication app,
         PortalOptions portalOptions,
         HttpClient topUpClient,
-        Func<string> resolveDefaultBaseUrl)
+        Func<string> resolveDefaultBaseUrl,
+        Func<bool>? isSharedHostMode = null,
+        TopUpReportKeeper? reports = null)
     {
         async Task<IResult> ForwardTopUpAsync(HttpContext context, string action, bool allowSeason)
         {
             var resolvedBase = resolveDefaultBaseUrl();
+
+            // The Shared Host keeps the top-ups of all seasons, also of one which is off.
+            var keepsSeason = isSharedHostMode?.Invoke() == true;
             if (allowSeason
                 && context.Request.Query.TryGetValue("season", out var seasonRaw)
                 && seasonRaw.Count > 0
@@ -1558,7 +1575,7 @@ internal partial class Program
                 var (seasonUrl, error) = Website.ResolveSeasonApiBaseUrl(
                     context,
                     portalOptions,
-                    portalOptions.ResolveSecondaryApiBaseUrl ?? (_ => null));
+                    keepsSeason ? _ => resolvedBase : portalOptions.ResolveSecondaryApiBaseUrl ?? (_ => null));
                 if (error is not null)
                 {
                     return error;
@@ -1573,7 +1590,7 @@ internal partial class Program
                 var extraQuery = QueryString.Empty;
                 foreach (var pair in context.Request.Query)
                 {
-                    if (string.Equals(pair.Key, "season", StringComparison.OrdinalIgnoreCase))
+                    if (!keepsSeason && string.Equals(pair.Key, "season", StringComparison.OrdinalIgnoreCase))
                     {
                         continue;
                     }
@@ -1592,10 +1609,11 @@ internal partial class Program
 
             var topUpBase = resolvedBase.TrimEnd('/') + "/api/topup/";
             using var request = new HttpRequestMessage(new HttpMethod(context.Request.Method), topUpBase + forwardedAction);
+            var body = string.Empty;
             if (HttpMethods.IsPost(context.Request.Method))
             {
                 using var reader = new StreamReader(context.Request.Body);
-                var body = await reader.ReadToEndAsync(context.RequestAborted).ConfigureAwait(false);
+                body = await reader.ReadToEndAsync(context.RequestAborted).ConfigureAwait(false);
                 if (body.Length > 64 * 1024)
                 {
                     return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
@@ -1614,13 +1632,19 @@ internal partial class Program
             try
             {
                 using var response = await topUpClient.SendAsync(request, context.RequestAborted).ConfigureAwait(false);
+                if (TopUpReportKeeper.IsUndelivered((int)response.StatusCode))
+                {
+                    reports?.Keep(action, body, context.Request.Headers);
+                }
+
                 context.Response.Headers.CacheControl = "no-cache";
                 var payload = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
                 return Results.Content(payload, "application/json", statusCode: (int)response.StatusCode);
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
             {
-                // The admin panel isn't up: the services send the webhook again later.
+                // The admin panel isn't up: the report waits here, and the services send it again later.
+                reports?.Keep(action, body, context.Request.Headers);
                 return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
             }
         }

@@ -125,7 +125,7 @@ public partial class AccountSafety : ComponentBase
 
             // A copy for the account views, so that an unsaved edit doesn't change them.
             var live = Copy(this._configuration);
-            this._engine = new AccountSafetyEngine(live, AccountSafetyStore.Open(live.FileName));
+            this._engine = HNMO.Interfaces.HnmoSeasonInstance.IsStandaloneSharedHostEnabled() ? null : new AccountSafetyEngine(live, AccountSafetyStore.Open(live.FileName));
         }
         catch (Exception ex)
         {

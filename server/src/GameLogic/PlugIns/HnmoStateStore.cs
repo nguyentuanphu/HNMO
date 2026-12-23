@@ -202,6 +202,15 @@ public sealed class HnmoStateStore
         => OpenResolved(ResolveSharedStateFilePath(filePath), legacySectionKey);
 
     /// <summary>
+    /// Opens the store of a state which the Shared Host owns (<see cref="HNMO.Interfaces.HnmoStateOwnership"/>): the
+    /// Shared Host's file for each program next to one, otherwise this program's own file.
+    /// </summary>
+    /// <param name="filePath">The configured state file path, or <c>null</c>/whitespace for in-memory only.</param>
+    /// <returns>The store, or <c>null</c> when <paramref name="filePath"/> is empty.</returns>
+    public static HnmoStateStore? OpenHostOwned(string? filePath)
+        => IsNextToOrSharedHost ? OpenShared(filePath) : Open(filePath);
+
+    /// <summary>
     /// Opens or returns the realm-scoped <see cref="HnmoStateStore"/> for <paramref name="realm"/>
     /// (<c>s6</c>, <c>s9</c>, <c>classic</c>, or <c>arena</c>).
     /// </summary>
@@ -228,11 +237,14 @@ public sealed class HnmoStateStore
         };
     }
 
+    private static bool IsNextToOrSharedHost
+        => HNMO.Interfaces.HnmoStateOwnership.IsNextToSharedHost || HNMO.Interfaces.HnmoSeasonInstance.IsStandaloneSharedHostEnabled();
+
     /// <summary>Resolves the unredirected shared state file path across all realms.</summary>
     /// <param name="filePath">Base state file path.</param>
     /// <returns>Resolved shared file path, or <c>null</c> when blank.</returns>
     public static string? ResolveSharedStateFilePath(string? filePath)
-        => ResolveStateFilePath(filePath, HnmoSaveFolder.Default, HNMO.Interfaces.HnmoSeasonInstance.SeasonSix);
+        => ResolveStateFilePath(filePath, HnmoSaveFolder.Default, HNMO.Interfaces.HnmoSeasonInstance.SeasonSix, splitSeasonSix: false);
 
     /// <summary>Resolves the state file path scoped to a specific realm (<c>s6</c>, <c>s9</c>, <c>classic</c>, <c>arena</c>).</summary>
     /// <param name="filePath">Base state file path.</param>
@@ -249,7 +261,9 @@ public sealed class HnmoStateStore
         var normalizedRealm = NormalizeRealmKey(realm);
         if (string.Equals(normalizedRealm, HNMO.Interfaces.HnmoSeasonInstance.SeasonSix, StringComparison.Ordinal))
         {
-            return shared;
+            return IsNextToOrSharedHost || HNMO.Interfaces.HnmoSeasonInstance.IsSplitSeasonSixEnabled()
+                ? HNMO.Interfaces.HnmoSeasonInstance.SaveFileFor(normalizedRealm, shared, splitSeasonSix: true)
+                : shared;
         }
 
         var dir = Path.GetDirectoryName(shared);
@@ -342,6 +356,7 @@ public sealed class HnmoStateStore
     /// <param name="options">The JSON serializer options.</param>
     public void WriteSection<T>(string sectionKey, T value, JsonSerializerOptions options)
     {
+        HNMO.Interfaces.HnmoStateOwnership.EnsureSectionWritableHere(sectionKey);
         lock (this._lock)
         {
             var hadPrevious = this._sections.TryGetValue(sectionKey, out var previous);

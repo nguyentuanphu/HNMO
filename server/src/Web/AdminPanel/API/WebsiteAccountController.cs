@@ -371,9 +371,12 @@ public sealed class WebsiteAccountController(
         IReadOnlyList<object> bankRequests = [];
         try
         {
-            if (ResolveExistingStorePath(HnmoStateStore.StateFileName) is { } bankPath)
+            var sharedPath = HnmoStateStore.ResolveSharedStateFilePath(HnmoStateStore.StateFileName);
+            if (HNMO.Interfaces.HnmoStateOwnership.IsNextToSharedHost
+                    ? System.IO.File.Exists(sharedPath)
+                    : ResolveExistingStorePath(HnmoStateStore.StateFileName) is not null)
             {
-                bankRequests = BankTopUpPendingStore.Open(bankPath)
+                bankRequests = BankTopUpPendingStore.Open()
                     .All()
                     .Where(p => string.Equals(p.Login, loginName, StringComparison.OrdinalIgnoreCase))
                     .Take(25)

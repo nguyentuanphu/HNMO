@@ -33,6 +33,7 @@ public sealed class BankTopUpPendingStore
     private const string UnverifiedSectionKey = "bankTopUpUnverified";
     private const string ParkedSectionKey = "bankTopUpParked";
     private const string ReceiptsSectionKey = "bankTopUpReceipts";
+    private const string TakenSectionKey = HNMO.Interfaces.HnmoStateOwnership.TakenTopUpsSection;
     private const string CodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private const int KeptDone = 2000;
     private const int MaxUnverified = 200;
@@ -67,7 +68,7 @@ public sealed class BankTopUpPendingStore
     /// <returns>The store.</returns>
     public static BankTopUpPendingStore Open(string? filePath = null)
     {
-        var store = HnmoStateStore.Open(filePath ?? HnmoStateStore.StateFileName)
+        var store = HnmoStateStore.OpenHostOwned(filePath ?? HnmoStateStore.StateFileName)
             ?? new HnmoStateStore(Path.Combine(Path.GetTempPath(), $"hnmo-topups-{Guid.NewGuid():N}.json"));
         return new BankTopUpPendingStore(store);
     }
@@ -127,8 +128,9 @@ public sealed class BankTopUpPendingStore
     /// <param name="ticket">The browser's ticket for following it.</param>
     /// <param name="nowUtc">The time.</param>
     /// <param name="unverified">Whether the account login was not found (isolated from verified <see cref="OpenInAll"/> quota to prevent DoS and enumeration).</param>
+    /// <param name="season">The season the player looked at; <c>null</c> for Season 6.3.</param>
     /// <returns>The top-up, or why not.</returns>
-    public (BankTopUpPending? TopUp, CreateRefusal Refusal) Create(string login, long amountVnd, int coins, BankTopUpAccount account, string prefix, string ticket, DateTime nowUtc, bool unverified = false)
+    public (BankTopUpPending? TopUp, CreateRefusal Refusal) Create(string login, long amountVnd, int coins, BankTopUpAccount account, string prefix, string ticket, DateTime nowUtc, bool unverified = false, string? season = null)
     {
         var ticketHash = HashTicket(ticket);
         var key = login.Trim().ToLowerInvariant();
@@ -139,7 +141,7 @@ public sealed class BankTopUpPendingStore
             var targetList = unverified ? unverifiedItems : items;
             var open = targetList.Where(p => p.IsOpen(nowUtc)).ToList();
             var same = open.FirstOrDefault(p => p.Login.Equals(key, StringComparison.OrdinalIgnoreCase)
-                && p.AmountVnd == amountVnd && p.Bin == account.Bin && p.Number == account.Number.Trim());
+                && p.AmountVnd == amountVnd && p.Bin == account.Bin && p.Number == account.Number.Trim() && p.Season == (season ?? string.Empty));
             if (same is not null)
             {
                 if (!same.TicketHashes.Contains(ticketHash) && same.TicketHashes.Count < 5)
@@ -182,6 +184,7 @@ public sealed class BankTopUpPendingStore
                 ExpiresUtc = nowUtc + Lifetime,
                 TicketHashes = [ticketHash],
                 Unverified = unverified,
+                Season = season ?? string.Empty,
             };
             targetList.Add(created);
             if (unverified)
@@ -223,22 +226,40 @@ public sealed class BankTopUpPendingStore
         }
     }
 
-    /// <summary>The top-up of a transfer code.</summary>
+    /// <summary>
+    /// The top-ups of a transfer code. New codes are unique; two only share one when seasons made them before the Shared
+    /// Host kept all top-ups.
+    /// </summary>
     /// <param name="code">The code.</param>
-    /// <returns>The top-up, or null.</returns>
-    public BankTopUpPending? FindByCode(string code)
+    /// <returns>The top-ups.</returns>
+    public List<BankTopUpPending> FindByCode(string code)
     {
         var trimmed = code.Trim();
         lock (this._store.SyncRoot)
         {
             var items = this._store.ReadSection<List<BankTopUpPending>>(SectionKey, JsonOptions) ?? [];
-            if (items.FirstOrDefault(p => p.Code.Equals(trimmed, StringComparison.OrdinalIgnoreCase)) is { } found)
-            {
-                return found;
-            }
-
             var unverified = this._store.ReadSection<List<BankTopUpPending>>(UnverifiedSectionKey, JsonOptions) ?? [];
-            return unverified.FirstOrDefault(p => p.Code.Equals(trimmed, StringComparison.OrdinalIgnoreCase));
+            return items.Concat(unverified).Where(p => p.Code.Equals(trimmed, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+    }
+
+    /// <summary>Sets the season which counts a top-up, when the player's page didn't say it.</summary>
+    /// <param name="id">The id.</param>
+    /// <param name="season">The season the host picked.</param>
+    public void SetSeason(string id, string season)
+    {
+        lock (this._store.SyncRoot)
+        {
+            foreach (var section in new[] { SectionKey, UnverifiedSectionKey })
+            {
+                var items = this._store.ReadSection<List<BankTopUpPending>>(section, JsonOptions) ?? [];
+                if (items.FirstOrDefault(p => p.Id == id) is { Status: not BankTopUpPendingStatus.Credited } item)
+                {
+                    item.Season = season;
+                    this._store.WriteSection(section, items, JsonOptions);
+                    return;
+                }
+            }
         }
     }
 
@@ -253,6 +274,7 @@ public sealed class BankTopUpPendingStore
             var items = this._store.ReadSection<List<BankTopUpPending>>(SectionKey, JsonOptions) ?? [];
             var unverified = this._store.ReadSection<List<BankTopUpPending>>(UnverifiedSectionKey, JsonOptions) ?? [];
             return items.Concat(unverified)
+                .Concat(this.TakenOver())
                 .Where(p => p.TicketHashes.Any(hashes.Contains))
                 .OrderByDescending(p => p.CreatedUtc)
                 .ToList();
@@ -653,6 +675,205 @@ public sealed class BankTopUpPendingStore
             entry.ResolvedUtc = nowUtc;
             this._store.WriteSection(ParkedSectionKey, parked, JsonOptions);
             return true;
+        }
+    }
+
+    /// <summary>Takes over the top-ups from the files of all seasons but Season 6.3, whose file the Shared Host goes on with.</summary>
+    /// <param name="filePath">The state file; <c>null</c> for the default.</param>
+    /// <returns>The number of entries taken over.</returns>
+    public static int TakeOverFromSeasons(string? filePath = null)
+    {
+        var added = 0;
+        var store = new Lazy<BankTopUpPendingStore>(() => Open(filePath));
+        foreach (var season in HNMO.Interfaces.HnmoSeasonInstance.SecondarySeasons.Select(static s => s.Key))
+        {
+            var path = HnmoStateStore.ResolveRealmStateFilePath(filePath ?? HnmoStateStore.StateFileName, season);
+            if (path is not null && File.Exists(path) && HnmoStateStore.TryReadSections(path) is { } sections)
+            {
+                added += store.Value.TakeOver(sections, season);
+            }
+        }
+
+        return added;
+    }
+
+    /// <summary>
+    /// Takes over what a season kept in its own file before the Shared Host kept the top-ups of all seasons. What was
+    /// taken over once is remembered, so it can run again. Two seasons can have used the same id: both top-ups are
+    /// kept, and the one which isn't paid yet gets a new id, so that the other's payment never counts for it.
+    /// </summary>
+    /// <param name="sections">The sections of the season's state file.</param>
+    /// <param name="season">The season.</param>
+    /// <returns>The number of entries taken over.</returns>
+    public int TakeOver(IReadOnlyDictionary<string, JsonElement> sections, string season)
+    {
+        lock (this._store.SyncRoot)
+        {
+            var taken = this._store.ReadSection<Dictionary<string, string>>(TakenSectionKey, JsonOptions) ?? [];
+            var items = this._store.ReadSection<List<BankTopUpPending>>(SectionKey, JsonOptions) ?? [];
+            var unverified = this._store.ReadSection<List<BankTopUpPending>>(UnverifiedSectionKey, JsonOptions) ?? [];
+            var parked = this._store.ReadSection<List<BankTopUpParkedTransfer>>(ParkedSectionKey, JsonOptions) ?? [];
+            var receipts = this._store.ReadSection<List<BankTopUpTransferReceipt>>(ReceiptsSectionKey, JsonOptions) ?? [];
+            var added = 0;
+
+            foreach (var (section, target) in new[] { (SectionKey, items), (UnverifiedSectionKey, unverified) })
+            {
+                // The lists are cut at their beginning, so what came later stays behind.
+                target.InsertRange(0, Theirs<BankTopUpPending>(section).Where(TakePending).ToList());
+            }
+
+            parked.InsertRange(0, Theirs<BankTopUpParkedTransfer>(ParkedSectionKey).Where(TakeParked).ToList());
+            var known = receipts.Select(KeyOfReceipt).ToHashSet(StringComparer.Ordinal);
+            var newReceipts = Theirs<BankTopUpTransferReceipt>(ReceiptsSectionKey).Where(r => known.Add(KeyOfReceipt(r))).ToList();
+            newReceipts.ForEach(r => r.PendingId = NewIdOf(r.PendingId));
+            receipts.InsertRange(0, newReceipts);
+            added += newReceipts.Count;
+            if (added == 0)
+            {
+                return 0;
+            }
+
+            // All at once: a stop in between must not leave a top-up behind which isn't remembered as taken over.
+            this._store.AddMissingSections(
+                new Dictionary<string, JsonElement>(StringComparer.Ordinal)
+                {
+                    [SectionKey] = JsonSerializer.SerializeToElement(items, JsonOptions),
+                    [UnverifiedSectionKey] = JsonSerializer.SerializeToElement(unverified, JsonOptions),
+                    [ParkedSectionKey] = JsonSerializer.SerializeToElement(parked, JsonOptions),
+                    [ReceiptsSectionKey] = JsonSerializer.SerializeToElement(receipts, JsonOptions),
+                    [TakenSectionKey] = JsonSerializer.SerializeToElement(taken, JsonOptions),
+                },
+                overwriteExisting: true);
+            return added;
+
+            List<T> Theirs<T>(string section)
+                => sections.TryGetValue(section, out var element) ? element.Deserialize<List<T>>(JsonOptions) ?? [] : [];
+
+            static string KeyOfReceipt(BankTopUpTransferReceipt receipt) => $"{receipt.GrantReference}|{receipt.Login}";
+
+            string? NewIdOf(string? id) => id is not null && taken.TryGetValue(TakenKey(season, id), out var newId) ? newId : id;
+
+            bool TakePending(BankTopUpPending topUp)
+            {
+                var id = topUp.Id;
+                if (!taken.TryAdd(TakenKey(season, id), id))
+                {
+                    return false;
+                }
+
+                topUp.Season = topUp.Season.Length > 0 ? topUp.Season : season;
+                if (items.Concat(unverified).FirstOrDefault(p => p.Id == id) is { } other)
+                {
+                    if (topUp.Status == BankTopUpPendingStatus.Credited && other.Status != BankTopUpPendingStatus.Credited)
+                    {
+                        this.GiveNewId(other, parked, receipts, taken);
+                    }
+                    else
+                    {
+                        topUp.Id = FreeId(id, topUp.Season);
+                        taken[TakenKey(season, id)] = topUp.Id;
+                    }
+                }
+
+                added++;
+                return true;
+            }
+
+            bool TakeParked(BankTopUpParkedTransfer transfer)
+            {
+                var key = TakenKey(season, $"parked:{transfer.Id}");
+                if (!taken.TryAdd(key, transfer.Id))
+                {
+                    return false;
+                }
+
+                if (parked.Any(p => p.Id == transfer.Id))
+                {
+                    transfer.Id = FreeId(transfer.Id, season);
+                    taken[key] = transfer.Id;
+                }
+
+                transfer.PendingId = NewIdOf(transfer.PendingId);
+                added++;
+                return true;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Drops from a season's own file what the Shared Host took over: after the way back Season 6.3 keeps those top-ups,
+    /// and an old copy here must not be confirmed once more.
+    /// </summary>
+    /// <param name="season">The season of this program.</param>
+    /// <param name="filePath">The state file; <c>null</c> for the default.</param>
+    /// <returns>The number of dropped entries.</returns>
+    public static int ForgetTakenOver(string season, string? filePath = null)
+    {
+        var path = filePath ?? HnmoStateStore.StateFileName;
+        if (HnmoStateStore.OpenShared(path)?.ReadSection<Dictionary<string, string>>(TakenSectionKey, JsonOptions) is not { Count: > 0 } taken
+            || HnmoStateStore.OpenForRealm(path, season) is not { } own)
+        {
+            return 0;
+        }
+
+        lock (own.SyncRoot)
+        {
+            return Drop<BankTopUpPending>(SectionKey, static t => t.Id)
+                + Drop<BankTopUpPending>(UnverifiedSectionKey, static t => t.Id)
+                + Drop<BankTopUpParkedTransfer>(ParkedSectionKey, static t => $"parked:{t.Id}");
+        }
+
+        int Drop<T>(string section, Func<T, string> idOf)
+        {
+            var items = own.ReadSection<List<T>>(section, JsonOptions) ?? [];
+            var dropped = items.RemoveAll(t => taken.ContainsKey(TakenKey(season, idOf(t))));
+            if (dropped > 0)
+            {
+                own.WriteSection(section, items, JsonOptions);
+            }
+
+            return dropped;
+        }
+    }
+
+    /// <summary>This season's top-ups in Season 6.3's list, which keeps them after the way back from a Shared Host.</summary>
+    private IEnumerable<BankTopUpPending> TakenOver()
+    {
+        var season = HNMO.Interfaces.HnmoSeasonInstance.Current;
+        if (season == HNMO.Interfaces.HnmoSeasonInstance.SeasonSix
+            || HnmoStateStore.OpenShared(HnmoStateStore.StateFileName) is not { } shared
+            || string.Equals(shared.FilePath, this._store.FilePath, StringComparison.OrdinalIgnoreCase))
+        {
+            return [];
+        }
+
+        return new[] { SectionKey, UnverifiedSectionKey }
+            .SelectMany(section => shared.ReadSection<List<BankTopUpPending>>(section, JsonOptions) ?? [])
+            .Where(p => p.Season == season);
+    }
+
+    private static string TakenKey(string season, string id) => $"{season}:{id}";
+
+    private static string FreeId(string id, string season) => $"{id}-{BankTopUpOutbox.SeasonOf(season)}";
+
+    private void GiveNewId(BankTopUpPending topUp, List<BankTopUpParkedTransfer> parked, List<BankTopUpTransferReceipt> receipts, Dictionary<string, string> taken)
+    {
+        var old = topUp.Id;
+        topUp.Id = FreeId(old, topUp.Season);
+        var key = TakenKey(BankTopUpOutbox.SeasonOf(topUp.Season), old);
+        if (taken.ContainsKey(key))
+        {
+            taken[key] = topUp.Id;
+        }
+
+        foreach (var transfer in parked.Where(p => p.PendingId == old))
+        {
+            transfer.PendingId = topUp.Id;
+        }
+
+        foreach (var receipt in receipts.Where(r => r.PendingId == old))
+        {
+            receipt.PendingId = topUp.Id;
         }
     }
 

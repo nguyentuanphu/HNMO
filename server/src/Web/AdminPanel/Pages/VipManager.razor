@@ -138,6 +138,8 @@ else if (this._snapshot is { } snapshot)
     }
 
     <hr />
+    @if (!snapshot.IsPerSeason)
+    {
     <section class="mt-3" id="vip-audit-section">
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
             <h2 class="h5 mb-0">@this.Name("VIP Purchase & Change Audit", "Nhật ký Mua & Thay đổi VIP") @this.Name($"({this.FilteredAudit.Count} / {MaxAuditEntriesShown} max)", $"({this.FilteredAudit.Count} / tối đa {MaxAuditEntriesShown})")</h2>
@@ -181,5 +183,6 @@ else if (this._snapshot is { } snapshot)
             </div>
         }
     </section>
+    }
 }
 </div>

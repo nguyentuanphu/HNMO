@@ -175,6 +175,11 @@ public sealed class AdminOperationExecutor(IAdminOperationContext caller, IAdmin
             // A transport/commit failure cannot prove rollback. Preserve Pending for operator reconciliation.
             throw;
         }
+        catch (HNMO.Interfaces.HnmoStateOwnershipException exception)
+        {
+            await this.RecordOutcomeAsync(entry.Id, "Refused", "{}", logOnly).ConfigureAwait(false);
+            throw new AdminOperationException(exception.Message, AdminOperationErrorKind.Conflict, exception);
+        }
         catch
         {
             await this.RecordOutcomeAsync(entry.Id, "Failed", "{}", logOnly).ConfigureAwait(false);

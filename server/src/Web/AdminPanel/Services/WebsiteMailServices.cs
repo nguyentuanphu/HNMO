@@ -20,7 +20,7 @@ internal static class WebsiteMailServices
     {
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton(provider => new WebsiteMailSettingsStore(
-            HnmoStateStore.Open(Path.Combine(AppContext.BaseDirectory, "save", HnmoStateStore.StateFileName))!,
+            HnmoStateStore.OpenHostOwned(Path.Combine(AppContext.BaseDirectory, "save", HnmoStateStore.StateFileName))!,
             provider.GetRequiredService<IDataProtectionProvider>()));
         services.TryAddSingleton(provider => new WebsiteEmailChallengeStore(
             provider.GetService<ISharedPersistenceContextProvider>()?.RowBackend

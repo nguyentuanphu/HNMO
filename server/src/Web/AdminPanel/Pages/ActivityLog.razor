@@ -24,6 +24,7 @@
 }
 else if (this._configuration is { } c)
 {
+    <SharedSettings Route="activity-log">
     <section class="card mb-3" id="al-settings">
         <div class="card-body">
             <div class="row g-2 align-items-end">
@@ -53,6 +54,12 @@ else if (this._configuration is { } c)
             </div>
         </div>
     </section>
+    </SharedSettings>
+
+    @if (HNMO.Interfaces.HnmoSeasonInstance.IsStandaloneSharedHostEnabled())
+    {
+        <SeasonPanelChoice Id="activity-log-in-seasons" Route="activity-log" Text="@L("Below is what was done on this panel. What happens in a game is in the log of its season:", "Bên dưới là những gì đã làm ở trang này. Những gì xảy ra trong game nằm ở nhật ký của mùa đó:")" />
+    }
 
     <section class="card mb-3" id="al-filters">
         <div class="card-body">

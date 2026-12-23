@@ -164,7 +164,13 @@ internal static class SplitStateFiles
                 result[SectionsKey] = sections = new JsonObject();
             }
 
+            // What the Shared Host owns, like the website's mail settings, stays as it was set there.
+            var own = sections.Where(static s => HnmoStateOwnership.IsSharedSection(s.Key)).Select(static s => (s.Key, Value: s.Value?.DeepClone())).ToList();
             MergeInto(sections, realmSections, moved?[SectionsKey] as JsonObject, null);
+            foreach (var (key, value) in own)
+            {
+                sections[key] = value;
+            }
         }
 
         return result;

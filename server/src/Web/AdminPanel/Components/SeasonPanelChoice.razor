@@ -27,10 +27,18 @@
             }
         </div>
     }
+    @if (this._off.Count > 0 && this._panels.Count > 0)
+    {
+        <p class="small mt-2 mb-0" id="@($"{this.Id}-off")">
+            @L("Off now:", "Đang tắt:") @string.Join(", ", this._off.Select(SeasonPanels.NameOf)).
+            <a href="seasons" title="@L("Switch a season on to see its data", "Bật mùa để xem dữ liệu của mùa đó")">@L("Seasons", "Các mùa")</a>
+        </p>
+    }
 </div>
 
 @code {
     private IReadOnlyList<SeasonPanel> _panels = [];
+    private IReadOnlyList<string> _off = [];
 
     /// <summary>
     /// Gets the page's address in a season's panel. An account can have another id in each season's database, so its
@@ -65,6 +73,9 @@
         var entry = AdminNavCatalog.FindByRoute(this.Route);
         this._panels = SeasonPanels.ForServices(this.Services, this.Navigation.BaseUri, this.Navigation.Uri)
             .Where(panel => panel is { Season: not SeasonPanels.SharedHost, Url: not null } && entry?.IsShownIn(panel.Season) is not false)
+            .ToList();
+        this._off = HNMO.Interfaces.HnmoSeasonInstance.AllSeasons.Select(static season => season.Key)
+            .Where(season => this._panels.All(panel => panel.Season != season) && entry?.IsShownIn(season) is not false)
             .ToList();
     }
 

@@ -36,6 +36,7 @@ else
         </div>
     }
 
+    <SharedSettings Route="community">
     <section class="card mb-3">
         <div class="card-body">
             <h2 class="h5">@Resources.CommunityGeneral</h2>
@@ -89,50 +90,6 @@ else
                 }
                 </tbody>
             </table>
-
-            <h3 class="h6 mt-3">@Resources.CommunityZaloClaims</h3>
-            <p class="form-text">@Resources.CommunityZaloClaimsHint</p>
-            @if (this._engine is { } claimsEngine)
-            {
-                var pending = claimsEngine.PendingZalo();
-                @if (pending.Count == 0)
-                {
-                    <p class="text-muted" id="community-zalo-empty">@Resources.CommunityNoZaloClaims</p>
-                }
-                else
-                {
-                    <table class="table table-sm align-middle" id="community-zalo" style="max-width: 60rem">
-                        <thead><tr><th>@Resources.CommunityLogin</th><th>@Resources.CommunityCharacter</th><th>@Resources.CommunityZaloName</th><th>@Resources.CommunityCode</th><th>@Resources.CommunityRequested</th><th></th></tr></thead>
-                        <tbody>
-                        @foreach (var claim in pending)
-                        {
-                            <tr data-login="@claim.Login">
-                                <td>@claim.Login</td>
-                                <td>@claim.ZaloCharacter</td>
-                                <td>@claim.ZaloName</td>
-                                <td><code>@claim.ZaloCode</code></td>
-                                <td>@this.Local(claim.ZaloRequestedAtUtc)</td>
-                                <td class="text-nowrap">
-                                    <button title="@HelpResources.PageHelpHintSignIn" type="button" class="btn btn-sm btn-success zalo-approve" @onclick="() => this.DecideZalo(claim.Login, true)">@Resources.CommunityApprove</button>
-                                    <button title="@HelpResources.PageHelpHintSignIn" type="button" class="btn btn-sm btn-outline-danger zalo-reject" @onclick="() => this.DecideZalo(claim.Login, false)">@Resources.CommunityReject</button>
-                                </td>
-                            </tr>
-                        }
-                        </tbody>
-                    </table>
-                }
-
-                var decided = claimsEngine.DecidedZalo(10);
-                @if (decided.Count > 0)
-                {
-                    <ul class="small" id="community-zalo-decided">
-                        @foreach (var claim in decided)
-                        {
-                            <li>@this.Local(claim.ZaloDecidedAtUtc): @claim.Login (@claim.ZaloName) — @(claim.ZaloStatus == ZaloClaimStatus.Approved ? (claim.ZaloPaidAtUtc is null ? Resources.CommunityApprovedWaiting : Resources.CommunityApprovedPaid) : Resources.CommunityRejected)</li>
-                        }
-                    </ul>
-                }
-            }
         </div>
     </section>
 
@@ -317,6 +274,57 @@ else
         <button title="@HelpResources.PageHelpHintRefresh" type="button" class="btn btn-outline-secondary" disabled="@this._isSaving" @onclick="this.LoadAsync">@Resources.GuildsReload</button>
     </div>
 
+    </SharedSettings>
+
+    <SeasonData Id="community-in-seasons" Route="community" Text="@L("Zalo claims, event entries and highlights are kept by each season. Open a season to decide its claims:", "Yêu cầu Zalo, người tham gia sự kiện và tin nổi bật do từng mùa giữ. Hãy mở một mùa để duyệt yêu cầu của mùa đó:")">
+    <section class="card mb-3" id="community-zalo-claims">
+        <div class="card-body">
+            <h2 class="h5">@Resources.CommunityZaloClaims</h2>
+            <p class="form-text">@Resources.CommunityZaloClaimsHint</p>
+            @if (this._engine is { } claimsEngine)
+            {
+                var pending = claimsEngine.PendingZalo();
+                @if (pending.Count == 0)
+                {
+                    <p class="text-muted" id="community-zalo-empty">@Resources.CommunityNoZaloClaims</p>
+                }
+                else
+                {
+                    <table class="table table-sm align-middle" id="community-zalo" style="max-width: 60rem">
+                        <thead><tr><th>@Resources.CommunityLogin</th><th>@Resources.CommunityCharacter</th><th>@Resources.CommunityZaloName</th><th>@Resources.CommunityCode</th><th>@Resources.CommunityRequested</th><th></th></tr></thead>
+                        <tbody>
+                        @foreach (var claim in pending)
+                        {
+                            <tr data-login="@claim.Login">
+                                <td>@claim.Login</td>
+                                <td>@claim.ZaloCharacter</td>
+                                <td>@claim.ZaloName</td>
+                                <td><code>@claim.ZaloCode</code></td>
+                                <td>@this.Local(claim.ZaloRequestedAtUtc)</td>
+                                <td class="text-nowrap">
+                                    <button title="@HelpResources.PageHelpHintSignIn" type="button" class="btn btn-sm btn-success zalo-approve" @onclick="() => this.DecideZalo(claim.Login, true)">@Resources.CommunityApprove</button>
+                                    <button title="@HelpResources.PageHelpHintSignIn" type="button" class="btn btn-sm btn-outline-danger zalo-reject" @onclick="() => this.DecideZalo(claim.Login, false)">@Resources.CommunityReject</button>
+                                </td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                }
+
+                var decided = claimsEngine.DecidedZalo(10);
+                @if (decided.Count > 0)
+                {
+                    <ul class="small" id="community-zalo-decided">
+                        @foreach (var claim in decided)
+                        {
+                            <li>@this.Local(claim.ZaloDecidedAtUtc): @claim.Login (@claim.ZaloName) — @(claim.ZaloStatus == ZaloClaimStatus.Approved ? (claim.ZaloPaidAtUtc is null ? Resources.CommunityApprovedWaiting : Resources.CommunityApprovedPaid) : Resources.CommunityRejected)</li>
+                        }
+                    </ul>
+                }
+            }
+        </div>
+    </section>
+
     @if (this._engine is { } engine)
     {
         var highlights = engine.Highlights(30);
@@ -342,4 +350,5 @@ else
             </div>
         </section>
     }
+    </SeasonData>
 }

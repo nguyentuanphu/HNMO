@@ -55,11 +55,11 @@ public sealed class SharedHostPanelTests
     private static readonly string[] OwnPages =
     [
         string.Empty, "access-denied", "account-safety", "account/security", "accounts", "accounts/{LoginName}/cash-shop",
-        "accounts/{LoginName}/links", "activity-log", "admin-guide", "api-keys", "audit", "bank-topups", "bans", "brand",
+        "activity-log", "admin-guide", "api-keys", "audit", "bank-topups", "bans", "brand",
         "community", "config-updates", "crash-watch", "create-host-account", "db-log-retention", "discord",
         "email-settings", "error", "event-alerts", "finish-setup", "gift-codes", "hnmo-update", "host", "host-profile",
         "host-settings", "licence", "logfiles", "logging-configuration", "login", "news", "not-found", "payments", "seasons",
-        "server-control", "server-log", "server-logs", "server-plan", "setup", "stripe", "team",
+        "server-control", "server-log", "server-logs", "server-plan", "setup", "team",
         "topup-milestones", "updates", "users", "vip", "website-appearance",
     ];
 

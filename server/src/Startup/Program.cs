@@ -372,6 +372,17 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         else
         {
             this.MoveOldStateFiles();
+            if (HostMode == HnmoHostMode.Shared && HNMO.GameLogic.PlugIns.BankTopUpPendingStore.TakeOverFromSeasons() is > 0 and var takenOver)
+            {
+                this._logger.Information("Took over {Count} bank top-ups which the seasons kept themselves before.", takenOver);
+            }
+
+            if (HostMode == HnmoHostMode.AllInOne
+                && HnmoSeasonInstance.Current != HnmoSeasonInstance.SeasonSix
+                && HNMO.GameLogic.PlugIns.BankTopUpPendingStore.ForgetTakenOver(HnmoSeasonInstance.Current) is > 0 and var kept)
+            {
+                this._logger.Information("{Count} bank top-ups of this season stay in the list of Season 6.3, which took them over.", kept);
+            }
         }
 
         this.ApplyPlayerLicense(isDemo);
