@@ -75,6 +75,7 @@ internal sealed class CharacterSelectionTests
     /// <param name="reason">Why not.</param>
     [TestCase("name")]
     [TestCase("too long")]
+    [TestCase("broken pattern")]
     [TestCase("banned word")]
     [TestCase("taken")]
     [TestCase("full")]
@@ -99,6 +100,9 @@ internal sealed class CharacterSelectionTests
                 break;
             case "too long":
                 (name, this._world.Configuration.CharacterNameRegex) = ("Hero0123456", null);
+                break;
+            case "broken pattern":
+                (this._world.Configuration.CharacterNameRegex, errors) = ("[", 1);
                 break;
             case "banned word":
                 this._world.CharacterRules = new Rules { IsNameBanned = true };
@@ -148,8 +152,10 @@ internal sealed class CharacterSelectionTests
         }
 
         var count = this.Account.Characters.Count;
+        this._provider.Log.Clear();
         Assert.That(await this.CreateAsync(name, number).ConfigureAwait(false), Is.EqualTo(text.Length > 0 ? [$"BlueNormal: {text}", NotCreated] : new[] { NotCreated }));
         Assert.That((this.Account.Characters.Count, this._world.Logger.Errors.Count), Is.EqualTo((count, errors)));
+        Assert.That(this._provider.Log.Count(x => x == "DeleteAsync"), Is.EqualTo(reason == "not saved" ? 1 : 0));
     }
 
     /// <summary>A class which needs a level can be made with one strong character, or if it was unlocked.</summary>

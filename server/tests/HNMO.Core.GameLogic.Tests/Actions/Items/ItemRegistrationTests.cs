@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.Tests.Actions.Items;
 using HNMO.AttributeSystem;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlayerActions;
 using HNMO.GameLogic.PlayerActions.Items.ItemRegistration;
@@ -45,16 +46,29 @@ internal sealed class ItemRegistrationTests : ActionTestBase
             .And.Property("AcceptedItemGroup").EqualTo(14).And.Property("AcceptedItemNumber").EqualTo(21)
             .And.Property("RequiredItemsCount").EqualTo(1).And.Property("RewardZen").EqualTo(5_000_000).And.Property("RewardDropItemGroup").Null);
         await this.AddAsync(20, this.Rena()).ConfigureAwait(false);
-        await this.AddAsync(14, this.Rena()).ConfigureAwait(false);
+        var first = this.Player.PersistenceContext.CreateNew<Item>();
+        (first.Definition, first.Durability) = (this.Rena(), 1);
+        Assert.That(await this.Player.Inventory!.AddItemAsync(14, first).ConfigureAwait(false), Is.True);
+        Assert.That(await this.FindStoredAsync(first).ConfigureAwait(false), Is.Not.Null);
         await this.TalkToArcherAsync().ConfigureAwait(false);
         Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "236 OpenRegistrationDialog" }));
         Assert.That((await this._action.RegisterAsync(this.Player).ConfigureAwait(false), this.Player.PlayerState.CurrentState), Is.EqualTo((true, PlayerState.NpcDialogOpened)));
         Assert.That(this.Views.TakeLog(), Is.EquivalentTo(new[] { "money 5000500", "removed 14", "236 RegistrationCompleted" }));
+        Assert.That(await this.FindStoredAsync(first).ConfigureAwait(false), Is.Null);
         await this._action.RegisterAsync(this.Player).ConfigureAwait(false);
         this.Views.TakeLog();
         await this._action.RegisterAsync(this.Player).ConfigureAwait(false);
         Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "236 MissingItem" }));
         Assert.That((this.Player.Money, this.Count(Stats.RegisteredRenas), this.Count(Stats.TotalRegisteredRenas)), Is.EqualTo((10_000_500, 0f, 2f)));
+    }
+
+    /// <summary>If somebody else has answered the player already, no dialog opens.</summary>
+    [Test]
+    public async Task AnsweredAlreadyAsync()
+    {
+        var args = new NpcTalkEventArgs { HasBeenHandled = true };
+        await new ItemRegistrationNpcTalkPlugIn().PlayerTalksToNpcAsync(this.Player, this.Npc(NpcWindow.VaultStorage, Archer), args).ConfigureAwait(false);
+        Assert.That((this.Views.TakeLog().Length, args.LeavesDialogOpen), Is.EqualTo((0, false)));
     }
 
     /// <summary>If more items are needed, they are counted. A stack loses one piece.</summary>
@@ -150,6 +164,8 @@ internal sealed class ItemRegistrationTests : ActionTestBase
         Assert.That(await this._action.RegisterAsync(this.Player).ConfigureAwait(false), Is.EqualTo(isKnown));
         Assert.That((this.Player.Inventory!.Items.Single(), item.Durability, this.Player.Money, this.Count(Stats.TotalRegisteredRenas)), Is.EqualTo((item, 1.0, money, 0f)));
     }
+
+    private ValueTask<Item?> FindStoredAsync(Item item) => this.Player.PersistenceContext.GetByIdAsync<Item>(((Model.Item)item).Id);
 
     private float Count(AttributeDefinition stat) => this.Player.SelectedCharacter!.Attributes.FirstOrDefault(x => x.Definition == stat)?.Value ?? 0;
 
