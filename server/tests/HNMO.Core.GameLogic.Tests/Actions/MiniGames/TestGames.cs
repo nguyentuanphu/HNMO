@@ -10,6 +10,20 @@ using HNMO.GameLogic.MiniGames;
 /// <summary>Has one game for each kind of mini game, on its own map.</summary>
 internal sealed class TestGames : IMiniGameManager
 {
+    public event EventHandler<GameMap>? GameMapCreated
+    {
+        add { }
+        remove { }
+    }
+
+    public event EventHandler<GameMap>? GameMapRemoved
+    {
+        add { }
+        remove { }
+    }
+
+    public IReadOnlyList<GameMap> Maps => [.. this.All.Values.Select(x => x.Map)];
+
     public Dictionary<MiniGameDefinition, TestGame> All { get; } = [];
 
     public bool IsBroken { get; set; }
@@ -38,4 +52,10 @@ internal sealed class TestGames : IMiniGameManager
     }
 
     public MiniGameContext? TryGetRunningMiniGame(MiniGameDefinition miniGameDefinition, Player? requester) => this.All.GetValueOrDefault(miniGameDefinition);
+
+    public IReadOnlyList<MiniGameContext> GetRunningMiniGames(MiniGameType miniGameType) => [.. this.All.Values.Where(x => x.Definition.Type == miniGameType)];
+
+    public ValueTask<bool> TryRejoinAsync(Player player) => default;
+
+    public ValueTask RemoveAsync(MiniGameContext miniGame) => default;
 }

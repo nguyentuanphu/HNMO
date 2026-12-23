@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic;
 
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Pathfinding;
@@ -47,25 +48,38 @@ public sealed class MapInitializer : IMapInitializer
     }
 
     /// <inheritdoc />
-    public async ValueTask InitializeAsync(GameMap map)
-    {
-        foreach (var area in map.Definition.MonsterSpawns.Where(x => x is { SpawnTrigger: SpawnTrigger.Automatic, MonsterDefinition.IsActive: true }).ToList())
-        {
-            for (var i = 0; i < area.Quantity; i++)
-            {
-                if (this._gameContext.IsEnded)
-                {
-                    return;
-                }
+    public ValueTask InitializeAsync(GameMap map) => this.SpawnAsync(map, null, x => x.SpawnTrigger == SpawnTrigger.Automatic);
 
-                try
-                {
-                    await this.SpawnAsync(map, area, area.MonsterDefinition!).ConfigureAwait(false);
-                }
-                catch (Exception exception)
-                {
-                    this._logger.LogError(exception, "Monster {Monster} can't come to map {Map}.", area.MonsterDefinition!.Number, map.Definition.Number);
-                }
+    /// <inheritdoc />
+    public ValueTask InitializeNpcsOnEventStartAsync(GameMap map, IEventStateProvider eventState)
+        => this.SpawnAsync(map, eventState, x => x.SpawnTrigger is SpawnTrigger.OnceAtEventStart or SpawnTrigger.AutomaticDuringEvent);
+
+    /// <inheritdoc />
+    public ValueTask InitializeNpcsOnWaveStartAsync(GameMap map, IEventStateProvider eventState, byte waveNumber)
+        => this.SpawnAsync(map, eventState, x => x.WaveNumber == waveNumber && x.SpawnTrigger is (SpawnTrigger.OnceAtWaveStart or SpawnTrigger.AutomaticDuringWave));
+
+    /// <inheritdoc />
+    public async ValueTask InitializeSpawnAsync(GameMap map, MonsterSpawnArea spawnArea, IEventStateProvider? eventState)
+    {
+        if (spawnArea.MonsterDefinition is not { IsActive: true } definition)
+        {
+            return;
+        }
+
+        for (var i = 0; i < spawnArea.Quantity; i++)
+        {
+            if (this._gameContext.IsEnded)
+            {
+                return;
+            }
+
+            try
+            {
+                await this.SpawnAsync(map, spawnArea, definition, eventState).ConfigureAwait(false);
+            }
+            catch (Exception exception)
+            {
+                this._logger.LogError(exception, "Monster {Monster} can't come to map {Map}.", definition.Number, map.Definition.Number);
             }
         }
     }
@@ -75,7 +89,15 @@ public sealed class MapInitializer : IMapInitializer
     private void LogUnknown(string name, MonsterDefinition definition)
         => this._logger.LogWarning("The behaviour {Name} of monster {Monster} is unknown.", name, definition.Number);
 
-    private async ValueTask SpawnAsync(GameMap map, MonsterSpawnArea area, MonsterDefinition definition)
+    private async ValueTask SpawnAsync(GameMap map, IEventStateProvider? eventState, Func<MonsterSpawnArea, bool> isWanted)
+    {
+        foreach (var area in map.Definition.MonsterSpawns.Where(isWanted).ToList())
+        {
+            await this.InitializeSpawnAsync(map, area, eventState).ConfigureAwait(false);
+        }
+    }
+
+    private async ValueTask SpawnAsync(GameMap map, MonsterSpawnArea area, MonsterDefinition definition, IEventStateProvider? eventState)
     {
         var (realm, clock) = (this._gameContext.Realm, this._gameContext.Clock);
         switch (definition.ObjectKind)
@@ -92,13 +114,13 @@ public sealed class MapInitializer : IMapInitializer
                 await new Trap(area, definition, map, realm, clock: clock, randomizer: this._random).SpawnAsync().ConfigureAwait(false);
                 break;
             case NpcObjectKind.Monster or NpcObjectKind.Guard:
-                await new Monster(area, definition, map, realm, this.GetIntelligence(definition), clock, this._random) { Rewards = this._rewards, Drops = this._drops }.SpawnAsync().ConfigureAwait(false);
+                await new Monster(area, definition, map, realm, this.GetIntelligence(definition), clock, this._random) { Rewards = this._rewards, Drops = this._drops, Event = eventState }.SpawnAsync().ConfigureAwait(false);
                 break;
             case NpcObjectKind.SoccerBall:
                 // It only comes for a match.
                 break;
             default:
-                await new Destructible(area, definition, map, clock, this._random) { Rewards = this._rewards, Drops = this._drops }.SpawnAsync().ConfigureAwait(false);
+                await new Destructible(area, definition, map, clock, this._random) { Rewards = this._rewards, Drops = this._drops, Event = eventState }.SpawnAsync().ConfigureAwait(false);
                 break;
         }
     }

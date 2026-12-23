@@ -8,16 +8,18 @@ using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlayerActions.MiniGames;
+using HNMO.Pathfinding;
 
 /// <summary>One running mini game with its players.</summary>
-/// <remarks>Missing until the events are there: everything which happens in it. This part only knows who is in it and who can enter.</remarks>
+/// <remarks>This part only knows who is in it and who can enter. What happens in it is in the derived types.</remarks>
 /// <param name="definition">What it is.</param>
 /// <param name="map">Its own map.</param>
-public class MiniGameContext(MiniGameDefinition definition, GameMap map)
+public class MiniGameContext(MiniGameDefinition definition, GameMap map) : IEventStateProvider, IAsyncDisposable
 {
     // It's the innermost lock: a player holds its own one when it leaves.
     private readonly Lock _lock = new();
     private readonly HashSet<Player> _players = [];
+    private readonly Dictionary<Guid, Point> _places = [];
     private volatile MiniGameState _state = MiniGameState.Open;
 
     /// <summary>Gets what it is.</summary>
@@ -45,6 +47,21 @@ public class MiniGameContext(MiniGameDefinition definition, GameMap map)
         }
     }
 
+    /// <inheritdoc />
+    public bool IsEventRunning => this.State == MiniGameState.Playing;
+
+    /// <summary>Gets who is in the game at this moment.</summary>
+    public IReadOnlyList<Player> Players
+    {
+        get
+        {
+            lock (this._lock)
+            {
+                return [.. this._players];
+            }
+        }
+    }
+
     /// <summary>Gets a value indicating whether players can also enter after the beginning.</summary>
     public virtual bool AllowEnterWhilePlaying => false;
 
@@ -59,6 +76,9 @@ public class MiniGameContext(MiniGameDefinition definition, GameMap map)
         MiniGameState.Closed or MiniGameState.Playing => this.AllowEnterWhilePlaying,
         _ => false,
     };
+
+    /// <inheritdoc />
+    public virtual bool IsSpawnWaveActive(byte waveNumber) => false;
 
     /// <summary>Checks whether an item can be worn in this game.</summary>
     /// <param name="item">The item.</param>
@@ -93,6 +113,9 @@ public class MiniGameContext(MiniGameDefinition definition, GameMap map)
             {
                 return new(EnterResult.Failed);
             }
+
+            // Whoever pays again doesn't come back to the old place.
+            this._places.Remove(player.SelectedCharacter?.Id ?? default);
         }
 
         if (player.TryEnterMiniGame(this))
@@ -104,13 +127,66 @@ public class MiniGameContext(MiniGameDefinition definition, GameMap map)
         return new(EnterResult.Failed);
     }
 
+    /// <summary>Brings a player back who has lost the connection. It's called before the player comes to a map.</summary>
+    /// <param name="player">The player.</param>
+    /// <returns><c>false</c> if the player wasn't here, or if the game is already over.</returns>
+    /// <remarks>Unconfirmed: the player also comes back if others have taken the last place.</remarks>
+    public ValueTask<bool> TryRejoinAsync(Player player)
+    {
+        Point place;
+        lock (this._lock)
+        {
+            if (this.State is not (MiniGameState.Open or MiniGameState.Closed or MiniGameState.Playing)
+                || player.SelectedCharacter is not { } character
+                || !this._places.Remove(character.Id, out place)
+                || !this._players.Add(player))
+            {
+                return new(false);
+            }
+        }
+
+        if (player.TryRejoinMiniGame(this, place))
+        {
+            return new(true);
+        }
+
+        this.Remove(player);
+        return new(false);
+    }
+
+    /// <summary>Ends the game with everything in it.</summary>
+    /// <returns>The task.</returns>
+    public virtual ValueTask DisposeAsync()
+    {
+        this.State = MiniGameState.Disposed;
+        GC.SuppressFinalize(this);
+        return default;
+    }
+
     /// <summary>Gives the place of a player free. Only the player calls it.</summary>
     /// <param name="player">The player.</param>
-    internal void Remove(Player player)
+    /// <param name="place">Where the player stood, if it can come back there.</param>
+    internal void Remove(Player player, Point? place = null)
     {
         lock (this._lock)
         {
-            this._players.Remove(player);
+            if (!this._players.Remove(player))
+            {
+                return;
+            }
+
+            if (place is { } point && player.SelectedCharacter is { } character)
+            {
+                this._places[character.Id] = point;
+            }
         }
+
+        this.OnPlayerRemoved(player);
+    }
+
+    /// <summary>Is called after a player has left, while the player is locked. So it mustn't wait for anything.</summary>
+    /// <param name="player">The player.</param>
+    protected virtual void OnPlayerRemoved(Player player)
+    {
     }
 }

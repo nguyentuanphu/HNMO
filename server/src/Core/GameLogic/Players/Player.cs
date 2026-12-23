@@ -10,6 +10,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Limits;
+using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.Pet;
 using HNMO.GameLogic.PlayerActions.Trade;
 using HNMO.GameLogic.PlugIns;
@@ -361,6 +362,9 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             return false;
         }
 
+        // The client is told only one map, so it's decided before the first view.
+        await this.RunLoggedAsync(async () => await this.GameContext.MiniGames.TryRejoinAsync(this).ConfigureAwait(false)).ConfigureAwait(false);
+
         // Unconfirmed: which views are shown in which order.
         await this.InvokeViewPlugInAsync<IUpdateCharacterStatsPlugIn>(x => x.UpdateCharacterStatsAsync()).ConfigureAwait(false);
         await this.InvokeViewPlugInAsync<IUpdateInventoryListPlugIn>(x => x.UpdateInventoryListAsync()).ConfigureAwait(false);
@@ -375,7 +379,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
             }
 
             // Something can have sent the player elsewhere already.
-            coming = this._destination is null && this._currentMap is null ? this.ComeTo(map) : null;
+            coming = this._destination is null && this._currentMap is null ? this.ComeTo(this._miniGame?.Map ?? map) : null;
         }
 
         if (coming is not null)
@@ -453,7 +457,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
                 if (this._miniGame is { } game)
                 {
                     gameMap = (this._destination?.Map ?? this._currentMap) == game.Map ? game.Map : null;
-                    this.LeaveMiniGame(game);
+                    this.LeaveMiniGame(game, gameMap is null || loaded.Fight.LastDeath is not null ? null : this.Position);
                 }
 
                 leaving = this.LeaveMap();
@@ -478,7 +482,7 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
                 await this.RunLoggedAsync(async () => otherPlace = await this.SelectPlaceAsync(exit).ConfigureAwait(false)).ConfigureAwait(false);
             }
 
-            // Nobody can come back to a mini game in this way, so whoever leaves it is stored where the dead of its map would return.
+            // Only the running game knows who can come back to it, so whoever leaves it is stored where the dead of its map would return.
             if (gameMap is not null)
             {
                 await this.RunLoggedAsync(async () => otherPlace = await this.SelectReturnPlaceAsync(gameMap, origin.Position).ConfigureAwait(false)).ConfigureAwait(false);
@@ -1169,6 +1173,11 @@ public partial class Player : ObservableObject, IBucketMapObserver, ILocateable,
         }
 
         await hitNotice.ConfigureAwait(false);
+        if (IsDead() && this._miniGame is IDeathObserver observer)
+        {
+            await this.RunLoggedAsync(() => observer.OnDeathAsync(this, death)).ConfigureAwait(false);
+        }
+
         if (this.GameContext.PlugInManager.GetPlugInPoint<IAttackableGotKilledPlugIn>() is { } plugIn)
         {
             await this.RunLoggedAsync(() => plugIn.AttackableGotKilledAsync(this, death.Killer)).ConfigureAwait(false);

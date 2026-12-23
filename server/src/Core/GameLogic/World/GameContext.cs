@@ -23,6 +23,9 @@ public class GameContext : IGameContext, IAsyncDisposable
     /// <summary>The time between two calls of the periodic tasks.</summary>
     public static readonly TimeSpan TaskInterval = TimeSpan.FromSeconds(1);
 
+    /// <summary>The name of the meter for numbers about the running game.</summary>
+    internal const string MeterName = "HNMO.GameLogic.GameContext";
+
     private const int DefaultRecoveryInterval = 3000;
 
     private static readonly TimeSpan EndLimit = TimeSpan.FromSeconds(10);
@@ -37,6 +40,7 @@ public class GameContext : IGameContext, IAsyncDisposable
     private readonly TaskCompletionSource _end = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly AsyncLocal<MapInMaking?> _mapInMaking = new();
     private IMapInitializer? _mapInitializer;
+    private IMiniGameManager? _miniGames;
     private ExperienceAward? _leveling;
     private DropCatalog? _dropCatalog;
     private volatile bool _isDisposed;
@@ -214,7 +218,11 @@ public class GameContext : IGameContext, IAsyncDisposable
     public IMiniGameRules MiniGameRules { get; init; } = GameLogic.MiniGameRules.Instance;
 
     /// <inheritdoc />
-    public IMiniGameManager MiniGames { get; init; } = NoMiniGames.Instance;
+    public IMiniGameManager MiniGames
+    {
+        get => LazyInitializer.EnsureInitialized(ref this._miniGames, () => new MiniGameManager(this));
+        init => this._miniGames = value;
+    }
 
     /// <inheritdoc />
     public IChatRules ChatRules { get; init; } = GameLogic.ChatRules.Instance;
@@ -424,6 +432,11 @@ public class GameContext : IGameContext, IAsyncDisposable
         try
         {
             await Task.WhenAll(this.Players.Select(this.DisconnectAsync)).ConfigureAwait(false);
+            if (this.MiniGames is IAsyncDisposable miniGames)
+            {
+                await this.WaitForAsync(miniGames.DisposeAsync().AsTask()).ConfigureAwait(false);
+            }
+
             await this.WaitForAsync(Task.WhenAll(this._tasks.End, this._recovery.End, this._eachSecond.End)).ConfigureAwait(false);
             List<Task> maps;
             lock (this._lock)
@@ -434,7 +447,7 @@ public class GameContext : IGameContext, IAsyncDisposable
             await this.WaitForAsync(Task.WhenAll(maps)).ConfigureAwait(false);
             foreach (var map in this.Maps)
             {
-                this.Clear(map);
+                map.Clear();
             }
         }
         finally
@@ -449,26 +462,6 @@ public class GameContext : IGameContext, IAsyncDisposable
     /// <param name="definition">The stored map.</param>
     /// <returns><c>true</c> if it does.</returns>
     protected virtual bool HasMap(GameMapDefinition definition) => definition.IsActive;
-
-    /// <summary>Ends everything on a map. One which can't end doesn't keep the others.</summary>
-    private void Clear(GameMap map)
-    {
-        foreach (var item in map.GetObjects())
-        {
-            try
-            {
-                (item as MapDrop)?.OnRemoved();
-                if (item is NPC.NonPlayerCharacter and IDisposable npc)
-                {
-                    npc.Dispose();
-                }
-            }
-            catch (Exception exception)
-            {
-                this._logger.LogError(exception, "Something on map {Number} can't end.", map.Definition.Number);
-            }
-        }
-    }
 
     private async ValueTask WaitForAsync(Task task)
     {
@@ -514,7 +507,7 @@ public class GameContext : IGameContext, IAsyncDisposable
         // Nobody gets this map, so nothing may go on there.
         if (map is not null)
         {
-            this.Clear(map);
+            map.Clear();
         }
 
         source.SetResult(null);

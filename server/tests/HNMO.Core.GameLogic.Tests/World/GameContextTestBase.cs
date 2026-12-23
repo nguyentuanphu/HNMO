@@ -8,6 +8,7 @@ using System.Threading;
 using HNMO.AttributeSystem;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.Tests.NPC;
 using HNMO.GameLogic.Tests.Players;
 using Model = HNMO.Persistence.BasicModel;
@@ -95,5 +96,11 @@ internal abstract class GameContextTestBase
         }
 
         public ValueTask InitializeAsync(GameMap map) => this.Work(map);
+
+        public ValueTask InitializeNpcsOnEventStartAsync(GameMap map, IEventStateProvider eventState) => default;
+
+        public ValueTask InitializeNpcsOnWaveStartAsync(GameMap map, IEventStateProvider eventState, byte waveNumber) => default;
+
+        public ValueTask InitializeSpawnAsync(GameMap map, MonsterSpawnArea spawnArea, IEventStateProvider? eventState) => default;
     }
 }

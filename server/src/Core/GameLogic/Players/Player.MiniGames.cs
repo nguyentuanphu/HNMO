@@ -6,6 +6,7 @@ namespace HNMO.GameLogic;
 
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.MiniGames;
+using HNMO.Pathfinding;
 
 /// <content>The mini game in which the player is.</content>
 public partial class Player
@@ -32,16 +33,37 @@ public partial class Player
         }
     }
 
+    /// <summary>Brings the player back to a game, before it comes to a map.</summary>
+    /// <param name="game">The game.</param>
+    /// <param name="place">Where the player stood.</param>
+    /// <returns><c>false</c> if that's not possible now.</returns>
+    internal bool TryRejoinMiniGame(MiniGameContext game, Point place)
+    {
+        lock (this._lock)
+        {
+            if (this._miniGame is not null || this._loaded is not { IsLeaving: false } || this._currentMap is not null || this._destination is not null)
+            {
+                return false;
+            }
+
+            this._miniGame = game;
+            this._place = game.Map.Definition;
+            this.Position = place;
+            return true;
+        }
+    }
+
     /// <summary>Leaves a mini game.</summary>
     /// <param name="game">The game. Nothing happens if the player isn't in it.</param>
-    internal void LeaveMiniGame(MiniGameContext game)
+    /// <param name="place">Where the player stands, if it can come back there.</param>
+    internal void LeaveMiniGame(MiniGameContext game, Point? place = null)
     {
         lock (this._lock)
         {
             if (this._miniGame == game)
             {
                 this._miniGame = null;
-                game.Remove(this);
+                game.Remove(this, place);
             }
         }
     }

@@ -40,6 +40,14 @@ internal sealed class ManualClock : IClock
         }
     }
 
+    public bool IsWaiting(double milliseconds)
+    {
+        lock (this._lock)
+        {
+            return this._delays.Exists(delay => delay.End == this._now.AddMilliseconds(milliseconds) && !delay.Source.Task.IsCompleted);
+        }
+    }
+
     public void Advance(double milliseconds)
     {
         List<(DateTime End, TaskCompletionSource Source)> over;

@@ -1,0 +1,460 @@
+// <copyright file="HostedMiniGame.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameLogic.MiniGames;
+
+using System.Globalization;
+using System.Threading;
+using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.NPC;
+using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.Properties;
+using HNMO.GameLogic.Views;
+using HNMO.GameLogic.Views.MiniGames;
+using HNMO.Interfaces;
+using HNMO.Pathfinding;
+using Microsoft.Extensions.Logging;
+
+/// <summary>A mini game which runs by itself: it opens, waits for players, is played, ends, and brings everybody back.</summary>
+public class HostedMiniGame : MiniGameContext, IDeathObserver
+{
+    private static readonly TimeSpan ShortestTime = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan OneMinute = TimeSpan.FromMinutes(1);
+
+    private readonly GameContext _gameContext;
+    private readonly ILogger _logger;
+    private readonly CancellationTokenSource _gameEnd = new();
+    private readonly TaskCompletionSource _isFinished = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _isStopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _isOver = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly Lock _changeLock = new();
+    private readonly List<MiniGameTerrainChange> _shownChanges = [];
+    private TaskCompletionSource? _skip;
+    private MiniGameProgress? _progress;
+    private MiniGameSpawnWaveRunner? _waves;
+    private int _isDisposed;
+
+    /// <summary>Initializes a new instance of the <see cref="HostedMiniGame"/> class.</summary>
+    /// <param name="definition">What it is.</param>
+    /// <param name="gameContext">The running game.</param>
+    public HostedMiniGame(MiniGameDefinition definition, GameContext gameContext)
+        : base(definition, gameContext.MapInitializer.CreateMap(definition.Entrance?.Map ?? throw new ArgumentException("The mini game has no entrance.", nameof(definition))))
+    {
+        this._gameContext = gameContext;
+        this._logger = gameContext.LoggerFactory.CreateLogger(this.GetType());
+        this.EnterEndsAtUtc = gameContext.Clock.UtcNow + this.EnterTime;
+        this.Map.DeathObserver = this;
+        this.Map.ObjectAdded += this.OnObjectAddedAsync;
+    }
+
+    /// <summary>Gets the time at which the entrance closes.</summary>
+    public DateTime EnterEndsAtUtc { get; }
+
+    /// <summary>Gets who has won, if somebody has.</summary>
+    public virtual Player? Winner => null;
+
+    /// <summary>Gets the change which comes next, if the game runs and there is one.</summary>
+    public MiniGameChangeEvent? NextChange => this._progress?.Next;
+
+    /// <summary>Gets the number of kills which are still necessary for the next change.</summary>
+    public int MissingKills => this._progress?.MissingKills ?? 0;
+
+    /// <summary>Gets the shortest time during which players can enter.</summary>
+    protected virtual TimeSpan MinimumEnterDuration => ShortestTime;
+
+    /// <summary>Gets the time between the closing of the entrance and the beginning.</summary>
+    protected virtual TimeSpan CountdownDuration => ShortestTime;
+
+    /// <summary>Gets the lowest number of players with which the game begins.</summary>
+    /// <remarks>Unconfirmed: a higher stored number counts, too.</remarks>
+    protected virtual int MinimumPlayerCount => Math.Max(this.Definition.Type is MiniGameType.ChaosCastle or MiniGameType.IllusionTemple ? 2 : 1, this.Definition.MinimumPlayerCount);
+
+    /// <summary>Gets the number of players at the beginning.</summary>
+    protected int StartPlayerCount { get; private set; }
+
+    /// <summary>Gets the running game.</summary>
+    protected GameContext GameContext => this._gameContext;
+
+    /// <summary>Gets a token which is cancelled when the game ends.</summary>
+    protected CancellationToken GameEndedToken => this._gameEnd.Token;
+
+    private TimeSpan EnterTime => this.Definition.EnterDuration > this.MinimumEnterDuration ? this.Definition.EnterDuration : this.MinimumEnterDuration;
+
+    /// <inheritdoc />
+    public override bool IsSpawnWaveActive(byte waveNumber) => this.IsEventRunning && this._waves?.IsActive(waveNumber) is true;
+
+    /// <summary>Ends the waiting before the game, if it's just going on.</summary>
+    /// <remarks>Unconfirmed: it also ends the short waiting after the entrance has closed. Later nothing can be skipped.</remarks>
+    public void SkipCurrentWait() => Volatile.Read(ref this._skip)?.TrySetResult();
+
+    /// <summary>Ends the game early, for example because somebody has won.</summary>
+    public void FinishEvent() => this._isFinished.TrySetResult();
+
+    /// <inheritdoc />
+    async ValueTask IDeathObserver.OnDeathAsync(IAttackable killed, DeathInformation death)
+    {
+        if (this.IsEventRunning)
+        {
+            await this.RunLoggedAsync(() => this.OnKilledAsync(killed, death)).ConfigureAwait(false);
+            await this.ApplyAsync(this._progress?.Count(killed) ?? []).ConfigureAwait(false);
+        }
+    }
+
+    /// <inheritdoc />
+    public override async ValueTask DisposeAsync()
+    {
+        if (Interlocked.Exchange(ref this._isDisposed, 1) != 0)
+        {
+            return;
+        }
+
+        this.State = MiniGameState.Disposed;
+        await this._gameEnd.CancelAsync().ConfigureAwait(false);
+        foreach (var player in this.Players.Union(this.Map.GetObjects().OfType<Player>()).ToList())
+        {
+            await this.RunLoggedAsync(() => this.SendAwayAsync(player)).ConfigureAwait(false);
+        }
+
+        this.Map.ObjectAdded -= this.OnObjectAddedAsync;
+        this.Map.DeathObserver = null;
+        this.Map.Clear();
+        await base.DisposeAsync().ConfigureAwait(false);
+        GC.SuppressFinalize(this);
+    }
+
+    /// <summary>Begins. The game doesn't belong to what its first player is just doing.</summary>
+    internal void Start() => _ = BackgroundWork.StartAsync(this.RunAsync);
+
+    /// <summary>Ends the game at once, whatever it does.</summary>
+    /// <returns>A task which ends when it's over.</returns>
+    internal Task StopAsync()
+    {
+        this._isStopped.TrySetResult();
+#pragma warning disable VSTHRD003 // The game doesn't need any thread.
+        return this._isOver.Task;
+#pragma warning restore VSTHRD003
+    }
+
+    /// <summary>Is called when the game begins, before the monsters come.</summary>
+    /// <param name="players">Who is there.</param>
+    /// <returns>The task.</returns>
+    protected virtual ValueTask OnGameStartAsync(IReadOnlyCollection<Player> players) => default;
+
+    /// <summary>Is called for each death while the game runs.</summary>
+    /// <param name="killed">Who was killed.</param>
+    /// <param name="death">How it happened.</param>
+    /// <returns>The task.</returns>
+    protected virtual ValueTask OnKilledAsync(IAttackable killed, DeathInformation death) => default;
+
+    /// <summary>Is called after a change has come.</summary>
+    /// <param name="change">The change.</param>
+    /// <returns>The task.</returns>
+    protected virtual ValueTask OnChangedAsync(MiniGameChangeEvent change) => default;
+
+    /// <summary>Is called after the end, for the scores and the rewards.</summary>
+    /// <param name="finishers">Who is still there.</param>
+    /// <returns>The task.</returns>
+    protected virtual ValueTask GameEndedAsync(IReadOnlyCollection<Player> finishers) => default;
+
+    /// <inheritdoc />
+    /// <remarks>Without any player the game has nothing to wait for.</remarks>
+    protected override void OnPlayerRemoved(Player player)
+    {
+        if (this.IsEventRunning && this.PlayerCount == 0)
+        {
+            this.FinishEvent();
+        }
+    }
+
+    /// <summary>Shows something to all players.</summary>
+    /// <typeparam name="TView">The type of the view.</typeparam>
+    /// <param name="action">What is shown.</param>
+    protected void ShowToAll<TView>(Func<TView, ValueTask> action)
+        where TView : class, IViewPlugIn
+    {
+        foreach (var player in this.Players)
+        {
+            player.Show(action);
+        }
+    }
+
+    /// <summary>Shows a golden message to all players.</summary>
+    /// <param name="text">The text.</param>
+    protected void ShowGoldenMessage(string? text)
+    {
+        if (!string.IsNullOrEmpty(text))
+        {
+            this.ShowToAll<IShowMessagePlugIn>(x => x.ShowMessageAsync(text, MessageType.GoldenCenter));
+        }
+    }
+
+    /// <summary>Does something whose failure doesn't stop the game.</summary>
+    /// <param name="action">What it does.</param>
+    /// <returns>The task.</returns>
+    protected async ValueTask RunLoggedAsync(Func<ValueTask> action)
+    {
+        try
+        {
+            await action().ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            this._logger.LogError(exception, "Something failed in the mini game {Type} {Level}.", this.Definition.Type, this.Definition.GameLevel);
+        }
+    }
+
+    private static TimeSpan Longer(TimeSpan first, TimeSpan second) => first > second ? first : second;
+
+    private static void ShowChanges(Player player, IEnumerable<MiniGameTerrainChange> changes)
+    {
+        foreach (var group in changes.GroupBy(x => (x.TerrainAttribute, x.SetTerrainAttribute)))
+        {
+            var areas = group.Select(x => (x.StartX, x.StartY, x.EndX, x.EndY)).ToList();
+            player.Show<IChangeTerrainAttributesViewPlugin>(x => x.ChangeAttributesAsync(group.Key.TerrainAttribute, group.Key.SetTerrainAttribute, areas));
+        }
+    }
+
+    private async Task RunAsync()
+    {
+        try
+        {
+            await this.PlayAsync().ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            this._logger.LogError(exception, "The mini game {Type} {Level} has failed.", this.Definition.Type, this.Definition.GameLevel);
+        }
+        finally
+        {
+            await this.RunLoggedAsync(() => this._gameContext.MiniGames.RemoveAsync(this)).ConfigureAwait(false);
+            this._isOver.TrySetResult();
+        }
+    }
+
+    private async Task PlayAsync()
+    {
+        await this.RunLoggedAsync(() => this._gameContext.PlugInManager.GetPlugInPoint<IMiniGameEntranceOpenedPlugIn>()?.MiniGameEntranceOpenedAsync(this) ?? default).ConfigureAwait(false);
+        await this.WaitForPlayersAsync().ConfigureAwait(false);
+        this.State = MiniGameState.Closed;
+        if (this._isStopped.Task.IsCompleted)
+        {
+            return;
+        }
+
+        if (this.PlayerCount < this.MinimumPlayerCount)
+        {
+            this.GiveUp();
+            return;
+        }
+
+        if (this.CountdownDuration > TimeSpan.Zero)
+        {
+            this.ShowToAll<IUpdateMiniGameStateViewPlugIn>(x => x.UpdateStateAsync(this.Definition.Type, MiniGameState.Closed));
+            await this.WaitForSkipAsync(this.CountdownDuration).ConfigureAwait(false);
+        }
+
+        if (this._isStopped.Task.IsCompleted)
+        {
+            return;
+        }
+
+        var waves = await this.BeginAsync().ConfigureAwait(false);
+        await this.WaitAsync(Longer(this.Definition.GameDuration, ShortestTime), this._isFinished).ConfigureAwait(false);
+        await this.EndAsync(waves).ConfigureAwait(false);
+
+        // As before, it's never less than a minute.
+        await this.WaitAsync(Longer(this.Definition.ExitDuration - ShortestTime, ShortestTime)).ConfigureAwait(false);
+        this.ShowToAll<IUpdateMiniGameStateViewPlugIn>(x => x.UpdateStateAsync(this.Definition.Type, MiniGameState.Ended));
+        await this.WaitAsync(ShortestTime).ConfigureAwait(false);
+    }
+
+    /// <summary>Waits minute by minute. If the game is for everybody, somebody else announces it.</summary>
+    private async Task WaitForPlayersAsync()
+    {
+        var left = this.EnterTime;
+        while (left >= OneMinute)
+        {
+            if (this.Definition.MapCreationPolicy != MiniGameMapCreationPolicy.Shared)
+            {
+                this.ShowGoldenMessage(string.Format(CultureInfo.InvariantCulture, PlayerMessage.MiniGameStartsInMinutesFormat, this.Definition.Name, (int)left.TotalMinutes));
+            }
+
+            if (!await this.WaitForSkipAsync(OneMinute).ConfigureAwait(false))
+            {
+                return;
+            }
+
+            left -= OneMinute;
+        }
+
+        if (left > TimeSpan.Zero)
+        {
+            await this.WaitForSkipAsync(left).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>There are too few players. They get the fee back, but not the ticket.</summary>
+    private void GiveUp()
+    {
+        this.ShowGoldenMessage(string.Format(CultureInfo.InvariantCulture, PlayerMessage.MiniGameCantStartWithLessThanPlayers, this.MinimumPlayerCount));
+        if (this.Definition.EntranceFee <= 0)
+        {
+            return;
+        }
+
+        foreach (var player in this.Players)
+        {
+            if (!player.TryAddMoney(this.Definition.EntranceFee))
+            {
+                this._logger.LogWarning("The player {Player} can't get the fee of the mini game back.", player);
+            }
+        }
+    }
+
+    private async ValueTask<Task> BeginAsync()
+    {
+        var players = this.Players;
+        this.StartPlayerCount = players.Count;
+        this._progress = new(this.Definition.ChangeEvents, players.Count);
+        this.State = MiniGameState.Playing;
+        if (players.Count == 0 || this.PlayerCount == 0)
+        {
+            this.FinishEvent();
+        }
+
+        await this.RunLoggedAsync(() => this.OnGameStartAsync(players)).ConfigureAwait(false);
+        await this.ApplyAsync(this._progress.Begin()).ConfigureAwait(false);
+        await this.RunLoggedAsync(() => this._gameContext.MapInitializer.InitializeNpcsOnEventStartAsync(this.Map, this)).ConfigureAwait(false);
+        this._waves = new(this.Definition.SpawnWaves, this._gameContext.Clock, this.BeginWaveAsync);
+        var waves = this._waves.RunAsync(this._gameEnd.Token);
+        await this.RunLoggedAsync(() => this._gameContext.PlugInManager.GetPlugInPoint<IMiniGameStartedPlugIn>()?.MiniGameStartedAsync(this, players) ?? default).ConfigureAwait(false);
+        return waves;
+    }
+
+    private async ValueTask BeginWaveAsync(MiniGameSpawnWave wave)
+    {
+        this.ShowGoldenMessage(wave.Message.ToString());
+        await this.RunLoggedAsync(() => this._gameContext.MapInitializer.InitializeNpcsOnWaveStartAsync(this.Map, this, wave.WaveNumber)).ConfigureAwait(false);
+    }
+
+    private async ValueTask EndAsync(Task waves)
+    {
+        this.State = MiniGameState.Ended;
+        await this._gameEnd.CancelAsync().ConfigureAwait(false);
+#pragma warning disable VSTHRD003 // The waves only wait for the clock.
+        await waves.ConfigureAwait(false);
+#pragma warning restore VSTHRD003
+        foreach (var npc in this.Map.GetObjects().OfType<NonPlayerCharacter>().Where(x => x.SpawnArea.SpawnTrigger != SpawnTrigger.Automatic).ToList())
+        {
+            await this.RunLoggedAsync(async () =>
+            {
+                (npc as IDisposable)?.Dispose();
+                await this.Map.RemoveAsync(npc).ConfigureAwait(false);
+            }).ConfigureAwait(false);
+        }
+
+        var finishers = this.Players;
+        await this.RunLoggedAsync(() => this.GameEndedAsync(finishers)).ConfigureAwait(false);
+        await this.RunLoggedAsync(() => this._gameContext.PlugInManager.GetPlugInPoint<IMiniGameEndedPlugIn>()?.MiniGameEndedAsync(this, this.Winner, finishers) ?? default).ConfigureAwait(false);
+    }
+
+    private async ValueTask ApplyAsync(IReadOnlyList<MiniGameChangeEvent> changes)
+    {
+        foreach (var change in changes)
+        {
+            await this.RunLoggedAsync(() => this.ApplyAsync(change)).ConfigureAwait(false);
+        }
+    }
+
+    private async ValueTask ApplyAsync(MiniGameChangeEvent change)
+    {
+        this.ShowGoldenMessage(change.Message.ToString());
+        this.ChangeTerrain([.. change.TerrainChanges]);
+        if (change.SpawnArea is { } area)
+        {
+            await this._gameContext.MapInitializer.InitializeSpawnAsync(this.Map, area, this).ConfigureAwait(false);
+        }
+
+        await this.OnChangedAsync(change).ConfigureAwait(false);
+    }
+
+    private void ChangeTerrain(IReadOnlyList<MiniGameTerrainChange> changes)
+    {
+        List<MiniGameTerrainChange> shown = [.. changes.Where(x => x.IsClientUpdateRequired)];
+        lock (this._changeLock)
+        {
+            foreach (var change in changes)
+            {
+                for (int x = change.StartX; x <= change.EndX; x++)
+                {
+                    for (int y = change.StartY; y <= change.EndY; y++)
+                    {
+                        this.Map.Terrain.ApplyTerrainAttribute((byte)x, (byte)y, (byte)change.TerrainAttribute, change.SetTerrainAttribute);
+                    }
+                }
+            }
+
+            this._shownChanges.AddRange(shown);
+        }
+
+        // Whoever is still loading the map gets them all on the arrival.
+        foreach (var player in this.Players.Where(x => x.CurrentMap == this.Map))
+        {
+            ShowChanges(player, shown);
+        }
+    }
+
+    private ValueTask OnObjectAddedAsync(BucketItemEventArgs<ILocateable> args)
+    {
+        if (args.Item is Player player)
+        {
+            List<MiniGameTerrainChange> changes;
+            lock (this._changeLock)
+            {
+                changes = [.. this._shownChanges];
+            }
+
+            // One by one, because a later change can take an earlier one back.
+            changes.ForEach(x => ShowChanges(player, [x]));
+        }
+
+        return default;
+    }
+
+    /// <summary>Brings a player to the safe map.</summary>
+    /// <remarks>Unconfirmed: to a random spawn gate of it.</remarks>
+    private async ValueTask SendAwayAsync(Player player)
+    {
+        if ((this.Map.Definition.SafezoneMap ?? this.Map.Definition).ExitGates.Where(x => x.IsSpawnGate).ToList().SelectRandom(Rand.GetRandomizer()) is not { } gate
+            || gate.Map == this.Map.Definition
+            || !await player.WarpToAsync(gate).ConfigureAwait(false))
+        {
+            this._logger.LogError("The player {Player} can't be brought away from the mini game {Type}.", player, this.Definition.Type);
+        }
+
+        player.LeaveMiniGame(this);
+    }
+
+    private Task WaitAsync(TimeSpan time) => this.WaitAsync(time, this._isStopped);
+
+    /// <summary>Waits until somebody skips it.</summary>
+    /// <returns><c>false</c> if it was skipped.</returns>
+    private async ValueTask<bool> WaitForSkipAsync(TimeSpan time)
+    {
+        var skip = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Volatile.Write(ref this._skip, skip);
+        await this.WaitAsync(time, skip).ConfigureAwait(false);
+        Volatile.Write(ref this._skip, null);
+        return !skip.Task.IsCompleted && !this._isStopped.Task.IsCompleted;
+    }
+
+    private async Task WaitAsync(TimeSpan time, TaskCompletionSource end)
+    {
+        using var isDone = new CancellationTokenSource();
+#pragma warning disable VSTHRD003 // They don't need any thread.
+        await Task.WhenAny(this._gameContext.Clock.Delay(time, isDone.Token), end.Task, this._isStopped.Task).ConfigureAwait(false);
+#pragma warning restore VSTHRD003
+        await isDone.CancelAsync().ConfigureAwait(false);
+    }
+}

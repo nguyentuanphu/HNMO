@@ -7,6 +7,8 @@ namespace HNMO.GameLogic;
 using System.Collections.Concurrent;
 using HNMO.Core.PlugIns;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.MiniGames;
+using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.Views.World;
 using HNMO.Pathfinding;
 using Microsoft.Extensions.Logging;
@@ -40,6 +42,9 @@ public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaO
 
     /// <summary>Gets the log for errors which nobody else gets.</summary>
     internal ILogger Logger { get; } = logger ?? NullLogger.Instance;
+
+    /// <summary>Gets or sets who is told about the deaths of monsters, if the map belongs to an event.</summary>
+    internal IDeathObserver? DeathObserver { get; set; }
 
     /// <summary>Gets an object by its number.</summary>
     /// <param name="id">The number.</param>
@@ -111,6 +116,26 @@ public class GameMap(GameMapDefinition definition, IAreaOfInterestManager? areaO
 
         await change.ShowAsync().ConfigureAwait(false);
         return true;
+    }
+
+    /// <summary>Ends everything on the map. One which can't end doesn't keep the others.</summary>
+    internal void Clear()
+    {
+        foreach (var item in this.GetObjects())
+        {
+            try
+            {
+                (item as MapDrop)?.OnRemoved();
+                if (item is NonPlayerCharacter and IDisposable npc)
+                {
+                    npc.Dispose();
+                }
+            }
+            catch (Exception exception)
+            {
+                this.Logger.LogError(exception, "Something on map {Number} can't end.", this.Definition.Number);
+            }
+        }
     }
 
     /// <summary>Puts something on the ground.</summary>

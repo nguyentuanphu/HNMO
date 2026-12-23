@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic;
 
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic.MiniGames;
 
 /// <summary>Makes maps and brings the monsters and other characters to them.</summary>
 public interface IMapInitializer
@@ -18,4 +19,24 @@ public interface IMapInitializer
     /// <param name="map">The map.</param>
     /// <returns>The task. It doesn't fail if somebody can't come; that's logged.</returns>
     ValueTask InitializeAsync(GameMap map);
+
+    /// <summary>Brings everybody to the map who comes when an event begins.</summary>
+    /// <param name="map">The map.</param>
+    /// <param name="eventState">The event.</param>
+    /// <returns>The task. It doesn't fail if somebody can't come.</returns>
+    ValueTask InitializeNpcsOnEventStartAsync(GameMap map, IEventStateProvider eventState);
+
+    /// <summary>Brings everybody to the map who comes with a wave.</summary>
+    /// <param name="map">The map.</param>
+    /// <param name="eventState">The event.</param>
+    /// <param name="waveNumber">The number of the wave.</param>
+    /// <returns>The task. It doesn't fail if somebody can't come.</returns>
+    ValueTask InitializeNpcsOnWaveStartAsync(GameMap map, IEventStateProvider eventState, byte waveNumber);
+
+    /// <summary>Brings everybody of one area to the map.</summary>
+    /// <param name="map">The map.</param>
+    /// <param name="spawnArea">The area.</param>
+    /// <param name="eventState">The event.</param>
+    /// <returns>The task. It doesn't fail if somebody can't come.</returns>
+    ValueTask InitializeSpawnAsync(GameMap map, MonsterSpawnArea spawnArea, IEventStateProvider? eventState);
 }

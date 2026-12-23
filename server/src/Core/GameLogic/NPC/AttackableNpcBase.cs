@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.NPC;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.Views.World;
 using HNMO.Pathfinding;
 using Microsoft.Extensions.Logging;
@@ -128,6 +129,9 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
 
     /// <summary>Gets what it drops after its death, if anything.</summary>
     public KillDrops? Drops { get; init; }
+
+    /// <summary>Gets the event to which it belongs, if there is one.</summary>
+    public IEventStateProvider? Event { get; init; }
 
     /// <summary>Gets the random source.</summary>
     protected IRandomizer Randomizer { get; }
@@ -373,6 +377,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
         _ = this.TryStartReturnTime(out var returnTime);
         await this.RunLoggedAsync(this.MagicEffectList.ClearEffectsAfterDeathAsync).ConfigureAwait(false);
         await this.RunLoggedAsync(() => this.OnKilledAsync(death)).ConfigureAwait(false);
+        await this.RunLoggedAsync(() => this.CurrentMap.DeathObserver?.OnDeathAsync(this, death) ?? default).ConfigureAwait(false);
         IReadOnlyList<GainedExperience> experience = [];
         await this.RunLoggedAsync(async () => experience = this.Rewards is { } rewards ? await rewards.GiveAsync(this, death).ConfigureAwait(false) : []).ConfigureAwait(false);
         _ = this.RunLoggedAsync(() => this.EndAsync(death, experience, dropTime, returnTime is null));
@@ -382,10 +387,20 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
         }
     }
 
+    /// <summary>Checks whether it comes back after its death.</summary>
+    /// <remarks>Unconfirmed: a monster of an event or a wave comes back as long as that goes on, at the death and at the return.</remarks>
+    private bool CanReturn() => this.SpawnArea.SpawnTrigger switch
+    {
+        SpawnTrigger.Automatic => true,
+        SpawnTrigger.AutomaticDuringEvent => this.Event?.IsEventRunning is true,
+        SpawnTrigger.AutomaticDuringWave => this.Event?.IsSpawnWaveActive(this.SpawnArea.WaveNumber) is true,
+        _ => false,
+    };
+
     private bool TryStartReturnTime(out Task? time)
     {
         time = null;
-        if (this.SpawnArea.SpawnTrigger != SpawnTrigger.Automatic)
+        if (!this.CanReturn())
         {
             return false;
         }
@@ -425,7 +440,8 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
     {
         await returnTime.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         await this.MagicEffectList.ClearAllEffectsAsync().ConfigureAwait(false);
-        if (!this._disposed.IsCancellationRequested)
+        var canReturn = this.CanReturn();
+        if (canReturn && !this._disposed.IsCancellationRequested)
         {
             var place = this.SelectPlace();
             await this.CurrentMap.ReturnAsync(this, () =>
@@ -435,7 +451,7 @@ public abstract class AttackableNpcBase : NonPlayerCharacter, IAttackable, IDisp
             }).ConfigureAwait(false);
         }
 
-        if (this._disposed.IsCancellationRequested)
+        if (!canReturn || this._disposed.IsCancellationRequested)
         {
             await this.CurrentMap.RemoveAsync(this).ConfigureAwait(false);
         }
