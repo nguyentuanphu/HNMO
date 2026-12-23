@@ -2523,7 +2523,7 @@ internal static class ControlEndpoints
         psi.ArgumentList.Add("-U");
         psi.ArgumentList.Add("postgres");
         psi.ArgumentList.Add("-f");
-        psi.ArgumentList.Add(outFile);
+        psi.ArgumentList.Add(DatabasePath.For(outFile));
         psi.ArgumentList.Add(database);
         psi.Environment["PGPASSWORD"] = password;
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException("pg_dump could not start.");

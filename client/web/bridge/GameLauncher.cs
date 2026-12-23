@@ -4175,7 +4175,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
     private string? _postgresBin;
 
-    private string PostgresTool(string name) => Path.Combine(this._postgresBin ??= this.FindPostgres(), OperatingSystem.IsWindows() ? name + ".exe" : name);
+    // Asked for at each use, so that a folder link which was removed meanwhile is made again.
+    private string PostgresTool(string name) => DatabasePath.For(this.PostgresToolFile(name));
+
+    private string PostgresToolFile(string name) => Path.Combine(this._postgresBin ??= this.FindPostgres(), OperatingSystem.IsWindows() ? name + ".exe" : name);
 
     // Use a configured PostgreSQL or the portable copy for this platform. Older
     // packages and saves from other PostgreSQL versions can use the system tools.
@@ -4894,7 +4897,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     logger.LogWarning("Keeping PostgreSQL running because a game server process is still alive ({Process}).", who);
                     failures.Add($"Kept PostgreSQL running because {who} remained alive. / Vẫn giữ PostgreSQL chạy vì {who} chưa dừng.");
                 }
-                else if (File.Exists(this.PostgresTool("pg_ctl")))
+                else if (File.Exists(this.PostgresToolFile("pg_ctl")))
                 {
                     logger.LogInformation("Stopping the database...");
                     var (dbOk, dbErr) = this.StopDatabase("fast");
@@ -5051,7 +5054,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 logger.LogWarning("Keeping PostgreSQL running because a game server process is still alive ({Process}).", who);
                 failures.Add($"Kept PostgreSQL running because {who} remained alive. / Vẫn giữ PostgreSQL chạy vì {who} chưa dừng.");
             }
-            else if (File.Exists(this.PostgresTool("pg_ctl")))
+            else if (File.Exists(this.PostgresToolFile("pg_ctl")))
             {
                 logger.LogInformation("Stopping the database...");
                 var (dbOk, dbErr) = this.StopDatabase("fast");
@@ -5970,7 +5973,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
             var pgStopSeconds = Math.Max(30, (int)DatabaseStopTimeout.TotalSeconds);
             var waitMs = (int)Math.Clamp(DatabaseStopTimeout.TotalMilliseconds + 5_000, 35_000, int.MaxValue);
-            using var process = Process.Start(new ProcessStartInfo(this.PostgresTool("pg_ctl"), ["stop", "-D", this.DatabaseDirectory, "-m", mode, "-w", "-t", pgStopSeconds.ToString()])
+            using var process = Process.Start(new ProcessStartInfo(this.PostgresTool("pg_ctl"), ["stop", "-D", DatabasePath.For(this.DatabaseDirectory), "-m", mode, "-w", "-t", pgStopSeconds.ToString()])
             {
                 UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true,
             });
@@ -6033,7 +6036,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             return true;
         }
 
-        using var process = Process.Start(new ProcessStartInfo(this.PostgresTool("pg_ctl"), ["status", "-D", this.DatabaseDirectory])
+        using var process = Process.Start(new ProcessStartInfo(this.PostgresTool("pg_ctl"), ["status", "-D", DatabasePath.For(this.DatabaseDirectory)])
         {
             UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true,
         });
@@ -6603,6 +6606,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
     private async Task StartDatabaseAsync(CancellationToken cancellationToken)
     {
+        DatabasePath.RemoveLeftOverLinks(logger);
         if (!File.Exists(Path.Combine(this.DatabaseDirectory, "PG_VERSION")))
         {
             if (IsNonEmptyDirectory(this.DatabaseDirectory))
@@ -6625,7 +6629,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 await WithProgressAsync(
                     logger,
                     "Still creating the save game database (the first time can take a few minutes on Windows)",
-                    () => RunAsync(this.PostgresTool("initdb"), ["-D", stagingDir, "-U", "postgres", "--pwfile", passwordFile, "-A", "scram-sha-256", "-E", "UTF8", "--locale=C"], cancellationToken)).ConfigureAwait(false);
+                    () => RunAsync(this.PostgresTool("initdb"), ["-D", DatabasePath.For(stagingDir), "-U", "postgres", "--pwfile", DatabasePath.For(passwordFile), "-A", "scram-sha-256", "-E", "UTF8", "--locale=C"], cancellationToken)).ConfigureAwait(false);
 
                 cancellationToken.ThrowIfCancellationRequested();
 
@@ -6681,7 +6685,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         {
             var settings = DatabaseStartSettings(options.DatabasePort, this.DatabaseDirectory, maxConnections);
             // Only kill pg_ctl waiter (not child postgres) on cancel so StopDatabase("fast") can shut postgres down cleanly.
-            return WithProgressAsync(logger, "Still starting the database", () => RunAsync(this.PostgresTool("pg_ctl"), ["start", "-D", this.DatabaseDirectory, "-l", logFile, "-o", settings, "-w", "-t", ((int)DatabaseStartTimeout.TotalSeconds).ToString()], cancellationToken, killProcessTreeOnCancel: false));
+            return WithProgressAsync(logger, "Still starting the database", () => RunAsync(this.PostgresTool("pg_ctl"), ["start", "-D", DatabasePath.For(this.DatabaseDirectory), "-l", DatabasePath.For(logFile), "-o", settings, "-w", "-t", ((int)DatabaseStartTimeout.TotalSeconds).ToString()], cancellationToken, killProcessTreeOnCancel: false));
         }
 
         this._databaseMaxConnections = await StartWithConnectionLimitAsync(
@@ -6999,7 +7003,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     {
         try
         {
-            await RunAsync(this.PostgresTool("pg_ctl"), ["status", "-D", this.DatabaseDirectory], cancellationToken).ConfigureAwait(false);
+            await RunAsync(this.PostgresTool("pg_ctl"), ["status", "-D", DatabasePath.For(this.DatabaseDirectory)], cancellationToken).ConfigureAwait(false);
             return true; // exit code 0: running
         }
         catch (InvalidOperationException)

@@ -70,6 +70,24 @@ function Test-NormalizedPathMatch([string]$exe, [string]$cmd, [string]$resolvedR
   return ($exe -match $pattern) -or ($cmd -match $pattern)
 }
 
+# HNMO reaches the database of a folder with letters PostgreSQL can't read (e.g. Vietnamese ones) through a folder link
+# (bridge/DatabasePath.cs): the same path through that link, or the path itself when there is none.
+function Get-DatabasePath([string]$path) {
+  if ($path -notmatch '[^\x00-\x7F]') { return $path }
+  foreach ($folder in @([Environment]::GetFolderPath('CommonApplicationData'), [Environment]::GetFolderPath('CommonDocuments'))) {
+    if (-not $folder) { continue }
+    foreach ($link in @(Get-ChildItem -Path (Join-Path $folder 'HNMO\links\HNMO-*') -Directory -ErrorAction SilentlyContinue)) {
+      $target = [string](@($link.Target)[0])
+      if (-not $target) { continue }
+      $target = $target.TrimEnd('\')
+      if ($path -eq $target -or $path.StartsWith($target + '\', [StringComparison]::OrdinalIgnoreCase)) {
+        return $link.FullName + $path.Substring($target.Length)
+      }
+    }
+  }
+  return $path
+}
+
 function Test-HnmoOwnedProcess([int]$targetPid, [string]$resolvedRoot) {
   $info = Get-ProcessCommandStrings $targetPid
   if ($null -eq $info) { return $false }
@@ -89,7 +107,8 @@ function Test-PostmasterAlive([string]$dbDir, [string]$resolvedRoot) {
     if ($null -eq $alive) { return $false }
     $info = Get-ProcessCommandStrings $pgPid
     if ($null -eq $info) { return $false }
-    if (-not (Test-NormalizedPathMatch $info.Exe $info.Cmd $resolvedRoot)) { return $false }
+    if (-not (Test-NormalizedPathMatch $info.Exe $info.Cmd $resolvedRoot) -and
+        -not (Test-NormalizedPathMatch $info.Exe $info.Cmd (Get-DatabasePath $resolvedRoot))) { return $false }
     return ($info.Exe -match '(?i)postgres|postmaster') -or ($info.Cmd -match '(?i)postgres|postmaster')
   } catch {
     return $false
@@ -395,7 +414,7 @@ function Stop-HnmoTree([System.Diagnostics.Process]$proc, [int]$wp, [switch]$For
     }
     if ($pgCtl) {
       try {
-        $pgOut = (& $pgCtl stop -D $dbDir -m fast -w -t 300 2>&1) -join "`n"
+        $pgOut = (& (Get-DatabasePath $pgCtl) stop -D (Get-DatabasePath $dbDir) -m fast -w -t 300 2>&1) -join "`n"
         $pgRc = $LASTEXITCODE
         if ($pgRc -ne 0 -or (Test-Path $pmPidFile)) {
           $errors.Add("pg_ctl stop failed (exit $pgRc) for $dbRel`: $pgOut")
