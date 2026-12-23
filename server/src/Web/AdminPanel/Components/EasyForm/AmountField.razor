@@ -12,7 +12,11 @@
 </div>
 
 @code {
-    private readonly string _id = "amount-" + Guid.NewGuid().ToString("N");
+    private string _id = "amount-" + Guid.NewGuid().ToString("N");
+
+    /// <summary>Gets or sets the id of the field.</summary>
+    [Parameter]
+    public string? Id { get => this._id; set => this._id = value ?? this._id; }
 
     /// <summary>Gets or sets the label.</summary>
     [Parameter]

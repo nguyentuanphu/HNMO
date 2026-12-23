@@ -80,6 +80,14 @@ public partial class LookupNumberField
     [Parameter]
     public string? ButtonText { get; set; }
 
+    /// <summary>Gets or sets a further filter, for example only what a character class can wear.</summary>
+    [Parameter]
+    public Func<GameObjectChoice, bool>? Filter { get; set; }
+
+    /// <summary>Gets or sets the callback with everything about the choice, to add it to a list.</summary>
+    [Parameter]
+    public EventCallback<GameObjectChoice> Chosen { get; set; }
+
     /// <summary>Gets or sets the size of the picture.</summary>
     [Parameter]
     public int PictureSize { get; set; } = 48;
@@ -141,7 +149,10 @@ public partial class LookupNumberField
 
     private static string L(string en, string vi) => IsVi ? vi : en;
 
-    private static string CategoryName(int group) =>
+    /// <summary>Gets the name of an item group, for example "Potions".</summary>
+    /// <param name="group">The group.</param>
+    /// <returns>The name.</returns>
+    public static string CategoryName(int group) =>
         Resources.ResourceManager.GetString("ItemPickerGroup" + group.ToString(CultureInfo.InvariantCulture), CultureInfo.CurrentUICulture) ?? group.ToString(CultureInfo.InvariantCulture);
 
     private string ChoiceHint(GameObjectChoice choice) => this.HasCategories
@@ -154,11 +165,16 @@ public partial class LookupNumberField
     {
         this._configuration = await this.ConfigurationSource.GetOwnerAsync().ConfigureAwait(true);
         this._all = GameObjectChoice.GetAll(this._configuration, this.Kind);
+        if (this.Filter is { } filter)
+        {
+            this._all = this._all.Where(filter).ToList();
+        }
+
         this._search = string.Empty;
         this._category = null;
         this._isOpen = true;
         this._focusSearch = true;
-        this.Filter();
+        this.ApplyFilter();
     }
 
     private void Close() => this._isOpen = false;
@@ -174,22 +190,22 @@ public partial class LookupNumberField
     private void SearchChanged(ChangeEventArgs args)
     {
         this._search = args.Value?.ToString() ?? string.Empty;
-        this.Filter();
+        this.ApplyFilter();
     }
 
     private void ShowCategory(int group)
     {
         this._category = group;
-        this.Filter();
+        this.ApplyFilter();
     }
 
     private void ShowCategories()
     {
         this._category = null;
-        this.Filter();
+        this.ApplyFilter();
     }
 
-    private void Filter()
+    private void ApplyFilter()
     {
         this._shown = PageSize;
         this._matches = this._all
@@ -200,7 +216,11 @@ public partial class LookupNumberField
 
     private Task ChooseSpecialAsync() => this.StoreAsync(this.Group, this.SpecialNumber!.Value);
 
-    private Task ChooseAsync(GameObjectChoice choice) => this.StoreAsync(choice.Group, choice.Number);
+    private async Task ChooseAsync(GameObjectChoice choice)
+    {
+        await this.StoreAsync(choice.Group, choice.Number).ConfigureAwait(true);
+        await this.Chosen.InvokeAsync(choice).ConfigureAwait(true);
+    }
 
     private async Task StoreAsync(int group, int number)
     {

@@ -14,6 +14,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.Missions;
 using HNMO.GameLogic.PlugIns.Onboarding;
 using HNMO.Persistence;
 using HNMO.Persistence.InMemory;
@@ -109,18 +110,19 @@ public sealed class OnboardingStarterKitPageTests
     {
         var defaultSteps = new OnboardingConfiguration().Steps.Count;
         var cut = this._context.Render<OnboardingStarterKit>();
-        cut.WaitForState(() => cut.FindAll("#onboarding-steps tbody tr").Count == defaultSteps, LoadTimeout);
+        cut.WaitForState(() => cut.FindAll("#onboarding-steps .guide-step").Count == defaultSteps, LoadTimeout);
         Assert.That(cut.Markup, Does.Contain("Talk to a merchant").And.Contain("Nói chuyện với một thương nhân"));
-        Assert.That(cut.FindAll("#kit-items tbody tr"), Has.Count.EqualTo(new StarterKitConfiguration().Items.Count));
+        Assert.That(cut.FindAll("#kit-items .kit-item"), Has.Count.EqualTo(new StarterKitConfiguration().Items.Count));
         Assert.That(cut.Find("#kit-items .kit-class").InnerHtml, Does.Contain("Dark Knight"), "The classes come from the game data.");
 
         cut.Find("#onboarding-level").Change("5");
         cut.Find("#kit-zen").Change("12345");
-        cut.Find("#kit-account").Change(true);
-        cut.Find("tr[data-step='kill-10'] .step-up").Click();
+        cut.Find("#kit-who").Change("account");
+        cut.Find("[data-step='kill-10'] .step-up").Click();
         cut.Find("#onboarding-add").Click();
-        cut.Find(".picker-add").Click();
-        cut.FindAll("#kit-items tbody tr").Last().QuerySelector(".kit-class")!.Change("4");
+        cut.Find("#kit-add-4 button").Click();
+        cut.Find(".lookup-number__choice").Click();
+        cut.Find(".lookup-number__choice").Click();
         cut.Find("#onboarding-save").Click();
 
         cut.WaitForState(() => this._plugin.CustomConfiguration?.Contains("12345", StringComparison.Ordinal) is true, LoadTimeout);
@@ -145,7 +147,7 @@ public sealed class OnboardingStarterKitPageTests
         try
         {
             var cut = this._context.Render<OnboardingStarterKit>();
-            cut.WaitForState(() => cut.FindAll("#onboarding-steps tbody tr").Count > 0, LoadTimeout);
+            cut.WaitForState(() => cut.FindAll("#onboarding-steps .guide-step").Count > 0, LoadTimeout);
             cut.Find("#kit-zen").Change("12345");
             cut.Find("#onboarding-save").Click();
             Thread.Sleep(500);
@@ -159,6 +161,46 @@ public sealed class OnboardingStarterKitPageTests
     }
 
     /// <summary>
+    /// Saving without a change keeps every value, also the ones the page doesn't show and an item this season doesn't have.
+    /// </summary>
+    [Test]
+    public void SavingWithoutAChangeKeepsEverything()
+    {
+        var before = new OnboardingConfiguration();
+        before.StarterKit.Items.Add(new StarterKitItem { Group = 15, Number = 499, Count = 2, Durability = 7, ExcellentOptions = 63, OptionLevel = 7, Skill = true, Luck = true, ClassNumber = 4 });
+        before.Steps.First().Reward.Items.Add(new MissionItemReward { Group = 15, Number = 498, Level = 3, Count = 4 });
+        this._plugin.CustomConfiguration = JsonSerializer.Serialize(before);
+
+        var cut = this._context.Render<OnboardingStarterKit>();
+        cut.WaitForState(() => cut.FindAll("#onboarding-steps .guide-step").Count > 0, LoadTimeout);
+        cut.Find("#kit-zen").Change((before.StarterKit.Zen + 1).ToString(CultureInfo.InvariantCulture));
+        cut.Find("#onboarding-save").Click();
+        before.StarterKit.Zen++;
+        cut.WaitForState(() => this._plugin.CustomConfiguration!.Contains($"{before.StarterKit.Zen}", StringComparison.Ordinal), LoadTimeout);
+
+        var saved = JsonSerializer.Deserialize<OnboardingConfiguration>(this._plugin.CustomConfiguration!)!;
+        Assert.That(JsonSerializer.Serialize(saved), Is.EqualTo(JsonSerializer.Serialize(before)));
+    }
+
+    /// <summary>
+    /// A step shows only the fields its kind needs, and "any" is a word instead of a number.
+    /// </summary>
+    [Test]
+    public void AStepShowsOnlyWhatItsKindNeeds()
+    {
+        var cut = this._context.Render<OnboardingStarterKit>();
+        cut.WaitForState(() => cut.FindAll("#onboarding-steps .guide-step").Count > 0, LoadTimeout);
+        Assert.That(cut.Find("[data-step='kill-10'] .guide-step__text").TextContent, Does.Contain("Defeat 10 × any monster"));
+        Assert.That(cut.FindAll("[data-step='kill-10'] .guide-step__body > .event-fields > .event-fields__wide > .lookup-number"), Has.Count.EqualTo(2), "The monster and the map.");
+        cut.Find("[data-step='kill-10'] .step-kind").Change("ReachLevel");
+        Assert.That(cut.Find("[data-step='kill-10'] .guide-step__text").TextContent, Does.Contain("Reach level 10"));
+        Assert.That(cut.FindAll("[data-step='kill-10'] .guide-step__body > .event-fields > .event-fields__wide > .lookup-number"), Is.Empty);
+        cut.Find("[data-step='kill-10'] .step-kind").Change("UseItem");
+        cut.Find("[data-step='kill-10'] .step-item").Change("14");
+        Assert.That(cut.Find("[data-step='kill-10'] .guide-step__text").TextContent, Does.Contain("Use 10 × anything from"));
+    }
+
+    /// <summary>
     /// Invalid entries are listed and nothing is saved.
     /// </summary>
     [Test]
@@ -166,8 +208,8 @@ public sealed class OnboardingStarterKitPageTests
     {
         var before = this._plugin.CustomConfiguration;
         var cut = this._context.Render<OnboardingStarterKit>();
-        cut.WaitForState(() => cut.FindAll("#onboarding-steps tbody tr").Count > 0, LoadTimeout);
-        cut.Find("tr[data-step='kill-10'] .step-id").Change("talk-merchant");
+        cut.WaitForState(() => cut.FindAll("#onboarding-steps .guide-step").Count > 0, LoadTimeout);
+        cut.Find("[data-step='kill-10'] .step-id").Change("talk-merchant");
         cut.Find("#onboarding-save").Click();
         cut.WaitForState(() => cut.FindAll("#onboarding-errors li").Count > 0, LoadTimeout);
         Assert.That(cut.Find("#onboarding-errors").TextContent, Does.Contain(string.Format(Resources.OnboardingErrorDuplicateId, "talk-merchant")));
@@ -199,7 +241,7 @@ public sealed class OnboardingStarterKitPageTests
     {
         this._source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(new HNMO.Persistence.BasicModel.GameConfiguration());
         var cut = this._context.Render<OnboardingStarterKit>();
-        cut.WaitForState(() => cut.FindAll("#onboarding-steps tbody tr").Count > 0, LoadTimeout);
+        cut.WaitForState(() => cut.FindAll("#onboarding-steps .guide-step").Count > 0, LoadTimeout);
         Assert.That(cut.Markup, Does.Not.Contain(Resources.OnboardingNotInstalled));
     }
 }
