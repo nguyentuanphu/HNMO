@@ -66,6 +66,7 @@ internal class DropItemTests : ActionTestBase
     [TestCase("bound", nameof(PlayerMessage.ItemCannotBeDropped))]
     [TestCase("not droppable", nameof(PlayerMessage.ItemCannotBeDropped))]
     [TestCase("worn", null)]
+    [TestCase("pentagram", null)]
     [TestCase("nothing there", null)]
     [TestCase("backup", null)]
     [TestCase("dead", null)]
@@ -74,8 +75,8 @@ internal class DropItemTests : ActionTestBase
     [TestCase("no saves", null)]
     public async Task RefuseAsync(string reason, string? message)
     {
-        var kind = this.Kind(0);
-        var slot = (byte)(reason == "worn" ? 0 : Bag);
+        var kind = this.Kind(0, EquipmentSlots.PentagramSlot);
+        var slot = (byte)(reason == "worn" ? 0 : reason == "pentagram" ? EquipmentSlots.PentagramSlot : Bag);
         var item = await this.AddAsync(slot, kind).ConfigureAwait(false);
         var target = Target;
         switch (reason)
@@ -121,7 +122,7 @@ internal class DropItemTests : ActionTestBase
         Assert.That(this.Drops(), Is.Empty);
         if (reason != "no saves")
         {
-            Assert.That(this.Player.Inventory!.Items, Is.EqualTo(new[] { item }));
+            Assert.That(this.Player.Inventory!.GetItem(item.ItemSlot), Is.SameAs(item));
         }
     }
 
@@ -297,54 +298,6 @@ internal class DropItemTests : ActionTestBase
         await Task.Delay(50).ConfigureAwait(false);
         string[] kinds = ["dropped", "Blue", "effect", "durability"];
         Assert.That(this.Views.TakeLog().Where(x => kinds.Any(kind => x.StartsWith(kind, StringComparison.Ordinal))), Is.EqualTo(expected));
-    }
-
-    private async Task<(Player Player, PlayerViews Views, FailingProvider Provider)> EnterWithProviderAsync()
-    {
-        var proxy = DispatchProxy.Create<IPersistenceContextProvider, FailingProvider>();
-        var provider = (FailingProvider)(object)proxy;
-        (provider.Root, provider.Inner) = (provider, this.World.PersistenceContextProvider);
-        this.World.PersistenceContextProvider = proxy;
-        var (player, views) = await this.EnterAsync("B").ConfigureAwait(false);
-        return (player, views, provider);
-    }
-
-    /// <summary>Gives everything on to the real provider and its contexts, but can let saves fail.</summary>
-    internal class FailingProvider : DispatchProxy
-    {
-        public object? Inner { get; set; }
-
-        public FailingProvider? Root { get; set; }
-
-        public bool IsFailing { get; set; }
-
-        public Action? Saving { get; set; }
-
-        public List<string> Log { get; } = [];
-
-        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
-        {
-            this.Root!.Log.Add(targetMethod!.Name);
-            if (targetMethod.Name == nameof(IContext.SaveChangesAsync))
-            {
-                this.Root.Saving?.Invoke();
-                if (this.Root.IsFailing)
-                {
-                    return new ValueTask<bool>(false);
-                }
-            }
-
-            var result = targetMethod.Invoke(this.Inner, args);
-            if (result is not IPlayerContext)
-            {
-                return result;
-            }
-
-            var context = DispatchProxy.Create<IPlayerContext, FailingProvider>();
-            var proxy = (FailingProvider)(object)context;
-            (proxy.Root, proxy.Inner) = (this.Root, result);
-            return context;
-        }
     }
 
     [Guid("6B0C4A53-5D0E-4C0B-9D0B-3C1C0B2A7E11")]

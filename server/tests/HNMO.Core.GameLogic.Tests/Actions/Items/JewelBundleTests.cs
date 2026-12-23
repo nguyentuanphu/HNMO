@@ -9,6 +9,7 @@ using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlayerActions.Items;
 using HNMO.GameLogic.Properties;
+using HNMO.Persistence;
 using Model = HNMO.Persistence.BasicModel;
 
 /// <summary>Tests the bundles of jewels.</summary>
@@ -59,6 +60,27 @@ internal class JewelBundleTests : ActionTestBase
         await this.StackAsync(20).ConfigureAwait(false);
         Assert.That((second.Durability, this.Player.Inventory!.GetItem(Bag)?.Definition, this.Player.Money), Is.EqualTo((12.0, (ItemDefinition?)this._mixed, 0)));
         Assert.That(this.Views.TakeLog(), Is.EqualTo(new[] { "money 0", $"removed {Bag}", "durability 12", $"new {Bag} x1" }));
+    }
+
+    /// <summary>The first jewels in the bag are taken, no matter in which order they came, but no worn ones. They are deleted for good.</summary>
+    [Test]
+    public async Task OrderOfJewelsAsync()
+    {
+        var provider = await this.ReplacePlayerAsync().ConfigureAwait(false);
+        this._single = this.Kind(0);
+        this.World.Configuration.JewelMixes.Single().SingleJewel = this._single;
+        for (var i = 11; i >= 0; i--)
+        {
+            await this.AddAsync((byte)(Bag + i), this._single).ConfigureAwait(false);
+        }
+
+        await this.AddAsync(0, this._single).ConfigureAwait(false);
+        this.Money = 500_000;
+        await this.TalkAsync(NpcWindow.Lahap).ConfigureAwait(false);
+        provider.Log.Clear();
+        await this.StackAsync(10).ConfigureAwait(false);
+        Assert.That(this.Player.Inventory!.Items.Where(x => x.Definition == this._single).Select(x => x.ItemSlot), Is.EquivalentTo(new[] { 0, Bag + 10, Bag + 11 }));
+        Assert.That(provider.Log.Count(x => x == nameof(IContext.DeleteAsync)), Is.EqualTo(10));
     }
 
     /// <summary>Nothing happens if something is wrong. LAHAP-INVALID-STACK-001 is the size 0.</summary>

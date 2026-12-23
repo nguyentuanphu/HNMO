@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic.Tests.Actions;
 
+using System.Reflection;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.NPC;
@@ -11,6 +12,7 @@ using HNMO.GameLogic.PlayerActions;
 using HNMO.GameLogic.Tests.Bridge;
 using HNMO.GameLogic.Tests.Players;
 using HNMO.Pathfinding;
+using HNMO.Persistence;
 using Model = HNMO.Persistence.BasicModel;
 
 /// <summary>Base class for the tests of what a player does with items and NPCs.</summary>
@@ -71,6 +73,27 @@ internal abstract class ActionTestBase
         character.Name = name;
         character.Inventory!.Money = 500;
         return this.World.EnterAsync(character);
+    }
+
+    /// <summary>Makes a player whose saves can fail.</summary>
+    /// <returns>The player, what its client is told, and what logs and saves its data.</returns>
+    protected async Task<(Player Player, PlayerViews Views, FailingProvider Provider)> EnterWithProviderAsync()
+    {
+        var proxy = DispatchProxy.Create<IPersistenceContextProvider, FailingProvider>();
+        var provider = (FailingProvider)(object)proxy;
+        (provider.Root, provider.Inner) = (provider, this.World.PersistenceContextProvider);
+        this.World.PersistenceContextProvider = proxy;
+        var (player, views) = await this.EnterAsync("B").ConfigureAwait(false);
+        return (player, views, provider);
+    }
+
+    /// <summary>Puts such a player in the place of the first one.</summary>
+    /// <returns>What logs and saves its data.</returns>
+    protected async Task<FailingProvider> ReplacePlayerAsync()
+    {
+        await this.Player.DisposeAsync().ConfigureAwait(false);
+        (this.Player, this.Views, var provider) = await this.EnterWithProviderAsync().ConfigureAwait(false);
+        return provider;
     }
 
     /// <summary>Makes a kind of item which the class of the player can wear.</summary>

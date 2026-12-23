@@ -138,9 +138,10 @@ internal class PickUpItemTests : ActionTestBase
         var plugIn = new StackPlugIn();
         this.World.PlugInManager.RegisterPlugInAtPlugInPoint<IItemStackedPlugIn>(plugIn);
         await this.AddAsync(Bag, kind, 8).ConfigureAwait(false);
+        await this.AddAsync(Bag + 2, kind, 1).ConfigureAwait(false);
         var stack = await this.AddAsync(Bag + 1, kind, 7).ConfigureAwait(false);
         await this.PickUpAsync(await this.DropAsync(kind, 3).ConfigureAwait(false), "pick up failed ItemStacked", "durability 10").ConfigureAwait(false);
-        Assert.That(this.Player.Inventory!.Items.Select(x => x.Durability), Is.EqualTo(new[] { 8, 10 }));
+        Assert.That(this.Player.Inventory!.Items.Select(x => x.Durability), Is.EqualTo(new[] { 8, 10, 1 }));
         Assert.That(plugIn.Target, Is.EqualTo(stack));
     }
 

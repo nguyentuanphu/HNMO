@@ -103,7 +103,6 @@ public class ItemRepairAction
     private static bool CanRepair(Player player, Item item)
         => item.Definition is { IsRepairable: true, IsAmmunition: false } definition
             && item.IsWearable()
-            && !item.IsStackable()
             && (!definition.IsTrainablePet() || IsAtPetTrainer(player));
 
     private static bool IsDamaged(Player player, Item item) => item.Durability < player.GameContext.ItemPrices.GetMaximumDurability(item);
