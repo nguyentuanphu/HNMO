@@ -27,6 +27,7 @@ const copy = {
     newKit: "Starter kit",
     newKitPerAccount: "Once per account, for its first new character.",
     newKitPerCharacter: "For every new character.",
+    newKitMoneyPerAccount: "%s: once per account, for its first new character.",
     newKitAll: "Every class",
     newKitPoints: "%d extra stat points",
     newKitBuff: "%s for %d minutes",
@@ -498,6 +499,7 @@ const copy = {
     newKit: "Quà tân thủ",
     newKitPerAccount: "Một lần mỗi tài khoản, cho nhân vật mới đầu tiên.",
     newKitPerCharacter: "Cho mỗi nhân vật mới.",
+    newKitMoneyPerAccount: "%s: một lần mỗi tài khoản, cho nhân vật mới đầu tiên.",
     newKitAll: "Mọi lớp",
     newKitPoints: "%d điểm cộng thêm",
     newKitBuff: "%s trong %d phút",
@@ -1672,7 +1674,7 @@ interface PublicKitItem { group: number; number: number; level: number; count: n
 interface PublicStep { id: string; kind: string; titleEn: string; titleVi: string; hintEn: string; hintVi: string; target: number; optional: boolean; reward: PublicReward }
 interface PublicOnboarding {
   enabled: boolean; guideEnabled?: boolean; newCharacterMaxLevel?: number; steps?: PublicStep[] | null; final?: PublicReward | null;
-  kit?: { perAccount: boolean; zen: number; coins: number; coinType: string; points: number; buffMinutes: number; buffName?: string | null; items: PublicKitItem[] } | null;
+  kit?: { perAccount: boolean; moneyPerAccount?: boolean; zen: number; coins: number; coinType: string; points: number; buffMinutes: number; buffName?: string | null; items: PublicKitItem[] } | null;
 }
 let onboarding: PublicOnboarding | null = null;
 
@@ -1710,7 +1712,7 @@ function renderOnboarding(): void {
       card.append(line);
     }
     const extra = rewardLine({ zen: kit.zen, coins: kit.coins, coinType: kit.coinType, items: [] });
-    if (extra) card.append(node("p", extra));
+    if (extra) card.append(node("p", kit.moneyPerAccount ? t("newKitMoneyPerAccount").replace("%s", extra) : extra));
     if (kit.points > 0) card.append(node("p", t("newKitPoints").replace("%d", String(kit.points))));
     if (kit.buffMinutes > 0) {
       card.append(node("p", kit.buffName

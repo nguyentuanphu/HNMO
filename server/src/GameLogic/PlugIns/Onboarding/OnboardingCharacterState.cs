@@ -55,6 +55,9 @@ public sealed class OnboardingCharacterState
     /// <summary>Gets or sets a value indicating whether the starter kit was handed over (it may still wait for room in the bag).</summary>
     public bool KitGiven { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether the kit came without its zen and coins (they went to another character of the account).</summary>
+    public bool KitWithoutMoney { get; set; }
+
     /// <summary>Gets or sets a value indicating whether the player was told about the kit.</summary>
     public bool KitShown { get; set; }
 }

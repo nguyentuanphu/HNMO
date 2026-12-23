@@ -446,6 +446,7 @@ public sealed class OnboardingEngine
             }
 
             state.KitGiven = true;
+            state.KitWithoutMoney = !money;
             this.Store.Changed();
             if (reward.Coins <= 0 && !reward.HasGoods)
             {
@@ -454,6 +455,21 @@ public sealed class OnboardingEngine
 
             this.AddOwed(characterId, reward);
             return reward;
+        }
+    }
+
+    /// <summary>
+    /// Tells which parts of the starter kit, that don't go to every character, this one got.
+    /// </summary>
+    /// <param name="characterId">The character id.</param>
+    /// <returns>Whether it got the zen and the coins, and whether it got the stat points (given at its creation).</returns>
+    public (bool Money, bool Points) KitPartsOf(string characterId)
+    {
+        lock (this.Store.Lock)
+        {
+            return this.Store.Data.Characters.TryGetValue(characterId, out var state)
+                ? (!state.KitWithoutMoney, state.CreatedHere)
+                : (true, true);
         }
     }
 
