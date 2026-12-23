@@ -4313,12 +4313,16 @@ async function probeGameServer(plan: ResumePlan, signal: AbortSignal): Promise<v
   }, 6000);
 }
 
+/** The website's last answer to a try to come back was a ticket of another account (signed in on another tab). */
+let otherAccountSignedIn = false;
+
 /** A one-time ticket of the website session for the plan's account; a password login signs the website in first. */
 async function reconnectTicket(plan: ResumePlan, signal: AbortSignal): Promise<{ ticket: string; loginName: string } | 'signed-out'> {
   const revision = websiteSessionRevision;
   // Cancelled, or the website session changed under the request (another tab): this answer is not to be used.
   const stale = (): boolean => signal.aborted || websiteSessionRevision !== revision;
   const gone = (): never => { throw new DOMException('Aborted', 'AbortError'); };
+  otherAccountSignedIn = false;
   let entry = await requestLoginTicket(signal);
   if (signal.aborted) gone();
   if (entry === 'signed-out' && reconnectPassword && reconnectPassword.account.toLowerCase() === plan.account.toLowerCase()) {
@@ -4331,17 +4335,25 @@ async function reconnectTicket(plan: ResumePlan, signal: AbortSignal): Promise<{
   }
   if (stale()) return 'signed-out';
   // The website signed in as another account: that one's characters aren't these.
-  if (entry !== 'signed-out' && entry.loginName.toLowerCase() !== plan.account.toLowerCase()) return 'signed-out';
+  if (entry !== 'signed-out' && entry.loginName.toLowerCase() !== plan.account.toLowerCase()) {
+    otherAccountSignedIn = true;
+    return 'signed-out';
+  }
   return entry;
 }
 
-/** The server is back but the website session isn't (HNMO was restarted): says so, and the button leads to the website's login. */
+/**
+ * The server answers but the player's website session is gone (HNMO was restarted, or the session ended by itself): says so, and
+ * the button leads to the website's login. Signed in as another account meanwhile, the button leads to that one's server choice.
+ */
 async function askToSignInAgain(plan: ResumePlan): Promise<void> {
   closeReconnectBox();
   const vi = currentLanguage() === 'vi';
   await showConfirm({
-    lines: vi ? ['Máy chủ đã hoạt động lại.', 'Hãy đăng nhập lại.'] : ['The server is back.', 'Please sign in again.'],
-    primaryLabel: vi ? 'Tiếp tục' : 'Sign in',
+    lines: otherAccountSignedIn
+      ? [vi ? 'Bạn đang đăng nhập tài khoản khác.' : 'You are signed in as another account.']
+      : (vi ? ['Phiên đăng nhập đã hết.', 'Hãy đăng nhập lại.'] : ['Your sign-in has ended.', 'Please sign in again.']),
+    primaryLabel: vi ? 'Tiếp tục' : (otherAccountSignedIn ? 'Continue' : 'Sign in'),
     tag: 'reconnect-sign-in',
   });
   if (!leavingPage) cancelReconnect(appendSeasonToUrl('/account.html?play=1', parseLaunchSeason(plan.column)));
